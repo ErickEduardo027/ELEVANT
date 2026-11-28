@@ -146,6 +146,13 @@ export function createMapEngine({
   let basemapRetryTimer = null;
   let basemapAttempts = 0;
   let basemapRetryPaused = false;
+  // FOLLOW-ALTITUD (2026-11-28): whether the base map's TileJSON loaded in the current style (a retry then asks for its
+  // tiles again and never reads the TileJSON again), whether one of its tiles loaded in it, and whether a base map that
+  // is up lost its source when MapLibre rebuilt the style (a WebGL context restored, a worker restart): that one is
+  // loaded again with the same back-off, without a notice.
+  let basemapMetadata = false;
+  let basemapDrawn = false;
+  let basemapQuietRetry = false;
   let tileReloadTimer = null;
   let tileReloadPaused = false;
   const failedTiles = new Map();
@@ -210,11 +217,18 @@ export function createMapEngine({
   const ownerDocument = host.ownerDocument;
   const pageHidden = () => ownerDocument.visibilityState === 'hidden';
 
-  // Loads the base map again through MapLibre's public API, never setStyle: the same TileJSON URL again (setUrl asks
-  // for the TileJSON and then its tiles), or the same tile list (setTiles). Only the base-map source is touched.
+  // Loads the base map again through MapLibre's public API, never setStyle. With its TileJSON loaded, its tiles only
+  // (map.refreshTiles without a list: the errored ones load again, a hanging one is answered when it ends), so a retry
+  // never reads the TileJSON again and a failing read cannot reset the source; without it, the same TileJSON URL again
+  // (setUrl asks for the TileJSON and then its tiles), or the same tile list (setTiles). Only the base-map source is
+  // touched.
   function reloadBasemap() {
     if (!live() || !styleReady) return;
     try {
+      if (basemapMetadata && typeof map.refreshTiles === 'function') {
+        map.refreshTiles(BASEMAP_SOURCE_ID);
+        return;
+      }
       const source = map.getSource(BASEMAP_SOURCE_ID);
       const spec = typeof source?.serialize === 'function' ? source.serialize() : null;
       if (typeof spec?.url === 'string' && typeof source.setUrl === 'function') source.setUrl(spec.url);
@@ -231,10 +245,13 @@ export function createMapEngine({
     tileReloadTimer = null;
   }
 
+  // A base map to load again: missing, or up but lost with a rebuilt style (basemapQuietRetry).
+  const basemapNeedsRetry = () => status.basemap === 'degraded' || (status.basemap === 'ok' && basemapQuietRetry);
+
   // While the base map is missing: one attempt after each wait of BASEMAP_RETRY_DELAYS_MS, the next one planned with it
   // (a request that hangs fires no error), until a tile arrives. An error while an attempt is planned changes nothing.
   function scheduleBasemapRetry() {
-    if (!live() || basemapRetryTimer !== null || status.basemap !== 'degraded') return;
+    if (!live() || basemapRetryTimer !== null || !basemapNeedsRetry()) return;
     if (pageHidden()) {
       basemapRetryPaused = true;
       return;
@@ -243,7 +260,7 @@ export function createMapEngine({
     basemapAttempts += 1;
     basemapRetryTimer = setTimeout(() => {
       basemapRetryTimer = null;
-      if (!live() || status.basemap !== 'degraded') return;
+      if (!live() || !basemapNeedsRetry()) return;
       if (pageHidden()) {
         basemapRetryPaused = true;
         return;
@@ -307,13 +324,45 @@ export function createMapEngine({
     scheduleBasemapRetry();
   }
 
+  // A tile of the base map loaded: MapLibre 6.16 fires `sourcedata` with `tile` (and `coord`) for it
+  // (tile/tile_manager.ts _tileLoaded), and with no `tile` for the TileJSON (`sourceDataType: 'metadata'`, then
+  // 'content'), a visibility change or an idle source. The tiles that failed before it are asked for again.
   function basemapTile() {
     clearBasemapTimer();
     if (basemapRetryTimer !== null) clearTimeout(basemapRetryTimer);
     basemapRetryTimer = null;
     basemapAttempts = 0;
     basemapRetryPaused = false;
+    basemapDrawn = true;
+    basemapQuietRetry = false;
     report({ basemap: 'ok' });
+    scheduleTileReload();
+  }
+
+  // A base map that is up and lost its source with a rebuilt style: loaded again, the status stays `ok`.
+  function basemapLost() {
+    if (basemapQuietRetry || basemapDrawn || status.basemap !== 'ok') return;
+    clearBasemapTimer();
+    basemapQuietRetry = true;
+    basemapAttempts = 0;
+    scheduleBasemapRetry();
+  }
+
+  // MapLibre rebuilt the style (markStyleReady with `restore`): the base-map source is a new one, whose TileJSON and
+  // tiles load again. One that is up keeps its status; without a tile within BASEMAP_TIMEOUT_MS (its TileJSON hangs) it
+  // is loaded again as basemapLost does.
+  function basemapRebuilt() {
+    basemapMetadata = false;
+    if (!hasBasemap || status.basemap !== 'ok') return;
+    basemapDrawn = false;
+    basemapQuietRetry = false;
+    if (basemapRetryTimer !== null) clearTimeout(basemapRetryTimer);
+    basemapRetryTimer = null;
+    clearBasemapTimer();
+    basemapTimer = setTimeout(() => {
+      basemapTimer = null;
+      basemapLost();
+    }, BASEMAP_TIMEOUT_MS);
   }
 
   function onVisibilityChange() {
@@ -418,7 +467,10 @@ export function createMapEngine({
     // A style that loads once the map is gone (unavailable or destroyed) puts nothing back and runs nothing.
     if (!live()) return;
     styleReady = true;
-    if (restore) restoreRuntimeState();
+    if (restore) {
+      basemapRebuilt();
+      restoreRuntimeState();
+    }
     flushPending();
     report({ engine: 'ready' });
   }
@@ -628,10 +680,15 @@ export function createMapEngine({
     });
     listen('error', event => {
       if (event?.sourceId === BASEMAP_SOURCE_ID) {
-        // A base map that is up keeps it and asks again for the tiles that failed (an error without a tile, such as a
-        // TileJSON read again, changes nothing: it keeps the one it has); one that is missing says so and tries again.
-        if (status.basemap !== 'ok') basemapMissing();
-        else if (rememberFailedTile(event.tile)) scheduleTileReload();
+        // A tile that failed is a hole to fill, never a missing base map by itself (FOLLOW-ALTITUD, 2026-11-28: a
+        // network that cuts one request in four would show the notice at every load): it is asked for again once the
+        // base map is up, and before that the first-tile timer and the TileJSON decide. An error without a tile is the
+        // TileJSON: one that is missing says so and tries again; one that is up keeps the TileJSON it has, unless a
+        // rebuilt style lost it (basemapLost, without a notice).
+        if (event.tile) {
+          if (rememberFailedTile(event.tile) && status.basemap === 'ok') scheduleTileReload();
+        } else if (status.basemap !== 'ok') basemapMissing();
+        else basemapLost();
       } else if (isGpuError(maplibre, event?.error)) {
         becomeUnavailable('webgl');
       } else {
@@ -640,7 +697,9 @@ export function createMapEngine({
     });
     listen('sourcedata', event => {
       keepAttributionClosed();
-      if (event?.sourceId === BASEMAP_SOURCE_ID && event.tile) basemapTile();
+      if (event?.sourceId !== BASEMAP_SOURCE_ID) return;
+      if (event.tile) basemapTile();
+      else if (event.sourceDataType === 'metadata') basemapMetadata = true;
     });
     listen('styledata', keepAttributionClosed);
     const gesture = kind => {

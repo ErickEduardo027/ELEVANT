@@ -348,6 +348,109 @@ describe('map engine', () => {
       expect(basemapSource(late.map).setUrlCalls).toEqual([TILEJSON]);
     });
 
+    // FOLLOW-ALTITUD (2026-11-28): the notice of the base map never comes back while it is drawn.
+    const refreshesOf = map => map.calls.filter(call => call.method === 'refreshTiles').map(call => call.args);
+    const tileAt = (x, y, z) => ({ tileID: { canonical: { x, y, z } } });
+
+    it('takes a failed tile for a hole, never for a missing base map: the timer decides before the first tile', () => {
+      vi.useFakeTimers();
+      const onStatus = vi.fn();
+      const { engine, map, state } = ready(setup({ onStatus }));
+      // One request in four cut by the network, before any tile arrived: no notice, and the failed tile is asked for
+      // again once the base map is up.
+      fail(state, map, { tile: tileAt(1, 2, 3) });
+      expect(engine.status().basemap).toBe('loading');
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: tileAt(1, 3, 3) });
+      expect(engine.status().basemap).toBe('ok');
+      vi.advanceTimersByTime(0);
+      expect(refreshesOf(map)).toEqual([['openmaptiles', [{ x: 1, y: 2, z: 3 }]]]);
+      expect(onStatus.mock.calls.map(([status]) => status.basemap)).not.toContain('degraded');
+      expect(reloads(map)).toEqual([]);
+
+      // Every tile failing: the first-tile timer says so, at its time.
+      const cut = ready(setup());
+      fail(cut.state, cut.map, { tile: tileAt(1, 2, 3) });
+      fail(cut.state, cut.map, { tile: tileAt(1, 3, 3) });
+      vi.advanceTimersByTime(BASEMAP_TIMEOUT_MS - 1);
+      expect(cut.engine.status().basemap).toBe('loading');
+      vi.advanceTimersByTime(1);
+      expect(cut.engine.status().basemap).toBe('degraded');
+      // A tile failing while it is missing plans nothing more; the first tile asks for it again.
+      fail(cut.state, cut.map, { tile: tileAt(2, 2, 3) });
+      cut.state.emit(cut.map, 'sourcedata', { sourceId: 'openmaptiles', tile: tileAt(1, 3, 3) });
+      vi.advanceTimersByTime(0);
+      expect(refreshesOf(cut.map)).toEqual([['openmaptiles', [{ x: 2, y: 2, z: 3 }]]]);
+    });
+
+    it('retries a base map whose TileJSON loaded with its tiles only, never reading the TileJSON again', () => {
+      vi.useFakeTimers();
+      const { engine, map, state } = ready(setup());
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', sourceDataType: 'metadata' });
+      vi.advanceTimersByTime(BASEMAP_TIMEOUT_MS);
+      expect(engine.status().basemap).toBe('degraded');
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[0]);
+      expect(refreshesOf(map)).toEqual([['openmaptiles', undefined]]);
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[1]);
+      expect(refreshesOf(map)).toHaveLength(2);
+      expect(reloads(map)).toEqual([]);
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} });
+      expect(engine.status().basemap).toBe('ok');
+      vi.advanceTimersByTime(120000);
+      expect(refreshesOf(map)).toHaveLength(2);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('loads again without a notice a base map that is up and lost its TileJSON with a rebuilt style', () => {
+      vi.useFakeTimers();
+      const onStatus = vi.fn();
+      const { engine, map, state } = ready(setup({ onStatus }));
+      const up = context => {
+        context.state.emit(context.map, 'sourcedata', { sourceId: 'openmaptiles', sourceDataType: 'metadata' });
+        context.state.emit(context.map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} });
+      };
+      const rebuild = context => {
+        context.state.loseContext(context.map);
+        context.state.restoreContext(context.map);
+        context.state.emit(context.map, 'style.load');
+      };
+      up({ map, state });
+      rebuild({ map, state });
+      // The rebuilt source reads its TileJSON again and the read fails: the drawn tiles went with the old source.
+      fail(state, map);
+      expect(engine.status().basemap).toBe('ok');
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[0] - 1);
+      expect(basemapSource(map).setUrlCalls).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(basemapSource(map).setUrlCalls).toEqual([TILEJSON]);
+      fail(state, map);
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[1]);
+      expect(basemapSource(map).setUrlCalls).toEqual([TILEJSON, TILEJSON]);
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} });
+      vi.advanceTimersByTime(120000);
+      expect(basemapSource(map).setUrlCalls).toHaveLength(2);
+      expect(onStatus.mock.calls.map(([status]) => status.basemap)).not.toContain('degraded');
+      expect(vi.getTimerCount()).toBe(0);
+
+      // A rebuilt TileJSON that hangs: loaded again after the first-tile wait, still without a notice.
+      const hanging = ready(setup());
+      up(hanging);
+      rebuild(hanging);
+      vi.advanceTimersByTime(BASEMAP_TIMEOUT_MS + BASEMAP_RETRY_DELAYS_MS[0]);
+      expect(basemapSource(hanging.map).setUrlCalls).toEqual([TILEJSON]);
+      expect(hanging.engine.status().basemap).toBe('ok');
+
+      // Tiles in time after the rebuild: nothing is loaded again, and a failed TileJSON read after them changes nothing.
+      const quick = ready(setup());
+      up(quick);
+      rebuild(quick);
+      up(quick);
+      fail(quick.state, quick.map);
+      vi.advanceTimersByTime(120000);
+      expect(reloads(quick.map)).toEqual([]);
+      expect(refreshesOf(quick.map)).toEqual([]);
+      expect(quick.engine.status().basemap).toBe('ok');
+    });
+
     it('stops every attempt on destroy and when the map becomes unavailable', () => {
       vi.useFakeTimers();
       const { engine, map, state } = ready(setup());
