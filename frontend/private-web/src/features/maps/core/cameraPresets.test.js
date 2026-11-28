@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DASHBOARD_POSITIONS } from '../../dashboard/dashboardPositions';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
+import { GLOBE_BLEND_ZOOMS } from '../style/occStyle';
 import {
   AIRPORT_FOLLOW_MAX_ZOOM, AIRPORT_LOCK_MARGIN_M, AIRPORT_LOCK_MIN_ZOOM, APPROACH_RADIUS_NM, CAMERA_3D, CAMERA_3D_WIDE,
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
   airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
   defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
-  presetForZoom, presetTargets, ringBounds, sameFits, standBounds, standPolygonPresetBounds, targetFor,
+  presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
   thresholdsFromFits, transitionFor, unionBounds,
 } from './cameraPresets';
 
@@ -367,6 +368,32 @@ describe('camera presets', () => {
     // Without the world's fit (a Mercator map) or before the fits, no blend.
     expect(globeBlendFromFits(fitZooms(cameraForWidth(1440), targets))).toBeNull();
     expect(globeBlendFromFits(null)).toBeNull();
+  });
+
+  it('the globe blend stays while it serves the fits, so an inset or a resize does not reload the map (perf lane, 2026-11-28)', () => {
+    // Monitoreo at 1920 × 1000: a new blend goes flat half a zoom earlier than the fits' (3.9 / 5.85), globe to 3.65.
+    const fits = { world: 1.7, region: 6.1, approach: 9.3, airfield: 14, ramp: 15.5 };
+    const blend = stableGlobeBlend(null, fits);
+    expect(blend).toEqual({ globe: expect.closeTo(3.65, 9), mercator: expect.closeTo(5.35, 9) });
+    expect(blend.globe).toBeGreaterThan(fits.world);
+    // The inspector or the board take up to half a zoom from the fits, a resize gives some back: the same object.
+    expect(stableGlobeBlend(blend, { ...fits, world: 1.4, region: 5.65 })).toBe(blend);
+    expect(stableGlobeBlend(blend, { ...fits, world: 2.2, region: 6.5 })).toBe(blend);
+    expect(stableGlobeBlend(blend, fits)).toBe(blend);
+    // The style's fallback serves that Monitoreo: its first fits set nothing.
+    expect(stableGlobeBlend(GLOBE_BLEND_ZOOMS, fits)).toBe(GLOBE_BLEND_ZOOMS);
+    // Región no longer all Mercator, the world no longer all globe, or too far from the fits: a new blend that serves.
+    for (const moved of [{ ...fits, region: 5.5 }, { ...fits, world: 4 }, { ...fits, region: 7.5 }]) {
+      const next = stableGlobeBlend(blend, moved);
+      expect(next).not.toEqual(blend);
+      expect(next.globe).toBeGreaterThanOrEqual(moved.world);
+      expect(next.mercator).toBeLessThanOrEqual(moved.region - 0.25);
+      expect(stableGlobeBlend(next, moved)).toBe(next);
+    }
+    // A blend that is not two finite zooms in order is replaced; without the fits the current one stays.
+    expect(stableGlobeBlend({ globe: 5, mercator: 4 }, fits)).toEqual(blend);
+    expect(stableGlobeBlend(blend, null)).toBe(blend);
+    expect(stableGlobeBlend(null, null)).toBeNull();
   });
 
   it('M8: the world view and the RD framing sit outside the four views, whose fits and thresholds stay the same', () => {

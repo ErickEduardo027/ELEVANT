@@ -519,8 +519,9 @@ export function createMapEngine({
   }
 
   // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
-  // MapLibre's setProjection changes a property of the style, never the style (no setStyle); put back after a context
-  // loss only once the engine has moved it.
+  // MapLibre's setProjection needs no setStyle, but for an expression it rebuilds the projection and reloads every
+  // source (see setProjection below), so the engine sets it only when it changes; put back after a context loss only
+  // once the engine has moved it.
   let projection = style?.projection ? structuredClone(style.projection) : null;
   let projectionKey = JSON.stringify(projection);
   let projectionMoved = false;
@@ -748,9 +749,11 @@ export function createMapEngine({
 
     /**
      * The projection (perf lane of 2026-11-28: Monitoreo's globe blends into Mercator at zooms derived from the fits,
-     * style/occStyle.js: globeProjection): a MapLibre ProjectionSpecification. MapLibre's setProjection changes a
-     * property of the style, never the style (no setStyle). The same projection again changes nothing. Nothing without
-     * a map or without a projection.
+     * style/occStyle.js: globeProjection): a MapLibre ProjectionSpecification, without a setStyle. It is not cheap:
+     * MapLibre 6.16 compares the name of its projection with the `type` of the new one, which never match for an
+     * expression, so each call destroys the projection, builds a new one and its transform, and reloads every source
+     * (style.ts: setProjection, _applyProjection). Callers keep it stable (core/cameraPresets.js: stableGlobeBlend);
+     * the same projection again changes nothing here. Nothing without a map or without a projection.
      */
     setProjection(next) {
       if (!live() || next == null) return;

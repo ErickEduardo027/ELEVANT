@@ -79,8 +79,8 @@ import {
   applyRegionalDrawing, createRegionalApplied, radarCredit, regionalDrawing, startRegionalLoop, withPinnedRegional,
 } from './regionalWeather';
 import {
-  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, globeBlendFromFits, isInBounds,
-  isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
+  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds,
+  isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
   transitionFor, unionBounds,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
@@ -630,6 +630,8 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  *   `view=world` as no view. The globe is drawn only from afar (perf lane of 2026-11-28): it blends into Mercator
  *   between the zooms core/cameraPresets.js derives from the fits (globeBlendFromFits: all globe in «0 Mundo», all
  *   Mercator from just under the region fit), set with the engine's setProjection (GLOBE_BLEND_ZOOMS before the fits).
+ *   The blend stays while it still serves the fits (stableGlobeBlend): a new one rebuilds MapLibre's projection and
+ *   reloads every source, so insets and resizes within its margins leave it.
  *   While the projection is not all Mercator the three.js aircraft wait, their frames being Mercator's, and so does
  *   the animated traffic (PR M2): there the GeoJSON icons draw every aircraft (core/aircraft3d.js: projected3d).
  *   `defaultView` may also be 'rd', the framing of the Dominican Republic and Puerto Rico (core/cameraPresets.js).
@@ -1458,10 +1460,12 @@ const OccMapView = forwardRef(function OccMapView({
     const fits = fitZooms((bounds, options) => engine.cameraForBounds(bounds, {
       ...options, padding: inset, absolutePadding: true,
     }), current, { world: latest.current.hasWorld === true });
-    // The globe (M8) blends into Mercator against these fits (perf lane of 2026-11-28): the engine sets a new blend
-    // only when it changes, on this map or on one re-created for the theme, whose style starts from the fallback.
+    // The globe (M8) blends into Mercator against these fits (perf lane of 2026-11-28). The blend stays while it still
+    // serves them (stableGlobeBlend): in MapLibre 6.16 a new expression projection rebuilds the projection and reloads
+    // every source, so an inset (the inspector, the board) or a resize must not move it. A map re-created for the theme
+    // starts with it in its style, and the engine sets nothing then.
     if (latest.current.hasWorld === true) {
-      const blend = globeBlendFromFits(fits) ?? globeBlendRef.current ?? GLOBE_BLEND_ZOOMS;
+      const blend = stableGlobeBlend(globeBlendRef.current ?? GLOBE_BLEND_ZOOMS, fits);
       globeBlendRef.current = blend;
       engine.setProjection(globeProjection(blend));
       markProjection(rootRef.current, engine.getCamera()?.zoom, blend);
@@ -2067,7 +2071,10 @@ const OccMapView = forwardRef(function OccMapView({
     const engine = createMapEngine({
       maplibre,
       host: hostRef.current,
-      style: buildOccStyle({ basemap: props.basemap, overlays, theme: props.theme, projection: props.projection }),
+      style: buildOccStyle({
+        basemap: props.basemap, overlays, theme: props.theme, projection: props.projection,
+        globeBlend: globeBlendRef.current ?? GLOBE_BLEND_ZOOMS,
+      }),
       camera: start,
       interactive: props.interactive,
       attribution: buildAttribution([], { aircraftDataLabel: props.aircraftDataLabel, creditsLabel: props.creditsLabel }),

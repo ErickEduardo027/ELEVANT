@@ -763,6 +763,41 @@ describe('OccMap animated traffic (PR M2)', () => {
     expect(trafficProperties(map).get(DEMO_ID)).toMatchObject({ animated: false });
   });
 
+  // Review of the perf lane (2026-11-28): in MapLibre 6.16 every setProjection of an expression rebuilds the projection
+  // and reloads every source, so the inspector, the board or a resize must not move the blend (stableGlobeBlend).
+  it('on the globe, insets and a resize within the margins set no projection again (perf lane of 2026-11-28)', async () => {
+    const ref = createRef();
+    const view = props => <OccMap ref={ref} defaultView="region" projection="globe" mapOptions={{ fadeDuration: 0, minZoom: 1 }}
+      {...props} />;
+    const { rerender } = render(view({ insets: { top: 0, right: 0, bottom: 0, left: 0 } }));
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    const blend = ref.current.projectionBlend();
+    const reloads = map.projectionReloads ?? 0;
+    // The inspector opens and closes, the board unfolds: the fits move, the blend and the map's sources stay.
+    rerender(view({ insets: { top: 0, right: 220, bottom: 0, left: 0 } }));
+    await settle();
+    rerender(view({ insets: { top: 0, right: 220, bottom: 0, left: 120 } }));
+    await settle();
+    rerender(view({ insets: { top: 0, right: 0, bottom: 0, left: 0 } }));
+    await settle();
+    act(() => fake.state.resize(map, { width: 1300 }));
+    await settle();
+    expect(ref.current.projectionBlend()).toEqual(blend);
+    expect(map.projectionReloads ?? 0).toBe(reloads);
+    // A screen so narrow that Región would no longer be all Mercator: one new blend, once.
+    act(() => fake.state.resize(map, { width: 500 }));
+    await settle();
+    const narrow = ref.current.projectionBlend();
+    expect(narrow.mercator).toBeLessThan(blend.mercator);
+    expect(map.getProjection()).toEqual(globeProjection(narrow));
+    expect(map.projectionReloads).toBe(reloads + 1);
+    act(() => fake.state.resize(map, { width: 500 }));
+    await settle();
+    expect(map.projectionReloads).toBe(reloads + 1);
+  });
+
   it('a Mercator map sets no projection and exposes no blend (perf lane of 2026-11-28)', async () => {
     const ref = createRef();
     const { container } = render(<OccMap ref={ref} defaultView="approach" mapOptions={{ fadeDuration: 0 }} />);

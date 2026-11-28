@@ -456,11 +456,15 @@ function createModule(state) {
       return this.sky === undefined ? undefined : clone(this.sky);
     }
 
-    // As MapLibre 6.16: a property of the style (no setStyle).
+    // As MapLibre 6.16 (style.ts: setProjection): no setStyle, but an expression projection never matches the name of
+    // the projection in place, so every call rebuilds it and reloads every source; the fake records that reload
+    // ('reloadSources') and counts it (projectionReloads), so tests can pin how often it happens.
     setProjection(projection) {
       this._requireStyle();
       this._record('setProjection', [clone(projection)]);
       this.projection = clone(projection);
+      this.projectionReloads = (this.projectionReloads ?? 0) + 1;
+      this._record('reloadSources', []);
     }
 
     getProjection() {
