@@ -1299,6 +1299,30 @@ describe('map engine', () => {
     expect(engine.rendererInfo()).toBeNull();
   });
 
+  it('renderStats counts the tiles of each source by zoom, the overscaled ones and the centre height (FOLLOW-ALTITUD)', () => {
+    const { engine, map } = ready(setup());
+    const tile = (z, overscaledZ = z) => ({ tileID: { canonical: { z }, overscaledZ } });
+    // The base map split past its z14 (MapLibre's zoomLevelsToOverscale) and overscaled past that.
+    const tiles = new Map([['a', tile(12)], ['b', tile(14)], ['c', tile(16)], ['d', tile(18)], ['e', tile(18)],
+      ['f', tile(18, 20)]]);
+    map.style = {
+      _layers: { land: { type: 'fill', source: 'openmaptiles', isHidden: () => false },
+        traffic: { type: 'custom', source: 'traffic' } },
+      tileManagers: { openmaptiles: { getRenderableIds: () => [...tiles.keys()], getTileByID: key => tiles.get(key) } },
+    };
+    map.getCenterElevation = () => 10_349.4;
+    expect(engine.renderStats()).toMatchObject({
+      elevation: 10_349.4,
+      layers: 1,
+      sources: [{ id: 'openmaptiles', tiles: 6, byZoom: { 12: 1, 14: 1, 16: 1, 18: 3 }, overscaled: { 20: 1 } }],
+    });
+    // A source MapLibre holds no tiles of yet, and a map without a centre height.
+    map.style.tileManagers = {};
+    map.getCenterElevation = () => undefined;
+    expect(engine.renderStats()).toMatchObject({ elevation: null,
+      sources: [{ id: 'openmaptiles', tiles: null, byZoom: null, overscaled: null }] });
+  });
+
   it('getVisibleBounds is the part of the map the insets leave in sight, never more than getBounds', () => {
     const { engine, fake, map, state } = ready(setup({ camera: { center: [-68.3634, 18.5674], zoom: 15 } }));
     const [[west, south], [east, north]] = engine.getBounds();

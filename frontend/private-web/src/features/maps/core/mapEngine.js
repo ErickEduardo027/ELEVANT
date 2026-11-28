@@ -1033,6 +1033,9 @@ export function createMapEngine({
      * What MapLibre has to go through each frame (PR M2, 2026-11-28: the map lab's CPU profile of «Seguir en 3D»), or
      * null without a style: `{ zoom, pitch, layers, sources: [{ id, tiles }] }`, the layers it draws at this zoom and,
      * for each source one of them reads, the tiles it holds for the frame. Read from MapLibre's internals, for the lab.
+     * FOLLOW-ALTITUD (2026-11-28): also `elevation`, the height of the camera's centre in metres (the followed aircraft's
+     * in the air, or null), and each source's tiles by their zoom (`byZoom`: `{ [z]: count }`) and, past the source's
+     * own zoom, by the zoom MapLibre reparses them at (`overscaled`: each one a request of its own for the same tile).
      */
     renderStats() {
       const style = live() ? map.style : null;
@@ -1041,8 +1044,24 @@ export function createMapEngine({
       const layers = Object.values(style._layers).filter(layer => layer.type !== 'custom' && !layer.isHidden?.(zoom));
       const used = new Set(layers.map(layer => layer.source).filter(Boolean));
       const managers = style.tileManagers ?? style.sourceCaches ?? {};
-      const sources = [...used].map(id => ({ id, tiles: managers[id]?.getRenderableIds?.().length ?? null }));
-      return { zoom, pitch: map.getPitch(), layers: layers.length, sources };
+      const sources = [...used].map(id => {
+        const ids = managers[id]?.getRenderableIds?.() ?? null;
+        if (ids === null) return { id, tiles: null, byZoom: null, overscaled: null };
+        const byZoom = {};
+        const overscaled = {};
+        for (const key of ids) {
+          const tileID = managers[id].getTileByID?.(key)?.tileID ?? null;
+          const z = tileID?.canonical?.z;
+          if (Number.isFinite(z)) byZoom[z] = (byZoom[z] ?? 0) + 1;
+          if (Number.isFinite(tileID?.overscaledZ) && tileID.overscaledZ > z) {
+            overscaled[tileID.overscaledZ] = (overscaled[tileID.overscaledZ] ?? 0) + 1;
+          }
+        }
+        return { id, tiles: ids.length, byZoom, overscaled };
+      });
+      const elevation = map.getCenterElevation?.();
+      return { zoom, pitch: map.getPitch(), elevation: Number.isFinite(elevation) ? elevation : null, layers: layers.length,
+        sources };
     },
 
     /** The pixel ratio the map draws at, or null without a map (PR M7: the 3D governor lowers it). */
