@@ -6,8 +6,9 @@ import { expect, production, test } from '../support/test.mjs';
 // process links every program anew (no program cache, no shader cache on disk), so no earlier test of the run has
 // already compiled them. The parked Copa B738 (CM893, its glTF models) is chosen on airfield-3d-replay at a frozen
 // instant, and «Seguir en 3D» is pressed in the data block:
-// - from the 2D map (`pitch=2d`, the path of Panorama): no 3D layer before the click, so the click itself adds it, and
-//   its onAdd, its warm-up and the first draw of the detailed aircraft all fall after the click;
+// - from the 2D map (`pitch=2d`, the path of Panorama): the layer is already on the map, as the animated traffic's
+//   (PR M2), and draws the aircraft flat (their sprites and tags), none in 3D and no detailed one, so the detailed
+//   aircraft's model, its programs and its first draw all fall after the click;
 // - from the 3D view (the scene's own): the layer already draws the traffic, and its warm-up ran before the click.
 // Every long task the page reports (PerformanceObserver 'longtask', observing from the document's start) is recorded;
 // for OCC_COLD_ENTRY_SECONDS (15) from the click, none may block the page for more than OCC_COLD_ENTRY_MAX_TASK_MS
@@ -20,7 +21,7 @@ const at = seconds => new Date(Date.parse(NOON) + seconds * 1_000).toISOString()
 // Chrome's GPU process keeps the programs it linked, in memory and on disk: a cold entry needs neither.
 const COLD_GPU_ARGS = Object.freeze(['--disable-gpu-program-cache', '--disable-gpu-shader-disk-cache']);
 const ENTRIES = Object.freeze([
-  ['from the 2D map, where the click adds the 3D layer (Panorama)', '2d'],
+  ['from the 2D map, where the layer draws the traffic flat (Panorama)', '2d'],
   ['from the 3D view, where the layer already draws', null],
 ]);
 
@@ -65,9 +66,14 @@ coldTest.describe('the cold entry into follow mode in 3D (HOTFIX-3D)', () => {
       const gpu = await gpuReport(page, testInfo);
       await labIdle(page);
       if (pitch === '2d') {
-        // No 3D layer on the 2D map at a frozen instant: the click adds it.
+        // The 2D map at a frozen instant still animates its traffic (PR M2): the layer draws the aircraft flat, with no
+        // aircraft in 3D and no detailed one; the click adds the detailed aircraft.
         await expect(page.getByTestId('occ-map')).toHaveAttribute('data-occ-3d', 'off');
-        expect(await stats(page), 'no 3D layer before the click').toBeNull();
+        await expect.poll(async () => (await stats(page))?.sprites ?? 0, { message: 'the traffic drawn flat' })
+          .toBeGreaterThan(0);
+        const flat = await stats(page);
+        expect(flat, 'no aircraft in 3D before the click').toMatchObject({ instances: 0, meshes: 0 });
+        expect(flat.detail, 'no detailed aircraft before the click').toBeUndefined();
       } else {
         await expect.poll(async () => (await stats(page))?.instances ?? 0, { message: 'the 3D aircraft drawn' })
           .toBeGreaterThan(0);
