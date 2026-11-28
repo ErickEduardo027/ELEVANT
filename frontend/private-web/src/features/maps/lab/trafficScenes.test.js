@@ -10,7 +10,9 @@ import { TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_HEX as HEX, TRAFFIC_NOON, TRAFFIC_ST
 import { trafficFeatures, trafficOnScreen } from '../traffic/trafficFeatures';
 import { sourceChip } from '../ui/MapSourceStatus';
 import { SCENES, findScene } from './scenes';
-import { LAB_STALE_LATE_S, TRAFFIC_SCENARIOS, labTraffic } from './trafficScenes';
+import {
+  CRUISE_FEED, CRUISE_HEX, CRUISE_PARKED_STAND, LAB_STALE_LATE_S, TRAFFIC_SCENARIOS, feedScenarioAt, labTraffic,
+} from './trafficScenes';
 
 const NOON = Date.parse(TRAFFIC_NOON);
 const drawnOf = id => {
@@ -222,5 +224,34 @@ describe('the traffic scenes of the map lab', () => {
     expect(drawn(KEY.arrival)).toMatchObject({ quality: 'live', mode: 'live', ageS: 4 });
     expect(drawn(KEY.departed)).toMatchObject({ quality: 'live', mode: 'coast', ageS: 20, statusKey: 'noSignal' });
     expect(drawn(KEY.noFix)).toMatchObject({ quality: 'estimated', mode: 'estimate', hex: null });
+  });
+
+  // FOLLOW-ALTITUD (2026-11-28): ZZZ752 at cruise and parked, read every 5 s, the scenes of map-lab.follow3d-tiles.
+  it('cruise-follow-air and cruise-follow-ground: ZZZ752 at FL340 and 450 kt, and parked on B24', () => {
+    const air = findScene('cruise-follow-air').traffic;
+    const ground = findScene('cruise-follow-ground').traffic;
+    expect(air.feed).toBe(CRUISE_FEED);
+    expect(CRUISE_FEED.periodMs).toBe(5_000);
+    const fixOf = (scenario, readAtMs) => {
+      const read = feedScenarioAt(scenario, readAtMs);
+      expect(isOccAirPicture(read.picture, TRAFFIC_STATION_ID, 'short')).toBe(true);
+      expect(isOccMapFlights(read.flights, TRAFFIC_STATION_ID)).toBe(true);
+      expect(read.picture.aircraft).toHaveLength(1);
+      expect(read.feed).toBe(CRUISE_FEED);
+      return read.picture.aircraft[0];
+    };
+    const first = fixOf(air, NOON);
+    const later = fixOf(air, NOON + 45_000);
+    expect(first).toMatchObject({ hex: CRUISE_HEX, typeIcaoCode: 'B738', altitudeFeet: 34_000, groundSpeedKnots: 450,
+      onGround: false, trackDegrees: 300 });
+    // 30 NM north-west of PUJ, and 45 s later about 10.4 km on (450 kt), its fix 2 s before each read.
+    const ARP = [-68.3634, 18.5674];
+    expect(haversineM(ARP, [first.longitude, first.latitude]) / nmToM(1)).toBeCloseTo(30, 0);
+    expect(haversineM([first.longitude, first.latitude], [later.longitude, later.latitude])).toBeCloseTo(10_418, -2);
+    expect(Date.parse(later.positionAt)).toBe(NOON + 43_000);
+    const parked = fixOf(ground, NOON + 45_000);
+    const stand = MDPC_LAYOUT.stands.find(item => item.code === CRUISE_PARKED_STAND);
+    expect(parked).toMatchObject({ hex: CRUISE_HEX, onGround: true, groundSpeedKnots: 0, altitudeFeet: null,
+      longitude: stand.center[0], latitude: stand.center[1] });
   });
 });

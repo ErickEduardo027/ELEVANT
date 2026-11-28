@@ -7,7 +7,7 @@ import { SCENARIO_AGENTS, boardStand, boardVisit } from '../testing/mapFixtures'
 import { TRAFFIC_FLIGHT_KEY } from '../testing/trafficFixtures';
 import { createAerodromeWeather } from '../testing/weatherFixtures';
 import { GALLERY_SCENARIO, SHOWCASE_SCENARIO } from './aircraftShowcaseScene';
-import { FEED_SCENARIOS, LAB_CHOSEN_HEX, TRAFFIC_SCENARIOS } from './trafficScenes';
+import { CRUISE_HEX, FEED_SCENARIOS, LAB_CHOSEN_HEX, TRAFFIC_SCENARIOS } from './trafficScenes';
 import { OFFPLAN_KEY, REPLAY_KEYS, replayScenarioAt } from './replayScenes';
 
 // The fixed scenes of the map lab (app/map-lab, development only): synthetic data over the internal reference
@@ -532,6 +532,22 @@ export const SCENES = deepFreeze([
     description: 'El vuelo demo rodando hacia la A6 entre el mismo tráfico, leído cada 10 s con 3 s de retraso.',
     view: 'airfield',
   }), traffic: FEED_SCENARIOS['perf-airfield-feed'] },
+  // FOLLOW-ALTITUD (2026-11-28): what the base map asks for while «Seguir en 3D» follows an aircraft at cruise, and the
+  // same aircraft parked as the reference (map-lab.follow3d-tiles.spec.mjs; open without `?t=`).
+  { ...scene('cruise-follow-air', {
+    title: 'Medición: seguir en 3D un avión en crucero',
+    description: 'ZZZ752 (B738) a FL340 y 450 kt, 30 NM al noroeste de PUJ, cruzando la costa hacia el mar, elegido y '
+      + 'leído cada 5 s (datos inventados): «Seguir en 3D» sobre él.',
+    view: 'approach',
+    selection: { kind: 'aircraft', id: CRUISE_HEX },
+  }), traffic: FEED_SCENARIOS['cruise-follow-air'] },
+  { ...scene('cruise-follow-ground', {
+    title: 'Medición: seguir en 3D el mismo avión estacionado',
+    description: 'ZZZ752 (B738) estacionado en la B24, elegido y leído cada 5 s (datos inventados): la referencia en '
+      + 'tierra de «Seguir en 3D».',
+    view: 'approach',
+    selection: { kind: 'aircraft', id: CRUISE_HEX },
+  }), traffic: FEED_SCENARIOS['cruise-follow-ground'] },
   // CN-29: AA465 live north-west of Higüey, off its plan: the approach it still flies, smooth onto the final of 08, and
   // the tags of the aircraft crowded at the terminals.
   trafficScene('approach-live-offplan', {
