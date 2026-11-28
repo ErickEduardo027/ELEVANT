@@ -24,6 +24,20 @@ const NDB = 'Radioayuda NDB';
 const legend = page => page.getByRole('list', { name: 'Leyenda' });
 const legendEntry = (page, text) => legend(page).getByRole('listitem').filter({ hasText: text });
 
+// CN-32: the legend and the layers menu fly out of the map's control rail in the same place, so opening one folds the
+// other. The legend is read open, with the menu closed, and the menu's checkboxes with the menu open.
+async function openLegend(page) {
+  const button = page.getByRole('button', { name: 'Leyenda', exact: true });
+  if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
+  await expect(legend(page)).toBeVisible();
+}
+
+async function openLayers(page) {
+  const button = page.getByRole('button', { name: 'Capas', exact: true });
+  if (await button.getAttribute('aria-expanded') !== 'true') await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+}
+
 test.describe('map lab references', () => {
   test.skip(production, 'The map lab exists in development only.');
 
@@ -84,7 +98,7 @@ test.describe('map lab references', () => {
     await openLab(page, `scene=approach-references&t=${NOON}`);
     await labIdle(page);
     // The layers menu has the Referencias group of design E7 after Tráfico, with the defaults of Aproximación.
-    await page.getByRole('button', { name: 'Capas' }).click();
+    await openLayers(page);
     const references = page.getByRole('group', { name: 'Referencias' });
     await expect(references).toBeVisible();
     await expect(references.getByRole('checkbox')).toHaveCount(5);
@@ -96,18 +110,21 @@ test.describe('map lab references', () => {
     // Without the centrelines the runway in use and its ticks leave the map and the legend.
     await references.getByRole('checkbox', { name: 'Ejes de pista' }).uncheck();
     await labIdle(page);
+    await openLegend(page);
     await expect(legendEntry(page, CENTRELINES)).toHaveCount(0);
     await expect(legendEntry(page, RUNWAY_BY_WIND)).toHaveCount(0);
+    await openLayers(page);
     await references.getByRole('checkbox', { name: 'Ejes de pista' }).check();
     await labIdle(page);
+    await openLegend(page);
     await expect(legendEntry(page, RUNWAY_BY_WIND)).toHaveCount(1);
     // The choice is the difference from the view's default, kept in the browser; back to the default, nothing is kept.
     expect(await page.evaluate(() => window.localStorage.getItem('elevant-occ-map-layers:v1'))).toBeNull();
-    await page.getByRole('button', { name: 'Capas' }).click();
 
     // The ramp shows none of them: the legend explains the stands and the airfield alone.
     await page.evaluate(() => window.__occMapLab.flyToPreset('ramp'));
     await labIdle(page);
+    await expect(legend(page)).toBeVisible();
     for (const text of [RINGS, CENTRELINES, RUNWAY_BY_WIND, AIRPORT, NIGHT]) {
       await expect(legendEntry(page, text), text).toHaveCount(0);
     }
@@ -117,6 +134,7 @@ test.describe('map lab references', () => {
     await expect(legendEntry(page, NIGHT)).toHaveCount(1);
     await openLab(page, `scene=region-references-night&t=${NOON}`);
     await labIdle(page);
+    await expect(legend(page)).toBeVisible();
     await expect(legendEntry(page, NIGHT)).toHaveCount(0);
   });
 
@@ -126,6 +144,7 @@ test.describe('map lab references', () => {
     const ourAirports = credits.locator('a', { hasText: 'OurAirports' });
     const references = page.getByRole('group', { name: 'Referencias' });
     const toggle = async (names, on) => {
+      await openLayers(page);
       for (const name of names) await references.getByRole('checkbox', { name }).setChecked(on);
       await labIdle(page);
     };
@@ -147,8 +166,8 @@ test.describe('map lab references', () => {
     }
     // Without the airports and the navaids nothing of OurAirports is on screen (Región draws no navaid and no
     // centreline): its credit goes, the base map's stays. Back with the airports.
-    await page.getByRole('button', { name: 'Capas' }).click();
     await toggle(['Aeropuertos de la región', 'Radioayudas'], false);
+    await openLegend(page);
     await expect(legendEntry(page, AIRPORT)).toHaveCount(0);
     await expect(ourAirports).toHaveCount(0);
     await expect(credits).toContainText('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles');
@@ -160,8 +179,8 @@ test.describe('map lab references', () => {
     await openLab(page, `scene=approach-references&t=${NOON}`);
     await labIdle(page);
     await expect(ourAirports).toHaveCount(1);
-    await page.getByRole('button', { name: 'Capas' }).click();
     await toggle(['Aeropuertos de la región', 'Radioayudas'], false);
+    await openLegend(page);
     await expect(legendEntry(page, CENTRELINES)).toHaveCount(1);
     await expect(ourAirports).toHaveCount(1);
     await toggle(['Ejes de pista'], false);
