@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, createFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { createImageResolver } from '../style/mapImages';
-import { buildOccStyle, groupLayerIds } from '../style/occStyle';
+import { buildOccStyle, globeProjection, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
   liveEngineCount, ORBIT_AIR_TILES,
@@ -778,6 +778,79 @@ describe('map engine', () => {
     expect(map.calls.filter(call => call.method === 'setTiles')).toHaveLength(2);
   });
 
+  // Hotfix of 2026-11-28, step 2: a frame of the satellite loop whose tiles fail, by an `error` or by a quiet 404.
+  it('reports the tiles a raster source failed to load, through onSourceError and failedTiles, and heldTiles', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/GeoColor/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png';
+    const at = time => latest.replace('/default/default/', `/default/${time}/`);
+    const style = buildOccStyle({ overlays: [OVERLAY, {
+      sources: { 'occ-weather-loop-0': { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 7 } },
+      layers: [{ slot: 'weather', id: 'occ-weather-loop-0-image', type: 'raster', source: 'occ-weather-loop-0',
+        layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.loop' } }],
+    }] });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onSourceError = vi.fn(({ sourceId }) => sourceId === 'occ-weather-loop-0');
+    const { engine, map, state } = ready(setup({ style, onSourceError }));
+    expect(engine.failedTiles('occ-weather-loop-0')).toBe(0);
+
+    // A 404: MapLibre 6.16 fires nothing and keeps the tile `errored`; failedTiles counts it, without a request.
+    state.setTileStates(map, 'occ-weather-loop-0', ['loaded', 'errored', 'errored', 'loading']);
+    const calls = map.calls.length;
+    expect(engine.failedTiles('occ-weather-loop-0')).toBe(2);
+    expect(engine.failedTiles('nowhere')).toBe(0);
+    // HOTFIX-GOES-2: heldTiles counts every tile it holds, whatever its state, the same guarded way.
+    expect(engine.heldTiles('occ-weather-loop-0')).toBe(4);
+    expect(engine.heldTiles('nowhere')).toBe(0);
+    expect(engine.loadedTiles('occ-weather-loop-0')).toBe(1);
+    expect(engine.loadedTiles('nowhere')).toBe(0);
+    expect(map.calls).toHaveLength(calls);
+    // HOTFIX-GOES-2 review: MapLibre never asks again for an errored tile; reloadFailedTiles asks for those only.
+    expect(engine.reloadFailedTiles('occ-weather-loop-0')).toBe(2);
+    expect(map.calls.slice(calls)).toEqual([{ method: 'refreshTiles',
+      args: ['occ-weather-loop-0', [{ x: 1, y: 0, z: 6 }, { x: 2, y: 0, z: 6 }]] }]);
+    expect(engine.reloadFailedTiles('nowhere')).toBe(0);
+    state.setTileStates(map, 'occ-weather-loop-0', ['loaded', 'loading']);
+    expect(engine.reloadFailedTiles('occ-weather-loop-0')).toBe(0);
+    expect(map.calls).toHaveLength(calls + 1);
+    state.setTileStates(map, 'occ-weather-loop-0', ['loaded', 'errored', 'errored', 'loading']);
+
+    // Another failure fires `error` with the source: handled, it is not logged; a source nobody handles is.
+    const tile = { tileID: { canonical: { x: 1, y: 2, z: 5 } } };
+    const failure = new Error('Internal Server Error');
+    state.emit(map, 'error', { sourceId: 'occ-weather-loop-0', tile, error: failure });
+    expect(onSourceError).toHaveBeenCalledExactlyOnceWith({ sourceId: 'occ-weather-loop-0', tile, error: failure });
+    expect(error).not.toHaveBeenCalled();
+    state.emit(map, 'error', { sourceId: 'occ-stands', error: new Error('Bad GeoJSON') });
+    expect(onSourceError).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledTimes(1);
+
+    // New tiles: until MapLibre reloads the source (its `content` source data), what it holds and what fails are of
+    // the tiles before, so nothing is reported.
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-28T16:20:00Z')]);
+    state.setTileStates(map, 'occ-weather-loop-0', ['errored', 'loaded']);
+    expect(engine.failedTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.heldTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.reloadFailedTiles('occ-weather-loop-0')).toBe(0);
+    state.emit(map, 'error', { sourceId: 'occ-weather-loop-0', tile, error: failure });
+    expect(onSourceError).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledTimes(1);
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(engine.failedTiles('occ-weather-loop-0')).toBe(1);
+    expect(engine.heldTiles('occ-weather-loop-0')).toBe(2);
+    state.emit(map, 'error', { sourceId: 'occ-weather-loop-0', tile, error: failure });
+    expect(onSourceError).toHaveBeenCalledTimes(3);
+
+    // Without a style (a context loss) or a map, there is nothing to read.
+    state.loseContext(map);
+    expect(engine.failedTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.heldTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.reloadFailedTiles('occ-weather-loop-0')).toBe(0);
+    engine.destroy();
+    expect(engine.failedTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.heldTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.loadedTiles('occ-weather-loop-0')).toBe(0);
+    expect(engine.reloadFailedTiles('occ-weather-loop-0')).toBe(0);
+  });
+
   it('setPaint sets a paint property of a layer once the style has loaded, and leaves a missing layer alone', () => {
     // Lane M7: the frames of a weather loop switch their raster-opacity.
     const { engine, map, state } = setup();
@@ -1301,6 +1374,47 @@ describe('map engine', () => {
     expect(map.styleCalls).toHaveLength(0);
   });
 
+  it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
+    const style = buildOccStyle({ basemap: false, projection: 'globe' });
+    const context = setup({ style });
+    const { engine, map, state } = context;
+    const projectionCalls = () => map.calls.filter(call => call.method === 'setProjection');
+    // The style's projection until the engine moves it.
+    expect(engine.getProjection()).toEqual(globeProjection());
+    const blend = globeProjection({ globe: 3.9, mercator: 5.85 });
+    // Before the style has loaded the call waits.
+    engine.setProjection(blend);
+    expect(projectionCalls()).toHaveLength(0);
+    ready(context);
+    expect(projectionCalls()).toHaveLength(1);
+    expect(map.getProjection()).toEqual(blend);
+    // The same blend again, even as another object, changes nothing; a copy is kept.
+    engine.setProjection(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    blend.type[3] = 1;
+    expect(projectionCalls()).toHaveLength(1);
+    expect(engine.getProjection()).toEqual(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    // A context loss drops it with the style; the rebuilt style gets the moved blend back.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(projectionCalls()).toHaveLength(2);
+    expect(map.getProjection()).toEqual(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    // Nothing asked: nothing changes. The projection is a property of the style: never a setStyle.
+    engine.setProjection(null);
+    expect(projectionCalls()).toHaveLength(2);
+    expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('a style without a projection is never given one by a context loss (perf lane, 2026-11-28)', () => {
+    const context = ready(setup());
+    const { engine, map, state } = context;
+    expect(engine.getProjection()).toBeNull();
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(map.calls.filter(call => call.method === 'setProjection')).toHaveLength(0);
+  });
+
   it('onUserGesture hears a person pan, zoom, rotate and tilt the map, never a move the code makes', () => {
     const onUserGesture = vi.fn();
     const onCamera = vi.fn();
@@ -1468,8 +1582,8 @@ describe('map engine', () => {
     map.painter = { context: { gl } };
     expect(engine.rendererInfo()).toEqual({ renderer: 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11)',
       vendor: 'Google Inc. (Intel)' });
-    // A browser without the extension answers the plain strings.
-    gl.getExtension = () => null;
+    // A browser without the extension answers the plain strings (another context: read again).
+    map.painter = { context: { gl: { ...gl, getExtension: () => null } } };
     expect(engine.rendererInfo()).toEqual({ renderer: 'WebKit WebGL', vendor: 'WebKit' });
     engine.destroy();
     expect(engine.rendererInfo()).toBeNull();
@@ -1497,6 +1611,28 @@ describe('map engine', () => {
     map.getCenterElevation = () => undefined;
     expect(engine.renderStats()).toMatchObject({ elevation: null,
       sources: [{ id: 'openmaptiles', tiles: null, byZoom: null, overscaled: null }] });
+  });
+
+  it('rendererInfo asks WebGL once per context, again after a context loss or restore (PERF-MONITOREO)', () => {
+    const { engine, map, state } = ready(setup());
+    const gl = { RENDERER: 0x1f01, VENDOR: 0x1f00, getParameter: vi.fn(key => (key === 0x1f01 ? 'GPU' : 'Vendor')),
+      getExtension: vi.fn(() => null) };
+    map.painter = { context: { gl } };
+    for (let read = 0; read < 20; read += 1) expect(engine.rendererInfo()).toEqual({ renderer: 'GPU', vendor: 'Vendor' });
+    expect(gl.getExtension).toHaveBeenCalledTimes(1);
+    expect(gl.getParameter).toHaveBeenCalledTimes(2);
+    // A caller that changes the answer does not change the cache.
+    engine.rendererInfo().renderer = 'changed';
+    expect(engine.rendererInfo().renderer).toBe('GPU');
+
+    // The browser may hand back the same context object after a restore: it is read again all the same.
+    state.emit(map, 'webglcontextlost');
+    state.emit(map, 'webglcontextrestored');
+    engine.rendererInfo();
+    engine.rendererInfo();
+    expect(gl.getExtension).toHaveBeenCalledTimes(2);
+    expect(gl.getParameter).toHaveBeenCalledTimes(4);
+    engine.destroy();
   });
 
   it('getVisibleBounds is the part of the map the insets leave in sight, never more than getBounds', () => {

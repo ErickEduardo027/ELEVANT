@@ -74,11 +74,12 @@ export const DETAIL_MIN_ZOOM = 16.5;
 
 /**
  * What the 3D may draw under the map's projection (M8): in Mercator, `minZoom` and `followedId` as given; on the globe,
- * nothing below `globeMercatorZoom` (style/occStyle.js: GLOBE_MERCATOR_ZOOM), where the globe is Mercator again, because
- * the layer composes Mercator frames: the 3D threshold is at least that zoom and the followed aircraft («Seguir en 3D»)
+ * nothing below `globeMercatorZoom`, where the globe is all Mercator again (perf lane of 2026-11-28: the `mercator` of
+ * the blend OccMap derives from the fits, core/cameraPresets.js: globeBlendFromFits; style/occStyle.js:
+ * GLOBE_MERCATOR_ZOOM before them), because the layer composes Mercator frames: the 3D threshold is at least that zoom and the followed aircraft («Seguir en 3D»)
  * keeps its 2D symbol below it. `animates` (integration of M8 with M2) says whether the layer may animate the traffic:
- * always in Mercator, and on the globe only from that zoom, so below it the GeoJSON icons draw every aircraft as before
- * (no aircraft of Monitoreo's world view ever goes missing).
+ * always in Mercator, and on the globe only from that zoom, so while the projection is not all Mercator the GeoJSON
+ * icons draw every aircraft as before (no aircraft of Monitoreo's world view ever goes missing).
  */
 export function projected3d({ projection = 'mercator', zoom, minZoom, followedId = null, globeMercatorZoom }) {
   if (projection !== 'globe' || !Number.isFinite(globeMercatorZoom)) return { minZoom, followedId, animates: true };

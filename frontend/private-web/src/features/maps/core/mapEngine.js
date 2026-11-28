@@ -114,10 +114,14 @@ const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
  * @param {(gesture: { kind: 'pan'|'zoom'|'rotate'|'pitch' }) => void} [options.onUserGesture] when a person starts to
  *   move the map: a drag or an arrow key pans, the wheel, a pinch or a zoom button zooms, and the map rotates or tilts.
  *   Moves made by code never call it. From then until the move ends `isInteracting()` is true.
+ * @param {(event: { sourceId: string, tile: object|null, error: unknown }) => boolean} [options.onSourceError] when a
+ *   source other than the base map reports an error MapLibre fires (hotfix of 2026-11-28: a frame of the satellite
+ *   loop); `true` means it was handled and is not logged. An error of a raster source given new tiles and not yet
+ *   reloaded belongs to its tiles before and is not reported. MapLibre 6.16 fires none for a 404 tile (failedTiles).
  */
 export function createMapEngine({
   maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions,
-  onStatus, onCamera, onIdle, onRender, onResize, onClick, onDoubleClick, onPointerMove, onUserGesture,
+  onStatus, onCamera, onIdle, onRender, onResize, onClick, onDoubleClick, onPointerMove, onUserGesture, onSourceError,
 } = {}) {
   if (!maplibre) throw new TypeError('createMapEngine needs the maplibre-gl module');
   if (!host?.ownerDocument) throw new TypeError('createMapEngine needs a host element');
@@ -168,6 +172,9 @@ export function createMapEngine({
   const featureStates = new Map();
   // The tiles a raster source was given at run time (PR M8: the satellite images pinned to their time), by source.
   const rasterTiles = new Map();
+  // The raster sources given new tiles that MapLibre has not reloaded yet (hotfix of 2026-11-28): until their next
+  // `content` source data, the tiles MapLibre holds of them, failed or not, are of their tiles before.
+  const reloadingRaster = new Set();
   const idleWaiters = new Set();
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
@@ -181,6 +188,8 @@ export function createMapEngine({
   }
 
   const live = () => map !== null && !destroyed;
+  // rendererInfo's reading of the GPU and the WebGL context it came from (`{ gl, renderer, vendor }`), or null.
+  let gpuInfo = null;
 
   // Runs a call that needs the style now, or keeps it for when the style has loaded. `drop` settles a caller that
   // waits for the call when the map goes first (destroyed or unavailable).
@@ -445,6 +454,21 @@ export function createMapEngine({
     if (map.getSource(source)) map.setFeatureState({ source, id }, state);
   }
 
+  // The tiles MapLibre holds of a source (failedTiles, heldTiles, loadedTiles, reloadFailedTiles): none without a map or
+  // a style, for a source it does not have, and for a raster source given new tiles that it has not reloaded yet.
+  // No request.
+  function heldTilesOf(sourceId) {
+    if (!live() || reloadingRaster.has(sourceId)) return [];
+    const managers = map.style?.tileManagers ?? map.style?.sourceCaches ?? null;
+    const manager = managers?.[sourceId];
+    if (typeof manager?.getIds !== 'function' || typeof manager.getTileByID !== 'function') return [];
+    return manager.getIds().map(id => manager.getTileByID(id));
+  }
+
+  function countTiles(sourceId, matches) {
+    return heldTilesOf(sourceId).filter(matches).length;
+  }
+
   // A raster source takes `tiles` only when it does not have them already: MapLibre reloads a source on every setTiles.
   function applyRasterTiles(sourceId, tiles) {
     const source = map.getSource(sourceId);
@@ -452,6 +476,7 @@ export function createMapEngine({
     const current = typeof source.serialize === 'function' ? source.serialize()?.tiles : source.tiles;
     if (JSON.stringify(current ?? null) === JSON.stringify(tiles)) return;
     source.setTiles([...tiles]);
+    reloadingRaster.add(sourceId);
   }
 
   // What MapLibre does not keep through a context loss or a worker restart. MapLibre 6.16 rebuilds a raster source with
@@ -461,6 +486,7 @@ export function createMapEngine({
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
+    if (projectionMoved) runWhileLoading(applyProjection);
   }
 
   function markStyleReady({ restore }) {
@@ -612,6 +638,17 @@ export function createMapEngine({
     if (typeof map.setSky === 'function') map.setSky(sky ?? undefined);
   }
 
+  // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
+  // MapLibre's setProjection needs no setStyle, but for an expression it rebuilds the projection and reloads every
+  // source (see setProjection below), so the engine sets it only when it changes; put back after a context loss only
+  // once the engine has moved it.
+  let projection = style?.projection ? structuredClone(style.projection) : null;
+  let projectionKey = JSON.stringify(projection);
+  let projectionMoved = false;
+  function applyProjection() {
+    if (projection !== null && typeof map.setProjection === 'function') map.setProjection(structuredClone(projection));
+  }
+
   // Close up (M4, setCloseUp): the layers whose metadata says `'occ:closeUp': 'hide'` are hidden whatever their group,
   // and those with an `'occ:closeUpFilter'` draw only what it lets through, on top of their own filter. The visibility
   // each group was last given (setGroupVisibility) is what a hidden layer gets back.
@@ -672,10 +709,12 @@ export function createMapEngine({
     });
     listen('webglcontextlost', () => {
       styleReady = false;
+      gpuInfo = null;
     });
     // MapLibre 6.16 rebuilds the style after this event and loads it on a later frame: restore on that style.load,
     // or now when the style is already there.
     listen('webglcontextrestored', () => {
+      gpuInfo = null;
       if (map.isStyleLoaded()) markStyleReady({ restore: true });
     });
     listen('error', event => {
@@ -692,10 +731,14 @@ export function createMapEngine({
       } else if (isGpuError(maplibre, event?.error)) {
         becomeUnavailable('webgl');
       } else {
+        const sourceId = typeof event?.sourceId === 'string' ? event.sourceId : null;
+        if (sourceId !== null && reloadingRaster.has(sourceId)) return;
+        if (sourceId !== null && onSourceError?.({ sourceId, tile: event.tile ?? null, error: event.error }) === true) return;
         console.error(event?.error ?? event);
       }
     });
     listen('sourcedata', event => {
+      if (event?.sourceDataType === 'content') reloadingRaster.delete(event.sourceId);
       keepAttributionClosed();
       if (event?.sourceId !== BASEMAP_SOURCE_ID) return;
       if (event.tile) basemapTile();
@@ -835,6 +878,30 @@ export function createMapEngine({
       return sky === null ? null : structuredClone(sky);
     },
 
+    /**
+     * The projection (perf lane of 2026-11-28: Monitoreo's globe blends into Mercator at zooms derived from the fits,
+     * style/occStyle.js: globeProjection): a MapLibre ProjectionSpecification, without a setStyle. It is not cheap:
+     * MapLibre 6.16 compares the name of its projection with the `type` of the new one, which never match for an
+     * expression, so each call destroys the projection, builds a new one and its transform, and reloads every source
+     * (style.ts: setProjection, _applyProjection). Callers keep it stable (core/cameraPresets.js: stableGlobeBlend);
+     * the same projection again changes nothing here. Nothing without a map or without a projection.
+     */
+    setProjection(next) {
+      if (!live() || next == null) return;
+      const value = structuredClone(next);
+      const key = JSON.stringify(value);
+      if (key === projectionKey) return;
+      projection = value;
+      projectionKey = key;
+      projectionMoved = true;
+      whenStyleReady(applyProjection);
+    },
+
+    /** The projection of the style or the last setProjection, a copy, or null. */
+    getProjection() {
+      return projection === null ? null : structuredClone(projection);
+    },
+
     setData(sourceId, data) {
       whenStyleReady(() => {
         map.getSource(sourceId)?.setData(data);
@@ -853,6 +920,56 @@ export function createMapEngine({
       const list = Object.freeze([...tiles]);
       rasterTiles.set(sourceId, list);
       whenStyleReady(() => applyRasterTiles(sourceId, list));
+    },
+
+    /**
+     * How many tiles MapLibre holds of the source `sourceId` that failed to load (hotfix of 2026-11-28: a frame of the
+     * satellite loop GIBS answers with 404, which MapLibre 6.16 keeps quiet, tile_manager.ts `_loadTile`), read from its
+     * tile manager; 0 without a map or a style, for a source it does not have, and for a raster source given new tiles
+     * that it has not reloaded yet. It reads what MapLibre holds: no request.
+     */
+    failedTiles(sourceId) {
+      return countTiles(sourceId, tile => tile?.state === 'errored');
+    },
+
+    /**
+     * How many tiles MapLibre holds of the source `sourceId`, in any state (hotfix of 2026-11-28, HOTFIX-GOES-2: the
+     * loop skips a satellite frame only when most of them failed), read the same guarded way as `failedTiles`.
+     */
+    heldTiles(sourceId) {
+      return countTiles(sourceId, () => true);
+    },
+
+    /**
+     * How many tiles MapLibre holds of the source `sourceId` that loaded (HOTFIX-GOES-2: a skipped satellite frame
+     * shows again once most of its tiles load), read the same guarded way as `failedTiles`.
+     */
+    loadedTiles(sourceId) {
+      return countTiles(sourceId, tile => tile?.state === 'loaded');
+    },
+
+    /**
+     * Asks MapLibre once again for the tiles of the source `sourceId` that failed, and only those (HOTFIX-GOES-2:
+     * MapLibre never asks again for an `errored` tile until the source reloads; map.refreshTiles, as the base map does).
+     * Returns how many it asked for: 0 without a map or a style, while a raster source given new tiles reloads, or with
+     * no failed tile.
+     */
+    reloadFailedTiles(sourceId) {
+      if (!styleReady) return 0;
+      const ids = [];
+      for (const tile of heldTilesOf(sourceId)) {
+        const canonical = tile?.tileID?.canonical;
+        if (tile?.state !== 'errored' || !['x', 'y', 'z'].every(key => Number.isInteger(canonical?.[key]))) continue;
+        ids.push({ x: canonical.x, y: canonical.y, z: canonical.z });
+      }
+      if (ids.length === 0) return 0;
+      try {
+        map.refreshTiles(sourceId, ids);
+      } catch (error) {
+        console.error(`The OCC map could not ask again for the tiles of ${sourceId}.`, error);
+        return 0;
+      }
+      return ids.length;
     },
 
     /** Applies a GeoJSONSourceDiff; the promise settles when MapLibre has taken it (or at once without a map). */
@@ -1127,16 +1244,23 @@ export function createMapEngine({
 
     /**
      * The GPU the map draws with (PR M2: the frame meter and the visual suite's GPU runs), `{ renderer, vendor }` as
-     * WebGL reports them (unmasked where the browser allows it), or null without a map or a context.
+     * WebGL reports them (unmasked where the browser allows it), or null without a map or a context. Read once per
+     * WebGL context (2026-11-28, PERF-MONITOREO: getExtension and two getParameter stall the GPU pipeline ~10 ms on an
+     * Intel UHD, and the meter asked every FRAME_METER_READ_MS); a context loss, its restore or another context reads
+     * it again.
      */
     rendererInfo() {
       if (!live()) return null;
       const gl = map.painter?.context?.gl ?? null;
       if (!gl || typeof gl.getParameter !== 'function') return null;
-      const debug = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
-      const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-      const vendor = gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
-      return { renderer: typeof renderer === 'string' ? renderer : null, vendor: typeof vendor === 'string' ? vendor : null };
+      if (gpuInfo?.gl !== gl) {
+        const debug = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+        const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+        const vendor = gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
+        gpuInfo = { gl, renderer: typeof renderer === 'string' ? renderer : null,
+          vendor: typeof vendor === 'string' ? vendor : null };
+      }
+      return { renderer: gpuInfo.renderer, vendor: gpuInfo.vendor };
     },
 
     /**
@@ -1226,6 +1350,7 @@ export function createMapEngine({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      gpuInfo = null;
       stopBasemapRecovery();
       releaseMap();
       customLayers.clear();

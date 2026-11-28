@@ -8,7 +8,7 @@ import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { PUJ_ARP, RD_BOUNDS, WORLD_CAMERA, boundsCenter, presetTargets } from '../../maps/core/cameraPresets';
 import { liveEngineCount } from '../../maps/core/mapEngine';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
-import { OPENFREEMAP_TILEJSON, globeSky } from '../../maps/style/occStyle';
+import { OPENFREEMAP_TILEJSON, globeProjection, globeSky } from '../../maps/style/occStyle';
 import { referenceFeatures } from '../../maps/style/referenceLayers';
 import { administratorAccess, DepartmentAccessProvider } from '../../access/DepartmentAccessContext';
 import { DepartmentPermissionCodes } from '../../access/testAccess';
@@ -133,7 +133,8 @@ describe('FlightMap', () => {
     expect(style.sources['occ-reference']).toBeDefined();
     // M8: the globe with its atmosphere, in the dark theme the map follows (its `theme` prop is ignored), and a zoom
     // out to 1.
-    expect(style.projection).toEqual({ type: 'globe' });
+    // The globe blends into Mercator (perf lane of 2026-11-28): the style starts from the fallback blend.
+    expect(style.projection).toEqual(globeProjection());
     expect(style.sky).toEqual(globeSky('dark'));
     expect(map.options.minZoom).toBe(1);
     expect(map.options.maxZoom).toBe(19.5);
@@ -142,6 +143,13 @@ describe('FlightMap', () => {
     expect(map.getCenter().lng).toBeCloseTo(boundsCenter(RD_BOUNDS)[0], 9);
     expect(map.getCenter().lat).toBeCloseTo(boundsCenter(RD_BOUNDS)[1], 9);
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'region');
+    // Once fitted, the globe is all Mercator from just under Región (perf lane of 2026-11-28): this view is drawn flat.
+    loadStyle(map);
+    const [, , , globeZoom, , mercatorZoom] = map.getProjection().type;
+    expect(map.getProjection()).toEqual(globeProjection({ globe: globeZoom, mercator: mercatorZoom }));
+    expect(globeZoom).toBeGreaterThan(WORLD_CAMERA.zoom);
+    expect(map.getZoom()).toBeGreaterThanOrEqual(mercatorZoom);
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-projection', 'mercator');
     expect(screen.getByTestId('flight-map-container').querySelectorAll('.maplibregl-canvas')).toHaveLength(1);
     expect(document.querySelector('.maplibregl-marker')).toBeNull();
     loadStyle(map);
