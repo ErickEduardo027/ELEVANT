@@ -31,6 +31,11 @@ import { expect, production, test } from '../support/test.mjs';
 //   z18 and more; at a pitch at or under 60° (78.5° − fov/2) every tile takes the centre's zoom;
 // - map.setSourceTileLodParams(maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId) only changes the variable zoom
 //   above (defaults 9.314 and 3), not the split depth.
+// After the fix (2026-11-28, core/mapEngine.js ORBIT_AIR_TILES: from 300 m over the field the map's maxZoom is 18, so
+// nothing past the base map's z14 is split, and the orbit's own constrain keeps the camera's zoom up to 22), same
+// machine and settings: at cruise, «Persecución» 26-37 / 26-36, z14 2-8 requests of 2-6 tiles (three runs; the view
+// covered by 15 tiles, none deeper than z14); «Muy cerca» 33 / 30, z14 10 of 7; parked (unchanged code path) 50 / 23 and
+// 47 / 22.
 // Seen too: once «Seguir en 3D» starts on ZZZ752 in the air, the map draws it (frameAt) and the camera looks at it
 // where it was at the entry, while its motion moves on 10 km in 45 s, so the camera does not travel in these runs.
 

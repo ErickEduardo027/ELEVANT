@@ -917,8 +917,9 @@ export function createMapEngine({
     /**
      * «Seguir en 3D» (CN-30): `true` hands the gestures to the orbit of follow mode (OccMap): MapLibre's own drag, rotate,
      * zoom, double click and keys stop, the tilt may reach 85° and the centre may stand above the ground (the followed
-     * aircraft in the air) and the zoom 22 (M4, «Muy cerca»); `false` gives them back as they were. Nothing without a
-     * map.
+     * aircraft in the air) and the zoom 22 (M4, «Muy cerca»); `false` gives them back as they were. While it is on, a
+     * jump whose `elevation` puts the pivot in the air lowers the map's maxZoom for the base map's tiles
+     * (ORBIT_AIR_TILES, FOLLOW-ALTITUD). Nothing without a map.
      */
     setOrbitMode(on) {
       if (!live()) return;
