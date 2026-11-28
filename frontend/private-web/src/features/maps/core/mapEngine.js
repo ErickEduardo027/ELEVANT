@@ -34,6 +34,17 @@ export const BASEMAP_TILE_RELOAD_MS = 10000;
 /** The zoom range every OCC map starts with; `setCameraLimits` goes back to it for a limit given as `null`. */
 export const ENGINE_MIN_ZOOM = 4.5;
 export const ENGINE_MAX_ZOOM = 19.5;
+/**
+ * FOLLOW-ALTITUD (2026-11-28): «Seguir en 3D» of an aircraft in the air. MapLibre 6.16 splits a vector source's tiles
+ * down to the map's maxZoom − 4 (its zoomLevelsToOverscale) and asks for the source's own tile again for every piece
+ * (tile/tile_manager.ts, source/vector_tile_source.ts), and with the centre up at the aircraft's height every tile wants
+ * the zoom of a camera some hundred metres from it (geo/projection/covering_tiles.ts): at cruise the base map (z14) was
+ * asked for some 700 times at z14 in 45 s. From `aboveM` over the field until it is back under `belowM`, the map's
+ * maxZoom is `maxZoom` (14 + 4: no piece past the base map's own z14, the ground still drawn from its tiles) while a
+ * constrain of its own (map.setTransformConstrain) lets the orbit's camera keep its zoom up to 22. On the ground and
+ * near it the orbit is as before.
+ */
+export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM: 150 });
 
 const PICK_TOLERANCE_PX = 4;
 const CLUSTER_EASE_MS = 500;
@@ -502,10 +513,44 @@ export function createMapEngine({
     map.setMinZoom?.(Number.isFinite(minZoom) ? minZoom : ENGINE_MIN_ZOOM);
     if (orbitSaved !== null) {
       orbitSaved.maxZoom = limit;
-      map.setMaxZoom?.(Math.max(limit, ORBIT.maxZoom));
+      // In the air (ORBIT_AIR_TILES) the map's own limit stays where the tiles want it until the orbit comes down.
+      if (!orbitAir) map.setMaxZoom?.(orbitMaxZoom());
       return;
     }
     map.setMaxZoom?.(limit);
+  }
+
+  // The orbit's zoom limit: 22, or a larger one a screen gave (M4, M9).
+  function orbitMaxZoom() {
+    return Math.max(orbitSaved?.maxZoom ?? ENGINE_MAX_ZOOM, ORBIT.maxZoom);
+  }
+
+  // FOLLOW-ALTITUD (2026-11-28, ORBIT_AIR_TILES): whether the orbit holds an aircraft in the air, and the constrain that
+  // keeps its camera's zoom within the orbit's own range while the map's maxZoom is lower. The centre is the aircraft's
+  // as it is: the camera limits are released while following (M9).
+  let orbitAir = false;
+  const orbitAirConstrain = (center, zoom) => ({
+    center, zoom: Math.min(Math.max(+zoom, map.getMinZoom?.() ?? ENGINE_MIN_ZOOM), orbitMaxZoom()),
+  });
+
+  function setOrbitAir(on) {
+    if (on === orbitAir || typeof map.setTransformConstrain !== 'function') return;
+    orbitAir = on;
+    // The constrain first on the way up and last on the way down, so the camera's zoom is never clamped between.
+    if (on) {
+      map.setTransformConstrain(orbitAirConstrain);
+      map.setMaxZoom?.(ORBIT_AIR_TILES.maxZoom);
+    } else {
+      map.setMaxZoom?.(orbitMaxZoom());
+      map.setTransformConstrain(null);
+    }
+  }
+
+  // The height of the orbit's pivot over the field, as a jump gives it: in the air from aboveM, back down under belowM.
+  function followAltitude(elevation) {
+    if (orbitSaved === null || !Number.isFinite(elevation)) return;
+    if (!orbitAir && elevation >= ORBIT_AIR_TILES.aboveM) setOrbitAir(true);
+    else if (orbitAir && elevation < ORBIT_AIR_TILES.belowM) setOrbitAir(false);
   }
 
   // The sky (M4, setSky): the SkySpecification the map shows, or null for none; put back after a context loss.
@@ -858,7 +903,10 @@ export function createMapEngine({
     },
 
     jumpTo(options) {
-      if (live()) map.jumpTo(options);
+      if (!live()) return;
+      // «Seguir en 3D» (FOLLOW-ALTITUD): the pivot's height decides how deep the base map's tiles go (ORBIT_AIR_TILES).
+      followAltitude(options?.elevation);
+      map.jumpTo(options);
     },
 
     /** `{ center: [lng, lat], zoom, bearing, pitch }`, or `null` without a map. */
@@ -892,6 +940,8 @@ export function createMapEngine({
         return;
       }
       if (orbitSaved === null) return;
+      // In the air, the map's maxZoom and its own constrain come back first (FOLLOW-ALTITUD).
+      setOrbitAir(false);
       const saved = orbitSaved;
       orbitSaved = null;
       // The zoom limit first: the jump below ends a move, and limits that waited for it (setCameraLimits with afterMove)

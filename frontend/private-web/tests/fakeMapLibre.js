@@ -502,8 +502,24 @@ function createModule(state) {
     setMaxZoom(maxZoom) {
       this._record('setMaxZoom', [maxZoom]);
       this.options = { ...this.options, maxZoom: maxZoom ?? 22 };
+      if (this.transformConstrain) return this;
       if (this.camera.zoom > this.options.maxZoom) this.jumpTo({ zoom: this.options.maxZoom });
       return this;
+    }
+
+    // FOLLOW-ALTITUD: as MapLibre 6.16's setTransformConstrain, a function `(lngLat, zoom) => { center, zoom }` that
+    // replaces the map's own clamp of the zoom to its range (and of the centre to the world); `null` gives it back,
+    // clamping the camera at once without a move.
+    setTransformConstrain(constrain) {
+      this._record('setTransformConstrain', [constrain ? 'function' : null]);
+      this.transformConstrain = typeof constrain === 'function' ? constrain : null;
+      if (this.transformConstrain === null) this.camera.zoom = this._clampZoom(this.camera.zoom);
+      return this;
+    }
+
+    _clampZoom(zoom) {
+      if (this.transformConstrain) return this.transformConstrain(this.camera.center, zoom).zoom;
+      return Math.min(Math.max(zoom, this.options.minZoom ?? 0), this.options.maxZoom ?? 22);
     }
 
     isMoving() {
@@ -525,9 +541,7 @@ function createModule(state) {
     _setCamera({ center, zoom, bearing, pitch, elevation }) {
       if (elevation !== undefined) this.centerElevation = elevation;
       if (center !== undefined) this.camera.center = FakeLngLat.convert(center);
-      if (zoom !== undefined) {
-        this.camera.zoom = Math.min(Math.max(zoom, this.options.minZoom ?? 0), this.options.maxZoom ?? 22);
-      }
+      if (zoom !== undefined) this.camera.zoom = this._clampZoom(zoom);
       if (bearing !== undefined) this.camera.bearing = bearing;
       if (pitch !== undefined) this.camera.pitch = Math.min(Math.max(pitch, 0), this.options.maxPitch ?? 60);
     }

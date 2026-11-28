@@ -4,7 +4,7 @@ import { createImageResolver } from '../style/mapImages';
 import { buildOccStyle, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
-  liveEngineCount,
+  liveEngineCount, ORBIT_AIR_TILES,
 } from './mapEngine';
 import { occSky } from './mapSky';
 import { MAPLIBRE_WORKER_URL } from './workerUrl';
@@ -1003,6 +1003,47 @@ describe('map engine', () => {
     expect([map.getMaxZoom(), map.getMaxPitch()]).toEqual([19.5, 65]);
     expect(map.getZoom()).toBe(19.5);
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
+  });
+
+  it('following an aircraft in the air lowers the map\'s maxZoom to 18 for the base map\'s tiles, the camera keeps its zoom (FOLLOW-ALTITUD)', () => {
+    const { engine, map } = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 17 } }));
+    expect(ORBIT_AIR_TILES).toEqual({ maxZoom: 18, aboveM: 300, belowM: 150 });
+    const from = map.calls.length;
+    const calls = name => map.calls.slice(from).filter(call => call.method === name);
+    engine.setOrbitMode(true);
+    // On the ground and near it (taxiing, parked, the first metres of a climb): the orbit as before.
+    engine.jumpTo({ center: [-68.36, 18.57], zoom: 20.9, pitch: 74, elevation: 0 });
+    engine.jumpTo({ zoom: 20.9, elevation: 299 });
+    expect([map.getMaxZoom(), map.getZoom()]).toEqual([22, 20.9]);
+    expect(calls('setTransformConstrain')).toEqual([]);
+    // From 300 m: the map's limit is 14 + 4 (no split past the base map's z14), the orbit's own constrain keeps the
+    // camera's zoom up to 22; once, not every frame.
+    engine.jumpTo({ zoom: 20.9, elevation: 10_000 });
+    expect([map.getMaxZoom(), map.getZoom()]).toEqual([18, 20.9]);
+    engine.jumpTo({ zoom: 22.5, elevation: 10_100 });
+    engine.jumpTo({ zoom: 21.6, elevation: 10_200 });
+    expect(map.getZoom()).toBe(21.6);
+    expect(calls('setTransformConstrain').map(call => call.args)).toEqual([['function']]);
+    expect(calls('setMaxZoom').filter(call => call.args[0] === 18)).toHaveLength(1);
+    // A screen's limits while in the air (M9) wait for the orbit to come down; they never undo the tiles' limit.
+    engine.setCameraLimits({ maxBounds: null, minZoom: null, maxZoom: 22 });
+    expect(map.getMaxZoom()).toBe(18);
+    // Between 150 and 300 m it stays; under 150 m the orbit's 22 and MapLibre's own constrain are back.
+    engine.jumpTo({ zoom: 21.6, elevation: 200 });
+    expect(map.getMaxZoom()).toBe(18);
+    engine.jumpTo({ zoom: 21.6, elevation: 120 });
+    expect([map.getMaxZoom(), map.getZoom(), map.transformConstrain]).toEqual([22, 21.6, null]);
+    // Back in the air, then «Dejar de seguir»: everything restored exactly, the camera within the map's own range.
+    engine.jumpTo({ zoom: 21.6, elevation: 9_000 });
+    expect(map.getMaxZoom()).toBe(18);
+    engine.setOrbitMode(false);
+    expect([map.getMaxZoom(), map.getZoom(), map.transformConstrain, map.getMaxPitch()]).toEqual([22, 21.6, null, 65]);
+    // Outside the orbit an elevation changes nothing.
+    engine.setCameraLimits({});
+    engine.jumpTo({ zoom: 16, elevation: 5_000 });
+    expect([map.getMaxZoom(), map.transformConstrain]).toEqual([ENGINE_MAX_ZOOM, null]);
+    // The overlay sources are never touched: no source call at all.
+    expect(map.calls.slice(from).some(call => /Source|setTiles|setUrl|setStyle/.test(call.method))).toBe(false);
   });
 
   it('setCameraLimits and setOrbitMode do not fight: the orbit keeps zoom 22 and gives back the latest limits (M4, M9)', () => {
