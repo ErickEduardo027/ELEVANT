@@ -1149,6 +1149,38 @@ describe('map engine', () => {
     expect(map.calls.slice(from).some(call => /Source|setTiles|setUrl|setStyle/.test(call.method))).toBe(false);
   });
 
+  it('a second «Seguir en 3D» in the air lowers the maxZoom to 18 again and nothing lifts it while in the air (FOLLOW-ALTITUD)', () => {
+    const { engine, map } = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 17 } }));
+    // First follow in the air, then «Dejar de seguir»: the map's own range is back.
+    engine.setOrbitMode(true);
+    engine.jumpTo({ center: [-68.36, 18.57], zoom: 20.9, pitch: 74, elevation: 10_000 });
+    expect(map.getMaxZoom()).toBe(18);
+    engine.setOrbitMode(false);
+    expect([map.getMaxZoom(), map.transformConstrain]).toEqual([ENGINE_MAX_ZOOM, null]);
+    // The re-entry: the orbit's 22 on the ground, and 18 again with the first jump in the air, with its constrain.
+    const from = map.calls.length;
+    const calls = name => map.calls.slice(from).filter(call => call.method === name);
+    engine.setOrbitMode(true);
+    expect(map.getMaxZoom()).toBe(22);
+    engine.jumpTo({ center: [-68.5, 18.9], zoom: 20.9, pitch: 74, elevation: 10_400 });
+    expect([map.getMaxZoom(), map.getZoom(), typeof map.transformConstrain]).toEqual([18, 20.9, 'function']);
+    expect(calls('setTransformConstrain').map(call => call.args)).toEqual([['function']]);
+    // While in the air, no way a maxZoom reaches the map lifts it past 18: the frames of the follow, «Muy cerca»
+    // (zoom 22) and a screen's limits (M9), with or without a move on the way.
+    const inAir = map.calls.length;
+    for (let frame = 0; frame < 30; frame += 1) {
+      engine.jumpTo({ center: [-68.5 + frame * 1e-4, 18.9], zoom: frame % 2 ? 22 : 20.9, pitch: 80, elevation: 10_400 });
+    }
+    engine.setCameraLimits({ maxBounds: null, minZoom: null, maxZoom: 22 });
+    engine.setCameraLimits({ maxBounds: null, minZoom: null, maxZoom: 24 }, { afterMove: true });
+    map._fire('moveend', {});
+    expect(map.calls.slice(inAir).filter(call => call.method === 'setMaxZoom' && call.args[0] > 18)).toEqual([]);
+    expect([map.getMaxZoom(), map.getZoom()]).toEqual([18, 22]);
+    // Down again, the orbit gives back the latest screen limit (24) over its own 22.
+    engine.setOrbitMode(false);
+    expect([map.getMaxZoom(), map.transformConstrain]).toEqual([24, null]);
+  });
+
   it('setCameraLimits and setOrbitMode do not fight: the orbit keeps zoom 22 and gives back the latest limits (M4, M9)', () => {
     const { engine, map } = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 15 } }));
     const box = [[-68.42, 18.53], [-68.32, 18.6]];

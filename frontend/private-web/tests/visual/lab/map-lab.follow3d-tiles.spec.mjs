@@ -11,7 +11,8 @@ import { expect, production, test } from '../support/test.mjs';
 // the numbers are what MapLibre asks for, not what a network gives back: the vector tiles of the base map by zoom (every
 // request, and the distinct tiles), before the follow (the scene's load) and during it, and every 5 s the camera (zoom,
 // pitch, the height of its centre) and the tiles of the base map that cover the view (renderStats). Printed and
-// attached for the lane's numbers; the counts are not gated here (the lane's later steps add the gate).
+// attached for the lane's numbers. At cruise they are gated (CRUISE_GATE below), so a maxZoom of 22 back in the air
+// (the 942 tiles in 45 s of the VPS) fails here; parked, only printed. See CRUISE_GATE for what and why.
 //
 // First numbers (2026-11-28, SwiftShader at 1440×900, 45 s; requests / distinct tiles, of them at z14):
 // - at cruise, «Persecución»: 58 to 386 / 14 to 116, z14 46-367 requests of 2-97 tiles (three runs; all within the
@@ -48,6 +49,15 @@ const CASES = Object.freeze([
   ['parked (the reference), «Muy cerca»', 'cruise-follow-ground', 'Muy cerca'],
 ]);
 const NOTICE = /No se pudo cargar el mapa base/;
+// FOLLOW-ALTITUD (2026-11-28): the gate while following at cruise. The signature of the base map split past its z14 is
+// twofold: canonical tiles deeper than z14 in the cover (before the fix z15-z18), and the same z14 URL asked for once
+// per split child (before the fix 18-270 repeated requests, 58/14 to 386/116 requests/distinct). After it, the cover is
+// 11-15 tiles of z7-z14 with one or two of them overscaled (the z14 tiles under the camera, overscaledZ the zoom each
+// wants, one request each), and the requests are distinct but for 0-2. The count itself depends on the 1.4 s fly-in
+// (FOLLOW_3D_ENTRY_MS), which sweeps z14 tiles from the airport to the aircraft: 26-43 requests in most runs, 106 (87 at
+// z14, 85 distinct) in one of four on SwiftShader with other lanes on the machine, so the ceilings sit above that and
+// well under the 386 before the fix and the 942 of the VPS.
+const CRUISE_GATE = Object.freeze({ deepestZoom: 14, overscaledTiles: 4, repeated: 10, requests: 160, z14: 130 });
 
 const lngLat = ([lng, lat]) => [Number(lng.toFixed(4)), Number(lat.toFixed(4))];
 const followButton = page => page.getByRole('button', { name: 'Seguir en 3D', exact: true });
@@ -135,6 +145,23 @@ test.describe('the base map\'s tiles while following an aircraft at cruise in 3D
       await expect(panel(page)).toBeVisible();
       expect(result.basemap).toBe('ok');
       expect(noticeSeen, 'the notice of the base map while following').toBe(false);
+      if (scene !== 'cruise-follow-air') return;
+      // At cruise (CRUISE_GATE): nothing asked or covered past the base map's z14, no tile asked for twice over, and a
+      // fraction of the requests.
+      const zooms = counts => Object.keys(counts ?? {}).map(Number);
+      const total = counts => Object.values(counts ?? {}).reduce((sum, count) => sum + count, 0);
+      expect(zooms(following.byZoom).filter(z => z > CRUISE_GATE.deepestZoom), 'requests past z14').toEqual([]);
+      for (const sample of samples) {
+        expect(sample.coverByZoom, `the cover at ${sample.s} s`).not.toBeNull();
+        expect(zooms(sample.coverByZoom).filter(z => z > CRUISE_GATE.deepestZoom), `the cover at ${sample.s} s`)
+          .toEqual([]);
+        expect(total(sample.overscaled), `overscaled tiles at ${sample.s} s`)
+          .toBeLessThanOrEqual(CRUISE_GATE.overscaledTiles);
+      }
+      expect(following.requests - following.distinct, 'tiles asked for again while following')
+        .toBeLessThanOrEqual(CRUISE_GATE.repeated);
+      expect(following.requests, 'requests while following').toBeLessThanOrEqual(CRUISE_GATE.requests);
+      expect(following.byZoom[14] ?? 0, 'z14 requests while following').toBeLessThanOrEqual(CRUISE_GATE.z14);
     });
   }
 });
