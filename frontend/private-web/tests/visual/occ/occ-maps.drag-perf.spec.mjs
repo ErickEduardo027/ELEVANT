@@ -189,6 +189,9 @@ async function dragOnce(page, start, ms, direction) {
 }
 
 test.describe('the OCC maps dragged on the GPU', () => {
+  // A measurement of the real GPU only: the screenshot suite on SwiftShader (npm run test:visual, the 'occ' project this
+  // file falls in) skips it, so it neither slows that suite down nor fails it on a software renderer's frame counts.
+  test.skip(!gpuRun, 'Measured on the real GPU only (OCC_VISUAL_GPU=1).');
   // The traffic moves every frame only without reduced motion (the suite asks for it by default).
   test.use({ reducedMotion: 'no-preference' });
   test.setTimeout(300_000);
