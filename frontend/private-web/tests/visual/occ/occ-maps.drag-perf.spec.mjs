@@ -32,9 +32,10 @@ const IEM = 'https://mesonet.agron.iastate.edu/api/**';
 
 const SCENES = Object.freeze([
   Object.freeze({ name: 'panorama-region', screen: 'panorama', view: 'region', gated: true }),
-  Object.freeze({ name: 'monitoreo-region', screen: 'monitoreo', view: 'region', gated: true }),
-  Object.freeze({ name: 'monitoreo-approach', screen: 'monitoreo', view: 'approach', gated: true }),
-  Object.freeze({ name: 'monitoreo-world', screen: 'monitoreo', view: 'world', gated: false }),
+  // Monitoreo's globe (perf lane of 2026-11-28) is all Mercator in Región and closer, all globe in «0 Mundo».
+  Object.freeze({ name: 'monitoreo-region', screen: 'monitoreo', view: 'region', gated: true, projection: 'mercator' }),
+  Object.freeze({ name: 'monitoreo-approach', screen: 'monitoreo', view: 'approach', gated: true, projection: 'mercator' }),
+  Object.freeze({ name: 'monitoreo-world', screen: 'monitoreo', view: 'world', gated: false, projection: 'globe' }),
 ]);
 
 // Counts the frames MapLibre's canvas draws, from before the app loads: the first WebGL call of a task on that canvas
@@ -202,6 +203,7 @@ test.describe('the OCC maps dragged on the GPU', () => {
       await mapReady(map);
       await expect(map).toHaveAttribute('data-occ-basemap', 'ok', { timeout: 60_000 });
       await expect(map).toHaveAttribute('data-occ-view', scene.view, { timeout: 60_000 });
+      if (scene.projection) await expect(map).toHaveAttribute('data-occ-projection', scene.projection);
       // Its tiles, the first reads of the traffic and the first blends.
       await page.waitForTimeout(6_000);
       const gpu = await gpuReport(page, testInfo);
@@ -218,7 +220,9 @@ test.describe('the OCC maps dragged on the GPU', () => {
         await page.waitForTimeout(1_500);
       }
       const median = [...drags].sort((a, b) => a.fps - b.fps)[Math.floor(drags.length / 2)];
-      const result = { scene: scene.name, view: scene.view, median, drags };
+      const result = {
+        scene: scene.name, view: scene.view, projection: await map.getAttribute('data-occ-projection'), median, drags,
+      };
       console.log(`[drag] ${scene.name} ${JSON.stringify(result)}`);
       await testInfo.attach(`${scene.name}.json`, { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
       recordPerf(`drag-${scene.name}`, result, gpu);
