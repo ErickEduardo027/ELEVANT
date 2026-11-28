@@ -5,8 +5,9 @@ import { expect, production, test } from '../support/test.mjs';
 // lab's showcase scene (lab/aircraftShowcaseScene.js: synthetic live aircraft with the callsigns of six airlines, the
 // clock frozen), each aircraft chosen and seen up close from the side, from three quarters ahead and from high up, as
 // «Seguir en 3D» will frame it, for a person to review in test-results/visual. Beside the pictures it checks that the
-// detailed model is the one drawn (its textures painted) and measures the frames per second while the camera turns
-// round it every frame, as the follow camera does.
+// detailed model is the one drawn, its type's L2 model in its livery (PR M5: every type of the showcase has one; the
+// procedural airframe with its painted textures stands in only until the L2 model's programs are ready, HOTFIX-3D),
+// and measures the frames per second while the camera turns round it every frame, as the follow camera does.
 
 // Each aircraft: its address, the name of its pictures, its track and how far the camera stays back (zoom levels below
 // the view's): the one on final flies 150 m up, so the camera, aimed at the ground under it, frames it from further.
@@ -53,10 +54,10 @@ test.describe('map lab detailed 3D aircraft and liveries', () => {
       await foldLegend(page);
       for (const [view, bearingOf, pitch, zoom] of VIEWS) {
         await closeTo(page, `h:${hex}`, { bearing: bearingOf(track), pitch, zoom: zoom - back });
-        await expect.poll(async () => (await state3d(page))?.stats?.detail?.key ?? null).not.toBeNull();
+        await expect.poll(async () => (await state3d(page))?.stats?.detail?.level ?? null,
+          { message: `${name} in its L2 model` }).toBe('l2');
         const state = await state3d(page);
         expect(state.stats).toMatchObject({ failed: false, lost: false });
-        expect(state.stats.detail.textured, `${name} painted`).toBe(true);
         await labIdle(page);
         await shoot(page, testInfo, `liveries-${name}-${view}`);
       }
