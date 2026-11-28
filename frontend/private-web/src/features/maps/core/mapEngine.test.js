@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, createFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { createImageResolver } from '../style/mapImages';
-import { buildOccStyle, groupLayerIds } from '../style/occStyle';
+import { buildOccStyle, globeProjection, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
   liveEngineCount,
@@ -1123,6 +1123,47 @@ describe('map engine', () => {
     expect(skyCalls()).toHaveLength(3);
     // The sky is a property of the style: never a setStyle.
     expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
+    const style = buildOccStyle({ basemap: false, projection: 'globe' });
+    const context = setup({ style });
+    const { engine, map, state } = context;
+    const projectionCalls = () => map.calls.filter(call => call.method === 'setProjection');
+    // The style's projection until the engine moves it.
+    expect(engine.getProjection()).toEqual(globeProjection());
+    const blend = globeProjection({ globe: 3.9, mercator: 5.85 });
+    // Before the style has loaded the call waits.
+    engine.setProjection(blend);
+    expect(projectionCalls()).toHaveLength(0);
+    ready(context);
+    expect(projectionCalls()).toHaveLength(1);
+    expect(map.getProjection()).toEqual(blend);
+    // The same blend again, even as another object, changes nothing; a copy is kept.
+    engine.setProjection(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    blend.type[3] = 1;
+    expect(projectionCalls()).toHaveLength(1);
+    expect(engine.getProjection()).toEqual(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    // A context loss drops it with the style; the rebuilt style gets the moved blend back.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(projectionCalls()).toHaveLength(2);
+    expect(map.getProjection()).toEqual(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    // Nothing asked: nothing changes. The projection is a property of the style: never a setStyle.
+    engine.setProjection(null);
+    expect(projectionCalls()).toHaveLength(2);
+    expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('a style without a projection is never given one by a context loss (perf lane, 2026-11-28)', () => {
+    const context = ready(setup());
+    const { engine, map, state } = context;
+    expect(engine.getProjection()).toBeNull();
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(map.calls.filter(call => call.method === 'setProjection')).toHaveLength(0);
   });
 
   it('onUserGesture hears a person pan, zoom, rotate and tilt the map, never a move the code makes', () => {

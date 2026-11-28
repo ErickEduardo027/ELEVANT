@@ -14,7 +14,7 @@ import { createMotionStore } from '../traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situationModel';
 import MapDock from '../ui/MapDock';
 import MapPresetSwitcher from '../ui/MapPresetSwitcher';
-import { GLOBE_MERCATOR_ZOOM } from '../style/occStyle';
+import { globeProjection } from '../style/occStyle';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
 import { PUJ_ARP } from './cameraPresets';
 import { createRenderClock } from './frameLoop';
@@ -709,29 +709,47 @@ describe('OccMap animated traffic (PR M2)', () => {
     expect(onSelect).toHaveBeenCalledExactlyOnceWith({ kind: 'flight', id: DEMO_ID.slice(2) });
   });
 
-  // Integration of M2 with M8: under the globe the layer animates nothing below GLOBE_MERCATOR_ZOOM (its frames are
-  // Mercator's), so the GeoJSON icons draw every aircraft of the world view; from that zoom the layer animates again.
-  it('on the globe keeps the GeoJSON icons below the zoom where the globe is Mercator, and animates from it (M8)', async () => {
+  // Integration of M2 with M8 (perf lane of 2026-11-28): the layer animates nothing while the projection is not all
+  // Mercator (its frames are Mercator's), so the GeoJSON icons draw every aircraft of the world view and of the blend;
+  // where the globe of the fits is all Mercator (Región and closer) the layer animates as in Panorama.
+  it('on the globe keeps the GeoJSON icons while the projection is not all Mercator, and animates where it is (M8)', async () => {
     hoisted.createCanvas = fakeCanvas;
     vi.stubGlobal('Path2D', class Path2D {});
     window.localStorage.setItem(MODE_3D_STORAGE_KEY, '2d');
     const frames = controlledFrames();
     const { server, traffic } = demoTraffic();
     const ref = createRef();
-    render(<OccMap ref={ref} defaultView="approach" projection="globe" traffic={traffic}
-      mapOptions={{ fadeDuration: 0 }} />);
+    const { container } = render(<OccMap ref={ref} defaultView="approach" projection="globe" traffic={traffic}
+      mapOptions={{ fadeDuration: 0, minZoom: 1 }} />);
     const map = fake.state.liveMaps().at(-1);
     loadStyle(map);
     await settle();
-    act(() => ref.current.jumpTo({ zoom: GLOBE_MERCATOR_ZOOM - 2 }));
+    // The engine set the blend of the fits with setProjection: all globe below `globe`, all Mercator from `mercator`.
+    const blend = ref.current.projectionBlend();
+    expect(blend.globe).toBeLessThan(blend.mercator);
+    expect(map.getProjection()).toEqual(globeProjection(blend));
+    const root = container.querySelector('[data-occ-zoom]');
+    // The approach view is all Mercator: the layer animates there, as in Panorama.
+    expect(map.getZoom()).toBeGreaterThanOrEqual(blend.mercator);
+    expect(root.getAttribute('data-occ-projection')).toBe('mercator');
+    act(() => ref.current.jumpTo({ zoom: blend.globe - 1 }));
+    expect(root.getAttribute('data-occ-projection')).toBe('globe');
     server.at += 500;
     frames.run();
     await settle();
     server.at += 500;
     frames.run();
     expect(trafficProperties(map).get(DEMO_ID)).toMatchObject({ animated: false });
-    // In past the globe's Mercator zoom: the same frame's write hands the aircraft to the layer.
-    act(() => ref.current.jumpTo({ zoom: GLOBE_MERCATOR_ZOOM + 0.5 }));
+    // In the blend: still the icons.
+    act(() => ref.current.jumpTo({ zoom: (blend.globe + blend.mercator) / 2 }));
+    expect(root.getAttribute('data-occ-projection')).toBe('blend');
+    server.at += 500;
+    frames.run();
+    await settle();
+    expect(trafficProperties(map).get(DEMO_ID)).toMatchObject({ animated: false });
+    // In where the projection is all Mercator: the same frame's write hands the aircraft to the layer.
+    act(() => ref.current.jumpTo({ zoom: blend.mercator }));
+    expect(root.getAttribute('data-occ-projection')).toBe('mercator');
     await settle();
     server.at += 500;
     frames.run();
@@ -740,9 +758,21 @@ describe('OccMap animated traffic (PR M2)', () => {
     server.at += 100;
     frames.run();
     expect(trafficProperties(map).get(DEMO_ID)).toMatchObject({ animated: true });
-    // Out again: the icons are back at once, before the next due write.
-    act(() => ref.current.jumpTo({ zoom: GLOBE_MERCATOR_ZOOM - 0.5 }));
+    // Into the blend again: the icons are back at once, before the next due write.
+    act(() => ref.current.jumpTo({ zoom: blend.mercator - 0.05 }));
     expect(trafficProperties(map).get(DEMO_ID)).toMatchObject({ animated: false });
+  });
+
+  it('a Mercator map sets no projection and exposes no blend (perf lane of 2026-11-28)', async () => {
+    const ref = createRef();
+    const { container } = render(<OccMap ref={ref} defaultView="approach" mapOptions={{ fadeDuration: 0 }} />);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    expect(ref.current.projectionBlend()).toBeNull();
+    expect(map.calls.filter(call => call.method === 'setProjection')).toEqual([]);
+    expect(map.getProjection()).toBeUndefined();
+    expect(container.querySelector('[data-occ-zoom]').hasAttribute('data-occ-projection')).toBe(false);
   });
 
   it('keeps the GeoJSON icons when the layer cannot build its sprites, and without motion', async () => {
