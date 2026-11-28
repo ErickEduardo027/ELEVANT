@@ -163,6 +163,8 @@ export function createMapEngine({
   }
 
   const live = () => map !== null && !destroyed;
+  // rendererInfo's reading of the GPU and the WebGL context it came from (`{ gl, renderer, vendor }`), or null.
+  let gpuInfo = null;
 
   // Runs a call that needs the style now, or keeps it for when the style has loaded. `drop` settles a caller that
   // waits for the call when the map goes first (destroyed or unavailable).
@@ -575,10 +577,12 @@ export function createMapEngine({
     });
     listen('webglcontextlost', () => {
       styleReady = false;
+      gpuInfo = null;
     });
     // MapLibre 6.16 rebuilds the style after this event and loads it on a later frame: restore on that style.load,
     // or now when the style is already there.
     listen('webglcontextrestored', () => {
+      gpuInfo = null;
       if (map.isStyleLoaded()) markStyleReady({ restore: true });
     });
     listen('error', event => {
@@ -1017,16 +1021,23 @@ export function createMapEngine({
 
     /**
      * The GPU the map draws with (PR M2: the frame meter and the visual suite's GPU runs), `{ renderer, vendor }` as
-     * WebGL reports them (unmasked where the browser allows it), or null without a map or a context.
+     * WebGL reports them (unmasked where the browser allows it), or null without a map or a context. Read once per
+     * WebGL context (2026-11-28, PERF-MONITOREO: getExtension and two getParameter stall the GPU pipeline ~10 ms on an
+     * Intel UHD, and the meter asked every FRAME_METER_READ_MS); a context loss, its restore or another context reads
+     * it again.
      */
     rendererInfo() {
       if (!live()) return null;
       const gl = map.painter?.context?.gl ?? null;
       if (!gl || typeof gl.getParameter !== 'function') return null;
-      const debug = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
-      const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-      const vendor = gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
-      return { renderer: typeof renderer === 'string' ? renderer : null, vendor: typeof vendor === 'string' ? vendor : null };
+      if (gpuInfo?.gl !== gl) {
+        const debug = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+        const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+        const vendor = gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
+        gpuInfo = { gl, renderer: typeof renderer === 'string' ? renderer : null,
+          vendor: typeof vendor === 'string' ? vendor : null };
+      }
+      return { renderer: gpuInfo.renderer, vendor: gpuInfo.vendor };
     },
 
     /**
@@ -1097,6 +1108,7 @@ export function createMapEngine({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      gpuInfo = null;
       stopBasemapRecovery();
       releaseMap();
       customLayers.clear();

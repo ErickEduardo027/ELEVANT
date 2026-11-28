@@ -1292,11 +1292,33 @@ describe('map engine', () => {
     map.painter = { context: { gl } };
     expect(engine.rendererInfo()).toEqual({ renderer: 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11)',
       vendor: 'Google Inc. (Intel)' });
-    // A browser without the extension answers the plain strings.
-    gl.getExtension = () => null;
+    // A browser without the extension answers the plain strings (another context: read again).
+    map.painter = { context: { gl: { ...gl, getExtension: () => null } } };
     expect(engine.rendererInfo()).toEqual({ renderer: 'WebKit WebGL', vendor: 'WebKit' });
     engine.destroy();
     expect(engine.rendererInfo()).toBeNull();
+  });
+
+  it('rendererInfo asks WebGL once per context, again after a context loss or restore (PERF-MONITOREO)', () => {
+    const { engine, map, state } = ready(setup());
+    const gl = { RENDERER: 0x1f01, VENDOR: 0x1f00, getParameter: vi.fn(key => (key === 0x1f01 ? 'GPU' : 'Vendor')),
+      getExtension: vi.fn(() => null) };
+    map.painter = { context: { gl } };
+    for (let read = 0; read < 20; read += 1) expect(engine.rendererInfo()).toEqual({ renderer: 'GPU', vendor: 'Vendor' });
+    expect(gl.getExtension).toHaveBeenCalledTimes(1);
+    expect(gl.getParameter).toHaveBeenCalledTimes(2);
+    // A caller that changes the answer does not change the cache.
+    engine.rendererInfo().renderer = 'changed';
+    expect(engine.rendererInfo().renderer).toBe('GPU');
+
+    // The browser may hand back the same context object after a restore: it is read again all the same.
+    state.emit(map, 'webglcontextlost');
+    state.emit(map, 'webglcontextrestored');
+    engine.rendererInfo();
+    engine.rendererInfo();
+    expect(gl.getExtension).toHaveBeenCalledTimes(2);
+    expect(gl.getParameter).toHaveBeenCalledTimes(4);
+    engine.destroy();
   });
 
   it('getVisibleBounds is the part of the map the insets leave in sight, never more than getBounds', () => {

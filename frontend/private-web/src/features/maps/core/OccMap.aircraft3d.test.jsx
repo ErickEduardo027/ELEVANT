@@ -475,6 +475,19 @@ describe('OccMap animated traffic (PR M2)', () => {
     expect(heard).toHaveBeenCalledTimes(2);
     expect(ref.current.frameMeter()).toMatchObject({ frames: 3, renderer: null, aircraft: expect.any(Number) });
     expect(ref.current.frameMeter().aircraft).toBeGreaterThan(0);
+    // PERF-MONITOREO: the meter reads the GPU's name from WebGL once per context, not at each of its reads.
+    const gl = { RENDERER: 0x1f01, VENDOR: 0x1f00, getParameter: vi.fn(key => (key === 0x1f01 ? 'Intel UHD' : 'Intel')),
+      getExtension: vi.fn(() => null) };
+    map.painter = { context: { gl } };
+    for (let read = 0; read < 10; read += 1) expect(ref.current.frameMeter().renderer).toBe('Intel UHD');
+    expect(ref.current.rendererInfo()).toEqual({ renderer: 'Intel UHD', vendor: 'Intel' });
+    expect(gl.getParameter).toHaveBeenCalledTimes(2);
+    act(() => fake.state.emit(map, 'webglcontextlost'));
+    act(() => fake.state.emit(map, 'webglcontextrestored'));
+    for (let read = 0; read < 10; read += 1) ref.current.frameMeter();
+    expect(gl.getParameter).toHaveBeenCalledTimes(4);
+    expect(gl.getExtension).toHaveBeenCalledTimes(2);
+    delete map.painter;
 
     // Hidden by default; Ctrl+Alt+F anywhere on the page shows it with its Spanish words, and hides it again.
     expect(screen.queryByTestId('occ-frame-meter')).toBeNull();
