@@ -7,7 +7,7 @@ import {
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
   airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
-  defaultFlightView, destinationPoint, distanceNm, fitZooms, isInBounds, targetCenter,
+  defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
   presetForZoom, presetTargets, ringBounds, sameFits, standBounds, standPolygonPresetBounds, targetFor,
   thresholdsFromFits, transitionFor, unionBounds,
 } from './cameraPresets';
@@ -346,6 +346,27 @@ describe('camera presets', () => {
     expect(cameraAngles('region', '3d', { wide: 'yes' })).toEqual({ pitch: 0, bearing: 0 });
     expect(cameraAngles('approach', '3d', {})).toEqual({ pitch: 0, bearing: 0 });
     expect(Math.max(...Object.values(CAMERA_3D_WIDE).map(tilt => tilt.pitch))).toBeLessThan(65);
+  });
+
+  it('the globe blends into Mercator between «Mundo» and Región: all Mercator in Región and closer (perf lane, 2026-11-28)', () => {
+    const targets = presetTargets({ stands: STANDS });
+    const five = fitZooms(cameraForWidth(1440), targets, { world: true });
+    const blend = globeBlendFromFits(five);
+    // All globe up to the selector's boundary between the world and Región, all Mercator just under the region fit.
+    expect(blend.globe).toBeCloseTo(Math.min((five.world + five.region) / 2, five.region - 0.75), 9);
+    expect(blend.mercator).toBeCloseTo(five.region - 0.25, 9);
+    expect(blend.globe).toBeGreaterThan(five.world);
+    for (const view of VIEW_NAMES) expect(five[view]).toBeGreaterThanOrEqual(blend.mercator);
+    // A Región fitted at 6.1 (Monitoreo at 1920 × 1000): globe to 3.9, Mercator from 5.85.
+    expect(globeBlendFromFits({ world: 1.7, region: 6.1, approach: 9.3, airfield: 14, ramp: 15.5 }))
+      .toEqual({ globe: 3.9, mercator: expect.closeTo(5.85, 9) });
+    // A small screen whose Región comes close to the world: the blend is at least half a zoom and the world all globe.
+    const narrow = globeBlendFromFits({ world: 1.7, region: 2.6, approach: 6, airfield: 11, ramp: 12 });
+    expect(narrow.globe).toBeGreaterThanOrEqual(1.7);
+    expect(narrow.mercator - narrow.globe).toBeGreaterThanOrEqual(0.5 - 1e-9);
+    // Without the world's fit (a Mercator map) or before the fits, no blend.
+    expect(globeBlendFromFits(fitZooms(cameraForWidth(1440), targets))).toBeNull();
+    expect(globeBlendFromFits(null)).toBeNull();
   });
 
   it('M8: the world view and the RD framing sit outside the four views, whose fits and thresholds stay the same', () => {

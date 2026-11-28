@@ -140,11 +140,32 @@ const isHttpsRaster = source => source?.type === 'raster' && source.url === unde
 export const PROJECTIONS = Object.freeze(['mercator', 'globe']);
 
 /**
- * The zoom from which MapLibre's globe is plain Mercator again: its `globe` projection blends from vertical perspective
- * at zoom 11 to Mercator at 12 (maplibre-gl 6.16). Below it the three.js aircraft, which compose Mercator frames, wait
- * (core/OccMap.jsx, M8) until they learn the globe's own matrices (M2).
+ * Where Monitoreo's globe (M8) gives way to Mercator (perf lane of 2026-11-28): the globe is drawn as a vertical
+ * perspective up to `globe` and blends into plain Mercator at `mercator`, a MapLibre projection expression. Reprojecting
+ * the map onto the sphere cost the Intel UHD about 9 ms a frame in the Región view (ADR-0043, «Monitoreo al arrastrar»),
+ * where the curvature no longer shows, so the globe stays only where the world is seen from afar. These zooms are the
+ * fallback before the views are fitted: OccMap derives the real ones from the fits (core/cameraPresets.js:
+ * globeBlendFromFits), so «0 Mundo» is all globe and Región, Aproximación, Aeródromo and Rampa are all Mercator.
  */
-export const GLOBE_MERCATOR_ZOOM = 12;
+export const GLOBE_BLEND_ZOOMS = Object.freeze({ globe: 3.5, mercator: 5 });
+
+/**
+ * The zoom from which the globe of the fallback blend is plain Mercator: below it the three.js aircraft, which compose
+ * Mercator frames, and the animated traffic layer stay off (core/aircraft3d.js: projected3d); OccMap uses the blend of
+ * the fits once it has them.
+ */
+export const GLOBE_MERCATOR_ZOOM = GLOBE_BLEND_ZOOMS.mercator;
+
+/**
+ * The projection of Monitoreo's globe for a blend `{ globe, mercator }` (GLOBE_BLEND_ZOOMS by default): vertical
+ * perspective up to `globe`, Mercator from `mercator`, a linear blend between them. The engine sets it with
+ * setProjection, never setStyle; a blend that is not two finite zooms in order falls back to GLOBE_BLEND_ZOOMS.
+ */
+export function globeProjection(blend = GLOBE_BLEND_ZOOMS) {
+  const ordered = Number.isFinite(blend?.globe) && Number.isFinite(blend?.mercator) && blend.globe < blend.mercator;
+  const { globe, mercator } = ordered ? blend : GLOBE_BLEND_ZOOMS;
+  return { type: ['interpolate', ['linear'], ['zoom'], globe, 'vertical-perspective', mercator, 'mercator'] };
+}
 
 /**
  * The atmosphere round the globe (M8), in the colours of `theme`: space, a rim of air at the horizon and a fog of the
@@ -172,10 +193,13 @@ export function globeSky(theme = 'dark') {
  * keeps its order inside the slot. A source is GeoJSON, born empty, or (PR M8) a raster with its https `tiles`, taken
  * as given. Duplicate ids, other sources, unknown slots or thresholds and missing sources throw.
  * `projection` (M8) is 'mercator' (the default: the style names no projection and no sky, as before) or 'globe': the
- * style then carries `projection: { type: 'globe' }` and, unless `sky` is false or a sky of its own, the atmosphere of
- * globeSky in the theme's colours. A screen opts into the globe this way, at start, never with setStyle.
+ * style then carries the globe that blends into Mercator (globeProjection of `globeBlend`, GLOBE_BLEND_ZOOMS by
+ * default) and, unless `sky` is false or a sky of its own, the atmosphere of globeSky in the theme's colours. A screen
+ * opts into the globe this way, at start, never with setStyle; the engine moves the blend with setProjection.
  */
-export function buildOccStyle({ basemap = true, overlays = [], theme = 'dark', projection = 'mercator', sky } = {}) {
+export function buildOccStyle({
+  basemap = true, overlays = [], theme = 'dark', projection = 'mercator', sky, globeBlend = GLOBE_BLEND_ZOOMS,
+} = {}) {
   if (!PROJECTIONS.includes(projection)) throw new RangeError(`Unknown map projection: ${String(projection)}`);
   const sources = {};
   const slots = new Map(SLOT_ORDER.map(slot => [slot, []]));
@@ -231,7 +255,7 @@ export function buildOccStyle({ basemap = true, overlays = [], theme = 'dark', p
   const skySpec = sky === false || !globe ? null : (sky !== null && typeof sky === 'object' ? sky : globeSky(theme));
   return JSON.parse(JSON.stringify({
     version: 8, name: 'OCC', glyphs: GLYPHS_URL, sources, layers: ordered,
-    ...(globe ? { projection: { type: 'globe' } } : {}),
+    ...(globe ? { projection: globeProjection(globeBlend) } : {}),
     ...(skySpec ? { sky: skySpec } : {}),
   }));
 }

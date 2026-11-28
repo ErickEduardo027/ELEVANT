@@ -403,6 +403,7 @@ export function createMapEngine({
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
+    if (projectionMoved) runWhileLoading(applyProjection);
   }
 
   function markStyleReady({ restore }) {
@@ -515,6 +516,16 @@ export function createMapEngine({
   let skyKey = 'null';
   function applySky() {
     if (typeof map.setSky === 'function') map.setSky(sky ?? undefined);
+  }
+
+  // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
+  // MapLibre's setProjection changes a property of the style, never the style (no setStyle); put back after a context
+  // loss only once the engine has moved it.
+  let projection = style?.projection ? structuredClone(style.projection) : null;
+  let projectionKey = JSON.stringify(projection);
+  let projectionMoved = false;
+  function applyProjection() {
+    if (projection !== null && typeof map.setProjection === 'function') map.setProjection(structuredClone(projection));
   }
 
   // Close up (M4, setCloseUp): the layers whose metadata says `'occ:closeUp': 'hide'` are hidden whatever their group,
@@ -733,6 +744,28 @@ export function createMapEngine({
     /** The sky set (setSky), a copy, or null. */
     getSky() {
       return sky === null ? null : structuredClone(sky);
+    },
+
+    /**
+     * The projection (perf lane of 2026-11-28: Monitoreo's globe blends into Mercator at zooms derived from the fits,
+     * style/occStyle.js: globeProjection): a MapLibre ProjectionSpecification. MapLibre's setProjection changes a
+     * property of the style, never the style (no setStyle). The same projection again changes nothing. Nothing without
+     * a map or without a projection.
+     */
+    setProjection(next) {
+      if (!live() || next == null) return;
+      const value = structuredClone(next);
+      const key = JSON.stringify(value);
+      if (key === projectionKey) return;
+      projection = value;
+      projectionKey = key;
+      projectionMoved = true;
+      whenStyleReady(applyProjection);
+    },
+
+    /** The projection of the style or the last setProjection, a copy, or null. */
+    getProjection() {
+      return projection === null ? null : structuredClone(projection);
     },
 
     setData(sourceId, data) {

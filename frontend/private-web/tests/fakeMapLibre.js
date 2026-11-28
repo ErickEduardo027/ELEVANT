@@ -440,6 +440,8 @@ function createModule(state) {
       this.layers = clone(style?.layers ?? []).map(normalizeLayer);
       // M4: the sky of the style; the snapshot of a context loss keeps none, so the engine puts it back.
       this.sky = style?.sky === undefined ? undefined : clone(style.sky);
+      // The projection of the style (M8 and the perf lane of 2026-11-28); the snapshot of a context loss keeps none.
+      this.projection = style?.projection === undefined ? undefined : clone(style.projection);
       this.styleLoaded = true;
     }
 
@@ -452,6 +454,17 @@ function createModule(state) {
 
     getSky() {
       return this.sky === undefined ? undefined : clone(this.sky);
+    }
+
+    // As MapLibre 6.16: a property of the style (no setStyle).
+    setProjection(projection) {
+      this._requireStyle();
+      this._record('setProjection', [clone(projection)]);
+      this.projection = clone(projection);
+    }
+
+    getProjection() {
+      return this.projection === undefined ? undefined : clone(this.projection);
     }
 
     _layer(id) {
