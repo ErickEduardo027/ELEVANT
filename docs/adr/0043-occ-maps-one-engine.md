@@ -1473,3 +1473,30 @@ La rama de integración de los mapas (Development con M3 y M6, más M9, M8, M4, 
 Entre paréntesis, la segunda corrida. Todas las escenas pasan las puertas (al menos 30 cuadros por segundo y un p95 de 33 ms como mucho), con cifras iguales o mejores que las de M2 en la misma Intel (113,6, 121,8, 91,0 y 84,2 cuadros por segundo): la planificación por cuadro de libreas y sombras de contacto (M4, M9) y las instancias glTF L1 (M5) no rompen el presupuesto, y no hizo falta perfilar con `map-lab.follow3d-profile.spec.mjs`. Una primera corrida de `map-lab.follow3d` falló antes de medir, en la espera de 240 s a que la llegada reproducida entrara en la vista; las dos corridas siguientes pasaron. La RTX 3060 no se volvió a medir. Nada de esto acredita un despliegue ni una medición en el VPS.
 
 Esta nota, junto con la batería de la rama (vitest, lint, typecheck, `next build` y `test:delivery`) y la suite visual con sus capturas revisadas ([ADR-0044](0044-occ-noc-visual-system.md), nota «la suite visual sobre la rama de integración de los mapas»), reemplaza el *Sin verificar* de la nota «M8 del plan de mapas: verificación del carril» y el «una medición con GPU real» del *Pendiente* de la nota de M9, en lo que cubren: la suite visual fotografió el globo de Monitoreo con «Mundo» y el Mapa de posiciones con el aeropuerto en 3D. Las escenas medidas son las del laboratorio de M2: el globo y el Mapa de posiciones con el aeropuerto en 3D siguen sin una medición propia con GPU real.
+
+## Actualización (28 de noviembre de 2026). Monitoreo al arrastrar: dónde se va el cuadro
+
+En el VPS (`e17a01d1`, Intel UHD, ANGLE sobre Direct3D 11, Chrome visible, 1920 × 1000), arrastrar el mapa 2,5 s en Región daba 37-45 cuadros por segundo en Monitoreo de vuelos (globo, unos 147 aviones), con un p95 de 45-52 ms. Panorama, en la misma región con Mercator y unos 130 aviones, daba 74-79, con un p95 de 19-23 ms. Para repetirlo sin red, `tests/visual/occ/occ-maps.drag-perf.spec.mjs` abre cada pantalla en la pila aislada de la suite visual: API simulada, sesión sintética y teselas sintéticas, incluidas las de GIBS. `tests/visual/occ/fixtures/denseSky.mjs` agrega a cada lectura de tráfico 145 aviones inventados repartidos en los 250 NM alrededor de PUJ.
+
+**Cómo mide.** La prueba espera a que el mapa esté listo y a que muestre su vista. Abre el medidor (Ctrl+Alt+F), que tras el paso 1 de esta línea ya no consulta WebGL en cada lectura. Hace un arrastre de calentamiento que no cuenta y luego arrastra el mapa con el ratón real tres veces durante 2,5 s, de un lado a otro. Un cuadro dibujado se cuenta en la propia página: es la primera llamada WebGL de una tarea sobre el lienzo de MapLibre. La cifra de la escena es la mediana de los tres arrastres. Con `OCC_VISUAL_GPU=1` se exige lo mismo en Región y en Aproximación: al menos 30 cuadros por segundo y un p95 de 33 ms como mucho. «0 Mundo» solo se mide. `OCC_DRAG_REPORT_ONLY=1` mide sin exigir.
+
+**Las variantes.** Se midieron como experimentos locales que no se guardaron: un cambio por corrida, todos en Monitoreo en Región.
+
+**Dónde se midió.** En la laptop de desarrollo: Intel UHD (0x9A60), ANGLE sobre Direct3D 11, Chrome 159.0.8154.13, 1920 × 1000, densidad 1, con `next dev`. Una corrida que coincidió con la suite en GPU de otra línea dio cifras alteradas (Panorama a 40 cuadros por segundo, el ratón casi quieto) y se descartó. Las cifras de la tabla son de corridas con la máquina sin otra prueba en GPU, y las de base se repitieron dos veces con el mismo resultado.
+
+| Escena | Variante | Cuadros/s | p50 (ms) | p95 (ms) |
+| --- | --- | --- | --- | --- |
+| Panorama, Región | (referencia) | 86,5-87,4 | 9,5-9,9 | 17,1-17,4 |
+| Monitoreo, Región | (base: globo) | 59,7-59,8 | 16,3-16,8 | 25,0-26,5 |
+| Monitoreo, Aproximación | (base: globo) | 82,1-82,9 | 11,3-11,6 | 18,5-19,5 |
+| Monitoreo, «0 Mundo» | (base: globo) | 102,8-105,2 | 8,5-8,9 | 13,7-13,8 |
+| Monitoreo, Región | Mercator en vez del globo (sin GIBS ni aeropuertos del mundo, que vienen con el globo) | 129,3 | 7,1 | 11,2 |
+| Monitoreo, Región | Mercator con la base de GIBS | 123,4 | 7,5 | 12,5 |
+| Monitoreo, Región | Globo sin la base de GIBS (Black Marble) | 77,6-78,2 | 12,2-12,3 | 19,0-20,1 |
+| Monitoreo, Región | Sin las rutas de AVIAM (círculo máximo) | 61,1 | 16,3 | 24,3 |
+| Monitoreo, Región | Sin los aeropuertos del mundo | 60,1 | 16,2 | 25,9 |
+| Monitoreo, Región | Capa animada en vez de los iconos GeoJSON | 58,9 | 17,1 | 24,0 |
+
+**El costo principal es el globo en la vista Región.** Con la misma escena, cambiar a Mercator baja la mediana del cuadro de unos 16,5 ms a 7,1 ms, y Monitoreo pasa a ir más rápido que Panorama, que dibuja además el clima regional. Dentro del globo, la base de GIBS es la mitad que más se nota: quitarla ahorra unos 4,5 ms por cuadro. Sobre Mercator, en cambio, la misma base cuesta apenas 0,4 ms. Es decir, lo caro es la imagen raster reproyectada sobre el globo, que además en Región se dibuja casi transparente (opacidad 0,3, `WORLD_BASE_FADE_ZOOMS` de 4 a 7) y sigue activa hasta el umbral de Aproximación. Las rutas de AVIAM, los aeropuertos del mundo y la capa animada quedan dentro del ruido. En Aproximación el globo cuesta mucho menos (82 cuadros por segundo), y en «0 Mundo» casi nada (103-105).
+
+**Lo que no cubre.** En la pila aislada las cifras son más altas que en el VPS (60 cuadros por segundo frente a 37-45), porque el mapa base sintético tiene muy pocas formas que reproyectar y el VPS sirve el mapa base real. La proporción, en cambio, es la misma: Monitoreo en Región va a dos tercios de Panorama o menos. El siguiente paso de esta línea debe atacar el globo en Región, y no las capas de M8 ni el tráfico. Hay dos opciones: llevar el mapa a Mercator a partir de la vista Región, o dejar de dibujar la base de GIBS bajo el globo donde ya casi no se ve. Las dos deben conservar «0 Mundo» en el globo, con el resto de M8. Nada de esto acredita un despliegue ni una medición nueva en el VPS.
