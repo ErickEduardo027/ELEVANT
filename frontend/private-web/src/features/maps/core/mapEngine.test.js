@@ -1595,11 +1595,14 @@ describe('map engine', () => {
     // The base map split past its z14 (MapLibre's zoomLevelsToOverscale) and overscaled past that.
     const tiles = new Map([['a', tile(12)], ['b', tile(14)], ['c', tile(16)], ['d', tile(18)], ['e', tile(18)],
       ['f', tile(18, 20)]]);
-    map.style = {
+    const style = {
       _layers: { land: { type: 'fill', source: 'openmaptiles', isHidden: () => false },
         traffic: { type: 'custom', source: 'traffic' } },
       tileManagers: { openmaptiles: { getRenderableIds: () => [...tiles.keys()], getTileByID: key => tiles.get(key) } },
     };
+    // The fake's map.style is a getter of the tiles a test gives with setTileStates (#247), without the layers and the
+    // renderable IDs renderStats reads: this map answers MapLibre's internals of its own.
+    Object.defineProperty(map, 'style', { configurable: true, value: style });
     map.getCenterElevation = () => 10_349.4;
     expect(engine.renderStats()).toMatchObject({
       elevation: 10_349.4,
@@ -1607,7 +1610,7 @@ describe('map engine', () => {
       sources: [{ id: 'openmaptiles', tiles: 6, byZoom: { 12: 1, 14: 1, 16: 1, 18: 3 }, overscaled: { 20: 1 } }],
     });
     // A source MapLibre holds no tiles of yet, and a map without a centre height.
-    map.style.tileManagers = {};
+    style.tileManagers = {};
     map.getCenterElevation = () => undefined;
     expect(engine.renderStats()).toMatchObject({ elevation: null,
       sources: [{ id: 'openmaptiles', tiles: null, byZoom: null, overscaled: null }] });
