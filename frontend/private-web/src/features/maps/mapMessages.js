@@ -212,7 +212,7 @@ export const mapMessages = {
     },
     // The region's airports (style/referenceLayers.js), in the legend.
     // The routes from Punta Cana (style/routeLayers.js), in the legend.
-    routes: { name: 'Rutas desde Punta Cana', hint: 'grosor según vuelos diarios (AeroDataBox)' },
+    routes: { name: 'Rutas desde Punta Cana', hint: 'el destino, bajo el puntero o con el vuelo elegido (AeroDataBox)' },
     // The great circles of every AVIAM flight (M8, style/flightRouteLayers.js) and the board's filter on the map.
     flightRoutes: { name: 'Rutas de los vuelos de AVIAM', hint: 'círculo máximo entre los aeropuertos' },
     boardFilter: { name: 'Fuera del filtro del tablero', hint: 'vuelos y rutas atenuados' },
@@ -830,7 +830,7 @@ export const mapMessages = {
       unknown: '—',
       sources: { adsb: 'ADS-B', estimated: 'Estimated', reported: 'On-blocks recorded (AVIAM)' },
     },
-    routes: { name: 'Routes from Punta Cana', hint: 'width by daily flights (AeroDataBox)' },
+    routes: { name: 'Routes from Punta Cana', hint: 'the destination, under the pointer or with the chosen flight (AeroDataBox)' },
     flightRoutes: { name: 'AVIAM flight routes', hint: 'great circle between the airports' },
     boardFilter: { name: 'Outside the board filter', hint: 'flights and routes dimmed' },
     airports: {

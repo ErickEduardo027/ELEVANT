@@ -1,11 +1,12 @@
 import region from '../airport/data/region.context.json';
 import { PUJ_ARP } from '../core/cameraPresets';
 import { FONT_STACKS } from './basemapLayers';
+import { yieldsToTags } from './labelPriority';
 import { mapColorsFor } from './mapColors';
 
 // «Rutas desde Punta Cana» (ADR-0043, note of 15 November 2026): the daily routes AeroDataBox reports from the station's
-// airport, drawn in the Región view as great-circle lines from PUJ to each destination, wider for more daily flights,
-// with a label «YYZ · 6/día» along the line. A reference layer of the «Referencias» group, under the airfield and the
+// airport, drawn in the Región view as great-circle lines from PUJ to each destination, thin and faint (owner decision
+// of 2026-11-28), with the label «YYZ · 6/día» of the route under the pointer or of the chosen flight. A reference layer of the «Referencias» group, under the airfield and the
 // traffic, hidden from the derived `airfield` threshold on like the region's airports. The destination's position is the
 // one the answer gives, else the region's airports (airport/data/region.context.json); one without either is left out.
 // The data comes from the console's read (aviation-reference/useAirportRoutes.js) through OccMap's `overlayData`. Pure.
@@ -86,34 +87,75 @@ export function routeFeatures(routes, { origin = PUJ_ARP, locale = 'es', perDay 
   return { type: 'FeatureCollection', features };
 }
 
+/** The layers of the routes: the thin line of every route, the line of those shown, and their labels. */
+export const ROUTE_LINE_LAYER_ID = 'occ-routes-line';
+export const ROUTE_SHOWN_LAYER_ID = 'occ-routes-line-shown';
+export const ROUTE_LABEL_LAYER_ID = 'occ-routes-label';
+/** The layers whose filter names the routes shown (routeShownFilter). */
+export const ROUTE_SHOWN_LAYER_IDS = Object.freeze([ROUTE_SHOWN_LAYER_ID, ROUTE_LABEL_LAYER_ID]);
+/** The opacity of a route's line when nothing shows it, and when the pointer or the chosen flight does. */
+export const ROUTE_LINE_OPACITY = Object.freeze({ quiet: 0.32, shown: 0.9 });
+
+const upperCodes = codes => [...new Set((Array.isArray(codes) ? codes : [])
+  .filter(code => typeof code === 'string' && code.trim() !== '').map(code => code.trim().toUpperCase()))].sort();
+
 /**
- * The overlay of the routes for buildOccStyle (OccMap's `overlays`): the line, wider from 1 to 6 daily flights and
- * beyond, and its label along it, both in the `reference` slot and the «Rutas desde Punta Cana» group.
+ * The filter of the layers of the routes shown (ROUTE_SHOWN_LAYER_IDS): the routes whose `code` is one of `codes` (the
+ * route under the pointer, the counterpart of the chosen flight), none for none.
+ */
+export function routeShownFilter(codes = []) {
+  return ['in', ['upcase', ['to-string', ['get', 'code']]], ['literal', upperCodes(codes)]];
+}
+
+/**
+ * The codes of the routes to show (owner decision of 2026-11-28, PAN-04): the route under the pointer (`hovered`, its
+ * feature's `code`) and the airport the chosen flight comes from or goes to (`flight.counterpart`: IATA and ICAO), sorted
+ * and without repeats, so equal lists compare equal.
+ */
+export function shownRouteCodes({ hovered = null, flight = null } = {}) {
+  return upperCodes([hovered, flight?.counterpart?.iataCode, flight?.counterpart?.icaoCode]);
+}
+
+/**
+ * The overlay of the routes for buildOccStyle (OccMap's `overlays`), in the `reference` slot and the «Rutas desde Punta
+ * Cana» group. Owner decision of 2026-11-28 (QA PAN-04: 40 coral lines with their labels buried the traffic and the
+ * weather of Región): every route a thin, faint line, a little wider for more daily flights, with no label; the route
+ * under the pointer and the chosen flight's (routeShownFilter, which OccMap sets) drawn over it bright, its label «YYZ ·
+ * 6/día» along it. The source is keyed by `code`, so the label gives way to the tags of the traffic.
  */
 export function routesOverlay({ theme = 'dark' } = {}) {
   const { routes: colours } = mapColorsFor(theme);
   const metadata = { 'occ:group': ROUTES_GROUP, 'occ:maxThreshold': 'airfield' };
+  const width = (add = 0) => ['interpolate', ['linear'], ['get', 'flights'], 1, 0.6 + add, 6, 1 + add, 12, 1.4 + add];
+  const shown = routeShownFilter();
   return {
-    sources: { [ROUTES_SOURCE]: { type: 'geojson' } },
+    sources: { [ROUTES_SOURCE]: { type: 'geojson', promoteId: 'code' } },
     layers: [
       {
         slot: 'reference',
-        id: 'occ-routes-line',
+        id: ROUTE_LINE_LAYER_ID,
         type: 'line',
         source: ROUTES_SOURCE,
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': colours.line,
-          'line-opacity': 0.85,
-          'line-width': ['interpolate', ['linear'], ['get', 'flights'], 1, 1.2, 3, 2.2, 6, 3.6, 12, 5],
-        },
+        paint: { 'line-color': colours.line, 'line-opacity': ROUTE_LINE_OPACITY.quiet, 'line-width': width() },
         metadata,
       },
       {
         slot: 'reference',
-        id: 'occ-routes-label',
+        id: ROUTE_SHOWN_LAYER_ID,
+        type: 'line',
+        source: ROUTES_SOURCE,
+        filter: shown,
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': colours.line, 'line-opacity': ROUTE_LINE_OPACITY.shown, 'line-width': width(0.8) },
+        metadata,
+      },
+      {
+        slot: 'reference',
+        id: ROUTE_LABEL_LAYER_ID,
         type: 'symbol',
         source: ROUTES_SOURCE,
+        filter: shown,
         layout: {
           'symbol-placement': 'line',
           'text-field': ['get', 'label'],
@@ -122,7 +164,10 @@ export function routesOverlay({ theme = 'dark' } = {}) {
           'symbol-sort-key': ['-', 0, ['get', 'flights']],
           'text-max-angle': 30,
         },
-        paint: { 'text-color': colours.label, 'text-halo-color': colours.halo, 'text-halo-width': 1.5 },
+        paint: {
+          'text-color': colours.label, 'text-halo-color': colours.halo, 'text-halo-width': 1.5,
+          'text-opacity': yieldsToTags(),
+        },
         metadata,
       },
     ],

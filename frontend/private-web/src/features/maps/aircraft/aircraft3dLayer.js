@@ -330,6 +330,8 @@ function sameSun(a, b) {
  * - `minModelPx` (PR M7): the size floor of the traffic's models in CSS pixels (MAX_MODEL_SCALE), 0 for none;
  * - `onFailedChange(failed)` hears every change of `stats().failed`, after the lifecycle call that made it, so that a
  *   map that hides its 2D aircraft under the 3D ones shows them again while the layer has failed;
+ * - QA 2026-11-28: `onTagBoxes(boxes)` hears, after the frame, the boxes of the tags each time they are laid out
+ *   (aircraft/trafficLabels.js: boxes), and `[]` once they are gone, so the map's words under them give way;
  * - PR M2: `getInstances()` may also answer `sprites` (planSprites), drawn over the models; `theme` colours the atlas's
  *   «Demo» plate and `onSpritesFailedChange(failed)` hears when the sprites cannot be built;
  * - `createRenderer({ canvas, context })`, `buildGeometry(three, spec)`, `createModels(onLoad)` (aircraft/gltfModels.js:
@@ -362,7 +364,7 @@ export function createAircraft3dLayer({
   createSprites = createTrafficSprites, createLabels = createTrafficLabels,
   pixelRatio = () => globalThis.devicePixelRatio ?? 1, fonts = globalThis.document?.fonts ?? null,
   createModels = onLoad => (typeof three?.GLTFLoader === 'function' ? createGltfModels({ three, onLoad }) : null),
-  checkShaderErrors = shaderErrorChecks(), idle = scheduleIdle, onDrawnChange,
+  checkShaderErrors = shaderErrorChecks(), idle = scheduleIdle, onDrawnChange, onTagBoxes,
 } = {}) {
   if (three == null) throw new TypeError('The 3D aircraft layer needs the parts of three');
   if (typeof getInstances !== 'function') throw new TypeError('The 3D aircraft layer needs getInstances()');
@@ -428,6 +430,8 @@ export function createAircraft3dLayer({
   let spritesFailed = false;
   // PR M2: the tags and the chosen aircraft's ring of the animated traffic, built with the sprites.
   let labels = null;
+  // Whether the map was last told of tags on screen (onTagBoxes), so their removal tells it there are none.
+  let toldTags = false;
   // PR M5: the types' 3D models, read on demand, and the textures every livery material shares (made on first use).
   const models = createModels(() => {
     copied = false;
@@ -971,8 +975,17 @@ export function createAircraft3dLayer({
     const height = canvas?.clientHeight;
     if (!(width > 0) || !(height > 0)) return;
     sprites?.setViewport(width, height);
-    labels.frame(answer?.labels ?? null, { toPixel: pixelMapper(width, height), viewport: { width, height },
-      pixelRatio: (target?.drawingBufferWidth ?? width) / width, nowMs: time });
+    const laidOut = labels.frame(answer?.labels ?? null, { toPixel: pixelMapper(width, height),
+      viewport: { width, height }, pixelRatio: (target?.drawingBufferWidth ?? width) / width, nowMs: time });
+    if (laidOut === true) tellTags(labels.boxes());
+  }
+
+  // QA 2026-11-28 (PAN-03): the boxes of the tags laid out, after this frame (never inside MapLibre's render), so the
+  // map's words under them give way (style/labelPriority.js).
+  function tellTags(boxes) {
+    if (typeof onTagBoxes !== 'function' || (boxes.length === 0 && !toldTags)) return;
+    toldTags = boxes.length > 0;
+    Promise.resolve().then(() => onTagBoxes(boxes));
   }
 
   // The sprites of an answer (PR M2), built the first time there are any.
@@ -1406,6 +1419,7 @@ export function createAircraft3dLayer({
       sprites = null;
       labels?.dispose();
       labels = null;
+      tellTags([]);
       liveryTextures?.dispose();
       liveryTextures = null;
       // HOTFIX-3D: the warm-up, the probes and the shared materials go with the layer.

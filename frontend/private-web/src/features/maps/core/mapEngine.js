@@ -1209,6 +1209,18 @@ export function createMapEngine({
       return area === null ? [] : map.queryRenderedFeatures(area, { layers: ids });
     },
 
+    /**
+     * What MapLibre draws of `layers` in `box` (`[[left, top], [right, bottom]]`, CSS pixels from the canvas's top-left
+     * corner), as queryRenderedFeatures answers it: for a symbol layer, the words it placed there (QA 2026-11-28: the
+     * words under a tag of the traffic, style/labelPriority.js; the route under the pointer). `[]` without a map, before
+     * the style has loaded or when the style has none of the layers, which are never queried.
+     */
+    featuresIn(box, layers) {
+      if (!live() || !styleReady || !Array.isArray(box)) return [];
+      const ids = (layers ?? []).filter(id => map.getLayer(id));
+      return ids.length === 0 ? [] : map.queryRenderedFeatures(box, { layers: ids });
+    },
+
     /** The top feature of a pickable layer under `point`: `{ kind, id, feature }` from `occ:pick` / `occ:pickId`. */
     pickAt,
 

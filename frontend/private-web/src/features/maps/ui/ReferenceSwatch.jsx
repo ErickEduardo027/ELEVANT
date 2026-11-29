@@ -98,8 +98,14 @@ const DRAWINGS = Object.freeze({
   centrelines: <Centreline colour={STRONG} width={1} />,
   runwayInUse: <Centreline colour={TEXT} width={1.5} />,
   airports: <circle cx="10" cy="10" r="3" style={{ fill: tokenColour('--occ-nav'), stroke: tokenColour('--occ-faint'), strokeWidth: 1 }} />,
-  // The dot of an airport ringed in the text colour, as the map rings the airport of a flight of today.
-  counterparts: <circle cx="10" cy="10" r="5" style={{ fill: tokenColour('--occ-faint'), stroke: TEXT, strokeWidth: 2 }} />,
+  // The ring of an airport in the text colour with its centre dot, as the map rings the airport of a flight of today
+  // (QA 2026-11-28, PAN-05: an airport is never a filled dot, which is a METAR station's).
+  counterparts: (
+    <g>
+      <circle cx="10" cy="10" r="5.5" style={{ fill: tokenColour('--occ-nav'), stroke: TEXT, strokeWidth: 2.5 }} />
+      <circle cx="10" cy="10" r="2.2" style={{ fill: tokenColour('--occ-faint') }} />
+    </g>
+  ),
   vor: <NavaidSymbol image="navaid-vor-dme" />,
   ndb: <NavaidSymbol image="navaid-ndb" />,
   night: (

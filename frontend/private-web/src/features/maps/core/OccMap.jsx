@@ -49,6 +49,9 @@ import {
 } from '../style/referenceLayers';
 import { SELECTION_SOURCE, selectionFeatures, selectionOverlay } from '../style/selectionLayers';
 import { FLIGHT_ROUTES_GROUP } from '../style/flightRouteLayers';
+import {
+  ROUTE_LINE_LAYER_ID, ROUTE_SHOWN_LAYER_IDS, routeShownFilter, shownRouteCodes,
+} from '../style/routeLayers';
 import { worldBaseOverlay } from '../style/worldBaseLayers';
 import { FLIGHT_SOURCE, flightOverlay, flightsInView, toFlightFeatures } from '../traffic/flightLayers';
 import { createKeyframes, interpolateOne, writeKeyframes } from '../traffic/keyframes';
@@ -120,6 +123,8 @@ import { useRecentArrivals } from './useRecentArrivals';
 // and, when a person asks, the satellite clouds and rain of NASA GIBS pinned to the time of their image.
 
 const EMPTY = Object.freeze([]);
+// How near the pointer a route from Punta Cana is taken as under it, in px.
+const ROUTE_HOVER_PX = 4;
 const NO_FLAGS = Object.freeze({ hover: null, selected: null, related: null, sameAgent: Object.freeze(new Set()) });
 const NO_CODES = Object.freeze(new Set());
 const NO_GROUPS = Object.freeze({});
@@ -190,6 +195,17 @@ function trafficStandOf(aircraft, selection) {
   const chosen = selectedAircraftId(list, selection);
   const code = chosen === null ? null : list.find(entry => entry.id === chosen)?.standCode;
   return typeof code === 'string' && code !== '' ? mapStandCode(code) || null : null;
+}
+
+// The map flight the selection names, a flight or the ELEVANT aircraft of one (its `counterpart` names the route from
+// Punta Cana it shows: style/routeLayers.js), or null.
+function chosenFlightOf(selection, { flights, trafficFlights, aircraft }) {
+  if (selection?.kind === 'flight') {
+    return matchFlight(flights ?? EMPTY, selection.id) ?? matchFlight(trafficFlights ?? EMPTY, selection.id) ?? null;
+  }
+  if (selection?.kind !== 'aircraft') return null;
+  const flightKey = (aircraft ?? EMPTY).find(entry => entry?.id === selection.id)?.flightKey ?? null;
+  return flightRowOf(flights, flightKey) ?? flightRowOf(trafficFlights, flightKey);
 }
 
 // Where the traffic draws the ELEVANT aircraft a flight id names (any id matchFlight reads), as `[lng, lat]`, or null.
@@ -1159,6 +1175,8 @@ const OccMapView = forwardRef(function OccMapView({
 
   // The traffic (PR M5). The aircraft of other traffic under the pointer, whose tag shows while it is there.
   const trafficFocusRef = useRef(null);
+  // The code of the route from Punta Cana under the pointer (style/routeLayers.js), or null.
+  const routeHoverRef = useRef(null);
 
   // The 3D aircraft of a write (PR M7, core/aircraft3d.js): the aircraft it drew and those the stands draw, planned at the
   // camera's zoom from the polygons threshold on; answers the ids the 3D draws, whose 2D silhouettes give way. PR M2: a
@@ -1741,6 +1759,38 @@ const OccMapView = forwardRef(function OccMapView({
     writeTraffic();
   }, [writeTraffic]);
 
+  // «Rutas desde Punta Cana» (owner decision of 2026-11-28, QA PAN-04): thin and unlabelled, but the route under the
+  // pointer and the chosen flight's drawn bright with their label, through the filter of the shown layers, written
+  // only when the routes shown change. A map without the routes has none of those layers: nothing is set.
+  const applyRoutes = useCallback(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    if (!engine || !applied) return;
+    const { selection: chosen, flights: rows, traffic: current } = latest.current ?? {};
+    const flight = chosenFlightOf(chosen, { flights: rows, trafficFlights: current?.flights, aircraft: current?.aircraft });
+    const codes = shownRouteCodes({ hovered: routeHoverRef.current, flight });
+    const key = codes.join('|');
+    if (applied.routesShown === key) return;
+    applied.routesShown = key;
+    const filter = routeShownFilter(codes);
+    for (const id of ROUTE_SHOWN_LAYER_IDS) engine.setFilter(id, filter);
+  }, []);
+
+  // The route under the pointer, when no pickable thing is (style/routeLayers.js).
+  const hoverRoute = useCallback(event => {
+    const engine = engineRef.current;
+    const point = event?.point;
+    let code = null;
+    if (engine && point && !event?.hit && !event?.originalEvent?.buttons) {
+      const box = [[point.x - ROUTE_HOVER_PX, point.y - ROUTE_HOVER_PX], [point.x + ROUTE_HOVER_PX, point.y + ROUTE_HOVER_PX]];
+      const [feature] = engine.featuresIn?.(box, [ROUTE_LINE_LAYER_ID]) ?? [];
+      code = feature?.properties?.code ?? null;
+    }
+    if (routeHoverRef.current === code) return;
+    routeHoverRef.current = code;
+    applyRoutes();
+  }, [applyRoutes]);
+
   // The cursor, the hover tooltip, the hovered stand and the focused traffic follow what is under the pointer, picked
   // once per frame; while a stand is placed, its box follows the pointer instead.
   const handlePointer = useCallback(event => {
@@ -1764,8 +1814,9 @@ const OccMapView = forwardRef(function OccMapView({
       focusTraffic(pointer.event ? hit : null);
       const dragging = Boolean(pointer.event?.originalEvent?.buttons);
       hoverStand(hit?.kind === 'stand' && hit.id != null && !dragging ? String(hit.id) : null);
+      hoverRoute(pointer.event);
     });
-  }, [hoverTooltip, focusTraffic, hoverStand, moveGhost]);
+  }, [hoverTooltip, focusTraffic, hoverStand, moveGhost, hoverRoute]);
 
   // A stand selected outside the area in sight brings the camera to it at the same zoom, inside the insets
   // (stands/standInteractions.js: isOutsideSafeArea); one in sight leaves the camera where it is.
@@ -2728,6 +2779,11 @@ const OccMapView = forwardRef(function OccMapView({
     focusRef.current = null;
     if (code !== null && focused !== code) easeToStand(code);
   }, [selection, attached, presetStands, flights, trafficAircraft, standFeatures, applyStandFlags, easeToStand]);
+
+  // The chosen flight's route from Punta Cana, bright and labelled (style/routeLayers.js).
+  useEffect(() => {
+    applyRoutes();
+  }, [selection, flights, trafficAircraft, applyRoutes]);
 
   useEffect(() => {
     const engine = engineRef.current;

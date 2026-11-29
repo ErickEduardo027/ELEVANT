@@ -8,6 +8,7 @@ import {
 import { resolveLivery } from '../aircraft/liveries';
 import { loadAircraft3d } from '../aircraft/loadAircraft3d';
 import { resolveAircraftType } from '../aircraft/types';
+import { createLabelYield } from '../style/labelPriority';
 import { interpolate, keyframesMoving } from '../traffic/keyframes';
 import { sunPosition } from '../traffic/solar';
 import { TRAFFIC_SOURCE, isDrawn, tagTextOf } from '../traffic/trafficFeatures';
@@ -359,6 +360,11 @@ export function createAircraft3dController({
 } = {}) {
   const colors = aircraft3dColors(theme);
   const governor = createGovernor();
+  // The MapLibre words under the tags of the animated traffic, hidden while a tag covers them (style/labelPriority.js).
+  const labelYield = createLabelYield({
+    query: (box, layers) => engine?.featuresIn?.(box, layers) ?? [],
+    setState: (source, id, state) => engine?.setFeatureState?.(source, id, state),
+  });
   let enabled = false;
   let status = 'off';
   let notice = null;
@@ -503,6 +509,8 @@ export function createAircraft3dController({
       // HOTFIX-3D: what the layer really drew changed (an object's programs got ready, or the context was lost): after
       // this frame the map writes its traffic again, so the 2D symbols give way only to what the 3D draws.
       onDrawnChange: () => Promise.resolve().then(changed),
+      // QA 2026-11-28 (PAN-03, TRA-19, POS-15): the map's words under a tag give way to it.
+      onTagBoxes: boxes => labelYield.update(boxes),
       onSpritesFailedChange: failed => {
         spritesFailed = failed === true;
         // After this frame: the map's onChange writes its icons again, never inside the layer's render.
