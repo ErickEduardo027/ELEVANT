@@ -26,8 +26,8 @@ function MotionGlyph({ paused }) {
 
 /**
  * The pause control of an OccMap; nothing on a map that does not move its traffic, or that cannot draw. `compact`
- * (the console, whose provenance line at the foot of its map already says the time of its data) leaves out the status
- * chip: the button's name and icon say «Reanudar movimiento».
+ * (the console, whose provenance line at the foot of its map says «datos congelados desde las 14:02» while it is
+ * paused, PAN-07 of 29 November 2026) shows the short chip «Pausado» and keeps the full sentence as its accessible name.
  */
 export default function MapMotionControl({ compact = false, className = '' }) {
   const { motion, engineStatus } = useOccMap();
@@ -36,14 +36,17 @@ export default function MapMotionControl({ compact = false, className = '' }) {
   const { paused } = motion;
   const name = paused ? t('motion.resume') : t('motion.pause');
   const time = stationTime(motion.dataAt ?? motion.pausedAt, locale);
+  const sentence = time === null ? t('motion.pausedWithoutData') : t('motion.paused', { time });
   return (
     <div data-testid="map-motion-control" className={`relative ${className}`.trim()}>
-      {paused && !compact && (
+      {paused && (
         <p
           role="status"
+          aria-label={compact ? sentence : undefined}
+          data-occ-motion-chip={compact ? 'short' : 'full'}
           className="absolute right-full top-0 mr-2 flex min-h-8 w-max max-w-[18rem] items-center rounded border border-occ-line bg-occ-panel-float px-3 text-sm text-occ-text [@media(pointer:coarse)]:min-h-11"
         >
-          {time === null ? t('motion.pausedWithoutData') : t('motion.paused', { time })}
+          {compact ? t('motion.pausedShort') : sentence}
         </p>
       )}
       <button

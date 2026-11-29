@@ -981,10 +981,11 @@ describe('the camera around the panels', () => {
     expect(map.getZoom()).toBeCloseTo(zoom, 6);
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'approach');
     // The console's dock moves its traffic like the other OCC maps and offers «Pausar movimiento»; paused, the button
-    // says «Reanudar movimiento» without a status line, so the dock stays one row beside the panels.
+    // says «Reanudar movimiento» and a short chip «Pausado» says the state (PAN-07): the time it holds is in the
+    // provenance line at the foot of the map.
     await userEvent.click(screen.getByRole('button', { name: 'Pausar movimiento' }));
     expect(screen.getByRole('button', { name: 'Reanudar movimiento' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(screen.getByTestId('map-motion-control')).queryByRole('status')).toBeNull();
+    expect(within(screen.getByTestId('map-motion-control')).getByRole('status')).toHaveTextContent(/^Pausado$/);
     // M4: the rail also carries «Seguir en 3D», right after the views (Panorama has no rail «Seguir», the S key is it).
     const dock = screen.getByTestId('map-preset-switcher').parentElement;
     expect(within(dock).getByRole('button', { name: 'Seguir en 3D' })).toHaveAttribute('aria-pressed', 'false');

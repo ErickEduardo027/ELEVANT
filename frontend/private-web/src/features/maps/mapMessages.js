@@ -430,6 +430,7 @@ export const mapMessages = {
       resume: 'Reanudar movimiento',
       paused: 'Movimiento en pausa · datos de las {time}',
       pausedWithoutData: 'Movimiento en pausa',
+      pausedShort: 'Pausado',
     },
     // Follow mode (ui/MapFollowButton.jsx, the data block's action, the S key; design A6). One name for the switch,
     // pressed while the map follows (a toggle keeps its name; aria-pressed says its state). `id` is what the data block
@@ -1023,6 +1024,7 @@ export const mapMessages = {
       resume: 'Resume movement',
       paused: 'Movement paused · data from {time}',
       pausedWithoutData: 'Movement paused',
+      pausedShort: 'Paused',
     },
     follow: {
       label: 'Follow',

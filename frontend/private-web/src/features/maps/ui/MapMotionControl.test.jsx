@@ -8,7 +8,7 @@ import MapMotionControl from './MapMotionControl';
 // The control over a map context of its own: what OccMap shares of its motion (core/OccMapContext.js).
 const NOON = Date.parse('2026-11-13T15:00:00.000Z');
 
-function renderControl(motion = {}, { engineStatus = 'ready' } = {}) {
+function renderControl(motion = {}, { engineStatus = 'ready', compact = false } = {}) {
   const value = {
     ...OCC_MAP_IDLE,
     engineStatus,
@@ -16,7 +16,7 @@ function renderControl(motion = {}, { engineStatus = 'ready' } = {}) {
   };
   const view = render(
     <LanguageScope>
-      <OccMapContext.Provider value={value}><MapMotionControl /></OccMapContext.Provider>
+      <OccMapContext.Provider value={value}><MapMotionControl compact={compact} /></OccMapContext.Provider>
     </LanguageScope>,
   );
   return { ...view, motion: value.motion };
@@ -65,6 +65,17 @@ describe('MapMotionControl', () => {
     cleanup();
     renderControl({ paused: true, pausedAt: null, dataAt: null });
     expect(screen.getByRole('status')).toHaveTextContent(/^Movimiento en pausa$/);
+  });
+
+  it('shows the short chip «Pausado» on the console, whose provenance line says the time (PAN-07)', () => {
+    renderControl({ paused: false }, { compact: true });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    cleanup();
+    renderControl({ paused: true, pausedAt: NOON }, { compact: true });
+    const chip = screen.getByRole('status');
+    expect(chip).toHaveTextContent(/^Pausado$/);
+    expect(chip).toHaveAccessibleName('Movimiento en pausa · datos de las 11:00');
+    expect(chip).toHaveAttribute('data-occ-motion-chip', 'short');
   });
 
   it('speaks English on an English screen', () => {
