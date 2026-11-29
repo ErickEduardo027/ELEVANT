@@ -179,7 +179,7 @@ describe('MapCreditsDialog (PR M5)', () => {
       </LanguageScope>,
     );
     await act(async () => {});
-    const dialog = screen.getByRole('dialog', { name: 'Credits and licences' });
+    const dialog = screen.getByRole('dialog', { name: 'Credits and licenses' });
     expect(dialog).toHaveTextContent('are quoted as its NOTICE.md records them, in Spanish.');
     const at76 = within(dialog).getByRole('article', { name: 'AT76 · ATR 72-600' });
     // The labels are English; the base model, the authors and the changes are the file's Spanish.

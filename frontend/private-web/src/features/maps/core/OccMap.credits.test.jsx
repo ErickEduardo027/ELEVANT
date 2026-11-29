@@ -121,6 +121,6 @@ it('takes the new language without starting again: the controls, the canvas and 
     expect(container.querySelector(selector)).toHaveAttribute('aria-label', words);
   }
   // The attribution is added again, with its link and its button in English, even without weather on the map.
-  expect(creditsLinkOn(map).textContent).toBe('Credits and licences');
+  expect(creditsLinkOn(map).textContent).toBe('Credits and licenses');
   expect(container.querySelector('.maplibregl-ctrl-attrib-button')).toHaveAttribute('title', 'Show or hide the map credits');
 });

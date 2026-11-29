@@ -150,8 +150,9 @@ describe('reference layers', () => {
     expect(overlay.sources[REFERENCE_SOURCE].attribution).toBeUndefined();
     expect(overlay.sources[NIGHT_SOURCE].attribution).toBeUndefined();
     expect(OURAIRPORTS_ATTRIBUTION).toBe('<a href="https://ourairports.com/" target="_blank" rel="noopener noreferrer">OurAirports</a>');
-    // The airfield credit ends with the same text: with both on screen, MapLibre drops the shorter one and shows it once.
-    expect(AIRFIELD_ATTRIBUTION.endsWith(` · ${OURAIRPORTS_ATTRIBUTION}`)).toBe(true);
+    // TRA-13 (2026-11-29): the airfield credits only OurAirports, the same text, and the ODbL licence of OpenStreetMap
+    // sits on the fixed line of every map: with both on screen, MapLibre shows OurAirports once.
+    expect(AIRFIELD_ATTRIBUTION).toBe(OURAIRPORTS_ATTRIBUTION);
     // Every layer draws only data of its own source: what comes from OurAirports never from the reference source, and
     // the reference point and the rings never from the OurAirports one. Each draws something of its source.
     const data = { [REFERENCE_SOURCE]: referenceFeatures(), [OURAIRPORTS_SOURCE]: ourAirportsFeatures({ counterparts: ['SDQ'] }) };
