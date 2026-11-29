@@ -63,12 +63,16 @@ export function installFluencyProbes() {
       const ms = performance.now() - began;
       const params = message.data ?? {};
       const source = String(params.source ?? '?');
-      const features = Array.isArray(params.data?.features) ? params.data.features.length : 0;
+      // A whole collection (setData) or a diff (updateData: the features added, updated and removed).
+      const diff = params.dataDiff;
+      const count = list => (Array.isArray(list) ? list.length : 0);
+      const features = Array.isArray(params.data?.features) ? params.data.features.length
+        : count(diff?.add) + count(diff?.update) + count(diff?.remove);
       const entry = state.writes[source] ?? (state.writes[source] = { writes: 0, features: 0, maxFeatures: 0, diffs: 0, postMs: 0 });
       entry.writes += 1;
       entry.features += features;
       entry.maxFeatures = Math.max(entry.maxFeatures, features);
-      if (params.dataDiff) entry.diffs += 1;
+      if (diff) entry.diffs += 1;
       entry.postMs += ms;
       return result;
     };
@@ -104,8 +108,7 @@ export function installFluencyProbes() {
     }
     return null;
   };
-  const rendered = fiber => fiber.alternate === null || fiber.memoizedProps !== fiber.alternate.memoizedProps
-    || fiber.memoizedState !== fiber.alternate.memoizedState;
+  // A fiber worked on in this commit started its timer after the root's (a fiber React skipped keeps its old times).
   const onCommit = root => {
     if (!state.on) return;
     const top = root?.current;
@@ -113,6 +116,8 @@ export function installFluencyProbes() {
     state.commits.push({ at: performance.now(), ms });
     if (ms <= 0) return;
     // The components that rendered in this commit, with their own time: a walk down the fibers that took time.
+    const since = typeof top.actualStartTime === 'number' ? top.actualStartTime - 1 : -Infinity;
+    const rendered = fiber => typeof fiber.actualStartTime === 'number' && fiber.actualStartTime >= since;
     const stack = [top];
     let visited = 0;
     while (stack.length > 0 && visited < 4_000) {
@@ -196,6 +201,8 @@ async function closeWindow(page) {
   const longMs = raw.longTasks.map(task => task.ms);
   const reads = {};
   for (const read of raw.fetches) {
+    // The map's tiles and images are not reads of the page.
+    if (/\.(png|jpe?g|webp|pbf|mvt|json)$/i.test(read.path) || read.path.includes('/tile')) continue;
     const key = read.path.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/gi, ':id');
     reads[key] = (reads[key] ?? 0) + 1;
   }
@@ -252,6 +259,9 @@ async function closeWindow(page) {
 export function sourceOf(url) {
   if (!url) return '';
   const text = decodeURIComponent(url);
+  // React and its scheduler come compiled inside Next.
+  const compiled = /next\/dist\/compiled\/([^/]+)/.exec(text);
+  if (compiled) return compiled[1];
   const modules = text.lastIndexOf('node_modules/');
   if (modules >= 0) {
     const parts = text.slice(modules + 'node_modules/'.length).split('/');
@@ -283,7 +293,9 @@ export function summarizeProfile(profile, { top = 15, stretches = 6, stretchMs =
     const frame = node.callFrame;
     const source = sourceOf(frame.url);
     const name = frame.functionName || '(anónima)';
-    return source ? `${name} · ${source}:${frame.lineNumber + 1}` : name;
+    // A file of the app with its line; a package by its name (its bundles are minified to a few long lines).
+    if (!source) return name;
+    return source.includes('/') ? `${name} · ${source}:${frame.lineNumber + 1}` : `${name} · ${source}`;
   };
   const keys = new Map(profile.nodes.map(node => [node.id, keyOf(node)]));
   const sources = new Map(profile.nodes.map(node => [node.id, sourceOf(node.callFrame.url) || '(nativo)']));
