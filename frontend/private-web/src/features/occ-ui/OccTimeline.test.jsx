@@ -254,7 +254,9 @@ describe('OccTimeline', () => {
     // 14:32 in a window of 12:00 to 16:00.
     expect(percentOf(line.style.left)).toBeCloseTo(63.333, 2);
     expect(percentOf(label.style.left)).toBeCloseTo(63.333, 2);
-    expect(label).toHaveTextContent(/^ahora 14:32$/);
+    // PAN-09: the chip says the time alone, its title the whole words.
+    expect(label).toHaveTextContent(/^14:32$/);
+    expect(label).toHaveAttribute('title', 'ahora 14:32');
     expect(classesOf(line)).toEqual(expect.arrayContaining(['w-px', 'bg-occ-text']));
     // For the eye only, and still: no animation on the line or its label.
     expect(line.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -266,7 +268,7 @@ describe('OccTimeline', () => {
     expect(classesOf(label)).toContain('-translate-x-full');
     rerender(band({ now: Date.parse('2026-11-14T16:45:00Z') }));
     expect(classesOf(document.querySelector('[data-occ-now-label]'))).not.toContain('-translate-x-full');
-    expect(document.querySelector('[data-occ-now-label]')).toHaveTextContent('ahora 12:45');
+    expect(document.querySelector('[data-occ-now-label]')).toHaveAttribute('title', 'ahora 12:45');
 
     // Outside the window, or without a valid now, there is no line at all.
     for (const now of [Date.parse('2026-11-14T21:00:00Z'), Date.parse('2026-11-14T15:59:00Z'), undefined, 'luego']) {
@@ -277,10 +279,29 @@ describe('OccTimeline', () => {
     cleanup();
     resetLanguageForTests('en');
     render(<LanguageScope>{band()}</LanguageScope>);
-    expect(document.querySelector('[data-occ-now-label]')).toHaveTextContent('now 14:32');
+    expect(document.querySelector('[data-occ-now-label]')).toHaveAttribute('title', 'now 14:32');
     expect(screen.getByRole('button', {
       name: 'AA904 to AA905, stand A5, arrives 14:40 estimated, departs 15:35 scheduled, in operation',
     })).toBeInTheDocument();
+  });
+
+  it('writes the hours that fit the measured axis and none under the «ahora» chip (PAN-09, POS-06)', () => {
+    // A 24 h TAF-like window, 12:00 to 12:00, on an axis of 330 px: 13.75 px an hour, so every 4 h.
+    const width = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      const wide = this.hasAttribute?.('data-occ-timeline-axis') ? 330 : 0;
+      return { width: wide, height: 0, top: 0, left: 0, right: wide, bottom: 0, x: 0, y: 0, toJSON() {} };
+    });
+    try {
+      render(band({ windowStart: '2026-11-14T16:00:00Z', windowEnd: '2026-11-15T16:00:00Z',
+        now: Date.parse('2026-11-14T18:32:00Z') }));
+      const written = [...document.querySelectorAll('[data-occ-hour]')].map(node => node.dataset.occHour);
+      // 14:32 is close to the start: its chip runs right of its line and hides the 12:00 and 16:00 under it.
+      expect(written).toEqual(['20:00', '00:00', '04:00', '08:00', '12:00']);
+      // The hour lines stay at every hour.
+      expect(document.querySelectorAll('[data-occ-hour-line]')).toHaveLength(25);
+    } finally {
+      width.mockRestore();
+    }
   });
 
   it('moves between bars with the arrow keys, Home and End, keeping one tab stop', async () => {
