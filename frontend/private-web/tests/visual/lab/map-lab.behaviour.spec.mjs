@@ -289,7 +289,11 @@ test.describe('map lab', () => {
     // The compact credits stay folded; their text is in the page all the same.
     const credits = page.locator('.maplibregl-ctrl-attrib-inner');
     // One separator, « | », and OpenStreetMap named once, with its licence, for the base map and the airfield (TRA-13).
-    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles | OurAirports');
+    // MapLibre sorts the credits by length, shortest first, before it joins them: the short OurAirports credit of the
+    // airfield source comes before the long fixed part (attribution_control.ts, _updateAttributions).
+    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles');
+    await expect(credits).toContainText('OurAirports | © OpenStreetMap contributors (ODbL)');
+    await expect(credits.locator('a', { hasText: 'OurAirports' })).toHaveCount(1);
     await expect(credits).not.toContainText(' · ');
     await expect(credits.locator('a', { hasText: 'OpenStreetMap' })).toHaveCount(1);
     await expect(credits.locator('a', { hasText: 'ODbL' })).toHaveAttribute('href', 'https://opendatacommons.org/licenses/odbl/');
@@ -304,7 +308,10 @@ test.describe('map lab', () => {
     // And it comes back with the airfield, with OurAirports once.
     await page.evaluate(() => window.__occMapLab.flyToPreset('airfield'));
     await labIdle(page);
-    await expect(credits).toContainText('© OpenMapTiles | OurAirports');
+    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles');
+    await expect(credits).toContainText('OurAirports | © OpenStreetMap contributors (ODbL)');
+    await expect(credits).not.toContainText(' · ');
+    await expect(credits.locator('a', { hasText: 'OpenStreetMap' })).toHaveCount(1);
     await expect(credits.locator('a', { hasText: 'OurAirports' })).toHaveCount(1);
   });
 
