@@ -528,11 +528,22 @@ export function createMapEngine({
 
   // The rectangle of the canvas that `insets` leave in sight, `[[left, top], [right, bottom]]` in pixels from its
   // top-left corner, or null when they leave no room (or the map has no size).
+  // Reading the canvas's client size forces a layout whenever the page has touched the DOM since the last frame, and
+  // the traffic asks for it on every write (PERF-FLUIDEZ, 2026-11-29: 85-270 ms per 20 s). MapLibre sizes its canvas
+  // only in Map.resize(), which fires `resize`: the size is read once and again after each resize. A map without a
+  // size yet is not kept, so the first real size is read.
+  let canvasSize = null;
+  function sizeInSight() {
+    if (canvasSize !== null) return canvasSize;
+    const canvas = map.getCanvas();
+    const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    if (size.width > 0 && size.height > 0) canvasSize = size;
+    return size;
+  }
+
   function areaInSight(insets) {
     const { top, right, bottom, left } = normalizeInsets(insets);
-    const canvas = map.getCanvas();
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    const { width, height } = sizeInSight();
     if (!(width - left - right > 0) || !(height - top - bottom > 0)) return null;
     return [[left, top], [width - right, height - bottom]];
   }
@@ -764,7 +775,10 @@ export function createMapEngine({
     });
     if (onIdle) listen('idle', () => onIdle());
     if (onRender) listen('render', () => onRender());
-    if (onResize) listen('resize', () => onResize());
+    listen('resize', () => {
+      canvasSize = null;
+      onResize?.();
+    });
     if (onClick) listen('click', event => onClick(pointerEvent(event)));
     if (onDoubleClick) {
       listen('dblclick', event => onDoubleClick({ ...pointerEvent(event), preventDefault: () => event.preventDefault?.() }));

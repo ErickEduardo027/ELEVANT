@@ -131,7 +131,20 @@ export function altitudeColourExpression(theme = 'dark') {
     ['interpolate', ['linear'], ['get', 'altFt'], ...scale.flat()]];
 }
 
-const channelsOf = hex => [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16));
+// The animated traffic tints every aircraft on every frame (PERF-FLUIDEZ, 2026-11-29): the scale's few colours are
+// parsed once, and the answer for a theme, ground flag and altitude is kept (a whole number of feet in practice; the
+// cache starts over past ALTITUDE_COLOUR_CACHE entries so a stream of odd altitudes cannot grow it without end).
+const channelCache = new Map();
+function channelsOf(hex) {
+  let channels = channelCache.get(hex);
+  if (!channels) {
+    channels = [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16));
+    channelCache.set(hex, channels);
+  }
+  return channels;
+}
+const ALTITUDE_COLOUR_CACHE = 4096;
+const altitudeColours = new Map();
 const hexOf = channels => `#${channels.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
 
 /**
@@ -145,6 +158,17 @@ export function altitudeColour(theme = 'dark', { ground = false, altFt = -1 } = 
   if (ground === true) return groundColour;
   if (!(typeof altFt === 'number' && Number.isFinite(altFt)) || altFt < 0) return unknown;
   if (altFt <= scale[0][0]) return scale[0][1];
+  const key = `${theme}|${altFt}`;
+  let colour = altitudeColours.get(key);
+  if (colour === undefined) {
+    if (altitudeColours.size >= ALTITUDE_COLOUR_CACHE) altitudeColours.clear();
+    colour = scaleColour(scale, altFt);
+    altitudeColours.set(key, colour);
+  }
+  return colour;
+}
+
+function scaleColour(scale, altFt) {
   for (let index = 1; index < scale.length; index += 1) {
     const [feet, colour] = scale[index];
     if (altFt > feet) continue;

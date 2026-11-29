@@ -1503,11 +1503,52 @@ describe('map engine', () => {
     expect(latest.hit).toBe(latest.hit);
     expect(queries).toEqual([[[8, 18], [16, 26]]]);
 
-    // Without a handler there is no resize listener; without a map there are no bounds.
-    expect(setup().map.listenerCount('resize')).toBe(0);
+    // Without a handler the engine's only resize listener is its own size cache (PERF-FLUIDEZ); without a map there
+    // are no bounds.
+    expect(setup().map.listenerCount('resize')).toBe(1);
     engine.destroy();
     expect(engine.getBounds()).toBeNull();
     expect(onResize).toHaveBeenCalledOnce();
+  });
+
+  it('reads the canvas size once and again only after MapLibre resizes it (PERF-FLUIDEZ, 2026-11-29)', () => {
+    const { engine, map, state } = ready(setup());
+    state.setRenderedFeatures(map, () => []);
+    const canvas = map.getCanvas();
+    let reads = 0;
+    const width = Object.getOwnPropertyDescriptor(canvas, 'clientWidth');
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: () => { reads += 1; return width.get(); } });
+    for (let index = 0; index < 5; index += 1) {
+      engine.getVisibleBounds();
+      engine.renderedFeatures(['occ-stand-points']);
+    }
+    expect(reads).toBe(1);
+    // A resize is the only way MapLibre changes the canvas size: the next read takes the new one.
+    state.resize(map, { width: 720 });
+    const queries = [];
+    state.setRenderedFeatures(map, geometry => {
+      queries.push(geometry);
+      return [];
+    });
+    engine.renderedFeatures(['occ-stand-points']);
+    engine.renderedFeatures(['occ-stand-points']);
+    expect(reads).toBe(2);
+    expect(queries).toEqual([[[0, 0], [720, 900]], [[0, 0], [720, 900]]]);
+  });
+
+  it('does not keep the size of a map that has none yet', () => {
+    const fake = createFakeMapLibre();
+    fake.state.size.width = 0;
+    const { engine, map, state } = ready(setup({ fake }));
+    expect(engine.renderedFeatures(['occ-stand-points'])).toEqual([]);
+    fake.state.size.width = 1440;
+    const queries = [];
+    state.setRenderedFeatures(map, geometry => {
+      queries.push(geometry);
+      return [];
+    });
+    engine.renderedFeatures(['occ-stand-points']);
+    expect(queries).toEqual([[[0, 0], [1440, 900]]]);
   });
 
   it('renderedFeatures answers what is drawn of the given layers in the area the insets leave in sight', () => {
