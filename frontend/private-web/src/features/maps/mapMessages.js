@@ -388,6 +388,9 @@ export const mapMessages = {
       // What the provider says happened before it gives a time, and a planned time gone by (contracts 1.3).
       landedPlanned: 'Aterrizó · hora prevista {time}',
       departedPlanned: 'Salió · hora prevista {time}',
+      // PAN-02: a departure whose aircraft the live ADS-B shows in the air, before any runway time: its planned time,
+      // marked as an estimate.
+      departedAirborne: 'Salió {time} · ADS-B est.',
       overdueArrival: 'Debía llegar {time}',
       overdueDeparture: 'Debía salir {time}',
       in: 'en {duration}',
@@ -985,6 +988,7 @@ export const mapMessages = {
       departed: 'Departed {time}',
       landedPlanned: 'Landed · planned time {time}',
       departedPlanned: 'Departed · planned time {time}',
+      departedAirborne: 'Departed {time} · ADS-B est.',
       overdueArrival: 'Was due to arrive {time}',
       overdueDeparture: 'Was due to depart {time}',
       in: 'in {duration}',

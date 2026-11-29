@@ -1,5 +1,6 @@
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
+import { departedInTheAir } from '../../maps/core/airborneDeparture';
 import { endsItsVisit, matchFlight } from '../../maps/core/mapSelection';
 import { delayChipOf, delayMinutesOf } from '../../occ-ui/occDelay';
 import { isInOperation } from '../../occ-ui/statusVocabulary';
@@ -32,7 +33,7 @@ export const VISIT_FILTERS = Object.freeze(['all', 'inOperation', 'needsResource
 
 /** The status words of a strip (consoleMessages `status.*`). */
 export const FLIGHT_STATUS_KEYS = Object.freeze(['noStand', 'approaching', 'enroute', 'landed', 'onStand', 'inOperation',
-  'scheduled', 'departed', 'cancelled', 'diverted', 'completed', 'unknown']);
+  'scheduled', 'departed', 'airborne', 'cancelled', 'diverted', 'completed', 'unknown']);
 
 const TIME_FIELDS = Object.freeze([['actualAt', 'actual'], ['estimatedAt', 'estimated'], ['scheduledAt', 'scheduled']]);
 const CLOSED = new Set(['completed', 'cancelled', 'diverted']);
@@ -140,7 +141,9 @@ const arrivalPhaseKey = phase => ARRIVAL_PHASE_KEYS.get(phase) ?? 'unknown';
  * time has gone by and, for an arrival, while no live position says that its aircraft is still in the air.
  * - an actual time still ahead (actualAhead) decides nothing: the provider's word decides, as the server would
  *   (PROVIDER_WORD_PHASES; an arrival still expected whose estimate, else schedule, has come is `enroute`);
- * - an arrival `landed` whose aircraft the air picture shows live and airborne (`airborne`) is `enroute`.
+ * - an arrival `landed` whose aircraft the air picture shows live and airborne (`airborne`) is `enroute`;
+ * - a departure whose aircraft is live and airborne within DEPARTED_EARLY_MS of its planned time is `departed` (PAN-02,
+ *   maps/core/airborneDeparture.js: departedInTheAir), whatever the provider still says.
  * Any other phase is the server's.
  */
 export function flightPhaseAt(flight, { nowMs, airborne = false } = {}) {
@@ -155,6 +158,7 @@ export function flightPhaseAt(flight, { nowMs, airborne = false } = {}) {
     return arrival && planned !== null && nowMs >= planned ? 'enroute' : 'scheduled';
   }
   if (arrival && airborne === true && (phase === 'landed' || phase === 'arrived')) return 'enroute';
+  if (departedInTheAir(flight, { nowMs, airborne })) return 'departed';
   return phase;
 }
 
@@ -163,6 +167,7 @@ export function flightPhaseAt(flight, { nowMs, airborne = false } = {}) {
  * - a cancelled or diverted leg asks for attention; a turnaround Completed is `completed`;
  * - an arrival without an assigned stand is «Llegada sin posición asignada» (`noStand`), amber once it is due within
  *   DUE_SOON_MS (or overdue);
+ * - a departure in the air (PAN-02: its aircraft live and airborne, departedInTheAir) is `airborne`, «En vuelo»;
  * - a departure that departed (its phase, or its PUSHBACK) is `departed`;
  * - a visit in operation (isInOperation: its turnaround InProgress, or its operation InProgress or Returned) is
  *   `inOperation`; an aircraft on its stand is `onStand`: `onStand` when the caller read it over the legs of the visit
@@ -178,6 +183,7 @@ export function flightStatus(flight, { nowMs, onStand, airborne = false } = {}) 
   if (phase === 'cancelled') return { key: 'cancelled', signal: 'attention' };
   if (phase === 'diverted') return { key: 'diverted', signal: 'attention' };
   if (normalize(flight?.turnaround?.status) === 'completed') return { key: 'completed', signal: null };
+  if (departedInTheAir(flight, { nowMs, airborne })) return { key: 'airborne', signal: null };
   if (arrival && assignedStandCode(flight) === null) {
     return { key: 'noStand', signal: dueSoon(bestTime(flight, nowMs), nowMs) ? 'attention' : null };
   }

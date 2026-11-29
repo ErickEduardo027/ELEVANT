@@ -6,6 +6,7 @@ import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
 import OccPlate from '../../occ-ui/OccPlate';
 import OccStandSwatch from '../../occ-ui/OccStandSwatch';
+import { departedInTheAir } from '../core/airborneDeparture';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
@@ -106,7 +107,9 @@ function milestoneAt(flight, code) {
  * An actual time still ahead of `nowMs` is the provider's prediction (PAN-01, MON-06, note of 28 November 2026), never
  * what happened: it is the planned time when the flight has no estimate, and the phase it gave (`landed`, `departed`)
  * says nothing, so an arrival still in the air reads «Llega 22:48 · en 22 min», never «Aterrizó». With `airborne` (its
- * aircraft live and in the air) an arrival's runway time does not say that it landed either.
+ * aircraft live and in the air) an arrival's runway time does not say that it landed either, and a departure without
+ * its runway time has left (PAN-02, departedInTheAir: within half an hour of its planned time): «Salió 15:08 · ADS-B
+ * est.», its planned time and no count, never «Debía salir».
  */
 export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
   if (!flight) return null;
@@ -130,6 +133,7 @@ export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
   const planned = parseInstant(flight.estimatedAt ?? null) ?? (ahead ? given : null)
     ?? parseInstant(flight.scheduledAt ?? null);
   if (planned === null) return null;
+  if (!arrival && departedInTheAir(flight, { nowMs, airborne })) return line('dataBlock.departedAirborne', planned, null);
   if (!ahead && !inTheAir && (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight))) {
     return line(arrival ? 'dataBlock.landedPlanned' : 'dataBlock.departedPlanned', planned, null);
   }
