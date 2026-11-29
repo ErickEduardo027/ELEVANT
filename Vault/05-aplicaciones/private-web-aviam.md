@@ -330,7 +330,7 @@ recuperar foco/conexión y cada 25 segundos con la pestaña visible; los sondeos
 de snapshot existentes continúan. La señal no sustituye la lectura REST ni
 acredita latencia o promoción remota.
 
-El Mapa de posiciones también usa el alcance PUJ. Representa geometría local revisada y superpone únicamente asignaciones planificadas, sin inferir disponibilidad física. En otra estación muestra una lista de posiciones asignadas desde planificación, sin reutilizar coordenadas de PUJ; si no hay asignaciones, el vacío es explícito. Refresca el snapshot entero cada 30 segundos (desde CN-18/19, con `occ_planning` en el canal del marco y un sondeo de seguridad de 60 segundos), oculta resultados previos ante fallos y conserva la estación al abrir un vuelo en Monitoreo. Faltan coordenadas y ocupación física verificadas de otras estaciones, así como prueba remota. Fuentes: [adaptador de posiciones](../../frontend/private-web/src/services/positionsMapService.js), [ruta](../../frontend/private-web/src/features/positions-map/PositionsMapRoute.jsx) y [vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx). *Posterior al commit verificado (PR M6):* dentro del marco del OCC, el mapa dibuja también el tráfico, y sus posiciones leen los vuelos del mapa y dónde está cada avión, en vivo o estimado: ver [Cinemática y vuelo demo en el mapa (PR M6)](#cinemática-y-vuelo-demo-en-el-mapa-pr-m6).
+El Mapa de posiciones también usa el alcance PUJ. Representa geometría local revisada y superpone únicamente asignaciones planificadas, sin inferir disponibilidad física. *Posterior al commit verificado:* una posición sin asignación donde ADS-B ve un avión estacionado se marca «Ocupado · obs.», sin ser una asignación: ver [«Ocupado · obs.» en Mapa de posiciones](#ocupado--obs-en-mapa-de-posiciones-pos-01-28-de-noviembre-de-2026). En otra estación muestra una lista de posiciones asignadas desde planificación, sin reutilizar coordenadas de PUJ; si no hay asignaciones, el vacío es explícito. Refresca el snapshot entero cada 30 segundos (desde CN-18/19, con `occ_planning` en el canal del marco y un sondeo de seguridad de 60 segundos), oculta resultados previos ante fallos y conserva la estación al abrir un vuelo en Monitoreo. Faltan coordenadas y ocupación física verificadas de otras estaciones, así como prueba remota. Fuentes: [adaptador de posiciones](../../frontend/private-web/src/services/positionsMapService.js), [ruta](../../frontend/private-web/src/features/positions-map/PositionsMapRoute.jsx) y [vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx). *Posterior al commit verificado (PR M6):* dentro del marco del OCC, el mapa dibuja también el tráfico, y sus posiciones leen los vuelos del mapa y dónde está cada avión, en vivo o estimado: ver [Cinemática y vuelo demo en el mapa (PR M6)](#cinemática-y-vuelo-demo-en-el-mapa-pr-m6).
 
 En la rama de integración de Development, planificación incorpora el alta manual de una escala OCC. La pantalla obtiene de la API las aerolíneas con contrato vigente, aeropuertos y posiciones activas para una estación autorizada; envía llegada, salida, fecha, posición y un UUID de intención estable para un reintento ambiguo. La API vuelve a comprobar alcance, contrato, ruta y disponibilidad de posición. Crear una escala deja su operación planificada. OCC puede programar después un turno local para un agente cuyo único impedimento sea la cobertura; el panel refresca opciones y ETag antes de asignar. Ninguno de esos comandos factura ni demuestra por sí solo promoción o prueba de navegador contra el VPS.
 
@@ -3136,6 +3136,30 @@ Las capturas se revisaron en local con la API simulada de la suite visual
 1920×1080, en oscuro y en claro. Falta el aviso
 de marcas de las libreas y una medición con GPU real. Nada de esto acredita un
 despliegue ni una revisión visual en el VPS.
+
+## «Ocupado · obs.» en Mapa de posiciones (POS-01, 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. La decisión es del dueño (28 de
+noviembre de 2026) y la cuenta la nota de la misma fecha de
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md). No cambia la API, lo
+que lee la pantalla ni su cadencia.
+
+- Una posición sin asignación del OCC donde la imagen de ADS-B ve un avión
+  estacionado (en tierra, a menos de 2 kt, dentro de su caja) se dibuja
+  «Ocupado · obs.», con contorno a trazos 6-3 y su propio color, en lugar de
+  «Libre» ([observación](../../frontend/private-web/src/features/maps/stands/standObservations.js),
+  [modelo](../../frontend/private-web/src/features/maps/stands/standModel.js)).
+  Es lo que ve ADS-B, no una asignación: la asignación del OCC manda siempre.
+- Un avión que rueda no marca posiciones. Una posición sigue leyendo su avión
+  30 s después de que sale de la caja, para que no parpadee.
+- La leyenda del mapa, la lista y la banda nombran el estado. El inspector dice
+  qué avión ve ADS-B y desde qué hora, y el bloque de datos del avión dice
+  «En B22 · obs.» en lugar de «Sin posición asignada».
+- Se calcula en la pantalla con las posiciones del plano y el tráfico que ya
+  lee; no añade peticiones.
+
+Probado con Vitest; sin captura ni revisión en el VPS.
 
 ## Estado de integración
 
