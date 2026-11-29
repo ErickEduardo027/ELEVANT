@@ -2988,6 +2988,23 @@ API, lo que leen las pantallas ni su cadencia.
   capa 3D bajo el globo llega con M2. *Posterior (M1):* el tablero y el
   detalle flotan sobre el mapa a pantalla completa, a la izquierda y a la
   derecha.
+  *Posterior (QA de Monitoreo, 28 de noviembre de 2026, rama
+  `fix/occ-qa-monitoreo`, sin desplegar):* las vistas se encuadran en el área
+  que dejan libre los paneles y la columna de controles, y se vuelven a
+  encuadrar cuando esa área cambia (al medir los paneles o al redimensionar la
+  ventana) mientras la cámara conserve la vista elegida; «Restablecer vista»
+  con el tablero vacío vuelve a RD. En Mapa de posiciones, dejar de seguir un
+  avión devuelve la vista que mostraba antes (Aeródromo o Rampa). En
+  «0 Mundo» el otro tráfico es un punto tenue del color de su altitud, los
+  aviones de AVIAM se achican y solo se rotulan PUJ, los aeropuertos
+  dominicanos, los de los vuelos de hoy y los grandes centros de conexión, para
+  que se vean RD y PUJ. «Ver escala» de un vuelo aún sin importar explica que
+  estará disponible al importarlo, en Monitoreo y en Panorama, y en inglés el
+  panel de «Seguir en 3D» dice «Track»
+  ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), notas
+  «Encuadres en el área libre de paneles» y «"0 Mundo" deja ver RD y PUJ»).
+  Se verificó con pruebas unitarias, el MapLibre simulado y la suite visual
+  local; falta verlo en el VPS.
 - **Mapa de posiciones.** 2D/3D, «Centrar PUJ» y pantalla completa pasan al riel
   del mapa. El detalle de la posición usa el mismo panel acoplado, y sus rótulos
   ya no van en mayúsculas. *Posterior (M1):* la barra, la lista, el detalle y
