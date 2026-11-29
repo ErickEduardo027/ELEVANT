@@ -1404,8 +1404,9 @@ describe('map engine', () => {
     programCache.getProgram({ name: 'fill', projectionShaderVariant: { name: 'mercator' } });
     state.emit(map, 'idle');
     expect(idle).toHaveLength(1);
-    idle.shift()();
-    expect(linked).toEqual(['fill/mercator', 'fill/globe']);
+    // One program per idle callback: the globe's depth pass and atmosphere first, then what the map drew.
+    for (let step = 0; step < 3; step += 1) idle.shift()();
+    expect(linked).toEqual(['fill/mercator', 'depth/globe', 'atmosphere/globe', 'fill/globe']);
     engine.destroy();
     expect(programCache.getProgram).toBe(own);
   });

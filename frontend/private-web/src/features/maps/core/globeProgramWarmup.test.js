@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createGlobeProgramWarmup, GLOBE_SHADER_VARIANT, globeShaderVariant } from './globeProgramWarmup';
+import {
+  createGlobeProgramWarmup, GLOBE_ONLY_PROGRAMS, GLOBE_SHADER_VARIANT, globeMaxZoom, globeShaderVariant, symbolProgramVariants,
+} from './globeProgramWarmup';
 
 const MERCATOR = Object.freeze({ name: 'mercator', define: '#define MERCATOR', prelude: { vertexSource: 'm' } });
 const GLOBE = Object.freeze({ shaderVariantName: 'globe', shaderDefine: '#define GLOBE', shaderPreludeCode: { vertexSource: 'g' } });
@@ -74,7 +76,7 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
   it('links the globe variant of every Mercator program drawn, one per idle callback, and never twice', () => {
     const { map, cache, linked } = fakeMap();
     const idle = idleQueue();
-    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle });
+    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle, globeOnly: [] });
     draw(cache, 'fill', '/a_color');
     draw(cache, 'line', '/u_width');
     draw(cache, 'fill', '/a_color');
@@ -105,7 +107,7 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
   it('skips what the world already drew itself', () => {
     const { map, cache, linked } = fakeMap();
     const idle = idleQueue();
-    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle });
+    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle, globeOnly: [] });
     draw(cache, 'circle');
     draw(cache, 'circle', '', { name: 'globe', define: '#define GLOBE', prelude: {} });
     expect(warmup.pendingCount()).toBe(0);
@@ -121,7 +123,7 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
       const { map, cache, linked } = fakeMap();
       map.isMoving = () => moving.value;
       const idle = idleQueue();
-      const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle, retryMs: 100 });
+      const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle, retryMs: 100, globeOnly: [] });
       draw(cache, 'fill');
       warmup.kick();
       idle.runOne();
@@ -143,7 +145,7 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
       return original.call(this, variant);
     };
     const idle = idleQueue();
-    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle });
+    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle, globeOnly: [] });
     draw(cache, 'broken');
     draw(cache, 'fill');
     warmup.kick();
@@ -157,7 +159,7 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
     const { map, cache } = fakeMap();
     const original = cache.getProgram;
     const idle = idleQueue();
-    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle });
+    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle, globeOnly: [] });
     expect(cache.getProgram).not.toBe(original);
     draw(cache, 'fill');
     warmup.kick();
@@ -168,11 +170,57 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
 
     const second = fakeMap();
     const own = second.cache.getProgram;
-    const other = createGlobeProgramWarmup(second.map, { requestIdle: idle.requestIdle });
+    const other = createGlobeProgramWarmup(second.map, { requestIdle: idle.requestIdle, globeOnly: [] });
     draw(second.cache, 'line');
     other.kick();
     other.stop();
     expect(second.cache.getProgram).toBe(own);
     expect(idle.size()).toBe(0);
+  });
+  it('warms first the programs only the globe draws: its depth pass and its atmosphere', () => {
+    expect(GLOBE_ONLY_PROGRAMS).toEqual(['depth', 'atmosphere']);
+    const { map, linked } = fakeMap();
+    const idle = idleQueue();
+    const warmup = createGlobeProgramWarmup(map, { requestIdle: idle.requestIdle });
+    expect(warmup.pendingCount()).toBe(2);
+    warmup.kick();
+    idle.runOne();
+    idle.runOne();
+    expect(linked).toEqual(['depth/globe', 'atmosphere/globe']);
+  });
+
+  it('plans the symbol programs of the visible layers the globe can draw, as SymbolBucket would ask for them', () => {
+    // MapLibre's ProgramConfiguration, in small: its cacheKey names the properties it binds of the filter.
+    class Configuration {
+      constructor(layer, zoom, filter) {
+        this.cacheKey = Object.keys(layer.paintSpec).filter(filter).map(key => `/u_${key}`).join('');
+      }
+    }
+    const symbol = (id, layout, extra = {}) => ({
+      type: 'symbol', id, visibility: 'visible', minzoom: undefined, paint: {}, paintSpec: { 'text-color': 1, 'icon-opacity': 1 },
+      layout: { get: () => ({ value: { kind: 'constant', value: { name: layout['icon-image'] ?? '' } } }) },
+      serialize: () => ({ layout }), ...extra,
+    });
+    const layers = {
+      tags: symbol('tags', { 'text-field': ['format', ['get', 'cs'], ['image', 'plate']] }),
+      icons: symbol('icons', { 'icon-image': 'jet' }),
+      plain: symbol('plain', { 'icon-image': 'pin' }),
+      hidden: symbol('hidden', { 'text-field': 'x' }, { visibility: 'none' }),
+      stands: symbol('stands', { 'text-field': 'x' }, { minzoom: 13 }),
+      fill: { type: 'fill', id: 'fill', paint: {} },
+    };
+    const map = {
+      getLayersOrder: () => Object.keys(layers),
+      getLayer: id => layers[id],
+      getZoom: () => 5,
+      getProjection: () => ({ type: ['interpolate', ['linear'], ['zoom'], 3.9, 'vertical-perspective', 5.85, 'mercator'] }),
+      style: { getImage: name => ({ jet: { sdf: true }, pin: { sdf: false } })[name] ?? null },
+    };
+    expect(globeMaxZoom(map)).toBe(5.85);
+    expect(globeMaxZoom({ getProjection: () => ({ type: 'mercator' }) })).toBe(Infinity);
+    expect(symbolProgramVariants(map, Configuration).map(variant => `${variant.name}${variant.programConfiguration.cacheKey}`))
+      .toEqual(['symbolSDF/u_text-color', 'symbolTextAndIcon/u_text-color', 'symbolSDF/u_icon-opacity',
+        'symbolIcon/u_icon-opacity']);
+    expect(symbolProgramVariants({}, Configuration)).toEqual([]);
   });
 });
