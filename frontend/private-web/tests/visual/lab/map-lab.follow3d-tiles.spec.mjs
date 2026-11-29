@@ -39,6 +39,8 @@ import { expect, production, test } from '../support/test.mjs';
 // 47 / 22.
 // Seen too: once «Seguir en 3D» starts on ZZZ752 in the air, the map draws it (frameAt) and the camera looks at it
 // where it was at the entry, while its motion moves on 10 km in 45 s, so the camera does not travel in these runs.
+// That was SEG-02 of the QA of 2026-11-28 (the aircraft outside the speck of ground in sight was never sampled again);
+// fixed the same day (core/OccMap.jsx: trafficZone), so the camera travels with it now (map-lab.follow3d-cruise.spec.mjs).
 
 const SECONDS = Number(process.env.OCC_TILES_SECONDS ?? 45);
 const AIRCRAFT = 'h:f0e752';
