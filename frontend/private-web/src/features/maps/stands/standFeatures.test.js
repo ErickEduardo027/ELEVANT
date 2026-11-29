@@ -18,6 +18,9 @@ import {
 import { STAND_LABEL_MODES } from './standLayers';
 import { attachStandGeometry, withStandDisplay } from './standModel';
 
+// The seven states a board gives: «Ocupado · obs.» (POS-01) needs a live aircraft parked on a free stand.
+const BOARD_STATES = STAND_STATE_KEYS.filter(state => state !== 'observed');
+
 // 14:07 in Punta Cana (UTC−4); the scenario's times are relative to it.
 const NOW = Date.parse('2026-11-13T18:07:00Z');
 const MINUTE = 60 * 1000;
@@ -62,7 +65,7 @@ describe('buildStandFeatures', () => {
     });
     expect(propertiesOf(features.polygons, 'C7')).toMatchObject({ terminal: 'FBO', unofficial: false });
     // The seven states are on the ramp.
-    expect(new Set(Object.values(states))).toEqual(new Set(STAND_STATE_KEYS));
+    expect(new Set(Object.values(states))).toEqual(new Set(BOARD_STATES));
     // A stand without a geometry, a retired stand and a code seen twice are not drawn.
     const extra = buildStandFeatures([
       ...positions, { ...positions[0] }, { id: 'Z1', geometry: null }, { ...positions[0], id: 'Q1', retired: true }, null,

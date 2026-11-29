@@ -25,14 +25,14 @@ afterEach(() => {
 });
 
 describe('OccLegendButton', () => {
-  it('lists the seven stand states with their shape and word', async () => {
+  it('lists the eight stand states with their shape and word', async () => {
     render(legend());
     // The content mounts with the panel only.
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
     const dialog = await openLegend('Leyenda');
     const items = within(within(dialog).getByRole('list', { name: 'Posiciones' })).getAllByRole('listitem');
     expect(items.map(item => item.textContent)).toEqual([
-      'Libre', 'Planificada', 'Llegando', 'Ocupada', 'Por liberar', 'Inhabilitada', 'Sin verificar',
+      'Libre', 'Planificada', 'Llegando', 'Ocupada', 'Por liberar', 'Ocupado · obs.', 'Inhabilitada', 'Sin verificar',
     ]);
     items.forEach((item, index) => {
       const swatch = item.querySelector('svg[data-stand-state]');
@@ -40,9 +40,9 @@ describe('OccLegendButton', () => {
       // The word is next to it, so the drawing is not read out twice.
       expect(swatch).toHaveAttribute('aria-hidden', 'true');
     });
-    // Seven different drawings: no two states share a shape.
+    // Eight different drawings: no two states share a shape.
     const drawings = items.map(item => item.querySelector('svg').innerHTML.replace(/occ-swatch-[\w-]+/g, 'pattern'));
-    expect(new Set(drawings).size).toBe(7);
+    expect(new Set(drawings).size).toBe(8);
   });
 
   it('lists the three signals with their glyph and word', async () => {
@@ -75,7 +75,7 @@ describe('OccLegendButton', () => {
     const dialog = await openLegend('Legend');
     const words = name => within(within(dialog).getByRole('list', { name })).getAllByRole('listitem');
     expect(words('Stands').map(item => item.textContent)).toEqual([
-      'Free', 'Planned', 'Arriving', 'Occupied', 'Releasing', 'Disabled', 'Unverified',
+      'Free', 'Planned', 'Arriving', 'Occupied', 'Releasing', 'Occupied · obs.', 'Disabled', 'Unverified',
     ]);
     expect(words('Signals').map(item => item.textContent)).toEqual(['Urgent', 'Attention', 'Notice']);
     expect(words('Tags').map(item => wordsOf(item)[0])).toEqual(['Demo', 'est.', 'Unofficial', 'Not updated']);

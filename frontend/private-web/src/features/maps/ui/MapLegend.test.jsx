@@ -125,7 +125,10 @@ describe('MapLegend', () => {
     // One stand of each state, as a screen derived it.
     const stands = STAND_STATE_KEYS.map((state, index) => ({ ...DRAWN[index], displayStatus: state, locationSource: 'occ' }));
     const view = render(<MapLegend stands={stands} />);
-    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => STAND_STATES[state].es));
+    // «Ocupado · obs.» (POS-01) says what it means below its word.
+    const withHint = (state, language, hint) => STAND_STATES[state][language] + (state === 'observed' ? hint : '');
+    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => withHint(state, 'es',
+      'Avión estacionado que ve ADS-B, sin escala asignada')));
     // What each swatch shows without colour: its fill kind, its outline's width and dash, and its marks.
     const swatches = Object.fromEntries(stateSwatches().map(svg => [svg.closest('li').dataset.state, svg]));
     const channels = state => {
@@ -145,7 +148,7 @@ describe('MapLegend', () => {
     // The marks: the aircraft on «Ocupada» and «Por liberar», the clock of «Por liberar», the lead-in of «Llegando»
     // and the hatch of «Inhabilitada».
     expect(Object.fromEntries(STAND_STATE_KEYS.map(state => [state, glyphsOf(swatches[state])]))).toEqual({
-      available: '', planned: '', arriving: 'leadin', occupied: 'aircraft', releasing: 'aircraft+clock',
+      available: '', planned: '', arriving: 'leadin', occupied: 'aircraft', releasing: 'aircraft+clock', observed: '',
       disabled: 'hatch', unverified: '',
     });
     for (const [index, first] of STAND_STATE_KEYS.entries()) {
@@ -158,7 +161,8 @@ describe('MapLegend', () => {
 
     resetLanguageForTests('en');
     render(<LanguageScope><MapLegend stands={stands} /></LanguageScope>);
-    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => STAND_STATES[state].en));
+    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => withHint(state, 'en',
+      'Parked aircraft seen by ADS-B, no turnaround assigned')));
   });
 
   it('lists the flights drawn on screen first, with the aircraft the map draws for them', () => {
@@ -266,7 +270,8 @@ describe('MapLegend', () => {
     // urgent one (A4, another flight arriving), the demo flight's B38M to scale on A6, where it is still to come (PR M6),
     // the link of A10 to A9 and the tag.
     expect(legendItems()).toEqual([
-      ...STAND_STATE_KEYS.map(state => STAND_STATES[state].es), ATTENTION, URGENT,
+      // The scenario's board carries no live aircraft, so no stand reads «Ocupado · obs.».
+      ...STAND_STATE_KEYS.filter(state => state !== 'observed').map(state => STAND_STATES[state].es), ATTENTION, URGENT,
       'Avión previsto, a escalaMuestra si cabe en la posición', COMBINED, UNOFFICIAL,
     ]);
     const shapes = [...screen.getByTestId('map-legend').querySelectorAll('svg[data-swatch="signal"]')];

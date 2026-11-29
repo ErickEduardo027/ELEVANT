@@ -24,6 +24,9 @@ import {
 import { satelliteTiles, windFeatures } from '../traffic/weatherLayers';
 import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 
+// The seven states a board gives: «Ocupado · obs.» (POS-01) needs a live aircraft parked on a free stand.
+const BOARD_STATES = STAND_STATE_KEYS.filter(state => state !== 'observed');
+
 // The lab's stands as the map lab shows them: read at the scene's instant (useStandDisplay).
 const shown = () => withStandDisplay(labStands(), { nowMs: SCENE_INSTANT });
 const byId = (stands, code) => stands.find(stand => stand.id === code);
@@ -117,11 +120,11 @@ describe('map lab scenes', () => {
     }
     // The seven states, read at the scene's instant.
     const state = code => byId(stands, code).displayStatus;
-    expect(new Set(stands.map(stand => stand.displayStatus))).toEqual(new Set(STAND_STATE_KEYS));
+    expect(new Set(stands.map(stand => stand.displayStatus))).toEqual(new Set(BOARD_STATES));
     expect(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A10', 'B21', 'B25', 'BN13'].map(state)).toEqual([
       'available', 'planned', 'arriving', 'occupied', 'releasing', 'arriving', 'disabled', 'releasing', 'arriving', 'unverified',
     ]);
-    expect(legendOf(stands)).toEqual(STAND_STATE_KEYS);
+    expect(legendOf(stands)).toEqual(BOARD_STATES);
     // A combined pair: A10 cancelled by A9, linked on the map.
     expect(byId(stands, 'A10').display.cancelledBy).toBe('A9');
     const features = buildStandFeatures(attachStandGeometry(stands, MDPC_LAYOUT), { nowMs: SCENE_INSTANT });

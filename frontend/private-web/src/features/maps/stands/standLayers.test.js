@@ -117,7 +117,7 @@ describe('standOverlay', () => {
     const between = (from, to) => ids.slice(ids.indexOf(`slot-${from}`) + 1, ids.indexOf(`slot-${to}`));
     expect(between('stands', 'routes')).toEqual([
       'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-      'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+      'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
       'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
       'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
     ]);
@@ -169,7 +169,7 @@ describe('standOverlay', () => {
       expect(ranges, labels).toEqual({
         'occ-stands-fill': [polygons, 24], 'occ-stands-hatch': [polygons, 24],
         'occ-stands-outline-solid': [polygons, 24], 'occ-stands-outline-dash-4-3': [polygons, 24],
-        'occ-stands-outline-dash-2-2': [polygons, 24], 'occ-stands-outline-dot-1-3': [polygons, 24],
+        'occ-stands-outline-dash-6-3': [polygons, 24], 'occ-stands-outline-dash-2-2': [polygons, 24], 'occ-stands-outline-dot-1-3': [polygons, 24],
         'occ-stands-leadin': [codes, 24], 'occ-stands-leadin-arriving': [polygons, 24],
         'occ-stands-combined-link': [polygons, 24], 'occ-stands-narrow-inner': [codes, 24],
         'occ-stands-progress-track': [threeLine, 24], 'occ-stands-progress-done': [threeLine, 24],
