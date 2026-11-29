@@ -77,6 +77,15 @@ describe('FiguresPanel', () => {
     expect(within(button).getByText('Cifras')).toHaveAttribute('aria-hidden', 'true');
     expect(figureClasses()).toHaveLength(6);
     for (const className of figureClasses()) expect(className).toContain('text-lg');
+    // PAN-12: one line that never wraps, its tiles sharing it and cutting a label that does not fit.
+    const strip = panel.querySelector('dl');
+    expect(strip.className).toContain('flex-nowrap');
+    expect(strip.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
+    for (const tile of panel.querySelectorAll('[data-occ-stat]')) {
+      expect(tile.className).toContain('min-w-0');
+      expect(tile.className).toContain('[&_dt>span]:truncate');
+      expect(tile.className).toContain('px-2');
+    }
     cleanup();
     // Without `strip` the same floating layout is a panel of tiles: the header over them, the whole title on the
     // button, the figures at their size.
