@@ -2310,6 +2310,10 @@ lecturas de M5: la API no cambia.
   animados, los cuadros animados conservan libreas y sombras de contacto, y en
   el globo no anima por debajo del zoom 12: allí los iconos GeoJSON dibujan
   todo el tráfico. Detalle en la nota de integración de M2 de ADR-0043.
+  *Posterior (línea de fluidez de Monitoreo, 28 de noviembre de 2026, sin
+  desplegar):* el globo de Monitoreo es Mercator desde poco antes de Región, y
+  la capa animada se apaga solo mientras el mapa no es Mercator del todo
+  («0 Mundo» y el tramo en que el globo se aplana).
 - **Qué se mueve y de dónde sale.**
   [`motionStore.js`](../../frontend/private-web/src/features/maps/traffic/motionStore.js)
   une cada lectura con la cinemática pura de `kinematics/`. Un avión en vivo
@@ -2968,7 +2972,18 @@ API, lo que leen las pantallas ni su cadencia.
   los vuelos de AVIAM del día; la del vuelo elegido sigue resaltada. El tablero
   suma los filtros «En vuelo» y «En tierra» a «Llegadas», «Salidas» y «Todos»,
   y el mapa atenúa los vuelos y rutas que el filtro o la búsqueda dejan fuera
-  (28 de noviembre de 2026, sin desplegar). El carril se verificó solo con
+  (28 de noviembre de 2026, sin desplegar). Desde la línea de fluidez de
+  Monitoreo (28 de noviembre de 2026, rama `perf/occ-monitoreo-fluido`, sin
+  desplegar) el globo se dibuja solo de lejos: «0 Mundo» es globo entero, y
+  el mapa se aplana poco a poco hasta Mercator antes de Región, de modo que
+  Región, Aproximación, Aeródromo y Rampa se dibujan planos, como Panorama.
+  Allí los aviones se mueven con la capa animada (y en 3D de cerca), como en
+  Panorama; mientras el mapa sigue curvo los dibujan los iconos de antes. El
+  énfasis en RD, el círculo de cobertura, la imagen de GIBS, los aeropuertos
+  del mundo, las rutas de AVIAM y los filtros siguen igual. La medición en GPU
+  está en la nota «Monitoreo fluido al arrastrar» de
+  [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md); falta medirlo en el
+  VPS. El carril se verificó solo con
   pruebas unitarias y el MapLibre simulado; falta verlo en un navegador, y la
   capa 3D bajo el globo llega con M2. *Posterior (M1):* el tablero y el
   detalle flotan sobre el mapa a pantalla completa, a la izquierda y a la

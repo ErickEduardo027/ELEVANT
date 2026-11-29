@@ -42,7 +42,7 @@ import {
   airfieldOverlay, airfieldTooltip,
 } from '../style/airfieldLayers';
 import { createImageResolver } from '../style/mapImages';
-import { GLOBE_MERCATOR_ZOOM, PROJECTIONS, buildOccStyle } from '../style/occStyle';
+import { GLOBE_BLEND_ZOOMS, PROJECTIONS, buildOccStyle, globeProjection } from '../style/occStyle';
 import {
   NIGHT_SOURCE, OURAIRPORTS_SOURCE, REFERENCE_GROUPS, REFERENCE_SOURCE, ourAirportsFeatures, referenceFeatures,
   referenceLayersShown, referenceOverlay,
@@ -80,8 +80,8 @@ import {
   startRegionalLoop, unmarkLoopFrameMissing, withPinnedRegional,
 } from './regionalWeather';
 import {
-  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, isRetired, lngLatOf,
-  presetForZoom, presetTargets, sameFits, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
+  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds,
+  isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
   transitionFor, unionBounds,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
@@ -495,6 +495,17 @@ function standTooltipPlacement(engine, padding, polygon) {
 // next frame MapLibre draws with nothing left to load, place or fade (its `idle`), then `true`. Written straight to the
 // DOM, without a render: the visual suite waits on it before a screenshot of a screen that exposes no handle.
 const markSettled = (root, settled) => root?.setAttribute('data-occ-settled', settled ? 'true' : 'false');
+// What the globe of a map with the world (M8) draws at `zoom` (perf lane of 2026-11-28): 'globe', 'blend' or
+// 'mercator', straight to the DOM for the visual suite; a map without the globe carries none.
+const projectionAt = (zoom, blend) => {
+  if (!Number.isFinite(zoom)) return null;
+  if (zoom <= blend.globe) return 'globe';
+  return zoom >= blend.mercator ? 'mercator' : 'blend';
+};
+const markProjection = (root, zoom, blend) => {
+  const value = blend ? projectionAt(zoom, blend) : null;
+  if (value !== null && root?.getAttribute('data-occ-projection') !== value) root?.setAttribute('data-occ-projection', value);
+};
 
 const requestFrame = callback => (typeof globalThis.requestAnimationFrame === 'function'
   ? globalThis.requestAnimationFrame(callback)
@@ -618,9 +629,13 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  * - `projection` (M8, read once, at start): 'mercator' (the default, Panorama and Mapa de posiciones) or 'globe'
  *   (Monitoreo): the style then carries the globe and its atmosphere (style/occStyle.js, never a setStyle), and the map
  *   can show the world view, «0 Mundo», before the four (`views`, the key 0, `view=world`); a map in Mercator reads
- *   `view=world` as no view. Under the globe the three.js aircraft wait until the zoom where the globe is
- *   Mercator again (GLOBE_MERCATOR_ZOOM), their frames being Mercator's, and so does the animated traffic (PR M2): below
- *   that zoom the GeoJSON icons draw every aircraft (core/aircraft3d.js: projected3d).
+ *   `view=world` as no view. The globe is drawn only from afar (perf lane of 2026-11-28): it blends into Mercator
+ *   between the zooms core/cameraPresets.js derives from the fits (globeBlendFromFits: all globe in «0 Mundo», all
+ *   Mercator from just under the region fit), set with the engine's setProjection (GLOBE_BLEND_ZOOMS before the fits).
+ *   The blend stays while it still serves the fits (stableGlobeBlend): a new one rebuilds MapLibre's projection and
+ *   reloads every source, so insets and resizes within its margins leave it.
+ *   While the projection is not all Mercator the three.js aircraft wait, their frames being Mercator's, and so does
+ *   the animated traffic (PR M2): there the GeoJSON icons draw every aircraft (core/aircraft3d.js: projected3d).
  *   `defaultView` may also be 'rd', the framing of the Dominican Republic and Puerto Rico (core/cameraPresets.js).
  * - `flightEmphasis` (M8, Monitoreo's board filter): `null` (no filter) or the flight keys of the map flights the board
  *   keeps. Every other AVIAM aircraft of `traffic` is dimmed through the feature state `outside` of the traffic source
@@ -751,6 +766,8 @@ const OccMapView = forwardRef(function OccMapView({
   // The projection of this map (M8), read once: the globe brings the world view with it.
   const [mapProjection] = useState(() => (PROJECTIONS.includes(projection) ? projection : 'mercator'));
   const hasWorld = mapProjection === 'globe';
+  // Where this map's globe blends into Mercator (perf lane of 2026-11-28): the fallback until the fits give their own.
+  const globeBlendRef = useRef(hasWorld ? GLOBE_BLEND_ZOOMS : null);
   // The views this map offers (M8, M9): those it can show (the world only on the globe), or the ones of `views` among
   // them; a `view=` of another one in the URL is not this map's to fly to.
   const shownViews = hasWorld ? MAP_VIEWS : VIEW_NAMES;
@@ -1157,7 +1174,7 @@ const OccMapView = forwardRef(function OccMapView({
     // GeoJSON icons draw it there, so no aircraft goes missing in Monitoreo's world view.
     const { minZoom, followedId, animates } = projected3d({
       projection: latest.current?.projection, zoom, minZoom: store.get().thresholds?.polygons,
-      followedId: applied.follow3d?.on ? selectedId : null, globeMercatorZoom: GLOBE_MERCATOR_ZOOM,
+      followedId: applied.follow3d?.on ? selectedId : null, globeMercatorZoom: globeBlendRef.current?.mercator,
     });
     applied.reached3d = Number.isFinite(zoom) && Number.isFinite(minZoom) && zoom >= minZoom;
     applied.animates3d = animates;
@@ -1286,10 +1303,10 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     if (!engine) return;
     // The 3D aircraft come and go at the same threshold (PR M7), on a map with or without stands; under the globe (M8)
-    // the animated traffic comes and goes at GLOBE_MERCATOR_ZOOM too (integration with M2), in the same frame.
+    // the animated traffic comes and goes where the globe is all Mercator too (integration with M2), in the same frame.
     const zoom = engine.getCamera()?.zoom;
     const { minZoom, animates } = projected3d({ projection: latest.current?.projection, zoom,
-      minZoom: store.get().thresholds?.polygons, globeMercatorZoom: GLOBE_MERCATOR_ZOOM });
+      minZoom: store.get().thresholds?.polygons, globeMercatorZoom: globeBlendRef.current?.mercator });
     const reached3d = Number.isFinite(zoom) && Number.isFinite(minZoom) && zoom >= minZoom;
     if (applied.aircraft3d && (reached3d !== applied.reached3d
       || (applied.animates3d !== undefined && animates !== applied.animates3d))) {
@@ -1450,6 +1467,16 @@ const OccMapView = forwardRef(function OccMapView({
     const fits = fitZooms((bounds, options) => engine.cameraForBounds(bounds, {
       ...options, padding: inset, absolutePadding: true,
     }), current, { world: latest.current.hasWorld === true });
+    // The globe (M8) blends into Mercator against these fits (perf lane of 2026-11-28). The blend stays while it still
+    // serves them (stableGlobeBlend): in MapLibre 6.16 a new expression projection rebuilds the projection and reloads
+    // every source, so an inset (the inspector, the board) or a resize must not move it. A map re-created for the theme
+    // starts with it in its style, and the engine sets nothing then.
+    if (latest.current.hasWorld === true) {
+      const blend = stableGlobeBlend(globeBlendRef.current ?? GLOBE_BLEND_ZOOMS, fits);
+      globeBlendRef.current = blend;
+      engine.setProjection(globeProjection(blend));
+      markProjection(rootRef.current, engine.getCamera()?.zoom, blend);
+    }
     if (sameFits(fits, store.get().fits)) return;
     const thresholds = thresholdsFromFits(fits);
     // Without its own airfield the map leaves the tile aeroway at every zoom.
@@ -1488,6 +1515,7 @@ const OccMapView = forwardRef(function OccMapView({
     if (details?.byUser) pendingViewRef.current = null;
     // The zoom is written straight to the DOM, without a render: the visual suite reads it to see the camera move.
     rootRef.current?.setAttribute('data-occ-zoom', camera.zoom.toFixed(2));
+    markProjection(rootRef.current, camera.zoom, globeBlendRef.current);
     markSettled(rootRef.current, false);
     store.set({ activeView: presetForZoom(camera.zoom, store.get().fits) });
     followTooltip();
@@ -2068,7 +2096,10 @@ const OccMapView = forwardRef(function OccMapView({
     const engine = createMapEngine({
       maplibre,
       host: hostRef.current,
-      style: buildOccStyle({ basemap: props.basemap, overlays, theme: props.theme, projection: props.projection }),
+      style: buildOccStyle({
+        basemap: props.basemap, overlays, theme: props.theme, projection: props.projection,
+        globeBlend: globeBlendRef.current ?? GLOBE_BLEND_ZOOMS,
+      }),
       camera: start,
       interactive: props.interactive,
       attribution: buildAttribution([], { aircraftDataLabel: props.aircraftDataLabel, creditsLabel: props.creditsLabel }),
@@ -2873,6 +2904,8 @@ const OccMapView = forwardRef(function OccMapView({
   }, []);
   const rendererInfo = useCallback(() => engineRef.current?.rendererInfo?.() ?? null, []);
   const renderStats = useCallback(() => engineRef.current?.renderStats?.() ?? null, []);
+  // Where the globe blends into Mercator (perf lane of 2026-11-28), a copy, or null on a map without the globe.
+  const projectionBlend = useCallback(() => (globeBlendRef.current ? { ...globeBlendRef.current } : null), []);
   const readFrameMeter = useCallback(() => {
     const applied = appliedRef.current;
     const framed = applied.aircraft3d?.framedCount?.() ?? 0;
@@ -2897,8 +2930,9 @@ const OccMapView = forwardRef(function OccMapView({
   useImperativeHandle(ref, () => ({
     flyToPreset, flyToStand, flyToFlight, flyToBounds, flyToAll, flyToPuj, resetNorth, getCamera, jumpTo, project, whenIdle,
     aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, frameMeter: readFrameMeter,
+    projectionBlend,
   }), [flyToPreset, flyToStand, flyToFlight, flyToBounds, flyToAll, flyToPuj, resetNorth, getCamera, jumpTo, project, whenIdle,
-    aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, readFrameMeter]);
+    aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, readFrameMeter, projectionBlend]);
 
   // The overlays read only these: the tooltip, which changes with the pointer, renders here and re-renders none of them.
   const {

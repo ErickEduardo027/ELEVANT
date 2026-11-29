@@ -7,7 +7,8 @@ import { createImageResolver } from './mapImages';
 import { BASEMAP_COLORS, BASEMAP_THEMES } from './mapTheme';
 import {
   BASEMAP_SOURCE_ID, FONT_STACKS, GLYPHS_URL, OPENFREEMAP_TILEJSON, OVERLAY_MAX_ZOOM, SLOT_GROUP, SLOT_ORDER,
-  THRESHOLD_NAMES, GLOBE_MERCATOR_ZOOM, PROJECTIONS, buildOccStyle, globeSky, groupLayerIds, nextSlot, slotMarkerId,
+  THRESHOLD_NAMES, GLOBE_BLEND_ZOOMS, GLOBE_MERCATOR_ZOOM, PROJECTIONS, buildOccStyle, globeProjection, globeSky,
+  groupLayerIds, nextSlot, slotMarkerId,
 } from './occStyle';
 import { MAP_COLORS } from './mapColors';
 
@@ -395,7 +396,9 @@ describe('OCC map style', () => {
 
   it('a screen opts into the globe at start (M8): projection globe and a themed atmosphere; Mercator names neither', () => {
     expect(PROJECTIONS).toEqual(['mercator', 'globe']);
-    expect(GLOBE_MERCATOR_ZOOM).toBe(12);
+    // The globe blends into Mercator (perf lane of 2026-11-28): this fallback until OccMap derives the blend from the fits.
+    expect(GLOBE_BLEND_ZOOMS).toEqual({ globe: 3.5, mercator: 5 });
+    expect(GLOBE_MERCATOR_ZOOM).toBe(GLOBE_BLEND_ZOOMS.mercator);
     const mercator = buildOccStyle({ overlays: [STAND_OVERLAY] });
     expect(mercator).not.toHaveProperty('projection');
     expect(mercator).not.toHaveProperty('sky');
@@ -404,7 +407,9 @@ describe('OCC map style', () => {
     for (const theme of ['dark', 'light']) {
       const globe = buildOccStyle({ overlays: [STAND_OVERLAY], theme, projection: 'globe' });
       expect(validateStyleMin(globe), theme).toEqual([]);
-      expect(globe.projection).toEqual({ type: 'globe' });
+      expect(globe.projection).toEqual({
+        type: ['interpolate', ['linear'], ['zoom'], 3.5, 'vertical-perspective', 5, 'mercator'],
+      });
       expect(globe.sky).toEqual(globeSky(theme));
       expect(globe.sky['sky-color']).toBe(MAP_COLORS[theme].sky.space);
       expect(globe.sky['horizon-color']).toBe(MAP_COLORS[theme].sky.horizon);
@@ -420,5 +425,19 @@ describe('OCC map style', () => {
     expect(buildOccStyle({ projection: 'globe', sky: { 'sky-color': '#000000' } }).sky).toEqual({ 'sky-color': '#000000' });
     expect(buildOccStyle({ sky: { 'sky-color': '#000000' } })).not.toHaveProperty('sky');
     expect(() => buildOccStyle({ projection: 'equal-earth' })).toThrow(/Unknown map projection/);
+  });
+
+  it('the globe blends into Mercator between two zooms, given or the fallback ones (perf lane of 2026-11-28)', () => {
+    const blend = { globe: 3.95, mercator: 5.85 };
+    expect(globeProjection(blend)).toEqual({
+      type: ['interpolate', ['linear'], ['zoom'], 3.95, 'vertical-perspective', 5.85, 'mercator'],
+    });
+    expect(buildOccStyle({ projection: 'globe', globeBlend: blend }).projection).toEqual(globeProjection(blend));
+    expect(validateStyleMin(buildOccStyle({ projection: 'globe', globeBlend: blend }))).toEqual([]);
+    // Two zooms out of order, or not finite, take the fallback; Mercator names no projection whatever the blend.
+    expect(globeProjection({ globe: 6, mercator: 5 })).toEqual(globeProjection());
+    expect(globeProjection({ globe: 3 })).toEqual(globeProjection(GLOBE_BLEND_ZOOMS));
+    expect(globeProjection(null)).toEqual(globeProjection());
+    expect(buildOccStyle({ globeBlend: blend })).not.toHaveProperty('projection');
   });
 });

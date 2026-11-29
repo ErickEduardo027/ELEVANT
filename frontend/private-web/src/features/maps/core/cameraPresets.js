@@ -343,6 +343,52 @@ export function thresholdsFromFits(fits) {
   };
 }
 
+// Where the globe of Monitoreo (M8) blends into Mercator against the fits (perf lane of 2026-11-28): Mercator from this
+// far below the region fit, so Región and every closer view are drawn flat, and the blend at least this long.
+const GLOBE_FLAT_BELOW_REGION = 0.25;
+const GLOBE_BLEND_MIN_STEPS = 0.5;
+
+/**
+ * The zooms where the globe of a map with the world (M8) blends into Mercator, `{ globe, mercator }`, from the fits:
+ * all globe up to the boundary between «Mundo» and «Región» that presetForZoom draws (or earlier, so the blend lasts at
+ * least GLOBE_BLEND_MIN_STEPS), all Mercator from GLOBE_FLAT_BELOW_REGION under the region fit. The world's fit stays
+ * all globe. `null` without the world's or the region's fit.
+ */
+export function globeBlendFromFits(fits) {
+  if (!Number.isFinite(fits?.world) || !Number.isFinite(fits?.region)) return null;
+  const flat = fits.region - GLOBE_FLAT_BELOW_REGION;
+  const globe = Math.max(fits.world, Math.min((fits.world + fits.region) / 2, flat - GLOBE_BLEND_MIN_STEPS));
+  return { globe, mercator: Math.max(flat, globe + GLOBE_BLEND_MIN_STEPS) };
+}
+
+// How far (in zoom steps) a blend may drift from the one of the fits before it is replaced, and how far under the
+// region fit a new blend goes flat on top of GLOBE_FLAT_BELOW_REGION, so the panels may take that much from the fits
+// without moving it (stableGlobeBlend).
+const GLOBE_BLEND_DRIFT = 1;
+const GLOBE_BLEND_HEADROOM = 0.5;
+
+/**
+ * The blend `current` while it still serves the fits, else a new one, so the globe of Monitoreo (M8) does not move
+ * with every inset or resize (review of the perf lane of 2026-11-28): in MapLibre 6.16 a new expression projection
+ * rebuilds the projection and reloads every source. `current` serves while it is two finite zooms in order, the
+ * world's fit is all globe (`globe` at or above it), the region fit all Mercator (`mercator` at or below
+ * GLOBE_FLAT_BELOW_REGION under it) and neither zoom is more than GLOBE_BLEND_DRIFT from the fits' blend
+ * (globeBlendFromFits); the same object is returned then. A new blend is the one of the fits with the region fit
+ * GLOBE_BLEND_HEADROOM lower, so opening a panel leaves it. `current` (or null) without the world's or the region's fit.
+ */
+export function stableGlobeBlend(current, fits) {
+  const ideal = globeBlendFromFits(fits);
+  if (ideal === null) return current ?? null;
+  const serves = Number.isFinite(current?.globe) && Number.isFinite(current?.mercator)
+    && current.globe < current.mercator
+    && current.globe >= fits.world
+    && current.mercator <= fits.region - GLOBE_FLAT_BELOW_REGION
+    && Math.abs(current.globe - ideal.globe) <= GLOBE_BLEND_DRIFT
+    && Math.abs(current.mercator - ideal.mercator) <= GLOBE_BLEND_DRIFT;
+  if (serves) return current;
+  return globeBlendFromFits({ ...fits, region: Math.max(fits.world, fits.region - GLOBE_BLEND_HEADROOM) });
+}
+
 /**
  * The view the camera really shows at `zoom`: each boundary lies half way between two consecutive fitted zooms, so
  * the view selector stays truthful when the user zooms freely. `null` before the fit. With the world's zoom in the fits

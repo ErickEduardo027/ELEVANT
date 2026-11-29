@@ -42,8 +42,8 @@ describe('map lab scenes', () => {
       'airfield-wind-live', 'airfield-wind-stale', 'airfield-wind-unavailable', 'approach-demo-final', 'airfield-demo-taxiing',
       'ramp-demo-awaiting-stand', 'approach-traffic-live-estimated', 'airfield-demo-cancelled', 'approach-demo-accelerated',
       'approach-demo-route', 'airfield-departure-route', 'approach-follow-final', 'airfield-follow-taxi', 'perf-approach-feed',
-      'perf-airfield-feed', 'approach-live-offplan', 'airfield-3d-replay', 'ramp-3d-parked',
-      'ramp-3d-selected', 'airfield-3d-final', 'ramp-3d-night', 'airfield-3d-showcase',
+      'perf-airfield-feed', 'cruise-follow-air', 'cruise-follow-ground', 'approach-live-offplan', 'airfield-3d-replay',
+      'ramp-3d-parked', 'ramp-3d-selected', 'airfield-3d-final', 'ramp-3d-night', 'airfield-3d-showcase',
       'airfield-3d-models',
     ]);
     expect(new Set(ids).size).toBe(ids.length);
@@ -73,8 +73,8 @@ describe('map lab scenes', () => {
       'ramp-selected', 'ramp-combined-selected', 'ramp-placing-ghost', 'region-traffic-selected',
       'approach-traffic-hex-selected', 'approach-demo-final', 'airfield-demo-taxiing', 'ramp-demo-awaiting-stand',
       'approach-traffic-live-estimated', 'airfield-demo-cancelled', 'approach-demo-accelerated', 'approach-demo-route',
-      'airfield-departure-route', 'approach-follow-final', 'airfield-follow-taxi', 'approach-live-offplan',
-      'airfield-3d-replay', 'ramp-3d-selected',
+      'airfield-departure-route', 'approach-follow-final', 'airfield-follow-taxi', 'cruise-follow-air',
+      'cruise-follow-ground', 'approach-live-offplan', 'airfield-3d-replay', 'ramp-3d-selected',
     ]);
     // The demo scenes of PR M6 choose the demo flight; the three sources of a position, the one without a signal.
     for (const id of ['approach-demo-final', 'airfield-demo-taxiing', 'ramp-demo-awaiting-stand', 'airfield-demo-cancelled',
@@ -90,6 +90,10 @@ describe('map lab scenes', () => {
     // The traffic scenes that choose an aircraft: an AVIAM flight by its key and other traffic by its address.
     expect(findScene('region-traffic-selected').selection).toEqual({ kind: 'flight', id: TRAFFIC_FLIGHT_KEY.arrival });
     expect(findScene('approach-traffic-hex-selected').selection).toEqual({ kind: 'aircraft', id: 'f0c002' });
+    // FOLLOW-ALTITUD: the cruise scenes choose ZZZ752 by its address, in the air and parked.
+    for (const id of ['cruise-follow-air', 'cruise-follow-ground']) {
+      expect(findScene(id).selection, id).toEqual({ kind: 'aircraft', id: 'f0e752' });
+    }
     // Only the layers-menu scene opens with its menu open.
     expect(SCENES.filter(scene => scene.layersMenu === true).map(scene => scene.id)).toEqual(['region-layers-menu']);
     // One scene places a stand; every other places nothing.

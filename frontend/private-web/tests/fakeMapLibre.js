@@ -446,6 +446,8 @@ function createModule(state) {
       this.layers = clone(style?.layers ?? []).map(normalizeLayer);
       // M4: the sky of the style; the snapshot of a context loss keeps none, so the engine puts it back.
       this.sky = style?.sky === undefined ? undefined : clone(style.sky);
+      // The projection of the style (M8 and the perf lane of 2026-11-28); the snapshot of a context loss keeps none.
+      this.projection = style?.projection === undefined ? undefined : clone(style.projection);
       this.styleLoaded = true;
     }
 
@@ -458,6 +460,21 @@ function createModule(state) {
 
     getSky() {
       return this.sky === undefined ? undefined : clone(this.sky);
+    }
+
+    // As MapLibre 6.16 (style.ts: setProjection): no setStyle, but an expression projection never matches the name of
+    // the projection in place, so every call rebuilds it and reloads every source; the fake records that reload
+    // ('reloadSources') and counts it (projectionReloads), so tests can pin how often it happens.
+    setProjection(projection) {
+      this._requireStyle();
+      this._record('setProjection', [clone(projection)]);
+      this.projection = clone(projection);
+      this.projectionReloads = (this.projectionReloads ?? 0) + 1;
+      this._record('reloadSources', []);
+    }
+
+    getProjection() {
+      return this.projection === undefined ? undefined : clone(this.projection);
     }
 
     _layer(id) {
@@ -508,8 +525,24 @@ function createModule(state) {
     setMaxZoom(maxZoom) {
       this._record('setMaxZoom', [maxZoom]);
       this.options = { ...this.options, maxZoom: maxZoom ?? 22 };
+      if (this.transformConstrain) return this;
       if (this.camera.zoom > this.options.maxZoom) this.jumpTo({ zoom: this.options.maxZoom });
       return this;
+    }
+
+    // FOLLOW-ALTITUD: as MapLibre 6.16's setTransformConstrain, a function `(lngLat, zoom) => { center, zoom }` that
+    // replaces the map's own clamp of the zoom to its range (and of the centre to the world); `null` gives it back,
+    // clamping the camera at once without a move.
+    setTransformConstrain(constrain) {
+      this._record('setTransformConstrain', [constrain ? 'function' : null]);
+      this.transformConstrain = typeof constrain === 'function' ? constrain : null;
+      if (this.transformConstrain === null) this.camera.zoom = this._clampZoom(this.camera.zoom);
+      return this;
+    }
+
+    _clampZoom(zoom) {
+      if (this.transformConstrain) return this.transformConstrain(this.camera.center, zoom).zoom;
+      return Math.min(Math.max(zoom, this.options.minZoom ?? 0), this.options.maxZoom ?? 22);
     }
 
     isMoving() {
@@ -531,9 +564,7 @@ function createModule(state) {
     _setCamera({ center, zoom, bearing, pitch, elevation }) {
       if (elevation !== undefined) this.centerElevation = elevation;
       if (center !== undefined) this.camera.center = FakeLngLat.convert(center);
-      if (zoom !== undefined) {
-        this.camera.zoom = Math.min(Math.max(zoom, this.options.minZoom ?? 0), this.options.maxZoom ?? 22);
-      }
+      if (zoom !== undefined) this.camera.zoom = this._clampZoom(zoom);
       if (bearing !== undefined) this.camera.bearing = bearing;
       if (pitch !== undefined) this.camera.pitch = Math.min(Math.max(pitch, 0), this.options.maxPitch ?? 60);
     }

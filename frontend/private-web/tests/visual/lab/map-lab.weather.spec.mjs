@@ -22,8 +22,14 @@ const legendEntry = (page, text) => legend(page).getByRole('listitem').filter({ 
 const credits = page => page.locator('.maplibregl-ctrl-attrib-inner');
 const tooltip = page => page.getByRole('tooltip');
 
-// Puts the pointer on the wind the lab draws by the airfield (window.__occMapLab.windAt).
+// Puts the pointer on the wind the lab draws by the airfield (window.__occMapLab.windAt), with the legend folded: open,
+// it flies out of the control rail over the map (CN-32), over the wind in Aeródromo at 1440 × 900.
 async function hoverWind(page) {
+  const legendButton = page.getByRole('button', { name: 'Leyenda', exact: true });
+  if (await legendButton.count() > 0 && await legendButton.getAttribute('aria-expanded') === 'true') {
+    await legendButton.click();
+  }
+  await expect(legend(page)).toBeHidden();
   const point = await page.evaluate(() => window.__occMapLab.project(window.__occMapLab.windAt()));
   expect(point, 'the pixel of the wind').not.toBeNull();
   const box = await page.getByTestId('map-lab-map').locator('canvas.maplibregl-canvas').boundingBox();

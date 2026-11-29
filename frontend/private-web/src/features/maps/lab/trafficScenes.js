@@ -409,10 +409,45 @@ function feedPictureAt(base, readAtMs) {
     aircraft: [...moved, ...others] };
 }
 
+// FOLLOW-ALTITUD (2026-11-28): an aircraft at cruise to follow in 3D, as AA752 was on the VPS (a B738 at FL309-342 and
+// 420-460 kt over the sea north-west of PUJ): ZZZ752 at FL340 and 450 kt, 30 NM north-west of PUJ, crossing the coast
+// of the lab's invented island out to sea, read every 5 s as the app polls; and the same aircraft parked on B24, the
+// reference of what the base map asks for when the followed aircraft is on the ground. Invented, no provider.
+export const CRUISE_HEX = 'f0e752';
+export const CRUISE_FEED = Object.freeze({ periodMs: 5_000, lateMs: 500, offsetsMs: Object.freeze([0]) });
+const CRUISE = Object.freeze({ start: Object.freeze(destinationPoint(ARP, 320, 30 * METRES_PER_NM)), altitude: 34_000,
+  speed: 450, track: 300 });
+export const CRUISE_PARKED_STAND = 'B24';
+
+/** The air picture of the cruise scenes answered at `readAtMs`: ZZZ752's fix 2 s older, in the air or parked. */
+function cruisePictureAt(readAtMs, parked) {
+  const iso = ms => new Date(ms).toISOString();
+  const fixAt = readAtMs - 2_000;
+  const stand = MDPC_LAYOUT.stands.find(item => item.code === CRUISE_PARKED_STAND);
+  const [longitude, latitude] = parked ? stand.center
+    : destinationPoint(CRUISE.start, CRUISE.track, CRUISE.speed * KNOT_MS * ((fixAt - NOON_MS) / 1_000));
+  const item = {
+    hex: CRUISE_HEX, callsign: 'ZZZ752', registration: 'ZZ-TRE1', typeIcaoCode: 'B738', category: 'A3',
+    latitude: round6(latitude), longitude: round6(longitude), altitudeFeet: parked ? null : CRUISE.altitude,
+    onGround: parked, groundSpeedKnots: parked ? 0 : CRUISE.speed, trackDegrees: parked ? stand.headingTrue : CRUISE.track,
+    verticalRateFeetPerMinute: 0, squawk: parked ? null : '2201', positionAt: iso(fixAt), matchedFlightKey: null,
+    matchedBy: null, trail: [],
+  };
+  return { ...createAirPicture(), serverTime: iso(readAtMs), observedAt: iso(fixAt), ageSeconds: 2, aircraft: [item] };
+}
+
+/** A cruise scenario (`parked` or in the air) as the read answered at `readAtMs` brings it. */
+function cruiseScenarioAt(parked, readAtMs) {
+  return { at: new Date(readAtMs).toISOString(), cruise: parked ? 'parked' : 'air', feed: CRUISE_FEED,
+    picture: cruisePictureAt(readAtMs, parked),
+    flights: { ...createMapFlights(), serverTime: new Date(readAtMs).toISOString() }, tracks: {} };
+}
+
 /** A feed scenario as the read answered at `readAtMs` brings it: its picture and its map flights of that instant. */
 export function feedScenarioAt(scenario, readAtMs) {
   // The replay of a real visit (CN-31, lab/replayScenes.js) answers with its own fixes at that instant.
   if (scenario.replay === true) return replayScenarioAt(readAtMs);
+  if (scenario.cruise === 'air' || scenario.cruise === 'parked') return cruiseScenarioAt(scenario.cruise === 'parked', readAtMs);
   const base = scenario.feedBase ?? scenario;
   return {
     ...scenario,
@@ -433,6 +468,9 @@ export const FEED_SCENARIOS = Object.freeze({
   'perf-approach-feed': feedScenario(demoScenario(demoBlockAt({ appearS: 30, imported: true }), { imported: true })),
   // The demo flight taxiing to A6 among the same traffic, at the airfield's zoom.
   'perf-airfield-feed': feedScenario(airfieldDemoTaxiing()),
+  // FOLLOW-ALTITUD: ZZZ752 at cruise, and parked on B24 (the reference).
+  'cruise-follow-air': cruiseScenarioAt(false, NOON_MS),
+  'cruise-follow-ground': cruiseScenarioAt(true, NOON_MS),
 });
 
 /** The traffic scenarios of the lab by scene id: `{ at, picture, flights, tracks, estimates, estimatedTrails }`. */

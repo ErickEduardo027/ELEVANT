@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, createFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { createImageResolver } from '../style/mapImages';
-import { buildOccStyle, groupLayerIds } from '../style/occStyle';
+import { buildOccStyle, globeProjection, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
-  liveEngineCount,
+  liveEngineCount, ORBIT_AIR_TILES,
 } from './mapEngine';
 import { occSky } from './mapSky';
 import { MAPLIBRE_WORKER_URL } from './workerUrl';
@@ -346,6 +346,109 @@ describe('map engine', () => {
       setVisibility('visible');
       vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[0]);
       expect(basemapSource(late.map).setUrlCalls).toEqual([TILEJSON]);
+    });
+
+    // FOLLOW-ALTITUD (2026-11-28): the notice of the base map never comes back while it is drawn.
+    const refreshesOf = map => map.calls.filter(call => call.method === 'refreshTiles').map(call => call.args);
+    const tileAt = (x, y, z) => ({ tileID: { canonical: { x, y, z } } });
+
+    it('takes a failed tile for a hole, never for a missing base map: the timer decides before the first tile', () => {
+      vi.useFakeTimers();
+      const onStatus = vi.fn();
+      const { engine, map, state } = ready(setup({ onStatus }));
+      // One request in four cut by the network, before any tile arrived: no notice, and the failed tile is asked for
+      // again once the base map is up.
+      fail(state, map, { tile: tileAt(1, 2, 3) });
+      expect(engine.status().basemap).toBe('loading');
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: tileAt(1, 3, 3) });
+      expect(engine.status().basemap).toBe('ok');
+      vi.advanceTimersByTime(0);
+      expect(refreshesOf(map)).toEqual([['openmaptiles', [{ x: 1, y: 2, z: 3 }]]]);
+      expect(onStatus.mock.calls.map(([status]) => status.basemap)).not.toContain('degraded');
+      expect(reloads(map)).toEqual([]);
+
+      // Every tile failing: the first-tile timer says so, at its time.
+      const cut = ready(setup());
+      fail(cut.state, cut.map, { tile: tileAt(1, 2, 3) });
+      fail(cut.state, cut.map, { tile: tileAt(1, 3, 3) });
+      vi.advanceTimersByTime(BASEMAP_TIMEOUT_MS - 1);
+      expect(cut.engine.status().basemap).toBe('loading');
+      vi.advanceTimersByTime(1);
+      expect(cut.engine.status().basemap).toBe('degraded');
+      // A tile failing while it is missing plans nothing more; the first tile asks for it again.
+      fail(cut.state, cut.map, { tile: tileAt(2, 2, 3) });
+      cut.state.emit(cut.map, 'sourcedata', { sourceId: 'openmaptiles', tile: tileAt(1, 3, 3) });
+      vi.advanceTimersByTime(0);
+      expect(refreshesOf(cut.map)).toEqual([['openmaptiles', [{ x: 2, y: 2, z: 3 }]]]);
+    });
+
+    it('retries a base map whose TileJSON loaded with its tiles only, never reading the TileJSON again', () => {
+      vi.useFakeTimers();
+      const { engine, map, state } = ready(setup());
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', sourceDataType: 'metadata' });
+      vi.advanceTimersByTime(BASEMAP_TIMEOUT_MS);
+      expect(engine.status().basemap).toBe('degraded');
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[0]);
+      expect(refreshesOf(map)).toEqual([['openmaptiles', undefined]]);
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[1]);
+      expect(refreshesOf(map)).toHaveLength(2);
+      expect(reloads(map)).toEqual([]);
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} });
+      expect(engine.status().basemap).toBe('ok');
+      vi.advanceTimersByTime(120000);
+      expect(refreshesOf(map)).toHaveLength(2);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('loads again without a notice a base map that is up and lost its TileJSON with a rebuilt style', () => {
+      vi.useFakeTimers();
+      const onStatus = vi.fn();
+      const { engine, map, state } = ready(setup({ onStatus }));
+      const up = context => {
+        context.state.emit(context.map, 'sourcedata', { sourceId: 'openmaptiles', sourceDataType: 'metadata' });
+        context.state.emit(context.map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} });
+      };
+      const rebuild = context => {
+        context.state.loseContext(context.map);
+        context.state.restoreContext(context.map);
+        context.state.emit(context.map, 'style.load');
+      };
+      up({ map, state });
+      rebuild({ map, state });
+      // The rebuilt source reads its TileJSON again and the read fails: the drawn tiles went with the old source.
+      fail(state, map);
+      expect(engine.status().basemap).toBe('ok');
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[0] - 1);
+      expect(basemapSource(map).setUrlCalls).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(basemapSource(map).setUrlCalls).toEqual([TILEJSON]);
+      fail(state, map);
+      vi.advanceTimersByTime(BASEMAP_RETRY_DELAYS_MS[1]);
+      expect(basemapSource(map).setUrlCalls).toEqual([TILEJSON, TILEJSON]);
+      state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} });
+      vi.advanceTimersByTime(120000);
+      expect(basemapSource(map).setUrlCalls).toHaveLength(2);
+      expect(onStatus.mock.calls.map(([status]) => status.basemap)).not.toContain('degraded');
+      expect(vi.getTimerCount()).toBe(0);
+
+      // A rebuilt TileJSON that hangs: loaded again after the first-tile wait, still without a notice.
+      const hanging = ready(setup());
+      up(hanging);
+      rebuild(hanging);
+      vi.advanceTimersByTime(BASEMAP_TIMEOUT_MS + BASEMAP_RETRY_DELAYS_MS[0]);
+      expect(basemapSource(hanging.map).setUrlCalls).toEqual([TILEJSON]);
+      expect(hanging.engine.status().basemap).toBe('ok');
+
+      // Tiles in time after the rebuild: nothing is loaded again, and a failed TileJSON read after them changes nothing.
+      const quick = ready(setup());
+      up(quick);
+      rebuild(quick);
+      up(quick);
+      fail(quick.state, quick.map);
+      vi.advanceTimersByTime(120000);
+      expect(reloads(quick.map)).toEqual([]);
+      expect(refreshesOf(quick.map)).toEqual([]);
+      expect(quick.engine.status().basemap).toBe('ok');
     });
 
     it('stops every attempt on destroy and when the map becomes unavailable', () => {
@@ -1078,6 +1181,79 @@ describe('map engine', () => {
     expect(map.doubleClickZoom.isEnabled()).toBe(true);
   });
 
+  it('following an aircraft in the air lowers the map\'s maxZoom to 18 for the base map\'s tiles, the camera keeps its zoom (FOLLOW-ALTITUD)', () => {
+    const { engine, map } = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 17 } }));
+    expect(ORBIT_AIR_TILES).toEqual({ maxZoom: 18, aboveM: 300, belowM: 150 });
+    const from = map.calls.length;
+    const calls = name => map.calls.slice(from).filter(call => call.method === name);
+    engine.setOrbitMode(true);
+    // On the ground and near it (taxiing, parked, the first metres of a climb): the orbit as before.
+    engine.jumpTo({ center: [-68.36, 18.57], zoom: 20.9, pitch: 74, elevation: 0 });
+    engine.jumpTo({ zoom: 20.9, elevation: 299 });
+    expect([map.getMaxZoom(), map.getZoom()]).toEqual([22, 20.9]);
+    expect(calls('setTransformConstrain')).toEqual([]);
+    // From 300 m: the map's limit is 14 + 4 (no split past the base map's z14), the orbit's own constrain keeps the
+    // camera's zoom up to 22; once, not every frame.
+    engine.jumpTo({ zoom: 20.9, elevation: 10_000 });
+    expect([map.getMaxZoom(), map.getZoom()]).toEqual([18, 20.9]);
+    engine.jumpTo({ zoom: 22.5, elevation: 10_100 });
+    engine.jumpTo({ zoom: 21.6, elevation: 10_200 });
+    expect(map.getZoom()).toBe(21.6);
+    expect(calls('setTransformConstrain').map(call => call.args)).toEqual([['function']]);
+    expect(calls('setMaxZoom').filter(call => call.args[0] === 18)).toHaveLength(1);
+    // A screen's limits while in the air (M9) wait for the orbit to come down; they never undo the tiles' limit.
+    engine.setCameraLimits({ maxBounds: null, minZoom: null, maxZoom: 22 });
+    expect(map.getMaxZoom()).toBe(18);
+    // Between 150 and 300 m it stays; under 150 m the orbit's 22 and MapLibre's own constrain are back.
+    engine.jumpTo({ zoom: 21.6, elevation: 200 });
+    expect(map.getMaxZoom()).toBe(18);
+    engine.jumpTo({ zoom: 21.6, elevation: 120 });
+    expect([map.getMaxZoom(), map.getZoom(), map.transformConstrain]).toEqual([22, 21.6, null]);
+    // Back in the air, then «Dejar de seguir»: everything restored exactly, the camera within the map's own range.
+    engine.jumpTo({ zoom: 21.6, elevation: 9_000 });
+    expect(map.getMaxZoom()).toBe(18);
+    engine.setOrbitMode(false);
+    expect([map.getMaxZoom(), map.getZoom(), map.transformConstrain, map.getMaxPitch()]).toEqual([22, 21.6, null, 65]);
+    // Outside the orbit an elevation changes nothing.
+    engine.setCameraLimits({});
+    engine.jumpTo({ zoom: 16, elevation: 5_000 });
+    expect([map.getMaxZoom(), map.transformConstrain]).toEqual([ENGINE_MAX_ZOOM, null]);
+    // The overlay sources are never touched: no source call at all.
+    expect(map.calls.slice(from).some(call => /Source|setTiles|setUrl|setStyle/.test(call.method))).toBe(false);
+  });
+
+  it('a second «Seguir en 3D» in the air lowers the maxZoom to 18 again and nothing lifts it while in the air (FOLLOW-ALTITUD)', () => {
+    const { engine, map } = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 17 } }));
+    // First follow in the air, then «Dejar de seguir»: the map's own range is back.
+    engine.setOrbitMode(true);
+    engine.jumpTo({ center: [-68.36, 18.57], zoom: 20.9, pitch: 74, elevation: 10_000 });
+    expect(map.getMaxZoom()).toBe(18);
+    engine.setOrbitMode(false);
+    expect([map.getMaxZoom(), map.transformConstrain]).toEqual([ENGINE_MAX_ZOOM, null]);
+    // The re-entry: the orbit's 22 on the ground, and 18 again with the first jump in the air, with its constrain.
+    const from = map.calls.length;
+    const calls = name => map.calls.slice(from).filter(call => call.method === name);
+    engine.setOrbitMode(true);
+    expect(map.getMaxZoom()).toBe(22);
+    engine.jumpTo({ center: [-68.5, 18.9], zoom: 20.9, pitch: 74, elevation: 10_400 });
+    expect([map.getMaxZoom(), map.getZoom(), typeof map.transformConstrain]).toEqual([18, 20.9, 'function']);
+    expect(calls('setTransformConstrain').map(call => call.args)).toEqual([['function']]);
+    // While in the air, no way a maxZoom reaches the map lifts it past 18: the frames of the follow, «Muy cerca»
+    // (zoom 22) and a screen's limits (M9), with or without a move on the way.
+    const inAir = map.calls.length;
+    for (let frame = 0; frame < 30; frame += 1) {
+      engine.jumpTo({ center: [-68.5 + frame * 1e-4, 18.9], zoom: frame % 2 ? 22 : 20.9, pitch: 80, elevation: 10_400 });
+    }
+    engine.setCameraLimits({ maxBounds: null, minZoom: null, maxZoom: 22 });
+    engine.setCameraLimits({ maxBounds: null, minZoom: null, maxZoom: 24 }, { afterMove: true });
+    map._fire('moveend', {});
+    expect(map.calls.slice(inAir).filter(call => call.method === 'setMaxZoom' && call.args[0] > 18)).toEqual([]);
+    expect([map.getMaxZoom(), map.getZoom()]).toEqual([18, 22]);
+    // Down again, the orbit gives back the latest screen limit (24) over its own 22.
+    engine.setOrbitMode(false);
+    expect([map.getMaxZoom(), map.transformConstrain]).toEqual([24, null]);
+  });
+
   it('setCameraLimits and setOrbitMode do not fight: the orbit keeps zoom 22 and gives back the latest limits (M4, M9)', () => {
     const { engine, map } = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 15 } }));
     const box = [[-68.42, 18.53], [-68.32, 18.6]];
@@ -1196,6 +1372,47 @@ describe('map engine', () => {
     expect(skyCalls()).toHaveLength(3);
     // The sky is a property of the style: never a setStyle.
     expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
+    const style = buildOccStyle({ basemap: false, projection: 'globe' });
+    const context = setup({ style });
+    const { engine, map, state } = context;
+    const projectionCalls = () => map.calls.filter(call => call.method === 'setProjection');
+    // The style's projection until the engine moves it.
+    expect(engine.getProjection()).toEqual(globeProjection());
+    const blend = globeProjection({ globe: 3.9, mercator: 5.85 });
+    // Before the style has loaded the call waits.
+    engine.setProjection(blend);
+    expect(projectionCalls()).toHaveLength(0);
+    ready(context);
+    expect(projectionCalls()).toHaveLength(1);
+    expect(map.getProjection()).toEqual(blend);
+    // The same blend again, even as another object, changes nothing; a copy is kept.
+    engine.setProjection(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    blend.type[3] = 1;
+    expect(projectionCalls()).toHaveLength(1);
+    expect(engine.getProjection()).toEqual(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    // A context loss drops it with the style; the rebuilt style gets the moved blend back.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(projectionCalls()).toHaveLength(2);
+    expect(map.getProjection()).toEqual(globeProjection({ globe: 3.9, mercator: 5.85 }));
+    // Nothing asked: nothing changes. The projection is a property of the style: never a setStyle.
+    engine.setProjection(null);
+    expect(projectionCalls()).toHaveLength(2);
+    expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('a style without a projection is never given one by a context loss (perf lane, 2026-11-28)', () => {
+    const context = ready(setup());
+    const { engine, map, state } = context;
+    expect(engine.getProjection()).toBeNull();
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(map.calls.filter(call => call.method === 'setProjection')).toHaveLength(0);
   });
 
   it('onUserGesture hears a person pan, zoom, rotate and tilt the map, never a move the code makes', () => {
@@ -1365,11 +1582,60 @@ describe('map engine', () => {
     map.painter = { context: { gl } };
     expect(engine.rendererInfo()).toEqual({ renderer: 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11)',
       vendor: 'Google Inc. (Intel)' });
-    // A browser without the extension answers the plain strings.
-    gl.getExtension = () => null;
+    // A browser without the extension answers the plain strings (another context: read again).
+    map.painter = { context: { gl: { ...gl, getExtension: () => null } } };
     expect(engine.rendererInfo()).toEqual({ renderer: 'WebKit WebGL', vendor: 'WebKit' });
     engine.destroy();
     expect(engine.rendererInfo()).toBeNull();
+  });
+
+  it('renderStats counts the tiles of each source by zoom, the overscaled ones and the centre height (FOLLOW-ALTITUD)', () => {
+    const { engine, map } = ready(setup());
+    const tile = (z, overscaledZ = z) => ({ tileID: { canonical: { z }, overscaledZ } });
+    // The base map split past its z14 (MapLibre's zoomLevelsToOverscale) and overscaled past that.
+    const tiles = new Map([['a', tile(12)], ['b', tile(14)], ['c', tile(16)], ['d', tile(18)], ['e', tile(18)],
+      ['f', tile(18, 20)]]);
+    const style = {
+      _layers: { land: { type: 'fill', source: 'openmaptiles', isHidden: () => false },
+        traffic: { type: 'custom', source: 'traffic' } },
+      tileManagers: { openmaptiles: { getRenderableIds: () => [...tiles.keys()], getTileByID: key => tiles.get(key) } },
+    };
+    // The fake's map.style is a getter of the tiles a test gives with setTileStates (#247), without the layers and the
+    // renderable IDs renderStats reads: this map answers MapLibre's internals of its own.
+    Object.defineProperty(map, 'style', { configurable: true, value: style });
+    map.getCenterElevation = () => 10_349.4;
+    expect(engine.renderStats()).toMatchObject({
+      elevation: 10_349.4,
+      layers: 1,
+      sources: [{ id: 'openmaptiles', tiles: 6, byZoom: { 12: 1, 14: 1, 16: 1, 18: 3 }, overscaled: { 20: 1 } }],
+    });
+    // A source MapLibre holds no tiles of yet, and a map without a centre height.
+    style.tileManagers = {};
+    map.getCenterElevation = () => undefined;
+    expect(engine.renderStats()).toMatchObject({ elevation: null,
+      sources: [{ id: 'openmaptiles', tiles: null, byZoom: null, overscaled: null }] });
+  });
+
+  it('rendererInfo asks WebGL once per context, again after a context loss or restore (PERF-MONITOREO)', () => {
+    const { engine, map, state } = ready(setup());
+    const gl = { RENDERER: 0x1f01, VENDOR: 0x1f00, getParameter: vi.fn(key => (key === 0x1f01 ? 'GPU' : 'Vendor')),
+      getExtension: vi.fn(() => null) };
+    map.painter = { context: { gl } };
+    for (let read = 0; read < 20; read += 1) expect(engine.rendererInfo()).toEqual({ renderer: 'GPU', vendor: 'Vendor' });
+    expect(gl.getExtension).toHaveBeenCalledTimes(1);
+    expect(gl.getParameter).toHaveBeenCalledTimes(2);
+    // A caller that changes the answer does not change the cache.
+    engine.rendererInfo().renderer = 'changed';
+    expect(engine.rendererInfo().renderer).toBe('GPU');
+
+    // The browser may hand back the same context object after a restore: it is read again all the same.
+    state.emit(map, 'webglcontextlost');
+    state.emit(map, 'webglcontextrestored');
+    engine.rendererInfo();
+    engine.rendererInfo();
+    expect(gl.getExtension).toHaveBeenCalledTimes(2);
+    expect(gl.getParameter).toHaveBeenCalledTimes(4);
+    engine.destroy();
   });
 
   it('getVisibleBounds is the part of the map the insets leave in sight, never more than getBounds', () => {

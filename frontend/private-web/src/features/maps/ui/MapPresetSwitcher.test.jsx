@@ -4,6 +4,7 @@ import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fa
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import OccMap from '../core/OccMap';
+import { globeProjection } from '../style/occStyle';
 import { createMapStands } from '../testing/mapFixtures';
 import MapPresetSwitcher from './MapPresetSwitcher';
 
@@ -161,12 +162,16 @@ describe('MapPresetSwitcher', () => {
     );
     const globe = fake.state.liveMaps().at(-1);
     act(() => fake.state.emit(globe, 'style.load'));
-    expect(globe.options.style.projection).toEqual({ type: 'globe' });
+    // The globe blends into Mercator (perf lane of 2026-11-28): the fallback in the style, then the blend of the fits.
+    expect(globe.options.style.projection).toEqual(globeProjection());
+    expect(globe.getProjection().type[0]).toBe('interpolate');
     const buttons = within(group()).getAllByRole('button');
     expect(buttons.map(wideText)).toEqual(['0Mundo', '1Región', '2Aproximación', '3Aeródromo', '4Rampa']);
     fireEvent.click(buttons[0]);
     expect(globe.getZoom()).toBeCloseTo(1.7, 6);
     expect(pressed()).toEqual(['0Mundo']);
+    // «0 Mundo» is all globe.
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-projection', 'globe');
     expect(query().get('view')).toBe('world');
     // From the world, 1 flies back to the region.
     fireEvent.keyDown(screen.getByTestId('occ-map'), { key: '1' });

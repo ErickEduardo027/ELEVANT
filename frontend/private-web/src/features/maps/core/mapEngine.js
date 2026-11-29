@@ -34,6 +34,17 @@ export const BASEMAP_TILE_RELOAD_MS = 10000;
 /** The zoom range every OCC map starts with; `setCameraLimits` goes back to it for a limit given as `null`. */
 export const ENGINE_MIN_ZOOM = 4.5;
 export const ENGINE_MAX_ZOOM = 19.5;
+/**
+ * FOLLOW-ALTITUD (2026-11-28): «Seguir en 3D» of an aircraft in the air. MapLibre 6.16 splits a vector source's tiles
+ * down to the map's maxZoom − 4 (its zoomLevelsToOverscale) and asks for the source's own tile again for every piece
+ * (tile/tile_manager.ts, source/vector_tile_source.ts), and with the centre up at the aircraft's height every tile wants
+ * the zoom of a camera some hundred metres from it (geo/projection/covering_tiles.ts): at cruise the base map (z14) was
+ * asked for some 700 times at z14 in 45 s. From `aboveM` over the field until it is back under `belowM`, the map's
+ * maxZoom is `maxZoom` (14 + 4: no piece past the base map's own z14, the ground still drawn from its tiles) while a
+ * constrain of its own (map.setTransformConstrain) lets the orbit's camera keep its zoom up to 22. On the ground and
+ * near it the orbit is as before.
+ */
+export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM: 150 });
 
 const PICK_TOLERANCE_PX = 4;
 const CLUSTER_EASE_MS = 500;
@@ -139,6 +150,13 @@ export function createMapEngine({
   let basemapRetryTimer = null;
   let basemapAttempts = 0;
   let basemapRetryPaused = false;
+  // FOLLOW-ALTITUD (2026-11-28): whether the base map's TileJSON loaded in the current style (a retry then asks for its
+  // tiles again and never reads the TileJSON again), whether one of its tiles loaded in it, and whether a base map that
+  // is up lost its source when MapLibre rebuilt the style (a WebGL context restored, a worker restart): that one is
+  // loaded again with the same back-off, without a notice.
+  let basemapMetadata = false;
+  let basemapDrawn = false;
+  let basemapQuietRetry = false;
   let tileReloadTimer = null;
   let tileReloadPaused = false;
   const failedTiles = new Map();
@@ -170,6 +188,8 @@ export function createMapEngine({
   }
 
   const live = () => map !== null && !destroyed;
+  // rendererInfo's reading of the GPU and the WebGL context it came from (`{ gl, renderer, vendor }`), or null.
+  let gpuInfo = null;
 
   // Runs a call that needs the style now, or keeps it for when the style has loaded. `drop` settles a caller that
   // waits for the call when the map goes first (destroyed or unavailable).
@@ -206,11 +226,18 @@ export function createMapEngine({
   const ownerDocument = host.ownerDocument;
   const pageHidden = () => ownerDocument.visibilityState === 'hidden';
 
-  // Loads the base map again through MapLibre's public API, never setStyle: the same TileJSON URL again (setUrl asks
-  // for the TileJSON and then its tiles), or the same tile list (setTiles). Only the base-map source is touched.
+  // Loads the base map again through MapLibre's public API, never setStyle. With its TileJSON loaded, its tiles only
+  // (map.refreshTiles without a list: the errored ones load again, a hanging one is answered when it ends), so a retry
+  // never reads the TileJSON again and a failing read cannot reset the source; without it, the same TileJSON URL again
+  // (setUrl asks for the TileJSON and then its tiles), or the same tile list (setTiles). Only the base-map source is
+  // touched.
   function reloadBasemap() {
     if (!live() || !styleReady) return;
     try {
+      if (basemapMetadata && typeof map.refreshTiles === 'function') {
+        map.refreshTiles(BASEMAP_SOURCE_ID);
+        return;
+      }
       const source = map.getSource(BASEMAP_SOURCE_ID);
       const spec = typeof source?.serialize === 'function' ? source.serialize() : null;
       if (typeof spec?.url === 'string' && typeof source.setUrl === 'function') source.setUrl(spec.url);
@@ -227,10 +254,13 @@ export function createMapEngine({
     tileReloadTimer = null;
   }
 
+  // A base map to load again: missing, or up but lost with a rebuilt style (basemapQuietRetry).
+  const basemapNeedsRetry = () => status.basemap === 'degraded' || (status.basemap === 'ok' && basemapQuietRetry);
+
   // While the base map is missing: one attempt after each wait of BASEMAP_RETRY_DELAYS_MS, the next one planned with it
   // (a request that hangs fires no error), until a tile arrives. An error while an attempt is planned changes nothing.
   function scheduleBasemapRetry() {
-    if (!live() || basemapRetryTimer !== null || status.basemap !== 'degraded') return;
+    if (!live() || basemapRetryTimer !== null || !basemapNeedsRetry()) return;
     if (pageHidden()) {
       basemapRetryPaused = true;
       return;
@@ -239,7 +269,7 @@ export function createMapEngine({
     basemapAttempts += 1;
     basemapRetryTimer = setTimeout(() => {
       basemapRetryTimer = null;
-      if (!live() || status.basemap !== 'degraded') return;
+      if (!live() || !basemapNeedsRetry()) return;
       if (pageHidden()) {
         basemapRetryPaused = true;
         return;
@@ -303,13 +333,45 @@ export function createMapEngine({
     scheduleBasemapRetry();
   }
 
+  // A tile of the base map loaded: MapLibre 6.16 fires `sourcedata` with `tile` (and `coord`) for it
+  // (tile/tile_manager.ts _tileLoaded), and with no `tile` for the TileJSON (`sourceDataType: 'metadata'`, then
+  // 'content'), a visibility change or an idle source. The tiles that failed before it are asked for again.
   function basemapTile() {
     clearBasemapTimer();
     if (basemapRetryTimer !== null) clearTimeout(basemapRetryTimer);
     basemapRetryTimer = null;
     basemapAttempts = 0;
     basemapRetryPaused = false;
+    basemapDrawn = true;
+    basemapQuietRetry = false;
     report({ basemap: 'ok' });
+    scheduleTileReload();
+  }
+
+  // A base map that is up and lost its source with a rebuilt style: loaded again, the status stays `ok`.
+  function basemapLost() {
+    if (basemapQuietRetry || basemapDrawn || status.basemap !== 'ok') return;
+    clearBasemapTimer();
+    basemapQuietRetry = true;
+    basemapAttempts = 0;
+    scheduleBasemapRetry();
+  }
+
+  // MapLibre rebuilt the style (markStyleReady with `restore`): the base-map source is a new one, whose TileJSON and
+  // tiles load again. One that is up keeps its status; without a tile within BASEMAP_TIMEOUT_MS (its TileJSON hangs) it
+  // is loaded again as basemapLost does.
+  function basemapRebuilt() {
+    basemapMetadata = false;
+    if (!hasBasemap || status.basemap !== 'ok') return;
+    basemapDrawn = false;
+    basemapQuietRetry = false;
+    if (basemapRetryTimer !== null) clearTimeout(basemapRetryTimer);
+    basemapRetryTimer = null;
+    clearBasemapTimer();
+    basemapTimer = setTimeout(() => {
+      basemapTimer = null;
+      basemapLost();
+    }, BASEMAP_TIMEOUT_MS);
   }
 
   function onVisibilityChange() {
@@ -424,13 +486,17 @@ export function createMapEngine({
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
+    if (projectionMoved) runWhileLoading(applyProjection);
   }
 
   function markStyleReady({ restore }) {
     // A style that loads once the map is gone (unavailable or destroyed) puts nothing back and runs nothing.
     if (!live()) return;
     styleReady = true;
-    if (restore) restoreRuntimeState();
+    if (restore) {
+      basemapRebuilt();
+      restoreRuntimeState();
+    }
     flushPending();
     report({ engine: 'ready' });
   }
@@ -525,10 +591,44 @@ export function createMapEngine({
     map.setMinZoom?.(Number.isFinite(minZoom) ? minZoom : ENGINE_MIN_ZOOM);
     if (orbitSaved !== null) {
       orbitSaved.maxZoom = limit;
-      map.setMaxZoom?.(Math.max(limit, ORBIT.maxZoom));
+      // In the air (ORBIT_AIR_TILES) the map's own limit stays where the tiles want it until the orbit comes down.
+      if (!orbitAir) map.setMaxZoom?.(orbitMaxZoom());
       return;
     }
     map.setMaxZoom?.(limit);
+  }
+
+  // The orbit's zoom limit: 22, or a larger one a screen gave (M4, M9).
+  function orbitMaxZoom() {
+    return Math.max(orbitSaved?.maxZoom ?? ENGINE_MAX_ZOOM, ORBIT.maxZoom);
+  }
+
+  // FOLLOW-ALTITUD (2026-11-28, ORBIT_AIR_TILES): whether the orbit holds an aircraft in the air, and the constrain that
+  // keeps its camera's zoom within the orbit's own range while the map's maxZoom is lower. The centre is the aircraft's
+  // as it is: the camera limits are released while following (M9).
+  let orbitAir = false;
+  const orbitAirConstrain = (center, zoom) => ({
+    center, zoom: Math.min(Math.max(+zoom, map.getMinZoom?.() ?? ENGINE_MIN_ZOOM), orbitMaxZoom()),
+  });
+
+  function setOrbitAir(on) {
+    if (on === orbitAir || typeof map.setTransformConstrain !== 'function') return;
+    orbitAir = on;
+    // The constrain first on the way up and last on the way down, so the camera's zoom is never clamped between.
+    if (on) {
+      map.setTransformConstrain(orbitAirConstrain);
+      map.setMaxZoom?.(ORBIT_AIR_TILES.maxZoom);
+    } else {
+      map.setMaxZoom?.(orbitMaxZoom());
+      map.setTransformConstrain(null);
+    }
+  }
+
+  // The height of the orbit's pivot over the field, as a jump gives it: in the air from aboveM, back down under belowM.
+  function followAltitude(elevation) {
+    if (orbitSaved === null || !Number.isFinite(elevation)) return;
+    if (!orbitAir && elevation >= ORBIT_AIR_TILES.aboveM) setOrbitAir(true);
+    else if (orbitAir && elevation < ORBIT_AIR_TILES.belowM) setOrbitAir(false);
   }
 
   // The sky (M4, setSky): the SkySpecification the map shows, or null for none; put back after a context loss.
@@ -536,6 +636,17 @@ export function createMapEngine({
   let skyKey = 'null';
   function applySky() {
     if (typeof map.setSky === 'function') map.setSky(sky ?? undefined);
+  }
+
+  // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
+  // MapLibre's setProjection needs no setStyle, but for an expression it rebuilds the projection and reloads every
+  // source (see setProjection below), so the engine sets it only when it changes; put back after a context loss only
+  // once the engine has moved it.
+  let projection = style?.projection ? structuredClone(style.projection) : null;
+  let projectionKey = JSON.stringify(projection);
+  let projectionMoved = false;
+  function applyProjection() {
+    if (projection !== null && typeof map.setProjection === 'function') map.setProjection(structuredClone(projection));
   }
 
   // Close up (M4, setCloseUp): the layers whose metadata says `'occ:closeUp': 'hide'` are hidden whatever their group,
@@ -598,18 +709,25 @@ export function createMapEngine({
     });
     listen('webglcontextlost', () => {
       styleReady = false;
+      gpuInfo = null;
     });
     // MapLibre 6.16 rebuilds the style after this event and loads it on a later frame: restore on that style.load,
     // or now when the style is already there.
     listen('webglcontextrestored', () => {
+      gpuInfo = null;
       if (map.isStyleLoaded()) markStyleReady({ restore: true });
     });
     listen('error', event => {
       if (event?.sourceId === BASEMAP_SOURCE_ID) {
-        // A base map that is up keeps it and asks again for the tiles that failed (an error without a tile, such as a
-        // TileJSON read again, changes nothing: it keeps the one it has); one that is missing says so and tries again.
-        if (status.basemap !== 'ok') basemapMissing();
-        else if (rememberFailedTile(event.tile)) scheduleTileReload();
+        // A tile that failed is a hole to fill, never a missing base map by itself (FOLLOW-ALTITUD, 2026-11-28: a
+        // network that cuts one request in four would show the notice at every load): it is asked for again once the
+        // base map is up, and before that the first-tile timer and the TileJSON decide. An error without a tile is the
+        // TileJSON: one that is missing says so and tries again; one that is up keeps the TileJSON it has, unless a
+        // rebuilt style lost it (basemapLost, without a notice).
+        if (event.tile) {
+          if (rememberFailedTile(event.tile) && status.basemap === 'ok') scheduleTileReload();
+        } else if (status.basemap !== 'ok') basemapMissing();
+        else basemapLost();
       } else if (isGpuError(maplibre, event?.error)) {
         becomeUnavailable('webgl');
       } else {
@@ -622,7 +740,9 @@ export function createMapEngine({
     listen('sourcedata', event => {
       if (event?.sourceDataType === 'content') reloadingRaster.delete(event.sourceId);
       keepAttributionClosed();
-      if (event?.sourceId === BASEMAP_SOURCE_ID && event.tile) basemapTile();
+      if (event?.sourceId !== BASEMAP_SOURCE_ID) return;
+      if (event.tile) basemapTile();
+      else if (event.sourceDataType === 'metadata') basemapMetadata = true;
     });
     listen('styledata', keepAttributionClosed);
     const gesture = kind => {
@@ -756,6 +876,30 @@ export function createMapEngine({
     /** The sky set (setSky), a copy, or null. */
     getSky() {
       return sky === null ? null : structuredClone(sky);
+    },
+
+    /**
+     * The projection (perf lane of 2026-11-28: Monitoreo's globe blends into Mercator at zooms derived from the fits,
+     * style/occStyle.js: globeProjection): a MapLibre ProjectionSpecification, without a setStyle. It is not cheap:
+     * MapLibre 6.16 compares the name of its projection with the `type` of the new one, which never match for an
+     * expression, so each call destroys the projection, builds a new one and its transform, and reloads every source
+     * (style.ts: setProjection, _applyProjection). Callers keep it stable (core/cameraPresets.js: stableGlobeBlend);
+     * the same projection again changes nothing here. Nothing without a map or without a projection.
+     */
+    setProjection(next) {
+      if (!live() || next == null) return;
+      const value = structuredClone(next);
+      const key = JSON.stringify(value);
+      if (key === projectionKey) return;
+      projection = value;
+      projectionKey = key;
+      projectionMoved = true;
+      whenStyleReady(applyProjection);
+    },
+
+    /** The projection of the style or the last setProjection, a copy, or null. */
+    getProjection() {
+      return projection === null ? null : structuredClone(projection);
     },
 
     setData(sourceId, data) {
@@ -935,7 +1079,10 @@ export function createMapEngine({
     },
 
     jumpTo(options) {
-      if (live()) map.jumpTo(options);
+      if (!live()) return;
+      // «Seguir en 3D» (FOLLOW-ALTITUD): the pivot's height decides how deep the base map's tiles go (ORBIT_AIR_TILES).
+      followAltitude(options?.elevation);
+      map.jumpTo(options);
     },
 
     /** `{ center: [lng, lat], zoom, bearing, pitch }`, or `null` without a map. */
@@ -946,8 +1093,9 @@ export function createMapEngine({
     /**
      * «Seguir en 3D» (CN-30): `true` hands the gestures to the orbit of follow mode (OccMap): MapLibre's own drag, rotate,
      * zoom, double click and keys stop, the tilt may reach 85° and the centre may stand above the ground (the followed
-     * aircraft in the air) and the zoom 22 (M4, «Muy cerca»); `false` gives them back as they were. Nothing without a
-     * map.
+     * aircraft in the air) and the zoom 22 (M4, «Muy cerca»); `false` gives them back as they were. While it is on, a
+     * jump whose `elevation` puts the pivot in the air lowers the map's maxZoom for the base map's tiles
+     * (ORBIT_AIR_TILES, FOLLOW-ALTITUD). Nothing without a map.
      */
     setOrbitMode(on) {
       if (!live()) return;
@@ -969,6 +1117,8 @@ export function createMapEngine({
         return;
       }
       if (orbitSaved === null) return;
+      // In the air, the map's maxZoom and its own constrain come back first (FOLLOW-ALTITUD).
+      setOrbitAir(false);
       const saved = orbitSaved;
       orbitSaved = null;
       // The zoom limit first: the jump below ends a move, and limits that waited for it (setCameraLimits with afterMove)
@@ -1094,22 +1244,32 @@ export function createMapEngine({
 
     /**
      * The GPU the map draws with (PR M2: the frame meter and the visual suite's GPU runs), `{ renderer, vendor }` as
-     * WebGL reports them (unmasked where the browser allows it), or null without a map or a context.
+     * WebGL reports them (unmasked where the browser allows it), or null without a map or a context. Read once per
+     * WebGL context (2026-11-28, PERF-MONITOREO: getExtension and two getParameter stall the GPU pipeline ~10 ms on an
+     * Intel UHD, and the meter asked every FRAME_METER_READ_MS); a context loss, its restore or another context reads
+     * it again.
      */
     rendererInfo() {
       if (!live()) return null;
       const gl = map.painter?.context?.gl ?? null;
       if (!gl || typeof gl.getParameter !== 'function') return null;
-      const debug = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
-      const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-      const vendor = gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
-      return { renderer: typeof renderer === 'string' ? renderer : null, vendor: typeof vendor === 'string' ? vendor : null };
+      if (gpuInfo?.gl !== gl) {
+        const debug = typeof gl.getExtension === 'function' ? gl.getExtension('WEBGL_debug_renderer_info') : null;
+        const renderer = gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+        const vendor = gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR);
+        gpuInfo = { gl, renderer: typeof renderer === 'string' ? renderer : null,
+          vendor: typeof vendor === 'string' ? vendor : null };
+      }
+      return { renderer: gpuInfo.renderer, vendor: gpuInfo.vendor };
     },
 
     /**
      * What MapLibre has to go through each frame (PR M2, 2026-11-28: the map lab's CPU profile of «Seguir en 3D»), or
      * null without a style: `{ zoom, pitch, layers, sources: [{ id, tiles }] }`, the layers it draws at this zoom and,
      * for each source one of them reads, the tiles it holds for the frame. Read from MapLibre's internals, for the lab.
+     * FOLLOW-ALTITUD (2026-11-28): also `elevation`, the height of the camera's centre in metres (the followed aircraft's
+     * in the air, or null), and each source's tiles by their zoom (`byZoom`: `{ [z]: count }`) and, past the source's
+     * own zoom, by the zoom MapLibre reparses them at (`overscaled`: each one a request of its own for the same tile).
      */
     renderStats() {
       const style = live() ? map.style : null;
@@ -1118,8 +1278,24 @@ export function createMapEngine({
       const layers = Object.values(style._layers).filter(layer => layer.type !== 'custom' && !layer.isHidden?.(zoom));
       const used = new Set(layers.map(layer => layer.source).filter(Boolean));
       const managers = style.tileManagers ?? style.sourceCaches ?? {};
-      const sources = [...used].map(id => ({ id, tiles: managers[id]?.getRenderableIds?.().length ?? null }));
-      return { zoom, pitch: map.getPitch(), layers: layers.length, sources };
+      const sources = [...used].map(id => {
+        const ids = managers[id]?.getRenderableIds?.() ?? null;
+        if (ids === null) return { id, tiles: null, byZoom: null, overscaled: null };
+        const byZoom = {};
+        const overscaled = {};
+        for (const key of ids) {
+          const tileID = managers[id].getTileByID?.(key)?.tileID ?? null;
+          const z = tileID?.canonical?.z;
+          if (Number.isFinite(z)) byZoom[z] = (byZoom[z] ?? 0) + 1;
+          if (Number.isFinite(tileID?.overscaledZ) && tileID.overscaledZ > z) {
+            overscaled[tileID.overscaledZ] = (overscaled[tileID.overscaledZ] ?? 0) + 1;
+          }
+        }
+        return { id, tiles: ids.length, byZoom, overscaled };
+      });
+      const elevation = map.getCenterElevation?.();
+      return { zoom, pitch: map.getPitch(), elevation: Number.isFinite(elevation) ? elevation : null, layers: layers.length,
+        sources };
     },
 
     /** The pixel ratio the map draws at, or null without a map (PR M7: the 3D governor lowers it). */
@@ -1174,6 +1350,7 @@ export function createMapEngine({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      gpuInfo = null;
       stopBasemapRecovery();
       releaseMap();
       customLayers.clear();

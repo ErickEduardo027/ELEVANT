@@ -644,21 +644,34 @@ describe('createAircraft3dController', () => {
 
 describe('projected3d (M8)', () => {
   it('leaves Mercator as it is and holds the 3D back on the globe below the zoom where it is Mercator again', () => {
+    // The fallback blend of the globe (perf lane of 2026-11-28): all Mercator from zoom 5.
+    expect(GLOBE_MERCATOR_ZOOM).toBe(5);
     const limits = { globeMercatorZoom: GLOBE_MERCATOR_ZOOM };
-    expect(projected3d({ ...limits, zoom: 5, minZoom: 13.4, followedId: 'f:1' }))
+    expect(projected3d({ ...limits, zoom: 3, minZoom: 13.4, followedId: 'f:1' }))
       .toEqual({ minZoom: 13.4, followedId: 'f:1', animates: true });
     expect(projected3d({ ...limits, projection: 'mercator', zoom: 3, minZoom: 9, followedId: 'f:1' }))
       .toEqual({ minZoom: 9, followedId: 'f:1', animates: true });
-    // On the globe: the threshold is at least 12, and the followed aircraft keeps its 2D symbol below 12; the animated
-    // traffic (integration with M2) waits for 12 too, so the GeoJSON icons draw the world view.
-    expect(projected3d({ ...limits, projection: 'globe', zoom: 5, minZoom: 13.4, followedId: 'f:1' }))
+    // On the globe: the threshold is at least 5, and the followed aircraft keeps its 2D symbol below 5; the animated
+    // traffic (integration with M2) waits for 5 too, so the GeoJSON icons draw the world view and the blend.
+    expect(projected3d({ ...limits, projection: 'globe', zoom: 2, minZoom: 13.4, followedId: 'f:1' }))
       .toEqual({ minZoom: 13.4, followedId: null, animates: false });
-    expect(projected3d({ ...limits, projection: 'globe', zoom: 11.99, minZoom: 9, followedId: 'f:1' }))
-      .toEqual({ minZoom: 12, followedId: null, animates: false });
-    expect(projected3d({ ...limits, projection: 'globe', zoom: 12, minZoom: 9, followedId: 'f:1' }))
-      .toEqual({ minZoom: 12, followedId: 'f:1', animates: true });
+    expect(projected3d({ ...limits, projection: 'globe', zoom: 4.99, minZoom: 3, followedId: 'f:1' }))
+      .toEqual({ minZoom: 5, followedId: null, animates: false });
+    expect(projected3d({ ...limits, projection: 'globe', zoom: 5, minZoom: 3, followedId: 'f:1' }))
+      .toEqual({ minZoom: 5, followedId: 'f:1', animates: true });
     expect(projected3d({ ...limits, projection: 'globe', zoom: undefined, minZoom: undefined, followedId: 'f:1' }))
       .toEqual({ minZoom: undefined, followedId: null, animates: false });
+  });
+
+  it('on the globe animates the traffic in Región and closer, where the blend of the fits is all Mercator', () => {
+    // The blend OccMap derives from the fits (globeBlendFromFits): Mercator from 5.85 with the region fit at 6.1.
+    const limits = { projection: 'globe', globeMercatorZoom: 5.85 };
+    expect(projected3d({ ...limits, zoom: 6.1, minZoom: 13.4, followedId: 'f:1' }))
+      .toEqual({ minZoom: 13.4, followedId: 'f:1', animates: true });
+    expect(projected3d({ ...limits, zoom: 9.3, minZoom: 13.4 })).toMatchObject({ animates: true });
+    // «0 Mundo» and the blend keep the GeoJSON icons.
+    expect(projected3d({ ...limits, zoom: 1.7, minZoom: 13.4 })).toMatchObject({ animates: false });
+    expect(projected3d({ ...limits, zoom: 5.5, minZoom: 13.4 })).toMatchObject({ animates: false });
   });
 });
 
