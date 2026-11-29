@@ -233,7 +233,8 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     expect(skyCalls()).toEqual([]);
     act(() => { screen.getByRole('button', { name: 'start' }).click(); });
     seconds(1);
-    expect(map.getSky()).toEqual(occSky('dark'));
+    // The scene's noon over Punta Cana: the day's sky (QA-CAMARA-CRUCERO).
+    expect(map.getSky()).toEqual(occSky('dark', { phase: 'day' }));
     fireEvent(root, createEvent.keyDown(root, { key: 'Escape' }));
     expect(map.getSky()).toBeUndefined();
     expect(skyCalls()).toHaveLength(2);

@@ -348,6 +348,9 @@ export const mapMessages = {
       resetBearing: 'Arrastra para girar el mapa o haz clic para volver al norte',
       attribution: 'Mostrar u ocultar los créditos del mapa',
       nauticalMiles: 'NM',
+      // Below 0.1 NM the scale is metric (SEG-10).
+      metres: 'm',
+      kilometres: 'km',
     },
     // The words of an aircraft's tag (traffic/trafficFeatures.js). «est.» and «Sin actualizar desde las {time}» are the
     // tags of src/features/occ-ui/statusVocabulary.js (traffic/stationTime.js fills the time).
@@ -959,6 +962,9 @@ export const mapMessages = {
       resetBearing: 'Drag to rotate the map or click to return to north',
       attribution: 'Show or hide the map credits',
       nauticalMiles: 'NM',
+      // Below 0.1 NM the scale is metric (SEG-10).
+      metres: 'm',
+      kilometres: 'km',
     },
     traffic: {
       ground: 'GND',

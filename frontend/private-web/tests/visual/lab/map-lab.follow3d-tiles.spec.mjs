@@ -45,6 +45,9 @@ const AIRCRAFT = 'h:f0e752';
 const CASES = Object.freeze([
   ['at cruise, default view', 'cruise-follow-air', null],
   ['at cruise, «Muy cerca»', 'cruise-follow-air', 'Muy cerca'],
+  // QA-CAMARA-CRUCERO (2026-11-29): «Lateral» tilts furthest in the air (84°, ORBIT_AIR_CHASE_PITCH) and sees farthest,
+  // so it is gated too.
+  ['at cruise, «Lateral»', 'cruise-follow-air', 'Lateral'],
   ['parked (the reference), default view', 'cruise-follow-ground', null],
   ['parked (the reference), «Muy cerca»', 'cruise-follow-ground', 'Muy cerca'],
 ]);
@@ -56,7 +59,10 @@ const NOTICE = /No se pudo cargar el mapa base/;
 // wants, one request each), and the requests are distinct but for 0-2. The count itself depends on the 1.4 s fly-in
 // (FOLLOW_3D_ENTRY_MS), which sweeps z14 tiles from the airport to the aircraft: 26-43 requests in most runs, 106 (87 at
 // z14, 85 distinct) in one of four on SwiftShader with other lanes on the machine, so the ceilings sit above that and
-// well under the 386 before the fix and the 942 of the VPS.
+// well under the 386 before the fix and the 942 of the VPS. QA-CAMARA-CRUCERO (2026-11-29, the chase views lifted to
+// 82°, 84° and 80° in the air; 20 s runs): «Persecución» 73/73 (z14 56 distinct), «Muy cerca» 72/71 (z14 47 of 48),
+// «Lateral» 40/40 (z14 7); nothing past z14 and at most one repeat, so the spikes are the fly-in's sweep of distinct
+// z14 tiles (as the 106 above), not the base map split again, and the steepest view stays among the lowest.
 const CRUISE_GATE = Object.freeze({ deepestZoom: 14, overscaledTiles: 4, repeated: 10, requests: 160, z14: 130 });
 
 const lngLat = ([lng, lat]) => [Number(lng.toFixed(4)), Number(lat.toFixed(4))];
@@ -139,7 +145,8 @@ test.describe('the base map\'s tiles while following an aircraft at cruise in 3D
         basemap: await map.getAttribute('data-occ-basemap'), noticeSeen };
       console.log(`FOLLOW-ALTITUD tiles ${scene} ${result.view}: ${JSON.stringify({ onLoad, following, noticeSeen })}`);
       for (const sample of samples) console.log(`  ${JSON.stringify(sample)}`);
-      await testInfo.attach(`follow3d-tiles-${scene}-${view === null ? 'default' : 'muy-cerca'}.json`,
+      const slug = view === null ? 'default' : view.toLowerCase().replace(/\s+/g, '-');
+      await testInfo.attach(`follow3d-tiles-${scene}-${slug}.json`,
         { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
       // Still following, the synthetic base map drawn, and the notice never on it.
       await expect(panel(page)).toBeVisible();

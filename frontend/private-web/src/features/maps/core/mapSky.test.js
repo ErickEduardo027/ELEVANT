@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { occColor } from '../../occ-ui/occPalette';
-import { OCC_SKY_BLENDS, SKY_TRANSITION, occSky, skyFor, skyWanted } from './mapSky';
+import { OCC_SKY_BLENDS, SKY_PHASES, SKY_TRANSITION, occSky, skyFor, skyPhaseAt, skyWanted } from './mapSky';
 
 describe('the sky of the OCC map (M4, 2026-11-28)', () => {
   it('takes its colours from the palette of the theme and its blends from OCC_SKY_BLENDS', () => {
@@ -42,5 +42,46 @@ describe('the sky of the OCC map (M4, 2026-11-28)', () => {
     expect(skyFor({ theme: 'light', pitchMode: '3d' })).toEqual(occSky('light'));
     expect(skyFor({ theme: 'dark', pitchMode: '2d', following3d: true })).toEqual(occSky('dark'));
     expect(skyFor({ theme: 'dark', pitchMode: '2d' })).toBeNull();
+  });
+  it('tints the sky by the part of the day within the palette (QA-CAMARA-CRUCERO, 2026-11-28)', () => {
+    const colours = (theme, phase) => {
+      const sky = occSky(theme, { phase });
+      return [sky['sky-color'], sky['horizon-color'], sky['fog-color']];
+    };
+    // At night, and for no known part of the day, M4's sky.
+    expect(occSky('dark', { phase: 'night' })).toEqual(occSky('dark'));
+    expect(occSky('dark', { phase: 'noon' })).toEqual(occSky('dark'));
+    expect(SKY_PHASES).toEqual(['day', 'twilight', 'night']);
+    // By day a blue-grey sky over a pale haze, in the twilight a raised slate horizon (never the amber of attention, ADR-0044); the far ground fogs into the canvas.
+    expect(colours('dark', 'day')).toEqual([occColor('accent-soft', 'dark'), occColor('line-strong', 'dark'),
+      occColor('canvas', 'dark')]);
+    expect(colours('dark', 'twilight')).toEqual([occColor('nav', 'dark'), occColor('panel-raised', 'dark'),
+      occColor('canvas', 'dark')]);
+    expect(colours('light', 'twilight')[1]).toBe(occColor('panel-raised', 'light'));
+    for (const theme of ['dark', 'light']) {
+      for (const phase of SKY_PHASES) {
+        const horizon = colours(theme, phase)[1];
+        expect(horizon).not.toBe(occColor('warn-soft', theme));
+        expect(horizon).not.toBe(occColor('warn', theme));
+      }
+    }
+    expect(colours('light', 'day')).toEqual(colours('light', 'night'));
+    // The three parts differ in the dark theme, and the blends never change.
+    expect(new Set(SKY_PHASES.map(phase => colours('dark', phase).join())).size).toBe(3);
+    for (const phase of SKY_PHASES) expect(occSky('dark', { phase })['sky-horizon-blend']).toBe(0.6);
+    expect(skyFor({ pitchMode: '3d', phase: 'day' })).toEqual(occSky('dark', { phase: 'day' }));
+    expect(skyFor({ pitchMode: '2d', phase: 'day' })).toBeNull();
+  });
+
+  it('reads the part of the day from the sun over the airfield (traffic/solar.js)', () => {
+    const PUJ = [-68.3634, 18.5674];
+    // 15:00 UTC is 11:00 in Punta Cana; 03:00 UTC is 23:00; 22:00 UTC (18:00) is just after sunset in November.
+    expect(skyPhaseAt(Date.parse('2026-11-13T15:00:00Z'), PUJ)).toBe('day');
+    expect(skyPhaseAt(Date.parse('2026-11-13T03:00:00Z'), PUJ)).toBe('night');
+    expect(skyPhaseAt(Date.parse('2026-11-13T22:00:00Z'), PUJ)).toBe('twilight');
+    // Without an instant or a place: M4's sky.
+    expect(skyPhaseAt(Number.NaN, PUJ)).toBe('night');
+    expect(skyPhaseAt(Date.parse('2026-11-13T15:00:00Z'), null)).toBe('night');
+    expect(skyPhaseAt(Date.parse('2026-11-13T15:00:00Z'), [Number.NaN, 18])).toBe('night');
   });
 });

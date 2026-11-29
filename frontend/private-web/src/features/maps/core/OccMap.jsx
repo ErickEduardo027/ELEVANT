@@ -22,7 +22,7 @@ import { resolveAircraftType } from '../aircraft/types';
 import { followCamera, needsReframe, stepCamera } from '../kinematics/followCamera';
 import {
   CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance,
-  orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
+  orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
 } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
 import { ghostFeatures, placedLocation, placingGhost } from '../stands/placing';
@@ -91,7 +91,7 @@ import {
   resolveLayers, setLayerOverride, writeLayerOverrides,
 } from './layersMenu';
 import { createMapEngine } from './mapEngine';
-import { skyFor } from './mapSky';
+import { skyFor, skyPhaseAt } from './mapSky';
 import { matchFlight, relatedEntities } from './mapSelection';
 import MapUnavailable from './MapUnavailable';
 import { OccMapContext } from './OccMapContext';
@@ -259,9 +259,11 @@ const CLOSE_UP_RELEASE = 0.2;
 const FOLLOW_3D_OFF = Object.freeze({ on: false, orbit: null, hold: NO_HOLD, camera: null, saved: null, entry: null });
 
 // M4 (2026-11-28): the sky of the map (core/mapSky.js) is on in the 3D views and while «Seguir en 3D» follows, in the
-// map's theme, and off in 2D.
+// map's theme, and off in 2D; QA-CAMARA-CRUCERO (2026-11-28): tinted by the part of the day over the airfield at the
+// render clock's instant (`applied.sky`: `{ now, at }`, the clock and the place the 3D aircraft are lit by).
 function syncSky(engine, applied, theme) {
-  engine?.setSky?.(skyFor({ theme, pitchMode: applied?.pitchMode, following3d: applied?.follow3d?.on === true }));
+  const phase = skyPhaseAt(applied?.sky?.now?.(), applied?.sky?.at);
+  engine?.setSky?.(skyFor({ theme, pitchMode: applied?.pitchMode, following3d: applied?.follow3d?.on === true, phase }));
 }
 
 // The orbit of `view` for the followed `item` (M4): «Muy cerca» takes the zoom its type's length and the map's height
@@ -572,6 +574,8 @@ function engineLocale(t, mapLabel) {
     'NavigationControl.ResetBearing': t('controls.resetBearing'),
     'AttributionControl.ToggleAttribution': t('controls.attribution'),
     'ScaleControl.NauticalMiles': t('controls.nauticalMiles'),
+    'ScaleControl.Meters': t('controls.metres'),
+    'ScaleControl.Kilometers': t('controls.kilometres'),
   };
 }
 
@@ -1806,6 +1810,8 @@ const OccMapView = forwardRef(function OccMapView({
     const heightM = pose?.id === item.id && Number.isFinite(pose.heightM) ? pose.heightM : null;
     const target = orbitTarget(f3.orbit, item, { fieldElevationM, heightM });
     if (target === null) return;
+    // The lift the air adds to the tilt (QA-CAMARA-CRUCERO): the next tilt of the person is clamped to what they see.
+    f3.orbit = orbitLift(f3.orbit, target.liftDeg);
     let next;
     if (f3.entry !== null && !reduced) {
       if (!Number.isFinite(f3.entry.startMs)) f3.entry.startMs = tMs;
@@ -1830,6 +1836,8 @@ const OccMapView = forwardRef(function OccMapView({
     }
     if (!Number.isFinite(f3.subjectAt) || tMs - f3.subjectAt >= FOLLOW_3D_SUBJECT_MS || tMs < f3.subjectAt) {
       f3.subjectAt = tMs;
+      // QA-CAMARA-CRUCERO: the sky follows the part of the day while the camera looks at it (no change, no write).
+      syncSky(engine, applied, latest.current?.theme);
       followSubject.set(Object.freeze({ item, atMs: tMs, orbit: f3.orbit }));
     }
   }, [followSubject]);
@@ -2151,7 +2159,8 @@ const OccMapView = forwardRef(function OccMapView({
         writeTraffic();
       },
     }) : null;
-    Object.assign(appliedRef.current, { aircraft3d, reached3d: null, animates3d: undefined });
+    Object.assign(appliedRef.current, { aircraft3d, reached3d: null, animates3d: undefined,
+      sky: { now: () => sunClock.now(), at: props.layout?.meta?.arp ?? PUJ_ARP } });
     // The board's filter (M8) as the last engine had it dims the new one's animated aircraft too.
     aircraft3d?.setOutside?.(appliedRef.current.outsideIds ?? null);
     aircraft3d?.setEnabled(props.pitchMode === '3d');
