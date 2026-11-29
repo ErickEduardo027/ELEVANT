@@ -601,7 +601,7 @@ describe('MapLegend', () => {
     const legend = screen.getByTestId('map-legend');
     expect(legendItems()).toEqual([
       'Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale', 'Otro tráfico', 'Otro tráfico en tierra',
-      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario`,
+      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario, no medida`,
       `${TAGS.stale.short.es}Atenuado, con la hora de su última posición`, 'Estela', 'Estela estimada',
       FLIGHT_ENTRY,
     ]);

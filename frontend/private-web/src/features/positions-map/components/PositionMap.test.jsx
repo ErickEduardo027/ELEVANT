@@ -520,6 +520,21 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     expect(map.getCenter().lat).toBeCloseTo(PUJ_ARP[1], 9);
   });
 
+  // QA of 2026-11-28 (POS-07): the camera never goes under zoom 13, so «Capas» lists only what draws from there.
+  it('«Capas» lists only the layers a map held over PUJ can draw', () => {
+    const { map } = renderPositions({ fixedOnAirport: true, viewMode: '3d', onViewModeChange: () => {},
+      traffic: liveTraffic() });
+    loadStyle(map);
+    fireEvent.keyDown(map.getCanvas(), { key: 'l' });
+    const menu = screen.getByRole('group', { name: 'Capas del mapa' });
+    for (const name of ['Anillos de distancia', 'Día y noche', 'Aeropuertos de la región']) {
+      expect(within(menu).queryByRole('checkbox', { name }), name).not.toBeInTheDocument();
+    }
+    // What draws over the airfield stays.
+    expect(within(menu).getByRole('checkbox', { name: 'Ejes de pista' })).toBeInTheDocument();
+    expect(within(menu).getByRole('checkbox', { name: 'Radioayudas' })).toBeInTheDocument();
+  });
+
   // Review of 2026-11-28: the held camera clamped every frame of follow mode, so a departure climbing out left the screen
   // while the map still said it followed it. Following lets the lock go (no bounds, the engine's minimum zoom, zoom 22);
   // the lock comes back when following ends, after the move on its way.

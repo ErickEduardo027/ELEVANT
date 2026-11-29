@@ -61,8 +61,8 @@ describe('OccLegendButton', () => {
     expect(items.map(wordsOf)).toEqual([
       ['Demo', 'Simulado para la demostración'],
       ['est.', 'Calculado, no medido'],
-      ['No oficial', 'Dato de referencia, no oficial'],
-      ['Sin actualizar', 'Muestra el último dato recibido'],
+      ['No oficial', 'Referencia interna, sin verificar'],
+      ['Sin actualizar', 'Atenuado, con la hora de su último dato'],
     ]);
     expect(items.map(item => item.querySelector('svg').dataset.tag)).toEqual(['demo', 'estimated', 'unofficial', 'stale']);
     // «Demo» keeps its 45° stripes, drawn as an SVG pattern.

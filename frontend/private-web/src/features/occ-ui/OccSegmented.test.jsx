@@ -113,3 +113,21 @@ describe('OccSegmented', () => {
     expect(document.body).toHaveFocus();
   });
 });
+
+describe('OccSegmented reselect (QA of 2026-11-28, POS-03)', () => {
+  const OPTIONS = [{ id: 'all', label: 'Todas' }, { id: 'B', label: 'Terminal B' }];
+
+  it('hears a click on the chosen option only when it asks to', async () => {
+    const user = userEvent.setup();
+    const plain = vi.fn();
+    const { unmount } = render(<OccSegmented label="Terminales" options={OPTIONS} value="all" onChange={plain} />);
+    await user.click(screen.getByRole('button', { name: 'Todas' }));
+    expect(plain).not.toHaveBeenCalled();
+    unmount();
+    const again = vi.fn();
+    render(<OccSegmented label="Terminales" options={OPTIONS} value="all" onChange={again} reselect />);
+    await user.click(screen.getByRole('button', { name: 'Todas' }));
+    await user.click(screen.getByRole('button', { name: 'Terminal B' }));
+    expect(again.mock.calls).toEqual([['all'], ['B']]);
+  });
+});
