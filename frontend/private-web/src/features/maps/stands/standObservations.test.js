@@ -10,6 +10,11 @@ import {
   NO_OBSERVATIONS, OBSERVATION_HOLD_MS, OBSERVED_STILL_BELOW_MS, nextStandObservations, observedAircraftName,
   observedStandOfAircraft,
 } from './standObservations';
+import { legendEntries } from '../ui/legendEntries';
+import { createTranslator } from '../../../i18n/languageStore';
+import { mapMessages } from '../mapMessages';
+import { buildStandFeatures } from './standFeatures';
+import { standTooltip } from './standInteractions';
 import { standStatus } from './standStatus';
 import { useStandObservations } from './useStandObservations';
 
@@ -122,6 +127,30 @@ describe('the stand model with an observation', () => {
       .toMatchObject({ state: 'planned', observed: null });
     // Without the observation, a free stand is free, as before.
     expect(deriveDisplayStatus(standOf(FREE, 'A5'), { nowMs: NOW })).toMatchObject({ state: 'available', observed: null });
+  });
+});
+
+describe('what the map and its legend say of «Ocupado · obs.»', () => {
+  const observed = read(NO_OBSERVATIONS, [aircraftAt(centreOf('A5'))]).observed;
+  const shown = withStandDisplay(FREE, { nowMs: NOW, observedByStand: observed });
+  const properties = (collection, id) => collection.features.find(feature => feature.id === id)?.properties;
+
+  it('the terminal chip counts it as taken, its full label names the aircraft, and the tooltip too', () => {
+    const features = buildStandFeatures(shown, { nowMs: NOW });
+    const free = buildStandFeatures(FREE, { nowMs: NOW });
+    expect(properties(features.groups, 'A').busy).toBe(properties(free.groups, 'A').busy + 1);
+    expect(properties(features.polygons, 'A5').state).toBe('observed');
+    expect(properties(features.labels, 'A5')).toMatchObject({ label1: 'A5', label2: 'A5', glyph: null, footprint: null });
+    expect(properties(features.labels, 'A5').label3.split('\n').slice(0, 2)).toEqual(['A5', 'AAL1619 · N123AA · A321 · obs.']);
+    const tip = standTooltip('A5', shown, createTranslator(mapMessages, 'es'), 'es');
+    expect(tip.title).toBe('A5 · Ocupado · obs.');
+    expect(tip.detail).toContain('AAL1619 · N123AA · A321 · obs.');
+    expect(standTooltip('A5', shown, createTranslator(mapMessages, 'en'), 'en').title).toBe('A5 · Occupied · obs.');
+  });
+
+  it('the legend lists the state only while a stand reads it', () => {
+    expect(legendEntries({ stands: shown }).states).toContain('observed');
+    expect(legendEntries({ stands: FREE }).states).not.toContain('observed');
   });
 });
 

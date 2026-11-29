@@ -13,7 +13,9 @@ import {
 import { buildSituation, selectionTarget, toFlightsModel, toPictureModel } from '../traffic/situationModel';
 import { createTelemetryStore } from '../traffic/telemetryStore';
 import { trafficFeatures } from '../traffic/trafficFeatures';
-import FlightDataBlock, { dataBlockLinks } from './FlightDataBlock';
+import { createTranslator } from '../../../i18n/languageStore';
+import { mapMessages } from '../mapMessages';
+import FlightDataBlock, { dataBlockLinks, standWords } from './FlightDataBlock';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
@@ -471,5 +473,31 @@ describe('FlightDataBlock', () => {
     render(<LanguageScope><FlightDataBlock target={selectionTarget({ kind: 'aircraft', id: HEX.stale }, situation)}
       telemetry={storeOf(situation)} station={STATION} /></LanguageScope>);
     expect(sourceLine()).toHaveTextContent('Not updated since 10:59');
+  });
+
+  // POS-01 (owner decision of 2026-11-28): an aircraft parked by ADS-B on a stand nobody assigned to it.
+  it('names the stand an aircraft is seen parked on, «En B22 · obs.», where no stand is assigned, in Spanish and English', () => {
+    const es = createTranslator(mapMessages, 'es');
+    const en = createTranslator(mapMessages, 'en');
+    const proposal = { flightKey: 'p:1', imported: false, stand: null, suggestedStandCode: null };
+    expect(standWords(proposal, es)).toBe('Sin posición asignada');
+    expect(standWords(proposal, es, null, 'B22')).toBe('En B22 · obs.');
+    expect(standWords(proposal, en, null, 'B22')).toBe('At B22 · obs.');
+    expect(standWords({ ...proposal, suggestedStandCode: 'A5' }, es, null, 'B22')).toBe('En B22 · obs. · Posición sugerida A5');
+    // An assigned stand always wins over what ADS-B sees.
+    expect(standWords({ ...proposal, stand: { code: 'A05' } }, es, null, 'B22')).toBe('Posición A5');
+
+    // Other traffic says it too, with no route or action.
+    const situation = noonSituation();
+    const target = selectionTarget({ kind: 'aircraft', id: HEX.overflight }, situation);
+    const view = render(<FlightDataBlock target={target} telemetry={storeOf(situation)} station={STATION}
+      observedStand="B22" />);
+    expect(block().querySelector('[data-stand-line="observed"]')).toHaveTextContent('En B22 · obs.');
+    expect(block()).not.toHaveTextContent('Sin posición asignada');
+    view.unmount();
+    act(() => resetLanguageForTests('en'));
+    render(<LanguageScope><FlightDataBlock target={target} telemetry={storeOf(situation)} station={STATION}
+      observedStand="B22" /></LanguageScope>);
+    expect(block().querySelector('[data-stand-line="observed"]')).toHaveTextContent('At B22 · obs.');
   });
 });
