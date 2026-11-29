@@ -423,6 +423,8 @@ export const mapMessages = {
       standMismatch: 'Estacionado en {actual}; asignado a {assigned}',
       noPosition: 'Sin posición todavía',
       viewTurnaround: 'Ver escala',
+      // MON-11/PAN-15: why «Ver escala» does nothing yet (ui/FlightDataBlock.jsx).
+      turnaroundUnavailable: 'Disponible cuando el vuelo esté importado en el OCC',
       viewStand: 'Ver posición',
     },
     // «Pausar movimiento» (ui/MapMotionControl.jsx, design H): the aircraft stand still while the data keeps loading.
@@ -1018,6 +1020,7 @@ export const mapMessages = {
       standMismatch: 'Parked at {actual}; assigned to {assigned}',
       noPosition: 'No position yet',
       viewTurnaround: 'View turnaround',
+      turnaroundUnavailable: 'Available once the flight is imported into the OCC',
       viewStand: 'View stand',
     },
     motion: {

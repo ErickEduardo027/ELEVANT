@@ -187,6 +187,9 @@ describe('map messages', () => {
         'Cancelado por el proveedor (demo)']);
     expect([es('dataBlock.viewTurnaround'), es('dataBlock.viewStand'), es('dataBlock.close')])
       .toEqual(['Ver escala', 'Ver posición', 'Cerrar']);
+    // MON-11/PAN-15: why «Ver escala» waits.
+    expect([es('dataBlock.turnaroundUnavailable'), en('dataBlock.turnaroundUnavailable')])
+      .toEqual(['Disponible cuando el vuelo esté importado en el OCC', 'Available once the flight is imported into the OCC']);
     expect(['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route'].map(key => es(`layers.key.${key}`)))
       .toEqual(['Vuelos de AVIAM', 'Otro tráfico', 'Etiquetas de todo el tráfico', 'Estelas de todo el tráfico',
         'Ruta del vuelo elegido']);

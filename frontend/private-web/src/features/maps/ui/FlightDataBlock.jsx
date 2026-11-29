@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useId } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
@@ -283,6 +284,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const fromStore = useTelemetry(store, aircraft?.id ?? null);
   const nowMs = useServerTime(store, STEP_MS);
   const three = useOccMap()?.follow?.three ?? null;
+  const turnaroundHintId = useId();
   if (!target) return null;
 
   // Until the store holds the aircraft, the values the target was built with.
@@ -416,7 +418,18 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
           )}
           {flight !== null && !embedded && (links.turnaround !== null
             ? <Link href={links.turnaround} className={ACTION}>{t('dataBlock.viewTurnaround')}</Link>
-            : <button type="button" disabled className={ACTION_OFF}>{t('dataBlock.viewTurnaround')}</button>)}
+            // MON-11/PAN-15 (QA of Monitoreo, 2026-11-28): not imported yet, «Ver escala» says why on hover and to a
+            // screen reader; aria-disabled rather than disabled, which takes neither focus nor hover. It does nothing. The
+            // hint sits beside the button, so its name stays «Ver escala».
+            : (
+              <>
+                <button type="button" aria-disabled="true" title={t('dataBlock.turnaroundUnavailable')}
+                  aria-describedby={turnaroundHintId} className={ACTION_OFF}>
+                  {t('dataBlock.viewTurnaround')}
+                </button>
+                <span id={turnaroundHintId} className="sr-only">{t('dataBlock.turnaroundUnavailable')}</span>
+              </>
+            ))}
           {flight !== null && !embedded && links.stand !== null
             && <Link href={links.stand} className={ACTION}>{t('dataBlock.viewStand')}</Link>}
         </div>

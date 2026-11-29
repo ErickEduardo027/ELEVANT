@@ -197,7 +197,16 @@ describe('FlightDataBlock', () => {
     expect(within(block()).getByText('Vuelo demo')).toBeInTheDocument();
     expect(within(block()).getByText('Sin importar')).toBeInTheDocument();
     expect(block()).toHaveTextContent('Posición sugerida B21 · Pista 08');
-    expect(within(block()).getByRole('button', { name: 'Ver escala' })).toBeDisabled();
+    // MON-11/PAN-15: it says why, on hover and to a screen reader, keeps its focus, and goes nowhere.
+    const turnaround = within(block()).getByRole('button', { name: 'Ver escala' });
+    expect(turnaround).toHaveAttribute('aria-disabled', 'true');
+    expect(turnaround).not.toBeDisabled();
+    expect(turnaround).toHaveAttribute('title', 'Disponible cuando el vuelo esté importado en el OCC');
+    expect(turnaround).toHaveAccessibleDescription('Disponible cuando el vuelo esté importado en el OCC');
+    expect(turnaround).toHaveClass('cursor-not-allowed', 'text-occ-faint');
+    const where = window.location.href;
+    fireEvent.click(turnaround);
+    expect(window.location.href).toBe(where);
     expect(within(block()).getByRole('link', { name: 'Ver posición' }))
       .toHaveAttribute('href', `/admin-occ/positions-map?stationId=${TRAFFIC_STATION_ID}&stand=B21`);
     cleanup();
