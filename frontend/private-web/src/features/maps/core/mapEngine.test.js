@@ -844,6 +844,43 @@ describe('map engine', () => {
     expect(map.calls.filter(call => call.method === 'setTiles')).toHaveLength(2);
   });
 
+  // TRB-04 (2026-11-29): MapLibre 6.16 takes new tiles at once, so a layer shown in the same frame asks for every tile in
+  // view, and the `content` of setTiles one frame later reloads them as expired, asking for each one twice.
+  it('shows a hidden raster given new tiles only once MapLibre has taken them, so no tile is asked for twice', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/GeoColor/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png';
+    const at = time => latest.replace('/default/default/', `/default/${time}/`);
+    const style = buildOccStyle({ overlays: [OVERLAY, {
+      sources: Object.fromEntries([0, 1].map(index => [`occ-weather-loop-${index}`,
+        { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 7 }])),
+      layers: [0, 1].map(index => ({ slot: 'weather', id: `occ-weather-loop-${index}-image`, type: 'raster',
+        source: `occ-weather-loop-${index}`, layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.loop' } })),
+    }] });
+    const { engine, map, state } = ready(setup({ style }));
+    const visibility = index => map.getLayoutProperty(`occ-weather-loop-${index}-image`, 'visibility');
+    // The loop opens: both frames pinned, then the group shown, in the same commit. Source 1 already had its tiles.
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:00:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    expect(visibility(0)).toBe('none');
+    expect(visibility(1)).toBe('visible');
+    // Another source's reload changes nothing; its own `content` shows it.
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-1', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('none');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('visible');
+    // A layer already drawn keeps being drawn when its source gets new tiles (TRB-05: only the frame that changed).
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:10:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    expect(visibility(0)).toBe('visible');
+    // Hidden again before the `content`: it stays hidden after it.
+    engine.setGroupVisibility('weather.loop', false);
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:20:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    engine.setGroupVisibility('weather.loop', false);
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('none');
+    expect(visibility(1)).toBe('none');
+  });
+
   // Hotfix of 2026-11-28, step 2: a frame of the satellite loop whose tiles fail, by an `error` or by a quiet 404.
   it('reports the tiles a raster source failed to load, through onSourceError and failedTiles, and heldTiles', () => {
     const latest = 'https://gibs.example/wmts/epsg3857/best/GeoColor/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png';

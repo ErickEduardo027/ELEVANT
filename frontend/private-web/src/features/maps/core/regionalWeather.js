@@ -30,13 +30,16 @@ export const REGIONAL_TICK_MS = 300;
  * are pinned to (hotfix of 2026-11-28, step 2): each frame says whether it is `missing`, the loop skips those, and when
  * every frame is missing the loop keeps its frames pinned but is `unavailable`. A mark of another template (the frame
  * pinned to a new time since) is no mark.
+ *
+ * `pinned` (`{ [sourceId]: tileTemplate }`, loopPinnedOf of the loop drawn before; TRB-05, 2026-11-29) keeps each
+ * instant on the source that already holds it: a new GIBS instant re-pins only the source of the instant that left.
  */
-export function regionalLoop(images, nowMs, demo = false, missing = NO_MARKS) {
+export function regionalLoop(images, nowMs, demo = false, missing = NO_MARKS, pinned = null) {
   const hourBand = loopBandAt(nowMs);
   if (images?.status === 'unavailable') return Object.freeze({ ...NO_LOOP, status: 'unavailable', band: hourBand, demo });
   const ready = images?.status === 'ready' && Object.hasOwn(LOOP_BANDS, images.band ?? '');
   const band = ready ? images.band : hourBand;
-  const frames = (ready ? loopFrames({ band, times: images.times }) : EMPTY_FRAMES)
+  const frames = (ready ? loopFrames({ band, times: images.times, pinned }) : EMPTY_FRAMES)
     .map(frame => Object.freeze({ ...frame, missing: loopFrameMissing(missing, frame) }));
   const shown = frames.filter(frame => !frame.missing).length;
   const status = frames.length === 0 ? 'loading' : shown === 0 ? 'unavailable' : 'ready';
@@ -91,13 +94,15 @@ export function regionalRadar(read, demo = false) {
 
 /**
  * What the map draws of `regionWeather` (`{ region, sigmets, wind, radar, demo }`) and of the loop's images
- * (`loopImages`, useSatelliteImagery's `loop`; `loopMissing`, the frames that failed) at `nowMs`: `{ loop, radar,
+ * (`loopImages`, useSatelliteImagery's `loop`; `loopMissing`, the frames that failed; `loopPinned`, what the loop drawn
+ * before put on each source, regionalLoop) at `nowMs`: `{ loop, radar,
  * stations, sigmets, notes }`, the FeatureCollections of the stations and the SIGMETs, and the reads the layers menu
  * explains (weatherLayerNotes' `regional`).
  */
-export function regionalDrawing({ regionWeather, loopImages, loopMissing = NO_MARKS, nowMs, language = 'es' }) {
+export function regionalDrawing({ regionWeather, loopImages, loopMissing = NO_MARKS, loopPinned = null, nowMs,
+  language = 'es' }) {
   const demo = regionWeather?.demo === true;
-  const loop = regionalLoop(loopImages, nowMs, demo, loopMissing);
+  const loop = regionalLoop(loopImages, nowMs, demo, loopMissing, loopPinned);
   const radar = regionalRadar(regionWeather?.radar, demo);
   return Object.freeze({
     loop,
@@ -176,6 +181,8 @@ export function applyRegionalDrawing(engine, applied, drawing) {
  */
 export function regionalOpacities(drawing, elapsedMs, { still = false } = {}) {
   const out = {};
+  // The frames go oldest first, each on its own layer (`frame.layer`: since TRB-05 a loop frame keeps the source that
+  // holds its instant, so the order of the frames is not the order of the layers).
   const write = (frames, count, layerOf, opacity) => {
     const shown = [];
     frames.forEach((frame, position) => {
@@ -183,7 +190,10 @@ export function regionalOpacities(drawing, elapsedMs, { still = false } = {}) {
     });
     const active = shown[loopFrameIndex(still ? Number.NaN : elapsedMs, shown.length)] ?? -1;
     const values = frameOpacities(active, frames.length, opacity);
-    for (let index = 0; index < count; index += 1) out[layerOf(index)] = values[index] ?? 0;
+    for (let index = 0; index < count; index += 1) out[layerOf(index)] = 0;
+    frames.forEach((frame, position) => {
+      out[frame?.layer ?? layerOf(position)] = values[position] ?? 0;
+    });
   };
   write(drawing?.loop.frames ?? EMPTY_FRAMES, LOOP_FRAME_COUNT, loopLayerId,
     (LOOP_BANDS[drawing?.loop.band] ?? LOOP_BANDS.ir).opacity);

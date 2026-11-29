@@ -62,7 +62,7 @@ import {
 import { trafficOverlay } from '../traffic/trafficLayers';
 import {
   SATELLITE_KEYS, SATELLITE_SOURCES, SIGMET_LAYER_IDS, STATION_LAYER_IDS, WIND_FEATURE_ID, WIND_LAYER_IDS, WIND_SOURCE,
-  loopBandAt, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
+  loopBandAt, loopPinnedOf, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
   windTooltip, withPinnedImagery,
 } from '../traffic/weatherLayers';
 import { aircraftCard, flightRowOf } from '../ui/aircraftCard';
@@ -844,6 +844,9 @@ const OccMapView = forwardRef(function OccMapView({
   // The frames of the satellite loop whose tiles failed at the time they are pinned to (hotfix of 2026-11-28, step 2):
   // `{ [sourceId]: tileTemplate }`, skipped by the loop until the frame is pinned to a new time.
   const [loopMissing, setLoopMissing] = useState(NO_LOOP_MARKS);
+  // What the loop drawn before put on each of its sources (TRB-05, 2026-11-29): `{ [sourceId]: tileTemplate }`, so a
+  // new GIBS instant keeps the others on the sources that hold them and re-pins only one.
+  const [loopPinned, setLoopPinned] = useState(null);
   const runway = useMemo(() => mapRunwayInUse({ layout, arrivals, weather: weatherNow, nowMs: referenceMinute }),
     [layout, arrivals, weatherNow, referenceMinute]);
   const { arrival: runwayArrival, departure: runwayDeparture, source: runwaySource } = runway;
@@ -931,8 +934,12 @@ const OccMapView = forwardRef(function OccMapView({
   const imagery = useSatelliteImagery({ goes: wanted.goes, imerg: wanted.imerg,
     loop: wantedWide.loop ? loopBandAt(referenceMinute) : null, service: satelliteService });
   const regional = useMemo(() => (drawsRegional ? regionalDrawing({ regionWeather, loopImages: imagery.loop, loopMissing,
-    nowMs: referenceMinute, language }) : null),
-  [drawsRegional, regionWeather, imagery.loop, loopMissing, referenceMinute, language]);
+    loopPinned, nowMs: referenceMinute, language }) : null),
+  [drawsRegional, regionWeather, imagery.loop, loopMissing, loopPinned, referenceMinute, language]);
+  // The loop's sources as this drawing pins them, kept for the next (a value from the render before, React's «storing
+  // information from previous renders»): once kept, the drawing again assigns the same sources and this stops.
+  const drawnLoopPinned = regional !== null && regional.loop.frames.length > 0 ? loopPinnedOf(regional.loop.frames) : null;
+  if (drawnLoopPinned !== null && JSON.stringify(drawnLoopPinned) !== JSON.stringify(loopPinned)) setLoopPinned(drawnLoopPinned);
   const menuGroupsKey = JSON.stringify(withPinnedRegional(withPinnedImagery(menuGroups, imagery), regional));
   const shownGroups = useMemo(() => ({ ...JSON.parse(menuGroupsKey), ...JSON.parse(groupsKey) }),
     [menuGroupsKey, groupsKey]);

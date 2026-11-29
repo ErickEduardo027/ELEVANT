@@ -73,6 +73,7 @@ export const mapMessages = {
       // actualizar» are the vocabulary's.
       weather: {
         wind: 'Viento en pista',
+        windHint: 'La flecha apunta hacia donde sopla',
         goes: 'Nubes por satélite (GOES-East, infrarrojo)',
         imerg: 'Lluvia estimada (IMERG)',
         imageAt: 'Imagen de las {time}',
@@ -586,7 +587,7 @@ export const mapMessages = {
         radar: 'Lluvia reciente en la región',
         stations: 'Categoría de vuelo y viento de cada aeródromo',
         sigmet: 'Fenómenos peligrosos vigentes',
-        wind: 'Flecha del viento sobre la pista',
+        wind: 'Flecha hacia donde sopla el viento, sobre la pista',
         goes: 'Última imagen de nubes (GOES)',
         imerg: 'Lluvia estimada por satélite (IMERG)',
       },
@@ -656,6 +657,8 @@ export const mapMessages = {
     wind: {
       title: 'Viento {wind}',
       calmTitle: 'Viento en calma',
+      // The same convention as the console's pill (PAN-06, 2026-11-29).
+      arrow: 'La flecha apunta hacia donde sopla',
       observed: 'METAR de las {time}',
       head: '{speed} kt de frente',
       tail: '{speed} kt de cola',
@@ -725,6 +728,7 @@ export const mapMessages = {
       },
       weather: {
         wind: 'Runway wind',
+        windHint: 'The arrow points where the wind blows to',
         goes: 'Satellite clouds (GOES-East, infrared)',
         imerg: 'Estimated rain (IMERG)',
         imageAt: 'Image of {time}',
@@ -1178,7 +1182,7 @@ export const mapMessages = {
         radar: 'Recent rain in the region',
         stations: 'Flight category and wind of each airfield',
         sigmet: 'Hazards in force',
-        wind: 'Wind arrow over the runway',
+        wind: 'Arrow where the wind blows to, over the runway',
         goes: 'Latest cloud image (GOES)',
         imerg: 'Satellite rain estimate (IMERG)',
       },
@@ -1237,6 +1241,7 @@ export const mapMessages = {
     wind: {
       title: 'Wind {wind}',
       calmTitle: 'Calm wind',
+      arrow: 'The arrow points where the wind blows to',
       observed: 'METAR of {time}',
       head: '{speed} kt headwind',
       tail: '{speed} kt tailwind',

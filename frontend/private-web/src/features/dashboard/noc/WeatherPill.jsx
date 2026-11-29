@@ -124,7 +124,7 @@ function PillContent({ t, weather, now }) {
   const { metar, observedAt } = observation;
   return (
     <>
-      <WindArrow directionDeg={metar.wind?.variable ? null : metar.wind?.directionDeg} />
+      <WindArrow directionDeg={metar.wind?.variable ? null : metar.wind?.directionDeg} hint={t('weather.windArrow')} />
       <span className="whitespace-nowrap">{t('weather.windShort', { wind: describeWind(t, metar.wind) })}</span>
       {metar.qnhHpa != null
         ? <span className="whitespace-nowrap">{t('weather.qnhShort', { value: metar.qnhHpa })}</span>

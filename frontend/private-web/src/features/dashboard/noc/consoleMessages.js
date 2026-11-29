@@ -191,6 +191,8 @@ export const consoleMessages = {
     },
     weather: {
       windShort: 'Viento {wind}',
+      // The arrow's convention, the map's (PAN-06, 2026-11-29).
+      windArrow: 'La flecha apunta hacia donde sopla el viento',
       qnhShort: 'QNH {value}',
       title: 'Meteorología MDPC',
       unofficial: 'No oficial',
@@ -509,6 +511,7 @@ export const consoleMessages = {
     },
     weather: {
       windShort: 'Wind {wind}',
+      windArrow: 'The arrow points where the wind blows to',
       qnhShort: 'QNH {value}',
       title: 'MDPC weather',
       unofficial: 'Unofficial',

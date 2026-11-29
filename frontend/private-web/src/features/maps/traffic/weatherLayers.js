@@ -394,7 +394,10 @@ export function windTooltip(properties, language = 'es') {
   if (properties.stale === true) detail = staleWords(finite(observedAt) ? observedAt : null, language);
   else if (finite(observedAt)) detail = t('wind.observed', { time: stationTime(observedAt, localeFor(language)) });
   const runways = Array.isArray(properties.runways) ? properties.runways : [];
-  return { title: `${words} · ${unofficial}`, detail, lines: runways.map(entry => runwayLine(entry, t)) };
+  // A wind with a direction says where its arrow points, as the legend and the console's pill do (PAN-06, 2026-11-29).
+  const pointed = !wind.calm && !wind.variable && finite(wind.directionDeg);
+  return { title: `${words} · ${unofficial}`, detail,
+    lines: [...(pointed ? [t('wind.arrow')] : []), ...runways.map(entry => runwayLine(entry, t))] };
 }
 
 /**
@@ -661,16 +664,54 @@ export function loopBandAt(ms) {
 }
 
 /**
+ * The loop source each frame goes on (TRB-05, 2026-11-29): `templates` are the tile templates of the frames, oldest
+ * first; `pinned` (`{ [sourceId]: tileTemplate }`, loopPinnedOf of the frames before) says what each source already
+ * holds. A frame whose template a source holds stays on that source, so a new instant moves no frame and only the
+ * source of the instant that left takes the new one; the rest take the free sources in order. Without `pinned`, frame i
+ * goes on source i. Source indexes, one per frame, all different.
+ */
+export function loopSourceSlots(templates, pinned = null) {
+  const used = new Set();
+  const slots = templates.map(template => {
+    if (pinned === null || typeof template !== 'string') return -1;
+    const kept = LOOP_SOURCES.find(index => !used.has(index) && pinned[loopSourceId(index)] === template);
+    if (kept === undefined) return -1;
+    used.add(kept);
+    return kept;
+  });
+  return slots.map(slot => {
+    if (slot >= 0) return slot;
+    const free = LOOP_SOURCES.find(index => !used.has(index));
+    used.add(free);
+    return free;
+  });
+}
+
+/** What the loop sources hold for `frames` (loopFrames): `{ [sourceId]: tileTemplate }`, for loopFrames' `pinned`. */
+export function loopPinnedOf(frames) {
+  const pinned = {};
+  for (const frame of Array.isArray(frames) ? frames : []) {
+    if (typeof frame?.source === 'string' && typeof frame.tiles?.[0] === 'string') pinned[frame.source] = frame.tiles[0];
+  }
+  return Object.freeze(pinned);
+}
+
+/**
  * The frames of the loop for `band`: from `times`, the instants GIBS has of that band (loopFrameTimesFrom), or else
  * ending at `latestTime` ten minutes apart (loopFrameTimes). `[{ index, source, layer, time, tiles }]`, oldest first,
- * one per loop source, each pinned once (OccMap gives a source new tiles only when its frame changes). Empty for an
- * unknown band or without a time.
+ * one per loop source, each pinned once (OccMap gives a source new tiles only when its frame changes). `index` is the
+ * frame's loop source: with `pinned` (loopPinnedOf of the frames before, TRB-05) a frame whose instant a source already
+ * holds keeps that source (loopSourceSlots), so a new GIBS instant re-pins one source instead of shifting all six.
+ * Empty for an unknown band or without a time.
  */
-export function loopFrames({ band = 'ir', times = null, latestTime = null } = {}) {
+export function loopFrames({ band = 'ir', times = null, latestTime = null, pinned = null } = {}) {
   if (!Object.hasOwn(LOOP_BANDS, band)) return Object.freeze([]);
   const instants = Array.isArray(times) ? loopFrameTimesFrom(times) : loopFrameTimes(latestTime);
-  return Object.freeze(instants.map((time, index) => Object.freeze({
-    index, source: loopSourceId(index), layer: loopLayerId(index), time, tiles: Object.freeze([loopTileAt(band, time)]),
+  const templates = instants.map(time => loopTileAt(band, time));
+  const slots = loopSourceSlots(templates, pinned);
+  return Object.freeze(instants.map((time, position) => Object.freeze({
+    index: slots[position], source: loopSourceId(slots[position]), layer: loopLayerId(slots[position]), time,
+    tiles: Object.freeze([templates[position]]),
   })));
 }
 

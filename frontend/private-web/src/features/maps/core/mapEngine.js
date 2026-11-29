@@ -206,6 +206,11 @@ export function createMapEngine({
   // The raster sources given new tiles that MapLibre has not reloaded yet (hotfix of 2026-11-28): until their next
   // `content` source data, the tiles MapLibre holds of them, failed or not, are of their tiles before.
   const reloadingRaster = new Set();
+  // The hidden raster layers a group shows while their source reloads its new tiles (TRB-04, 2026-11-29): drawn only
+  // once that source's `content` arrives. MapLibre 6.16 takes the new tiles at once, so a layer shown in the same frame
+  // asks for every tile in view, and one frame later the `content` of setTiles reloads them all as expired, asking for
+  // each tile still loading a second time.
+  const showAfterReload = new Map();
   const idleWaiters = new Set();
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
@@ -515,7 +520,10 @@ export function createMapEngine({
   function removeOptionalNow(id) {
     const part = optionalParts.get(id);
     if (!part) return;
-    for (const layerId of part.layers) if (map.getLayer(layerId)) map.removeLayer(layerId);
+    for (const layerId of part.layers) {
+      showAfterReload.delete(layerId);
+      if (map.getLayer(layerId)) map.removeLayer(layerId);
+    }
     for (const sourceId of part.sources) {
       reloadingRaster.delete(sourceId);
       if (map.getSource(sourceId)) map.removeSource(sourceId);
@@ -736,6 +744,27 @@ export function createMapEngine({
     return layer.layout?.visibility ?? 'visible';
   }
 
+  // Gives a group's visibility to a layer (setGroupVisibility): a hidden raster whose source reloads new tiles waits for
+  // its `content` (showAfterReload, TRB-04) before it is shown, so each of its tiles is asked for once.
+  function applyLayerVisibility(layer) {
+    if (!map.getLayer(layer.id)) return;
+    const next = layerVisibility(layer);
+    if (next === 'visible' && reloadingRaster.has(layer.source) && map.getLayoutProperty(layer.id, 'visibility') === 'none') {
+      showAfterReload.set(layer.id, layer);
+      return;
+    }
+    showAfterReload.delete(layer.id);
+    map.setLayoutProperty(layer.id, 'visibility', next);
+  }
+
+  function showReloadedLayers(sourceId) {
+    for (const [layerId, layer] of [...showAfterReload]) {
+      if (layer.source !== sourceId) continue;
+      showAfterReload.delete(layerId);
+      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', layerVisibility(layer));
+    }
+  }
+
   function listen(type, handler) {
     map.on(type, handler);
     listeners.push([type, handler]);
@@ -811,7 +840,10 @@ export function createMapEngine({
       }
     });
     listen('sourcedata', event => {
-      if (event?.sourceDataType === 'content') reloadingRaster.delete(event.sourceId);
+      if (event?.sourceDataType === 'content') {
+        reloadingRaster.delete(event.sourceId);
+        showReloadedLayers(event.sourceId);
+      }
       keepAttributionClosed();
       if (event?.sourceId !== BASEMAP_SOURCE_ID) return;
       if (event.tile) basemapTile();
@@ -890,15 +922,16 @@ export function createMapEngine({
       if (live()) map.setPadding(next);
     },
 
-    /** Shows or hides every layer of a layers-menu group (the slot markers are never shown). */
+    /**
+     * Shows or hides every layer of a layers-menu group (the slot markers are never shown). A hidden raster whose source
+     * was just given new tiles (setRasterTiles) is shown once MapLibre has taken them (TRB-04, 2026-11-29).
+     */
     setGroupVisibility(group, visible) {
       if (group === SLOT_GROUP) return;
       groupVisible.set(group, Boolean(visible));
       const layers = [...styleLayers.values()].filter(layer => layer.metadata?.['occ:group'] === group);
       whenStyleReady(() => {
-        for (const layer of layers) {
-          if (map.getLayer(layer.id)) map.setLayoutProperty(layer.id, 'visibility', layerVisibility(layer));
-        }
+        for (const layer of layers) applyLayerVisibility(layer);
       });
     },
 
