@@ -604,4 +604,23 @@ describe('boardModel · a departure in the air (PAN-02)', () => {
     expect(strip('l:later').status.key).toBe('scheduled');
     expect(strip('p:wn783').status.key).toBe('scheduled');
   });
+
+  it('leaves a departure whose aircraft is the inbound on its approach, given to it by its registration, overdue', () => {
+    // A departure-only visit due 5 minutes ago: its inbound, late, still sinks towards the station. The matcher gave it
+    // to the departure by its registration; it says nothing of the departure, which stays «Debía salir».
+    const flights = [departure('l:hi1001', -5), departure('l:climbs', -5), departure('l:called', -5)];
+    const aircraft = [
+      { flightKey: 'l:hi1001', direction: 'Departure', quality: 'live', onGround: false, matchedBy: 'Registration',
+        vrateMs: -4 },
+      { flightKey: 'l:climbs', direction: 'Departure', quality: 'live', onGround: false, matchedBy: 'Registration',
+        vrateMs: 8 },
+      { flightKey: 'l:called', direction: 'Departure', quality: 'live', onGround: false, matchedBy: 'Callsign',
+        vrateMs: 0 }];
+    expect([...airborneFlightKeys(aircraft)].sort()).toEqual(['l:called', 'l:climbs']);
+    const board = buildBoard({ flights, aircraft, nowMs: NOW, t });
+    const strip = key => board.departures.find(item => item.flightKey === key);
+    expect(strip('l:hi1001').status.key).not.toBe('airborne');
+    expect(strip('l:climbs').status.key).toBe('airborne');
+    expect(strip('l:called').status.key).toBe('airborne');
+  });
 });

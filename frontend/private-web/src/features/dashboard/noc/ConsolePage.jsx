@@ -28,6 +28,7 @@ import { routesOverlay } from '../../maps/style/routeLayers';
 import { useOptionalTheme } from '../../shell/useTheme';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { notificationTargetPath } from '../../notifications/notificationKinds';
+import { inTheAirForItsFlight } from '../../maps/core/airborneDeparture';
 import { panelStateOf } from '../../occ-ui/OccPanel';
 import ProviderFlightsDialog from '../../planning/components/ProviderFlightsDialog';
 import { isInitialAssignmentCandidate, withAssignmentReadiness } from '../../planning/planningMappers';
@@ -126,12 +127,12 @@ function boardStateOf(live, board) {
 
 // What the board reads of the aircraft, one `<mark> <flightKey>` per line, sorted: the flights drawn at an estimated
 // position (`estimated`) and those whose aircraft is live in the air (`airborne`, boardModel.js: airborneFlightKeys,
-// which never reads as landed, note of 28 November 2026).
+// which never reads as landed, note of 28 November 2026; a departure's only when it is outbound, inTheAirForItsFlight).
 function boardAircraftKeysOf(aircraft) {
   if (!Array.isArray(aircraft)) return '';
   const lines = aircraft.filter(item => typeof item?.flightKey === 'string').map(item => {
     if (item.quality === 'estimated') return `estimated ${item.flightKey}`;
-    return item.quality === 'live' && item.onGround === false ? `airborne ${item.flightKey}` : null;
+    return inTheAirForItsFlight(item) ? `airborne ${item.flightKey}` : null;
   }).filter(Boolean);
   return [...new Set(lines)].sort().join('\n');
 }

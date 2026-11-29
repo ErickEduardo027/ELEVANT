@@ -1,6 +1,6 @@
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
-import { departedInTheAir } from '../../maps/core/airborneDeparture';
+import { departedInTheAir, inTheAirForItsFlight } from '../../maps/core/airborneDeparture';
 import { endsItsVisit, matchFlight } from '../../maps/core/mapSelection';
 import { delayChipOf, delayMinutesOf } from '../../occ-ui/occDelay';
 import { isInOperation } from '../../occ-ui/statusVocabulary';
@@ -438,11 +438,13 @@ const byVisitTime = (left, right) => (left.sortAt !== right.sortAt ? (left.sortA
 
 /**
  * The flight keys of the aircraft the air picture shows live and in the air (`quality: 'live'`, `onGround: false`): a
- * live position that contradicts a landing (flightPhaseAt). An estimated or stale position contradicts nothing.
+ * live position that contradicts a landing (flightPhaseAt). An estimated or stale position contradicts nothing. A
+ * departure's aircraft counts only when it is outbound (maps/core/airborneDeparture.js: inTheAirForItsFlight, matched
+ * by callsign or climbing): the inbound still on its approach, given to a departure by its registration, is not it.
  */
 export function airborneFlightKeys(aircraft) {
   return new Set((Array.isArray(aircraft) ? aircraft : [])
-    .filter(item => item?.quality === 'live' && item.onGround === false && typeof item.flightKey === 'string')
+    .filter(item => inTheAirForItsFlight(item) && typeof item.flightKey === 'string')
     .map(item => item.flightKey));
 }
 

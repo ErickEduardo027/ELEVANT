@@ -219,6 +219,25 @@ describe('FlightDataBlock', () => {
     expect(block()).not.toHaveTextContent('Salió de la posición');
   });
 
+  it('a departure given the inbound still on its approach by its registration has not left (review of PAN-02)', () => {
+    // The matcher gives ZZ161's aircraft, late and still sinking towards the station, to the departure by its
+    // registration: that is no evidence the departure left, which stays «Debía salir».
+    const raw = createAirPicture();
+    const picture = toPictureModel({ ...raw, aircraft: raw.aircraft.map(item => (item.hex === HEX.arrival
+      ? { ...item, matchedFlightKey: KEY.departure, matchedBy: 'Registration', altitudeFeet: 3_400,
+        verticalRateFeetPerMinute: -800 }
+      : item)) });
+    const legs = createMapFlights();
+    const situation = buildSituation({ picture, nowMs: NOON, flights: toFlightsModel({ ...legs, flights: legs.flights
+      .filter(row => row.flightKey !== KEY.arrival)
+      .map(row => (row.flightKey === KEY.departure ? { ...row, phase: 'scheduled', scheduledAt: trafficInstant(-600),
+        estimatedAt: null, actualAt: null, actualKind: null } : row)) }) });
+    renderBlock({ kind: 'flight', id: KEY.departure }, { situation });
+    expect(block()).not.toHaveTextContent('ADS-B est.');
+    expect(block()).not.toHaveTextContent('Salió de la posición');
+    expect(block()).toHaveTextContent('Debía salir 10:50');
+  });
+
   it('speaks of the leg the chosen aircraft flies when a visit or a turnaround names both', () => {
     // After the stop-over the picture gives ZZ161's aircraft to its departure: it took off a minute ago as ZZZ162.
     const raw = createAirPicture();

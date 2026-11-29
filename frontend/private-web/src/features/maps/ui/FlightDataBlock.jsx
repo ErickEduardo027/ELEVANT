@@ -6,7 +6,7 @@ import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
 import OccPlate from '../../occ-ui/OccPlate';
 import OccStandSwatch from '../../occ-ui/OccStandSwatch';
-import { departedInTheAir } from '../core/airborneDeparture';
+import { departedInTheAir, inTheAirForItsFlight } from '../core/airborneDeparture';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
@@ -35,6 +35,8 @@ export const DEMO_RUNWAY = '08';
 const LEVEL_FPM = 300;
 // Within this of now a time is «ahora».
 const NOW_MS = 30_000;
+// Feet per minute, the telemetry's vertical rate, in metres per second.
+const FOOT_PER_MINUTE_MS = 0.3048 / 60;
 const STEP_MS = 5_000;
 
 const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -307,7 +309,11 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const stationCode = text(station?.iataCode) ?? text(station?.icaoCode);
   const counterpart = text(flight?.counterpart?.iataCode) ?? text(flight?.counterpart?.icaoCode);
   const ends = flight?.direction === 'Departure' ? [stationCode, counterpart] : [counterpart, stationCode];
-  const airborne = telemetry?.quality === 'live' && telemetry.onGround === false;
+  // A departure's aircraft is in the air for it only when it is outbound (inTheAirForItsFlight): matched by callsign or
+  // climbing, never the inbound on its approach that the matcher gave it by its registration.
+  const airborne = telemetry !== null && inTheAirForItsFlight({ quality: telemetry.quality, onGround: telemetry.onGround,
+    direction: flight?.direction ?? aircraft?.direction ?? null, matchedBy: aircraft?.matchedBy ?? null,
+    vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null) });
   const time = flightTimeLine(flight, nowMs, { t, locale, airborne });
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
