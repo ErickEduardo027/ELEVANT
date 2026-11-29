@@ -63,6 +63,8 @@ it('shows the theme button in Spanish and English and toggles the theme', async 
     const view = render(topbar({ theme: 'dark', onToggleTheme }));
 
     const button = screen.getByRole('button', { name: toLight });
+    // The icon's name is its tooltip too (TRA-18).
+    expect(button).toHaveAttribute('title', toLight);
     expect(button.className.split(/\s+/)).toEqual(expect.arrayContaining(['hidden', 'lg:flex']));
     await userEvent.click(button);
     expect(onToggleTheme, language).toHaveBeenCalledTimes(1);

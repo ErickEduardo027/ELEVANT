@@ -442,6 +442,10 @@ export const mapMessages = {
     // calls the aircraft.
     follow: {
       label: 'Seguir',
+      // TRA-18: the title of the rail's «Seguir» (ui/MapFollowButton.jsx), and what it waits for while disabled.
+      title: 'Seguir con la cámara al avión elegido.',
+      stop: 'Dejar de seguir al avión elegido.',
+      choose: 'Elige un avión del mapa para seguirlo.',
       stopped: 'Dejaste de seguir a {id}. Pulsa Seguir para volver.',
       label3d: 'Seguir en 3D',
       // M4: the rail's «Seguir en 3D» (ui/MapFollow3dButton.jsx), whose title says the double click does the same.
@@ -1035,6 +1039,9 @@ export const mapMessages = {
     },
     follow: {
       label: 'Follow',
+      title: 'Keep the camera on the chosen aircraft.',
+      stop: 'Stop following the chosen aircraft.',
+      choose: 'Choose an aircraft on the map to follow it.',
       stopped: 'You stopped following {id}. Press Follow to resume.',
       label3d: 'Follow in 3D',
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',

@@ -58,6 +58,20 @@ afterEach(() => {
 });
 
 describe('MapFollowButton', () => {
+  it('has a title in every state, and disabled it says what it waits for, as «Seguir en 3D» (TRA-18)', () => {
+    const { unmount } = renderButton();
+    expect(screen.getByRole('button', { name: 'Seguir' })).toHaveAttribute('title', 'Seguir con la cámara al avión elegido.');
+    unmount();
+    renderButton({ canFollow: false });
+    const waiting = screen.getByRole('button', { name: 'Seguir' });
+    expect(waiting).toBeDisabled();
+    expect(waiting).toHaveAttribute('title', 'Elige un avión del mapa para seguirlo.');
+    cleanup();
+    act(() => resetLanguageForTests('en'));
+    renderButton({ following: true });
+    expect(screen.getByRole('button', { name: 'Follow' })).toHaveAttribute('title', 'Stop following the chosen aircraft.');
+  });
+
   it('follows the chosen aircraft and stops following, pressed while it follows, with the S key it shares', () => {
     const { follow, rerender } = renderButton();
     const button = screen.getByRole('button', { name: 'Seguir' });
