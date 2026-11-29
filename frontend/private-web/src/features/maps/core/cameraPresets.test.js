@@ -10,7 +10,7 @@ import {
   airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
   defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
-  thresholdsFromFits, transitionFor, unionBounds,
+  thresholdsFromFits, transitionFor, unionBounds, withFollowedZone,
 } from './cameraPresets';
 
 const METRES_PER_DEGREE = 6371008.8 * (Math.PI / 180);
@@ -486,5 +486,28 @@ describe('a map fixed on the airport (M9)', () => {
     expect(AIRPORT_FOLLOW_MAX_ZOOM).toBe(22);
     // Without a layout the 1.5 NM ring around the ARP stands in for the airfield box.
     expect(isInBounds(PUJ_ARP, airportLockBounds())).toBe(true);
+  });
+});
+
+describe('the traffic in sight round the aircraft followed in 3D (SEG-02)', () => {
+  // At cruise, pitch 72 and the pivot 11.6 km up, the QA read a box of 0.001° under the camera (2026-11-28).
+  const speck = [[-70.156, 17.462], [-70.155, 17.463]];
+  const aircraft = [-70.141, 17.5];
+
+  it('takes in the box round the followed aircraft, beside the area in sight', () => {
+    expect(isInBounds(aircraft, speck)).toBe(false);
+    const zone = withFollowedZone(speck, aircraft, 10_000);
+    expect(isInBounds(aircraft, zone)).toBe(true);
+    expect(isInBounds(speck[0], zone) && isInBounds(speck[1], zone)).toBe(true);
+    // 10 km every way (destinationPoint takes NM): a neighbour 9 km east and one 9 km south are in; one 12 km north is not.
+    expect(isInBounds(destinationPoint(aircraft, 90, 9 / 1.852), zone)).toBe(true);
+    expect(isInBounds(destinationPoint(aircraft, 180, 9 / 1.852), zone)).toBe(true);
+    expect(isInBounds(destinationPoint(aircraft, 0, 12 / 1.852), zone)).toBe(false);
+  });
+
+  it('keeps the zone as it is without an aircraft, and null (everything) as null', () => {
+    expect(withFollowedZone(speck, null, 10_000)).toBe(speck);
+    expect(withFollowedZone(speck, [Number.NaN, 17.5], 10_000)).toBe(speck);
+    expect(withFollowedZone(null, aircraft, 10_000)).toBeNull();
   });
 });

@@ -148,6 +148,15 @@ export function unionBounds(...boxes) {
   return west === Infinity ? null : [[west, south], [east, north]];
 }
 
+/**
+ * SEG-02 (2026-11-28): `zone` grown to take in the box `metres` round `point` (`[lng, lat]`, the aircraft «Seguir en 3D»
+ * follows): `zone` itself when it is null (everything counts) or without a point, the box alone when `zone` is no box.
+ */
+export function withFollowedZone(zone, point, metres) {
+  if (zone === null || !Array.isArray(point) || !point.every(isCoordinate)) return zone;
+  return unionBounds(zone, padBounds([point, point], metres));
+}
+
 /** The middle of `bounds` as `[lng, lat]`, or `null` when it is not a box. */
 export function boundsCenter(bounds) {
   if (!isBounds(bounds)) return null;

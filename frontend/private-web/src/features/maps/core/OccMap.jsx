@@ -21,8 +21,9 @@ import { WORLD_AIRPORTS } from '../airport/worldAirports';
 import { resolveAircraftType } from '../aircraft/types';
 import { followCamera, needsReframe, stepCamera } from '../kinematics/followCamera';
 import {
-  CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance,
-  orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
+  CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, airPitchFloor, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit,
+  orbitAdvance, orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
+  withAirPitchFloor,
 } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
 import { ghostFeatures, placedLocation, placingGhost } from '../stands/placing';
@@ -82,7 +83,7 @@ import {
 import {
   MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
-  transitionFor, unionBounds,
+  transitionFor, unionBounds, withFollowedZone,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
@@ -287,6 +288,14 @@ function closestZoomOf(f3, item, engine) {
   return f3.closest.zoom;
 }
 
+// SEG-01: the orbit of `f3` tilted up to the floor its camera last had in the air (kinematics/orbitCamera.js:
+// airPitchFloor), so a tilt from under it («Desde arriba» at cruise) moves the camera at once instead of climbing to it
+// unseen; the same orbit when it is above.
+function liftedToFloor(f3) {
+  const floor = Number.isFinite(f3?.pitchFloor) ? f3.pitchFloor : 0;
+  return f3.orbit && f3.orbit.pitch < floor ? orbitTilt(f3.orbit, floor - f3.orbit.pitch) : f3.orbit;
+}
+
 // The orbit's gestures on the map's element (CN-30): a drag (any button) turns and tilts, two pointers turn, pinch and
 // tilt, the wheel zooms. `changeOrbit(change)` applies them. Returns the function that removes them.
 function attachOrbitGestures(element, changeOrbit) {
@@ -451,6 +460,25 @@ function widenBounds(bounds, share) {
   const dy = (north - south) * share;
   return [[west - dx, south - dy], [east + dx, north + dy]];
 }
+
+// SEG-02 (2026-11-28): how far round the aircraft «Seguir en 3D» follows the traffic counts as in sight, in metres.
+const FOLLOW_3D_TRAFFIC_ZONE_M = 10_000;
+
+/**
+ * Where the traffic of a write counts as in sight (CN-18): the area in sight widened by TRAFFIC_MARGIN, or null (all of
+ * it) without one. SEG-02 (2026-11-28): while «Seguir en 3D» follows `followed` (`{ lon, lat }`, as the last write drew
+ * it) the box FOLLOW_3D_TRAFFIC_ZONE_M round it counts too (cameraPresets.js: withFollowedZone). With the pivot at
+ * cruise the area in sight of a tilted camera shrinks to a speck of ground under the camera (0.001° at pitch 72 and
+ * 11.6 km in the QA), far from the aircraft, so neither the followed aircraft nor its neighbours were sampled again: the
+ * model, the camera and the panel stood still.
+ */
+function trafficZone(engine, inset, followed = null) {
+  const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
+  return withFollowedZone(zone, followed ? [followed.lon, followed.lat] : null, FOLLOW_3D_TRAFFIC_ZONE_M);
+}
+
+// The aircraft «Seguir en 3D» follows, as the last write drew it (SEG-02), or null.
+const followed3d = applied => (applied.follow3d?.on === true ? applied.chosen ?? null : null);
 
 // What says where the camera is, to know when it moved since the last write.
 function cameraKey(camera) {
@@ -1194,11 +1222,14 @@ const OccMapView = forwardRef(function OccMapView({
   // The aircraft of a write where they are drawn at `t` (CN-18): those in or around the area in sight
   // (TRAFFIC_MARGIN, where the last write drew them) are sampled again; the others keep where the last write drew them,
   // until the camera moves, a read brings new aircraft or FULL_SAMPLE_MS passed, when every one is sampled and only
-  // those that came near the area in sight move. Only those around the area in sight count as moving.
+  // those that came near the area in sight move. Only those around the area in sight count as moving. SEG-02: the
+  // aircraft «Seguir en 3D» follows, and the traffic round it, always count as in sight (trafficZone).
   const sampleTraffic = useCallback((motion, aircraft, t, engine, inset) => {
     const applied = appliedRef.current;
-    const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
-    const relevant = item => zone === null || isInBounds([item.lon, item.lat], zone);
+    const followed = followed3d(applied);
+    const zone = trafficZone(engine, inset, followed);
+    const relevant = item => zone === null || (followed !== null && item?.id === followed.id)
+      || isInBounds([item.lon, item.lat], zone);
     const viewKey = cameraKey(engine.getCamera());
     const last = applied.sampledById;
     // In «Seguir en 3D» the camera moves every frame (CN-30): that alone samples no more than the area around it.
@@ -1238,8 +1269,11 @@ const OccMapView = forwardRef(function OccMapView({
     const t1 = t + applied.trafficIntervalMs;
     let ahead = null;
     if (applied.trafficIntervalMs > 0 && typeof motion.sampleAhead === 'function') {
-      const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
-      const due = zone === null ? drawn : drawn.filter(item => isInBounds([item.lon, item.lat], zone));
+      // SEG-02: the aircraft followed in 3D, and the traffic round it, get where they will be (trafficZone).
+      const followed = followed3d(applied);
+      const zone = trafficZone(engine, inset, followed);
+      const due = zone === null ? drawn : drawn.filter(item => (followed !== null && item?.id === followed.id)
+        || isInBounds([item.lon, item.lat], zone));
       ahead = new Map(motion.sampleAhead(due, t1).filter(Boolean).map(item => [item.id, item]));
     }
     writeKeyframes(applied.keyframes, { t0Ms: t, t1Ms: t1, from: drawn, ahead });
@@ -1790,6 +1824,8 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     const dtS = Math.max(0, dtMs) / 1_000;
+    // SEG-01: a tilt held from under the floor of the air starts where the camera is.
+    if (!reduced && f3.hold?.tilt) f3.orbit = liftedToFloor(f3);
     if (!reduced) f3.orbit = orbitAdvance(f3.orbit, dtS, f3.hold);
     // M4: past zoom 19.5 the camera would end inside a long fuselage; the orbit stops where the type's length allows.
     const closest = closestZoomOf(f3, item, engine);
@@ -1813,6 +1849,11 @@ const OccMapView = forwardRef(function OccMapView({
       f3.entry = null;
       next = reduced || f3.camera === null ? target : stepOrbitCamera(f3.camera, target, dtS);
     }
+    // SEG-01 (kinematics/orbitCamera.js: airPitchFloor): with the pivot in the air the camera never tilts down to where
+    // MapLibre would cover the ground far below at the aircraft's zoom, in the fly-in too.
+    const sizing = { latDeg: item.lat, viewportHeightPx: engine.getViewport?.()?.height ?? null };
+    next = withAirPitchFloor(next, sizing);
+    f3.pitchFloor = airPitchFloor({ heightM: next.elevation, zoom: next.zoom, ...sizing });
     f3.camera = next;
     // M4: close up (past zoom 19.5, a fifth of a level back before it lets go, so a zoom resting on it does not flicker)
     // the map hides the labels that would crowd the aircraft; the engine changes nothing while the answer stays.
@@ -2528,7 +2569,11 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     if (!f3?.on || !f3.orbit) return;
-    const next = change(f3.orbit);
+    let next = change(f3.orbit);
+    // SEG-01: a tilt (a step, a drag) from under the floor of the air starts where the camera is (liftedToFloor); a new
+    // view, a turn or a zoom keeps the orbit's own tilt. The changes are pure.
+    const lifted = liftedToFloor(f3);
+    if (lifted !== f3.orbit && next.view === f3.orbit.view && next.pitch !== f3.orbit.pitch) next = change(lifted);
     if (next === f3.orbit) return;
     f3.orbit = next;
     setFollow3dUi(ui => (ui && (ui.view !== next.view || ui.auto !== next.auto) ? { view: next.view, auto: next.auto } : ui));
