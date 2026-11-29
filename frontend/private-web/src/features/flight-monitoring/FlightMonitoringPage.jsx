@@ -204,10 +204,11 @@ export default function FlightMonitoringPage({
     measureBoard(element);
   }, [measureBoard]);
 
-  const selectStrip = strip => {
+  // Stable, so the board's strips keep their memo (OccFlightStrip: sameStripProps) when the page renders again.
+  const selectStrip = useCallback(strip => {
     selectFlight(strip.id);
     setListOpen(false);
-  };
+  }, [selectFlight]);
   // The map names the page's flights by their ids, and gives `null` when the person leaves a flight: that clears a
   // flight, never an aircraft the map has just chosen (`hex=`).
   const selectFromMap = id => {

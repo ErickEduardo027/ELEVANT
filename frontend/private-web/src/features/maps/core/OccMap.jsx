@@ -2,7 +2,6 @@
 
 import {
   forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
-  useSyncExternalStore,
 } from 'react';
 import * as maplibre from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -10,6 +9,7 @@ import '../../../styles/occ-map.css';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { serverClock } from '../../../services/serverClock';
 import { useOccBoot } from '../../admin-occ/boot/occBootContext';
+import { useTransitionSnapshot } from '../../admin-occ/live/useTransitionSnapshot';
 import { useOptionalTheme } from '../../shell/useTheme';
 import { createOccShortcutHandler } from '../../occ-ui/occShortcuts';
 import { mapStandCode } from '../../positions-map/positionsMapMappers';
@@ -541,7 +541,9 @@ const initialSnapshot = basemap => ({
 });
 
 // What the engine reports, kept outside React state: an engine event is not a render, and the component subscribes
-// with useSyncExternalStore, so it renders only when a value it shows changes (never per frame).
+// with useTransitionSnapshot, so it renders only when a value it shows changes (never per frame), and as a transition
+// (PERF-FLUIDEZ, 2026-11-29): what comes into sight while the map moves or resizes renders the legend and the panels in
+// slices the map draws between.
 function createViewStore(initial) {
   let snapshot = initial;
   const listeners = new Set();
@@ -782,7 +784,7 @@ const OccMapView = forwardRef(function OccMapView({
   const [frameMeter] = useState(() => createFrameMeter());
   const renderListenersRef = useRef(new Set());
   const [frameMeterOn, setFrameMeterOn] = useState(false);
-  const snapshot = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const snapshot = useTransitionSnapshot(store.subscribe, store.get);
   const stands = standsProp ?? EMPTY;
   const flights = flightsProp ?? EMPTY;
   // 2D or 3D (PR M7, contracts 2.3): the page's `pitchMode` when it sets one, else the browser's remembered choice, 3D
