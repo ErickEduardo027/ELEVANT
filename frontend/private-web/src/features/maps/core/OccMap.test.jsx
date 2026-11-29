@@ -1788,9 +1788,9 @@ describe('OccMap', () => {
     const css = stylesheet.replace(/\/\*[\s\S]*?\*\//g, '');
     const preludes = [...css.matchAll(/([^{}]+)\{/g)].map(([, prelude]) => prelude.trim());
     // The at-rules give the control rail its touch size (CN-32), keep MapLibre's own icons in forced colours, thin the
-    // ticks of a narrow altitude scale and keep the credit of a narrow map on one line.
+    // ticks of a narrow altitude scale («30,000» first, PAN-13) and keep the credit of a narrow map on one line.
     expect(preludes.filter(prelude => prelude.startsWith('@'))).toEqual(['@media (pointer: coarse)',
-      '@media (forced-colors: active)', '@container (max-width: 27rem)', '@container (max-width: 18rem)',
+      '@media (forced-colors: active)', '@container (max-width: 38rem)', '@container (max-width: 27rem)', '@container (max-width: 18rem)',
       '@container (max-width: 12rem)',
       '@container occ-map (min-width: 36.0625rem)', '@container occ-map (max-width: 36rem)']);
     const selectors = preludes.filter(prelude => !prelude.startsWith('@')).flatMap(prelude => prelude.split(',').map(part => part.trim()));
