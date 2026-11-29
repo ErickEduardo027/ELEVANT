@@ -550,6 +550,10 @@ export function createMapEngine({
   }
 
   // A raster source takes `tiles` only when it does not have them already: MapLibre reloads a source on every setTiles.
+  // A visible layer of it stays visible (the loop frame that takes a new instant, TRB-05; the radar every 5 minutes):
+  // MapLibre 6.16 does not ask again for a tile already in view (TileManager._addTile) in the frame before `content`,
+  // whose reload(true) asks for each one once while the tile before keeps being drawn. Hiding it would drop those
+  // tiles and blank the radar until the new ones arrive. Only a tile still loading at that moment is asked for again.
   function applyRasterTiles(sourceId, tiles) {
     const source = map.getSource(sourceId);
     if (typeof source?.setTiles !== 'function') return;

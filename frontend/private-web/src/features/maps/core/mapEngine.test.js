@@ -867,10 +867,21 @@ describe('map engine', () => {
     expect(visibility(0)).toBe('none');
     state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
     expect(visibility(0)).toBe('visible');
-    // A layer already drawn keeps being drawn when its source gets new tiles (TRB-05: only the frame that changed).
+    // A layer already drawn keeps being drawn when its source gets new tiles (TRB-05: only the frame that changed):
+    // MapLibre does not ask again for a tile already in view, and the `content` asks for each once while the tile before
+    // is still drawn (review of 2026-11-29).
     engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:10:00Z')]);
     engine.setGroupVisibility('weather.loop', true);
     expect(visibility(0)).toBe('visible');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('visible');
+    // The same for a visible raster given new tiles with no group change (the radar re-pinned every 5 minutes).
+    engine.setRasterTiles('occ-weather-loop-1', [at('2026-11-29T14:10:00Z')]);
+    expect(visibility(1)).toBe('visible');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-1', sourceDataType: 'content' });
+    expect(visibility(1)).toBe('visible');
+    expect(map.calls.filter(call => call.method === 'setLayoutProperty'
+      && call.args?.[0] === 'occ-weather-loop-1-image' && call.args?.[2] === 'none')).toHaveLength(0);
     // Hidden again before the `content`: it stays hidden after it.
     engine.setGroupVisibility('weather.loop', false);
     engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:20:00Z')]);
