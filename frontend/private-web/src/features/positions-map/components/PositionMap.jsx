@@ -10,6 +10,7 @@ import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
 import MapFollowButton from '../../maps/ui/MapFollowButton';
 import MapLayersMenu from '../../maps/ui/MapLayersMenu';
+import MapWeatherMenu from '../../maps/ui/MapWeatherMenu';
 import MapLegend from '../../maps/ui/MapLegend';
 import MapMotionControl from '../../maps/ui/MapMotionControl';
 import MapPresetSwitcher from '../../maps/ui/MapPresetSwitcher';
@@ -153,6 +154,8 @@ const PositionMap = forwardRef(function PositionMap({
         {follow3dButton ? <MapFollow3dButton /> : null}
         {railTools}
         <MapMotionControl />
+        {/* «Clima» (CLIMA-OPCIONAL): the wind, chosen here even where «Capas» is not on the rail. */}
+        <MapWeatherMenu />
         {fixedOnAirport ? <MapLayersMenu /> : null}
         {/* A stand a link opens with is brought to the centre: the legend starts folded so it does not cover it. */}
         <MapLegend defaultOpen={!dashboardLabels && !(focusSelectedOnStart && selectedPositionId != null)}

@@ -20,6 +20,7 @@ import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
 import MapFollowButton from '../../maps/ui/MapFollowButton';
 import MapLayersMenu from '../../maps/ui/MapLayersMenu';
+import MapWeatherMenu from '../../maps/ui/MapWeatherMenu';
 import MapLegend from '../../maps/ui/MapLegend';
 import MapMotionControl from '../../maps/ui/MapMotionControl';
 import MapPresetSwitcher from '../../maps/ui/MapPresetSwitcher';
@@ -146,6 +147,7 @@ function FlightMapView({
           </button>
         </div>
         <MapMotionControl />
+        <MapWeatherMenu />
         <MapLayersMenu />
         {/* Folded at first (CN-32): it flies out over the map, which opens clear. */}
         <MapLegend defaultOpen={false} />

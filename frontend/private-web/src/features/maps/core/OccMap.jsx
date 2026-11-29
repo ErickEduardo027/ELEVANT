@@ -896,7 +896,17 @@ const OccMapView = forwardRef(function OccMapView({
   })), [weatherScreen, layerOverrides, weatherChoice]);
   const [layersMenuOpen, setLayersMenuOpenState] = useState(false);
   const layersMenusRef = useRef(0);
-  const setLayersMenuOpen = useCallback(open => setLayersMenuOpenState(open === true), []);
+  // The weather menu of the rail (CLIMA-OPCIONAL, ui/MapWeatherMenu.jsx) flies out where «Capas» does: opening one
+  // closes the other, and both fold the legend (ui/MapLegend.jsx).
+  const [weatherMenuOpen, setWeatherMenuOpenState] = useState(false);
+  const setLayersMenuOpen = useCallback(open => {
+    setLayersMenuOpenState(open === true);
+    if (open === true) setWeatherMenuOpenState(false);
+  }, []);
+  const setWeatherMenuOpen = useCallback(open => {
+    setWeatherMenuOpenState(open === true);
+    if (open === true) setLayersMenuOpenState(false);
+  }, []);
   // A menu on screen registers itself: L opens one only while one is there, and the last one to go closes it.
   const registerLayersMenu = useCallback(() => {
     layersMenusRef.current += 1;
@@ -969,7 +979,7 @@ const OccMapView = forwardRef(function OccMapView({
     // The traffic (PR M5): what it draws, the groups the map shows (the page's and the layers menu's), the words of its
     // tags, the trails it draws beside the chosen flight's route, and the layers menu the map keys open and close.
     Object.assign(latest.current, { traffic: traffic ?? null, drawsTraffic: traffic !== undefined, groups: shownGroups,
-      language, shownTrails, layersMenuOpen, setLayersMenuOpen });
+      language, shownTrails, layersMenuOpen, setLayersMenuOpen, weatherMenuOpen, setWeatherMenuOpen });
     // The weather (PR M8): whether the map draws it, the satellite images and the wind it draws; and whether a weather
     // key is on (CLIMA-OPCIONAL), so the overlay is in the map.
     Object.assign(latest.current, { drawsWeather, imagery, windData, drawsStructures, weatherOn });
@@ -2923,6 +2933,8 @@ const OccMapView = forwardRef(function OccMapView({
         // An open layers menu closes first (PR M5); then Esc stops the placing of a stand (PR M4); the selection waits
         // for the next Esc.
         if (latest.current?.layersMenuOpen) return () => latest.current.setLayersMenuOpen(false);
+        // So does an open weather menu (CLIMA-OPCIONAL).
+        if (latest.current?.weatherMenuOpen) return () => latest.current.setWeatherMenuOpen(false);
         // «Seguir en 3D» (CN-30): Esc stops following and flies the camera back.
         if (appliedRef.current.follow3d?.on) return () => latest.current.followInfo?.three?.stop();
         const { selection: current, onSelect: select, placing: placingStandNow, onCancelPlacing: cancel } = latest.current ?? {};
@@ -3048,9 +3060,10 @@ const OccMapView = forwardRef(function OccMapView({
     [motionSnapshot, pauseMotion, resumeMotion]);
   const mapContext = useMemo(() => ({
     ...context, trafficOnScreen: trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen,
+    weatherMenuOpen, setWeatherMenuOpen,
     registerLayersMenu, motion, follow: followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter,
-  }), [context, trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen, registerLayersMenu,
-    motion, followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter]);
+  }), [context, trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen, weatherMenuOpen,
+    setWeatherMenuOpen, registerLayersMenu, motion, followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter]);
 
   // The list of the fallback: the adapter's own items, else the stands of the screen, else those that frame the views.
   const listedStands = stands.length > 0 ? stands : referenceStands;

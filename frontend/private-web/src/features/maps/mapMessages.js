@@ -572,6 +572,25 @@ export const mapMessages = {
         noSigmet: 'No hay SIGMET vigentes en la región.',
       },
     },
+    // The weather menu of the rail (CLIMA-OPCIONAL, 29 November 2026, ui/MapWeatherMenu.jsx): the same weather keys as
+    // «Capas» → «Meteorología», with their names there and a short hint each.
+    weatherMenu: {
+      button: 'Clima',
+      menu: 'Clima del mapa',
+      show: 'Elegir qué clima ver',
+      hide: 'Ocultar el menú del clima',
+      on: 'con clima encendido',
+      off: 'Todo apagado: el mapa no lee el clima.',
+      hint: {
+        loop: 'Nubes de las últimas horas, en movimiento',
+        radar: 'Lluvia reciente en la región',
+        stations: 'Categoría de vuelo y viento de cada aeródromo',
+        sigmet: 'Fenómenos peligrosos vigentes',
+        wind: 'Flecha del viento sobre la pista',
+        goes: 'Última imagen de nubes (GOES)',
+        imerg: 'Lluvia estimada por satélite (IMERG)',
+      },
+    },
     // The words the map draws by its references (traffic/referenceFeatures.js): the runway in use and where it comes
     // from (contracts 2.3). Map labels keep to Latin-1 characters.
     reference: {
@@ -1145,6 +1164,23 @@ export const mapMessages = {
         noRadar: 'No radar right now.',
         noStations: 'No station in the region is reporting right now.',
         noSigmet: 'No SIGMET in force in the region.',
+      },
+    },
+    weatherMenu: {
+      button: 'Weather',
+      menu: 'Map weather',
+      show: 'Choose which weather to show',
+      hide: 'Hide the weather menu',
+      on: 'with weather on',
+      off: 'All off: the map reads no weather.',
+      hint: {
+        loop: 'Clouds over the last hours, moving',
+        radar: 'Recent rain in the region',
+        stations: 'Flight category and wind of each airfield',
+        sigmet: 'Hazards in force',
+        wind: 'Wind arrow over the runway',
+        goes: 'Latest cloud image (GOES)',
+        imerg: 'Satellite rain estimate (IMERG)',
       },
     },
     reference: {
