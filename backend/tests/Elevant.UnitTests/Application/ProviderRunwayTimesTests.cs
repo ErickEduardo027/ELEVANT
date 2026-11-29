@@ -41,4 +41,21 @@ public sealed class ProviderRunwayTimesTests
         Assert.Null(ProviderRunwayTimes.Estimated(null, null, Now));
         Assert.Equal(Now.AddMinutes(20), ProviderRunwayTimes.Estimated(Now.AddMinutes(20), null, Now));
     }
+
+    [Fact]
+    public void ARunwayTimeIsJudgedWhenTheProviderSaidIt()
+    {
+        // The 14:00 poll predicts ZZ161's runway time at 14:05; at 14:06, with no poll since, it is still a prediction.
+        var polled = Now.AddMinutes(-6);
+        var predicted = Now.AddMinutes(-1);
+        var judged = ProviderRunwayTimes.JudgedAt(polled, Now);
+        Assert.Equal(polled, judged);
+        Assert.Null(ProviderRunwayTimes.Actual(predicted, judged));
+        Assert.Equal(predicted, ProviderRunwayTimes.Estimated(null, predicted, judged));
+        // A runway time the poll already saw gone by is what happened.
+        Assert.Equal(polled.AddMinutes(-2), ProviderRunwayTimes.Actual(polled.AddMinutes(-2), judged));
+        // Never later than now, and now without an observation.
+        Assert.Equal(Now, ProviderRunwayTimes.JudgedAt(Now.AddMinutes(5), Now));
+        Assert.Equal(Now, ProviderRunwayTimes.JudgedAt(null, Now));
+    }
 }

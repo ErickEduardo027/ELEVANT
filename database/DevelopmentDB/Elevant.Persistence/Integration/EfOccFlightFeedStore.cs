@@ -97,7 +97,7 @@ internal sealed class EfOccFlightFeedStore(
                 .Select(row => new MapFlightMatchKey(row.Proposal.PublicId.ToString(), row.Proposal.Direction.ToString(),
                     row.Proposal.FlightNumber, row.AirlineIcaoCode, row.IataCode, row.Proposal.AircraftRegistration,
                     row.Proposal.RunwayAt ?? row.Proposal.RevisedAt ?? row.Proposal.ScheduledAt,
-                    ProviderRunwayTimes.Actual(row.Proposal.RunwayAt, now) is not null,
+                    ProviderRunwayTimes.Actual(row.Proposal.RunwayAt, JudgedAt(row.Proposal, now)) is not null,
                     row.Proposal.Provider == DemoFlightProvider.Name)).ToArray(), now)
             : new Dictionary<string, AirTrafficAircraft>();
         var needHistory = open
@@ -812,11 +812,19 @@ internal sealed class EfOccFlightFeedStore(
     {
         PublicId = Guid.CreateVersion7(), TurnaroundId = turnaroundId, Direction = proposal.Direction,
         FlightNumber = proposal.FlightNumber, OriginAirportId = originId, DestinationAirportId = destinationId,
-        ScheduledAt = proposal.ScheduledAt, EstimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, proposal.RunwayAt, now),
-        ActualAt = ProviderRunwayTimes.Actual(proposal.RunwayAt, now),
+        ScheduledAt = proposal.ScheduledAt,
+        EstimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, proposal.RunwayAt, JudgedAt(proposal, now)),
+        ActualAt = ProviderRunwayTimes.Actual(proposal.RunwayAt, JudgedAt(proposal, now)),
         Source = OperationalDataSource.ExternalProvider, ExternalReference = proposal.ExternalReference,
         SourceObservedAt = proposal.LastSeenAt, CreatedAt = now, UpdatedAt = now,
     };
+
+    /// <summary>
+    /// When a proposal's runway time is judged (ProviderRunwayTimes.JudgedAt): at the poll that last sent it, its
+    /// <c>LastSeenAt</c>, as the sync judges the leg it becomes; a demo flight's, whose clock runs at now, at now.
+    /// </summary>
+    private static DateTimeOffset JudgedAt(ExternalFlightProposal proposal, DateTimeOffset now) =>
+        proposal.Provider == DemoFlightProvider.Name ? now : ProviderRunwayTimes.JudgedAt(proposal.LastSeenAt, now);
 
     private static bool Allowed(ActorContext? actor, string permission) =>
         actor is not null && actor.HasPermission(permission) &&
