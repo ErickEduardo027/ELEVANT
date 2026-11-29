@@ -3184,6 +3184,28 @@ Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
 de la API; no se revisó en un navegador ni en el VPS, y nada de esto acredita
 un despliegue.
 
+### Salidas en el aire y tablero vacío de Monitoreo (PAN-02, MON-09)
+
+Misma rama y mismo día, sin desplegar; las decisiones están en la nota de
+[ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md) sobre PAN-02.
+
+- **Salidas en el aire**
+  ([regla](../../frontend/private-web/src/features/maps/core/airborneDeparture.js)).
+  Una salida sin hora real cuyo avión el mapa muestra en vivo y en el aire ya
+  salió, si su hora prevista no queda más de 30 minutos por delante. Panorama y
+  su lista de pendientes dicen «En vuelo», nunca «Debía salir»; el bloque del
+  vuelo dice «Salió 15:08 · ADS-B est.»; el tablero de Monitoreo dice «En
+  vuelo» y la cuenta en ese filtro.
+- **Tablero vacío de Monitoreo**
+  ([tablero](../../frontend/private-web/src/features/flight-monitoring/components/FlightBoard.jsx)).
+  El tablero lista solo los vuelos importados. Vacío, dice «Ningún vuelo
+  importado todavía.» y, si el mapa dibuja vuelos de AVIAM sin importar, cuántos
+  son y que se importan desde «Por importar» o con «Importar vuelos» en el
+  tablero de Panorama.
+
+Se verificó con pruebas unitarias y de componentes de la web; no se revisó en
+un navegador ni en el VPS, y nada de esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
