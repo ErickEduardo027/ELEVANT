@@ -34,6 +34,7 @@ import {
   createAerodromeWeather, createRadarFrames, createRegionWeather, createSigmets, WEATHER_NOON,
 } from '../testing/weatherFixtures';
 import { nightShadeFeatures } from '../traffic/nightShade';
+import { STATIONS_SOURCE, STATION_LAYER_IDS } from '../traffic/weatherLayers';
 import { createMotionStore } from '../traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situationModel';
 import { createTrailStore, trailFeatures } from '../traffic/trailStore';
@@ -47,6 +48,9 @@ import { createRenderClock, metresPerPixel } from './frameLoop';
 import { liveEngineCount } from './mapEngine';
 import OccMap from './OccMap';
 import { useOccMap } from './OccMapContext';
+import {
+  WEATHER_SCREENS, WEATHER_STORAGE_PREFIX, resetWeatherChoicesForTests, setWeatherKey,
+} from './weatherChoice';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
@@ -3098,8 +3102,25 @@ describe('OccMap weather (PR M8)', () => {
     expect(without.options.style.sources['occ-weather-wind']).toBeUndefined();
     plain.unmount();
 
-    // With it (null until there is a reading): its sources and layers, and the wind written when what it draws changes.
-    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} {...props}><ReferenceProbe /></OccMap>;
+    // With weather but every key off (CLIMA-OPCIONAL, 29 November 2026: the weather opens off in every view): no
+    // occ-weather-* source or layer in the map, nothing written and nothing of GIBS read.
+    const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-13T14:50:00Z' } });
+    for (const defaultView of ['region', 'approach', 'airfield']) {
+      const off = render(<OccMap defaultView={defaultView} frozenAt={WEATHER_NOON_MS} weather={weatherAt()}
+        satelliteService={service} />);
+      const idle = fake.state.liveMaps().at(-1);
+      expect(Object.keys(idle.options.style.sources).filter(id => id.startsWith('occ-weather-')), defaultView).toEqual([]);
+      expect(idle.options.style.layers.filter(layer => layer.id.startsWith('occ-weather-')), defaultView).toEqual([]);
+      loadStyle(idle);
+      expect(idle.layerIds().filter(id => id.startsWith('occ-weather-')), defaultView).toEqual([]);
+      off.unmount();
+    }
+    expect(service.calls).toEqual([]);
+
+    // With the wind on (null until there is a reading): its sources and layers, and the wind written when what it draws
+    // changes.
+    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS}
+      layerOverrides={{ 'weather.wind': true }} {...props}><ReferenceProbe /></OccMap>;
     const view = render(element({ weather: null }));
     const map = fake.state.liveMaps().at(-1);
     expect(map.options.style.sources['occ-weather-wind']).toMatchObject({ type: 'geojson' });
@@ -3128,7 +3149,7 @@ describe('OccMap weather (PR M8)', () => {
       view.rerender(element({ weather: weatherAt({ status }) }));
       expect(wind.data.features, status).toEqual([]);
     }
-    // The wind shows in Aeródromo by default (design E7), as its own group; the satellite images stay hidden.
+    // The wind shows as its own group once turned on; the satellite images stay hidden.
     expect(layoutOf(map, 'occ-weather-wind')).toBe('visible');
     expect(layoutOf(map, 'occ-weather-goes-image')).toBe('none');
     expect(layoutOf(map, 'occ-weather-imerg-image')).toBe('none');
@@ -3304,7 +3325,8 @@ describe('OccMap weather (PR M8)', () => {
 
   it('credits NOAA while the wind is on screen', () => {
     const element = props => (
-      <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()} {...props}><ReferenceProbe /></OccMap>
+      <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()}
+        layerOverrides={{ 'weather.wind': true }} {...props}><ReferenceProbe /></OccMap>
     );
     render(element({}));
     const map = fake.state.liveMaps().at(-1);
@@ -3336,7 +3358,8 @@ describe('OccMap weather (PR M8)', () => {
   });
 
   it('the wind tooltip', async () => {
-    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()} {...props} />;
+    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()}
+      layerOverrides={{ 'weather.wind': true }} {...props} />;
     const view = render(element({}));
     const map = fake.state.liveMaps().at(-1);
     loadStyle(map);
@@ -3364,6 +3387,66 @@ describe('OccMap weather (PR M8)', () => {
     expect(within(card()).getByText('Viento 120° 9 kt · No oficial')).toBeInTheDocument();
     view.rerender(element({ weather: weatherAt({ status: 'Unavailable' }) }));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  // CLIMA-OPCIONAL (29 November 2026): the weather opens off; a key a person turns on is that screen's, remembered in
+  // the browser, and only its layer shows and reads.
+  it('adds only the weather a person turns on, without setStyle, and remembers it for the screen', async () => {
+    const afternoon = Date.parse('2026-11-28T17:20:00Z');
+    const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-28T16:50:00Z' },
+      domains: { geocolor: ['2026-11-28T16:20:00Z'], ir: ['2026-11-28T16:50:00Z'] } });
+    const read = data => ({ status: 'success', data });
+    const regionWeather = { region: read(createRegionWeather()), sigmets: read(createSigmets()),
+      wind: { status: 'loading', data: null }, radar: read(createRadarFrames()), demo: false };
+    const element = () => (
+      <OccMap defaultView="region" frozenAt={afternoon} weather={weatherAt()} regionWeather={regionWeather}
+        satelliteService={service} weatherMemory={WEATHER_SCREENS.console}><ReferenceProbe /></OccMap>
+    );
+    const view = render(element());
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    const weatherLayers = () => map.layerIds().filter(id => id.startsWith('occ-weather-'));
+    const shownWeather = () => weatherLayers().filter(id => layoutOf(map, id) === 'visible');
+    // Off: no weather source or layer, no loop and nothing of GIBS read.
+    expect(weatherLayers()).toEqual([]);
+    expect(Object.keys(map.sources ?? {}).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(service.calls).toEqual([]);
+
+    // The stations on: the weather comes into the map where the style puts it, and only the stations show.
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.stations', true));
+    await settle();
+    expect(map.styleCalls).toEqual([]);
+    expect(map.getSource(STATIONS_SOURCE).data.features.length).toBeGreaterThan(0);
+    expect(shownWeather().length).toBeGreaterThan(0);
+    expect(shownWeather().every(id => STATION_LAYER_IDS.includes(id))).toBe(true);
+    expect(service.calls).toEqual([]);
+    expect(window.localStorage.getItem(`${WEATHER_STORAGE_PREFIX}${WEATHER_SCREENS.console}`))
+      .toBe('["weather.stations"]');
+
+    // Off again: out of the map.
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.stations', false));
+    await settle();
+    expect(weatherLayers()).toEqual([]);
+    expect(map.getSource(STATIONS_SOURCE)).toBeUndefined();
+
+    // The loop on is the only one that reads GIBS, and a map of the same screen opened again starts with it.
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.loop', true));
+    await settle();
+    await settle();
+    expect(service.calls).toEqual([{ loop: true, read: 'domain', band: 'geocolor' }]);
+    view.unmount();
+    render(element());
+    const again = fake.state.liveMaps().at(-1);
+    expect(again.options.style.sources['occ-weather-loop-0']).toBeDefined();
+    expect(again.options.style.sources[STATIONS_SOURCE]).toBeDefined();
+    // Another screen keeps its own choice: nothing on.
+    cleanup();
+    render(<OccMap defaultView="region" weather={weatherAt()} regionWeather={regionWeather} satelliteService={service}
+      weatherMemory={WEATHER_SCREENS.monitoring} />);
+    const other = fake.state.liveMaps().at(-1);
+    expect(Object.keys(other.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    resetWeatherChoicesForTests();
   });
 });
 
