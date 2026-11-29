@@ -1078,3 +1078,17 @@ La QA del 28 de noviembre en el VPS verificó tres defectos visuales de Panorama
 - **Cada color dice una sola cosa (PAN-05).** Verde y azul son VFR y MVFR, una escala que el dueño fijó como excepción el 26 de noviembre. Un aeropuerto pasa a ser un anillo con un punto en el centro (`AIRPORT_RING`), nunca un punto relleno, que es el de una estación. Sus colores dejan el verde y el azul: Punta Cana sigue en cian, los internacionales van en blanco, los regionales en gris claro y el resto en gris. La leyenda dibuja los mismos anillos, también el del origen o destino de un vuelo de hoy.
 - **Rutas desde Punta Cana (decisión de Erick del 28 de noviembre, 19:05).** Cada ruta es una línea fina (0,6 a 1,4 px) y tenue (opacidad 0,32), sin rótulo. La ruta bajo el puntero y la del vuelo elegido (su `counterpart`, por IATA o ICAO) se dibujan encima con más brillo y con su rótulo «YYZ · 6/día». OccMap lo resuelve con el filtro de `ROUTE_SHOWN_LAYER_IDS` y lo escribe solo cuando cambia. La capa sigue en «Capas». En la leyenda, la pista dice ahora «el destino, bajo el puntero o con el vuelo elegido (AeroDataBox)».
 - **Pruebas.** `labelPriority.test.js` es nueva. Se ampliaron `routeLayers`, `referenceLayers`, `weatherLayers` (también el regional), `standLayers` (N29 admite la opacidad de las etiquetas, que no es la de la selección), `trafficLabels`, `aircraft3dLayer`, `aircraft3d`, `OccMap` y `MapLegend`.
+- **Rendimiento (29 de noviembre).** Erick pidió que la fluidez de los mapas tuviera prioridad, así que el control se midió en la GPU real (Intel UHD, Chrome 159, `OCC_VISUAL_GPU=1`, un solo trabajador) en la base `a8713f54` y en la rama:
+  - **Tres cambios para abaratarlo.** Ninguno cambia lo que se ve:
+    - Mientras la cámara y el tamaño del mapa no cambian (`view`), solo se vuelven a consultar las cajas que se movieron o cuya respuesta tiene más de un segundo.
+    - Mientras se arrastra o se acerca el mapa (`busy`), no se consulta nada, porque la etiqueta y el rótulo se mueven juntos. Al terminar el gesto se vuelve a leer.
+    - `hoverRoute` no consulta si la capa de rutas no existe o está oculta.
+  - **Coste medido.** Con instrumentación temporal, antes del corte por gesto, el control costaba unos 60 ms en tres arrastres de 2,5 s, menos de 0,1 ms por cuadro. El puntero sobre las rutas costaba otros 0,04 ms.
+  - **`occ-maps.drag-perf`, Panorama Región.** La máquina era compartida y otros trabajos movían las cifras. Medidas en las mismas condiciones, alternando base y rama, la rama quedó dentro del ruido de la base:
+    - base: 59 a 83 fps, p95 de 17 a 34 ms;
+    - rama: 47 a 81 fps, p95 de 20 a 46 ms.
+  - **`map-lab.fluency`.**
+    - Aproximación: rama 122 fps, p95 10,8 ms; base 119 fps, p95 11,3 ms.
+    - Aeródromo: rama 132 fps, p95 10,0 ms; base 138 fps, p95 9,3 ms.
+    - Ninguna de las dos tuvo tareas largas.
+  - **Revisión.** La especificación `console` de la suite occ pasó entera (14 pruebas). Sus capturas de Región muestran las rutas finas, los aeropuertos en anillo y el rótulo del vuelo elegido sin pisar los del mapa.
