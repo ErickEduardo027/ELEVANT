@@ -1127,3 +1127,54 @@ La QA transversal del 28 de noviembre encontró que el teclado llegaba tarde a l
 - **Pruebas.** `MapDock.test.jsx` (el botón de salto, su idioma, su ausencia sin riel y el orden del riel en las tres pantallas); `PositionsMapPage.legend.test.jsx` espera ahora el riel antes de la barra. También `attribution.test.js`, `credits.test.js`, `MapCreditsDialog.test.jsx`, `OccMap.credits.test.jsx`, `mapEngine.test.js`, `MapLegend.test.jsx`, `MapControls.test.jsx`, `MapFollowButton.test.jsx`, `pendingModel.test.js`, `OccStatTile.test.jsx`, `nextConfig.test.js` y `words.test.mjs`. Las especificaciones visuales que fijan esos textos (`map-lab.behaviour`, `map-lab.references`, `positions-map.screens`, `positions-map.airport3d`) se actualizaron.
 
 **Límites.** No se ha desplegado ni revisado en el VPS. De la suite visual solo corrió `console.spec.mjs`, con la API simulada.
+
+## Nota del 28 de noviembre de 2026: los rótulos de Panorama no se pisan, cada color dice una sola cosa y las rutas desde PUJ son finas
+
+La QA del 28 de noviembre en el VPS verificó tres defectos visuales de Panorama: PAN-03, TRA-19 y POS-15 (rótulos que se pisan alrededor de PUJ), PAN-05 (un mismo color con dos significados) y PAN-04 (las rutas desde Punta Cana tapaban el resto). Esta nota recoge cómo se resolvieron. Está en `fix/occ-qa-panorama` y no se ha desplegado.
+
+- **Quién cede ante quién.** Las etiquetas de los aviones las dibuja la capa animada en three.js (nota M2 del [ADR-0043](0043-occ-maps-one-engine.md)), fuera de la colisión de MapLibre, así que ni ellas ni los rótulos del mapa cedían. El orden queda así, de mayor a menor prioridad:
+  1. la etiqueta del avión elegido;
+  2. las demás etiquetas, por su prioridad (`placeTags`);
+  3. los rótulos de MapLibre, en el orden en que MapLibre los coloca: primero las ranuras superiores y, dentro de una capa, por `symbol-sort-key`. Ese orden es: códigos de posición y fichas de terminal, estaciones METAR y viento en pista, aeropuertos de la región y marca de PUJ, pista en uso, radioayudas, anillos y rutas.
+
+  Tras cada distribución de las etiquetas (cuatro veces por segundo), la capa le pasa al mapa sus cajas. El mapa consulta qué rótulos de `TAG_YIELD_LAYER_IDS` caen bajo cada caja (`queryRenderedFeatures`) y les pone el feature-state `underTag`. `yieldsToTags` lo convierte en opacidad 0. El rótulo conserva su lugar en la colisión, así que los de debajo no se mueven a ocuparlo. Solo se escribe lo que cambia, y al quitar la capa los rótulos vuelven. Las fuentes se identifican con `promoteId` (estaciones, viento, rutas y posiciones) o con `generateId` (referencias y OurAirports). Vive en `style/labelPriority.js`.
+- **Las estaciones METAR** prueban seis anclas alrededor del punto (`text-variable-anchor`, `STATION_LABEL_ANCHORS`) en lugar de una fija arriba a la izquierda. Si no hay sitio, se queda el punto sin código (`text-optional`).
+- **Cada color dice una sola cosa (PAN-05).** Verde y azul son VFR y MVFR, una escala que el dueño fijó como excepción el 26 de noviembre. Un aeropuerto pasa a ser un anillo con un punto en el centro (`AIRPORT_RING`), nunca un punto relleno, que es el de una estación. Sus colores dejan el verde y el azul: Punta Cana sigue en cian, los internacionales van en blanco, los regionales en gris claro y el resto en gris. La leyenda dibuja los mismos anillos, también el del origen o destino de un vuelo de hoy.
+- **Rutas desde Punta Cana (decisión de Erick del 28 de noviembre, 19:05).** Cada ruta es una línea fina (0,6 a 1,4 px) y tenue (opacidad 0,32), sin rótulo. La ruta bajo el puntero y la del vuelo elegido (su `counterpart`, por IATA o ICAO) se dibujan encima con más brillo y con su rótulo «YYZ · 6/día». OccMap lo resuelve con el filtro de `ROUTE_SHOWN_LAYER_IDS` y lo escribe solo cuando cambia. La capa sigue en «Capas». En la leyenda, la pista dice ahora «el destino, bajo el puntero o con el vuelo elegido (AeroDataBox)».
+- **Pruebas.** `labelPriority.test.js` es nueva. Se ampliaron `routeLayers`, `referenceLayers`, `weatherLayers` (también el regional), `standLayers` (N29 admite la opacidad de las etiquetas, que no es la de la selección), `trafficLabels`, `aircraft3dLayer`, `aircraft3d`, `OccMap` y `MapLegend`.
+- **Rendimiento (29 de noviembre).** Erick pidió que la fluidez de los mapas tuviera prioridad, así que el control se midió en la GPU real (Intel UHD, Chrome 159, `OCC_VISUAL_GPU=1`, un solo trabajador) en la base `a8713f54` y en la rama:
+  - **Tres cambios para abaratarlo.** Ninguno cambia lo que se ve:
+    - Mientras la cámara y el tamaño del mapa no cambian (`view`), solo se vuelven a consultar las cajas que se movieron o cuya respuesta tiene más de un segundo.
+    - Mientras se arrastra o se acerca el mapa (`busy`), no se consulta nada, porque la etiqueta y el rótulo se mueven juntos. Al terminar el gesto se vuelve a leer.
+    - `hoverRoute` no consulta si la capa de rutas no existe o está oculta.
+  - **Coste medido.** Con instrumentación temporal, antes del corte por gesto, el control costaba unos 60 ms en tres arrastres de 2,5 s, menos de 0,1 ms por cuadro. El puntero sobre las rutas costaba otros 0,04 ms.
+  - **`occ-maps.drag-perf`, Panorama Región.** La máquina era compartida y otros trabajos movían las cifras. Medidas en las mismas condiciones, alternando base y rama, la rama quedó dentro del ruido de la base:
+    - base: 59 a 83 fps, p95 de 17 a 34 ms;
+    - rama: 47 a 81 fps, p95 de 20 a 46 ms.
+  - **`map-lab.fluency`.**
+    - Aproximación: rama 122 fps, p95 10,8 ms; base 119 fps, p95 11,3 ms.
+    - Aeródromo: rama 132 fps, p95 10,0 ms; base 138 fps, p95 9,3 ms.
+    - Ninguna de las dos tuvo tareas largas.
+  - **Revisión.** La especificación `console` de la suite occ pasó entera (14 pruebas). Sus capturas de Región muestran las rutas finas, los aeropuertos en anillo y el rótulo del vuelo elegido sin pisar los del mapa.
+
+## Nota del 29 de noviembre de 2026: pausa, Rampa, TAF, píldora, cifras, leyenda de altitud y textos de Panorama
+
+Segundo paso de la QA de Panorama (QA-PANORAMA-3), en `fix/occ-qa-panorama` y sin desplegar. Las capas de clima del mapa no se tocan aquí: son de la línea `fix/occ-mapas-clima-opcional` (TRB-04, TRB-05 y la flecha de viento del mapa en PAN-06).
+
+- **Pausa (PAN-07).** En la consola, el control «Pausar movimiento» muestra la ficha corta «Pausado» (`motion.pausedShort`), con la frase completa como nombre accesible. La línea de procedencia deja de contar «hace N s» y dice «Aviones: {red}, datos congelados desde las 14:02.» (`provenance.aircraftFrozen`), con la hora de la estación del último dato. En pausa no vuelve a pintarse cada segundo.
+- **Rampa y Aeródromo (PAN-08).** Cada vista se encuadra con el rumbo con que se ve (antes, a 0° y luego girada −17°). Lo hace a la derecha de la columna de controles, medida en el DOM (`railClearance`, como `--occ-map-clear-right`), aunque el panel derecho esté plegado. Después baja lo justo para que la caja quepa con la inclinación de 40° y 55° (`tiltedFitZoom`: el borde cercano crece D / (D − d·sen inclinación)), nunca más de 0,25 de zoom (`TILT_FIT_MAX_DROP`) por debajo del ajuste con el norte arriba, del que salen los umbrales (girar la caja ya cuesta zoom: 0,55 en Aeródromo a 1366 × 768), para que la vista siga por encima de los umbrales de los polígonos y códigos de posición, que empiezan 0,3 por debajo de los ajustes. El mapa conserva los insets como padding y el centro se desplaza con `offset`. Las cifras de ajuste de las vistas usan el mismo espacio libre.
+- **Eje de horas (PAN-09 y POS-06).** Se mide el ancho del eje (`ResizeObserver`) y solo se escriben las horas que caben. El paso es de 1, 2, 3, 4 o 6 h, con 44 px por rótulo (`axisLabels`), y ningún rótulo queda bajo la ficha de «ahora». Las líneas siguen en cada hora. La ficha dice solo «14:32», y su título, «ahora 14:32».
+- **TAF de 24 h (PAN-10).** Un periodo que termina otro día en la estación añade ese día: «14:00–14:00 (dom 29)». `stationDay` pasa a `traffic/stationTime.js` y lo comparten el panel y `taf.js`.
+- **Píldora (PAN-11).** Cuenta la edad del METAR con el reloj del servidor de la consola, como «Meteorología PUJ».
+- **Flecha de viento de la barra (PAN-06).** Gira por la dirección reportada, así que apunta hacia donde sopla, como la flecha del mapa y la tabla de pistas.
+- **Cifras (PAN-12).** La franja sobre el mapa es una sola línea que nunca salta. Si un rótulo no cabe, se corta con puntos suspensivos (`OccStatTile` con `compact`) y lleva el rótulo entero en su título. Por debajo de 1600 px el relleno es menor.
+- **Leyenda de altitud (PAN-13 y MON-15).** La reserva para la escala náutica pasa de 7rem a `--occ-map-scale-room: 9rem`, porque la escala mide 126 px en Rampa. «40,000+» termina en el final de la barra, y «30,000», que ya no cabe a su lado, se oculta en toda escala de menos de 38rem (la leyenda mide 30rem como mucho).
+- **Precarga del isotipo (TRB-06).** `preloadOccBootIsotype` pide la misma URL que carga `next/image` (`getImageProps`, con `?dpl=` en una compilación desplegada). Chrome deja de repetir el aviso de precarga sin usar y el archivo se descarga una sola vez.
+- **Formatos (PAN-16).** Los miles se escriben como en el resto del OCC («2,100 ft», «10,000»): en la nubosidad, en la escala de altitud y en la leyenda de categorías de vuelo. Esa leyenda da la visibilidad en km, como el panel, con las SM de AWC entre paréntesis: «más de 8 km (5 SM)».
+- **Textos (PAN-17).**
+  - El inspector dice «Dato de AeroDataBox de las 09:55», a la hora de la estación.
+  - En «Pendientes», las duraciones no se parten: usan espacios de no separación.
+  - La tabla de pistas pone «08» bajo «Pista» y «en uso» en su propia línea.
+  - Junto a una ficha de demora, el estado de la tira puede ocupar dos líneas en lugar de cortarse.
+  - La razón de una posición libre dice «Sin escalas asignadas», sin repetir «Libre».
+- **Pruebas.** Se ampliaron `ProvenanceLine`, `MapMotionControl`, `ConsolePage`, `taf`, `stationTime`, `WeatherPill`, `WeatherPanel`, `FiguresPanel`, `AltitudeLegend`, `occTimelineModel`, `OccTimeline`, `cameraPresets`, `OccMap`, `OccBootScreen`, `OccBootProvider`, `referenceLegend`, `pendingModel`, `aviationReference`, `OccFlightStrip` y `PositionDetailDrawer`.

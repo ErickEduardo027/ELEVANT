@@ -350,6 +350,55 @@ export function fitZooms(cameraForBounds, targets, { world = false } = {}) {
   return fits;
 }
 
+// MapLibre's default vertical field of view (6.16: 36.87°), from which the camera's distance to the centre follows.
+const MAP_FOV_DEG = 36.87;
+// How far below its flat fit a tilted view may go: less than the 0.3 by which the stand polygons and codes start below
+// the airfield and ramp fits (THRESHOLD_OFFSET), so a tilted view still draws what it is for.
+export const TILT_FIT_MAX_DROP = 0.25;
+const radians = degrees => (degrees * Math.PI) / 180;
+// The box's corners in Web Mercator through mercatorX and mercatorY above (the same projection mercatorCameraForBounds
+// fits with, its latitude clamped as MapLibre's).
+
+/**
+ * The zoom at which a box fitted flat at `zoom` (cameraForBounds with the same `bearing` and `padding`) still fits the
+ * area in sight once the camera tilts to `pitch` (PAN-08, 29 November 2026: Aeródromo at 40° and Rampa at 55°, turned
+ * −17°, ran under the panels and the control column). Under a tilt the near edge of the box, at the bottom of the
+ * screen, grows by D / (D − d·sin pitch), D the camera's distance to the centre in pixels: the near corners must still
+ * fit the width and the near edge the height. Never above `zoom`, nor more than TILT_FIT_MAX_DROP below `flatZoom`;
+ * `zoom` itself flat, or without a size or a box.
+ * `flatZoom` is the fit north up (bearing 0) the fits and thresholds are built from (fitZooms, thresholdsFromFits),
+ * `zoom` when absent: turning the box costs zoom of its own (0.55 for Aeródromo at 1366 × 768), so the cap is measured
+ * from it, and the result may then stand above `zoom` (29 November 2026: Rampa and Aeródromo in 3D still draw the stand
+ * codes and polygons).
+ * `viewport` is `{ width, height }` in CSS pixels and `padding` `{ top, right, bottom, left }`.
+ */
+export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, padding, flatZoom } = {}) {
+  if (!Number.isFinite(zoom) || !(pitch > 0) || !Array.isArray(bounds) || !(viewport?.width > 0)
+    || !(viewport?.height > 0)) return zoom;
+  const [[west, south], [east, north]] = bounds;
+  const turn = radians(-bearing);
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const corners = [[west, north], [east, north], [east, south], [west, south]]
+    .map(([lng, lat]) => [mercatorX(lng), mercatorY(lat)])
+    .map(([x, y]) => [x * cos - y * sin, x * sin + y * cos]);
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  const worldSize = 512 * 2 ** zoom;
+  const halfWidth = ((Math.max(...xs) - Math.min(...xs)) * worldSize) / 2;
+  const halfHeight = ((Math.max(...ys) - Math.min(...ys)) * worldSize) / 2;
+  const room = side => Math.max(0, Number(padding?.[side]) || 0);
+  const roomWidth = (viewport.width - room('left') - room('right')) / 2;
+  const roomHeight = (viewport.height - room('top') - room('bottom')) / 2;
+  if (!(halfWidth > 0) || !(halfHeight > 0) || !(roomWidth > 0) || !(roomHeight > 0)) return zoom;
+  const distance = (viewport.height / 2) / Math.tan(radians(MAP_FOV_DEG) / 2);
+  const [tiltCos, tiltSin] = [Math.cos(radians(pitch)), Math.sin(radians(pitch))];
+  const byWidth = (roomWidth * distance) / (distance * halfWidth + roomWidth * halfHeight * tiltSin);
+  const byHeight = (roomHeight * distance) / (halfHeight * (distance * tiltCos + roomHeight * tiltSin));
+  const scale = Math.min(1, byWidth, byHeight);
+  const floor = (Number.isFinite(flatZoom) ? flatZoom : zoom) - TILT_FIT_MAX_DROP;
+  return scale > 0 ? Math.max(floor, zoom + Math.log2(scale)) : zoom;
+}
+
 /** Whether two results of fitZooms are the same. */
 export function sameFits(first, second) {
   if (first === second) return true;

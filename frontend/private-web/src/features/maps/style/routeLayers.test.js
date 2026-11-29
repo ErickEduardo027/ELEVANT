@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { PUJ_ARP } from '../core/cameraPresets';
 import { buildOccStyle } from './occStyle';
 import { mapColorsFor } from './mapColors';
+import { UNDER_TAG } from './labelPriority';
 import {
-  MAX_DRAWN_ROUTES, ROUTES_GROUP, ROUTES_SOURCE, greatCircle, routeDestination, routeFeatures, routesOverlay,
+  MAX_DRAWN_ROUTES, ROUTES_GROUP, ROUTES_SOURCE, ROUTE_LINE_OPACITY, ROUTE_SHOWN_LAYER_IDS, greatCircle, routeDestination,
+  routeFeatures, routeShownFilter, routesOverlay, shownRouteCodes,
 } from './routeLayers';
 
 // «Rutas desde Punta Cana» (ADR-0043, note of 15 November 2026): invented routes in the shape the API sends.
@@ -40,7 +42,7 @@ describe('routes from Punta Cana', () => {
     for (const theme of ['dark', 'light']) {
       const overlay = routesOverlay({ theme });
       expect(Object.keys(overlay.sources)).toEqual([ROUTES_SOURCE]);
-      expect(overlay.layers.map(layer => layer.id)).toEqual(['occ-routes-line', 'occ-routes-label']);
+      expect(overlay.layers.map(layer => layer.id)).toEqual(['occ-routes-line', 'occ-routes-line-shown', 'occ-routes-label']);
       for (const layer of overlay.layers) {
         expect(layer.metadata).toEqual({ 'occ:group': ROUTES_GROUP, 'occ:maxThreshold': 'airfield' });
         expect(layer.slot).toBe('reference');
@@ -49,5 +51,32 @@ describe('routes from Punta Cana', () => {
       expect(() => buildOccStyle({ overlays: [overlay], theme })).not.toThrow();
     }
     expect(mapColorsFor('dark').routes.line).not.toBe(mapColorsFor('light').routes.line);
+  });
+
+  // Owner decision of 2026-11-28 (QA PAN-04): thin, faint and unlabelled; the label only for the route under the pointer
+  // or the chosen flight's, which OccMap names in the filter of the shown layers.
+  it('draws every route thin and faint, with no label until the pointer or the chosen flight shows it', () => {
+    const overlay = routesOverlay();
+    const [line, shown, label] = overlay.layers;
+    expect(overlay.sources[ROUTES_SOURCE].promoteId).toBe('code');
+    expect(line.filter).toBeUndefined();
+    expect(line.paint['line-opacity']).toBe(ROUTE_LINE_OPACITY.quiet);
+    expect(ROUTE_LINE_OPACITY.quiet).toBeLessThanOrEqual(0.35);
+    // 0.6 px for one daily flight, 1.4 px at most.
+    expect(line.paint['line-width']).toEqual(['interpolate', ['linear'], ['get', 'flights'], 1, 0.6, 6, 1, 12, 1.4]);
+    expect(shown.paint['line-opacity']).toBe(ROUTE_LINE_OPACITY.shown);
+    expect(ROUTE_SHOWN_LAYER_IDS).toEqual([shown.id, label.id]);
+    expect(shown.filter).toEqual(routeShownFilter([]));
+    expect(label.filter).toEqual(routeShownFilter([]));
+    expect(label.paint['text-opacity']).toEqual(['case', ['boolean', ['feature-state', UNDER_TAG], false], 0, 1]);
+  });
+
+  it('names the routes shown by the pointer and by the counterpart of the chosen flight, in upper case and once', () => {
+    expect(routeShownFilter(['jfk', 'MDSD', 'JFK', '', null])).toEqual(['in', ['upcase', ['to-string', ['get', 'code']]],
+      ['literal', ['JFK', 'MDSD']]]);
+    expect(shownRouteCodes()).toEqual([]);
+    expect(shownRouteCodes({ hovered: 'YYZ', flight: { counterpart: { iataCode: 'sdq', icaoCode: 'MDSD' } } }))
+      .toEqual(['MDSD', 'SDQ', 'YYZ']);
+    expect(shownRouteCodes({ flight: { counterpart: null } })).toEqual([]);
   });
 });

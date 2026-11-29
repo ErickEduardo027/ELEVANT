@@ -622,6 +622,11 @@ export function createMapEngine({
     scaleControl.setUnit?.(unit);
   }
 
+  // Whether the loaded style has the layer `id` and does not hide it (featuresIn, layerShown).
+  function shown(id) {
+    return Boolean(map.getLayer(id)) && map.getLayoutProperty(id, 'visibility') !== 'none';
+  }
+
   function readCamera() {
     const center = map.getCenter();
     return { center: [center.lng, center.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
@@ -1391,6 +1396,24 @@ export function createMapEngine({
       const ids = (layers ?? []).filter(id => map.getLayer(id));
       const area = ids.length === 0 ? null : areaInSight(insets);
       return area === null ? [] : map.queryRenderedFeatures(area, { layers: ids });
+    },
+
+    /**
+     * What MapLibre draws of `layers` in `box` (`[[left, top], [right, bottom]]`, CSS pixels from the canvas's top-left
+     * corner), as queryRenderedFeatures answers it: for a symbol layer, the words it placed there (QA 2026-11-28: the
+     * words under a tag of the traffic, style/labelPriority.js; the route under the pointer). `[]` without a map, before
+     * the style has loaded or when the style has none of the layers or hides them all; a layer the style lacks or hides
+     * is never queried (QA-PANORAMA-3: a hidden layer answers nothing, so asking would only cost the frame).
+     */
+    featuresIn(box, layers) {
+      if (!live() || !styleReady || !Array.isArray(box)) return [];
+      const ids = (layers ?? []).filter(shown);
+      return ids.length === 0 ? [] : map.queryRenderedFeatures(box, { layers: ids });
+    },
+
+    /** Whether the style has the layer `id` and shows it (its visibility is not 'none'); false before it has loaded. */
+    layerShown(id) {
+      return live() && styleReady && shown(id);
     },
 
     /** The top feature of a pickable layer under `point`: `{ kind, id, feature }` from `occ:pick` / `occ:pickId`. */

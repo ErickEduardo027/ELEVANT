@@ -11,10 +11,11 @@ import { MAP_IMAGE_IDS, MAP_IMAGE_SHAPES, isSdfImage } from './mapImages';
 import { FONT_STACKS, THRESHOLD_NAMES, buildOccStyle } from './occStyle';
 import { NAVAID_IMAGES, REFERENCE_IMAGE_SHAPES } from './referenceImages';
 import {
-  AIRPORTS_GROUP, NIGHT_SOURCE, OURAIRPORTS_SOURCE, REFERENCE_GROUPS, REFERENCE_LAYER_IDS, REFERENCE_SOURCE, airportKind,
+  AIRPORTS_GROUP, AIRPORT_KINDS, AIRPORT_RING, NIGHT_SOURCE, OURAIRPORTS_SOURCE, REFERENCE_GROUPS, REFERENCE_LAYER_IDS, REFERENCE_SOURCE, airportKind,
   airportLabel, ourAirportsFeatures, referenceFeatures, referenceLayersShown, referenceOverlay,
 } from './referenceLayers';
 import { regionAirportFeatures } from '../traffic/referenceFeatures';
+import { FLIGHT_CATEGORY_COLORS } from './weatherColors';
 
 const layerOf = id => referenceOverlay().layers.find(layer => layer.id === id);
 // Every colour a layer paints, from its paint values and the branches of their expressions.
@@ -92,11 +93,13 @@ describe('reference layers', () => {
   it('draws each reference in its group with its derived thresholds, in the reference and shade slots', () => {
     const overlay = referenceOverlay();
     expect(Object.keys(overlay.sources)).toEqual([REFERENCE_SOURCE, OURAIRPORTS_SOURCE, NIGHT_SOURCE]);
-    expect(Object.values(overlay.sources)).toEqual([{ type: 'geojson' }, { type: 'geojson', attribution: OURAIRPORTS_ATTRIBUTION },
-      { type: 'geojson' }]);
+    // Numbered, so their words give way to the tags of the traffic (QA 2026-11-28: style/labelPriority.js).
+    expect(Object.values(overlay.sources)).toEqual([{ type: 'geojson', generateId: true },
+      { type: 'geojson', attribution: OURAIRPORTS_ATTRIBUTION, generateId: true }, { type: 'geojson' }]);
     const summary = overlay.layers.map(layer => [layer.id, layer.slot, layer.type, layer.source, layer.metadata]);
     expect(summary).toEqual([
       ['occ-region-airports', 'airfield', 'circle', OURAIRPORTS_SOURCE, { 'occ:group': 'reference.airports', 'occ:maxThreshold': 'airfield' }],
+      ['occ-region-airport-centres', 'airfield', 'circle', OURAIRPORTS_SOURCE, { 'occ:group': 'reference.airports', 'occ:maxThreshold': 'airfield' }],
       ['occ-region-airport-labels', 'airfield', 'symbol', OURAIRPORTS_SOURCE, { 'occ:group': 'reference.airports', 'occ:maxThreshold': 'airfield' }],
       ['occ-reference-arp', 'airfield', 'symbol', REFERENCE_SOURCE, { 'occ:group': 'reference', 'occ:maxThreshold': 'codes', 'occ:closeUp': 'hide' }],
       ['occ-reference-rings-region', 'reference', 'line', REFERENCE_SOURCE, { 'occ:group': 'rings', 'occ:maxThreshold': 'approach' }],
@@ -164,7 +167,8 @@ describe('reference layers', () => {
       expect(drawnBy(layer, data[other]), layer.id).toEqual([]);
     }
     expect(overlay.layers.filter(layer => layer.source === OURAIRPORTS_SOURCE).map(layer => layer.id)).toEqual([
-      'occ-region-airports', 'occ-region-airport-labels', 'occ-reference-centrelines', 'occ-reference-centreline-ticks',
+      'occ-region-airports', 'occ-region-airport-centres', 'occ-region-airport-labels', 'occ-reference-centrelines',
+      'occ-reference-centreline-ticks',
       'occ-reference-centreline-label', 'occ-reference-navaids',
     ]);
     // A style with the airfield and the references is valid, each source once.
@@ -246,7 +250,7 @@ describe('reference layers', () => {
     expect(dotsOf(REFERENCE_IMAGE_SHAPES['navaid-ndb'].ops[0].fill)).toHaveLength(10);
   });
 
-  it('the airports of the region: 32 dots coloured by kind with a yellow ICAO/IATA label, below the airfield threshold', () => {
+  it('the airports of the region: 32 rings coloured by kind with a yellow ICAO/IATA label, below the airfield threshold', () => {
     const airports = regionAirportFeatures();
     expect(airports).toHaveLength(32);
     expect(ourAirportsFeatures().features.filter(feature => feature.properties.kind === 'airport')).toHaveLength(32);
@@ -261,15 +265,29 @@ describe('reference layers', () => {
     expect(airportLabel({ icao: 'MDXX', iata: '' })).toBe('MDXX');
 
     const layers = referenceOverlay().layers.filter(layer => layer.metadata['occ:group'] === AIRPORTS_GROUP);
-    expect(layers.map(layer => layer.id)).toEqual(['occ-region-airports', 'occ-region-airport-labels']);
+    expect(layers.map(layer => layer.id)).toEqual(['occ-region-airports', 'occ-region-airport-centres',
+      'occ-region-airport-labels']);
     for (const layer of layers) expect(layer.metadata['occ:maxThreshold']).toBe('airfield');
-    const [dots, labels] = layers;
+    const [dots, centres, labels] = layers;
     const { airports: colours } = MAP_COLORS.dark;
-    expect(dots.paint['circle-color']).toEqual(['match', ['get', 'airportKind'], 'home', colours.home, 'international',
-      colours.international, 'regional', colours.regional, colours.other]);
+    const byKind = ['match', ['get', 'airportKind'], 'home', colours.home, 'international', colours.international,
+      'regional', colours.regional, colours.other];
+    // QA 2026-11-28 (PAN-05): a ring round the map's dark with a dot in its centre, both in the kind's colour; never a
+    // filled dot, which is a METAR station's, and never in a flight category's green or blue.
+    expect(dots.paint['circle-color']).toBe(colours.halo);
+    expect(centres.paint['circle-color']).toEqual(byKind);
+    for (const theme of ['dark', 'light']) {
+      for (const kind of AIRPORT_KINDS) {
+        expect(Object.values(FLIGHT_CATEGORY_COLORS), `${theme} ${kind}`).not.toContain(MAP_COLORS[theme].airports[kind]);
+        const [r, g, b] = [1, 3, 5].map(start => Number.parseInt(MAP_COLORS[theme].airports[kind].slice(start, start + 2), 16));
+        // No hue of green or blue but the home airport's cyan: a grey or white has its channels within 0x20.
+        if (kind !== 'home') expect(Math.max(r, g, b) - Math.min(r, g, b), `${theme} ${kind}`).toBeLessThanOrEqual(0x20);
+      }
+    }
     // The airport of a flight of today (PR M8) is larger and ringed in the text colour: the ring tells it apart.
     const counterpart = ['==', ['get', 'counterpart'], true];
-    expect(dots.paint['circle-stroke-color']).toEqual(['case', counterpart, occColor('text'), colours.halo]);
+    expect(dots.paint['circle-stroke-color']).toEqual(['case', counterpart, occColor('text'), byKind]);
+    expect(dots.paint['circle-stroke-width']).toEqual(['case', counterpart, AIRPORT_RING.counterpartWidth, AIRPORT_RING.width]);
     expect(dots.paint['circle-radius'][2]).toEqual(['case', counterpart, 1.5, 0]);
     expect(regionAirportFeatures(undefined, { counterparts: ['SDQ'] }).filter(feature => feature.properties.counterpart)
       .map(feature => feature.properties.label)).toEqual(['MDSD/SDQ']);

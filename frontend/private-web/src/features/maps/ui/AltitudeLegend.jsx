@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
+import { localeFor } from '../../../i18n/languageStore';
 import { useOccMap } from '../core/OccMapContext';
 import { mapMessages } from '../mapMessages';
 import { ALTITUDE_STOPS_FT, altitudeGradient, mapColorsFor } from '../style/mapColors';
 
 // The altitude scale of the traffic (owner request of 2026-11-15): «Altitud (ft)» over the gradient the aircraft are
-// coloured with (style/mapColors.js, traffic/trafficLayers.js), its ticks at the stops (0 … 40 000+), and the light grey
+// coloured with (style/mapColors.js, traffic/trafficLayers.js), its ticks at the stops (0 … 40,000+), and the light grey
 // of an aircraft on the ground beside it. It sits at the bottom of the area in sight, just above the map's dock and
 // inside the insets (occ-map.css: .occ-map-altitude), only while the map draws traffic on screen. Its own button folds
 // it to its title and opens it again; folded it stays out of the way of the panels. Equal steps between the stops, as
@@ -21,19 +22,25 @@ const levelOf = feet => {
   if (MAJOR_TICKS.has(feet)) return 'major';
   return MINOR_TICKS.has(feet) ? 'minor' : 'middle';
 };
-// MON-10 (QA of Monitoreo, 2026-11-28): the ticks in the number format of the readings beside them (ui/Follow3dPanel.jsx,
-// Intl.NumberFormat of the language's locale), not a format of their own.
+// MON-10 (QA of Monitoreo, 2026-11-28) and PAN-16 (QA of Panorama, 2026-11-29): the ticks in the number format of the
+// readings beside them (ui/Follow3dPanel.jsx, one Intl.NumberFormat of the language's locale: «10,000», as every figure
+// of the OCC writes it), not a format of their own.
 const tickText = (format, feet, last) => `${format.format(feet)}${last ? '+' : ''}`;
+
+// Each number centred on its stop, but the last, «40,000+», ends at the bar's end: centred, it ran out of the box
+// (PAN-13 and MON-15, 29 November 2026).
+const tickAlign = tick => (tick.at >= 100 ? '-translate-x-full' : '-translate-x-1/2');
 
 /**
  * The ticks of the scale in `locale` (the language's, i18n/languageStore.js: localeFor): `[{ feet, text, at }]`, `at` the
  * share of the bar in percent.
  */
-export function altitudeTicks(locale = 'es-DO') {
+export function altitudeTicks(locale = localeFor('es')) {
   const format = new Intl.NumberFormat(locale);
   const last = ALTITUDE_STOPS_FT.length - 1;
-  return ALTITUDE_STOPS_FT.map((feet, index) => ({ feet, text: tickText(format, feet, index === last),
-    at: (index / last) * 100 }));
+  return ALTITUDE_STOPS_FT.map((feet, index) => ({
+    feet, text: tickText(format, feet, index === last), at: (index / last) * 100,
+  }));
 }
 
 /** The altitude scale of an OccMap that draws traffic; nothing without traffic on screen or a map that cannot draw. */
@@ -71,7 +78,7 @@ export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
           <div aria-hidden="true" className="relative mt-0.5 h-3.5 font-mono text-[10px] leading-none text-occ-muted">
             {ticks.map(tick => (
               <span key={tick.feet} data-altitude-tick={tick.feet} data-altitude-level={levelOf(tick.feet)}
-                className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: `${tick.at}%` }}>
+                className={`absolute top-0 whitespace-nowrap ${tickAlign(tick)}`} style={{ left: `${tick.at}%` }}>
                 {tick.text}
               </span>
             ))}

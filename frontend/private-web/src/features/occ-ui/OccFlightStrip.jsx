@@ -148,7 +148,14 @@ function Cells({ flight, t, language, locale, timeZone, now }) {
       <span data-part="status" className="col-start-2 col-end-5 flex min-w-0 items-center gap-1.5 text-xs text-occ-text">
         {signal ? <OccGlyph name={signal} /> : null}
         {signal ? <span className="sr-only">{`${SIGNALS[signal][language]}: `}</span> : null}
-        {flight.status?.label ? <span className="min-w-0 truncate">{flight.status.label}</span> : null}
+        {/* Beside a delay chip the words may take a second line instead of losing their end («Llegada sin posición
+            asig…», PAN-17 of 29 November 2026); alone they keep to one. */}
+        {flight.status?.label ? (
+          <span data-part="status-words"
+            className={delayChipOf(flight.delayMinutes) ? 'min-w-0 leading-tight [overflow-wrap:anywhere]' : 'min-w-0 truncate'}>
+            {flight.status.label}
+          </span>
+        ) : null}
         {/* The delay goes with what the flight is doing (CN-32): the strip's button says it in flightStripName. */}
         <OccDelayChip minutes={flight.delayMinutes} />
       </span>

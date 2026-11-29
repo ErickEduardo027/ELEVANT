@@ -2706,6 +2706,16 @@ demás), y cada pantalla pide su dato solo cuando lo muestra.
   - La pastilla «Demoras PUJ: llegadas +12 min · salidas +8 min» va junto al clima, con su detalle. Hoy está oculta,
     igual que la fila de demoras del inspector: el plan Starter no incluye las demoras y la API responde `Disabled`.
   - La capa «Rutas desde Punta Cana» está en Región, con su clave en el menú de capas y la leyenda, en los dos temas.
+    *Rama `fix/occ-qa-panorama`, sin desplegar (decisión del 28 de noviembre de 2026, nota del mismo día del
+    [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md)):* las rutas son líneas finas y tenues sin rótulo; la ruta
+    bajo el puntero y la del vuelo elegido se ven brillantes con «YYZ · 6/día». Los aeropuertos de la región pasan a
+    anillos con un punto central, sin verde ni azul (que son VFR y MVFR de las estaciones METAR), y los rótulos del
+    mapa (estaciones, viento, anillos, códigos de posición) ceden ante las etiquetas de los aviones.
+    *Misma rama, nota del 29 de noviembre del ADR-0044:* la consola dice «Pausado» y congela la hora de los datos en
+    la línea de procedencia; Rampa y Aeródromo se encuadran al rumbo y la inclinación con que se ven, a la izquierda de
+    la columna de controles; el eje de horas escribe solo las que caben; el TAF de 24 h nombra el día; la píldora del
+    clima cuenta con el reloj del servidor y su flecha apunta hacia donde sopla el viento; la franja de cifras es una
+    sola línea, y los miles y los textos se escriben igual en toda la pantalla.
   - Al elegir un vuelo, el inspector muestra los datos de la aeronave por matrícula y las demoras del aeropuerto
     contrario.
 - **Mapa de posiciones.** Al elegir una posición, el cajón muestra la aeronave estacionada o que llega.

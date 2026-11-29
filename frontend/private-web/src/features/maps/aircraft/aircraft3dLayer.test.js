@@ -928,7 +928,7 @@ describe('the sprites of the animated traffic (PR M2)', () => {
     return { width, height, getContext: type => (type === '2d' ? context : null) };
   }
 
-  function spriteWorld({ createCanvas = fakeCanvas } = {}) {
+  function spriteWorld({ createCanvas = fakeCanvas, onTagBoxes } = {}) {
     vi.stubGlobal('Path2D', class Path2D {});
     const { createRenderer } = fakeRenderers();
     const made = [];
@@ -936,7 +936,7 @@ describe('the sprites of the animated traffic (PR M2)', () => {
     let answer = { revision: 0, plan: new Map(), sprites: null };
     const layer = createAircraft3dLayer({
       three: THREE_PARTS, originLngLat: ARP, getInstances: () => answer, createRenderer, createCanvas,
-      onSpritesFailedChange, minModelPx: 30,
+      onSpritesFailedChange, minModelPx: 30, onTagBoxes,
       createSprites: options => {
         const sprites = createTrafficSprites(options);
         vi.spyOn(sprites, 'sync');
@@ -1027,6 +1027,29 @@ describe('the sprites of the animated traffic (PR M2)', () => {
     expect(layer.pick(centre())).toEqual({ kind: 'aircraft', id: 'f:p:a' });
     layer.onRemove();
     expect(layer.stats().labels).toBeUndefined();
+  });
+
+  // QA 2026-11-28 (PAN-03): the map hears the boxes of the tags after the frame that laid them out, and none once the
+  // layer is gone, so its words under them give way and come back.
+  it('tells the map the boxes of the tags after the frame that laid them out, and none once the layer is removed', async () => {
+    const onTagBoxes = vi.fn();
+    const { layer, answer } = spriteWorld({ onTagBoxes });
+    const view = viewOf();
+    const items = [aircraft('f:p:a', { bearing: 10, metres: 300, flightNumber: 'DM101' })];
+    answer({ revision: 1, plan: new Map(), sprites: planSprites(items, { originLngLat: ARP }),
+      labels: planLabels(items, { originLngLat: ARP, zoom: 15, selectedId: 'f:p:a' }) });
+    layer.render(fakeContext('gl'), view.input);
+    // Never inside MapLibre's render.
+    expect(onTagBoxes).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(onTagBoxes).toHaveBeenCalledOnce();
+    const [boxes] = onTagBoxes.mock.calls[0];
+    expect(boxes.map(box => box.id)).toEqual(['f:p:a']);
+    expect(boxes[0].right).toBeGreaterThan(boxes[0].left);
+    expect(boxes[0].bottom).toBeGreaterThan(boxes[0].top);
+    layer.onRemove();
+    await Promise.resolve();
+    expect(onTagBoxes).toHaveBeenLastCalledWith([]);
   });
 
   it('draws the «Demo» plate facing the screen: its size and offset in pixels are the same at pitch 0 and at pitch 60', () => {

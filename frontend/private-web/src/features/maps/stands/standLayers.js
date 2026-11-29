@@ -3,6 +3,7 @@ import { SIGNALS, STAND_STATES, STAND_STATE_KEYS } from '../../occ-ui/statusVoca
 import { mapColorsFor } from '../style/mapColors';
 import { FONT_STACKS } from '../style/occStyle';
 import { SELECTION_SOURCE } from '../style/selectionLayers';
+import { yieldsToTags } from '../style/labelPriority';
 
 // The stands of the OCC maps as polygons with their state (PR M4, design D2), drawn in the vocabulary of
 // occ-ui/statusVocabulary.js: each state is a fill (none, a see-through tint, the raised slab or the hatch), an outline
@@ -401,7 +402,10 @@ const signalColour = () => ['match', ['get', 'signal'],
 
 function labelLayers(labels) {
   const aircraft = statesWhere(paint => paint.glyph === 'aircraft');
-  const textPaint = { 'text-color': codeColour(), 'text-halo-color': occColor('nav'), 'text-halo-width': 1.5 };
+  // The codes give way to the tags of the traffic (QA 2026-11-28, POS-15: style/labelPriority.js).
+  const textPaint = {
+    'text-color': codeColour(), 'text-halo-color': occColor('nav'), 'text-halo-width': 1.5, 'text-opacity': yieldsToTags(),
+  };
   const selectedPaint = { 'text-color': occColor('accent'), 'text-halo-color': occColor('nav'), 'text-halo-width': 2 };
   const isStand = ['==', KIND, 'stand'];
   return [
@@ -424,6 +428,9 @@ function labelLayers(labels) {
         'icon-color': occColor('panel-raised'),
         'icon-halo-color': occColor('line-strong'),
         'icon-halo-width': 1,
+        // Under a tag of the traffic the chip gives way, slab and words (style/labelPriority.js).
+        'text-opacity': yieldsToTags(),
+        'icon-opacity': yieldsToTags(),
       },
       meta: { 'occ:minThreshold': 'airfield', 'occ:maxThreshold': 'polygons', 'occ:pick': 'terminal', 'occ:pickId': 'terminal' },
     }),

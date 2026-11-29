@@ -101,7 +101,7 @@ function WeatherDetail({ t, locale, weather, now }) {
       <WeatherState t={t} weather={weather} />
       {observation ? (
         <>
-          <Observation t={t} observation={observation} />
+          <Observation t={t} observation={observation} locale={locale} />
           <div>
             <p className={WEATHER_LABEL}>{t('weather.raw')}</p>
             <p className="mt-1 break-words rounded-sm bg-occ-panel p-2 font-mono text-xs text-occ-text">
@@ -139,11 +139,14 @@ function PillContent({ t, weather, now }) {
 /**
  * The pill and its detail. `weather` is useMdpcWeather's view (`status`, `data`, `apiStatus`, `source`, `fetchedAt`,
  * `refreshing`, `refreshFailed`, `refresh`). The detail is a non-modal dialog named «Meteorología · Punta Cana (MDPC)»
- * that opens above the pill and closes with Esc, the pill again or a click outside.
+ * that opens above the pill and closes with Esc, the pill again or a click outside. `nowMs` is the server's time the
+ * console counts with (useConsoleClock), the one «Meteorología PUJ» uses, so both say the same age (PAN-11, 29 November
+ * 2026); the device's, read every minute, without one.
  */
-export default function WeatherPill({ weather, className = '' }) {
+export default function WeatherPill({ weather, nowMs, className = '' }) {
   const { t, locale } = useTranslation(consoleMessages);
-  const now = useNow();
+  const deviceNow = useNow();
+  const now = Number.isFinite(nowMs) ? nowMs : deviceNow;
   return (
     <OccPopover className={className} align="end" panelLabel={t('weather.dialogTitle')}
       triggerClassName="inline-flex min-h-8 max-w-full items-center gap-2 rounded border border-occ-line px-2 text-xs text-occ-text hover:bg-occ-panel-raised [@media(pointer:coarse)]:min-h-11"

@@ -182,7 +182,8 @@ test.describe('the OCC console on the map engine', () => {
         // «Pendientes de la jornada» lists it in amber, with no action of its own.
         const pending = panel(page, 'Alertas').getByRole('region', { name: 'Pendientes de la jornada' });
         const item = pending.locator('[data-pending="openAfterDeparture"]');
-        await expect(item).toHaveText(/Atención: ZZ801 con la operación abierta, salió hace 1 h 2\d min/);
+        // PAN-17: the duration's number and units are joined by no-break spaces (\s matches them), so it never splits.
+        await expect(item).toHaveText(/Atención: ZZ801 con la operación abierta, salió hace 1\sh\s2\d\smin/);
         await expect(item.locator('[data-occ-glyph="attention"]')).toBeVisible();
         await expect(item.getByRole('button', { name: /Elegir posición|Asignar agente|Revisar|Importar/ })).toHaveCount(0);
         // «En operación» keeps counting it, with ZZ300, and says so under its figure.

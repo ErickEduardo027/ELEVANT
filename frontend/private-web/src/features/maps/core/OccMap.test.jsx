@@ -17,6 +17,7 @@ import { runwayEnd } from '../airport/runwayInUse';
 import { FOLLOW_ZOOM } from '../kinematics/followCamera';
 import { AIRFIELD_LAYER_IDS } from '../style/airfieldLayers';
 import { REFERENCE_LAYER_IDS, ourAirportsFeatures, referenceFeatures } from '../style/referenceLayers';
+import { ROUTE_SHOWN_LAYER_IDS, routeShownFilter, routesOverlay } from '../style/routeLayers';
 import { mapOccupancyToRampPositions } from '../../positions-map/positionsMapMappers';
 import { ghostFeatures, placingGhost } from '../stands/placing';
 import { buildStandFeatures, diffStandFeatures } from '../stands/standFeatures';
@@ -304,6 +305,85 @@ describe('OccMap', () => {
     // A tile of the base map brings it back.
     act(() => fake.state.emit(map, 'sourcedata', { sourceId: 'openmaptiles', tile: {} }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('frames Rampa and Aeródromo clear of the control column at 1366, 1440 and 1920 px (PAN-08)', () => {
+    // The column (ui/MapDock.jsx) is 88 px wide, 12 px from the right edge: a view ends 12 px left of it.
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      const width = fake.state.size.width;
+      const box = this.classList?.contains('occ-map-dock')
+        ? { left: width - 100, right: width - 12, width: 88 }
+        : { left: 0, right: width, width };
+      return { ...box, top: 0, bottom: 0, height: 0, x: box.left, y: 0, toJSON() {} };
+    });
+    for (const [width, insets, right] of [
+      [1366, { top: 56, right: 0, bottom: 48, left: 0 }, 112],
+      [1440, { top: 56, right: 0, bottom: 48, left: 360 }, 112],
+      // A panel left of the column already holds its reserve: its inset is the padding.
+      [1920, { top: 56, right: 420, bottom: 48, left: 360 }, 420],
+    ]) {
+      fake.state.size.width = width;
+      const { map, unmount } = renderMap({ insets, children: <div className="occ-map-dock" /> });
+      loadStyle(map);
+      const fit = vi.spyOn(map, 'cameraForBounds');
+      for (const key of ['3', '4']) {
+        fit.mockClear();
+        press(map.getCanvas(), key);
+        const options = fit.mock.calls.at(-1)?.[1];
+        expect(options?.padding, `${width} ${key}`).toEqual({ ...insets, right });
+        // The map keeps the insets as its padding; the box's centre moves left by half of the column's extra.
+        if (right > insets.right) expect(options.offset, `${width} ${key}`).toEqual([-(right - insets.right) / 2, 0]);
+        else expect(options).not.toHaveProperty('offset');
+        expect(map.padding, `${width} ${key}`).toEqual(insets);
+      }
+      // The fits of the views (and so their thresholds) are taken in the same room.
+      const fits = probe().fits;
+      expect(fits.ramp, String(width)).toBeCloseTo(map.cameraForBounds(targetsOf().ramp.bounds,
+        { padding: { ...insets, right }, absolutePadding: true, bearing: targetsOf().ramp.bearing ?? 0 }).zoom, 6);
+      unmount();
+    }
+    rects.mockRestore();
+  });
+
+  it('lowers a tilted Rampa and Aeródromo so their box still fits once the camera tilts (PAN-08)', () => {
+    const { map } = renderMap({ pitchMode: '3d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
+    loadStyle(map);
+    const { fits, thresholds } = probe();
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    for (const [key, view, pitch, threshold] of [['3', 'airfield', 40, 'polygons'], ['4', 'ramp', 55, 'codes']]) {
+      fit.mockClear();
+      press(map.getCanvas(), key);
+      const [, options] = fit.mock.calls[0];
+      // Fitted at the bearing the view turns to, then lowered for its pitch.
+      expect(options.bearing, view).toBe(-17);
+      const turned = fit.mock.results[0].value.zoom;
+      expect(map.getPitch(), view).toBe(pitch);
+      expect(map.getZoom(), view).toBeLessThan(turned);
+      // The cap is measured from the fit north up the thresholds come from: never below the stand polygons and codes.
+      expect(map.getZoom(), view).toBeGreaterThanOrEqual(fits[view] - 0.25 - 1e-9);
+      expect(map.getZoom(), view).toBeGreaterThan(thresholds[threshold]);
+    }
+    // Turning the box costs zoom of its own (as MapLibre's fit of a turned box does): the tilt still keeps the view
+    // within 0.25 of its flat fit, above the thresholds (29 November 2026).
+    fit.mockRestore();
+    const real = map.cameraForBounds.bind(map);
+    const turning = vi.spyOn(map, 'cameraForBounds').mockImplementation((bounds, options = {}) => {
+      const camera = real(bounds, options);
+      return camera && (options.bearing ?? 0) !== 0 ? { ...camera, zoom: camera.zoom - 0.55 } : camera;
+    });
+    for (const [key, view, threshold] of [['3', 'airfield', 'polygons'], ['4', 'ramp', 'codes']]) {
+      press(map.getCanvas(), key);
+      expect(map.getZoom(), view).toBeCloseTo(fits[view] - 0.25, 6);
+      expect(map.getZoom(), view).toBeGreaterThan(thresholds[threshold]);
+    }
+    turning.mockRestore();
+    // Flat, the same views keep their fit.
+    const { map: flatMap } = renderMap({ pitchMode: '2d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
+    loadStyle(flatMap);
+    const flatFit = vi.spyOn(flatMap, 'cameraForBounds');
+    press(flatMap.getCanvas(), '4');
+    expect(flatFit.mock.calls.at(-1)[1].bearing).toBe(0);
+    expect(flatMap.getZoom()).toBeCloseTo(flatFit.mock.results.at(-1).value.zoom, 6);
   });
 
   it('leaves the map keys to a child that opts out with data-occ-map-keys="off" (M1)', () => {
@@ -1336,6 +1416,65 @@ describe('OccMap', () => {
     expect(probe().airfieldOnScreen).toEqual([]);
   });
 
+  // Owner decision of 2026-11-28 (QA PAN-04): the routes from Punta Cana are thin and unlabelled; the route under the
+  // pointer and the chosen flight's are drawn bright with their label, through the filter of the shown layers.
+  it('shows the label of the route from Punta Cana under the pointer and of the chosen flight, and of no other', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    const flights = [{ id: 'leg-7', flightKey: 'leg-7', counterpart: { iataCode: 'JFK', icaoCode: 'KJFK' } }];
+    // Shown as in Región (core/layersMenu.js: the routes belong to the world and the region).
+    const groups = { 'reference.routes': true };
+    const { map, rerender } = renderMap({ overlays: [routesOverlay()], flights, groups });
+    loadStyle(map);
+    const filters = () => ROUTE_SHOWN_LAYER_IDS.map(id => map.getLayer(id).filter);
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+    let under = [];
+    fake.state.setRenderedFeatures(map, (_geometry, options) => under.filter(feature => options.layers.includes(feature.layer.id)));
+    const hover = features => {
+      under = features;
+      act(() => {
+        fake.state.emit(map, 'mousemove', { point: { x: 400, y: 300 }, lngLat: map.unproject([400, 300]) });
+        frames.shift()?.(0);
+      });
+    };
+    hover([{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }]);
+    expect(filters()).toEqual([routeShownFilter(['YYZ']), routeShownFilter(['YYZ'])]);
+    const calls = () => map.calls.filter(call => call.method === 'setFilter').length;
+    const before = calls();
+    // The same route further along writes nothing.
+    hover([{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }]);
+    expect(calls()).toBe(before);
+    hover([]);
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+    // The chosen flight shows the route to its counterpart, by its IATA or ICAO code.
+    rerender({ overlays: [routesOverlay()], flights, groups, selection: { kind: 'flight', id: 'leg-7' } });
+    expect(filters()).toEqual([routeShownFilter(['JFK', 'KJFK']), routeShownFilter(['JFK', 'KJFK'])]);
+    rerender({ overlays: [routesOverlay()], flights, groups, selection: null });
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+  });
+
+  // QA-PANORAMA-3 (2026-11-29, fluency first): a map without the routes from Punta Cana, or with them hidden (any view
+  // but the world and the region), asks MapLibre nothing about them while the pointer moves.
+  it('asks for no route under the pointer on a map without the routes or with them hidden', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    for (const props of [{}, { overlays: [routesOverlay()], groups: { 'reference.routes': false } }]) {
+      const { map, unmount } = renderMap(props);
+      loadStyle(map);
+      const asked = [];
+      fake.state.setRenderedFeatures(map, (_geometry, options) => {
+        asked.push(options?.layers ?? []);
+        return [{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }];
+      });
+      act(() => {
+        fake.state.emit(map, 'mousemove', { point: { x: 400, y: 300 }, lngLat: map.unproject([400, 300]) });
+        frames.shift()?.(0);
+      });
+      expect(asked.some(layers => layers.includes('occ-routes-line'))).toBe(false);
+      unmount();
+    }
+  });
+
   it('hovering or clicking a runway shows its designator, length and width; a taxiway its name; a click elsewhere closes it', async () => {
     const frames = [];
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
@@ -1743,9 +1882,9 @@ describe('OccMap', () => {
     const css = stylesheet.replace(/\/\*[\s\S]*?\*\//g, '');
     const preludes = [...css.matchAll(/([^{}]+)\{/g)].map(([, prelude]) => prelude.trim());
     // The at-rules give the control rail its touch size (CN-32), keep MapLibre's own icons in forced colours, thin the
-    // ticks of a narrow altitude scale and keep the credit of a narrow map on one line.
+    // ticks of a narrow altitude scale («30,000» first, PAN-13) and keep the credit of a narrow map on one line.
     expect(preludes.filter(prelude => prelude.startsWith('@'))).toEqual(['@media (pointer: coarse)',
-      '@media (forced-colors: active)', '@container (max-width: 27rem)', '@container (max-width: 18rem)',
+      '@media (forced-colors: active)', '@container (max-width: 38rem)', '@container (max-width: 27rem)', '@container (max-width: 18rem)',
       '@container (max-width: 12rem)',
       '@container occ-map (min-width: 36.0625rem)', '@container occ-map (max-width: 36rem)']);
     const selectors = preludes.filter(prelude => !prelude.startsWith('@')).flatMap(prelude => prelude.split(',').map(part => part.trim()));

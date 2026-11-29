@@ -1,4 +1,4 @@
-import { TAG_LAYOUT_MS, anchorOffset, placeTags } from '../traffic/tagLayout';
+import { TAG_LAYOUT_MS, anchorOffset, placeTags, tagBox } from '../traffic/tagLayout';
 import { createLabelAtlas, documentFontFamily, tagKey, tagSize } from './labelAtlas';
 
 // The tags and the chosen aircraft's ring of the animated traffic (PR M2), drawn by the 3D aircraft layer
@@ -111,6 +111,8 @@ export function createTrafficLabels({
   let laidOutOn = null;
   let laidOutViewport = '';
   let layouts = 0;
+  // The boxes of the tags of the last layout, `{ id, left, top, right, bottom }` in CSS pixels, placed first first.
+  let boxes = [];
   // What the mesh draws now, top first, for the pick: `{ id, x, y, dx, dy, width, height }` in the frame and pixels.
   let drawn = [];
   const sizes = new Map();
@@ -182,6 +184,13 @@ export function createTrafficLabels({
     for (const id of anchors.keys()) words.set(id, tagOf.get(id));
     atlas.update(words);
     for (const id of words.keys()) if (atlas.cellOf(id) === null) anchors.delete(id);
+    // The boxes of the tags placed, in CSS pixels, for the MapLibre words that give way to them (style/labelPriority.js).
+    const byId = new Map(candidates.map(candidate => [candidate.id, candidate]));
+    boxes = [];
+    for (const [id, anchor] of anchors) {
+      const candidate = byId.get(id);
+      if (candidate !== undefined) boxes.push({ id, ...tagBox(anchor, candidate) });
+    }
     if (atlas.takeResized()) {
       texture.dispose();
       texture = makeTexture();
@@ -240,9 +249,11 @@ export function createTrafficLabels({
         if (mesh !== null) mesh.count = 0;
         drawn = [];
         anchors = new Map();
+        const had = boxes.length > 0;
+        boxes = [];
         laidOutKey = null;
         laidOutOn = labels ?? null;
-        return;
+        return had;
       }
       const key = candidatesKey(labels.tags);
       const viewportKey = viewport ? `${viewport.width}x${viewport.height}` : '';
@@ -256,6 +267,7 @@ export function createTrafficLabels({
         laidOutViewport = viewportKey;
       }
       write(labels);
+      return due && typeof toPixel === 'function';
     },
 
     pick(x, y, toPixel) {
@@ -275,6 +287,12 @@ export function createTrafficLabels({
       sizes.clear();
       laidOutKey = null;
     },
+
+    /**
+     * The boxes of the tags of the last layout, `{ id, left, top, right, bottom }` in CSS pixels, in the order they were
+     * placed (the chosen aircraft's first). `frame` answers true when it laid them out again (or took them all away).
+     */
+    boxes: () => boxes.slice(),
 
     /** The anchors of the last layout, by id (for tests and the map lab). */
     anchors: () => new Map(anchors),

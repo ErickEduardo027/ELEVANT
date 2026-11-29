@@ -45,6 +45,9 @@
      menu of the rail, below. */
   --occ-map-top-left: var(--occ-map-inset-left, 0px);
   --occ-map-top-clear-right: var(--occ-map-clear-right);
+  /* The room the key at the bottom left leaves for MapLibre's nautical scale in the bottom right corner: the scale is
+     126 px wide in Rampa (PAN-13 and MON-15, 29 November 2026; 7rem, 112 px, let the altitude scale run under it). */
+  --occ-map-scale-room: 9rem;
   isolation: isolate;
   /* The map is the container of its narrow-map rule below (its root fills its parent, so its size does not depend on
      what it holds). */
@@ -295,7 +298,7 @@
   z-index: 10;
   left: calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap));
   bottom: calc(var(--occ-map-inset-bottom, 0px) + var(--occ-map-gap));
-  max-width: calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap) - 7rem);
+  max-width: calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap) - var(--occ-map-scale-room));
 }
 
 .occ-map .occ-map-altitude {
@@ -304,7 +307,7 @@
   bottom: calc(var(--occ-map-inset-bottom, 0px) + var(--occ-map-gap) + var(--occ-map-credit-height, 24px) + 8px);
   left: calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap));
   width: min(30rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap)
-    - 7rem));
+    - var(--occ-map-scale-room)));
 }
 
 .occ-map .occ-map-altitude[data-open="false"] {
@@ -312,10 +315,18 @@
 }
 
 /* A narrow area in sight writes fewer ticks, so their numbers never run into each other: the minor ones go first, then
-   all but 0, 10 000 and 40 000+, and last 10 000 (INT, 2026-11-28: Panorama at 1366 px with «Meteorología PUJ» open
+   all but 0, 10,000 and 40,000+, and last 10,000 (INT, 2026-11-28: Panorama at 1366 px with «Meteorología PUJ» open
    leaves the scale a few centimetres). The gradient keeps every stop. */
 .occ-map .occ-map-altitude {
   container-type: inline-size;
+}
+
+/* «40,000+» ends at the bar's end (PAN-13), so «30,000», a tenth of the bar before it, has room only on a scale wider
+   than the 30rem the key takes at most: it goes first. */
+@container (max-width: 38rem) {
+  .occ-map .occ-map-altitude [data-altitude-tick="30000"] {
+    visibility: hidden;
+  }
 }
 
 @container (max-width: 27rem) {

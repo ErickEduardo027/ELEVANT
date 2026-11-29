@@ -1722,6 +1722,34 @@ describe('map engine', () => {
     expect(queries).toHaveLength(asked);
   });
 
+  // QA-PANORAMA-3 (2026-11-29): the words under the tags and the route under the pointer ask only for the layers the
+  // map shows; a hidden layer answers nothing, so it is never queried.
+  it('featuresIn asks only for the layers the style has and shows, and layerShown tells which those are', () => {
+    const early = setup();
+    expect(early.engine.layerShown('occ-flights')).toBe(false);
+    expect(early.engine.featuresIn([[0, 0], [10, 10]], ['occ-flights'])).toEqual([]);
+
+    const { engine, map, state } = ready(setup());
+    const queries = [];
+    state.setRenderedFeatures(map, (geometry, options) => {
+      queries.push({ geometry, options });
+      return [];
+    });
+    expect(engine.layerShown('occ-flights')).toBe(true);
+    expect(engine.layerShown('occ-missing')).toBe(false);
+    engine.featuresIn([[0, 0], [10, 10]], ['occ-flights', 'occ-stand-points', 'occ-missing']);
+    expect(queries.at(-1)).toEqual({ geometry: [[0, 0], [10, 10]], options: { layers: ['occ-flights', 'occ-stand-points'] } });
+    engine.setGroupVisibility('stands', false);
+    expect(engine.layerShown('occ-stand-points')).toBe(false);
+    engine.featuresIn([[0, 0], [10, 10]], ['occ-flights', 'occ-stand-points']);
+    expect(queries.at(-1).options.layers).toEqual(['occ-flights']);
+    const asked = queries.length;
+    expect(engine.featuresIn([[0, 0], [10, 10]], ['occ-stand-points', 'occ-missing'])).toEqual([]);
+    expect(queries).toHaveLength(asked);
+    engine.destroy();
+    expect(engine.layerShown('occ-flights')).toBe(false);
+  });
+
   it('reports every idle frame to onIdle, and listens to idle only with a handler', () => {
     const onIdle = vi.fn();
     const { engine, map, state } = ready(setup({ onIdle }));

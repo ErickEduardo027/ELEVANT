@@ -82,16 +82,17 @@ export const mapMessages = {
         imageAt: 'Imagen de las {time}',
         imageDay: 'Imagen del {date}',
         // The regional weather (lane M7, traffic/weatherLayers.js): the loops, the radar's scale, the SIGMETs and the
-        // flight categories of the METAR stations (their limits as AWC draws them), and the barbs.
+        // flight categories of the METAR stations (their limits as AWC draws them, in the km of «Meteorología PUJ» with
+        // AWC's statute miles in brackets and thousands as the OCC writes them, PAN-16 of 29 November 2026), and the barbs.
         loopIr: 'Bucle de satélite (GOES-East, infrarrojo)',
         loopGeocolor: 'Bucle de satélite (GOES-East, visible GeoColor)',
         radar: 'Radar de lluvia (de débil a intensa)',
         span: 'De las {from} a las {to}',
         sigmet: 'Área SIGMET',
-        categoryVFR: 'VFR: techo de más de 3000 ft y más de 5 SM',
-        categoryMVFR: 'MVFR: techo de 1000 a 3000 ft o de 3 a 5 SM',
-        categoryIFR: 'IFR: techo de 500 a 999 ft o de 1 a 3 SM',
-        categoryLIFR: 'LIFR: techo de menos de 500 ft o menos de 1 SM',
+        categoryVFR: 'VFR: techo de más de 3,000 ft y más de 8 km (5 SM)',
+        categoryMVFR: 'MVFR: techo de 1,000 a 3,000 ft o de 5 a 8 km (3 a 5 SM)',
+        categoryIFR: 'IFR: techo de 500 a 999 ft o de 1.6 a 5 km (1 a 3 SM)',
+        categoryLIFR: 'LIFR: techo de menos de 500 ft o menos de 1.6 km (1 SM)',
         categoryNone: 'Estación sin categoría de vuelo',
         barb: 'Viento en la estación',
         barbHint: 'Media barba 5 kt, barba 10 kt, banderín 50 kt',
@@ -138,9 +139,11 @@ export const mapMessages = {
     standStatus: {
       reason: 'Por qué',
       nextChange: 'Próximo cambio',
-      available: 'Libre: sin escalas asignadas',
-      // «Ocupado · obs.» (POS-01): an aircraft ADS-B sees parked on a stand without a turnaround; it is no assignment.
-      observed: 'Ocupado · obs.: ADS-B ve {aircraft} estacionado aquí desde las {since}, sin escala asignada',
+      // The state's badge already says «Libre» (PAN-17, 29 November 2026): the reason says why.
+      available: 'Sin escalas asignadas',
+      // The badge already says «Ocupado · obs.» (POS-01): the reason says which aircraft ADS-B sees parked on the stand,
+      // which is no assignment.
+      observed: 'ADS-B ve {aircraft} estacionado aquí desde las {since}, sin escala asignada',
       disabled: 'Inhabilitada en la configuración de posiciones',
       disabledBy: 'Inhabilitada: anulada por {code} ocupada',
       unverified: 'Sin verificar: la posición no está registrada en ELEVANT',
@@ -222,7 +225,7 @@ export const mapMessages = {
     },
     // The region's airports (style/referenceLayers.js), in the legend.
     // The routes from Punta Cana (style/routeLayers.js), in the legend.
-    routes: { name: 'Rutas desde Punta Cana', hint: 'grosor según vuelos diarios (AeroDataBox)' },
+    routes: { name: 'Rutas desde Punta Cana', hint: 'el destino, bajo el puntero o con el vuelo elegido (AeroDataBox)' },
     // The great circles of every AVIAM flight (M8, style/flightRouteLayers.js) and the board's filter on the map.
     flightRoutes: { name: 'Rutas de los vuelos de AVIAM', hint: 'círculo máximo entre los aeropuertos' },
     boardFilter: { name: 'Fuera del filtro del tablero', hint: 'vuelos y rutas atenuados' },
@@ -459,6 +462,7 @@ export const mapMessages = {
       resume: 'Reanudar movimiento',
       paused: 'Movimiento en pausa · datos de las {time}',
       pausedWithoutData: 'Movimiento en pausa',
+      pausedShort: 'Pausado',
     },
     // Follow mode (ui/MapFollowButton.jsx, the data block's action, the S key; design A6). One name for the switch,
     // pressed while the map follows (a toggle keeps its name; aria-pressed says its state). `id` is what the data block
@@ -772,10 +776,10 @@ export const mapMessages = {
         radar: 'Rain radar (light to heavy)',
         span: 'From {from} to {to}',
         sigmet: 'SIGMET area',
-        categoryVFR: 'VFR: ceiling above 3000 ft and over 5 SM',
-        categoryMVFR: 'MVFR: ceiling 1000 to 3000 ft or 3 to 5 SM',
-        categoryIFR: 'IFR: ceiling 500 to 999 ft or 1 to 3 SM',
-        categoryLIFR: 'LIFR: ceiling below 500 ft or under 1 SM',
+        categoryVFR: 'VFR: ceiling above 3,000 ft and over 8 km (5 SM)',
+        categoryMVFR: 'MVFR: ceiling 1,000 to 3,000 ft or 5 to 8 km (3 to 5 SM)',
+        categoryIFR: 'IFR: ceiling 500 to 999 ft or 1.6 to 5 km (1 to 3 SM)',
+        categoryLIFR: 'LIFR: ceiling below 500 ft or under 1.6 km (1 SM)',
         categoryNone: 'Station without a flight category',
         barb: 'Wind at the station',
         barbHint: 'Half barb 5 kt, barb 10 kt, pennant 50 kt',
@@ -815,8 +819,8 @@ export const mapMessages = {
     standStatus: {
       reason: 'Why',
       nextChange: 'Next change',
-      available: 'Free: no turnaround assigned',
-      observed: 'Occupied · obs.: ADS-B sees {aircraft} parked here since {since}, no turnaround assigned',
+      available: 'No turnaround assigned',
+      observed: 'ADS-B sees {aircraft} parked here since {since}, no turnaround assigned',
       disabled: 'Disabled in the stand configuration',
       disabledBy: 'Disabled: cancelled by {code}, which is occupied',
       unverified: 'Unverified: the stand is not registered in ELEVANT',
@@ -890,7 +894,7 @@ export const mapMessages = {
       unknown: '—',
       sources: { adsb: 'ADS-B', estimated: 'Estimated', reported: 'On-blocks recorded (AVIAM)' },
     },
-    routes: { name: 'Routes from Punta Cana', hint: 'width by daily flights (AeroDataBox)' },
+    routes: { name: 'Routes from Punta Cana', hint: 'the destination, under the pointer or with the chosen flight (AeroDataBox)' },
     flightRoutes: { name: 'AVIAM flight routes', hint: 'great circle between the airports' },
     boardFilter: { name: 'Outside the board filter', hint: 'flights and routes dimmed' },
     airports: {
@@ -1094,6 +1098,7 @@ export const mapMessages = {
       resume: 'Resume movement',
       paused: 'Movement paused · data from {time}',
       pausedWithoutData: 'Movement paused',
+      pausedShort: 'Paused',
     },
     follow: {
       label: 'Follow',

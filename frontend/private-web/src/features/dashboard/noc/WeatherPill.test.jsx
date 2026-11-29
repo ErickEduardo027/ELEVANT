@@ -3,10 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { loadRecentMetars, toWeatherReading } from '../../../services/weatherService';
-import { createAerodromeWeather, weatherInstant } from '../../maps/testing/weatherFixtures';
+import { createAerodromeWeather, WEATHER_NOON, weatherInstant } from '../../maps/testing/weatherFixtures';
 import { MAP_IMAGE_SHAPES } from '../../maps/style/mapImages';
 import { windFeatures } from '../../maps/traffic/weatherLayers';
+import { resetPanelFoldsForTests } from '../../occ-ui/occPanelMemory';
 import { WindArrow } from './WeatherObservation';
+import WeatherPanel from './WeatherPanel';
 import WeatherPill from './WeatherPill';
 
 // The six hours of reports of the detail, answered here: the pill never goes to the network in a test.
@@ -18,6 +20,7 @@ vi.mock('../../../services/weatherService', async importOriginal => ({
 afterEach(() => {
   cleanup();
   resetLanguageForTests();
+  resetPanelFoldsForTests();
   vi.useRealTimers();
 });
 
@@ -101,5 +104,30 @@ describe('WeatherPill (M7 fixes)', () => {
     // And the map turns a wind from 090° by the same 270°.
     const weather = viewOf({ wind: { directionDeg: 90, speedKt: 12 } });
     expect(windFeatures({ reading: weather, runway: '08' }).features[0].properties.rotate).toBe(270);
+  });
+
+  it('counts the age with the server clock of the console, so the pill and «Meteorología PUJ» agree (PAN-11)', () => {
+    const noon = Date.parse(WEATHER_NOON);
+    // The device runs 47 minutes ahead of the server: the old pill said «hace 57 min» beside the panel's «hace 10 min».
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(noon + 47 * 60_000);
+    const reading = toWeatherReading(createAerodromeWeather(), { receivedAt: noon });
+    const weather = { status: 'success', data: reading.observation, apiStatus: reading.apiStatus, taf: reading.taf,
+      source: reading.source, fetchedAt: reading.receivedAt, refreshing: false, refreshFailed: false, refresh: vi.fn() };
+    render(
+      <LanguageScope>
+        <WeatherPill weather={weather} nowMs={noon} />
+        <WeatherPanel weather={weather} nowMs={noon} />
+      </LanguageScope>,
+    );
+    const pill = screen.getByRole('button', { name: /Viento/u });
+    expect(pill).toHaveTextContent('hace 10 min');
+    const panel = screen.getByRole('region', { name: 'Meteorología PUJ' });
+    expect(panel).toHaveTextContent('hace 10 min');
+    expect(pill).not.toHaveTextContent('hace 57 min');
+    cleanup();
+    // Without a server clock it counts from the device's.
+    render(<LanguageScope><WeatherPill weather={weather} /></LanguageScope>);
+    expect(screen.getByRole('button')).toHaveTextContent('hace 57 min');
   });
 });

@@ -199,6 +199,18 @@ describe('OccFlightStrip', () => {
     expect(text).toHaveTextContent('ZZ9001');
   });
 
+  it('lets the status words take a second line beside a delay chip instead of cutting them (PAN-17)', () => {
+    render(strip({ flight: { ...WITHOUT_STAND, delayMinutes: 25 } }));
+    const words = stripOf(WITHOUT_STAND).querySelector('[data-part="status-words"]');
+    expect(words).toHaveTextContent('Llegada sin posición asignada');
+    expect(classesOf(words)).not.toContain('truncate');
+    expect(classesOf(words)).toContain('[overflow-wrap:anywhere]');
+    cleanup();
+    // Alone, they keep to one line.
+    render(strip({ flight: WITHOUT_STAND }));
+    expect(classesOf(stripOf(WITHOUT_STAND).querySelector('[data-part="status-words"]'))).toContain('truncate');
+  });
+
   it('a status signal draws its glyph and word; a normal status carries no hue; English inside the scope', () => {
     const urgent = { ...DEPARTURE, id: 'l:aa907', flightNumber: 'AA907', status: { label: 'Otra aeronave en su posición', signal: 'urgent' } };
     render(<>{strip()}<OccFlightStrip flight={WITHOUT_STAND} timeZone={ZONE} /><OccFlightStrip flight={urgent} timeZone={ZONE} /></>);

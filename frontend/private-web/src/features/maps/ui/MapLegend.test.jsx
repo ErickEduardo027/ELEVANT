@@ -926,8 +926,15 @@ describe('MapLegend: the airports of the region (owner request of 2026-11-15)', 
         </ThemeProvider>,
       );
       for (const entry of document.querySelectorAll('[data-legend-airport]')) expect(entry.className).toContain('col-span-2');
-      const dot = kind => document.querySelector(`[data-airport="${kind}"] circle`).style.fill;
-      for (const kind of ['home', 'international', 'regional', 'other']) expect(dot(kind), kind).toBe(rgbOf(MAP_COLORS.light.airports[kind]));
+      // QA 2026-11-28 (PAN-05): a ring in the kind's colour round the map's light, and its centre dot in the same colour,
+      // never a filled dot (a METAR station's).
+      const circles = kind => [...document.querySelectorAll(`[data-airport="${kind}"] circle`)].map(circle => circle.style);
+      for (const kind of ['home', 'international', 'regional', 'other']) {
+        const [ring, centre] = circles(kind);
+        expect(ring.fill, kind).toBe(rgbOf(MAP_COLORS.light.airports.halo));
+        expect(ring.stroke, kind).toBe(rgbOf(MAP_COLORS.light.airports[kind]));
+        expect(centre.fill, kind).toBe(rgbOf(MAP_COLORS.light.airports[kind]));
+      }
       const fills = [...document.querySelectorAll('[data-swatch="state"] rect')].map(rect => rect.style.fill);
       expect(fills.length).toBeGreaterThan(0);
       const light = new Set(Object.values(MAP_COLORS.light.stands).map(fill => rgbOf(fill.color)));

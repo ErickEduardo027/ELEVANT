@@ -13,6 +13,7 @@ import { SLOT_ORDER, buildOccStyle } from '../style/occStyle';
 import { referenceOverlay } from '../style/referenceLayers';
 import { createAerodromeWeather, WEATHER_NOON, weatherInstant } from '../testing/weatherFixtures';
 import { trafficOverlay } from './trafficLayers';
+import { yieldsToTags } from '../style/labelPriority';
 import {
   RASTER_VIEWS, SATELLITE_LAYER_IDS, SATELLITE_SOURCES, WEATHER_GROUPS, WIND_LAYER_IDS, WIND_SOURCE, imageTimeWords,
   isImageReady, loopSourceSlots, satelliteTiles, wantedImagery, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
@@ -46,7 +47,7 @@ describe('weather layers: the satellite images', () => {
     expect(sources[SATELLITE_SOURCES.imerg]).toEqual({
       type: 'raster', tiles: [IMERG_TILE_TEMPLATE], tileSize: 256, maxzoom: 6, attribution: GIBS_ATTRIBUTION,
     });
-    expect(sources[WIND_SOURCE]).toEqual({ type: 'geojson' });
+    expect(sources[WIND_SOURCE]).toEqual({ type: 'geojson', promoteId: 'id' });
     // Each image in the weather slot, born hidden, up to the airfield threshold (Región and Aproximación), the rain over
     // the clouds, at the opacity the old satellite panel drew them, each in the layers-menu group of its key.
     const rasters = layers.filter(layer => layer.type === 'raster');
@@ -212,7 +213,7 @@ describe('weather layers: the wind at the airfield', () => {
     // The layers dim what is stale: the muted token and a lower opacity, never a hue.
     const words = weatherOverlay().layers.find(layer => layer.id === WIND_LAYER_IDS[1]);
     expect(words.paint['text-color']).toEqual(['case', ['==', ['get', 'stale'], true], occColor('muted'), occColor('text')]);
-    expect(words.paint['text-opacity']).toEqual(['case', ['==', ['get', 'stale'], true], 0.75, 1]);
+    expect(words.paint['text-opacity']).toEqual(yieldsToTags(['case', ['==', ['get', 'stale'], true], 0.75, 1]));
   });
 
   it('its tooltip lists the head and cross wind of each runway end', () => {

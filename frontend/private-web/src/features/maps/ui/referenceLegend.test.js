@@ -84,14 +84,15 @@ describe('reference legend entries', () => {
     ]);
     expect(entries.map(entry => entry.label)).toEqual([
       'Viento en pista', 'Bucle de satélite (GOES-East, visible GeoColor)', 'Radar de lluvia (de débil a intensa)',
-      'Área SIGMET', 'VFR: techo de más de 3000 ft y más de 5 SM', 'LIFR: techo de menos de 500 ft o menos de 1 SM',
+      'Área SIGMET', 'VFR: techo de más de 3,000 ft y más de 8 km (5 SM)',
+      'LIFR: techo de menos de 500 ft o menos de 1.6 km (1 SM)',
       'Estación sin categoría de vuelo', 'Viento en la estación',
     ]);
     // Simulated stations say «Demo», in English too.
     expect(referenceLegendEntries({ kinds: ['categoryIFR', 'loopIr'], imagery: { categoryIFR: { demo: true },
       loopIr: span } }, { language: 'en' }).map(entry => [entry.label, entry.tag, entry.hint])).toEqual([
       ['Satellite loop (GOES-East, infrared)', null, 'From 10:00 to 10:50'],
-      ['IFR: ceiling 500 to 999 ft or 1 to 3 SM', 'Demo', null],
+      ['IFR: ceiling 500 to 999 ft or 1.6 to 5 km (1 to 3 SM)', 'Demo', null],
     ]);
   });
 });

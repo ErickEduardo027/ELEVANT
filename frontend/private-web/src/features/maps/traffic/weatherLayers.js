@@ -13,6 +13,7 @@ import { mapMessages } from '../mapMessages';
 import { FONT_STACKS } from '../style/basemapLayers';
 import { FLIGHT_CATEGORIES, FLIGHT_CATEGORY_COLORS, SIGMET_HAZARDS, SIGMET_HAZARD_COLORS } from '../style/weatherColors';
 import { barbImageFor } from '../style/weatherImages';
+import { yieldsToTags } from '../style/labelPriority';
 import { WIND_MAX_AGE_MINUTES } from './referenceFeatures';
 import { dayPhase, sunPosition } from './solar';
 import { staleWords, stationTime } from './stationTime';
@@ -153,7 +154,7 @@ function windWordsLayer(id, { filter, place, thresholds }) {
     },
     paint: {
       'text-color': ['case', STALE, occColor('muted'), occColor('text')],
-      'text-opacity': ['case', STALE, 0.75, 1],
+      'text-opacity': yieldsToTags(['case', STALE, 0.75, 1]),
       ...HALO,
     },
     metadata: windMetadata(thresholds),
@@ -177,7 +178,8 @@ export function weatherOverlay({ regional = false } = {}) {
       [SATELLITE_SOURCES.goes]: rasterSource('goes'),
       [SATELLITE_SOURCES.imerg]: rasterSource('imerg'),
       ...extra.sources,
-      [WIND_SOURCE]: { type: 'geojson' },
+      // Keyed by `id`, so its words give way to the tags of the traffic (style/labelPriority.js).
+      [WIND_SOURCE]: { type: 'geojson', promoteId: 'id' },
     },
     layers: [
       // The regional weather (lane M7): the loop and the radar under the satellite images of PR M8, the SIGMETs over
@@ -604,6 +606,10 @@ export const RADAR_CREDITS = Object.freeze({
 });
 /** The radius of a station's dot, in px. */
 export const STATION_RADIUS = 5;
+/** Where a station's code may sit around its dot, in the order MapLibre tries them (QA 2026-11-28, PAN-03). */
+export const STATION_LABEL_ANCHORS = Object.freeze(['top-left', 'top-right', 'bottom-left', 'bottom-right', 'left', 'right']);
+/** How far from the dot's centre the code sits, in ems. */
+export const STATION_LABEL_OFFSET_EM = 0.8;
 
 const REGIONAL_THRESHOLDS = Object.freeze({ 'occ:maxThreshold': 'airfield' });
 const STATION_SLOT = 'standLabels';
@@ -795,7 +801,7 @@ export function regionalOverlay() {
       maxzoom: RADAR_MAX_ZOOM };
   }
   sources[SIGMET_SOURCE] = { type: 'geojson', attribution: AWC_ATTRIBUTION };
-  sources[STATIONS_SOURCE] = { type: 'geojson', attribution: AWC_ATTRIBUTION };
+  sources[STATIONS_SOURCE] = { type: 'geojson', attribution: AWC_ATTRIBUTION, promoteId: 'id' };
   const sigmetMetadata = { 'occ:group': WEATHER_GROUPS.sigmet, ...REGIONAL_THRESHOLDS };
   const stationMetadata = { 'occ:group': WEATHER_GROUPS.stations, ...REGIONAL_THRESHOLDS };
   const staleOpacity = ['case', STALE, STATION_STALE_OPACITY, 1];
@@ -850,10 +856,17 @@ export function regionalOverlay() {
     {
       slot: STATION_SLOT, id: STATION_LAYER_IDS[2], type: 'symbol', source: STATIONS_SOURCE,
       layout: {
+        // QA 2026-11-28 (PAN-03): beside its dot where another word leaves room, else on another side; a station whose
+        // code fits nowhere keeps its dot. Under a tag of the traffic it gives way (style/labelPriority.js).
         'text-field': ['get', 'label'], 'text-font': [...FONT_STACKS.regular], 'text-size': 11,
-        'text-anchor': 'top-left', 'text-offset': [0.7, 0.4], 'text-justify': 'left', 'text-optional': true,
+        'text-variable-anchor': [...STATION_LABEL_ANCHORS], 'text-radial-offset': STATION_LABEL_OFFSET_EM,
+        'text-justify': 'auto', 'text-optional': true,
       },
-      paint: { 'text-color': ['case', STALE, occColor('muted'), occColor('text')], ...HALO },
+      paint: {
+        'text-color': ['case', STALE, occColor('muted'), occColor('text')],
+        'text-opacity': yieldsToTags(),
+        ...HALO,
+      },
       metadata: stationMetadata,
     },
   ];

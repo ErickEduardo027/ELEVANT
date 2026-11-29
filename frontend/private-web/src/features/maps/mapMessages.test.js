@@ -309,6 +309,7 @@ describe('map messages', () => {
       .toEqual(['Pausar movimiento', 'Reanudar movimiento', 'Movimiento en pausa · datos de las 14:20', 'Movimiento en pausa']);
     expect([en('motion.pause'), en('motion.resume'), en('motion.paused', { time: '14:20' })])
       .toEqual(['Pause movement', 'Resume movement', 'Movement paused · data from 14:20']);
+    expect([es('motion.pausedShort'), en('motion.pausedShort')]).toEqual(['Pausado', 'Paused']);
     // The runway in use of a real flight with where the choice comes from (airport/runwayInUse.js: its `source`).
     expect(['live', 'wind', 'default'].map(source => es('dataBlock.runwayFrom', { id: '08', source: es(`dataBlock.runwaySource.${source}`) })))
       .toEqual(['Pista 08 (por el tráfico)', 'Pista 08 (por el viento)', 'Pista 08 (habitual)']);

@@ -9,7 +9,8 @@ import { MILESTONES_TOTAL } from '../stands/standModel';
 import { mapColorsFor } from '../style/mapColors';
 import { MAP_IMAGE_SHAPES } from '../style/mapImages';
 import { FLIGHT_ROUTES_GROUP, FLIGHT_ROUTE_STYLE } from '../style/flightRouteLayers';
-import { AIRPORT_KINDS } from '../style/referenceLayers';
+import { AIRPORT_KINDS, AIRPORT_RING } from '../style/referenceLayers';
+import { ROUTE_LINE_OPACITY } from '../style/routeLayers';
 import { basemapColorsFor } from '../style/mapTheme';
 import { useOptionalTheme } from '../../shell/useTheme';
 import { readPanelFolded, writePanelFolded } from '../../occ-ui/occPanelMemory';
@@ -322,21 +323,25 @@ function RouteSwatch() {
   const { routes: colours } = mapColorsFor(useOptionalTheme()?.theme);
   return (
     <svg {...SWATCH_PROPS} data-swatch="route-reference">
-      <path d="M2 15 Q10 3 18 9" style={{ fill: 'none', stroke: colours.line, strokeWidth: 1.2, strokeLinecap: 'round' }} />
-      <path d="M2 18 Q10 8 18 14" style={{ fill: 'none', stroke: colours.line, strokeWidth: 3, strokeLinecap: 'round' }} />
+      {/* Thin and faint, and the one shown bright (owner decision of 2026-11-28: style/routeLayers.js). */}
+      <path d="M2 15 Q10 3 18 9" style={{ fill: 'none', stroke: colours.line, strokeWidth: 1, strokeLinecap: 'round',
+        opacity: ROUTE_LINE_OPACITY.quiet }} />
+      <path d="M2 18 Q10 8 18 14" style={{ fill: 'none', stroke: colours.line, strokeWidth: 1.8, strokeLinecap: 'round',
+        opacity: ROUTE_LINE_OPACITY.shown }} />
     </svg>
   );
 }
 function AirportSwatch({ kind }) {
   const { airports: colours } = mapColorsFor(useOptionalTheme()?.theme);
-  // A Dominican airport on the globe (M8): the dot of an international one, larger, edged in the colour of its code.
+  // A ring with a dot in its centre, as the map draws it (QA 2026-11-28, PAN-05: never a filled dot, which is a METAR
+  // station's). A Dominican airport on the globe (M8): an international one's, larger.
   const rd = kind === 'rd';
-  const style = rd
-    ? { fill: colours.international, stroke: colours.label, strokeWidth: 1.5 }
-    : { fill: colours[kind], stroke: colours.halo, strokeWidth: 1.5 };
+  const colour = rd ? colours.international : colours[kind];
   return (
     <svg {...SWATCH_PROPS} data-swatch="airport" data-airport={kind}>
-      <circle cx="10" cy="10" r={kind === 'home' ? 6.5 : rd ? 6 : 4.5} style={style} />
+      <circle cx="10" cy="10" r={kind === 'home' ? 6.5 : rd ? 6 : 4.5}
+        style={{ fill: colours.halo, stroke: colour, strokeWidth: AIRPORT_RING.width }} />
+      <circle cx="10" cy="10" r={AIRPORT_RING.centre} style={{ fill: colour }} />
     </svg>
   );
 }

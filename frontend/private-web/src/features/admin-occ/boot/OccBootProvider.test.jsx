@@ -12,7 +12,7 @@ import { OCC_TEST_ACCOUNT_ID } from '../shell/testing/occShellFixtures';
 import { useOccBoot } from './occBootContext';
 import { occBootMessages } from './occBootMessages';
 import { OccBootAccessSignal, OccBootProvider } from './OccBootProvider';
-import { OCC_BOOT_ISOTYPE_SRC } from './OccBootScreen';
+import { OCC_BOOT_ISOTYPE_SRC, occBootIsotypeUrl } from './OccBootScreen';
 import { hasSeenOccBoot, markOccBootSeen } from './occBootSession';
 
 // The session is synthetic and has no token, so the session gate starts no presence lease.
@@ -148,8 +148,10 @@ describe('OccBootProvider', () => {
     expect(container.querySelector('[role="status"]')).toHaveTextContent('Comprobando sesión…');
     expect(hasSeenOccBoot(OCC_TEST_ACCOUNT_ID)).toBe(false);
     // But the page already asks for the screen's isotype, so the screen never waits for it once it shows.
+    // TRB-06: under the URL its image loads, so the hint is used and the file comes once.
     expect(container.querySelector('link[rel="preload"][as="image"]'))
-      .toHaveAttribute('href', OCC_BOOT_ISOTYPE_SRC);
+      .toHaveAttribute('href', occBootIsotypeUrl());
+    expect(decodeURIComponent(occBootIsotypeUrl())).toContain(OCC_BOOT_ISOTYPE_SRC);
 
     // It decides after hydration, without a hydration mismatch.
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});

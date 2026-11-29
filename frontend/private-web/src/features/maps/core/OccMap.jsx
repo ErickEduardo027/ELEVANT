@@ -49,6 +49,9 @@ import {
 } from '../style/referenceLayers';
 import { SELECTION_SOURCE, selectionFeatures, selectionOverlay } from '../style/selectionLayers';
 import { FLIGHT_ROUTES_GROUP } from '../style/flightRouteLayers';
+import {
+  ROUTE_LINE_LAYER_ID, ROUTE_SHOWN_LAYER_IDS, routeShownFilter, shownRouteCodes,
+} from '../style/routeLayers';
 import { worldBaseOverlay } from '../style/worldBaseLayers';
 import { FLIGHT_SOURCE, flightOverlay, flightsInView, toFlightFeatures } from '../traffic/flightLayers';
 import { createKeyframes, interpolateOne, writeKeyframes } from '../traffic/keyframes';
@@ -80,7 +83,7 @@ import {
   startRegionalLoop, unmarkLoopFrameMissing, withPinnedRegional,
 } from './regionalWeather';
 import {
-  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds,
+  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, tiltedFitZoom,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
   transitionFor, unionBounds,
 } from './cameraPresets';
@@ -121,6 +124,8 @@ import { setWeatherKey, useWeatherChoice } from './weatherChoice';
 // and, when a person asks, the satellite clouds and rain of NASA GIBS pinned to the time of their image.
 
 const EMPTY = Object.freeze([]);
+// How near the pointer a route from Punta Cana is taken as under it, in px.
+const ROUTE_HOVER_PX = 4;
 const NO_FLAGS = Object.freeze({ hover: null, selected: null, related: null, sameAgent: Object.freeze(new Set()) });
 const NO_CODES = Object.freeze(new Set());
 const NO_GROUPS = Object.freeze({});
@@ -216,6 +221,17 @@ function trafficStandOf(aircraft, selection) {
   const chosen = selectedAircraftId(list, selection);
   const code = chosen === null ? null : list.find(entry => entry.id === chosen)?.standCode;
   return typeof code === 'string' && code !== '' ? mapStandCode(code) || null : null;
+}
+
+// The map flight the selection names, a flight or the ELEVANT aircraft of one (its `counterpart` names the route from
+// Punta Cana it shows: style/routeLayers.js), or null.
+function chosenFlightOf(selection, { flights, trafficFlights, aircraft }) {
+  if (selection?.kind === 'flight') {
+    return matchFlight(flights ?? EMPTY, selection.id) ?? matchFlight(trafficFlights ?? EMPTY, selection.id) ?? null;
+  }
+  if (selection?.kind !== 'aircraft') return null;
+  const flightKey = (aircraft ?? EMPTY).find(entry => entry?.id === selection.id)?.flightKey ?? null;
+  return flightRowOf(flights, flightKey) ?? flightRowOf(trafficFlights, flightKey);
 }
 
 // Where the traffic draws the ELEVANT aircraft a flight id names (any id matchFlight reads), as `[lng, lat]`, or null.
@@ -1180,6 +1196,24 @@ const OccMapView = forwardRef(function OccMapView({
     return `${insetsKey(latest.current.padding)}@${viewport?.width ?? 0}x${viewport?.height ?? 0}`;
   }, []);
 
+  // The camera of a view's box (PAN-08, 29 November 2026): fitted at the bearing the view turns to, in the camera's
+  // padding (the panels and the control column's measured reserve, MON-14: withRail), and lowered so the box still fits
+  // once the camera tilts to the view's pitch (cameraPresets.js: tiltedFitZoom).
+  const viewCamera = useCallback((bounds, { bearing = 0, pitch = 0 } = {}) => {
+    const engine = engineRef.current;
+    if (!engine?.map || !bounds) return null;
+    const current = latest.current.padding;
+    const camera = engine.cameraForBounds(bounds, { padding: current, absolutePadding: true, bearing });
+    if (!Number.isFinite(camera?.zoom)) return null;
+    // The cap of the tilt is measured from the fit north up, the one the fits and thresholds come from (refit).
+    const flatZoom = bearing === 0 ? camera.zoom
+      : engine.cameraForBounds(bounds, { padding: current, absolutePadding: true, bearing: 0 })?.zoom;
+    const zoom = tiltedFitZoom(camera.zoom, {
+      bounds, bearing, pitch, viewport: engine.getViewport?.(), padding: current, flatZoom,
+    });
+    return { center: camera.center, zoom, padding: current };
+  }, []);
+
   const moveCamera = useCallback((camera, { animate = true } = {}) => {
     const engine = engineRef.current;
     if (!engine?.map) return;
@@ -1197,19 +1231,20 @@ const OccMapView = forwardRef(function OccMapView({
     // Another view closes the map tooltip, held or not.
     store.set({ tooltip: null });
     const target = view === WORLD_VIEW && !latest.current.hasWorld ? null : targetFor(latest.current.targets, view, terminal);
-    // The world (M8) is a camera of its own; every other view frames its box.
+    // The world (M8) is a camera of its own; every other view frames its box at the angles it is shown with.
+    const angles = cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d });
     const camera = Number.isFinite(target?.zoom) && engineRef.current?.map
       ? { center: targetCenter(target), zoom: target.zoom, padding: latest.current.padding }
-      : cameraFor(target?.bounds);
+      : viewCamera(target?.bounds, angles);
     if (!camera) {
       if (target && engineRef.current?.map) pendingViewRef.current = { view, terminal };
       return false;
     }
     pendingViewRef.current = null;
-    moveCamera({ ...camera, ...cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d }) }, { animate });
+    moveCamera({ ...camera, ...angles }, { animate });
     framedRef.current = { view, terminal, room: roomKey() };
     return true;
-  }, [cameraFor, moveCamera, roomKey, store]);
+  }, [viewCamera, moveCamera, roomKey, store]);
   useLayoutEffect(() => {
     applyViewRef.current = applyView;
   });
@@ -1307,6 +1342,8 @@ const OccMapView = forwardRef(function OccMapView({
 
   // The traffic (PR M5). The aircraft of other traffic under the pointer, whose tag shows while it is there.
   const trafficFocusRef = useRef(null);
+  // The code of the route from Punta Cana under the pointer (style/routeLayers.js), or null.
+  const routeHoverRef = useRef(null);
 
   // The 3D aircraft of a write (PR M7, core/aircraft3d.js): the aircraft it drew and those the stands draw, planned at the
   // camera's zoom from the polygons threshold on; answers the ids the 3D draws, whose 2D silhouettes give way. PR M2: a
@@ -1913,6 +1950,41 @@ const OccMapView = forwardRef(function OccMapView({
     writeTraffic();
   }, [writeTraffic]);
 
+  // «Rutas desde Punta Cana» (owner decision of 2026-11-28, QA PAN-04): thin and unlabelled, but the route under the
+  // pointer and the chosen flight's drawn bright with their label, through the filter of the shown layers, written
+  // only when the routes shown change. A map without the routes has none of those layers: nothing is set.
+  const applyRoutes = useCallback(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    if (!engine || !applied) return;
+    const { selection: chosen, flights: rows, traffic: current } = latest.current ?? {};
+    const flight = chosenFlightOf(chosen, { flights: rows, trafficFlights: current?.flights, aircraft: current?.aircraft });
+    const codes = shownRouteCodes({ hovered: routeHoverRef.current, flight });
+    const key = codes.join('|');
+    if (applied.routesShown === key) return;
+    applied.routesShown = key;
+    const filter = routeShownFilter(codes);
+    for (const id of ROUTE_SHOWN_LAYER_IDS) engine.setFilter(id, filter);
+  }, []);
+
+  // The route under the pointer, when no pickable thing is (style/routeLayers.js). QA-PANORAMA-3: a map without the
+  // routes, or with them hidden, asks MapLibre nothing.
+  const hoverRoute = useCallback(event => {
+    const engine = engineRef.current;
+    const point = event?.point;
+    const shown = engine?.layerShown?.(ROUTE_LINE_LAYER_ID) === true;
+    if (!shown && routeHoverRef.current === null) return;
+    let code = null;
+    if (shown && point && !event?.hit && !event?.originalEvent?.buttons) {
+      const box = [[point.x - ROUTE_HOVER_PX, point.y - ROUTE_HOVER_PX], [point.x + ROUTE_HOVER_PX, point.y + ROUTE_HOVER_PX]];
+      const [feature] = engine.featuresIn?.(box, [ROUTE_LINE_LAYER_ID]) ?? [];
+      code = feature?.properties?.code ?? null;
+    }
+    if (routeHoverRef.current === code) return;
+    routeHoverRef.current = code;
+    applyRoutes();
+  }, [applyRoutes]);
+
   // The cursor, the hover tooltip, the hovered stand and the focused traffic follow what is under the pointer, picked
   // once per frame; while a stand is placed, its box follows the pointer instead.
   const handlePointer = useCallback(event => {
@@ -1936,8 +2008,9 @@ const OccMapView = forwardRef(function OccMapView({
       focusTraffic(pointer.event ? hit : null);
       const dragging = Boolean(pointer.event?.originalEvent?.buttons);
       hoverStand(hit?.kind === 'stand' && hit.id != null && !dragging ? String(hit.id) : null);
+      hoverRoute(pointer.event);
     });
-  }, [hoverTooltip, focusTraffic, hoverStand, moveGhost]);
+  }, [hoverTooltip, focusTraffic, hoverStand, moveGhost, hoverRoute]);
 
   // A stand selected outside the area in sight brings the camera to it at the same zoom, inside the insets
   // (stands/standInteractions.js: isOutsideSafeArea); one in sight leaves the camera where it is.
@@ -2978,6 +3051,11 @@ const OccMapView = forwardRef(function OccMapView({
     focusRef.current = null;
     if (code !== null && focused !== code) easeToStand(code);
   }, [selection, attached, presetStands, flights, trafficAircraft, standFeatures, applyStandFlags, easeToStand]);
+
+  // The chosen flight's route from Punta Cana, bright and labelled (style/routeLayers.js).
+  useEffect(() => {
+    applyRoutes();
+  }, [selection, flights, trafficAircraft, applyRoutes]);
 
   useEffect(() => {
     const engine = engineRef.current;

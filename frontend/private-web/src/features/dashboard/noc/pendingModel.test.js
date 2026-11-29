@@ -4,7 +4,14 @@ import { createMapFlights, TRAFFIC_FLIGHT_KEY, TRAFFIC_NOON, trafficInstant } fr
 import { createPlanningFlight } from '../../planning/testing/planningFixtures';
 import { buildBoard } from './boardModel';
 import { consoleMessages } from './consoleMessages';
-import { buildPending, PENDING_KINDS, PENDING_NOTE_KINDS, PENDING_SOURCES, pendingCoverage } from './pendingModel';
+import {
+  buildPending as buildPendingItems, PENDING_KINDS, PENDING_NOTE_KINDS, PENDING_SOURCES, pendingCoverage,
+} from './pendingModel';
+
+// The durations keep their units together with no-break spaces (PAN-17); the labels below are read with plain ones.
+const NBSP = String.fromCharCode(0xa0);
+const buildPending = input => buildPendingItems(input)
+  .map(item => (typeof item.label === 'string' ? { ...item, label: item.label.replaceAll(NBSP, ' ') } : item));
 
 // 11:40 at Punta Cana on the planning fixtures' day: their arrival is estimated at 12:10.
 const NOW = Date.parse('2026-08-19T15:40:00Z');
@@ -105,6 +112,12 @@ describe('buildPending', () => {
     // OCC's «Registrar llegada» wrote its on-block time: on its stand, 5 minutes past its departure time.
     expect(overdue({ phase: 'arrived', actualAt: trafficInstant(-22 * 60), actualKind: 'OnBlock' }))
       .toEqual(['ZZ301 pasó su hora de salida']);
+  });
+
+  it('keeps a duration on one line: its number and units joined by no-break spaces (PAN-17)', () => {
+    const later = flightAt('t-later', 'ZZ104', '15:00', { assignedAgents: [], agents: [] });
+    const [item] = buildPendingItems({ planningFlights: [later], nowMs: NOW, t });
+    expect(item.label).toBe(`ZZ104 sin agente, llega en 3${NBSP}h${NBSP}20${NBSP}min`);
   });
 
   it('an arrival the map flights give with its runway time «aterrizó hace», never «llegó» (N23)', () => {

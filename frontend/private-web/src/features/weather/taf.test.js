@@ -113,7 +113,9 @@ describe('the TAF model (contracts 1.4)', () => {
     expect(describeTafPeriod(tempo)).toBe('Temporal 12:00–16:00 · 100° 15 kt G25 · 4 km · SHRA · BKN015');
     expect(describeTafPeriod(tempo, { language: 'en' })).toBe('Temporary 12:00–16:00 · 100° 15 kt G25 · 4 km · SHRA · BKN015');
     expect(describeTafPeriod(base)).toBe('08:00–18:00 · 090° 12 kt · 10 km · FEW020 SCT040');
-    expect(describeTafPeriod(change)).toBe('Cambio 18:00–08:00 · 070° 8 kt · 10 km · FEW020');
+    // PAN-10: a period that ends on another day at the station says that day.
+    expect(describeTafPeriod(change)).toBe('Cambio 18:00–08:00 (sáb 14) · 070° 8 kt · 10 km · FEW020');
+    expect(describeTafPeriod(change, { language: 'en' })).toBe('Change 18:00–08:00 (Sat 14) · 070° 8 kt · 10 km · FEW020');
     expect(describeTafPeriod(prob)).toBe('Probabilidad 30 % 00:00–04:00 · 3 km · TSRA · BKN012');
     expect(describeTafPeriod(prob, { language: 'en' })).toBe('Probability 30% 00:00–04:00 · 3 km · TSRA · BKN012');
 
@@ -126,6 +128,14 @@ describe('the TAF model (contracts 1.4)', () => {
     // A PROB without its percent still says what it is; an empty period says nothing.
     expect(describeTafPeriod({ ...prob, probabilityPercent: null })).toBe('Probabilidad 00:00–04:00 · 3 km · TSRA · BKN012');
     expect(describeTafPeriod(null)).toBe('');
+  });
+
+  it('a 24 h period names the day it ends, so it never reads «14:00–14:00» (PAN-10)', () => {
+    const [base] = toTafModel(createTaf()).periods;
+    const from = Date.parse('2026-11-28T18:00:00Z');
+    const day = { ...base, from, to: from + 24 * 3_600_000 };
+    expect(describeTafPeriod(day)).toBe('14:00–14:00 (dom 29) · 090° 12 kt · 10 km · FEW020 SCT040');
+    expect(describeTafPeriod(day, { language: 'en' })).toBe('14:00–14:00 (Sun 29) · 090° 12 kt · 10 km · FEW020 SCT040');
   });
 
   it('tafPeriodConditions says what a period forecasts without its kind or span (M7)', () => {

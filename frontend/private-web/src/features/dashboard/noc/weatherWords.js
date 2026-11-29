@@ -2,6 +2,8 @@
 // with the same text: the console's weather pill and its detail say them (WeatherPill.jsx). `t` translates a message
 // file with the console's `weather.*` words (consoleMessages). Pure.
 
+import { localeFor } from '../../../i18n/languageStore';
+
 /** «fuerte tormenta lluvia»: the intensity, the descriptor and the phenomena of a present-weather group. */
 export function describeWeather(t, item) {
   const parts = [];
@@ -11,12 +13,15 @@ export function describeWeather(t, item) {
   return parts.join(' ');
 }
 
-/** «Escasas 2,200 ft · Dispersas 4,000 ft CB», or «Sin nubes reportadas». */
-export function describeClouds(t, clouds) {
+/**
+ * «Escasas 2,200 ft · Dispersas 4,000 ft CB», or «Sin nubes reportadas». The bases are written in `locale` (es-DO by
+ * default), as every figure of the OCC (PAN-16, 29 November 2026).
+ */
+export function describeClouds(t, clouds, locale = localeFor('es')) {
   if (!clouds.length) return t('weather.noClouds');
   return clouds.map(layer => {
     const cover = t(`weather.cover.${layer.cover}`);
-    const base = layer.baseFt != null ? ` ${layer.baseFt.toLocaleString('en-US')} ft` : '';
+    const base = layer.baseFt != null ? ` ${layer.baseFt.toLocaleString(locale)} ft` : '';
     return `${cover}${base}${layer.convective ? ` ${layer.convective}` : ''}`;
   }).join(' · ');
 }

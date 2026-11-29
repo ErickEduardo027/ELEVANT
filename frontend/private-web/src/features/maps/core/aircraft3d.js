@@ -8,6 +8,7 @@ import {
 import { resolveLivery } from '../aircraft/liveries';
 import { loadAircraft3d } from '../aircraft/loadAircraft3d';
 import { resolveAircraftType } from '../aircraft/types';
+import { createLabelYield } from '../style/labelPriority';
 import { interpolate, keyframesMoving } from '../traffic/keyframes';
 import { sunPosition } from '../traffic/solar';
 import { TRAFFIC_SOURCE, isDrawn, tagTextOf } from '../traffic/trafficFeatures';
@@ -97,6 +98,16 @@ const NO_IDS = Object.freeze(new Set());
 const AIRCRAFT_3D_PICK_LAYER = 'occ-aircraft-3d';
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const ATTITUDE_RADIUS_M = (AIRCRAFT_3D_RADIUS_NM + 1) * METRES_PER_NM;
+
+// The camera and the size of the map as one string, for the words that give way to the tags (style/labelPriority.js:
+// createLabelYield), or null when the engine cannot tell them (every layout then reads every tag).
+function labelView(engine) {
+  const camera = engine?.getCamera?.() ?? null;
+  const viewport = engine?.getViewport?.() ?? null;
+  if (camera === null || viewport === null || !Array.isArray(camera.center)) return null;
+  return `${camera.center[0]},${camera.center[1]},${camera.zoom},${camera.bearing},${camera.pitch},`
+    + `${viewport.width}x${viewport.height}`;
+}
 
 /** The aircraft of a write (or of the stands) with that id, as the plan takes it, and whether it is on its stand. */
 function findAircraft(aircraft, parked, id) {
@@ -359,6 +370,15 @@ export function createAircraft3dController({
 } = {}) {
   const colors = aircraft3dColors(theme);
   const governor = createGovernor();
+  // The MapLibre words under the tags of the animated traffic, hidden while a tag covers them (style/labelPriority.js).
+  const labelYield = createLabelYield({
+    query: (box, layers) => engine?.featuresIn?.(box, layers) ?? [],
+    setState: (source, id, state) => engine?.setFeatureState?.(source, id, state),
+    // QA-PANORAMA-3: while the camera and the size of the map stay, only the tags that moved are read again.
+    view: () => labelView(engine),
+    // While the person drags or zooms the map nothing is asked: the tags and the words move together.
+    busy: () => engine?.isInteracting?.() === true,
+  });
   let enabled = false;
   let status = 'off';
   let notice = null;
@@ -503,6 +523,8 @@ export function createAircraft3dController({
       // HOTFIX-3D: what the layer really drew changed (an object's programs got ready, or the context was lost): after
       // this frame the map writes its traffic again, so the 2D symbols give way only to what the 3D draws.
       onDrawnChange: () => Promise.resolve().then(changed),
+      // QA 2026-11-28 (PAN-03, TRA-19, POS-15): the map's words under a tag give way to it.
+      onTagBoxes: boxes => labelYield.update(boxes),
       onSpritesFailedChange: failed => {
         spritesFailed = failed === true;
         // After this frame: the map's onChange writes its icons again, never inside the layer's render.
@@ -937,6 +959,7 @@ export function createAircraft3dController({
     dispose() {
       if (disposed) return;
       removeLayer();
+      labelYield.dispose();
       disposed = true;
       layer = null;
     },
