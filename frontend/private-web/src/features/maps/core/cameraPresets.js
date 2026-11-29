@@ -317,6 +317,9 @@ export function fitZooms(cameraForBounds, targets, { world = false } = {}) {
 
 // MapLibre's default vertical field of view (6.16: 36.87°), from which the camera's distance to the centre follows.
 const MAP_FOV_DEG = 36.87;
+// How far below its flat fit a tilted view may go: less than the 0.3 by which the stand polygons and codes start below
+// the airfield and ramp fits (THRESHOLD_OFFSET), so a tilted view still draws what it is for.
+export const TILT_FIT_MAX_DROP = 0.25;
 const radians = degrees => (degrees * Math.PI) / 180;
 const mercatorX = lng => (lng + 180) / 360;
 const mercatorY = lat => (1 - Math.log(Math.tan(Math.PI / 4 + radians(lat) / 2)) / Math.PI) / 2;
@@ -326,7 +329,8 @@ const mercatorY = lat => (1 - Math.log(Math.tan(Math.PI / 4 + radians(lat) / 2))
  * area in sight once the camera tilts to `pitch` (PAN-08, 29 November 2026: Aeródromo at 40° and Rampa at 55°, turned
  * −17°, ran under the panels and the control column). Under a tilt the near edge of the box, at the bottom of the
  * screen, grows by D / (D − d·sin pitch), D the camera's distance to the centre in pixels: the near corners must still
- * fit the width and the near edge the height. Never above `zoom`; `zoom` itself flat, or without a size or a box.
+ * fit the width and the near edge the height. Never above `zoom`, nor more than TILT_FIT_MAX_DROP below it; `zoom`
+ * itself flat, or without a size or a box.
  * `viewport` is `{ width, height }` in CSS pixels and `padding` `{ top, right, bottom, left }`.
  */
 export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, padding } = {}) {
@@ -352,7 +356,7 @@ export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, 
   const byWidth = (roomWidth * distance) / (distance * halfWidth + roomWidth * halfHeight * tiltSin);
   const byHeight = (roomHeight * distance) / (halfHeight * (distance * tiltCos + roomHeight * tiltSin));
   const scale = Math.min(1, byWidth, byHeight);
-  return scale > 0 ? zoom + Math.log2(scale) : zoom;
+  return scale > 0 ? zoom + Math.max(-TILT_FIT_MAX_DROP, Math.log2(scale)) : zoom;
 }
 
 /** Whether two results of fitZooms are the same. */

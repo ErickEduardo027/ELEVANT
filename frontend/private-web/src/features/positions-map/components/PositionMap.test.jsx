@@ -168,7 +168,10 @@ describe('PositionMap on the map engine', () => {
 
     // The console's apron opens on the ramp too, tilted when its 3D is on, with its codes from the stand polygons on.
     view = renderPositions({ dashboardLabels: true, viewMode: '3d', allowBuildingExtrusion: true });
-    expect(view.map.getZoom()).toBeCloseTo(RAMP_FIT, 6);
+    // PAN-08: a little below the flat fit, so the ramp's box still fits once the camera tilts to 55°; still «Rampa».
+    expect(view.map.getZoom()).toBeLessThan(RAMP_FIT);
+    expect(view.map.getZoom()).toBeGreaterThanOrEqual(RAMP_FIT - 0.25 - 1e-9);
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'ramp');
     expect([view.map.getPitch(), view.map.getBearing()]).toEqual([55, -17]);
     loadStyle(view.map);
     const codes = view.map.zoomRangeCalls.findLast(call => call.id === 'occ-stand-labels');
@@ -461,7 +464,9 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
   it('opens on «Aeródromo» in 3D centred on the ARP, with its camera held over the airport', () => {
     const { map } = renderPositions({ fixedOnAirport: true, viewMode: '3d', onViewModeChange: () => {} });
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'airfield');
-    expect(map.getZoom()).toBeCloseTo(CENTRED_FIT, 6);
+    // PAN-08: below the flat fit by what the 40° tilt asks for.
+    expect(map.getZoom()).toBeLessThan(CENTRED_FIT);
+    expect(map.getZoom()).toBeGreaterThanOrEqual(CENTRED_FIT - 0.25 - 1e-9);
     expect(map.getCenter().lng).toBeCloseTo(PUJ_ARP[0], 9);
     expect(map.getCenter().lat).toBeCloseTo(PUJ_ARP[1], 9);
     expect([map.getPitch(), map.getBearing()]).toEqual([40, -17]);

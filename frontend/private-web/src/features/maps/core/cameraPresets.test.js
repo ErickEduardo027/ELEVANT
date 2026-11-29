@@ -7,7 +7,7 @@ import {
   AIRPORT_FOLLOW_MAX_ZOOM, AIRPORT_LOCK_MARGIN_M, AIRPORT_LOCK_MIN_ZOOM, APPROACH_RADIUS_NM, CAMERA_3D, CAMERA_3D_WIDE,
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
-  airfieldBounds, tiltedFitZoom, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
+  airfieldBounds, tiltedFitZoom, TILT_FIT_MAX_DROP, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
   defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
   thresholdsFromFits, transitionFor, unionBounds,
@@ -515,6 +515,11 @@ describe('a map fixed on the airport (M9)', () => {
     expect(ramp).toBeLessThan(airfield);
     expect(flat - ramp).toBeLessThan(0.6);
     expect([flat - airfield, flat - ramp].map(step => Number(step.toFixed(2)))).toEqual([0.19, 0.24]);
+    // Never more than 0.25 below: the stand polygons and codes start 0.3 below the airfield and ramp fits.
+    expect(TILT_FIT_MAX_DROP).toBe(0.25);
+    const wide = [[-68.45, 18.566], [-68.28, 18.57]];
+    expect(tiltedFitZoom(flat - 1, { bounds: wide, bearing: -17, pitch: 55, viewport, padding }))
+      .toBeGreaterThanOrEqual(flat - 1 - TILT_FIT_MAX_DROP);
     // A box with room to spare keeps its zoom: the tilt shortens it on screen more than it widens its near edge.
     const tall = [[-68.37, 18.55], [-68.36, 18.59]];
     expect(tiltedFitZoom(12, { bounds: tall, bearing: -17, pitch: 55, viewport, padding })).toBe(12);

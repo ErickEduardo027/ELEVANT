@@ -353,7 +353,8 @@ describe('OccMap', () => {
       const flat = fit.mock.results.at(-1).value.zoom;
       expect(map.getPitch(), view).toBe(pitch);
       expect(map.getZoom(), view).toBeLessThan(flat);
-      expect(map.getZoom(), view).toBeGreaterThan(flat - 0.8);
+      // Never below the thresholds of the stand polygons and codes, 0.3 under the fits.
+      expect(map.getZoom(), view).toBeGreaterThanOrEqual(flat - 0.25 - 1e-9);
     }
     // Flat, the same views keep their fit.
     const { map: flatMap } = renderMap({ pitchMode: '2d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
