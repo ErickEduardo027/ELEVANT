@@ -930,7 +930,8 @@ describe('OccMap', () => {
     const ids = map.layerIds();
     expect(ids.slice(ids.indexOf('slot-stands') + 1, ids.indexOf('slot-routes'))).toEqual([
       'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-      'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+      'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin',
+      'occ-stands-leadin-arriving',
       'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
       'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
     ]);

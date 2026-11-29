@@ -35,10 +35,11 @@ const fake = sharedFakeMapLibre();
 const STANDS = createMapStands();
 const PAGE = '/admin-occ/positions-map?stationId=s-1';
 const VIEWPORT_PX = 1440;
-// The stands slot: the polygons with their fill, hatch, outlines, lines and casings.
+// The stands slot: the polygons with their fill, hatch, outlines (dashed 6-3 for «Ocupado · obs.»), lines and casings.
 const STAND_LAYERS = [
   'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-  'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+  'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin',
+  'occ-stands-leadin-arriving',
   'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
   'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
 ];
