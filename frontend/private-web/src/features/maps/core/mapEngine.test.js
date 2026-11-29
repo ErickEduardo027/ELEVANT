@@ -1374,6 +1374,51 @@ describe('map engine', () => {
     expect(map.styleCalls).toHaveLength(0);
   });
 
+  it('a map with the globe warms the globe programs at rest, from each painter, and lets go on destroy (PERF-FLUIDEZ, 2026-11-29)', () => {
+    const context = ready(setup({ style: buildOccStyle({ basemap: false, projection: 'globe' }) }));
+    const { engine, map, state } = context;
+    const linked = [];
+    const programCache = {
+      programs: {},
+      getProgram(variant) {
+        const key = `${variant.name}/${variant.projectionShaderVariant.name}`;
+        if (!this.programs[key]) linked.push(key);
+        this.programs[key] ||= { key };
+        return this.programs[key];
+      },
+    };
+    const own = programCache.getProgram;
+    map.painter = { programCache };
+    const style = { projection: { name: 'globe', _verticalPerspectiveProjection: {
+      shaderVariantName: 'globe', shaderDefine: '#define GLOBE', shaderPreludeCode: { vertexSource: '' },
+    } } };
+    Object.defineProperty(map, 'style', { configurable: true, get: () => style });
+    const idle = [];
+    vi.stubGlobal('requestIdleCallback', task => idle.push(task));
+    const repaints = () => map.calls.filter(call => call.method === 'triggerRepaint').length;
+    const before = repaints();
+    state.emit(map, 'idle');
+    // The first idle wraps the cache and asks for a frame that shows it the programs drawn.
+    expect(programCache.getProgram).not.toBe(own);
+    expect(repaints()).toBe(before + 1);
+    programCache.getProgram({ name: 'fill', projectionShaderVariant: { name: 'mercator' } });
+    state.emit(map, 'idle');
+    expect(idle).toHaveLength(1);
+    idle.shift()();
+    expect(linked).toEqual(['fill/mercator', 'fill/globe']);
+    engine.destroy();
+    expect(programCache.getProgram).toBe(own);
+  });
+
+  it('a Mercator map wraps no program cache', () => {
+    const context = ready(setup({ style: buildOccStyle({ basemap: false }) }));
+    const programCache = { getProgram: () => ({}) };
+    const own = programCache.getProgram;
+    context.map.painter = { programCache };
+    context.state.emit(context.map, 'idle');
+    expect(programCache.getProgram).toBe(own);
+  });
+
   it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
     const style = buildOccStyle({ basemap: false, projection: 'globe' });
     const context = setup({ style });

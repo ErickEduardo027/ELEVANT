@@ -1,5 +1,6 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
+import { createGlobeProgramWarmup } from './globeProgramWarmup';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
 
@@ -176,6 +177,10 @@ export function createMapEngine({
   // `content` source data, the tiles MapLibre holds of them, failed or not, are of their tiles before.
   const reloadingRaster = new Set();
   const idleWaiters = new Set();
+  // PERF-FLUIDEZ (2026-11-29): on a map with the globe (Monitoreo), the globe's variant of each program the map draws,
+  // linked at rest before «0 Mundo» needs it (core/globeProgramWarmup.js), and the program cache it wraps.
+  let globeWarmup = null;
+  let globeWarmupCache = null;
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
   // good, nothing changes the status again or brings back `ready`.
@@ -410,6 +415,9 @@ export function createMapEngine({
     const dropped = pending;
     pending = [];
     for (const { drop } of dropped) drop?.();
+    globeWarmup?.stop();
+    globeWarmup = null;
+    globeWarmupCache = null;
     if (map === null) return;
     const removed = map;
     map = null;
@@ -773,6 +781,22 @@ export function createMapEngine({
       interacting = false;
       onCamera?.(readCamera(), { byUser: Boolean(event?.originalEvent) });
     });
+    // At rest, the globe's programs (PERF-FLUIDEZ): the warm-up starts on the first idle of each painter (a context
+    // restored brings a new one), asks for one frame so it sees the programs drawn, and links one per idle callback.
+    if (projection !== null) {
+      listen('idle', () => {
+        const cache = map.painter?.programCache ?? null;
+        if (cache === null) return;
+        if (globeWarmupCache !== cache) {
+          globeWarmup?.stop();
+          globeWarmup = createGlobeProgramWarmup(map);
+          globeWarmupCache = cache;
+          map.triggerRepaint?.();
+          return;
+        }
+        globeWarmup.kick();
+      });
+    }
     if (onIdle) listen('idle', () => onIdle());
     if (onRender) listen('render', () => onRender());
     listen('resize', () => {
