@@ -841,17 +841,19 @@ export function createMapEngine({
     /**
      * QA of 2026-11-28 (TRB-02): a window resized in one step re-measures the page's panels before MapLibre's own
      * throttled ResizeObserver resizes the map, so a camera fitted then would be fitted for the old canvas. This resizes
-     * the map first when its container no longer has the size of its transform (MapLibre then fires `resize`, and so
-     * onResize); `true` when it did.
+     * the map first when its container no longer has the size of its canvas (MapLibre then fires `resize`, and so
+     * onResize); `true` when it did. MapLibre 6 keeps its transform private (`Map` has no `transform`): its
+     * _resizeCanvas gives the canvas the CSS size of the transform, so the canvas stands in for it (2026-11-29).
      */
     syncSize() {
       if (!live()) return false;
-      const transform = map.transform;
       const box = map.getContainer?.();
-      if (!transform || !box) return false;
-      const width = box.clientWidth;
-      const height = box.clientHeight;
-      if (!(width > 0 && height > 0) || (width === transform.width && height === transform.height)) return false;
+      const canvas = map.getCanvas?.();
+      if (!box || !canvas) return false;
+      // MapLibre's _containerDimensions floors the container's size.
+      const width = Math.floor(box.clientWidth);
+      const height = Math.floor(box.clientHeight);
+      if (!(width > 0 && height > 0) || (width === canvas.clientWidth && height === canvas.clientHeight)) return false;
       map.resize();
       return true;
     },
@@ -1105,14 +1107,17 @@ export function createMapEngine({
      * The camera that fits `bounds`, as MapLibre's cameraForBounds answers. North up with `absolutePadding` while the
      * globe is drawn (M8, QA of 2026-11-28: MON-02, MON-14), the fit is Web Mercator's (cameraPresets.js:
      * mercatorCameraForBounds), since MapLibre's globe helper ignores asymmetric padding and every view is drawn flat.
+     * The viewport is the canvas's CSS size, as getViewport reads it (MapLibre 6 has no public `transform`).
      */
     cameraForBounds(bounds, options) {
       if (!live()) return null;
-      const transform = map.transform;
-      if (options?.absolutePadding && !options.bearing && transform && globeRendering()) {
+      const canvas = map.getCanvas?.();
+      const width = canvas?.clientWidth;
+      const height = canvas?.clientHeight;
+      if (options?.absolutePadding && !options.bearing && width > 0 && height > 0 && globeRendering()) {
         const pad = typeof options.padding === 'number'
           ? Object.fromEntries(INSET_SIDES.map(side => [side, options.padding])) : options.padding;
-        return mercatorCameraForBounds(bounds, { width: transform.width, height: transform.height, padding: pad,
+        return mercatorCameraForBounds(bounds, { width, height, padding: pad,
           maxZoom: Number.isFinite(options.maxZoom) ? options.maxZoom : map.getMaxZoom?.() ?? ENGINE_MAX_ZOOM });
       }
       return map.cameraForBounds(bounds, options) ?? null;

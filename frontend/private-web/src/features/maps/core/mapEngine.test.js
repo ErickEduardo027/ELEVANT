@@ -609,7 +609,8 @@ describe('map engine', () => {
   });
 
   // QA of 2026-11-28 (TRB-02): the panels are measured before MapLibre's throttled ResizeObserver resizes the map.
-  it('syncSize resizes the map only when its container no longer has the size of its transform', () => {
+  // MapLibre 6's Map has no public `transform` (2026-11-29): the canvas, which MapLibre sizes as its transform, says it.
+  it('syncSize resizes the map only when its container no longer has the size of its canvas', () => {
     const onResize = vi.fn();
     const { engine, map, state } = setup({ onResize });
     const box = map.getContainer();
@@ -618,12 +619,14 @@ describe('map engine', () => {
       clientWidth: { configurable: true, get: () => size.width },
       clientHeight: { configurable: true, get: () => size.height },
     });
-    map.transform = { width: 1440, height: 900 };
+    expect(map.transform).toBeUndefined();
     vi.spyOn(map, 'resize').mockImplementation(() => {
-      map.transform = { ...size };
       state.resize(map, size);
       return map;
     });
+    expect(engine.syncSize()).toBe(false);
+    // A fractional container is floored, as MapLibre's _containerDimensions floors it.
+    size = { width: 1440.6, height: 900.4 };
     expect(engine.syncSize()).toBe(false);
     size = { width: 1366, height: 768 };
     expect(engine.syncSize()).toBe(true);
@@ -641,7 +644,8 @@ describe('map engine', () => {
     const fit = vi.spyOn(map, 'cameraForBounds');
     const box = [[-72.1, 17.3], [-65.2, 20.1]];
     const padding = { top: 0, right: 112, bottom: 0, left: 404 };
-    map.transform = { width: 1440, height: 900 };
+    // No `transform` on MapLibre 6's Map: the viewport is the canvas's CSS size (1440 × 900 in the fake).
+    expect(map.transform).toBeUndefined();
     // Flat: MapLibre's own answer.
     engine.cameraForBounds(box, { padding, absolutePadding: true });
     expect(fit).toHaveBeenCalledTimes(1);

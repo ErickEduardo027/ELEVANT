@@ -531,13 +531,12 @@ describe('OccMap', () => {
     loadStyle(map);
     expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404), 6);
     let size = { width: 1440, height: 900 };
-    map.transform = { ...size };
+    expect(map.transform).toBeUndefined();
     Object.defineProperties(map.getContainer(), {
       clientWidth: { configurable: true, get: () => size.width },
       clientHeight: { configurable: true, get: () => size.height },
     });
     vi.spyOn(map, 'resize').mockImplementation(() => {
-      map.transform = { ...size };
       fake.state.resize(map, size);
       return map;
     });
