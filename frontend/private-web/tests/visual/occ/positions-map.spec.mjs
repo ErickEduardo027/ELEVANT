@@ -146,6 +146,8 @@ test.describe('Mapa de posiciones on the map engine', () => {
     await expect(page.locator('#main-content').getByRole('button', { name: 'Leyenda', exact: true })).toHaveCount(1);
     await expect(page.getByRole('banner').getByRole('button', { name: 'Leyenda', exact: true })).toHaveCount(1);
     await expect(map.getByRole('button', { name: 'Leyenda', exact: true })).toBeVisible();
+    // It opens folded up to 1440 px (POS-05, 2026-11-28): open, whatever the width.
+    await setLegend(page, true);
     // The stub board read now with the map flights (PR M6): every state of the vocabulary in its order, the attention
     // signal of the two stands with a flight due and nobody covering them and the notice of A6, whose aircraft stands on
     // it with nobody having recorded its arrival; the aircraft to scale on their stands and those still to come, the link
@@ -167,6 +169,8 @@ test.describe('Mapa de posiciones on the map engine', () => {
       const { map } = await openPositionsMap(page, isolation, '?view=ramp');
       await expect(map).toHaveAttribute('data-occ-view', 'ramp');
       await settled(page);
+      // The legend opens folded at 1440 px and open at 1920 px (POS-05, 2026-11-28); open here, and the tab remembers it.
+      await setLegend(page, true);
       // The aircraft on the ramp, the stands' aircraft to scale and the notice of A6 (PR M6).
       await expect(standEntries(map)).toContainText(['Aviso', 'Avión en la posición, a escala', /^Avión previsto, a escala/]);
       await expect(trafficEntries(map)).toContainText(['Vuelo de AVIAM que llega']);
