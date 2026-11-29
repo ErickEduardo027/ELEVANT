@@ -63,7 +63,7 @@ describe('buildPending', () => {
       ['noStand', 'attention', 'ZZ108 sin posición, debía llegar hace 10 min'],
       ['noAgent', 'attention', 'ZZ108 sin agente, debía llegar hace 10 min'],
     ]);
-    expect(both[0].action).toEqual({ kind: 'chooseStand', target: 't-landed' });
+    expect(both[0].action).toEqual({ kind: 'chooseStand', target: 't-landed', subject: 'ZZ110' });
     expect(t('pending.actions.chooseStand')).toBe('Elegir posición');
   });
 
@@ -200,7 +200,7 @@ describe('buildPending', () => {
     const pending = buildPending({ planningFlights: [flight], readiness, nowMs: NOW, t });
     // One item for the turnaround, whatever the number of unfit agents; it has agents, so nothing else is pending.
     expect(summary(pending)).toEqual([['agentCannotOperate', 'attention', 'ZZ102: un agente asignado no puede operar']]);
-    expect(pending[0].action).toEqual({ kind: 'assign', target: flight.turnaroundId });
+    expect(pending[0].action).toEqual({ kind: 'assign', target: flight.turnaroundId, subject: 'ZZ102' });
     expect(buildPending({ planningFlights: [flight], readiness: { assignments: [] }, nowMs: NOW, t })).toEqual([]);
   });
 
@@ -216,7 +216,7 @@ describe('buildPending', () => {
       ['toReview', 'notice', 'OP-0412 por revisar'],
     ]);
     expect(pending.map(item => item.action))
-      .toEqual([{ kind: 'review', target: 'op-2' }, { kind: 'review', target: 'op-1' }]);
+      .toEqual([{ kind: 'review', target: 'op-2', subject: 'OP-0409' }, { kind: 'review', target: 'op-1', subject: 'OP-0412' }]);
     expect(t('pending.actions.review')).toBe('Revisar');
   });
 
@@ -229,8 +229,10 @@ describe('buildPending', () => {
     expect(summary(pending)).toEqual([['toImport', 'attention', 'ZZ9001 por importar, llega en 5 min']]);
     const proposalId = flights.find(flight => flight.flightKey === TRAFFIC_FLIGHT_KEY.demoArrival).proposalId;
     expect(pending[0]).toMatchObject({ flightKey: TRAFFIC_FLIGHT_KEY.demoArrival,
-      action: { kind: 'import', target: proposalId } });
+      action: { kind: 'import', target: proposalId, subject: 'ZZ9001' } });
     expect(t('pending.actions.import')).toBe('Importar');
+    // Its name says which flight it imports (TRA-03).
+    expect(t('pending.actionNames.import', { subject: pending[0].action.subject })).toBe('Importar ZZ9001');
     // In English inside the scope.
     expect(buildPending({ board, nowMs: noon, t: createTranslator(consoleMessages, 'en') })[0].label)
       .toBe('ZZ9001 to import, arrives in 5 min');
