@@ -20,6 +20,7 @@ import {
 import { createMotionStore } from '../../maps/traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../../maps/traffic/situationModel';
 import { createAircraft3dController } from '../../maps/core/aircraft3d';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests, setWeatherKey } from '../../maps/core/weatherChoice';
 import PositionMap from './PositionMap';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
@@ -87,6 +88,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   act(() => resetLanguageForTests('es'));
+  resetWeatherChoicesForTests();
   window.history.replaceState({}, '', '/');
   vi.restoreAllMocks();
 });
@@ -340,7 +342,13 @@ describe('PositionMap on the map engine', () => {
     // The aerodrome weather as useMdpcWeather answers it, from a synthetic answer of the API: 100° at 13 kt.
     const reading = toWeatherReading(createAerodromeWeather(), { receivedAt: Date.parse(WEATHER_NOON) });
     const weather = { status: 'success', data: reading.observation, apiStatus: reading.apiStatus, source: reading.source };
+    // The wind opens off (CLIMA-OPCIONAL, 29 November 2026): no weather source in the map until it is turned on.
     let view = renderPositions({ weather });
+    expect(Object.keys(view.map.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    view.unmount();
+    // Turned on for Mapa de posiciones, remembered by the screen: the map opens with it.
+    setWeatherKey(WEATHER_SCREENS.positions, 'weather.wind', true);
+    view = renderPositions({ weather });
     loadStyle(view.map);
     expect(view.map.options.style.sources['occ-weather-wind']).toMatchObject({ type: 'geojson' });
     expect(view.map.getSource('occ-weather-wind').data.features[0].properties).toMatchObject({ kind: 'wind',
