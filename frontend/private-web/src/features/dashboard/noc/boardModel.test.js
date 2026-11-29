@@ -558,3 +558,50 @@ describe('boardModel · a landing still to come (note of 28 November 2026)', () 
     expect(providerArrivalStatusKey(item)).toBe('landed');
   });
 });
+
+// PAN-02 (QA of 28 November 2026): departures already climbing on the live ADS-B read «Programado» on their strip. A
+// departure whose aircraft is live and in the air within half an hour of its planned time is «En vuelo».
+describe('boardModel · a departure in the air (PAN-02)', () => {
+  const at = minutes => new Date(NOW + minutes * MINUTE).toISOString();
+  const departure = (key, minutes, extra = {}) => ({ flightKey: key, direction: 'Departure', flightNumber: key,
+    phase: 'scheduled', providerStatus: 'Boarding', scheduledAt: at(minutes), estimatedAt: null, actualAt: null,
+    imported: true, turnaroundId: `t-${key}`, legId: key, stand: { code: 'A4' }, milestones: [], ...extra });
+
+  it('reads a departure whose aircraft is live and airborne as departed, «En vuelo»', () => {
+    const cm376 = departure('CM376', -34);
+    expect(flightPhaseAt(cm376, { nowMs: NOW })).toBe('scheduled');
+    expect(flightPhaseAt(cm376, { nowMs: NOW, airborne: true })).toBe('departed');
+    expect(flightStatus(cm376, { nowMs: NOW, airborne: true })).toEqual({ key: 'airborne', signal: null });
+    expect(flightStatus(cm376, { nowMs: NOW })).toEqual({ key: 'scheduled', signal: null });
+    // Within the half-hour guard, by its estimate before its schedule.
+    expect(flightStatus(departure('ZZ1', 30), { nowMs: NOW, airborne: true }).key).toBe('airborne');
+    expect(flightStatus(departure('ZZ2', 31), { nowMs: NOW, airborne: true }).key).toBe('scheduled');
+    expect(flightStatus(departure('ZZ3', 90, { estimatedAt: at(20) }), { nowMs: NOW, airborne: true }).key)
+      .toBe('airborne');
+    expect(flightStatus(departure('ZZ4', 10, { estimatedAt: at(45) }), { nowMs: NOW, airborne: true }).key)
+      .toBe('scheduled');
+    // Cancelled, diverted and completed keep their words.
+    expect(flightStatus(departure('ZZ5', -5, { phase: 'cancelled' }), { nowMs: NOW, airborne: true }).key)
+      .toBe('cancelled');
+    expect(flightStatus(departure('ZZ6', -5, { turnaround: { status: 'Completed' } }), { nowMs: NOW, airborne: true })
+      .key).toBe('completed');
+    // An arrival in the air is en route, as before: never `airborne`.
+    expect(flightStatus({ ...departure('ZZ7', -5), direction: 'Arrival', phase: 'enroute' },
+      { nowMs: NOW, airborne: true }).key).toBe('enroute');
+  });
+
+  it('marks the strip from the live air picture only, and leaves the inbound far ahead of its departure alone', () => {
+    const flights = [departure('l:cm376', -34), departure('l:later', 120),
+      departure('p:wn783', -110, { imported: false, proposalId: 'wn783', turnaroundId: null })];
+    const aircraft = [{ flightKey: 'l:cm376', quality: 'live', onGround: false },
+      { flightKey: 'l:later', quality: 'live', onGround: false },
+      // An estimated position in the air is no evidence that it left.
+      { flightKey: 'p:wn783', quality: 'estimated', onGround: false }];
+    const board = buildBoard({ flights, aircraft, nowMs: NOW, t });
+    const strip = key => [...board.departures, ...board.toImport.departures].find(item => item.flightKey === key);
+    expect(strip('l:cm376').status).toEqual({ key: 'airborne', label: 'En vuelo', signal: null });
+    expect(strip('l:cm376').time).toEqual({ at: NOW - 34 * MINUTE, kind: 'scheduled' });
+    expect(strip('l:later').status.key).toBe('scheduled');
+    expect(strip('p:wn783').status.key).toBe('scheduled');
+  });
+});

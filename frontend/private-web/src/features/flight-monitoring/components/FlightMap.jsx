@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { useOptionalOccShellChannel } from '../../admin-occ/shell/occShellContext';
 import { useOccStation } from '../../admin-occ/useOccStation';
+import { airborneFlightKeys } from '../../dashboard/noc/boardModel';
 import { counterpartPoint } from '../../maps/airport/worldAirports';
 import { PUJ_ARP, defaultFlightView, lngLatOf } from '../../maps/core/cameraPresets';
 import { matchFlight } from '../../maps/core/mapSelection';
@@ -205,9 +206,13 @@ function LiveFlightMap({
   // The chosen flight as the map flights know it, with every map flight (U5): the page's inspector reads its milestones
   // from them (both legs of a visit share its operation), with no read of its own. Told again on each new read.
   const chosenMapFlight = selectedFlightId == null ? null : matchFlight(mapFlights, String(selectedFlightId)) ?? null;
+  // PAN-02: the map flights whose aircraft is live in the air, kept by their keys so a new position of the same
+  // aircraft tells the page nothing new.
+  const airborneKey = [...airborneFlightKeys(situation.aircraft)].sort().join(' ');
+  const airborneKeys = useMemo(() => (airborneKey === '' ? EMPTY : airborneKey.split(' ')), [airborneKey]);
   useEffect(() => {
-    onSelectionFlights?.({ flight: chosenMapFlight, flights: mapFlights });
-  }, [onSelectionFlights, chosenMapFlight, mapFlights]);
+    onSelectionFlights?.({ flight: chosenMapFlight, flights: mapFlights, airborneKeys });
+  }, [onSelectionFlights, chosenMapFlight, mapFlights, airborneKeys]);
   // The ELEVANT flights the traffic draws, by key: the page does not draw them a second time.
   const drawnKeys = useMemo(() => new Set(situation.aircraft
     .filter(item => item.kind === 'aviam' && isDrawn(item)).map(item => item.flightKey)), [situation]);
@@ -293,8 +298,9 @@ function SelectionCard({ target, detail, slot = null, ...block }) {
 /**
  * The map of Monitoreo de vuelos. Inside the OCC shell (its channel present) it draws the live traffic of the station
  * (LiveFlightMap); elsewhere (isolated screens and the tests) the same map without live traffic, with the page's card
- * of its selected flight (`detail`). `onSelectionFlights({ flight, flights })` (U5) hears, inside the shell, the chosen
- * flight as the map flights know it (`null` when they do not) and the map flights themselves, after each read.
+ * of its selected flight (`detail`). `onSelectionFlights({ flight, flights, airborneKeys })` (U5) hears, inside the
+ * shell, the chosen flight as the map flights know it (`null` when they do not), the map flights themselves, after
+ * each read, and the keys of those whose aircraft is live in the air (PAN-02, boardModel.js: airborneFlightKeys).
  * `dataBlockSlot` (CN-32), an element of the page's side panel, receives the chosen flight's live data block.
  * `emphasisedFlightIds` (M8), the ids of the page's flights the board's filter keeps (`null` for every flight): inside
  * the shell the map dims the other AVIAM aircraft and their routes.

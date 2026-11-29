@@ -16,7 +16,7 @@ import OccToastStack from '../occ-ui/OccToastStack';
 import FlightBoard, { FLIGHT_BOARD_PANEL_ID } from './components/FlightBoard';
 import FlightInspector from './components/FlightInspector';
 import FlightMap from './components/FlightMap';
-import { buildFlightBoard, filterBoard, findBoardFlight } from './flightBoardModel';
+import { buildFlightBoard, filterBoard, findBoardFlight, notImportedCount } from './flightBoardModel';
 import { flightMonitoringMessages } from './flightMonitoringMessages';
 import { useFlightAlerts } from './useFlightAlerts';
 import { useIsTabletBreakpoint } from './useIsTabletBreakpoint';
@@ -161,8 +161,10 @@ export default function FlightMonitoringPage({
 
   // The map flights the map has read (M8): their phases tell the board «En vuelo» and «En tierra» (no read of its own).
   const mapFlights = mapChoice?.flights ?? null;
-  const board = useMemo(() => buildFlightBoard(flights, { nowMs, t, stationCode: code, mapFlights }),
-    [flights, nowMs, t, code, mapFlights]);
+  // PAN-02: the map flights whose aircraft the map shows live in the air, so an airborne departure reads «En vuelo».
+  const airborneKeys = mapChoice?.airborneKeys ?? null;
+  const board = useMemo(() => buildFlightBoard(flights, { nowMs, t, stationCode: code, mapFlights, airborneKeys }),
+    [flights, nowMs, t, code, mapFlights, airborneKeys]);
   const shown = filterBoard(board, filter, search);
   // The board's filter on the map (M8): the flights it keeps stand out and the rest is dimmed; nothing is dimmed while
   // it keeps every flight. Kept by its ids, so the clock's re-renders hand the map the same list; the key is a template
@@ -238,6 +240,8 @@ export default function FlightMonitoringPage({
   const boardProps = {
     board, state, labels, filter, onFilterChange: setFilter, search, onSearchChange: setSearch, selectedId,
     onSelect: selectStrip, nowMs, timeZone,
+    // MON-09: the empty board names the AVIAM flights the map draws that wait to be imported.
+    notImported: notImportedCount(mapFlights),
   };
   const inspecting = selectedStrip !== null;
   const milestones = mapChoice?.flight ? inspectorMilestones(mapChoice.flight, mapChoice.flights, language) : null;

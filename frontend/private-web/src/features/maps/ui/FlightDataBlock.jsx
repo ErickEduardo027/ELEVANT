@@ -240,14 +240,15 @@ const RUNWAY_SOURCES = new Set(['live', 'wind', 'default']);
  * The stand and runway line of an ELEVANT flight: «Posición A5 · Pista 08»; a departure that has left says where from.
  * A demo flight always names 08 (contracts 2.3); a real flight the runway its estimated path uses (PR M6, from the
  * telemetry: `runwayIdent`, `runwaySource`) with where that choice comes from, «Pista 08 (por el tráfico)», and none
- * while the map has no path for it.
+ * while the map has no path for it. `left` (PAN-02) says that the caller knows the departure has left, its aircraft
+ * live in the air (departedInTheAir) before its runway time: «Salió de la posición A5».
  */
-export function standWords(flight, t, telemetry = null) {
+export function standWords(flight, t, telemetry = null, { left = false } = {}) {
   if (!flight) return null;
   const assigned = text(flight.stand?.code);
   const suggested = text(flight.suggestedStandCode);
   let stand = t('dataBlock.noStand');
-  if (assigned) stand = t(hasLeft(flight) ? 'dataBlock.leftStand' : 'dataBlock.stand', { code: normalizeStandCode(assigned) });
+  if (assigned) stand = t(left === true || hasLeft(flight) ? 'dataBlock.leftStand' : 'dataBlock.stand', { code: normalizeStandCode(assigned) });
   else if (suggested) stand = t('dataBlock.suggestedStand', { code: normalizeStandCode(suggested) });
   if (flight.isDemo === true) return `${stand} · ${t('dataBlock.runway', { id: DEMO_RUNWAY })}`;
   const runway = text(telemetry?.runwayIdent);
@@ -386,7 +387,8 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
 
       {aircraft !== null && <Telemetry telemetry={telemetry} t={t} locale={locale} />}
 
-      {flight !== null && <p className="border-t border-occ-line pt-2">{standWords(flight, t, telemetry)}</p>}
+      {flight !== null && <p className="border-t border-occ-line pt-2">{standWords(flight, t, telemetry,
+        { left: departedInTheAir(flight, { nowMs, airborne }) })}</p>}
 
       {shownStatus !== null && <p data-status-line="" className="font-semibold text-occ-text">{shownStatus}</p>}
 

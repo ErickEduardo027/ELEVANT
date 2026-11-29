@@ -192,6 +192,33 @@ describe('FlightDataBlock', () => {
     expect(block()).toHaveTextContent('Aterrizó 10:58 · hace 2 min');
   });
 
+  it('a departure whose aircraft flies live has left, within half an hour of its time (PAN-02, note of 28 November 2026)', () => {
+    // ZZ161's aircraft climbs live as ZZZ162 before the provider sends the departure's runway time.
+    const raw = createAirPicture();
+    const picture = toPictureModel({ ...raw, aircraft: raw.aircraft.map(item => (item.hex === HEX.arrival
+      ? { ...item, callsign: 'ZZZ162', matchedFlightKey: KEY.departure, matchedBy: 'Callsign', altitudeFeet: 3_400,
+        verticalRateFeetPerMinute: 1_800 }
+      : item)) });
+    const situationAt = offsetS => {
+      const legs = createMapFlights();
+      return buildSituation({ picture, nowMs: NOON, flights: toFlightsModel({ ...legs, flights: legs.flights.map(row => (
+        row.flightKey === KEY.departure ? { ...row, phase: 'scheduled', scheduledAt: trafficInstant(offsetS),
+          estimatedAt: null, actualAt: null, actualKind: null } : row)) }) });
+    };
+    // Due ten minutes ago: «Salió 10:50 · ADS-B est.», its planned time and no count, never «Debía salir».
+    renderBlock({ kind: 'flight', id: KEY.departure }, { situation: situationAt(-600) });
+    expect(block()).toHaveTextContent('Salió 10:50 · ADS-B est.');
+    expect(block()).not.toHaveTextContent('Debía salir');
+    expect(block()).not.toHaveTextContent('hace 10 min');
+    expect(block()).toHaveTextContent('Salió de la posición A5');
+    cleanup();
+    // Due in 40 minutes: the aircraft in the air is not yet this departure.
+    renderBlock({ kind: 'flight', id: KEY.departure }, { situation: situationAt(40 * 60) });
+    expect(block()).toHaveTextContent('Sale 11:40 · en 40 min');
+    expect(block()).not.toHaveTextContent('ADS-B est.');
+    expect(block()).not.toHaveTextContent('Salió de la posición');
+  });
+
   it('speaks of the leg the chosen aircraft flies when a visit or a turnaround names both', () => {
     // After the stop-over the picture gives ZZ161's aircraft to its departure: it took off a minute ago as ZZZ162.
     const raw = createAirPicture();
