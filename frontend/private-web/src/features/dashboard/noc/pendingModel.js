@@ -40,13 +40,18 @@ const NO_ROWS = Object.freeze([]);
 const isObject = value => value !== null && typeof value === 'object';
 const normalize = value => String(value ?? '').replace(/[\s_-]+/g, '').toLowerCase();
 
-// The deadline of a turnaround: the arrival's best time, else the departure's, with the direction it belongs to. The
-// board's map leg is fresher than the planning snapshot when the map holds the visit.
+// Whether a strip of the board is a departure in the air (PAN-02: its aircraft live and airborne, boardModel.js:
+// flightStatus `airborne`).
+const inTheAir = strip => strip?.direction === 'Departure' && strip.status?.key === 'airborne';
+
+// The deadline of a turnaround: the arrival's best time, else the departure's, with the direction it belongs to and
+// whether that departure is already in the air (`airborne`). The board's map leg is fresher than the planning snapshot
+// when the map holds the visit.
 function deadlineOf(flight, visit) {
   const arrival = visit?.arrival?.time ?? bestTime(flight.arrival);
   if (arrival) return { time: arrival, direction: 'Arrival' };
   const departure = visit?.departure?.time ?? bestTime(flight.departure);
-  return departure ? { time: departure, direction: 'Departure' } : null;
+  return departure ? { time: departure, direction: 'Departure', airborne: inTheAir(visit?.departure) } : null;
 }
 
 // The stand of a turnaround: the one its map flights give it when the board holds its visit from them (boardModel.js:
@@ -61,11 +66,13 @@ const isLanding = deadline => deadline.direction === 'Arrival' && deadline.time.
 
 /**
  * «llega en 23 min», «llega ahora», «llegó hace 5 min» (an actual time), «aterrizó hace 5 min» (an arrival's runway
- * time) or «debía llegar hace 5 min» (a time that passed with nothing recorded); the same for a departure. An empty
- * text without a deadline.
+ * time) or «debía llegar hace 5 min» (a time that passed with nothing recorded); the same for a departure, and «en
+ * vuelo» for a departure whose aircraft is live in the air (PAN-02), never «debía salir». An empty text without a
+ * deadline.
  */
 function whenWords(deadline, nowMs, t) {
   if (deadline === null) return '';
+  if (deadline.airborne === true) return t('pending.when.airborne');
   const parts = relativeTimeParts(deadline.time.at, nowMs);
   if (parts === null) return '';
   const leg = deadline.direction === 'Arrival' ? 'arrives' : 'departs';
@@ -78,8 +85,9 @@ function whenWords(deadline, nowMs, t) {
 
 const withWhen = (what, when, t) => (when === '' ? what : t('pending.withWhen', { what, when }));
 
-// Amber once due within the hour of contratos 2.4, or overdue; a plain notice otherwise.
-const priorityOf = (deadline, nowMs) => (deadline !== null && Number.isFinite(nowMs)
+// Amber once due within the hour of contratos 2.4, or overdue; a plain notice otherwise, and for a departure already in
+// the air (PAN-02): it is not late.
+const priorityOf = (deadline, nowMs) => (deadline !== null && deadline.airborne !== true && Number.isFinite(nowMs)
   && deadline.time.at - nowMs <= DUE_SOON_MS ? 'attention' : 'notice');
 
 const nameOf = flight => flight.arrival?.flightNumber ?? flight.departure?.flightNumber ?? flight.operationCode ?? '';
@@ -106,7 +114,7 @@ function entry(kind, key, fields) {
  * - `toReview` («Revisar»): an operation of the queue awaiting OCC's decision, a notice;
  * - `overdue`: an aircraft still on its stand after its departure time (the board's visits, on their stand by the
  *   evidence of the stand states, boardModel.js: aircraftOnStand), amber, with no action of its own (the console
- *   selects the flight);
+ *   selects the flight); never a departure whose aircraft is live in the air (PAN-02);
  * - `openAfterDeparture` (N30): a visit of the board whose operation is still on the agent's side (Assigned,
  *   InProgress or Returned, never PendingReview or Approved) more than an hour after its aircraft left the stand
  *   (`departedAt`: its PUSHBACK, its departure once it departed, the demo clock's off-block or, out of the map's window,
@@ -164,7 +172,7 @@ export function buildPending({ board = null, planningFlights = null, readiness =
   const proposals = [...(toImport.arrivals ?? NO_ROWS),
     ...(toImport.departures ?? NO_ROWS).filter(item => !item.visitKey || !pairs.has(item.visitKey))];
   for (const item of proposals) {
-    const deadline = item.time ? { time: item.time, direction: item.direction } : null;
+    const deadline = item.time ? { time: item.time, direction: item.direction, airborne: inTheAir(item) } : null;
     entries.push(entry('toImport', item.flightKey, {
       priority: priorityOf(deadline, nowMs), at: deadline?.time.at ?? null, flightKey: item.flightKey,
       label: withWhen(t('pending.toImport', { flight: item.flightNumber }), whenWords(deadline, nowMs, t), t),
@@ -174,7 +182,7 @@ export function buildPending({ board = null, planningFlights = null, readiness =
 
   for (const visit of board?.visits ?? NO_ROWS) {
     const departure = visit?.departure;
-    if (!visit?.onStand || visit.ended || !departure?.time || !Number.isFinite(nowMs)) continue;
+    if (!visit?.onStand || visit.ended || !departure?.time || !Number.isFinite(nowMs) || inTheAir(departure)) continue;
     if (departure.time.at >= nowMs) continue;
     entries.push(entry('overdue', visit.id, {
       priority: 'attention', at: departure.time.at, flightKey: departure.flightKey, turnaroundId: visit.turnaroundId,

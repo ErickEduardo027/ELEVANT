@@ -1,5 +1,6 @@
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
+import { departedInTheAir, inTheAirForItsFlight } from '../../maps/core/airborneDeparture';
 import { endsItsVisit, matchFlight } from '../../maps/core/mapSelection';
 import { delayChipOf, delayMinutesOf } from '../../occ-ui/occDelay';
 import { isInOperation } from '../../occ-ui/statusVocabulary';
@@ -32,7 +33,7 @@ export const VISIT_FILTERS = Object.freeze(['all', 'inOperation', 'needsResource
 
 /** The status words of a strip (consoleMessages `status.*`). */
 export const FLIGHT_STATUS_KEYS = Object.freeze(['noStand', 'approaching', 'enroute', 'landed', 'onStand', 'inOperation',
-  'scheduled', 'departed', 'cancelled', 'diverted', 'completed', 'unknown']);
+  'scheduled', 'departed', 'airborne', 'cancelled', 'diverted', 'completed', 'unknown']);
 
 const TIME_FIELDS = Object.freeze([['actualAt', 'actual'], ['estimatedAt', 'estimated'], ['scheduledAt', 'scheduled']]);
 const CLOSED = new Set(['completed', 'cancelled', 'diverted']);
@@ -52,13 +53,28 @@ export function instantMs(value) {
 }
 
 /**
+ * Whether a leg's actual time is still ahead of `nowMs` (the server's time): then it is the provider's prediction (its
+ * runway time for a flight it still expects, PAN-01 and MON-06 of 28 November 2026), never what happened. The server
+ * sends no such time since that note; a read from before it, or a clock that moved, still may.
+ */
+export function actualAhead(leg, nowMs) {
+  const actual = isObject(leg) ? instantMs(leg.actualAt) : null;
+  return actual !== null && Number.isFinite(nowMs) && actual > nowMs;
+}
+
+/**
  * The best time of a leg (a map flight or a planning leg): its actual time, else its estimate, else its schedule, as
  * `{ at, kind }` with `at` in milliseconds and `kind` `actual`, `estimated` or `scheduled`; `null` without any. An
  * actual time keeps the kind a map flight gives it (contracts 1.3) as `actualKind`: `Runway`, which only says that the
- * aircraft landed or took off, or `OnBlock`, OCC's «Registrar llegada» (N23). A planning leg tells none.
+ * aircraft landed or took off, or `OnBlock`, OCC's «Registrar llegada» (N23). A planning leg tells none. With `nowMs`,
+ * an actual time still ahead (actualAhead) is only an estimate: the estimate, else that time, of kind `estimated`, so
+ * a strip never says «real» of a time to come.
  */
-export function bestTime(leg) {
+export function bestTime(leg, nowMs = null) {
   if (!isObject(leg)) return null;
+  if (actualAhead(leg, nowMs)) {
+    return Object.freeze({ at: instantMs(leg.estimatedAt) ?? instantMs(leg.actualAt), kind: 'estimated' });
+  }
   for (const [field, kind] of TIME_FIELDS) {
     const at = instantMs(leg[field]);
     if (at === null) continue;
@@ -66,6 +82,17 @@ export function bestTime(leg) {
       ? { at, kind, actualKind: leg.actualKind } : { at, kind });
   }
   return null;
+}
+
+/**
+ * The time a strip shows of a map flight at `nowMs` (bestTime with the server's time), and for an arrival whose aircraft
+ * is live in the air (`airborne`, airborneFlightKeys) its estimate or schedule, never its runway time as «real»: a live
+ * position contradicts that landing (note of 28 November 2026). An on-block time OCC recorded stays.
+ */
+export function shownTime(flight, { nowMs, airborne = false } = {}) {
+  if (airborne === true && flight?.direction === 'Arrival' && flight.actualKind !== 'OnBlock'
+    && instantMs(flight.actualAt) !== null) return bestTime({ ...flight, actualAt: null }, nowMs);
+  return bestTime(flight, nowMs);
 }
 
 /** Whether the operation of a leg has the milestone `code` with a time (the map flights carry the recorded ones). */
@@ -109,10 +136,38 @@ const ARRIVAL_PHASE_KEYS = new Map([['scheduled', 'scheduled'], ['departed', 'en
 const arrivalPhaseKey = phase => ARRIVAL_PHASE_KEYS.get(phase) ?? 'unknown';
 
 /**
+ * The phase of a map flight (contracts 1.3) at `nowMs`, as the board reads it (normalized, lower-case), by the rule of
+ * the note of 28 November 2026 (PAN-01, MON-06): a flight is `landed` (or `departed`) by its runway time only once that
+ * time has gone by and, for an arrival, while no live position says that its aircraft is still in the air.
+ * - an actual time still ahead (actualAhead) decides nothing: the provider's word decides, as the server would
+ *   (PROVIDER_WORD_PHASES; an arrival still expected whose estimate, else schedule, has come is `enroute`);
+ * - an arrival `landed` whose aircraft the air picture shows live and airborne (`airborne`) is `enroute`;
+ * - a departure whose aircraft is live and airborne within DEPARTED_EARLY_MS of its planned time is `departed` (PAN-02,
+ *   maps/core/airborneDeparture.js: departedInTheAir), whatever the provider still says.
+ * Any other phase is the server's.
+ */
+export function flightPhaseAt(flight, { nowMs, airborne = false } = {}) {
+  const phase = normalize(flight?.phase);
+  const arrival = flight?.direction === 'Arrival';
+  if ((phase === 'landed' || phase === 'departed') && actualAhead(flight, nowMs)) {
+    const word = normalize(flight.providerStatus);
+    const said = word === '' ? 'scheduled' : (PROVIDER_WORD_PHASES.get(word) ?? 'unknown');
+    if (said === 'arrived' || said === 'landed') return arrival ? 'enroute' : 'scheduled';
+    if (said !== 'scheduled') return said;
+    const planned = instantMs(flight.estimatedAt) ?? instantMs(flight.actualAt) ?? instantMs(flight.scheduledAt);
+    return arrival && planned !== null && nowMs >= planned ? 'enroute' : 'scheduled';
+  }
+  if (arrival && airborne === true && (phase === 'landed' || phase === 'arrived')) return 'enroute';
+  if (departedInTheAir(flight, { nowMs, airborne })) return 'departed';
+  return phase;
+}
+
+/**
  * What a map flight is doing, as a status key and its signal (contratos 2.4: a normal state carries no hue):
  * - a cancelled or diverted leg asks for attention; a turnaround Completed is `completed`;
  * - an arrival without an assigned stand is «Llegada sin posición asignada» (`noStand`), amber once it is due within
  *   DUE_SOON_MS (or overdue);
+ * - a departure in the air (PAN-02: its aircraft live and airborne, departedInTheAir) is `airborne`, «En vuelo»;
  * - a departure that departed (its phase, or its PUSHBACK) is `departed`;
  * - a visit in operation (isInOperation: its turnaround InProgress, or its operation InProgress or Returned) is
  *   `inOperation`; an aircraft on its stand is `onStand`: `onStand` when the caller read it over the legs of the visit
@@ -122,14 +177,15 @@ const arrivalPhaseKey = phase => ARRIVAL_PHASE_KEYS.get(phase) ?? 'unknown';
  *   when it departed from its origin) or `scheduled`; a departure `scheduled`. Anything else is `unknown`.
  * Returns `{ key, signal }`, `signal` `null` or `attention`.
  */
-export function flightStatus(flight, { nowMs, onStand } = {}) {
-  const phase = normalize(flight?.phase);
+export function flightStatus(flight, { nowMs, onStand, airborne = false } = {}) {
+  const phase = flightPhaseAt(flight, { nowMs, airborne });
   const arrival = flight?.direction === 'Arrival';
   if (phase === 'cancelled') return { key: 'cancelled', signal: 'attention' };
   if (phase === 'diverted') return { key: 'diverted', signal: 'attention' };
   if (normalize(flight?.turnaround?.status) === 'completed') return { key: 'completed', signal: null };
+  if (departedInTheAir(flight, { nowMs, airborne })) return { key: 'airborne', signal: null };
   if (arrival && assignedStandCode(flight) === null) {
-    return { key: 'noStand', signal: dueSoon(bestTime(flight), nowMs) ? 'attention' : null };
+    return { key: 'noStand', signal: dueSoon(bestTime(flight, nowMs), nowMs) ? 'attention' : null };
   }
   if (!arrival && (phase === 'departed' || phase === 'enroute' || hasMilestone(flight, 'PUSHBACK'))) {
     return { key: 'departed', signal: null };
@@ -161,11 +217,13 @@ const PROVIDER_WORD_PHASES = new Map([
  * Boarding, GateClosed and Delayed, or no word, `scheduled`; Departed and EnRoute `enroute`; Approaching
  * `approaching`; Arrived `landed`; Canceled, Cancelled and CanceledUncertain `cancelled`; Diverted `diverted`; any
  * other word `unknown`. It has no clock: an arrival the provider still expects stays `scheduled` after its time, when
- * the server's phase is already `enroute`. Only for an arrival: `null` for anything else.
+ * the server's phase is already `enroute`. Only for an arrival: `null` for anything else. With `nowMs`, a runway time
+ * still ahead is the provider's prediction (note of 28 November 2026) and decides nothing: the word does.
  */
-export function providerArrivalStatusKey(item) {
+export function providerArrivalStatusKey(item, nowMs = null) {
   if (item?.direction !== 'Arrival') return null;
-  if (instantMs(item.runwayAt) !== null) return 'landed';
+  const runwayAt = instantMs(item.runwayAt);
+  if (runwayAt !== null && !(Number.isFinite(nowMs) && runwayAt > nowMs)) return 'landed';
   const word = String(item.providerStatus ?? '').trim().toLowerCase();
   return arrivalPhaseKey(word === '' ? 'scheduled' : (PROVIDER_WORD_PHASES.get(word) ?? 'unknown'));
 }
@@ -178,11 +236,12 @@ function planningLegStatus(turnaround, leg, direction, nowMs) {
   if (status === 'diverted') return { key: 'diverted', signal: 'attention' };
   if (status === 'completed') return { key: 'completed', signal: null };
   if (direction === 'Arrival' && !turnaround.stand?.code) {
-    return { key: 'noStand', signal: dueSoon(bestTime(leg), nowMs) ? 'attention' : null };
+    return { key: 'noStand', signal: dueSoon(bestTime(leg, nowMs), nowMs) ? 'attention' : null };
   }
-  if (direction === 'Departure' && leg.actualAt) return { key: 'departed', signal: null };
+  const happened = Boolean(leg.actualAt) && !actualAhead(leg, nowMs);
+  if (direction === 'Departure' && happened) return { key: 'departed', signal: null };
   if (isInOperation(turnaround)) return { key: 'inOperation', signal: null };
-  if (direction === 'Arrival' && leg.actualAt) return { key: 'landed', signal: null };
+  if (direction === 'Arrival' && happened) return { key: 'landed', signal: null };
   return { key: 'scheduled', signal: null };
 }
 
@@ -207,15 +266,16 @@ function strip(fields, status, t) {
  * One map flight as a strip of the board: the shape of OccFlightStrip plus the keys the console selects with. `facts`
  * are those of its visit (visitFactsOf), when it has one.
  */
-function mapStrip(flight, { nowMs, t, estimatedKeys }, facts) {
+function mapStrip(flight, { nowMs, t, estimatedKeys, airborneKeys }, facts) {
+  const airborne = airborneKeys.has(flight.flightKey);
   return strip({
     id: flight.flightKey, flightKey: flight.flightKey, visitKey: flight.visitKey ?? null, legId: flight.legId ?? null,
     turnaroundId: flight.turnaroundId ?? null, proposalId: flight.proposalId ?? null,
     imported: flight.imported === true, direction: flight.direction, flightNumber: flight.flightNumber ?? '',
     counterpartIata: flight.counterpart?.iataCode ?? null,
-    time: bestTime(flight), standCode: assignedStandCode(flight),
+    time: shownTime(flight, { nowMs, airborne }), standCode: assignedStandCode(flight),
     demo: flight.isDemo === true, estimated: estimatedKeys.has(flight.flightKey), delayMinutes: delayMinutesOf(flight),
-  }, flightStatus(flight, { nowMs, onStand: facts?.onStand }), t);
+  }, flightStatus(flight, { nowMs, onStand: facts?.onStand, airborne }), t);
 }
 
 /** A leg of a planning turnaround as a strip (`flightKey` null: the map does not hold it). */
@@ -224,7 +284,7 @@ function planningStrip(turnaround, leg, direction, { nowMs, t }) {
   return strip({
     id: leg.id ? `l:${leg.id}` : `${turnaround.id}:${direction}`, flightKey: null, visitKey: `t:${turnaround.id}`,
     legId: leg.id ?? null, turnaroundId: turnaround.id, proposalId: null, imported: true, direction,
-    flightNumber: leg.flightNumber ?? '', counterpartIata: counterpart?.iataCode ?? null, time: bestTime(leg),
+    flightNumber: leg.flightNumber ?? '', counterpartIata: counterpart?.iataCode ?? null, time: bestTime(leg, nowMs),
     standCode: assignedStandCode(turnaround), demo: turnaround.isDemo === true, estimated: false,
     delayMinutes: delayMinutesOf(leg),
   }, planningLegStatus(turnaround, leg, direction, nowMs), t);
@@ -377,6 +437,18 @@ const byVisitTime = (left, right) => (left.sortAt !== right.sortAt ? (left.sortA
   : String(left.id).localeCompare(String(right.id)));
 
 /**
+ * The flight keys of the aircraft the air picture shows live and in the air (`quality: 'live'`, `onGround: false`): a
+ * live position that contradicts a landing (flightPhaseAt). An estimated or stale position contradicts nothing. A
+ * departure's aircraft counts only when it is outbound (maps/core/airborneDeparture.js: inTheAirForItsFlight, matched
+ * by callsign or climbing): the inbound still on its approach, given to a departure by its registration, is not it.
+ */
+export function airborneFlightKeys(aircraft) {
+  return new Set((Array.isArray(aircraft) ? aircraft : [])
+    .filter(item => inTheAirForItsFlight(item) && typeof item.flightKey === 'string')
+    .map(item => item.flightKey));
+}
+
+/**
  * The board of the console at `nowMs`:
  * - `arrivals` and `departures`: the map flights of the station (`flights`, contratos 1.3) whose best time is at most
  *   BOARD_HOURS_BACK before now (boardFlightsOf: the map reads further back, M3) as strips sorted by their
@@ -384,7 +456,9 @@ const byVisitTime = (left, right) => (left.sortAt !== right.sortAt ? (left.sortA
  *   counterpartIata, time: { at, kind } | null, standCode, status: { key, label, signal }, demo, estimated, sortAt }`
  *   (the shape of OccFlightStrip). `standCode` is the assigned stand, never the suggestion of a demo flight; `demo` is
  *   the server's mark; `estimated` only when the aircraft the map draws for that flight is at an estimated position
- *   (`aircraft`, the situation's, quality `estimated`): a demo or estimated time already says «est.» by its kind.
+ *   (`aircraft`, the situation's, quality `estimated`): a demo or estimated time already says «est.» by its kind. A
+ *   time still ahead is never «real» (bestTime with `nowMs`) and an arrival is `landed` only by flightPhaseAt: its
+ *   landing gone by, and no live airborne aircraft of `aircraft` for it (airborneFlightKeys).
  * - `toImport`: `{ arrivals, departures }`, the flights the feed proposes that OCC has not imported (a proposal not
  *   imported: the contracted airlines' flights the map flights already carry), demo ones included and marked. They are
  *   not repeated in `arrivals` and `departures`.
@@ -407,7 +481,7 @@ export function buildBoard({ flights = NO_ROWS, aircraft = NO_ROWS, planningTurn
   const rows = boardFlightsOf(flights, nowMs).filter(row => isObject(row) && typeof row.flightKey === 'string');
   const estimatedKeys = new Set((Array.isArray(aircraft) ? aircraft : [])
     .filter(item => item?.quality === 'estimated' && typeof item.flightKey === 'string').map(item => item.flightKey));
-  const context = { nowMs, t, estimatedKeys };
+  const context = { nowMs, t, estimatedKeys, airborneKeys: airborneFlightKeys(aircraft) };
   const plans = new Map((Array.isArray(planningTurnarounds) ? planningTurnarounds : [])
     .filter(item => isObject(item) && typeof item.id === 'string').map(item => [item.id, item]));
   // The legs of each turnaround, the two of a visit together. A pair still to import has no turnaround yet: it waits in

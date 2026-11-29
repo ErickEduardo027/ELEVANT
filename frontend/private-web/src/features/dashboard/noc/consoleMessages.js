@@ -89,6 +89,8 @@ export const consoleMessages = {
       inOperation: 'En operación',
       scheduled: 'Programado',
       departed: 'Salió',
+      // PAN-02: a departure whose aircraft the live ADS-B shows in the air, before any runway time.
+      airborne: 'En vuelo',
       cancelled: 'Cancelado',
       diverted: 'Desviado',
       completed: 'Completada',
@@ -133,6 +135,8 @@ export const consoleMessages = {
         departsNow: 'sale ahora',
         departsPast: 'salió hace {duration}',
         departsDue: 'debía salir hace {duration}',
+        // PAN-02: its aircraft is live in the air, whatever its planned time says.
+        airborne: 'en vuelo',
       },
       empty: 'No hay pendientes.',
       actions: {
@@ -417,6 +421,7 @@ export const consoleMessages = {
       inOperation: 'In operation',
       scheduled: 'Scheduled',
       departed: 'Departed',
+      airborne: 'Airborne',
       cancelled: 'Cancelled',
       diverted: 'Diverted',
       completed: 'Completed',
@@ -458,6 +463,7 @@ export const consoleMessages = {
         departsNow: 'departs now',
         departsPast: 'departed {duration} ago',
         departsDue: 'was due to depart {duration} ago',
+        airborne: 'airborne',
       },
       empty: 'Nothing is pending.',
       actions: {

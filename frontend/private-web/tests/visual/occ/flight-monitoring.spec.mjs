@@ -139,7 +139,8 @@ test.describe('Monitoreo de vuelos as a work map', () => {
     test(`the empty day at ${size}`, async ({ page, isolation }, testInfo) => {
       const { map } = await openMonitoring(page, isolation, { viewport, empty: true });
       await expect(board(page).getByText('Sin vuelos para mostrar')).toBeVisible();
-      await expect(board(page).getByText('No hay vuelos relacionados con la estación en este momento.')).toBeVisible();
+      // MON-09: the board lists the imported flights only, and says so (with the map's flights still to import).
+      await expect(board(page).getByText(/^Ningún vuelo importado todavía/)).toBeVisible();
       await expect(strips(page)).toHaveCount(0);
       await mapReady(map);
       await expect(map).toHaveAttribute('data-occ-settled', 'true', { timeout: 60_000 });

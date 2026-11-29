@@ -3258,6 +3258,78 @@ No cambia la API, lo que lee la pantalla ni su cadencia.
 
 Probado con Vitest, ESLint y el typecheck; sin captura ni revisión en el VPS.
 
+## Estados de vuelo que no se adelantan a los hechos (PAN-01, MON-06)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-estados` (28 de noviembre de 2026, sin desplegar), que esa
+verificación no cubre. Las decisiones están en la nota del 28 de noviembre de
+2026 de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md). La
+QA de ese día en el VPS vio llegadas en el aire mostradas como aterrizadas, con
+una hora «real» en el futuro: el proveedor manda su hora de pista también como
+predicción de un vuelo que todavía espera.
+
+- **Panorama**
+  ([tablero](../../frontend/private-web/src/features/dashboard/noc/boardModel.js),
+  [cifras](../../frontend/private-web/src/features/dashboard/noc/consoleModel.js)).
+  Una tira dice «real» solo de una hora que ya pasó. Una hora futura es «est.»
+  con «en N min». Una llegada cuyo avión el mapa muestra en vivo y en el aire no
+  dice «Aterrizó». «Llegan en 60 min» cuenta las llegadas que el tablero muestra
+  por llegar en la próxima hora, incluidas las de «Por importar».
+- **Monitoreo de vuelos y mapas**
+  ([tablero](../../frontend/private-web/src/features/flight-monitoring/flightBoardModel.js),
+  [bloque del vuelo](../../frontend/private-web/src/features/maps/ui/FlightDataBlock.jsx),
+  [panel de «Seguir en 3D»](../../frontend/private-web/src/features/maps/ui/followPanelModel.js)).
+  Siguen la misma regla: el bloque dice «Llega 22:48 · en 22 min», nunca
+  «Aterrizó 22:48 · en 22 min», y el panel no da «Real» de una hora por venir.
+  El diálogo de vuelos del proveedor dice «aterriza est.» o «despega est.».
+- **API.** El contrato no cambia, pero `GET occ/map/flights` y el feed dejan de
+  tratar como real una hora de pista futura, así que la API necesita su propio
+  despliegue además del de la web.
+
+Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
+de la API; no se revisó en un navegador ni en el VPS, y nada de esto acredita
+un despliegue.
+
+### Salidas en el aire y tablero vacío de Monitoreo (PAN-02, MON-09)
+
+Misma rama y mismo día, sin desplegar; las decisiones están en la nota de
+[ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md) sobre PAN-02.
+
+- **Salidas en el aire**
+  ([regla](../../frontend/private-web/src/features/maps/core/airborneDeparture.js)).
+  Una salida sin hora real cuyo avión el mapa muestra en vivo y en el aire ya
+  salió, si su hora prevista no queda más de 30 minutos por delante. Panorama y
+  su lista de pendientes dicen «En vuelo», nunca «Debía salir»; el bloque del
+  vuelo dice «Salió 15:08 · ADS-B est.»; el tablero de Monitoreo dice «En
+  vuelo» y la cuenta en ese filtro.
+- **Tablero vacío de Monitoreo**
+  ([tablero](../../frontend/private-web/src/features/flight-monitoring/components/FlightBoard.jsx)).
+  El tablero lista solo los vuelos importados. Vacío, dice «Ningún vuelo
+  importado todavía.» y, si el mapa dibuja vuelos de AVIAM sin importar, cuántos
+  son y que se importan desde «Por importar» o con «Importar vuelos» en el
+  tablero de Panorama.
+
+Se verificó con pruebas unitarias y de componentes de la web; no se revisó en
+un navegador ni en el VPS, y nada de esto acredita un despliegue.
+
+### Revisión de las salidas en el aire y de la hora de pista (29 de noviembre)
+
+Misma rama, sin desplegar; las decisiones están en la nota del 29 de noviembre
+de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md).
+
+- **Solo cuenta un avión que sale.** El avión en vivo en el aire de una salida
+  la da por despegada solo si el emparejador lo dio por el indicativo o si
+  sube. El avión que todavía llega en aproximación, dado a la salida por su
+  matrícula, no la quita de «Debía salir».
+- **La hora de pista se juzga cuando el proveedor la dijo.** Una hora de pista
+  prevista que nadie refrescó sigue siendo una estimación cuando el reloj la
+  pasa, en las propuestas igual que en los tramos importados, hasta el
+  siguiente sondeo. Importar el vuelo no la vuelve real.
+
+Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
+SQL de la API en LocalDB; no se revisó en un navegador ni en el VPS, y nada de
+esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |

@@ -135,7 +135,10 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   const rows = Array.isArray(flights) ? flights : (flights?.flights ?? null);
   const flight = item?.flightKey && Array.isArray(rows) ? rows.find(row => row?.flightKey === item.flightKey) ?? null : null;
   const facts = flightFacts(item, flight, { station: { code: stationCode, point: PUJ_ARP } });
-  const operation = operationFacts(flight, item, { locale, language });
+  // The instant of the aircraft's picture (its position plus its age): an actual time after it is still to come.
+  const nowMs = Number.isFinite(item?.positionAt) ? item.positionAt + (Number.isFinite(item.ageS) ? item.ageS : 0) * 1_000
+    : null;
+  const operation = operationFacts(flight, item, { locale, language, nowMs });
   const added = typeof operational === 'function' ? (flight ? operational(flight) : null) : operational;
   const isFacts = added !== null && typeof added === 'object' && !('$$typeof' in added)
     && (Array.isArray(added.agents) || Array.isArray(added.notes) || Array.isArray(added.services));

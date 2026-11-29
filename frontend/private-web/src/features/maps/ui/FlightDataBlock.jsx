@@ -7,6 +7,7 @@ import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
 import OccPlate from '../../occ-ui/OccPlate';
 import OccStandSwatch from '../../occ-ui/OccStandSwatch';
+import { departedInTheAir, inTheAirForItsFlight } from '../core/airborneDeparture';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
@@ -35,6 +36,8 @@ export const DEMO_RUNWAY = '08';
 const LEVEL_FPM = 300;
 // Within this of now a time is «ahora».
 const NOW_MS = 30_000;
+// Feet per minute, the telemetry's vertical rate, in metres per second.
+const FOOT_PER_MINUTE_MS = 0.3048 / 60;
 const STEP_MS = 5_000;
 
 const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -104,8 +107,14 @@ function milestoneAt(flight, code) {
  * - when the provider says so before it gives a time (an arrival `landed` or `arrived`, a departure `departed`): the
  *   same verb with the planned time, named as such, and no count that would date it («Aterrizó · hora prevista 11:10»);
  * - a planned time gone by is overdue («Debía llegar 11:10 · hace 5 min»); one still to come, «Llega 11:10 · en 10 min».
+ * An actual time still ahead of `nowMs` is the provider's prediction (PAN-01, MON-06, note of 28 November 2026), never
+ * what happened: it is the planned time when the flight has no estimate, and the phase it gave (`landed`, `departed`)
+ * says nothing, so an arrival still in the air reads «Llega 22:48 · en 22 min», never «Aterrizó». With `airborne` (its
+ * aircraft live and in the air) an arrival's runway time does not say that it landed either, and a departure without
+ * its runway time has left (PAN-02, departedInTheAir: within half an hour of its planned time): «Salió 15:08 · ADS-B
+ * est.», its planned time and no count, never «Debía salir».
  */
-export function flightTimeLine(flight, nowMs, { t, locale }) {
+export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
   if (!flight) return null;
   if (flight.isDemo === true && flight.demo?.state === 'Cancelled') return { words: t('dataBlock.cancelledDemo'), at: null, relative: null };
   if (flight.phase === 'cancelled') return { words: t('dataBlock.cancelled'), at: null, relative: null };
@@ -114,16 +123,21 @@ export function flightTimeLine(flight, nowMs, { t, locale }) {
   const line = (key, at, relative = relativeText(at, nowMs, t)) => ({
     words: t(key, { time: stationTime(at, locale) }), at, relative,
   });
-  const actual = parseInstant(flight.actualAt ?? null);
+  const given = parseInstant(flight.actualAt ?? null);
+  const inTheAir = arrival && airborne === true;
+  const ahead = given !== null && ((finite(nowMs) && given > nowMs) || (inTheAir && flight.actualKind !== 'OnBlock'));
+  const actual = ahead ? null : given;
   if (actual !== null) {
     if (!arrival) return line('dataBlock.departed', actual);
     return line(flight.actualKind === 'OnBlock' ? 'dataBlock.onBlock' : 'dataBlock.landed', actual);
   }
   const onBlock = arrival ? milestoneAt(flight, 'BLOCK_ON') : null;
   if (onBlock !== null) return line('dataBlock.onBlock', onBlock);
-  const planned = parseInstant(flight.estimatedAt ?? null) ?? parseInstant(flight.scheduledAt ?? null);
+  const planned = parseInstant(flight.estimatedAt ?? null) ?? (ahead ? given : null)
+    ?? parseInstant(flight.scheduledAt ?? null);
   if (planned === null) return null;
-  if (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight)) {
+  if (!arrival && departedInTheAir(flight, { nowMs, airborne })) return line('dataBlock.departedAirborne', planned, null);
+  if (!ahead && !inTheAir && (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight))) {
     return line(arrival ? 'dataBlock.landedPlanned' : 'dataBlock.departedPlanned', planned, null);
   }
   if (finite(nowMs) && nowMs - planned >= NOW_MS) {
@@ -231,15 +245,16 @@ const RUNWAY_SOURCES = new Set(['live', 'wind', 'default']);
  * telemetry: `runwayIdent`, `runwaySource`) with where that choice comes from, «Pista 08 (por el tráfico)», and none
  * while the map has no path for it. `observedStand` (POS-01) is the stand the screen sees the aircraft parked on by
  * ADS-B («Ocupado · obs.»): without an assigned stand the line says «En B22 · obs.», with the suggested one after it,
- * instead of «Sin posición asignada». An assigned stand always wins.
+ * instead of «Sin posición asignada». An assigned stand always wins. `left` (PAN-02) says that the caller knows the
+ * departure has left, its aircraft live in the air (departedInTheAir) before its runway time: «Salió de la posición A5».
  */
-export function standWords(flight, t, telemetry = null, observedStand = null) {
+export function standWords(flight, t, telemetry = null, observedStand = null, { left = false } = {}) {
   if (!flight) return null;
   const assigned = text(flight.stand?.code);
   const suggested = text(flight.suggestedStandCode);
   const observed = text(observedStand);
   let stand = t('dataBlock.noStand');
-  if (assigned) stand = t(hasLeft(flight) ? 'dataBlock.leftStand' : 'dataBlock.stand', { code: normalizeStandCode(assigned) });
+  if (assigned) stand = t(left === true || hasLeft(flight) ? 'dataBlock.leftStand' : 'dataBlock.stand', { code: normalizeStandCode(assigned) });
   else if (observed) {
     stand = [t('dataBlock.observedStand', { code: normalizeStandCode(observed) }),
       suggested ? t('dataBlock.suggestedStand', { code: normalizeStandCode(suggested) }) : null].filter(Boolean).join(' · ');
@@ -304,7 +319,12 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const stationCode = text(station?.iataCode) ?? text(station?.icaoCode);
   const counterpart = text(flight?.counterpart?.iataCode) ?? text(flight?.counterpart?.icaoCode);
   const ends = flight?.direction === 'Departure' ? [stationCode, counterpart] : [counterpart, stationCode];
-  const time = flightTimeLine(flight, nowMs, { t, locale });
+  // A departure's aircraft is in the air for it only when it is outbound (inTheAirForItsFlight): matched by callsign or
+  // climbing, never the inbound on its approach that the matcher gave it by its registration.
+  const airborne = telemetry !== null && inTheAirForItsFlight({ quality: telemetry.quality, onGround: telemetry.onGround,
+    direction: flight?.direction ?? aircraft?.direction ?? null, matchedBy: aircraft?.matchedBy ?? null,
+    vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null) });
+  const time = flightTimeLine(flight, nowMs, { t, locale, airborne });
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;
@@ -385,7 +405,9 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
       {aircraft !== null && <Telemetry telemetry={telemetry} t={t} locale={locale} />}
 
       {flight !== null && (
-        <p data-stand-line="" className="border-t border-occ-line pt-2">{standWords(flight, t, telemetry, observedStand)}</p>
+        <p data-stand-line="" className="border-t border-occ-line pt-2">
+          {standWords(flight, t, telemetry, observedStand, { left: departedInTheAir(flight, { nowMs, airborne }) })}
+        </p>
       )}
       {flight === null && text(observedStand) !== null && (
         <p data-stand-line="observed" className="border-t border-occ-line pt-2">

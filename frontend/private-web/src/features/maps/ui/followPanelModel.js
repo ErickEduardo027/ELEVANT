@@ -109,13 +109,17 @@ export function flightFacts(item, flight = null, { station = null } = {}) {
 /**
  * The operation of an ELEVANT flight row (`flight`, a map flight): `{ code, status, stand, terminal, direction,
  * scheduled, estimated, actual, delayMin, milestones: [{ code, at }], mismatch }`, the times as the station's «14:02»;
- * null without a row. `mismatch` is the aircraft's `standMismatch` (CN-31) when it stands at another stand.
+ * null without a row. `mismatch` is the aircraft's `standMismatch` (CN-31) when it stands at another stand. With
+ * `nowMs`, an actual time still ahead is the provider's prediction (PAN-01, MON-06, note of 28 November 2026): it is
+ * shown as the estimate when the row has none, and never as «Real».
  */
-export function operationFacts(flight, item = null, { locale, language = 'es' } = {}) {
+export function operationFacts(flight, item = null, { locale, language = 'es', nowMs = null } = {}) {
   if (!flight) return null;
   const scheduledMs = instant(flight.scheduledAt);
-  const estimatedMs = instant(flight.estimatedAt);
-  const actualMs = instant(flight.actualAt);
+  const givenMs = instant(flight.actualAt);
+  const ahead = givenMs !== null && Number.isFinite(nowMs) && givenMs > nowMs;
+  const estimatedMs = instant(flight.estimatedAt) ?? (ahead ? givenMs : null);
+  const actualMs = ahead ? null : givenMs;
   const best = actualMs ?? estimatedMs;
   const delayMin = scheduledMs !== null && best !== null ? Math.round((best - scheduledMs) / 60_000) : null;
   const milestones = (Array.isArray(flight.milestones) ? flight.milestones : [])

@@ -1,5 +1,6 @@
 using Elevant.Application.Abstractions.Operations;
 using Elevant.Application.Common;
+using Elevant.Application.Integration;
 using Elevant.Application.Integration.DemoFlights;
 using Elevant.Application.Operations;
 using Elevant.Application.Operations.AirPicture;
@@ -217,7 +218,17 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                     item.ExternalReference == turnaround.ExternalReference);
             var proposal = proposalOfLeg.GetValueOrDefault(leg.Id);
             var direction = leg.Direction.ToString();
-            var actualKind = leg.ActualAt is null
+            // A provider leg's actual time later than when the provider said it is the prediction the feed wrote before the
+            // note of 28 November 2026 (ProviderRunwayTimes.JudgedAt, its SourceObservedAt): the map sends it as the
+            // estimate, never as what happened. Any other leg's, and a demo leg's, whose clock runs at now, by now.
+            var judgedAt = leg.Source == OperationalDataSource.ExternalProvider &&
+                           turnaround.ExternalProvider != DemoFlightProvider.Name
+                ? ProviderRunwayTimes.JudgedAt(leg.SourceObservedAt, now)
+                : now;
+            var (estimatedAt, actualAt) = leg.ActualAt is { } legActual && legActual > judgedAt
+                ? (leg.EstimatedAt ?? legActual, (DateTimeOffset?)null)
+                : (leg.EstimatedAt, leg.ActualAt);
+            var actualKind = actualAt is null
                 ? null
                 : leg.Source == OperationalDataSource.ExternalProvider ? MapFlightActualKinds.Runway : MapFlightActualKinds.OnBlock;
             var airline = airlines[turnaround.AirlineId];
@@ -233,8 +244,8 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                 Airport(airports.GetValueOrDefault(leg.Direction == FlightDirection.Arrival
                     ? leg.OriginAirportId
                     : leg.DestinationAirportId)),
-                leg.ScheduledAt, leg.EstimatedAt, leg.ActualAt, actualKind,
-                MapFlightPhases.Of(direction, proposal?.ProviderStatus, leg.ScheduledAt, leg.EstimatedAt, leg.ActualAt,
+                leg.ScheduledAt, estimatedAt, actualAt, actualKind,
+                MapFlightPhases.Of(direction, proposal?.ProviderStatus, leg.ScheduledAt, estimatedAt, actualAt,
                     actualKind, now),
                 proposal?.ProviderStatus, LegAircraft(turnaround.AircraftRegistration, type), true,
                 new OccMapTurnaroundData(turnaround.PublicId, turnaround.OperationCode, turnaround.CurrentStatus.ToString(),
@@ -252,7 +263,15 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
             var (providerStatus, runwayAt) = demoClock.TryGetValue(proposal.Id, out var shown)
                 ? shown
                 : (proposal.ProviderStatus, proposal.RunwayAt);
-            var actualKind = runwayAt is null ? null : MapFlightActualKinds.Runway;
+            // A runway time still ahead of when the provider said it is its prediction (PAN-01, MON-06): the estimate, not
+            // the actual time, until a poll says otherwise, as the sync judges an imported leg (ProviderRunwayTimes.JudgedAt).
+            // A demo flight's runway time comes from its clock at now.
+            var judgedAt = proposal.Provider == DemoFlightProvider.Name
+                ? now
+                : ProviderRunwayTimes.JudgedAt(proposal.LastSeenAt, now);
+            var actualAt = ProviderRunwayTimes.Actual(runwayAt, judgedAt);
+            var estimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, runwayAt, judgedAt);
+            var actualKind = actualAt is null ? null : MapFlightActualKinds.Runway;
             var direction = proposal.Direction.ToString();
             var airline = airlines[proposal.AirlineId];
             var isDemo = proposal.Provider == DemoFlightProvider.Name;
@@ -270,9 +289,8 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                 : null;
             return new OccMapFlightData(own, visitKey, proposal.PublicId, null, null, direction, proposal.FlightNumber,
                 FlightAircraftMatcher.IcaoCallsign(airline.IcaoCode, proposal.FlightNumber), Airline(airline),
-                ProposalCounterpart(proposal, airports), proposal.ScheduledAt, proposal.RevisedAt, runwayAt, actualKind,
-                MapFlightPhases.Of(direction, providerStatus, proposal.ScheduledAt, proposal.RevisedAt, runwayAt, actualKind,
-                    now),
+                ProposalCounterpart(proposal, airports), proposal.ScheduledAt, estimatedAt, actualAt, actualKind,
+                MapFlightPhases.Of(direction, providerStatus, proposal.ScheduledAt, estimatedAt, actualAt, actualKind, now),
                 providerStatus, ProposalAircraft(proposal, suggested), false, null, null,
                 isDemo ? Blank(proposal.Gate) : null, [], isDemo,
                 demoId is { } flight ? demoFlights.GetValueOrDefault(flight) : null);

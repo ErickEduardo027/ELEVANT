@@ -272,6 +272,50 @@ describe('buildPending', () => {
   });
 });
 
+// PAN-02 (QA of 28 November 2026): «Pendientes» listed departures already climbing on the live ADS-B as «debía salir
+// hace 1 h 50 min», amber. A departure whose aircraft is live in the air is «en vuelo», a notice, and never overdue.
+describe('buildPending · a departure in the air (PAN-02)', () => {
+  const noon = Date.parse(TRAFFIC_NOON);
+  const later = noon + 45 * 60_000;
+
+  it('says «en vuelo» of a departure to import in the air, a notice, never «debía salir»', () => {
+    const strip = (key, airborne) => ({ id: key, flightKey: key, visitKey: null, proposalId: `p-${key}`,
+      direction: 'Departure', flightNumber: key, time: { at: later - 110 * 60_000, kind: 'scheduled' },
+      status: { key: airborne ? 'airborne' : 'scheduled', label: '', signal: null } });
+    const board = { visits: [], toImport: { arrivals: [], departures: [strip('WN783', true), strip('ZZ9', false)] } };
+    expect(summary(buildPending({ board, nowMs: later, t }))).toEqual([
+      ['toImport', 'attention', 'ZZ9 por importar, debía salir hace 1 h 50 min'],
+      ['toImport', 'notice', 'WN783 por importar, en vuelo'],
+    ]);
+    expect(buildPending({ board, nowMs: later, t: createTranslator(consoleMessages, 'en') })
+      .map(item => item.label)).toContain('WN783 to import, airborne');
+  });
+
+  it('says «en vuelo» of a turnaround whose only leg left, and never overdue once its aircraft flies', () => {
+    const { flights } = createMapFlights();
+    const departure = flights.find(flight => flight.flightKey === TRAFFIC_FLIGHT_KEY.parkedDeparture);
+    // ZZ301, on its stand by the evidence of the stand states and 5 minutes past its departure time: overdue, unless
+    // the live ADS-B shows its aircraft in the air.
+    const parked = buildBoard({ flights, nowMs: later, t });
+    const flying = buildBoard({ flights, nowMs: later, t,
+      aircraft: [{ flightKey: TRAFFIC_FLIGHT_KEY.parkedDeparture, quality: 'live', onGround: false }] });
+    const overdue = board => buildPending({ board, nowMs: later, t }).filter(item => item.kind === 'overdue');
+    expect(overdue(parked)).toHaveLength(1);
+    expect(overdue(flying)).toEqual([]);
+    expect(flying.departures.find(item => item.flightKey === departure.flightKey).status.key).toBe('airborne');
+
+    // A planning turnaround with only its departure, whose map strip is in the air: «en vuelo», a notice.
+    const base = createPlanningFlight();
+    const plan = createPlanningFlight({ id: 't-dep', turnaroundId: 't-dep', operationCode: 'DEV-t-dep', arrival: null,
+      departure: { ...base.departure, id: 'leg-dep', flightNumber: 'ZZ376' }, assignedAgents: [], agents: [] });
+    const visit = { id: 't:t-dep', turnaroundId: 't-dep', source: 'map', standCode: 'A4', onStand: false, ended: false,
+      arrival: null, departure: { flightKey: 'l:leg-dep', direction: 'Departure', flightNumber: 'ZZ376',
+        time: { at: later - 34 * 60_000, kind: 'scheduled' }, status: { key: 'airborne', label: 'En vuelo', signal: null } } };
+    expect(summary(buildPending({ board: { visits: [visit] }, planningFlights: [plan], nowMs: later, t })))
+      .toEqual([['noAgent', 'notice', 'ZZ376 sin agente, en vuelo']]);
+  });
+});
+
 describe('pendingCoverage', () => {
   const source = (id, status, extra = {}) => ({ id, status, staleSince: null, onRetry: undefined, ...extra });
   const kinds = coverage => coverage.notes.map(note => [note.id, note.kind]);

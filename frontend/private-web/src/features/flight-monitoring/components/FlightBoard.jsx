@@ -72,13 +72,21 @@ function SortHeader({ sort, onSort, t }) {
   );
 }
 
-function emptyTextOf(filter, search, t) {
+// MON-09: the board lists the imported flights only, so its empty day says so, and counts the AVIAM flights the map
+// draws that wait to be imported (`notImported`, flightBoardModel.js: notImportedCount) with where to import them.
+function noFlightsText(notImported, t) {
+  const description = notImported > 1 ? t('empty.no-flights.onMap', { count: notImported })
+    : (notImported === 1 ? t('empty.no-flights.onMapOne') : t('empty.no-flights.description'));
+  return { title: t('empty.no-flights.title'), description };
+}
+
+function emptyTextOf(filter, search, notImported, t) {
   if (search.trim() !== '') return { title: t('empty.no-results.title'), description: t('empty.no-results.description') };
   if (filter === 'arrivals') return { title: t('empty.arrivals') };
   if (filter === 'departures') return { title: t('empty.departures') };
   if (filter === 'inFlight') return { title: t('empty.inFlight') };
   if (filter === 'onGround') return { title: t('empty.onGround') };
-  return { title: t('empty.no-flights.title'), description: t('empty.no-flights.description') };
+  return noFlightsText(notImported, t);
 }
 
 /**
@@ -88,13 +96,15 @@ function emptyTextOf(filter, search, t) {
  * those states. `filter` (FLIGHT_BOARD_FILTERS: `arrivals`, `departures`, `inFlight`, `onGround` or `all`; the page
  * dims on the map the flights it leaves out, M8) and `search` are the page's, heard through
  * `onFilterChange(id)` and `onSearchChange(text)`. The order of the columns is the board's own (sortBoard), by time at
- * first. `selectedId` is the id of the selected strip (the leg id as text) and `onSelect(strip)` hears a strip; `nowMs`
+ * first. `notImported` (MON-09) is how many AVIAM flights of the map wait to be imported, which the empty board names.
+ * `selectedId` is the id of the selected strip (the leg id as text) and `onSelect(strip)` hears a strip; `nowMs`
  * is the server's time and `timeZone` the station's. Each strip forwards `data-testid="flight-list-item"`.
  * `floating` floats it over the map (FLIGHT_BOARD_PANEL_ID): `ref` goes on the panel, so the page measures it, and
  * `folded` with `onFoldedChange(next)` lets the page own its fold (else the panel remembers it, from `defaultFolded`).
  */
 export default function FlightBoard({
-  ref, board, state, labels, filter = 'all', onFilterChange, search = '', onSearchChange, selectedId = null, onSelect,
+  ref, board, state, labels, filter = 'all', onFilterChange, search = '', onSearchChange, notImported = 0,
+  selectedId = null, onSelect,
   nowMs, timeZone, floating = false, folded, onFoldedChange, defaultFolded = false, className = '',
 }) {
   const { t, locale } = useTranslation(flightMonitoringMessages);
@@ -115,11 +125,12 @@ export default function FlightBoard({
   const legendKeys = ready ? boardLegendKeys({ strips: shown }) : NO_STRIPS;
   const legend = legendKeys.length > 0 ? <OccBoardLegend keys={legendKeys} label={t('board.legend')} /> : null;
   const options = FLIGHT_BOARD_FILTERS.map(id => ({ id, label: t(`board.filters.${id}`), count: board?.counts?.[id] }));
-  const empty = emptyTextOf(filter, search, t);
+  const empty = emptyTextOf(filter, search, notImported, t);
+  const noFlights = noFlightsText(notImported, t);
 
   const remote = {
     status: state?.status ?? 'loading', staleSince: state?.staleSince, onRetry: state?.onRetry, labels, timeZone, locale,
-    emptyState: <OccEmptyState title={t('empty.no-flights.title')} description={t('empty.no-flights.description')} />,
+    emptyState: <OccEmptyState title={noFlights.title} description={noFlights.description} />,
   };
   const content = (
     <>

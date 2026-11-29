@@ -169,6 +169,77 @@ describe('FlightDataBlock', () => {
     }
   });
 
+  it('never says «Aterrizó» of an arrival still in the air (PAN-01, MON-06, note of 28 November 2026)', () => {
+    const changed = (key, fields) => noonSituation(row => (row.flightKey === key ? { ...row, ...fields } : null));
+    // The API before the note: «landed» with the provider's runway time 22 minutes ahead (WS2448 at 22:25).
+    renderBlock({ kind: 'flight', id: KEY.noFix }, { situation: changed(KEY.noFix,
+      { phase: 'landed', estimatedAt: null, actualAt: trafficInstant(22 * 60), actualKind: 'Runway' }) });
+    expect(block()).toHaveTextContent('Llega 11:22 · en 22 min');
+    expect(block()).not.toHaveTextContent('Aterrizó');
+    cleanup();
+    // With an estimate, the estimate.
+    renderBlock({ kind: 'flight', id: KEY.noFix }, { situation: changed(KEY.noFix,
+      { phase: 'landed', estimatedAt: trafficInstant(20 * 60), actualAt: trafficInstant(22 * 60), actualKind: 'Runway' }) });
+    expect(block()).toHaveTextContent('Llega 11:20 · en 20 min');
+    cleanup();
+    // ZZ161 flies live at 2 600 ft: a runway time gone by does not land it while its aircraft is in the air.
+    renderBlock({ kind: 'flight', id: KEY.arrival }, { situation: changed(KEY.arrival,
+      { phase: 'landed', actualAt: trafficInstant(-60), actualKind: 'Runway' }) });
+    expect(block()).not.toHaveTextContent('Aterrizó');
+    expect(block()).toHaveTextContent('Llega 11:10 · en 10 min');
+    cleanup();
+    // A landing gone by of an aircraft without a live position in the air is a landing.
+    renderBlock({ kind: 'flight', id: KEY.noFix }, { situation: changed(KEY.noFix,
+      { phase: 'landed', actualAt: trafficInstant(-120), actualKind: 'Runway' }) });
+    expect(block()).toHaveTextContent('Aterrizó 10:58 · hace 2 min');
+  });
+
+  it('a departure whose aircraft flies live has left, within half an hour of its time (PAN-02, note of 28 November 2026)', () => {
+    // ZZ161's aircraft climbs live as ZZZ162 before the provider sends the departure's runway time.
+    const raw = createAirPicture();
+    const picture = toPictureModel({ ...raw, aircraft: raw.aircraft.map(item => (item.hex === HEX.arrival
+      ? { ...item, callsign: 'ZZZ162', matchedFlightKey: KEY.departure, matchedBy: 'Callsign', altitudeFeet: 3_400,
+        verticalRateFeetPerMinute: 1_800 }
+      : item)) });
+    const situationAt = offsetS => {
+      const legs = createMapFlights();
+      return buildSituation({ picture, nowMs: NOON, flights: toFlightsModel({ ...legs, flights: legs.flights.map(row => (
+        row.flightKey === KEY.departure ? { ...row, phase: 'scheduled', scheduledAt: trafficInstant(offsetS),
+          estimatedAt: null, actualAt: null, actualKind: null } : row)) }) });
+    };
+    // Due ten minutes ago: «Salió 10:50 · ADS-B est.», its planned time and no count, never «Debía salir».
+    renderBlock({ kind: 'flight', id: KEY.departure }, { situation: situationAt(-600) });
+    expect(block()).toHaveTextContent('Salió 10:50 · ADS-B est.');
+    expect(block()).not.toHaveTextContent('Debía salir');
+    expect(block()).not.toHaveTextContent('hace 10 min');
+    expect(block()).toHaveTextContent('Salió de la posición A5');
+    cleanup();
+    // Due in 40 minutes: the aircraft in the air is not yet this departure.
+    renderBlock({ kind: 'flight', id: KEY.departure }, { situation: situationAt(40 * 60) });
+    expect(block()).toHaveTextContent('Sale 11:40 · en 40 min');
+    expect(block()).not.toHaveTextContent('ADS-B est.');
+    expect(block()).not.toHaveTextContent('Salió de la posición');
+  });
+
+  it('a departure given the inbound still on its approach by its registration has not left (review of PAN-02)', () => {
+    // The matcher gives ZZ161's aircraft, late and still sinking towards the station, to the departure by its
+    // registration: that is no evidence the departure left, which stays «Debía salir».
+    const raw = createAirPicture();
+    const picture = toPictureModel({ ...raw, aircraft: raw.aircraft.map(item => (item.hex === HEX.arrival
+      ? { ...item, matchedFlightKey: KEY.departure, matchedBy: 'Registration', altitudeFeet: 3_400,
+        verticalRateFeetPerMinute: -800 }
+      : item)) });
+    const legs = createMapFlights();
+    const situation = buildSituation({ picture, nowMs: NOON, flights: toFlightsModel({ ...legs, flights: legs.flights
+      .filter(row => row.flightKey !== KEY.arrival)
+      .map(row => (row.flightKey === KEY.departure ? { ...row, phase: 'scheduled', scheduledAt: trafficInstant(-600),
+        estimatedAt: null, actualAt: null, actualKind: null } : row)) }) });
+    renderBlock({ kind: 'flight', id: KEY.departure }, { situation });
+    expect(block()).not.toHaveTextContent('ADS-B est.');
+    expect(block()).not.toHaveTextContent('Salió de la posición');
+    expect(block()).toHaveTextContent('Debía salir 10:50');
+  });
+
   it('speaks of the leg the chosen aircraft flies when a visit or a turnaround names both', () => {
     // After the stop-over the picture gives ZZ161's aircraft to its departure: it took off a minute ago as ZZZ162.
     const raw = createAirPicture();
