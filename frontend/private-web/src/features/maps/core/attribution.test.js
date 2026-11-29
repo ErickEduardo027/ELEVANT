@@ -193,6 +193,6 @@ describe('map attribution', () => {
     const html = buildAttribution([{ name: 'NOAA Aviation Weather Center', label: 'Clima' }], { creditsLabel: 'Créditos y licencias' });
     expect(parse(html).textContent).not.toContain(' · ');
     expect(parse(html).textContent).not.toMatch(/© /);
-    expect(parse(html).textContent.match(/© /g)).toHaveLength(2);
+    expect(parse(html).textContent.match(/©\u00a0/g)).toHaveLength(2);
   });
 });

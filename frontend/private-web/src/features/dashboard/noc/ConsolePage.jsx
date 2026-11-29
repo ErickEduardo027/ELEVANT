@@ -583,6 +583,17 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
   const mapChildren = useMemo(() => (
     <>
       <EngineStatusProbe onChange={setEngineStatus} />
+      {/* The control rail (CN-32): the views and 3D, «Seguir en 3D» (M4, also a double click on an aircraft), the
+          pause, «Capas» and «Leyenda». «Seguir» is the S key, «Ver y seguir» and the inspector's flight.
+          First among the map's children, so the keyboard reaches it right after MapLibre's controls (TRA-02). */}
+      <MapDock>
+        <MapPresetSwitcher />
+        <MapFollow3dButton />
+        <MapMotionControl compact />
+        <MapLayersMenu />
+        {/* Folded at first: the legend opens over the map beside the panels. */}
+        <MapLegend defaultOpen={false} />
+      </MapDock>
       {layout === 'map' ? (
         <ConsoleOverlay layout="float" wide={wide} showPanels={!focusMap} status={status} statusRef={statusRef}
           weather={weatherPanel} {...panels} />
@@ -602,16 +613,6 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
           {pill}
         </div>
       ) : null}
-      {/* The control rail (CN-32): the views and 3D, «Seguir en 3D» (M4, also a double click on an aircraft), the
-          pause, «Capas» and «Leyenda». «Seguir» is the S key, «Ver y seguir» and the inspector's flight. */}
-      <MapDock>
-        <MapPresetSwitcher />
-        <MapFollow3dButton />
-        <MapMotionControl compact />
-        <MapLayersMenu />
-        {/* Folded at first: the legend opens over the map beside the panels. */}
-        <MapLegend defaultOpen={false} />
-      </MapDock>
     </>
   ), [focusMap, layout, live.clock, live.picture, live.retry, live.sourceState, live.status, panels, pill, showPanels,
     showPanelsRef, status, statusRef, t, wide, mapFlights, station.stationCode, followOperational, weatherPanel]);

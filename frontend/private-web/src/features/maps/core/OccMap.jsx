@@ -560,6 +560,14 @@ function createViewStore(initial) {
   };
 }
 
+// «Ir a los controles del mapa» (TRA-02): hidden until it has the focus, then a raised slab at the top left of the map,
+// above its panels, as the frame's «Saltar al contenido» (admin-occ/shell/OccSkipLink.jsx).
+const SKIP_TO_DOCK = 'sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-40 focus:rounded '
+  + 'focus:border focus:border-occ-line-strong focus:bg-occ-panel-raised focus:px-3 focus:py-2 focus:text-sm '
+  + 'focus:font-semibold focus:text-occ-text';
+// The controls of the rail the skip button can focus, in the order of the rail.
+const DOCK_FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 // What the attribution of a map was written from: the weather's credit with its label (none without weather) and the
 // words of the link «Créditos y licencias».
 function attributionKeyOf(weatherCreditKey, weatherLabel, creditsLabel) {
@@ -893,6 +901,23 @@ const OccMapView = forwardRef(function OccMapView({
       layersMenusRef.current -= 1;
       if (layersMenusRef.current === 0) setLayersMenuOpenState(false);
     };
+  }, []);
+  // The control rail registers itself (ui/MapDock.jsx): while one is on screen, the map's first focusable control is
+  // «Ir a los controles del mapa», which takes the keyboard to it past the canvas and the page's panels (TRA-02).
+  const [hasDock, setHasDock] = useState(false);
+  const docksRef = useRef(0);
+  const registerDock = useCallback(() => {
+    docksRef.current += 1;
+    setHasDock(true);
+    return () => {
+      docksRef.current -= 1;
+      if (docksRef.current === 0) setHasDock(false);
+    };
+  }, []);
+  const focusDock = useCallback(() => {
+    const dock = rootRef.current?.querySelector('.occ-map-dock');
+    const first = dock?.querySelector(DOCK_FOCUSABLE);
+    first?.focus();
   }, []);
   const layerView = snapshot.activeView ?? defaultView;
   const resolvedLayers = useMemo(() => resolveLayers(layerView, layerOverrides), [layerView, layerOverrides]);
@@ -3012,9 +3037,9 @@ const OccMapView = forwardRef(function OccMapView({
     [motionSnapshot, pauseMotion, resumeMotion]);
   const mapContext = useMemo(() => ({
     ...context, trafficOnScreen: trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen,
-    registerLayersMenu, motion, follow: followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter,
+    registerLayersMenu, motion, follow: followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter, registerDock,
   }), [context, trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen, registerLayersMenu,
-    motion, followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter]);
+    motion, followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter, registerDock]);
 
   // The list of the fallback: the adapter's own items, else the stands of the screen, else those that frame the views.
   const listedStands = stands.length > 0 ? stands : referenceStands;
@@ -3046,6 +3071,12 @@ const OccMapView = forwardRef(function OccMapView({
         className={`occ-map absolute inset-0 overflow-hidden bg-occ-canvas ${className}`.trim()}
         style={insetVariables(padding)}
       >
+        {/* Before the canvas, the first stop of the map (TRA-02): hidden until it has the focus. */}
+        {!unavailable && hasDock && (
+          <button type="button" data-occ-map-skip="" onClick={focusDock} className={SKIP_TO_DOCK}>
+            {t('controls.skipToDock')}
+          </button>
+        )}
         <div ref={hostRef} data-testid={testId} className="occ-map-host h-full w-full" />
         {unavailable && (
           <MapUnavailable

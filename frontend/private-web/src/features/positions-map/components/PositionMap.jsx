@@ -142,7 +142,7 @@ const PositionMap = forwardRef(function PositionMap({
       fallbackItems={fallbackItems}
       onFallbackSelect={id => onSelectPosition?.(positionIdOf(id))}
     >
-      {children}
+      {/* The control rail first among the map's children: the keyboard reaches it right after MapLibre's controls (TRA-02). */}
       <MapDock>
         <MapPresetSwitcher views={fixedOnAirport ? AIRPORT_VIEWS : undefined} toggle3d={!fixedOnAirport} />
         <MapFollowButton />
@@ -154,6 +154,7 @@ const PositionMap = forwardRef(function PositionMap({
         <MapLegend defaultOpen={!dashboardLabels && !(focusSelectedOnStart && selectedPositionId != null)}
           foldKey={legendFoldKey} />
       </MapDock>
+      {children}
     </OccMap>
   );
 });

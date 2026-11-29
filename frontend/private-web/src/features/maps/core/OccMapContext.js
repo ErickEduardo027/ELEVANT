@@ -52,6 +52,8 @@ import { VIEW_NAMES } from './cameraPresets';
 // - runway in use (2026-11-28): `runwayInUse`, the runway the map draws in use (`{ arrival, departure, source }`, from
 //   traffic/referenceFeatures.js: mapRunwayInUse with the recent live arrivals it saw and the weather it was given),
 //   whether or not its centreline is on screen, so a panel over the map names the same runway; null outside an OccMap.
+// - control rail (TRA-02, 2026-11-28): `registerDock()`, which the rail on screen calls (ui/MapDock.jsx; it returns the
+//   call that unregisters it): while one is registered the map offers «Ir a los controles del mapa» before its canvas.
 // Outside an OccMap the value is a map that does nothing and shows nothing.
 
 const doNothing = () => {};
@@ -82,6 +84,7 @@ export const OCC_MAP_IDLE = Object.freeze({
   layersMenuOpen: false,
   setLayersMenuOpen: doNothing,
   registerLayersMenu: () => doNothing,
+  registerDock: () => doNothing,
   motion: Object.freeze({ available: false, paused: false, pausedAt: null, dataAt: null, pause: doNothing, resume: doNothing }),
   follow: Object.freeze({ available: false, following: false, canFollow: false, toggle: doNothing }),
   boardFilter: false,

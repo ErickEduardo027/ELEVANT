@@ -344,6 +344,7 @@ export const mapMessages = {
       resetBearing: 'Arrastra para girar el mapa o haz clic para volver al norte',
       attribution: 'Mostrar u ocultar los créditos del mapa',
       nauticalMiles: 'NM',
+      skipToDock: 'Ir a los controles del mapa',
     },
     // The words of an aircraft's tag (traffic/trafficFeatures.js). «est.» and «Sin actualizar desde las {time}» are the
     // tags of src/features/occ-ui/statusVocabulary.js (traffic/stationTime.js fills the time).
@@ -955,6 +956,7 @@ export const mapMessages = {
       resetBearing: 'Drag to rotate the map or click to return to north',
       attribution: 'Show or hide the map credits',
       nauticalMiles: 'NM',
+      skipToDock: 'Go to the map controls',
     },
     traffic: {
       ground: 'GND',
