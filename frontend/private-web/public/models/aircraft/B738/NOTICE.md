@@ -16,11 +16,11 @@ Se construye a partir del modelo del Boeing 737-800.
 
 Hechos con `frontend/private-web/scripts/models/build-aircraft-models.mjs`; las medidas de destino son las de `src/features/maps/aircraft/types.js` (39,47 × 35,79 × 12,55 m).
 
-- Quitadas 1 primitivas de líneas o puntos.
+- Quitada 1 primitiva de líneas o puntos.
 - Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose-Z».
 - Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
 - Quitadas 2 piezas (10708 triángulos): a-light, a-light1.
-- Quitadas 1 piezas duplicadas superpuestas (32 triángulos).
+- Quitada 1 pieza duplicada superpuesta (32 triángulos).
 - Escalado ×1.0013 a la longitud del B738 (39,47 m).
 - Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 0,42 m del suelo (z = 0) y la deriva a 12,55 m (12,55 m publicados); el tren lo dibuja la app (est.).
 - Normales recalculadas con el ángulo de pliegue de cada pieza; vértices soldados y cuantizados con KHR_mesh_quantization; materiales unificados en tres clases (cuerpo, vidrio, oscuro) de doble cara.

@@ -1,4 +1,4 @@
-import { OPENFREEMAP_ATTRIBUTION } from '../style/occStyle';
+import { ATTRIBUTION_SEPARATOR, OPENFREEMAP_ATTRIBUTION } from '../style/occStyle';
 
 // The credit line of every OCC map (design A7, owner decision 6): the base map's data and tiles, always, then each
 // source the API names while it is active, as «Datos de aeronaves: {name}» linked to its home page and licence.
@@ -35,15 +35,12 @@ export const OURAIRPORTS_ATTRIBUTION = creditLink('https://ourairports.com/', 'O
 
 /**
  * The credit of the airfield drawn from mdpc.layout.json (PR M3): its pavement, taxiways and buildings come from an
- * OpenStreetMap extract, offered under the ODbL (© OpenStreetMap contributors, linked to their copyright page and to
- * the licence), and its runway ends from OurAirports (public domain). The airfield source carries it, so the map shows
- * it only while the airfield is drawn.
+ * OpenStreetMap extract, offered under the ODbL, and its runway ends from OurAirports (public domain). The fixed part
+ * of every credit line already names «© OpenStreetMap contributors (ODbL)» (FIXED_ATTRIBUTION), so the airfield source
+ * carries only OurAirports, the same text as the references' credit: MapLibre shows it once, while the airfield or a
+ * reference is drawn, and OpenStreetMap is named once on the line (TRA-13, QA of 2026-11-28).
  */
-export const AIRFIELD_ATTRIBUTION = [
-  `${creditLink('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors')} `
-    + `(${creditLink('https://opendatacommons.org/licenses/odbl/', 'ODbL')})`,
-  OURAIRPORTS_ATTRIBUTION,
-].join(' · ');
+export const AIRFIELD_ATTRIBUTION = OURAIRPORTS_ATTRIBUTION;
 
 /** The home of NASA's Global Imagery Browse Services: the documentation of the GIBS API. */
 export const GIBS_URL = 'https://nasa-gibs.github.io/gibs-api-docs/';
@@ -74,6 +71,17 @@ function sourceCredit(source, label) {
   const credit = `${escapeHtml(label)}: ${linkOrText(httpsUrl(source.homeUrl), name)}`;
   const licenseName = plain(source.licenseName);
   return licenseName === '' ? credit : `${credit} (${linkOrText(httpsUrl(source.licenseUrl), licenseName)})`;
+}
+
+// The licence names the API sends in Spanish (backend ReadsbProfile: adsb.fi's «Uso personal y no comercial»), by the
+// key of their words in mapMessages (attribution.licenses), so the credit follows the screen's language (PAN-14).
+const KNOWN_LICENSES = new Map([['uso personal y no comercial', 'attribution.licenses.personalNonCommercial']]);
+
+/** The name of a licence in the screen's language when it is one the map knows, else as the API sent it (trimmed). */
+export function licenseWords(name, t) {
+  const words = plain(name);
+  const key = KNOWN_LICENSES.get(words.toLowerCase());
+  return key !== undefined && typeof t === 'function' ? t(key) : words;
 }
 
 /**
@@ -109,7 +117,7 @@ export function buildAttribution(activeSources = [], { aircraftDataLabel = 'Dato
     .map(source => sourceCredit(source, plain(source?.label) || aircraftDataLabel))
     .filter(Boolean);
   const link = plain(creditsLabel) === '' ? [] : [creditsLink(plain(creditsLabel))];
-  return [FIXED_ATTRIBUTION, ...new Set(credits), ...link].join(' · ');
+  return [FIXED_ATTRIBUTION, ...new Set(credits), ...link].join(ATTRIBUTION_SEPARATOR);
 }
 
 /**

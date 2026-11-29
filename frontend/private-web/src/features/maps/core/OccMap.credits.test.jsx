@@ -46,7 +46,7 @@ it('ends the attribution with «Créditos y licencias», which opens the dialog 
   render(<LanguageScope><div className="relative h-96"><OccMap stands={STANDS} testId="credits-map" /></div></LanguageScope>);
   const map = fake.state.liveMaps().at(-1);
   act(() => fake.state.emit(map, 'style.load'));
-  expect(attributionOf(map).options.customAttribution).toMatch(/· <a href="#creditos-del-mapa" class="occ-map-credits-link" role="button">Créditos y licencias<\/a>$/);
+  expect(attributionOf(map).options.customAttribution).toMatch(/ \| <a href="#creditos-del-mapa" class="occ-map-credits-link" role="button">Créditos y licencias<\/a>$/);
   const link = creditsLinkOn(map);
   link.focus();
 

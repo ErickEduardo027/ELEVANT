@@ -170,7 +170,7 @@ test.describe('map lab references', () => {
     await openLegend(page);
     await expect(legendEntry(page, AIRPORT)).toHaveCount(0);
     await expect(ourAirports).toHaveCount(0);
-    await expect(credits).toContainText('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles');
+    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles');
     await toggle(['Aeropuertos de la región'], true);
     await expect(ourAirports).toHaveCount(1);
 

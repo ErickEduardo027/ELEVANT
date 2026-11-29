@@ -162,7 +162,8 @@ describe('airfield layers', () => {
     });
     const credit = document.createElement('template');
     credit.innerHTML = AIRFIELD_ATTRIBUTION;
-    expect(credit.content.textContent).toBe('© OpenStreetMap contributors (ODbL) · OurAirports');
+    // OpenStreetMap (ODbL) is named once, on the fixed part of the line (TRA-13).
+    expect(credit.content.textContent).toBe('OurAirports');
 
     // The engine picks a runway and a taxiway by the id of their feature.
     const { engine, map, state } = startEngine(style);

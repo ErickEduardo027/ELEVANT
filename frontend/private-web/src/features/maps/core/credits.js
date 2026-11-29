@@ -1,4 +1,5 @@
 import { LOGO_BASE_URL, LIVERIES } from '../aircraft/liveries';
+import { RADAR_CREDITS } from '../traffic/weatherLayers';
 import { GIBS_URL, httpsUrl } from './attribution';
 
 // What the «Créditos y licencias» dialog of an OCC map lists (PR M5, ui/MapCreditsDialog.jsx), opened from the map's
@@ -111,6 +112,8 @@ export const DATA_CREDITS = Object.freeze([
   { key: 'references', links: [{ text: 'OurAirports', href: 'https://ourairports.com/' }] },
   { key: 'satellite', links: [{ text: 'NASA GIBS', href: GIBS_URL }] },
   { key: 'weather', links: [{ text: 'NOAA Aviation Weather Center', href: 'https://aviationweather.gov' }] },
+  // The radar of Panorama (lane M7), as its attribution names it (TRA-16, QA of 2026-11-28).
+  { key: 'radar', links: Object.values(RADAR_CREDITS).map(radar => ({ text: radar.name, href: radar.homeUrl })) },
   { key: 'font', links: [
     { text: 'Manrope', href: 'https://fonts.google.com/specimen/Manrope' },
     { text: 'SIL Open Font License 1.1', href: 'https://openfontlicense.org/' },

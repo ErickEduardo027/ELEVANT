@@ -283,12 +283,15 @@ test.describe('map lab', () => {
     }
   });
 
-  test('the airfield credit (OpenStreetMap ODbL, OurAirports) appears with the airfield and not in the region view', async ({ page }) => {
+  test('the airfield credit (OurAirports) appears with the airfield and not in the region view, and OpenStreetMap is named once', async ({ page }) => {
     await openLab(page, `scene=airfield&t=${NOON}`);
     await labIdle(page);
     // The compact credits stay folded; their text is in the page all the same.
     const credits = page.locator('.maplibregl-ctrl-attrib-inner');
-    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) · OurAirports');
+    // One separator, « | », and OpenStreetMap named once, with its licence, for the base map and the airfield (TRA-13).
+    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles | OurAirports');
+    await expect(credits).not.toContainText(' · ');
+    await expect(credits.locator('a', { hasText: 'OpenStreetMap' })).toHaveCount(1);
     await expect(credits.locator('a', { hasText: 'ODbL' })).toHaveAttribute('href', 'https://opendatacommons.org/licenses/odbl/');
     await expect(credits.locator('a', { hasText: 'OurAirports' })).toHaveAttribute('href', 'https://ourairports.com/');
     // The region view draws nothing of the dataset: its credit goes, the base map's stays. This scene has no traffic, so
@@ -296,13 +299,12 @@ test.describe('map lab', () => {
     // (with the airports, OurAirports is credited alone, once: map-lab.references.spec.mjs).
     await page.evaluate(() => window.__occMapLab.flyToPreset('region'));
     await labIdle(page);
-    await expect(credits).not.toContainText('(ODbL)');
-    await expect(credits).toContainText('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles');
+    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles');
     await expect(credits.locator('a', { hasText: 'OurAirports' })).toHaveCount(0);
     // And it comes back with the airfield, with OurAirports once.
     await page.evaluate(() => window.__occMapLab.flyToPreset('airfield'));
     await labIdle(page);
-    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) · OurAirports');
+    await expect(credits).toContainText('© OpenMapTiles | OurAirports');
     await expect(credits.locator('a', { hasText: 'OurAirports' })).toHaveCount(1);
   });
 

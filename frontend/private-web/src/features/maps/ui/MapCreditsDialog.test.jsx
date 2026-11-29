@@ -169,4 +169,35 @@ describe('MapCreditsDialog (PR M5)', () => {
     expect(within(dialog).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
       .toEqual(['Aircraft 3D models', 'Airline logos', 'Data and base maps']);
   });
+
+  it('frames in English what the models file records in Spanish, marked as Spanish (TRA-11)', async () => {
+    act(() => resetLanguageForTests('en'));
+    render(
+      <LanguageScope>
+        <MapCreditsDialog open onClose={() => {}} loader={() => Promise.resolve(CREDITS)}
+          aircraftSource={{ ...ADSB, licenseName: 'Uso personal y no comercial' }} />
+      </LanguageScope>,
+    );
+    await act(async () => {});
+    const dialog = screen.getByRole('dialog', { name: 'Credits and licences' });
+    expect(dialog).toHaveTextContent('are quoted as its NOTICE.md records them, in Spanish.');
+    const at76 = within(dialog).getByRole('article', { name: 'AT76 · ATR 72-600' });
+    // The labels are English; the base model, the authors and the changes are the file's Spanish.
+    expect(within(at76).getByText('ATR 72-500 (por el ATR 72-600)')).toHaveAttribute('lang', 'es');
+    expect(within(at76).getByText(/Girado al marco de la app/).closest('ul')).toHaveAttribute('lang', 'es');
+    const a20n = within(dialog).getByRole('article', { name: /^A20N/ });
+    expect(within(a20n).getByText(/^Ysurac, repositorio/)).toHaveAttribute('lang', 'es');
+    // The licence the API names in Spanish is said in English (PAN-14).
+    const data = within(dialog).getByRole('region', { name: 'Data and base maps' });
+    expect(within(data).getByRole('link', { name: 'Personal and non-commercial use' })).toBeInTheDocument();
+    expect(within(data).getAllByRole('link', { name: 'Iowa Environmental Mesonet (NWS TJUA)' })).toHaveLength(1);
+  });
+
+  it('says nothing more in Spanish, the language the file is written in', async () => {
+    render(<MapCreditsDialog open onClose={() => {}} loader={() => Promise.resolve(CREDITS)} />);
+    await act(async () => {});
+    const dialog = screen.getByRole('dialog', { name: 'Créditos y licencias' });
+    expect(dialog).not.toHaveTextContent('NOTICE.md records');
+    expect(within(dialog).getByRole('region', { name: 'Datos y mapas base' })).toHaveTextContent('Radar meteorológico');
+  });
 });

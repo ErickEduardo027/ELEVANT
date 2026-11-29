@@ -140,4 +140,13 @@ describe('vendored aircraft models (M5)', () => {
     expect(manifest.types.AT76.credit.upstreamUrl).toBeNull();
     expect(manifest.types.B77W.credit.note).toContain('GPLv2');
   });
+
+  it('agrees one removed piece in the singular, in the manifest and in each NOTICE.md (TRA-12)', () => {
+    const broken = /\bQuitadas 1 |\b1 (piezas|primitivas|triángulos)\b/;
+    for (const [icao, entry] of Object.entries(manifest.types)) {
+      for (const change of entry.changes) expect(change, icao).not.toMatch(broken);
+      expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao).not.toMatch(broken);
+    }
+    expect(manifest.types.B738.changes).toContain('Quitada 1 primitiva de líneas o puntos.');
+  });
 });

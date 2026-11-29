@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import OccDialog from '../../occ-ui/OccDialog';
-import { httpsUrl } from '../core/attribution';
+import { httpsUrl, licenseWords } from '../core/attribution';
 import { DATA_CREDITS, loadCredits } from '../core/credits';
 import { mapMessages } from '../mapMessages';
 
@@ -52,6 +52,16 @@ function useCredits(open, loader) {
   return [state, retry];
 }
 
+// The words of the manifest are Spanish (public/models/aircraft/manifest.json, as each NOTICE.md): quoted as written
+// and marked `lang="es"`, so a screen reader in English reads them as Spanish (TRA-11).
+const RECORDED_LANG = 'es';
+
+// A sentence of the screen's language around a value the manifest records («Adjusted from the {base}»).
+function Recorded({ template, value }) {
+  const [before, after = ''] = template.split('{base}');
+  return <>{before}<span lang={RECORDED_LANG}>{value}</span>{after}</>;
+}
+
 function ModelCredit({ model, t }) {
   const titleId = useId();
   const short = model.commit.slice(0, 7);
@@ -63,10 +73,10 @@ function ModelCredit({ model, t }) {
         </h4>
         <dl className="mt-1 grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-0.5">
           <dt className={MUTED}>{t('credits.models.base')}</dt>
-          <dd>{model.proxy ? t('credits.models.proxy', { base: model.baseName }) : model.baseName}</dd>
+          <dd><Recorded template={model.proxy ? t('credits.models.proxy') : '{base}'} value={model.baseName} /></dd>
           {model.authors !== '' && <>
             <dt className={MUTED}>{t('credits.models.authors')}</dt>
-            <dd>{model.authors}</dd>
+            <dd lang={RECORDED_LANG}>{model.authors}</dd>
           </>}
           {model.repository !== '' && <>
             <dt className={MUTED}>{t('credits.models.source')}</dt>
@@ -78,8 +88,8 @@ function ModelCredit({ model, t }) {
           {model.upstream !== '' && <>
             <dt className={MUTED}>{t('credits.models.upstream')}</dt>
             <dd>
-              <External href={model.upstreamUrl}>{model.upstream}</External>
-              {model.note !== '' && <span className={`block ${MUTED}`}>{model.note}</span>}
+              <span lang={RECORDED_LANG}><External href={model.upstreamUrl}>{model.upstream}</External></span>
+              {model.note !== '' && <span lang={RECORDED_LANG} className={`block ${MUTED}`}>{model.note}</span>}
             </dd>
           </>}
           <dt className={MUTED}>{t('credits.models.licence')}</dt>
@@ -89,7 +99,7 @@ function ModelCredit({ model, t }) {
         {model.changes.length > 0 && (
           <details className="mt-1">
             <summary className={`cursor-pointer ${LINK}`}>{t('credits.models.changes', { icao: model.icao })}</summary>
-            <ul className={`mt-1 list-disc space-y-0.5 pl-5 ${MUTED}`}>
+            <ul lang={RECORDED_LANG} className={`mt-1 list-disc space-y-0.5 pl-5 ${MUTED}`}>
               {model.changes.map(change => <li key={change}>{change}</li>)}
             </ul>
           </details>
@@ -150,6 +160,7 @@ export default function MapCreditsDialog({ open, onClose, aircraftSource = null,
         <div className="mt-4">
           <Section title={t('credits.models.title')}>
             <p className={`mt-1 ${MUTED}`}>{t('credits.models.intro')}</p>
+            {t('credits.models.recorded') !== '' && <p className={`mt-1 ${MUTED}`}>{t('credits.models.recorded')}</p>}
             {status}
             {error}
             {ready && (credits.models.length === 0
@@ -193,7 +204,7 @@ export default function MapCreditsDialog({ open, onClose, aircraftSource = null,
                   {aircraftSource?.name ? <>
                     <External href={aircraftSource.homeUrl}>{aircraftSource.name}</External>
                     {aircraftSource.licenseName
-                      ? <> (<External href={aircraftSource.licenseUrl}>{aircraftSource.licenseName}</External>)</>
+                      ? <> (<External href={aircraftSource.licenseUrl}>{licenseWords(aircraftSource.licenseName, t)}</External>)</>
                       : null}
                   </> : <span className={MUTED}>{t('credits.data.aircraftNone')}</span>}
                 </dd>
