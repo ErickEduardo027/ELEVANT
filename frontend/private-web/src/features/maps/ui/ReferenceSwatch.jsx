@@ -107,7 +107,10 @@ const DRAWINGS = Object.freeze({
       <rect x="0" y="0" width="20" height="20" rx="2" style={{ fill: 'var(--occ-swatch-land)' }} />
       <path d="M11 0 C9 7 13 13 10.5 20 H18 A2 2 0 0 0 20 18 V2 A2 2 0 0 0 18 0 Z"
         style={{ fill: 'var(--occ-swatch-night)', fillOpacity: 'var(--occ-swatch-night-opacity)' }} />
-      <path d="M11 0 C9 7 13 13 10.5 20" style={{ fill: 'none', stroke: LINE, strokeWidth: 1 }} />
+      <path d="M11 0 C9 7 13 13 10.5 20" style={{ fill: 'none', stroke: STRONG, strokeWidth: 1 }} />
+      {/* Framed in the strong joint, so the land and its night read on the panel in the light theme too (TRA-08). */}
+      <rect x="0.5" y="0.5" width="19" height="19" rx="2" data-swatch-frame
+        style={{ fill: 'none', stroke: STRONG, strokeWidth: 1 }} />
     </>
   ),
   // The weather (PR M8): the wind's arrow; the satellite clouds, a soft white patch at the opacity the map draws them;

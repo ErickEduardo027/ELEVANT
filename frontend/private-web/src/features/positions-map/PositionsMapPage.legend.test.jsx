@@ -119,11 +119,12 @@ describe('PositionsMapPage with its map', () => {
     expect(occMap).toContainElement(screen.getByRole('heading', { level: 1, name: 'Mapa de posiciones' }));
     expect(occMap.querySelector('[data-occ-positions-band]')).not.toBeNull();
     expect(occMap).not.toHaveClass('rounded-md');
-    // The legend's button is in the control column (.occ-map-dock), after the panels.
+    // The legend's button is in the control column (.occ-map-dock), which paints over the panels by its own z-index
+    // (occ-map.css) and comes before them, so the keyboard reaches it first (TRA-02, QA of 2026-11-28).
     const legend = screen.getByRole('button', { name: 'Leyenda' });
     expect(legend.closest('.occ-map-dock')).not.toBeNull();
     const bar = occMap.querySelector('[data-occ-positions-toolbar]');
-    expect(bar.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it('lists the planned and unverified stands of the planning layout, as the page legend did before', () => {

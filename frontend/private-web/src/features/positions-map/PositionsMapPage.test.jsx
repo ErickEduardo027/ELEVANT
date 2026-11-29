@@ -631,8 +631,8 @@ describe('PositionsMapPage in English', () => {
     expect(screen.getByText('PUJ · Punta Cana International Airport')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Filter by terminal' })).toHaveTextContent('All');
     expect(screen.getByPlaceholderText('Stand, flight or registration…')).toBeInTheDocument();
-    // M9: the map opens in 3D, so its tool offers the 2D view.
-    expect(screen.getByRole('button', { name: 'Switch to 2D view' })).toBeInTheDocument();
+    // M9: the map opens in 3D, so its «3D view» toggle is pressed (TRA-14).
+    expect(screen.getByRole('button', { name: '3D view' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Center on PUJ' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument();
     // The count of the stands sits on the title's line, and the folded band counts them by the state the map draws.

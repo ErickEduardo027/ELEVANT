@@ -38,6 +38,7 @@ import {
 } from './lib/mesh.mjs';
 import { classify } from './lib/classes.mjs';
 import { BASES, RECIPES } from './lib/recipes.mjs';
+import { counted, removed } from './lib/words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
@@ -114,7 +115,7 @@ async function readGlbParts(io, buffer, log) {
       parts.push({ name, mesh: mesh.getName(), material, cls, crease: 35, pos, tri });
     }
   }
-  if (lines > 0) log.push(`Quitadas ${lines} primitivas de líneas o puntos.`);
+  if (lines > 0) log.push(`${removed(lines, 'primitiva de líneas o puntos', 'primitivas de líneas o puntos')}.`);
   return parts;
 }
 
@@ -157,12 +158,14 @@ function cleanup(parts, base, log) {
   });
   if (droppedNames.length > 0) {
     const unique = [...new Set(droppedNames)].sort();
-    log.push(`Quitadas ${unique.length} piezas (${droppedTris} triángulos): ${unique.join(', ')}.`);
+    log.push(`${removed(unique.length, 'pieza', 'piezas')} (${counted(droppedTris, 'triángulo', 'triángulos')}): `
+      + `${unique.join(', ')}.`);
   }
   const dups = dropDuplicates(kept);
   if (dups.dropped.length > 0) {
     const tris = dups.dropped.reduce((sum, d) => sum + d.triangles, 0);
-    log.push(`Quitadas ${dups.dropped.length} piezas duplicadas superpuestas (${tris} triángulos).`);
+    log.push(`${removed(dups.dropped.length, 'pieza duplicada superpuesta', 'piezas duplicadas superpuestas')} `
+      + `(${counted(tris, 'triángulo', 'triángulos')}).`);
   }
   return dups.parts;
 }
@@ -214,7 +217,7 @@ function processType(icao, parts, log) {
     for (const rec of records) {
       const sideName = rec.side < 0 ? 'izquierda' : 'derecha';
       log.push(`Góndola ${sideName} de Ø ${fmt(rec.fromDiameterM)} a Ø ${fmt(rec.toDiameterM)} m y alargada `
-        + `×${recipe.nacelles.lengthen} (${rec.members.length} piezas; forma estimada).`);
+        + `×${recipe.nacelles.lengthen} (${counted(rec.members.length, 'pieza', 'piezas')}; forma estimada).`);
     }
   }
 

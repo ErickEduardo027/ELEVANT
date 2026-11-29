@@ -14,6 +14,9 @@ function leafPaths(tree, prefix = '') {
     : [`${prefix}${key}`]));
 }
 
+// The paths that say nothing in Spanish on purpose (ui/MapCreditsDialog.jsx draws no line for them there).
+const SPANISH_SILENT = new Set(['credits.models.recorded']);
+
 describe('map messages', () => {
   it('Spanish and English carry the same keys', () => {
     expect(Object.keys(mapMessages)).toEqual(['es', 'en']);
@@ -24,7 +27,9 @@ describe('map messages', () => {
       for (const path of spanish) {
         const text = t(path);
         expect(typeof text, `${language} ${path}`).toBe('string');
-        expect(text.trim(), `${language} ${path}`).not.toBe('');
+        // A line that only frames text quoted in Spanish is empty in Spanish, where it needs no word (TRA-11).
+        if (language === 'es' && SPANISH_SILENT.has(path)) expect(text).toBe('');
+        else expect(text.trim(), `${language} ${path}`).not.toBe('');
         expect(text, `${language} ${path}`).toBe(text.trim());
       }
     }

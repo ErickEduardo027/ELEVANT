@@ -180,12 +180,12 @@ function SidebarBody({ navigation, badges, user, onLogout, expanded, presentatio
         <Brand expanded={expanded} t={t} />
         {presentation === 'inline' ? (
           <button type="button" onClick={onToggle} aria-label={expanded ? t('collapse') : t('expand')}
-            aria-expanded={expanded} className={RAIL_BUTTON}>
+            title={expanded ? t('collapse') : t('expand')} aria-expanded={expanded} className={RAIL_BUTTON}>
             {expanded ? <ChevronLeftIcon className="h-4 w-4" /> : <ChevronRightIcon className="h-4 w-4" />}
           </button>
         ) : null}
         {presentation === 'overlay' ? (
-          <button type="button" onClick={onToggle} aria-label={t('closeMenu')} className={RAIL_BUTTON}>
+          <button type="button" onClick={onToggle} aria-label={t('closeMenu')} title={t('closeMenu')} className={RAIL_BUTTON}>
             <XIcon className="h-4 w-4" />
           </button>
         ) : null}

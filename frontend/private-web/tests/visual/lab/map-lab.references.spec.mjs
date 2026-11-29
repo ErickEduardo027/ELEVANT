@@ -158,7 +158,10 @@ test.describe('map lab references', () => {
       await expect(legendEntry(page, AIRPORT)).toHaveCount(1);
       await expect(ourAirports).toHaveCount(1);
       await expect(ourAirports).toHaveAttribute('href', 'https://ourairports.com/');
-      await expect(credits).not.toContainText('(ODbL)');
+      // The ODbL licence is named once, by the fixed part of the line: since TRA-13 the airfield credit no longer
+      // carries OpenStreetMap, so «(ODbL)» alone no longer tells whether the airfield is credited.
+      await expect(credits.locator('a', { hasText: 'OpenStreetMap' })).toHaveCount(1);
+      await expect(credits.locator('a', { hasText: 'ODbL' })).toHaveCount(1);
       await page.getByTestId('map-lab-map').locator('summary.maplibregl-ctrl-attrib-button').click();
       await expect(credits).toBeVisible();
       await labIdle(page);
@@ -170,7 +173,7 @@ test.describe('map lab references', () => {
     await openLegend(page);
     await expect(legendEntry(page, AIRPORT)).toHaveCount(0);
     await expect(ourAirports).toHaveCount(0);
-    await expect(credits).toContainText('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles');
+    await expect(credits).toContainText('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles');
     await toggle(['Aeropuertos de la región'], true);
     await expect(ourAirports).toHaveCount(1);
 

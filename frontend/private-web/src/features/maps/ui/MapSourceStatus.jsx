@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import OccGlyph from '../../occ-ui/OccGlyph';
-import { httpsUrl } from '../core/attribution';
+import { httpsUrl, licenseWords } from '../core/attribution';
 import { useOccMap } from '../core/OccMapContext';
 import { mapMessages } from '../mapMessages';
 
@@ -151,11 +151,11 @@ function useCreditHeight() {
   return ref;
 }
 
-function Credit({ source, label }) {
+function Credit({ source, label, t }) {
   const ref = useCreditHeight();
   const name = source.name.trim();
   const home = httpsUrl(source.homeUrl);
-  const license = typeof source.licenseName === 'string' && source.licenseName.trim() !== '' ? source.licenseName.trim() : null;
+  const license = licenseWords(source.licenseName, t) || null;
   const licenseHref = httpsUrl(source.licenseUrl);
   const link = (href, text) => (href === null ? text : <a href={href} target="_blank" rel="noopener noreferrer" className="text-occ-accent underline-offset-2 hover:underline">{text}</a>);
   return (
@@ -208,7 +208,7 @@ export default function MapSourceStatus({ status = 'idle', picture = null, sourc
           )}
         </div>
       )}
-      {credit !== null && <Credit source={credit} label={t('attribution.aircraftData')} />}
+      {credit !== null && <Credit source={credit} label={t('attribution.aircraftData')} t={t} />}
     </div>
   );
 }

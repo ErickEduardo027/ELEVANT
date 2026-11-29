@@ -9,7 +9,7 @@ const status = (now, report) => ({ type: 'status', status: report, now });
 
 describe('liveState', () => {
   it('is live with a connected hub and a reconcile under 60 s', () => {
-    expect(LIVE_STATES).toEqual(['live', 'reconnecting', 'polling', 'offline']);
+    expect(LIVE_STATES).toEqual(['live', 'connecting', 'reconnecting', 'polling', 'offline']);
     expect(liveState({ hubs: hubs('Connected', 'Connected'), lastOkAt: T, now: T + LIVE_FRESH_MS - 1 }))
       .toEqual({ state: 'live', since: T + LIVE_FRESH_MS - 1 });
     // One connected hub is enough.
@@ -39,12 +39,13 @@ describe('liveState', () => {
     expect(liveState({ ...reconnecting, now: T + 1_000 + RECONNECT_GRACE_MS }).state).toBe('polling');
 
     // The reducer starts a new grace when a reconnect begins and clears it once every hub settled after an answer.
+    // The observer's first connection is «Conectando», not a reconnect (TRB-01).
     let record = startLive(T);
-    expect(record.live).toEqual({ state: 'reconnecting', since: T });
+    expect(record.live).toEqual({ state: 'connecting', since: T });
     record = reduceLive(record, status(T + 1_000, { hubs: hubs('Connected', 'Connecting') }));
-    expect(record.reconnectingSince).toBe(T);
+    expect(record).toMatchObject({ reconnectingSince: T, live: { state: 'connecting', since: T } });
     record = reduceLive(record, status(T + 1_500, { hubs: hubs('Connected', 'Connected'), lastOkAt: T + 1_500 }));
-    expect(record).toMatchObject({ reconnectingSince: null, live: { state: 'live', since: T + 1_500 } });
+    expect(record).toMatchObject({ reconnectingSince: null, starting: false, live: { state: 'live', since: T + 1_500 } });
     record = reduceLive(record, status(T + 40_000, { hubs: hubs('Reconnecting', 'Reconnecting'), lastOkAt: T + 26_500 }));
     expect(record).toMatchObject({ reconnectingSince: T + 40_000, live: { state: 'reconnecting', since: T + 40_000 } });
     // A second hub dropping in the same episode does not extend the grace.
@@ -54,6 +55,36 @@ describe('liveState', () => {
     const ticked = reduceLive(record, { type: 'tick', now: T + 50_000 });
     expect(ticked).toBe(record);
     expect(reduceLive(record, { type: 'tick', now: T + 70_000 }).live).toEqual({ state: 'polling', since: T + 70_000 });
+  });
+
+  it('says «Conectando» through a normal open and «Reconectando» only for a later episode (TRB-01)', () => {
+    expect(liveState({ reconnectingSince: T, starting: true, now: T + 1 }).state).toBe('connecting');
+    expect(liveState({ hubs: hubs('Connected', 'Connected'), reconnectingSince: T, starting: true, now: T + 2_000 })
+      .state).toBe('connecting');
+    // The first answer arrives before the sockets: still connecting, and the realtime source has no verdict yet.
+    let record = startLive(T);
+    record = reduceLive(record, status(T + 800, { hubs: hubs('Connecting', 'Connecting'), lastOkAt: T + 800 }));
+    expect(record.live).toEqual({ state: 'connecting', since: T });
+    expect(liveSourceReports({ live: record.live, lastOkAt: record.lastOkAt })).toEqual({
+      elevant: { state: 'ok', at: T + 800, detail: null }, realtime: { state: 'idle', at: null, detail: 'connecting' },
+    });
+    record = reduceLive(record, status(T + 1_200, { hubs: hubs('Connected', 'Connecting'), lastOkAt: T + 800 }));
+    expect(record.live.state).toBe('live');
+    record = reduceLive(record, status(T + 1_400, { hubs: hubs('Connected', 'Connected'), lastOkAt: T + 800 }));
+    expect(record).toMatchObject({ starting: false, live: { state: 'live', since: T + 1_200 } });
+    // A hub that drops afterwards is a reconnect.
+    record = reduceLive(record, status(T + 9_000, { hubs: hubs('Reconnecting', 'Connected'), lastOkAt: T + 800 }));
+    expect(record.live.state).toBe('live');
+    record = reduceLive(record, status(T + 9_500, { hubs: hubs('Reconnecting', 'Reconnecting'), lastOkAt: T + 800 }));
+    expect(record.live).toEqual({ state: 'reconnecting', since: T + 9_500 });
+    // A hub that drops during the first connection makes it a reconnect too.
+    let early = startLive(T);
+    early = reduceLive(early, status(T + 500, { hubs: hubs('Reconnecting', 'Connecting') }));
+    expect(early).toMatchObject({ starting: false, live: { state: 'reconnecting', since: T + 500 } });
+    // A restart (another account) connects again.
+    expect(reduceLive(record, { type: 'restart', now: T + 20_000 }).live).toEqual({ state: 'connecting', since: T + 20_000 });
+    // Past the grace without an answer, a first connection is «Sin conexión» as before.
+    expect(reduceLive(startLive(T), { type: 'tick', now: T + RECONNECT_GRACE_MS }).live.state).toBe('offline');
   });
 
   it('is polling when hubs are down but HTTP reconciles succeed', () => {

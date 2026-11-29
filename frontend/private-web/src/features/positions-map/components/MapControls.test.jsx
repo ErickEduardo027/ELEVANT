@@ -19,7 +19,7 @@ function renderControls(props = {}) {
 
 it('is one opaque block with its joint around the three tools, so nothing of the map shows between them (N29)', () => {
   renderControls();
-  const buttons = ['Cambiar a vista 3D', 'Centrar PUJ', 'Pantalla completa'].map(name => screen.getByRole('button', { name }));
+  const buttons = ['Vista 3D', 'Centrar PUJ', 'Pantalla completa'].map(name => screen.getByRole('button', { name }));
   // One block holds the three tools, a row of the map's control rail (CN-32): it places nothing itself.
   const [block] = new Set(buttons.map(button => button.parentElement));
   for (const button of buttons) expect(button.parentElement).toBe(block);
@@ -40,12 +40,14 @@ it('is one opaque block with its joint around the three tools, so nothing of the
   }
 });
 
-it('each tool keeps its name, its title and its action, and 2D/3D says which view is on', async () => {
+it('each tool keeps its name, its title and its action, and «Vista 3D» is pressed while the 3D view is on (TRA-14)', async () => {
   const user = userEvent.setup();
   const handlers = renderControls();
-  const view = screen.getByRole('button', { name: 'Cambiar a vista 3D' });
+  const view = screen.getByRole('button', { name: 'Vista 3D' });
   expect(view).toHaveAttribute('aria-pressed', 'false');
-  expect(view).toHaveAttribute('title', 'Vista 3D');
+  // One name in both views, with the D key of the key table in its tooltip and for assistive technology.
+  expect(view).toHaveAttribute('title', 'Vista 3D (D)');
+  expect(view).toHaveAttribute('aria-keyshortcuts', 'D');
   await user.click(view);
   await user.click(screen.getByRole('button', { name: 'Centrar PUJ' }));
   await user.click(screen.getByRole('button', { name: 'Pantalla completa' }));
@@ -55,8 +57,9 @@ it('each tool keeps its name, its title and its action, and 2D/3D says which vie
   cleanup();
 
   renderControls({ viewMode: '3d', fullscreen: true });
-  const threeD = screen.getByRole('button', { name: 'Cambiar a vista 2D' });
+  const threeD = screen.getByRole('button', { name: 'Vista 3D' });
   expect(threeD).toHaveAttribute('aria-pressed', 'true');
-  expect(threeD).toHaveAttribute('title', 'Vista 2D');
+  expect(threeD).toHaveAttribute('title', 'Vista 3D (D)');
+  expect(threeD).toHaveAttribute('aria-keyshortcuts', 'D');
   expect(screen.getByRole('button', { name: 'Salir de pantalla completa' })).toBeInTheDocument();
 });

@@ -22,13 +22,25 @@ export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{rang
 
 // The credit of the base map's data and tiles. It replaces the HTML of the remote TileJSON on the vector source, and
 // core/attribution.js puts the same text first in every map's credit line: MapLibre drops a credit that another one
-// contains, so it shows once.
+// contains, so it shows once. It names OpenStreetMap once for the whole map, with its licence (the ODbL), so the
+// airfield drawn from an OpenStreetMap extract does not name it again (TRA-13, QA of 2026-11-28).
 const creditLink = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+
+/**
+ * The separator of the credit line: MapLibre joins the credits of its sources with « | », so the map's own credits use
+ * it too and the line has one separator (TRA-13).
+ */
+export const ATTRIBUTION_SEPARATOR = ' | ';
+
+/** «©» held to its name by a no-break space, so a line of the credits never ends on it (TRA-13). */
+export const COPYRIGHT = '©\u00a0';
+
 export const OPENFREEMAP_ATTRIBUTION = [
-  creditLink('https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors'),
+  `${creditLink('https://www.openstreetmap.org/copyright', `${COPYRIGHT}OpenStreetMap contributors`)} `
+    + `(${creditLink('https://opendatacommons.org/licenses/odbl/', 'ODbL')})`,
   creditLink('https://openfreemap.org', 'OpenFreeMap'),
-  creditLink('https://www.openmaptiles.org/', '© OpenMapTiles'),
-].join(' · ');
+  creditLink('https://www.openmaptiles.org/', `${COPYRIGHT}OpenMapTiles`),
+].join(ATTRIBUTION_SEPARATOR);
 
 /** Slots from the bottom of the map to the top. */
 export const SLOT_ORDER = Object.freeze([

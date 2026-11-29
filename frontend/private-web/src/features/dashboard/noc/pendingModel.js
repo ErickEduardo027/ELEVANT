@@ -13,7 +13,11 @@ import { bestTime, DUE_SOON_MS, instantMs } from './boardModel';
 export const PENDING_KINDS = Object.freeze(['noStand', 'noAgent', 'agentCannotOperate', 'toImport', 'toReview',
   'overdue', 'openAfterDeparture']);
 
-/** The actions that close a pending item, with their words (consoleMessages `pending.actions.*`). */
+/**
+ * The actions that close a pending item, with their words (consoleMessages `pending.actions.*`) and, with the flight or
+ * the operation they act on (`subject`), their names for assistive technology (`pending.actionNames.*`: «Importar
+ * CM352», «Revisar PUJ-20261121-028»; TRA-03, QA of 2026-11-28).
+ */
 export const PENDING_ACTIONS = Object.freeze(['chooseStand', 'assign', 'import', 'review']);
 
 /**
@@ -108,7 +112,8 @@ function entry(kind, key, fields) {
  *   (`departedAt`: its PUSHBACK, its departure once it departed, the demo clock's off-block or, out of the map's window,
  *   the snapshot's departure time; operations/openAfterDeparture.js), amber, at that instant and with no action of its
  *   own: the agent hands it off, or OCC hands it over. An aircraft still on its stand never left: it is `overdue`.
- * `target` is the turnaround id, the proposal id or the operation id the action opens.
+ * `target` is the turnaround id, the proposal id or the operation id the action opens; `subject` the flight or operation
+ * code it acts on, for its name.
  */
 export function buildPending({ board = null, planningFlights = null, readiness = null, reviewQueue = null, nowMs, t } = {}) {
   const entries = [];
@@ -128,12 +133,12 @@ export function buildPending({ board = null, planningFlights = null, readiness =
     if (!standOf(flight, visit)) {
       entries.push(entry('noStand', flight.turnaroundId, { ...fields,
         label: withWhen(t('pending.noStand', { flight: nameOf(flight) }), when, t),
-        action: Object.freeze({ kind: 'chooseStand', target: flight.turnaroundId }) }));
+        action: Object.freeze({ kind: 'chooseStand', target: flight.turnaroundId, subject: nameOf(flight) }) }));
     }
     if (!(flight.assignedAgents ?? []).length) {
       entries.push(entry('noAgent', flight.turnaroundId, { ...fields,
         label: withWhen(t('pending.noAgent', { flight: nameOf(flight) }), when, t),
-        action: Object.freeze({ kind: 'assign', target: flight.turnaroundId }) }));
+        action: Object.freeze({ kind: 'assign', target: flight.turnaroundId, subject: nameOf(flight) }) }));
     }
   }
 
@@ -149,7 +154,7 @@ export function buildPending({ board = null, planningFlights = null, readiness =
       priority: 'attention', at: deadline?.time.at ?? null, turnaroundId,
       flightKey: visit?.arrival?.flightKey ?? visit?.departure?.flightKey ?? null,
       label: t('pending.agentCannotOperate', { flight: nameOf(flight) }),
-      action: Object.freeze({ kind: 'assign', target: turnaroundId }),
+      action: Object.freeze({ kind: 'assign', target: turnaroundId, subject: nameOf(flight) }),
     }));
   }
 
@@ -163,7 +168,7 @@ export function buildPending({ board = null, planningFlights = null, readiness =
     entries.push(entry('toImport', item.flightKey, {
       priority: priorityOf(deadline, nowMs), at: deadline?.time.at ?? null, flightKey: item.flightKey,
       label: withWhen(t('pending.toImport', { flight: item.flightNumber }), whenWords(deadline, nowMs, t), t),
-      action: Object.freeze({ kind: 'import', target: item.proposalId }),
+      action: Object.freeze({ kind: 'import', target: item.proposalId, subject: item.flightNumber ?? null }),
     }));
   }
 
@@ -193,7 +198,7 @@ export function buildPending({ board = null, planningFlights = null, readiness =
     entries.push(entry('toReview', operation.operationId, {
       priority: 'notice', at: instantMs(operation.submittedAt),
       label: t('pending.toReview', { code: operation.operationCode }),
-      action: Object.freeze({ kind: 'review', target: operation.operationId }),
+      action: Object.freeze({ kind: 'review', target: operation.operationId, subject: operation.operationCode ?? null }),
     }));
   }
 

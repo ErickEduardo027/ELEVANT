@@ -125,10 +125,9 @@ function FlightMapView({
       fallbackItems={fallbackItems}
       onFallbackSelect={selectFlight}
     >
-      {panels}
-      {children}
       {/* The control rail (CN-32): the views and 3D, «Seguir», the screen's two framing tools in one slab, the pause,
-          «Capas» and «Leyenda». */}
+          «Capas» and «Leyenda». First among the map's
+          children, so the keyboard reaches it right after MapLibre's controls (TRA-02). */}
       <MapDock>
         <MapPresetSwitcher />
         <MapFollowButton />
@@ -148,6 +147,8 @@ function FlightMapView({
         {/* Folded at first (CN-32): it flies out over the map, which opens clear. */}
         <MapLegend defaultOpen={false} />
       </MapDock>
+      {panels}
+      {children}
     </OccMap>
   );
 }

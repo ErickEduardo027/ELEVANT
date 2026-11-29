@@ -141,6 +141,13 @@ export const consoleMessages = {
         review: 'Revisar',
         import: 'Importar',
       },
+      // TRA-03: the name of each action with the flight or the operation it acts on; it starts with the visible words.
+      actionNames: {
+        chooseStand: 'Elegir posición para {subject}',
+        assign: 'Asignar agente a {subject}',
+        review: 'Revisar {subject}',
+        import: 'Importar {subject}',
+      },
       sources: {
         planning: 'la planificación del día',
         readiness: 'la disponibilidad de los agentes asignados',
@@ -458,6 +465,12 @@ export const consoleMessages = {
         assign: 'Assign agent',
         review: 'Review',
         import: 'Import',
+      },
+      actionNames: {
+        chooseStand: 'Choose stand for {subject}',
+        assign: 'Assign agent to {subject}',
+        review: 'Review {subject}',
+        import: 'Import {subject}',
       },
       sources: {
         planning: "the day's planning",

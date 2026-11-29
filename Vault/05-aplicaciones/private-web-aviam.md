@@ -2638,6 +2638,14 @@ usan modelos de terceros» para los modelos 3D.
   debajo del zoom de Mercator. Ver la nota del 28 de noviembre «Integración
   de los modelos 3D (M5)» de
   [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+- **Teclado, idioma y créditos (29 de noviembre de 2026, rama
+  `fix/occ-qa-transversal`, sin desplegar).** La atribución usa un solo
+  separador, « | », y nombra OpenStreetMap una vez; «Créditos y licencias»
+  incluye el radar. Al cambiar de idioma, el mapa abierto traduce sus controles
+  y sus créditos sin arrancar de nuevo. Cada mapa con riel ofrece, antes del
+  lienzo, «Ir a los controles del mapa», y el riel va primero entre sus hijos.
+  Ver la nota del 29 de noviembre de
+  [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md).
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

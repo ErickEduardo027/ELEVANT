@@ -18,6 +18,14 @@ const nextConfig = {
   images: { unoptimized: true },
   transpilePackages: ['@elevant/api-client'],
   turbopack: { root: monorepoRoot },
+  // The licence of each vendored 3D model is a file named LICENSE with no extension (the name the GPL notices and the
+  // models' own glTF copyright point to): served as plain text, it opens in the tab the credits dialog links it from,
+  // instead of downloading as application/octet-stream under the proxy's nosniff (TRA-10, QA of 2026-11-28).
+  async headers() {
+    return [
+      { source: '/models/aircraft/:icao/LICENSE', headers: [{ key: 'Content-Type', value: 'text/plain; charset=utf-8' }] },
+    ];
+  },
   async redirects() {
     return [
       { source: '/index.html', destination: '/login', permanent: true },

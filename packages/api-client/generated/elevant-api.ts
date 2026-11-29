@@ -7380,6 +7380,7 @@ export interface WithdrawContractVersionRequest {
 export type GetAccountChangesParams = {
 after?: string;
 limit?: number;
+from?: string;
 };
 
 export type GetAirlineFleetParams = {

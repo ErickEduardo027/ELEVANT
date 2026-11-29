@@ -45,12 +45,14 @@ export const occShellMessages = {
     status: {
       live: {
         live: 'En vivo',
+        connecting: 'Conectando',
         reconnecting: 'Reconectando',
         polling: 'Sin tiempo real',
         offline: 'Sin conexión',
       },
       liveHint: {
         live: 'Los cambios llegan al momento.',
+        connecting: 'Abriendo la conexión en vivo.',
         reconnecting: 'Reintentando la conexión en vivo.',
         polling: 'La pantalla se actualiza cada {seconds} segundos.',
         offline: 'Sin respuesta de ELEVANT desde las {time}.',
@@ -141,12 +143,14 @@ export const occShellMessages = {
     status: {
       live: {
         live: 'Live',
+        connecting: 'Connecting',
         reconnecting: 'Reconnecting',
         polling: 'No real time',
         offline: 'Offline',
       },
       liveHint: {
         live: 'Changes arrive at once.',
+        connecting: 'Opening the live connection.',
         reconnecting: 'Retrying the live connection.',
         polling: 'The screen refreshes every {seconds} seconds.',
         offline: 'No answer from ELEVANT since {time}.',

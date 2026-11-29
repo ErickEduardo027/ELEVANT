@@ -483,9 +483,11 @@ describe('the OCC console', () => {
     expect(within(pending).getByText(/ZZ610 sin agente/)).toBeInTheDocument();
     const day = stationDay().replaceAll('-', '');
     expect(within(pending).getByText(`PUJ-${day}-005 por revisar`)).toBeInTheDocument();
-    expect(within(pending).getByRole('link', { name: 'Revisar' }))
+    // Each action names the flight or the operation it acts on (TRA-03).
+    expect(within(pending).getByRole('link', { name: `Revisar PUJ-${day}-005` }))
       .toHaveAttribute('href', `/admin-occ/review?operationId=${reviewQueue().operations[0].operationId}`);
-    expect(within(pending).getAllByRole('link', { name: 'Elegir posición' })[0]).toHaveAttribute('href', '/admin-occ/positions-map');
+    expect(within(pending).getByRole('link', { name: 'Elegir posición para ZZ610' })).toHaveAttribute('href', '/admin-occ/positions-map');
+    expect(within(pending).getByRole('button', { name: 'Asignar agente a ZZ500' })).toHaveTextContent(/^Asignar agente$/);
   });
 
   it('Importar vuelos opens the import dialog over the console', async () => {
@@ -515,7 +517,7 @@ describe('the OCC console', () => {
     await boardReady();
     const pending = within(region('Alertas')).getByRole('region', { name: 'Pendientes de la jornada' });
     const item = (await within(pending).findByText(/ZZ500 sin agente/)).closest('li');
-    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente a ZZ500' }));
     const day = stationDay().replaceAll('-', '');
     const drawer = await screen.findByRole('dialog', { name: `Asignación de PUJ-${day}-003` });
     await waitFor(() => expect(drawer).toHaveTextContent('success'));
@@ -536,7 +538,7 @@ describe('the OCC console', () => {
       renderConsole({ services });
       await act(async () => { await vi.advanceTimersByTimeAsync(500); });
       const item = within(pendingRegion()).getByText(/ZZ500 sin agente/).closest('li');
-      act(() => { fireEvent.click(within(item).getByRole('button', { name: 'Asignar agente' })); });
+      act(() => { fireEvent.click(within(item).getByRole('button', { name: 'Asignar agente a ZZ500' })); });
       await act(async () => { await vi.advanceTimersByTimeAsync(50); });
       const drawer = screen.getByRole('dialog', { name: /^Asignación de/ });
       expect(drawer).toHaveTextContent('success');
@@ -557,7 +559,7 @@ describe('the OCC console', () => {
     renderConsole();
     await boardReady();
     const item = (await within(pendingRegion()).findByText(/ZZ500 sin agente/)).closest('li');
-    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente a ZZ500' }));
     const drawer = await screen.findByRole('dialog', { name: /^Asignación de/ });
     await userEvent.click(within(drawer).getByRole('button', { name: 'Liberar agente' }));
     expect(await screen.findByText('Agente liberado. Ya puedes asignar a otro.')).toBeInTheDocument();
@@ -1224,7 +1226,7 @@ describe('the console in English', () => {
       .findByRole('tablist', { name: 'Board view', hidden: true });
     const pending = within(region('Alerts')).getByRole('region', { name: 'Open items of the day' });
     const item = (await within(pending).findByText(/ZZ500 without an agent/)).closest('li');
-    await userEvent.click(within(item).getByRole('button', { name: 'Assign agent' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Assign agent to ZZ500' }));
     const drawer = await screen.findByRole('dialog', { name: /^Asignación de/ });
     await userEvent.click(within(drawer).getByRole('button', { name: 'Liberar agente' }));
     expect(await screen.findByText('Agent released. You can assign another one.')).toBeInTheDocument();

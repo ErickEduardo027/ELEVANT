@@ -299,6 +299,8 @@ export const mapMessages = {
     },
     attribution: {
       aircraftData: 'Datos de aeronaves', weather: 'Clima', radar: 'Radar', credits: 'Créditos y licencias',
+      // The licence names the API sends in Spanish (core/attribution.js: licenseWords), in the screen's language.
+      licenses: { personalNonCommercial: 'Uso personal y no comercial' },
     },
     // The «Créditos y licencias» dialog, opened from the attribution (PR M5, ui/MapCreditsDialog.jsx).
     credits: {
@@ -310,6 +312,9 @@ export const mapMessages = {
       models: {
         title: 'Modelos 3D de aviones',
         intro: 'Modelos con licencia GPL, adaptados por ELEVANT y servidos como archivos aparte, cada uno con su licencia, su aviso y su fuente. Las libreas son de ELEVANT: colores, nombre y logotipo se pintan encima. Un tipo sin modelo (como el B763) usa el modelo propio de la app.',
+        // TRA-11: what the manifest records (base model, authors, origin, changes) is quoted as written, in Spanish;
+        // in Spanish it needs no word, in English this line frames it.
+        recorded: '',
         base: 'Modelo base',
         proxy: 'Ajustado a partir del {base}',
         authors: 'Autoría',
@@ -337,6 +342,7 @@ export const mapMessages = {
         references: 'Aeropuertos, prolongaciones de pista y radioayudas',
         satellite: 'Imágenes de satélite',
         weather: 'Clima de aeródromo',
+        radar: 'Radar meteorológico',
         font: 'Letra de las libreas',
         aircraft: 'Datos de aeronaves',
         aircraftNone: 'La fuente de los datos de aeronaves se acredita en el mapa mientras hay tráfico en pantalla.',
@@ -351,6 +357,7 @@ export const mapMessages = {
       // Below 0.1 NM the scale is metric (SEG-10).
       metres: 'm',
       kilometres: 'km',
+      skipToDock: 'Ir a los controles del mapa',
     },
     // The words of an aircraft's tag (traffic/trafficFeatures.js). «est.» and «Sin actualizar desde las {time}» are the
     // tags of src/features/occ-ui/statusVocabulary.js (traffic/stationTime.js fills the time).
@@ -451,6 +458,10 @@ export const mapMessages = {
     // calls the aircraft.
     follow: {
       label: 'Seguir',
+      // TRA-18: the title of the rail's «Seguir» (ui/MapFollowButton.jsx), and what it waits for while disabled.
+      title: 'Seguir con la cámara al avión elegido.',
+      stop: 'Dejar de seguir al avión elegido.',
+      choose: 'Elige un avión del mapa para seguirlo.',
       stopped: 'Dejaste de seguir a {id}. Pulsa Seguir para volver.',
       label3d: 'Seguir en 3D',
       // M4: the rail's «Seguir en 3D» (ui/MapFollow3dButton.jsx), whose title says the double click does the same.
@@ -914,6 +925,7 @@ export const mapMessages = {
     },
     attribution: {
       aircraftData: 'Aircraft data', weather: 'Weather', radar: 'Radar', credits: 'Credits and licenses',
+      licenses: { personalNonCommercial: 'Personal and non-commercial use' },
     },
     credits: {
       title: 'Credits and licenses',
@@ -924,6 +936,7 @@ export const mapMessages = {
       models: {
         title: 'Aircraft 3D models',
         intro: "GPL-licensed models, adapted by ELEVANT and served as separate files, each with its license, notice and source. The liveries are ELEVANT's own: colors, name and logo are painted on top. A type without a model (such as the B763) uses the app's own model.",
+        recorded: 'The base model, authors, origin and changes of each model are quoted as its NOTICE.md records them, in Spanish.',
         base: 'Base model',
         proxy: 'Adjusted from the {base}',
         authors: 'Authors',
@@ -951,6 +964,7 @@ export const mapMessages = {
         references: 'Airports, extended centerlines and navaids',
         satellite: 'Satellite images',
         weather: 'Aerodrome weather',
+        radar: 'Weather radar',
         font: 'Livery lettering',
         aircraft: 'Aircraft data',
         aircraftNone: 'The source of the aircraft data is credited on the map while traffic is on screen.',
@@ -965,6 +979,7 @@ export const mapMessages = {
       // Below 0.1 NM the scale is metric (SEG-10).
       metres: 'm',
       kilometres: 'km',
+      skipToDock: 'Go to the map controls',
     },
     traffic: {
       ground: 'GND',
@@ -1050,6 +1065,9 @@ export const mapMessages = {
     },
     follow: {
       label: 'Follow',
+      title: 'Keep the camera on the chosen aircraft.',
+      stop: 'Stop following the chosen aircraft.',
+      choose: 'Choose an aircraft on the map to follow it.',
       stopped: 'You stopped following {id}. Press Follow to resume.',
       label3d: 'Follow in 3D',
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',

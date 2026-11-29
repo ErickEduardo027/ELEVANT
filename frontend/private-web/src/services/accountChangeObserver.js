@@ -18,10 +18,17 @@ const HUB_PATHS = ['/hubs/operations', '/hubs/notifications'];
  * share one trailing reconcile at the end of that window. A reconcile that begins for any other reason (start, focus,
  * the poll, a reconnect) also counts for the window and satisfies a trailing one that waits. The HTTP cursor still
  * decides what changed, so a grouped hint loses nothing; it only arrives up to `hintCoalesceMs` later.
+ *
+ * `fromLatest` (true by default) starts the feed at the account's present (TRB-01, 2026-11-28): every screen reads its
+ * data through REST when it mounts, so the first read asks `from: 'latest'` instead of replaying the whole history,
+ * and the server still delivers the changes of its last minutes so a REST read that began just before misses nothing.
+ * From then on the cursor it returns (or none, for an account without history) is followed as before.
  */
 export function createAccountChangeObserver({ api, createHubConnection, onChanges,
-  events = window, pollMs = 25_000, onStatus, now = () => Date.now(), hintCoalesceMs = 0 }) {
+  events = window, pollMs = 25_000, onStatus, now = () => Date.now(), hintCoalesceMs = 0, fromLatest = true }) {
   let cursor;
+  // Whether a page has been consumed, so the feed position is known even when the account has no change yet.
+  let anchored = !fromLatest;
   let running = false;
   let poll;
   let active;
@@ -63,13 +70,16 @@ export function createAccountChangeObserver({ api, createHubConnection, onChange
           clearHintTimer();
           let page;
           do {
-            page = await api.getAccountChanges({ ...(cursor ? { after: cursor } : {}), limit: 100 });
+            let start = {};
+            if (cursor) start = { after: cursor };
+            else if (!anchored) start = { from: 'latest' };
+            page = await api.getAccountChanges({ ...start, limit: 100 });
             if (!running) return;
-            if (page.changes.length) {
-              // A failed consumer must replay this page instead of losing its invalidation.
-              onChanges([...new Set(page.changes.map(item => item.resource))]);
-              cursor = page.nextCursor;
-            }
+            // A failed consumer must replay this page instead of losing its invalidation.
+            if (page.changes.length) onChanges([...new Set(page.changes.map(item => item.resource))]);
+            // An empty page from the present carries the account's head; any other one repeats the cursor it was given.
+            if (page.nextCursor) cursor = page.nextCursor;
+            anchored = true;
           } while (page.hasMore && running);
         } while (dirty && running);
         lastOkAt = now();

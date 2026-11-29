@@ -1720,4 +1720,31 @@ describe('map engine', () => {
     expect(corner.lastElementChild.textContent).toBe('OCC · Datos de aeronaves: adsb.fi');
     expect(corner.lastElementChild.hasAttribute('open')).toBe(false);
   });
+
+  it('setLocale words the canvas and the controls in the new language in place, keeping every control (TRA-09)', () => {
+    const { engine, map } = setup({ attribution: 'OCC', mapOptions: { locale: { 'Map.Title': 'Mapa del OCC' } } });
+    expect(map.getCanvas()).toHaveAttribute('aria-label', 'Mapa del OCC');
+    const controls = [...map.controls];
+    const removals = map.calls.filter(call => call.method === 'removeControl').length;
+    engine.setLocale({
+      'Map.Title': 'OCC map', 'NavigationControl.ZoomIn': 'Zoom in', 'NavigationControl.ZoomOut': 'Zoom out',
+      'NavigationControl.ResetBearing': 'Reset north', 'AttributionControl.ToggleAttribution': 'Show or hide the map credits',
+    });
+    expect(map.controls).toEqual(controls);
+    expect(map.calls.filter(call => call.method === 'removeControl')).toHaveLength(removals);
+    expect(map._locale['Map.Title']).toBe('OCC map');
+    // MapLibre's other words stay: the new ones are merged over them.
+    expect(map._locale['ScaleControl.NauticalMiles']).toBeTruthy();
+    expect(map.getCanvas()).toHaveAttribute('aria-label', 'OCC map');
+    const host = map.getContainer();
+    for (const [selector, words] of [['.maplibregl-ctrl-zoom-in', 'Zoom in'], ['.maplibregl-ctrl-zoom-out', 'Zoom out'],
+      ['.maplibregl-ctrl-compass', 'Reset north'], ['.maplibregl-ctrl-attrib-button', 'Show or hide the map credits']]) {
+      expect(host.querySelector(selector)).toHaveAttribute('title', words);
+      expect(host.querySelector(selector)).toHaveAttribute('aria-label', words);
+    }
+    // Nothing to word without a map, or without words.
+    expect(() => engine.setLocale(null)).not.toThrow();
+    engine.destroy();
+    expect(() => engine.setLocale({ 'Map.Title': 'x' })).not.toThrow();
+  });
 });

@@ -48,6 +48,33 @@ describe("account change feed client", () => {
     await expect(api.getAccountChanges()).rejects.toMatchObject({ kind: "malformed-response" });
   });
 
+  it("starts a fresh client at the account's present and accepts the head cursor (TRB-01)", async () => {
+    const urls: string[] = [];
+    const answers: unknown[] = [
+      { changes: [], nextCursor: cursor, hasMore: false },
+      { changes: [], nextCursor: null, hasMore: false },
+      { changes: [change], nextCursor: cursor, hasMore: false },
+      { changes: [], nextCursor: "bad cursor", hasMore: false },
+    ];
+    const api = createElevantApiClient({ baseUrl: "https://api.example.test",
+      getAccessToken: () => "token", fetch: async input => {
+        urls.push(String(input));
+        return json(answers[urls.length - 1]);
+      } });
+
+    await expect(api.getAccountChanges({ from: "latest", limit: 100 })).resolves.toEqual(answers[0]);
+    await expect(api.getAccountChanges({ from: "latest", limit: 100 })).resolves.toEqual(answers[1]);
+    await expect(api.getAccountChanges({ from: "latest", limit: 100 })).resolves.toEqual(answers[2]);
+    await expect(api.getAccountChanges({ from: "latest", limit: 100 }))
+      .rejects.toMatchObject({ kind: "malformed-response" });
+    expect(urls[0]).toBe("https://api.example.test/api/v1/changes?from=latest&limit=100");
+
+    const before = urls.length;
+    await expect(api.getAccountChanges({ from: "oldest" })).rejects.toThrow(TypeError);
+    await expect(api.getAccountChanges({ from: "latest", after: cursor })).rejects.toThrow(TypeError);
+    expect(urls.length).toBe(before);
+  });
+
   it("protects the mobile installation header from caller header overrides", async () => {
     let headers = new Headers();
     const api = createElevantApiClient({ baseUrl: "https://api.example.test",

@@ -397,6 +397,8 @@ describe('MapLegend', () => {
     // --occ-line-strong.
     expect(legend.querySelector('svg[data-swatch="runway"] path[style*="stroke-dasharray"]').style.stroke).toBe('var(--occ-text)');
     expect(legend.querySelector('svg[data-swatch="terminal"] rect:last-child').style.stroke).toBe('var(--occ-line-strong)');
+    // The apron, barely lighter than the land, is framed in the strong joint so it reads in the light theme (TRA-08).
+    expect(legend.querySelector('svg[data-swatch="apron"] rect:last-child').style.stroke).toBe('var(--occ-line-strong)');
 
     // Only what is drawn: with the runway alone, only «Pista».
     airfield = [AIRFIELD[2]];
@@ -665,6 +667,8 @@ describe('MapLegend', () => {
     // The night as the map paints it in the theme on screen (style/mapColors.js: night).
     expect(swatch('night').style.getPropertyValue('--occ-swatch-night-opacity')).toBe('0.45');
     expect(swatch('night').querySelector('path').style.fillOpacity).toBe('var(--occ-swatch-night-opacity)');
+    // Framed in the strong joint, so the land and its night read on a light panel (TRA-08).
+    expect(swatch('night').querySelector('[data-swatch-frame]').style.stroke).toBe('var(--occ-line-strong)');
     expect([...legend.querySelectorAll('[data-reference-swatch]')].every(svg => svg.getAttribute('aria-hidden') === 'true')).toBe(true);
     // Alone, nothing sets them apart.
     expect(legend.querySelector('[data-legend-rule]')).toBeNull();
@@ -978,12 +982,36 @@ describe('MapLegend: the globe of Monitoreo (M8)', () => {
     expect(swatch('board-filter')).toBeNull();
   });
 
+  it('folds with Esc on its button or its panel and gives the focus back to its button, as «Capas» (TRA-17)', () => {
+    render(<OccMapContext.Provider value={globe('world')}><MapLegend /></OccMapContext.Provider>);
+    const button = screen.getByRole('button', { name: /Leyenda/ });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const esc = target => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => { target.dispatchEvent(event); });
+      return event;
+    };
+    expect(esc(button).defaultPrevented).toBe(true);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+    // Folded, Esc is the map's again (a selection to clear): the legend leaves it alone.
+    expect(esc(button).defaultPrevented).toBe(false);
+    // From inside the panel too.
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    esc(screen.getByRole('list', { name: 'Leyenda' }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+  });
+
   it('explains Blue Marble in the light theme', () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
     try {
       render(<ThemeProvider><OccMapContext.Provider value={globe('world')}><MapLegend /></OccMapContext.Provider></ThemeProvider>);
       expect(worldBase()).toHaveAttribute('data-world-base', 'light');
       expect(worldBase().closest('li').textContent).toBe('Relieve y fondo marinoNASA Blue Marble, desde lejos');
+      // The tile of the land is framed in the strong joint, so it is no empty square on the white panel (TRA-08).
+      expect(worldBase().querySelector('[data-swatch-frame]').style.stroke).toBe('var(--occ-line-strong)');
     } finally {
       window.localStorage.removeItem(THEME_STORAGE_KEY);
     }
