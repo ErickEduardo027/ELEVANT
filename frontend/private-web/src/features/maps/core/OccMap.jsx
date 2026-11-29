@@ -2311,11 +2311,13 @@ const OccMapView = forwardRef(function OccMapView({
     applyView(urlView, { terminal: urlTerminal });
   }, [urlView, urlTerminal, applyView, stopFollowing]);
 
-  // The control column (MON-14), measured after every render: it comes with the map and goes when the map cannot draw.
+  // The control column (MON-14): measured at start and whenever the engine's state changes (it goes when the map cannot
+  // draw), and again on every resize of the map (onResize).
+  const railEngineStatus = snapshot.engineStatus;
   useLayoutEffect(() => {
     const next = railReserveOf(rootRef.current);
     setRail(current => (sameRail(current, next) ? current : next));
-  });
+  }, [railEngineStatus]);
 
   // The insets: camera padding and control positions, new fits and thresholds, and what is left on screen; follow mode
   // frames its aircraft in the new room.
