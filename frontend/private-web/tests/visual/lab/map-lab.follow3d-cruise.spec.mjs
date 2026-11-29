@@ -1,5 +1,6 @@
 import { occColor } from '../../../src/features/occ-ui/occPalette.js';
 import { labIdle, openLab, shoot } from '../support/map.mjs';
+import { gpuRun } from '../support/perf.mjs';
 import { expect, production, test } from '../support/test.mjs';
 
 // QA-CAMARA-CRUCERO (2026-11-28): «Seguir en 3D» of an aircraft at cruise. On the VPS (28-nov) «Persecución» of UA420
@@ -239,6 +240,10 @@ test.describe('«Seguir en 3D» at cruise in every camera view (QA-SEGUIR3D: SEG
     });
     console.log(`QA-SEGUIR3D long tasks after the entry: ${JSON.stringify(longTasks.map(task => Math.round(task.ms)))}`);
     await expect(panel(page)).toBeVisible();
+    // 2026-11-29 (integration of the QA, ADR-0043): on SwiftShader every frame drawn in software after the warm-up
+    // takes 243-365 ms; on the real GPU (OCC_VISUAL_GPU=1, Intel UHD) not one long task in every view. So the ceiling
+    // is gated on the GPU only, as map-lab.follow3d-freeze.spec.mjs; on SwiftShader the tasks are printed and attached.
+    if (!gpuRun) return;
     expect(Math.max(0, ...longTasks.map(task => task.ms)), 'the longest task after the first entry')
       .toBeLessThan(LONG_TASK_MS);
   });

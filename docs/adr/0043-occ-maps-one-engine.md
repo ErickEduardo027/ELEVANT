@@ -1843,7 +1843,7 @@ Rama `fix/occ-qa-integracion`, sin desplegar. Sin cambios en la API, el esquema 
    - En la misma GPU, el recorrido de `map-lab.follow3d-freeze.spec.mjs` pasa con las barreras puestas: tarea más larga de 188 ms, p95 de cuadro de 14 ms, ping máximo de 22 ms, y precalentamiento en 1,6-1,9 s.
    - `map-lab.follow3d-cold.spec.mjs` también pasa en la GPU real.
    
-   Por eso no se cambia el código: el coste de cada cuadro dibujado por software no se reproduce en la GPU. La barrera de 200 ms de esa spec solo vale en la GPU real.
+   Por eso no se cambia el código: el coste de cada cuadro dibujado por software no se reproduce en la GPU. Desde esta nota, la barrera de 200 ms de esa spec solo se aplica en la GPU real (`gpuRun`, como en `map-lab.follow3d-freeze.spec.mjs`). Con SwiftShader, las tareas se imprimen y se adjuntan.
 5. **Las otras suites.**
    - Pasan con SwiftShader: `map-lab.follow3d.spec.mjs` y `map-lab.follow3d-cold.spec.mjs` (14 pruebas) y `map-lab.follow3d-freeze.spec.mjs`. En `occ`, pasan `console`, `flight-monitoring` y `positions-map`.
    - `positions-map.spec.mjs` ahora lee «Ocupado · obs.» (POS-01) entre los estados de la leyenda, porque la suite visual aún no lo contaba.
