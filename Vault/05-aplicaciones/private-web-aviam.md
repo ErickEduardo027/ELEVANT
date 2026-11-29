@@ -2555,7 +2555,15 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   entrar bajó de 212-279 ms a 51-62 ms). En el globo de Monitoreo los
   programas de MapLibre no se precalientan. En «Muy cerca» las luces son un
   punto con un halo tenue; el panel marca «est.» las lecturas estimadas y
-  nombra la aerolínea como el inspector.
+  nombra la aerolínea como el inspector. También desde el 29 de noviembre (sin
+  desplegar; ADR-0043), mientras se sigue un avión en 3D, un vigilante baja la
+  calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
+  dos cuadros seguidos de más de 100 ms. El orden es: modelo L1 en vez del L2,
+  sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
+  calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
+  3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
+  (Intel UHD o similar) el seguimiento arranca ya con el L1 y `pixelRatio` 1, y
+  sube si sobra. Las lecturas del panel se refrescan cuatro veces por segundo.
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código

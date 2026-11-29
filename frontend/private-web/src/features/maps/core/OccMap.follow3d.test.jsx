@@ -1,4 +1,5 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
@@ -67,6 +68,26 @@ function Follow3dProbe() {
   );
 }
 
+// ANTICONGELAMIENTO-3D: how often the follow panel's readings change, and how often a reader of the map's context
+// renders, while it follows.
+const rates = { subject: 0, context: 0 };
+function RateProbe() {
+  const { follow } = useOccMap();
+  const store = follow.three?.subject ?? null;
+  useSyncExternalStore(store?.subscribe ?? (() => () => {}), () => store?.get() ?? null);
+  // Every render it commits.
+  useEffect(() => {
+    rates.context += 1;
+  });
+  return null;
+}
+function SubjectCounter() {
+  const { follow } = useOccMap();
+  const store = follow.three?.subject ?? null;
+  useEffect(() => store?.subscribe(() => { rates.subject += 1; }), [store]);
+  return null;
+}
+
 function ThemeButton() {
   const { toggleTheme } = useTheme();
   return <button type="button" onClick={toggleTheme}>tema</button>;
@@ -77,7 +98,7 @@ const threeProbe = () => JSON.parse(screen.getByTestId('three-probe').textConten
 // `live` draws the lab's whole air picture too (the overflight ZZZ804 among it), `switcher` the view selector, `themed`
 // a ThemeProvider with its toggle («tema»).
 function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', id: KEY.demoArrival }, onSelect,
-  live = false, switcher = false, themed = false } = {}) {
+  live = false, switcher = false, themed = false, rateProbe = false } = {}) {
   const frames = controlledFrames();
   const block = createDemoBlock({ appearAt: Date.parse(TRAFFIC_NOON) - appearS * 1_000, imported: true });
   const response = createDemoFlights(block, { imported: true, standCode: 'A6' });
@@ -95,6 +116,8 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
   const map3d = selection => (
     <OccMap defaultView="airfield" basemap={false} traffic={traffic} selection={selection} onSelect={onSelect}>
       <Follow3dProbe />
+      <SubjectCounter />
+      {rateProbe && <RateProbe />}
       <Follow3dPanel flights={flightsModel.flights} />
       {switcher && <MapPresetSwitcher toggle3d={false} />}
     </OccMap>
@@ -332,6 +355,20 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     expect(threeProbe().on).toBe(true);
     act(() => { screen.getByRole('button', { name: 'Dejar de seguir' }).click(); });
     expect(threeProbe().on).toBe(false);
+  });
+
+  it('refreshes the readings of the panel about four times a second, with no render of React per frame (ANTICONGELAMIENTO-3D)', () => {
+    const { seconds } = renderFollow3d({ rateProbe: true });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2, 50);
+    rates.subject = 0;
+    rates.context = 0;
+    // 80 frames in 4 s, at 20 frames a second.
+    seconds(4, 50);
+    expect(rates.subject).toBeGreaterThanOrEqual(14);
+    expect(rates.subject).toBeLessThanOrEqual(17);
+    // The context's readers render far less than once per frame (the readings are the subject's, not the context's).
+    expect(rates.context).toBeLessThanOrEqual(rates.subject + 6);
   });
 
   it('shows the sky while it follows on a 2D map and takes it away when it ends (M4)', () => {

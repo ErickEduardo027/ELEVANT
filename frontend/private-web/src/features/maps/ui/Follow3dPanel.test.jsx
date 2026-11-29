@@ -19,11 +19,11 @@ const ESTIMATED = Object.freeze({
   flightNumber: 'WS2448',
 });
 
-function renderPanel(item, { language = 'es', setPanel } = {}) {
+function renderPanel(item, { language = 'es', setPanel, view3d } = {}) {
   act(() => resetLanguageForTests(language));
   const subject = { item };
   const store = { subscribe: () => () => {}, get: () => subject };
-  const value = { ...OCC_MAP_IDLE, engineStatus: 'ready',
+  const value = { ...OCC_MAP_IDLE, engineStatus: 'ready', ...(view3d ? { view3d: { ...OCC_MAP_IDLE.view3d, ...view3d } } : {}),
     follow: { available: true, following: true, canFollow: false, toggle: vi.fn(),
       three: { on: true, view: 'chase', auto: false, subject: store, stop: vi.fn(), setView: vi.fn(), rotate: vi.fn(),
         tilt: vi.fn(), zoom: vi.fn(), hold: vi.fn(), reset: vi.fn(), setAuto: vi.fn(), setPanel } } };
@@ -42,6 +42,23 @@ afterEach(() => {
 });
 
 describe('Follow3dPanel (QA-SEGUIR3D)', () => {
+  it('ANTICONGELAMIENTO-3D: says the watchdog lowered the 3D quality, with «Restaurar», in ES and EN', () => {
+    const restoreQuality = vi.fn();
+    renderPanel(PARKED, { view3d: { qualityReduced: true, restoreQuality } });
+    const notice = screen.getByText('Calidad 3D reducida para mantener la fluidez.').closest('[role="status"]');
+    expect(notice).toHaveAttribute('data-follow-3d-quality', 'reduced');
+    act(() => { within(notice).getByRole('button', { name: 'Restaurar' }).click(); });
+    expect(restoreQuality).toHaveBeenCalledOnce();
+    cleanup();
+    renderPanel(PARKED, { language: 'en', view3d: { qualityReduced: true, restoreQuality } });
+    expect(screen.getByText('3D quality lowered to keep it fluid.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+    cleanup();
+    // At full quality, or in the light profile of a modest GPU it starts in, nothing is said.
+    renderPanel(PARKED, { view3d: { qualityReduced: false, restoreQuality } });
+    expect(screen.queryByText('Calidad 3D reducida para mantener la fluidez.')).toBeNull();
+  });
+
   it('SEG-09: says «On ground» whole in EN, a word reading set smaller and never cut', () => {
     renderPanel(PARKED, { language: 'en' });
     const altitude = within(tile('Altitude')).getByText('On ground');
