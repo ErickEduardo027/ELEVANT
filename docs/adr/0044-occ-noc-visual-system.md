@@ -1103,8 +1103,8 @@ Segundo paso de la QA de Panorama (QA-PANORAMA-3), en `fix/occ-qa-panorama` y si
 - **TAF de 24 h (PAN-10).** Un periodo que termina otro día en la estación añade ese día: «14:00–14:00 (dom 29)». `stationDay` pasa a `traffic/stationTime.js` y lo comparten el panel y `taf.js`.
 - **Píldora (PAN-11).** Cuenta la edad del METAR con el reloj del servidor de la consola, como «Meteorología PUJ».
 - **Flecha de viento de la barra (PAN-06).** Gira por la dirección reportada, así que apunta hacia donde sopla, como la flecha del mapa y la tabla de pistas.
-- **Cifras (PAN-12).** La franja sobre el mapa es una sola línea que nunca salta. Si un rótulo no cabe, se corta con puntos suspensivos. Por debajo de 1600 px el relleno es menor.
-- **Leyenda de altitud (PAN-13 y MON-15).** La reserva para la escala náutica pasa de 7rem a `--occ-map-scale-room: 9rem`, porque la escala mide 126 px en Rampa. «40,000+» termina en el final de la barra.
+- **Cifras (PAN-12).** La franja sobre el mapa es una sola línea que nunca salta. Si un rótulo no cabe, se corta con puntos suspensivos (`OccStatTile` con `compact`) y lleva el rótulo entero en su título. Por debajo de 1600 px el relleno es menor.
+- **Leyenda de altitud (PAN-13 y MON-15).** La reserva para la escala náutica pasa de 7rem a `--occ-map-scale-room: 9rem`, porque la escala mide 126 px en Rampa. «40,000+» termina en el final de la barra, y «30,000», que ya no cabe a su lado, se oculta en toda escala de menos de 38rem (la leyenda mide 30rem como mucho).
 - **Precarga del isotipo (TRB-06).** `preloadOccBootIsotype` pide la misma URL que carga `next/image` (`getImageProps`, con `?dpl=` en una compilación desplegada). Chrome deja de repetir el aviso de precarga sin usar y el archivo se descarga una sola vez.
 - **Formatos (PAN-16).** Los miles se escriben como en el resto del OCC («2,100 ft», «10,000»): en la nubosidad, en la escala de altitud y en la leyenda de categorías de vuelo. Esa leyenda da la visibilidad en km, como el panel, con las SM de AWC entre paréntesis: «más de 8 km (5 SM)».
 - **Textos (PAN-17).**
