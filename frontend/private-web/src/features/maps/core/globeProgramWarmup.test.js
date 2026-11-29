@@ -137,6 +137,44 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
     }
   });
 
+  // Integration with SEG-05 (2026-11-29): the Mercator warm-up (programWarmup.js) wraps nothing; while one of its steps
+  // is on the map the globe's warm-up neither notes what its frames draw nor links a program.
+  it('notes nothing and links nothing while a step of the Mercator warm-up is on the map', () => {
+    vi.useFakeTimers();
+    try {
+      const busy = { value: true };
+      const { map, cache, linked } = fakeMap();
+      const original = cache.getProgram;
+      const idle = idleQueue();
+      const warmup = createGlobeProgramWarmup(map, {
+        requestIdle: idle.requestIdle, retryMs: 100, globeOnly: [], busy: () => busy.value,
+      });
+      // One wrapper on the cache.
+      expect(cache.getProgram).not.toBe(original);
+      draw(cache, 'fillExtrusion', '/a_height');
+      expect(warmup.pendingCount()).toBe(0);
+      busy.value = false;
+      draw(cache, 'fill', '/a_color');
+      expect(warmup.pendingCount()).toBe(1);
+      // A step that starts meanwhile waits for the Mercator one to end.
+      busy.value = true;
+      warmup.kick();
+      idle.runOne();
+      expect(linked).toEqual(['fillExtrusion/a_height/mercator', 'fill/a_color/mercator']);
+      busy.value = false;
+      vi.advanceTimersByTime(100);
+      idle.runOne();
+      expect(linked.at(-1)).toBe('fill/a_color/globe');
+      // A program first drawn by the Mercator warm-up and then by a layer of the map is noted then.
+      draw(cache, 'fillExtrusion', '/a_height');
+      expect(warmup.pendingCount()).toBe(1);
+      warmup.stop();
+      expect(cache.getProgram).toBe(original);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('drops a program that fails to link and goes on with the next one', () => {
     const { map, cache, linked } = fakeMap();
     const original = cache.getProgram;

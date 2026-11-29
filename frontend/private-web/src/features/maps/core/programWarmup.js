@@ -183,11 +183,13 @@ export function drawsMercator(map) {
   return type == null || type === 'mercator';
 }
 
-const NO_WARMUP = Object.freeze({ cancel() {}, state: () => 'skipped' });
+const NO_WARMUP = Object.freeze({ cancel() {}, state: () => 'skipped', drawing: () => false });
 
 /**
- * Starts the warm-up of MapLibre's programs on `map` (a MapLibre Map whose style has loaded): `{ cancel(), state() }`,
- * state 'running', 'done', 'cancelled' or 'skipped' (a map without what it needs, or drawing the globe).
+ * Starts the warm-up of MapLibre's programs on `map` (a MapLibre Map whose style has loaded): `{ cancel(), state(),
+ * drawing() }`, state 'running', 'done', 'cancelled' or 'skipped' (a map without what it needs, or drawing the globe),
+ * and `drawing()` whether a step is on the map now (its layer or its sky drawn), so that the globe's warm-up
+ * (globeProgramWarmup.js) neither notes the programs those frames ask for nor links one meanwhile.
  * - `styleLayers`: the style's layers (objects); `beforeId`: the layer the warm-up's go under (the first one drawn
  *   over the background), or undefined for the top (a fill-extrusion always goes on top);
  * - `sky`: `{ spec, isSet() }`, the sky to draw for two frames when `isSet()` says the map shows none (the map's own
@@ -316,5 +318,6 @@ export function startProgramWarmup(map, {
   return {
     cancel: () => finish('cancelled'),
     state: () => state,
+    drawing: () => current !== null,
   };
 }

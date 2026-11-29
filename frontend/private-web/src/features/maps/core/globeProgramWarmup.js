@@ -18,6 +18,11 @@
 // - A painter replaced (a WebGL context restored) ends the warm-up: the wrapper belonged to the old cache.
 // - The Mercator programs the region does not draw (the airfield's layers, the sky) are the other warm-up's
 //   (QA-SEGUIR3D, SEG-05); this one only adds the globe's variant of what was already drawn.
+// - Integration of the two warm-ups (2026-11-29): the other one wraps nothing (it draws a speck with a layer of each
+//   program and takes it away), so the cache is wrapped once, here. While one of its steps is on the map (`busy()`),
+//   the programs its frames ask for are not noted (its layers draw nowhere, so their globe variant would be linked for
+//   nothing; a real layer's program is noted the next frame it draws after the step) and no globe program is linked,
+//   so the two never add their work to the same frames.
 
 export const GLOBE_SHADER_VARIANT = 'globe';
 const MERCATOR_SHADER_VARIANT = 'mercator';
@@ -130,10 +135,12 @@ export function symbolProgramVariants(map, Configuration) {
  * Starts the globe warm-up on `map` (a MapLibre map) and answers { kick, stop, pendingCount, warmedCount }: `kick()`
  * when the map rests (its `idle`), `stop()` on destroy (puts the cache's own getProgram back). `requestIdle(task)`
  * schedules a task for when the page is idle and answers its cancel; `retryMs` is the wait while the map moves;
- * `globeOnly` names the programs only the globe draws, warmed first.
+ * `globeOnly` names the programs only the globe draws, warmed first; `busy()` says a step of the Mercator warm-up
+ * (programWarmup.js) is on the map: meanwhile nothing is noted or linked.
  */
 export function createGlobeProgramWarmup(map, {
   requestIdle = defaultRequestIdle, retryMs = GLOBE_WARMUP_RETRY_MS, globeOnly = GLOBE_ONLY_PROGRAMS,
+  busy = () => false,
 } = {}) {
   const cache = map?.painter?.programCache;
   if (!cache || typeof cache.getProgram !== 'function' || globeShaderVariant(map) === null) return INERT;
@@ -166,7 +173,7 @@ export function createGlobeProgramWarmup(map, {
 
   function wrapped(variant) {
     const program = original.call(this, variant);
-    if (!stopped && program !== null && typeof program === 'object' && !seen.has(program)) {
+    if (!stopped && program !== null && typeof program === 'object' && !seen.has(program) && busy() !== true) {
       seen.add(program);
       if (variant?.projectionShaderVariant?.name === MERCATOR_SHADER_VARIANT) note(variant);
       if (!symbolsPlanned && typeof variant?.programConfiguration?.constructor === 'function'
@@ -204,7 +211,7 @@ export function createGlobeProgramWarmup(map, {
     }
     const globe = globeShaderVariant(map);
     if (globe === null || pending.size === 0) return;
-    if (map.isMoving?.()) {
+    if (map.isMoving?.() || busy() === true) {
       retry = setTimeout(() => {
         retry = null;
         kick();

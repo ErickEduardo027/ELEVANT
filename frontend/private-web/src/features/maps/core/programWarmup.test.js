@@ -227,6 +227,21 @@ describe('the warm-up driver', () => {
     expect(map.repaints).toBeGreaterThan(0);
   });
 
+  it('says whether a step is on the map, for the globe’s warm-up (integration, 2026-11-29)', () => {
+    const map = fakeMap();
+    const idle = idleQueue();
+    const warmup = startProgramWarmup(map, { styleLayers: STYLE_LAYERS.slice(0, 2), schedule: idle.schedule });
+    expect(warmup.drawing()).toBe(false);
+    idle.run();
+    expect(warmup.drawing()).toBe(true);
+    for (let frame = 0; frame < WARMUP_FRAMES; frame += 1) map.frame();
+    expect(warmup.drawing()).toBe(false);
+    idle.run();
+    expect(warmup.state()).toBe('done');
+    expect(warmup.drawing()).toBe(false);
+    expect(startProgramWarmup({}, {}).drawing()).toBe(false);
+  });
+
   it('never takes away a sky the map set meanwhile, and leaves one already set alone', () => {
     const map = fakeMap();
     const idle = idleQueue();

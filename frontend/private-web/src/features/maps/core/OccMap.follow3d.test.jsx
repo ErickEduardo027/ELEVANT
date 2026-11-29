@@ -436,6 +436,28 @@ describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => 
     expect(map.getPitch()).toBeGreaterThan(floor + ORBIT.tiltStepDeg - 1);
   });
 
+  // Integration of QA-CAMARA-CRUCERO with SEG-01 (2026-11-29): in the air the camera's pitch is the greater of the chase
+  // view's lift and the floor, so a tilt from under the floor starts where the camera is, the lift counted once.
+  it('«Persecución» tilted under the floor of the air tilts back up from the floor, the lift counted once', () => {
+    const { map, seconds } = renderFollow3d({ appearS: 5 });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    expect(threeProbe().view).toBe('chase');
+    for (let step = 0; step < 5; step += 1) act(() => { fireEvent.click(panelButton('Acercar'), { detail: 0 }); });
+    for (let step = 0; step < 4; step += 1) {
+      act(() => { fireEvent.click(panelButton('Inclinar hacia el suelo'), { detail: 0 }); });
+    }
+    seconds(2);
+    const sizing = { latDeg: map.getCenter().lat, viewportHeightPx: map.getContainer().clientHeight };
+    const floor = airPitchFloor({ heightM: map.getCenterElevation(), zoom: map.getZoom(), ...sizing });
+    expect(floor).toBeGreaterThan(ORBIT_AIR_PITCH.minPitch - 1);
+    expect(map.getPitch()).toBeCloseTo(floor, 0);
+    act(() => { fireEvent.click(panelButton('Inclinar hacia el horizonte'), { detail: 0 }); });
+    seconds(2);
+    expect(map.getPitch()).toBeGreaterThan(floor + ORBIT.tiltStepDeg - 1.5);
+    expect(map.getPitch()).toBeLessThan(floor + ORBIT.tiltStepDeg + 1.5);
+  });
+
   it('keeps moving the followed aircraft and the camera when the area in sight is a speck far from it', () => {
     const { map, seconds, aircraftAt } = renderFollow3d({ appearS: 5 });
     act(() => { screen.getByRole('button', { name: 'start' }).click(); });
