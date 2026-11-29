@@ -559,11 +559,11 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
       {layout === 'map' && !focusMap ? (
         <button type="button" onClick={hidePanels} className={CONSOLE_ACTION}>{t('focus.hide')}</button>
       ) : null}
-      <WeatherPill weather={weather} className="ml-auto" />
+      <WeatherPill weather={weather} nowMs={nowMs ?? undefined} className="ml-auto" />
       <AirportDelaysPill stationId={station.stationId} label={station.stationCode || 'PUJ'} />
     </>
-  ), [focusMap, hidePanels, layout, live.clock, live.picture, live.situation, mapFlights, stands, station.stationCode,
-    station.stationId, t, weather]);
+  ), [focusMap, hidePanels, layout, live.clock, live.picture, live.situation, mapFlights, nowMs, stands,
+    station.stationCode, station.stationId, t, weather]);
 
   const pill = useMemo(() => (arrival ? (
     <NewArrivalPill flight={arrival} onFollow={follow} onDismiss={dismissArrival} />

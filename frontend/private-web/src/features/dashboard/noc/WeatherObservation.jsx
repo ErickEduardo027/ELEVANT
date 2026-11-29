@@ -30,10 +30,13 @@ export const weatherIsStale = (weather, now) => isObservationStale(weather?.data
 
 export function WindArrow({ directionDeg }) {
   if (directionDeg == null) return null;
-  // The arrow points where the wind blows to: the reported direction plus 180°.
+  // The arrow points where the wind blows to, as the map's wind arrow does (style/mapImages.js: wind-arrow) and as the
+  // head and tail wind of «Meteorología PUJ»'s runways reads it (PAN-06, 29 November 2026): its head is drawn to the
+  // south, which is where a wind from the north (000°) blows, so it turns by the reported direction itself: a wind from
+  // 090° points west.
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="h-4 w-4 shrink-0 text-occ-muted"
-      style={{ transform: `rotate(${(directionDeg + 180) % 360}deg)` }}>
+      data-wind-arrow={directionDeg} style={{ transform: `rotate(${((directionDeg % 360) + 360) % 360}deg)` }}>
       <path d="M12 3v16M6 13l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
         strokeLinejoin="round" />
     </svg>
