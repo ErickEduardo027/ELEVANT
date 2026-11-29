@@ -55,6 +55,26 @@ async function bandPixels(page, png, band) {
   }, { data: png.toString('base64'), box: band });
 }
 
+// SEG-10 (2026-11-29): below 0.1 NM the scale is in metres (core/mapScale.js), so «Muy cerca» reads «N m» and not
+// «0.001 NM»; at the screens' sizes the scale, bottom right, stays clear of the altitude legend, bottom left.
+const SCALE_VIEWPORTS = Object.freeze([[1366, 768], [1440, 900], [1920, 1080]]);
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+async function closeUpScale(page) {
+  const scale = page.getByTestId('map-lab-map').locator('.maplibregl-ctrl-scale');
+  const legend = page.getByTestId('altitude-legend');
+  const before = page.viewportSize();
+  for (const [width, height] of SCALE_VIEWPORTS) {
+    await page.setViewportSize({ width, height });
+    await expect(scale, `the scale of «Muy cerca» at ${width} × ${height}`).toHaveText(/^\d+\s?m$/);
+    if (!(await legend.isVisible())) continue;
+    const [scaleBox, legendBox] = [await scale.boundingBox(), await legend.boundingBox()];
+    expect(overlaps(scaleBox, legendBox), `the scale over the altitude legend at ${width} × ${height}`).toBe(false);
+  }
+  await page.setViewportSize(before);
+  await labIdle(page);
+}
+
 test.describe('«Seguir en 3D» at cruise looks out to the horizon and the sky (QA-CAMARA-CRUCERO)', () => {
   test.skip(production, 'the map lab is development-only');
 
@@ -74,6 +94,7 @@ test.describe('«Seguir en 3D» at cruise looks out to the horizon and the sky (
         .toBeCloseTo(pitch, 0);
       await labIdle(page);
       await shoot(page, testInfo, `follow3d-cruise-${view === 'Muy cerca' ? 'muy-cerca' : view.toLowerCase()}`);
+      if (view === 'Muy cerca') await closeUpScale(page);
       if (view !== 'Persecución') continue;
       // Between the panels: the top band of the map (its top 4-15 %) and a band under the aircraft (its 70-85 %).
       const box = await canvas.boundingBox();
