@@ -5,6 +5,7 @@ import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fa
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { OccBootContext } from '../../admin-occ/boot/occBootContext';
+import { OccShellTestProvider, createOccShellValue } from '../../admin-occ/shell/testing/occShellFixtures';
 import tailwindConfig from '../../../../tailwind.config.js';
 import { findLegacyColourClasses } from '../../../styles/occLegacyBridge';
 import { readSource } from '../../../styles/occSourceScan';
@@ -3446,6 +3447,33 @@ describe('OccMap weather (PR M8)', () => {
       weatherMemory={WEATHER_SCREENS.monitoring} />);
     const other = fake.state.liveMaps().at(-1);
     expect(Object.keys(other.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    resetWeatherChoicesForTests();
+  });
+
+  // CLIMA-OPCIONAL: the source list of the OCC frame names «Satélite» only while a satellite key is on.
+  it('names no satellite source while nothing satellite is on, and names it once the loop is', async () => {
+    const shell = createOccShellValue();
+    const satellite = () => shell.sourceStore.getSnapshot().find(item => item.id === 'satellite') ?? null;
+    const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-28T16:50:00Z' },
+      domains: { geocolor: ['2026-11-28T16:20:00Z'], ir: ['2026-11-28T16:50:00Z'] } });
+    render(
+      <OccShellTestProvider value={shell}>
+        <OccMap defaultView="region" frozenAt={Date.parse('2026-11-28T17:20:00Z')} weather={weatherAt()}
+          regionWeather={null} satelliteService={service} weatherMemory={WEATHER_SCREENS.console} />
+      </OccShellTestProvider>,
+    );
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    expect(satellite()).toBeNull();
+    expect(service.calls).toEqual([]);
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.loop', true));
+    await settle();
+    await settle();
+    expect(satellite()).not.toBeNull();
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.loop', false));
+    await settle();
+    expect(satellite()).toBeNull();
     resetWeatherChoicesForTests();
   });
 });
