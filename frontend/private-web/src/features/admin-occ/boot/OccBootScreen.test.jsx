@@ -3,7 +3,7 @@ import postcss from 'postcss';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readSource } from '../../../styles/occSourceScan';
 import { OCC_BOOT_EXIT_MS, OCC_BOOT_READY_TIMEOUT_MS } from './occBootMachine';
-import OccBootScreen, { OCC_BOOT_ISOTYPE_SRC } from './OccBootScreen';
+import OccBootScreen, { OCC_BOOT_ISOTYPE_SRC, occBootIsotypeUrl } from './OccBootScreen';
 
 // vitest does not apply CSS Modules, so the screen's markup is read here through its attributes, and its stylesheet as
 // the source it is: every rule with its selector, its declarations and the @media around it.
@@ -77,6 +77,8 @@ describe('OccBootScreen', () => {
     // decorative.
     expect(OCC_BOOT_ISOTYPE_SRC).toBe('/brand/elevant-mark-dark.png');
     expect(decodeURIComponent(isotype.getAttribute('src'))).toContain(OCC_BOOT_ISOTYPE_SRC);
+    // TRB-06: the preload names the very URL the image loads (a deployed build adds `?dpl=` to it).
+    expect(isotype.getAttribute('src')).toBe(occBootIsotypeUrl());
     expect(isotype).toHaveAttribute('alt', '');
     expect(isotype).toHaveAttribute('loading', 'eager');
 
