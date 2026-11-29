@@ -2558,7 +2558,8 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   nombra la aerolínea como el inspector. También desde el 29 de noviembre (sin
   desplegar; ADR-0043), mientras se sigue un avión en 3D, un vigilante baja la
   calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
-  dos cuadros seguidos de más de 100 ms. El orden es: modelo L1 en vez del L2,
+  dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atiende
+  a las tareas largas. El orden es: modelo L1 en vez del L2,
   sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
   calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
   3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada

@@ -8,7 +8,7 @@ import { createKeyframes, writeKeyframes } from '../traffic/keyframes';
 import {
   AIRCRAFT_3D_SLOT, DETAIL_MIN_ZOOM, FOLLOW_PROFILE_START, FOLLOW_STEPS, GOVERNOR, GOVERNOR_PAUSED,
   MODE_3D_STORAGE_KEY, RETRY_LOAD_MS, WATCHDOG, WARM_TYPES_LIMIT, createAircraft3dController, createGovernor,
-  createWatchdog, detailOf, followQuality, gpuProfileOf, parkedFromStands, parkedTrafficByStand, projected3d,
+  createWatchdog, detailOf, prefersReducedMotion, followQuality, gpuProfileOf, parkedFromStands, parkedTrafficByStand, projected3d,
   readMode3d, translatePick, warmTypesOf, writeMode3d,
 } from './aircraft3d';
 import { GLOBE_MERCATOR_ZOOM } from '../style/occStyle';
@@ -239,9 +239,9 @@ describe('the governor', () => {
 // The controller's world: an engine that records its custom layers, a chunk that resolves when told, a stub layer.
 // `reports`: the stub layer says what its last frame drew (drawnNow, HOTFIX-3D), at first nothing.
 // `gpu` the renderer rendererInfo names (ANTICONGELAMIENTO-3D: the watchdog's profile); `longTask(ms, at)` plays a long
-// task to the watchdog's listener while it listens.
+// task to the watchdog's listener while it listens; `reducedMotion` what the browser asks (prefers-reduced-motion).
 function world({ fail = false, webgl = true, liveries = false, animate = false, reports = false, gpu = null,
-  governor = true } = {}) {
+  governor = true, reducedMotion = false } = {}) {
   let clock = 0;
   let onLongTask = null;
   const stopLongTasks = vi.fn(() => {
@@ -303,7 +303,7 @@ function world({ fail = false, webgl = true, liveries = false, animate = false, 
   const controller = createAircraft3dController({
     engine, originLngLat: ARP, fieldElevationM: 14, load, onChange, now: () => clock, getNow: () => Date.parse('2026-11-13T15:00:00Z'),
     webgl: () => webgl, liveries, animate, frameTime: () => frameT,
-    governor,
+    governor, reducedMotion: () => reducedMotion,
     longTasks: listener => {
       onLongTask = listener;
       return stopLongTasks;
@@ -1105,6 +1105,12 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
     ({ at } = frames(watchdog, { dt: 16, count: 200, start: at }));
     expect(watchdog.frame(WATCHDOG.blockMs + 20, (at += WATCHDOG.blockMs + 20))).toBe(-1);
     expect(watchdog.level).toBe(2);
+    // A block or a step needs the normal rate again before the next frame counts: after a burst, ticks of a second
+    // take one step at most, and one per burst (review of 2026-11-29).
+    const bursts = createWatchdog();
+    ({ at } = frames(bursts, { dt: 16, count: 30 }));
+    expect(frames(bursts, { dt: 1_000, count: 30, start: at }).steps).toEqual([-1]);
+    expect(bursts.level).toBe(1);
 
     // Under reduced motion the frame loop ticks once a second: no tick is a block.
     const still = createWatchdog();
@@ -1150,6 +1156,18 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
     expect(watchdog.level).toBe(0);
     expect(watchdog.reduced).toBe(false);
     expect(watchdog.restore()).toBe(false);
+  });
+
+  it('prefersReducedMotion reads the browser setting live, and says false where it cannot', () => {
+    const query = { matches: false };
+    const match = vi.fn(() => query);
+    const reduced = prefersReducedMotion(match);
+    expect(match).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+    expect(reduced()).toBe(false);
+    query.matches = true;
+    expect(reduced()).toBe(true);
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(prefersReducedMotion(null)()).toBe(false);
   });
 
   it('chooses the light profile from the GPU rendererInfo names, and starts it at L1 and a pixel ratio of 1', () => {
@@ -1264,6 +1282,22 @@ describe('the watchdog of the controller while it follows in 3D (ANTICONGELAMIEN
     for (let index = 0; index < (WATCHDOG.recoverMs + 1_000) / 16; index += 1) w.frame(16);
     expect(w.made[0].detail).toBe('l2');
     expect(w.controller.state().quality).toMatchObject({ profile: 'modest', level: 0 });
+  });
+
+  it('under reduced motion it hears no frame, only the long tasks: bursts then once-a-second ticks take no step', async () => {
+    // Review of 2026-11-29: MapLibre draws bursts between the follow's 1 s ticks (tiles, writes, a drag); each tick after
+    // a burst looked like a block, and the 3D fell to the bottom and never came back.
+    const w = world({ reducedMotion: true });
+    await follow(w);
+    for (let round = 0; round < 10; round += 1) {
+      for (let index = 0; index < 30; index += 1) w.frame(16);
+      for (let index = 0; index < 5; index += 1) w.frame(1_000);
+    }
+    expect(w.controller.state().quality).toMatchObject({ reduced: false, level: 0, steps: [] });
+    expect(w.made[0].detail).toBe('l2');
+    // A real block is still heard, from its long task.
+    w.longTask(300);
+    expect(w.controller.state().quality).toMatchObject({ reduced: true, level: 1, steps: ['detail'] });
   });
 
   it('never watches a follow without the 3D camera, nor a map without its governor (the map lab)', async () => {

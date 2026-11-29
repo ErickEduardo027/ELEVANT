@@ -353,7 +353,9 @@ export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
  * than `slowFrameMs` in a row take one step of FOLLOW_STEPS down at once. A step lets `settleMs` pass before the next
  * one, so one block (its long task and the frame gap it left) is one step and the step's own cost is never counted.
  * Frames are read only while the map was drawing at its normal rate before them (a frame under `slowFrameMs` since
- * the last idle gap): under reduced motion the frame loop ticks once a second and no tick is a block. A gap over
+ * the last idle gap, and a block or a step needs that rate again before the next frame counts): under reduced motion the
+ * frame loop ticks once a second and no tick is a block, and the controller hears no frame at all then (only the long
+ * tasks), because MapLibre's own bursts between the ticks would make each tick look like one. A gap over
  * `maxGapMs` (a hidden tab, the map idling) is no frame. With margin, `recoverMs` without a block and a mean frame of
  * `marginFrameMs` or less over the last `windowMs`, it takes one step back up; a block within `relapseMs` of a step up
  * doubles the wait before the next (up to `maxRecoverMs`), so the quality does not swing.
@@ -398,6 +400,15 @@ export function gpuProfileOf(info) {
 }
 
 /**
+ * Whether the browser asks for reduced motion, read live (`() => boolean`): false where it cannot say (no matchMedia).
+ * The controller's default for `reducedMotion`; one MediaQueryList, whose `matches` follows the setting.
+ */
+export function prefersReducedMotion(match = globalThis.matchMedia) {
+  const query = typeof match === 'function' ? match.call(globalThis, '(prefers-reduced-motion: reduce)') : null;
+  return () => query?.matches === true;
+}
+
+/**
  * The watchdog's arithmetic, without a map. `reset(profile)` starts a follow in that profile; `longTask(durationMs,
  * atMs)` and `frame(dtMs, atMs, { continuous })` answer the step taken (`-1` down, `+1` up, `0` none); `restore()`
  * («Restaurar») gives the full quality back at once; `reductions()` the steps taken now (a Set); `reduced` whether it is
@@ -429,6 +440,8 @@ export function createWatchdog({ limits = WATCHDOG, profile: startProfile = 'sta
     calmSince = null;
     frames = [];
     slowRun = 0;
+    // After a step only a frame at the normal rate again lets a slow one count (the step's own renders are no block).
+    flowing = false;
     if (upAt !== null && atMs - upAt < limits.relapseMs) recoverMs = Math.min(limits.maxRecoverMs, recoverMs * 2);
     upAt = null;
     if (level >= steps.length) return 0;
@@ -487,7 +500,10 @@ export function createWatchdog({ limits = WATCHDOG, profile: startProfile = 'sta
         calmSince = null;
         frames = [];
         if (dtMs >= limits.blockMs) {
+          // A block counts once: the frames after it must flow again before another one can (reduced motion's bursts
+          // between its ticks, review of 2026-11-29).
           slowRun = 0;
+          flowing = false;
           return down(atMs);
         }
         slowRun += 1;
@@ -584,7 +600,8 @@ function observeLongTasks(onTask) {
  *   governed map, a watchdog (createWatchdog) hears the page's long tasks (`longTasks`, PerformanceObserver by default)
  *   and the time between frames, and on a block takes one step down at once: the followed aircraft's L1 model, no
  *   shadows and drop lines, no sky (`engine.setSkySuppressed`), a pixel ratio of 1, fewer tiles (`engine.setTileLod`).
- *   It starts in the profile of the GPU (`engine.rendererInfo()`: gpuProfileOf) and climbs back with margin;
+ *   It starts in the profile of the GPU (`engine.rendererInfo()`: gpuProfileOf) and climbs back with margin; under
+ *   reduced motion (`reducedMotion()`, prefersReducedMotion by default) it hears the long tasks alone, no frame;
  *   `restoreQuality()` («Restaurar») gives the full quality back, and `state().quality` says where it is.
  * - PR M2: `animate` (with `frameTime()`, the frame loop's instant, and `frameZone()`, the area in sight and its margin)
  *   lets `plan({ …, animation: { keyframes }, parkedIds })` hand the layer the keyframes of a write of moving traffic: the
@@ -603,7 +620,7 @@ export function createAircraft3dController({
   engine, originLngLat, fieldElevationM = 0, theme = 'dark', getNow = () => Date.now(), onChange,
   governor: governed = true, load = loadAircraft3d, now = () => globalThis.performance?.now() ?? Date.now(),
   webgl = supportsWebgl2, liveries = false, animate = false, frameTime = null, frameZone = null,
-  longTasks = observeLongTasks, page = globalThis.document ?? null,
+  longTasks = observeLongTasks, page = globalThis.document ?? null, reducedMotion = prefersReducedMotion(),
 } = {}) {
   const colors = aircraft3dColors(theme);
   const governor = createGovernor();
@@ -777,7 +794,10 @@ export function createAircraft3dController({
     lastContinuous = continuousNow;
     if (!governed || dt === null || (!enabled && followedId === null)) return;
     // ANTICONGELAMIENTO-3D: while it follows, a block takes a step down at once (createWatchdog).
-    if (watching && watchdog.frame(dt, at, { continuous }) !== 0) watchdogStepped();
+    // Under reduced motion it hears no frame (the long tasks alone): the follow ticks once a second and MapLibre's
+    // bursts between the ticks (tiles, writes, a drag) would make every tick look like a block (review, 2026-11-29).
+    const heard = continuous && reducedMotion?.() !== true;
+    if (watching && watchdog.frame(dt, at, { continuous: heard }) !== 0) watchdogStepped();
     const before = governor.level;
     const step = governor.sample(dt, at, { continuous });
     if (step === 0) return;
