@@ -148,6 +148,41 @@ export function unionBounds(...boxes) {
   return west === Infinity ? null : [[west, south], [east, north]];
 }
 
+// Web Mercator, as MapLibre lays it out: the world is 512 px wide at zoom 0.
+const MERCATOR_TILE_PX = 512;
+const MERCATOR_MAX_LAT = 85.051129;
+const mercatorX = lng => (lng + 180) / 360;
+const mercatorY = lat => {
+  const phi = toRadians(Math.min(Math.max(lat, -MERCATOR_MAX_LAT), MERCATOR_MAX_LAT));
+  return (1 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / Math.PI) / 2;
+};
+const latitudeOfY = y => toDegrees(2 * Math.atan(Math.exp(Math.PI * (1 - 2 * y))) - Math.PI / 2);
+
+/**
+ * The north-up camera that fits `bounds` in Web Mercator inside a `width` × `height` px viewport less `padding`
+ * (`{ top, right, bottom, left }`, the map's padding once the camera is applied): `{ center, zoom, bearing: 0, padding }`
+ * as MapLibre's cameraForBounds answers with `absolutePadding`, the zoom capped at `maxZoom`. `null` when the box or the
+ * room is empty. QA of 2026-11-28 (MON-02, MON-14): while the globe of Monitoreo is drawn, MapLibre 6.16 fits with its
+ * vertical-perspective helper, which fits the box to the edges of the viewport around the padded centre and so ignores
+ * asymmetric padding; every view it fits is drawn flat (stableGlobeBlend), so the engine fits them in Mercator.
+ */
+export function mercatorCameraForBounds(bounds, { width, height, padding = {}, maxZoom = Infinity } = {}) {
+  if (!isBounds(bounds) || !(width > 0) || !(height > 0)) return null;
+  const pad = Object.fromEntries(['top', 'right', 'bottom', 'left']
+    .map(side => [side, Math.max(0, Number(padding?.[side]) || 0)]));
+  const [[west, south], [east, north]] = bounds;
+  const spanX = Math.abs(mercatorX(east) - mercatorX(west)) * MERCATOR_TILE_PX;
+  const spanY = Math.abs(mercatorY(south) - mercatorY(north)) * MERCATOR_TILE_PX;
+  const roomX = width - pad.left - pad.right;
+  const roomY = height - pad.top - pad.bottom;
+  if (roomX <= 0 || roomY <= 0) return null;
+  const scale = Math.min(spanX > 0 ? roomX / spanX : Infinity, spanY > 0 ? roomY / spanY : Infinity);
+  const zoom = Math.min(Number.isFinite(scale) ? Math.log2(scale) : Infinity, maxZoom);
+  if (!Number.isFinite(zoom)) return null;
+  const center = [(west + east) / 2, latitudeOfY((mercatorY(south) + mercatorY(north)) / 2)];
+  return { center, zoom, bearing: 0, padding: pad };
+}
+
 /** The middle of `bounds` as `[lng, lat]`, or `null` when it is not a box. */
 export function boundsCenter(bounds) {
   if (!isBounds(bounds)) return null;

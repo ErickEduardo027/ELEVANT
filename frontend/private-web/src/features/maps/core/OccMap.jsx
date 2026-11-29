@@ -146,7 +146,31 @@ function normalizeInsets(insets) {
 const insetsKey = insets => INSET_SIDES.map(side => insets[side]).join('|');
 const insetsFromKey = key => Object.fromEntries(key.split('|').map((value, index) => [INSET_SIDES[index], Number(value)]));
 const insetVariables = insets => Object.fromEntries(INSET_SIDES.map(side => [`--occ-map-inset-${side}`, `${insets[side]}px`]));
-const addPadding = (insets, extra) => Object.fromEntries(INSET_SIDES.map(side => [side, insets[side] + extra]));
+// `extra` pixels on every side, or `{ top, right, bottom, left }` of its own (a side it leaves out adds nothing).
+const addPadding = (insets, extra) => Object.fromEntries(INSET_SIDES.map(side => [side,
+  insets[side] + (typeof extra === 'number' ? extra : Math.max(0, Number(extra?.[side]) || 0))]));
+const hasPadding = extra => (typeof extra === 'number' ? extra > 0
+  : INSET_SIDES.some(side => Number(extra?.[side]) > 0));
+// QA of 2026-11-28 (MON-14): the camera keeps clear of the map's control column (ui/MapDock.jsx, at the right edge of
+// the map), as the area in sight of occ-map.css does (--occ-map-clear-right), so a view never frames its east under
+// it. The column's reserve is its width and its gaps, measured; never so much that less than this is left across.
+const RAIL_ROOM_MIN_PX = 240;
+const NO_RAIL = Object.freeze({ reserve: 0, width: 0 });
+function railReserveOf(root) {
+  const dock = root?.querySelector('.occ-map-dock');
+  if (!dock) return NO_RAIL;
+  const box = root.getBoundingClientRect();
+  const rail = dock.getBoundingClientRect();
+  const width = box.right - box.left;
+  if (!(width > 0) || !(rail.right - rail.left > 0) || rail.left <= box.left) return NO_RAIL;
+  return { reserve: Math.max(0, Math.ceil(box.right - rail.left + Math.max(0, box.right - rail.right))), width };
+}
+const sameRail = (first, second) => first.reserve === second.reserve && first.width === second.width;
+function withRail(insets, rail) {
+  if (!(rail.reserve > 0)) return insets;
+  const room = Math.max(0, rail.width - insets.left - RAIL_ROOM_MIN_PX);
+  return { ...insets, right: Math.max(insets.right, Math.min(rail.reserve, room)) };
+}
 const viewKey = (view, terminal) => `${view}:${terminal ?? ''}`;
 // What the legend reads of a stand on screen: its state, the signal the map draws on it and where its location comes
 // from.
@@ -860,7 +884,12 @@ const OccMapView = forwardRef(function OccMapView({
   const windData = useMemo(() => windFeatures({ reading: weatherNow, runway: runwayArrival, layout, language,
     nowMs: referenceMinute }), [weatherNow, runwayArrival, layout, language, referenceMinute]);
 
-  const paddingKey = insetsKey(normalizeInsets(insets));
+  // What the page's panels cover (`insets`, the inset variables of the controls), and the camera's padding: the same
+  // with the control column's reserve at the right (MON-14).
+  const panelKey = insetsKey(normalizeInsets(insets));
+  const panelInsets = useMemo(() => insetsFromKey(panelKey), [panelKey]);
+  const [rail, setRail] = useState(NO_RAIL);
+  const paddingKey = insetsKey(withRail(panelInsets, rail));
   const padding = useMemo(() => insetsFromKey(paddingKey), [paddingKey]);
   const referenceStands = presetStands ?? stands;
   const centreLng = airfieldCentre?.[0];
@@ -925,6 +954,13 @@ const OccMapView = forwardRef(function OccMapView({
   // A view that could not be framed yet because the map has no size (a hidden or collapsed container): it is framed,
   // without animation, as soon as the map has room.
   const pendingViewRef = useRef(null);
+  // QA of 2026-11-28 (MON-03, TRB-02, TRB-03): the view the camera holds as it was framed (`{ view, terminal, room }`,
+  // `room` the padding and the size of the map it was framed in) until anything else moves it: a person, follow mode, a
+  // stand, a flight or a box flown to. While it holds, a new room (the panels measured, a window resized) frames the
+  // same view again in it, so the opening, the rail and the camera never keep the framing of the old room.
+  const framedRef = useRef(null);
+  // applyView, for the callbacks declared before it (holdCamera).
+  const applyViewRef = useRef(null);
   // What the current engine was given or drew last; reset whenever an engine starts.
   const appliedRef = useRef({ padding: null, pitchMode: null, groups: null, selection: null });
   const pointerRef = useRef({ event: null, frame: 0 });
@@ -937,8 +973,8 @@ const OccMapView = forwardRef(function OccMapView({
     latest.current = {
       stands, attached, standFeatures, presetStands: presetStands ?? EMPTY, flights, selection, onSelect, onPick,
       onMapClick, placing: placingNow, placingStand, onCancelPlacing, onCameraChange, isShortcutBlocked, pitchMode,
-      padding, targets, urlView, urlTerminal, defaultView, initialCamera, basemap, overlays, interactive, mapOptions, views,
-      followLimits,
+      padding, panelInsets, targets, urlView, urlTerminal, defaultView, initialCamera, basemap, overlays, interactive,
+      mapOptions, views, followLimits,
       layout, t, language, theme, resumeCameraRef, projection: mapProjection, hasWorld,
       locale: engineLocale(t, labels?.map),
       aircraftDataLabel: t('attribution.aircraftData'),
@@ -1009,39 +1045,56 @@ const OccMapView = forwardRef(function OccMapView({
     applied.limitsReleased = true;
     engineRef.current?.setCameraLimits(limits);
   }, []);
-  const holdCamera = useCallback(() => {
+  // QA of 2026-11-28 (TRA-01): with `back`, following that ends without a camera of its own to go to (S, «Seguir», the
+  // URL letting go) frames again the view the map showed when it began, so the rail and the legend have a view of the
+  // map's own again (Aeródromo or Rampa), not the lock's floor.
+  const holdCamera = useCallback(({ back = false } = {}) => {
     const applied = appliedRef.current;
     if (!applied.limitsReleased) return;
     applied.limitsReleased = false;
     const { maxBounds = null, minZoom = null, maxZoom = null } = latest.current?.mapOptions ?? {};
     engineRef.current?.setCameraLimits({ maxBounds, minZoom, maxZoom }, { afterMove: true });
+    const before = applied.viewBeforeFollow;
+    applied.viewBeforeFollow = null;
+    if (back && before) applyViewRef.current?.(before.view, { terminal: before.terminal });
   }, []);
 
-  const stopFollowing = useCallback(({ notice = false, restore = false } = {}) => {
+  const stopFollowing = useCallback(({ notice = false, restore = false, back = false } = {}) => {
     const applied = appliedRef.current;
     const state = applied.follow;
     const wasOn = state?.on === true;
+    // «Seguir en 3D» flies back to its own camera when it restores (CN-30).
+    const restores3d = restore && applied.follow3d?.on === true;
     endFollow3d({ restore });
     if (state) Object.assign(state, { on: false, engage: false, transition: false });
     if (notice && wasOn) setFollowNotice({ name: followedName(applied.chosen) });
-    holdCamera();
+    holdCamera({ back: back && !restores3d });
     if (latest.current?.urlFollow) latest.current.setFollow(false);
   }, [endFollow3d, holdCamera]);
 
-  // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side.
+  // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side (or
+  // `{ top, right, bottom, left }`).
   const cameraFor = useCallback((bounds, extra = 0) => {
     const engine = engineRef.current;
     if (!engine?.map || !bounds) return null;
     const current = latest.current.padding;
     const camera = engine.cameraForBounds(bounds, {
-      padding: extra > 0 ? addPadding(current, extra) : current, absolutePadding: true, bearing: 0,
+      padding: hasPadding(extra) ? addPadding(current, extra) : current, absolutePadding: true, bearing: 0,
     });
     return Number.isFinite(camera?.zoom) ? { center: camera.center, zoom: camera.zoom, padding: current } : null;
+  }, []);
+
+  // The room a view is framed in: the camera padding and the size of the map.
+  const roomKey = useCallback(() => {
+    const viewport = engineRef.current?.getViewport();
+    return `${insetsKey(latest.current.padding)}@${viewport?.width ?? 0}x${viewport?.height ?? 0}`;
   }, []);
 
   const moveCamera = useCallback((camera, { animate = true } = {}) => {
     const engine = engineRef.current;
     if (!engine?.map) return;
+    // A move that is not a view's (applyView marks its own after) takes the camera from the framed view.
+    framedRef.current = null;
     if (!animate) {
       engine.jumpTo(camera);
       return;
@@ -1064,8 +1117,12 @@ const OccMapView = forwardRef(function OccMapView({
     }
     pendingViewRef.current = null;
     moveCamera({ ...camera, ...cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d }) }, { animate });
+    framedRef.current = { view, terminal, room: roomKey() };
     return true;
-  }, [cameraFor, moveCamera, store]);
+  }, [cameraFor, moveCamera, roomKey, store]);
+  useLayoutEffect(() => {
+    applyViewRef.current = applyView;
+  });
 
   // A move to somewhere else, asked for by a person or a page, ends follow mode first (PR M6) and says so.
   const flyToPreset = useCallback((view, { terminal = null } = {}) => {
@@ -1114,7 +1171,7 @@ const OccMapView = forwardRef(function OccMapView({
     return true;
   }, [moveCamera]);
 
-  // Frames `[[lng, lat], …]` with `padding` pixels to spare inside the insets.
+  // Frames `[[lng, lat], …]` with `padding` pixels to spare inside the insets (a number, or one per side).
   const flyToBounds = useCallback((coords, { padding: extra = BOUNDS_PADDING_PX } = {}) => {
     const boxes = (Array.isArray(coords) ? coords : [])
       .map(point => lngLatOf({ longitude: point?.[0], latitude: point?.[1] }))
@@ -1138,6 +1195,7 @@ const OccMapView = forwardRef(function OccMapView({
   // lab and the visual suite set a zoom between two thresholds with it. False without a map.
   const jumpTo = useCallback(camera => {
     if (!engineRef.current?.map) return false;
+    framedRef.current = null;
     engineRef.current.jumpTo(camera);
     return true;
   }, []);
@@ -1459,6 +1517,19 @@ const OccMapView = forwardRef(function OccMapView({
     updateTrafficOnScreen(bounds, zoom, thresholds);
   }, [store, updateTrafficOnScreen]);
 
+  // The framed view in a new room (framedRef) is framed again there: at once when the map changed size (a window
+  // resized: no flight from a framing of the old canvas) or before the map is ready (the opening, whose panels are
+  // measured after it starts), else with the usual move. Never while following or while a person moves the map.
+  const reframe = useCallback(() => {
+    const framed = framedRef.current;
+    const engine = engineRef.current;
+    if (!framed || !engine?.map || appliedRef.current.follow?.on || engine.isInteracting()) return;
+    const room = roomKey();
+    if (room === framed.room) return;
+    const resized = framed.room.split('@')[1] !== room.split('@')[1];
+    applyView(framed.view, { terminal: framed.terminal, animate: !resized && store.get().engineStatus === 'ready' });
+  }, [applyView, roomKey, store]);
+
   // The fitted zoom of each view in the room the insets leave; the thresholds follow them (contracts 2.3).
   const refit = useCallback(() => {
     const engine = engineRef.current;
@@ -1477,7 +1548,10 @@ const OccMapView = forwardRef(function OccMapView({
       engine.setProjection(globeProjection(blend));
       markProjection(rootRef.current, engine.getCamera()?.zoom, blend);
     }
-    if (sameFits(fits, store.get().fits)) return;
+    if (sameFits(fits, store.get().fits)) {
+      reframe();
+      return;
+    }
     const thresholds = thresholdsFromFits(fits);
     // Without its own airfield the map leaves the tile aeroway at every zoom.
     if (thresholds) engine.applyThresholds(appliedRef.current.drawsAirfield ? thresholds : withoutAirfield(thresholds));
@@ -1488,7 +1562,8 @@ const OccMapView = forwardRef(function OccMapView({
     syncParkedTraffic();
     const pending = pendingViewRef.current;
     if (fits && pending) applyView(pending.view, { terminal: pending.terminal, animate: false });
-  }, [store, applyView, updateOnScreen, syncParkedTraffic]);
+    else reframe();
+  }, [store, applyView, reframe, updateOnScreen, syncParkedTraffic]);
 
   // The map tooltip after a move: a card that follows the pointer goes with the move (the pointer shows the next one);
   // a held card moves with the point it was held at while that stays in sight, and closes when it leaves.
@@ -1512,7 +1587,10 @@ const OccMapView = forwardRef(function OccMapView({
     if (!camera) return;
     const applied = appliedRef.current;
     // A person moved the map: a view still waiting for room is no longer wanted.
-    if (details?.byUser) pendingViewRef.current = null;
+    if (details?.byUser) {
+      pendingViewRef.current = null;
+      framedRef.current = null;
+    }
     // The zoom is written straight to the DOM, without a render: the visual suite reads it to see the camera move.
     rootRef.current?.setAttribute('data-occ-zoom', camera.zoom.toFixed(2));
     markProjection(rootRef.current, camera.zoom, globeBlendRef.current);
@@ -2043,6 +2121,7 @@ const OccMapView = forwardRef(function OccMapView({
       regionalLoop: null });
     focusRef.current = null;
     pendingViewRef.current = null;
+    framedRef.current = null;
     // The camera of the map this one replaces after a theme change (OccMap), else the URL view, else the camera the
     // page kept, else the default view.
     const kept = props.resumeCameraRef?.current;
@@ -2118,7 +2197,12 @@ const OccMapView = forwardRef(function OccMapView({
         frameMeter.frame(at);
         for (const listener of renderListenersRef.current) listener(at);
       },
-      onResize: refit,
+      // The control column is measured again too (MON-14), and the framed view framed in the new canvas (TRB-03).
+      onResize: () => {
+        const next = railReserveOf(rootRef.current);
+        setRail(current => (sameRail(current, next) ? current : next));
+        refit();
+      },
       onClick: event => handleClick(with3dHit(event)),
       onDoubleClick: event => handleDoubleClick(with3dHit(event)),
       onPointerMove: event => handlePointer(with3dHit(event)),
@@ -2154,7 +2238,7 @@ const OccMapView = forwardRef(function OccMapView({
     syncSky(engine, appliedRef.current, props.theme);
     if (props.layout) engine.setData(AIRFIELD_SOURCE, airfieldFeatures(props.layout));
     if (props.layout && props.drawsStructures) engine.setData(AIRFIELD_STRUCTURES_SOURCE, airportStructures(props.layout));
-    engine.setInsets(props.padding);
+    engine.setInsets(props.panelInsets, props.padding);
     refit();
     lastViewRef.current = props.urlView === null ? null : viewKey(props.urlView, props.urlTerminal);
     if (initialView === null) handleCamera(engine.getCamera(), { byUser: false });
@@ -2217,6 +2301,12 @@ const OccMapView = forwardRef(function OccMapView({
     applyView(urlView, { terminal: urlTerminal });
   }, [urlView, urlTerminal, applyView, stopFollowing]);
 
+  // The control column (MON-14), measured after every render: it comes with the map and goes when the map cannot draw.
+  useLayoutEffect(() => {
+    const next = railReserveOf(rootRef.current);
+    setRail(current => (sameRail(current, next) ? current : next));
+  });
+
   // The insets: camera padding and control positions, new fits and thresholds, and what is left on screen; follow mode
   // frames its aircraft in the new room.
   useEffect(() => {
@@ -2224,8 +2314,10 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     if (!engine || applied.padding === padding) return;
     applied.padding = padding;
-    engine.setInsets(padding);
-    refit();
+    engine.setInsets(latest.current.panelInsets, padding);
+    // A window resized in one step measures the panels before MapLibre resizes its canvas (TRB-02): the map takes its
+    // new size first, and its resize refits (onResize); else the fits follow the new room here.
+    if (!engine.syncSize()) refit();
     updateOnScreen();
     if (applied.follow?.on) {
       applied.follow.converged = false;
@@ -2400,14 +2492,25 @@ const OccMapView = forwardRef(function OccMapView({
     if (!followingNow) {
       Object.assign(state, { on: false, engage: false, transition: false });
       endFollow3d({ restore: false });
-      holdCamera();
+      holdCamera({ back: true });
       return;
     }
     if (state.on && state.key === selectionKey) return;
+    // The view the map shows as following begins (TRA-01): framed, or the one its zoom shows, among those it offers.
+    if (!state.on) {
+      const offered = latest.current?.views ?? VIEW_NAMES;
+      const framed = framedRef.current;
+      const shown = store.get().activeView;
+      const view = framed && offered.includes(framed.view) ? framed.view
+        : offered.includes(shown) ? shown : latest.current?.defaultView ?? null;
+      applied.viewBeforeFollow = view === null ? null
+        : { view, terminal: framed?.view === view ? framed.terminal ?? null : null };
+    }
+    framedRef.current = null;
     Object.assign(state, { ...FOLLOW_OFF, on: true, key: selectionKey, engage: true, converged: false });
     setFollowNotice(null);
     applied.loop?.wake();
-  }, [followingNow, selectionKey, endFollow3d, holdCamera]);
+  }, [followingNow, selectionKey, endFollow3d, holdCamera, store]);
 
   // A selection that no longer names an aircraft (cleared, or a stand chosen) leaves nothing to follow.
   const lastSelectionRef = useRef(undefined);
@@ -2461,7 +2564,7 @@ const OccMapView = forwardRef(function OccMapView({
   const toggleFollow = useCallback(() => {
     const info = latest.current?.followInfo;
     if (!info?.available) return;
-    if (info.following) stopFollowing({ notice: false });
+    if (info.following) stopFollowing({ notice: false, back: true });
     else if (info.canFollow) latest.current.setFollow(true);
   }, [stopFollowing]);
   // «Seguir en 3D» (CN-30): starts on the chosen aircraft the map draws (following it, in the URL too), with the camera
@@ -3023,7 +3126,7 @@ const OccMapView = forwardRef(function OccMapView({
         data-occ-view={activeView ?? undefined}
         data-occ-3d={view3d.on ? view3dState.status : 'off'}
         className={`occ-map absolute inset-0 overflow-hidden bg-occ-canvas ${className}`.trim()}
-        style={insetVariables(padding)}
+        style={insetVariables(panelInsets)}
       >
         <div ref={hostRef} data-testid={testId} className="occ-map-host h-full w-full" />
         {unavailable && (
