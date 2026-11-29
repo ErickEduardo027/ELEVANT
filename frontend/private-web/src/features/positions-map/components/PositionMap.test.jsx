@@ -7,7 +7,7 @@ import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { AIRPORT_FOLLOW_MAX_ZOOM, airportLockOptions, presetTargets, PUJ_ARP } from '../../maps/core/cameraPresets';
-import { ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM } from '../../maps/core/mapEngine';
+import { ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM, ORBIT_AIR_TILES } from '../../maps/core/mapEngine';
 import { attachStandGeometry } from '../../maps/stands/standModel';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
 import { createMapStands, standPoint } from '../../maps/testing/mapFixtures';
@@ -620,6 +620,9 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
 
   // Integration of M4 and M9: «Seguir en 3D» lifts the zoom to 22 for its orbit and the follow lets the PUJ lock go;
   // neither undoes the other while it follows, and its end gives back the lock with the screen's own zoom range.
+  // Integration of ANTICONGELAMIENTO-3D (2026-11-29): the arrival is in the air and more than FOLLOW_3D_ENTRY_MAX_M
+  // away, so the camera jumps to its orbit at the aircraft's height; there the map's maxZoom is the base map's
+  // (ORBIT_AIR_TILES, FOLLOW-ALTITUD) and the orbit's own constrain still lets the camera reach 22.
   it('«Seguir en 3D» on the map fixed on PUJ keeps zoom 22 and no lock while it orbits, then holds the camera again', () => {
     const frames = [];
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
@@ -639,7 +642,8 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     runFrames();
     runFrames();
     expect(follow3d()).toHaveAttribute('aria-pressed', 'true');
-    expect(map.options).toMatchObject({ maxBounds: null, minZoom: ENGINE_MIN_ZOOM, maxZoom: AIRPORT_FOLLOW_MAX_ZOOM });
+    expect(map.options).toMatchObject({ maxBounds: null, minZoom: ENGINE_MIN_ZOOM, maxZoom: ORBIT_AIR_TILES.maxZoom });
+    expect(map.transformConstrain(PUJ_ARP, AIRPORT_FOLLOW_MAX_ZOOM).zoom).toBe(AIRPORT_FOLLOW_MAX_ZOOM);
     expect(map.getMaxPitch()).toBe(85);
 
     act(() => { follow3d().click(); });
