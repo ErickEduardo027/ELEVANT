@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addDays, BUSINESS_TIME_ZONE, businessToday, formatBusinessDate, formatBusinessDateTime, stationLocalToUtc,
   utcToStationLocalInput } from './businessDay';
 
@@ -105,5 +105,34 @@ describe('station local time (3-N19)', () => {
     expect(stationLocalToUtc('2026-11-05T13:00', 'Mars/Olympus_Mons')).toBe('2026-11-05T17:00:00.000Z');
     expect(stationLocalToUtc('2026-11-05 13:00', zone)).toBeNull();
     expect(stationLocalToUtc('', zone)).toBeNull();
+  });
+});
+
+describe('formatters (PERF-FLUIDEZ, 2026-11-29)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('builds each Intl.DateTimeFormat once per shape, locale and zone, and never keeps an unknown zone', () => {
+    const Native = Intl.DateTimeFormat;
+    const built = [];
+    // A zone no other test uses, so the module cache starts empty for it.
+    const zone = 'Pacific/Chatham';
+    vi.stubGlobal('Intl', { ...Intl, DateTimeFormat: function DateTimeFormat(locale, options) {
+      built.push(options?.timeZone);
+      return new Native(locale, options);
+    } });
+    const ofZone = () => built.filter(value => value === zone).length;
+    for (let round = 0; round < 3; round += 1) {
+      businessToday(new Date('2026-11-06T01:00:00Z'), zone);
+      utcToStationLocalInput('2026-11-06T02:30:00.000Z', zone);
+      stationLocalToUtc('2026-11-05T13:00', zone);
+      formatBusinessDateTime('2026-11-06T02:30:00Z', { timeZone: zone });
+      formatBusinessDate('2026-11-06T02:30:00Z', { timeZone: zone });
+    }
+    // day, clock, dateTime and date-short: four shapes, each built once in fifteen calls.
+    expect(ofZone()).toBe(4);
+    // An unknown zone throws on construction every time and falls back on AVIAM's calendar.
+    expect(businessToday(new Date('2026-11-06T01:00:00Z'), 'Mars/Olympus_Mons')).toBe('2026-11-05');
+    expect(businessToday(new Date('2026-11-06T01:00:00Z'), 'Mars/Olympus_Mons')).toBe('2026-11-05');
+    expect(built.filter(value => value === 'Mars/Olympus_Mons')).toHaveLength(2);
   });
 });

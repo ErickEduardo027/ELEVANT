@@ -818,6 +818,8 @@ describe('the OCC console', () => {
     // «Llegadas»: the demo arrival still to import, without a stand and due within the hour; the map draws its aircraft
     // where its demo clock puts it (PR M6), an estimated position, so its strip also says «est.».
     await waitFor(() => expect(body()).toHaveTextContent('ZZ9001'));
+    // The map's picture renders as a transition (PERF-FLUIDEZ, 2026-11-29): the strip's «est.» can follow the strip.
+    await waitFor(() => expect(marksOf(body())).toEqual(expect.arrayContaining(['attention', 'demo', 'estimated'])));
     await waitFor(() => expect(legendKeys()).toEqual(marksOf(body())));
     expect(legendKeys()).toEqual(expect.arrayContaining(['attention', 'demo', 'estimated']));
     expect(legend()).toHaveTextContent('Atención');

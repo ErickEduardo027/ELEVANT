@@ -1616,3 +1616,127 @@ Pedido del dueño del producto (29 de noviembre): no quitar el clima de los mapa
 7. **Una imagen nueva fija una sola fuente (TRB-05).** Antes, el fotograma i iba siempre a la fuente `occ-weather-loop-i`. Cuando GIBS publicaba un instante nuevo, los seis fotogramas pasaban a la fuente siguiente y se volvían a descargar los cinco que ya estaban en pantalla (105 teselas, 5,6 MB). Ahora `loopFrames({ pinned })` y `loopSourceSlots` (`traffic/weatherLayers.js`) dejan cada instante en la fuente que ya lo tiene. Solo la fuente del instante que sale toma el nuevo. OccMap guarda entre renders lo que fijó el dibujo anterior (`loopPinnedOf`). Los fotogramas siguen del más antiguo al más reciente, y `regionalOpacities` da la opacidad a la capa de cada fotograma. Se mantienen la regla de fijado (una fuente recibe teselas nuevas solo cuando cambia su fotograma) y la lógica de fotogramas fallidos de #247: la marca de un fotograma sigue valiendo mientras siga en su fuente, y continúan el salto, la vuelta y el reintento por minuto.
 8. **La flecha del viento coincide con la barra (PAN-06).** La flecha de la barra de Panorama (`dashboard/noc/WeatherObservation.jsx: WindArrow`) apuntaba de donde viene el viento, al revés que la del mapa. Ahora las dos se dibujan hacia arriba y giran la dirección más 180°, así que apuntan hacia donde sopla: con viento de 090°, al oeste. La barra lo dice en su título («La flecha apunta hacia donde sopla el viento»). La leyenda del mapa y la ficha del viento dicen «La flecha apunta hacia donde sopla».
 9. **Verificación.** Pasaron con vitest `traffic/weatherLayers.test.js`, `core/regionalWeather.test.js`, `core/mapEngine.test.js`, `core/OccMap.test.jsx`, `ui/MapLayersMenu.test.jsx`, `ui/MapLegend.test.jsx`, `ui/MapWeatherMenu.test.jsx`, `ui/referenceLegend.test.js`, `lab/MapLab.test.jsx`, `dashboard/noc/WeatherPill.test.jsx` y `ConsolePage.test.jsx`, y las carpetas `features/maps` y `dashboard/noc`. También pasaron eslint y `typecheck`, y en Playwright `tests/visual/occ/console.spec.mjs` (Panorama abre sin clima ni lecturas, y el botón «Clima» enciende el radar y las estaciones) y `tests/visual/lab/map-lab.weather.spec.mjs` (con el clima encendido en sus escenas). No se volvieron a correr las suites visuales de Monitoreo, Posiciones y Planificación. Nada de esto acredita un despliegue ni una medición en el VPS.
+
+## Actualización (29 de noviembre de 2026). Fluidez de los tres mapas: dónde se va el tiempo
+
+Línea `PERF-FLUIDEZ`, paso 1: auditoría, sin arreglos. Erick pidió el 29 de noviembre refinar la fluidez de todos los mapas del OCC. Antes de tocar nada, esta nota mide dónde se va el tiempo del hilo principal en Panorama, Monitoreo de vuelos y Mapa de posiciones.
+
+**Cómo se mide.** `tests/visual/occ/occ-maps.fluency-audit.spec.mjs` corre solo en la GPU real (`OCC_VISUAL_GPU=1`). Abre cada pantalla en la pila aislada de la suite visual: API simulada, sesión sintética, teselas sintéticas y el cielo denso de `fixtures/denseSky.mjs`, con 145 aviones inventados alrededor de PUJ. Usa 1920 × 1000, con el tráfico animado (sin movimiento reducido). Cada pantalla corre siete escenarios seguidos en la misma página:
+
+- **reposo**: 20 s;
+- **arrastre**: tres arrastres de 2,5 s con el ratón real;
+- **vistas**: las teclas 0 a 4, 4 s cada una, donde la pantalla ofrece esa vista;
+- **elegir**: un vuelo del tablero (en Posiciones, una posición por la búsqueda), 4 s y Esc;
+- **paneles**: plegar y desplegar los paneles flotantes, cerrar y abrir la leyenda y abrir y cerrar «Capas» (L);
+- **refresco**: 22 s en reposo, que cubren dos lecturas del cuadro aéreo (cada 10 s) y los relojes de 5 s;
+- **redimensionar**: la ventana de 1920 a 1366 y vuelta a 1920.
+
+`tests/visual/support/fluencyAudit.mjs` registra cada escenario. De los cuadros que dibuja MapLibre saca cuántos hay por segundo y el p50 y el p95 del tiempo de cuadro. Cuenta las tareas largas de más de 50 ms y de más de 200 ms, y lee las escrituras GeoJSON por fuente (`setData` y `updateData`, con sus features), las lecturas por ruta y los *commits* de React con los componentes que se renderizaron. Cada escenario guarda además un perfil de CPU tomado por el protocolo de Chrome DevTools (`Profiler`). El resumen del perfil da el tiempo propio y total por función y archivo, el tiempo por paquete o archivo y los tramos más largos de trabajo. Los perfiles completos quedan en `test-results` para abrirlos en DevTools. `tests/visualFluencyAudit.test.js` fija la parte pura (`sourceOf`, `summarizeProfile`). Variables: `OCC_PERF_OUT=<archivo.json>` guarda las cifras, `OCC_AUDIT_SCREENS=panorama,monitoreo` elige las pantallas, y `OCC_AUDIT_IDLE_MS` y `OCC_AUDIT_REFRESH_MS` cambian las duraciones. La prueba todavía no exige nada: las puertas del plan (≥ 30 cuadros/s con p95 ≤ 33 ms en todas las vistas y ninguna tarea de más de 200 ms al interactuar) llegan con los arreglos.
+
+**Dónde se midió.** En la laptop de desarrollo: Intel UHD (0x9A60), ANGLE sobre Direct3D 11, Chrome 159.0.8154.13, densidad 1 y `next dev`. Por eso React corre en su versión de desarrollo, y `jsxDEV` (la creación de elementos con su pila de dueño) pesa más que en producción. Lo que vale de la auditoría es el orden de los costes, no su valor absoluto. Se hicieron tres corridas en la misma rama (`a8713f54` más la suite) el 29 de noviembre: una a las 00:35, una a las 03:15 y una a las 03:35. La máquina estaba compartida. En la segunda y la tercera corrían a la vez pruebas de otras líneas (vitest y Playwright del laboratorio), y en la segunda Monitoreo no llegó a abrir (se quedó en «Comprobando sesión…» mientras `next dev` compilaba la ruta) y se repitió en la tercera. La tabla da el intervalo entre corridas: Panorama dos, Monitoreo dos y Posiciones tres. Las cifras altas son las de la primera corrida.
+
+| Pantalla, escenario | Cuadros/s | p50 / p95 (ms) | Tareas > 50 ms / > 200 ms / la mayor (ms) | Commits de React / ms de render | Lo que más cuesta en el perfil |
+| --- | --- | --- | --- | --- | --- |
+| Panorama, reposo (Región) | 82-86 | 10,7-11,2 / 14,5-14,8 | 3-4 / 0-1 / 165-207 | 33-34 / 328-450 | MapLibre (`render`, `getRenderableIds`); `planSprites`, `altitudeColour` |
+| Panorama, arrastre | 75-86 | 10,6-11,9 / 16,5-19 | 1-2 / 0 / 166-181 | 20-23 / 233-356 | MapLibre; `areaInSight`; `planSprites` |
+| Panorama, vistas 1-4 | 69-74 | 10,4-10,7 / 21,6-26 | 12-14 / 2-3 / 421-520 | 99-102 / 932-1043 | compilación de shaders de MapLibre (`getProgramParameter`); React |
+| Panorama, elegir | 69-77 | 11,4-11,5 / 17,4-20,6 | 4-5 / 0 / 137-196 | 54 / 419-552 | React (`ConsoleRoute`, `FlightDataBlock`) |
+| Panorama, paneles | 77 | 11-11,1 / 17,2-18,2 | 9 / 0 / 141-148 | 44-45 / 492-516 | React (`MapLegend`, `MapLayersMenu`) |
+| Panorama, refresco | 81-83 | 11,5-11,6 / 15,3-15,6 | 3-4 / 0-1 / 187-211 | 34-35 / 359-371 | una tarea de 150-210 ms tras cada lectura del cuadro aéreo |
+| Panorama, redimensionar | 66-75 | 8,9-10,1 / 20,8-21,5 | 5-7 / 1-3 / 202-250 | 26-28 / 686-701 | React (`MapLegend`, `MapLayersMenu`, `OccMapView`, `ConsolePage`) |
+| Monitoreo, reposo (Región) | 89-105 | 8,7-9,6 / 12-15,7 | 4 / 0-1 / 122-206 | 16 / 285-371 | `planSprites`, `altitudeColour`, `interpolate`; MapLibre |
+| Monitoreo, arrastre | 96-102 | 8,9-9,1 / 14,2-16,1 | 1-2 / 0 / 119-130 | 5-9 / 75-181 | `planSprites`, `altitudeColour`; MapLibre |
+| Monitoreo, vistas 0-4 | **45-50** | 13,9-16,5 / **38-40** | 16-17 / 4-5 / **1161-1512** | 105 / 1741-1846 | **compilación de shaders de MapLibre: 2,3-2,6 s**; React (`Cells` × 286-312) |
+| Monitoreo, elegir | **42-48** | 17,7-17,8 / 29,7-32,5 | 2-3 / 2 / 306-438 | 37-42 / 630-700 | React (`Cells`, `LiveFlightMap`, `FlightDataBlock`); `getBoundingClientRect` |
+| Monitoreo, paneles | 45-61 | 13,2-17,7 / 26-30 | 3 / 0 / 167-191 | 10-15 / 246-444 | React; hilo principal ocupado al 59-67 % (límite en la GPU) |
+| Monitoreo, refresco | 81-112 | 8,6-10 / 11,5-21,3 | 3-4 / 0 / 102-191 | 14 / 180-336 | una tarea de 100-210 ms tras cada lectura del cuadro aéreo |
+| Monitoreo, redimensionar | 57-105 | 7,8-10,2 / 14,2-30,3 | 2-7 / 0-3 / 139-360 | 9-21 / 165-793 | React (`Cells` × 52-156) |
+| Posiciones, reposo (Aeródromo) | 87-110 | 8,2-8,5 / 10,6-20,8 | 2-7 / 2 / 217-314 | 13-16 / 290-652 | una tarea de 210-315 ms tras cada lectura del cuadro aéreo; MapLibre |
+| Posiciones, arrastre | 90-114 | 8,2-8,8 / 11,5-20,7 | 1-2 / 0-1 / 181-331 | 5-8 / 130-236 | MapLibre; la tarea del cuadro aéreo |
+| Posiciones, vistas 3-4 | 86-106 | 8,4-9 / 12,2-19,9 | 6-9 / 1-3 / 212-312 | 49-54 / 743-1029 | React (`PositionsMapScreen`, `MapLegend`); MapLibre |
+| Posiciones, elegir | **60-101** | 8,2-11,2 / 12,3-**33,7** | 4-8 / 0-2 / 175-261 | 27-29 / 419-655 | React (`MapLegend`, `PositionsMapScreen`, `StandDetailFacts`); la primera carga de cinco modelos 3D L1 |
+| Posiciones, paneles | 75-105 | 8,3-10,8 / 10,6-15 | 0-1 / 0 / 0-159 | 4-9 / 59-153 | MapLibre (sin paneles flotantes; solo la leyenda y «Capas») |
+| Posiciones, refresco | 82-119 | 8-11,1 / 10,3-16,7 | 2-4 / 0-3 / 122-290 | 14-15 / 197-542 | la tarea del cuadro aéreo: React (`PositionsMapScreen`) e `Intl.DateTimeFormat` |
+| Posiciones, redimensionar | 56-114 | 7,6-10,2 / 11,6-34,9 | 3-6 / 0-2 / 111-369 | 9-20 / 124-745 | React (`PositionsMapScreen`, `OccMapView`, `MapLegend`) |
+
+Panorama no ofrece «0 Mundo» y Posiciones solo ofrece Aeródromo y Rampa: el escenario de vistas recorre las que cada pantalla tiene.
+
+**Los costes del hilo principal, de mayor a menor.** El tiempo propio es por escenario de unos 20 s, en la primera y la tercera corrida, según el perfil de CPU.
+
+| # | Coste | Origen (función · archivo) | Cuánto | Cuándo |
+| --- | --- | --- | --- | --- |
+| 1 | Compilar los programas WebGL de MapLibre de forma síncrona la primera vez que se dibuja una combinación nueva de capa y proyección | `getProgramParameter` bajo `useProgram` / `getProgram` · `maplibre-gl` | 2,3-2,6 s en Monitoreo (dos tareas de 0,9-1,4 s); 0,4-0,6 s en Panorama | Al cambiar de vista. En Monitoreo, casi todo en los primeros 4 s tras pulsar 0: pasar a «0 Mundo» (globo) compila de nuevo los programas (2,5 s en la tercera corrida). Panorama, que no tiene globo, gasta 0,4-0,6 s en todo el recorrido |
+| 2 | Una tarea larga tras cada lectura del cuadro aéreo (`/api/v1/occ/map/air-picture`, cada 10 s): un render síncrono de React de toda la pantalla (`flushSyncWorkAcrossRoots` desde una microtarea) | `PositionsMapScreen`, `MapLegend`, `MapLayersMenu`, `OccMapView` · `react-dom`; en Monitoreo además `Cells` / `OccFlightStrip` (las 52 filas del tablero) | 150-210 ms en Panorama, 100-210 ms en Monitoreo y 210-330 ms en Posiciones, que solo dibuja un avión | En reposo, cada 10 s: es el tirón que se ve con el mapa quieto |
+| 3 | El render de React fuera del sondeo: la leyenda y el menú de capas se renderizan siempre juntos y con cada cambio de lo que está a la vista; el tablero de Monitoreo entero con cada cambio de vista, elección o redimensionado | `MapLegend`, `MapLayersMenu`, `AltitudeLegend` (`maps/ui`); `Cells` y `OccFlightStrip` (`flight-monitoring`); `ConsolePage`, `ConsoleRoute` y `OccTimeline` (`dashboard/noc`) | `jsxDEV` 0,3-1,1 s por escenario; `Cells` 286-312 renders al recorrer las vistas; `ConsolePage` ~1,4 renders/s en reposo | Vistas, elegir, paneles, redimensionar |
+| 4 | Cada cambio de vista o de selección es una navegación de Next (`router.replace` en `hooks/useAppSearchParams.js`, llamado por `maps/core/useMapSelection.js`), que pide el RSC de la ruta y vuelve a renderizar el árbol | lecturas `/admin-occ/dashboard`, `/admin-occ/flight-monitoring`, `/admin-occ/positions-map` | 4-5 lecturas por recorrido de vistas; 1-2 al elegir | Vistas, elegir |
+| 5 | La animación del tráfico en la CPU, por cuadro: el plan de siluetas, el color por altitud de cada avión (que vuelve a convertir los colores hex de la escala en cada llamada) y la interpolación | `planSprites` · `maps/aircraft/instancePlan.js`; `altitudeColour` · `maps/style/mapColors.js`; `interpolate` · `maps/traffic/keyframes.js`; `frameAnswer` · `maps/core/aircraft3d.js` | En Monitoreo en reposo, 0,6 s + 0,5-0,56 s + 0,38-0,4 s cada 20 s (~7 % del hilo); en Panorama la mitad | Siempre que haya tráfico animado (≈ 145 aviones) |
+| 6 | Leer el tamaño del lienzo fuerza el *layout* | `areaInSight` · `maps/core/mapEngine.js` (`canvas.clientWidth` / `clientHeight`), llamado por `getVisibleBounds` desde `sampleTraffic` y `writeTrafficKeyframes` (cada escritura del tráfico) y desde `updateOnScreen` (la leyenda) en `maps/core/OccMap.jsx` | 85-270 ms por escenario; más en vistas | Reposo, arrastre, vistas |
+| 7 | `Intl.DateTimeFormat` creado en cada llamada, dentro del render de la pantalla | `wallClock`, `dayIn`, `knownZone` · `services/businessDay.js` (desde `positions-map/components/PositionActions.jsx`) | 40-250 ms por escenario en Posiciones | Cada render de `PositionsMapScreen`, incluida la tarea del punto 2 |
+| 8 | El propio dibujo de MapLibre: preparar teselas, matrices y colocación de rótulos | `render`, `getRenderableIds`, `calculatePosMatrix`, `_updatePlacement`, `getAllTiles` · `maplibre-gl` | 3-6,7 s por escenario: el mayor paquete, repartido en cada cuadro | Siempre |
+| 9 | Escrituras GeoJSON | `occ-traffic` por `updateData` (diferencias) | 2 por segundo, ≤ 155 features, 3-12 ms de envío cada 20 s; `occ-trails` 149 features cada ~10 s; `occ-stands` / `occ-stand-aux` / `occ-stand-labels` 40-51 features al elegir | No es un culpable |
+| 10 | Analizar JSON | — | < 2 ms por escenario | No es un culpable |
+
+**Lo que no queda aislado.** En Monitoreo, después de elegir un vuelo, el mapa sigue a 42-61 cuadros/s con un p50 de 13-18 ms durante el escenario de paneles, aunque se pulsó Esc dos veces. El hilo principal está ocupado solo al 59-67 %, así que ese tiempo va en la GPU, no en la CPU. El perfil no dice qué capa lo dibuja: puede ser la ruta del vuelo elegido (`occ-flight-routes`) o el encuadre que deja la elección. Se queda como el primer punto a reproducir del paso siguiente. En una de las tres corridas, Posiciones en reposo y al arrastrar gastó además 0,7-1,1 s en `WebGLProgram.getAttributes` (`three`) y 0,45-0,94 s en `removeStaleBuckets` (`maplibre-gl`). Las otras dos corridas no lo muestran: hay que repetirlo antes de atribuirlo.
+
+**Lo que sigue.** El paso 2 de la línea ataca, en este orden:
+
+1. la compilación de shaders de MapLibre al cambiar de vista (precalentar los programas de las vistas de la pantalla en reposo);
+2. el render de React de toda la pantalla tras cada lectura del cuadro aéreo;
+3. los renders de la leyenda, el menú de capas y el tablero que no cambian lo que muestran;
+4. la navegación RSC por cada cambio de vista;
+5. el coste por cuadro de `altitudeColour` y `areaInSight`;
+6. `Intl.DateTimeFormat` por render.
+
+Los rótulos de Panorama (`style/labelPriority.js`), «Seguir en 3D» y el clima opcional son de otras líneas y no están en esta lista. Se mantienen CN-18 (el tope de escrituras GeoJSON) y CN-19 (40 peticiones por minuto por pantalla). Nada de esto es un despliegue ni una medición en el VPS.
+
+## Actualización (29 de noviembre de 2026). Fluidez de los tres mapas: lo que se quitó del hilo principal y las puertas
+
+Paso 2 de la línea PERF-FLUIDEZ (rama `perf/occ-fluidez`, sin desplegar). Ataca los costes de la nota anterior, salvo los que son de otras líneas: los rótulos de Panorama (`style/labelPriority.js`), «Seguir en 3D» y el clima opcional.
+
+**Lo que cambia.** Nada de lo que la persona ve; solo cuándo y cuánto trabaja la página.
+
+1. **Los programas del globo, enlazados en reposo** (coste 1; `maps/core/globeProgramWarmup.js`, instalado por `core/mapEngine.js` en un mapa con proyección, es decir Monitoreo). El motor envuelve `ProgramCache.getProgram` del pintor de MapLibre 6.16: cada programa Mercator que el mapa dibuja queda anotado (una consulta a un `WeakSet` por llamada). En reposo (`idle` del mapa y `requestIdleCallback`), y solo con el mapa quieto, enlaza la variante de globo de cada uno, un programa por llamada. Primero van los dos que solo dibuja el globo: el pase de profundidad (`depth`, unos 0,5 s él solo) y la atmósfera. Después van los símbolos que la región nunca dibuja (los aviones 2D y sus etiquetas, que solo aparecen donde la capa 3D no llega), planificados con la propia `ProgramConfiguration` de MapLibre a partir de las capas de símbolos visibles que empiezan por debajo del último tramo del globo. Lee API interna (`painter.programCache`, `_verticalPerspectiveProjection`) con guardas: sin ella no envuelve nada. Un pintor nuevo (contexto WebGL restaurado) empieza otro calentamiento; `destroy()` devuelve la caché como estaba. Los programas Mercator que la región tampoco dibuja (el aeródromo, la rampa, el cielo) son del calentamiento de QA-SEGUIR3D (SEG-05, `core/programWarmup.js` en `fix/occ-qa-seguir3d`), que no se duplica aquí.
+2. **Cada lectura del cuadro aéreo se pinta como transición** (coste 2; `admin-occ/live/useTransitionSnapshot.js`). `useOccResource({ transition: true })` y `maps/useMapSituation.js` (cuadro aéreo, vuelos del mapa, estelas, lo ingerido y la pista del vuelo elegido) ya no usan `useSyncExternalStore`, que pintaba toda la pantalla en una tarea síncrona tras cada lectura. Ahora React pinta en tramos y el mapa dibuja entre ellos; un clic o una tecla van primero. El bucle de lecturas es el mismo: CN-19 (40 peticiones por minuto por pantalla) y CN-18 (el tope de escrituras GeoJSON) no cambian.
+3. **La leyenda, «Capas» y las tiras del tablero solo se pintan cuando cambia lo que muestran** (coste 3). `MapLegend` lee el contexto del mapa y pasa a un `LegendPanel` memorizado solo lo que usa; lo mismo `MapLayersMenu`. `OccFlightStrip` es `memo` con una comparación de lo que la tira dibuja (`sameStripFlight`), porque los modelos del tablero rehacen sus tiras en cada lectura. Lo que entra en la vista del mapa (`OccMap.jsx`) también llega como transición.
+4. **Elegir o cambiar de vista ya no pide la ruta** (coste 4). `useMapSelection` escribe la consulta con `shallow: true`: `useAppSearchParams` llama a `history.replaceState(null, …)`, que Next 16 sincroniza con `useSearchParams` sin volver a pedir el RSC de la ruta. Los enlaces y la recarga leen la misma URL que antes.
+5. **Lo que se calculaba en cada cuadro o en cada render, una sola vez** (costes 5 a 7): `altitudeColour` guarda los canales de su escala; `areaInSight` guarda el tamaño del lienzo hasta el siguiente `resize` (ya no fuerza el *layout*); `services/businessDay.js` guarda un `Intl.DateTimeFormat` por zona.
+
+**Las puertas.** `tests/visual/occ/occ-maps.fluency-audit.spec.mjs` exige ahora, en cada escenario de las tres pantallas, ≥ 30 cuadros por segundo con un p95 ≤ 33 ms, y ninguna tarea larga de más de 200 ms al interactuar (arrastrar, vistas, elegir, paneles, redimensionar) (`FLUENCY_GATES` y `fluencyGateFailures` en `tests/visual/support/fluencyAudit.mjs`). Las puertas se leen sin el perfil de CPU, cuyo muestreo le quita tiempo a la página: con `OCC_AUDIT_PROFILE=1` se toma el perfil, como en la auditoría, y las puertas solo se informan (`OCC_AUDIT_GATES=1` las aplica de todos modos).
+
+**Antes y después.** En la laptop de desarrollo, igual que la nota anterior (Intel UHD, ANGLE/D3D11, Chrome 159, 1920 × 1000, `next dev`), sin perfil y una pantalla por corrida. Las tres columnas se midieron el 29 de noviembre entre las 04:50 y las 06:20, con el mismo spec. «Antes» es `a8713f54` con el spec nuevo. «Después» es esta rama, en la corrida más limpia. La «2.ª corrida» se cruzó con la suite en GPU de otra línea (`map-lab.follow3d-freeze`): ahí caen los cuadros sin que haya tareas largas, así que ese tiempo va en la GPU compartida. Cada celda da cuadros/s · p95 (ms) · la tarea larga más larga (ms).
+
+| Escenario | Antes | Después | 2.ª corrida |
+| --- | --- | --- | --- |
+| Panorama · reposo | 95 · 13,8 · 199 | 92 · 15,5 · 0 | 91 · 14,8 · 0 |
+| Panorama · arrastrar | 89 · 16,4 · 171 | 90 · 17,2 · 0 | 87 · 17,7 · 52 |
+| Panorama · vistas | 70 · 23,7 · **391** | 84 · 17,4 · **384** | 74 · 23,4 · **528** |
+| Panorama · elegir | 44 · **48,7** · **361** | 85 · 16,5 · 143 | 52 · 31,8 · 163 |
+| Panorama · paneles | 52 · **41,2** · **250** | 88 · 21,4 · 0 | 55 · 32,7 · 61 |
+| Panorama · refresco | 62 · 31,4 · 287 | 92 · 15,3 · 0 | 54 · 22,3 · 52 |
+| Panorama · redimensionar | 75 · 24,2 · **335** | 100 · 16,4 · 100 | 55 · 32,4 · 142 |
+| Monitoreo · reposo | 116 · 12,3 · 117 | 120 · 11,1 · 0 | 119 · 12,1 · 53 |
+| Monitoreo · arrastrar | 110 · 13,4 · 107 | 112 · 13,7 · 0 | 117 · 13,7 · 0 |
+| Monitoreo · vistas | 87 · 21,8 · **1110** | 71 · 21,6 · 121 | 97 · 16,5 · 113 |
+| Monitoreo · elegir | 94 · 15,2 · **205** | 62 · 21,0 · **204** | 95 · 16,5 · **272** |
+| Monitoreo · paneles | 105 · 13,7 · 90 | 64 · 22,1 · 0 | 70 · **40,1** · 60 |
+| Monitoreo · refresco | 100 · 13,6 · 140 | 66 · 18,7 · 67 | 44 · **92,4** · 60 |
+| Monitoreo · redimensionar | 80 · 27,7 · **255** | 88 · 23,8 · 70 | **21** · **129,9** · **261** |
+| Posiciones · reposo | 78 · 17,0 · 218 | 130 · 10,9 · 0 | 66 · 28,4 · 59 |
+| Posiciones · arrastrar | 69 · 20,2 · 189 | 129 · 11,3 · 0 | 124 · 11,9 · 0 |
+| Posiciones · vistas | 104 · 16,2 · 146 | 111 · 12,5 · 117 | 122 · 11,6 · 105 |
+| Posiciones · elegir | 117 · 11,9 · 195 | 117 · 11,7 · 143 | 124 · 11,2 · 142 |
+| Posiciones · paneles | 122 · 11,2 · 0 | 124 · 11,0 · 0 | 135 · 10,7 · 0 |
+| Posiciones · refresco | 65 · **61,4** · 310 | 124 · 11,3 · 0 | 114 · 11,7 · 0 |
+| Posiciones · redimensionar | **35** · **79,3** · **387** | 108 · 13,1 · 60 | 78 · **46,8** · 71 |
+
+En negrita, lo que no pasa una puerta. En reposo y en el refresco la tarea larga no es puerta, pero allí estaba el tirón de cada lectura del cuadro aéreo: Posiciones pasa de 218-310 ms a ninguna tarea larga, y Panorama de 199-287 ms a ninguna. En Monitoreo, pulsar 0 pasa de una tarea de 1,1 s a 113-121 ms: con instrumentación temporal (sin guardar), «0 Mundo» ya no enlazó ningún programa del globo.
+
+**Lo que no pasa todavía, y por qué.**
+
+- **Panorama · vistas (384-528 ms).** Es MapLibre enlazando, la primera vez que se dibujan, los programas Mercator del aeródromo y la rampa. Ese calentamiento es el de SEG-05 (`fix/occ-qa-seguir3d`). Para comprobarlo se fusionó esa rama aquí sin confirmar la fusión (`git merge --no-commit`, deshecha después): con las dos juntas, Panorama · vistas dio 70 · 28,3 · 184, es decir, pasa. Esa misma corrida dio Panorama · redimensionar con 41 ms de p95 y una tarea de 234 ms, y la anterior había caído a 41-63 cuadros/s. Las dos coincidieron con otras pruebas de la máquina, así que la integración debe volver a correr el spec con las dos líneas juntas.
+- **Monitoreo · elegir (204-272 ms; 139-177 en otras corridas).** Es el clic: un render síncrono de React del tablero, el bloque de datos y el mapa, más el dibujo del encuadre nuevo. En el perfil ningún coste domina (el mayor es `jsxDEV`, propio de la versión de desarrollo de React). Queda en el límite con `next dev` y hay que medirlo sobre un build de producción.
+- **El ruido de la máquina compartida.** Las caídas de la 2.ª corrida (Monitoreo a 21-70 cuadros/s sin tareas largas) son la GPU compartida con otra suite, no la página. El abierto de la nota anterior sobre Monitoreo tras elegir un vuelo (42-61 cuadros/s en paneles) no se reproduce sin perfil y con la GPU libre (105-120).
+- **El calentamiento cuesta en reposo.** En Monitoreo, tras cargar, enlaza unos 25 programas en 2 a 3 s de tiempo libre, con tareas de 8 a 180 ms (las de los símbolos son las más largas) y nunca con el mapa en movimiento. En las corridas, el reposo de Monitoreo se quedó en 89-121 cuadros/s con un p95 de 11-23 ms.
+- Al abrir la segunda pantalla de una corrida con las tres, Monitoreo se quedó dos veces en «Comprobando sesión…» (la página no llegó a hidratarse con `next dev` tras reiniciar el *worker* de Playwright). Por eso estas cifras son de una pantalla por corrida.
+
+**Verificación.** vitest de `maps`, `admin-occ/live`, `occ-ui`, `hooks`, `services/businessDay`, `flight-monitoring`, `positions-map`, `dashboard/noc` y `tests/visualFluencyAudit.test.js`, además de `globeProgramWarmup.test.js`. También eslint de los archivos tocados, `typecheck` y los specs `occ` de consola, Monitoreo y posiciones. No cambia nada que la persona vea, así que el Vault no se toca. Nada de esto es un despliegue ni una medición en el VPS.

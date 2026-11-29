@@ -1553,6 +1553,52 @@ describe('map engine', () => {
     expect(map.styleCalls).toHaveLength(0);
   });
 
+  it('a map with the globe warms the globe programs at rest, from each painter, and lets go on destroy (PERF-FLUIDEZ, 2026-11-29)', () => {
+    const context = ready(setup({ style: buildOccStyle({ basemap: false, projection: 'globe' }) }));
+    const { engine, map, state } = context;
+    const linked = [];
+    const programCache = {
+      programs: {},
+      getProgram(variant) {
+        const key = `${variant.name}/${variant.projectionShaderVariant.name}`;
+        if (!this.programs[key]) linked.push(key);
+        this.programs[key] ||= { key };
+        return this.programs[key];
+      },
+    };
+    const own = programCache.getProgram;
+    map.painter = { programCache };
+    const style = { projection: { name: 'globe', _verticalPerspectiveProjection: {
+      shaderVariantName: 'globe', shaderDefine: '#define GLOBE', shaderPreludeCode: { vertexSource: '' },
+    } } };
+    Object.defineProperty(map, 'style', { configurable: true, get: () => style });
+    const idle = [];
+    vi.stubGlobal('requestIdleCallback', task => idle.push(task));
+    const repaints = () => map.calls.filter(call => call.method === 'triggerRepaint').length;
+    const before = repaints();
+    state.emit(map, 'idle');
+    // The first idle wraps the cache and asks for a frame that shows it the programs drawn.
+    expect(programCache.getProgram).not.toBe(own);
+    expect(repaints()).toBe(before + 1);
+    programCache.getProgram({ name: 'fill', projectionShaderVariant: { name: 'mercator' } });
+    state.emit(map, 'idle');
+    expect(idle).toHaveLength(1);
+    // One program per idle callback: the globe's depth pass and atmosphere first, then what the map drew.
+    for (let step = 0; step < 3; step += 1) idle.shift()();
+    expect(linked).toEqual(['fill/mercator', 'depth/globe', 'atmosphere/globe', 'fill/globe']);
+    engine.destroy();
+    expect(programCache.getProgram).toBe(own);
+  });
+
+  it('a Mercator map wraps no program cache', () => {
+    const context = ready(setup({ style: buildOccStyle({ basemap: false }) }));
+    const programCache = { getProgram: () => ({}) };
+    const own = programCache.getProgram;
+    context.map.painter = { programCache };
+    context.state.emit(context.map, 'idle');
+    expect(programCache.getProgram).toBe(own);
+  });
+
   it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
     const style = buildOccStyle({ basemap: false, projection: 'globe' });
     const context = setup({ style });
@@ -1682,11 +1728,52 @@ describe('map engine', () => {
     expect(latest.hit).toBe(latest.hit);
     expect(queries).toEqual([[[8, 18], [16, 26]]]);
 
-    // Without a handler there is no resize listener; without a map there are no bounds.
-    expect(setup().map.listenerCount('resize')).toBe(0);
+    // Without a handler the engine's only resize listener is its own size cache (PERF-FLUIDEZ); without a map there
+    // are no bounds.
+    expect(setup().map.listenerCount('resize')).toBe(1);
     engine.destroy();
     expect(engine.getBounds()).toBeNull();
     expect(onResize).toHaveBeenCalledOnce();
+  });
+
+  it('reads the canvas size once and again only after MapLibre resizes it (PERF-FLUIDEZ, 2026-11-29)', () => {
+    const { engine, map, state } = ready(setup());
+    state.setRenderedFeatures(map, () => []);
+    const canvas = map.getCanvas();
+    let reads = 0;
+    const width = Object.getOwnPropertyDescriptor(canvas, 'clientWidth');
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: () => { reads += 1; return width.get(); } });
+    for (let index = 0; index < 5; index += 1) {
+      engine.getVisibleBounds();
+      engine.renderedFeatures(['occ-stand-points']);
+    }
+    expect(reads).toBe(1);
+    // A resize is the only way MapLibre changes the canvas size: the next read takes the new one.
+    state.resize(map, { width: 720 });
+    const queries = [];
+    state.setRenderedFeatures(map, geometry => {
+      queries.push(geometry);
+      return [];
+    });
+    engine.renderedFeatures(['occ-stand-points']);
+    engine.renderedFeatures(['occ-stand-points']);
+    expect(reads).toBe(2);
+    expect(queries).toEqual([[[0, 0], [720, 900]], [[0, 0], [720, 900]]]);
+  });
+
+  it('does not keep the size of a map that has none yet', () => {
+    const fake = createFakeMapLibre();
+    fake.state.size.width = 0;
+    const { engine, map, state } = ready(setup({ fake }));
+    expect(engine.renderedFeatures(['occ-stand-points'])).toEqual([]);
+    fake.state.size.width = 1440;
+    const queries = [];
+    state.setRenderedFeatures(map, geometry => {
+      queries.push(geometry);
+      return [];
+    });
+    engine.renderedFeatures(['occ-stand-points']);
+    expect(queries).toEqual([[[0, 0], [1440, 900]]]);
   });
 
   it('renderedFeatures answers what is drawn of the given layers in the area the insets leave in sight', () => {

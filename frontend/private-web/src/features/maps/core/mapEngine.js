@@ -1,6 +1,7 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
 import { mercatorCameraForBounds } from './cameraPresets';
+import { createGlobeProgramWarmup } from './globeProgramWarmup';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
 import { scaleSpanM, scaleUnitFor } from './mapScale';
@@ -216,6 +217,10 @@ export function createMapEngine({
   // each tile still loading a second time.
   const showAfterReload = new Map();
   const idleWaiters = new Set();
+  // PERF-FLUIDEZ (2026-11-29): on a map with the globe (Monitoreo), the globe's variant of each program the map draws,
+  // linked at rest before «0 Mundo» needs it (core/globeProgramWarmup.js), and the program cache it wraps.
+  let globeWarmup = null;
+  let globeWarmupCache = null;
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
   // good, nothing changes the status again or brings back `ready`.
@@ -450,6 +455,9 @@ export function createMapEngine({
     const dropped = pending;
     pending = [];
     for (const { drop } of dropped) drop?.();
+    globeWarmup?.stop();
+    globeWarmup = null;
+    globeWarmupCache = null;
     if (map === null) return;
     const removed = map;
     map = null;
@@ -634,11 +642,22 @@ export function createMapEngine({
 
   // The rectangle of the canvas that `insets` leave in sight, `[[left, top], [right, bottom]]` in pixels from its
   // top-left corner, or null when they leave no room (or the map has no size).
+  // Reading the canvas's client size forces a layout whenever the page has touched the DOM since the last frame, and
+  // the traffic asks for it on every write (PERF-FLUIDEZ, 2026-11-29: 85-270 ms per 20 s). MapLibre sizes its canvas
+  // only in Map.resize(), which fires `resize`: the size is read once and again after each resize. A map without a
+  // size yet is not kept, so the first real size is read.
+  let canvasSize = null;
+  function sizeInSight() {
+    if (canvasSize !== null) return canvasSize;
+    const canvas = map.getCanvas();
+    const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    if (size.width > 0 && size.height > 0) canvasSize = size;
+    return size;
+  }
+
   function areaInSight(insets) {
     const { top, right, bottom, left } = normalizeInsets(insets);
-    const canvas = map.getCanvas();
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    const { width, height } = sizeInSight();
     if (!(width - left - right > 0) || !(height - top - bottom > 0)) return null;
     return [[left, top], [width - right, height - bottom]];
   }
@@ -910,9 +929,28 @@ export function createMapEngine({
       interacting = false;
       onCamera?.(readCamera(), { byUser: Boolean(event?.originalEvent) });
     });
+    // At rest, the globe's programs (PERF-FLUIDEZ): the warm-up starts on the first idle of each painter (a context
+    // restored brings a new one), asks for one frame so it sees the programs drawn, and links one per idle callback.
+    if (projection !== null) {
+      listen('idle', () => {
+        const cache = map.painter?.programCache ?? null;
+        if (cache === null) return;
+        if (globeWarmupCache !== cache) {
+          globeWarmup?.stop();
+          globeWarmup = createGlobeProgramWarmup(map);
+          globeWarmupCache = cache;
+          map.triggerRepaint?.();
+          return;
+        }
+        globeWarmup.kick();
+      });
+    }
     if (onIdle) listen('idle', () => onIdle());
     if (onRender) listen('render', () => onRender());
-    if (onResize) listen('resize', () => onResize());
+    listen('resize', () => {
+      canvasSize = null;
+      onResize?.();
+    });
     if (onClick) listen('click', event => onClick(pointerEvent(event)));
     if (onDoubleClick) {
       listen('dblclick', event => onDoubleClick({ ...pointerEvent(event), preventDefault: () => event.preventDefault?.() }));

@@ -9,9 +9,27 @@ export const BUSINESS_TIME_ZONE = 'America/Santo_Domingo';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Building an Intl.DateTimeFormat costs far more than formatting with one, and the OCC screens format on every render
+// (PERF-FLUIDEZ, 2026-11-29: up to 250 ms per 20 s in the Positions map). Each shape is built once per locale and
+// zone; an unknown zone throws on construction, as before, and is not kept.
+const formatters = new Map();
+const DAY_PARTS = { year: 'numeric', month: '2-digit', day: '2-digit' };
+const CLOCK_PARTS = { ...DAY_PARTS, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' };
+const DATE_TIME_PARTS = { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  hourCycle: 'h23' };
+
+function formatterFor(shape, locale, options, timeZone) {
+  const key = `${shape}|${locale}|${timeZone}`;
+  let format = formatters.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { ...options, timeZone });
+    formatters.set(key, format);
+  }
+  return format;
+}
+
 function dayIn(now, timeZone) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
-    .formatToParts(now);
+  const parts = formatterFor('day', 'en-CA', DAY_PARTS, timeZone).formatToParts(now);
   const part = type => parts.find(item => item.type === type)?.value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
@@ -47,7 +65,7 @@ const LOCAL_INPUT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/;
 function knownZone(timeZone) {
   if (timeZone) {
     try {
-      new Intl.DateTimeFormat('en-CA', { timeZone });
+      formatterFor('day', 'en-CA', DAY_PARTS, timeZone);
       return timeZone;
     } catch { /* unknown zone: AVIAM's calendar */ }
   }
@@ -56,10 +74,7 @@ function knownZone(timeZone) {
 
 /** The wall clock of `instant` in `timeZone`, as the parts of a date. */
 function wallClock(instant, timeZone) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(new Date(instant));
+  const parts = formatterFor('clock', 'en-CA', CLOCK_PARTS, timeZone).formatToParts(new Date(instant));
   const part = type => parts.find(item => item.type === type)?.value ?? '00';
   return { year: part('year'), month: part('month'), day: part('day'), hour: part('hour'), minute: part('minute'),
     second: part('second') };
@@ -100,16 +115,8 @@ const DATE_STYLES = {
   short: { day: '2-digit', month: '2-digit', year: 'numeric' },
   long: { dateStyle: 'long' },
 };
-const dateFormatters = new Map();
-
 function dateFormatter(locale, style, timeZone) {
-  const key = `${locale}|${style}|${timeZone}`;
-  let format = dateFormatters.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(locale, { ...DATE_STYLES[style], timeZone });
-    dateFormatters.set(key, format);
-  }
-  return format;
+  return formatterFor(`date-${style}`, locale, DATE_STYLES[style], timeZone);
 }
 
 /**
@@ -147,10 +154,7 @@ export function formatBusinessDate(value, { style = 'short', locale = 'es-DO', t
 export function formatBusinessDateTime(value, { timeZone = null, locale = 'es-DO' } = {}) {
   const instant = value instanceof Date ? value.getTime() : typeof value === 'string' ? Date.parse(value) : Number.NaN;
   if (Number.isNaN(instant)) return '—';
-  return new Intl.DateTimeFormat(locale, {
-    timeZone: knownZone(timeZone), day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit',
-    minute: '2-digit', hourCycle: 'h23',
-  }).format(new Date(instant));
+  return formatterFor('dateTime', locale, DATE_TIME_PARTS, knownZone(timeZone)).format(new Date(instant));
 }
 
 /**

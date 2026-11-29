@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { PlaneIcon } from '../shell/components/icons';
 import DemoTag from './DemoTag';
@@ -182,7 +183,7 @@ function Cells({ flight, t, language, locale, timeZone, now }) {
  * Times are «14:44» in `timeZone`, for `locale` (the language's by default). It forwards `data-testid`. An unknown
  * direction, time kind or signal throws.
  */
-export default function OccFlightStrip({
+function OccFlightStrip({
   flight, selected = false, onSelect, now, locale, timeZone = 'UTC', className = '', 'data-testid': testId,
 }) {
   const { t, language, locale: languageLocale } = useTranslation(occUiMessages);
@@ -206,3 +207,29 @@ export default function OccFlightStrip({
     </button>
   );
 }
+
+// Whether two strips show the same flight: the fields the strip draws and names (the `flight` shape above). The board
+// models build their strips again on every read and every tick, so the identity of a strip says nothing.
+const sameTime = (a, b) => a === b || (a != null && b != null && a.at === b.at && a.kind === b.kind
+  && a.actualKind === b.actualKind);
+const sameStatus = (a, b) => a === b || (a != null && b != null && a.label === b.label && a.signal === b.signal);
+export function sameStripFlight(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  return a.id === b.id && a.direction === b.direction && a.flightNumber === b.flightNumber
+    && a.counterpartIata === b.counterpartIata && a.standCode === b.standCode && a.demo === b.demo
+    && a.estimated === b.estimated && a.delayMinutes === b.delayMinutes && sameTime(a.time, b.time)
+    && sameStatus(a.status, b.status);
+}
+
+const STRIP_PROPS = ['selected', 'onSelect', 'now', 'locale', 'timeZone', 'className', 'data-testid'];
+
+/**
+ * PERF-FLUIDEZ (2026-11-29): a strip renders again only when what it shows changes. A board of 52 strips rendered all
+ * of them on every view change, choice or resize of Monitoreo's map.
+ */
+export function sameStripProps(previous, next) {
+  return STRIP_PROPS.every(key => Object.is(previous[key], next[key])) && sameStripFlight(previous.flight, next.flight);
+}
+
+export default memo(OccFlightStrip, sameStripProps);

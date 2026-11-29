@@ -1,13 +1,14 @@
 'use client';
 
 import { OCC_AIR_PICTURE_LIMITS } from '@elevant/api-client';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { occMapService } from '../../services/occMapService';
 import { serverClock, syncServerClock } from '../../services/serverClock';
 import { useDepartmentAccess } from '../access/DepartmentAccessContext';
 import { OCC_COALESCE_MS, OCC_SAFETY_POLL_MS } from '../admin-occ/live/occCadence';
 import { useOccResource } from '../admin-occ/live/useOccResource';
+import { useTransitionSnapshot } from '../admin-occ/live/useTransitionSnapshot';
 import { useOptionalOccShellChannel } from '../admin-occ/shell/occShellContext';
 import { useLanguage } from '../../i18n/LanguageScope';
 import { createRenderClock } from './core/frameLoop';
@@ -180,7 +181,9 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   const hex = typeof selectedHex === 'string' && HEX.test(selectedHex) ? selectedHex.toLowerCase() : null;
 
   const [trailStore] = useState(createTrailStore);
-  const trailSnapshot = useSyncExternalStore(trailStore.subscribe, trailStore.getSnapshot, trailStore.getSnapshot);
+  // PERF-FLUIDEZ (2026-11-29): the reads, the trails and the reads the motion store took render the map's screen as
+  // transitions (useTransitionSnapshot), in slices the map draws between, never in one task after each read.
+  const trailSnapshot = useTransitionSnapshot(trailStore.subscribe, trailStore.getSnapshot);
   const failuresRef = useRef(0);
   // The station whose short trail arrived: from then on the picture asks for none.
   const shortTrailRef = useRef(null);
@@ -218,12 +221,12 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   const pictureRead = useOccResource({
     key: MAP_SITUATION_READS.airPicture.key, load: loadPicture, permission, scopeKey, enabled: reading,
     resources: MAP_SITUATION_READS.airPicture.resources, pollMs: pollPicture,
-    coalesceMs: MAP_SITUATION_READS.airPicture.coalesceMs, isEmpty: hasNoAircraft,
+    coalesceMs: MAP_SITUATION_READS.airPicture.coalesceMs, isEmpty: hasNoAircraft, transition: true,
   });
   const flightsRead = useOccResource({
     key: MAP_SITUATION_READS.mapFlights.key, load: loadFlights, permission, scopeKey, enabled: reading,
     resources: MAP_SITUATION_READS.mapFlights.resources, pollMs: MAP_SITUATION_READS.mapFlights.pollMs,
-    coalesceMs: MAP_SITUATION_READS.mapFlights.coalesceMs, isEmpty: hasNoFlights,
+    coalesceMs: MAP_SITUATION_READS.mapFlights.coalesceMs, isEmpty: hasNoFlights, transition: true,
   });
 
   // The server clock: once on start and when the tab shows again (not twice within PING_MIN_INTERVAL_MS).
@@ -266,7 +269,7 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   useEffect(() => {
     reads.take(picture, flights);
   }, [flights, picture, reads]);
-  const ingested = useSyncExternalStore(reads.subscribe, reads.get, reads.get);
+  const ingested = useTransitionSnapshot(reads.subscribe, reads.get);
   const caughtUp = ingested.picture === picture && ingested.flights === flights;
   const nowMs = Math.max(ingested.picture?.serverTime ?? 0, ingested.flights?.serverTime ?? 0, tickAt);
   const estimated = useMemo(() => ({ estimates: motion.estimatesAt(nowMs), changeAt: motion.nextChangeAt(nowMs),
@@ -276,7 +279,8 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   useEffect(() => {
     const due = situation.changesAt;
     if (due === null) return undefined;
-    const timer = setTimeout(() => setTickAt(Math.max(due, clock.now())), Math.max(0, due - clock.now()));
+    const timer = setTimeout(() => startTransition(() => setTickAt(Math.max(due, clock.now()))),
+      Math.max(0, due - clock.now()));
     return () => clearTimeout(timer);
   }, [clock, situation]);
 
@@ -297,7 +301,7 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
       if (controller.signal.aborted) return;
       const model = toTrackModel(response);
       trailStore.ingestTrack(model.hex, model.points);
-      setTrack(model);
+      startTransition(() => setTrack(model));
     }, () => {});
     return () => abortForEffectCleanup(controller);
   }, [active, chosenHex, service, stationId, trailStore]);

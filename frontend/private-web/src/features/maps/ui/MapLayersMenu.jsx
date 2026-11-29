@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { memo, useEffect, useId, useRef } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { OCC_SHORTCUTS } from '../../occ-ui/occShortcuts';
 import { LAYER_GROUPS, LOCKED_LAYERS } from '../core/layersMenu';
@@ -21,7 +21,17 @@ const SHORTCUT = OCC_SHORTCUTS.find(row => row.action === 'toggleLayers');
  * or that has none of the menu's layers, shows no menu.
  */
 export default function MapLayersMenu({ className = '' }) {
-  const { layers, setLayer, layersMenuOpen: open, setLayersMenuOpen, registerLayersMenu, engineStatus } = useOccMap();
+  const { layers, setLayer, layersMenuOpen, setLayersMenuOpen, registerLayersMenu, engineStatus } = useOccMap();
+  // PERF-FLUIDEZ (2026-11-29): the menu renders only when what it reads of the map's context changes.
+  return (
+    <LayersPanel className={className} layers={layers} setLayer={setLayer} open={layersMenuOpen}
+      setLayersMenuOpen={setLayersMenuOpen} registerLayersMenu={registerLayersMenu} engineStatus={engineStatus} />
+  );
+}
+
+const LayersPanel = memo(function LayersPanel({
+  className, layers, setLayer, open, setLayersMenuOpen, registerLayersMenu, engineStatus,
+}) {
   const { t, language } = useTranslation(mapMessages);
   const panelId = useId();
   const idPrefix = useId();
@@ -111,4 +121,4 @@ export default function MapLayersMenu({ className = '' }) {
       </button>
     </div>
   );
-}
+});

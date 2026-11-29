@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { SIGNALS, STAND_STATES, TAGS } from '../../occ-ui/statusVocabulary';
 import { AIRCRAFT_SILHOUETTE_PATH, AIRCRAFT_SILHOUETTE_VIEWBOX } from '../aircraftSilhouette';
@@ -430,14 +430,30 @@ function WideEntry({ swatch, name, hint }) {
  *   the panel closes; its button opens it meanwhile, and then it flies out to the left of that panel
  *   (`data-clear-right`, occ-map.css), so it never covers the panel or its «Cerrar detalle».
  */
-export default function MapLegend({
-  stands, bounds = null, defaultOpen = true, foldKey = null, memoryId = null, besideRightPanel = false, className = '',
-}) {
+export default function MapLegend(props) {
   const {
     standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
     activeView, referencesOnScreen, layersMenuOpen = false, setLayersMenuOpen, follow, views, boardFilter = false,
     view3d, weatherMenuOpen = false, setWeatherMenuOpen,
   } = useOccMap();
+  // PERF-FLUIDEZ (2026-11-29): the map's context changes with everything it shares (the motion, the tooltip, the
+  // runway in use…); the legend renders only when what it reads of it does.
+  return (
+    <LegendPanel {...props} standsOnScreen={standsOnScreen} chipsOnScreen={chipsOnScreen}
+      standMarksOnScreen={standMarksOnScreen} flightsOnScreen={flightsOnScreen} airfieldOnScreen={airfieldOnScreen}
+      trafficOnScreen={trafficOnScreen} layers={layers} activeView={activeView} referencesOnScreen={referencesOnScreen}
+      layersMenuOpen={layersMenuOpen} setLayersMenuOpen={setLayersMenuOpen} following={follow?.following === true}
+      views={views} boardFilter={boardFilter} models3d={view3d?.on === true} liveries3d={view3d?.liveries === true}
+      weatherMenuOpen={weatherMenuOpen} setWeatherMenuOpen={setWeatherMenuOpen} />
+  );
+}
+
+const LegendPanel = memo(function LegendPanel({
+  stands, bounds = null, defaultOpen = true, foldKey = null, memoryId = null, besideRightPanel = false, className = '',
+  standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
+  activeView, referencesOnScreen, layersMenuOpen, setLayersMenuOpen, following, views, boardFilter, models3d, liveries3d,
+  weatherMenuOpen = false, setWeatherMenuOpen,
+}) {
   const theme = useOptionalTheme()?.theme;
   const { t, language } = useTranslation(mapMessages);
   // What the person left (memoryId) or, when nothing is remembered, `defaultOpen`.
@@ -461,7 +477,6 @@ export default function MapLegend({
   }
   // Follow mode (CN-32): the open legend steps aside while the map follows an aircraft and comes back when it stops
   // (adjusted while rendering, no effect). `shown` is what the button and the panel say.
-  const following = follow?.following === true;
   const [heardFollowing, setHeardFollowing] = useState(following);
   const [asideForFollow, setAsideForFollow] = useState(following);
   if (following !== heardFollowing) {
@@ -501,10 +516,8 @@ export default function MapLegend({
     })
     : legendEntries({ stands, bounds })), [stands, bounds, standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen]);
   // The traffic on screen (PR M5): the aircraft kinds, their tags and their trails.
-  // In 3D (PR M5) its kinds say whether their 3D aircraft wear a livery.
-  const models3d = view3d?.on === true;
-  // M9: with the map's liveries (Mapa de posiciones) every 3D aircraft wears its airline's.
-  const liveries3d = view3d?.liveries === true;
+  // In 3D (PR M5) its kinds say whether their 3D aircraft wear a livery (`models3d`); M9: with the map's liveries (Mapa
+  // de posiciones) every 3D aircraft wears its airline's (`liveries3d`).
   const traffic = useMemo(() => trafficLegendEntries(trafficOnScreen, { language, models3d, liveries3d }),
     [trafficOnScreen, language, models3d, liveries3d]);
   // The references on screen (PR M8).
@@ -657,4 +670,4 @@ export default function MapLegend({
       </button>
     </div>
   );
-}
+});
