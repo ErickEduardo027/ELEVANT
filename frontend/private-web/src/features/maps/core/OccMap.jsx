@@ -2212,7 +2212,10 @@ const OccMapView = forwardRef(function OccMapView({
       // PR M2: the traffic animated by the layer at the loop's instant, for what is in or around the area in sight.
       animate: loop !== null && props.aircraft3dOptions?.animate !== false,
       frameTime: () => loop?.now() ?? sunClock.now(),
-      frameZone: () => widenBounds(engine.getVisibleBounds(latest.current?.padding), TRAFFIC_MARGIN),
+      // ANTICONGELAMIENTO-3D (2026-11-29): while «Seguir en 3D» orbits at 72°, the area in sight MapLibre answers left
+      // out every other aircraft, so the frames drew only the followed one; the traffic round it counts as in sight
+      // here too, as it does for the samples and the keyframes (SEG-02: trafficZone).
+      frameZone: () => trafficZone(engine, latest.current?.padding, followed3d(appliedRef.current)),
       onChange: () => {
         if (appliedRef.current.aircraft3d !== aircraft3d) return;
         store.set({ view3d: aircraft3d.state() });

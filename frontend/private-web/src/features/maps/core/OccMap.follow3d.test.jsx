@@ -24,6 +24,15 @@ import OccMap from './OccMap';
 import { useOccMap } from './OccMapContext';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
+// ANTICONGELAMIENTO-3D: the options the map gives its 3D controller (frameZone), the controller itself unchanged.
+const controllerOptions = vi.hoisted(() => ({ last: null }));
+vi.mock('./aircraft3d', async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, createAircraft3dController: options => {
+    controllerOptions.last = options;
+    return actual.createAircraft3dController(options);
+  } };
+});
 
 // «Seguir en 3D» (CN-30) on the fake MapLibre: the camera orbits the demo flight as its pivot every frame, the person's
 // gestures and the panel's buttons turn, tilt and zoom it without ending follow mode, and «Dejar de seguir», Esc or
@@ -433,6 +442,29 @@ describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => 
     expect(haversineM(before, after)).toBeGreaterThan(300);
     expect(haversineM(centre, map.getCenter().toArray())).toBeGreaterThan(300);
     expect(haversineM(map.getCenter().toArray(), after)).toBeLessThan(0.5);
+  });
+
+  it('draws the traffic round the followed aircraft in every frame when the area in sight leaves it out', () => {
+    // ANTICONGELAMIENTO-3D (2026-11-29): at the orbit's 72° on the ramp the area in sight MapLibre answered left out
+    // every other aircraft, so the 3D layer drew only the followed one and a double click had nothing to aim at.
+    const { map, seconds, aircraftAt } = renderFollow3d({ appearS: 5 });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    const away = map.getCenter().toArray().map((value, index) => value + (index === 0 ? 0.02 : 0));
+    const speck = [[away[0], away[1]], [away[0] + 0.001, away[1] + 0.001]];
+    vi.spyOn(map, 'getBounds').mockImplementation(() => ({ getWest: () => speck[0][0], getSouth: () => speck[0][1],
+      getEast: () => speck[1][0], getNorth: () => speck[1][1] }));
+    vi.spyOn(map, 'unproject').mockImplementation(([x, y]) => ({ lng: speck[0][0] + (x > 0 ? 0.001 : 0),
+      lat: speck[0][1] + (y > 0 ? 0 : 0.001) }));
+    expect(controllerOptions.last?.frameZone, 'the 3D controller reads the area of each frame').toBeTypeOf('function');
+    const zone = controllerOptions.last.frameZone();
+    const [lng, lat] = aircraftAt().geometry.coordinates;
+    // The followed aircraft and 2 km round it (the traffic the person may double-click) are in the frame's area.
+    for (const [dLng, dLat] of [[0, 0], [0.02, 0], [-0.02, 0], [0, 0.018], [0, -0.018]]) {
+      const [x, y] = [lng + dLng, lat + dLat];
+      expect(x >= zone[0][0] && x <= zone[1][0] && y >= zone[0][1] && y <= zone[1][1], `${x}, ${y} in the frame's area`)
+        .toBe(true);
+    }
   });
 });
 
