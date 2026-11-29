@@ -56,6 +56,12 @@ const AIRPORT_RADIUS = Object.freeze({ home: 7, international: 5, regional: 4.5,
  */
 export const RD_LABELS_MIN_ZOOM = 4;
 export const RD_AIRPORT_LABELS_ID = 'occ-rd-airport-labels';
+/**
+ * Below this zoom (the world, «0 Mundo»: QA of Monitoreo, 2026-11-28, MON-05) only the airports of the operation get a
+ * label: the home airport, the Dominican ones, today's counterparts and the main hubs (airport/worldAirports.js:
+ * MAIN_HUB_ICAOS). Every other airport keeps its dot. From it on the labels are as before.
+ */
+export const WORLD_LABELS_MAX_ZOOM = RD_LABELS_MIN_ZOOM;
 const RD_RADIUS_BONUS = 2;
 const WORLD_RADIUS_ZOOMS = Object.freeze([2, 5]);
 
@@ -71,6 +77,7 @@ function airportLayers(theme, { world = false } = {}) {
   const radius = ['+', byKind(name => AIRPORT_RADIUS[name]), ['case', counterpart, 1.5, 0]];
   const worldRadius = [...radius, ['case', rd, RD_RADIUS_BONUS, 0]];
   const label = ['get', 'label'];
+  const relevant = ['any', ['==', kind, 'home'], rd, counterpart, ['==', ['get', 'hub'], true]];
   const labelLayout = {
     'text-font': [...FONT_STACKS.bold],
     'text-size': ['case', ['any', counterpart, ['==', kind, 'home']], 13, 12],
@@ -103,8 +110,11 @@ function airportLayers(theme, { world = false } = {}) {
       source: OURAIRPORTS_SOURCE,
       filter: isAirport,
       layout: {
-        // On the globe the Dominican airports' codes move to their own layer from RD_LABELS_MIN_ZOOM on.
-        'text-field': world ? ['step', ['zoom'], label, RD_LABELS_MIN_ZOOM, ['case', rd, '', label]] : label,
+        // On the globe only the operation's airports are labelled below WORLD_LABELS_MAX_ZOOM, and the Dominican
+        // airports' codes move to their own layer from RD_LABELS_MIN_ZOOM on.
+        'text-field': world
+          ? ['step', ['zoom'], ['case', relevant, label, ''], WORLD_LABELS_MAX_ZOOM, ['case', rd, '', label]]
+          : label,
         ...labelLayout,
         'symbol-sort-key': world
           ? ['case', ['==', kind, 'home'], 0, rd, 1, counterpart, 2, ['match', kind, 'international', 3, 'regional', 4, 5]]
@@ -190,7 +200,8 @@ function ringLayers(scope, thresholds) {
  * In the shade slot, the night, the line of its edge and its word, up to the airfield threshold. The centrelines, the
  * airports and the navaids read the OurAirports source; the mark of PUJ and the rings, the reference source.
  * `world` (M8, the globe of Monitoreo): the airports' dots shrink from afar, the Dominican ones (`rd`) are larger and
- * from RD_LABELS_MIN_ZOOM always labelled, on RD_AIRPORT_LABELS_ID.
+ * from RD_LABELS_MIN_ZOOM always labelled, on RD_AIRPORT_LABELS_ID; below WORLD_LABELS_MAX_ZOOM only the home airport,
+ * the Dominican ones, today's counterparts and the main hubs (`hub`) are labelled.
  */
 export function referenceOverlay({ theme = 'dark', airports = true, world = false } = {}) {
   // The night darkens the map in both themes (style/mapColors.js), so its colour is the theme's, never a token.

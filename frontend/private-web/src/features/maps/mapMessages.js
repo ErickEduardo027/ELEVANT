@@ -44,6 +44,7 @@ export const mapMessages = {
         aviamArrival: 'Vuelo de AVIAM que llega',
         aviamDeparture: 'Vuelo de AVIAM que sale',
         other: 'Otro tráfico',
+        otherWorld: 'Otro tráfico (punto a escala mundial)',
         otherGround: 'Otro tráfico en tierra',
         // PR M5: what the 3D aircraft wear up close (aircraft/instancePlan.js: liveries).
         aviam3dHint: 'En 3D, de cerca, con la librea de su aerolínea',
@@ -444,6 +445,8 @@ export const mapMessages = {
       standMismatch: 'Estacionado en {actual}; asignado a {assigned}',
       noPosition: 'Sin posición todavía',
       viewTurnaround: 'Ver escala',
+      // MON-11/PAN-15: why «Ver escala» does nothing yet (ui/FlightDataBlock.jsx).
+      turnaroundUnavailable: 'Disponible cuando el vuelo esté importado en el OCC',
       viewStand: 'Ver posición',
     },
     // «Pausar movimiento» (ui/MapMotionControl.jsx, design H): the aircraft stand still while the data keeps loading.
@@ -708,6 +711,7 @@ export const mapMessages = {
         aviamArrival: 'AVIAM arrival',
         aviamDeparture: 'AVIAM departure',
         other: 'Other traffic',
+        otherWorld: 'Other traffic (dot at world scale)',
         otherGround: 'Other traffic on the ground',
         aviam3dHint: 'In 3D, up close, in its airline livery',
         other3dHint: 'In 3D, without a livery',
@@ -1055,6 +1059,7 @@ export const mapMessages = {
       standMismatch: 'Parked at {actual}; assigned to {assigned}',
       noPosition: 'No position yet',
       viewTurnaround: 'View turnaround',
+      turnaroundUnavailable: 'Available once the flight is imported into the OCC',
       viewStand: 'View stand',
     },
     motion: {
@@ -1103,7 +1108,8 @@ export const mapMessages = {
       ground: 'On the ground',
       speed: 'Speed',
       vertical: 'Vertical',
-      heading: 'Heading',
+      // MON-10: the direction it flies over the ground (the feed's `track`), as «Rumbo» says in Spanish.
+      heading: 'Track',
       squawk: 'Squawk',
       distance: 'To Punta Cana',
       distanceEta: '{nm} NM · arrives in {min} min',

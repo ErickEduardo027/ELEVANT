@@ -228,8 +228,39 @@ export const ROUTE_LAYER_IDS = Object.freeze({
   mark: 'occ-route-marks',
 });
 
-/** The overlay of the traffic for buildOccStyle, in the colours of `theme`; its three sources start empty. */
-export function trafficOverlay({ theme = 'dark' } = {}) {
+/**
+ * The globe of Monitoreo (QA of Monitoreo, 2026-11-28, MON-04): below this zoom («0 Mundo», the world in sight) the
+ * station's traffic crowded over the Dominican Republic and hid it, its airports and PUJ. There other traffic is a small
+ * dot in the colour of its altitude, without a tag (occ-traffic-other-world, «Otro tráfico (punto a escala mundial)» in
+ * the legend), the ELEVANT aircraft and their rings shrink toward 60 % by zoom 2 and their tags keep one line (glyph,
+ * number and «est.»). Style only: the same features, no new writes (CN-18 and CN-19 unchanged), and from this zoom on
+ * every layer is as before.
+ */
+export const WORLD_TRAFFIC_ZOOM = 4;
+const WORLD_SHRINK = Object.freeze({ zoom: 2, factor: 0.6 });
+const WORLD_DOT = Object.freeze({ radiusPx: 2, haloPx: 1 });
+/** The layer of the dots of other traffic at world scale (the globe only, below WORLD_TRAFFIC_ZOOM). */
+export const WORLD_TRAFFIC_LAYER_ID = 'occ-traffic-other-world';
+
+// An icon's size: on the globe it shrinks from WORLD_TRAFFIC_ZOOM to WORLD_SHRINK.factor at WORLD_SHRINK.zoom.
+const iconSize = world => (world
+  ? ['interpolate', ['linear'], ['zoom'], WORLD_SHRINK.zoom, ['*', WORLD_SHRINK.factor, get('scale')], WORLD_TRAFFIC_ZOOM,
+    get('scale')]
+  : get('scale'));
+
+// The tag of an ELEVANT flight at world scale: its glyph, its number and «est.» on one line.
+const AVIAM_WORLD_TAG = ['format',
+  ['image', ['case', ['==', get('dir'), 'dep'], TAG_GLYPHS.departure, TAG_GLYPHS.arrival]], { 'vertical-align': 'center' },
+  ' ', {}, get('tag1'), { 'text-font': bold() }, ...SUFFIX];
+
+/**
+ * The overlay of the traffic for buildOccStyle, in the colours of `theme`; its three sources start empty. `world` (the
+ * globe of Monitoreo): below WORLD_TRAFFIC_ZOOM other traffic is a dot without tags and the ELEVANT symbols shrink, their
+ * tags on one line.
+ */
+export function trafficOverlay({ theme = 'dark', world = false } = {}) {
+  const aviamTagField = ['case', ['!=', get('tagStand'), ''], aviamTag({ stand: true }), aviamTag({ stand: false })];
+  const fromWorldZoom = world ? { minzoom: WORLD_TRAFFIC_ZOOM } : {};
   return {
     sources: {
       [TRAFFIC_SOURCE]: { type: 'geojson', promoteId: 'id' },
@@ -330,10 +361,29 @@ export function trafficOverlay({ theme = 'dark' } = {}) {
         type: 'symbol',
         source: TRAFFIC_SOURCE,
         filter: ['all', OTHER, isNot('ground'), NOT_ANIMATED],
+        ...fromWorldZoom,
         layout: otherLayout(),
         paint: { ...altitudePaint(theme, 1), ...tagPaint(occColor('muted')) },
         metadata: { 'occ:group': TRAFFIC_GROUPS.other, 'occ:pick': 'aircraft', 'occ:pickId': 'hex' },
       },
+      // MON-04: the same aircraft at world scale, a dot in the colour of its altitude, picked as its icon is.
+      ...(world ? [{
+        slot: 'traffic',
+        id: WORLD_TRAFFIC_LAYER_ID,
+        type: 'circle',
+        source: TRAFFIC_SOURCE,
+        filter: ['all', OTHER, isNot('ground'), NOT_ANIMATED],
+        maxzoom: WORLD_TRAFFIC_ZOOM,
+        paint: {
+          'circle-radius': WORLD_DOT.radiusPx,
+          'circle-color': altitudeColourExpression(theme),
+          'circle-stroke-color': mapColorsFor(theme).altitude.halo,
+          'circle-stroke-width': WORLD_DOT.haloPx,
+          'circle-opacity': DIMMED,
+          'circle-stroke-opacity': DIMMED,
+        },
+        metadata: { 'occ:group': TRAFFIC_GROUPS.other, 'occ:pick': 'aircraft', 'occ:pickId': 'hex' },
+      }] : []),
       // Above the icons of other traffic, so MapLibre places these tags before them: a tag keeps off the ELEVANT
       // symbols and off the other tags, never off its own aircraft.
       {
@@ -342,6 +392,7 @@ export function trafficOverlay({ theme = 'dark' } = {}) {
         type: 'symbol',
         source: TRAFFIC_SOURCE,
         filter: ['all', OTHER, isNot('forceTag'), NOT_ANIMATED],
+        ...fromWorldZoom,
         layout: tagLayout(TAG_STYLE.other.size, { visibility: 'none', 'text-field': OTHER_TAG, 'text-allow-overlap': false }),
         paint: tagPaint(occColor('muted')),
         // M4: hidden close up (core/mapEngine.js: setCloseUp).
@@ -353,7 +404,7 @@ export function trafficOverlay({ theme = 'dark' } = {}) {
         type: 'symbol',
         source: TRAFFIC_SOURCE,
         filter: ['all', AVIAM, NOT_PARKED, NOT_3D],
-        layout: iconLayout(),
+        layout: iconLayout({ 'icon-size': iconSize(world) }),
         paint: altitudePaint(theme, 1.5),
         metadata: { 'occ:group': TRAFFIC_GROUPS.aviam, 'occ:pick': 'flight', 'occ:pickId': 'flightKey' },
       },
@@ -365,7 +416,7 @@ export function trafficOverlay({ theme = 'dark' } = {}) {
         filter: ['all', is('estimated'), NOT_ANIMATED],
         layout: {
           'icon-image': ESTIMATED_RING_IMAGE,
-          'icon-size': get('scale'),
+          'icon-size': iconSize(world),
           'icon-pitch-alignment': 'map',
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
@@ -383,7 +434,8 @@ export function trafficOverlay({ theme = 'dark' } = {}) {
         source: TRAFFIC_SOURCE,
         filter: ['all', AVIAM, NOT_PARKED, NOT_ANIMATED],
         layout: tagLayout(TAG_STYLE.aviam.size, {
-          'text-field': ['case', ['!=', get('tagStand'), ''], aviamTag({ stand: true }), aviamTag({ stand: false })],
+          // MON-04: on the globe, one line below WORLD_TRAFFIC_ZOOM.
+          'text-field': world ? ['step', ['zoom'], AVIAM_WORLD_TAG, WORLD_TRAFFIC_ZOOM, aviamTagField] : aviamTagField,
           // CN-29: below the ramp's zoom (the approach and the airfield, where the aircraft at the terminals crowd
           // together) a tag gives way where it would cover another: the chosen aircraft's first, then those in the air,
           // then those on the ground. From the ramp's zoom on, always on: where no anchor is free, over what is there,
@@ -447,7 +499,7 @@ export function trafficOverlay({ theme = 'dark' } = {}) {
         type: 'symbol',
         source: TRAFFIC_SOURCE,
         filter: ['all', is('selected'), NOT_3D],
-        layout: iconLayout({ 'icon-ignore-placement': true }),
+        layout: iconLayout({ 'icon-ignore-placement': true, 'icon-size': iconSize(world) }),
         paint: iconPaint(ACCENT, 1.5),
         metadata: { 'occ:group': 'selection' },
       },

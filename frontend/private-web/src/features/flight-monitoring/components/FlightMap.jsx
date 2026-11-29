@@ -31,8 +31,14 @@ import { flightMonitoringMessages } from '../flightMonitoringMessages';
 import { CrosshairIcon, RotateCcwIcon } from './icons';
 
 const EMPTY = Object.freeze([]);
-// Room left around the flights and PUJ when «Restablecer vista» frames them.
-const RESET_PADDING_PX = 60;
+// Room left around the flights and PUJ when «Restablecer vista» frames them, inside the area the panels and the control
+// column leave (OccMap's camera padding); at the bottom it also clears the key of the map, the altitude scale over the
+// credit of the aircraft data, and MapLibre's scale (QA of 2026-11-28, MON-02).
+const RESET_MARGIN_PX = 60;
+const RESET_KEY_STRIP_PX = 100;
+const RESET_PADDING = Object.freeze({
+  top: RESET_MARGIN_PX, right: RESET_MARGIN_PX, bottom: RESET_MARGIN_PX + RESET_KEY_STRIP_PX, left: RESET_MARGIN_PX,
+});
 // The data block is docked at the top left of the area the page's floating panels leave in sight (OccMap's inset
 // variables, M1), so it never follows the aircraft on screen and never goes under the board.
 const DOCKED_BLOCK_STYLE = Object.freeze({
@@ -94,10 +100,13 @@ function FlightMapView({
     if (mapRef.current?.flyToFlight(String(selectedFlightId))) flownRef.current = selectedFlightId;
   }, [selectedFlightId, flights, trafficAircraft]);
 
+  // «Restablecer vista»: with an empty board, the opening framing of the Dominican Republic and Puerto Rico (ADR-0043
+  // M8; QA of 2026-11-28, MON-02: not every AVIAM aircraft the traffic draws, which may be anywhere in the world); else
+  // PUJ with the board's flights and the AVIAM aircraft the traffic draws for them.
   function resetView() {
-    const points = [...flights.map(lngLatOf).filter(Boolean), ...framePoints];
+    const points = flights.length === 0 ? EMPTY : [...flights.map(lngLatOf).filter(Boolean), ...framePoints];
     if (points.length === 0) mapRef.current?.flyToPreset(OPENING_VIEW);
-    else mapRef.current?.flyToBounds([PUJ_ARP, ...points], { padding: RESET_PADDING_PX });
+    else mapRef.current?.flyToBounds([PUJ_ARP, ...points], { padding: RESET_PADDING });
   }
 
   return (

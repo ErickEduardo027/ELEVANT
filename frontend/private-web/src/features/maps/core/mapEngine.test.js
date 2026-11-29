@@ -6,6 +6,7 @@ import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
   liveEngineCount, ORBIT_AIR_TILES,
 } from './mapEngine';
+import { mercatorCameraForBounds } from './cameraPresets';
 import { occSky } from './mapSky';
 import { MAPLIBRE_WORKER_URL } from './workerUrl';
 
@@ -592,6 +593,70 @@ describe('map engine', () => {
     map._fire('moveend', {});
     expect(map.options).toMatchObject({ maxBounds: box, minZoom: 13, maxZoom: ENGINE_MAX_ZOOM });
     expect(map.calls.filter(call => call.method === 'setMinZoom').map(call => call.args[0])).toEqual([13, ENGINE_MIN_ZOOM, 13]);
+  });
+
+  // QA of 2026-11-28 (TRA-01): MapLibre constrains the camera into new limits without a move event.
+  it('setCameraLimits that move the camera announce it with one jump where it stands, and only then', () => {
+    const onCamera = vi.fn();
+    const { engine, map } = setup({ camera: { center: [-68.36, 18.57], zoom: 7.8 }, onCamera });
+    engine.setCameraLimits({ maxBounds: null, minZoom: 4.5 });
+    expect(map.calls.filter(call => call.method === 'jumpTo')).toEqual([]);
+    expect(onCamera).not.toHaveBeenCalled();
+    engine.setCameraLimits({ maxBounds: null, minZoom: 13 });
+    expect(map.getZoom()).toBe(13);
+    expect(map.calls.filter(call => call.method === 'jumpTo')).toHaveLength(1);
+    expect(onCamera).toHaveBeenLastCalledWith(expect.objectContaining({ zoom: 13 }), { byUser: false });
+  });
+
+  // QA of 2026-11-28 (TRB-02): the panels are measured before MapLibre's throttled ResizeObserver resizes the map.
+  // MapLibre 6's Map has no public `transform` (2026-11-29): the canvas, which MapLibre sizes as its transform, says it.
+  it('syncSize resizes the map only when its container no longer has the size of its canvas', () => {
+    const onResize = vi.fn();
+    const { engine, map, state } = setup({ onResize });
+    const box = map.getContainer();
+    let size = { width: 1440, height: 900 };
+    Object.defineProperties(box, {
+      clientWidth: { configurable: true, get: () => size.width },
+      clientHeight: { configurable: true, get: () => size.height },
+    });
+    expect(map.transform).toBeUndefined();
+    vi.spyOn(map, 'resize').mockImplementation(() => {
+      state.resize(map, size);
+      return map;
+    });
+    expect(engine.syncSize()).toBe(false);
+    // A fractional container is floored, as MapLibre's _containerDimensions floors it.
+    size = { width: 1440.6, height: 900.4 };
+    expect(engine.syncSize()).toBe(false);
+    size = { width: 1366, height: 768 };
+    expect(engine.syncSize()).toBe(true);
+    expect(map.resize).toHaveBeenCalledTimes(1);
+    expect(onResize).toHaveBeenCalledTimes(1);
+    expect(engine.syncSize()).toBe(false);
+    // A container without size (hidden) is left alone.
+    size = { width: 0, height: 0 };
+    expect(engine.syncSize()).toBe(false);
+  });
+
+  // QA of 2026-11-28 (MON-02, MON-14): MapLibre's globe helper ignores asymmetric padding.
+  it('fits north-up boxes in Web Mercator with their padding while the globe is drawn', () => {
+    const { engine, map } = setup();
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    const box = [[-72.1, 17.3], [-65.2, 20.1]];
+    const padding = { top: 0, right: 112, bottom: 0, left: 404 };
+    // No `transform` on MapLibre 6's Map: the viewport is the canvas's CSS size (1440 × 900 in the fake).
+    expect(map.transform).toBeUndefined();
+    // Flat: MapLibre's own answer.
+    engine.cameraForBounds(box, { padding, absolutePadding: true });
+    expect(fit).toHaveBeenCalledTimes(1);
+    Object.defineProperty(map, 'style', { configurable: true, get: () => ({ projection: { transitionState: 1 } }) });
+    const camera = engine.cameraForBounds(box, { padding, absolutePadding: true, bearing: 0 });
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(camera).toEqual(mercatorCameraForBounds(box, { width: 1440, height: 900, padding, maxZoom: map.getMaxZoom() }));
+    // A bearing (follow mode) or a relative padding stays MapLibre's.
+    engine.cameraForBounds(box, { padding, absolutePadding: true, bearing: 30 });
+    engine.cameraForBounds(box, { padding });
+    expect(fit).toHaveBeenCalledTimes(3);
   });
 
   it('setGroupVisibility toggles only the layers of that group', () => {

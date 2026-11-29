@@ -240,7 +240,7 @@ describe('MapLegend', () => {
     act(() => fake.state.emit(map, 'style.load'));
     // Up close on A2: A1 (occupied) on its right, A3 (planned) on its left, then A4 and A5 at their reference location,
     // and the tails of the remote stands AN1 to AN4 along the top edge.
-    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18 }));
+    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18, originalEvent: new MouseEvent('wheel') }));
     expect(legendItems()).toEqual(['Libre', 'Planificada', 'Ocupada', UNOFFICIAL]);
 
     // A panel over the right of the map that covers A1, the only occupied stand: «Ocupada» leaves the legend.
@@ -624,6 +624,12 @@ describe('MapLegend', () => {
     // Only what is on screen: other traffic alone, and nothing at all without traffic or flights.
     rerender(withTraffic({ kinds: ['other'], tags: [], trails: [] }));
     expect(legendItems()).toEqual(['Otro tráfico', FLIGHT_ENTRY]);
+    // MON-04: on the globe of Monitoreo, at world scale, other traffic is the dot the map draws.
+    rerender(withTraffic({ kinds: ['otherWorld'], tags: [], trails: [] }));
+    expect(legendItems()).toEqual(['Otro tráfico (punto a escala mundial)', FLIGHT_ENTRY]);
+    const dot = screen.getByTestId('map-legend').querySelector('[data-traffic-swatch="otherWorld"] circle');
+    expect(dot.style.fill).toBe('var(--occ-faint)');
+    expect(dot.style.stroke).toBe('var(--occ-nav)');
     rerender(
       <OccMapContext.Provider value={{ ...OCC_MAP_IDLE, trafficOnScreen: { kinds: [], tags: [], trails: [] } }}>
         <MapLegend />

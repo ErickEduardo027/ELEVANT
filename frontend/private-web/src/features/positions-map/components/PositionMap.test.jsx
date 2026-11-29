@@ -572,6 +572,39 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     expect(map.options).toMatchObject({ maxBounds: lock.maxBounds, minZoom: 13, maxZoom: ENGINE_MAX_ZOOM });
   });
 
+  // QA of 2026-11-28 (TRA-01): the lock coming back moved the camera without a move event, so the map stayed on a
+  // hidden «Aproximación» with nothing marked in the rail. Stopping with S frames again the view it showed before.
+  it('after following with S and stopping, goes back to the view it showed, marked in the rail, inside the lock', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+    const runFrames = () => act(() => frames.splice(0).forEach(callback => callback(0)));
+    const lock = airportLockOptions({ stands: STAND_REFERENCE, layout: MDPC_LAYOUT });
+    const { map } = renderPositions({
+      fixedOnAirport: true, traffic: liveTraffic(),
+      trafficSelection: { kind: 'flight', id: TRAFFIC_FLIGHT_KEY.arrival }, onSelectTraffic: () => {},
+    });
+    loadStyle(map);
+    runFrames();
+    const root = screen.getByTestId('occ-map');
+    expect(root).toHaveAttribute('data-occ-view', 'airfield');
+    const opening = { zoom: map.getZoom(), center: map.getCenter().toArray() };
+
+    fireEvent.keyDown(map.getCanvas(), { key: 's' });
+    runFrames();
+    // Following took the camera far out, as it does for an aircraft in the air.
+    act(() => map.jumpTo({ zoom: 7.8 }));
+    expect(root).not.toHaveAttribute('data-occ-view', 'airfield');
+
+    fireEvent.keyDown(map.getCanvas(), { key: 's' });
+    expect(new URLSearchParams(window.location.search).get('follow')).toBeNull();
+    expect(map.options).toMatchObject({ maxBounds: lock.maxBounds, minZoom: 13 });
+    expect(map.getZoom()).toBeCloseTo(opening.zoom, 6);
+    expect(map.getCenter().lng).toBeCloseTo(opening.center[0], 9);
+    expect(root).toHaveAttribute('data-occ-view', 'airfield');
+    expect(root).toHaveAttribute('data-occ-zoom', opening.zoom.toFixed(2));
+  });
+
   // Integration of M4 and M9: «Seguir en 3D» lifts the zoom to 22 for its orbit and the follow lets the PUJ lock go;
   // neither undoes the other while it follows, and its end gives back the lock with the screen's own zoom range.
   it('«Seguir en 3D» on the map fixed on PUJ keeps zoom 22 and no lock while it orbits, then holds the camera again', () => {

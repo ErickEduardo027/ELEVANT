@@ -464,9 +464,17 @@ describe('OccMap', () => {
     expect(view.map.getCenter().lng).toBeCloseTo(boundsCenter(airfield)[0], 9);
     expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding').map(call => call.method)).toEqual(['jumpTo']);
     expect(probe().activeView).toBe('airfield');
-    // Once framed, a later resize keeps the camera where it is.
+    // QA of 2026-11-28 (TRB-03): while nobody moved it, a later resize frames the same view again at once in the new
+    // canvas, so the rail keeps «Aeródromo» and does not relabel the old zoom.
     act(() => fake.state.resize(view.map, { width: 1200 }));
-    expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding')).toHaveLength(1);
+    expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding').map(call => call.method))
+      .toEqual(['jumpTo', 'jumpTo']);
+    expect(view.map.getZoom()).toBeCloseTo(probe().fits.airfield, 6);
+    expect(probe().fits.airfield).toBeLessThan(fits.airfield);
+    expect(probe().activeView).toBe('airfield');
+    // The same size again frames nothing more.
+    act(() => fake.state.resize(view.map, { width: 1200 }));
+    expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding')).toHaveLength(2);
     view.unmount();
 
     // A person who moves the map before it has a size keeps the camera they chose.
@@ -476,6 +484,86 @@ describe('OccMap', () => {
     act(() => fake.state.resize(view.map, { width: 1440 }));
     expect(view.map.getZoom()).toBe(9);
     expect(probe().activeView).toBe('approach');
+  });
+
+  // QA of 2026-11-28 (MON-03, MON-14): the page measures its panels after the map started, and the control column is
+  // no panel of the page; the opening view kept the framing of the whole map, under the board and under the column.
+  it('frames its view again in the room the panels and the control column leave, until a person moves it', () => {
+    const rectOf = (left, right) => ({ left, right, top: 0, bottom: 900, width: right - left, height: 900, x: left, y: 0 });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function boxOf() {
+      if (this.classList.contains('occ-map-dock')) return rectOf(1340, 1428);
+      if (this.dataset.testid === 'occ-map') return rectOf(0, 1440);
+      return rectOf(0, 0);
+    });
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const dock = <div className="occ-map-dock" />;
+    const { map, rerender } = renderMap({ defaultView: 'region', children: dock });
+    const root = screen.getByTestId('occ-map');
+    // The column's reserve (its 88 px, the 12 px to the edge and 12 px more) pads the camera, not the controls.
+    expect(map.getPadding()).toEqual({ top: 0, right: 112, bottom: 0, left: 0 });
+    expect(root.style.getPropertyValue('--occ-map-inset-right')).toBe('0px');
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 112), 6);
+
+    // The board, measured after the start: the same view, framed in the room it leaves, and still «Región».
+    rerender({ defaultView: 'region', children: dock, insets: { left: 404 } });
+    expect(map.getPadding()).toEqual({ top: 0, right: 112, bottom: 0, left: 404 });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404 - 112), 6);
+    expect(map.getCenter().lng).toBeCloseTo(boundsCenter(region)[0], 9);
+    expect(probe().activeView).toBe('region');
+    // A panel at the right that already keeps clear of the column takes its own width, not the reserve twice.
+    rerender({ defaultView: 'region', children: dock, insets: { left: 404, right: 472 } });
+    expect(map.getPadding()).toEqual({ top: 0, right: 472, bottom: 0, left: 404 });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404 - 472), 6);
+
+    // A person's zoom keeps their camera when the room changes again.
+    act(() => map.jumpTo({ zoom: 9, originalEvent: new MouseEvent('wheel') }));
+    rerender({ defaultView: 'region', children: dock, insets: { left: 0 } });
+    expect(map.getZoom()).toBe(9);
+  });
+
+  // QA of 2026-11-28 (TRB-02, TRB-03): a window resized in one step re-measures the panels before MapLibre's own
+  // ResizeObserver resizes the map, so the view was framed for the old canvas and the rail relabelled the old zoom.
+  it('a window resized in one step resizes the map before it frames the view in the new room', () => {
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const { map, rerender } = renderMap({ defaultView: 'region', insets: { left: 404 } });
+    loadStyle(map);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404), 6);
+    let size = { width: 1440, height: 900 };
+    expect(map.transform).toBeUndefined();
+    Object.defineProperties(map.getContainer(), {
+      clientWidth: { configurable: true, get: () => size.width },
+      clientHeight: { configurable: true, get: () => size.height },
+    });
+    vi.spyOn(map, 'resize').mockImplementation(() => {
+      fake.state.resize(map, size);
+      return map;
+    });
+    size = { width: 1366, height: 768 };
+    rerender({ defaultView: 'region', insets: { left: 300 } });
+    expect(map.resize).toHaveBeenCalledTimes(1);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1366 - 300), 6);
+    expect(probe().activeView).toBe('region');
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'region');
+    // MapLibre's own resize back, with the panels as they were: the view again, for the new canvas.
+    size = { width: 1920, height: 1080 };
+    act(() => fake.state.resize(map, size));
+    expect(map.getZoom()).toBeCloseTo(fitFor(1920 - 300), 6);
+    expect(probe().activeView).toBe('region');
+  });
+
+  it('with reframe="size" (Panorama, whose console frames its views in a new room) only a new canvas frames it again', () => {
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const { map, rerender } = renderMap({ defaultView: 'region', reframe: 'size' });
+    loadStyle(map);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440), 6);
+    rerender({ defaultView: 'region', reframe: 'size', insets: { left: 404 } });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440), 6);
+    act(() => fake.state.resize(map, { width: 1366 }));
+    expect(map.getZoom()).toBeCloseTo(fitFor(1366 - 404), 6);
+    expect(probe().activeView).toBe('region');
   });
 
   it('insets feed the padding and the CSS variables and re-derive the thresholds', () => {
@@ -528,9 +616,9 @@ describe('OccMap', () => {
   it('counts on screen the stands whose polygon the insets leave in sight, again whenever the insets change', () => {
     const { map, rerender } = renderMap();
     loadStyle(map);
-    // Up close on A2 (a 1440 × 900 map at zoom 18). A stand counts when its polygon reaches into the area the panels
-    // leave free: here that is read in pixels, from the polygons the map draws.
-    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18 }));
+    // A person comes up close on A2 (a 1440 × 900 map at zoom 18). A stand counts when its polygon reaches into the area
+    // the panels leave free: here that is read in pixels, from the polygons the map draws.
+    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18, originalEvent: new MouseEvent('wheel') }));
     const pixelBox = code => {
       const points = DRAWN.find(stand => stand.id === code).geometry.polygon.map(point => map.project(point));
       return { left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)) };

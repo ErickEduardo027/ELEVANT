@@ -8,7 +8,8 @@ import {
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
   airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
-  defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
+  defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, mercatorCameraForBounds,
+  targetCenter,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
   thresholdsFromFits, transitionFor, unionBounds,
 } from './cameraPresets';
@@ -451,6 +452,54 @@ describe('camera presets', () => {
     expect(defaultFlightView(null, { wide: 'rd' })).toBe('rd');
     expect(defaultFlightView({ latitude: 18.6, longitude: -68.4 }, { wide: 'rd' })).toBe('approach');
     expect(defaultFlightView(null)).toBe('region');
+  });
+});
+
+// QA of 2026-11-28 (MON-02, MON-03, MON-14): the fit the engine uses while the globe of Monitoreo is drawn.
+describe('mercatorCameraForBounds', () => {
+  const mercatorY = lat => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+  // Where `[lng, lat]` falls on a `width` px map whose camera is `camera`, with its padding (the centre sits in the
+  // middle of the padded area, as MapLibre puts it).
+  const pixelOf = ([lng, lat], camera, { width, height }) => {
+    const world = 512 * 2 ** camera.zoom;
+    const middleX = camera.padding.left + (width - camera.padding.left - camera.padding.right) / 2;
+    const middleY = camera.padding.top + (height - camera.padding.top - camera.padding.bottom) / 2;
+    return {
+      x: middleX + ((lng - camera.center[0]) / 360) * world,
+      y: middleY + (mercatorY(lat) - mercatorY(camera.center[1])) * world,
+    };
+  };
+
+  it('frames the RD box inside the room the board and the control column leave, at 1366, 1440 and 1920', () => {
+    for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080]]) {
+      const padding = { top: 0, right: 112, bottom: 0, left: 404 };
+      const camera = mercatorCameraForBounds(RD_BOUNDS, { width, height, padding });
+      expect(camera.bearing).toBe(0);
+      expect(camera.padding).toEqual(padding);
+      const west = pixelOf(RD_BOUNDS[0], camera, { width, height });
+      const east = pixelOf(RD_BOUNDS[1], camera, { width, height });
+      // Barahona and Cabo Rojo (the west of the box) right of the board, San Juan (its east) left of the column.
+      expect(west.x, `${width}`).toBeGreaterThanOrEqual(404 - 1e-6);
+      expect(east.x, `${width}`).toBeLessThanOrEqual(width - 112 + 1e-6);
+      expect(west.y, `${width}`).toBeLessThanOrEqual(height + 1e-6);
+      expect(east.y, `${width}`).toBeGreaterThanOrEqual(-1e-6);
+      // It fills the room across, the box being wider than tall.
+      expect(east.x - west.x).toBeCloseTo(width - 404 - 112, 6);
+    }
+  });
+
+  it('fills the tighter side, caps the zoom and answers null without room or a box', () => {
+    const tall = [[-68.5, 18], [-68.4, 19]];
+    const camera = mercatorCameraForBounds(tall, { width: 1440, height: 900, padding: { top: 60, bottom: 160 } });
+    const top = pixelOf(tall[1], camera, { width: 1440, height: 900 });
+    const bottom = pixelOf(tall[0], camera, { width: 1440, height: 900 });
+    expect(top.y).toBeCloseTo(60, 6);
+    expect(bottom.y).toBeCloseTo(900 - 160, 6);
+    expect(camera.center[0]).toBeCloseTo(-68.45, 9);
+    expect(mercatorCameraForBounds(tall, { width: 1440, height: 900, maxZoom: 5 }).zoom).toBe(5);
+    expect(mercatorCameraForBounds(tall, { width: 1440, height: 900, padding: { left: 800, right: 700 } })).toBeNull();
+    expect(mercatorCameraForBounds(null, { width: 1440, height: 900 })).toBeNull();
+    expect(mercatorCameraForBounds(tall, { width: 0, height: 900 })).toBeNull();
   });
 });
 

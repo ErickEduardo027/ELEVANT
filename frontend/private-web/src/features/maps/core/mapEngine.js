@@ -1,5 +1,6 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
+import { mercatorCameraForBounds } from './cameraPresets';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
 import { scaleSpanM, scaleUnitFor } from './mapScale';
@@ -600,7 +601,18 @@ export function createMapEngine({
   // Integration of M4 and M9: while «Seguir en 3D» holds the orbit (setOrbitMode), the maximum zoom given here is the one
   // the orbit gives back when it ends (the latest the screen set, whichever came first), and the map keeps at least the
   // orbit's zoom 22 until then.
-  function applyLimits({ maxBounds = null, minZoom = null, maxZoom = null }) {
+  function applyLimits(limits) {
+    const before = readCamera();
+    setLimits(limits);
+    // QA of 2026-11-28 (TRA-01): MapLibre 6.16 constrains the camera into new bounds or a new zoom range through
+    // applyTransformChange, without movestart, move or moveend, so OccMap would keep the view, the zoom and the scale
+    // of before. A camera the limits moved is announced with one jump where it stands, which emits them.
+    const after = readCamera();
+    const moved = before.zoom !== after.zoom || before.center[0] !== after.center[0] || before.center[1] !== after.center[1];
+    if (moved) map.jumpTo?.({ center: after.center, zoom: after.zoom });
+  }
+
+  function setLimits({ maxBounds = null, minZoom = null, maxZoom = null }) {
     const limit = Number.isFinite(maxZoom) ? maxZoom : ENGINE_MAX_ZOOM;
     map.setMaxBounds?.(maxBounds ?? null);
     map.setMinZoom?.(Number.isFinite(minZoom) ? minZoom : ENGINE_MIN_ZOOM);
@@ -612,6 +624,12 @@ export function createMapEngine({
     }
     map.setMaxZoom?.(limit);
   }
+
+  // Whether MapLibre draws the globe now (M8): its projection's transition is past Mercator.
+  const globeRendering = () => {
+    const state = map.style?.projection?.transitionState;
+    return typeof state === 'number' && state > 0;
+  };
 
   // The orbit's zoom limit: 22, or a larger one a screen gave (M4, M9).
   function orbitMaxZoom() {
@@ -826,11 +844,34 @@ export function createMapEngine({
 
     isReady: () => live() && status.engine === 'ready',
 
-    /** Pixels covered by the page around the map: camera padding, and --occ-map-inset-* for the controls. */
-    setInsets(insets) {
+    /**
+     * Pixels covered by the page around the map: --occ-map-inset-* for the controls, and the camera padding, which is
+     * `cameraPadding` when given (OccMap adds the control column's reserve at the right, QA of 2026-11-28, MON-14).
+     */
+    setInsets(insets, cameraPadding = insets) {
       const next = normalizeInsets(insets);
       for (const side of INSET_SIDES) container.style.setProperty(`--occ-map-inset-${side}`, `${next[side]}px`);
-      if (live()) map.setPadding(next);
+      if (live()) map.setPadding(normalizeInsets(cameraPadding));
+    },
+
+    /**
+     * QA of 2026-11-28 (TRB-02): a window resized in one step re-measures the page's panels before MapLibre's own
+     * throttled ResizeObserver resizes the map, so a camera fitted then would be fitted for the old canvas. This resizes
+     * the map first when its container no longer has the size of its canvas (MapLibre then fires `resize`, and so
+     * onResize); `true` when it did. MapLibre 6 keeps its transform private (`Map` has no `transform`): its
+     * _resizeCanvas gives the canvas the CSS size of the transform, so the canvas stands in for it (2026-11-29).
+     */
+    syncSize() {
+      if (!live()) return false;
+      const box = map.getContainer?.();
+      const canvas = map.getCanvas?.();
+      if (!box || !canvas) return false;
+      // MapLibre's _containerDimensions floors the container's size.
+      const width = Math.floor(box.clientWidth);
+      const height = Math.floor(box.clientHeight);
+      if (!(width > 0 && height > 0) || (width === canvas.clientWidth && height === canvas.clientHeight)) return false;
+      map.resize();
+      return true;
     },
 
     /** Shows or hides every layer of a layers-menu group (the slot markers are never shown). */
@@ -1078,8 +1119,24 @@ export function createMapEngine({
       });
     },
 
+    /**
+     * The camera that fits `bounds`, as MapLibre's cameraForBounds answers. North up with `absolutePadding` while the
+     * globe is drawn (M8, QA of 2026-11-28: MON-02, MON-14), the fit is Web Mercator's (cameraPresets.js:
+     * mercatorCameraForBounds), since MapLibre's globe helper ignores asymmetric padding and every view is drawn flat.
+     * The viewport is the canvas's CSS size, as getViewport reads it (MapLibre 6 has no public `transform`).
+     */
     cameraForBounds(bounds, options) {
-      return live() ? map.cameraForBounds(bounds, options) ?? null : null;
+      if (!live()) return null;
+      const canvas = map.getCanvas?.();
+      const width = canvas?.clientWidth;
+      const height = canvas?.clientHeight;
+      if (options?.absolutePadding && !options.bearing && width > 0 && height > 0 && globeRendering()) {
+        const pad = typeof options.padding === 'number'
+          ? Object.fromEntries(INSET_SIDES.map(side => [side, options.padding])) : options.padding;
+        return mercatorCameraForBounds(bounds, { width, height, padding: pad,
+          maxZoom: Number.isFinite(options.maxZoom) ? options.maxZoom : map.getMaxZoom?.() ?? ENGINE_MAX_ZOOM });
+      }
+      return map.cameraForBounds(bounds, options) ?? null;
     },
 
     fitBounds(bounds, options) {

@@ -27,6 +27,10 @@ const DRAWINGS = Object.freeze({
   aviamArrival: <Silhouette path={PATHS.large} />,
   aviamDeparture: <Silhouette path={PATHS.large} hollow />,
   other: <Silhouette path={PATHS.small} fill="--occ-faint" />,
+  // MON-04: other traffic at world scale, the dot the globe of Monitoreo draws (traffic/trafficLayers.js).
+  otherWorld: (
+    <circle cx="10" cy="10" r="2.5" style={{ fill: tokenColour('--occ-faint'), stroke: tokenColour('--occ-nav'), strokeWidth: 1 }} />
+  ),
   otherGround: <Silhouette path={PATHS.tiny} fill="--occ-faint" />,
   estimated: (
     <>

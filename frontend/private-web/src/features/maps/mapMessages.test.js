@@ -157,6 +157,9 @@ describe('map messages', () => {
       .map(key => es(`legend.traffic.${key}`))).toEqual(['Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale',
       'Otro tráfico', 'Otro tráfico en tierra', 'Estela', 'Estela estimada']);
     expect(en('legend.traffic.aviamDeparture')).toBe('AVIAM departure');
+    // MON-04: the dot of other traffic at world scale on the globe of Monitoreo.
+    expect([es('legend.traffic.otherWorld'), en('legend.traffic.otherWorld')])
+      .toEqual(['Otro tráfico (punto a escala mundial)', 'Other traffic (dot at world scale)']);
     // The tag: GND on the ground. «est.» and «Sin actualizar desde las {time}» are the vocabulary's (TAGS), so the map
     // has no words of its own for a stale position: no age, no «Sin señal».
     expect(es('traffic.ground')).toBe('GND');
@@ -189,6 +192,9 @@ describe('map messages', () => {
         'Cancelado por el proveedor (demo)']);
     expect([es('dataBlock.viewTurnaround'), es('dataBlock.viewStand'), es('dataBlock.close')])
       .toEqual(['Ver escala', 'Ver posición', 'Cerrar']);
+    // MON-11/PAN-15: why «Ver escala» waits.
+    expect([es('dataBlock.turnaroundUnavailable'), en('dataBlock.turnaroundUnavailable')])
+      .toEqual(['Disponible cuando el vuelo esté importado en el OCC', 'Available once the flight is imported into the OCC']);
     expect(['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route'].map(key => es(`layers.key.${key}`)))
       .toEqual(['Vuelos de AVIAM', 'Otro tráfico', 'Etiquetas de todo el tráfico', 'Estelas de todo el tráfico',
         'Ruta del vuelo elegido']);
