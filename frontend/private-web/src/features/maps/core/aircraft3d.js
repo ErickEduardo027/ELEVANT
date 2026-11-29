@@ -108,6 +108,38 @@ function findAircraft(aircraft, parked, id) {
   return { item: moving, onStand: false };
 }
 
+/** SEG-05 (QA-SEGUIR3D, 2026-11-29): how many types a write names for the 3D layer to warm (warmTypesOf). */
+export const WARM_TYPES_LIMIT = 4;
+
+const typeCodeOf = item => resolveAircraftType({ typeIcao: item?.typeIcao ?? null, model: item?.model ?? null }).code;
+
+/**
+ * SEG-05: the types the map may soon follow or show up close, for the 3D layer to read and compile their models ahead
+ * when the page is idle (aircraft/aircraft3dLayer.js: `warm`): the followed aircraft's, the chosen one's, then those of
+ * the ELEVANT flights on stands and in the traffic, then the other traffic's, each type once, `limit` of them at most;
+ * only types the app knows by their designator or model (a generic airframe has no model). A frozen array.
+ */
+export function warmTypesOf(aircraft = [], parked = [], { followedId = null, selectedId = null,
+  limit = WARM_TYPES_LIMIT } = {}) {
+  const codes = [];
+  const add = item => {
+    if (item == null || codes.length >= limit) return;
+    const code = typeCodeOf(item);
+    if (code !== null && !codes.includes(code)) codes.push(code);
+  };
+  const moving = Array.isArray(aircraft) ? aircraft : [];
+  const onStands = Array.isArray(parked) ? parked : [];
+  for (const id of [followedId, selectedId]) {
+    if (id == null) continue;
+    add(onStands.find(item => item?.id === id) ?? moving.find(item => item?.id === id));
+  }
+  for (const item of onStands) if (item?.kind === 'aviam') add(item);
+  for (const item of moving) if (item?.kind === 'aviam') add(item);
+  for (const item of onStands) add(item);
+  for (const item of moving) add(item);
+  return Object.freeze(codes);
+}
+
 /**
  * What the layer draws of the detailed aircraft (CN-30): `{ id, lon, lat, spec, code, key, livery, registration,
  * headingDeg, heightM, pitchDeg, bankDeg, gearDown, lights, onStand, followed }`, frozen; `null` for one in the air
@@ -371,6 +403,8 @@ export function createAircraft3dController({
   let disposed = false;
   let revision = 0;
   let current = { revision: 0, plan: new Map() };
+  // SEG-05: the types the last write named for the layer to warm (warmTypesOf); the same array while they stay.
+  let warm = Object.freeze([]);
   let drawnIds = NO_IDS;
   let lastFrameAt = null;
   // Whether the map drew the last frame while it animated continuously (PR M2: what the governor measures).
@@ -720,7 +754,7 @@ export function createAircraft3dController({
     labels.rest = !moving;
     revision += 1;
     frameDrawn = new Map(items.map(item => [item.id, item]));
-    const answer = { revision, plan: models, detail, sprites, labels };
+    const answer = { revision, plan: models, detail, sprites, labels, warm };
     frameCache = { animation, bearing, zoneKey, zoomKey, detail: current.detail, answer, rest: !moving, closeUp,
       outsideIds };
     return answer;
@@ -773,6 +807,8 @@ export function createAircraft3dController({
         found = findAircraft(aircraft, parked, selectedId);
       }
       detailFound = found;
+      const nextWarm = warmTypesOf(aircraft, parked, { followedId, selectedId });
+      if (nextWarm.join(',') !== warm.join(',')) warm = nextWarm;
       // PR M2: the keyframes of this write, for the frames until the next one.
       animation = animate === true && frames?.keyframes != null ? {
         keyframes: frames.keyframes,
@@ -789,7 +825,7 @@ export function createAircraft3dController({
       if (animation !== null) animation.words = tagWordsOf(animation.items.values(), animation);
       if (!enabled && found === null && !wantsAnimation()) {
         syncForcedLayer();
-        current = { revision: (revision += 1), plan: new Map(), detail: null };
+        current = { revision: (revision += 1), plan: new Map(), detail: null, warm };
         drawnIds = NO_IDS;
         // Said after this write, never inside it (the map's onChange writes the traffic again).
       if (followChanged) Promise.resolve().then(changed);
@@ -818,7 +854,7 @@ export function createAircraft3dController({
           groundRadiusM: liveries === true && governor.level === 0 ? GROUND_TRAFFIC_3D_RADIUS_M : 0 })
         : new Map();
       revision += 1;
-      current = { revision, plan, detail };
+      current = { revision, plan, detail, warm };
       frameCache = null;
       if (animating()) {
         // Every aircraft of the write, as a model or a sprite, each frame (PR M2), once the layer drew a whole frame of

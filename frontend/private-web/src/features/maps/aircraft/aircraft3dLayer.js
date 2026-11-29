@@ -65,6 +65,13 @@ import { AIRCRAFT_TYPES } from './types';
 //   change of level makes no new program, and outside development and the tests three no longer reads every program's
 //   log (debug.checkShaderErrors). compile() only creates and links programs: it changes none of the GL state MapLibre
 //   or three's resetState() rely on.
+// - Warm-up of the types on screen (QA-SEGUIR3D, 2026-11-29, SEG-05): the answer may name `warm`, the types the map may
+//   soon follow or show up close (the chosen aircraft's first: core/aircraft3d.js, warmTypesOf). When the page is idle,
+//   one step per idle callback, the layer reads their L2 and L1 models, makes them (the livery frame of each, the
+//   probes) and compiles them, so that «Seguir en 3D» finds its model loaded and its programs ready instead of building
+//   and compiling them on the click. A compiled program is then used once in idle time (its uniforms and attributes
+//   read: what three does at its first draw, and waits there for the driver), and the livery textures are uploaded to
+//   the GPU (initTexture) at the start of a frame, one per frame, where the GL state is the layer's to change.
 //
 // `three` is a parameter (aircraft/aircraft3dChunk.js: THREE_PARTS), so this module imports neither three nor
 // maplibre-gl. It names three's renderer, so only the 3D chunk may import it (scripts/verify-map-chunks.mjs).
@@ -152,6 +159,11 @@ const DETAIL_SHADOW = Object.freeze({ colour: '#0b0f14', opacity: 0.42 });
 /** The type of the detailed aircraft whose programs the layer compiles at onAdd (HOTFIX-3D): Copa's 737-800. */
 export const WARM_TYPE = 'B738';
 
+/** SEG-05: at most this many types of the answer's `warm` are read and compiled ahead (their L2, then their L1). */
+export const WARM_TYPES_MAX = 4;
+const WARM_LEVELS = Object.freeze(['l2', 'l1']);
+const NO_WARM = Object.freeze([]);
+
 /** The layer of three's camera layers on which an object waits, undrawn, for its programs (HOTFIX-3D). */
 export const WAITING_LAYER = 31;
 const DRAWN_LAYER = 0;
@@ -213,18 +225,42 @@ const documentCanvas = (width, height) => {
   return canvas;
 };
 
-// A licensed logo of a livery (aircraft/liveries.js: logoTexture), from the application's own origin only.
-const loadSameOriginImage = url => new Promise((resolve, reject) => {
-  if (typeof Image !== 'function' || typeof url !== 'string' || !url.startsWith('/') || url.startsWith('//')) {
-    reject(new Error('A livery logo is a path of the application.'));
-    return;
+// A licensed logo of a livery (aircraft/liveries.js: logoTexture), from the application's own origin only. SEG-05: a
+// raster logo is decoded off the main thread (createImageBitmap); an SVG, which createImageBitmap does not take, by the
+// browser's own decode() before it is drawn, so that drawing it on the fin decodes nothing.
+const sameOrigin = url => typeof url === 'string' && url.startsWith('/') && !url.startsWith('//');
+
+function loadImageElement(url) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      const decoded = typeof image.decode === 'function' ? image.decode() : null;
+      Promise.resolve(decoded).then(() => resolve(image), () => resolve(image));
+    };
+    image.onerror = () => reject(new Error(`The livery logo ${url} did not load.`));
+    image.src = url;
+  });
+}
+
+/**
+ * SEG-05: a logo of the application's own origin (`url`), decoded where possible off the main thread: an ImageBitmap
+ * for a raster image (fetch, then createImageBitmap), else an HTMLImageElement decoded by decode(). For tests.
+ */
+export function loadSameOriginImage(url) {
+  if (!sameOrigin(url)) return Promise.reject(new Error('A livery logo is a path of the application.'));
+  const raster = !/\.svgz?(?:[?#]|$)/i.test(url);
+  if (raster && typeof globalThis.createImageBitmap === 'function' && typeof globalThis.fetch === 'function') {
+    return globalThis.fetch(url, { credentials: 'same-origin' })
+      .then(response => {
+        if (!response?.ok) throw new Error(`The livery logo ${url} answered ${response?.status ?? 'nothing'}.`);
+        return response.blob();
+      })
+      .then(blob => globalThis.createImageBitmap(blob));
   }
-  const image = new Image();
-  image.decoding = 'async';
-  image.onload = () => resolve(image);
-  image.onerror = () => reject(new Error(`The livery logo ${url} did not load.`));
-  image.src = url;
-});
+  if (typeof Image !== 'function') return Promise.reject(new Error('A livery logo needs a page to load in.'));
+  return loadImageElement(url);
+}
 
 const toRadians = degrees => (degrees * Math.PI) / 180;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -432,6 +468,8 @@ export function createAircraft3dLayer({
   const models = createModels(() => {
     copied = false;
     if (!removed) map?.triggerRepaint();
+    // SEG-05: a model of a type to warm has loaded: it is made and compiled when the page is idle.
+    scheduleModelWarm();
   });
   let liveryTextures = null;
   // HOTFIX-3D: the materials every model of the layer shares (key → material), kept until onRemove so that three keeps
@@ -446,6 +484,19 @@ export function createAircraft3dLayer({
   let warmed = null;
   let cancelWarm = null;
   let compileWarned = false;
+  // SEG-05 (QA-SEGUIR3D, 2026-11-29): the types to warm (the answer's `warm`, as last read), the models of them made
+  // and compiled on the current renderer (`${code}:${level}`), those whose probe compiles now, the step waiting for an
+  // idle callback, the programs compiled and not used yet (finishPrograms) and the textures to upload in a frame.
+  let warmInput = null;
+  let warmTypes = NO_WARM;
+  let warmKey = '';
+  let warmDone = new Set();
+  let warmWaiting = new Set();
+  let cancelModelWarm = null;
+  let warmManifest = false;
+  let finishing = [];
+  let cancelFinish = null;
+  const uploads = new Set();
   // What the last frame really drew (drawnNow), and whether the map hears of a change after this frame.
   let drawnState = NOTHING_DRAWN;
 
@@ -513,7 +564,13 @@ export function createAircraft3dLayer({
       waiting.delete(object);
       if (owner !== renderer || ready !== compiled) return;
       for (const item of materials) ready.add(item);
+      finishPrograms(materials);
       if (!removed && !lost) map?.triggerRepaint();
+      // SEG-05: a model being warmed may have compiled: its next step (or the next type) when the page is idle.
+      if (warmWaiting.size > 0) {
+        warmWaiting = new Set();
+        scheduleModelWarm();
+      }
     }, () => {
       waiting.delete(object);
     });
@@ -649,6 +706,135 @@ export function createAircraft3dLayer({
     });
   }
 
+  /**
+   * SEG-05: three reads a program's uniforms and attributes at its first draw, and there waits for the driver to have
+   * linked it (with the log of every program in development and the tests). The programs of `materials`, just
+   * compiled, are used so once each when the page is idle instead, one per idle callback; no GL state changes.
+   */
+  function finishPrograms(materials = []) {
+    finishing.push(...materials);
+    if (cancelFinish !== null || finishing.length === 0) return;
+    cancelFinish = idle(function finishNext() {
+      cancelFinish = null;
+      if (removed || lost || renderer === null) {
+        finishing = [];
+        return;
+      }
+      const item = finishing.shift();
+      try {
+        const program = renderer.properties?.get?.(item)?.currentProgram;
+        program?.getUniforms?.();
+        program?.getAttributes?.();
+      } catch {
+        // A head start only: three reads them at the first draw as before.
+      }
+      if (finishing.length > 0) cancelFinish = idle(finishNext);
+    });
+  }
+
+  // SEG-05: the livery textures every model shares, uploaded ahead in a frame (uploadAhead).
+  function queueLiveryUploads() {
+    if (liveryTextures === null) return;
+    uploads.add(liveryTextures.palette);
+    if (liveryTextures.atlas !== null) uploads.add(liveryTextures.atlas);
+    if (!removed && !lost) map?.triggerRepaint();
+  }
+
+  // At the start of a frame (the GL state is the layer's after resetState), one texture waiting is uploaded to the GPU,
+  // so that the first draw of a livery uploads nothing; a texture already up to date uploads nothing again.
+  function uploadAhead() {
+    if (uploads.size === 0) return;
+    const [texture] = uploads;
+    uploads.delete(texture);
+    if (typeof renderer?.initTexture === 'function') {
+      try {
+        renderer.initTexture(texture);
+      } catch {
+        // Uploaded at its first draw then, as before.
+      }
+    }
+    if (uploads.size > 0 && !removed) map?.triggerRepaint();
+  }
+
+  // SEG-05: the types the answer names to warm (only types the app models, WARM_TYPES_MAX of them, in its order).
+  function noteWarmTypes(codes) {
+    if (codes === warmInput) return;
+    warmInput = codes;
+    const list = (Array.isArray(codes) ? codes : [])
+      .filter((code, index, all) => typeof code === 'string' && Object.hasOwn(AIRCRAFT_TYPES, code)
+        && all.indexOf(code) === index)
+      .slice(0, WARM_TYPES_MAX);
+    const key = list.join(',');
+    if (key === warmKey) return;
+    warmKey = key;
+    warmTypes = Object.freeze(list);
+    scheduleModelWarm();
+  }
+
+  // The next step of the models' warm-up, or null when every type named is made and compiled, or waits (its model
+  // loading, its manifest being read, its probe compiling: each of those schedules the warm-up again when it ends).
+  function nextModelWarmStep() {
+    if (typeof models?.status !== 'function' || typeof models.ready !== 'function') return null;
+    for (const code of warmTypes) {
+      const spec = AIRCRAFT_TYPES[code];
+      for (const level of WARM_LEVELS) {
+        const id = `${code}:${level}`;
+        if (warmDone.has(id) || warmWaiting.has(id)) continue;
+        const state = models.status(code, level);
+        if (state === 'unknown') {
+          // The manifest is read once; its answer schedules the warm-up again.
+          if (warmManifest) return null;
+          return () => {
+            warmManifest = true;
+            models.ready().then(manifest => {
+              warmManifest = false;
+              if (manifest !== null) scheduleModelWarm();
+            });
+          };
+        }
+        if (state === 'none' || state === 'loading' || state === 'failed') continue;
+        if (state === 'idle') return () => models.get(code, level);
+        return () => {
+          const model = models.get(code, level);
+          if (model === null) return;
+          // The probes are those the map's own draws use (l1Ready, l2Ready): what is made here is not made again.
+          const ready = level === 'l2' ? l2Ready(model, { spec, livery: DEFAULT_LIVERY }) : l1Ready(model, spec);
+          queueLiveryUploads();
+          if (ready) warmDone.add(id);
+          else warmWaiting.add(id);
+        };
+      }
+    }
+    return null;
+  }
+
+  // Runs the models' warm-up one step per idle callback while there is a step to run.
+  function scheduleModelWarm() {
+    if (cancelModelWarm !== null || removed || warmTypes.length === 0) return;
+    cancelModelWarm = idle(function warmNext() {
+      cancelModelWarm = null;
+      if (removed || lost || renderer === null || scene === null || detailScene === null) return;
+      const step = nextModelWarmStep();
+      if (step === null) return;
+      try {
+        step();
+      } catch (error) {
+        console.warn('A 3D model could not be prepared ahead; it is prepared when first drawn.', error);
+        return;
+      }
+      cancelModelWarm = idle(warmNext);
+    });
+  }
+
+  function stopModelWarm() {
+    cancelModelWarm?.();
+    cancelModelWarm = null;
+    cancelFinish?.();
+    cancelFinish = null;
+    finishing = [];
+    uploads.clear();
+  }
+
   function sharedLiveryTextures() {
     if (liveryTextures === null) {
       liveryTextures = createLiveryTextures(three, { createCanvas, font: liveryFont() });
@@ -669,6 +855,8 @@ export function createAircraft3dLayer({
       const image = tintLogo(loaded, livery.tailText, createCanvas);
       logos.set(url, image);
       const atlas = liveryTextures?.refresh(logos) === true;
+      // SEG-05: the atlas painted again is uploaded at the start of the next frame, before a livery draws it.
+      if (atlas) uploads.add(liveryTextures.atlas);
       // Only the detailed aircraft whose livery has this logo repaints its fin: every livery's logo loads here.
       const fin = detailHeld?.logoTexture === url && detailHeld.model.refreshLogo(image) === true;
       if ((atlas || fin) && !removed) map?.triggerRepaint();
@@ -1286,7 +1474,13 @@ export function createAircraft3dLayer({
     compiled = new WeakSet();
     compiling = new Set();
     readyAirframes = new Set();
-    if (renderer !== null) scheduleWarmUp();
+    warmDone = new Set();
+    warmWaiting = new Set();
+    stopModelWarm();
+    if (renderer !== null) {
+      scheduleWarmUp();
+      scheduleModelWarm();
+    }
   }
 
   // On a map whose context works but without a renderer, the layer draws and picks nothing. It reports every change of
@@ -1355,6 +1549,7 @@ export function createAircraft3dLayer({
       camera.projectionMatrixInverse.copy(projection).invert();
       const time = now();
       const answer = getInstances();
+      noteWarmTypes(answer?.warm ?? null);
       if (levelsChanged()) copied = false;
       syncInstances(time, answer);
       syncFloor();
@@ -1366,6 +1561,7 @@ export function createAircraft3dLayer({
       const gated = gateScene();
       renderer.resetState();
       renderer.setViewport(0, 0, target.drawingBufferWidth, target.drawingBufferHeight);
+      uploadAhead();
       renderer.render(scene, camera);
       const detail = answer?.detail ?? null;
       renderDetail(detail, mainMatrix, target, time);
@@ -1417,6 +1613,9 @@ export function createAircraft3dLayer({
       cancelWarm = null;
       warmed?.dispose();
       warmed = null;
+      stopModelWarm();
+      warmDone = new Set();
+      warmWaiting = new Set();
       for (const probe of probes.values()) probe.dispose();
       probes.clear();
       for (const item of shared.values()) item.dispose();
@@ -1551,7 +1750,9 @@ export function createAircraft3dLayer({
         ...(Array.isArray(programs) ? { programs: programs.length } : {}),
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),
-        ...(modelled > 0 ? { models: modelled } : {}), ...(detail === null ? {} : { detail }) };
+        ...(modelled > 0 ? { models: modelled } : {}), ...(detail === null ? {} : { detail }),
+        // SEG-05: the types named to warm and how many of their models are made and compiled.
+        ...(warmTypes.length === 0 ? {} : { warm: { types: [...warmTypes], ready: warmDone.size } }) };
     },
   };
 }

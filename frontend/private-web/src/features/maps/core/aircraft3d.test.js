@@ -7,8 +7,8 @@ import { mercatorFrame } from '../aircraft/instancePlan';
 import { createKeyframes, writeKeyframes } from '../traffic/keyframes';
 import {
   AIRCRAFT_3D_SLOT, DETAIL_MIN_ZOOM, GOVERNOR, GOVERNOR_PAUSED, MODE_3D_STORAGE_KEY, RETRY_LOAD_MS,
-  createAircraft3dController, createGovernor, detailOf, parkedFromStands, parkedTrafficByStand, projected3d, readMode3d,
-  translatePick, writeMode3d,
+  WARM_TYPES_LIMIT, createAircraft3dController, createGovernor, detailOf, parkedFromStands, parkedTrafficByStand,
+  projected3d, readMode3d, translatePick, warmTypesOf, writeMode3d,
 } from './aircraft3d';
 import { GLOBE_MERCATOR_ZOOM } from '../style/occStyle';
 import { OUTSIDE_FILTER_OPACITY } from '../traffic/trafficLayers';
@@ -547,6 +547,19 @@ describe('createAircraft3dController', () => {
     expect(controller.state().follow).toBe('off');
   });
 
+  it('SEG-05: each write names the types to warm, the followed and the chosen aircraft first', async () => {
+    const { controller, made, settle } = world();
+    const copa = aviam('f:k-9', { typeIcao: 'B738' });
+    const other = { ...aviam('f:x', { typeIcao: 'A320' }), kind: 'other' };
+    controller.plan({ aircraft: [copa, other], zoom: 9, minZoom: 15, followedId: 'f:x' });
+    await settle();
+    const first = made[0].options.getInstances();
+    expect(first.warm).toEqual(['A320', 'B738']);
+    // The same types again: the same array, so the layer reads nothing new.
+    controller.plan({ aircraft: [copa, other], zoom: 9, minZoom: 15, followedId: 'f:x' });
+    expect(made[0].options.getInstances().warm).toBe(first.warm);
+  });
+
   it('HOTFIX-3D: «Seguir en 3D» keeps the 2D symbol of the followed aircraft until the layer really drew its model', async () => {
     const { controller, made, settle, onChange } = world({ reports: true });
     const copa = aviam('f:k-9', { callsign: 'CMP893', registration: 'zz-cmp1', typeIcao: 'B738' });
@@ -993,5 +1006,26 @@ describe('the animated traffic with the liveries, the close-up view and the boar
     controller.setOutside(null);
     at(1_000);
     expect(opacityOf(getInstances().sprites, 'f:k-2')).toBe(1);
+  });
+});
+
+describe('warmTypesOf (SEG-05)', () => {
+  const item = (id, typeIcao, kind = 'other') => ({ id, typeIcao, kind });
+
+  it('names the followed, then the chosen, then the ELEVANT flights, then the other traffic, once each', () => {
+    const aircraft = [item('a', 'A320'), item('b', 'B738', 'aviam'), item('c', 'E190'), item('d', 'B738')];
+    const parked = [item('p', 'B39M', 'aviam')];
+    expect(warmTypesOf(aircraft, parked, { selectedId: 'c' })).toEqual(['E190', 'B39M', 'B738', 'A320']);
+    expect(warmTypesOf(aircraft, parked, { followedId: 'a', selectedId: 'c' })).toEqual(['A320', 'E190', 'B39M', 'B738']);
+    expect(warmTypesOf(aircraft, parked)).toEqual(['B39M', 'B738', 'A320', 'E190']);
+  });
+
+  it('keeps to its limit and to the types the app models', () => {
+    const aircraft = ['A319', 'A320', 'A321', 'B738', 'B739', 'E190'].map((type, index) => item(`t${index}`, type));
+    expect(warmTypesOf(aircraft)).toHaveLength(WARM_TYPES_LIMIT);
+    expect(warmTypesOf(aircraft, [], { limit: 2 })).toEqual(['A319', 'A320']);
+    // A designator outside the table (a generic airframe) has no model to warm.
+    expect(warmTypesOf([item('x', 'ZZZZ'), item('y', null)])).toEqual([]);
+    expect(Object.isFrozen(warmTypesOf())).toBe(true);
   });
 });
