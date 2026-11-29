@@ -132,7 +132,8 @@ export const mapMessages = {
     standStatus: {
       reason: 'Por qué',
       nextChange: 'Próximo cambio',
-      available: 'Libre: sin escalas asignadas',
+      // The state's badge already says «Libre» (PAN-17, 29 November 2026): the reason says why.
+      available: 'Sin escalas asignadas',
       disabled: 'Inhabilitada en la configuración de posiciones',
       disabledBy: 'Inhabilitada: anulada por {code} ocupada',
       unverified: 'Sin verificar: la posición no está registrada en ELEVANT',
@@ -759,7 +760,7 @@ export const mapMessages = {
     standStatus: {
       reason: 'Why',
       nextChange: 'Next change',
-      available: 'Free: no turnaround assigned',
+      available: 'No turnaround assigned',
       disabled: 'Disabled in the stand configuration',
       disabledBy: 'Disabled: cancelled by {code}, which is occupied',
       unverified: 'Unverified: the stand is not registered in ELEVANT',

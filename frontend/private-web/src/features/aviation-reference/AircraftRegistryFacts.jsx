@@ -4,6 +4,7 @@ import { normalizedRegistration } from '@elevant/api-client';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { formatClock } from '../occ-ui/occTime';
 import { isDemoRegistration } from '../../services/aviationReferenceService';
+import { BUSINESS_TIME_ZONE } from '../../services/businessDay';
 import { useAviationReferenceRead, useAviationReferenceService } from './AviationReferenceContext';
 import { aircraftRows, statusWords } from './aviationReferenceFormat';
 import { aviationReferenceMessages } from './aviationReferenceMessages';
@@ -61,8 +62,9 @@ export default function AircraftRegistryFacts({ stationId, registration, isDemo 
       {status && <p className="text-occ-muted">{status}</p>}
       {aircraft && answer?.retrievedAt && (
         <p className="text-occ-muted">
-          <time dateTime={answer.retrievedAt}>{t('retrieved', { time: formatClock(answer.retrievedAt, locale, 'UTC') })}</time>
-          {' UTC'}
+          <time dateTime={answer.retrievedAt}>
+            {t('retrieved', { time: formatClock(answer.retrievedAt, locale, BUSINESS_TIME_ZONE) })}
+          </time>
         </p>
       )}
     </section>

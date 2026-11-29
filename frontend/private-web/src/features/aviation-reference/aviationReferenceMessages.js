@@ -4,7 +4,8 @@
 export const aviationReferenceMessages = {
   es: {
     source: 'Datos de AeroDataBox',
-    retrieved: 'Dato de AeroDataBox del {time}',
+    // The station time of the read (PAN-17, 29 November 2026: «del 20:11 UTC» was the only UTC time of the panel).
+    retrieved: 'Dato de AeroDataBox de las {time}',
     status: {
       loading: 'Consultando AeroDataBox…',
       NotFound: 'Sin datos en AeroDataBox',
@@ -79,7 +80,7 @@ export const aviationReferenceMessages = {
   },
   en: {
     source: 'AeroDataBox data',
-    retrieved: 'AeroDataBox data of {time}',
+    retrieved: 'AeroDataBox data from {time}',
     status: {
       loading: 'Asking AeroDataBox…',
       NotFound: 'No data in AeroDataBox',

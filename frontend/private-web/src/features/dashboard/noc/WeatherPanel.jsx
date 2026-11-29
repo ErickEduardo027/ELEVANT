@@ -119,9 +119,15 @@ function RunwayWinds({ t, language, observation, runway, inUseLabel }) {
             return (
               <tr key={row.ident} data-runway={row.ident} data-in-use={row.inUse ? 'true' : undefined}
                 className={`border-t border-occ-line ${row.inUse ? 'font-semibold' : ''}`}>
+                {/* Under «Pista», the end's own designator («08», as «En uso: Pista 08» says it), and «en uso» on a
+                    line of its own, so the narrow column never breaks it (PAN-17, 29 November 2026). */}
                 <th scope="row" className="py-0.5 font-mono">
-                  {row.label}
-                  {row.inUse ? <span className="ml-1 font-sans text-occ-muted">{t('weather.panel.runwayInUse')}</span> : null}
+                  <span data-runway-ident="">{row.ident}</span>
+                  {row.inUse ? (
+                    <span data-runway-in-use="" className="block whitespace-nowrap font-sans text-occ-muted">
+                      {t('weather.panel.runwayInUse')}
+                    </span>
+                  ) : null}
                 </th>
                 <td className="py-0.5">{words.along}</td>
                 <td className="py-0.5">{words.across}</td>

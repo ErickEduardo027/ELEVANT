@@ -52,6 +52,7 @@ const standOf = (flight, visit) => (visit?.source === 'map' ? visit.standCode : 
 
 // An arrival's time that is its runway time (the map flights' `actualKind`, boardModel.js: bestTime): it only says that
 // the aircraft landed, never that it arrived on its stand (N23).
+const NBSP = ' ';
 const isLanding = deadline => deadline.direction === 'Arrival' && deadline.time.kind === 'actual'
   && deadline.time.actualKind === 'Runway';
 
@@ -66,7 +67,8 @@ function whenWords(deadline, nowMs, t) {
   if (parts === null) return '';
   const leg = deadline.direction === 'Arrival' ? 'arrives' : 'departs';
   if (parts.tense === 'now') return t(`pending.when.${leg}Now`);
-  const duration = durationText(parts, t);
+  // One unit with its number: «1 h 59 min» never splits across two lines of «Pendientes» (PAN-17, 29 November 2026).
+  const duration = durationText(parts, t).replaceAll(' ', NBSP);
   if (parts.tense === 'future') return t(`pending.when.${leg}`, { duration });
   if (isLanding(deadline)) return t('pending.when.landedPast', { duration });
   return t(deadline.time.kind === 'actual' ? `pending.when.${leg}Past` : `pending.when.${leg}Due`, { duration });
