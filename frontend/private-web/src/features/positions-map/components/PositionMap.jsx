@@ -43,6 +43,10 @@ const AIRPORT_AIRCRAFT_3D = Object.freeze({ liveries: true });
 // movimiento», which show only on a map that moves its traffic. Without them it is the map it always was.
 // `focusSelectedOnStart` (U5): a stand the page opens with (a `stand=` link) is brought to the centre once the map is
 // ready, as a row of the list does; it starts with the legend folded. `legendFoldKey` folds the legend when it changes.
+// The legend (POS-02 and POS-05, 2026-11-28): `legendDefaultOpen` is how it starts when nothing is remembered (Mapa de
+// posiciones folds it up to 1440 px), `legendMemoryId` the id it remembers its button's fold by (occPanelMemory) and
+// `rightPanelOpen` says a panel floats open at the right of the map (the stand inspector): the open legend steps aside
+// while it is and comes back as the person left it, or flies out to the left of it when its button opens it.
 // `railTools` (CN-32) are the screen's own map tools, such as Mapa de posiciones' 2D/3D, «Centrar PUJ» and full screen:
 // they go in the map's control rail, after «Seguir» and before the pause.
 // `fixedOnAirport` (M9, only Mapa de posiciones; Planificación and the console stay as they are): the camera is held over
@@ -61,7 +65,8 @@ const PositionMap = forwardRef(function PositionMap({
   positions = EMPTY, selectedPositionId = null, onSelectPosition, viewMode = '2d', initialCamera, onCameraChange,
   allowBuildingExtrusion = false, dashboardLabels = false, onMapClick, placing = false, placingCode = null,
   pendingLocation = null, onCancelPlacing, weather, traffic, trafficSelection = null, onSelectTraffic,
-  focusSelectedOnStart = false, legendFoldKey = null, railTools = null, fixedOnAirport = false, onViewModeChange,
+  focusSelectedOnStart = false, legendFoldKey = null, legendDefaultOpen = true, legendMemoryId = null,
+  rightPanelOpen = false, railTools = null, fixedOnAirport = false, onViewModeChange,
   follow3dButton = false, insets, className = 'rounded-md', children,
 }, ref) {
   const { t } = useTranslation(positionsMapMessages);
@@ -151,8 +156,9 @@ const PositionMap = forwardRef(function PositionMap({
         <MapMotionControl />
         {fixedOnAirport ? <MapLayersMenu /> : null}
         {/* A stand a link opens with is brought to the centre: the legend starts folded so it does not cover it. */}
-        <MapLegend defaultOpen={!dashboardLabels && !(focusSelectedOnStart && selectedPositionId != null)}
-          foldKey={legendFoldKey} />
+        <MapLegend
+          defaultOpen={legendDefaultOpen && !dashboardLabels && !(focusSelectedOnStart && selectedPositionId != null)}
+          foldKey={legendFoldKey} memoryId={legendMemoryId} besideRightPanel={rightPanelOpen} />
       </MapDock>
     </OccMap>
   );

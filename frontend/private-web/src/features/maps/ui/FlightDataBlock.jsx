@@ -319,6 +319,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
       aria-label={t('dataBlock.label', { id: identifier })}
       data-testid="flight-data-block"
       data-variant={variant}
+      data-occ-data-block={embedded ? undefined : ''}
       data-source={source.kind}
       style={embedded ? undefined : style}
       className={embedded

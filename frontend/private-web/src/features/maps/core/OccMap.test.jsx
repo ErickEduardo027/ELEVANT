@@ -1750,9 +1750,28 @@ describe('OccMap', () => {
     // A screen's own notices (Mapa de posiciones, M1) sit at the top centre of the area in sight, short of the column,
     // and push the traffic's chips under them.
     const [pageChips] = all('.occ-map .occ-map-page-chips');
+    const topCentre = 'calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2)';
     expect(pageChips).toMatchObject({ top: 'calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap))',
-      left: 'calc(var(--occ-map-inset-left, 0px) + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2)',
-      transform: 'translateX(-50%)' });
+      left: topCentre, transform: 'translateX(-50%)' });
+    // POS-13 (2026-11-28): the base-map notice, the traffic's chips and the screen's notices share the top centre of
+    // the area in sight, which starts right of a data block docked at its top left and ends left of an open menu of
+    // the rail (left of the panel at the right too, for a legend flown out beside it); never narrower than 12 rem.
+    for (const selector of ['.occ-map .occ-map-chip', '.occ-map .occ-map-source-chips', '.occ-map .occ-map-page-chips']) {
+      expect(all(selector)[0], selector).toMatchObject({ left: topCentre,
+        'max-width': 'min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right) - 2 * var(--occ-map-gap))))' });
+    }
+    expect(root).toMatchObject({ '--occ-map-top-left': 'var(--occ-map-inset-left, 0px)',
+      '--occ-map-top-clear-right': 'var(--occ-map-clear-right)', '--occ-map-block-width': '20rem',
+      '--occ-map-flyout-width': '20rem' });
+    expect(all('.occ-map:has(> [data-occ-data-block])')).toEqual([{
+      '--occ-map-top-left': 'calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap) + var(--occ-map-block-width))' }]);
+    expect(all('.occ-map:has(> .occ-map-dock .occ-map-flyout:not([hidden]))')).toEqual([{
+      '--occ-map-top-clear-right': 'max(var(--occ-map-clear-right), calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px + var(--occ-map-flyout-width)))' }]);
+    expect(all('.occ-map:has(> .occ-map-dock .occ-map-flyout[data-clear-right]:not([hidden]))')).toEqual([{
+      '--occ-map-top-clear-right': 'calc(max(calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px), var(--occ-map-clear-right)) + var(--occ-map-flyout-width) + 8px)' }]);
+    // POS-02: a legend opened beside a panel at the right flies out left of it, or where it always was with none.
+    expect(all('.occ-map .occ-map-flyout[data-clear-right]')).toEqual([{
+      right: 'max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)))' }]);
     expect(all('.occ-map .occ-map-page-chips ~ .occ-map-source-status .occ-map-source-chips')).toEqual([
       { top: 'calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap) + 3.25rem)' }]);
     // The list of a map that cannot draw fills the area the floating panels leave, short of the column, so the

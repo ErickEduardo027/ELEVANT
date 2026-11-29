@@ -49,6 +49,13 @@ const TOOLBAR_PANEL_ID = 'pm-toolbar';
 const LIST_PANEL_ID = 'pm-list';
 const INSPECTOR_PANEL_ID = 'pm-inspector';
 const BAND_PANEL_ID = 'pm-band';
+// The map's legend (owner decision of 2026-11-28, POS-05): it opens folded up to 1440 px (a 1366 or 1440 px laptop,
+// where open it hides most of a terminal's stands) and open on wider screens; its button opens and folds it, and the
+// tab remembers that choice (occPanelMemory) under this id.
+export const POSITIONS_MAP_LEGEND_ID = 'pm-legend';
+export const POSITIONS_MAP_LEGEND_FOLDED_QUERY = '(max-width: 1440px)';
+const matches = query => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  && window.matchMedia(query).matches;
 // The location saved for a stand, as «Ubicar en el mapa» always sent it: six decimals, about 10 cm.
 const toSixDecimals = value => Number(Number(value).toFixed(6));
 
@@ -152,8 +159,8 @@ function PositionsMapScreen({
   const [sidePanelOpen, setSidePanelOpen] = useState(false);
   // The stand band starts folded (its header still counts the stands by state): the map keeps its height.
   const [bandOpen, setBandOpen] = useState(false);
-  // Counts the stands brought to the centre from the list or the band: each one folds the map's legend.
-  const [legendFold, setLegendFold] = useState(0);
+  // How the legend starts when the tab remembers nothing of it: folded up to 1440 px (POS-05), read once.
+  const [legendStartsOpen] = useState(() => !matches(POSITIONS_MAP_LEGEND_FOLDED_QUERY));
   const [fullscreen, setFullscreen] = useState(false);
   const [searchNotFound, setSearchNotFound] = useState(false);
   // The stand OCC is placing on the map (ADR-0027, Decision D-2): `pointing` until a click on the map sets a pending
@@ -282,11 +289,10 @@ function PositionsMapScreen({
   }
 
   // A stand chosen in the table or on the band: the map brings it to the centre of its area, beside the inspector.
-  // The legend folds then, so it does not cover the stand.
+  // The open legend steps aside while the inspector is open (POS-02), so it covers neither the stand nor the inspector.
   function handleSelectFromList(id) {
     if (id == null) return;
     openStand(id);
-    setLegendFold(count => count + 1);
     mapRef.current?.flyToPosition(id);
   }
 
@@ -481,7 +487,9 @@ function PositionsMapScreen({
         onSelectTraffic={live ? handleSelectTraffic : undefined}
         focusSelectedOnStart
         follow3dButton
-        legendFoldKey={legendFold}
+        legendDefaultOpen={legendStartsOpen}
+        legendMemoryId={POSITIONS_MAP_LEGEND_ID}
+        rightPanelOpen={inspectorOpen}
         insets={insets}
         className=""
         railTools={(

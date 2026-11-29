@@ -388,6 +388,8 @@ describe('FlightDataBlock', () => {
     render(<LanguageScope><FlightDataBlock target={selectionTarget({ kind: 'flight', id: KEY.arrival }, situation)}
       telemetry={storeOf(situation)} station={STATION} /></LanguageScope>);
     const english = screen.getByRole('dialog', { name: 'Flight ZZ161' });
+    // Docked over the map: the map's notices at the top centre start right of it (POS-13, occ-map.css).
+    expect(english).toHaveAttribute('data-occ-data-block', '');
     expect(within(english).getByRole('button', { name: 'Close' })).toBeInTheDocument();
     expect(english).toHaveTextContent('Arrives 11:10 · in 10 min');
     expect(english.querySelector('[data-source-line]')).toHaveTextContent('Live · 4 s ago');
@@ -403,6 +405,8 @@ describe('FlightDataBlock', () => {
     const group = screen.getByRole('group', { name: 'Vuelo ZZ161' });
     expect(group).toBe(block());
     expect(group).toHaveAttribute('data-variant', 'embedded');
+    // Not docked over the map, so the map's notices at the top centre need not clear it (POS-13, occ-map.css).
+    expect(group).not.toHaveAttribute('data-occ-data-block');
     expect(group).not.toHaveAttribute('style');
     expect(group.className).not.toMatch(/absolute|border|bg-occ/);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
