@@ -1092,3 +1092,25 @@ La QA del 28 de noviembre en el VPS verificó tres defectos visuales de Panorama
     - Aeródromo: rama 132 fps, p95 10,0 ms; base 138 fps, p95 9,3 ms.
     - Ninguna de las dos tuvo tareas largas.
   - **Revisión.** La especificación `console` de la suite occ pasó entera (14 pruebas). Sus capturas de Región muestran las rutas finas, los aeropuertos en anillo y el rótulo del vuelo elegido sin pisar los del mapa.
+
+## Nota del 29 de noviembre de 2026: pausa, Rampa, TAF, píldora, cifras, leyenda de altitud y textos de Panorama
+
+Segundo paso de la QA de Panorama (QA-PANORAMA-3), en `fix/occ-qa-panorama` y sin desplegar. Las capas de clima del mapa no se tocan aquí: son de la línea `fix/occ-mapas-clima-opcional` (TRB-04, TRB-05 y la flecha de viento del mapa en PAN-06).
+
+- **Pausa (PAN-07).** En la consola, el control «Pausar movimiento» muestra la ficha corta «Pausado» (`motion.pausedShort`), con la frase completa como nombre accesible. La línea de procedencia deja de contar «hace N s» y dice «Aviones: {red}, datos congelados desde las 14:02.» (`provenance.aircraftFrozen`), con la hora de la estación del último dato. En pausa no vuelve a pintarse cada segundo.
+- **Rampa y Aeródromo (PAN-08).** Cada vista se encuadra con el rumbo con que se ve (antes, a 0° y luego girada −17°). Lo hace a la derecha de la columna de controles, medida en el DOM (`railClearance`, como `--occ-map-clear-right`), aunque el panel derecho esté plegado. Después baja lo justo para que la caja quepa con la inclinación de 40° y 55° (`tiltedFitZoom`: el borde cercano crece D / (D − d·sen inclinación)). El mapa conserva los insets como padding y el centro se desplaza con `offset`. Las cifras de ajuste de las vistas usan el mismo espacio libre.
+- **Eje de horas (PAN-09 y POS-06).** Se mide el ancho del eje (`ResizeObserver`) y solo se escriben las horas que caben. El paso es de 1, 2, 3, 4 o 6 h, con 44 px por rótulo (`axisLabels`), y ningún rótulo queda bajo la ficha de «ahora». Las líneas siguen en cada hora. La ficha dice solo «14:32», y su título, «ahora 14:32».
+- **TAF de 24 h (PAN-10).** Un periodo que termina otro día en la estación añade ese día: «14:00–14:00 (dom 29)». `stationDay` pasa a `traffic/stationTime.js` y lo comparten el panel y `taf.js`.
+- **Píldora (PAN-11).** Cuenta la edad del METAR con el reloj del servidor de la consola, como «Meteorología PUJ».
+- **Flecha de viento de la barra (PAN-06).** Gira por la dirección reportada, así que apunta hacia donde sopla, como la flecha del mapa y la tabla de pistas.
+- **Cifras (PAN-12).** La franja sobre el mapa es una sola línea que nunca salta. Si un rótulo no cabe, se corta con puntos suspensivos. Por debajo de 1600 px el relleno es menor.
+- **Leyenda de altitud (PAN-13 y MON-15).** La reserva para la escala náutica pasa de 7rem a `--occ-map-scale-room: 9rem`, porque la escala mide 126 px en Rampa. «40,000+» termina en el final de la barra.
+- **Precarga del isotipo (TRB-06).** `preloadOccBootIsotype` pide la misma URL que carga `next/image` (`getImageProps`, con `?dpl=` en una compilación desplegada). Chrome deja de repetir el aviso de precarga sin usar y el archivo se descarga una sola vez.
+- **Formatos (PAN-16).** Los miles se escriben como en el resto del OCC («2,100 ft», «10,000»): en la nubosidad, en la escala de altitud y en la leyenda de categorías de vuelo. Esa leyenda da la visibilidad en km, como el panel, con las SM de AWC entre paréntesis: «más de 8 km (5 SM)».
+- **Textos (PAN-17).**
+  - El inspector dice «Dato de AeroDataBox de las 09:55», a la hora de la estación.
+  - En «Pendientes», las duraciones no se parten: usan espacios de no separación.
+  - La tabla de pistas pone «08» bajo «Pista» y «en uso» en su propia línea.
+  - Junto a una ficha de demora, el estado de la tira puede ocupar dos líneas en lugar de cortarse.
+  - La razón de una posición libre dice «Sin escalas asignadas», sin repetir «Libre».
+- **Pruebas.** Se ampliaron `ProvenanceLine`, `MapMotionControl`, `ConsolePage`, `taf`, `stationTime`, `WeatherPill`, `WeatherPanel`, `FiguresPanel`, `AltitudeLegend`, `occTimelineModel`, `OccTimeline`, `cameraPresets`, `OccMap`, `OccBootScreen`, `OccBootProvider`, `referenceLegend`, `pendingModel`, `aviationReference`, `OccFlightStrip` y `PositionDetailDrawer`.
