@@ -83,6 +83,49 @@ describe('the words that give way to the tags of the traffic', () => {
     expect(yielding.size()).toBe(0);
   });
 
+  // QA-PANORAMA-3 (2026-11-29): a layout cost about 0.3 ms a tag on the real GPU; while the camera stays, a tag that did
+  // not move keeps what was found under it for up to a second.
+  it('asks again only for the tags that moved, a camera that moved or an answer older than reuseMs', () => {
+    const query = vi.fn(() => [{ source: 'occ-weather-stations', id: 'MDPC' }]);
+    const setState = vi.fn();
+    let view = 'c1';
+    let time = 0;
+    const yielding = createLabelYield({ query, setState, view: () => view, now: () => time, reuseMs: 1000 });
+    const a = { left: 10.2, top: 0, right: 50.2, bottom: 14 };
+    const b = { left: 100, top: 0, right: 140, bottom: 14 };
+    yielding.update([a, b]);
+    expect(query).toHaveBeenCalledTimes(2);
+    // Rounded to the pixel: a tag that crept by less than half a pixel is the same box.
+    query.mockClear();
+    time = 250;
+    yielding.update([{ ...a, left: 10.4, right: 50.4 }, b]);
+    expect(query).not.toHaveBeenCalled();
+    expect(yielding.size()).toBe(1);
+    // A tag that moved is read again; the other keeps its answer.
+    time = 500;
+    yielding.update([{ ...a, left: 30, right: 70 }, b]);
+    expect(query.mock.calls.map(call => call[0])).toEqual([[[31, 1], [69, 13]]]);
+    // The camera moved: every tag is read again.
+    query.mockClear();
+    view = 'c2';
+    time = 600;
+    yielding.update([{ ...a, left: 30, right: 70 }, b]);
+    expect(query).toHaveBeenCalledTimes(2);
+    // An answer as old as reuseMs is asked for again (a word MapLibre placed since).
+    query.mockClear();
+    time = 1600;
+    yielding.update([{ ...a, left: 30, right: 70 }, b]);
+    expect(query).toHaveBeenCalledTimes(2);
+    // The words found keep their feature-state: written once.
+    expect(setState.mock.calls).toEqual([['occ-weather-stations', 'MDPC', { [UNDER_TAG]: true }]]);
+    // Without a view (the engine cannot tell the camera), every layout reads every box.
+    const plain = vi.fn(() => []);
+    const always = createLabelYield({ query: plain, setState: () => {}, view: () => null });
+    always.update([b]);
+    always.update([b]);
+    expect(plain).toHaveBeenCalledTimes(2);
+  });
+
   it('reads at most the first boxes, the tags placed first', () => {
     const query = vi.fn(() => []);
     const yielding = createLabelYield({ query, setState: () => {}, maxBoxes: 2 });

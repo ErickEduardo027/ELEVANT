@@ -1249,7 +1249,9 @@ describe('OccMap', () => {
     const frames = [];
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
     const flights = [{ id: 'leg-7', flightKey: 'leg-7', counterpart: { iataCode: 'JFK', icaoCode: 'KJFK' } }];
-    const { map, rerender } = renderMap({ overlays: [routesOverlay()], flights });
+    // Shown as in Región (core/layersMenu.js: the routes belong to the world and the region).
+    const groups = { 'reference.routes': true };
+    const { map, rerender } = renderMap({ overlays: [routesOverlay()], flights, groups });
     loadStyle(map);
     const filters = () => ROUTE_SHOWN_LAYER_IDS.map(id => map.getLayer(id).filter);
     expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
@@ -1272,10 +1274,32 @@ describe('OccMap', () => {
     hover([]);
     expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
     // The chosen flight shows the route to its counterpart, by its IATA or ICAO code.
-    rerender({ overlays: [routesOverlay()], flights, selection: { kind: 'flight', id: 'leg-7' } });
+    rerender({ overlays: [routesOverlay()], flights, groups, selection: { kind: 'flight', id: 'leg-7' } });
     expect(filters()).toEqual([routeShownFilter(['JFK', 'KJFK']), routeShownFilter(['JFK', 'KJFK'])]);
-    rerender({ overlays: [routesOverlay()], flights, selection: null });
+    rerender({ overlays: [routesOverlay()], flights, groups, selection: null });
     expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+  });
+
+  // QA-PANORAMA-3 (2026-11-29, fluency first): a map without the routes from Punta Cana, or with them hidden (any view
+  // but the world and the region), asks MapLibre nothing about them while the pointer moves.
+  it('asks for no route under the pointer on a map without the routes or with them hidden', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    for (const props of [{}, { overlays: [routesOverlay()], groups: { 'reference.routes': false } }]) {
+      const { map, unmount } = renderMap(props);
+      loadStyle(map);
+      const asked = [];
+      fake.state.setRenderedFeatures(map, (_geometry, options) => {
+        asked.push(options?.layers ?? []);
+        return [{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }];
+      });
+      act(() => {
+        fake.state.emit(map, 'mousemove', { point: { x: 400, y: 300 }, lngLat: map.unproject([400, 300]) });
+        frames.shift()?.(0);
+      });
+      expect(asked.some(layers => layers.includes('occ-routes-line'))).toBe(false);
+      unmount();
+    }
   });
 
   it('hovering or clicking a runway shows its designator, length and width; a taxiway its name; a click elsewhere closes it', async () => {

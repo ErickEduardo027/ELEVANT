@@ -40,22 +40,51 @@ const keyOf = (source, id) => `${source}\u0000${String(id)}`;
  * - `update(boxes)`: `boxes` the tags drawn now, `{ left, top, right, bottom }`; the words under them are marked
  *   UNDER_TAG and those no longer under one unmarked, only what changed; at most `maxBoxes` boxes are read, the first
  *   (the tags placed first).
+ * - QA-PANORAMA-3 (2026-11-29, fluency first): `view()` names the camera and the size of the map (any string). While it
+ *   names the same one, a tag whose box (rounded to the pixel) has not moved keeps the words found under it for up to
+ *   `reuseMs` (`now()` in ms) instead of asking MapLibre again: on the real GPU (Intel UHD, Panorama Región) a layout
+ *   cost about 1.2 ms for 4 tags (0.3 ms a query), so only the tags that moved, or whose answer is older than that,
+ *   are read again; a camera that moved reads them all. Without `view` every layout reads every box, as before.
  */
-export function createLabelYield({ query, setState, layers = TAG_YIELD_LAYER_IDS, maxBoxes = 64, insetPx = 1 } = {}) {
+export function createLabelYield({
+  query, setState, view = null, now = () => globalThis.performance?.now() ?? Date.now(),
+  layers = TAG_YIELD_LAYER_IDS, maxBoxes = 64, insetPx = 1, reuseMs = 1000,
+} = {}) {
   let held = new Map();
+  // The words found under each box of the last layout, by the box rounded to the pixel, with when they were asked for,
+  // while `view()` named `cachedView`.
+  let cache = new Map();
+  let cachedView = null;
+  function wordsIn(area) {
+    const words = [];
+    const found = query(area, layers);
+    for (const feature of Array.isArray(found) ? found : []) {
+      const id = feature?.id;
+      const source = feature?.source;
+      if ((typeof id !== 'string' && typeof id !== 'number') || typeof source !== 'string') continue;
+      words.push({ source, id });
+    }
+    return words;
+  }
   function update(boxes) {
     const next = new Map();
     const list = Array.isArray(boxes) ? boxes.slice(0, maxBoxes) : [];
+    const seen = typeof view === 'function' ? view() : null;
+    const reuse = typeof seen === 'string' && seen === cachedView;
+    const at = now();
+    const kept = new Map();
     for (const box of list) {
       if (![box?.left, box?.top, box?.right, box?.bottom].every(finite)) continue;
-      const found = query([[box.left + insetPx, box.top + insetPx], [box.right - insetPx, box.bottom - insetPx]], layers);
-      for (const feature of Array.isArray(found) ? found : []) {
-        const id = feature?.id;
-        const source = feature?.source;
-        if ((typeof id !== 'string' && typeof id !== 'number') || typeof source !== 'string') continue;
-        next.set(keyOf(source, id), { source, id });
-      }
+      const area = [[Math.round(box.left) + insetPx, Math.round(box.top) + insetPx],
+        [Math.round(box.right) - insetPx, Math.round(box.bottom) - insetPx]];
+      const key = `${area[0][0]},${area[0][1]},${area[1][0]},${area[1][1]}`;
+      let entry = kept.get(key) ?? (reuse ? cache.get(key) : undefined);
+      if (entry === undefined || !(at - entry.at < reuseMs)) entry = { at, words: wordsIn(area) };
+      kept.set(key, entry);
+      for (const word of entry.words) next.set(keyOf(word.source, word.id), word);
     }
+    cache = typeof seen === 'string' ? kept : new Map();
+    cachedView = typeof seen === 'string' ? seen : null;
     for (const [key, entry] of held) if (!next.has(key)) setState(entry.source, entry.id, { [UNDER_TAG]: false });
     for (const [key, entry] of next) if (!held.has(key)) setState(entry.source, entry.id, { [UNDER_TAG]: true });
     held = next;

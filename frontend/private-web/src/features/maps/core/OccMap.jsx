@@ -1776,12 +1776,15 @@ const OccMapView = forwardRef(function OccMapView({
     for (const id of ROUTE_SHOWN_LAYER_IDS) engine.setFilter(id, filter);
   }, []);
 
-  // The route under the pointer, when no pickable thing is (style/routeLayers.js).
+  // The route under the pointer, when no pickable thing is (style/routeLayers.js). QA-PANORAMA-3: a map without the
+  // routes, or with them hidden, asks MapLibre nothing.
   const hoverRoute = useCallback(event => {
     const engine = engineRef.current;
     const point = event?.point;
+    const shown = engine?.layerShown?.(ROUTE_LINE_LAYER_ID) === true;
+    if (!shown && routeHoverRef.current === null) return;
     let code = null;
-    if (engine && point && !event?.hit && !event?.originalEvent?.buttons) {
+    if (shown && point && !event?.hit && !event?.originalEvent?.buttons) {
       const box = [[point.x - ROUTE_HOVER_PX, point.y - ROUTE_HOVER_PX], [point.x + ROUTE_HOVER_PX, point.y + ROUTE_HOVER_PX]];
       const [feature] = engine.featuresIn?.(box, [ROUTE_LINE_LAYER_ID]) ?? [];
       code = feature?.properties?.code ?? null;

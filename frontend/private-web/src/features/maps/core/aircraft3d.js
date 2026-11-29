@@ -99,6 +99,16 @@ const AIRCRAFT_3D_PICK_LAYER = 'occ-aircraft-3d';
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const ATTITUDE_RADIUS_M = (AIRCRAFT_3D_RADIUS_NM + 1) * METRES_PER_NM;
 
+// The camera and the size of the map as one string, for the words that give way to the tags (style/labelPriority.js:
+// createLabelYield), or null when the engine cannot tell them (every layout then reads every tag).
+function labelView(engine) {
+  const camera = engine?.getCamera?.() ?? null;
+  const viewport = engine?.getViewport?.() ?? null;
+  if (camera === null || viewport === null || !Array.isArray(camera.center)) return null;
+  return `${camera.center[0]},${camera.center[1]},${camera.zoom},${camera.bearing},${camera.pitch},`
+    + `${viewport.width}x${viewport.height}`;
+}
+
 /** The aircraft of a write (or of the stands) with that id, as the plan takes it, and whether it is on its stand. */
 function findAircraft(aircraft, parked, id) {
   if (id == null) return null;
@@ -364,6 +374,8 @@ export function createAircraft3dController({
   const labelYield = createLabelYield({
     query: (box, layers) => engine?.featuresIn?.(box, layers) ?? [],
     setState: (source, id, state) => engine?.setFeatureState?.(source, id, state),
+    // QA-PANORAMA-3: while the camera and the size of the map stay, only the tags that moved are read again.
+    view: () => labelView(engine),
   });
   let enabled = false;
   let status = 'off';
