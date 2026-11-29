@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { TRAFFIC_NOON } from '../testing/trafficFixtures';
-import { staleWords, stationTime } from './stationTime';
+import { staleWords, stationDay, stationTime } from './stationTime';
 
 // TRAFFIC_NOON is 15:00 UTC: 11:00 at Punta Cana (UTC−4 all year).
 const NOON = Date.parse(TRAFFIC_NOON);
@@ -52,5 +52,15 @@ describe('stale words', () => {
     expect([staleWords(null), staleWords(Number.NaN, 'en')]).toEqual([TAGS.stale.short.es, TAGS.stale.short.en]);
     expect([staleWords(null), staleWords(null, 'en')]).toEqual(['Sin actualizar', 'Not updated']);
     expect(staleWords(NOON, 'fr')).toBe('Sin actualizar desde las 11:00');
+  });
+});
+
+describe('stationDay', () => {
+  it('names the weekday and the day at the station, with the station date as its key (PAN-10)', () => {
+    // 02:00 UTC on Sunday the 29th is still Saturday the 28th at Punta Cana.
+    const late = Date.parse('2026-11-29T02:00:00Z');
+    expect(stationDay(late)).toEqual({ key: '2026-11-28', label: 'sáb 28' });
+    expect(stationDay(late + 4 * 3_600_000, 'en-US')).toEqual({ key: '2026-11-29', label: 'Sun 29' });
+    expect([stationDay(null), stationDay(Number.NaN)]).toEqual([null, null]);
   });
 });

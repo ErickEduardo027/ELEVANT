@@ -2,7 +2,7 @@ import { OCC_TAF_CHANGES } from '@elevant/api-client';
 import { createTranslator, localeFor } from '../../i18n/languageStore';
 import { parseInstant } from '../../services/serverClock';
 import { mapMessages } from '../maps/mapMessages';
-import { stationTime } from '../maps/traffic/stationTime';
+import { stationDay, stationTime } from '../maps/traffic/stationTime';
 
 // The TAF of the aerodrome as the OCC reads it (contracts 1.4 and its amendment, ADR-0043): the raw text and the
 // periods the API decoded, in one model, and a compact readout of what holds now and what comes next. A screen may
@@ -170,17 +170,24 @@ function cloudsText(clouds) {
 
 /**
  * One period in a line, in `language`: what kind of period it is (none for the base forecast) and its span at the
- * station, then the wind, the visibility, the weather and the clouds it forecasts, joined by « · »:
- * «Temporal 12:00–16:00 · 100° 15 kt G25 · 4 km · SHRA · BKN015». The weather and the clouds keep the TAF's codes.
+ * station (with the day it ends when that is another day: «14:00–14:00 (dom 29)»), then the wind, the visibility, the
+ * weather and the clouds it forecasts, joined by « · »: «Temporal 12:00–16:00 · 100° 15 kt G25 · 4 km · SHRA · BKN015». The weather and the clouds keep the TAF's codes.
  * An empty string without a period.
  */
 export function describeTafPeriod(period, { language = 'es' } = {}) {
   if (!period) return '';
   const t = createTranslator(mapMessages, language);
   const locale = localeFor(language);
-  const span = `${stationTime(period.from, locale)}–${stationTime(period.to, locale)}`;
+  const span = `${stationTime(period.from, locale)}–${stationTime(period.to, locale)}${endDay(period, locale)}`;
   const label = changeLabel(t, period, language);
   return [label ? `${label} ${span}` : span, ...conditionParts(t, period, locale)].join(' · ');
+}
+
+// « (dom 29)»: the day a period ends at the station when it ends on another day than it starts (PAN-10, 29 November
+// 2026), so a 24 h period does not read «14:00–14:00»; nothing when both ends fall on the same day.
+function endDay(period, locale) {
+  const [from, to] = [stationDay(period.from, locale), stationDay(period.to, locale)];
+  return from && to && from.key !== to.key ? ` (${to.label})` : '';
 }
 
 function conditionParts(t, period, locale) {

@@ -32,6 +32,34 @@ export function stationTime(at, locale = localeFor('es')) {
   }
 }
 
+const dayFormatters = new Map();
+const KEY_FORMAT = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIME_ZONE });
+
+function dayFormatter(locale) {
+  if (!dayFormatters.has(locale)) {
+    dayFormatters.set(locale, new Intl.DateTimeFormat(locale, {
+      weekday: 'short', day: 'numeric', timeZone: BUSINESS_TIME_ZONE,
+    }));
+  }
+  return dayFormatters.get(locale);
+}
+
+/**
+ * «dom 29»: the weekday and the day at the station of an instant in milliseconds, with its date as a key
+ * (`{ key: '2026-11-29', label: 'dom 29' }`), to say on which day a span that runs past midnight ends (a 24 h TAF
+ * otherwise reads «14:00–14:00»; PAN-10, 29 November 2026). `null` without an instant or a zone the runtime knows.
+ */
+export function stationDay(at, locale = localeFor('es')) {
+  if (!finite(at)) return null;
+  try {
+    const parts = dayFormatter(locale).formatToParts(new Date(at));
+    const part = type => parts.find(item => item.type === type)?.value ?? '';
+    return { key: KEY_FORMAT.format(new Date(at)), label: `${part('weekday')} ${part('day')}` };
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The words of a position without recent signal in `language`: «Sin actualizar desde las 14:02», with the station's
  * time of `positionAt` (milliseconds, the instant of the aircraft's last position); without that instant, the tag
