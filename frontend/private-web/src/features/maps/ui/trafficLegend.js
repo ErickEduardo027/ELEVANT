@@ -10,6 +10,8 @@ const KIND_LABELS = Object.freeze({
   aviamArrival: 'legend.traffic.aviamArrival',
   aviamDeparture: 'legend.traffic.aviamDeparture',
   other: 'legend.traffic.other',
+  // MON-04 (2026-11-28): on the globe of Monitoreo, below WORLD_TRAFFIC_ZOOM, other traffic in the air is a dot.
+  otherWorld: 'legend.traffic.otherWorld',
   otherGround: 'legend.traffic.otherGround',
 });
 

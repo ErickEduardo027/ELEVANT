@@ -1,9 +1,11 @@
-import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
+import { createExpression, featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { GIBS_ATTRIBUTION } from '../core/attribution';
 import { buildOccStyle } from '../style/occStyle';
-import { OURAIRPORTS_SOURCE, RD_AIRPORT_LABELS_ID, RD_LABELS_MIN_ZOOM, referenceOverlay } from '../style/referenceLayers';
+import {
+  OURAIRPORTS_SOURCE, RD_AIRPORT_LABELS_ID, RD_LABELS_MIN_ZOOM, WORLD_LABELS_MAX_ZOOM, referenceOverlay,
+} from '../style/referenceLayers';
 import {
   WORLD_BASE_GROUP, WORLD_BASE_LAYERS, WORLD_BASE_LAYER_ID, WORLD_BASE_MAX_ZOOM, WORLD_BASE_SOURCE, WORLD_BASE_TILES,
   worldBaseOverlay,
@@ -13,7 +15,7 @@ import { planInputsKey } from '../traffic/motionStore';
 import { buildRoute } from '../traffic/routeFeatures';
 import { REGION_CONTEXT } from './regionContext';
 import {
-  WORLD_AIRPORTS, WORLD_AIRPORTS_META, airportPosition, counterpartPoint, isEmphasisedAirport,
+  MAIN_HUB_ICAOS, WORLD_AIRPORTS, WORLD_AIRPORTS_META, airportPosition, counterpartPoint, isEmphasisedAirport, isMainHub,
 } from './worldAirports';
 
 // The world's airports and the world base of the globe of Monitoreo (M8).
@@ -97,6 +99,44 @@ describe('the world\'s airports on the globe (M8)', () => {
     expect(world.some(item => item.properties.icao === 'MDSD')).toBe(false);
   });
 
+  it('marks the main hubs, each of them in world.airports.json (MON-05)', () => {
+    expect(MAIN_HUB_ICAOS).toHaveLength(24);
+    expect(Object.isFrozen(MAIN_HUB_ICAOS)).toBe(true);
+    const known = new Set(WORLD_AIRPORTS.map(airport => airport.icao));
+    for (const icao of MAIN_HUB_ICAOS) expect(known.has(icao), icao).toBe(true);
+    expect(isMainHub({ icao: 'kjfk' })).toBe(true);
+    expect(isMainHub({ ident: 'TJSJ' })).toBe(true);
+    expect(isMainHub({ icao: 'MDSD' })).toBe(false);
+    expect(isMainHub(null)).toBe(false);
+    const globe = airportsOf(ourAirportsFeatures({ world: WORLD_AIRPORTS }));
+    const hubs = globe.filter(item => item.properties.hub === true).map(item => item.properties.icao);
+    expect([...hubs].sort()).toEqual([...MAIN_HUB_ICAOS].sort());
+    expect(airportsOf(ourAirportsFeatures()).every(item => !Object.hasOwn(item.properties, 'hub'))).toBe(true);
+  });
+
+  it('labels only the airports of the operation below the Caribbean view, every one from it (MON-05)', () => {
+    const labels = referenceOverlay({ world: true }).layers.find(layer => layer.id === 'occ-region-airport-labels');
+    const field = createExpression(labels.layout['text-field'], 'layers.occ-region-airport-labels.layout.text-field');
+    expect(field.result).toBe('success');
+    const features = airportsOf(ourAirportsFeatures({ world: WORLD_AIRPORTS, counterparts: ['MAD'] }));
+    const labelledAt = zoom => features
+      .filter(item => field.value.evaluate({ zoom }, { properties: item.properties }) !== '')
+      .map(item => item.properties.icao);
+    // «0 Mundo»: the home airport, the Dominican ones, today's counterpart (MAD) and the main hubs, nothing else.
+    const world = labelledAt(WORLD_LABELS_MAX_ZOOM - 1);
+    expect(world).toEqual(expect.arrayContaining(['MDPC', 'MDSD', 'MDST', 'LEMD', ...MAIN_HUB_ICAOS]));
+    expect(world).not.toContain('RJTT');
+    expect(world.length).toBeLessThan(80);
+    // From the Caribbean view every airport but the Dominican ones (on their own layer) is labelled, as before.
+    const caribbean = labelledAt(WORLD_LABELS_MAX_ZOOM);
+    expect(caribbean).toContain('RJTT');
+    expect(caribbean).not.toContain('MDSD');
+    expect(caribbean.length).toBe(features.filter(item => item.properties.rd !== true).length);
+    // Off the globe every airport is labelled at every zoom.
+    expect(referenceOverlay().layers.find(layer => layer.id === 'occ-region-airport-labels').layout['text-field'])
+      .toEqual(['get', 'label']);
+  });
+
   it('draws the Dominican airports larger and always labels them from the Caribbean in sight', () => {
     expect(referenceOverlay().layers.some(layer => layer.id === RD_AIRPORT_LABELS_ID)).toBe(false);
     const layers = referenceOverlay({ world: true }).layers;
@@ -110,7 +150,9 @@ describe('the world\'s airports on the globe (M8)', () => {
     expect(shown.every(icao => icao.startsWith('MD'))).toBe(true);
     // The other labels leave the Dominican codes to that layer from its zoom, and place them first below it.
     const labels = layers.find(layer => layer.id === 'occ-region-airport-labels');
-    expect(labels.layout['text-field']).toEqual(['step', ['zoom'], ['get', 'label'], RD_LABELS_MIN_ZOOM,
+    expect(WORLD_LABELS_MAX_ZOOM).toBe(RD_LABELS_MIN_ZOOM);
+    expect(labels.layout['text-field'].slice(0, 2)).toEqual(['step', ['zoom']]);
+    expect(labels.layout['text-field'].slice(3)).toEqual([WORLD_LABELS_MAX_ZOOM,
       ['case', ['==', ['get', 'rd'], true], '', ['get', 'label']]]);
     expect(labels.layout['symbol-sort-key'].slice(0, 5)).toEqual(['case', ['==', ['get', 'airportKind'], 'home'], 0,
       ['==', ['get', 'rd'], true], 1]);

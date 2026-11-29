@@ -7,7 +7,7 @@ import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { AIRPORT_FOLLOW_MAX_ZOOM, airportLockOptions, presetTargets, PUJ_ARP } from '../../maps/core/cameraPresets';
-import { ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM } from '../../maps/core/mapEngine';
+import { ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM, ORBIT_AIR_TILES } from '../../maps/core/mapEngine';
 import { attachStandGeometry } from '../../maps/stands/standModel';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
 import { createMapStands, standPoint } from '../../maps/testing/mapFixtures';
@@ -20,6 +20,7 @@ import {
 import { createMotionStore } from '../../maps/traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../../maps/traffic/situationModel';
 import { createAircraft3dController } from '../../maps/core/aircraft3d';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests, setWeatherKey } from '../../maps/core/weatherChoice';
 import PositionMap from './PositionMap';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
@@ -35,10 +36,11 @@ const fake = sharedFakeMapLibre();
 const STANDS = createMapStands();
 const PAGE = '/admin-occ/positions-map?stationId=s-1';
 const VIEWPORT_PX = 1440;
-// The stands slot: the polygons with their fill, hatch, outlines, lines and casings.
+// The stands slot: the polygons with their fill, hatch, outlines (dashed 6-3 for «Ocupado · obs.»), lines and casings.
 const STAND_LAYERS = [
   'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-  'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+  'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin',
+  'occ-stands-leadin-arriving',
   'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
   'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
 ];
@@ -87,6 +89,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   act(() => resetLanguageForTests('es'));
+  resetWeatherChoicesForTests();
   window.history.replaceState({}, '', '/');
   vi.restoreAllMocks();
 });
@@ -168,7 +171,10 @@ describe('PositionMap on the map engine', () => {
 
     // The console's apron opens on the ramp too, tilted when its 3D is on, with its codes from the stand polygons on.
     view = renderPositions({ dashboardLabels: true, viewMode: '3d', allowBuildingExtrusion: true });
-    expect(view.map.getZoom()).toBeCloseTo(RAMP_FIT, 6);
+    // PAN-08: a little below the flat fit, so the ramp's box still fits once the camera tilts to 55°; still «Rampa».
+    expect(view.map.getZoom()).toBeLessThan(RAMP_FIT);
+    expect(view.map.getZoom()).toBeGreaterThanOrEqual(RAMP_FIT - 0.25 - 1e-9);
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'ramp');
     expect([view.map.getPitch(), view.map.getBearing()]).toEqual([55, -17]);
     loadStyle(view.map);
     const codes = view.map.zoomRangeCalls.findLast(call => call.id === 'occ-stand-labels');
@@ -259,7 +265,8 @@ describe('PositionMap on the map engine', () => {
   it('keeps the imperative handle flyToPosition, flyToBounds, flyToAll, flyToPuj and resetNorth', () => {
     const { map, ref, rerender } = renderPositions();
     loadStyle(map);
-    expect(Object.keys(ref.current).sort()).toEqual(['flyToAll', 'flyToBounds', 'flyToPosition', 'flyToPuj', 'resetNorth']);
+    expect(Object.keys(ref.current).sort()).toEqual(['flyToAll', 'flyToBounds', 'flyToFlight', 'flyToPosition', 'flyToPuj',
+      'resetNorth']);
 
     // A stand comes at least a step and a half past the ramp fit.
     act(() => ref.current.flyToPosition('A5'));
@@ -340,7 +347,13 @@ describe('PositionMap on the map engine', () => {
     // The aerodrome weather as useMdpcWeather answers it, from a synthetic answer of the API: 100° at 13 kt.
     const reading = toWeatherReading(createAerodromeWeather(), { receivedAt: Date.parse(WEATHER_NOON) });
     const weather = { status: 'success', data: reading.observation, apiStatus: reading.apiStatus, source: reading.source };
+    // The wind opens off (CLIMA-OPCIONAL, 29 November 2026): no weather source in the map until it is turned on.
     let view = renderPositions({ weather });
+    expect(Object.keys(view.map.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    view.unmount();
+    // Turned on for Mapa de posiciones, remembered by the screen: the map opens with it.
+    setWeatherKey(WEATHER_SCREENS.positions, 'weather.wind', true);
+    view = renderPositions({ weather });
     loadStyle(view.map);
     expect(view.map.options.style.sources['occ-weather-wind']).toMatchObject({ type: 'geojson' });
     expect(view.map.getSource('occ-weather-wind').data.features[0].properties).toMatchObject({ kind: 'wind',
@@ -461,7 +474,9 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
   it('opens on «Aeródromo» in 3D centred on the ARP, with its camera held over the airport', () => {
     const { map } = renderPositions({ fixedOnAirport: true, viewMode: '3d', onViewModeChange: () => {} });
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'airfield');
-    expect(map.getZoom()).toBeCloseTo(CENTRED_FIT, 6);
+    // PAN-08: below the flat fit by what the 40° tilt asks for.
+    expect(map.getZoom()).toBeLessThan(CENTRED_FIT);
+    expect(map.getZoom()).toBeGreaterThanOrEqual(CENTRED_FIT - 0.25 - 1e-9);
     expect(map.getCenter().lng).toBeCloseTo(PUJ_ARP[0], 9);
     expect(map.getCenter().lat).toBeCloseTo(PUJ_ARP[1], 9);
     expect([map.getPitch(), map.getBearing()]).toEqual([40, -17]);
@@ -518,6 +533,21 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     expect(map.getCenter().lat).toBeCloseTo(PUJ_ARP[1], 9);
   });
 
+  // QA of 2026-11-28 (POS-07): the camera never goes under zoom 13, so «Capas» lists only what draws from there.
+  it('«Capas» lists only the layers a map held over PUJ can draw', () => {
+    const { map } = renderPositions({ fixedOnAirport: true, viewMode: '3d', onViewModeChange: () => {},
+      traffic: liveTraffic() });
+    loadStyle(map);
+    fireEvent.keyDown(map.getCanvas(), { key: 'l' });
+    const menu = screen.getByRole('group', { name: 'Capas del mapa' });
+    for (const name of ['Anillos de distancia', 'Día y noche', 'Aeropuertos de la región']) {
+      expect(within(menu).queryByRole('checkbox', { name }), name).not.toBeInTheDocument();
+    }
+    // What draws over the airfield stays.
+    expect(within(menu).getByRole('checkbox', { name: 'Ejes de pista' })).toBeInTheDocument();
+    expect(within(menu).getByRole('checkbox', { name: 'Radioayudas' })).toBeInTheDocument();
+  });
+
   // Review of 2026-11-28: the held camera clamped every frame of follow mode, so a departure climbing out left the screen
   // while the map still said it followed it. Following lets the lock go (no bounds, the engine's minimum zoom, zoom 22);
   // the lock comes back when following ends, after the move on its way.
@@ -555,8 +585,44 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     expect(map.options).toMatchObject({ maxBounds: lock.maxBounds, minZoom: 13, maxZoom: ENGINE_MAX_ZOOM });
   });
 
+  // QA of 2026-11-28 (TRA-01): the lock coming back moved the camera without a move event, so the map stayed on a
+  // hidden «Aproximación» with nothing marked in the rail. Stopping with S frames again the view it showed before.
+  it('after following with S and stopping, goes back to the view it showed, marked in the rail, inside the lock', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {});
+    const runFrames = () => act(() => frames.splice(0).forEach(callback => callback(0)));
+    const lock = airportLockOptions({ stands: STAND_REFERENCE, layout: MDPC_LAYOUT });
+    const { map } = renderPositions({
+      fixedOnAirport: true, traffic: liveTraffic(),
+      trafficSelection: { kind: 'flight', id: TRAFFIC_FLIGHT_KEY.arrival }, onSelectTraffic: () => {},
+    });
+    loadStyle(map);
+    runFrames();
+    const root = screen.getByTestId('occ-map');
+    expect(root).toHaveAttribute('data-occ-view', 'airfield');
+    const opening = { zoom: map.getZoom(), center: map.getCenter().toArray() };
+
+    fireEvent.keyDown(map.getCanvas(), { key: 's' });
+    runFrames();
+    // Following took the camera far out, as it does for an aircraft in the air.
+    act(() => map.jumpTo({ zoom: 7.8 }));
+    expect(root).not.toHaveAttribute('data-occ-view', 'airfield');
+
+    fireEvent.keyDown(map.getCanvas(), { key: 's' });
+    expect(new URLSearchParams(window.location.search).get('follow')).toBeNull();
+    expect(map.options).toMatchObject({ maxBounds: lock.maxBounds, minZoom: 13 });
+    expect(map.getZoom()).toBeCloseTo(opening.zoom, 6);
+    expect(map.getCenter().lng).toBeCloseTo(opening.center[0], 9);
+    expect(root).toHaveAttribute('data-occ-view', 'airfield');
+    expect(root).toHaveAttribute('data-occ-zoom', opening.zoom.toFixed(2));
+  });
+
   // Integration of M4 and M9: «Seguir en 3D» lifts the zoom to 22 for its orbit and the follow lets the PUJ lock go;
   // neither undoes the other while it follows, and its end gives back the lock with the screen's own zoom range.
+  // Integration of ANTICONGELAMIENTO-3D (2026-11-29): the arrival is in the air and more than FOLLOW_3D_ENTRY_MAX_M
+  // away, so the camera jumps to its orbit at the aircraft's height; there the map's maxZoom is the base map's
+  // (ORBIT_AIR_TILES, FOLLOW-ALTITUD) and the orbit's own constrain still lets the camera reach 22.
   it('«Seguir en 3D» on the map fixed on PUJ keeps zoom 22 and no lock while it orbits, then holds the camera again', () => {
     const frames = [];
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
@@ -576,7 +642,8 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     runFrames();
     runFrames();
     expect(follow3d()).toHaveAttribute('aria-pressed', 'true');
-    expect(map.options).toMatchObject({ maxBounds: null, minZoom: ENGINE_MIN_ZOOM, maxZoom: AIRPORT_FOLLOW_MAX_ZOOM });
+    expect(map.options).toMatchObject({ maxBounds: null, minZoom: ENGINE_MIN_ZOOM, maxZoom: ORBIT_AIR_TILES.maxZoom });
+    expect(map.transformConstrain(PUJ_ARP, AIRPORT_FOLLOW_MAX_ZOOM).zoom).toBe(AIRPORT_FOLLOW_MAX_ZOOM);
     expect(map.getMaxPitch()).toBe(85);
 
     act(() => { follow3d().click(); });

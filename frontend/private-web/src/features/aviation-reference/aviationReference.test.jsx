@@ -168,6 +168,9 @@ describe('the aircraft facts', () => {
     expect(screen.getByText('Aeronave HI1055')).toBeTruthy();
     expect(screen.getByText('Matrícula activa')).toBeTruthy();
     expect(service.calls.map(call => [call.read, call.registration])).toEqual([['aircraft', 'HI1055']]);
+    // PAN-17: the time of the read at the station, as the rest of the panel says its times (13:55Z is 09:55 there).
+    expect(screen.getByText('Dato de AeroDataBox de las 09:55')).toBeTruthy();
+    expect(screen.queryByText(/UTC/u)).toBeNull();
   });
 
   it('say the cap in words and keep the last value', async () => {

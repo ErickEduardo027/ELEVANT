@@ -33,6 +33,21 @@ export const WORLD_AIRPORTS_META = Object.freeze({
 /** Whether Monitoreo emphasises an airport: a Dominican one (`country`, as OurAirports and both extracts write it). */
 export const isEmphasisedAirport = airport => code(airport?.country) === EMPHASIS_COUNTRY;
 
+/**
+ * The main hubs the globe of Monitoreo labels from afar (QA of Monitoreo, 2026-11-28, MON-05): the 24 gateways of the
+ * Dominican Republic's traffic in North America, the Caribbean, Latin America and Europe, by ICAO. Below the Caribbean
+ * view («0 Mundo») only the home airport, the Dominican airports, today's counterparts and these get a label
+ * (style/referenceLayers.js); every other airport keeps its dot. Each is in world.airports.json (worldAirports.test.js).
+ */
+export const MAIN_HUB_ICAOS = Object.freeze([
+  'KJFK', 'KEWR', 'KBOS', 'KATL', 'KMIA', 'KFLL', 'KCLT', 'KORD', 'KIAD', 'KPHL', 'KDFW', 'KMCO',
+  'CYUL', 'CYYZ', 'MPTO', 'SKBO', 'TJSJ', 'MMMX', 'SBGR', 'LEMD', 'LFPG', 'EGLL', 'EDDF', 'EHAM',
+]);
+const MAIN_HUBS = new Set(MAIN_HUB_ICAOS);
+
+/** Whether an airport (`icao`, or `ident` as region.context.json writes it) is one of MAIN_HUB_ICAOS. */
+export const isMainHub = airport => MAIN_HUBS.has(code(airport?.icao ?? airport?.ident));
+
 // Every known airport by ICAO and by IATA: the region's first (6 decimals), then the world's.
 let index = null;
 function airportIndex() {

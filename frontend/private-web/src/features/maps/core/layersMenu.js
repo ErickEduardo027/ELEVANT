@@ -15,6 +15,11 @@ import { MAP_VIEWS, VIEW_NAMES } from './cameraPresets';
 // with `regional`): the satellite loop, the radar, the METAR stations and the SIGMETs, on by default in Región and
 // Aproximación. A map that does not opt in has none of their layers, so the menu never lists them there
 // (availableLayerKeys).
+//
+// CLIMA-OPCIONAL (decision of Erick, 29 November 2026: «déjalo opcional cliqueable para elegir qué ver del clima… ahora
+// mismo quiero rendimiento fluido en todos los mapas»): every weather key opens off in every view of the three maps,
+// and what a person turns on is not one of the choices kept here but the screen's own (core/weatherChoice.js): the
+// browser's choices of this key leave the weather keys out (readLayerOverrides, writeLayerOverrides).
 
 /** The groups of the menu and their keys, in the order the menu lists them. */
 export const LAYER_GROUPS = Object.freeze([
@@ -41,6 +46,9 @@ export const LAYER_GROUPS = Object.freeze([
 /** Every key of the menu, in its order. */
 export const LAYER_KEYS = Object.freeze(LAYER_GROUPS.flatMap(group => group.keys));
 
+/** The weather keys («Meteorología»), in the menu's order: off by default, chosen per screen (core/weatherChoice.js). */
+export const WEATHER_LAYER_KEYS = Object.freeze([...LAYER_GROUPS.find(group => group.id === 'weather').keys]);
+
 /** Keys that are always on: the menu shows them checked and disabled («Siempre visible»). */
 export const LOCKED_LAYERS = Object.freeze(['traffic.aviam']);
 
@@ -64,15 +72,15 @@ const ON_IN = Object.freeze({
   centrelines: Object.freeze(['approach']),
   navaids: Object.freeze(['approach', 'airfield']),
   daynight: Object.freeze(['world', 'region', 'approach']),
-  // The satellite images are off until a person turns them on; the wind shows in Aproximación and Aeródromo.
+  // The weather is off in every view until a person turns a key on (CLIMA-OPCIONAL, 29 November 2026): until then the
+  // wind showed in Aproximación and Aeródromo, and the regional weather of lane M7 in Región and Aproximación.
   'weather.goes': Object.freeze([]),
   'weather.imerg': Object.freeze([]),
-  'weather.wind': Object.freeze(['approach', 'airfield']),
-  // The regional weather (lane M7) shows in Región and Aproximación on the maps that draw it.
-  'weather.loop': Object.freeze(['region', 'approach']),
-  'weather.radar': Object.freeze(['region', 'approach']),
-  'weather.stations': Object.freeze(['region', 'approach']),
-  'weather.sigmet': Object.freeze(['region', 'approach']),
+  'weather.wind': Object.freeze([]),
+  'weather.loop': Object.freeze([]),
+  'weather.radar': Object.freeze([]),
+  'weather.stations': Object.freeze([]),
+  'weather.sigmet': Object.freeze([]),
 });
 
 /**
@@ -120,19 +128,29 @@ export function setLayerOverride(overrides, preset, key, on) {
   return Object.freeze(next);
 }
 
-/** The choices kept in `storage` (a Storage): bad JSON, a storage that refuses to answer and unknown keys are ignored. */
+// The choices of the browser without the weather keys, which each screen keeps on its own (CLIMA-OPCIONAL).
+const withoutWeather = overrides => Object.freeze(Object.fromEntries(Object.entries(cleanOverrides(overrides))
+  .filter(([key]) => !WEATHER_LAYER_KEYS.includes(key))));
+
+/**
+ * The choices kept in `storage` (a Storage): bad JSON, a storage that refuses to answer and unknown keys are ignored,
+ * and so are the weather keys a browser kept before CLIMA-OPCIONAL (each screen keeps its own: core/weatherChoice.js).
+ */
 export function readLayerOverrides(storage) {
   try {
     const text = storage?.getItem(LAYERS_STORAGE_KEY);
-    return typeof text === 'string' ? cleanOverrides(JSON.parse(text)) : cleanOverrides(null);
+    return typeof text === 'string' ? withoutWeather(JSON.parse(text)) : cleanOverrides(null);
   } catch {
     return cleanOverrides(null);
   }
 }
 
-/** Keeps the choices in `storage`; nothing to keep removes the entry. A storage that refuses to write is ignored. */
+/**
+ * Keeps the choices in `storage`, without the weather keys; nothing to keep removes the entry. A storage that refuses
+ * to write is ignored.
+ */
 export function writeLayerOverrides(storage, overrides) {
-  const clean = cleanOverrides(overrides);
+  const clean = withoutWeather(overrides);
   try {
     if (Object.keys(clean).length === 0) storage?.removeItem(LAYERS_STORAGE_KEY);
     else storage?.setItem(LAYERS_STORAGE_KEY, JSON.stringify(Object.fromEntries(Object.entries(clean).sort())));
@@ -180,4 +198,39 @@ export function engineGroupsFor(resolved) {
 export function availableLayerKeys(style) {
   const groups = new Set((style?.layers ?? []).map(layer => layer?.metadata?.['occ:group']).filter(Boolean));
   return Object.freeze(LAYER_KEYS.filter(key => groups.has(key)));
+}
+
+/**
+ * How far in each key of the menu draws (QA of 2026-11-28, POS-07): `{ [key]: [ceiling, …] }`, one ceiling per layer of
+ * its group: the name of the threshold that ends it (`occ:maxThreshold`), its own `maxzoom`, or `null` when nothing
+ * ends it. Read once from the style, as availableLayerKeys.
+ */
+export function layerKeyCeilings(style) {
+  const ceilings = {};
+  for (const layer of style?.layers ?? []) {
+    const key = layer?.metadata?.['occ:group'];
+    if (!LAYER_KEYS.includes(key)) continue;
+    const named = layer.metadata['occ:maxThreshold'];
+    const ceiling = typeof named === 'string' ? named : Number.isFinite(layer.maxzoom) ? layer.maxzoom : null;
+    (ceilings[key] ??= []).push(ceiling);
+  }
+  return Object.freeze(ceilings);
+}
+
+/**
+ * The keys a map whose camera never goes under `minZoom` (Mapa de posiciones: zoom 13, M9) can ever draw (POS-07): a
+ * key all of whose layers end at or under that zoom («Aeropuertos de la región», «Anillos de distancia», «Día y
+ * noche», the satellite images: all end at the airfield threshold) is left out of the menu, so ticking a key never
+ * does nothing, and no note sends the person to a view the map does not have. Without a minimum zoom, or while the
+ * thresholds are not known yet, every key stays.
+ */
+export function reachableLayerKeys(keys = [], ceilings = {}, { thresholds = null, minZoom = null } = {}) {
+  if (!Number.isFinite(minZoom) || thresholds === null || thresholds === undefined) return keys;
+  const reaches = ceiling => {
+    if (ceiling === null || ceiling === undefined) return true;
+    const zoom = typeof ceiling === 'string' ? thresholds[ceiling] : ceiling;
+    return !Number.isFinite(zoom) || zoom > minZoom;
+  };
+  const kept = keys.filter(key => !Array.isArray(ceilings[key]) || ceilings[key].some(reaches));
+  return kept.length === keys.length ? keys : Object.freeze(kept);
 }

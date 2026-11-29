@@ -11,10 +11,12 @@ import { withStandDisplay } from './standModel';
  * state rule (the map flights of PR A3, the aircraft positions of PR M5); pass them with a stable identity. `clock`
  * (PR M6, inside the OCC frame: the render clock the map draws its aircraft at) replaces the browser's minute clock:
  * the stands then read the server's time, on its minutes and at the demo instants of the flights (useStandClock.js),
- * so a demo stand changes state in the same moment its aircraft parks or leaves. It never imports the airport layout.
+ * so a demo stand changes state in the same moment its aircraft parks or leaves. `observedByStand` (Mapa de posiciones,
+ * stands/useStandObservations.js) is the aircraft ADS-B sees parked on stands without a visit: «Ocupado · obs.». It
+ * never imports the airport layout.
  */
 export function useStandDisplay(positions, {
-  nowMs = null, clock = null, flightsByTurnaround, aircraftByTurnaround,
+  nowMs = null, clock = null, flightsByTurnaround, aircraftByTurnaround, observedByStand,
 } = {}) {
   const frozen = Number.isFinite(nowMs) ? nowMs : null;
   const live = clock && frozen === null ? clock : null;
@@ -23,7 +25,7 @@ export function useStandDisplay(positions, {
   const served = useStandClock({ clock: live, flightsByTurnaround });
   const at = served ?? minute;
   return useMemo(
-    () => withStandDisplay(positions, { nowMs: at, flightsByTurnaround, aircraftByTurnaround }),
-    [positions, at, flightsByTurnaround, aircraftByTurnaround],
+    () => withStandDisplay(positions, { nowMs: at, flightsByTurnaround, aircraftByTurnaround, observedByStand }),
+    [positions, at, flightsByTurnaround, aircraftByTurnaround, observedByStand],
   );
 }

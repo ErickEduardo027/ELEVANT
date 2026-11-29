@@ -12,11 +12,12 @@ export const occUiMessages = {
       stands: 'Posiciones',
       signals: 'Señales',
       tags: 'Marcas',
+      // What each tag means, in the words the map legends use for the same mark (QA of 2026-11-28, POS-09).
       tagMeaning: {
         demo: 'Simulado para la demostración',
         estimated: 'Calculado, no medido',
-        unofficial: 'Dato de referencia, no oficial',
-        stale: 'Muestra el último dato recibido',
+        unofficial: 'Referencia interna, sin verificar',
+        stale: 'Atenuado, con la hora de su último dato',
       },
     },
     alerts: {
@@ -140,8 +141,8 @@ export const occUiMessages = {
       tagMeaning: {
         demo: 'Simulated for the demo',
         estimated: 'Calculated, not measured',
-        unofficial: 'Reference data, not official',
-        stale: 'Shows the last data received',
+        unofficial: 'Internal reference, not verified',
+        stale: 'Dimmed, with the time of its last data',
       },
     },
     alerts: {

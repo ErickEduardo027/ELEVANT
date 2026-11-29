@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createTranslator } from '../../../i18n/languageStore';
+import { OCC_MAP_IDLE, OccMapContext } from '../../maps/core/OccMapContext';
 import { consoleMessages } from './consoleMessages';
 import ProvenanceLine, { provenanceSentences } from './ProvenanceLine';
 
@@ -39,6 +40,18 @@ describe('provenanceSentences', () => {
     // Before the first picture nothing is said of the aircraft.
     expect(words({ picture: null, nowMs: NOW })).toEqual([]);
   });
+
+  it('says the data are frozen, with the station time it holds, while the movement is paused (PAN-07)', () => {
+    // 15:00 UTC is 11:00 in Punta Cana; the age is not counted any more.
+    expect(words({ picture: picture(), nowMs: NOW, frozenAt: NOW - 30_000 }))
+      .toEqual(['Aviones: Red ADS-B de prueba, datos congelados desde las 10:59.']);
+    // Without live traffic there is nothing to freeze.
+    expect(words({ picture: picture({ status: 'Disabled', source: null }), frozenAt: NOW }))
+      .toEqual(['Aviones: sin tráfico en vivo.']);
+    const en = createTranslator(consoleMessages, 'en');
+    expect(provenanceSentences({ picture: picture(), frozenAt: NOW, locale: 'en-US', t: en }).map(item => item.text))
+      .toEqual(['Aircraft: Red ADS-B de prueba, data frozen since 11:00.']);
+  });
 });
 
 describe('ProvenanceLine', () => {
@@ -47,5 +60,16 @@ describe('ProvenanceLine', () => {
     expect(screen.getByTestId('occ-console-provenance')).toHaveTextContent('Posiciones: referencia interna sin verificar.');
     rerender(<ProvenanceLine stands={[]} picture={null} />);
     expect(screen.queryByTestId('occ-console-provenance')).not.toBeInTheDocument();
+  });
+
+  it('reads the pause from the map it sits on', () => {
+    const motion = { available: true, paused: true, pausedAt: NOW, dataAt: NOW - 60_000, pause() {}, resume() {} };
+    render(
+      <OccMapContext.Provider value={{ ...OCC_MAP_IDLE, motion }}>
+        <ProvenanceLine picture={picture()} clock={{ now: () => NOW }} />
+      </OccMapContext.Provider>,
+    );
+    expect(screen.getByTestId('occ-console-provenance'))
+      .toHaveTextContent('Aviones: Red ADS-B de prueba, datos congelados desde las 10:59.');
   });
 });

@@ -13,9 +13,10 @@ import { SLOT_ORDER, buildOccStyle } from '../style/occStyle';
 import { referenceOverlay } from '../style/referenceLayers';
 import { createAerodromeWeather, WEATHER_NOON, weatherInstant } from '../testing/weatherFixtures';
 import { trafficOverlay } from './trafficLayers';
+import { yieldsToTags } from '../style/labelPriority';
 import {
   RASTER_VIEWS, SATELLITE_LAYER_IDS, SATELLITE_SOURCES, WEATHER_GROUPS, WIND_LAYER_IDS, WIND_SOURCE, imageTimeWords,
-  isImageReady, satelliteTiles, wantedImagery, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
+  isImageReady, loopSourceSlots, satelliteTiles, wantedImagery, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
   windLabel, windPoint, windReading, windTooltip, withPinnedImagery,
 } from './weatherLayers';
 
@@ -46,7 +47,7 @@ describe('weather layers: the satellite images', () => {
     expect(sources[SATELLITE_SOURCES.imerg]).toEqual({
       type: 'raster', tiles: [IMERG_TILE_TEMPLATE], tileSize: 256, maxzoom: 6, attribution: GIBS_ATTRIBUTION,
     });
-    expect(sources[WIND_SOURCE]).toEqual({ type: 'geojson' });
+    expect(sources[WIND_SOURCE]).toEqual({ type: 'geojson', promoteId: 'id' });
     // Each image in the weather slot, born hidden, up to the airfield threshold (Región and Aproximación), the rain over
     // the clouds, at the opacity the old satellite panel drew them, each in the layers-menu group of its key.
     const rasters = layers.filter(layer => layer.type === 'raster');
@@ -126,6 +127,19 @@ describe('weather layers: the satellite images', () => {
   });
 });
 
+describe('weather layers: the loop sources (TRB-05, 2026-11-29)', () => {
+  it('keeps each instant on the source that holds it and gives the free sources to the rest, all different', () => {
+    const pinned = { 'occ-weather-loop-0': 'a', 'occ-weather-loop-1': 'b', 'occ-weather-loop-2': 'c',
+      'occ-weather-loop-3': 'd', 'occ-weather-loop-4': 'e', 'occ-weather-loop-5': 'f' };
+    expect(loopSourceSlots(['b', 'c', 'd', 'e', 'f', 'g'], pinned)).toEqual([1, 2, 3, 4, 5, 0]);
+    expect(loopSourceSlots(['a', 'b', 'c', 'd', 'e', 'f'], null)).toEqual([0, 1, 2, 3, 4, 5]);
+    // The oldest repeated (fewer images than frames): each copy on its own source, the held one first.
+    expect(loopSourceSlots(['x', 'x', 'x', 'e', 'f', 'g'], pinned)).toEqual([0, 1, 2, 4, 5, 3]);
+    expect(loopSourceSlots(['b', 'b', 'c', 'd', 'e', 'f'], { ...pinned, 'occ-weather-loop-0': 'b' }))
+      .toEqual([0, 1, 2, 3, 4, 5]);
+  });
+});
+
 describe('weather layers: the wind at the airfield', () => {
   it('the wind is an arrow and «100° 13 kt R08», with VRB, gust and calm', () => {
     const live = windFeatures({ reading: readingOf(), runway: '08', nowMs: NOON_MS });
@@ -199,7 +213,7 @@ describe('weather layers: the wind at the airfield', () => {
     // The layers dim what is stale: the muted token and a lower opacity, never a hue.
     const words = weatherOverlay().layers.find(layer => layer.id === WIND_LAYER_IDS[1]);
     expect(words.paint['text-color']).toEqual(['case', ['==', ['get', 'stale'], true], occColor('muted'), occColor('text')]);
-    expect(words.paint['text-opacity']).toEqual(['case', ['==', ['get', 'stale'], true], 0.75, 1]);
+    expect(words.paint['text-opacity']).toEqual(yieldsToTags(['case', ['==', ['get', 'stale'], true], 0.75, 1]));
   });
 
   it('its tooltip lists the head and cross wind of each runway end', () => {
@@ -215,6 +229,7 @@ describe('weather layers: the wind at the airfield', () => {
       title: 'Viento 100° 13 kt · No oficial',
       detail: 'METAR de las 10:50',
       lines: [
+        'La flecha apunta hacia donde sopla',
         'R08: 12 kt de frente · 6 kt de la derecha', 'R26: 12 kt de cola · 6 kt de la izquierda',
         'R09: 13 kt de frente · 3 kt de la derecha', 'R27: 13 kt de cola · 3 kt de la izquierda',
       ],
@@ -223,6 +238,7 @@ describe('weather layers: the wind at the airfield', () => {
       title: 'Wind 100° 13 kt · Unofficial',
       detail: 'METAR of 10:50',
       lines: [
+        'The arrow points where the wind blows to',
         'R08: 12 kt headwind · 6 kt from the right', 'R26: 12 kt tailwind · 6 kt from the left',
         'R09: 13 kt headwind · 3 kt from the right', 'R27: 13 kt tailwind · 3 kt from the left',
       ],

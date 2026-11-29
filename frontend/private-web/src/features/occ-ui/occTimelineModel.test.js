@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../../i18n/languageStore';
 import { occUiMessages } from './occUiMessages';
 import {
-  barGeometry, hourTicks, TIMELINE_BAR_STATES, TIMELINE_CONFLICT_SIGNALS, timelineBarName, timelineConflictSignal,
+  axisLabels, axisLabelStep, barGeometry, hourTicks, TIMELINE_BAR_STATES, TIMELINE_CONFLICT_SIGNALS, timelineBarName, timelineConflictSignal,
   timeToFraction,
 } from './occTimelineModel';
 
@@ -88,6 +88,28 @@ describe('occTimelineModel', () => {
     ]);
     expect(hourTicks(END, START, ZONE, 'es-DO')).toEqual([]);
     expect(hourTicks('ayer', END, ZONE, 'es-DO')).toEqual([]);
+  });
+
+  it('axisLabelStep and axisLabels thin the hours to the axis width and clear the «ahora» chip (PAN-09, POS-06)', () => {
+    // Four hours on 400 px: 100 px an hour, every hour. On 120 px: 30 px, every 2 h. A day on 330 px: every 4 h.
+    expect(axisLabelStep(START, END, 400)).toBe(1);
+    expect(axisLabelStep(START, END, 120)).toBe(2);
+    expect(axisLabelStep(START, '2026-11-15T16:00:00Z', 330)).toBe(4);
+    expect(axisLabelStep(START, '2026-11-15T16:00:00Z', 200)).toBe(6);
+    expect(axisLabelStep(START, '2026-11-15T16:00:00Z', 50)).toBe(6);
+    // Unmeasured, or no window: every hour.
+    expect([axisLabelStep(START, END, 0), axisLabelStep(END, START, 400)]).toEqual([1, 1]);
+    const ticks = hourTicks(START, END, ZONE, 'es-DO');
+    expect(ticks.map(tick => tick.hour)).toEqual([12, 13, 14, 15, 16]);
+    const labelled = options => axisLabels(ticks, { windowStart: START, windowEnd: END, ...options })
+      .filter(tick => tick.labelled).map(tick => tick.label);
+    expect(labelled({ widthPx: 120 })).toEqual(['12:00', '14:00', '16:00']);
+    // «ahora» at 14:32 (63 %) on 400 px: its 44 px chip ends at its line (209–253 px) and covers 14:00 (178–222 px).
+    expect(labelled({ widthPx: 400, nowFraction: 38 / 60, nowChipPx: 44 })).toEqual(['12:00', '13:00', '15:00', '16:00']);
+    // Before the middle the chip starts at its line: at 12:20 on 160 px (every 2 h) it covers 12:00 (0–44 px).
+    expect(labelled({ widthPx: 160, nowFraction: 1 / 12, nowChipPx: 44 })).toEqual(['14:00', '16:00']);
+    // Without a width nothing is hidden.
+    expect(labelled({ widthPx: 0, nowFraction: 0.5, nowChipPx: 44 })).toHaveLength(5);
   });
 
   it('timelineBarName says flights, stand, times with their kind and state («AA904 a AA905, posición A5, llega 14:40 estimada, sale 15:35 programada, en operación»)', () => {

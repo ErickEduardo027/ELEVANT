@@ -14,10 +14,12 @@ import { STATION_TIME_ZONE } from '../../admin-occ/shell/status/OccClocks';
 import { matchFlight, relatedEntities } from '../../maps/core/mapSelection';
 import OccMap from '../../maps/core/OccMap';
 import { useOccMap } from '../../maps/core/OccMapContext';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import Follow3dPanel from '../../maps/ui/Follow3dPanel';
 import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
 import MapLayersMenu from '../../maps/ui/MapLayersMenu';
+import MapWeatherMenu from '../../maps/ui/MapWeatherMenu';
 import MapLegend from '../../maps/ui/MapLegend';
 import MapMotionControl from '../../maps/ui/MapMotionControl';
 import MapPresetSwitcher from '../../maps/ui/MapPresetSwitcher';
@@ -28,6 +30,7 @@ import { routesOverlay } from '../../maps/style/routeLayers';
 import { useOptionalTheme } from '../../shell/useTheme';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { notificationTargetPath } from '../../notifications/notificationKinds';
+import { inTheAirForItsFlight } from '../../maps/core/airborneDeparture';
 import { panelStateOf } from '../../occ-ui/OccPanel';
 import ProviderFlightsDialog from '../../planning/components/ProviderFlightsDialog';
 import { isInitialAssignmentCandidate, withAssignmentReadiness } from '../../planning/planningMappers';
@@ -124,12 +127,22 @@ function boardStateOf(live, board) {
     onRetry: live.retry };
 }
 
-// The flight keys of the aircraft drawn at an estimated position, one per line, sorted: what the board reads of them.
-function estimatedFlightKeysOf(aircraft) {
+// What the board reads of the aircraft, one `<mark> <flightKey>` per line, sorted: the flights drawn at an estimated
+// position (`estimated`) and those whose aircraft is live in the air (`airborne`, boardModel.js: airborneFlightKeys,
+// which never reads as landed, note of 28 November 2026; a departure's only when it is outbound, inTheAirForItsFlight).
+function boardAircraftKeysOf(aircraft) {
   if (!Array.isArray(aircraft)) return '';
-  return [...new Set(aircraft.filter(item => item?.quality === 'estimated' && typeof item.flightKey === 'string')
-    .map(item => item.flightKey))].sort().join('\n');
+  const lines = aircraft.filter(item => typeof item?.flightKey === 'string').map(item => {
+    if (item.quality === 'estimated') return `estimated ${item.flightKey}`;
+    return inTheAirForItsFlight(item) ? `airborne ${item.flightKey}` : null;
+  }).filter(Boolean);
+  return [...new Set(lines)].sort().join('\n');
 }
+
+const BOARD_AIRCRAFT_OF = {
+  estimated: flightKey => ({ quality: 'estimated', flightKey }),
+  airborne: flightKey => ({ quality: 'live', onGround: false, flightKey }),
+};
 
 // The first item of `items` for each key, as `Array.prototype.find` would return it.
 function firstBy(items, keyOf) {
@@ -210,17 +223,19 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
 
   const planningFlights = useMemo(() => withAssignmentReadiness(planning.data?.flights ?? EMPTY, readiness.data),
     [planning.data, readiness.data]);
-  // The board reads of the aircraft only which flights are drawn at an estimated position (boardModel.js: buildBoard),
-  // so it is rebuilt when that list changes, not on every read of the air picture.
-  const estimatedKey = estimatedFlightKeysOf(aircraft);
-  const boardAircraft = useMemo(() => (estimatedKey === '' ? EMPTY
-    : estimatedKey.split('\n').map(flightKey => ({ quality: 'estimated', flightKey }))), [estimatedKey]);
+  // The board reads of the aircraft only which flights are drawn at an estimated position and which are live in the air
+  // (boardModel.js: buildBoard), so it is rebuilt when those lists change, not on every read of the air picture.
+  const aircraftKey = boardAircraftKeysOf(aircraft);
+  const boardAircraft = useMemo(() => (aircraftKey === '' ? EMPTY : aircraftKey.split('\n').map(line => {
+    const space = line.indexOf(' ');
+    return BOARD_AIRCRAFT_OF[line.slice(0, space)](line.slice(space + 1));
+  })), [aircraftKey]);
   const board = useMemo(() => (flightRows ? buildBoard({ flights: flightRows, aircraft: boardAircraft,
     planningTurnarounds: planning.data?.turnarounds ?? null, nowMs, t }) : null),
   [boardAircraft, flightRows, nowMs, planning.data, t]);
   const figures = useMemo(() => buildFigures({ planning: planning.data, reviewQueue: reviewQueue.data,
-    flights: live.flights, visits: board?.visits ?? null, nowMs }), [board, live.flights, nowMs, planning.data,
-    reviewQueue.data]);
+    flights: live.flights, visits: board?.visits ?? null, aircraft: boardAircraft, nowMs }),
+  [board, boardAircraft, live.flights, nowMs, planning.data, reviewQueue.data]);
   const alerts = useMemo(() => consoleAlerts(notices.data ?? EMPTY, { stationCode: station.stationCode }).entries,
     [notices.data, station.stationCode]);
   const pending = useMemo(() => buildPending({ board, planningFlights: planning.data ? planningFlights : null,
@@ -388,7 +403,9 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     if (verdict === 'drop') aim.current = null;
     if (!roomChanged) return;
     state.key = insetsKey;
-    if (first || (!state.moved && !held)) {
+    // SEG-07 (2026-11-29): a page opened following (`follow=1`, a reload of «Seguir») lets follow mode frame its aircraft;
+    // the first framing would end it, with «Dejaste de seguir a —» before the traffic drew the aircraft.
+    if ((first && !selection.follow) || (!first && !state.moved && !held)) {
       state.moved = false;
       map.flyToPreset(framedView, { terminal: framedTerminal });
       return;
@@ -397,7 +414,7 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     if (chosen === null || before.key !== insetsKey || !before.inSight) return;
     if (chosenInSight(insets, REVEAL_MARGIN_PX) === false) bringIntoSight();
   }, [aimTick, bringIntoSight, carryOut, chosen, chosenInSight, engineStatus, framedTerminal, framedView, held, insets,
-    insetsKey, layout, measured]);
+    insetsKey, layout, measured, selection.follow]);
   const handleCamera = useCallback((camera, details) => {
     if (!details?.byUser) return;
     framing.current.moved = true;
@@ -559,11 +576,11 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
       {layout === 'map' && !focusMap ? (
         <button type="button" onClick={hidePanels} className={CONSOLE_ACTION}>{t('focus.hide')}</button>
       ) : null}
-      <WeatherPill weather={weather} className="ml-auto" />
+      <WeatherPill weather={weather} nowMs={nowMs ?? undefined} className="ml-auto" />
       <AirportDelaysPill stationId={station.stationId} label={station.stationCode || 'PUJ'} />
     </>
-  ), [focusMap, hidePanels, layout, live.clock, live.picture, live.situation, mapFlights, stands, station.stationCode,
-    station.stationId, t, weather]);
+  ), [focusMap, hidePanels, layout, live.clock, live.picture, live.situation, mapFlights, nowMs, stands,
+    station.stationCode, station.stationId, t, weather]);
 
   const pill = useMemo(() => (arrival ? (
     <NewArrivalPill flight={arrival} onFollow={follow} onDismiss={dismissArrival} />
@@ -583,6 +600,19 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
   const mapChildren = useMemo(() => (
     <>
       <EngineStatusProbe onChange={setEngineStatus} />
+      {/* The control rail (CN-32): the views and 3D, «Seguir en 3D» (M4, also a double click on an aircraft), the
+          pause, «Clima» (CLIMA-OPCIONAL), «Capas» and «Leyenda». «Seguir» is the S key, «Ver y seguir» and the
+          inspector's flight. First among the map's children, so the keyboard reaches it right after MapLibre's
+          controls (TRA-02). */}
+      <MapDock>
+        <MapPresetSwitcher />
+        <MapFollow3dButton />
+        <MapMotionControl compact />
+        <MapWeatherMenu />
+        <MapLayersMenu />
+        {/* Folded at first: the legend opens over the map beside the panels. */}
+        <MapLegend defaultOpen={false} />
+      </MapDock>
       {layout === 'map' ? (
         <ConsoleOverlay layout="float" wide={wide} showPanels={!focusMap} status={status} statusRef={statusRef}
           weather={weatherPanel} {...panels} />
@@ -602,16 +632,6 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
           {pill}
         </div>
       ) : null}
-      {/* The control rail (CN-32): the views and 3D, «Seguir en 3D» (M4, also a double click on an aircraft), the
-          pause, «Capas» and «Leyenda». «Seguir» is the S key, «Ver y seguir» and the inspector's flight. */}
-      <MapDock>
-        <MapPresetSwitcher />
-        <MapFollow3dButton />
-        <MapMotionControl compact />
-        <MapLayersMenu />
-        {/* Folded at first: the legend opens over the map beside the panels. */}
-        <MapLegend defaultOpen={false} />
-      </MapDock>
     </>
   ), [focusMap, layout, live.clock, live.picture, live.retry, live.sourceState, live.status, panels, pill, showPanels,
     showPanelsRef, status, statusRef, t, wide, mapFlights, station.stationCode, followOperational, weatherPanel]);
@@ -626,7 +646,10 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
       <div ref={rootRef} data-occ-console-map=""
         className={layout === 'grid' ? 'relative h-80 shrink-0' : 'relative h-full min-h-0'}>
         <OccBootContext.Provider value={CONSOLE_MAP_BOOT}>
-          <OccMap ref={mapRef} defaultView={CONSOLE_DEFAULT_VIEW} regional3d weather={weather ?? null}
+          {/* The console frames its views in a new room itself (the room-change effect above); the map, for a new
+              canvas (QA of 2026-11-28, TRB-02). */}
+          <OccMap ref={mapRef} defaultView={CONSOLE_DEFAULT_VIEW} regional3d weather={weather ?? null} reframe="size"
+            weatherMemory={WEATHER_SCREENS.console}
             regionWeather={regionWeather} stands={stands} flights={mapFlights} traffic={traffic}
             selection={chosen} onSelect={handleMapSelect} insets={insets} labels={mapLabels}
             overlays={routeOverlays} overlayData={routes.overlayData}

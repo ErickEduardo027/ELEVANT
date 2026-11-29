@@ -4,7 +4,7 @@ import { destinationPoint, METRES_PER_NM, roundCoord, toEnu } from '../airport/g
 import { REGION_CONTEXT } from '../airport/regionContext';
 import { ALIGNED_DEG, runwayEnds, runwayInUse } from '../airport/runwayInUse';
 import { metarWindForRunway } from '../airport/runwayWind';
-import { WORLD_AIRPORTS, isEmphasisedAirport } from '../airport/worldAirports';
+import { WORLD_AIRPORTS, isEmphasisedAirport, isMainHub } from '../airport/worldAirports';
 import { PUJ_ARP } from '../core/cameraPresets';
 import { mapMessages } from '../mapMessages';
 import { HOME_AIRPORT_IATA } from '../style/basemapLayers';
@@ -297,7 +297,8 @@ export function airportLabel(airport) {
 /**
  * The airports of the region (`region.airports`, MDPC among them as the `home` kind), each with its kind
  * (airportKind), its label «MDSD/SDQ» (airportLabel) and `counterpart: true` for the airport of a flight of today
- * (`counterparts`, codes as counterpartCodes gives them; never the home airport).
+ * (`counterparts`, codes as counterpartCodes gives them; never the home airport). With `emphasis` (the globe of
+ * Monitoreo) each also carries `rd` (a Dominican airport) and `hub` (one of MAIN_HUB_ICAOS).
  */
 export function regionAirportFeatures(region = REGION_CONTEXT, { counterparts = [], emphasis = false } = {}) {
   const wanted = new Set((counterparts ?? []).map(code => String(code).toUpperCase()));
@@ -314,16 +315,16 @@ export function regionAirportFeatures(region = REGION_CONTEXT, { counterparts = 
         iata,
         label: airportLabel(airport),
         counterpart: kind !== 'home' && (wanted.has(icao) || (iata !== null && wanted.has(iata))),
-        ...(emphasis ? { rd: isEmphasisedAirport(airport) } : {}),
+        ...(emphasis ? { rd: isEmphasisedAirport(airport), hub: isMainHub(airport) } : {}),
       }, point([airport.p[0], airport.p[1]]));
     });
 }
 
 /**
  * The world's airports the globe of Monitoreo adds (M8, airport/worldAirports.js: WORLD_AIRPORTS) to those of the
- * region: every one whose ICAO is not in `region`, as regionAirportFeatures writes them, `world: true`, and `rd: true`
- * for a Dominican one, which the map draws larger and always labels. They are large airports but for the Dominican
- * extras, whose kind follows their name.
+ * region: every one whose ICAO is not in `region`, as regionAirportFeatures writes them, `world: true`, `hub: true`
+ * for one of MAIN_HUB_ICAOS (labelled from afar, MON-05) and `rd: true` for a Dominican one, which the map draws larger
+ * and always labels. They are large airports but for the Dominican extras, whose kind follows their name.
  */
 export function worldAirportFeatures(world = WORLD_AIRPORTS, { region = REGION_CONTEXT, counterparts = [] } = {}) {
   const known = new Set((region?.airports ?? []).map(airport => airport?.icao ?? airport?.ident));

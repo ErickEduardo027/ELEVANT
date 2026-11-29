@@ -43,9 +43,12 @@ function Segment({ option, chosen, size, ...control }) {
  *   it, wrapping around and skipping disabled ones, and Home and End go to the first and the last.
  * A disabled option can never be chosen. `count` is written inside the option's name, with tabular figures and never
  * in mono (it is not an identifier). `size` is `md` or `sm`. An unknown kind or size throws.
+ * `reselect` (group only, QA of 2026-11-28, POS-03): a click on the chosen option is heard too, for a filter whose
+ * choice also does something each time (Mapa de posiciones' terminals frame their stands again).
  */
 export default function OccSegmented({
   label, options = NO_OPTIONS, value, onChange, as = 'group', panelIdFor, tabIdFor, size = 'md', className = '',
+  reselect = false,
 }) {
   const tabs = useRef(new Map());
   if (!OCC_SEGMENTED_KINDS.includes(as)) throw new RangeError(`Unknown OCC segmented kind: ${String(as)}`);
@@ -59,7 +62,7 @@ export default function OccSegmented({
       <div role="group" aria-label={label} data-occ-segmented="group" className={`${TRACK} ${className}`}>
         {options.map(option => (
           <Segment key={option.id} option={option} size={size} chosen={option.id === value} aria-pressed={option.id === value}
-            onClick={() => choose(option.id)} />
+            onClick={() => (reselect ? onChange?.(option.id) : choose(option.id))} />
         ))}
       </div>
     );

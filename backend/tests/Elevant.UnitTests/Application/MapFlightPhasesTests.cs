@@ -67,6 +67,31 @@ public sealed class MapFlightPhasesTests
     }
 
     [Fact]
+    public void AnActualTimeStillAheadDecidesNothing()
+    {
+        // PAN-01 and MON-06 (28 November 2026): the provider's runway time ten minutes ahead is its prediction for a flight
+        // it still expects, so the arrival is not landed and the departure has not left; the text and the estimate decide.
+        var ahead = Scheduled.AddMinutes(10);
+        var now = Scheduled;
+        Assert.Equal(MapFlightPhases.EnRoute, MapFlightPhases.Of("Arrival", "Expected", Scheduled, null, ahead,
+            MapFlightActualKinds.Runway, now));
+        Assert.Equal(MapFlightPhases.Scheduled, MapFlightPhases.Of("Arrival", "Expected", Scheduled, ahead, ahead,
+            MapFlightActualKinds.Runway, now));
+        Assert.Equal(MapFlightPhases.Approaching, MapFlightPhases.Of("Arrival", "Approaching", Scheduled, ahead, ahead,
+            MapFlightActualKinds.Runway, now));
+        Assert.Equal(MapFlightPhases.Scheduled, MapFlightPhases.Of("Departure", "Boarding", Scheduled, ahead, ahead,
+            MapFlightActualKinds.Runway, now));
+        Assert.Equal(MapFlightPhases.Scheduled, MapFlightPhases.Of("Arrival", "Expected", Scheduled, ahead, ahead,
+            MapFlightActualKinds.OnBlock, now));
+
+        // The instant it is reached it is what happened.
+        Assert.Equal(MapFlightPhases.Landed, MapFlightPhases.Of("Arrival", "Expected", Scheduled, ahead, ahead,
+            MapFlightActualKinds.Runway, ahead));
+        Assert.Equal(MapFlightPhases.Departed, MapFlightPhases.Of("Departure", "Boarding", Scheduled, ahead, ahead,
+            MapFlightActualKinds.Runway, ahead.AddMinutes(1)));
+    }
+
+    [Fact]
     public void AnArrivalBecomesEnRouteWhenItsTimeComes()
     {
         // An arrival the provider still expects is scheduled until its time, and en route from then on.

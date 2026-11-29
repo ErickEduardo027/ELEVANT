@@ -329,17 +329,23 @@ describe('FlightMap', () => {
     expect(map.getCenter().lng).toBeCloseTo(PUJ_ARP[0], 9);
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'approach');
 
-    // PUJ and both flights, with 60 px to spare on every side.
+    // PUJ and both flights, with 60 px to spare on every side and the key of the map cleared at the bottom (MON-02).
+    const fit = vi.spyOn(map, 'cameraForBounds');
     await user.click(screen.getByRole('button', { name: 'Restablecer vista' }));
+    expect(fit).toHaveBeenLastCalledWith(expect.any(Array), expect.objectContaining({ absolutePadding: true,
+      padding: { top: 60, right: 60, bottom: 160, left: 60 } }));
     expect(map.getZoom()).toBeCloseTo(fitWidth([[FAR.longitude, 0], [-68.12, 0]], VIEWPORT_PX - 120), 6);
     expect(map.getCenter().lng).toBeCloseTo((FAR.longitude - 68.12) / 2, 9);
     expect(map.getCenter().lat).toBeCloseTo((PUJ_ARP[1] + FAR.latitude) / 2, 9);
     expect(map.getPitch()).toBe(0);
 
-    // Without a flight on the map it goes back to the Dominican Republic it opened on (M8).
-    rerender({ flights: [] });
+    // With an empty board it goes back to the Dominican Republic it opened on (M8), even while the traffic draws AVIAM
+    // aircraft far away (QA of 2026-11-28, MON-02: not a framing from Canada to the Caribbean).
+    rerender({ flights: [], framePoints: [[-79.6, 43.7], [-73.8, 40.6]] });
     await user.click(screen.getByRole('button', { name: 'Restablecer vista' }));
     expect(map.getZoom()).toBeCloseTo(fitWidth(RD_BOUNDS), 6);
+    expect(map.getCenter().lng).toBeCloseTo(boundsCenter(RD_BOUNDS)[0], 9);
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'region');
     // Both buttons only fly: the URL keeps no view.
     expect(window.location.search).toBe('?stationId=s-1');
     expect(screen.getByRole('button', { name: 'Restablecer vista' })).toHaveAttribute('title', 'Restablecer vista');
@@ -672,6 +678,7 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
       const block = within(slot).getByRole('group', { name: 'Vuelo ZZ161' });
       expect(block).toHaveAttribute('data-variant', 'embedded');
       expect(block).toHaveTextContent('Llega 11:10 · en 10 min');
+      expect(block).not.toHaveClass('occ-map-docked-block');
       expect(within(screen.getByTestId('occ-map')).queryByTestId('flight-data-block')).not.toBeInTheDocument();
       // Through a portal it keeps the map's context: «Seguir» is the map's switch.
       expect(within(block).getByRole('button', { name: 'Seguir' })).toHaveAttribute('aria-pressed', 'false');
@@ -680,6 +687,8 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
       const docked = within(screen.getByTestId('occ-map')).getByRole('dialog', { name: 'Vuelo ZZ161' });
       expect(docked.style.top).toBe('calc(var(--occ-map-inset-top, 0px) + 12px)');
       expect(docked.style.left).toBe('calc(var(--occ-map-inset-left, 0px) + 12px)');
+      // MON-07 (2026-11-29): docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css); in the slot, never.
+      expect(docked).toHaveClass('occ-map-docked-block');
       expect(slot).toBeEmptyDOMElement();
     } finally {
       slot.remove();

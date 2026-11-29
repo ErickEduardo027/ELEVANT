@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Elevant.Api.Controllers;
 using Elevant.Api.Realtime;
 using Elevant.Application.Abstractions.Realtime;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -74,6 +75,95 @@ public sealed class AccountChangesEndpointsTests(ElevantApiFactory factory)
     }
 
     [Fact]
+    public async Task FromLatestStartsAtTheAccountsPresentInsteadOfItsHistory()
+    {
+        // TRB-01: a fresh client must not replay the account's whole history before it is live.
+        var state = new FakeStore { Start = 42 };
+        await using var app = Application(state);
+        using var client = Authorized(app);
+        var before = DateTimeOffset.UtcNow;
+
+        using var response = await client.GetAsync(
+            "/api/v1/changes?from=latest&limit=100", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(0, json.GetProperty("changes").GetArrayLength());
+        Assert.False(json.GetProperty("hasMore").GetBoolean());
+        // The page is read from the head, and its cursor is that head for the next read.
+        Assert.Equal((AccountId, 42L, 100), state.LastRead);
+        var codec = new AccountChangeCursorCodec(
+            Convert.FromBase64String(ElevantApiFactory.AuthenticationSigningKeyBase64));
+        Assert.True(codec.TryDecode(json.GetProperty("nextCursor").GetString()!, AccountId, out var sequence));
+        Assert.Equal(42L, sequence);
+        // The head leaves the last minutes out, so a REST read that began just before misses nothing.
+        Assert.Equal(AccountId, state.LastStart.AccountId);
+        var window = AccountChangesController.LatestReplayWindow;
+        Assert.InRange(state.LastStart.CreatedBefore, before - window - TimeSpan.FromSeconds(1),
+            DateTimeOffset.UtcNow - window);
+    }
+
+    [Fact]
+    public async Task FromLatestDeliversTheRecentChangesAndKeepsANullCursorWithoutHistory()
+    {
+        // Every change is recent: the head is 0 and the page is the normal first page.
+        var state = new FakeStore();
+        await using var app = Application(state);
+        using var client = Authorized(app);
+        using var recent = await client.GetAsync(
+            "/api/v1/changes?from=latest&limit=1", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, recent.StatusCode);
+        var recentJson = await recent.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(EventId, recentJson.GetProperty("changes")[0].GetProperty("eventId").GetGuid());
+        Assert.Equal(recentJson.GetProperty("changes")[0].GetProperty("cursor").GetString(),
+            recentJson.GetProperty("nextCursor").GetString());
+
+        var empty = new FakeStore { Empty = true };
+        await using var emptyApp = Application(empty);
+        using var emptyClient = Authorized(emptyApp);
+        using var none = await emptyClient.GetAsync(
+            "/api/v1/changes?from=latest", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, none.StatusCode);
+        var noneJson = await none.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(JsonValueKind.Null, noneJson.GetProperty("nextCursor").ValueKind);
+    }
+
+    [Fact]
+    public async Task RejectsAnUnknownStartOrAStartWithACursor()
+    {
+        var state = new FakeStore();
+        await using var app = Application(state);
+        using var client = Authorized(app);
+        using var first = await client.GetAsync(
+            "/api/v1/changes?limit=1", TestContext.Current.CancellationToken);
+        var cursor = (await first.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken))
+            .GetProperty("nextCursor").GetString();
+        var reads = state.Reads;
+        foreach (var query in new[]
+                 {
+                     "from=oldest", "from=", "from=Latest", "from=latest&from=latest",
+                     $"from=latest&after={Uri.EscapeDataString(cursor!)}",
+                 })
+        {
+            using var response = await client.GetAsync(
+                $"/api/v1/changes?{query}", TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
+        Assert.Equal(reads, state.Reads);
+        Assert.Equal(0, state.Starts);
+    }
+
+    [Fact]
+    public async Task DeniedActorGetsNoFeedFromLatestEither()
+    {
+        var state = new FakeStore { Deny = true, Start = 42 };
+        await using var app = Application(state);
+        using var client = Authorized(app);
+        using var response = await client.GetAsync(
+            "/api/v1/changes?from=latest", TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task DeniedActorGetsNoFeed()
     {
         var state = new FakeStore { Deny = true };
@@ -110,6 +200,9 @@ public sealed class AccountChangesEndpointsTests(ElevantApiFactory factory)
         var operation = document.GetProperty("paths")
             .GetProperty("/api/v1/changes").GetProperty("get");
         Assert.Equal("GetAccountChanges", operation.GetProperty("operationId").GetString());
+        Assert.Contains(operation.GetProperty("parameters").EnumerateArray(),
+            parameter => parameter.GetProperty("name").GetString() == "from" &&
+                parameter.GetProperty("in").GetString() == "query");
     }
 
     private WebApplicationFactory<Program> Application(FakeStore state) =>
@@ -154,6 +247,18 @@ public sealed class AccountChangesEndpointsTests(ElevantApiFactory factory)
         public (Guid, long, int) LastRead { get; private set; }
         public Guid? LastInstallationId { get; private set; }
         public bool Deny { get; init; }
+        public bool Empty { get; init; }
+        public long Start { get; init; }
+        public int Starts { get; private set; }
+        public (Guid AccountId, DateTimeOffset CreatedBefore) LastStart { get; private set; }
+
+        public Task<long> ReadStartAsync(Guid accountId, DateTimeOffset createdBefore,
+            CancellationToken cancellationToken = default)
+        {
+            Starts++;
+            LastStart = (accountId, createdBefore);
+            return Task.FromResult(Start);
+        }
 
         public Task<AccountChangePage?> ReadAsync(Guid accountId, long after, int limit,
             CancellationToken cancellationToken = default) =>
@@ -166,7 +271,7 @@ public sealed class AccountChangesEndpointsTests(ElevantApiFactory factory)
             LastRead = (accountId, after, limit);
             LastInstallationId = installationId;
             if (Deny) return Task.FromResult<AccountChangePage?>(null);
-            return Task.FromResult<AccountChangePage?>(after == 0
+            return Task.FromResult<AccountChangePage?>(after == 0 && !Empty
                 ? new AccountChangePage(
                     [new AccountChangeData(EventId, 42, "notifications", ResourceId,
                         new DateTimeOffset(2026, 9, 26, 12, 0, 0, TimeSpan.Zero))], true)

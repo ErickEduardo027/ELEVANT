@@ -548,6 +548,10 @@ public sealed partial class SqlServerMigrationTests
                 runwayAt: now.AddMinutes(-10)),
             MapLeg(FlightDirection.Departure, "ZZ404", now.AddMinutes(-20), "HI4040", "Expected", runwayAt: now.AddMinutes(-5)),
             MapLeg(FlightDirection.Departure, "ZZ405", now.AddMinutes(-30), "HI4050"),
+            // PAN-01 and MON-06 (28 November 2026): the provider's runway time still ahead is its prediction, the estimate.
+            MapLeg(FlightDirection.Arrival, "ZZ406", now.AddMinutes(-5), "HI4060", "Expected", runwayAt: now.AddMinutes(10)),
+            MapLeg(FlightDirection.Departure, "ZZ407", now.AddMinutes(10), "HI4070", "Boarding", revisedAt: now.AddMinutes(12),
+                runwayAt: now.AddMinutes(15)),
             // A pair OCC imports below.
             MapLeg(FlightDirection.Arrival, "ZZ501", now.AddMinutes(90), "HI5001"),
             MapLeg(FlightDirection.Departure, "ZZ502", now.AddMinutes(180), "HI5001"),
@@ -568,6 +572,20 @@ public sealed partial class SqlServerMigrationTests
                 MapFlightActualKinds.Runway),
             (MapFlight(map, "ZZ403").ActualAt, MapFlight(map, "ZZ403").ActualKind, MapFlight(map, "ZZ404").ActualAt,
                 MapFlight(map, "ZZ404").ActualKind));
+        Assert.Equal((MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(10), (DateTimeOffset?)null, (string?)null),
+            (MapFlight(map, "ZZ406").Phase, MapFlight(map, "ZZ406").EstimatedAt, MapFlight(map, "ZZ406").ActualAt,
+                MapFlight(map, "ZZ406").ActualKind));
+        Assert.Equal((MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(12), (DateTimeOffset?)null),
+            (MapFlight(map, "ZZ407").Phase, MapFlight(map, "ZZ407").EstimatedAt, MapFlight(map, "ZZ407").ActualAt));
+
+        // The clock goes past ZZ406's predicted runway time with no poll since (review of the note of 28 November 2026):
+        // judged when the provider said it, it is still the estimate gone by (en route, «Debía llegar»), never «Aterrizó»,
+        // as the sync keeps it on an imported leg: the proposal and its leg say the same of the same data.
+        demo.Clock.Now = now.AddMinutes(20);
+        var unpolled = MapFlight(await MapAsync(demo, ct, hoursBack: 3), "ZZ406");
+        Assert.Equal((MapFlightPhases.EnRoute, (DateTimeOffset?)now.AddMinutes(10), (DateTimeOffset?)null, (string?)null),
+            (unpolled.Phase, unpolled.EstimatedAt, unpolled.ActualAt, unpolled.ActualKind));
+        demo.Clock.Now = now;
 
         // OCC imports a pair; the provider then reports the arrival diverted: OCC decides, the leg says so meanwhile. The
         // departure's runway time reaches its leg, which the feed still owns.
@@ -585,6 +603,15 @@ public sealed partial class SqlServerMigrationTests
         Assert.Equal((true, (DateTimeOffset?)now.AddMinutes(1), MapFlightActualKinds.Runway, MapFlightPhases.Departed),
             (MapFlight(after, "ZZ502").Imported, MapFlight(after, "ZZ502").ActualAt, MapFlight(after, "ZZ502").ActualKind,
                 MapFlight(after, "ZZ502").Phase));
+
+        // The provider moves that runway time ahead again: the feed writes it on the leg as its estimate, not as its actual
+        // time, and the departure waits again.
+        demo.Clock.Now = now.AddMinutes(2);
+        await MapFeedAsync(demo, ct,
+            MapLeg(FlightDirection.Departure, "ZZ502", now.AddMinutes(180), "HI5001", "Boarding", runwayAt: now.AddMinutes(40)));
+        var moved = MapFlight(await MapAsync(demo, ct), "ZZ502");
+        Assert.Equal((true, MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(40), (DateTimeOffset?)null, (string?)null),
+            (moved.Imported, moved.Phase, moved.EstimatedAt, moved.ActualAt, moved.ActualKind));
     }
 
     /// <summary>

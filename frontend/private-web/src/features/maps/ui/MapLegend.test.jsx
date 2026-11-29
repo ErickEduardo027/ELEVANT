@@ -16,6 +16,7 @@ import { STAND_REFERENCE } from '../stands/standReference';
 import { MAP_COLORS } from '../style/mapColors';
 import { MAP_IMAGE_SHAPES } from '../style/mapImages';
 import { THEME_STORAGE_KEY } from '../../shell/occTheme';
+import { readPanelFolded, resetPanelFoldsForTests } from '../../occ-ui/occPanelMemory';
 import { ThemeProvider } from '../../shell/useTheme';
 import { createMapStands, createRampScenario, standPoint } from '../testing/mapFixtures';
 import MapLegend from './MapLegend';
@@ -125,7 +126,10 @@ describe('MapLegend', () => {
     // One stand of each state, as a screen derived it.
     const stands = STAND_STATE_KEYS.map((state, index) => ({ ...DRAWN[index], displayStatus: state, locationSource: 'occ' }));
     const view = render(<MapLegend stands={stands} />);
-    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => STAND_STATES[state].es));
+    // «Ocupado · obs.» (POS-01) says what it means below its word.
+    const withHint = (state, language, hint) => STAND_STATES[state][language] + (state === 'observed' ? hint : '');
+    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => withHint(state, 'es',
+      'Avión estacionado que ve ADS-B, sin escala asignada')));
     // What each swatch shows without colour: its fill kind, its outline's width and dash, and its marks.
     const swatches = Object.fromEntries(stateSwatches().map(svg => [svg.closest('li').dataset.state, svg]));
     const channels = state => {
@@ -145,7 +149,7 @@ describe('MapLegend', () => {
     // The marks: the aircraft on «Ocupada» and «Por liberar», the clock of «Por liberar», the lead-in of «Llegando»
     // and the hatch of «Inhabilitada».
     expect(Object.fromEntries(STAND_STATE_KEYS.map(state => [state, glyphsOf(swatches[state])]))).toEqual({
-      available: '', planned: '', arriving: 'leadin', occupied: 'aircraft', releasing: 'aircraft+clock',
+      available: '', planned: '', arriving: 'leadin', occupied: 'aircraft', releasing: 'aircraft+clock', observed: '',
       disabled: 'hatch', unverified: '',
     });
     for (const [index, first] of STAND_STATE_KEYS.entries()) {
@@ -158,7 +162,8 @@ describe('MapLegend', () => {
 
     resetLanguageForTests('en');
     render(<LanguageScope><MapLegend stands={stands} /></LanguageScope>);
-    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => STAND_STATES[state].en));
+    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => withHint(state, 'en',
+      'Parked aircraft seen by ADS-B, no turnaround assigned')));
   });
 
   it('lists the flights drawn on screen first, with the aircraft the map draws for them', () => {
@@ -235,7 +240,7 @@ describe('MapLegend', () => {
     act(() => fake.state.emit(map, 'style.load'));
     // Up close on A2: A1 (occupied) on its right, A3 (planned) on its left, then A4 and A5 at their reference location,
     // and the tails of the remote stands AN1 to AN4 along the top edge.
-    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18 }));
+    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18, originalEvent: new MouseEvent('wheel') }));
     expect(legendItems()).toEqual(['Libre', 'Planificada', 'Ocupada', UNOFFICIAL]);
 
     // A panel over the right of the map that covers A1, the only occupied stand: «Ocupada» leaves the legend.
@@ -266,7 +271,8 @@ describe('MapLegend', () => {
     // urgent one (A4, another flight arriving), the demo flight's B38M to scale on A6, where it is still to come (PR M6),
     // the link of A10 to A9 and the tag.
     expect(legendItems()).toEqual([
-      ...STAND_STATE_KEYS.map(state => STAND_STATES[state].es), ATTENTION, URGENT,
+      // The scenario's board carries no live aircraft, so no stand reads «Ocupado · obs.».
+      ...STAND_STATE_KEYS.filter(state => state !== 'observed').map(state => STAND_STATES[state].es), ATTENTION, URGENT,
       'Avión previsto, a escalaMuestra si cabe en la posición', COMBINED, UNOFFICIAL,
     ]);
     const shapes = [...screen.getByTestId('map-legend').querySelectorAll('svg[data-swatch="signal"]')];
@@ -391,6 +397,8 @@ describe('MapLegend', () => {
     // --occ-line-strong.
     expect(legend.querySelector('svg[data-swatch="runway"] path[style*="stroke-dasharray"]').style.stroke).toBe('var(--occ-text)');
     expect(legend.querySelector('svg[data-swatch="terminal"] rect:last-child').style.stroke).toBe('var(--occ-line-strong)');
+    // The apron, barely lighter than the land, is framed in the strong joint so it reads in the light theme (TRA-08).
+    expect(legend.querySelector('svg[data-swatch="apron"] rect:last-child').style.stroke).toBe('var(--occ-line-strong)');
 
     // Only what is drawn: with the runway alone, only «Pista».
     airfield = [AIRFIELD[2]];
@@ -595,7 +603,7 @@ describe('MapLegend', () => {
     const legend = screen.getByTestId('map-legend');
     expect(legendItems()).toEqual([
       'Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale', 'Otro tráfico', 'Otro tráfico en tierra',
-      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario`,
+      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario, no medida`,
       `${TAGS.stale.short.es}Atenuado, con la hora de su última posición`, 'Estela', 'Estela estimada',
       FLIGHT_ENTRY,
     ]);
@@ -616,6 +624,12 @@ describe('MapLegend', () => {
     // Only what is on screen: other traffic alone, and nothing at all without traffic or flights.
     rerender(withTraffic({ kinds: ['other'], tags: [], trails: [] }));
     expect(legendItems()).toEqual(['Otro tráfico', FLIGHT_ENTRY]);
+    // MON-04: on the globe of Monitoreo, at world scale, other traffic is the dot the map draws.
+    rerender(withTraffic({ kinds: ['otherWorld'], tags: [], trails: [] }));
+    expect(legendItems()).toEqual(['Otro tráfico (punto a escala mundial)', FLIGHT_ENTRY]);
+    const dot = screen.getByTestId('map-legend').querySelector('[data-traffic-swatch="otherWorld"] circle');
+    expect(dot.style.fill).toBe('var(--occ-faint)');
+    expect(dot.style.stroke).toBe('var(--occ-nav)');
     rerender(
       <OccMapContext.Provider value={{ ...OCC_MAP_IDLE, trafficOnScreen: { kinds: [], tags: [], trails: [] } }}>
         <MapLegend />
@@ -659,6 +673,8 @@ describe('MapLegend', () => {
     // The night as the map paints it in the theme on screen (style/mapColors.js: night).
     expect(swatch('night').style.getPropertyValue('--occ-swatch-night-opacity')).toBe('0.45');
     expect(swatch('night').querySelector('path').style.fillOpacity).toBe('var(--occ-swatch-night-opacity)');
+    // Framed in the strong joint, so the land and its night read on a light panel (TRA-08).
+    expect(swatch('night').querySelector('[data-swatch-frame]').style.stroke).toBe('var(--occ-line-strong)');
     expect([...legend.querySelectorAll('[data-reference-swatch]')].every(svg => svg.getAttribute('aria-hidden') === 'true')).toBe(true);
     // Alone, nothing sets them apart.
     expect(legend.querySelector('[data-legend-rule]')).toBeNull();
@@ -679,7 +695,7 @@ describe('MapLegend', () => {
     // In English.
     resetLanguageForTests('en');
     render(<LanguageScope>{withReferences(ALL)}</LanguageScope>);
-    expect(legendItems().slice(0, 3)).toEqual(['Range rings', 'Extended runway centreline (a tick per NM)',
+    expect(legendItems().slice(0, 3)).toEqual(['Range rings', 'Extended runway centerline (a tick per NM)',
       'Runway 08 (estimated from the wind)']);
   });
   it('lists the weather on screen after the references: the wind, dimmed when stale, and each image with its time', () => {
@@ -691,7 +707,8 @@ describe('MapLegend', () => {
     const imagery = { goes: { time: '2026-11-13T14:50:00Z', precision: 'instant' }, imerg: { time: '2026-11-13T14:30:00Z',
       precision: 'instant' } };
     const { rerender } = render(withWeather({ kinds: ['rings', 'wind', 'goes', 'imerg'], runway: null, imagery }));
-    expect(legendItems()).toEqual(['Anillos de distancia', `Viento en pista${TAGS.unofficial.es}`,
+    // The arrow's convention, the console pill's (PAN-06, 2026-11-29).
+    expect(legendItems()).toEqual(['Anillos de distancia', `Viento en pistaLa flecha apunta hacia donde sopla${TAGS.unofficial.es}`,
       'Nubes por satélite (GOES-East, infrarrojo)Imagen de las 10:50', 'Lluvia estimada (IMERG)Imagen de las 10:30']);
     const legend = screen.getByTestId('map-legend');
     // The wind's arrow in the text colour; «No oficial» a plate of the vocabulary; each image's time muted.
@@ -707,10 +724,11 @@ describe('MapLegend', () => {
     // Stale: the arrow dimmed and «Sin actualizar» muted below its name, and still the «No oficial» plate (contracts 2.4:
     // the map's label never says it, and nothing depends on hover); nothing of the weather on screen, nothing listed.
     rerender(withWeather({ kinds: ['windStale'], runway: null }));
-    expect(legendItems()).toEqual([`Viento en pista${TAGS.stale.short.es}${TAGS.unofficial.es}`]);
+    expect(legendItems()).toEqual([
+      `Viento en pista${TAGS.stale.short.es} · La flecha apunta hacia donde sopla${TAGS.unofficial.es}`]);
     const stale = within(screen.getByTestId('map-legend').querySelector('[data-legend-reference="windStale"]'));
     expect(stale.getByText(TAGS.unofficial.es)).toHaveClass('rounded-sm', 'border-occ-line-strong');
-    expect(stale.getByText(TAGS.stale.short.es)).toHaveClass('text-occ-muted');
+    expect(stale.getByText(`${TAGS.stale.short.es} · La flecha apunta hacia donde sopla`)).toHaveClass('text-occ-muted');
     expect(screen.getByTestId('map-legend').querySelector('[data-glyph="wind"]').style.opacity).toBe('0.75');
     rerender(withWeather({ kinds: [], runway: null }));
     expect(screen.queryByTestId('map-legend')).not.toBeInTheDocument();
@@ -795,6 +813,75 @@ describe('MapLegend', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('remembers the fold its button leaves under its memory id, and only that (POS-05, 2026-11-28)', () => {
+    resetPanelFoldsForTests();
+    const value = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'], layersMenuOpen: false, setLayersMenuOpen: vi.fn() };
+    const view = (props, context = value) => (
+      <OccMapContext.Provider value={context}><MapLegend memoryId="pm-legend" {...props} /></OccMapContext.Provider>);
+    try {
+      // Nothing remembered: it starts from its default, folded here.
+      const first = render(view({ defaultOpen: false }));
+      const toggle = () => screen.getByRole('button', { name: 'Leyenda' });
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(readPanelFolded('pm-legend')).toBeNull();
+      // The person opens it: the tab remembers it open, and the next legend with that id starts open.
+      fireEvent.click(toggle());
+      expect(readPanelFolded('pm-legend')).toBe(false);
+      first.unmount();
+      const second = render(view({ defaultOpen: false }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+      // A fold of the map's own (the layers menu, a fold key) is not the person's choice: it is not remembered.
+      second.rerender(view({ defaultOpen: false }, { ...value, layersMenuOpen: true }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      second.rerender(view({ defaultOpen: false, foldKey: 1 }));
+      expect(readPanelFolded('pm-legend')).toBe(false);
+      // Folded by the person, it starts folded next time, even where its default is open.
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      expect(readPanelFolded('pm-legend')).toBe(true);
+      second.unmount();
+      render(view({ defaultOpen: true }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      cleanup();
+      // Without a memory id it remembers nothing.
+      resetPanelFoldsForTests();
+      render(<OccMapContext.Provider value={value}><MapLegend /></OccMapContext.Provider>);
+      fireEvent.click(toggle());
+      expect(readPanelFolded('pm-legend')).toBeNull();
+    } finally {
+      resetPanelFoldsForTests();
+    }
+  });
+
+  it('steps aside while a panel is open at the right of the map and flies out left of it when opened (POS-02)', () => {
+    const base = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'] };
+    const view = beside => (
+      <OccMapContext.Provider value={base}><MapLegend besideRightPanel={beside} /></OccMapContext.Provider>);
+    const { rerender } = render(view(false));
+    const toggle = screen.getByRole('button', { name: 'Leyenda' });
+    const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).not.toHaveAttribute('data-clear-right');
+    // The inspector opens: the open legend leaves it in sight.
+    rerender(view(true));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toBeVisible();
+    // The inspector closes: the legend comes back as the person left it, open.
+    rerender(view(false));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // Its button opens it meanwhile, left of the panel (occ-map.css: .occ-map-flyout[data-clear-right]).
+    rerender(view(true));
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toBeVisible();
+    expect(panel).toHaveAttribute('data-clear-right', '');
+    // Folded by the person while the panel is open, it stays folded when the panel closes.
+    fireEvent.click(toggle);
+    rerender(view(false));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toHaveAttribute('data-clear-right');
+  });
+
   it('shares its place with the layers menu: opening one folds the other (CN-32)', () => {
     const value = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'], layersMenuOpen: false, setLayersMenuOpen: vi.fn() };
     const { rerender } = render(<OccMapContext.Provider value={value}><MapLegend /></OccMapContext.Provider>);
@@ -839,8 +926,15 @@ describe('MapLegend: the airports of the region (owner request of 2026-11-15)', 
         </ThemeProvider>,
       );
       for (const entry of document.querySelectorAll('[data-legend-airport]')) expect(entry.className).toContain('col-span-2');
-      const dot = kind => document.querySelector(`[data-airport="${kind}"] circle`).style.fill;
-      for (const kind of ['home', 'international', 'regional', 'other']) expect(dot(kind), kind).toBe(rgbOf(MAP_COLORS.light.airports[kind]));
+      // QA 2026-11-28 (PAN-05): a ring in the kind's colour round the map's light, and its centre dot in the same colour,
+      // never a filled dot (a METAR station's).
+      const circles = kind => [...document.querySelectorAll(`[data-airport="${kind}"] circle`)].map(circle => circle.style);
+      for (const kind of ['home', 'international', 'regional', 'other']) {
+        const [ring, centre] = circles(kind);
+        expect(ring.fill, kind).toBe(rgbOf(MAP_COLORS.light.airports.halo));
+        expect(ring.stroke, kind).toBe(rgbOf(MAP_COLORS.light.airports[kind]));
+        expect(centre.fill, kind).toBe(rgbOf(MAP_COLORS.light.airports[kind]));
+      }
       const fills = [...document.querySelectorAll('[data-swatch="state"] rect')].map(rect => rect.style.fill);
       expect(fills.length).toBeGreaterThan(0);
       const light = new Set(Object.values(MAP_COLORS.light.stands).map(fill => rgbOf(fill.color)));
@@ -903,12 +997,36 @@ describe('MapLegend: the globe of Monitoreo (M8)', () => {
     expect(swatch('board-filter')).toBeNull();
   });
 
+  it('folds with Esc on its button or its panel and gives the focus back to its button, as «Capas» (TRA-17)', () => {
+    render(<OccMapContext.Provider value={globe('world')}><MapLegend /></OccMapContext.Provider>);
+    const button = screen.getByRole('button', { name: /Leyenda/ });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    const esc = target => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      act(() => { target.dispatchEvent(event); });
+      return event;
+    };
+    expect(esc(button).defaultPrevented).toBe(true);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+    // Folded, Esc is the map's again (a selection to clear): the legend leaves it alone.
+    expect(esc(button).defaultPrevented).toBe(false);
+    // From inside the panel too.
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    esc(screen.getByRole('list', { name: 'Leyenda' }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+  });
+
   it('explains Blue Marble in the light theme', () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
     try {
       render(<ThemeProvider><OccMapContext.Provider value={globe('world')}><MapLegend /></OccMapContext.Provider></ThemeProvider>);
       expect(worldBase()).toHaveAttribute('data-world-base', 'light');
       expect(worldBase().closest('li').textContent).toBe('Relieve y fondo marinoNASA Blue Marble, desde lejos');
+      // The tile of the land is framed in the strong joint, so it is no empty square on the white panel (TRA-08).
+      expect(worldBase().querySelector('[data-swatch-frame]').style.stroke).toBe('var(--occ-line-strong)');
     } finally {
       window.localStorage.removeItem(THEME_STORAGE_KEY);
     }

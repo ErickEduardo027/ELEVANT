@@ -6,7 +6,7 @@ import OccFlightStrip from '../occ-ui/OccFlightStrip';
 import {
   buildFlightBoard, DEFAULT_FLIGHT_BOARD_SORT, DEPARTED_AIRBORNE_MS, FLIGHT_BOARD_FILTERS, FLIGHT_BOARD_SORT_KEYS,
   FLIGHT_BOARD_STATUS_KEYS, FLIGHT_PLACES, filterBoard, findBoardFlight, flightDirection, legPlace, nextBoardSort,
-  sortBoard, stripStatus,
+  notImportedCount, sortBoard, stripStatus,
 } from './flightBoardModel';
 import { flightMonitoringMessages } from './flightMonitoringMessages';
 
@@ -71,6 +71,26 @@ describe('buildFlightBoard', () => {
     expect(words).toEqual(['13:50realreal', '14:25est.estimada', '15:10prog.programada']);
   });
 
+  it('never says real nor landed of an actual time still ahead (MON-06, note of 28 November 2026)', () => {
+    // A leg the feed wrote before the note: the provider's runway time 26 minutes ahead as its actual time.
+    const result = board([
+      leg({ id: 'ahead', flightNumber: 'ZZ201', scheduledAt: at(-30), actualAt: at(26) }),
+      leg({ id: 'revised', flightNumber: 'ZZ202', scheduledAt: at(-30), estimatedAt: at(20), actualAt: at(26),
+        turnaroundId: 'tat-4' }),
+      departure({ id: 'not-left', flightNumber: 'ZZ203', scheduledAt: at(10), actualAt: at(15), turnaroundId: 'tat-2' }),
+      leg({ id: 'down', flightNumber: 'ZZ204', scheduledAt: at(-30), actualAt: at(-2), turnaroundId: 'tat-3' }),
+    ]);
+    const of = id => result.all.find(strip => strip.id === id);
+    expect([of('ahead').time, of('ahead').status.key]).toEqual([{ at: NOW + 26 * 60_000, kind: 'estimated' }, 'scheduled']);
+    expect(of('revised').time).toEqual({ at: NOW + 20 * 60_000, kind: 'estimated' });
+    expect(of('not-left').status.key).not.toBe('departed');
+    expect([of('down').time.kind, of('down').status.key]).toEqual(['actual', 'landed']);
+    expect(of('ahead').place).toBeNull();
+    render(createElement(OccFlightStrip, { flight: of('ahead'), now: NOW, timeZone: ZONE }));
+    expect(document.querySelector('[data-part="time"]').textContent).toBe('14:26est.estimada');
+    expect(document.querySelector('[data-part="countdown"]').textContent).toBe('en 26 min');
+  });
+
   it('tags a demo flight and keeps estimated false without the map', () => {
     const result = board([leg({ id: 'demo', flightNumber: 'ZZ9001', isDemo: true }), leg({ id: 'plain' })]);
     expect(result.all.map(strip => [strip.id, strip.demo, strip.estimated])).toEqual([
@@ -113,8 +133,8 @@ describe('buildFlightBoard', () => {
     for (const [flight, key, label, signal] of cases) {
       expect(board([flight]).all[0].status, key).toEqual({ key, label, signal });
     }
-    expect(FLIGHT_BOARD_STATUS_KEYS).toEqual(['noStand', 'scheduled', 'landed', 'departed', 'inOperation', 'cancelled',
-      'diverted', 'completed', 'unknown']);
+    expect(FLIGHT_BOARD_STATUS_KEYS).toEqual(['noStand', 'scheduled', 'landed', 'departed', 'airborne', 'inOperation',
+      'cancelled', 'diverted', 'completed', 'unknown']);
     for (const key of FLIGHT_BOARD_STATUS_KEYS) {
       expect(typeof flightMonitoringMessages.es.board.status[key], key).toBe('string');
       expect(typeof flightMonitoringMessages.en.board.status[key], key).toBe('string');
@@ -254,6 +274,49 @@ describe('En vuelo y En tierra (M8)', () => {
     expect(result.all.find(strip => strip.id === 'd-morning').place).toBeNull();
     expect(result.departures.map(strip => strip.id)).toEqual(['d-morning', 'd-flying', 'd-landed']);
     expect(result.counts.inFlight).toBe(1);
+  });
+
+  it('PAN-02: a departure whose aircraft the map shows live in the air is «En vuelo», never «Programado»', () => {
+    const flights = [
+      // Due 34 minutes ago, no actual time yet, and its aircraft climbs on the live ADS-B.
+      departure({ id: 'd-air', flightNumber: 'ZZ376', turnaroundId: 'tat-8', scheduledAt: at(-34) }),
+      // Due in 20 minutes and already airborne: within the half-hour guard.
+      departure({ id: 'd-early', flightNumber: 'ZZ377', turnaroundId: 'tat-9', scheduledAt: at(20) }),
+      // Due in 2 hours: the aircraft in the air is the inbound, not this departure.
+      departure({ id: 'd-later', flightNumber: 'ZZ378', turnaroundId: 'tat-10', scheduledAt: at(120) }),
+      // Its arrival leg: an aircraft in the air never makes an arrival «En vuelo» by this rule.
+      leg({ id: 'a-inbound', flightNumber: 'ZZ379', turnaroundId: 'tat-11', scheduledAt: at(10) }),
+      // Cancelled: the live position changes nothing.
+      departure({ id: 'd-cancelled', flightNumber: 'ZZ380', turnaroundId: 'tat-12', scheduledAt: at(-10),
+        turnaroundStatus: 'Cancelled' }),
+    ];
+    const mapFlights = ['d-air', 'd-early', 'd-later', 'a-inbound', 'd-cancelled'].map(id => ({ flightKey: `l:${id}`,
+      legId: id, direction: id.startsWith('a') ? 'Arrival' : 'Departure', phase: 'scheduled', imported: true }));
+    const airborneKeys = mapFlights.map(item => item.flightKey);
+    const result = board(flights, { mapFlights, airborneKeys });
+    const statusOf = id => result.all.find(strip => strip.id === id).status;
+    expect(statusOf('d-air')).toEqual({ key: 'airborne', label: 'En vuelo', signal: null });
+    expect(statusOf('d-early').key).toBe('airborne');
+    expect(statusOf('d-later').key).toBe('scheduled');
+    expect(statusOf('a-inbound').key).toBe('scheduled');
+    expect(statusOf('d-cancelled').key).toBe('cancelled');
+    expect(result.inFlight.map(strip => strip.id)).toEqual(['d-air', 'd-early']);
+    // Without the live picture the snapshot alone decides, as before.
+    expect(board(flights, { mapFlights }).all.find(strip => strip.id === 'd-air').status.key).toBe('scheduled');
+    expect(board(flights, { airborneKeys }).all.find(strip => strip.id === 'd-air').status.key).toBe('scheduled');
+  });
+});
+
+describe('notImportedCount', () => {
+  it('MON-09: counts the map flights the feed proposes that OCC has not imported', () => {
+    expect(notImportedCount([
+      { flightKey: 'p:1', proposalId: 'p-1', imported: false },
+      { flightKey: 'p:2', proposalId: 'p-2' },
+      { flightKey: 'l:3', proposalId: 'p-3', imported: true },
+      { flightKey: 'l:4', legId: 'leg-4', imported: true },
+    ])).toBe(2);
+    expect(notImportedCount(null)).toBe(0);
+    expect(notImportedCount([])).toBe(0);
   });
 });
 

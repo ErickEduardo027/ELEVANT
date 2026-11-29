@@ -7,10 +7,11 @@ import {
   AIRPORT_FOLLOW_MAX_ZOOM, AIRPORT_LOCK_MARGIN_M, AIRPORT_LOCK_MIN_ZOOM, APPROACH_RADIUS_NM, CAMERA_3D, CAMERA_3D_WIDE,
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
-  airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
-  defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
+  TILT_FIT_MAX_DROP, airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter,
+  cameraAngles, centredBounds, defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits,
+  isInBounds, mercatorCameraForBounds, targetCenter, tiltedFitZoom,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
-  thresholdsFromFits, transitionFor, unionBounds,
+  thresholdsFromFits, transitionFor, unionBounds, withFollowedZone,
 } from './cameraPresets';
 
 const METRES_PER_DEGREE = 6371008.8 * (Math.PI / 180);
@@ -454,6 +455,54 @@ describe('camera presets', () => {
   });
 });
 
+// QA of 2026-11-28 (MON-02, MON-03, MON-14): the fit the engine uses while the globe of Monitoreo is drawn.
+describe('mercatorCameraForBounds', () => {
+  const mercatorY = lat => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+  // Where `[lng, lat]` falls on a `width` px map whose camera is `camera`, with its padding (the centre sits in the
+  // middle of the padded area, as MapLibre puts it).
+  const pixelOf = ([lng, lat], camera, { width, height }) => {
+    const world = 512 * 2 ** camera.zoom;
+    const middleX = camera.padding.left + (width - camera.padding.left - camera.padding.right) / 2;
+    const middleY = camera.padding.top + (height - camera.padding.top - camera.padding.bottom) / 2;
+    return {
+      x: middleX + ((lng - camera.center[0]) / 360) * world,
+      y: middleY + (mercatorY(lat) - mercatorY(camera.center[1])) * world,
+    };
+  };
+
+  it('frames the RD box inside the room the board and the control column leave, at 1366, 1440 and 1920', () => {
+    for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080]]) {
+      const padding = { top: 0, right: 112, bottom: 0, left: 404 };
+      const camera = mercatorCameraForBounds(RD_BOUNDS, { width, height, padding });
+      expect(camera.bearing).toBe(0);
+      expect(camera.padding).toEqual(padding);
+      const west = pixelOf(RD_BOUNDS[0], camera, { width, height });
+      const east = pixelOf(RD_BOUNDS[1], camera, { width, height });
+      // Barahona and Cabo Rojo (the west of the box) right of the board, San Juan (its east) left of the column.
+      expect(west.x, `${width}`).toBeGreaterThanOrEqual(404 - 1e-6);
+      expect(east.x, `${width}`).toBeLessThanOrEqual(width - 112 + 1e-6);
+      expect(west.y, `${width}`).toBeLessThanOrEqual(height + 1e-6);
+      expect(east.y, `${width}`).toBeGreaterThanOrEqual(-1e-6);
+      // It fills the room across, the box being wider than tall.
+      expect(east.x - west.x).toBeCloseTo(width - 404 - 112, 6);
+    }
+  });
+
+  it('fills the tighter side, caps the zoom and answers null without room or a box', () => {
+    const tall = [[-68.5, 18], [-68.4, 19]];
+    const camera = mercatorCameraForBounds(tall, { width: 1440, height: 900, padding: { top: 60, bottom: 160 } });
+    const top = pixelOf(tall[1], camera, { width: 1440, height: 900 });
+    const bottom = pixelOf(tall[0], camera, { width: 1440, height: 900 });
+    expect(top.y).toBeCloseTo(60, 6);
+    expect(bottom.y).toBeCloseTo(900 - 160, 6);
+    expect(camera.center[0]).toBeCloseTo(-68.45, 9);
+    expect(mercatorCameraForBounds(tall, { width: 1440, height: 900, maxZoom: 5 }).zoom).toBe(5);
+    expect(mercatorCameraForBounds(tall, { width: 1440, height: 900, padding: { left: 800, right: 700 } })).toBeNull();
+    expect(mercatorCameraForBounds(null, { width: 1440, height: 900 })).toBeNull();
+    expect(mercatorCameraForBounds(tall, { width: 0, height: 900 })).toBeNull();
+  });
+});
+
 describe('a map fixed on the airport (M9)', () => {
   it('centres a box on a point by growing it to the smallest box centred there that holds it', () => {
     const box = [[-68.4, 18.5], [-68.3, 18.6]];
@@ -486,5 +535,119 @@ describe('a map fixed on the airport (M9)', () => {
     expect(AIRPORT_FOLLOW_MAX_ZOOM).toBe(22);
     // Without a layout the 1.5 NM ring around the ARP stands in for the airfield box.
     expect(isInBounds(PUJ_ARP, airportLockBounds())).toBe(true);
+  });
+
+  it('tiltedFitZoom lowers a tilted view just enough for its near corners to fit the room (PAN-08)', () => {
+    // A box wider than the room: the width binds, as Rampa's terminals do on a laptop.
+    const bounds = [[-68.40, 18.564], [-68.33, 18.572]];
+    const viewport = { width: 1366, height: 768 };
+    const padding = { top: 56, right: 112, bottom: 48, left: 0 };
+    // Flat, or without a size or a box, the fit stays.
+    expect(tiltedFitZoom(16, { bounds, pitch: 0, viewport, padding })).toBe(16);
+    expect(tiltedFitZoom(16, { bounds, pitch: 55, viewport: null, padding })).toBe(16);
+    expect(tiltedFitZoom(16, { pitch: 55, viewport, padding })).toBe(16);
+    expect(tiltedFitZoom(Number.NaN, { bounds, pitch: 55, viewport, padding })).toBeNaN();
+    // The zoom at which the box, at the bearing of the airport views, fills the free room flat.
+    const turn = (-CAMERA_3D.ramp.bearing * Math.PI) / 180;
+    const x = lng => (lng + 180) / 360;
+    const y = lat => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+    const corners = [[-68.40, 18.572], [-68.33, 18.572], [-68.33, 18.564], [-68.40, 18.564]]
+      .map(([lng, lat]) => [x(lng), y(lat)])
+      .map(([px, py]) => [px * Math.cos(turn) - py * Math.sin(turn), px * Math.sin(turn) + py * Math.cos(turn)]);
+    const span = values => Math.max(...values) - Math.min(...values);
+    const free = { width: 1366 - 112, height: 768 - 56 - 48 };
+    const flat = Math.log2(Math.min(free.width / span(corners.map(([cx]) => cx)), free.height / span(corners.map(([, cy]) => cy))) / 512);
+    const airfield = tiltedFitZoom(flat, { bounds, bearing: CAMERA_3D.ramp.bearing, pitch: CAMERA_3D.airfield.pitch, viewport, padding });
+    const ramp = tiltedFitZoom(flat, { bounds, bearing: CAMERA_3D.ramp.bearing, pitch: CAMERA_3D.ramp.pitch, viewport, padding });
+    // A steeper tilt asks for more room, and never as much as the 0.75 zoom between two views' fits.
+    expect(airfield).toBeLessThan(flat);
+    expect(ramp).toBeLessThan(airfield);
+    expect(flat - ramp).toBeLessThan(0.6);
+    expect([flat - airfield, flat - ramp].map(step => Number(step.toFixed(2)))).toEqual([0.19, 0.24]);
+    // Never more than 0.25 below: the stand polygons and codes start 0.3 below the airfield and ramp fits.
+    expect(TILT_FIT_MAX_DROP).toBe(0.25);
+    const wide = [[-68.45, 18.566], [-68.28, 18.57]];
+    expect(tiltedFitZoom(flat - 1, { bounds: wide, bearing: -17, pitch: 55, viewport, padding }))
+      .toBeGreaterThanOrEqual(flat - 1 - TILT_FIT_MAX_DROP);
+    // A box with room to spare keeps its zoom: the tilt shortens it on screen more than it widens its near edge.
+    const tall = [[-68.37, 18.55], [-68.36, 18.59]];
+    expect(tiltedFitZoom(12, { bounds: tall, bearing: -17, pitch: 55, viewport, padding })).toBe(12);
+    // At that zoom the near corners of the tilted box, magnified by D / (D − d·sin pitch), are inside the free room.
+    const distance = 384 / Math.tan((36.87 * Math.PI) / 360);
+    const worldSize = 512 * 2 ** ramp;
+    const [halfWidth, halfHeight] = [span(corners.map(([cx]) => cx)), span(corners.map(([, cy]) => cy))]
+      .map(size => (size * worldSize) / 2);
+    const sin = Math.sin((55 * Math.PI) / 180);
+    const cos = Math.cos((55 * Math.PI) / 180);
+    expect((distance * halfWidth) / (distance - halfHeight * sin)).toBeLessThanOrEqual(free.width / 2 + 1e-6);
+    expect((distance * halfHeight * cos) / (distance - halfHeight * sin)).toBeLessThanOrEqual(free.height / 2 + 1e-6);
+  });
+
+  it('keeps Aeródromo and Rampa in 3D above the stand polygon and code thresholds of the PUJ layout (PAN-08)', () => {
+    // MapLibre's fit of a turned box in Mercator: the box's corners turned by the bearing, their envelope in the room.
+    const x = lng => (lng + 180) / 360;
+    const y = lat => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+    const span = values => Math.max(...values) - Math.min(...values);
+    const fitter = (viewport, padding) => (bounds, { bearing = 0 } = {}) => {
+      const [[west, south], [east, north]] = bounds;
+      const turn = (-bearing * Math.PI) / 180;
+      const corners = [[west, north], [east, north], [east, south], [west, south]]
+        .map(([lng, lat]) => [x(lng), y(lat)])
+        .map(([px, py]) => [px * Math.cos(turn) - py * Math.sin(turn), px * Math.sin(turn) + py * Math.cos(turn)]);
+      const free = { width: viewport.width - padding.left - padding.right, height: viewport.height - padding.top - padding.bottom };
+      const scale = Math.min(free.width / span(corners.map(([cx]) => cx)), free.height / span(corners.map(([, cy]) => cy)));
+      return { zoom: Math.log2(scale / 512) };
+    };
+    const targets = presetTargets({ layout: MDPC_LAYOUT });
+    const screens = [
+      { viewport: { width: 1366, height: 768 }, padding: { top: 56, right: 112, bottom: 48, left: 0 } },
+      { viewport: { width: 1440, height: 900 }, padding: { top: 56, right: 112, bottom: 48, left: 360 } },
+      { viewport: { width: 1920, height: 1080 }, padding: { top: 56, right: 112, bottom: 48, left: 360 } },
+    ];
+    for (const { viewport, padding } of screens) {
+      const label = `${viewport.width} × ${viewport.height}`;
+      const fit = fitter(viewport, padding);
+      const fits = fitZooms(fit, targets);
+      const thresholds = thresholdsFromFits(fits);
+      for (const [view, threshold] of [['airfield', 'polygons'], ['ramp', 'codes']]) {
+        const { bounds } = targets[view];
+        const { bearing, pitch } = CAMERA_3D[view];
+        const turned = fit(bounds, { bearing }).zoom;
+        const zoom = tiltedFitZoom(turned, { bounds, bearing, pitch, viewport, padding, flatZoom: fits[view] });
+        expect(zoom, `${label} ${view}`).toBeGreaterThanOrEqual(fits[view] - TILT_FIT_MAX_DROP - 1e-9);
+        expect(zoom, `${label} ${view}`).toBeGreaterThan(thresholds[threshold]);
+        expect(zoom, `${label} ${view}`).toBeLessThanOrEqual(fits[view]);
+      }
+    }
+    // Measured from the turned fit alone, Aeródromo at 1366 × 768 fell under its polygon threshold: the turn costs zoom.
+    const [{ viewport, padding }] = screens;
+    const fit = fitter(viewport, padding);
+    const { bounds } = targets.airfield;
+    const turned = fit(bounds, { bearing: CAMERA_3D.airfield.bearing }).zoom;
+    const unclamped = tiltedFitZoom(turned, { bounds, ...CAMERA_3D.airfield, viewport, padding });
+    expect(unclamped).toBeLessThan(thresholdsFromFits(fitZooms(fit, targets)).polygons);
+  });
+});
+
+describe('the traffic in sight round the aircraft followed in 3D (SEG-02)', () => {
+  // At cruise, pitch 72 and the pivot 11.6 km up, the QA read a box of 0.001° under the camera (2026-11-28).
+  const speck = [[-70.156, 17.462], [-70.155, 17.463]];
+  const aircraft = [-70.141, 17.5];
+
+  it('takes in the box round the followed aircraft, beside the area in sight', () => {
+    expect(isInBounds(aircraft, speck)).toBe(false);
+    const zone = withFollowedZone(speck, aircraft, 10_000);
+    expect(isInBounds(aircraft, zone)).toBe(true);
+    expect(isInBounds(speck[0], zone) && isInBounds(speck[1], zone)).toBe(true);
+    // 10 km every way (destinationPoint takes NM): a neighbour 9 km east and one 9 km south are in; one 12 km north is not.
+    expect(isInBounds(destinationPoint(aircraft, 90, 9 / 1.852), zone)).toBe(true);
+    expect(isInBounds(destinationPoint(aircraft, 180, 9 / 1.852), zone)).toBe(true);
+    expect(isInBounds(destinationPoint(aircraft, 0, 12 / 1.852), zone)).toBe(false);
+  });
+
+  it('keeps the zone as it is without an aircraft, and null (everything) as null', () => {
+    expect(withFollowedZone(speck, null, 10_000)).toBe(speck);
+    expect(withFollowedZone(speck, [Number.NaN, 17.5], 10_000)).toBe(speck);
+    expect(withFollowedZone(null, aircraft, 10_000)).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import { mapOccupancyToRampPositions } from './positionsMapMappers';
 
 // The map is a stub that shows what the page gives it and clicks where a test says (`map.next`); the API client is a
 // stub too, so the real positions service translates its errors.
-const map = vi.hoisted(() => ({ next: null, props: null }));
+const map = vi.hoisted(() => ({ next: null, props: null, handle: null }));
 const api = vi.hoisted(() => ({ locateOccStand: null }));
 vi.mock('../../config/elevantApiClient', async importOriginal => ({
   ...(await importOriginal()), createPrivateWebApiClient: () => api,
@@ -48,13 +48,8 @@ beforeEach(() => {
 
 vi.mock('./components/PositionMap', () => ({
   default: forwardRef(function PositionMapStub(props, ref) {
-    useImperativeHandle(ref, () => ({
-      flyToPosition: vi.fn(),
-      flyToBounds: vi.fn(),
-      flyToAll: vi.fn(),
-      flyToPuj: vi.fn(),
-      resetNorth: vi.fn(),
-    }));
+    // The handle a test reads (`map.handle`): the same mocks for the whole test.
+    useImperativeHandle(ref, () => map.handle);
     map.props = props;
     const pending = props.pendingLocation;
     // What the page gives its map: the stands as they read now (`data-state`) and, inside the OCC frame, the traffic it
@@ -139,6 +134,8 @@ const query = () => new URLSearchParams(window.location.search);
 beforeEach(() => {
   window.history.replaceState({}, '', PAGE);
   map.next = { latitude: CLICK[1], longitude: CLICK[0], snapped: false };
+  map.handle = { flyToPosition: vi.fn(), flyToBounds: vi.fn(), flyToFlight: vi.fn(), flyToAll: vi.fn(), flyToPuj: vi.fn(),
+    resetNorth: vi.fn() };
   api.locateOccStand = vi.fn();
 });
 
@@ -322,11 +319,69 @@ describe('PositionsMapPage', () => {
     expect(screen.queryByText(/Aeropuerto Internacional de Punta Cana/)).not.toBeInTheDocument();
   });
 
-  it('shows "No se encontró la posición." when a search does not match any position', async () => {
+  it('shows "No se encontró ninguna posición, vuelo ni matrícula." when a search does not match any position', async () => {
     render(<PositionsMapPage status="success" data={SNAPSHOT} error={null} connection="connected" onRetry={() => {}} />);
-    const input = screen.getByPlaceholderText('Buscar posición, vuelo o matrícula...');
+    const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
     await userEvent.type(input, 'ZZZ99{enter}');
-    expect(screen.getByText('No se encontró la posición.')).toBeInTheDocument();
+    expect(screen.getByText('No se encontró ninguna posición, vuelo ni matrícula.')).toBeInTheDocument();
+  });
+
+  it('keeps every stand on the map whatever the search says, and filters only the list (QA of 2026-11-28, POS-04)', async () => {
+    const user = userEvent.setup();
+    render(<PositionsMapPage status="success" data={SNAPSHOT} error={null} connection="connected" onRetry={() => {}} />);
+    await user.click(screen.getByRole('button', { name: /lista de posiciones/i }));
+    const drawn = () => [...screen.getByTestId('position-map-stub').querySelectorAll('[data-stand]')]
+      .map(item => item.dataset.stand);
+    const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
+    // A search that matches nothing: the list empties, the map keeps its three stands, and Enter says nothing was found.
+    await user.type(input, 'ZZZ99');
+    expect(drawn()).toEqual(['A1', 'A5', 'A10']);
+    expect(within(screen.getByTestId('positions-side-panel')).queryAllByTestId('position-list-item')).toHaveLength(0);
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('No se encontró ninguna posición, vuelo ni matrícula.');
+    expect(drawn()).toEqual(['A1', 'A5', 'A10']);
+    // A stand found: the list holds it alone, the map still draws them all and brings it into sight.
+    await user.clear(input);
+    await user.type(input, 'A5{enter}');
+    expect(within(screen.getByTestId('positions-side-panel')).getAllByTestId('position-list-item')).toHaveLength(1);
+    expect(drawn()).toEqual(['A1', 'A5', 'A10']);
+    expect(map.handle.flyToPosition).toHaveBeenCalledWith('A5');
+  });
+
+  it('floats the not-found line under the field, so the bar keeps its height (POS-11)', async () => {
+    render(<PositionsMapPage status="success" data={SNAPSHOT} error={null} connection="connected" onRetry={() => {}} />);
+    const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
+    // The placeholder ends in a real ellipsis and the field is never narrower than it.
+    expect(input.getAttribute('placeholder').endsWith('…')).toBe(true);
+    expect(input.closest('[data-occ-field]').className).toMatch(/min-w-\[16rem\]/);
+    await userEvent.type(input, 'ZZZ99{enter}');
+    const error = screen.getByRole('alert');
+    expect(error).toHaveAttribute('data-occ-field-error-placement', 'float');
+    expect(error.className).toMatch(/(?:^|\s)absolute(?:\s|$)/);
+    expect(error.className).toMatch(/top-full/);
+    expect(error.closest('[data-occ-field]').className).toMatch(/(?:^|\s)relative(?:\s|$)/);
+  });
+
+  it('«Todas» frames every stand of the apron again after a terminal, also on a second click (POS-03)', async () => {
+    const user = userEvent.setup();
+    const data = { ...SNAPSHOT,
+      positions: [...POSITIONS, position({ id: 'B20', terminal: 'B', latitude: 18.57, longitude: -68.37 })] };
+    render(<PositionsMapPage status="success" data={data} error={null} connection="connected" onRetry={() => {}} />);
+    const group = screen.getByRole('group', { name: 'Filtrar por terminal' });
+    const all = data.positions.map(item => [item.longitude, item.latitude]);
+    await user.click(within(group).getByRole('button', { name: 'Terminal B' }));
+    expect(map.handle.flyToBounds).toHaveBeenLastCalledWith([[-68.37, 18.57]]);
+    // The map draws only terminal B's stand while it is chosen.
+    expect([...screen.getByTestId('position-map-stub').querySelectorAll('[data-stand]')].map(item => item.dataset.stand))
+      .toEqual(['B20']);
+    await user.click(within(group).getByRole('button', { name: 'Todas' }));
+    expect(map.handle.flyToBounds).toHaveBeenLastCalledWith(all);
+    expect(within(group).getByRole('button', { name: 'Todas' })).toHaveAttribute('aria-pressed', 'true');
+    // «Todas» again frames the apron again (the person may have moved the map), never the map's stale list.
+    await user.click(within(group).getByRole('button', { name: 'Todas' }));
+    expect(map.handle.flyToBounds).toHaveBeenCalledTimes(3);
+    expect(map.handle.flyToBounds).toHaveBeenLastCalledWith(all);
+    expect(map.handle.flyToAll).not.toHaveBeenCalled();
   });
 
   it('opens the side panel via the toolbar button and shows every position', async () => {
@@ -575,9 +630,9 @@ describe('PositionsMapPage in English', () => {
     expect(screen.getByRole('heading', { name: 'Positions map' })).toBeInTheDocument();
     expect(screen.getByText('PUJ · Punta Cana International Airport')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Filter by terminal' })).toHaveTextContent('All');
-    expect(screen.getByPlaceholderText('Search stand, flight or registration...')).toBeInTheDocument();
-    // M9: the map opens in 3D, so its tool offers the 2D view.
-    expect(screen.getByRole('button', { name: 'Switch to 2D view' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Stand, flight or registration…')).toBeInTheDocument();
+    // M9: the map opens in 3D, so its «3D view» toggle is pressed (TRA-14).
+    expect(screen.getByRole('button', { name: '3D view' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Center on PUJ' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument();
     // The count of the stands sits on the title's line, and the folded band counts them by the state the map draws.
@@ -609,8 +664,8 @@ describe('PositionsMapPage in English', () => {
   it('shows the not-found search message and the disconnected banner in English', async () => {
     renderEnglish({ forceState: 'positionsMapDisconnected' });
     expect(screen.getByText('Stale data — no connection with the positions provider.')).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText('Search stand, flight or registration...'), 'ZZZ99{enter}');
-    expect(screen.getByText('Stand not found.')).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Stand, flight or registration…'), 'ZZZ99{enter}');
+    expect(screen.getByText('No stand, flight or registration found.')).toBeInTheDocument();
   });
 });
 
@@ -683,6 +738,33 @@ describe('PositionsMapPage inside the OCC frame (PR M6)', () => {
     act(() => within(screen.getByTestId('positions-side-panel')).getByText('A2').click());
     expect(within(screen.getByTestId('position-detail-drawer')).getByRole('list', { name: 'Estado en el mapa' }))
       .toHaveTextContent('Ocupada');
+  });
+
+  it('a search for a flight, a callsign or a registration the map shows selects that aircraft (POS-04)', async () => {
+    render(framed(liveData()));
+    await flush();
+    await flush();
+    const stub = screen.getByTestId('position-map-stub');
+    const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
+    const search = value => act(() => {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    // Other traffic by its callsign, then by its registration written another way: its address is the selection.
+    search('ZZZ804');
+    expect(stub).toHaveAttribute('data-traffic-selection', `aircraft:${TRAFFIC_HEX.overflight}`);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    search('zz tst4');
+    expect(stub).toHaveAttribute('data-traffic-selection', `aircraft:${TRAFFIC_HEX.groundOnFreeStand}`);
+    // An AVIAM flight by its flight number: its flight is the selection.
+    search('ZZ9001');
+    expect(stub).toHaveAttribute('data-traffic-selection', `flight:${TRAFFIC_FLIGHT_KEY.demoArrival}`);
+    // Nothing found: it says so and the map keeps its stands.
+    const drawnBefore = stub.querySelectorAll('[data-stand]').length;
+    expect(drawnBefore).toBeGreaterThan(0);
+    search('QQ0000');
+    expect(screen.getByRole('alert')).toHaveTextContent('No se encontró ninguna posición, vuelo ni matrícula.');
+    expect(stub.querySelectorAll('[data-stand]')).toHaveLength(drawnBefore);
   });
 
   it('a flight of the URL is the map\'s selection, with its data block docked in the area the panels leave', async () => {

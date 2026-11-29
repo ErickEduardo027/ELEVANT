@@ -3,7 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LanguageScope } from '../../i18n/LanguageScope';
 import { createTranslator, resetLanguageForTests } from '../../i18n/languageStore';
-import OccFlightStrip, { flightStripName, OCC_FLIGHT_STRIP_LAYOUT, OCC_FLIGHT_STRIP_PARTS } from './OccFlightStrip';
+import OccFlightStrip, {
+  flightStripName, OCC_FLIGHT_STRIP_LAYOUT, OCC_FLIGHT_STRIP_PARTS, sameStripFlight, sameStripProps,
+} from './OccFlightStrip';
 import { occUiMessages } from './occUiMessages';
 
 afterEach(() => {
@@ -199,6 +201,18 @@ describe('OccFlightStrip', () => {
     expect(text).toHaveTextContent('ZZ9001');
   });
 
+  it('lets the status words take a second line beside a delay chip instead of cutting them (PAN-17)', () => {
+    render(strip({ flight: { ...WITHOUT_STAND, delayMinutes: 25 } }));
+    const words = stripOf(WITHOUT_STAND).querySelector('[data-part="status-words"]');
+    expect(words).toHaveTextContent('Llegada sin posición asignada');
+    expect(classesOf(words)).not.toContain('truncate');
+    expect(classesOf(words)).toContain('[overflow-wrap:anywhere]');
+    cleanup();
+    // Alone, they keep to one line.
+    render(strip({ flight: WITHOUT_STAND }));
+    expect(classesOf(stripOf(WITHOUT_STAND).querySelector('[data-part="status-words"]'))).toContain('truncate');
+  });
+
   it('a status signal draws its glyph and word; a normal status carries no hue; English inside the scope', () => {
     const urgent = { ...DEPARTURE, id: 'l:aa907', flightNumber: 'AA907', status: { label: 'Otra aeronave en su posición', signal: 'urgent' } };
     render(<>{strip()}<OccFlightStrip flight={WITHOUT_STAND} timeZone={ZONE} /><OccFlightStrip flight={urgent} timeZone={ZONE} /></>);
@@ -244,5 +258,40 @@ describe('OccFlightStrip', () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+});
+
+describe('strip memo (PERF-FLUIDEZ, 2026-11-29)', () => {
+  const onSelect = () => {};
+  const props = flight => ({ flight, selected: false, onSelect, now: NOW, timeZone: ZONE, locale: 'es-DO' });
+
+  it('a strip built again with the same fields is the same strip', () => {
+    const rebuilt = { ...DEPARTURE, time: { ...DEPARTURE.time }, status: { ...DEPARTURE.status }, searchText: 'aa905' };
+    expect(sameStripFlight(DEPARTURE, rebuilt)).toBe(true);
+    expect(sameStripProps(props(DEPARTURE), props(rebuilt))).toBe(true);
+  });
+
+  it('any field the strip draws or names makes it render again', () => {
+    const changes = [
+      { id: 'l:other' }, { direction: 'Arrival' }, { flightNumber: 'AA906' }, { counterpartIata: 'JFK' },
+      { standCode: 'A6' }, { demo: true }, { estimated: true }, { delayMinutes: 12 },
+      { time: { ...DEPARTURE.time, at: '2026-11-14T19:40:00Z' } }, { time: { ...DEPARTURE.time, kind: 'actual' } },
+      { time: { ...DEPARTURE.time, actualKind: 'Runway' } }, { time: null },
+      { status: { ...DEPARTURE.status, label: 'Embarcando' } }, { status: { ...DEPARTURE.status, signal: 'urgent' } },
+      { status: null },
+    ];
+    for (const change of changes) {
+      expect(sameStripFlight(DEPARTURE, { ...DEPARTURE, ...change }), JSON.stringify(change)).toBe(false);
+    }
+    expect(sameStripProps(props(DEPARTURE), { ...props(DEPARTURE), selected: true })).toBe(false);
+    expect(sameStripProps(props(DEPARTURE), { ...props(DEPARTURE), now: NOW + 60_000 })).toBe(false);
+    expect(sameStripProps(props(DEPARTURE), { ...props(DEPARTURE), onSelect: () => {} })).toBe(false);
+    expect(sameStripProps(props(DEPARTURE), { ...props(DEPARTURE), timeZone: 'UTC' })).toBe(false);
+  });
+
+  it('still draws what a changed strip says', () => {
+    const { rerender } = render(<OccFlightStrip {...props(DEPARTURE)} />);
+    rerender(<OccFlightStrip {...props({ ...DEPARTURE, standCode: 'B9' })} />);
+    expect(screen.getByRole('button').textContent).toContain('B9');
   });
 });

@@ -169,4 +169,26 @@ describe('StandDetailFacts', () => {
     expect(factsOf('signal').map(item => item.textContent))
       .toEqual([`${SIGNALS.notice.en}The aircraft is already on the stand. Record its arrival.`]);
   });
+
+  // POS-01 (owner decision of 2026-11-28): «Ocupado · obs.», which aircraft ADS-B sees parked there and since when.
+  it('says which aircraft is seen parked on a stand without a turnaround, and since when, in Spanish and English', () => {
+    const since = Date.parse('2026-11-13T17:52:00Z');
+    const observed = new Map([['C7', { aircraftId: 'h:0c2f1a', hex: '0C2F1A', callsign: 'AAL1619', flightNumber: null,
+      registration: 'N123AA', typeIcao: 'A321', since }]]);
+    const [seen] = withStandDisplay([stand('C7')], { nowMs: NOW, observedByStand: observed });
+    const view = render(<StandDetailFacts position={seen} />);
+    expect(screen.getByTestId('stand-detail-facts')).toHaveAttribute('data-state', 'observed');
+    expect(factsOf('state')[0]).toHaveTextContent(STAND_STATES.observed.es);
+    expect(factsOf('reason')[0]).toHaveTextContent(
+      'ADS-B ve AAL1619 · N123AA · A321 estacionado aquí desde las 13:52, sin escala asignada');
+    // The badge already says «Ocupado · obs.»: the reason does not repeat it (PAN-17's criterion, 2026-11-29).
+    expect(factsOf('reason')[0].textContent).not.toContain('Ocupado');
+    expect(factsOf('next-change')).toEqual([]);
+    view.unmount();
+    act(() => resetLanguageForTests('en'));
+    render(<LanguageScope><StandDetailFacts position={seen} /></LanguageScope>);
+    expect(factsOf('state')[0]).toHaveTextContent('Occupied · obs.');
+    expect(factsOf('reason')[0]).toHaveTextContent(
+      'ADS-B sees AAL1619 · N123AA · A321 parked here since 13:52, no turnaround assigned');
+  });
 });

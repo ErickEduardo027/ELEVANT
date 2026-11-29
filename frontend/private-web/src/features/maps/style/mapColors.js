@@ -50,10 +50,12 @@ export const MAP_COLORS = deepFreeze({
     },
     // The halo edges each aircraft: almost the colour of the dark land, a dark line on the light one.
     altitude: { stops: stops(ALTITUDE_DARK), ground: '#c4ccd2', unknown: '#8d989f', halo: '#0b1218' },
-    // The region's airports (style/referenceLayers.js): the home airport in cyan and larger, international airports
-    // green, regional ones blue, the rest white; every code in yellow.
+    // The region's airports (style/referenceLayers.js), rings with a dot in the centre: the home airport in cyan and
+    // larger, international airports white, regional ones light grey, the rest a darker grey; every code in yellow.
+    // QA of 2026-11-28 (PAN-05): no green and no blue, which on the same map are the flight categories VFR and MVFR of
+    // the METAR stations (style/weatherColors.js).
     airports: {
-      home: '#3fdcf2', international: '#3ecf6e', regional: '#4a9bf0', other: '#f2f5f7', label: '#f5d547', halo: '#07111f',
+      home: '#3fdcf2', international: '#f2f5f7', regional: '#b4c0c8', other: '#7c8890', label: '#f5d547', halo: '#07111f',
     },
     // The routes from Punta Cana (style/routeLayers.js): a warm coral that no altitude, airport or stand colour uses,
     // with its labels light on a dark halo.
@@ -70,6 +72,8 @@ export const MAP_COLORS = deepFreeze({
       arriving: { color: '#22bfe0', opacity: 0.32 },
       occupied: { color: '#e0a33a', opacity: 0.4 },
       releasing: { color: '#9b6cf0', opacity: 0.4 },
+      // An aircraft seen parked by ADS-B on a stand nobody assigned (POS-01, 2026-11-28): magenta, apart from Ocupada.
+      observed: { color: '#d8579f', opacity: 0.4 },
       disabled: { color: '#6b7780', opacity: 0.35 },
       unverified: { color: '#8a949a', opacity: 0.12 },
     },
@@ -93,9 +97,9 @@ export const MAP_COLORS = deepFreeze({
     },
     // On the light land: a mid grey on the ground, and every aircraft edged in a dark halo.
     altitude: { stops: stops(ALTITUDE_LIGHT), ground: '#69747b', unknown: '#a3acb2', halo: '#1c2830' },
-    // Darker dots, and the codes in a dark amber on a light halo: yellow does not read on a light map.
+    // Darker rings, and the codes in a dark amber on a light halo: yellow does not read on a light map.
     airports: {
-      home: '#0a7fa8', international: '#16893f', regional: '#2a62c8', other: '#3a4650', label: '#6e5200', halo: '#fdfefe',
+      home: '#0a7fa8', international: '#1c2730', regional: '#55626c', other: '#66717a', label: '#6e5200', halo: '#fdfefe',
     },
     routes: { line: '#c2334a', label: '#7a1426', halo: '#fdfefe' },
     // On the light map the night must still darken it: a deep blue-grey, lighter in weight.
@@ -108,6 +112,7 @@ export const MAP_COLORS = deepFreeze({
       arriving: { color: '#1a9fc0', opacity: 0.26 },
       occupied: { color: '#d08a20', opacity: 0.32 },
       releasing: { color: '#7d50d8', opacity: 0.3 },
+      observed: { color: '#c23f88', opacity: 0.3 },
       disabled: { color: '#7a858c', opacity: 0.3 },
       unverified: { color: '#9aa4aa', opacity: 0.12 },
     },
@@ -131,7 +136,20 @@ export function altitudeColourExpression(theme = 'dark') {
     ['interpolate', ['linear'], ['get', 'altFt'], ...scale.flat()]];
 }
 
-const channelsOf = hex => [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16));
+// The animated traffic tints every aircraft on every frame (PERF-FLUIDEZ, 2026-11-29): the scale's few colours are
+// parsed once, and the answer for a theme, ground flag and altitude is kept (a whole number of feet in practice; the
+// cache starts over past ALTITUDE_COLOUR_CACHE entries so a stream of odd altitudes cannot grow it without end).
+const channelCache = new Map();
+function channelsOf(hex) {
+  let channels = channelCache.get(hex);
+  if (!channels) {
+    channels = [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16));
+    channelCache.set(hex, channels);
+  }
+  return channels;
+}
+const ALTITUDE_COLOUR_CACHE = 4096;
+const altitudeColours = new Map();
 const hexOf = channels => `#${channels.map(value => Math.round(value).toString(16).padStart(2, '0')).join('')}`;
 
 /**
@@ -145,6 +163,17 @@ export function altitudeColour(theme = 'dark', { ground = false, altFt = -1 } = 
   if (ground === true) return groundColour;
   if (!(typeof altFt === 'number' && Number.isFinite(altFt)) || altFt < 0) return unknown;
   if (altFt <= scale[0][0]) return scale[0][1];
+  const key = `${theme}|${altFt}`;
+  let colour = altitudeColours.get(key);
+  if (colour === undefined) {
+    if (altitudeColours.size >= ALTITUDE_COLOUR_CACHE) altitudeColours.clear();
+    colour = scaleColour(scale, altFt);
+    altitudeColours.set(key, colour);
+  }
+  return colour;
+}
+
+function scaleColour(scale, altFt) {
   for (let index = 1; index < scale.length; index += 1) {
     const [feet, colour] = scale[index];
     if (altFt > feet) continue;

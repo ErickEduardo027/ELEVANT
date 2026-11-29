@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { SIGNALS, STAND_STATES, TAGS } from '../../occ-ui/statusVocabulary';
 import { AIRCRAFT_SILHOUETTE_PATH, AIRCRAFT_SILHOUETTE_VIEWBOX } from '../aircraftSilhouette';
@@ -9,9 +9,11 @@ import { MILESTONES_TOTAL } from '../stands/standModel';
 import { mapColorsFor } from '../style/mapColors';
 import { MAP_IMAGE_SHAPES } from '../style/mapImages';
 import { FLIGHT_ROUTES_GROUP, FLIGHT_ROUTE_STYLE } from '../style/flightRouteLayers';
-import { AIRPORT_KINDS } from '../style/referenceLayers';
+import { AIRPORT_KINDS, AIRPORT_RING } from '../style/referenceLayers';
+import { ROUTE_LINE_OPACITY } from '../style/routeLayers';
 import { basemapColorsFor } from '../style/mapTheme';
 import { useOptionalTheme } from '../../shell/useTheme';
+import { readPanelFolded, writePanelFolded } from '../../occ-ui/occPanelMemory';
 import { legendEntries } from './legendEntries';
 import { RAIL_FLYOUT, RAIL_KEY, railToolClass } from './railClasses';
 import { referenceLegendEntries } from './referenceLegend';
@@ -236,7 +238,7 @@ function FlightSwatch() {
 
 // The airfield items, each a small crop of the map (style/airfieldLayers.js): on the land colour, the pavement in the
 // base-map colours and the markings in --occ-text. The map draws an apron without an outline; its swatch frames the
-// patch with a hairline so its tone, barely lighter than the land, reads at this size.
+// patch with the strong joint so its tone, barely lighter than the land, reads at this size in either theme (TRA-08).
 const MARK = tokenColour('--occ-text');
 const AIRFIELD_SWATCHES = Object.freeze({
   runway: (
@@ -256,7 +258,7 @@ const AIRFIELD_SWATCHES = Object.freeze({
     </>
   ),
   apron: (
-    <rect x="3.5" y="4.5" width="13" height="11" style={{ fill: 'var(--occ-swatch-apron)', stroke: tokenColour('--occ-line'), strokeWidth: 1 }} />
+    <rect x="3.5" y="4.5" width="13" height="11" style={{ fill: 'var(--occ-swatch-apron)', stroke: tokenColour('--occ-line-strong'), strokeWidth: 1 }} />
   ),
   terminal: (
     <rect x="4.5" y="5.5" width="11" height="9" style={{ fill: 'var(--occ-swatch-building)', stroke: tokenColour('--occ-line-strong'), strokeWidth: 1 }} />
@@ -321,21 +323,25 @@ function RouteSwatch() {
   const { routes: colours } = mapColorsFor(useOptionalTheme()?.theme);
   return (
     <svg {...SWATCH_PROPS} data-swatch="route-reference">
-      <path d="M2 15 Q10 3 18 9" style={{ fill: 'none', stroke: colours.line, strokeWidth: 1.2, strokeLinecap: 'round' }} />
-      <path d="M2 18 Q10 8 18 14" style={{ fill: 'none', stroke: colours.line, strokeWidth: 3, strokeLinecap: 'round' }} />
+      {/* Thin and faint, and the one shown bright (owner decision of 2026-11-28: style/routeLayers.js). */}
+      <path d="M2 15 Q10 3 18 9" style={{ fill: 'none', stroke: colours.line, strokeWidth: 1, strokeLinecap: 'round',
+        opacity: ROUTE_LINE_OPACITY.quiet }} />
+      <path d="M2 18 Q10 8 18 14" style={{ fill: 'none', stroke: colours.line, strokeWidth: 1.8, strokeLinecap: 'round',
+        opacity: ROUTE_LINE_OPACITY.shown }} />
     </svg>
   );
 }
 function AirportSwatch({ kind }) {
   const { airports: colours } = mapColorsFor(useOptionalTheme()?.theme);
-  // A Dominican airport on the globe (M8): the dot of an international one, larger, edged in the colour of its code.
+  // A ring with a dot in its centre, as the map draws it (QA 2026-11-28, PAN-05: never a filled dot, which is a METAR
+  // station's). A Dominican airport on the globe (M8): an international one's, larger.
   const rd = kind === 'rd';
-  const style = rd
-    ? { fill: colours.international, stroke: colours.label, strokeWidth: 1.5 }
-    : { fill: colours[kind], stroke: colours.halo, strokeWidth: 1.5 };
+  const colour = rd ? colours.international : colours[kind];
   return (
     <svg {...SWATCH_PROPS} data-swatch="airport" data-airport={kind}>
-      <circle cx="10" cy="10" r={kind === 'home' ? 6.5 : rd ? 6 : 4.5} style={style} />
+      <circle cx="10" cy="10" r={kind === 'home' ? 6.5 : rd ? 6 : 4.5}
+        style={{ fill: colours.halo, stroke: colour, strokeWidth: AIRPORT_RING.width }} />
+      <circle cx="10" cy="10" r={AIRPORT_RING.centre} style={{ fill: colour }} />
     </svg>
   );
 }
@@ -366,7 +372,9 @@ function WorldBaseSwatch({ theme }) {
   const colours = mapColorsFor(theme);
   return (
     <svg {...SWATCH_PROPS} data-swatch="world-base" data-world-base={theme === 'light' ? 'light' : 'dark'}>
-      <rect x="0" y="0" width="20" height="20" rx="2" style={{ fill: colours.basemap.land }} />
+      {/* Framed in the strong joint, so the tile of the land reads on the panel in either theme (TRA-08). */}
+      <rect x="0.5" y="0.5" width="19" height="19" rx="2" data-swatch-frame
+        style={{ fill: colours.basemap.land, stroke: tokenColour('--occ-line-strong'), strokeWidth: 1 }} />
       {theme !== 'light'
         ? <circle cx="12" cy="9" r="2.5" style={{ fill: colours.basemap.placeLabel }} />
         : <path d="M0 13 L7 8 L12 11 L20 6 L20 20 L0 20 Z" style={{ fill: colours.airports.halo, opacity: 0.35 }} />}
@@ -414,16 +422,45 @@ function WideEntry({ swatch, name, hint }) {
  * height of the column and scrolling past it (occ-map.css: .occ-map-flyout); the layers menu opens in the same place,
  * so opening one closes the other. While the map follows an aircraft (follow mode) an open legend steps aside, so it
  * never covers what the camera tracks, and comes back when following ends; its button opens it meanwhile.
+ * - `memoryId` (POS-05, 2026-11-28): the legend remembers the fold its button leaves for the tab session
+ *   (occ-ui/occPanelMemory.js, keyed by that id) and starts from it, `defaultOpen` only when nothing is remembered. Only
+ *   the person's press is remembered: a fold of the map's own (a fold key, the layers menu, a panel beside it) is not.
+ * - `besideRightPanel` (POS-02, 2026-11-28): a panel floating at the right of the map is open (Mapa de posiciones' stand
+ *   inspector). The open legend steps aside while it is, as for follow mode, and comes back as the person left it when
+ *   the panel closes; its button opens it meanwhile, and then it flies out to the left of that panel
+ *   (`data-clear-right`, occ-map.css), so it never covers the panel or its «Cerrar detalle».
  */
-export default function MapLegend({ stands, bounds = null, defaultOpen = true, foldKey = null, className = '' }) {
+export default function MapLegend(props) {
   const {
     standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
     activeView, referencesOnScreen, layersMenuOpen = false, setLayersMenuOpen, follow, views, boardFilter = false,
-    view3d,
+    view3d, weatherMenuOpen = false, setWeatherMenuOpen,
   } = useOccMap();
+  // PERF-FLUIDEZ (2026-11-29): the map's context changes with everything it shares (the motion, the tooltip, the
+  // runway in use…); the legend renders only when what it reads of it does.
+  return (
+    <LegendPanel {...props} standsOnScreen={standsOnScreen} chipsOnScreen={chipsOnScreen}
+      standMarksOnScreen={standMarksOnScreen} flightsOnScreen={flightsOnScreen} airfieldOnScreen={airfieldOnScreen}
+      trafficOnScreen={trafficOnScreen} layers={layers} activeView={activeView} referencesOnScreen={referencesOnScreen}
+      layersMenuOpen={layersMenuOpen} setLayersMenuOpen={setLayersMenuOpen} following={follow?.following === true}
+      views={views} boardFilter={boardFilter} models3d={view3d?.on === true} liveries3d={view3d?.liveries === true}
+      weatherMenuOpen={weatherMenuOpen} setWeatherMenuOpen={setWeatherMenuOpen} />
+  );
+}
+
+const LegendPanel = memo(function LegendPanel({
+  stands, bounds = null, defaultOpen = true, foldKey = null, memoryId = null, besideRightPanel = false, className = '',
+  standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
+  activeView, referencesOnScreen, layersMenuOpen, setLayersMenuOpen, following, views, boardFilter, models3d, liveries3d,
+  weatherMenuOpen = false, setWeatherMenuOpen,
+}) {
   const theme = useOptionalTheme()?.theme;
   const { t, language } = useTranslation(mapMessages);
-  const [open, setOpen] = useState(defaultOpen);
+  // What the person left (memoryId) or, when nothing is remembered, `defaultOpen`.
+  const [open, setOpen] = useState(() => {
+    const folded = memoryId === null ? null : readPanelFolded(memoryId);
+    return folded === null ? defaultOpen : !folded;
+  });
   // A new fold key folds the legend (adjusted while rendering, no effect); the first one is the starting state's.
   const [heardFoldKey, setHeardFoldKey] = useState(foldKey);
   if (foldKey !== heardFoldKey) {
@@ -431,32 +468,56 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
     if (open) setOpen(false);
   }
   // The layers menu opens where the legend does: its opening folds the legend (adjusted while rendering, no effect).
-  const [heardLayersOpen, setHeardLayersOpen] = useState(layersMenuOpen);
-  if (layersMenuOpen !== heardLayersOpen) {
-    setHeardLayersOpen(layersMenuOpen);
-    if (layersMenuOpen && open) setOpen(false);
+  // So does the weather menu (CLIMA-OPCIONAL, ui/MapWeatherMenu.jsx).
+  const menuOpen = layersMenuOpen === true || weatherMenuOpen === true;
+  const [heardLayersOpen, setHeardLayersOpen] = useState(menuOpen);
+  if (menuOpen !== heardLayersOpen) {
+    setHeardLayersOpen(menuOpen);
+    if (menuOpen && open) setOpen(false);
   }
   // Follow mode (CN-32): the open legend steps aside while the map follows an aircraft and comes back when it stops
   // (adjusted while rendering, no effect). `shown` is what the button and the panel say.
-  const following = follow?.following === true;
   const [heardFollowing, setHeardFollowing] = useState(following);
   const [asideForFollow, setAsideForFollow] = useState(following);
   if (following !== heardFollowing) {
     setHeardFollowing(following);
     setAsideForFollow(following);
   }
-  const shownOpen = open && !asideForFollow;
+  // A panel at the right of the map (POS-02): the same, while it is open (adjusted while rendering, no effect).
+  const rightPanel = besideRightPanel === true;
+  const [heardRightPanel, setHeardRightPanel] = useState(rightPanel);
+  const [asideForPanel, setAsideForPanel] = useState(rightPanel);
+  if (rightPanel !== heardRightPanel) {
+    setHeardRightPanel(rightPanel);
+    setAsideForPanel(rightPanel);
+  }
+  const shownOpen = open && !asideForFollow && !asideForPanel;
   const panelId = useId();
+  const rootRef = useRef(null);
+  const buttonRef = useRef(null);
+  // Esc inside the open legend (its button or its panel) folds it and gives the focus back to its button, as the layers
+  // menu that opens in the same place (MapLayersMenu.jsx; TRA-17, QA of 2026-11-28). A listener of its own on the
+  // legend runs before the map's keys, which listen further up, on the map's root.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !shownOpen) return undefined;
+    const onKeyDown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    root.addEventListener('keydown', onKeyDown);
+    return () => root.removeEventListener('keydown', onKeyDown);
+  });
   const { flights, states, chips, signals, tags, marks, airfield } = useMemo(() => (stands === undefined
     ? legendEntries({
       stands: standsOnScreen, flights: flightsOnScreen, chips: chipsOnScreen, marks: standMarksOnScreen, airfield: airfieldOnScreen,
     })
     : legendEntries({ stands, bounds })), [stands, bounds, standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen]);
   // The traffic on screen (PR M5): the aircraft kinds, their tags and their trails.
-  // In 3D (PR M5) its kinds say whether their 3D aircraft wear a livery.
-  const models3d = view3d?.on === true;
-  // M9: with the map's liveries (Mapa de posiciones) every 3D aircraft wears its airline's.
-  const liveries3d = view3d?.liveries === true;
+  // In 3D (PR M5) its kinds say whether their 3D aircraft wear a livery (`models3d`); M9: with the map's liveries (Mapa
+  // de posiciones) every 3D aircraft wears its airline's (`liveries3d`).
   const traffic = useMemo(() => trafficLegendEntries(trafficOnScreen, { language, models3d, liveries3d }),
     [trafficOnScreen, language, models3d, liveries3d]);
   // The references on screen (PR M8).
@@ -479,20 +540,25 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
   const framesMap = references.length > 0 || airfield.length > 0;
   const shown = listsOthers || framesMap;
   if (!shown) return null;
+  // The person's press, remembered with memoryId (POS-05).
   const toggle = () => {
+    if (memoryId !== null) writePanelFolded(memoryId, shownOpen);
     if (shownOpen) {
       setOpen(false);
       return;
     }
     setLayersMenuOpen?.(false);
+    setWeatherMenuOpen?.(false);
     setAsideForFollow(false);
+    setAsideForPanel(false);
     setOpen(true);
   };
 
   return (
     // No position of its own: the panel is placed against the rail (occ-map.css), as the layers menu's.
-    <div data-testid="map-legend" className={className || undefined}>
-      <div id={panelId} hidden={!shownOpen} className={`${RAIL_FLYOUT} w-max max-w-xs overflow-y-auto`}>
+    <div ref={rootRef} data-testid="map-legend" className={className || undefined}>
+      <div id={panelId} hidden={!shownOpen} data-clear-right={rightPanel ? '' : undefined}
+        className={`${RAIL_FLYOUT} w-max max-w-xs overflow-y-auto`}>
         <ul aria-label={t('legend.title')} className="grid grid-cols-2 gap-y-1.5 text-sm text-occ-text">
           {traffic.map(entry => (
             <li key={entry.key} data-legend-traffic={entry.key}
@@ -523,12 +589,21 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
           )}
           {flights && <WideEntry swatch={<FlightSwatch />} name={t('legend.flight')} hint={t('legend.flightHint')} />}
           {chips && <WideEntry swatch={<ChipSwatch />} name={t('legend.chip')} hint={t('legend.chipHint')} />}
-          {states.map(state => (
+          {/* «Ocupado · obs.» (POS-01) says what it means below its word: ADS-B sees it, nobody assigned it. */}
+          {states.map(state => (state === 'observed' ? (
+            <li key={state} data-state={state} className="col-span-2 flex items-center gap-2">
+              <StateSwatch state={state} />
+              <span>
+                <span className="block">{word(STAND_STATES[state])}</span>
+                <span className="block text-occ-muted">{t('legend.observedHint')}</span>
+              </span>
+            </li>
+          ) : (
             <li key={state} data-state={state} className="flex items-center gap-2 pr-3">
               <StateSwatch state={state} />
               <span>{word(STAND_STATES[state])}</span>
             </li>
-          ))}
+          )))}
           {signals.map(signal => (
             <li key={signal} data-signal={signal} className="flex items-center gap-2 pr-3">
               <SignalSwatch signal={signal} />
@@ -578,6 +653,7 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
         </ul>
       </div>
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={shownOpen}
         aria-controls={panelId}
@@ -594,4 +670,4 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
       </button>
     </div>
   );
-}
+});

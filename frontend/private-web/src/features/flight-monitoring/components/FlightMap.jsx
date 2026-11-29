@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { useOptionalOccShellChannel } from '../../admin-occ/shell/occShellContext';
 import { useOccStation } from '../../admin-occ/useOccStation';
+import { airborneFlightKeys } from '../../dashboard/noc/boardModel';
 import { counterpartPoint } from '../../maps/airport/worldAirports';
 import { PUJ_ARP, defaultFlightView, lngLatOf } from '../../maps/core/cameraPresets';
 import { matchFlight } from '../../maps/core/mapSelection';
 import OccMap from '../../maps/core/OccMap';
 import { useOccMap } from '../../maps/core/OccMapContext';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import { useMapSelection } from '../../maps/core/useMapSelection';
 import { mapMessages } from '../../maps/mapMessages';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
@@ -19,6 +21,7 @@ import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
 import MapFollowButton from '../../maps/ui/MapFollowButton';
 import MapLayersMenu from '../../maps/ui/MapLayersMenu';
+import MapWeatherMenu from '../../maps/ui/MapWeatherMenu';
 import MapLegend from '../../maps/ui/MapLegend';
 import MapMotionControl from '../../maps/ui/MapMotionControl';
 import MapPresetSwitcher from '../../maps/ui/MapPresetSwitcher';
@@ -31,8 +34,14 @@ import { flightMonitoringMessages } from '../flightMonitoringMessages';
 import { CrosshairIcon, RotateCcwIcon } from './icons';
 
 const EMPTY = Object.freeze([]);
-// Room left around the flights and PUJ when «Restablecer vista» frames them.
-const RESET_PADDING_PX = 60;
+// Room left around the flights and PUJ when «Restablecer vista» frames them, inside the area the panels and the control
+// column leave (OccMap's camera padding); at the bottom it also clears the key of the map, the altitude scale over the
+// credit of the aircraft data, and MapLibre's scale (QA of 2026-11-28, MON-02).
+const RESET_MARGIN_PX = 60;
+const RESET_KEY_STRIP_PX = 100;
+const RESET_PADDING = Object.freeze({
+  top: RESET_MARGIN_PX, right: RESET_MARGIN_PX, bottom: RESET_MARGIN_PX + RESET_KEY_STRIP_PX, left: RESET_MARGIN_PX,
+});
 // The data block is docked at the top left of the area the page's floating panels leave in sight (OccMap's inset
 // variables, M1), so it never follows the aircraft on screen and never goes under the board.
 const DOCKED_BLOCK_STYLE = Object.freeze({
@@ -94,10 +103,13 @@ function FlightMapView({
     if (mapRef.current?.flyToFlight(String(selectedFlightId))) flownRef.current = selectedFlightId;
   }, [selectedFlightId, flights, trafficAircraft]);
 
+  // «Restablecer vista»: with an empty board, the opening framing of the Dominican Republic and Puerto Rico (ADR-0043
+  // M8; QA of 2026-11-28, MON-02: not every AVIAM aircraft the traffic draws, which may be anywhere in the world); else
+  // PUJ with the board's flights and the AVIAM aircraft the traffic draws for them.
   function resetView() {
-    const points = [...flights.map(lngLatOf).filter(Boolean), ...framePoints];
+    const points = flights.length === 0 ? EMPTY : [...flights.map(lngLatOf).filter(Boolean), ...framePoints];
     if (points.length === 0) mapRef.current?.flyToPreset(OPENING_VIEW);
-    else mapRef.current?.flyToBounds([PUJ_ARP, ...points], { padding: RESET_PADDING_PX });
+    else mapRef.current?.flyToBounds([PUJ_ARP, ...points], { padding: RESET_PADDING });
   }
 
   return (
@@ -115,6 +127,7 @@ function FlightMapView({
       flights={drawnFlights ?? flights}
       traffic={traffic}
       weather={weather}
+      weatherMemory={WEATHER_SCREENS.monitoring}
       selection={selection}
       onSelect={onSelect ?? handleSelect}
       labels={{
@@ -125,10 +138,9 @@ function FlightMapView({
       fallbackItems={fallbackItems}
       onFallbackSelect={selectFlight}
     >
-      {panels}
-      {children}
       {/* The control rail (CN-32): the views and 3D, «Seguir», the screen's two framing tools in one slab, the pause,
-          «Capas» and «Leyenda». */}
+          «Capas» and «Leyenda». First among the map's
+          children, so the keyboard reaches it right after MapLibre's controls (TRA-02). */}
       <MapDock>
         <MapPresetSwitcher />
         <MapFollowButton />
@@ -144,10 +156,13 @@ function FlightMapView({
           </button>
         </div>
         <MapMotionControl />
+        <MapWeatherMenu />
         <MapLayersMenu />
         {/* Folded at first (CN-32): it flies out over the map, which opens clear. */}
         <MapLegend defaultOpen={false} />
       </MapDock>
+      {panels}
+      {children}
     </OccMap>
   );
 }
@@ -205,9 +220,13 @@ function LiveFlightMap({
   // The chosen flight as the map flights know it, with every map flight (U5): the page's inspector reads its milestones
   // from them (both legs of a visit share its operation), with no read of its own. Told again on each new read.
   const chosenMapFlight = selectedFlightId == null ? null : matchFlight(mapFlights, String(selectedFlightId)) ?? null;
+  // PAN-02: the map flights whose aircraft is live in the air, kept by their keys so a new position of the same
+  // aircraft tells the page nothing new.
+  const airborneKey = [...airborneFlightKeys(situation.aircraft)].sort().join(' ');
+  const airborneKeys = useMemo(() => (airborneKey === '' ? EMPTY : airborneKey.split(' ')), [airborneKey]);
   useEffect(() => {
-    onSelectionFlights?.({ flight: chosenMapFlight, flights: mapFlights });
-  }, [onSelectionFlights, chosenMapFlight, mapFlights]);
+    onSelectionFlights?.({ flight: chosenMapFlight, flights: mapFlights, airborneKeys });
+  }, [onSelectionFlights, chosenMapFlight, mapFlights, airborneKeys]);
   // The ELEVANT flights the traffic draws, by key: the page does not draw them a second time.
   const drawnKeys = useMemo(() => new Set(situation.aircraft
     .filter(item => item.kind === 'aviam' && isDrawn(item)).map(item => item.flightKey)), [situation]);
@@ -287,14 +306,17 @@ function SelectionCard({ target, detail, slot = null, ...block }) {
   if (target === null || engineStatus === 'unavailable') return detail;
   const followProps = { onFollow: follow.available ? follow.toggle : null, following: follow.following };
   if (slot) return createPortal(<FlightDataBlock target={target} variant="embedded" {...followProps} {...block} />, slot);
-  return <FlightDataBlock target={target} style={DOCKED_BLOCK_STYLE} {...followProps} {...block} />;
+  // MON-07: docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css: .occ-map-docked-block).
+  return <FlightDataBlock target={target} style={DOCKED_BLOCK_STYLE} className="occ-map-docked-block" {...followProps}
+    {...block} />;
 }
 
 /**
  * The map of Monitoreo de vuelos. Inside the OCC shell (its channel present) it draws the live traffic of the station
  * (LiveFlightMap); elsewhere (isolated screens and the tests) the same map without live traffic, with the page's card
- * of its selected flight (`detail`). `onSelectionFlights({ flight, flights })` (U5) hears, inside the shell, the chosen
- * flight as the map flights know it (`null` when they do not) and the map flights themselves, after each read.
+ * of its selected flight (`detail`). `onSelectionFlights({ flight, flights, airborneKeys })` (U5) hears, inside the
+ * shell, the chosen flight as the map flights know it (`null` when they do not), the map flights themselves, after
+ * each read, and the keys of those whose aircraft is live in the air (PAN-02, boardModel.js: airborneFlightKeys).
  * `dataBlockSlot` (CN-32), an element of the page's side panel, receives the chosen flight's live data block.
  * `emphasisedFlightIds` (M8), the ids of the page's flights the board's filter keeps (`null` for every flight): inside
  * the shell the map dims the other AVIAM aircraft and their routes.

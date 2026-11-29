@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TAG_YIELD_LAYER_IDS, UNDER_TAG } from '../style/labelPriority';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint } from '../airport/geo';
 import { GROUND_TRAFFIC_3D_RADIUS_M, liveryInstanceColours } from '../aircraft/instancePlan';
@@ -6,9 +7,10 @@ import { LIVERIES } from '../aircraft/liveries';
 import { mercatorFrame } from '../aircraft/instancePlan';
 import { createKeyframes, writeKeyframes } from '../traffic/keyframes';
 import {
-  AIRCRAFT_3D_SLOT, DETAIL_MIN_ZOOM, GOVERNOR, GOVERNOR_PAUSED, MODE_3D_STORAGE_KEY, RETRY_LOAD_MS,
-  createAircraft3dController, createGovernor, detailOf, parkedFromStands, parkedTrafficByStand, projected3d, readMode3d,
-  translatePick, writeMode3d,
+  AIRCRAFT_3D_SLOT, DETAIL_MIN_ZOOM, FOLLOW_PROFILE_START, FOLLOW_STEPS, GOVERNOR, GOVERNOR_PAUSED,
+  MODE_3D_STORAGE_KEY, RETRY_LOAD_MS, WATCHDOG, WARM_TYPES_LIMIT, createAircraft3dController, createGovernor,
+  createWatchdog, detailOf, prefersReducedMotion, followQuality, gpuProfileOf, parkedFromStands, parkedTrafficByStand, projected3d,
+  readMode3d, translatePick, warmTypesOf, writeMode3d,
 } from './aircraft3d';
 import { GLOBE_MERCATOR_ZOOM } from '../style/occStyle';
 import { OUTSIDE_FILTER_OPACITY } from '../traffic/trafficLayers';
@@ -237,8 +239,15 @@ describe('the governor', () => {
 
 // The controller's world: an engine that records its custom layers, a chunk that resolves when told, a stub layer.
 // `reports`: the stub layer says what its last frame drew (drawnNow, HOTFIX-3D), at first nothing.
-function world({ fail = false, webgl = true, liveries = false, animate = false, reports = false } = {}) {
+// `gpu` the renderer rendererInfo names (ANTICONGELAMIENTO-3D: the watchdog's profile); `longTask(ms, at)` plays a long
+// task to the watchdog's listener while it listens; `reducedMotion` what the browser asks (prefers-reduced-motion).
+function world({ fail = false, webgl = true, liveries = false, animate = false, reports = false, gpu = null,
+  governor = true, reducedMotion = false } = {}) {
   let clock = 0;
+  let onLongTask = null;
+  const stopLongTasks = vi.fn(() => {
+    onLongTask = null;
+  });
   let frameT = 0;
   let resolveLoad;
   let rejectLoad;
@@ -256,17 +265,30 @@ function world({ fail = false, webgl = true, liveries = false, animate = false, 
     setPixelRatio: vi.fn(ratio => {
       engine.ratio = ratio;
     }),
+    // QA 2026-11-28: the map's words under a box, and their feature-state.
+    featuresIn: vi.fn(() => []),
+    setFeatureState: vi.fn(),
+    rendererInfo: () => (gpu === null ? null : { renderer: gpu, vendor: 'Google Inc.' }),
+    skySuppressed: false,
+    setSkySuppressed: vi.fn(on => {
+      engine.skySuppressed = on;
+    }),
+    tileLod: 'full',
+    setTileLod: vi.fn(value => {
+      engine.tileLod = value;
+    }),
   };
   const made = [];
   const modules = {
     three: {},
     createAircraft3dLayer: vi.fn(options => {
       const layer = {
-        id: 'occ-aircraft-3d', options, quality: { shadows: true, dropLines: true },
+        id: 'occ-aircraft-3d', options, quality: { shadows: true, dropLines: true }, detail: 'l2',
         render: vi.fn(),
         pick: vi.fn(() => ({ kind: 'aircraft', id: 'f:k-1' })),
-        setQuality(next) {
+        setQuality({ detail, ...next }) {
           Object.assign(layer.quality, next);
+          if (detail !== undefined) layer.detail = detail;
           return { ...layer.quality };
         },
         stats: () => ({ meshes: 1, instances: 2, failed: false, lost: false }),
@@ -285,6 +307,11 @@ function world({ fail = false, webgl = true, liveries = false, animate = false, 
   const controller = createAircraft3dController({
     engine, originLngLat: ARP, fieldElevationM: 14, load, onChange, now: () => clock, getNow: () => Date.parse('2026-11-13T15:00:00Z'),
     webgl: () => webgl, liveries, animate, frameTime: () => frameT,
+    governor, reducedMotion: () => reducedMotion,
+    longTasks: listener => {
+      onLongTask = listener;
+      return stopLongTasks;
+    },
   });
   const settle = async () => {
     if (fail) rejectLoad();
@@ -305,6 +332,10 @@ function world({ fail = false, webgl = true, liveries = false, animate = false, 
       clock += ms;
       made.at(-1).render();
     },
+    longTask: (ms, at = clock) => onLongTask?.(ms, at),
+    listening: () => onLongTask !== null,
+    stopLongTasks,
+    now: () => clock,
   };
 }
 
@@ -545,6 +576,61 @@ describe('createAircraft3dController', () => {
     controller.plan({ aircraft: [copa], zoom: 9, minZoom: 15 });
     expect(engine.layers).toEqual([]);
     expect(controller.state().follow).toBe('off');
+  });
+
+  // QA 2026-11-28 (PAN-03, TRA-19, POS-15): the station codes, the runway wind, the rings and the stand codes under a
+  // tag of the animated traffic give way to it (style/labelPriority.js).
+  it('hides the map’s words under the tags the layer laid out, and shows them again once no tag covers them', async () => {
+    const { controller, made, settle, engine } = world();
+    controller.setEnabled(true);
+    controller.plan({ aircraft: [aviam('f:k-1')], ...AT_RAMP });
+    await settle();
+    engine.featuresIn.mockImplementation(box => (box[0][0] < 100
+      ? [{ source: 'occ-weather-stations', id: 'MDPC' }] : [{ source: 'occ-stand-labels', id: 'A7' }]));
+    made[0].options.onTagBoxes([{ id: 'a', left: 10, top: 10, right: 60, bottom: 24 }]);
+    expect(engine.featuresIn).toHaveBeenCalledWith([[11, 11], [59, 23]], TAG_YIELD_LAYER_IDS);
+    expect(engine.setFeatureState.mock.calls).toEqual([['occ-weather-stations', 'MDPC', { [UNDER_TAG]: true }]]);
+    engine.setFeatureState.mockClear();
+    made[0].options.onTagBoxes([{ id: 'a', left: 200, top: 10, right: 260, bottom: 24 }]);
+    expect(engine.setFeatureState.mock.calls).toEqual([
+      ['occ-weather-stations', 'MDPC', { [UNDER_TAG]: false }], ['occ-stand-labels', 'A7', { [UNDER_TAG]: true }],
+    ]);
+    engine.setFeatureState.mockClear();
+    made[0].options.onTagBoxes([]);
+    expect(engine.setFeatureState.mock.calls).toEqual([['occ-stand-labels', 'A7', { [UNDER_TAG]: false }]]);
+  });
+
+  // QA-PANORAMA-3 (2026-11-29): while the person drags the map nothing is asked; with the camera still, a tag that did
+  // not move keeps what was found under it.
+  it('asks the map for the words under the tags neither while it is dragged nor again for a tag that stayed', async () => {
+    const { controller, made, settle, engine } = world();
+    let interacting = true;
+    engine.isInteracting = () => interacting;
+    engine.getCamera = () => ({ center: [-68.36, 18.57], zoom: 9, bearing: 0, pitch: 0 });
+    engine.getViewport = () => ({ width: 1440, height: 900 });
+    controller.setEnabled(true);
+    controller.plan({ aircraft: [aviam('f:k-1')], ...AT_RAMP });
+    await settle();
+    const box = { id: 'a', left: 10, top: 10, right: 60, bottom: 24 };
+    made[0].options.onTagBoxes([box]);
+    expect(engine.featuresIn).not.toHaveBeenCalled();
+    interacting = false;
+    made[0].options.onTagBoxes([box]);
+    made[0].options.onTagBoxes([box]);
+    expect(engine.featuresIn).toHaveBeenCalledTimes(1);
+  });
+
+  it('SEG-05: each write names the types to warm, the followed and the chosen aircraft first', async () => {
+    const { controller, made, settle } = world();
+    const copa = aviam('f:k-9', { typeIcao: 'B738' });
+    const other = { ...aviam('f:x', { typeIcao: 'A320' }), kind: 'other' };
+    controller.plan({ aircraft: [copa, other], zoom: 9, minZoom: 15, followedId: 'f:x' });
+    await settle();
+    const first = made[0].options.getInstances();
+    expect(first.warm).toEqual(['A320', 'B738']);
+    // The same types again: the same array, so the layer reads nothing new.
+    controller.plan({ aircraft: [copa, other], zoom: 9, minZoom: 15, followedId: 'f:x' });
+    expect(made[0].options.getInstances().warm).toBe(first.warm);
   });
 
   it('HOTFIX-3D: «Seguir en 3D» keeps the 2D symbol of the followed aircraft until the layer really drew its model', async () => {
@@ -993,5 +1079,282 @@ describe('the animated traffic with the liveries, the close-up view and the boar
     controller.setOutside(null);
     at(1_000);
     expect(opacityOf(getInstances().sprites, 'f:k-2')).toBe(1);
+  });
+});
+
+describe('warmTypesOf (SEG-05)', () => {
+  const item = (id, typeIcao, kind = 'other') => ({ id, typeIcao, kind });
+
+  it('names the followed, then the chosen, then the ELEVANT flights, then the other traffic, once each', () => {
+    const aircraft = [item('a', 'A320'), item('b', 'B738', 'aviam'), item('c', 'E190'), item('d', 'B738')];
+    const parked = [item('p', 'B39M', 'aviam')];
+    expect(warmTypesOf(aircraft, parked, { selectedId: 'c' })).toEqual(['E190', 'B39M', 'B738', 'A320']);
+    expect(warmTypesOf(aircraft, parked, { followedId: 'a', selectedId: 'c' })).toEqual(['A320', 'E190', 'B39M', 'B738']);
+    expect(warmTypesOf(aircraft, parked)).toEqual(['B39M', 'B738', 'A320', 'E190']);
+  });
+
+  it('keeps to its limit and to the types the app models', () => {
+    const aircraft = ['A319', 'A320', 'A321', 'B738', 'B739', 'E190'].map((type, index) => item(`t${index}`, type));
+    expect(warmTypesOf(aircraft)).toHaveLength(WARM_TYPES_LIMIT);
+    expect(warmTypesOf(aircraft, [], { limit: 2 })).toEqual(['A319', 'A320']);
+    // A designator outside the table (a generic airframe) has no model to warm.
+    expect(warmTypesOf([item('x', 'ZZZZ'), item('y', null)])).toEqual([]);
+    expect(Object.isFrozen(warmTypesOf())).toBe(true);
+  });
+});
+
+describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
+  // `count` frames of `dt` ms from `start`; answers the steps taken and the instant after the last frame.
+  const frames = (watchdog, { dt, count, start = 0 }) => {
+    const steps = [];
+    let at = start;
+    for (let index = 0; index < count; index += 1) {
+      at += dt;
+      const step = watchdog.frame(dt, at);
+      if (step !== 0) steps.push(step);
+    }
+    return { steps, at };
+  };
+
+  it('a single long task over the block steps down at once, one step per settle, in the order of the plan', () => {
+    const watchdog = createWatchdog();
+    expect(watchdog.level).toBe(0);
+    expect(watchdog.longTask(WATCHDOG.blockMs - 1, 1_000)).toBe(0);
+    // No two seconds of slow frames first: the one block is enough.
+    expect(watchdog.longTask(240, 1_000)).toBe(-1);
+    expect([...watchdog.reductions()]).toEqual(['detail']);
+    expect(watchdog.reduced).toBe(true);
+    // The same block's echo (its frame gap, its step's own cost) inside the settle takes no second step.
+    expect(watchdog.frame(240, 1_050)).toBe(0);
+    expect(watchdog.longTask(300, 1_000 + WATCHDOG.settleMs - 1)).toBe(0);
+    let at = 1_000;
+    for (const expected of FOLLOW_STEPS.standard.slice(1)) {
+      at += WATCHDOG.settleMs;
+      expect(watchdog.longTask(400, at)).toBe(-1);
+      expect(watchdog.reductions().has(expected)).toBe(true);
+    }
+    expect([...watchdog.reductions()]).toEqual(['detail', 'shadows', 'sky', 'pixelRatio', 'tiles']);
+    // At the bottom nothing more.
+    expect(watchdog.longTask(400, at + WATCHDOG.settleMs)).toBe(0);
+    expect(watchdog.level).toBe(FOLLOW_STEPS.standard.length);
+  });
+
+  it('two frames over 100 ms in a row, or one over the block, step down; one alone and reduced motion do not', () => {
+    const watchdog = createWatchdog();
+    let { at } = frames(watchdog, { dt: 16, count: 30 });
+    expect(watchdog.frame(120, (at += 120))).toBe(0);
+    ({ at } = frames(watchdog, { dt: 16, count: 5, start: at }));
+    expect(watchdog.level).toBe(0);
+    expect(watchdog.frame(120, (at += 120))).toBe(0);
+    expect(watchdog.frame(130, (at += 130))).toBe(-1);
+    expect(watchdog.level).toBe(1);
+    ({ at } = frames(watchdog, { dt: 16, count: 200, start: at }));
+    expect(watchdog.frame(WATCHDOG.blockMs + 20, (at += WATCHDOG.blockMs + 20))).toBe(-1);
+    expect(watchdog.level).toBe(2);
+    // A block or a step needs the normal rate again before the next frame counts: after a burst, ticks of a second
+    // take one step at most, and one per burst (review of 2026-11-29).
+    const bursts = createWatchdog();
+    ({ at } = frames(bursts, { dt: 16, count: 30 }));
+    expect(frames(bursts, { dt: 1_000, count: 30, start: at }).steps).toEqual([-1]);
+    expect(bursts.level).toBe(1);
+
+    // Under reduced motion the frame loop ticks once a second: no tick is a block.
+    const still = createWatchdog();
+    expect(frames(still, { dt: 1_000, count: 30 }).steps).toEqual([]);
+    // A gap past maxGapMs is the map idling, or a hidden tab: no frame; and the frames after it start over.
+    const idle = createWatchdog();
+    ({ at } = frames(idle, { dt: 16, count: 30 }));
+    expect(idle.frame(WATCHDOG.maxGapMs + 1, at + WATCHDOG.maxGapMs + 1)).toBe(0);
+    expect(idle.frame(150, at + WATCHDOG.maxGapMs + 151)).toBe(0);
+    expect(idle.level).toBe(0);
+    // A frame not drawn continuously (a render a write asked for) is no frame either.
+    expect(idle.frame(400, at + 5_000, { continuous: false })).toBe(0);
+    expect(idle.level).toBe(0);
+  });
+
+  it('recovers one step at a time with margin, and waits twice as long after a relapse', () => {
+    const watchdog = createWatchdog();
+    watchdog.longTask(300, 0);
+    watchdog.longTask(300, WATCHDOG.settleMs);
+    expect(watchdog.level).toBe(2);
+    // Frames with no margin (25 ms) never bring a step back.
+    let { steps, at } = frames(watchdog, { dt: 25, count: 2_000, start: WATCHDOG.settleMs });
+    expect(steps).toEqual([]);
+    // 60 frames a second: one step after recoverMs of margin (the window's mean under marginFrameMs first), not before.
+    ({ steps, at } = frames(watchdog, { dt: 1_000 / 60, count: (WATCHDOG.recoverMs - 500) * 0.06, start: at }));
+    expect(steps).toEqual([]);
+    ({ steps, at } = frames(watchdog, { dt: 1_000 / 60, count: 3_000 * 0.06, start: at }));
+    expect(steps).toEqual([1]);
+    expect(watchdog.level).toBe(1);
+    // A block right after the step up: down again, and the next step up waits twice as long.
+    expect(watchdog.longTask(300, at + 1_000)).toBe(-1);
+    at += 1_000;
+    ({ steps, at } = frames(watchdog, { dt: 1_000 / 60, count: (WATCHDOG.recoverMs * 1.5) * 0.06, start: at }));
+    expect(steps).toEqual([]);
+    ({ steps, at } = frames(watchdog, { dt: 1_000 / 60, count: (WATCHDOG.recoverMs * 0.5 + 2_000) * 0.06, start: at }));
+    expect(steps).toEqual([1]);
+    expect(watchdog.level).toBe(1);
+    // A short long task (no block) takes no step.
+    expect(watchdog.longTask(90, at)).toBe(0);
+    expect(watchdog.level).toBe(1);
+    // «Restaurar»: all of it back at once.
+    expect(watchdog.restore()).toBe(true);
+    expect(watchdog.level).toBe(0);
+    expect(watchdog.reduced).toBe(false);
+    expect(watchdog.restore()).toBe(false);
+  });
+
+  it('prefersReducedMotion reads the browser setting live, and says false where it cannot', () => {
+    const query = { matches: false };
+    const match = vi.fn(() => query);
+    const reduced = prefersReducedMotion(match);
+    expect(match).toHaveBeenCalledWith('(prefers-reduced-motion: reduce)');
+    expect(reduced()).toBe(false);
+    query.matches = true;
+    expect(reduced()).toBe(true);
+    expect(match).toHaveBeenCalledTimes(1);
+    expect(prefersReducedMotion(null)()).toBe(false);
+  });
+
+  it('chooses the light profile from the GPU rendererInfo names, and starts it at L1 and a pixel ratio of 1', () => {
+    expect(gpuProfileOf('ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)'))
+      .toBe('modest');
+    expect(gpuProfileOf({ renderer: 'ANGLE (Intel, Intel(R) HD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)' }))
+      .toBe('modest');
+    expect(gpuProfileOf('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x00009A49) Direct3D11 vs_5_0 ps_5_0, D3D11)'))
+      .toBe('modest');
+    expect(gpuProfileOf('Mesa Intel(R) UHD Graphics 620 (KBL GT2)')).toBe('modest');
+    expect(gpuProfileOf('ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('modest');
+    expect(gpuProfileOf('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe('modest');
+    expect(gpuProfileOf('Mali-G78')).toBe('modest');
+    expect(gpuProfileOf('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)'))
+      .toBe('standard');
+    expect(gpuProfileOf('ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('standard');
+    expect(gpuProfileOf('Apple M2')).toBe('standard');
+    expect(gpuProfileOf(null)).toBe('standard');
+    expect(gpuProfileOf({ renderer: '' })).toBe('standard');
+
+    const watchdog = createWatchdog({ profile: 'modest' });
+    expect(watchdog.level).toBe(FOLLOW_PROFILE_START.modest);
+    expect([...watchdog.reductions()]).toEqual(['detail', 'pixelRatio']);
+    // Its own start is no notice; a block under it is.
+    expect(watchdog.reduced).toBe(false);
+    expect(followQuality(0, watchdog.reductions())).toMatchObject({ detail: 'l1', pixelRatio: 1, shadows: true,
+      sky: true, tiles: 'full' });
+    // With margin it climbs out of the light profile, the pixel ratio first.
+    const { steps } = frames(watchdog, { dt: 1_000 / 60, count: (WATCHDOG.recoverMs + 2_500) * 0.06 });
+    expect(steps).toEqual([1]);
+    expect([...watchdog.reductions()]).toEqual(['detail']);
+    expect(watchdog.reduced).toBe(false);
+  });
+
+  it('followQuality takes the most reduced of the governor and the watchdog', () => {
+    expect(followQuality(0, new Set())).toEqual({ shadows: true, dropLines: true, detail: 'l2', sky: true,
+      tiles: 'full', pixelRatio: null });
+    expect(followQuality(1, new Set())).toMatchObject({ shadows: false, dropLines: false, pixelRatio: null });
+    expect(followQuality(2, new Set())).toMatchObject({ pixelRatio: GOVERNOR.pixelRatios[0] });
+    expect(followQuality(2, new Set(['pixelRatio']))).toMatchObject({ pixelRatio: 1 });
+    expect(followQuality(0, new Set(FOLLOW_STEPS.standard))).toEqual({ shadows: false, dropLines: false, detail: 'l1',
+      sky: false, tiles: 'reduced', pixelRatio: 1 });
+  });
+});
+
+describe('the watchdog of the controller while it follows in 3D (ANTICONGELAMIENTO-3D)', () => {
+  const copa = aviam('f:k-9', { callsign: 'CMP893', registration: 'zz-cmp1', typeIcao: 'B738' });
+  const follow = async w => {
+    w.controller.setFollowing(true);
+    w.controller.plan({ aircraft: [copa], zoom: 9, minZoom: 15, followedId: 'f:k-9' });
+    await w.settle();
+    w.controller.plan({ aircraft: [copa], zoom: 9, minZoom: 15, followedId: 'f:k-9' });
+  };
+
+  it('a long task while it follows lightens the 3D at once, says so, and «Restaurar» gives it back', async () => {
+    const w = world();
+    const { controller, made, engine, onChange } = w;
+    expect(w.listening()).toBe(false);
+    await follow(w);
+    expect(w.listening()).toBe(true);
+    expect(controller.state().quality).toEqual({ reduced: false, profile: 'standard', level: 0, steps: [] });
+    expect(made[0].detail).toBe('l2');
+    onChange.mockClear();
+    w.longTask(260);
+    expect(made[0].detail).toBe('l1');
+    expect(controller.state().quality).toMatchObject({ reduced: true, level: 1, steps: ['detail'] });
+    await Promise.resolve();
+    expect(onChange).toHaveBeenCalled();
+    // Further blocks, one per settle: the shadows, the sky, the pixel ratio, the tiles.
+    for (let step = 0; step < 4; step += 1) {
+      w.advance(WATCHDOG.settleMs);
+      w.longTask(400);
+    }
+    expect(made[0].quality).toEqual({ shadows: false, dropLines: false });
+    expect(engine.skySuppressed).toBe(true);
+    expect(engine.ratio).toBe(1);
+    expect(engine.tileLod).toBe('reduced');
+    // «Restaurar»: everything back at once, and the notice goes.
+    controller.restoreQuality();
+    expect(controller.state().quality).toMatchObject({ reduced: false, level: 0 });
+    expect(made[0].detail).toBe('l2');
+    expect(made[0].quality).toEqual({ shadows: true, dropLines: true });
+    expect(engine.skySuppressed).toBe(false);
+    expect(engine.ratio).toBe(2);
+    expect(engine.tileLod).toBe('full');
+    // Frame gaps count too: two frames over 100 ms after the map drew at its rate.
+    w.advance(WATCHDOG.settleMs);
+    for (let index = 0; index < 10; index += 1) w.frame(16);
+    w.frame(120);
+    w.frame(120);
+    expect(controller.state().quality).toMatchObject({ reduced: true, level: 1 });
+    // The follow over: it stops listening and all it took away comes back.
+    controller.setFollowing(false);
+    expect(w.stopLongTasks).toHaveBeenCalled();
+    expect(w.listening()).toBe(false);
+    expect(controller.state().quality).toBeNull();
+    expect(made[0].detail).toBe('l2');
+  });
+
+  it('on an Intel UHD it starts in the light profile, L1 at a pixel ratio of 1, and climbs back with margin', async () => {
+    const w = world({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+    await follow(w);
+    expect(w.controller.state().quality).toMatchObject({ profile: 'modest', reduced: false, level: 2 });
+    expect(w.made[0].detail).toBe('l1');
+    expect(w.engine.ratio).toBe(1);
+    expect(w.made[0].quality).toEqual({ shadows: true, dropLines: true });
+    expect(w.engine.skySuppressed).toBe(false);
+    // Fast frames for longer than recoverMs: the pixel ratio comes back first, then the L2 model.
+    for (let index = 0; index < (WATCHDOG.recoverMs + 3_000) / 16; index += 1) w.frame(16);
+    expect(w.engine.ratio).toBe(2);
+    expect(w.made[0].detail).toBe('l1');
+    for (let index = 0; index < (WATCHDOG.recoverMs + 1_000) / 16; index += 1) w.frame(16);
+    expect(w.made[0].detail).toBe('l2');
+    expect(w.controller.state().quality).toMatchObject({ profile: 'modest', level: 0 });
+  });
+
+  it('under reduced motion it hears no frame, only the long tasks: bursts then once-a-second ticks take no step', async () => {
+    // Review of 2026-11-29: MapLibre draws bursts between the follow's 1 s ticks (tiles, writes, a drag); each tick after
+    // a burst looked like a block, and the 3D fell to the bottom and never came back.
+    const w = world({ reducedMotion: true });
+    await follow(w);
+    for (let round = 0; round < 10; round += 1) {
+      for (let index = 0; index < 30; index += 1) w.frame(16);
+      for (let index = 0; index < 5; index += 1) w.frame(1_000);
+    }
+    expect(w.controller.state().quality).toMatchObject({ reduced: false, level: 0, steps: [] });
+    expect(w.made[0].detail).toBe('l2');
+    // A real block is still heard, from its long task.
+    w.longTask(300);
+    expect(w.controller.state().quality).toMatchObject({ reduced: true, level: 1, steps: ['detail'] });
+  });
+
+  it('never watches a follow without the 3D camera, nor a map without its governor (the map lab)', async () => {
+    const w = world();
+    w.controller.plan({ aircraft: [copa], zoom: 9, minZoom: 15, followedId: 'f:k-9' });
+    await w.settle();
+    expect(w.listening()).toBe(false);
+    expect(w.controller.state().quality).toBeNull();
+    const lab = world({ governor: false });
+    await follow(lab);
+    expect(lab.listening()).toBe(false);
+    expect(lab.controller.state().quality).toBeNull();
   });
 });

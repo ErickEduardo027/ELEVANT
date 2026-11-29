@@ -35,6 +35,8 @@ import { VIEW_NAMES } from './cameraPresets';
 // - layers menu (PR M5, core/layersMenu.js): `layers` (`{ keys, values }`: the keys the map can show and whether each is
 //   on now), `setLayer(key, on)`, `layersMenuOpen`, `setLayersMenuOpen(open)` and `registerLayersMenu()`, which a menu
 //   on screen calls (it returns the call that unregisters it): the L key opens a menu only while one is registered.
+// - weather menu (CLIMA-OPCIONAL, 29 November 2026, ui/MapWeatherMenu.jsx): `weatherMenuOpen` and
+//   `setWeatherMenuOpen(open)`; it opens where the layers menu does, so opening one closes the other.
 // - motion (PR M6, core/frameLoop.js): `motion` is `{ available, paused, pausedAt, dataAt, pause(), resume() }`: whether
 //   the map moves its traffic, whether «Pausar movimiento» holds it and at which instant, the server instant of the
 //   newest data the map draws, and the two actions (ui/MapMotionControl.jsx).
@@ -46,12 +48,16 @@ import { VIEW_NAMES } from './cameraPresets';
 //   aircraft as the frames draw it (the panel's, ui/Follow3dPanel.jsx); outside an OccMap there is none. M4:
 //   `startOn({ kind, id })` starts it on the aircraft a click on it would select, choosing it first when it is not the
 //   selection (a double click on the map, a stand's inspector), and answers whether the map can follow it;
-//   `parkedAt(code)` is the selection of the traffic aircraft parked on that stand, or null.
+//   `parkedAt(code)` is the selection of the traffic aircraft parked on that stand, or null. SEG-03: `setPanel(room)`
+//   is how the open panel tells where it sits (ui/Follow3dPanel.jsx: panelRoomOf, null folded), so the orbit leaves it
+//   room.
 // - board filter (M8, OccMap's `flightEmphasis`): `boardFilter`, whether the filter of Monitoreo's board dims AVIAM
 //   aircraft on the map, for the legend.
 // - runway in use (2026-11-28): `runwayInUse`, the runway the map draws in use (`{ arrival, departure, source }`, from
 //   traffic/referenceFeatures.js: mapRunwayInUse with the recent live arrivals it saw and the weather it was given),
 //   whether or not its centreline is on screen, so a panel over the map names the same runway; null outside an OccMap.
+// - control rail (TRA-02, 2026-11-28): `registerDock()`, which the rail on screen calls (ui/MapDock.jsx; it returns the
+//   call that unregisters it): while one is registered the map offers «Ir a los controles del mapa» before its canvas.
 // Outside an OccMap the value is a map that does nothing and shows nothing.
 
 const doNothing = () => {};
@@ -80,8 +86,11 @@ export const OCC_MAP_IDLE = Object.freeze({
   layers: Object.freeze({ keys: Object.freeze([]), values: Object.freeze({}), notes: Object.freeze({}) }),
   setLayer: doNothing,
   layersMenuOpen: false,
+  weatherMenuOpen: false,
   setLayersMenuOpen: doNothing,
+  setWeatherMenuOpen: doNothing,
   registerLayersMenu: () => doNothing,
+  registerDock: () => doNothing,
   motion: Object.freeze({ available: false, paused: false, pausedAt: null, dataAt: null, pause: doNothing, resume: doNothing }),
   follow: Object.freeze({ available: false, following: false, canFollow: false, toggle: doNothing }),
   boardFilter: false,

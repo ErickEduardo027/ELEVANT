@@ -1,5 +1,5 @@
 import { MercatorCoordinate } from 'maplibre-gl';
-import { Color, Matrix4, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+import { Color, Matrix4, PerspectiveCamera, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { OCC_PALETTE, occColor } from '../../occ-ui/occPalette';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
@@ -7,7 +7,7 @@ import { destinationPoint, METRES_PER_NM } from '../airport/geo';
 import { thresholdsFromFits } from '../core/cameraPresets';
 import {
   AIRCRAFT_3D_COLORS, AIRCRAFT_3D_RADIUS_NM, DROP_LINE_MIN_M, GROUND_TRAFFIC_3D_RADIUS_M, SHADOW, TYPE_MEMO_LIMIT,
-  instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites,
+  eyeInFrame, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites,
   typeMemoSizeForTests, pivotOf, poseMatrix,
 } from './instancePlan';
 import { contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
@@ -771,5 +771,27 @@ describe('planSprites and planLabels close up and with the board filter (M4, M8)
     const tags = planLabels([chosen, demo], { originLngLat: ARP, zoom: 16, outsideIds }).tags;
     expect(tags.find(tag => tag.id === 'f:chosen').opacity).toBeCloseTo(OUTSIDE_FILTER_OPACITY, 6);
     expect(tags.find(tag => tag.id === 'f:demo').opacity).toBe(1);
+  });
+});
+
+describe('eyeInFrame (SEG-12)', () => {
+  it('finds the eye of a perspective camera in the frame of its projection matrix', () => {
+    const camera = new PerspectiveCamera(36, 1.6, 0.5, 5_000);
+    camera.position.set(120, -340, 85);
+    camera.lookAt(0, 0, 3);
+    camera.updateMatrixWorld(true);
+    // projection · view, and a frame that scales metres as the layer's does.
+    const frame = new Matrix4().makeScale(2, -2, 2);
+    const matrix = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).multiply(frame);
+    const eye = eyeInFrame(matrix.clone().invert().elements);
+    expect(eye[0]).toBeCloseTo(60, 6);
+    expect(eye[1]).toBeCloseTo(170, 6);
+    expect(eye[2]).toBeCloseTo(42.5, 6);
+  });
+
+  it('answers null for an orthographic projection or no matrix', () => {
+    expect(eyeInFrame(new Matrix4().makeOrthographic(-1, 1, 1, -1, 0.1, 10).invert().elements)).toBeNull();
+    expect(eyeInFrame(null)).toBeNull();
+    expect(eyeInFrame([1, 2, 3])).toBeNull();
   });
 });

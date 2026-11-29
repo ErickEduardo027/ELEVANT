@@ -7,7 +7,7 @@ import { PUJ_ARP } from '../../maps/core/cameraPresets';
 import { mapMessages } from '../../maps/mapMessages';
 import { mapRunwayInUse, runwayInUseLabel } from '../../maps/traffic/referenceFeatures';
 import { sunTimes } from '../../maps/traffic/solar';
-import { stationTime } from '../../maps/traffic/stationTime';
+import { stationDay, stationTime } from '../../maps/traffic/stationTime';
 import OccFloatingPanel from '../../occ-ui/OccFloatingPanel';
 import OccTimeline from '../../occ-ui/OccTimeline';
 import { describeTafPeriod, tafReadout } from '../../weather/taf';
@@ -26,21 +26,6 @@ import { componentWords, flightCategoryOf, runwayRows, tafBand } from './weather
 // `weather` is useMdpcWeather's view; the console places it (`className`) and measures it (`ref`).
 
 const SECTION = 'space-y-1.5';
-
-// «dom 29»: the weekday and the day at the station of an instant, and its date as a key, to say on which day a TAF
-// that runs past midnight ends (a 24 h TAF otherwise reads «de las 08:00 a las 08:00»). `null` without an instant.
-function stationDay(at, locale) {
-  if (!Number.isFinite(at)) return null;
-  try {
-    const parts = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', timeZone: BUSINESS_TIME_ZONE })
-      .formatToParts(new Date(at));
-    const part = type => parts.find(item => item.type === type)?.value ?? '';
-    const key = new Intl.DateTimeFormat('en-CA', { timeZone: BUSINESS_TIME_ZONE }).format(new Date(at));
-    return { key, label: `${part('weekday')} ${part('day')}` };
-  } catch {
-    return null;
-  }
-}
 
 function tafValidity(t, model, locale) {
   const from = stationTime(model.validFrom, locale);
@@ -134,9 +119,15 @@ function RunwayWinds({ t, language, observation, runway, inUseLabel }) {
             return (
               <tr key={row.ident} data-runway={row.ident} data-in-use={row.inUse ? 'true' : undefined}
                 className={`border-t border-occ-line ${row.inUse ? 'font-semibold' : ''}`}>
+                {/* Under «Pista», the end's own designator («08», as «En uso: Pista 08» says it), and «en uso» on a
+                    line of its own, so the narrow column never breaks it (PAN-17, 29 November 2026). */}
                 <th scope="row" className="py-0.5 font-mono">
-                  {row.label}
-                  {row.inUse ? <span className="ml-1 font-sans text-occ-muted">{t('weather.panel.runwayInUse')}</span> : null}
+                  <span data-runway-ident="">{row.ident}</span>
+                  {row.inUse ? (
+                    <span data-runway-in-use="" className="block whitespace-nowrap font-sans text-occ-muted">
+                      {t('weather.panel.runwayInUse')}
+                    </span>
+                  ) : null}
                 </th>
                 <td className="py-0.5">{words.along}</td>
                 <td className="py-0.5">{words.across}</td>
@@ -199,7 +190,7 @@ export default function WeatherPanel({
           {observation ? (
             <>
               <FlightCategory t={t} observation={observation} />
-              <Observation t={t} observation={observation} />
+              <Observation t={t} observation={observation} locale={locale} />
               <p className="break-words rounded-sm bg-occ-panel p-2 font-mono text-xs text-occ-text">{observation.metar.raw}</p>
               <Freshness t={t} locale={locale} weather={weather} now={now} />
             </>

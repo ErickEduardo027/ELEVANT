@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OCC_PALETTES, OCC_THEMES } from '../../occ-ui/occPalette';
 import { STAND_STATE_KEYS } from '../../occ-ui/statusVocabulary';
-import { ALTITUDE_STOPS_FT, MAP_COLORS, altitudeColourExpression, altitudeGradient, mapColorsFor } from './mapColors';
+import { ALTITUDE_STOPS_FT, MAP_COLORS, altitudeColour, altitudeColourExpression, altitudeGradient, mapColorsFor } from './mapColors';
 import { contrastRatio, relativeLuminance } from './mapTheme';
 
 const HEX = /^#[0-9a-f]{6}$/;
@@ -94,5 +94,35 @@ describe('map colours (owner request of 2026-11-15)', () => {
       expect(new Set(Object.values(stands).map(fill => fill.color)).size).toBe(STAND_STATE_KEYS.length);
       for (const fill of Object.values(stands)) expect(fill.opacity).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('altitudeColour cache (PERF-FLUIDEZ, 2026-11-29)', () => {
+  const channels = hex => [1, 3, 5].map(start => Number.parseInt(hex.slice(start, start + 2), 16));
+  const expected = (theme, altFt) => {
+    const scale = mapColorsFor(theme).altitude.stops;
+    if (altFt <= scale[0][0]) return scale[0][1];
+    const index = scale.findIndex(([feet]) => altFt <= feet);
+    if (index < 0) return scale.at(-1)[1];
+    const [lowFeet, low] = scale[index - 1];
+    const [feet, high] = scale[index];
+    const share = (altFt - lowFeet) / (feet - lowFeet);
+    const mixed = channels(low).map((value, channel) => Math.round(value + (channels(high)[channel] - value) * share));
+    return `#${mixed.map(value => value.toString(16).padStart(2, '0')).join('')}`;
+  };
+
+  it('answers the same colour from its cache, per theme, even past the cache size', () => {
+    for (const theme of ['dark', 'light']) {
+      for (let altFt = 0; altFt <= 45_000; altFt += 100) {
+        const first = altitudeColour(theme, { altFt });
+        expect(altitudeColour(theme, { altFt }), `${theme} ${altFt}`).toBe(first);
+        expect(first, `${theme} ${altFt}`).toBe(expected(theme, altFt));
+      }
+    }
+    // Far more distinct altitudes than the cache keeps: it starts over and still answers right.
+    for (let altFt = 1; altFt < 6_000; altFt += 1) expect(altitudeColour('dark', { altFt })).toBe(expected('dark', altFt));
+    expect(altitudeColour('dark', { altFt: 3_900 })).toBe(expected('dark', 3_900));
+    expect(altitudeColour('light', { altFt: 3_900 })).not.toBe(altitudeColour('dark', { altFt: 3_900 }));
+    expect(altitudeColour('dark', { ground: true, altFt: 30_000 })).toBe(MAP_COLORS.dark.altitude.ground);
   });
 });

@@ -188,10 +188,22 @@ describe('FlightBoard', () => {
   it('empty day says Sin vuelos para mostrar', () => {
     render(<Harness board={buildFlightBoard([], { nowMs: NOW, t: es })} state={{ status: 'empty', staleSince: null }} />);
     expect(within(panel()).getByText('Sin vuelos para mostrar')).toBeInTheDocument();
-    expect(within(panel()).getByText('No hay vuelos relacionados con la estación en este momento.')).toBeInTheDocument();
+    // MON-09: the board lists the imported flights only, and says so.
+    expect(within(panel()).getByText('Ningún vuelo importado todavía.')).toBeInTheDocument();
     // No counts nobody counted: the controls are not drawn over an empty day.
     expect(screen.queryByRole('group', { name: 'Filtro del tablero' })).not.toBeInTheDocument();
     expect(strips()).toEqual([]);
+  });
+
+  it('MON-09: the empty board counts the AVIAM flights of the map still to import and says where to import them', () => {
+    const empty = buildFlightBoard([], { nowMs: NOW, t: es });
+    const { unmount } = render(<Harness board={empty} state={{ status: 'empty', staleSince: null }} notImported={7} />);
+    expect(within(panel()).getByText('Ningún vuelo importado todavía: el mapa tiene 7 vuelos de AVIAM sin importar. '
+      + 'Impórtalos desde «Por importar» o con «Importar vuelos» en el tablero de Panorama.')).toBeInTheDocument();
+    unmount();
+    render(<Harness board={empty} state={{ status: 'empty', staleSince: null }} notImported={1} />);
+    expect(within(panel()).getByText('Ningún vuelo importado todavía: el mapa tiene 1 vuelo de AVIAM sin importar. '
+      + 'Impórtalo desde «Por importar» o con «Importar vuelos» en el tablero de Panorama.')).toBeInTheDocument();
   });
 
   it('a failed read says what failed with Reintentar, and a refusal says the account may not see the flights', async () => {

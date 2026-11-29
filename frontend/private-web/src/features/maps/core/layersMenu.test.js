@@ -8,7 +8,8 @@ import { weatherOverlay } from '../traffic/weatherLayers';
 import { VIEW_NAMES } from './cameraPresets';
 import {
   LAYERS_STORAGE_KEY, LAYER_DEFAULTS, LAYER_GROUPS, LAYER_KEYS, LOCKED_LAYERS, availableLayerKeys, cleanOverrides,
-  engineGroupsFor, readLayerOverrides, resolveLayers, setLayerOverride, writeLayerOverrides,
+  engineGroupsFor, layerKeyCeilings, reachableLayerKeys, readLayerOverrides, resolveLayers, setLayerOverride,
+  writeLayerOverrides,
 } from './layersMenu';
 
 const TRAFFIC_KEYS = ['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route', 'traffic.routes'];
@@ -32,12 +33,10 @@ const WEATHER_KEYS = [...REGIONAL_KEYS, ...PR_M8_WEATHER_KEYS];
 const regionalOn = on => Object.fromEntries(REGIONAL_KEYS.map(key => [key, on]));
 // The weather of each view (design E7): the satellite images off everywhere until a person turns them on, the wind at
 // the airfield in Aproximación and Aeródromo; the regional weather (lane M7) on in Región and Aproximación.
-const WEATHER_DEFAULTS = Object.freeze({
-  region: { ...regionalOn(true), 'weather.goes': false, 'weather.imerg': false, 'weather.wind': false },
-  approach: { ...regionalOn(true), 'weather.goes': false, 'weather.imerg': false, 'weather.wind': true },
-  airfield: { ...regionalOn(false), 'weather.goes': false, 'weather.imerg': false, 'weather.wind': true },
-  ramp: { ...regionalOn(false), 'weather.goes': false, 'weather.imerg': false, 'weather.wind': false },
-});
+// CLIMA-OPCIONAL (29 November 2026): every weather key opens off in every view (until then the regional weather showed
+// in Región and Aproximación, and the wind in Aproximación and Aeródromo).
+const WEATHER_OFF = Object.freeze({ ...regionalOn(false), 'weather.goes': false, 'weather.imerg': false, 'weather.wind': false });
+const WEATHER_DEFAULTS = Object.freeze({ region: WEATHER_OFF, approach: WEATHER_OFF, airfield: WEATHER_OFF, ramp: WEATHER_OFF });
 const NO_WEATHER = Object.freeze(Object.fromEntries(WEATHER_KEYS.map(key => [key, false])));
 
 // A Storage in memory that can be told to refuse every call, as a private window may.
@@ -127,21 +126,27 @@ describe('layers menu', () => {
     // None is locked: the satellite images are a person's choice, kept as a difference from the view on screen.
     expect(WEATHER_KEYS.filter(key => LOCKED_LAYERS.includes(key))).toEqual([]);
     expect(setLayerOverride({}, 'region', 'weather.goes', true)).toEqual({ 'weather.goes': true });
-    expect(setLayerOverride({}, 'approach', 'weather.wind', false)).toEqual({ 'weather.wind': false });
-    expect(setLayerOverride({ 'weather.wind': false }, 'airfield', 'weather.wind', true)).toEqual({});
-    expect(readLayerOverrides(memoryStorage({ [LAYERS_STORAGE_KEY]: '{"weather.imerg":true}' }))).toEqual({ 'weather.imerg': true });
+    expect(setLayerOverride({}, 'approach', 'weather.wind', true)).toEqual({ 'weather.wind': true });
+    expect(setLayerOverride({ 'weather.wind': true }, 'airfield', 'weather.wind', false)).toEqual({});
+    // The browser's choices of this key leave the weather out: each screen keeps its own (core/weatherChoice.js), and a
+    // weather key kept before CLIMA-OPCIONAL is ignored.
+    expect(readLayerOverrides(memoryStorage({ [LAYERS_STORAGE_KEY]: '{"weather.imerg":true,"route":false}' })))
+      .toEqual({ route: false });
+    const kept = memoryStorage();
+    writeLayerOverrides(kept, { 'weather.radar': true, rings: true });
+    expect(kept.getItem(LAYERS_STORAGE_KEY)).toBe('{"rings":true}');
     // Each key is a group of the map of its own (OccMap also keeps a satellite image hidden until it is pinned).
     expect(engineGroupsFor(resolveLayers('region', { 'weather.goes': true }))).toMatchObject({
       'weather.goes': true, 'weather.imerg': false, 'weather.wind': false,
     });
-    // The regional weather (lane M7): on in Región and Aproximación, each key a group of its own, and a person's choice
-    // kept as a difference from the view.
-    expect(engineGroupsFor(resolveLayers('approach', { 'weather.radar': false }))).toMatchObject({
-      ...regionalOn(true), 'weather.radar': false,
+    // The regional weather (lane M7): off in every view, each key a group of its own, and a person's choice kept as a
+    // difference from the view.
+    expect(engineGroupsFor(resolveLayers('approach', { 'weather.radar': true }))).toMatchObject({
+      ...regionalOn(false), 'weather.radar': true,
     });
-    expect(setLayerOverride({}, 'region', 'weather.sigmet', false)).toEqual({ 'weather.sigmet': false });
+    expect(setLayerOverride({}, 'region', 'weather.sigmet', true)).toEqual({ 'weather.sigmet': true });
     expect(setLayerOverride({}, 'airfield', 'weather.stations', true)).toEqual({ 'weather.stations': true });
-    expect(setLayerOverride({}, 'region', 'weather.loop', true)).toEqual({});
+    expect(setLayerOverride({}, 'region', 'weather.loop', false)).toEqual({});
     expect(engineGroupsFor(resolveLayers('airfield', {}))).toMatchObject(WEATHER_DEFAULTS.airfield);
     expect(engineGroupsFor({})).toMatchObject(NO_WEATHER);
   });
@@ -226,5 +231,41 @@ describe('layers menu', () => {
     }))).toEqual(LAYER_KEYS);
     expect(availableLayerKeys(buildOccStyle({ overlays: [] }))).toEqual([]);
     expect(availableLayerKeys(null)).toEqual([]);
+  });
+});
+
+describe('reachableLayerKeys (QA of 2026-11-28, POS-07)', () => {
+  // The thresholds a 1440 px map derives (cameraPresets.js: thresholdsFromFits), as in its tests.
+  const THRESHOLDS = Object.freeze({ polygons: 13.7, codes: 15.2, threeLine: 16.3, airfield: 11.5, approach: 7.5 });
+  const style = buildOccStyle({ overlays: [trafficOverlay(), referenceOverlay({ airports: true }), weatherOverlay()] });
+  const keys = availableLayerKeys(style);
+  const ceilings = layerKeyCeilings(style);
+
+  it('reads how far in each key draws: a threshold name, a zoom, or null when nothing ends it', () => {
+    expect(ceilings['reference.airports'].every(ceiling => ceiling === 'airfield')).toBe(true);
+    expect(ceilings.daynight.every(ceiling => ceiling === 'airfield')).toBe(true);
+    expect(ceilings.rings).toEqual(expect.arrayContaining(['approach', 'airfield']));
+    expect(ceilings['traffic.aviam']).toContain(null);
+    expect(layerKeyCeilings({ layers: [{ id: 'x', maxzoom: 9, metadata: { 'occ:group': 'navaids' } },
+      { id: 'y', metadata: { 'occ:group': 'not-a-key' } }] })).toEqual({ navaids: [9] });
+  });
+
+  it('leaves out of a map locked at zoom 13 the keys it can never draw, and the satellite views note with them', () => {
+    const reachable = reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: 13 });
+    for (const key of ['reference.airports', 'rings', 'daynight', 'weather.goes', 'weather.imerg']) {
+      expect(keys, key).toContain(key);
+      expect(reachable, key).not.toContain(key);
+    }
+    // What still draws there stays: the traffic, the centrelines, the navaids (up to the polygons) and the wind.
+    for (const key of ['traffic.aviam', 'traffic.other', 'centrelines', 'navaids', 'weather.wind']) {
+      expect(reachable, key).toContain(key);
+    }
+  });
+
+  it('keeps every key on a map without a lowest zoom, or while its thresholds are not known', () => {
+    expect(reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: null })).toBe(keys);
+    expect(reachableLayerKeys(keys, ceilings, { thresholds: null, minZoom: 13 })).toBe(keys);
+    // A lowest zoom under every threshold keeps them all too, as the same list.
+    expect(reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: 3 })).toBe(keys);
   });
 });

@@ -1,6 +1,6 @@
 import { arrivalLegOf, createMonitoringApi, UNASSIGNED_VISIT } from './fixtures/monitoringApi.mjs';
 import { SCREEN_VIEWPORTS, expectFloatingLayout, openOccScreen } from './occScreen.mjs';
-import { mapReady, shoot } from '../support/map.mjs';
+import { VIEW_LABELS, mapReady, shoot, zoomOf } from '../support/map.mjs';
 import { expect, test } from '../support/test.mjs';
 
 // Monitoreo de vuelos as a full-screen map with floating panels (PR U5, design E.2; M1, which replaces CN-32's docked
@@ -26,9 +26,9 @@ const inspectors = page => page.getByRole('complementary', { name: /^Detalle del
 // The maps lane's control rail (its view selector and tools, maps/ui/MapDock.jsx): the width it needs and the width it has.
 const dockRoom = map => map.locator('.occ-map-dock').evaluate(node => ({ needs: node.scrollWidth, has: node.clientWidth }));
 
-async function openMonitoring(page, isolation, { viewport, empty = false }) {
+async function openMonitoring(page, isolation, { viewport, empty = false, path = PAGE }) {
   const api = createMonitoringApi({ empty });
-  await openOccScreen(page, isolation, { path: PAGE, api, viewport });
+  await openOccScreen(page, isolation, { path, api, viewport });
   await expect(board(page)).toBeVisible();
   await expect.poll(() => api.planningReads, { message: 'the planning snapshot was read' }).toBeGreaterThan(0);
   return { api, map: page.getByTestId('occ-map') };
@@ -67,6 +67,27 @@ test.describe('Monitoreo de vuelos as a work map', () => {
     const dock = await dockRoom(map);
     expect(dock.needs, 'the dock fits its row').toBeLessThanOrEqual(dock.has + 1);
     await shoot(page, testInfo, 'u5-monitoreo-vuelo-2560');
+  });
+
+  // QA of 2026-11-28 (MON-02, MON-14), note of 2026-11-29: from «0 Mundo» the globe is drawn, and MapLibre's globe
+  // helper ignores the board's and the rail's asymmetric padding. The engine fits north-up boxes in Web Mercator then,
+  // reading the viewport from the canvas (MapLibre 6's Map has no public `transform`): Región reached from the globe is
+  // framed as Región opened in the flat map, in the room the board and the rail leave.
+  test('Región reached from «0 Mundo» is framed as Región opened flat, beside the open board (1440×900)', async ({ page, isolation }) => {
+    const { map } = await openMonitoring(page, isolation, { viewport: { width: 1440, height: 900 }, path: `${PAGE}?view=region` });
+    await mapReady(map);
+    await expect(map).toHaveAttribute('data-occ-view', 'region');
+    await expect(map).toHaveAttribute('data-occ-settled', 'true', { timeout: 60_000 });
+    await expect(board(page)).toHaveAttribute('data-folded', 'false');
+    const flat = await zoomOf(map);
+    const switcher = map.getByRole('group', { name: 'Vista del mapa' });
+    await switcher.getByRole('button', { name: 'Mundo', exact: true }).click();
+    await expect(map).toHaveAttribute('data-occ-view', 'world', { timeout: 60_000 });
+    await expect(map).toHaveAttribute('data-occ-settled', 'true', { timeout: 60_000 });
+    await switcher.getByRole('button', { name: VIEW_LABELS.region, exact: true }).click();
+    await expect(map).toHaveAttribute('data-occ-view', 'region', { timeout: 60_000 });
+    await expect(map).toHaveAttribute('data-occ-settled', 'true', { timeout: 60_000 });
+    await expect.poll(() => zoomOf(map), { message: 'the zoom of Región opened flat' }).toBeCloseTo(flat, 1);
   });
 
   for (const viewport of SCREEN_VIEWPORTS) {
@@ -118,7 +139,8 @@ test.describe('Monitoreo de vuelos as a work map', () => {
     test(`the empty day at ${size}`, async ({ page, isolation }, testInfo) => {
       const { map } = await openMonitoring(page, isolation, { viewport, empty: true });
       await expect(board(page).getByText('Sin vuelos para mostrar')).toBeVisible();
-      await expect(board(page).getByText('No hay vuelos relacionados con la estación en este momento.')).toBeVisible();
+      // MON-09: the board lists the imported flights only, and says so (with the map's flights still to import).
+      await expect(board(page).getByText(/^Ningún vuelo importado todavía/)).toBeVisible();
       await expect(strips(page)).toHaveCount(0);
       await mapReady(map);
       await expect(map).toHaveAttribute('data-occ-settled', 'true', { timeout: 60_000 });

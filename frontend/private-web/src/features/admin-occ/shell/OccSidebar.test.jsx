@@ -217,6 +217,14 @@ describe('OCC rail', () => {
     expect(screen.getByRole('link', { name: 'Notifications', description: '5 unread' })).toBeInTheDocument();
   });
 
+  it('gives its icon button a tooltip with its name, collapsed or expanded (TRA-18)', () => {
+    const { unmount } = render(rail({}));
+    expect(screen.getByRole('button', { name: 'Contraer barra lateral' })).toHaveAttribute('title', 'Contraer barra lateral');
+    unmount();
+    render(rail({ railExpanded: false }));
+    expect(screen.getByRole('button', { name: 'Expandir barra lateral' })).toHaveAttribute('title', 'Expandir barra lateral');
+  });
+
   it('keeps accessible names and shows labels on hover and focus when collapsed', async () => {
     window.history.replaceState({}, '', '/admin-occ/dashboard');
     const user = userEvent.setup();
@@ -316,7 +324,9 @@ describe('OCC rail', () => {
       for (const text of ['PUJ', 'OCC', 'Centro de Operaciones', /Punta Cana/]) {
         expect(within(body).queryByText(text), `${railExpanded}: ${text}`).not.toBeInTheDocument();
       }
-      expect(body.querySelector('[title]'), String(railExpanded)).toBeNull();
+      // Nothing in it carries a tooltip but the rail's own icon button, whose tooltip is its name (TRA-18).
+      expect([...body.querySelectorAll('[title]')].map(element => element.getAttribute('title')), String(railExpanded))
+        .toEqual([railExpanded ? 'Contraer barra lateral' : 'Expandir barra lateral']);
       view.unmount();
     }
     // Nor do the messages keep its texts.

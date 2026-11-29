@@ -7,8 +7,8 @@ import {
 import { buildSituation, toFlightsModel, toPictureModel } from '../../maps/traffic/situationModel';
 import { readSelection, writeSelection } from '../../maps/core/mapSelection';
 import {
-  BOARD_HOURS_BACK, BOARD_LEGEND_KEYS, bestTime, boardFlightsOf, boardLegendKeys, buildBoard, filterVisits, flightStatus, providerArrivalStatusKey,
-  selectionIdOf, VISIT_FILTERS,
+  actualAhead, airborneFlightKeys, BOARD_HOURS_BACK, BOARD_LEGEND_KEYS, bestTime, boardFlightsOf, boardLegendKeys, buildBoard,
+  filterVisits, flightPhaseAt, flightStatus, providerArrivalStatusKey, selectionIdOf, shownTime, VISIT_FILTERS,
 } from './boardModel';
 import { consoleMessages } from './consoleMessages';
 
@@ -473,5 +473,154 @@ describe('boardModel', () => {
     const query = writeSelection('stationId=s-1', { selection: { kind: 'flight', id: selectionIdOf(strip, FLIGHTS) } });
     expect(query.get('stationId')).toBe('s-1');
     expect(readSelection(query).selection).toEqual({ kind: 'flight', id: TRAFFIC_FLIGHT_KEY.arrival });
+  });
+});
+
+// PAN-01 and MON-06 (QA of 28 November 2026): the API sent arrivals still in the air as «landed», with the provider's
+// runway time, a prediction, as their actual time. The board never says «real» of a time to come, and a live airborne
+// position contradicts a landing.
+describe('boardModel · a landing still to come (note of 28 November 2026)', () => {
+  const at = minutes => new Date(NOW + minutes * MINUTE).toISOString();
+  const predicted = (key, minutes, extra = {}) => ({ flightKey: key, direction: 'Arrival', flightNumber: key,
+    phase: 'landed', providerStatus: 'Expected', scheduledAt: at(minutes - 240), estimatedAt: null, actualAt: at(minutes),
+    actualKind: 'Runway', milestones: [], ...extra });
+
+  it('reads an actual time still ahead as an estimate', () => {
+    const ws2448 = predicted('WS2448', 396);
+    expect(actualAhead(ws2448, NOW)).toBe(true);
+    expect(actualAhead(ws2448, NOW + 396 * MINUTE)).toBe(false);
+    expect(actualAhead(ws2448, null)).toBe(false);
+    expect(bestTime(ws2448, NOW)).toEqual({ at: NOW + 396 * MINUTE, kind: 'estimated' });
+    // Its estimate first when it has one; without the server's time, as before.
+    expect(bestTime({ ...ws2448, estimatedAt: at(390) }, NOW)).toEqual({ at: NOW + 390 * MINUTE, kind: 'estimated' });
+    expect(bestTime(ws2448)).toEqual({ at: NOW + 396 * MINUTE, kind: 'actual', actualKind: 'Runway' });
+    // Once reached it is what happened.
+    expect(bestTime(predicted('B61669', -2), NOW)).toEqual({ at: NOW - 2 * MINUTE, kind: 'actual', actualKind: 'Runway' });
+  });
+
+  it('never reads «landed» from a runway time still ahead, nor while a live position says it flies', () => {
+    expect(flightPhaseAt(predicted('AA2301', 55), { nowMs: NOW })).toBe('scheduled');
+    // Its time has come (the estimate, else the predicted runway time, else the schedule): en route, as the server says.
+    expect(flightPhaseAt(predicted('AA2301', 55, { scheduledAt: at(-10), estimatedAt: at(-5) }), { nowMs: NOW }))
+      .toBe('enroute');
+    expect(flightPhaseAt(predicted('AA2301', 55, { providerStatus: 'Approaching' }), { nowMs: NOW })).toBe('approaching');
+    expect(flightPhaseAt(predicted('AA2301', 55, { providerStatus: 'Arrived' }), { nowMs: NOW })).toBe('enroute');
+    expect(flightPhaseAt({ ...predicted('ZZ1', 30), direction: 'Departure', phase: 'departed', providerStatus: 'Boarding' },
+      { nowMs: NOW })).toBe('scheduled');
+    // A landing gone by is a landing, unless the air picture shows its aircraft live and in the air.
+    const down = predicted('B61669', -2);
+    expect(flightPhaseAt(down, { nowMs: NOW })).toBe('landed');
+    expect(flightPhaseAt(down, { nowMs: NOW, airborne: true })).toBe('enroute');
+    expect(flightPhaseAt({ ...down, phase: 'arrived' }, { nowMs: NOW, airborne: true })).toBe('enroute');
+    // Any other phase is the server's.
+    expect(flightPhaseAt({ ...down, phase: 'approaching' }, { nowMs: NOW, airborne: true })).toBe('approaching');
+
+    const status = (flight, options) => flightStatus({ ...flight, stand: { code: 'A1' } }, { nowMs: NOW, ...options }).key;
+    expect(status(predicted('WS2448', 396))).toBe('scheduled');
+    expect(status(down)).toBe('landed');
+    expect(status(down, { airborne: true })).toBe('enroute');
+  });
+
+  it('shows the strip «est.» with its time to come, and the live position over a landing', () => {
+    const flights = [
+      predicted('p:b61669', 1, { proposalId: 'b61669', imported: false }),
+      predicted('l:ws2448', 396, { imported: true, turnaroundId: 't-ws', legId: 'ws', stand: { code: 'A1' } }),
+      predicted('l:down', -3, { imported: true, turnaroundId: 't-down', legId: 'down', stand: { code: 'A2' } }),
+      predicted('l:flying', -1, { imported: true, turnaroundId: 't-fly', legId: 'fly', stand: { code: 'A3' },
+        estimatedAt: at(8) }),
+    ];
+    const aircraft = [{ flightKey: 'l:flying', quality: 'live', onGround: false },
+      { flightKey: 'l:down', quality: 'live', onGround: true }];
+    const board = buildBoard({ flights, aircraft, nowMs: NOW, t });
+    const strip = key => [...board.arrivals, ...board.toImport.arrivals].find(item => item.flightKey === key);
+    expect(strip('p:b61669').time).toEqual({ at: NOW + MINUTE, kind: 'estimated' });
+    expect([strip('l:ws2448').time.kind, strip('l:ws2448').status.key]).toEqual(['estimated', 'scheduled']);
+    expect([strip('l:down').time.kind, strip('l:down').status.key]).toEqual(['actual', 'landed']);
+    expect([strip('l:flying').time, strip('l:flying').status.key])
+      .toEqual([{ at: NOW + 8 * MINUTE, kind: 'estimated' }, 'enroute']);
+    expect(shownTime(flights[3], { nowMs: NOW })).toEqual({ at: NOW - MINUTE, kind: 'actual', actualKind: 'Runway' });
+    expect(shownTime({ ...flights[3], actualKind: 'OnBlock' }, { nowMs: NOW, airborne: true }).kind).toBe('actual');
+  });
+
+  it('takes as airborne only a live aircraft in the air', () => {
+    expect([...airborneFlightKeys([
+      { flightKey: 'a', quality: 'live', onGround: false }, { flightKey: 'b', quality: 'live', onGround: true },
+      { flightKey: 'c', quality: 'estimated', onGround: false }, { flightKey: 'd', quality: 'stale', onGround: false },
+      { quality: 'live', onGround: false }, null,
+    ])]).toEqual(['a']);
+    expect(airborneFlightKeys(null).size).toBe(0);
+  });
+
+  it('the importer says «landed» only of a runway time gone by', () => {
+    const item = { direction: 'Arrival', providerStatus: 'Expected', runwayAt: at(9) };
+    expect(providerArrivalStatusKey(item, NOW)).toBe('scheduled');
+    expect(providerArrivalStatusKey(item, NOW + 9 * MINUTE)).toBe('landed');
+    expect(providerArrivalStatusKey(item)).toBe('landed');
+  });
+});
+
+// PAN-02 (QA of 28 November 2026): departures already climbing on the live ADS-B read «Programado» on their strip. A
+// departure whose aircraft is live and in the air within half an hour of its planned time is «En vuelo».
+describe('boardModel · a departure in the air (PAN-02)', () => {
+  const at = minutes => new Date(NOW + minutes * MINUTE).toISOString();
+  const departure = (key, minutes, extra = {}) => ({ flightKey: key, direction: 'Departure', flightNumber: key,
+    phase: 'scheduled', providerStatus: 'Boarding', scheduledAt: at(minutes), estimatedAt: null, actualAt: null,
+    imported: true, turnaroundId: `t-${key}`, legId: key, stand: { code: 'A4' }, milestones: [], ...extra });
+
+  it('reads a departure whose aircraft is live and airborne as departed, «En vuelo»', () => {
+    const cm376 = departure('CM376', -34);
+    expect(flightPhaseAt(cm376, { nowMs: NOW })).toBe('scheduled');
+    expect(flightPhaseAt(cm376, { nowMs: NOW, airborne: true })).toBe('departed');
+    expect(flightStatus(cm376, { nowMs: NOW, airborne: true })).toEqual({ key: 'airborne', signal: null });
+    expect(flightStatus(cm376, { nowMs: NOW })).toEqual({ key: 'scheduled', signal: null });
+    // Within the half-hour guard, by its estimate before its schedule.
+    expect(flightStatus(departure('ZZ1', 30), { nowMs: NOW, airborne: true }).key).toBe('airborne');
+    expect(flightStatus(departure('ZZ2', 31), { nowMs: NOW, airborne: true }).key).toBe('scheduled');
+    expect(flightStatus(departure('ZZ3', 90, { estimatedAt: at(20) }), { nowMs: NOW, airborne: true }).key)
+      .toBe('airborne');
+    expect(flightStatus(departure('ZZ4', 10, { estimatedAt: at(45) }), { nowMs: NOW, airborne: true }).key)
+      .toBe('scheduled');
+    // Cancelled, diverted and completed keep their words.
+    expect(flightStatus(departure('ZZ5', -5, { phase: 'cancelled' }), { nowMs: NOW, airborne: true }).key)
+      .toBe('cancelled');
+    expect(flightStatus(departure('ZZ6', -5, { turnaround: { status: 'Completed' } }), { nowMs: NOW, airborne: true })
+      .key).toBe('completed');
+    // An arrival in the air is en route, as before: never `airborne`.
+    expect(flightStatus({ ...departure('ZZ7', -5), direction: 'Arrival', phase: 'enroute' },
+      { nowMs: NOW, airborne: true }).key).toBe('enroute');
+  });
+
+  it('marks the strip from the live air picture only, and leaves the inbound far ahead of its departure alone', () => {
+    const flights = [departure('l:cm376', -34), departure('l:later', 120),
+      departure('p:wn783', -110, { imported: false, proposalId: 'wn783', turnaroundId: null })];
+    const aircraft = [{ flightKey: 'l:cm376', quality: 'live', onGround: false },
+      { flightKey: 'l:later', quality: 'live', onGround: false },
+      // An estimated position in the air is no evidence that it left.
+      { flightKey: 'p:wn783', quality: 'estimated', onGround: false }];
+    const board = buildBoard({ flights, aircraft, nowMs: NOW, t });
+    const strip = key => [...board.departures, ...board.toImport.departures].find(item => item.flightKey === key);
+    expect(strip('l:cm376').status).toEqual({ key: 'airborne', label: 'En vuelo', signal: null });
+    expect(strip('l:cm376').time).toEqual({ at: NOW - 34 * MINUTE, kind: 'scheduled' });
+    expect(strip('l:later').status.key).toBe('scheduled');
+    expect(strip('p:wn783').status.key).toBe('scheduled');
+  });
+
+  it('leaves a departure whose aircraft is the inbound on its approach, given to it by its registration, overdue', () => {
+    // A departure-only visit due 5 minutes ago: its inbound, late, still sinks towards the station. The matcher gave it
+    // to the departure by its registration; it says nothing of the departure, which stays «Debía salir».
+    const flights = [departure('l:hi1001', -5), departure('l:climbs', -5), departure('l:called', -5)];
+    const aircraft = [
+      { flightKey: 'l:hi1001', direction: 'Departure', quality: 'live', onGround: false, matchedBy: 'Registration',
+        vrateMs: -4 },
+      { flightKey: 'l:climbs', direction: 'Departure', quality: 'live', onGround: false, matchedBy: 'Registration',
+        vrateMs: 8 },
+      { flightKey: 'l:called', direction: 'Departure', quality: 'live', onGround: false, matchedBy: 'Callsign',
+        vrateMs: 0 }];
+    expect([...airborneFlightKeys(aircraft)].sort()).toEqual(['l:called', 'l:climbs']);
+    const board = buildBoard({ flights, aircraft, nowMs: NOW, t });
+    const strip = key => board.departures.find(item => item.flightKey === key);
+    expect(strip('l:hi1001').status.key).not.toBe('airborne');
+    expect(strip('l:climbs').status.key).toBe('airborne');
+    expect(strip('l:called').status.key).toBe('airborne');
   });
 });

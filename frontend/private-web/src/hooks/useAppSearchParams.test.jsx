@@ -46,3 +46,34 @@ it('keeps successive filter edits while earlier Next navigations are pending', (
     '/gestion-humana/reportes?kind=expirations&stationId=station-1&from=2026-10-01&to=2026-10-06',
   );
 });
+
+it('writes a shallow edit with the native history call and no router navigation (PERF-FLUIDEZ)', () => {
+  window.history.replaceState({}, '', '/admin-occ/flight-monitoring?stationId=s-1');
+  const navigations = [];
+  const originalReplace = globalThis.__nextRouterMock.replace;
+  globalThis.__nextRouterMock.push = href => navigations.push(href);
+  globalThis.__nextRouterMock.replace = href => navigations.push(href);
+  try {
+    const { result } = renderHook(() => useAppSearchParams());
+    act(() => {
+      result.current[1](current => {
+        current.set('view', 'world');
+        return current;
+      }, { replace: true, shallow: true });
+      // A second edit before the first settles builds on it.
+      result.current[1](current => {
+        current.set('flightId', 'l:1');
+        return current;
+      }, { replace: true, shallow: true });
+    });
+    expect(navigations).toEqual([]);
+    expect(window.location.search).toBe('?stationId=s-1&view=world&flightId=l%3A1');
+    expect(result.current[0].get('view')).toBe('world');
+    expect(result.current[0].get('flightId')).toBe('l:1');
+    // Without `shallow` it is still a Next navigation.
+    act(() => result.current[1]({ stationId: 's-2' }, { replace: true }));
+    expect(navigations).toEqual(['/admin-occ/flight-monitoring?stationId=s-2']);
+  } finally {
+    globalThis.__nextRouterMock.replace = originalReplace;
+  }
+});

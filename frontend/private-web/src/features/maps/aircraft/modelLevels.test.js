@@ -43,5 +43,8 @@ describe('modelLevels', () => {
     expect(detailLevel({ hasModel: true })).toBe('l2');
     expect(detailLevel({ hasModel: false })).toBe('procedural');
     expect(detailLevel()).toBe('procedural');
+    // ANTICONGELAMIENTO-3D: lightened by the watchdog, its type's L1 model.
+    expect(detailLevel({ hasModel: true, level: 'l1' })).toBe('l1');
+    expect(detailLevel({ hasModel: false, level: 'l1' })).toBe('procedural');
   });
 });

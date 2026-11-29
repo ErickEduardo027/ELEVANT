@@ -1,14 +1,27 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { mapColorsFor } from '../maps/style/mapColors';
 import OccStandSwatch from './OccStandSwatch';
 import { STAND_STATE_KEYS, STAND_STATES, TAGS } from './statusVocabulary';
 
-afterEach(cleanup);
+// The shell's theme, as the swatch reads it: none (dark, as the map legend) unless a test sets one.
+const shellTheme = vi.hoisted(() => ({ value: null }));
+vi.mock('../shell/useTheme', () => ({ useOptionalTheme: () => shellTheme.value }));
+
+afterEach(() => {
+  cleanup();
+  shellTheme.value = null;
+});
 
 const standOf = svg => svg.querySelector('[data-part="stand"]');
+// jsdom writes a hex colour of a style as rgb().
+const rgb = hex => {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
+};
 
 describe('OccStandSwatch', () => {
-  it('draws every stand state with the fill, outline and dash of the vocabulary', () => {
+  it('draws every stand state with the map fill and the outline and dash of the vocabulary (POS-09)', () => {
     const { container } = render(<>{STAND_STATE_KEYS.map(key => <OccStandSwatch key={key} state={key} />)}</>);
     const swatches = [...container.querySelectorAll('svg[data-stand-state]')];
     expect(swatches.map(svg => svg.dataset.standState)).toEqual(STAND_STATE_KEYS);
@@ -20,27 +33,38 @@ describe('OccStandSwatch', () => {
       expect(stand.style.stroke, key).toBe(`var(${outline.token})`);
       expect(Number(stand.style.strokeWidth), key).toBe(outline.width);
       expect(stand.style.strokeDasharray, key).toBe(dash ? dash.join(' ') : '');
-      if (fill.kind === 'none') {
-        expect(stand.style.fill, key).toBe('none');
-      } else if (fill.kind === 'hatch') {
-        // The hatch of a disabled stand is a pattern of lines in its token.
+      // The fill the map gives the state (dark without a theme, as the map legend): «Libre» green, never empty.
+      const mapFill = mapColorsFor('dark').stands[key];
+      expect(stand.style.fill, key).toBe(rgb(mapFill.color));
+      expect(Number(stand.style.fillOpacity), key).toBe(mapFill.opacity);
+      if (fill.kind === 'hatch') {
+        // The hatch of a disabled stand is a pattern of lines in its token, over the map's fill.
         const pattern = svg.querySelector('defs > pattern');
-        expect(stand.style.fill, key).toBe(`url("#${pattern.id}")`);
+        expect(svg.querySelector('[data-part="hatch"]').style.fill, key).toBe(`url("#${pattern.id}")`);
         expect(pattern.querySelector('line').style.stroke, key).toBe(`var(${fill.token})`);
       } else {
-        expect(stand.style.fill, key).toBe(`var(${fill.token})`);
+        expect(svg.querySelector('[data-part="hatch"]'), key).toBeNull();
       }
       // Every swatch stands on the canvas, so a slab fill shows on any surface.
       expect(svg.querySelector('[data-part="ground"]').style.fill).toBe('var(--occ-canvas)');
     }
   });
 
-  it('tells Ocupada from Por liberar by the clock', () => {
+  it('tells Ocupada from Por liberar by the clock, beside their colours', () => {
     const { container } = render(<><OccStandSwatch state="occupied" /><OccStandSwatch state="releasing" /></>);
     const [occupied, releasing] = container.querySelectorAll('svg');
     expect(occupied.querySelector('[data-part="clock"]')).toBeNull();
     expect(releasing.querySelector('[data-part="clock"]')).not.toBeNull();
-    expect(standOf(occupied).getAttribute('style')).toBe(standOf(releasing).getAttribute('style'));
+    // The same outline: the clock tells them apart without colour.
+    for (const property of ['stroke', 'strokeWidth', 'strokeDasharray']) {
+      expect(standOf(occupied).style[property]).toBe(standOf(releasing).style[property]);
+    }
+  });
+
+  it('follows the theme as the map does (POS-09)', () => {
+    shellTheme.value = { theme: 'light' };
+    const { container } = render(<OccStandSwatch state="available" />);
+    expect(standOf(container.querySelector('svg')).style.fill).toBe(rgb(mapColorsFor('light').stands.available.color));
   });
 
   it('draws the Demo texture as an SVG pattern of 45° stripes, never with CSS', () => {

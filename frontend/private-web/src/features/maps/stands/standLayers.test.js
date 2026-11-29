@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { UNDER_TAG, yieldsToTags } from '../style/labelPriority';
 import {
   Color, createPropertyExpression, featureFilter, latest, validateStyleMin,
 } from '@maplibre/maplibre-gl-style-spec';
@@ -117,7 +118,7 @@ describe('standOverlay', () => {
     const between = (from, to) => ids.slice(ids.indexOf(`slot-${from}`) + 1, ids.indexOf(`slot-${to}`));
     expect(between('stands', 'routes')).toEqual([
       'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-      'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+      'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
       'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
       'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
     ]);
@@ -169,7 +170,7 @@ describe('standOverlay', () => {
       expect(ranges, labels).toEqual({
         'occ-stands-fill': [polygons, 24], 'occ-stands-hatch': [polygons, 24],
         'occ-stands-outline-solid': [polygons, 24], 'occ-stands-outline-dash-4-3': [polygons, 24],
-        'occ-stands-outline-dash-2-2': [polygons, 24], 'occ-stands-outline-dot-1-3': [polygons, 24],
+        'occ-stands-outline-dash-6-3': [polygons, 24], 'occ-stands-outline-dash-2-2': [polygons, 24], 'occ-stands-outline-dot-1-3': [polygons, 24],
         'occ-stands-leadin': [codes, 24], 'occ-stands-leadin-arriving': [polygons, 24],
         'occ-stands-combined-link': [polygons, 24], 'occ-stands-narrow-inner': [codes, 24],
         'occ-stands-progress-track': [threeLine, 24], 'occ-stands-progress-done': [threeLine, 24],
@@ -345,14 +346,15 @@ describe('standOverlay', () => {
 
   it('the selected stand\'s own label leaves the stand labels through a layer filter, never through its opacity (N29)', () => {
     // The layers of the stands' own labels, which leave out the selected stand's: its label comes from the selection
-    // source. They have no filter of their own for standLabelFilter to replace, and no opacity: an invisible label would
-    // still take its room from the labels beside it.
+    // source. They have no filter of their own for standLabelFilter to replace, and no opacity of the selection: an
+    // invisible label would still take its room from the labels beside it. Their one opacity is the tags' (QA
+    // 2026-11-28, POS-15: style/labelPriority.js), where keeping its room is the point.
     expect(STAND_LABEL_LAYER_IDS).toEqual(['occ-stand-labels', 'occ-stand-labels-3']);
     for (const labels of STAND_LABEL_MODES) {
       for (const id of STAND_LABEL_LAYER_IDS) {
         const layer = layerOf(standOverlay({ labels }), id);
         expect(layer, `${labels} ${id}`).not.toHaveProperty('filter');
-        expect(layer.paint, `${labels} ${id}`).not.toHaveProperty('text-opacity');
+        expect(layer.paint['text-opacity'], `${labels} ${id}`).toEqual(yieldsToTags());
       }
     }
     // The label points of the stands of terminal A, as buildStandFeatures gives them; A10 stands beside A11.
@@ -425,12 +427,16 @@ describe('standOverlay', () => {
     for (const layer of layers) {
       const text = JSON.stringify(layer);
       const keys = [...text.matchAll(/"feature-state","(\w+)"/g)].map(match => match[1]);
-      expect(keys.every(key => STAND_FEATURE_STATES.includes(key)), layer.id).toBe(true);
+      expect(keys.every(key => STAND_FEATURE_STATES.includes(key) || key === UNDER_TAG), layer.id).toBe(true);
       expect(JSON.stringify(layer.filter ?? null), layer.id).not.toMatch(/feature-state/);
       for (const key of STAND_FEATURE_STATES) expect(text, layer.id).not.toMatch(new RegExp(`\\["get","${key}"\\]`));
     }
-    expect(layers.filter(layer => JSON.stringify(layer).includes('feature-state')).map(layer => layer.id))
+    const flagged = layer => STAND_FEATURE_STATES.some(key => JSON.stringify(layer).includes(`"feature-state","${key}"`));
+    expect(layers.filter(flagged).map(layer => layer.id))
       .toEqual(['occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent']);
+    // The words that give way to the tags of the traffic (QA 2026-11-28, POS-15: style/labelPriority.js).
+    expect(layers.filter(layer => JSON.stringify(layer).includes(`"feature-state","${UNDER_TAG}"`)).map(layer => layer.id))
+      .toEqual(['occ-stand-groups', 'occ-stand-labels', 'occ-stand-labels-3']);
     // The casings hug every outline: as wide as it, plus their clearance.
     for (const state of STAND_STATE_KEYS) {
       const gap = evaluate(layerOf({ layers }, 'occ-stands-selection'), 'paint', 'line-gap-width', { state }, { type: 2 });

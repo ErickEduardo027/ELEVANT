@@ -1,12 +1,33 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from '../../i18n/LanguageScope';
 import OccGlyph from './OccGlyph';
 import OccPlate from './OccPlate';
-import { barGeometry, hourTicks, TIMELINE_BAR_STATES, timelineBarName, timelineConflictSignal } from './occTimelineModel';
+import {
+  axisLabels, barGeometry, hourTicks, TIMELINE_BAR_STATES, timelineBarName, timelineConflictSignal,
+} from './occTimelineModel';
 import { formatClock, toInstantMs } from './occTime';
 import { occUiMessages } from './occUiMessages';
+
+// The «ahora» chip's width in pixels for its text: the mono face of text-xs is 7.2 px a character, plus its padding.
+const nowChipPx = text => Math.ceil(text.length * 7.2) + 8;
+
+// The axis's width in CSS pixels, read again when it changes (PAN-09 and POS-06): how many hour numbers fit on it.
+// 0 until it is measured, and where there is no layout (a test), which labels every hour.
+function useAxisWidth(ref) {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return undefined;
+    const read = () => setWidth(Math.round(element.getBoundingClientRect().width));
+    read();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, [ref]);
+  return width;
+}
 
 /** How tall the rows are: `normal`, or `compact` for a band folded into little room. 44 px on a touch screen. */
 export const OCC_TIMELINE_DENSITIES = Object.freeze(['normal', 'compact']);
@@ -113,7 +134,9 @@ function DemoStripes() {
  * - One stop for Tab: the selected bar, else the first. ArrowLeft and ArrowRight move between the bars of a row,
  *   ArrowUp and ArrowDown to the bar nearest in time in the row above or below that has any, Home and End to the first
  *   and last bar of the row. Moving does not select.
- * - The «ahora» line is drawn at `now` with its time («ahora 14:32»), only inside the window, and never moves on its
+ * - The axis writes the hours that fit its measured width (every 1, 2, 3, 4 or 6 h, occTimelineModel.js: axisLabels),
+ *   never one under the «ahora» chip; the hour lines stay at every hour (PAN-09 and POS-06, 29 November 2026).
+ * - The «ahora» line is drawn at `now` with its time («14:32», titled «ahora 14:32»), only inside the window, and never moves on its
  *   own: it follows `now`. The axis and the line are hidden from assistive technology.
  * Times are in `timeZone`, for `locale` (the language's by default). An unknown density, bar state or conflict signal
  * throws.
@@ -128,6 +151,8 @@ export default function OccTimeline({
   const { t, language, locale: languageLocale } = useTranslation(occUiMessages);
   const [focusedId, setFocusedId] = useState(null);
   const barElements = useRef(new Map());
+  const axisRef = useRef(null);
+  const axisWidth = useAxisWidth(axisRef);
   if (!OCC_TIMELINE_DENSITIES.includes(density)) throw new RangeError(`Unknown OCC timeline density: ${String(density)}`);
   const timeLocale = locale ?? languageLocale;
   const names = { t, language, locale: timeLocale, timeZone };
@@ -148,11 +173,15 @@ export default function OccTimeline({
   // While focus is inside the band the stop follows it; once it leaves, the stop goes back to the selection.
   const tabStop = [focusedId, selectedBarId].find(id => id !== null && id !== undefined && drawn.has(id)) ?? firstId;
 
-  const ticks = hourTicks(windowStart, windowEnd, timeZone, timeLocale);
   const start = toInstantMs(windowStart);
   const end = toInstantMs(windowEnd);
   const nowMs = toInstantMs(now);
   const nowFraction = end > start && nowMs >= start && nowMs <= end ? (nowMs - start) / (end - start) : null;
+  // The chip says the time alone, «14:32», and its title the whole words, «ahora 14:32» (PAN-09).
+  const nowTime = nowFraction !== null ? formatClock(nowMs, timeLocale, timeZone) : '';
+  const ticks = axisLabels(hourTicks(windowStart, windowEnd, timeZone, timeLocale), {
+    windowStart, windowEnd, widthPx: axisWidth, nowFraction, nowChipPx: nowChipPx(nowTime),
+  });
   const lastRow = lanes.length + 1;
 
   function onBarKeyDown(event, laneIndex, barIndex) {
@@ -182,8 +211,9 @@ export default function OccTimeline({
           ))}
         </div>
       ) : null}
-      <div aria-hidden="true" data-occ-timeline-axis="" className={OCC_TIMELINE_LAYOUT.axis} style={{ gridRow: 1 }}>
-        {ticks.map(tick => (
+      <div ref={axisRef} aria-hidden="true" data-occ-timeline-axis="" className={OCC_TIMELINE_LAYOUT.axis}
+        style={{ gridRow: 1 }}>
+        {ticks.filter(tick => tick.labelled).map(tick => (
           <span key={tick.at} data-occ-hour={tick.label}
             className={`absolute top-1 font-mono text-xs text-occ-muted ${tickPlacement(tick.fraction)}`}
             style={{ left: percent(tick.fraction) }}>
@@ -191,10 +221,10 @@ export default function OccTimeline({
           </span>
         ))}
         {nowFraction !== null ? (
-          <span data-occ-now-label=""
+          <span data-occ-now-label="" title={t('timeline.nowAt', { time: nowTime })}
             className={`absolute top-0.5 z-10 whitespace-nowrap rounded-sm bg-occ-text px-1 font-mono text-xs font-semibold text-occ-on-primary ${nowFraction > 0.5 ? '-translate-x-full' : ''}`}
             style={{ left: percent(nowFraction) }}>
-            {t('timeline.nowAt', { time: formatClock(nowMs, timeLocale, timeZone) })}
+            {nowTime}
           </span>
         ) : null}
       </div>

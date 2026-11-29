@@ -249,7 +249,9 @@ it('says why a stand reads its state, what comes next and what the stand is, fro
     coveredBy: [], locationSource: 'reference', latitude: 18.56, longitude: -68.36 }])[0];
   render(<PositionDetailDrawer position={free} onClose={() => {}} onViewFlightInMonitoring={() => {}} aircraftFacts={slot} />);
   const freeDrawer = screen.getByTestId('position-detail-drawer');
-  expect(freeDrawer.querySelector('[data-fact="reason"]')).toHaveTextContent('Libre: sin escalas asignadas');
+  // PAN-17: the badge says «Libre»; the reason does not repeat it.
+  expect(freeDrawer.querySelector('[data-fact="reason"]')).toHaveTextContent('Sin escalas asignadas');
+  expect(freeDrawer.querySelector('[data-fact="reason"]')).not.toHaveTextContent('Libre');
   expect(freeDrawer.querySelector('[data-fact="next-change"]')).toBeNull();
   expect(within(freeDrawer).queryByTestId('aircraft-slot')).toBeNull();
   expect(freeDrawer.querySelector('[data-fact="coverage-agents"] dd')).toHaveTextContent('Sin cobertura registrada');

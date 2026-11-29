@@ -24,12 +24,16 @@ export default function MapFollowButton({ className = '' }) {
   const { t } = useTranslation(mapMessages);
   if (!follow?.available || engineStatus === 'unavailable') return null;
   const { following, canFollow, toggle } = follow;
+  const disabled = !following && !canFollow;
+  // A title on every state, as «Seguir en 3D»: disabled, it says what it waits for (TRA-18, QA of 2026-11-28).
+  const title = t(following ? 'follow.stop' : disabled ? 'follow.choose' : 'follow.title');
   return (
     <button
       type="button"
       aria-pressed={following}
       aria-keyshortcuts={FOLLOW_KEY}
-      disabled={!following && !canFollow}
+      title={title}
+      disabled={disabled}
       onClick={toggle}
       className={railToolClass(following,
         `disabled:text-occ-faint ${following ? '' : 'disabled:hover:bg-occ-panel'} ${className}`)}

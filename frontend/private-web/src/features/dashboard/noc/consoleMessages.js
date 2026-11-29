@@ -89,6 +89,8 @@ export const consoleMessages = {
       inOperation: 'En operación',
       scheduled: 'Programado',
       departed: 'Salió',
+      // PAN-02: a departure whose aircraft the live ADS-B shows in the air, before any runway time.
+      airborne: 'En vuelo',
       cancelled: 'Cancelado',
       diverted: 'Desviado',
       completed: 'Completada',
@@ -133,6 +135,8 @@ export const consoleMessages = {
         departsNow: 'sale ahora',
         departsPast: 'salió hace {duration}',
         departsDue: 'debía salir hace {duration}',
+        // PAN-02: its aircraft is live in the air, whatever its planned time says.
+        airborne: 'en vuelo',
       },
       empty: 'No hay pendientes.',
       actions: {
@@ -140,6 +144,13 @@ export const consoleMessages = {
         assign: 'Asignar agente',
         review: 'Revisar',
         import: 'Importar',
+      },
+      // TRA-03: the name of each action with the flight or the operation it acts on; it starts with the visible words.
+      actionNames: {
+        chooseStand: 'Elegir posición para {subject}',
+        assign: 'Asignar agente a {subject}',
+        review: 'Revisar {subject}',
+        import: 'Importar {subject}',
       },
       sources: {
         planning: 'la planificación del día',
@@ -184,6 +195,7 @@ export const consoleMessages = {
       planned: 'Asignación planificada; no confirma ocupación física.',
       aircraft: 'Aviones: {source}, hace {age} s.',
       aircraftMinutes: 'Aviones: {source}, hace {age} min.',
+      aircraftFrozen: 'Aviones: {source}, datos congelados desde las {time}.',
       noTraffic: 'Aviones: sin tráfico en vivo.',
       estimated: '{count} posiciones estimadas.',
       estimatedOne: '1 posición estimada.',
@@ -191,6 +203,8 @@ export const consoleMessages = {
     },
     weather: {
       windShort: 'Viento {wind}',
+      // The arrow's convention, the map's (PAN-06, 2026-11-29).
+      windArrow: 'La flecha apunta hacia donde sopla el viento',
       qnhShort: 'QNH {value}',
       title: 'Meteorología MDPC',
       unofficial: 'No oficial',
@@ -410,6 +424,7 @@ export const consoleMessages = {
       inOperation: 'In operation',
       scheduled: 'Scheduled',
       departed: 'Departed',
+      airborne: 'Airborne',
       cancelled: 'Cancelled',
       diverted: 'Diverted',
       completed: 'Completed',
@@ -451,6 +466,7 @@ export const consoleMessages = {
         departsNow: 'departs now',
         departsPast: 'departed {duration} ago',
         departsDue: 'was due to depart {duration} ago',
+        airborne: 'airborne',
       },
       empty: 'Nothing is pending.',
       actions: {
@@ -458,6 +474,12 @@ export const consoleMessages = {
         assign: 'Assign agent',
         review: 'Review',
         import: 'Import',
+      },
+      actionNames: {
+        chooseStand: 'Choose stand for {subject}',
+        assign: 'Assign agent to {subject}',
+        review: 'Review {subject}',
+        import: 'Import {subject}',
       },
       sources: {
         planning: "the day's planning",
@@ -502,6 +524,7 @@ export const consoleMessages = {
       planned: 'Planned assignment; does not confirm physical occupancy.',
       aircraft: 'Aircraft: {source}, {age} s ago.',
       aircraftMinutes: 'Aircraft: {source}, {age} min ago.',
+      aircraftFrozen: 'Aircraft: {source}, data frozen since {time}.',
       noTraffic: 'Aircraft: no live traffic.',
       estimated: '{count} estimated positions.',
       estimatedOne: '1 estimated position.',
@@ -509,6 +532,7 @@ export const consoleMessages = {
     },
     weather: {
       windShort: 'Wind {wind}',
+      windArrow: 'The arrow points where the wind blows to',
       qnhShort: 'QNH {value}',
       title: 'MDPC weather',
       unofficial: 'Unofficial',

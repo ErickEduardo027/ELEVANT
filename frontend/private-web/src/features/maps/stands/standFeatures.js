@@ -7,6 +7,7 @@ import { STAND_BOX, standBox } from '../airport/standGeometry';
 import { TERMINALS, isRetired, standCodeOf, standTerminalOf } from '../core/cameraPresets';
 import { mapMessages } from '../mapMessages';
 import { standPaint } from './standLayers';
+import { observedAircraftName } from './standObservations';
 import {
   STILL_BELOW_MS, coverageInitials, displayFromStatus, floorToMinute, minutesUntil, standCoverageNames, standStateOf,
 } from './standModel';
@@ -34,8 +35,12 @@ export const DEFAULT_TIME_ZONE = 'America/Santo_Domingo';
 // stands with an aircraft on them, then planned, then free. The console's apron puts its planned stands first, as its
 // codes did before.
 const SORT_KEYS = Object.freeze({
-  default: Object.freeze({ disabled: 1, arriving: 1, occupied: 2, releasing: 2, planned: 3, available: 4, unverified: 5 }),
-  dashboard: Object.freeze({ planned: 0, disabled: 1, arriving: 1, occupied: 2, releasing: 2, available: 4, unverified: 5 }),
+  default: Object.freeze({
+    disabled: 1, arriving: 1, occupied: 2, releasing: 2, observed: 2, planned: 3, available: 4, unverified: 5,
+  }),
+  dashboard: Object.freeze({
+    planned: 0, disabled: 1, arriving: 1, occupied: 2, releasing: 2, observed: 2, available: 4, unverified: 5,
+  }),
 });
 // A stand with a signal places its label before every other (MapLibre places the lower key first): urgent, then
 // attention, then a plain notice, then the order of its state.
@@ -88,6 +93,9 @@ export function standSignalOf(position) {
 const feature = (id, properties, geometry) => ({ type: 'Feature', id, properties, geometry });
 const collection = features => ({ type: 'FeatureCollection', features });
 const hasAircraft = state => standPaint(state).glyph === 'aircraft';
+// A stand a terminal chip counts as taken: an aircraft of a visit on it, or one ADS-B sees parked there («Ocupado ·
+// obs.», POS-01), so «B · 0/17» never hides an aircraft standing on a stand.
+const isTaken = state => hasAircraft(state) || state === 'observed';
 
 // «Llega 14:20 · en 12 min», «Llega 14:20», «Sale 15:05 · en 8 min» or «Sale 15:05» (the departure of an aircraft on
 // the stand, the arrival of one to come, counted down at `now`; only for a visit of the board), then the initials of the
@@ -123,11 +131,14 @@ function labelTexts(stand, context) {
   const reason = strongest ? t(`stand.${strongest.reason}`) : null;
   const notice = signals.find(signal => signal?.kind === 'notice' && signal.reason);
   const narrow = position.narrowbodyOnly === true ? t('stand.narrowbodyOnly') : null;
+  // «Ocupado · obs.»: the aircraft ADS-B sees parked on it, in the full label only (POS-01).
+  const seen = state === 'observed' ? observedAircraftName(display.observed) : null;
+  const observed = seen === null ? null : t('stand.observedAircraft', { aircraft: seen });
   return {
     label1: code,
     label2: second === null ? code : `${code}\n${second}`,
-    label3: [code, flightLong, timeLine(stand, context), cancelled, reason, notice ? t(`stand.${notice.reason}`) : null, narrow]
-      .filter(Boolean).join('\n'),
+    label3: [code, flightLong, observed, timeLine(stand, context), cancelled, reason,
+      notice ? t(`stand.${notice.reason}`) : null, narrow].filter(Boolean).join('\n'),
   };
 }
 
@@ -181,8 +192,8 @@ function drawnStands(stands) {
  *   `null`), `glyph` (`aircraft` while an aircraft is on the stand), `footprint` (the kind of aircraft to scale drawn on
  *   it, `solid` or `planned`, or `null`), `clock` (Por liberar), `heading` (the stand's, for the aircraft) and
  *   `sortKey` (`labels: 'dashboard'` puts planned stands first);
- * - `groups`: one point per terminal at the centre of its boxes, `text` «A · 3/16» (aircraft on the stands over the
- *   stands drawn) and `arriving` (a stand of the terminal reads «Llegando»);
+ * - `groups`: one point per terminal at the centre of its boxes, `text` «A · 3/16» (aircraft on the stands, or seen
+ *   parked there by ADS-B, «Ocupado · obs.», over the stands drawn) and `arriving` (a stand of the terminal reads «Llegando»);
  * - `footprints` (PR M6): the aircraft of a stand at true size (aircraft/footprint.js: aircraftFootprint, from the
  *   type of its display), id `footprint:<code>`, with `code`, `kind` (`solid` while it is on the stand, `planned`,
  *   dashed, while it is still to come) and the stand's `state`.
@@ -372,7 +383,7 @@ function terminalGroups(drawn) {
     if (stand.terminal === null || stand.terminal === undefined || stand.terminal === '') continue;
     const group = byTerminal.get(stand.terminal) ?? { total: 0, busy: 0, arriving: false, points: [] };
     group.total += 1;
-    if (hasAircraft(stand.state)) group.busy += 1;
+    if (isTaken(stand.state)) group.busy += 1;
     if (stand.state === 'arriving') group.arriving = true;
     group.points.push(...stand.geometry.polygon);
     byTerminal.set(stand.terminal, group);

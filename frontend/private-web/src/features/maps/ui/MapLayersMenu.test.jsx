@@ -243,7 +243,7 @@ describe('MapLayersMenu', () => {
     expect(groups.map(group => group.querySelector('legend').textContent)).toEqual(['Referencias', 'Meteorología']);
     const meteorology = screen.getByRole('group', { name: 'Meteorología' });
     const boxes = within(meteorology).getAllByRole('checkbox');
-    // The keys of design E7 in Región: the satellite images off, the wind off (it is on in Aproximación and Aeródromo).
+    // The keys of design E7 in Región, all off: the weather opens off in every view (CLIMA-OPCIONAL, 29 November 2026).
     expect(boxes.map(box => box.labels[0].textContent)).toEqual(['Nubes por satélite', 'Lluvia estimada', 'Viento en pista']);
     expect(boxes.map(box => box.checked)).toEqual([false, false, false]);
     expect(boxes.map(box => box.getAttribute('aria-describedby'))).toEqual([null, null, null]);
@@ -255,15 +255,16 @@ describe('MapLayersMenu', () => {
       .toHaveAccessibleDescription('No hay imagen en este momento.');
     expect(within(meteorology).getByRole('checkbox', { name: 'Lluvia estimada' })).toHaveAccessibleDescription('Imagen de las 10:30');
     expect(visibilityOf(map, 'occ-weather-goes-image')).toBe('none');
+    // Drawn once MapLibre has taken its tiles (TRB-04, 2026-11-29).
+    act(() => fake.state.emit(map, 'sourcedata', { sourceId: 'occ-weather-imerg', sourceDataType: 'content' }));
     expect(visibilityOf(map, 'occ-weather-imerg-image')).toBe('visible');
     // The wind on, with an aerodrome weather that has none: the menu says the state of that weather.
     await user.click(within(meteorology).getByRole('checkbox', { name: 'Viento en pista' }));
     expect(within(meteorology).getByRole('checkbox', { name: 'Viento en pista' }))
       .toHaveAccessibleDescription('No hay clima del aeródromo en este momento.');
-    // The choices are kept as differences from the view on screen.
-    expect(JSON.parse(window.localStorage.getItem(LAYERS_STORAGE_KEY))).toEqual({
-      'weather.goes': true, 'weather.imerg': true, 'weather.wind': true,
-    });
+    // The weather keys are not the browser's choices of the layers menu (CLIMA-OPCIONAL, 29 November 2026): a map
+    // without a screen to remember them keeps them until the page closes.
+    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBeNull();
     cleanup();
 
     // A map without weather offers no Meteorología group.

@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { PlaneIcon } from '../shell/components/icons';
 import DemoTag from './DemoTag';
@@ -148,7 +149,14 @@ function Cells({ flight, t, language, locale, timeZone, now }) {
       <span data-part="status" className="col-start-2 col-end-5 flex min-w-0 items-center gap-1.5 text-xs text-occ-text">
         {signal ? <OccGlyph name={signal} /> : null}
         {signal ? <span className="sr-only">{`${SIGNALS[signal][language]}: `}</span> : null}
-        {flight.status?.label ? <span className="min-w-0 truncate">{flight.status.label}</span> : null}
+        {/* Beside a delay chip the words may take a second line instead of losing their end («Llegada sin posición
+            asig…», PAN-17 of 29 November 2026); alone they keep to one. */}
+        {flight.status?.label ? (
+          <span data-part="status-words"
+            className={delayChipOf(flight.delayMinutes) ? 'min-w-0 leading-tight [overflow-wrap:anywhere]' : 'min-w-0 truncate'}>
+            {flight.status.label}
+          </span>
+        ) : null}
         {/* The delay goes with what the flight is doing (CN-32): the strip's button says it in flightStripName. */}
         <OccDelayChip minutes={flight.delayMinutes} />
       </span>
@@ -175,7 +183,7 @@ function Cells({ flight, t, language, locale, timeZone, now }) {
  * Times are «14:44» in `timeZone`, for `locale` (the language's by default). It forwards `data-testid`. An unknown
  * direction, time kind or signal throws.
  */
-export default function OccFlightStrip({
+function OccFlightStrip({
   flight, selected = false, onSelect, now, locale, timeZone = 'UTC', className = '', 'data-testid': testId,
 }) {
   const { t, language, locale: languageLocale } = useTranslation(occUiMessages);
@@ -199,3 +207,29 @@ export default function OccFlightStrip({
     </button>
   );
 }
+
+// Whether two strips show the same flight: the fields the strip draws and names (the `flight` shape above). The board
+// models build their strips again on every read and every tick, so the identity of a strip says nothing.
+const sameTime = (a, b) => a === b || (a != null && b != null && a.at === b.at && a.kind === b.kind
+  && a.actualKind === b.actualKind);
+const sameStatus = (a, b) => a === b || (a != null && b != null && a.label === b.label && a.signal === b.signal);
+export function sameStripFlight(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  return a.id === b.id && a.direction === b.direction && a.flightNumber === b.flightNumber
+    && a.counterpartIata === b.counterpartIata && a.standCode === b.standCode && a.demo === b.demo
+    && a.estimated === b.estimated && a.delayMinutes === b.delayMinutes && sameTime(a.time, b.time)
+    && sameStatus(a.status, b.status);
+}
+
+const STRIP_PROPS = ['selected', 'onSelect', 'now', 'locale', 'timeZone', 'className', 'data-testid'];
+
+/**
+ * PERF-FLUIDEZ (2026-11-29): a strip renders again only when what it shows changes. A board of 52 strips rendered all
+ * of them on every view change, choice or resize of Monitoreo's map.
+ */
+export function sameStripProps(previous, next) {
+  return STRIP_PROPS.every(key => Object.is(previous[key], next[key])) && sameStripFlight(previous.flight, next.flight);
+}
+
+export default memo(OccFlightStrip, sameStripProps);

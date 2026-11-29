@@ -3,6 +3,7 @@ import manifest from '../../../../public/models/aircraft/manifest.json';
 import logos from '../../../../public/models/liveries/logos/logos.json';
 import { MODELS_BASE_URL as LOADER_BASE_URL } from '../aircraft/gltfModels';
 import { LOGO_IATA } from '../aircraft/liveries';
+import { RADAR_CREDITS } from '../traffic/weatherLayers';
 import { AIRFIELD_ATTRIBUTION, FIXED_ATTRIBUTION, GIBS_ATTRIBUTION, OURAIRPORTS_ATTRIBUTION } from './attribution';
 import {
   CREDITS_FILES, DATA_CREDITS, LOGO_AIRLINES, MODELS_BASE_URL, MODEL_NOTICES, loadCredits, logoCredits, modelCredits, resetCreditsForTests,
@@ -82,7 +83,12 @@ describe('map credits (PR M5)', () => {
     for (const html of [FIXED_ATTRIBUTION, AIRFIELD_ATTRIBUTION, OURAIRPORTS_ATTRIBUTION, GIBS_ATTRIBUTION]) {
       for (const href of hrefsOf(html)) expect(credited, href).toContain(href);
     }
-    expect(DATA_CREDITS.map(entry => entry.key)).toEqual(['basemap', 'airfield', 'references', 'satellite', 'weather', 'font']);
+    expect(DATA_CREDITS.map(entry => entry.key))
+      .toEqual(['basemap', 'airfield', 'references', 'satellite', 'weather', 'radar', 'font']);
+    // The radar the attribution credits while it is on screen (TRA-16).
+    for (const radar of Object.values(RADAR_CREDITS)) expect(credited).toContain(radar.homeUrl);
+    expect(DATA_CREDITS.find(entry => entry.key === 'radar').links)
+      .toEqual([{ text: 'Iowa Environmental Mesonet (NWS TJUA)', href: 'https://mesonet.agron.iastate.edu' }]);
     for (const href of credited) expect(href, href).toMatch(/^https:\/\//);
   });
 

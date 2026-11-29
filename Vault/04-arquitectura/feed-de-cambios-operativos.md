@@ -408,6 +408,37 @@ escuchan en el canal, cuyas relecturas siguen en el presupuesto
 ([ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md), nota del 14 de
 noviembre de 2026 sobre U6).
 
+## El OCC empieza el feed en el presente (TRB-01, 28 de noviembre de 2026)
+
+Esta sección es posterior al commit verificado de esta nota. Describe el código
+de la rama `fix/occ-qa-transversal`, que esa verificación no cubre. No está
+desplegado en el VPS.
+
+La QA del 28 de noviembre (TRB-01) midió lo que pasaba al abrir o recargar una
+pantalla del OCC. Como el observador no tenía cursor, pedía
+`GET /api/v1/changes` sin `after` y repasaba todo el historial de la cuenta:
+unos 1 376 cambios en 14 páginas, porque el feed no se poda. Cada página
+provocaba relecturas, y el enlace decía «Reconectando» durante 5 a 12 s.
+
+Ahora el
+[controlador](../../backend/Elevant.Api/Controllers/AccountChangesController.cs)
+acepta `from=latest`, que nunca va junto con `after`. El
+[almacén](../../database/DevelopmentDB/Elevant.Persistence/Realtime/EfAccountChangeReadStore.cs)
+busca el último cambio de la cuenta escrito antes de los últimos 2 minutos, y
+la página se lee desde ahí. Así, un cliente cuya primera lectura REST empezó
+justo antes recibe lo que cambió entretanto. Una página vacía trae el cursor
+de la cabeza, salvo en una cuenta sin historial, que no trae ninguno. La página
+sigue revalidando la cuenta, sus roles y sus estaciones. Sin `from`, el
+contrato es el de antes.
+
+El [observador de AVIAM Web](../../frontend/private-web/src/services/accountChangeObserver.js)
+pide `from: 'latest'` mientras no tiene cursor ni ha consumido una página, y
+después sigue el cursor como siempre. Su enlace en vivo dice «Conectando», y no
+«Reconectando», durante la primera conexión
+([ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md), nota del 28 de
+noviembre de 2026 sobre TRB-01). Mobile Agent y Public Web no cambian:
+siguen empezando por el cambio más antiguo.
+
 ## Pistas agrupadas y pantallas con lecturas propias (CN-18/19)
 
 Posterior al commit verificado de esta nota: describe el código de la rama

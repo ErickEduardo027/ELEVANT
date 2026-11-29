@@ -5,6 +5,7 @@ import { OURAIRPORTS_SOURCE, referenceOverlay } from '../style/referenceLayers';
 import {
   AIRFIELD_ATTRIBUTION, CREDITS_LINK_CLASS, CREDITS_LINK_HREF, FIXED_ATTRIBUTION, GIBS_ATTRIBUTION, GIBS_URL,
   OURAIRPORTS_ATTRIBUTION, buildAttribution, collapseCompactAttribution, creditsLink, creditsLinkOf, escapeHtml, httpsUrl,
+  licenseWords,
 } from './attribution';
 
 // The attribution as the browser would build it, to read its links and text instead of matching strings.
@@ -14,18 +15,24 @@ function parse(html) {
   return template.content;
 }
 
+// The text with each no-break space read as a space; «©» is held to its name by one (TRA-13).
+const text = html => parse(html).textContent.replaceAll('\u00a0', ' ');
+
 const links = html => [...parse(html).querySelectorAll('a')]
   .map(anchor => ({ href: anchor.getAttribute('href'), text: anchor.textContent, rel: anchor.getAttribute('rel') }));
+
+const NB = '\u00a0';
 
 // Synthetic sources in the shape of the air picture's `source` (contracts 1.3).
 const ADSB = { name: 'adsb.fi', homeUrl: 'https://adsb.fi/', licenseName: 'Uso personal', licenseUrl: 'https://adsb.fi/terms' };
 
 describe('map attribution', () => {
-  it('keeps OpenStreetMap, OpenFreeMap and OpenMapTiles fixed', () => {
+  it('keeps OpenStreetMap (ODbL), OpenFreeMap and OpenMapTiles fixed', () => {
     const fixed = [
-      { href: 'https://www.openstreetmap.org/copyright', text: '© OpenStreetMap contributors', rel: 'noopener noreferrer' },
+      { href: 'https://www.openstreetmap.org/copyright', text: `©${NB}OpenStreetMap contributors`, rel: 'noopener noreferrer' },
+      { href: 'https://opendatacommons.org/licenses/odbl/', text: 'ODbL', rel: 'noopener noreferrer' },
       { href: 'https://openfreemap.org', text: 'OpenFreeMap', rel: 'noopener noreferrer' },
-      { href: 'https://www.openmaptiles.org/', text: '© OpenMapTiles', rel: 'noopener noreferrer' },
+      { href: 'https://www.openmaptiles.org/', text: `©${NB}OpenMapTiles`, rel: 'noopener noreferrer' },
     ];
     expect(links(buildAttribution())).toEqual(fixed);
     expect(buildAttribution()).toBe(FIXED_ATTRIBUTION);
@@ -34,11 +41,11 @@ describe('map attribution', () => {
 
     // An active source is added after the fixed part, which stays first and whole.
     const withSource = buildAttribution([ADSB]);
-    expect(withSource.startsWith(`${FIXED_ATTRIBUTION} · `)).toBe(true);
-    expect(links(withSource).slice(0, 3)).toEqual(fixed);
-    expect(parse(withSource).textContent)
-      .toBe('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles · Datos de aeronaves: adsb.fi (Uso personal)');
-    expect(links(withSource).slice(3)).toEqual([
+    expect(withSource.startsWith(`${FIXED_ATTRIBUTION} | `)).toBe(true);
+    expect(links(withSource).slice(0, 4)).toEqual(fixed);
+    expect(text(withSource))
+      .toBe('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles | Datos de aeronaves: adsb.fi (Uso personal)');
+    expect(links(withSource).slice(4)).toEqual([
       { href: 'https://adsb.fi/', text: 'adsb.fi', rel: 'noopener noreferrer' },
       { href: 'https://adsb.fi/terms', text: 'Uso personal', rel: 'noopener noreferrer' },
     ]);
@@ -49,25 +56,27 @@ describe('map attribution', () => {
     expect(withSource.includes(buildOccStyle().sources[BASEMAP_SOURCE_ID].attribution)).toBe(true);
   });
 
-  it('the airfield credit links OpenStreetMap copyright (ODbL) and OurAirports over https', () => {
-    expect(parse(AIRFIELD_ATTRIBUTION).textContent).toBe('© OpenStreetMap contributors (ODbL) · OurAirports');
+  it('the airfield credit links OurAirports over https; OpenStreetMap (ODbL) is named once, on the fixed part', () => {
+    // TRA-13 (QA of 2026-11-28): the fixed part names «© OpenStreetMap contributors (ODbL)» for the whole map, so the
+    // airfield, drawn from an OpenStreetMap extract, does not name it a second time.
+    expect(parse(AIRFIELD_ATTRIBUTION).textContent).toBe('OurAirports');
     expect(links(AIRFIELD_ATTRIBUTION)).toEqual([
-      { href: 'https://www.openstreetmap.org/copyright', text: '© OpenStreetMap contributors', rel: 'noopener noreferrer' },
-      { href: 'https://opendatacommons.org/licenses/odbl/', text: 'ODbL', rel: 'noopener noreferrer' },
       { href: 'https://ourairports.com/', text: 'OurAirports', rel: 'noopener noreferrer' },
     ]);
+    expect(text(FIXED_ATTRIBUTION).match(/OpenStreetMap/g)).toHaveLength(1);
+    expect(FIXED_ATTRIBUTION).toContain('https://opendatacommons.org/licenses/odbl/');
     for (const anchor of parse(AIRFIELD_ATTRIBUTION).querySelectorAll('a')) {
       expect(httpsUrl(anchor.getAttribute('href')), anchor.textContent).toBe(anchor.getAttribute('href'));
       expect(anchor.getAttribute('target')).toBe('_blank');
     }
     // It travels on the airfield's own source, so MapLibre lists it only while the airfield is drawn; it is not in the
-    // fixed line. MapLibre drops a credit another one contains: neither contains the other, so both show together.
+    // fixed line.
     expect(buildOccStyle({ overlays: [airfieldOverlay()] }).sources[AIRFIELD_SOURCE].attribution).toBe(AIRFIELD_ATTRIBUTION);
     expect(buildAttribution()).not.toContain('OurAirports');
-    expect(FIXED_ATTRIBUTION.includes(AIRFIELD_ATTRIBUTION) || AIRFIELD_ATTRIBUTION.includes(FIXED_ATTRIBUTION)).toBe(false);
+    expect(FIXED_ATTRIBUTION.includes(AIRFIELD_ATTRIBUTION)).toBe(false);
 
     // The references drawn from OurAirports (PR M8) credit it on their own source, so it shows while they are drawn,
-    // also without the airfield. The airfield credit contains it: with both on screen MapLibre shows it once.
+    // also without the airfield. The airfield credit is the same text: with both on screen MapLibre shows it once.
     expect(links(OURAIRPORTS_ATTRIBUTION)).toEqual([{ href: 'https://ourairports.com/', text: 'OurAirports', rel: 'noopener noreferrer' }]);
     expect(parse(OURAIRPORTS_ATTRIBUTION).querySelector('a').getAttribute('target')).toBe('_blank');
     expect(buildOccStyle({ overlays: [referenceOverlay()] }).sources[OURAIRPORTS_SOURCE].attribution).toBe(OURAIRPORTS_ATTRIBUTION);
@@ -79,13 +88,13 @@ describe('map attribution', () => {
     // The aerodrome weather of PR M8, as the API credits it, labelled in the screen's language.
     const NOAA = { name: 'NOAA Aviation Weather Center', homeUrl: 'https://aviationweather.gov', label: 'Clima' };
     const withWeather = buildAttribution([ADSB, NOAA]);
-    expect(parse(withWeather).textContent).toBe('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles · '
-      + 'Datos de aeronaves: adsb.fi (Uso personal) · Clima: NOAA Aviation Weather Center');
+    expect(text(withWeather)).toBe('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles | '
+      + 'Datos de aeronaves: adsb.fi (Uso personal) | Clima: NOAA Aviation Weather Center');
     expect(links(withWeather).at(-1)).toEqual({
       href: 'https://aviationweather.gov/', text: 'NOAA Aviation Weather Center', rel: 'noopener noreferrer',
     });
     // Alone, without traffic; in English; a label that comes empty falls back to aircraft data; the label is escaped.
-    expect(parse(buildAttribution([NOAA])).textContent).toContain(' · Clima: NOAA Aviation Weather Center');
+    expect(parse(buildAttribution([NOAA])).textContent).toContain(' | Clima: NOAA Aviation Weather Center');
     expect(parse(buildAttribution([{ ...NOAA, label: 'Weather' }], { aircraftDataLabel: 'Aircraft data' })).textContent)
       .toContain('Weather: NOAA Aviation Weather Center');
     expect(parse(buildAttribution([{ ...ADSB, label: '  ' }])).textContent).toContain('Datos de aeronaves: adsb.fi');
@@ -108,19 +117,19 @@ describe('map attribution', () => {
     ]);
     const content = parse(hostile);
     // Nothing from the API becomes markup: the only elements are the links this module writes.
-    expect([...content.querySelectorAll('*')].map(element => element.tagName)).toEqual(['A', 'A', 'A', 'A']);
+    expect([...content.querySelectorAll('*')].map(element => element.tagName)).toEqual(['A', 'A', 'A', 'A', 'A']);
     expect(content.textContent).toContain('Datos de aeronaves: <img src=x onerror="alert(1)">');
     expect(content.textContent).toContain('Datos de aeronaves: Feed "B" & co (<b>ODbL</b>)');
     expect(content.textContent).toContain('Datos de aeronaves: Relative');
     // Only the https home page became a link, with its quote escaped inside the attribute.
-    expect(links(hostile).slice(3)).toEqual([
+    expect(links(hostile).slice(4)).toEqual([
       { href: 'https://feed.example/a%22b?x=1&y=2', text: 'Quoted', rel: 'noopener noreferrer' },
     ]);
     expect(hostile).not.toMatch(/javascript:|data:text|http:\/\/feed/);
 
     // A source without a name is no credit; the same source twice is credited once.
     expect(buildAttribution([{ name: '  ' }, { homeUrl: 'https://x.example' }, null])).toBe(FIXED_ATTRIBUTION);
-    expect(parse(buildAttribution([ADSB, { ...ADSB }])).querySelectorAll('a')).toHaveLength(5);
+    expect(parse(buildAttribution([ADSB, { ...ADSB }])).querySelectorAll('a')).toHaveLength(6);
 
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
     expect(escapeHtml(null)).toBe('');
@@ -132,9 +141,8 @@ describe('map attribution', () => {
 
   it('ends with the link that opens «Créditos y licencias», in markup MapLibre keeps (PR M5)', () => {
     const html = buildAttribution([], { creditsLabel: 'Créditos y licencias' });
-    expect(html.startsWith(`${FIXED_ATTRIBUTION} · `)).toBe(true);
-    expect(parse(html).textContent)
-      .toBe('© OpenStreetMap contributors · OpenFreeMap · © OpenMapTiles · Créditos y licencias');
+    expect(html.startsWith(`${FIXED_ATTRIBUTION} | `)).toBe(true);
+    expect(text(html)).toBe('© OpenStreetMap contributors (ODbL) | OpenFreeMap | © OpenMapTiles | Créditos y licencias');
     const anchor = parse(html).querySelector(`a.${CREDITS_LINK_CLASS}`);
     expect([anchor.getAttribute('href'), anchor.getAttribute('role'), anchor.textContent])
       .toEqual([CREDITS_LINK_HREF, 'button', 'Créditos y licencias']);
@@ -146,8 +154,8 @@ describe('map attribution', () => {
     expect(new URL(CREDITS_LINK_HREF, 'https://maplibre.invalid/').protocol).toBe('https:');
     // After the sources, the link stays last; its words are escaped; without words there is no link.
     const withWeather = buildAttribution([{ name: 'NOAA', homeUrl: 'https://aviationweather.gov', label: 'Clima' }],
-      { creditsLabel: 'Credits and licences' });
-    expect(parse(withWeather).textContent.endsWith('Clima: NOAA · Credits and licences')).toBe(true);
+      { creditsLabel: 'Credits and licenses' });
+    expect(parse(withWeather).textContent.endsWith('Clima: NOAA | Credits and licenses')).toBe(true);
     expect(creditsLink('<b>x</b>')).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(buildAttribution([], { creditsLabel: '  ' })).toBe(FIXED_ATTRIBUTION);
 
@@ -171,5 +179,20 @@ describe('map attribution', () => {
     expect(details.classList.contains('maplibregl-compact')).toBe(true);
     expect(collapseCompactAttribution(document.createElement('div'))).toBe(false);
     expect(collapseCompactAttribution(null)).toBe(false);
+  });
+
+  it('words the licence names the API sends in Spanish in the language of the screen, keeping any other (PAN-14)', () => {
+    const t = key => ({ 'attribution.licenses.personalNonCommercial': 'Personal and non-commercial use' })[key] ?? key;
+    expect(licenseWords(' Uso personal y no comercial ', t)).toBe('Personal and non-commercial use');
+    expect(licenseWords('ODbL 1.0', t)).toBe('ODbL 1.0');
+    expect(licenseWords('Uso personal y no comercial')).toBe('Uso personal y no comercial');
+    expect(licenseWords(null, t)).toBe('');
+  });
+
+  it('uses one separator and keeps «©» with its name (TRA-13)', () => {
+    const html = buildAttribution([{ name: 'NOAA Aviation Weather Center', label: 'Clima' }], { creditsLabel: 'Créditos y licencias' });
+    expect(parse(html).textContent).not.toContain(' · ');
+    expect(parse(html).textContent).not.toMatch(/© /);
+    expect(parse(html).textContent.match(/©\u00a0/g)).toHaveLength(2);
   });
 });

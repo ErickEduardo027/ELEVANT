@@ -36,14 +36,11 @@ export const positionsMapMessages = {
     },
     search: {
       label: 'Buscar posición',
-      placeholder: 'Buscar posición, vuelo o matrícula...',
-      notFound: 'No se encontró la posición.',
+      placeholder: 'Posición, vuelo o matrícula…',
+      notFound: 'No se encontró ninguna posición, vuelo ni matrícula.',
     },
     controls: {
-      view2d: 'Vista 2D',
       view3d: 'Vista 3D',
-      switchTo2d: 'Cambiar a vista 2D',
-      switchTo3d: 'Cambiar a vista 3D',
       centerPuj: 'Centrar PUJ',
       fullscreen: 'Pantalla completa',
       exitFullscreen: 'Salir de pantalla completa',
@@ -206,14 +203,11 @@ export const positionsMapMessages = {
     },
     search: {
       label: 'Search stand',
-      placeholder: 'Search stand, flight or registration...',
-      notFound: 'Stand not found.',
+      placeholder: 'Stand, flight or registration…',
+      notFound: 'No stand, flight or registration found.',
     },
     controls: {
-      view2d: '2D view',
       view3d: '3D view',
-      switchTo2d: 'Switch to 2D view',
-      switchTo3d: 'Switch to 3D view',
       centerPuj: 'Center on PUJ',
       fullscreen: 'Full screen',
       exitFullscreen: 'Exit full screen',

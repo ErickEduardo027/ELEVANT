@@ -28,15 +28,21 @@ export function useNow(intervalMs = 60_000) {
 /** Whether the observation of `weather` is no longer current at `now`: its age, and the API's Stale first. */
 export const weatherIsStale = (weather, now) => isObservationStale(weather?.data?.observedAt, now, weather?.apiStatus ?? null);
 
-export function WindArrow({ directionDeg }) {
+/**
+ * The wind's arrow points where the wind blows to, the same convention as the map's runway wind (style/mapImages.js
+ * 'wind-arrow', turned by the direction + 180°) and its legend (PAN-06, 2026-11-29). The path points up, so a wind from
+ * 090° turns it by 270° and it points west. `hint` names the convention as its tooltip.
+ */
+export function WindArrow({ directionDeg, hint = null }) {
   if (directionDeg == null) return null;
-  // The arrow points where the wind blows to: the reported direction plus 180°.
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="h-4 w-4 shrink-0 text-occ-muted"
-      style={{ transform: `rotate(${(directionDeg + 180) % 360}deg)` }}>
-      <path d="M12 3v16M6 13l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-        strokeLinejoin="round" />
-    </svg>
+    <span className="inline-flex shrink-0" title={hint ?? undefined} data-wind-rotate={(directionDeg + 180) % 360}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className="h-4 w-4 shrink-0 text-occ-muted"
+        style={{ transform: `rotate(${(directionDeg + 180) % 360}deg)` }}>
+        <path d="M12 21V5M6 11l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+          strokeLinejoin="round" />
+      </svg>
+    </span>
   );
 }
 
@@ -50,7 +56,7 @@ function Variable({ label, value }) {
 }
 
 /** The decoded METAR: temperature, dew point, wind, visibility, clouds, QNH, present weather and trend. */
-export function Observation({ t, observation }) {
+export function Observation({ t, observation, locale }) {
   const { metar } = observation;
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -58,7 +64,7 @@ export function Observation({ t, observation }) {
       <Variable label={t('weather.dewPoint')} value={metar.dewPointC != null ? `${metar.dewPointC} °C` : '—'} />
       <Variable label={t('weather.wind')} value={describeWind(t, metar.wind)} />
       <Variable label={t('weather.visibility')} value={describeVisibility(t, metar.visibility)} />
-      <Variable label={t('weather.clouds')} value={describeClouds(t, metar.clouds)} />
+      <Variable label={t('weather.clouds')} value={describeClouds(t, metar.clouds, locale)} />
       <Variable label={t('weather.qnh')} value={metar.qnhHpa != null ? `${metar.qnhHpa} hPa` : '—'} />
       <Variable label={t('weather.weatherNow')}
         value={metar.weather.length ? metar.weather.map(item => describeWeather(t, item)).join(', ') : t('weather.noWeather')} />

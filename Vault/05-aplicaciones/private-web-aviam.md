@@ -281,6 +281,8 @@ El catálogo de referencia de las posiciones ([datos](../../frontend/private-web
 
 **Meteorología MDPC.** El METAR y el TAF de MDPC llegan por la API desde NOAA Aviation Weather Center, como dato no oficial. La píldora del clima, bajo el mapa de Panorama, separa la hora observada de la recepción local. Avisa cuando el METAR pasa de 90 minutos o la API lo marca «Stale», y conserva el aviso de un refresco fallido. Su detalle conserva el historial de 6 h de Iowa Environmental Mesonet, una réplica no oficial. En la rama de la línea M7 (28 de noviembre de 2026, sin desplegar), Panorama abre en Región en 3D y su mapa recibe el clima del aeródromo y las capas regionales (bucle GOES, radar, estaciones METAR y SIGMET). En la rama `fix/occ-bucle-satelite` (28 de noviembre de 2026, sin desplegar), el bucle GOES pide a NASA GIBS qué imágenes tiene de la banda que muestra (GeoColor de día, infrarrojo de noche) con su `DescribeDomains` de las últimas tres horas, cada 5 minutos mientras se ve, y fija sus seis fotogramas a las últimas que existen, saltando los huecos; GeoColor ya no usa la hora del infrarrojo, que llega unos 30 minutos antes. Si el dominio no se puede leer, usa la hora de la propia banda; sin GeoColor en la ventana, muestra el infrarrojo. Un fotograma se salta solo cuando falla más de la mitad de sus teselas, y al menos dos (la imagen de esa hora no existe), y sigue a la vista el anterior; una tesela suelta que se pierde en la red deja solo un hueco en ese fotograma. Un fotograma saltado vuelve cuando sus teselas cargan, y mientras tanto se le piden de nuevo, como mucho una vez por minuto, solo las teselas que fallaron. Si fallan todos, el bucle no muestra ninguno y el menú de capas dice «No hay imagen en este momento.» ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), notas del 28 de noviembre de 2026). El panel flotante «Meteorología PUJ» muestra el METAR decodificado, el TAF, el viento por pista y las horas del sol. En la rama de integración de los mapas (sin desplegar), con los paneles flotantes de M1, el panel va al pie de la columna derecha de Panorama, bajo el lugar del inspector. Se mide en los márgenes del mapa y abre plegado por debajo de 1440 px ([ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md), nota del 28 de noviembre de 2026). En la rama de integración de los mapas (sin desplegar), con la línea M6 integrada, Panorama lee el clima regional por la API con el cliente compartido; el radar es el de IEM (TJUA) con las teselas que nombra cada lectura, y cada lectura respeta el `refreshAfterSeconds` de su respuesta. El segundo mapa de satélite del detalle de la píldora se retiró. Se describe abajo como registro. GOES-East infrarrojo e [IMERG](https://gpm.nasa.gov/data/imerg) de NASA GIBS son capas seleccionables. La vista fija las teselas al tiempo reportado por GIBS; si solo hay fecha, muestra únicamente el día sin antigüedad horaria. IMERG estima precipitación y puede retrasarse varias horas; no es radar ni observación local. Se muestran atribución, unidad y opacidad de la capa. Fuentes: [píldora](../../frontend/private-web/src/features/dashboard/noc/WeatherPill.jsx), [palabras del METAR](../../frontend/private-web/src/features/dashboard/noc/weatherWords.js) y [teselas](../../frontend/private-web/src/services/satelliteService.js).
 
+**Clima opcional en los mapas (29 de noviembre de 2026, rama `fix/occ-mapas-clima-opcional`, sin desplegar).** El clima de los mapas del OCC abre apagado en Panorama, Monitoreo, Posiciones y Planificación. Eso incluye el bucle de satélite GOES, el radar, las estaciones METAR con sus barbas, los SIGMET, las imágenes GOES e IMERG y el viento en pista. Cada mapa con clima lleva un botón «Clima» en su columna de controles. Abre un menú corto con una casilla por capa, las mismas de «Capas» → «Meteorología». La elección se recuerda por pantalla en el navegador, como preferencia y no como permiso. Solo se lee lo que está encendido: con todo apagado, los mapas no hacen ninguna petición de clima, ni a la API ni a GIBS. La leyenda solo lista lo encendido. El panel «Meteorología PUJ» y la línea «Viento · QNH» de la barra de Panorama se quedan como apartado informativo. Con el bucle encendido, cada tesela se pide una vez al abrir, y una imagen nueva de GIBS fija una sola fuente en lugar de volver a descargar los fotogramas en pantalla. La flecha de la barra y la del mapa siguen el mismo convenio: apuntan hacia donde sopla el viento, y su título y la leyenda lo dicen ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), nota del 29 de noviembre de 2026). Fuentes: [elección por pantalla](../../frontend/private-web/src/features/maps/core/weatherChoice.js), [menú «Clima»](../../frontend/private-web/src/features/maps/ui/MapWeatherMenu.jsx) y [motor](../../frontend/private-web/src/features/maps/core/mapEngine.js).
+
 En esta rama local, la certificación de la imagen AVIAM compara la CSP generada con una lista cerrada que incluye la API certificada, su WebSocket, dos orígenes cartográficos, IEM y NASA GIBS. Rechaza fuentes adicionales o ausentes; la prueba usa la política que genera la aplicación para evitar otra divergencia. Fuentes: [validador](../../frontend/scripts/deployment/csp-tool.mjs), [pruebas](../../frontend/tests/deployment/test-csp-tool.mjs) y [política AVIAM](../../frontend/private-web/src/config/securityHeaders.mjs).
 
 La CSP permite los orígenes GIBS e IEM; OpenSky solo se consulta desde el servidor. `GET /api/v1/occ/traffic/aircraft` exige personal AVIAM con `operations.planning.read` y alcance PUJ. El recuadro 17–21° N, 73–67° O es fijo, la caché por instancia impone 120 segundos entre consultas y permite hasta 10 minutos de copia desactualizada durante fallos. OAuth2 usa configuración privada, desactivada por defecto; no se han aportado credenciales ni se ha validado una conexión OpenSky real en esta rama. El acuerdo escrito para uso operacional y su alcance deben verificarse antes de activarla. La API sanitiza errores y no expone secretos. No cambia esquema ni permisos de negocio. Fuentes locales: [controlador](../../backend/Elevant.Api/Controllers/OccTrafficController.cs), [adaptador](../../backend/Elevant.Infrastructure/Integrations/OpenSky/OpenSkyAircraftTrafficSource.cs), [cliente](../../packages/api-client/src/client.ts) y [servicio](../../frontend/private-web/src/services/trafficService.js). *Posterior al commit verificado:* desde el PR U3 ninguna pantalla lee ese endpoint; su único consumidor era el mapa regional de Panorama, y el servicio queda sin uso hasta que un paso aparte retire el endpoint.
@@ -330,7 +332,7 @@ recuperar foco/conexión y cada 25 segundos con la pestaña visible; los sondeos
 de snapshot existentes continúan. La señal no sustituye la lectura REST ni
 acredita latencia o promoción remota.
 
-El Mapa de posiciones también usa el alcance PUJ. Representa geometría local revisada y superpone únicamente asignaciones planificadas, sin inferir disponibilidad física. En otra estación muestra una lista de posiciones asignadas desde planificación, sin reutilizar coordenadas de PUJ; si no hay asignaciones, el vacío es explícito. Refresca el snapshot entero cada 30 segundos (desde CN-18/19, con `occ_planning` en el canal del marco y un sondeo de seguridad de 60 segundos), oculta resultados previos ante fallos y conserva la estación al abrir un vuelo en Monitoreo. Faltan coordenadas y ocupación física verificadas de otras estaciones, así como prueba remota. Fuentes: [adaptador de posiciones](../../frontend/private-web/src/services/positionsMapService.js), [ruta](../../frontend/private-web/src/features/positions-map/PositionsMapRoute.jsx) y [vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx). *Posterior al commit verificado (PR M6):* dentro del marco del OCC, el mapa dibuja también el tráfico, y sus posiciones leen los vuelos del mapa y dónde está cada avión, en vivo o estimado: ver [Cinemática y vuelo demo en el mapa (PR M6)](#cinemática-y-vuelo-demo-en-el-mapa-pr-m6).
+El Mapa de posiciones también usa el alcance PUJ. Representa geometría local revisada y superpone únicamente asignaciones planificadas, sin inferir disponibilidad física. *Posterior al commit verificado:* una posición sin asignación donde ADS-B ve un avión estacionado se marca «Ocupado · obs.», sin ser una asignación: ver [«Ocupado · obs.» en Mapa de posiciones](#ocupado--obs-en-mapa-de-posiciones-pos-01-28-de-noviembre-de-2026). Su leyenda abre plegada hasta 1440 px y nunca tapa el inspector: ver [Leyenda e inspector del Mapa de posiciones](#leyenda-e-inspector-del-mapa-de-posiciones-pos-02-pos-05-y-pos-13-28-de-noviembre-de-2026). Su búsqueda encuentra también aviones y no vacía el mapa, y «Capas» lista solo lo que puede dibujar: ver [Búsqueda, filtros y textos del Mapa de posiciones](#búsqueda-filtros-y-textos-del-mapa-de-posiciones-qa-del-28-de-noviembre-de-2026). En otra estación muestra una lista de posiciones asignadas desde planificación, sin reutilizar coordenadas de PUJ; si no hay asignaciones, el vacío es explícito. Refresca el snapshot entero cada 30 segundos (desde CN-18/19, con `occ_planning` en el canal del marco y un sondeo de seguridad de 60 segundos), oculta resultados previos ante fallos y conserva la estación al abrir un vuelo en Monitoreo. Faltan coordenadas y ocupación física verificadas de otras estaciones, así como prueba remota. Fuentes: [adaptador de posiciones](../../frontend/private-web/src/services/positionsMapService.js), [ruta](../../frontend/private-web/src/features/positions-map/PositionsMapRoute.jsx) y [vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx). *Posterior al commit verificado (PR M6):* dentro del marco del OCC, el mapa dibuja también el tráfico, y sus posiciones leen los vuelos del mapa y dónde está cada avión, en vivo o estimado: ver [Cinemática y vuelo demo en el mapa (PR M6)](#cinemática-y-vuelo-demo-en-el-mapa-pr-m6).
 
 En la rama de integración de Development, planificación incorpora el alta manual de una escala OCC. La pantalla obtiene de la API las aerolíneas con contrato vigente, aeropuertos y posiciones activas para una estación autorizada; envía llegada, salida, fecha, posición y un UUID de intención estable para un reintento ambiguo. La API vuelve a comprobar alcance, contrato, ruta y disponibilidad de posición. Crear una escala deja su operación planificada. OCC puede programar después un turno local para un agente cuyo único impedimento sea la cobertura; el panel refresca opciones y ETag antes de asignar. Ninguno de esos comandos factura ni demuestra por sí solo promoción o prueba de navegador contra el VPS.
 
@@ -2525,12 +2527,54 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   otra cosa, y la cámara vuelve a donde estaba. El panel lateral
   ([`Follow3dPanel.jsx`](../../frontend/private-web/src/features/maps/ui/Follow3dPanel.jsx))
   muestra la cámara (vistas, botones de girar, inclinar y acercar, también
-  manteniéndolos pulsados, «Restablecer vista» y «Girar automáticamente»), el
+  manteniéndolos pulsados, «Restablecer cámara» y «Girar automáticamente»), el
   vuelo (ruta, altitud, velocidad, régimen vertical, rumbo, transpondedor,
   distancia y llegada a Punta Cana, fase) y, para un vuelo de AVIAM, su
   operación (código, estado, posición, horas, demora, hitos y, en la consola,
   agentes y servicios). Está en Panorama, Monitoreo, Mapa de posiciones y el
-  laboratorio.
+  laboratorio. Con el avión en el aire, la cámara no baja de 62° de
+  inclinación cuando el avión está muy por encima de ella (en crucero,
+  «Desde arriba» se ve a 62°, no en vertical), porque por debajo de 60° el
+  mapa pedía teselas de todo el suelo bajo la cámara y la pestaña se colgaba;
+  y el avión seguido y el tráfico a 10 km se siguen moviendo aunque el suelo a
+  la vista quede lejos de ellos (QA-SEGUIR3D, 28 de noviembre de 2026, sin
+  desplegar; ADR-0043).
+  Desde el 29 de noviembre (QA-SEGUIR3D, sin desplegar; ADR-0043): con el panel
+  abierto, el avión seguido queda en el centro del área que dejan libre los
+  paneles, nunca debajo del panel de seguimiento, y en Monitoreo el bloque de
+  datos acoplado se oculta mientras el panel está abierto; un doble clic sobre
+  otro avión pasa a seguirlo en 3D; una página recargada con `follow=1` sigue
+  el vuelo y, si el tráfico no lo dibuja, dice «El vuelo elegido no tiene
+  posición en el mapa: se seguirá en cuanto la tenga.»; cambiar el tema no
+  deja de seguir; mientras se sigue en 3D ninguna vista del riel aparece
+  pulsada, y el botón del panel se llama «Restablecer cámara» para no
+  confundirse con «Restablecer vista» del riel. Además (sin desplegar;
+  ADR-0043), el mapa precalienta en tiempo libre, en cuanto queda en reposo,
+  los programas de MapLibre de su estilo y el cielo, y los modelos 3D de hasta
+  cuatro tipos en pantalla (el del avión elegido primero), con sus programas y
+  las texturas de librea ya en la GPU, así que entrar en «Seguir en 3D» no
+  compila ni prepara nada (en la GPU Intel del dueño, la tarea más larga al
+  entrar bajó de 212-279 ms a 51-62 ms). En el globo de Monitoreo los
+  programas de MapLibre no se precalientan. En «Muy cerca» las luces son un
+  punto con un halo tenue; el panel marca «est.» las lecturas estimadas y
+  nombra la aerolínea como el inspector. También desde el 29 de noviembre (sin
+  desplegar; ADR-0043), mientras se sigue un avión en 3D, un vigilante baja la
+  calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
+  dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atiende
+  a las tareas largas. El orden es: modelo L1 en vez del L2,
+  sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
+  calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
+  3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
+  (Intel UHD o similar) el seguimiento arranca ya con el L1 y `pixelRatio` 1, y
+  sube si sobra. Las lecturas del panel se refrescan cuatro veces por segundo.
+  Al seguir en la rampa, los demás aviones se siguen dibujando; antes
+  desaparecían y el doble clic no tenía a qué apuntar. Si el avión está a más
+  de 5 km, la cámara salta a la órbita sin el vuelo de entrada, porque ese
+  vuelo cancelaba teselas en cada cuadro y trababa la página. Una prueba del
+  laboratorio en la GPU real recorre todo el seguimiento sin tareas de más de
+  200 ms: en tierra, doble clic, todas las vistas, crucero, «Desde arriba» y
+  salida. En la versión del VPS, «Desde arriba» en crucero colgaba la página
+  unos 24 s (ADR-0043, nota «Seguir en 3D sin congelarse», sin desplegar).
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código
@@ -2638,6 +2682,14 @@ usan modelos de terceros» para los modelos 3D.
   debajo del zoom de Mercator. Ver la nota del 28 de noviembre «Integración
   de los modelos 3D (M5)» de
   [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+- **Teclado, idioma y créditos (29 de noviembre de 2026, rama
+  `fix/occ-qa-transversal`, sin desplegar).** La atribución usa un solo
+  separador, « | », y nombra OpenStreetMap una vez; «Créditos y licencias»
+  incluye el radar. Al cambiar de idioma, el mapa abierto traduce sus controles
+  y sus créditos sin arrancar de nuevo. Cada mapa con riel ofrece, antes del
+  lienzo, «Ir a los controles del mapa», y el riel va primero entre sus hijos.
+  Ver la nota del 29 de noviembre de
+  [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md).
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
@@ -2696,6 +2748,16 @@ demás), y cada pantalla pide su dato solo cuando lo muestra.
   - La pastilla «Demoras PUJ: llegadas +12 min · salidas +8 min» va junto al clima, con su detalle. Hoy está oculta,
     igual que la fila de demoras del inspector: el plan Starter no incluye las demoras y la API responde `Disabled`.
   - La capa «Rutas desde Punta Cana» está en Región, con su clave en el menú de capas y la leyenda, en los dos temas.
+    *Rama `fix/occ-qa-panorama`, sin desplegar (decisión del 28 de noviembre de 2026, nota del mismo día del
+    [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md)):* las rutas son líneas finas y tenues sin rótulo; la ruta
+    bajo el puntero y la del vuelo elegido se ven brillantes con «YYZ · 6/día». Los aeropuertos de la región pasan a
+    anillos con un punto central, sin verde ni azul (que son VFR y MVFR de las estaciones METAR), y los rótulos del
+    mapa (estaciones, viento, anillos, códigos de posición) ceden ante las etiquetas de los aviones.
+    *Misma rama, nota del 29 de noviembre del ADR-0044:* la consola dice «Pausado» y congela la hora de los datos en
+    la línea de procedencia; Rampa y Aeródromo se encuadran al rumbo y la inclinación con que se ven, a la izquierda de
+    la columna de controles; el eje de horas escribe solo las que caben; el TAF de 24 h nombra el día; la píldora del
+    clima cuenta con el reloj del servidor y su flecha apunta hacia donde sopla el viento; la franja de cifras es una
+    sola línea, y los miles y los textos se escriben igual en toda la pantalla.
   - Al elegir un vuelo, el inspector muestra los datos de la aeronave por matrícula y las demoras del aeropuerto
     contrario.
 - **Mapa de posiciones.** Al elegir una posición, el cajón muestra la aeronave estacionada o que llega.
@@ -2988,6 +3050,23 @@ API, lo que leen las pantallas ni su cadencia.
   capa 3D bajo el globo llega con M2. *Posterior (M1):* el tablero y el
   detalle flotan sobre el mapa a pantalla completa, a la izquierda y a la
   derecha.
+  *Posterior (QA de Monitoreo, 28 de noviembre de 2026, rama
+  `fix/occ-qa-monitoreo`, sin desplegar):* las vistas se encuadran en el área
+  que dejan libre los paneles y la columna de controles, y se vuelven a
+  encuadrar cuando esa área cambia (al medir los paneles o al redimensionar la
+  ventana) mientras la cámara conserve la vista elegida; «Restablecer vista»
+  con el tablero vacío vuelve a RD. En Mapa de posiciones, dejar de seguir un
+  avión devuelve la vista que mostraba antes (Aeródromo o Rampa). En
+  «0 Mundo» el otro tráfico es un punto tenue del color de su altitud, los
+  aviones de AVIAM se achican y solo se rotulan PUJ, los aeropuertos
+  dominicanos, los de los vuelos de hoy y los grandes centros de conexión, para
+  que se vean RD y PUJ. «Ver escala» de un vuelo aún sin importar explica que
+  estará disponible al importarlo, en Monitoreo y en Panorama, y en inglés el
+  panel de «Seguir en 3D» dice «Track»
+  ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), notas
+  «Encuadres en el área libre de paneles» y «"0 Mundo" deja ver RD y PUJ»).
+  Se verificó con pruebas unitarias, el MapLibre simulado y la suite visual
+  local; falta verlo en el VPS.
 - **Mapa de posiciones.** 2D/3D, «Centrar PUJ» y pantalla completa pasan al riel
   del mapa. El detalle de la posición usa el mismo panel acoplado, y sus rótulos
   ya no van en mayúsculas. *Posterior (M1):* la barra, la lista, el detalle y
@@ -3151,6 +3230,159 @@ Las capturas se revisaron en local con la API simulada de la suite visual
 1920×1080, en oscuro y en claro. Falta el aviso
 de marcas de las libreas y una medición con GPU real. Nada de esto acredita un
 despliegue ni una revisión visual en el VPS.
+
+## «Ocupado · obs.» en Mapa de posiciones (POS-01, 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. La decisión es del dueño (28 de
+noviembre de 2026) y la cuenta la nota de la misma fecha de
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md). No cambia la API, lo
+que lee la pantalla ni su cadencia.
+
+- Una posición sin asignación del OCC donde la imagen de ADS-B ve un avión
+  estacionado (en tierra, a menos de 2 kt, dentro de su caja) se dibuja
+  «Ocupado · obs.», con contorno a trazos 6-3 y su propio color, en lugar de
+  «Libre» ([observación](../../frontend/private-web/src/features/maps/stands/standObservations.js),
+  [modelo](../../frontend/private-web/src/features/maps/stands/standModel.js)).
+  Es lo que ve ADS-B, no una asignación: la asignación del OCC manda siempre.
+- Una visita que ya hizo push-back no cuenta como asignación aunque el tablero
+  la siga listando hasta «Liberar»: un avión que estaciona después en esa
+  posición la marca «Ocupado · obs.».
+- Un avión que rueda no marca posiciones. Una posición sigue leyendo su avión
+  30 s después de que sale de la caja, para que no parpadee.
+- La leyenda del mapa, la lista y la banda nombran el estado. El inspector dice
+  qué avión ve ADS-B y desde qué hora, y el bloque de datos del avión dice
+  «En B22 · obs.» en lugar de «Sin posición asignada».
+- Se calcula en la pantalla con las posiciones del plano y el tráfico que ya
+  lee; no añade peticiones.
+
+Probado con Vitest; sin captura ni revisión en el VPS.
+
+## Leyenda e inspector del Mapa de posiciones (POS-02, POS-05 y POS-13, 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. La decisión es del dueño (28 de
+noviembre de 2026) y la cuenta la nota de la misma fecha de
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md). No cambia la API, lo
+que lee la pantalla ni su cadencia.
+
+- La leyenda del mapa abre plegada hasta 1440 px y abierta en pantallas más
+  anchas. El botón «Leyenda» la abre y la pliega, y la pestaña recuerda esa
+  elección ([vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx),
+  [leyenda](../../frontend/private-web/src/features/maps/ui/MapLegend.jsx)).
+- Mientras el inspector de una posición está abierto, la leyenda abierta se
+  aparta y vuelve como estaba al cerrarlo. Abierta a mano mientras tanto, se
+  despliega a la izquierda del inspector, sin tapar «Cerrar detalle».
+- El aviso «No se pudo cargar el mapa base…» y los demás avisos del centro
+  superior quedan entre el bloque de datos de un vuelo y el menú abierto del
+  riel, sin que ninguno los corte
+  ([estilos del mapa](../../frontend/private-web/src/styles/occ-map.css)).
+
+Probado con Vitest; sin captura ni revisión en el VPS.
+
+## Búsqueda, filtros y textos del Mapa de posiciones (QA del 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. Corrige los hallazgos POS-03, POS-04,
+POS-07, POS-09, POS-11, POS-12, POS-14 y POS-16 de la QA; la nota de la misma
+fecha de [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md) los detalla.
+No cambia la API, lo que lee la pantalla ni su cadencia.
+
+- «Todas» vuelve a encuadrar todas las posiciones tras elegir una terminal, y un
+  segundo clic vuelve a encuadrar
+  ([vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx)).
+- La búsqueda filtra solo «Lista de posiciones»: el mapa conserva las posiciones
+  de la terminal elegida. Con Enter abre la posición que nombra o, si ninguna
+  coincide, selecciona el avión del tráfico con ese vuelo, indicativo o
+  matrícula y abre su bloque de datos. Sin coincidencias dice «No se encontró
+  ninguna posición, vuelo ni matrícula.», en un aviso que flota bajo el campo
+  sin mover la barra. El texto de ayuda es «Posición, vuelo o matrícula…»
+  ([búsqueda](../../frontend/private-web/src/features/positions-map/positionsMapMappers.js)).
+- «Capas» lista solo lo que este mapa, fijado en PUJ desde zoom 13, puede
+  dibujar. Ya no ofrece «Aeropuertos de la región», «Anillos de distancia»,
+  «Día y noche», «Nubes por satélite» ni «Lluvia estimada»
+  ([menú de capas](../../frontend/private-web/src/features/maps/core/layersMenu.js)).
+- Las muestras de estado de la lista, la banda, la «Leyenda» de la barra y el
+  inspector usan los colores del mapa para el tema activo: «Libre» es verde en
+  todas ([muestra](../../frontend/private-web/src/features/occ-ui/OccStandSwatch.jsx)).
+- El inspector dice «Avión máximo: fuselaje estrecho» (EN «narrow-body»). La
+  tarjeta del avión bajo el puntero escribe la ruta, la velocidad y la
+  aerolínea como el bloque de datos. Los textos en inglés de los mapas usan la
+  ortografía estadounidense («Center», «Color», «licenses»).
+
+Probado con Vitest, ESLint y el typecheck; sin captura ni revisión en el VPS.
+
+## Estados de vuelo que no se adelantan a los hechos (PAN-01, MON-06)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-estados` (28 de noviembre de 2026, sin desplegar), que esa
+verificación no cubre. Las decisiones están en la nota del 28 de noviembre de
+2026 de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md). La
+QA de ese día en el VPS vio llegadas en el aire mostradas como aterrizadas, con
+una hora «real» en el futuro: el proveedor manda su hora de pista también como
+predicción de un vuelo que todavía espera.
+
+- **Panorama**
+  ([tablero](../../frontend/private-web/src/features/dashboard/noc/boardModel.js),
+  [cifras](../../frontend/private-web/src/features/dashboard/noc/consoleModel.js)).
+  Una tira dice «real» solo de una hora que ya pasó. Una hora futura es «est.»
+  con «en N min». Una llegada cuyo avión el mapa muestra en vivo y en el aire no
+  dice «Aterrizó». «Llegan en 60 min» cuenta las llegadas que el tablero muestra
+  por llegar en la próxima hora, incluidas las de «Por importar».
+- **Monitoreo de vuelos y mapas**
+  ([tablero](../../frontend/private-web/src/features/flight-monitoring/flightBoardModel.js),
+  [bloque del vuelo](../../frontend/private-web/src/features/maps/ui/FlightDataBlock.jsx),
+  [panel de «Seguir en 3D»](../../frontend/private-web/src/features/maps/ui/followPanelModel.js)).
+  Siguen la misma regla: el bloque dice «Llega 22:48 · en 22 min», nunca
+  «Aterrizó 22:48 · en 22 min», y el panel no da «Real» de una hora por venir.
+  El diálogo de vuelos del proveedor dice «aterriza est.» o «despega est.».
+- **API.** El contrato no cambia, pero `GET occ/map/flights` y el feed dejan de
+  tratar como real una hora de pista futura, así que la API necesita su propio
+  despliegue además del de la web.
+
+Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
+de la API; no se revisó en un navegador ni en el VPS, y nada de esto acredita
+un despliegue.
+
+### Salidas en el aire y tablero vacío de Monitoreo (PAN-02, MON-09)
+
+Misma rama y mismo día, sin desplegar; las decisiones están en la nota de
+[ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md) sobre PAN-02.
+
+- **Salidas en el aire**
+  ([regla](../../frontend/private-web/src/features/maps/core/airborneDeparture.js)).
+  Una salida sin hora real cuyo avión el mapa muestra en vivo y en el aire ya
+  salió, si su hora prevista no queda más de 30 minutos por delante. Panorama y
+  su lista de pendientes dicen «En vuelo», nunca «Debía salir»; el bloque del
+  vuelo dice «Salió 15:08 · ADS-B est.»; el tablero de Monitoreo dice «En
+  vuelo» y la cuenta en ese filtro.
+- **Tablero vacío de Monitoreo**
+  ([tablero](../../frontend/private-web/src/features/flight-monitoring/components/FlightBoard.jsx)).
+  El tablero lista solo los vuelos importados. Vacío, dice «Ningún vuelo
+  importado todavía.» y, si el mapa dibuja vuelos de AVIAM sin importar, cuántos
+  son y que se importan desde «Por importar» o con «Importar vuelos» en el
+  tablero de Panorama.
+
+Se verificó con pruebas unitarias y de componentes de la web; no se revisó en
+un navegador ni en el VPS, y nada de esto acredita un despliegue.
+
+### Revisión de las salidas en el aire y de la hora de pista (29 de noviembre)
+
+Misma rama, sin desplegar; las decisiones están en la nota del 29 de noviembre
+de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md).
+
+- **Solo cuenta un avión que sale.** El avión en vivo en el aire de una salida
+  la da por despegada solo si el emparejador lo dio por el indicativo o si
+  sube. El avión que todavía llega en aproximación, dado a la salida por su
+  matrícula, no la quita de «Debía salir».
+- **La hora de pista se juzga cuando el proveedor la dijo.** Una hora de pista
+  prevista que nadie refrescó sigue siendo una estimación cuando el reloj la
+  pasa, en las propuestas igual que en los tramos importados, hasta el
+  siguiente sondeo. Importar el vuelo no la vuelve real.
+
+Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
+SQL de la API en LocalDB; no se revisó en un navegador ni en el VPS, y nada de
+esto acredita un despliegue.
 
 ## Estado de integración
 

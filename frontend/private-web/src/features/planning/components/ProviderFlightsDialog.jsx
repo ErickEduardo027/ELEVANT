@@ -38,13 +38,18 @@ function time(value, timeZone) {
 }
 
 // The provider's runway time is the landing of an arrival and the take-off of a departure, never «real» (N23): it says
-// nothing of when the aircraft reached or left its stand.
+// nothing of when the aircraft reached or left its stand. Still ahead, it is the provider's prediction (PAN-01, note of
+// 28 November 2026): «aterriza est.», never «aterrizó».
 function Times({ item, timeZone }) {
+  const runwayAt = item.runwayAt ? new Date(item.runwayAt).getTime() : Number.NaN;
+  const ahead = Number.isFinite(runwayAt) && runwayAt > new Date().getTime();
+  let runwayWords = item.direction === 'Departure' ? 'despegó' : 'aterrizó';
+  if (ahead) runwayWords = item.direction === 'Departure' ? 'despega est.' : 'aterriza est.';
   return <span>
     {time(item.scheduledAt, timeZone)}
     {item.revisedAt && item.revisedAt !== item.scheduledAt && <span className="text-status-warning"> → {time(item.revisedAt, timeZone)}</span>}
-    {item.runwayAt && <span className="text-status-success">
-      {' · '}{item.direction === 'Departure' ? 'despegó' : 'aterrizó'} {time(item.runwayAt, timeZone)}</span>}
+    {item.runwayAt && <span className={ahead ? undefined : 'text-status-success'}>
+      {' · '}{runwayWords} {time(item.runwayAt, timeZone)}</span>}
   </span>;
 }
 
@@ -53,7 +58,7 @@ function Times({ item, timeZone }) {
 // a demo arrival's, its stand's code, reads «Puerta A1», never «Puerta A01», and a provider's «B03» reads «B3».
 function Details({ item }) {
   return <span className="block text-xs text-text-secondary-light dark:text-text-secondary-dark">
-    {consoleMessages.es.status[providerArrivalStatusKey(item)]}{item.aircraftRegistration ? ` · ${item.aircraftRegistration}` : ''}
+    {consoleMessages.es.status[providerArrivalStatusKey(item, new Date().getTime())]}{item.aircraftRegistration ? ` · ${item.aircraftRegistration}` : ''}
     {item.aircraftModel ? ` · ${item.aircraftModel}` : ''}{item.terminal ? ` · Terminal ${item.terminal}` : ''}
     {item.gate ? ` · Puerta ${standDisplayCode(item.gate)}` : ''}</span>;
 }

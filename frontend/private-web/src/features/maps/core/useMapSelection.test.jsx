@@ -1,26 +1,40 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useMapSelection } from './useMapSelection';
 
 const router = globalThis.__nextRouterMock;
 const original = { push: router.push, replace: router.replace };
 let pushes;
 let replaces;
+let routed;
 
+// The selection is written with the native history call Next syncs (PERF-FLUIDEZ, 2026-11-29): no router navigation,
+// so no new request for the route's RSC on every view or selection change.
 beforeEach(() => {
   pushes = [];
   replaces = [];
+  routed = [];
   router.push = href => {
-    pushes.push(href);
+    routed.push(href);
     original.push(href);
   };
   router.replace = href => {
-    replaces.push(href);
+    routed.push(href);
     original.replace(href);
   };
+  const native = { push: window.history.pushState, replace: window.history.replaceState };
+  vi.spyOn(window.history, 'pushState').mockImplementation((state, unused, url) => {
+    if (state == null) pushes.push(url);
+    native.push.call(window.history, state, unused, url);
+  });
+  vi.spyOn(window.history, 'replaceState').mockImplementation((state, unused, url) => {
+    if (state == null) replaces.push(url);
+    native.replace.call(window.history, state, unused, url);
+  });
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   router.push = original.push;
   router.replace = original.replace;
   window.history.replaceState({}, '', '/');
@@ -65,6 +79,7 @@ it('writes with replace and preserves every other query key', () => {
   expect(replaces.at(-1)).toBe(`${page}&view=airfield&focus=map&stand=B21`);
   expect(window.location.search).toBe('?stationId=s-1&operationId=op-7&tab=board&view=airfield&focus=map&stand=B21');
   expect(pushes).toEqual([]);
+  expect(routed).toEqual([]);
 });
 
 it('keeps its actions stable between renders', () => {

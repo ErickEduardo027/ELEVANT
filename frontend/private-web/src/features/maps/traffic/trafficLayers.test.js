@@ -10,7 +10,8 @@ import { ROUTE_PARTS } from './routeFeatures';
 import { buildSituation, toFlightsModel, toPictureModel } from './situationModel';
 import { ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE, trafficFeatures } from './trafficFeatures';
 import {
-  OUTSIDE_FILTER_OPACITY, ROUTE_LAYER_IDS, ROUTE_STYLE, TAG_DECLUTTER_UNTIL_ZOOM, TRAFFIC_GROUPS, TRAFFIC_LAYER_IDS, trafficOverlay,
+  OUTSIDE_FILTER_OPACITY, ROUTE_LAYER_IDS, ROUTE_STYLE, TAG_DECLUTTER_UNTIL_ZOOM, TRAFFIC_GROUPS, TRAFFIC_LAYER_IDS,
+  WORLD_TRAFFIC_LAYER_ID, WORLD_TRAFFIC_ZOOM, trafficOverlay,
 } from './trafficLayers';
 
 const NOON = Date.parse(TRAFFIC_NOON);
@@ -54,6 +55,46 @@ function imagesOf(layer) {
 }
 
 describe('traffic layers (design E1 and E3)', () => {
+  it('MON-04: on the globe of Monitoreo other traffic is a dot and the ELEVANT symbols shrink below WORLD_TRAFFIC_ZOOM', () => {
+    const world = trafficOverlay({ world: true });
+    const of = id => world.layers.find(layer => layer.id === id);
+    expect(validateStyleMin(buildOccStyle({ basemap: true, overlays: [world] }))).toEqual([]);
+    // The dot: the same aircraft as the icon of other traffic, only below the zoom, picked as its icon is.
+    const dot = of(WORLD_TRAFFIC_LAYER_ID);
+    expect(dot).toMatchObject({ type: 'circle', source: TRAFFIC_SOURCE, maxzoom: WORLD_TRAFFIC_ZOOM, slot: 'traffic' });
+    expect(dot.filter).toEqual(of('occ-traffic-other').filter);
+    expect(dot.metadata).toEqual(of('occ-traffic-other').metadata);
+    expect(dot.paint['circle-radius']).toBeLessThanOrEqual(3);
+    expect(hex(evaluate(dot, 'paint', 'circle-color', { altFt: 35000 }, 2)))
+      .toBe(hex(evaluate(of('occ-traffic-other'), 'paint', 'icon-color', { altFt: 35000 }, 2)));
+    // Its icon and its optional tag start at the zoom; the order of the layers keeps the dot beside its icon.
+    expect(of('occ-traffic-other').minzoom).toBe(WORLD_TRAFFIC_ZOOM);
+    expect(of('occ-traffic-tags-other').minzoom).toBe(WORLD_TRAFFIC_ZOOM);
+    const ids = world.layers.map(layer => layer.id);
+    expect(ids.indexOf(WORLD_TRAFFIC_LAYER_ID)).toBe(ids.indexOf('occ-traffic-other') + 1);
+    // The ELEVANT icon, its estimated ring and the chosen one shrink toward 60 % at zoom 2, and are as before from the zoom.
+    for (const id of ['occ-traffic-aviam', 'occ-traffic-estimated-ring', 'occ-traffic-selected']) {
+      expect(evaluate(of(id), 'layout', 'icon-size', { scale: 1.25 }, 2), id).toBeCloseTo(0.75);
+      expect(evaluate(of(id), 'layout', 'icon-size', { scale: 1.25 }, WORLD_TRAFFIC_ZOOM), id).toBeCloseTo(1.25);
+      expect(evaluate(of(id), 'layout', 'icon-size', { scale: 1.25 }, 10), id).toBeCloseTo(1.25);
+    }
+    // The ELEVANT tag: one line (glyph, number and «est.») below the zoom, the usual tag from it.
+    const tags = of('occ-traffic-tags');
+    const tag = { dir: 'arr', tag1: 'CM 123', tag2: 'B738', tagStand: '', suffix: 'est.' };
+    const below = evaluate(tags, 'layout', 'text-field', tag, 2).toString();
+    expect(below).toContain('CM 123');
+    expect(below).not.toContain(String.fromCharCode(10));
+    expect(below).not.toContain('B738');
+    expect(evaluate(tags, 'layout', 'text-field', tag, WORLD_TRAFFIC_ZOOM).toString())
+      .toBe(evaluate(layerOf('occ-traffic-tags'), 'layout', 'text-field', tag, WORLD_TRAFFIC_ZOOM).toString());
+    // Without the world nothing changes: no dot, no zoom range, the same sizes.
+    const flat = trafficOverlay();
+    expect(flat.layers.map(layer => layer.id)).not.toContain(WORLD_TRAFFIC_LAYER_ID);
+    expect(flat.layers.every(layer => layer.minzoom === undefined && layer.maxzoom === undefined)).toBe(true);
+    expect(evaluate(layerOf('occ-traffic-aviam'), 'layout', 'icon-size', { scale: 1.25 }, 2)).toBeCloseTo(1.25);
+    expect(TRAFFIC_LAYER_IDS).toEqual(flat.layers.map(layer => layer.id));
+  });
+
   it('every layer names its slot and group and the style validates with validateStyleMin', () => {
     const overlay = trafficOverlay();
     expect(overlay.sources).toEqual({

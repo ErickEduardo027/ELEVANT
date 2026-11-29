@@ -409,3 +409,155 @@ describe('the 3D layer compiles its shaders ahead, without blocking the page (HO
     expect(map.triggerRepaint).toHaveBeenCalled();
   });
 });
+
+// SEG-05 (QA-SEGUIR3D, 2026-11-29): models that say their state, read on demand: the manifest when the test reads it,
+// a model when the test loads it.
+function warmModels() {
+  const state = { onLoad: null, manifest: false, waiters: [], loading: new Set(), loaded: new Set(), asked: [], ready: 0 };
+  const createModels = onLoad => {
+    state.onLoad = onLoad;
+    return {
+      ready() {
+        state.ready += 1;
+        return state.manifest ? Promise.resolve({ types: {} }) : new Promise(resolve => state.waiters.push(resolve));
+      },
+      status(code, level) {
+        const key = `${code}:${level}`;
+        if (!state.manifest) return 'unknown';
+        if (code !== 'A320') return 'none';
+        if (state.loaded.has(key)) return 'ready';
+        return state.loading.has(key) ? 'loading' : 'idle';
+      },
+      get(code, level) {
+        const key = `${code}:${level}`;
+        state.asked.push(key);
+        if (state.loaded.has(key)) return MODELS[key];
+        if (state.manifest && code === 'A320') state.loading.add(key);
+        return null;
+      },
+    };
+  };
+  state.readManifest = () => {
+    state.manifest = true;
+    for (const resolve of state.waiters.splice(0)) resolve({ types: {} });
+  };
+  state.load = key => {
+    state.loading.delete(key);
+    state.loaded.add(key);
+    state.onLoad();
+  };
+  return { createModels, state };
+}
+
+// The compiling renderers of the tests, with three's program per material (its first use counted) and initTexture.
+function warmRenderers() {
+  const { createRenderer, made } = compilingRenderers();
+  const used = [];
+  const uploaded = [];
+  const wrapped = vi.fn(options => {
+    const renderer = createRenderer(options);
+    const programs = new Map();
+    renderer.properties = {
+      get(material) {
+        if (!programs.has(material)) {
+          programs.set(material, { currentProgram: { getUniforms: () => used.push(material), getAttributes: () => {} } });
+        }
+        return programs.get(material);
+      },
+    };
+    renderer.initTexture = texture => uploaded.push(texture);
+    return renderer;
+  });
+  return { createRenderer: wrapped, made, used, uploaded };
+}
+
+describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', () => {
+  function warmSetup(warm = ['A320', 'ZZZZ', 'A320']) {
+    const models = warmModels();
+    const renderers = warmRenderers();
+    const result = setup({ list: [], createModels: models.createModels, createRenderer: renderers.createRenderer });
+    result.answer.warm = warm;
+    return { ...result, warmModels: models, renderers, renderer: () => renderers.made.at(-1) };
+  }
+
+  it('reads, makes and compiles the L2 and L1 models of the types named, one step per idle callback', async () => {
+    const { layer, frame, runIdle, idleTasks, renderer, warmModels: models, renderers, answer } = warmSetup();
+    frame();
+    // Only the types the app models, once each.
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 0, done: false });
+    // The program warm-up of onAdd and the models' first step: the manifest is asked for once.
+    runIdle();
+    runIdle();
+    expect(models.state.ready).toBe(1);
+    expect(idleTasks).toHaveLength(0);
+    models.state.readManifest();
+    await flush();
+    // Then the L2 model is asked for, then the L1 model, a step each; while they load nothing runs.
+    runIdle();
+    expect(models.state.asked).toEqual(['A320:l2']);
+    runIdle();
+    expect(models.state.asked).toEqual(['A320:l2', 'A320:l1']);
+    runIdle();
+    expect(idleTasks).toHaveLength(0);
+
+    // Loaded, the L2 model is made and its probe compiled in the detailed aircraft's scene; the livery textures are
+    // uploaded at the start of the next frames.
+    models.state.load('A320:l2');
+    runIdle();
+    expect(renderer().compiledObjects.some(({ object }) => object.children?.some(child => child.name === 'fuselage')))
+      .toBe(true);
+    expect(layer.stats().warm.ready).toBe(0);
+    frame();
+    frame();
+    // No canvas here: the palette only (the atlas needs one).
+    expect(renderers.uploaded).toHaveLength(1);
+    await compileAll(renderer());
+    // Compiled: its programs are used once in idle time, and the step finds it ready.
+    const before = renderers.used.length;
+    while (idleTasks.length > 0) runIdle();
+    expect(renderers.used.length).toBeGreaterThan(before);
+    expect(layer.stats().warm.ready).toBe(1);
+
+    models.state.load('A320:l1');
+    while (idleTasks.length > 0) runIdle();
+    await compileAll(renderer());
+    while (idleTasks.length > 0) runIdle();
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 2, done: true });
+
+    // «Seguir en 3D» then finds the L2 model ready: its detailed aircraft draws on its first frame, compiling nothing.
+    const compiled = renderer().compiledObjects.length;
+    answer.detail = detailOf('A320|CMP|HP-1');
+    answer.revision += 1;
+    frame();
+    expect(layer.stats().detail).toMatchObject({ key: 'A320|CMP|HP-1', level: 'l2' });
+    expect(renderer().compiledObjects.length).toBe(compiled);
+  });
+
+  it('cancels the warm-up when taken off the map and starts it again on a new renderer', async () => {
+    const { layer, frame, runIdle, idleTasks, map, warmModels: models, renderer } = warmSetup(['A320']);
+    models.state.readManifest();
+    frame();
+    expect(idleTasks.length).toBeGreaterThan(0);
+    layer.onRemove();
+    expect(idleTasks).toHaveLength(0);
+    models.state.load('A320:l2');
+    runIdle();
+    expect(models.state.asked).toEqual([]);
+
+    // Added again (a new renderer): the warm-up runs from the start.
+    layer.onAdd(map, { ...context });
+    frame();
+    while (idleTasks.length > 0) runIdle();
+    await compileAll(renderer());
+    while (idleTasks.length > 0) runIdle();
+    expect(layer.stats().warm.ready).toBe(1);
+  });
+
+  it('warms nothing without types named or with models that cannot say their state', () => {
+    const { layer, frame, idleTasks, runIdle } = setup({ list: [] });
+    frame();
+    runIdle();
+    expect(layer.stats().warm).toBeUndefined();
+    expect(idleTasks).toHaveLength(0);
+  });
+});

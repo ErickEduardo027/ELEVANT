@@ -4,7 +4,14 @@ import { createMapFlights, TRAFFIC_FLIGHT_KEY, TRAFFIC_NOON, trafficInstant } fr
 import { createPlanningFlight } from '../../planning/testing/planningFixtures';
 import { buildBoard } from './boardModel';
 import { consoleMessages } from './consoleMessages';
-import { buildPending, PENDING_KINDS, PENDING_NOTE_KINDS, PENDING_SOURCES, pendingCoverage } from './pendingModel';
+import {
+  buildPending as buildPendingItems, PENDING_KINDS, PENDING_NOTE_KINDS, PENDING_SOURCES, pendingCoverage,
+} from './pendingModel';
+
+// The durations keep their units together with no-break spaces (PAN-17); the labels below are read with plain ones.
+const NBSP = String.fromCharCode(0xa0);
+const buildPending = input => buildPendingItems(input)
+  .map(item => (typeof item.label === 'string' ? { ...item, label: item.label.replaceAll(NBSP, ' ') } : item));
 
 // 11:40 at Punta Cana on the planning fixtures' day: their arrival is estimated at 12:10.
 const NOW = Date.parse('2026-08-19T15:40:00Z');
@@ -63,7 +70,7 @@ describe('buildPending', () => {
       ['noStand', 'attention', 'ZZ108 sin posición, debía llegar hace 10 min'],
       ['noAgent', 'attention', 'ZZ108 sin agente, debía llegar hace 10 min'],
     ]);
-    expect(both[0].action).toEqual({ kind: 'chooseStand', target: 't-landed' });
+    expect(both[0].action).toEqual({ kind: 'chooseStand', target: 't-landed', subject: 'ZZ110' });
     expect(t('pending.actions.chooseStand')).toBe('Elegir posición');
   });
 
@@ -105,6 +112,12 @@ describe('buildPending', () => {
     // OCC's «Registrar llegada» wrote its on-block time: on its stand, 5 minutes past its departure time.
     expect(overdue({ phase: 'arrived', actualAt: trafficInstant(-22 * 60), actualKind: 'OnBlock' }))
       .toEqual(['ZZ301 pasó su hora de salida']);
+  });
+
+  it('keeps a duration on one line: its number and units joined by no-break spaces (PAN-17)', () => {
+    const later = flightAt('t-later', 'ZZ104', '15:00', { assignedAgents: [], agents: [] });
+    const [item] = buildPendingItems({ planningFlights: [later], nowMs: NOW, t });
+    expect(item.label).toBe(`ZZ104 sin agente, llega en 3${NBSP}h${NBSP}20${NBSP}min`);
   });
 
   it('an arrival the map flights give with its runway time «aterrizó hace», never «llegó» (N23)', () => {
@@ -200,7 +213,7 @@ describe('buildPending', () => {
     const pending = buildPending({ planningFlights: [flight], readiness, nowMs: NOW, t });
     // One item for the turnaround, whatever the number of unfit agents; it has agents, so nothing else is pending.
     expect(summary(pending)).toEqual([['agentCannotOperate', 'attention', 'ZZ102: un agente asignado no puede operar']]);
-    expect(pending[0].action).toEqual({ kind: 'assign', target: flight.turnaroundId });
+    expect(pending[0].action).toEqual({ kind: 'assign', target: flight.turnaroundId, subject: 'ZZ102' });
     expect(buildPending({ planningFlights: [flight], readiness: { assignments: [] }, nowMs: NOW, t })).toEqual([]);
   });
 
@@ -216,7 +229,7 @@ describe('buildPending', () => {
       ['toReview', 'notice', 'OP-0412 por revisar'],
     ]);
     expect(pending.map(item => item.action))
-      .toEqual([{ kind: 'review', target: 'op-2' }, { kind: 'review', target: 'op-1' }]);
+      .toEqual([{ kind: 'review', target: 'op-2', subject: 'OP-0409' }, { kind: 'review', target: 'op-1', subject: 'OP-0412' }]);
     expect(t('pending.actions.review')).toBe('Revisar');
   });
 
@@ -229,8 +242,10 @@ describe('buildPending', () => {
     expect(summary(pending)).toEqual([['toImport', 'attention', 'ZZ9001 por importar, llega en 5 min']]);
     const proposalId = flights.find(flight => flight.flightKey === TRAFFIC_FLIGHT_KEY.demoArrival).proposalId;
     expect(pending[0]).toMatchObject({ flightKey: TRAFFIC_FLIGHT_KEY.demoArrival,
-      action: { kind: 'import', target: proposalId } });
+      action: { kind: 'import', target: proposalId, subject: 'ZZ9001' } });
     expect(t('pending.actions.import')).toBe('Importar');
+    // Its name says which flight it imports (TRA-03).
+    expect(t('pending.actionNames.import', { subject: pending[0].action.subject })).toBe('Importar ZZ9001');
     // In English inside the scope.
     expect(buildPending({ board, nowMs: noon, t: createTranslator(consoleMessages, 'en') })[0].label)
       .toBe('ZZ9001 to import, arrives in 5 min');
@@ -267,6 +282,50 @@ describe('buildPending', () => {
     const overdue = buildPending({ board, nowMs: noon + 45 * 60_000, t }).filter(item => item.kind === 'overdue');
     expect(summary(overdue)).toEqual([['overdue', 'attention', 'ZZ301 pasó su hora de salida']]);
     expect(overdue[0]).toMatchObject({ action: null, flightKey: TRAFFIC_FLIGHT_KEY.parkedDeparture });
+  });
+});
+
+// PAN-02 (QA of 28 November 2026): «Pendientes» listed departures already climbing on the live ADS-B as «debía salir
+// hace 1 h 50 min», amber. A departure whose aircraft is live in the air is «en vuelo», a notice, and never overdue.
+describe('buildPending · a departure in the air (PAN-02)', () => {
+  const noon = Date.parse(TRAFFIC_NOON);
+  const later = noon + 45 * 60_000;
+
+  it('says «en vuelo» of a departure to import in the air, a notice, never «debía salir»', () => {
+    const strip = (key, airborne) => ({ id: key, flightKey: key, visitKey: null, proposalId: `p-${key}`,
+      direction: 'Departure', flightNumber: key, time: { at: later - 110 * 60_000, kind: 'scheduled' },
+      status: { key: airborne ? 'airborne' : 'scheduled', label: '', signal: null } });
+    const board = { visits: [], toImport: { arrivals: [], departures: [strip('WN783', true), strip('ZZ9', false)] } };
+    expect(summary(buildPending({ board, nowMs: later, t }))).toEqual([
+      ['toImport', 'attention', 'ZZ9 por importar, debía salir hace 1 h 50 min'],
+      ['toImport', 'notice', 'WN783 por importar, en vuelo'],
+    ]);
+    expect(buildPending({ board, nowMs: later, t: createTranslator(consoleMessages, 'en') })
+      .map(item => item.label)).toContain('WN783 to import, airborne');
+  });
+
+  it('says «en vuelo» of a turnaround whose only leg left, and never overdue once its aircraft flies', () => {
+    const { flights } = createMapFlights();
+    const departure = flights.find(flight => flight.flightKey === TRAFFIC_FLIGHT_KEY.parkedDeparture);
+    // ZZ301, on its stand by the evidence of the stand states and 5 minutes past its departure time: overdue, unless
+    // the live ADS-B shows its aircraft in the air.
+    const parked = buildBoard({ flights, nowMs: later, t });
+    const flying = buildBoard({ flights, nowMs: later, t,
+      aircraft: [{ flightKey: TRAFFIC_FLIGHT_KEY.parkedDeparture, quality: 'live', onGround: false }] });
+    const overdue = board => buildPending({ board, nowMs: later, t }).filter(item => item.kind === 'overdue');
+    expect(overdue(parked)).toHaveLength(1);
+    expect(overdue(flying)).toEqual([]);
+    expect(flying.departures.find(item => item.flightKey === departure.flightKey).status.key).toBe('airborne');
+
+    // A planning turnaround with only its departure, whose map strip is in the air: «en vuelo», a notice.
+    const base = createPlanningFlight();
+    const plan = createPlanningFlight({ id: 't-dep', turnaroundId: 't-dep', operationCode: 'DEV-t-dep', arrival: null,
+      departure: { ...base.departure, id: 'leg-dep', flightNumber: 'ZZ376' }, assignedAgents: [], agents: [] });
+    const visit = { id: 't:t-dep', turnaroundId: 't-dep', source: 'map', standCode: 'A4', onStand: false, ended: false,
+      arrival: null, departure: { flightKey: 'l:leg-dep', direction: 'Departure', flightNumber: 'ZZ376',
+        time: { at: later - 34 * 60_000, kind: 'scheduled' }, status: { key: 'airborne', label: 'En vuelo', signal: null } } };
+    expect(summary(buildPending({ board: { visits: [visit] }, planningFlights: [plan], nowMs: later, t })))
+      .toEqual([['noAgent', 'notice', 'ZZ376 sin agente, en vuelo']]);
   });
 });
 

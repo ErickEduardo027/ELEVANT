@@ -22,6 +22,12 @@ const FIGURES = Object.freeze([
   { id: 'completed', tone: 'neutral' },
 ]);
 
+// The strip never wraps (PAN-12, 29 November 2026): a second row of figures covered the map under it at 1366 and
+// 1440 px. Its six tiles share the line, each label cut with an ellipsis when it does not fit (OccStatTile's
+// `compact`: the whole label stays in its title and in the DOM, and the hint too), with a narrower padding below 1600 px.
+const STRIP_LIST = 'flex h-full flex-nowrap items-stretch divide-x divide-occ-line';
+const STRIP_TILE = 'min-w-0 flex-1 basis-0 px-2 py-1 min-[1600px]:px-3 [&_dt]:whitespace-nowrap';
+
 /** The line a figure says of its count `figures[figure.detail]`, once it is above zero; `null` otherwise. */
 function detailOf(figure, figures, t) {
   const count = figure.detail ? figures?.[figure.detail] : null;
@@ -49,14 +55,14 @@ export default function FiguresPanel({
       <OccRemoteView {...shown} labels={labels} timeZone={timeZone} className={strip ? 'h-full' : ''}>
         <OccStatList label={t('panels.figures')}
           className={strip
-            ? 'flex h-full flex-wrap items-stretch divide-x divide-occ-line'
+            ? STRIP_LIST
             : 'grid grid-cols-[repeat(auto-fit,minmax(6rem,1fr))] gap-x-4 gap-y-3 px-3 py-2'}>
           {FIGURES.map(figure => (
             <OccStatTile key={figure.id} label={t(`figures.${figure.id}`)} hint={t(`figures.${figure.id}Hint`)}
               value={figures?.[figure.id] ?? null} tone={figure.tone} href={figure.href}
               isLowerBound={figure.id === 'toReview' && figures?.toReviewIsLowerBound === true}
               detail={detailOf(figure, figures, t)} detailTone={figure.detailTone} compact={strip}
-              className={strip ? 'flex-1 basis-auto px-3 py-1 [&_dt]:whitespace-nowrap' : ''} />
+              className={strip ? STRIP_TILE : ''} />
           ))}
         </OccStatList>
       </OccRemoteView>

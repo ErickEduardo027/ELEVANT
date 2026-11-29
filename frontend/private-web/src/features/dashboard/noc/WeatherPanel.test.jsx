@@ -62,6 +62,12 @@ describe('WeatherPanel «Meteorología PUJ» (M7)', () => {
       .toEqual(['Pista', 'A lo largo', 'Cruzado', 'Con ráfaga']);
     const r08 = panel.querySelector('[data-runway="08"]');
     expect(r08).toHaveAttribute('data-in-use', 'true');
+    // PAN-17: «08» under «Pista», as «En uso: Pista 08» names it, and «en uso» on a line of its own.
+    const head = within(r08).getByRole('rowheader');
+    expect(head.querySelector('[data-runway-ident]')).toHaveTextContent(/^08$/);
+    expect(head.querySelector('[data-runway-in-use]').className).toContain('block');
+    expect(head.querySelector('[data-runway-in-use]').className).toContain('whitespace-nowrap');
+    expect(head).not.toHaveTextContent('R08');
     expect(within(r08).getAllByRole('cell').map(cell => cell.textContent))
       .toEqual(['12 kt de frente', '6 kt de la derecha', '22 kt de frente · 11 kt de la derecha']);
     expect(within(panel.querySelector('[data-runway="26"]')).getAllByRole('cell')[0]).toHaveTextContent('12 kt de cola');

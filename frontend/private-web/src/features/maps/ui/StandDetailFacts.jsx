@@ -64,6 +64,11 @@ export function reasonText(reason, t, locale) {
     case 'releasingEstimated':
     case 'releasingLate':
       return t(`standStatus.${key}`, { departure: time(params.departureAt), minutes: params.minutes });
+    // «Ocupado · obs.» (POS-01): which aircraft ADS-B sees parked on the stand, and since when.
+    case 'observed':
+      return t('standStatus.observed', {
+        aircraft: params.aircraft ?? t('standStatus.unknownAircraft'), since: time(params.sinceAt),
+      });
     default:
       return t(`standStatus.${key}`, { ...params, flight });
   }
@@ -78,6 +83,13 @@ export function nextChangeText(next, t, locale) {
   const countdown = Number.isFinite(next.minutes) && next.minutes > 0
     ? t('standStatus.countdown', { minutes: next.minutes }) : t('standStatus.due');
   return `${line} · ${countdown}`;
+}
+
+const AIRCRAFT_SIZE_CLASSES = new Set(['Narrowbody', 'Widebody']);
+
+/** The largest aircraft of a stand in words (POS-12): «fuselaje estrecho», «narrow-body»; another value as received. */
+export function aircraftSizeWords(size, t) {
+  return AIRCRAFT_SIZE_CLASSES.has(size) ? t(`standInfo.maxAircraftSizes.${size}`) : size;
 }
 
 function Characteristic({ fact, label, children }) {
@@ -198,7 +210,8 @@ export default function StandDetailFacts({ position, layout = MDPC_LAYOUT, aircr
           )}
           {(size || facts.maxAircraft) && (
             <Characteristic fact="size" label={t('standInfo.size')}>
-              {[size, facts.maxAircraft ? t('standInfo.maxAircraft', { size: facts.maxAircraft }) : null].filter(Boolean).join(' · ')}
+              {[size, facts.maxAircraft ? t('standInfo.maxAircraft', { size: aircraftSizeWords(facts.maxAircraft, t) }) : null]
+                .filter(Boolean).join(' · ')}
             </Characteristic>
           )}
           {facts.nose && (

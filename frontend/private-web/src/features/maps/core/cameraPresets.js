@@ -148,6 +148,50 @@ export function unionBounds(...boxes) {
   return west === Infinity ? null : [[west, south], [east, north]];
 }
 
+// Web Mercator, as MapLibre lays it out: the world is 512 px wide at zoom 0.
+const MERCATOR_TILE_PX = 512;
+const MERCATOR_MAX_LAT = 85.051129;
+const mercatorX = lng => (lng + 180) / 360;
+const mercatorY = lat => {
+  const phi = toRadians(Math.min(Math.max(lat, -MERCATOR_MAX_LAT), MERCATOR_MAX_LAT));
+  return (1 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / Math.PI) / 2;
+};
+const latitudeOfY = y => toDegrees(2 * Math.atan(Math.exp(Math.PI * (1 - 2 * y))) - Math.PI / 2);
+
+/**
+ * The north-up camera that fits `bounds` in Web Mercator inside a `width` × `height` px viewport less `padding`
+ * (`{ top, right, bottom, left }`, the map's padding once the camera is applied): `{ center, zoom, bearing: 0, padding }`
+ * as MapLibre's cameraForBounds answers with `absolutePadding`, the zoom capped at `maxZoom`. `null` when the box or the
+ * room is empty. QA of 2026-11-28 (MON-02, MON-14): while the globe of Monitoreo is drawn, MapLibre 6.16 fits with its
+ * vertical-perspective helper, which fits the box to the edges of the viewport around the padded centre and so ignores
+ * asymmetric padding; every view it fits is drawn flat (stableGlobeBlend), so the engine fits them in Mercator.
+ */
+export function mercatorCameraForBounds(bounds, { width, height, padding = {}, maxZoom = Infinity } = {}) {
+  if (!isBounds(bounds) || !(width > 0) || !(height > 0)) return null;
+  const pad = Object.fromEntries(['top', 'right', 'bottom', 'left']
+    .map(side => [side, Math.max(0, Number(padding?.[side]) || 0)]));
+  const [[west, south], [east, north]] = bounds;
+  const spanX = Math.abs(mercatorX(east) - mercatorX(west)) * MERCATOR_TILE_PX;
+  const spanY = Math.abs(mercatorY(south) - mercatorY(north)) * MERCATOR_TILE_PX;
+  const roomX = width - pad.left - pad.right;
+  const roomY = height - pad.top - pad.bottom;
+  if (roomX <= 0 || roomY <= 0) return null;
+  const scale = Math.min(spanX > 0 ? roomX / spanX : Infinity, spanY > 0 ? roomY / spanY : Infinity);
+  const zoom = Math.min(Number.isFinite(scale) ? Math.log2(scale) : Infinity, maxZoom);
+  if (!Number.isFinite(zoom)) return null;
+  const center = [(west + east) / 2, latitudeOfY((mercatorY(south) + mercatorY(north)) / 2)];
+  return { center, zoom, bearing: 0, padding: pad };
+}
+
+/**
+ * SEG-02 (2026-11-28): `zone` grown to take in the box `metres` round `point` (`[lng, lat]`, the aircraft «Seguir en 3D»
+ * follows): `zone` itself when it is null (everything counts) or without a point, the box alone when `zone` is no box.
+ */
+export function withFollowedZone(zone, point, metres) {
+  if (zone === null || !Array.isArray(point) || !point.every(isCoordinate)) return zone;
+  return unionBounds(zone, padBounds([point, point], metres));
+}
+
 /** The middle of `bounds` as `[lng, lat]`, or `null` when it is not a box. */
 export function boundsCenter(bounds) {
   if (!isBounds(bounds)) return null;
@@ -313,6 +357,55 @@ export function fitZooms(cameraForBounds, targets, { world = false } = {}) {
     fits.world = zoom;
   }
   return fits;
+}
+
+// MapLibre's default vertical field of view (6.16: 36.87°), from which the camera's distance to the centre follows.
+const MAP_FOV_DEG = 36.87;
+// How far below its flat fit a tilted view may go: less than the 0.3 by which the stand polygons and codes start below
+// the airfield and ramp fits (THRESHOLD_OFFSET), so a tilted view still draws what it is for.
+export const TILT_FIT_MAX_DROP = 0.25;
+const radians = degrees => (degrees * Math.PI) / 180;
+// The box's corners in Web Mercator through mercatorX and mercatorY above (the same projection mercatorCameraForBounds
+// fits with, its latitude clamped as MapLibre's).
+
+/**
+ * The zoom at which a box fitted flat at `zoom` (cameraForBounds with the same `bearing` and `padding`) still fits the
+ * area in sight once the camera tilts to `pitch` (PAN-08, 29 November 2026: Aeródromo at 40° and Rampa at 55°, turned
+ * −17°, ran under the panels and the control column). Under a tilt the near edge of the box, at the bottom of the
+ * screen, grows by D / (D − d·sin pitch), D the camera's distance to the centre in pixels: the near corners must still
+ * fit the width and the near edge the height. Never above `zoom`, nor more than TILT_FIT_MAX_DROP below `flatZoom`;
+ * `zoom` itself flat, or without a size or a box.
+ * `flatZoom` is the fit north up (bearing 0) the fits and thresholds are built from (fitZooms, thresholdsFromFits),
+ * `zoom` when absent: turning the box costs zoom of its own (0.55 for Aeródromo at 1366 × 768), so the cap is measured
+ * from it, and the result may then stand above `zoom` (29 November 2026: Rampa and Aeródromo in 3D still draw the stand
+ * codes and polygons).
+ * `viewport` is `{ width, height }` in CSS pixels and `padding` `{ top, right, bottom, left }`.
+ */
+export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, padding, flatZoom } = {}) {
+  if (!Number.isFinite(zoom) || !(pitch > 0) || !Array.isArray(bounds) || !(viewport?.width > 0)
+    || !(viewport?.height > 0)) return zoom;
+  const [[west, south], [east, north]] = bounds;
+  const turn = radians(-bearing);
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+  const corners = [[west, north], [east, north], [east, south], [west, south]]
+    .map(([lng, lat]) => [mercatorX(lng), mercatorY(lat)])
+    .map(([x, y]) => [x * cos - y * sin, x * sin + y * cos]);
+  const xs = corners.map(([x]) => x);
+  const ys = corners.map(([, y]) => y);
+  const worldSize = 512 * 2 ** zoom;
+  const halfWidth = ((Math.max(...xs) - Math.min(...xs)) * worldSize) / 2;
+  const halfHeight = ((Math.max(...ys) - Math.min(...ys)) * worldSize) / 2;
+  const room = side => Math.max(0, Number(padding?.[side]) || 0);
+  const roomWidth = (viewport.width - room('left') - room('right')) / 2;
+  const roomHeight = (viewport.height - room('top') - room('bottom')) / 2;
+  if (!(halfWidth > 0) || !(halfHeight > 0) || !(roomWidth > 0) || !(roomHeight > 0)) return zoom;
+  const distance = (viewport.height / 2) / Math.tan(radians(MAP_FOV_DEG) / 2);
+  const [tiltCos, tiltSin] = [Math.cos(radians(pitch)), Math.sin(radians(pitch))];
+  const byWidth = (roomWidth * distance) / (distance * halfWidth + roomWidth * halfHeight * tiltSin);
+  const byHeight = (roomHeight * distance) / (halfHeight * (distance * tiltCos + roomHeight * tiltSin));
+  const scale = Math.min(1, byWidth, byHeight);
+  const floor = (Number.isFinite(flatZoom) ? flatZoom : zoom) - TILT_FIT_MAX_DROP;
+  return scale > 0 ? Math.max(floor, zoom + Math.log2(scale)) : zoom;
 }
 
 /** Whether two results of fitZooms are the same. */

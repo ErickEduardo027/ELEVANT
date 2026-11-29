@@ -46,7 +46,7 @@ it('ends the attribution with «Créditos y licencias», which opens the dialog 
   render(<LanguageScope><div className="relative h-96"><OccMap stands={STANDS} testId="credits-map" /></div></LanguageScope>);
   const map = fake.state.liveMaps().at(-1);
   act(() => fake.state.emit(map, 'style.load'));
-  expect(attributionOf(map).options.customAttribution).toMatch(/· <a href="#creditos-del-mapa" class="occ-map-credits-link" role="button">Créditos y licencias<\/a>$/);
+  expect(attributionOf(map).options.customAttribution).toMatch(/ \| <a href="#creditos-del-mapa" class="occ-map-credits-link" role="button">Créditos y licencias<\/a>$/);
   const link = creditsLinkOn(map);
   link.focus();
 
@@ -97,5 +97,30 @@ it('names the link in English on an English screen', () => {
   render(<LanguageScope><div className="relative h-96"><OccMap stands={STANDS} testId="credits-map" /></div></LanguageScope>);
   const map = fake.state.liveMaps().at(-1);
   act(() => fake.state.emit(map, 'style.load'));
-  expect(creditsLinkOn(map).textContent).toBe('Credits and licences');
+  expect(creditsLinkOn(map).textContent).toBe('Credits and licenses');
+});
+
+it('takes the new language without starting again: the controls, the canvas and the link (TRA-09, PAN-14, POS-08)', () => {
+  render(<LanguageScope><div className="relative h-96"><OccMap stands={STANDS} testId="credits-map" /></div></LanguageScope>);
+  const map = fake.state.liveMaps().at(-1);
+  act(() => fake.state.emit(map, 'style.load'));
+  const container = map.getContainer();
+  expect(map.getCanvas()).toHaveAttribute('aria-label', 'Mapa del OCC');
+  expect(container.querySelector('.maplibregl-ctrl-zoom-in')).toHaveAttribute('title', 'Acercar');
+  // The attribution of the start is not written again while nothing changes.
+  const removals = () => map.calls.filter(call => call.method === 'removeControl').length;
+  expect(removals()).toBe(0);
+
+  act(() => resetLanguageForTests('en'));
+  // The same map, its controls in place, worded in English.
+  expect(fake.state.liveMaps().at(-1)).toBe(map);
+  expect(map._locale['NavigationControl.ZoomIn']).toBe('Zoom in');
+  expect(map.getCanvas()).toHaveAttribute('aria-label', 'OCC map');
+  for (const [selector, words] of [['.maplibregl-ctrl-zoom-in', 'Zoom in'], ['.maplibregl-ctrl-zoom-out', 'Zoom out']]) {
+    expect(container.querySelector(selector)).toHaveAttribute('title', words);
+    expect(container.querySelector(selector)).toHaveAttribute('aria-label', words);
+  }
+  // The attribution is added again, with its link and its button in English, even without weather on the map.
+  expect(creditsLinkOn(map).textContent).toBe('Credits and licenses');
+  expect(container.querySelector('.maplibregl-ctrl-attrib-button')).toHaveAttribute('title', 'Show or hide the map credits');
 });

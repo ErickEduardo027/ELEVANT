@@ -24,7 +24,7 @@
 //   `error` for it); there is no style while the context is lost or before `style.load`, and `setTiles` of a raster
 //   source drops its tiles, as MapLibre reloads them.
 // Camera moves are applied at once and fire their events synchronously: movestart, zoomstart, rotatestart and
-// pitchstart for what changes, moveend. A person's gesture is `emit(map, 'dragstart', { originalEvent })` and the like,
+// pitchstart for what changes, move, moveend. A person's gesture is `emit(map, 'dragstart', { originalEvent })` and the like,
 // ended with `emit(map, 'moveend', { originalEvent })`. A double click is `doubleClick(map, { point, lngLat })`: the
 // `dblclick` listeners first, then MapLibre's double-click zoom unless one of them prevented it.
 //
@@ -149,12 +149,53 @@ class FakeControl {
   }
 }
 
+// The UI strings of MapLibre 6.16 (default_locale.ts) the OCC maps word, so a fake map without a locale has them too.
+const DEFAULT_LOCALE = Object.freeze({
+  'Map.Title': 'Map',
+  'NavigationControl.ZoomIn': 'Zoom in',
+  'NavigationControl.ZoomOut': 'Zoom out',
+  'NavigationControl.ResetBearing': 'Drag to rotate map, click to reset north',
+  'AttributionControl.ToggleAttribution': 'Toggle attribution',
+  'ScaleControl.NauticalMiles': 'nm',
+});
+
+// A control's title and aria-label from the map's UI strings, as MapLibre's _setButtonTitle and _setElementTitle.
+function titled(element, map, key) {
+  const text = map?._locale?.[key] ?? DEFAULT_LOCALE[key];
+  element.title = text;
+  element.setAttribute('aria-label', text);
+  return element;
+}
+
 class FakeNavigationControl extends FakeControl {
   static controlClass = 'maplibregl-ctrl-group';
+
+  // The zoom and compass buttons of MapLibre 6.16, titled from the map's locale when they are added.
+  onAdd(map) {
+    const element = super.onAdd(map);
+    for (const [name, key] of [['zoom-in', 'ZoomIn'], ['zoom-out', 'ZoomOut'], ['compass', 'ResetBearing']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `maplibregl-ctrl-${name}`;
+      element.append(titled(button, map, `NavigationControl.${key}`));
+    }
+    return element;
+  }
 }
 
 class FakeScaleControl extends FakeControl {
   static controlClass = 'maplibregl-ctrl-scale';
+
+  constructor(options = {}) {
+    super(options);
+    this.unitCalls = [];
+  }
+
+  // As MapLibre 6.16's setUnit: the unit changes and the scale is drawn again.
+  setUnit(unit) {
+    this.options.unit = unit;
+    this.unitCalls.push(unit);
+  }
 }
 
 class FakeAttributionControl extends FakeControl {
@@ -172,6 +213,7 @@ class FakeAttributionControl extends FakeControl {
     details.className = 'maplibregl-ctrl maplibregl-ctrl-attrib';
     const summary = document.createElement('summary');
     summary.className = 'maplibregl-ctrl-attrib-button';
+    titled(summary, map, 'AttributionControl.ToggleAttribution');
     const inner = document.createElement('div');
     inner.className = 'maplibregl-ctrl-attrib-inner';
     const texts = [this.options.customAttribution].flat().filter(text => typeof text === 'string' && text.trim() !== '');
@@ -293,6 +335,10 @@ function createModule(state) {
       id,
       type: spec.type,
       spec,
+      // As MapLibre 6.16 once a vector source's TileJSON loaded: its maxzoom (the OCC base map's is 14), and no zoom
+      // function of its own until setSourceTileLodParams gives it one (calculateTileZoom).
+      maxzoom: Number.isFinite(spec.maxzoom) ? spec.maxzoom : (spec.type === 'vector' ? 14 : undefined),
+      calculateTileZoom: undefined,
       data: spec.data ?? null,
       setDataCalls: [],
       updateDataCalls: [],
@@ -403,6 +449,9 @@ function createModule(state) {
         clientHeight: { configurable: true, get: () => state.size.height },
       });
       this.canvasContainer.append(this.canvas);
+      // MapLibre's UI strings: its defaults with the map's `locale` over them, and the canvas labelled with its title.
+      this._locale = { ...DEFAULT_LOCALE, ...options.locale };
+      this.canvas.setAttribute('aria-label', this._locale['Map.Title']);
       this.controlContainer = document.createElement('div');
       this.controlContainer.className = 'maplibregl-control-container';
       this.controlPositions = Object.fromEntries(POSITIONS.map(position => {
@@ -460,6 +509,25 @@ function createModule(state) {
 
     getSky() {
       return this.sky === undefined ? undefined : clone(this.sky);
+    }
+
+    // ANTICONGELAMIENTO-3D: as MapLibre 6.16, the tile level of detail of every source (or of one); recorded only.
+    setSourceTileLodParams(maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId) {
+      this._requireStyle();
+      this._record('setSourceTileLodParams', [maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId]);
+      if (sourceId !== undefined && !this.sources.has(sourceId)) {
+        throw new Error(`There is no source with ID "${sourceId}", cannot set LOD parameters`);
+      }
+      // Each source (or the one named) gets a zoom function of its own; this one gives back the zoom asked for, tagged
+      // with the parameters it was made with.
+      for (const [id, source] of this.sources) {
+        if (sourceId !== undefined && id !== sourceId) continue;
+        const zoomOf = requestedCenterZoom => requestedCenterZoom;
+        zoomOf.lod = [maxZoomLevelsOnScreen, tileCountMaxMinRatio];
+        source.calculateTileZoom = zoomOf;
+      }
+      if (sourceId === undefined) this.tileLod = [maxZoomLevelsOnScreen, tileCountMaxMinRatio];
+      return this;
     }
 
     // As MapLibre 6.16 (style.ts: setProjection): no setStyle, but an expression projection never matches the name of
@@ -570,7 +638,7 @@ function createModule(state) {
     }
 
     // As MapLibre 6.16's jumpTo and easeTo: movestart, then zoomstart/rotatestart/pitchstart (each with its end) for what
-    // changes, then moveend. Every event carries `originalEvent` only when the move does (a test standing in for a
+    // changes, then move and moveend. Every event carries `originalEvent` only when the move does (a test standing in for a
     // person's gesture passes one in the options); the moves code makes carry none.
     _move(method, options, camera = options) {
       this._record(method, [options]);
@@ -585,6 +653,7 @@ function createModule(state) {
         this._fire(`${type}start`, { originalEvent });
         this._fire(`${type}end`, { originalEvent });
       }
+      this._fire('move', { originalEvent });
       this._fire('moveend', { originalEvent });
       return this;
     }

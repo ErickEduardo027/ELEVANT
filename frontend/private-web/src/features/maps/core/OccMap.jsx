@@ -2,7 +2,6 @@
 
 import {
   forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
-  useSyncExternalStore,
 } from 'react';
 import * as maplibre from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -10,6 +9,7 @@ import '../../../styles/occ-map.css';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { serverClock } from '../../../services/serverClock';
 import { useOccBoot } from '../../admin-occ/boot/occBootContext';
+import { useTransitionSnapshot } from '../../admin-occ/live/useTransitionSnapshot';
 import { useOptionalTheme } from '../../shell/useTheme';
 import { createOccShortcutHandler } from '../../occ-ui/occShortcuts';
 import { mapStandCode } from '../../positions-map/positionsMapMappers';
@@ -21,8 +21,9 @@ import { WORLD_AIRPORTS } from '../airport/worldAirports';
 import { resolveAircraftType } from '../aircraft/types';
 import { followCamera, needsReframe, stepCamera } from '../kinematics/followCamera';
 import {
-  CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance,
-  orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
+  CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, airPitchFloor, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit,
+  orbitAdvance, orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom,
+  stepOrbitCamera, withAirPitchFloor,
 } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
 import { ghostFeatures, placedLocation, placingGhost } from '../stands/placing';
@@ -49,6 +50,9 @@ import {
 } from '../style/referenceLayers';
 import { SELECTION_SOURCE, selectionFeatures, selectionOverlay } from '../style/selectionLayers';
 import { FLIGHT_ROUTES_GROUP } from '../style/flightRouteLayers';
+import {
+  ROUTE_LINE_LAYER_ID, ROUTE_SHOWN_LAYER_IDS, routeShownFilter, shownRouteCodes,
+} from '../style/routeLayers';
 import { worldBaseOverlay } from '../style/worldBaseLayers';
 import { FLIGHT_SOURCE, flightOverlay, flightsInView, toFlightFeatures } from '../traffic/flightLayers';
 import { createKeyframes, interpolateOne, writeKeyframes } from '../traffic/keyframes';
@@ -59,13 +63,14 @@ import {
   ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE, featuresById, isDrawn, isEmptyDiff, onScreenKey, sameData,
   selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen as trafficOnScreenOf,
 } from '../traffic/trafficFeatures';
-import { trafficOverlay } from '../traffic/trafficLayers';
+import { WORLD_TRAFFIC_ZOOM, trafficOverlay } from '../traffic/trafficLayers';
 import {
   SATELLITE_KEYS, SATELLITE_SOURCES, SIGMET_LAYER_IDS, STATION_LAYER_IDS, WIND_FEATURE_ID, WIND_LAYER_IDS, WIND_SOURCE,
-  loopBandAt, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
+  loopBandAt, loopPinnedOf, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
   windTooltip, withPinnedImagery,
 } from '../traffic/weatherLayers';
 import { aircraftCard, flightRowOf } from '../ui/aircraftCard';
+import { easePadding, followPanelPadding } from '../ui/stageInsets';
 import AltitudeLegend from '../ui/AltitudeLegend';
 import FrameMeter from '../ui/FrameMeter';
 import MapCreditsDialog from '../ui/MapCreditsDialog';
@@ -80,24 +85,25 @@ import {
   startRegionalLoop, unmarkLoopFrameMissing, withPinnedRegional,
 } from './regionalWeather';
 import {
-  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds,
+  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, tiltedFitZoom,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
-  transitionFor, unionBounds,
+  transitionFor, unionBounds, withFollowedZone,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
 import {
-  availableLayerKeys, cleanOverrides, engineGroupsFor, readLayerOverrides, resolveLayers, setLayerOverride,
-  writeLayerOverrides,
+  WEATHER_LAYER_KEYS, availableLayerKeys, cleanOverrides, engineGroupsFor, layerKeyCeilings, reachableLayerKeys,
+  readLayerOverrides, resolveLayers, setLayerOverride, writeLayerOverrides,
 } from './layersMenu';
 import { createMapEngine } from './mapEngine';
-import { skyFor } from './mapSky';
+import { skyFor, skyPhaseAt } from './mapSky';
 import { matchFlight, relatedEntities } from './mapSelection';
 import MapUnavailable from './MapUnavailable';
 import { OccMapContext } from './OccMapContext';
 import { useMapSelection } from './useMapSelection';
 import { useMinuteClock } from './useMinuteClock';
 import { useRecentArrivals } from './useRecentArrivals';
+import { setWeatherKey, useWeatherChoice } from './weatherChoice';
 
 // The one map component of the OCC (design A4). Client only: the pages load it through next/dynamic with ssr false.
 // It owns one engine (core/mapEngine.js) for its whole life, the four views of contracts 2.3 with thresholds derived
@@ -120,6 +126,8 @@ import { useRecentArrivals } from './useRecentArrivals';
 // and, when a person asks, the satellite clouds and rain of NASA GIBS pinned to the time of their image.
 
 const EMPTY = Object.freeze([]);
+// How near the pointer a route from Punta Cana is taken as under it, in px.
+const ROUTE_HOVER_PX = 4;
 const NO_FLAGS = Object.freeze({ hover: null, selected: null, related: null, sameAgent: Object.freeze(new Set()) });
 const NO_CODES = Object.freeze(new Set());
 const NO_GROUPS = Object.freeze({});
@@ -146,7 +154,31 @@ function normalizeInsets(insets) {
 const insetsKey = insets => INSET_SIDES.map(side => insets[side]).join('|');
 const insetsFromKey = key => Object.fromEntries(key.split('|').map((value, index) => [INSET_SIDES[index], Number(value)]));
 const insetVariables = insets => Object.fromEntries(INSET_SIDES.map(side => [`--occ-map-inset-${side}`, `${insets[side]}px`]));
-const addPadding = (insets, extra) => Object.fromEntries(INSET_SIDES.map(side => [side, insets[side] + extra]));
+// `extra` pixels on every side, or `{ top, right, bottom, left }` of its own (a side it leaves out adds nothing).
+const addPadding = (insets, extra) => Object.fromEntries(INSET_SIDES.map(side => [side,
+  insets[side] + (typeof extra === 'number' ? extra : Math.max(0, Number(extra?.[side]) || 0))]));
+const hasPadding = extra => (typeof extra === 'number' ? extra > 0
+  : INSET_SIDES.some(side => Number(extra?.[side]) > 0));
+// QA of 2026-11-28 (MON-14): the camera keeps clear of the map's control column (ui/MapDock.jsx, at the right edge of
+// the map), as the area in sight of occ-map.css does (--occ-map-clear-right), so a view never frames its east under
+// it. The column's reserve is its width and its gaps, measured; never so much that less than this is left across.
+const RAIL_ROOM_MIN_PX = 240;
+const NO_RAIL = Object.freeze({ reserve: 0, width: 0 });
+function railReserveOf(root) {
+  const dock = root?.querySelector('.occ-map-dock');
+  if (!dock) return NO_RAIL;
+  const box = root.getBoundingClientRect();
+  const rail = dock.getBoundingClientRect();
+  const width = box.right - box.left;
+  if (!(width > 0) || !(rail.right - rail.left > 0) || rail.left <= box.left) return NO_RAIL;
+  return { reserve: Math.max(0, Math.ceil(box.right - rail.left + Math.max(0, box.right - rail.right))), width };
+}
+const sameRail = (first, second) => first.reserve === second.reserve && first.width === second.width;
+function withRail(insets, rail) {
+  if (!(rail.reserve > 0)) return insets;
+  const room = Math.max(0, rail.width - insets.left - RAIL_ROOM_MIN_PX);
+  return { ...insets, right: Math.max(insets.right, Math.min(rail.reserve, room)) };
+}
 const viewKey = (view, terminal) => `${view}:${terminal ?? ''}`;
 // What the legend reads of a stand on screen: its state, the signal the map draws on it and where its location comes
 // from.
@@ -168,6 +200,7 @@ const referencesKey = ({ kinds, runway, imagery }) => `${kinds.join('|')}#${runw
   + `#${imageryKey(imagery)}`;
 // The weather (PR M8): no note under a key of the layers menu.
 const NO_NOTES = Object.freeze({});
+const NO_CEILINGS = Object.freeze({});
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: EMPTY });
 // The groups of the references (PR M8) and the great circles of every AVIAM flight (M8 lane, Monitoreo's globe, whose
 // default follows the view): not what the traffic source draws, so a change of view never rewrites it.
@@ -190,6 +223,17 @@ function trafficStandOf(aircraft, selection) {
   const chosen = selectedAircraftId(list, selection);
   const code = chosen === null ? null : list.find(entry => entry.id === chosen)?.standCode;
   return typeof code === 'string' && code !== '' ? mapStandCode(code) || null : null;
+}
+
+// The map flight the selection names, a flight or the ELEVANT aircraft of one (its `counterpart` names the route from
+// Punta Cana it shows: style/routeLayers.js), or null.
+function chosenFlightOf(selection, { flights, trafficFlights, aircraft }) {
+  if (selection?.kind === 'flight') {
+    return matchFlight(flights ?? EMPTY, selection.id) ?? matchFlight(trafficFlights ?? EMPTY, selection.id) ?? null;
+  }
+  if (selection?.kind !== 'aircraft') return null;
+  const flightKey = (aircraft ?? EMPTY).find(entry => entry?.id === selection.id)?.flightKey ?? null;
+  return flightRowOf(flights, flightKey) ?? flightRowOf(trafficFlights, flightKey);
 }
 
 // Where the traffic draws the ELEVANT aircraft a flight id names (any id matchFlight reads), as `[lng, lat]`, or null.
@@ -247,20 +291,31 @@ const FOLLOW_OFF = Object.freeze({
 });
 // «Seguir en 3D» (CN-30, kinematics/orbitCamera.js): the camera flies in to the orbit over FOLLOW_3D_ENTRY_MS and back
 // to where it was over FOLLOW_3D_RESTORE_MS; the follow panel reads the followed aircraft at most every
-// FOLLOW_3D_SUBJECT_MS; its route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it
-// was twice a second with the traffic's writes, and its start lagged the model).
+// FOLLOW_3D_SUBJECT_MS (ANTICONGELAMIENTO-3D, 2026-11-29: four times a second, never a render of React per frame); its
+// route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it was twice a second with the
+// traffic's writes, and its start lagged the model).
 const FOLLOW_3D_ENTRY_MS = 1_400;
+// ANTICONGELAMIENTO-3D (2026-11-29): from a camera farther than this from the aircraft, «Seguir en 3D» jumps to the
+// orbit instead of flying in. Flying 30 NM out to an aircraft at cruise, every frame of the fly-in asked MapLibre for
+// another set of tiles and dropped the last one still loading: aborting those requests held the page for 120-350 ms at
+// a time on the owner's Intel GPU (map-lab.follow3d-freeze.spec.mjs, MapLibre's _cleanUpVectorTiles → abortTile).
+const FOLLOW_3D_ENTRY_MAX_M = 5_000;
 const FOLLOW_3D_RESTORE_MS = 1_000;
-const FOLLOW_3D_SUBJECT_MS = 500;
+const FOLLOW_3D_SUBJECT_MS = 250;
 const NO_HOLD = Object.freeze({ rotate: 0, tilt: 0, zoom: 0 });
 // M4: how far under CLOSE_UP_ZOOM the camera goes back before the hidden labels return.
 const CLOSE_UP_RELEASE = 0.2;
-const FOLLOW_3D_OFF = Object.freeze({ on: false, orbit: null, hold: NO_HOLD, camera: null, saved: null, entry: null });
+// `padding` is the orbit's camera padding (SEG-03): the stage insets, widened by the open follow panel.
+const FOLLOW_3D_OFF = Object.freeze({
+  on: false, orbit: null, hold: NO_HOLD, camera: null, saved: null, entry: null, padding: null,
+});
 
 // M4 (2026-11-28): the sky of the map (core/mapSky.js) is on in the 3D views and while «Seguir en 3D» follows, in the
-// map's theme, and off in 2D.
+// map's theme, and off in 2D; QA-CAMARA-CRUCERO (2026-11-28): tinted by the part of the day over the airfield at the
+// render clock's instant (`applied.sky`: `{ now, at }`, the clock and the place the 3D aircraft are lit by).
 function syncSky(engine, applied, theme) {
-  engine?.setSky?.(skyFor({ theme, pitchMode: applied?.pitchMode, following3d: applied?.follow3d?.on === true }));
+  const phase = skyPhaseAt(applied?.sky?.now?.(), applied?.sky?.at);
+  engine?.setSky?.(skyFor({ theme, pitchMode: applied?.pitchMode, following3d: applied?.follow3d?.on === true, phase }));
 }
 
 // The orbit of `view` for the followed `item` (M4): «Muy cerca» takes the zoom its type's length and the map's height
@@ -285,6 +340,18 @@ function closestZoomOf(f3, item, engine) {
   const key = `${item?.id}|${item?.typeIcao ?? item?.model ?? ''}|${Math.round(sizing.latDeg)}|${sizing.viewportHeightPx}`;
   if (f3.closest?.key !== key) f3.closest = { key, zoom: closestOrbitZoom(sizing) };
   return f3.closest.zoom;
+}
+
+// SEG-01: the orbit of `f3` tilted up to the floor its camera last had in the air (kinematics/orbitCamera.js:
+// airPitchFloor), so a tilt from under it («Desde arriba» at cruise) moves the camera at once instead of climbing to it
+// unseen; the same orbit when it is above. Integration with QA-CAMARA-CRUCERO (2026-11-29): the camera's pitch is the
+// greater of the orbit's own tilt plus the lift of the chase views in the air (`liftDeg`, orbitLift) and the floor, so
+// the orbit's own tilt is lifted only to the floor less that lift.
+function liftedToFloor(f3) {
+  const floor = Number.isFinite(f3?.pitchFloor) ? f3.pitchFloor : 0;
+  const lift = Number.isFinite(f3?.orbit?.liftDeg) ? Math.max(0, f3.orbit.liftDeg) : 0;
+  const own = floor - lift;
+  return f3?.orbit && f3.orbit.pitch < own ? orbitTilt(f3.orbit, own - f3.orbit.pitch) : f3?.orbit;
 }
 
 // The orbit's gestures on the map's element (CN-30): a drag (any button) turns and tilts, two pointers turn, pinch and
@@ -452,6 +519,32 @@ function widenBounds(bounds, share) {
   return [[west - dx, south - dy], [east + dx, north + dy]];
 }
 
+// SEG-02 (2026-11-28): how far round the aircraft «Seguir en 3D» follows the traffic counts as in sight, in metres.
+const FOLLOW_3D_TRAFFIC_ZONE_M = 10_000;
+
+/**
+ * Where the traffic of a write counts as in sight (CN-18): the area in sight widened by TRAFFIC_MARGIN, or null (all of
+ * it) without one. SEG-02 (2026-11-28): while «Seguir en 3D» follows `followed` (`{ lon, lat }`, as the last write drew
+ * it) the box FOLLOW_3D_TRAFFIC_ZONE_M round it counts too (cameraPresets.js: withFollowedZone). With the pivot at
+ * cruise the area in sight of a tilted camera shrinks to a speck of ground under the camera (0.001° at pitch 72 and
+ * 11.6 km in the QA), far from the aircraft, so neither the followed aircraft nor its neighbours were sampled again: the
+ * model, the camera and the panel stood still.
+ */
+function trafficZone(engine, inset, followed = null) {
+  const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
+  return withFollowedZone(zone, followed ? [followed.lon, followed.lat] : null, FOLLOW_3D_TRAFFIC_ZONE_M);
+}
+
+// Whether the camera is too far from the aircraft to fly in to its orbit (FOLLOW_3D_ENTRY_MAX_M).
+function flyInTooFar(camera, item) {
+  const center = Array.isArray(camera?.center) ? camera.center : [camera?.center?.lng, camera?.center?.lat];
+  if (!item || !Number.isFinite(item.lon) || !Number.isFinite(item.lat) || !center.every(Number.isFinite)) return false;
+  return haversineM(center, [item.lon, item.lat]) > FOLLOW_3D_ENTRY_MAX_M;
+}
+
+// The aircraft «Seguir en 3D» follows, as the last write drew it (SEG-02), or null.
+const followed3d = applied => (applied.follow3d?.on === true ? applied.chosen ?? null : null);
+
 // What says where the camera is, to know when it moved since the last write.
 function cameraKey(camera) {
   if (!camera) return '';
@@ -531,6 +624,8 @@ const initialSnapshot = basemap => ({
   trafficOnScreen: NO_TRAFFIC_ON_SCREEN,
   // The keys of the layers menu this map's style has layers for (PR M5, core/layersMenu.js).
   layerKeys: EMPTY,
+  // How far in each of those keys draws (POS-07): the menu leaves out the keys the camera's lowest zoom never reaches.
+  layerCeilings: NO_CEILINGS,
   // The references drawn in that area (PR M8): their legend kinds and the runway in use.
   referencesOnScreen: NO_REFERENCES_ON_SCREEN,
   // The motion of the traffic (PR M6): whether this map moves it, whether «Pausar movimiento» holds it and since when,
@@ -541,7 +636,9 @@ const initialSnapshot = basemap => ({
 });
 
 // What the engine reports, kept outside React state: an engine event is not a render, and the component subscribes
-// with useSyncExternalStore, so it renders only when a value it shows changes (never per frame).
+// with useTransitionSnapshot, so it renders only when a value it shows changes (never per frame), and as a transition
+// (PERF-FLUIDEZ, 2026-11-29): what comes into sight while the map moves or resizes renders the legend and the panels in
+// slices the map draws between.
 function createViewStore(initial) {
   let snapshot = initial;
   const listeners = new Set();
@@ -560,6 +657,20 @@ function createViewStore(initial) {
   };
 }
 
+// «Ir a los controles del mapa» (TRA-02): hidden until it has the focus, then a raised slab at the top left of the map,
+// above its panels, as the frame's «Saltar al contenido» (admin-occ/shell/OccSkipLink.jsx).
+const SKIP_TO_DOCK = 'sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-40 focus:rounded '
+  + 'focus:border focus:border-occ-line-strong focus:bg-occ-panel-raised focus:px-3 focus:py-2 focus:text-sm '
+  + 'focus:font-semibold focus:text-occ-text';
+// The controls of the rail the skip button can focus, in the order of the rail.
+const DOCK_FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// What the attribution of a map was written from: the weather's credit with its label (none without weather) and the
+// words of the link «Créditos y licencias».
+function attributionKeyOf(weatherCreditKey, weatherLabel, creditsLabel) {
+  return weatherCreditKey === '' ? `|${creditsLabel}` : `${weatherCreditKey}|${weatherLabel}|${creditsLabel}`;
+}
+
 // The words MapLibre puts on its canvas and controls, in the screen's language.
 function engineLocale(t, mapLabel) {
   return {
@@ -569,6 +680,8 @@ function engineLocale(t, mapLabel) {
     'NavigationControl.ResetBearing': t('controls.resetBearing'),
     'AttributionControl.ToggleAttribution': t('controls.attribution'),
     'ScaleControl.NauticalMiles': t('controls.nauticalMiles'),
+    'ScaleControl.Meters': t('controls.metres'),
+    'ScaleControl.Kilometers': t('controls.kilometres'),
   };
 }
 
@@ -637,6 +750,12 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  *   While the projection is not all Mercator the three.js aircraft wait, their frames being Mercator's, and so does
  *   the animated traffic (PR M2): there the GeoJSON icons draw every aircraft (core/aircraft3d.js: projected3d).
  *   `defaultView` may also be 'rd', the framing of the Dominican Republic and Puerto Rico (core/cameraPresets.js).
+ * - `reframe` (QA of 2026-11-28: MON-03, TRB-02, TRB-03): a view the camera still holds as it was framed (nobody moved
+ *   it since: no person, no follow mode, no stand, flight or box flown to) is framed again when its room changes:
+ *   'room' (the default) for new insets or a new size of the map, at once when the size changed; 'size' only for a new
+ *   size (Panorama's console frames its views in a new room of the panels itself, ConsolePage.jsx). The camera's
+ *   padding keeps clear of the control column too (MON-14): its measured reserve at the right, the inset variables
+ *   staying the panels'.
  * - `flightEmphasis` (M8, Monitoreo's board filter): `null` (no filter) or the flight keys of the map flights the board
  *   keeps. Every other AVIAM aircraft of `traffic` is dimmed through the feature state `outside` of the traffic source
  *   (traffic/trafficLayers.js: OUTSIDE_FILTER_OPACITY), so a new filter writes no data; OccMapContext's `boardFilter`
@@ -676,6 +795,12 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  *   METAR stations and the SIGMETs, in Región and Aproximación, each shown only once it has something pinned, listed in
  *   the legend and explained in the layers menu; the radar's provider joins the attribution while it is on screen.
  *   `regional3d` tilts Región and Aproximación too in 3D (cameraPresets.js: CAMERA_3D_WIDE).
+ * - The weather is optional (CLIMA-OPCIONAL, 29 November 2026): every weather key opens off, and while none is on the
+ *   map holds no weather source or layer (the engine's optional part `weather`, core/mapEngine.js: setOptionalShown),
+ *   runs no regional loop and reads nothing of GIBS. The first key turned on adds the weather overlay where the style
+ *   puts it, without a setStyle, and the last one turned off takes it out. `weatherMemory` (a screen of
+ *   core/weatherChoice.js: WEATHER_SCREENS) keeps the weather keys a person turns on for that screen in the browser,
+ *   apart from the other choices of the layers menu; without it the weather keys last until the page closes.
  * - The motion of the traffic (PR M6, design H): when `traffic.motion` is given at start (traffic/motionStore.js, with
  *   its render clock as `motion.clock`), the map runs one frame loop for the life of its engine (core/frameLoop.js).
  *   A frame whose write is due samples the aircraft at the render clock's time and writes them with one updateData of
@@ -726,6 +851,7 @@ const OccMapView = forwardRef(function OccMapView({
   regional3d = false,
   satelliteService = remoteSatelliteImagery,
   layerOverrides: layerOverridesProp,
+  weatherMemory = null,
   overlays = EMPTY,
   overlayData,
   selection = null,
@@ -757,6 +883,7 @@ const OccMapView = forwardRef(function OccMapView({
   airfieldCentre = null,
   structures = false,
   projection = 'mercator',
+  reframe: reframeOn = 'room',
   flightEmphasis = null,
   className = '',
   children,
@@ -782,7 +909,7 @@ const OccMapView = forwardRef(function OccMapView({
   const [frameMeter] = useState(() => createFrameMeter());
   const renderListenersRef = useRef(new Set());
   const [frameMeterOn, setFrameMeterOn] = useState(false);
-  const snapshot = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const snapshot = useTransitionSnapshot(store.subscribe, store.get);
   const stands = standsProp ?? EMPTY;
   const flights = flightsProp ?? EMPTY;
   // 2D or 3D (PR M7, contracts 2.3): the page's `pitchMode` when it sets one, else the browser's remembered choice, 3D
@@ -799,7 +926,12 @@ const OccMapView = forwardRef(function OccMapView({
   const followAvailable = snapshot.motion.available && snapshot.engineStatus !== 'unavailable';
   const canFollow = followAvailable && followedId !== null;
   const followingNow = followAvailable && urlFollow === true;
+  // SEG-07: following a chosen flight or aircraft the traffic, once read, does not draw: the map says it waits for it.
+  const followWaits = followingNow && followedId === null && snapshot.motion.dataAt != null
+    && (selection?.kind === 'flight' || selection?.kind === 'aircraft');
   const [followNotice, setFollowNotice] = useState(null);
+  // M4: a «Seguir en 3D» waiting for its selection (startFollow3dOn below).
+  const pendingFollow3dRef = useRef(null);
   // «Seguir en 3D» (CN-30): what its panel shows of the orbit (`{ view, auto }`, null while off), and the aircraft it
   // follows, read by the panel from its own store.
   const [follow3dUi, setFollow3dUi] = useState(null);
@@ -836,6 +968,9 @@ const OccMapView = forwardRef(function OccMapView({
   // The frames of the satellite loop whose tiles failed at the time they are pinned to (hotfix of 2026-11-28, step 2):
   // `{ [sourceId]: tileTemplate }`, skipped by the loop until the frame is pinned to a new time.
   const [loopMissing, setLoopMissing] = useState(NO_LOOP_MARKS);
+  // What the loop drawn before put on each of its sources (TRB-05, 2026-11-29): `{ [sourceId]: tileTemplate }`, so a
+  // new GIBS instant keeps the others on the sources that hold them and re-pins only one.
+  const [loopPinned, setLoopPinned] = useState(null);
   const runway = useMemo(() => mapRunwayInUse({ layout, arrivals, weather: weatherNow, nowMs: referenceMinute }),
     [layout, arrivals, weatherNow, referenceMinute]);
   const { arrival: runwayArrival, departure: runwayDeparture, source: runwaySource } = runway;
@@ -860,7 +995,12 @@ const OccMapView = forwardRef(function OccMapView({
   const windData = useMemo(() => windFeatures({ reading: weatherNow, runway: runwayArrival, layout, language,
     nowMs: referenceMinute }), [weatherNow, runwayArrival, layout, language, referenceMinute]);
 
-  const paddingKey = insetsKey(normalizeInsets(insets));
+  // What the page's panels cover (`insets`, the inset variables of the controls), and the camera's padding: the same
+  // with the control column's reserve at the right (MON-14).
+  const panelKey = insetsKey(normalizeInsets(insets));
+  const panelInsets = useMemo(() => insetsFromKey(panelKey), [panelKey]);
+  const [rail, setRail] = useState(NO_RAIL);
+  const paddingKey = insetsKey(withRail(panelInsets, rail));
   const padding = useMemo(() => insetsFromKey(paddingKey), [paddingKey]);
   const referenceStands = presetStands ?? stands;
   const centreLng = airfieldCentre?.[0];
@@ -877,9 +1017,28 @@ const OccMapView = forwardRef(function OccMapView({
     : cleanOverrides(layerOverridesProp)));
   // Choices a page gives (the map lab's scenes, PR M8) are not the browser's: they are never written back.
   const [keepsLayers] = useState(() => layerOverridesProp === undefined);
+  // The weather keys a person turned on for this screen (CLIMA-OPCIONAL, core/weatherChoice.js), read once with the
+  // screen: they replace the weather keys of the choices above; a page that gives its own choices keeps them.
+  const [weatherScreen] = useState(() => (keepsLayers && typeof weatherMemory === 'string' && weatherMemory !== ''
+    ? weatherMemory : null));
+  const [weatherChoice] = useWeatherChoice(weatherScreen);
+  const chosenLayers = useMemo(() => (weatherScreen === null ? layerOverrides : Object.freeze({
+    ...Object.fromEntries(Object.entries(layerOverrides).filter(([key]) => !WEATHER_LAYER_KEYS.includes(key))),
+    ...weatherChoice,
+  })), [weatherScreen, layerOverrides, weatherChoice]);
   const [layersMenuOpen, setLayersMenuOpenState] = useState(false);
   const layersMenusRef = useRef(0);
-  const setLayersMenuOpen = useCallback(open => setLayersMenuOpenState(open === true), []);
+  // The weather menu of the rail (CLIMA-OPCIONAL, ui/MapWeatherMenu.jsx) flies out where «Capas» does: opening one
+  // closes the other, and both fold the legend (ui/MapLegend.jsx).
+  const [weatherMenuOpen, setWeatherMenuOpenState] = useState(false);
+  const setLayersMenuOpen = useCallback(open => {
+    setLayersMenuOpenState(open === true);
+    if (open === true) setWeatherMenuOpenState(false);
+  }, []);
+  const setWeatherMenuOpen = useCallback(open => {
+    setWeatherMenuOpenState(open === true);
+    if (open === true) setLayersMenuOpenState(false);
+  }, []);
   // A menu on screen registers itself: L opens one only while one is there, and the last one to go closes it.
   const registerLayersMenu = useCallback(() => {
     layersMenusRef.current += 1;
@@ -888,9 +1047,30 @@ const OccMapView = forwardRef(function OccMapView({
       if (layersMenusRef.current === 0) setLayersMenuOpenState(false);
     };
   }, []);
+  // The control rail registers itself (ui/MapDock.jsx): while one is on screen, the map's first focusable control is
+  // «Ir a los controles del mapa», which takes the keyboard to it past the canvas and the page's panels (TRA-02).
+  const [hasDock, setHasDock] = useState(false);
+  const docksRef = useRef(0);
+  const registerDock = useCallback(() => {
+    docksRef.current += 1;
+    setHasDock(true);
+    return () => {
+      docksRef.current -= 1;
+      if (docksRef.current === 0) setHasDock(false);
+    };
+  }, []);
+  const focusDock = useCallback(() => {
+    const dock = rootRef.current?.querySelector('.occ-map-dock');
+    const first = dock?.querySelector(DOCK_FOCUSABLE);
+    first?.focus();
+  }, []);
   const layerView = snapshot.activeView ?? defaultView;
-  const resolvedLayers = useMemo(() => resolveLayers(layerView, layerOverrides), [layerView, layerOverrides]);
+  const resolvedLayers = useMemo(() => resolveLayers(layerView, chosenLayers), [layerView, chosenLayers]);
   const menuGroups = useMemo(() => engineGroupsFor(resolvedLayers), [resolvedLayers]);
+  // Whether the weather overlay is in the map (CLIMA-OPCIONAL): while a weather key this map draws is on.
+  const [weatherKeysHere] = useState(() => (drawsWeather
+    ? availableLayerKeys({ layers: weatherOverlay({ regional: drawsRegional }).layers }) : EMPTY));
+  const weatherOn = weatherKeysHere.some(key => resolvedLayers[key] === true);
   // The satellite images (PR M8): read only while the menu shows one and the map is in Región or Aproximación, and
   // shown only once their tiles are pinned to the time GIBS reports.
   const wanted = wantedImagery({ groups: menuGroups, view: layerView, drawsWeather });
@@ -900,8 +1080,12 @@ const OccMapView = forwardRef(function OccMapView({
   const imagery = useSatelliteImagery({ goes: wanted.goes, imerg: wanted.imerg,
     loop: wantedWide.loop ? loopBandAt(referenceMinute) : null, service: satelliteService });
   const regional = useMemo(() => (drawsRegional ? regionalDrawing({ regionWeather, loopImages: imagery.loop, loopMissing,
-    nowMs: referenceMinute, language }) : null),
-  [drawsRegional, regionWeather, imagery.loop, loopMissing, referenceMinute, language]);
+    loopPinned, nowMs: referenceMinute, language }) : null),
+  [drawsRegional, regionWeather, imagery.loop, loopMissing, loopPinned, referenceMinute, language]);
+  // The loop's sources as this drawing pins them, kept for the next (a value from the render before, React's «storing
+  // information from previous renders»): once kept, the drawing again assigns the same sources and this stops.
+  const drawnLoopPinned = regional !== null && regional.loop.frames.length > 0 ? loopPinnedOf(regional.loop.frames) : null;
+  if (drawnLoopPinned !== null && JSON.stringify(drawnLoopPinned) !== JSON.stringify(loopPinned)) setLoopPinned(drawnLoopPinned);
   const menuGroupsKey = JSON.stringify(withPinnedRegional(withPinnedImagery(menuGroups, imagery), regional));
   const shownGroups = useMemo(() => ({ ...JSON.parse(menuGroupsKey), ...JSON.parse(groupsKey) }),
     [menuGroupsKey, groupsKey]);
@@ -925,6 +1109,13 @@ const OccMapView = forwardRef(function OccMapView({
   // A view that could not be framed yet because the map has no size (a hidden or collapsed container): it is framed,
   // without animation, as soon as the map has room.
   const pendingViewRef = useRef(null);
+  // QA of 2026-11-28 (MON-03, TRB-02, TRB-03): the view the camera holds as it was framed (`{ view, terminal, room }`,
+  // `room` the padding and the size of the map it was framed in) until anything else moves it: a person, follow mode, a
+  // stand, a flight or a box flown to. While it holds, a new room (the panels measured, a window resized) frames the
+  // same view again in it, so the opening, the rail and the camera never keep the framing of the old room.
+  const framedRef = useRef(null);
+  // applyView, for the callbacks declared before it (holdCamera).
+  const applyViewRef = useRef(null);
   // What the current engine was given or drew last; reset whenever an engine starts.
   const appliedRef = useRef({ padding: null, pitchMode: null, groups: null, selection: null });
   const pointerRef = useRef({ event: null, frame: 0 });
@@ -934,11 +1125,13 @@ const OccMapView = forwardRef(function OccMapView({
 
   // The newest props for engine callbacks and imperative calls; assigned after each render, never during it.
   useLayoutEffect(() => {
+    // SEG-04: a follow write the URL has not taken yet (writeFollow) outlives the renders until it lands.
+    const written = latest.current?.followWritten ?? null;
     latest.current = {
       stands, attached, standFeatures, presetStands: presetStands ?? EMPTY, flights, selection, onSelect, onPick,
       onMapClick, placing: placingNow, placingStand, onCancelPlacing, onCameraChange, isShortcutBlocked, pitchMode,
-      padding, targets, urlView, urlTerminal, defaultView, initialCamera, basemap, overlays, interactive, mapOptions, views,
-      followLimits,
+      padding, panelInsets, reframe: reframeOn, targets, urlView, urlTerminal, defaultView, initialCamera, basemap, overlays, interactive,
+      mapOptions, views, followLimits,
       layout, t, language, theme, resumeCameraRef, projection: mapProjection, hasWorld,
       locale: engineLocale(t, labels?.map),
       aircraftDataLabel: t('attribution.aircraftData'),
@@ -948,29 +1141,45 @@ const OccMapView = forwardRef(function OccMapView({
     // The traffic (PR M5): what it draws, the groups the map shows (the page's and the layers menu's), the words of its
     // tags, the trails it draws beside the chosen flight's route, and the layers menu the map keys open and close.
     Object.assign(latest.current, { traffic: traffic ?? null, drawsTraffic: traffic !== undefined, groups: shownGroups,
-      language, shownTrails, layersMenuOpen, setLayersMenuOpen });
-    // The weather (PR M8): whether the map draws it, the satellite images and the wind it draws.
-    Object.assign(latest.current, { drawsWeather, imagery, windData, drawsStructures });
+      language, shownTrails, layersMenuOpen, setLayersMenuOpen, weatherMenuOpen, setWeatherMenuOpen });
+    // The weather (PR M8): whether the map draws it, the satellite images and the wind it draws; and whether a weather
+    // key is on (CLIMA-OPCIONAL), so the overlay is in the map.
+    Object.assign(latest.current, { drawsWeather, imagery, windData, drawsStructures, weatherOn });
     // The regional weather (lane M7): what it draws, and whether Región and Aproximación tilt in 3D.
     Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true,
       regionalFrozenAt: frozenAt });
     // Follow mode (PR M6): what the URL says and how to change it.
-    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow });
+    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey,
+      followWritten: written === (urlFollow === true) ? null : written });
     // The 3D aircraft (PR M7): whether they are on, and how the page or the browser changes it.
     Object.assign(latest.current, { pitchModeProp, onPitchModeChange, aircraft3dOptions: aircraft3dOptions ?? null });
   });
 
   // A choice of the layers menu: a difference from the defaults of the view on screen, kept in the browser.
+  // A weather key of a screen that remembers its weather is that screen's (CLIMA-OPCIONAL, core/weatherChoice.js).
   const setLayer = useCallback((key, on) => {
+    if (weatherScreen !== null && WEATHER_LAYER_KEYS.includes(key)) {
+      setWeatherKey(weatherScreen, key, on);
+      return;
+    }
     const view = store.get().activeView ?? latest.current?.defaultView ?? null;
     setLayerOverrides(current => setLayerOverride(current, view, key, on));
-  }, [store]);
+  }, [store, weatherScreen]);
   const writtenLayersRef = useRef(layerOverrides);
   useEffect(() => {
     if (writtenLayersRef.current === layerOverrides) return;
     writtenLayersRef.current = layerOverrides;
     if (keepsLayers) writeLayerOverrides(layerStorage(), layerOverrides);
   }, [layerOverrides, keepsLayers]);
+
+  // SEG-04 (QA-SEGUIR3D, 2026-11-29): follow mode in the URL. The URL takes a write a render or more later (the router), so
+  // two writes in one turn (A's 3D ending, B's starting) answer to the last one written, not to the URL of this render.
+  const writeFollow = useCallback(on => {
+    const props = latest.current;
+    if (!props?.setFollow || (props.followWritten ?? props.urlFollow) === on) return;
+    props.followWritten = on;
+    props.setFollow(on);
+  }, []);
 
   // Follow mode ends (PR M6): at once for the frames, then in the URL; `notice` says so to the person who moved the
   // camera away («Dejaste de seguir a … Pulsa Seguir para volver.»).
@@ -984,6 +1193,8 @@ const OccMapView = forwardRef(function OccMapView({
     applied.follow3d = { ...FOLLOW_3D_OFF };
     const engine = engineRef.current;
     engine?.setOrbitMode(false);
+    // SEG-03: the room the orbit made for its panel goes back to the stage insets before the camera flies back.
+    if (f3.padding && engine?.map) engine.setInsets(latest.current?.padding);
     // M4: the labels hidden close up come back, and the sky goes with the 3D follow unless the 3D views keep it.
     engine?.setCloseUp?.(false);
     syncSky(engine, applied, latest.current?.theme);
@@ -1009,39 +1220,76 @@ const OccMapView = forwardRef(function OccMapView({
     applied.limitsReleased = true;
     engineRef.current?.setCameraLimits(limits);
   }, []);
-  const holdCamera = useCallback(() => {
+  // QA of 2026-11-28 (TRA-01): with `back`, following that ends without a camera of its own to go to (S, «Seguir», the
+  // URL letting go) flies back to the view the map showed when it began, so the rail and the legend have a view of the
+  // map's own again (Aeródromo or Rampa), not the lock's floor.
+  const holdCamera = useCallback(({ back = false } = {}) => {
     const applied = appliedRef.current;
     if (!applied.limitsReleased) return;
     applied.limitsReleased = false;
+    // The flight back first: the limits then wait for its end, so they never clamp it on its way.
+    const before = applied.viewBeforeFollow;
+    applied.viewBeforeFollow = null;
+    if (back && before) applyViewRef.current?.(before.view, { terminal: before.terminal });
     const { maxBounds = null, minZoom = null, maxZoom = null } = latest.current?.mapOptions ?? {};
     engineRef.current?.setCameraLimits({ maxBounds, minZoom, maxZoom }, { afterMove: true });
   }, []);
 
-  const stopFollowing = useCallback(({ notice = false, restore = false } = {}) => {
+  const stopFollowing = useCallback(({ notice = false, restore = false, back = false } = {}) => {
     const applied = appliedRef.current;
     const state = applied.follow;
     const wasOn = state?.on === true;
+    // «Seguir en 3D» flies back to its own camera when it restores (CN-30).
+    const restores3d = restore && applied.follow3d?.on === true;
     endFollow3d({ restore });
     if (state) Object.assign(state, { on: false, engage: false, transition: false });
-    if (notice && wasOn) setFollowNotice({ name: followedName(applied.chosen) });
-    holdCamera();
-    if (latest.current?.urlFollow) latest.current.setFollow(false);
-  }, [endFollow3d, holdCamera]);
+    // SEG-07: only for an aircraft the map drew (never «Dejaste de seguir a —» while the traffic still loads).
+    if (notice && wasOn && applied.chosen !== null) setFollowNotice({ name: followedName(applied.chosen) });
+    holdCamera({ back: back && !restores3d });
+    writeFollow(false);
+  }, [endFollow3d, holdCamera, writeFollow]);
 
-  // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side.
+  // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side (or
+  // `{ top, right, bottom, left }`).
   const cameraFor = useCallback((bounds, extra = 0) => {
     const engine = engineRef.current;
     if (!engine?.map || !bounds) return null;
     const current = latest.current.padding;
     const camera = engine.cameraForBounds(bounds, {
-      padding: extra > 0 ? addPadding(current, extra) : current, absolutePadding: true, bearing: 0,
+      padding: hasPadding(extra) ? addPadding(current, extra) : current, absolutePadding: true, bearing: 0,
     });
     return Number.isFinite(camera?.zoom) ? { center: camera.center, zoom: camera.zoom, padding: current } : null;
+  }, []);
+
+  // The room a view is framed in: the camera padding and the size of the map.
+  const roomKey = useCallback(() => {
+    const viewport = engineRef.current?.getViewport();
+    return `${insetsKey(latest.current.padding)}@${viewport?.width ?? 0}x${viewport?.height ?? 0}`;
+  }, []);
+
+  // The camera of a view's box (PAN-08, 29 November 2026): fitted at the bearing the view turns to, in the camera's
+  // padding (the panels and the control column's measured reserve, MON-14: withRail), and lowered so the box still fits
+  // once the camera tilts to the view's pitch (cameraPresets.js: tiltedFitZoom).
+  const viewCamera = useCallback((bounds, { bearing = 0, pitch = 0 } = {}) => {
+    const engine = engineRef.current;
+    if (!engine?.map || !bounds) return null;
+    const current = latest.current.padding;
+    const camera = engine.cameraForBounds(bounds, { padding: current, absolutePadding: true, bearing });
+    if (!Number.isFinite(camera?.zoom)) return null;
+    // The cap of the tilt is measured from the fit north up, the one the fits and thresholds come from (refit).
+    const flatZoom = bearing === 0 ? camera.zoom
+      : engine.cameraForBounds(bounds, { padding: current, absolutePadding: true, bearing: 0 })?.zoom;
+    const zoom = tiltedFitZoom(camera.zoom, {
+      bounds, bearing, pitch, viewport: engine.getViewport?.(), padding: current, flatZoom,
+    });
+    return { center: camera.center, zoom, padding: current };
   }, []);
 
   const moveCamera = useCallback((camera, { animate = true } = {}) => {
     const engine = engineRef.current;
     if (!engine?.map) return;
+    // A move that is not a view's (applyView marks its own after) takes the camera from the framed view.
+    framedRef.current = null;
     if (!animate) {
       engine.jumpTo(camera);
       return;
@@ -1054,18 +1302,23 @@ const OccMapView = forwardRef(function OccMapView({
     // Another view closes the map tooltip, held or not.
     store.set({ tooltip: null });
     const target = view === WORLD_VIEW && !latest.current.hasWorld ? null : targetFor(latest.current.targets, view, terminal);
-    // The world (M8) is a camera of its own; every other view frames its box.
+    // The world (M8) is a camera of its own; every other view frames its box at the angles it is shown with.
+    const angles = cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d });
     const camera = Number.isFinite(target?.zoom) && engineRef.current?.map
       ? { center: targetCenter(target), zoom: target.zoom, padding: latest.current.padding }
-      : cameraFor(target?.bounds);
+      : viewCamera(target?.bounds, angles);
     if (!camera) {
       if (target && engineRef.current?.map) pendingViewRef.current = { view, terminal };
       return false;
     }
     pendingViewRef.current = null;
-    moveCamera({ ...camera, ...cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d }) }, { animate });
+    moveCamera({ ...camera, ...angles }, { animate });
+    framedRef.current = { view, terminal, room: roomKey() };
     return true;
-  }, [cameraFor, moveCamera, store]);
+  }, [viewCamera, moveCamera, roomKey, store]);
+  useLayoutEffect(() => {
+    applyViewRef.current = applyView;
+  });
 
   // A move to somewhere else, asked for by a person or a page, ends follow mode first (PR M6) and says so.
   const flyToPreset = useCallback((view, { terminal = null } = {}) => {
@@ -1114,7 +1367,7 @@ const OccMapView = forwardRef(function OccMapView({
     return true;
   }, [moveCamera]);
 
-  // Frames `[[lng, lat], …]` with `padding` pixels to spare inside the insets.
+  // Frames `[[lng, lat], …]` with `padding` pixels to spare inside the insets (a number, or one per side).
   const flyToBounds = useCallback((coords, { padding: extra = BOUNDS_PADDING_PX } = {}) => {
     const boxes = (Array.isArray(coords) ? coords : [])
       .map(point => lngLatOf({ longitude: point?.[0], latitude: point?.[1] }))
@@ -1138,6 +1391,7 @@ const OccMapView = forwardRef(function OccMapView({
   // lab and the visual suite set a zoom between two thresholds with it. False without a map.
   const jumpTo = useCallback(camera => {
     if (!engineRef.current?.map) return false;
+    framedRef.current = null;
     engineRef.current.jumpTo(camera);
     return true;
   }, []);
@@ -1159,6 +1413,8 @@ const OccMapView = forwardRef(function OccMapView({
 
   // The traffic (PR M5). The aircraft of other traffic under the pointer, whose tag shows while it is there.
   const trafficFocusRef = useRef(null);
+  // The code of the route from Punta Cana under the pointer (style/routeLayers.js), or null.
+  const routeHoverRef = useRef(null);
 
   // The 3D aircraft of a write (PR M7, core/aircraft3d.js): the aircraft it drew and those the stands draw, planned at the
   // camera's zoom from the polygons threshold on; answers the ids the 3D draws, whose 2D silhouettes give way. PR M2: a
@@ -1194,11 +1450,14 @@ const OccMapView = forwardRef(function OccMapView({
   // The aircraft of a write where they are drawn at `t` (CN-18): those in or around the area in sight
   // (TRAFFIC_MARGIN, where the last write drew them) are sampled again; the others keep where the last write drew them,
   // until the camera moves, a read brings new aircraft or FULL_SAMPLE_MS passed, when every one is sampled and only
-  // those that came near the area in sight move. Only those around the area in sight count as moving.
+  // those that came near the area in sight move. Only those around the area in sight count as moving. SEG-02: the
+  // aircraft «Seguir en 3D» follows, and the traffic round it, always count as in sight (trafficZone).
   const sampleTraffic = useCallback((motion, aircraft, t, engine, inset) => {
     const applied = appliedRef.current;
-    const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
-    const relevant = item => zone === null || isInBounds([item.lon, item.lat], zone);
+    const followed = followed3d(applied);
+    const zone = trafficZone(engine, inset, followed);
+    const relevant = item => zone === null || (followed !== null && item?.id === followed.id)
+      || isInBounds([item.lon, item.lat], zone);
     const viewKey = cameraKey(engine.getCamera());
     const last = applied.sampledById;
     // In «Seguir en 3D» the camera moves every frame (CN-30): that alone samples no more than the area around it.
@@ -1238,8 +1497,11 @@ const OccMapView = forwardRef(function OccMapView({
     const t1 = t + applied.trafficIntervalMs;
     let ahead = null;
     if (applied.trafficIntervalMs > 0 && typeof motion.sampleAhead === 'function') {
-      const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
-      const due = zone === null ? drawn : drawn.filter(item => isInBounds([item.lon, item.lat], zone));
+      // SEG-02: the aircraft followed in 3D, and the traffic round it, get where they will be (trafficZone).
+      const followed = followed3d(applied);
+      const zone = trafficZone(engine, inset, followed);
+      const due = zone === null ? drawn : drawn.filter(item => (followed !== null && item?.id === followed.id)
+        || isInBounds([item.lon, item.lat], zone));
       ahead = new Map(motion.sampleAhead(due, t1).filter(Boolean).map(item => [item.id, item]));
     }
     writeKeyframes(applied.keyframes, { t0Ms: t, t1Ms: t1, from: drawn, ahead });
@@ -1357,6 +1619,8 @@ const OccMapView = forwardRef(function OccMapView({
       ? trafficOnScreenOf(drawn, bounds, {
         groups: latest.current.groups, zoom, thresholds, trails: latest.current.shownTrails ?? null,
         route: current?.route ?? null, parkedIds: appliedRef.current.parkedIds ?? null,
+        // MON-04: on the globe other traffic is a dot below WORLD_TRAFFIC_ZOOM, and the legend says so.
+        worldDotsBelow: latest.current.hasWorld === true ? WORLD_TRAFFIC_ZOOM : null,
       })
       : NO_TRAFFIC_ON_SCREEN;
     if (onScreenKey(next) !== onScreenKey(store.get().trafficOnScreen)) store.set({ trafficOnScreen: next });
@@ -1459,6 +1723,21 @@ const OccMapView = forwardRef(function OccMapView({
     updateTrafficOnScreen(bounds, zoom, thresholds);
   }, [store, updateTrafficOnScreen]);
 
+  // The framed view in a new room (framedRef) is framed again there: at once when the map changed size (a window
+  // resized: no flight from a framing of the old canvas) or before the map is ready (the opening, whose panels are
+  // measured after it starts), else with the usual move. Never while following or while a person moves the map.
+  const reframe = useCallback(() => {
+    const framed = framedRef.current;
+    const engine = engineRef.current;
+    if (!framed || !engine?.map || appliedRef.current.follow?.on || engine.isInteracting()) return;
+    const room = roomKey();
+    if (room === framed.room) return;
+    const resized = framed.room.split('@')[1] !== room.split('@')[1];
+    // A page that frames its views in a new room itself (Panorama's console) leaves only a new canvas to the map.
+    if (!resized && latest.current.reframe === 'size') return;
+    applyView(framed.view, { terminal: framed.terminal, animate: !resized && store.get().engineStatus === 'ready' });
+  }, [applyView, roomKey, store]);
+
   // The fitted zoom of each view in the room the insets leave; the thresholds follow them (contracts 2.3).
   const refit = useCallback(() => {
     const engine = engineRef.current;
@@ -1477,7 +1756,10 @@ const OccMapView = forwardRef(function OccMapView({
       engine.setProjection(globeProjection(blend));
       markProjection(rootRef.current, engine.getCamera()?.zoom, blend);
     }
-    if (sameFits(fits, store.get().fits)) return;
+    if (sameFits(fits, store.get().fits)) {
+      reframe();
+      return;
+    }
     const thresholds = thresholdsFromFits(fits);
     // Without its own airfield the map leaves the tile aeroway at every zoom.
     if (thresholds) engine.applyThresholds(appliedRef.current.drawsAirfield ? thresholds : withoutAirfield(thresholds));
@@ -1488,7 +1770,8 @@ const OccMapView = forwardRef(function OccMapView({
     syncParkedTraffic();
     const pending = pendingViewRef.current;
     if (fits && pending) applyView(pending.view, { terminal: pending.terminal, animate: false });
-  }, [store, applyView, updateOnScreen, syncParkedTraffic]);
+    else reframe();
+  }, [store, applyView, reframe, updateOnScreen, syncParkedTraffic]);
 
   // The map tooltip after a move: a card that follows the pointer goes with the move (the pointer shows the next one);
   // a held card moves with the point it was held at while that stays in sight, and closes when it leaves.
@@ -1512,7 +1795,10 @@ const OccMapView = forwardRef(function OccMapView({
     if (!camera) return;
     const applied = appliedRef.current;
     // A person moved the map: a view still waiting for room is no longer wanted.
-    if (details?.byUser) pendingViewRef.current = null;
+    if (details?.byUser) {
+      pendingViewRef.current = null;
+      framedRef.current = null;
+    }
     // The zoom is written straight to the DOM, without a render: the visual suite reads it to see the camera move.
     rootRef.current?.setAttribute('data-occ-zoom', camera.zoom.toFixed(2));
     markProjection(rootRef.current, camera.zoom, globeBlendRef.current);
@@ -1741,6 +2027,41 @@ const OccMapView = forwardRef(function OccMapView({
     writeTraffic();
   }, [writeTraffic]);
 
+  // «Rutas desde Punta Cana» (owner decision of 2026-11-28, QA PAN-04): thin and unlabelled, but the route under the
+  // pointer and the chosen flight's drawn bright with their label, through the filter of the shown layers, written
+  // only when the routes shown change. A map without the routes has none of those layers: nothing is set.
+  const applyRoutes = useCallback(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    if (!engine || !applied) return;
+    const { selection: chosen, flights: rows, traffic: current } = latest.current ?? {};
+    const flight = chosenFlightOf(chosen, { flights: rows, trafficFlights: current?.flights, aircraft: current?.aircraft });
+    const codes = shownRouteCodes({ hovered: routeHoverRef.current, flight });
+    const key = codes.join('|');
+    if (applied.routesShown === key) return;
+    applied.routesShown = key;
+    const filter = routeShownFilter(codes);
+    for (const id of ROUTE_SHOWN_LAYER_IDS) engine.setFilter(id, filter);
+  }, []);
+
+  // The route under the pointer, when no pickable thing is (style/routeLayers.js). QA-PANORAMA-3: a map without the
+  // routes, or with them hidden, asks MapLibre nothing.
+  const hoverRoute = useCallback(event => {
+    const engine = engineRef.current;
+    const point = event?.point;
+    const shown = engine?.layerShown?.(ROUTE_LINE_LAYER_ID) === true;
+    if (!shown && routeHoverRef.current === null) return;
+    let code = null;
+    if (shown && point && !event?.hit && !event?.originalEvent?.buttons) {
+      const box = [[point.x - ROUTE_HOVER_PX, point.y - ROUTE_HOVER_PX], [point.x + ROUTE_HOVER_PX, point.y + ROUTE_HOVER_PX]];
+      const [feature] = engine.featuresIn?.(box, [ROUTE_LINE_LAYER_ID]) ?? [];
+      code = feature?.properties?.code ?? null;
+    }
+    if (routeHoverRef.current === code) return;
+    routeHoverRef.current = code;
+    applyRoutes();
+  }, [applyRoutes]);
+
   // The cursor, the hover tooltip, the hovered stand and the focused traffic follow what is under the pointer, picked
   // once per frame; while a stand is placed, its box follows the pointer instead.
   const handlePointer = useCallback(event => {
@@ -1764,8 +2085,9 @@ const OccMapView = forwardRef(function OccMapView({
       focusTraffic(pointer.event ? hit : null);
       const dragging = Boolean(pointer.event?.originalEvent?.buttons);
       hoverStand(hit?.kind === 'stand' && hit.id != null && !dragging ? String(hit.id) : null);
+      hoverRoute(pointer.event);
     });
-  }, [hoverTooltip, focusTraffic, hoverStand, moveGhost]);
+  }, [hoverTooltip, focusTraffic, hoverStand, moveGhost, hoverRoute]);
 
   // A stand selected outside the area in sight brings the camera to it at the same zoom, inside the insets
   // (stands/standInteractions.js: isOutsideSafeArea); one in sight leaves the camera where it is.
@@ -1790,6 +2112,8 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     const dtS = Math.max(0, dtMs) / 1_000;
+    // SEG-01: a tilt held from under the floor of the air starts where the camera is.
+    if (!reduced && f3.hold?.tilt) f3.orbit = liftedToFloor(f3);
     if (!reduced) f3.orbit = orbitAdvance(f3.orbit, dtS, f3.hold);
     // M4: past zoom 19.5 the camera would end inside a long fuselage; the orbit stops where the type's length allows.
     const closest = closestZoomOf(f3, item, engine);
@@ -1803,6 +2127,8 @@ const OccMapView = forwardRef(function OccMapView({
     const heightM = pose?.id === item.id && Number.isFinite(pose.heightM) ? pose.heightM : null;
     const target = orbitTarget(f3.orbit, item, { fieldElevationM, heightM });
     if (target === null) return;
+    // The lift the air adds to the tilt (QA-CAMARA-CRUCERO): the next tilt of the person is clamped to what they see.
+    f3.orbit = orbitLift(f3.orbit, target.liftDeg);
     let next;
     if (f3.entry !== null && !reduced) {
       if (!Number.isFinite(f3.entry.startMs)) f3.entry.startMs = tMs;
@@ -1813,20 +2139,31 @@ const OccMapView = forwardRef(function OccMapView({
       f3.entry = null;
       next = reduced || f3.camera === null ? target : stepOrbitCamera(f3.camera, target, dtS);
     }
+    // SEG-01 (kinematics/orbitCamera.js: airPitchFloor): with the pivot in the air the camera never tilts down to where
+    // MapLibre would cover the ground far below at the aircraft's zoom, in the fly-in too.
+    const sizing = { latDeg: item.lat, viewportHeightPx: engine.getViewport?.()?.height ?? null };
+    next = withAirPitchFloor(next, sizing);
+    f3.pitchFloor = airPitchFloor({ heightM: next.elevation, zoom: next.zoom, ...sizing });
     f3.camera = next;
     // M4: close up (past zoom 19.5, a fifth of a level back before it lets go, so a zoom resting on it does not flicker)
     // the map hides the labels that would crowd the aircraft; the engine changes nothing while the answer stays.
     engine.setCloseUp?.(next.zoom > CLOSE_UP_ZOOM - (engine.isCloseUp?.() ? CLOSE_UP_RELEASE : 0));
+    // SEG-03, MON-01: the aircraft sits in the middle of the area the floating panels leave free, the open follow panel
+    // included (ui/stageInsets.js: followPanelPadding); a fold or a panel that comes eases the room over a few frames.
+    const room = followPanelPadding(latest.current?.padding, engine.getViewport?.() ?? null, applied.follow3dPanel);
+    f3.padding = easePadding(f3.padding, room, dtS, { reduced });
     applied.followMoving = true;
     applied.followFrameAt = tMs;
     try {
       engine.jumpTo({ center: next.center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing,
-        elevation: next.elevation });
+        elevation: next.elevation, padding: f3.padding });
     } finally {
       applied.followMoving = false;
     }
     if (!Number.isFinite(f3.subjectAt) || tMs - f3.subjectAt >= FOLLOW_3D_SUBJECT_MS || tMs < f3.subjectAt) {
       f3.subjectAt = tMs;
+      // QA-CAMARA-CRUCERO: the sky follows the part of the day while the camera looks at it (no change, no write).
+      syncSky(engine, applied, latest.current?.theme);
       followSubject.set(Object.freeze({ item, atMs: tMs, orbit: f3.orbit }));
     }
   }, [followSubject]);
@@ -2036,17 +2373,23 @@ const OccMapView = forwardRef(function OccMapView({
     reduced?.addEventListener?.('change', onReducedMotion);
     const stopClock = motionClock?.subscribe?.(() => store.set({ motion: motionState() }));
     // The weather of this engine (PR M8): the wind written, the tiles each satellite image is pinned to, and the credit
-    // shown.
-    Object.assign(appliedRef.current, { drawsWeather: props.drawsWeather, wind: null, rasterTiles: {}, credit: '' });
+    // shown (the key of the attribution it starts with), and the words it was given (TRA-09); and whether its overlay
+    // is in the map (CLIMA-OPCIONAL: only while a weather key is on).
+    const weatherShown = props.drawsWeather === true && props.weatherOn === true;
+    Object.assign(appliedRef.current, { drawsWeather: props.drawsWeather, wind: null, rasterTiles: {},
+      credit: attributionKeyOf('', '', props.creditsLabel), localeKey: JSON.stringify(props.locale), weatherShown });
     // The regional weather of this engine (lane M7): what it was given, and its frame loop (started below).
     Object.assign(appliedRef.current, { regional: props.drawsRegional ? createRegionalApplied() : null,
       regionalLoop: null });
     focusRef.current = null;
     pendingViewRef.current = null;
+    framedRef.current = null;
     // The camera of the map this one replaces after a theme change (OccMap), else the URL view, else the camera the
     // page kept, else the default view.
     const kept = props.resumeCameraRef?.current;
     const resume = kept && kept.theme !== props.theme && kept.camera ? kept.camera : null;
+    // SEG-08: the «Seguir en 3D» of the map this one replaces, taken up once it can follow again (below).
+    appliedRef.current.resumeFollow3d = kept && kept.theme !== props.theme ? kept.follow3d ?? null : null;
     if (props.resumeCameraRef) props.resumeCameraRef.current = null;
     const initialView = resume ? null : props.urlView ?? (props.initialCamera ? null : props.defaultView);
     const initialTerminal = props.urlView ? props.urlTerminal : null;
@@ -2058,6 +2401,7 @@ const OccMapView = forwardRef(function OccMapView({
 
     // The airfield goes before the references: they share the airfield slot, and the mark of PUJ stays above the
     // pavement.
+    const weather = props.drawsWeather ? weatherOverlay({ regional: props.drawsRegional }) : null;
     const overlays = [
       selectionOverlay(),
       ...(props.layout ? [airfieldOverlay({ structures: props.drawsStructures === true })] : []),
@@ -2068,13 +2412,14 @@ const OccMapView = forwardRef(function OccMapView({
       referenceOverlay({ airports: props.drawsTraffic, theme: props.theme, world: props.hasWorld }),
       ...(props.drawsStands ? [standOverlay({ labels: props.standLabels, theme: props.theme })] : []),
       ...(props.drawsFlights ? [flightOverlay()] : []),
-      ...(props.drawsTraffic ? [trafficOverlay({ theme: props.theme })] : []),
+      ...(props.drawsTraffic ? [trafficOverlay({ theme: props.theme, world: props.hasWorld })] : []),
       // The weather (PR M8): the satellite images under the references, the wind over the stands.
-      ...(props.drawsWeather ? [weatherOverlay({ regional: props.drawsRegional })] : []),
+      ...(weather ? [weather] : []),
       ...props.overlays,
     ];
     // The keys of the layers menu this style has layers for (PR M5).
-    store.set({ layerKeys: availableLayerKeys({ layers: overlays.flatMap(overlay => overlay.layers ?? []) }) });
+    const styleLayers = { layers: overlays.flatMap(overlay => overlay.layers ?? []) };
+    store.set({ layerKeys: availableLayerKeys(styleLayers), layerCeilings: layerKeyCeilings(styleLayers) });
     // A loop frame whose tiles failed (hotfix of 2026-11-28, step 2): marked at the tiles this engine pinned it to, so
     // the loop skips it; an error of any other source is the engine's to log.
     const pinnedLoopFrame = sourceId => {
@@ -2118,12 +2463,20 @@ const OccMapView = forwardRef(function OccMapView({
         frameMeter.frame(at);
         for (const listener of renderListenersRef.current) listener(at);
       },
-      onResize: refit,
+      // The control column is measured again too (MON-14), and the framed view framed in the new canvas (TRB-03).
+      onResize: () => {
+        const next = railReserveOf(rootRef.current);
+        setRail(current => (sameRail(current, next) ? current : next));
+        refit();
+      },
       onClick: event => handleClick(with3dHit(event)),
       onDoubleClick: event => handleDoubleClick(with3dHit(event)),
       onPointerMove: event => handlePointer(with3dHit(event)),
       onUserGesture: handleGesture,
       onSourceError: ({ sourceId }) => loopFrameError(sourceId),
+      // The weather overlay (CLIMA-OPCIONAL) is in the map only while a weather key is on.
+      optional: weather ? { weather: { sources: Object.keys(weather.sources), layers: weather.layers.map(layer => layer.id),
+        shown: weatherShown } } : undefined,
     });
     engineRef.current = engine;
     // The 3D aircraft of this engine (PR M7): fed by the writes of its traffic on its one frame loop, lit by the sun at
@@ -2140,38 +2493,45 @@ const OccMapView = forwardRef(function OccMapView({
       // PR M2: the traffic animated by the layer at the loop's instant, for what is in or around the area in sight.
       animate: loop !== null && props.aircraft3dOptions?.animate !== false,
       frameTime: () => loop?.now() ?? sunClock.now(),
-      frameZone: () => widenBounds(engine.getVisibleBounds(latest.current?.padding), TRAFFIC_MARGIN),
+      // ANTICONGELAMIENTO-3D (2026-11-29): while «Seguir en 3D» orbits at 72°, the area in sight MapLibre answers left
+      // out every other aircraft, so the frames drew only the followed one; the traffic round it counts as in sight
+      // here too, as it does for the samples and the keyframes (SEG-02: trafficZone).
+      frameZone: () => trafficZone(engine, latest.current?.padding, followed3d(appliedRef.current)),
       onChange: () => {
         if (appliedRef.current.aircraft3d !== aircraft3d) return;
         store.set({ view3d: aircraft3d.state() });
         writeTraffic();
       },
     }) : null;
-    Object.assign(appliedRef.current, { aircraft3d, reached3d: null, animates3d: undefined });
+    Object.assign(appliedRef.current, { aircraft3d, reached3d: null, animates3d: undefined,
+      sky: { now: () => sunClock.now(), at: props.layout?.meta?.arp ?? PUJ_ARP } });
     // The board's filter (M8) as the last engine had it dims the new one's animated aircraft too.
     aircraft3d?.setOutside?.(appliedRef.current.outsideIds ?? null);
     aircraft3d?.setEnabled(props.pitchMode === '3d');
     syncSky(engine, appliedRef.current, props.theme);
     if (props.layout) engine.setData(AIRFIELD_SOURCE, airfieldFeatures(props.layout));
     if (props.layout && props.drawsStructures) engine.setData(AIRFIELD_STRUCTURES_SOURCE, airportStructures(props.layout));
-    engine.setInsets(props.padding);
+    engine.setInsets(props.panelInsets, props.padding);
     refit();
     lastViewRef.current = props.urlView === null ? null : viewKey(props.urlView, props.urlTerminal);
     if (initialView === null) handleCamera(engine.getCamera(), { byUser: false });
     else applyView(initialView, { terminal: initialTerminal, animate: false });
     if (props.placing) engine.setCursor('crosshair');
-    // The loop of the regional frames (lane M7): held on the latest frame under reduced motion or a frozen clock.
-    const regionalLoop = props.drawsRegional ? startRegionalLoop(engine, {
+    // The loop of the regional frames (lane M7): held on the latest frame under reduced motion or a frozen clock; it runs
+    // only while the weather overlay is in the map (CLIMA-OPCIONAL), so it starts again when a weather key comes on.
+    const startLoop = () => startRegionalLoop(engine, {
       getDrawing: () => latest.current?.regional ?? null,
       isStill: () => Number.isFinite(latest.current?.regionalFrozenAt) || reducedMotionQuery()?.matches === true,
       onFrameFailed: markLoopFrame,
       onFrameRecovered: unmarkLoopFrame,
-    }) : null;
-    appliedRef.current.regionalLoop = regionalLoop;
+    });
+    appliedRef.current.startRegionalLoop = props.drawsRegional ? startLoop : null;
+    appliedRef.current.regionalLoop = props.drawsRegional && weatherShown ? startLoop() : null;
 
     return () => {
-      regionalLoop?.stop();
-      if (appliedRef.current.regionalLoop === regionalLoop) appliedRef.current.regionalLoop = null;
+      appliedRef.current.regionalLoop?.stop();
+      appliedRef.current.regionalLoop = null;
+      appliedRef.current.startRegionalLoop = null;
       if (pointer.frame) cancelFrame(pointer.frame);
       pointer.frame = 0;
       pointer.event = null;
@@ -2180,8 +2540,12 @@ const OccMapView = forwardRef(function OccMapView({
       stopAnimationFrames?.();
       if (idleTimer !== null) clearTimeout(idleTimer);
       idleTimer = null;
-      // «Seguir en 3D» (CN-30) does not outlive its engine (a theme change re-creates the map).
+      // «Seguir en 3D» (CN-30) does not outlive its engine (a theme change re-creates the map); SEG-08: the map re-created
+      // for another theme takes it up again where it was (its orbit, its view, the camera it returns to).
       appliedRef.current.lastFollow3dSaved = null;
+      const f3 = appliedRef.current.follow3d;
+      const follow3dKept = f3?.on && f3.orbit
+        ? { key: latest.current?.selectionKey ?? '', orbit: f3.orbit, saved: f3.saved ?? null } : null;
       if (appliedRef.current.follow3d?.on) {
         appliedRef.current.follow3d = { ...FOLLOW_3D_OFF };
         setFollow3dUi(null);
@@ -2192,7 +2556,9 @@ const OccMapView = forwardRef(function OccMapView({
       if (appliedRef.current.loop === loop) appliedRef.current.loop = null;
       // Read before teardown: a map re-created for another theme opens where this one was.
       const resumeRef = latest.current?.resumeCameraRef;
-      if (resumeRef) resumeRef.current = { theme: latest.current.theme, camera: engine.getCamera() };
+      if (resumeRef) {
+        resumeRef.current = { theme: latest.current.theme, camera: engine.getCamera(), follow3d: follow3dKept };
+      }
       // The 3D layer goes with its renderer before the map (PR M7).
       aircraft3d?.dispose();
       if (appliedRef.current.aircraft3d === aircraft3d) appliedRef.current.aircraft3d = null;
@@ -2217,6 +2583,14 @@ const OccMapView = forwardRef(function OccMapView({
     applyView(urlView, { terminal: urlTerminal });
   }, [urlView, urlTerminal, applyView, stopFollowing]);
 
+  // The control column (MON-14): measured at start and whenever the engine's state changes (it goes when the map cannot
+  // draw), and again on every resize of the map (onResize).
+  const railEngineStatus = snapshot.engineStatus;
+  useLayoutEffect(() => {
+    const next = railReserveOf(rootRef.current);
+    setRail(current => (sameRail(current, next) ? current : next));
+  }, [railEngineStatus]);
+
   // The insets: camera padding and control positions, new fits and thresholds, and what is left on screen; follow mode
   // frames its aircraft in the new room.
   useEffect(() => {
@@ -2224,8 +2598,10 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     if (!engine || applied.padding === padding) return;
     applied.padding = padding;
-    engine.setInsets(padding);
-    refit();
+    engine.setInsets(latest.current.panelInsets, padding);
+    // A window resized in one step measures the panels before MapLibre resizes its canvas (TRB-02): the map takes its
+    // new size first, and its resize refits (onResize); else the fits follow the new room here.
+    if (!engine.syncSize()) refit();
     updateOnScreen();
     if (applied.follow?.on) {
       applied.follow.converged = false;
@@ -2311,25 +2687,46 @@ const OccMapView = forwardRef(function OccMapView({
     markSettled(rootRef.current, false);
   }, [nightData]);
 
+  // The weather overlay in or out of the map (CLIMA-OPCIONAL): in with the first weather key turned on, with nothing
+  // written yet (the wind, the images and the regional weather are written again just after, `weatherEpoch`) and the
+  // regional loop started; out with the last one turned off, the loop stopped.
+  const [weatherEpoch, setWeatherEpoch] = useState(0);
+  useEffect(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    if (!engine || !applied.drawsWeather || applied.weatherShown === weatherOn) return;
+    applied.weatherShown = weatherOn;
+    engine.setOptionalShown('weather', weatherOn);
+    applied.regionalLoop?.stop();
+    applied.regionalLoop = null;
+    if (weatherOn) {
+      Object.assign(applied, { wind: null, rasterTiles: {} });
+      if (applied.regional) applied.regional = createRegionalApplied();
+      applied.regionalLoop = applied.startRegionalLoop?.() ?? null;
+      setWeatherEpoch(epoch => epoch + 1);
+    }
+    markSettled(rootRef.current, false);
+  }, [weatherOn]);
+
   // The weather (PR M8): the wind, one setData when what it draws changes (a new METAR, the runway in use, the language,
   // a METAR that ages), never on a read that brings the same; its tooltip follows.
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    if (!engine || !applied.drawsWeather) return;
+    if (!engine || !applied.drawsWeather || !applied.weatherShown) return;
     const key = JSON.stringify(windData.features);
     if (applied.wind === key) return;
     applied.wind = key;
     engine.setData(WIND_SOURCE, windData);
     markSettled(rootRef.current, false);
     refreshWindTooltip();
-  }, [windData, refreshWindTooltip]);
+  }, [windData, refreshWindTooltip, weatherEpoch]);
   // Each satellite image pinned to the time GIBS reports, once per image and before the layers menu shows it (this
   // effect runs before the menu's); the legend follows.
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    if (!engine || !applied.drawsWeather) return;
+    if (!engine || !applied.drawsWeather || !applied.weatherShown) return;
     for (const key of SATELLITE_KEYS) {
       const tiles = imagery[key].status === 'ready' ? satelliteTiles(key, imagery[key]) : null;
       if (tiles === null || applied.rasterTiles[key] === tiles[0]) continue;
@@ -2338,17 +2735,17 @@ const OccMapView = forwardRef(function OccMapView({
       markSettled(rootRef.current, false);
     }
     updateOnScreen();
-  }, [imagery, updateOnScreen]);
+  }, [imagery, updateOnScreen, weatherEpoch]);
   // The regional weather (lane M7): the stations and the SIGMETs when their features change, each frame source pinned
   // once, the loop's band; then its frame loop writes the opacities again and the legend follows.
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    if (!engine || !applied.regional || regional === null) return;
+    if (!engine || !applied.regional || regional === null || !applied.weatherShown) return;
     if (applyRegionalDrawing(engine, applied.regional, regional)) markSettled(rootRef.current, false);
     applied.regionalLoop?.rewrite();
     updateOnScreen();
-  }, [regional, updateOnScreen]);
+  }, [regional, updateOnScreen, weatherEpoch]);
 
   // The traffic (PR M5): the aircraft, again whenever the selection, the shown groups or the language change what
   // they draw, then what is on screen. A read that moved nothing writes nothing. With motion (PR M6) the write is at
@@ -2398,16 +2795,29 @@ const OccMapView = forwardRef(function OccMapView({
     const state = applied.follow;
     if (!state) return;
     if (!followingNow) {
+      // SEG-04: a follow just written (a double click's 3D) is not ended by the URL of a render before it lands.
+      if (latest.current?.followWritten === true) return;
       Object.assign(state, { on: false, engage: false, transition: false });
       endFollow3d({ restore: false });
-      holdCamera();
+      holdCamera({ back: true });
       return;
     }
     if (state.on && state.key === selectionKey) return;
+    // The view the map shows as following begins (TRA-01): framed, or the one its zoom shows, among those it offers.
+    if (!state.on) {
+      const offered = latest.current?.views ?? VIEW_NAMES;
+      const framed = framedRef.current;
+      const shown = store.get().activeView;
+      const view = framed && offered.includes(framed.view) ? framed.view
+        : offered.includes(shown) ? shown : latest.current?.defaultView ?? null;
+      applied.viewBeforeFollow = view === null ? null
+        : { view, terminal: framed?.view === view ? framed.terminal ?? null : null };
+    }
+    framedRef.current = null;
     Object.assign(state, { ...FOLLOW_OFF, on: true, key: selectionKey, engage: true, converged: false });
     setFollowNotice(null);
     applied.loop?.wake();
-  }, [followingNow, selectionKey, endFollow3d, holdCamera]);
+  }, [followingNow, selectionKey, endFollow3d, holdCamera, store]);
 
   // A selection that no longer names an aircraft (cleared, or a stand chosen) leaves nothing to follow.
   const lastSelectionRef = useRef(undefined);
@@ -2415,14 +2825,20 @@ const OccMapView = forwardRef(function OccMapView({
     const previous = lastSelectionRef.current;
     lastSelectionRef.current = selectionKey;
     if (previous === undefined || previous === selectionKey) return;
-    // Another aircraft chosen ends «Seguir en 3D» (CN-30): the camera flies back and nothing is followed.
+    // Another aircraft chosen ends «Seguir en 3D» (CN-30): the camera flies back and nothing is followed. SEG-04: unless a
+    // double click hands the 3D over to it (pendingFollow3dRef): A's 3D ends, the follow stays, and B's starts below.
     if (appliedRef.current.follow3d?.on) {
+      const pending = pendingFollow3dRef.current;
+      if (pending?.handoff && pending.id === followedId) {
+        endFollow3d({ restore: true });
+        return;
+      }
       stopFollowing({ notice: false, restore: true });
       return;
     }
     const kind = latest.current?.selection?.kind ?? null;
-    if (latest.current?.urlFollow && kind !== 'flight' && kind !== 'aircraft') latest.current.setFollow(false);
-  }, [selectionKey, stopFollowing]);
+    if (kind !== 'flight' && kind !== 'aircraft') writeFollow(false);
+  }, [selectionKey, followedId, endFollow3d, stopFollowing, writeFollow]);
 
   // «Dejaste de seguir a …» stays a few seconds.
   useEffect(() => {
@@ -2444,15 +2860,20 @@ const OccMapView = forwardRef(function OccMapView({
     setStored3d(next === '3d');
   }, []);
   const resume3d = useCallback(() => appliedRef.current.aircraft3d?.resume(), []);
+  // ANTICONGELAMIENTO-3D: «Restaurar», the full quality of «Seguir en 3D» back after the watchdog lowered it.
+  const restoreQuality3d = useCallback(() => appliedRef.current.aircraft3d?.restoreQuality?.(), []);
   const view3dState = snapshot.view3d;
   const view3d = useMemo(() => Object.freeze({
     available: toggles3d && snapshot.engineStatus !== 'unavailable', on: pitchMode === '3d', toggle: toggle3d,
     status: view3dState.status, notice: view3dState.notice, resume: resume3d,
     // CN-30: the followed aircraft's own 3D («Seguir en 3D»): off, loading, ready or failed.
     follow: view3dState.follow ?? 'off',
+    // ANTICONGELAMIENTO-3D: whether the watchdog holds «Seguir en 3D» lower than its GPU profile, and «Restaurar».
+    qualityReduced: view3dState.quality?.reduced === true, restoreQuality: restoreQuality3d,
     // M9 with PR M5: whether the 3D aircraft wear their airlines' liveries (aircraft3d={{ liveries }}), for the legend.
     liveries: aircraft3dOptions?.liveries === true,
-  }), [toggles3d, snapshot.engineStatus, pitchMode, toggle3d, view3dState, resume3d, aircraft3dOptions?.liveries]);
+  }), [toggles3d, snapshot.engineStatus, pitchMode, toggle3d, view3dState, resume3d, restoreQuality3d,
+    aircraft3dOptions?.liveries]);
   useLayoutEffect(() => {
     latest.current.view3d = view3d;
   });
@@ -2461,15 +2882,15 @@ const OccMapView = forwardRef(function OccMapView({
   const toggleFollow = useCallback(() => {
     const info = latest.current?.followInfo;
     if (!info?.available) return;
-    if (info.following) stopFollowing({ notice: false });
-    else if (info.canFollow) latest.current.setFollow(true);
-  }, [stopFollowing]);
+    if (info.following) stopFollowing({ notice: false, back: true });
+    else if (info.canFollow) writeFollow(true);
+  }, [stopFollowing, writeFollow]);
   // «Seguir en 3D» (CN-30): starts on the chosen aircraft the map draws (following it, in the URL too), with the camera
   // of «Persecución» flown in from where it was, the 3D aircraft on for it whatever the 2D/3D choice, and MapLibre's own
   // gestures handed to the orbit; «Dejar de seguir», Esc or another aircraft chosen end it and fly the camera back.
   // `view` (M4) is the view it starts in: «Persecución» unless it names another (the double click: «Muy cerca»).
   // `handoff` says it takes over from a 3D that ended for it (a double click waiting for its selection).
-  const startFollow3d = useCallback((view, { handoff = false } = {}) => {
+  const startFollow3d = useCallback((view, { handoff = false, kept = null } = {}) => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
     const info = latest.current?.followInfo;
@@ -2483,26 +2904,34 @@ const OccMapView = forwardRef(function OccMapView({
     const last = applied.lastFollow3dSaved;
     applied.lastFollow3dSaved = null;
     const resumed = last && (handoff || performance.now() - last.at < FOLLOW_3D_RESTORE_MS) ? last.saved : null;
+    // SEG-08: a 3D kept across a theme change (`kept`) goes on with its orbit, its camera to return to and no fly-in.
+    const orbit = kept?.orbit ?? orbitFor(start, { item: applied.chosen, engine,
+      trackDeg: applied.chosen?.trackDeg ?? camera.bearing ?? 0 });
     applied.follow3d = {
-      ...FOLLOW_3D_OFF, on: true, saved: resumed ?? camera, entry: { from: camera, startMs: null },
-      orbit: orbitFor(start, { item: applied.chosen, engine,
-        trackDeg: applied.chosen?.trackDeg ?? camera.bearing ?? 0 }),
-      subjectAt: null,
+      ...FOLLOW_3D_OFF, on: true, saved: kept?.saved ?? resumed ?? camera,
+      entry: kept || flyInTooFar(camera, applied.chosen) ? null : { from: camera, startMs: null }, orbit, subjectAt: null,
+      // SEG-03: the orbit's padding starts at the stage insets, so the room for the panel eases in.
+      padding: latest.current.padding ?? null,
     };
+    // SEG-04: the 3D follows through follow mode, so follow mode is on for what is chosen now, whatever the URL said in
+    // the meantime (another aircraft's 3D that ended a moment ago turned it off).
+    const key = latest.current.selectionKey ?? '';
+    if (applied.follow && !(applied.follow.on && applied.follow.key === key)) {
+      Object.assign(applied.follow, { ...FOLLOW_OFF, on: true, key, engage: false, converged: true });
+    }
     engine.setOrbitMode(true);
     syncSky(engine, applied, latest.current.theme);
-    if (!latest.current.urlFollow) latest.current.setFollow(true);
+    writeFollow(true);
     setFollowNotice(null);
-    setFollow3dUi({ view: start, auto: false });
+    setFollow3dUi({ view: orbit.view ?? start, auto: orbit.auto === true });
     applied.loop?.wake();
-  }, []);
+  }, [writeFollow]);
   const stopFollow3d = useCallback(() => {
     stopFollowing({ notice: false, restore: true });
   }, [stopFollowing]);
   // M4: «Seguir en 3D» on an aircraft that may not be chosen yet (a double click, a stand's inspector): `target` is the
   // selection a click on it makes. Chosen and drawn, it starts now; else the map chooses it (onSelect) and starts once
   // the selection names it (pendingFollow3dRef). Answers whether the map takes it: false for something it cannot follow.
-  const pendingFollow3dRef = useRef(null);
   // `view` is the view it starts in (the double click: «Muy cerca»).
   const startFollow3dOn = useCallback((target, { view = 'chase' } = {}) => {
     const props = latest.current;
@@ -2528,10 +2957,27 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     if (!f3?.on || !f3.orbit) return;
-    const next = change(f3.orbit);
+    let next = change(f3.orbit);
+    // SEG-01: a tilt (a step, a drag) from under the floor of the air starts where the camera is (liftedToFloor); a new
+    // view, a turn or a zoom keeps the orbit's own tilt. The changes are pure.
+    const lifted = liftedToFloor(f3);
+    if (lifted !== f3.orbit && next.view === f3.orbit.view && next.pitch !== f3.orbit.pitch) next = change(lifted);
     if (next === f3.orbit) return;
     f3.orbit = next;
     setFollow3dUi(ui => (ui && (ui.view !== next.view || ui.auto !== next.auto) ? { view: next.view, auto: next.auto } : ui));
+    applied.loop?.wake();
+  }, []);
+  // SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): where the open panel of «Seguir en 3D» sits (ui/Follow3dPanel.jsx reports
+  // it, `{ fromRight, fromBottom, width, height }` in px from the map's right and bottom edges, or null folded or gone);
+  // the orbit's camera leaves it room (follow3dFrame: followPanelPadding).
+  const setFollowPanel = useCallback(panel => {
+    const applied = appliedRef.current;
+    const sides = ['fromRight', 'fromBottom', 'width', 'height'];
+    const next = panel && sides.every(side => Number.isFinite(panel[side]))
+      ? Object.freeze(Object.fromEntries(sides.map(side => [side, Math.round(panel[side])]))) : null;
+    const previous = applied.follow3dPanel ?? null;
+    if (next === previous || (next && previous && sides.every(side => next[side] === previous[side]))) return;
+    applied.follow3dPanel = next;
     applied.loop?.wake();
   }, []);
   const follow3d = useMemo(() => Object.freeze({
@@ -2559,7 +3005,8 @@ const OccMapView = forwardRef(function OccMapView({
     // M4: start on an aircraft by the selection a click on it makes, and the aircraft parked on a stand.
     startOn: startFollow3dOn,
     parkedAt,
-  }), [follow3dUi, followSubject, startFollow3d, stopFollow3d, changeOrbit, startFollow3dOn, parkedAt]);
+    setPanel: setFollowPanel,
+  }), [follow3dUi, followSubject, startFollow3d, stopFollow3d, changeOrbit, startFollow3dOn, parkedAt, setFollowPanel]);
   const followInfo = useMemo(() => Object.freeze({
     available: followAvailable, following: followingNow, canFollow, toggle: toggleFollow, three: follow3d,
   }), [followAvailable, followingNow, canFollow, toggleFollow, follow3d]);
@@ -2576,12 +3023,27 @@ const OccMapView = forwardRef(function OccMapView({
       if (!canFollow) return;
       pendingFollow3dRef.current = null;
       if (appliedRef.current.follow3d?.on) return;
-      latest.current.setFollow(true);
       startFollow3d(pending.view, { handoff: pending.handoff });
       return;
     }
     if (selectionKey !== pending.from) pendingFollow3dRef.current = null;
   }, [followedId, canFollow, selectionKey, startFollow3d]);
+  // SEG-08 (QA-SEGUIR3D, 2026-11-29): a theme change re-creates the map; the «Seguir en 3D» it had goes on in the new one
+  // with its view and its orbit, without a new fly-in, once the new map is ready and draws the same chosen aircraft. A
+  // selection changed or follow mode ended in between forgets it.
+  const engineReady = snapshot.engineStatus === 'ready';
+  useEffect(() => {
+    const applied = appliedRef.current;
+    const kept = applied.resumeFollow3d;
+    if (!kept) return;
+    if (kept.key !== selectionKey || (urlFollow !== true && latest.current?.followWritten !== true)) {
+      applied.resumeFollow3d = null;
+      return;
+    }
+    if (!canFollow || !engineReady || applied.follow3d?.on) return;
+    applied.resumeFollow3d = null;
+    startFollow3d(kept.orbit.view, { kept });
+  }, [selectionKey, urlFollow, canFollow, engineReady, startFollow3d]);
 
   // The source of the aircraft data on screen (owner decision 6, contracts 2.5), while traffic is on screen. Its credit,
   // «Datos de aeronaves: {source}» with its links, is the one line ui/MapSourceStatus.jsx draws at the bottom left of
@@ -2615,11 +3077,25 @@ const OccMapView = forwardRef(function OccMapView({
     if (radarSource !== null) list.push(Object.freeze({ ...radarSource, label: radarLabel }));
     return list;
   }, [windCreditKey, weatherLabel, radarSource, radarLabel]);
+  // The words of MapLibre's canvas and controls follow the screen's language (TRA-09, PAN-14, POS-08; QA of
+  // 2026-11-28): the map starts with them (mapOptions.locale) and takes the new ones in place when the language
+  // changes. This effect runs before the attribution's, so an attribution added again is worded in the new language.
+  const localeKey = JSON.stringify(engineLocale(t, labels?.map));
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    const key = weatherCreditKey === '' ? '' : `${weatherCreditKey}|${weatherLabel}|${creditsLabel}`;
-    if (!engine || !applied.drawsWeather || applied.credit === key) return;
+    if (!engine || applied.localeKey === localeKey) return;
+    applied.localeKey = localeKey;
+    engine.setLocale?.(JSON.parse(localeKey));
+  }, [localeKey]);
+  // The attribution is written again when its credits or its words change: the weather's credit, and the link
+  // «Créditos y licencias» in the screen's language on every map, with weather or without (TRA-09). The engine starts
+  // with the key of its first attribution (attributionKeyOf), so nothing is written again at the start.
+  useEffect(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    const key = attributionKeyOf(weatherCreditKey, weatherLabel, creditsLabel);
+    if (!engine || applied.credit === key) return;
     applied.credit = key;
     engine.setAttribution(buildAttribution(weatherSources, { aircraftDataLabel, creditsLabel }));
   }, [aircraftDataLabel, creditsLabel, weatherCreditKey, weatherLabel, weatherSources]);
@@ -2728,6 +3204,11 @@ const OccMapView = forwardRef(function OccMapView({
     focusRef.current = null;
     if (code !== null && focused !== code) easeToStand(code);
   }, [selection, attached, presetStands, flights, trafficAircraft, standFeatures, applyStandFlags, easeToStand]);
+
+  // The chosen flight's route from Punta Cana, bright and labelled (style/routeLayers.js).
+  useEffect(() => {
+    applyRoutes();
+  }, [selection, flights, trafficAircraft, applyRoutes]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -2866,6 +3347,8 @@ const OccMapView = forwardRef(function OccMapView({
         // An open layers menu closes first (PR M5); then Esc stops the placing of a stand (PR M4); the selection waits
         // for the next Esc.
         if (latest.current?.layersMenuOpen) return () => latest.current.setLayersMenuOpen(false);
+        // So does an open weather menu (CLIMA-OPCIONAL).
+        if (latest.current?.weatherMenuOpen) return () => latest.current.setWeatherMenuOpen(false);
         // «Seguir en 3D» (CN-30): Esc stops following and flies the camera back.
         if (appliedRef.current.follow3d?.on) return () => latest.current.followInfo?.three?.stop();
         const { selection: current, onSelect: select, placing: placingStandNow, onCancelPlacing: cancel } = latest.current ?? {};
@@ -2973,7 +3456,11 @@ const OccMapView = forwardRef(function OccMapView({
   ]);
   // With the traffic on screen and its source (PR M5), for the legend and the status over the map, and the layers menu;
   // and the references on screen (PR M8), for the legend.
-  const { layerKeys, referencesOnScreen } = snapshot;
+  // A map whose camera never goes under a zoom (Mapa de posiciones, M9) lists only the keys it can draw (POS-07).
+  const { layerKeys: styleLayerKeys, layerCeilings, referencesOnScreen } = snapshot;
+  const lowestZoom = mapOptions?.minZoom ?? null;
+  const layerKeys = useMemo(() => reachableLayerKeys(styleLayerKeys, layerCeilings, { thresholds, minZoom: lowestZoom }),
+    [styleLayerKeys, layerCeilings, thresholds, lowestZoom]);
   // What the layers menu says under a weather key that is on and shows nothing (PR M8): why, or the time of its image;
   // the same words keep the same object, so the minute does not re-render the menu.
   const layerNotesKey = drawsWeather ? JSON.stringify(weatherLayerNotes({ layers: resolvedLayers, view: layerView, imagery,
@@ -2991,9 +3478,11 @@ const OccMapView = forwardRef(function OccMapView({
     [motionSnapshot, pauseMotion, resumeMotion]);
   const mapContext = useMemo(() => ({
     ...context, trafficOnScreen: trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen,
-    registerLayersMenu, motion, follow: followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter,
-  }), [context, trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen, registerLayersMenu,
-    motion, followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter]);
+    weatherMenuOpen, setWeatherMenuOpen,
+    registerLayersMenu, motion, follow: followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter, registerDock,
+  }), [context, trafficShown, trafficSource, layers, setLayer, layersMenuOpen, setLayersMenuOpen, weatherMenuOpen,
+    setWeatherMenuOpen, registerLayersMenu, motion, followInfo, referencesOnScreen, runwayInUse, view3d, boardFilter,
+    registerDock]);
 
   // The list of the fallback: the adapter's own items, else the stands of the screen, else those that frame the views.
   const listedStands = stands.length > 0 ? stands : referenceStands;
@@ -3023,8 +3512,14 @@ const OccMapView = forwardRef(function OccMapView({
         data-occ-view={activeView ?? undefined}
         data-occ-3d={view3d.on ? view3dState.status : 'off'}
         className={`occ-map absolute inset-0 overflow-hidden bg-occ-canvas ${className}`.trim()}
-        style={insetVariables(padding)}
+        style={insetVariables(panelInsets)}
       >
+        {/* Before the canvas, the first stop of the map (TRA-02): hidden until it has the focus. */}
+        {!unavailable && hasDock && (
+          <button type="button" data-occ-map-skip="" onClick={focusDock} className={SKIP_TO_DOCK}>
+            {t('controls.skipToDock')}
+          </button>
+        )}
         <div ref={hostRef} data-testid={testId} className="occ-map-host h-full w-full" />
         {unavailable && (
           <MapUnavailable
@@ -3046,6 +3541,13 @@ const OccMapView = forwardRef(function OccMapView({
           <p role="status"
             className="occ-map-notice rounded-md border border-occ-line bg-occ-panel-float px-3 py-2 text-sm text-occ-text">
             {t('follow.stopped', { id: followNotice.name })}
+          </p>
+        )}
+        {/* SEG-07: following a chosen flight the traffic read has no position for (a reload of follow=1): it waits. */}
+        {!unavailable && followNotice === null && followWaits && (
+          <p role="status" data-follow-waiting=""
+            className="occ-map-notice rounded-md border border-occ-line bg-occ-panel-float px-3 py-2 text-sm text-occ-text">
+            {t('follow.noPosition')}
           </p>
         )}
         {/* The 3D aircraft (PR M7): paused by the governor, with «Volver a 3D», or drawn in 2D after a failure. */}

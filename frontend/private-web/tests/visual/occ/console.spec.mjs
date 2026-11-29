@@ -182,7 +182,8 @@ test.describe('the OCC console on the map engine', () => {
         // «Pendientes de la jornada» lists it in amber, with no action of its own.
         const pending = panel(page, 'Alertas').getByRole('region', { name: 'Pendientes de la jornada' });
         const item = pending.locator('[data-pending="openAfterDeparture"]');
-        await expect(item).toHaveText(/Atención: ZZ801 con la operación abierta, salió hace 1 h 2\d min/);
+        // PAN-17: the duration's number and units are joined by no-break spaces (\s matches them), so it never splits.
+        await expect(item).toHaveText(/Atención: ZZ801 con la operación abierta, salió hace 1\sh\s2\d\smin/);
         await expect(item.locator('[data-occ-glyph="attention"]')).toBeVisible();
         await expect(item.getByRole('button', { name: /Elegir posición|Asignar agente|Revisar|Importar/ })).toHaveCount(0);
         // «En operación» keeps counting it, with ZZ300, and says so under its figure.
@@ -279,6 +280,65 @@ test.describe('the OCC console on the map engine', () => {
         await expect(map).toHaveAttribute('data-occ-settled', 'true');
         await shoot(page, testInfo, 'u3-consola-alertas-plegada-1440');
       });
+  });
+});
+
+// CLIMA-OPCIONAL (decision of Erick of 29 November 2026): the weather of the map opens off, with nothing of it read, and
+// the «Clima» button of the rail turns on what a person chooses; «Meteorología PUJ» stays as the informative panel.
+test.describe('the weather of the console map, chosen through «Clima»', () => {
+  test('opens off and comes on through the menu at 1440×900', async ({ page, isolation }, testInfo) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const { api, map } = await openConsole(page, isolation);
+    await settled(page, map, { pause: true });
+    await expect(map).toHaveAttribute('data-occ-view', 'region');
+    const regionReads = () => Object.keys(api.reads).filter(name => name.startsWith('regionWeather.')).sort();
+    // Off: no regional read, no GIBS and no radar tile; the informative panel and its METAR stay.
+    await expect(panel(page, 'Meteorología PUJ')).toBeVisible();
+    expect(regionReads()).toEqual([]);
+    expect(isolation.count('satelliteDomain') + isolation.count('satellite') + isolation.count('radar')).toBe(0);
+    const menu = page.getByTestId('map-weather-menu');
+    const button = menu.getByRole('button', { name: 'Clima', exact: true });
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu.locator('[data-weather-on]')).toHaveCount(0);
+    await expect(map).toHaveAttribute('data-occ-settled', 'true');
+    await shoot(page, testInfo, 'clima-apagado-1440');
+
+    // The menu: the weather of Región, all off, each with its hint.
+    await button.click();
+    const group = menu.getByRole('group', { name: 'Clima del mapa' });
+    await expect(group).toBeVisible();
+    await expect(group.getByRole('checkbox')).toHaveCount(7);
+    await expect(group).toContainText('Todo apagado: el mapa no lee el clima.');
+    await expect(group.getByRole('checkbox', { name: 'Radar de lluvia' })).toHaveAccessibleDescription(
+      'Lluvia reciente en la región');
+    await shoot(page, testInfo, 'clima-menu-1440');
+
+    // The radar and the stations on: only their reads, never the satellite loop's.
+    await group.getByRole('checkbox', { name: 'Radar de lluvia' }).check();
+    await group.getByRole('checkbox', { name: 'Estaciones METAR' }).check();
+    await expect(menu.getByRole('button', { name: 'Clima (con clima encendido)' })).toBeVisible();
+    await expect(menu.locator('[data-weather-on]')).toHaveCount(1);
+    await expect.poll(regionReads).toEqual(['regionWeather.radar', 'regionWeather.region']);
+    await expect.poll(() => isolation.count('radar')).toBeGreaterThan(0);
+    expect(isolation.count('satelliteDomain')).toBe(0);
+    await expect(map).toHaveAttribute('data-occ-settled', 'true');
+    await shoot(page, testInfo, 'clima-radar-estaciones-1440');
+
+    // Esc closes the menu; the legend lists what is on, and nothing of the satellite.
+    await page.keyboard.press('Escape');
+    await expect(group).toBeHidden();
+    const legend = page.getByTestId('map-legend');
+    await legend.getByRole('button', { name: 'Leyenda' }).click();
+    await expect(legend.locator('[data-legend-reference="radar"]')).toBeVisible();
+    await expect(legend.locator('[data-legend-reference^="loop"]')).toHaveCount(0);
+    await expect(map).toHaveAttribute('data-occ-settled', 'true');
+    await shoot(page, testInfo, 'clima-leyenda-1440');
+
+    // Remembered by Panorama: a new visit opens with the same weather.
+    await page.reload();
+    await mapReady(map);
+    await expect(page.getByTestId('map-weather-menu').getByRole('button', { name: 'Clima (con clima encendido)' }))
+      .toBeVisible();
   });
 });
 

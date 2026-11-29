@@ -1,7 +1,12 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
+import { mercatorCameraForBounds } from './cameraPresets';
+import { createGlobeProgramWarmup } from './globeProgramWarmup';
+import { occSky } from './mapSky';
+import { startProgramWarmup } from './programWarmup';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
+import { scaleSpanM, scaleUnitFor } from './mapScale';
 
 // The only module of the OCC maps that constructs a MapLibre Map (design A2). Everything a screen draws is declared in
 // the style document (style/occStyle.js); the engine is the thin imperative shell around it:
@@ -46,6 +51,13 @@ export const ENGINE_MAX_ZOOM = 19.5;
  */
 export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM: 150 });
 
+/**
+ * ANTICONGELAMIENTO-3D (2026-11-29): MapLibre's tile level of detail, `[maxZoomLevelsOnScreen, tileCountMaxMinRatio]`
+ * of setSourceTileLodParams: `full` its own defaults (MapLibre 6.16: 9.314 and 3), `reduced` the last step of the 3D
+ * watchdog, fewer zoom levels towards the horizon and at most half again the tiles of a camera looking straight down.
+ */
+export const TILE_LOD = Object.freeze({ full: Object.freeze([9.314, 3]), reduced: Object.freeze([4, 1.5]) });
+
 const PICK_TOLERANCE_PX = 4;
 const CLUSTER_EASE_MS = 500;
 const INSET_SIDES = ['top', 'right', 'bottom', 'left'];
@@ -84,6 +96,20 @@ const normalizeInsets = insets =>
 
 const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
 
+// The style the map starts with: without the sources and layers of the optional parts that are not shown
+// (CLIMA-OPCIONAL). The same style when every part is shown or there is none.
+function withoutHiddenParts(style, parts) {
+  const hidden = [...parts.values()].filter(part => !part.shown);
+  if (!style || hidden.length === 0) return style;
+  const sources = new Set(hidden.flatMap(part => part.sources));
+  const layers = new Set(hidden.flatMap(part => part.layers));
+  return {
+    ...style,
+    sources: Object.fromEntries(Object.entries(style.sources ?? {}).filter(([id]) => !sources.has(id))),
+    layers: (style.layers ?? []).filter(layer => !layers.has(layer.id)),
+  };
+}
+
 /**
  * Creates the map inside `host`.
  *
@@ -96,6 +122,9 @@ const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
  * @param {string|string[]} [options.attribution] the custom attribution of the compact control.
  * @param {(id: string) => object|null} [options.imageResolver] images the style names (style/mapImages.js).
  * @param {object} [options.mapOptions] extra MapLibre options, applied last.
+ * @param {boolean} [options.warmPrograms=true] SEG-05 (2026-11-29): once the style is ready and the map first idle,
+ *   draw each of MapLibre's programs the style will need once, unseen (core/programWarmup.js), so that a zoom to the
+ *   ramp, the sky or «Seguir en 3D» links none on its first frame; again after a WebGL context comes back.
  * @param {(status: object) => void} [options.onStatus] `{ engine: 'starting'|'ready'|'unavailable', basemap:
  *   'off'|'loading'|'ok'|'degraded', reason: null|'webgl'|'error' }`, on every change. `unavailable` comes with
  *   `basemap: 'off'` and is the last status reported: the map never started, or the engine removed it when its WebGL
@@ -118,10 +147,16 @@ const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
  *   source other than the base map reports an error MapLibre fires (hotfix of 2026-11-28: a frame of the satellite
  *   loop); `true` means it was handled and is not logged. An error of a raster source given new tiles and not yet
  *   reloaded belongs to its tiles before and is not reported. MapLibre 6.16 fires none for a 404 tile (failedTiles).
+ * @param {object} [options.optional] parts of `style` that are in the map only while they are shown (CLIMA-OPCIONAL,
+ *   29 November 2026: the weather of the OCC maps opens off, and its sources and layers are not in the map until a
+ *   person turns one of its keys on): `{ [id]: { sources: string[], layers: string[], shown: boolean } }`, the ids of
+ *   sources and layers of `style`. A part that is not shown starts out of the map; setOptionalShown adds it where the
+ *   style puts it, or takes it out, never with a setStyle.
  */
 export function createMapEngine({
-  maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions,
+  maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions, warmPrograms = true,
   onStatus, onCamera, onIdle, onRender, onResize, onClick, onDoubleClick, onPointerMove, onUserGesture, onSourceError,
+  optional,
 } = {}) {
   if (!maplibre) throw new TypeError('createMapEngine needs the maplibre-gl module');
   if (!host?.ownerDocument) throw new TypeError('createMapEngine needs a host element');
@@ -136,6 +171,17 @@ export function createMapEngine({
   const styleLayers = new Map((style?.layers ?? []).map(layer => [layer.id, layer]));
   const pickableLayerIds = [...styleLayers.values()].filter(layer => layer.metadata?.['occ:pick']).map(layer => layer.id);
   const hasBasemap = Boolean(style?.sources?.[BASEMAP_SOURCE_ID]);
+  // The optional parts of the style (CLIMA-OPCIONAL): what each one holds and whether it is shown, and the order of
+  // every layer of the style, so a part added later goes where the style puts it.
+  const optionalParts = new Map(Object.entries(optional ?? {}).map(([id, part]) => [id, {
+    sources: Object.freeze([...(part?.sources ?? [])].filter(source => Object.hasOwn(style?.sources ?? {}, source))),
+    layers: Object.freeze([...(part?.layers ?? [])].filter(layer => styleLayers.has(layer))),
+    shown: part?.shown === true,
+  }]));
+  const layerOrder = (style?.layers ?? []).map(layer => layer.id);
+  // The zoom ranges applyThresholds gave last, by layer: an optional layer added later takes its own.
+  const zoomRanges = new Map();
+  const startStyle = withoutHiddenParts(style, optionalParts);
 
   let status = { engine: 'starting', basemap: hasBasemap ? 'loading' : 'off', reason: null };
   let map = null;
@@ -163,6 +209,8 @@ export function createMapEngine({
   let lastTileReloadAt = -Infinity;
   let attributionControl = null;
   let scaleControl = null;
+  // The unit the scale control writes (SEG-10): every new control starts in nautical miles.
+  let scaleUnit = 'nautical';
   let customAttribution = attribution;
   let attributionPristine = true;
   // Whether a person is moving the map: from the start of a gesture until the move ends.
@@ -175,7 +223,19 @@ export function createMapEngine({
   // The raster sources given new tiles that MapLibre has not reloaded yet (hotfix of 2026-11-28): until their next
   // `content` source data, the tiles MapLibre holds of them, failed or not, are of their tiles before.
   const reloadingRaster = new Set();
+  // The hidden raster layers a group shows while their source reloads its new tiles (TRB-04, 2026-11-29): drawn only
+  // once that source's `content` arrives. MapLibre 6.16 takes the new tiles at once, so a layer shown in the same frame
+  // asks for every tile in view, and one frame later the `content` of setTiles reloads them all as expired, asking for
+  // each tile still loading a second time.
+  const showAfterReload = new Map();
   const idleWaiters = new Set();
+  // PERF-FLUIDEZ (2026-11-29): on a map with the globe (Monitoreo), the globe's variant of each program the map draws,
+  // linked at rest before «0 Mundo» needs it (core/globeProgramWarmup.js), and the program cache it wraps.
+  let globeWarmup = null;
+  let globeWarmupCache = null;
+  // SEG-05: the warm-up of MapLibre's programs running now (startProgramWarmup) and the first idle it waits for.
+  let programWarmup = null;
+  let warmupOnIdle = null;
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
   // good, nothing changes the status again or brings back `ready`.
@@ -407,9 +467,13 @@ export function createMapEngine({
   // map. The engine's listeners go first, so nothing the map fires while it goes reaches the engine.
   function releaseMap() {
     dropLimitsWaiter();
+    stopProgramWarmup();
     const dropped = pending;
     pending = [];
     for (const { drop } of dropped) drop?.();
+    globeWarmup?.stop();
+    globeWarmup = null;
+    globeWarmupCache = null;
     if (map === null) return;
     const removed = map;
     map = null;
@@ -450,6 +514,50 @@ export function createMapEngine({
     map.addLayer(entry.layer, beforeIdFor(entry.slot));
   }
 
+  // An optional part of the style (CLIMA-OPCIONAL) into the map: its sources as the style declares them (a raster with
+  // the tiles it was last given), then each layer before the next layer of the style the map holds, with the visibility
+  // of its group, its zoom range, the close-up filter and the feature state remembered. What the map holds already
+  // stays as it is.
+  function addOptionalNow(id) {
+    const part = optionalParts.get(id);
+    if (!part) return;
+    for (const sourceId of part.sources) {
+      if (map.getSource(sourceId)) continue;
+      const spec = structuredClone(style.sources[sourceId]);
+      if (rasterTiles.has(sourceId)) spec.tiles = [...rasterTiles.get(sourceId)];
+      map.addSource(sourceId, spec);
+    }
+    for (const layerId of layerOrder.filter(layer => part.layers.includes(layer))) {
+      if (map.getLayer(layerId)) continue;
+      const own = styleLayers.get(layerId);
+      const layer = structuredClone(own);
+      layer.layout = { ...layer.layout, visibility: layerVisibility(own) };
+      const range = zoomRanges.get(layerId);
+      if (range) [layer.minzoom, layer.maxzoom] = range;
+      const narrow = own.metadata?.['occ:closeUpFilter'];
+      if (closeUp && Array.isArray(narrow)) layer.filter = own.filter == null ? narrow : ['all', own.filter, narrow];
+      const before = layerOrder.slice(layerOrder.indexOf(layerId) + 1).find(next => map.getLayer(next));
+      map.addLayer(layer, before);
+    }
+    for (const { source, id: featureId, state } of featureStates.values()) {
+      if (part.sources.includes(source)) applyFeatureState(source, featureId, state);
+    }
+  }
+
+  // An optional part out of the map: its layers, then its sources; the tiles a raster was given stay for its return.
+  function removeOptionalNow(id) {
+    const part = optionalParts.get(id);
+    if (!part) return;
+    for (const layerId of part.layers) {
+      showAfterReload.delete(layerId);
+      if (map.getLayer(layerId)) map.removeLayer(layerId);
+    }
+    for (const sourceId of part.sources) {
+      reloadingRaster.delete(sourceId);
+      if (map.getSource(sourceId)) map.removeSource(sourceId);
+    }
+  }
+
   function applyFeatureState(source, id, state) {
     if (map.getSource(source)) map.setFeatureState({ source, id }, state);
   }
@@ -470,6 +578,10 @@ export function createMapEngine({
   }
 
   // A raster source takes `tiles` only when it does not have them already: MapLibre reloads a source on every setTiles.
+  // A visible layer of it stays visible (the loop frame that takes a new instant, TRB-05; the radar every 5 minutes):
+  // MapLibre 6.16 does not ask again for a tile already in view (TileManager._addTile) in the frame before `content`,
+  // whose reload(true) asks for each one once while the tile before keeps being drawn. Hiding it would drop those
+  // tiles and blank the radar until the new ones arrive. Only a tile still loading at that moment is asked for again.
   function applyRasterTiles(sourceId, tiles) {
     const source = map.getSource(sourceId);
     if (typeof source?.setTiles !== 'function') return;
@@ -482,10 +594,14 @@ export function createMapEngine({
   // What MapLibre does not keep through a context loss or a worker restart. MapLibre 6.16 rebuilds a raster source with
   // the tiles it was last given; the engine puts them back only when a rebuilt style comes without them.
   function restoreRuntimeState() {
+    for (const [id, part] of optionalParts) if (part.shown) runWhileLoading(() => addOptionalNow(id));
     for (const id of customLayers.keys()) runWhileLoading(() => addCustomLayerNow(id));
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
+    if (tileLod !== 'full') runWhileLoading(applyTileLod);
+    // The rebuilt style's sources in the air (FOLLOW-ALTITUD: applyAirTileZoom); applyTileLod caps them itself.
+    else if (orbitAir) runWhileLoading(applyAirTileZoom);
     if (projectionMoved) runWhileLoading(applyProjection);
   }
 
@@ -499,6 +615,33 @@ export function createMapEngine({
     }
     flushPending();
     report({ engine: 'ready' });
+    scheduleProgramWarmup();
+  }
+
+  function stopProgramWarmup() {
+    if (warmupOnIdle !== null) map?.off('idle', warmupOnIdle);
+    warmupOnIdle = null;
+    programWarmup?.cancel();
+    programWarmup = null;
+  }
+
+  // SEG-05: MapLibre's programs, drawn once each when the map first rests after its style (or a context) is ready.
+  // The warm-up's layers go under the first layer drawn over the background.
+  function scheduleProgramWarmup() {
+    if (!warmPrograms || !live() || typeof map.once !== 'function') return;
+    stopProgramWarmup();
+    const layers = [...styleLayers.values()];
+    const beforeId = layers.find(layer => layer.type !== 'background')?.id;
+    warmupOnIdle = () => {
+      warmupOnIdle = null;
+      if (!live() || !styleReady) return;
+      programWarmup = startProgramWarmup(map, {
+        styleLayers: layers,
+        beforeId: beforeId !== undefined && map.getLayer(beforeId) ? beforeId : undefined,
+        sky: { spec: occSky(), isSet: () => sky !== null },
+      });
+    };
+    map.once('idle', warmupOnIdle);
   }
 
   // MapLibre opens a compact attribution with content as soon as it is added, and again when its content first
@@ -513,12 +656,29 @@ export function createMapEngine({
     attributionControl = new maplibre.AttributionControl({ compact: true, customAttribution });
     map.addControl(attributionControl, 'bottom-right');
     scaleControl = new maplibre.ScaleControl({ unit: 'nautical' });
+    scaleUnit = 'nautical';
     map.addControl(scaleControl, 'bottom-right');
     attributionPristine = true;
     container.querySelector(`${ATTRIBUTION_SELECTOR} > summary`)?.addEventListener('click', () => {
       attributionPristine = false;
     }, { once: true });
     keepAttributionClosed();
+    syncScaleUnit();
+  }
+
+  // Metres below 0.1 NM, nautical miles above (SEG-10, core/mapScale.js). Runs on every move, and asks the control to
+  // draw again only when the unit changes: setUnit draws it at once in the new unit.
+  function syncScaleUnit() {
+    if (!live() || scaleControl === null) return;
+    const unit = scaleUnitFor(scaleSpanM(map));
+    if (unit === null || unit === scaleUnit) return;
+    scaleUnit = unit;
+    scaleControl.setUnit?.(unit);
+  }
+
+  // Whether the loaded style has the layer `id` and does not hide it (featuresIn, layerShown).
+  function shown(id) {
+    return Boolean(map.getLayer(id)) && map.getLayoutProperty(id, 'visibility') !== 'none';
   }
 
   function readCamera() {
@@ -528,11 +688,22 @@ export function createMapEngine({
 
   // The rectangle of the canvas that `insets` leave in sight, `[[left, top], [right, bottom]]` in pixels from its
   // top-left corner, or null when they leave no room (or the map has no size).
+  // Reading the canvas's client size forces a layout whenever the page has touched the DOM since the last frame, and
+  // the traffic asks for it on every write (PERF-FLUIDEZ, 2026-11-29: 85-270 ms per 20 s). MapLibre sizes its canvas
+  // only in Map.resize(), which fires `resize`: the size is read once and again after each resize. A map without a
+  // size yet is not kept, so the first real size is read.
+  let canvasSize = null;
+  function sizeInSight() {
+    if (canvasSize !== null) return canvasSize;
+    const canvas = map.getCanvas();
+    const size = { width: canvas.clientWidth, height: canvas.clientHeight };
+    if (size.width > 0 && size.height > 0) canvasSize = size;
+    return size;
+  }
+
   function areaInSight(insets) {
     const { top, right, bottom, left } = normalizeInsets(insets);
-    const canvas = map.getCanvas();
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
+    const { width, height } = sizeInSight();
     if (!(width - left - right > 0) || !(height - top - bottom > 0)) return null;
     return [[left, top], [width - right, height - bottom]];
   }
@@ -585,7 +756,18 @@ export function createMapEngine({
   // Integration of M4 and M9: while «Seguir en 3D» holds the orbit (setOrbitMode), the maximum zoom given here is the one
   // the orbit gives back when it ends (the latest the screen set, whichever came first), and the map keeps at least the
   // orbit's zoom 22 until then.
-  function applyLimits({ maxBounds = null, minZoom = null, maxZoom = null }) {
+  function applyLimits(limits) {
+    const before = readCamera();
+    setLimits(limits);
+    // QA of 2026-11-28 (TRA-01): MapLibre 6.16 constrains the camera into new bounds or a new zoom range through
+    // applyTransformChange, without movestart, move or moveend, so OccMap would keep the view, the zoom and the scale
+    // of before. A camera the limits moved is announced with one jump where it stands, which emits them.
+    const after = readCamera();
+    const moved = before.zoom !== after.zoom || before.center[0] !== after.center[0] || before.center[1] !== after.center[1];
+    if (moved) map.jumpTo?.({ center: after.center, zoom: after.zoom });
+  }
+
+  function setLimits({ maxBounds = null, minZoom = null, maxZoom = null }) {
     const limit = Number.isFinite(maxZoom) ? maxZoom : ENGINE_MAX_ZOOM;
     map.setMaxBounds?.(maxBounds ?? null);
     map.setMinZoom?.(Number.isFinite(minZoom) ? minZoom : ENGINE_MIN_ZOOM);
@@ -597,6 +779,12 @@ export function createMapEngine({
     }
     map.setMaxZoom?.(limit);
   }
+
+  // Whether MapLibre draws the globe now (M8): its projection's transition is past Mercator.
+  const globeRendering = () => {
+    const state = map.style?.projection?.transitionState;
+    return typeof state === 'number' && state > 0;
+  };
 
   // The orbit's zoom limit: 22, or a larger one a screen gave (M4, M9).
   function orbitMaxZoom() {
@@ -622,6 +810,57 @@ export function createMapEngine({
       map.setMaxZoom?.(orbitMaxZoom());
       map.setTransformConstrain(null);
     }
+    applyAirTileZoom();
+  }
+
+  // FOLLOW-ALTITUD (2026-11-29, integration of the QA): in the air the zoom each tile of a vector source wants is capped
+  // at the source's own maxzoom. MapLibre 6.16 (geo/projection/covering_tiles.ts) reparses a tile of the source's
+  // maxzoom at the zoom it wants (`overscaledZ`, reparseOverscaled), measured from the camera to the centre up at the
+  // aircraft (z15-z21 for the z14 tiles under the camera at cruise), and each overscaledZ is a tile of its own
+  // (tile_manager.ts: its key) that asks for the same z14 URL again (vector_tile_source.ts). Since SEG-02 the camera
+  // travels with the aircraft, so those zooms change every few seconds and the same z14 tiles were asked for 28-55
+  // times over in 45 s (map-lab.follow3d-tiles.spec.mjs). Capped, the cover is the same tiles at the same zooms, only
+  // without an overscaledZ past the source's maxzoom, so each is asked for once, and the ground 10 km below is drawn
+  // from the base map's own z14. Only `vector` sources (the base map): the overlays and the GeoJSON of the traffic are
+  // never touched. The function the source had comes back on the way down; applyTileLod caps its new ones again.
+  const AIR_CAP = Symbol('occ:airTileZoom');
+  const airZoomCaps = new Map();
+  function applyAirTileZoom() {
+    for (const [id, inner] of airZoomCaps) {
+      const source = map.getSource?.(id);
+      if (source?.calculateTileZoom?.[AIR_CAP] === true) source.calculateTileZoom = inner;
+    }
+    airZoomCaps.clear();
+    if (!orbitAir || typeof map.getSource !== 'function') return;
+    let ids = [];
+    try {
+      ids = Object.keys(map.getStyle?.()?.sources ?? {});
+    } catch {
+      // A style still loading: restoreRuntimeState caps its sources once it is ready.
+    }
+    for (const id of ids) {
+      const source = map.getSource(id);
+      if (source?.type !== 'vector') continue;
+      // MapLibre's default zoom function is not exported: setSourceTileLodParams with the LOD in use builds it.
+      if (typeof source.calculateTileZoom !== 'function' && typeof map.setSourceTileLodParams === 'function') {
+        try {
+          map.setSourceTileLodParams(...TILE_LOD[tileLod], id);
+        } catch {
+          continue;
+        }
+      }
+      const inner = source.calculateTileZoom;
+      if (typeof inner !== 'function') continue;
+      // Read on each call: the base map's TileJSON (occStyle.js: `url`) gives its maxzoom (14) only once it loaded, and
+      // a style rebuilt after a context loss is capped while it still says MapLibre's 22.
+      const capped = (...args) => {
+        const wanted = inner(...args);
+        return Number.isFinite(source.maxzoom) ? Math.min(source.maxzoom, wanted) : wanted;
+      };
+      capped[AIR_CAP] = true;
+      airZoomCaps.set(id, inner);
+      source.calculateTileZoom = capped;
+    }
   }
 
   // The height of the orbit's pivot over the field, as a jump gives it: in the air from aboveM, back down under belowM.
@@ -634,8 +873,24 @@ export function createMapEngine({
   // The sky (M4, setSky): the SkySpecification the map shows, or null for none; put back after a context loss.
   let sky = null;
   let skyKey = 'null';
+  // ANTICONGELAMIENTO-3D (setSkySuppressed): the 3D watchdog took the sky away for now; the sky set stays to come back.
+  let skySuppressed = false;
   function applySky() {
-    if (typeof map.setSky === 'function') map.setSky(sky ?? undefined);
+    if (typeof map.setSky === 'function') map.setSky(skySuppressed ? undefined : (sky ?? undefined));
+  }
+
+  // ANTICONGELAMIENTO-3D (setTileLod): fewer tiles towards the horizon while the 3D watchdog asks for them.
+  let tileLod = 'full';
+  function applyTileLod() {
+    if (typeof map.setSourceTileLodParams !== 'function') return;
+    const [levels, ratio] = TILE_LOD[tileLod];
+    try {
+      map.setSourceTileLodParams(levels, ratio);
+    } catch {
+      // A source that went away meanwhile: the next style keeps MapLibre's own.
+    }
+    // In the air its new functions are capped again (applyAirTileZoom).
+    if (orbitAir) applyAirTileZoom();
   }
 
   // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
@@ -663,6 +918,27 @@ export function createMapEngine({
     return layer.layout?.visibility ?? 'visible';
   }
 
+  // Gives a group's visibility to a layer (setGroupVisibility): a hidden raster whose source reloads new tiles waits for
+  // its `content` (showAfterReload, TRB-04) before it is shown, so each of its tiles is asked for once.
+  function applyLayerVisibility(layer) {
+    if (!map.getLayer(layer.id)) return;
+    const next = layerVisibility(layer);
+    if (next === 'visible' && reloadingRaster.has(layer.source) && map.getLayoutProperty(layer.id, 'visibility') === 'none') {
+      showAfterReload.set(layer.id, layer);
+      return;
+    }
+    showAfterReload.delete(layer.id);
+    map.setLayoutProperty(layer.id, 'visibility', next);
+  }
+
+  function showReloadedLayers(sourceId) {
+    for (const [layerId, layer] of [...showAfterReload]) {
+      if (layer.source !== sourceId) continue;
+      showAfterReload.delete(layerId);
+      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', layerVisibility(layer));
+    }
+  }
+
   function listen(type, handler) {
     map.on(type, handler);
     listeners.push([type, handler]);
@@ -688,7 +964,7 @@ export function createMapEngine({
       ...cameraOptions(camera),
       ...mapOptions,
       container,
-      style,
+      style: startStyle,
     });
   } catch (error) {
     const reason = isGpuError(maplibre, error) ? 'webgl' : 'error';
@@ -710,6 +986,8 @@ export function createMapEngine({
     listen('webglcontextlost', () => {
       styleReady = false;
       gpuInfo = null;
+      // The programs go with the context: they are warmed again once it is back (markStyleReady).
+      stopProgramWarmup();
     });
     // MapLibre 6.16 rebuilds the style after this event and loads it on a later frame: restore on that style.load,
     // or now when the style is already there.
@@ -738,7 +1016,10 @@ export function createMapEngine({
       }
     });
     listen('sourcedata', event => {
-      if (event?.sourceDataType === 'content') reloadingRaster.delete(event.sourceId);
+      if (event?.sourceDataType === 'content') {
+        reloadingRaster.delete(event.sourceId);
+        showReloadedLayers(event.sourceId);
+      }
       keepAttributionClosed();
       if (event?.sourceId !== BASEMAP_SOURCE_ID) return;
       if (event.tile) basemapTile();
@@ -758,13 +1039,35 @@ export function createMapEngine({
       const key = event?.originalEvent;
       if (key?.type === 'keydown' && PAN_KEYS.has(key.key) && !key.shiftKey) gesture('pan');
     });
+    listen('move', syncScaleUnit);
     listen('moveend', event => {
       interacting = false;
       onCamera?.(readCamera(), { byUser: Boolean(event?.originalEvent) });
     });
+    // At rest, the globe's programs (PERF-FLUIDEZ): the warm-up starts on the first idle of each painter (a context
+    // restored brings a new one), asks for one frame so it sees the programs drawn, and links one per idle callback.
+    if (projection !== null) {
+      listen('idle', () => {
+        const cache = map.painter?.programCache ?? null;
+        if (cache === null) return;
+        if (globeWarmupCache !== cache) {
+          globeWarmup?.stop();
+          // One wrapper on the cache: the Mercator warm-up (SEG-05) wraps nothing, and while one of its steps is on
+          // the map the globe's warm-up neither notes its programs nor links one (globeProgramWarmup.js).
+          globeWarmup = createGlobeProgramWarmup(map, { busy: () => programWarmup?.drawing?.() === true });
+          globeWarmupCache = cache;
+          map.triggerRepaint?.();
+          return;
+        }
+        globeWarmup.kick();
+      });
+    }
     if (onIdle) listen('idle', () => onIdle());
     if (onRender) listen('render', () => onRender());
-    if (onResize) listen('resize', () => onResize());
+    listen('resize', () => {
+      canvasSize = null;
+      onResize?.();
+    });
     if (onClick) listen('click', event => onClick(pointerEvent(event)));
     if (onDoubleClick) {
       listen('dblclick', event => onDoubleClick({ ...pointerEvent(event), preventDefault: () => event.preventDefault?.() }));
@@ -810,22 +1113,46 @@ export function createMapEngine({
 
     isReady: () => live() && status.engine === 'ready',
 
-    /** Pixels covered by the page around the map: camera padding, and --occ-map-inset-* for the controls. */
-    setInsets(insets) {
+    /**
+     * Pixels covered by the page around the map: --occ-map-inset-* for the controls, and the camera padding, which is
+     * `cameraPadding` when given (OccMap adds the control column's reserve at the right, QA of 2026-11-28, MON-14).
+     */
+    setInsets(insets, cameraPadding = insets) {
       const next = normalizeInsets(insets);
       for (const side of INSET_SIDES) container.style.setProperty(`--occ-map-inset-${side}`, `${next[side]}px`);
-      if (live()) map.setPadding(next);
+      if (live()) map.setPadding(normalizeInsets(cameraPadding));
     },
 
-    /** Shows or hides every layer of a layers-menu group (the slot markers are never shown). */
+    /**
+     * QA of 2026-11-28 (TRB-02): a window resized in one step re-measures the page's panels before MapLibre's own
+     * throttled ResizeObserver resizes the map, so a camera fitted then would be fitted for the old canvas. This resizes
+     * the map first when its container no longer has the size of its canvas (MapLibre then fires `resize`, and so
+     * onResize); `true` when it did. MapLibre 6 keeps its transform private (`Map` has no `transform`): its
+     * _resizeCanvas gives the canvas the CSS size of the transform, so the canvas stands in for it (2026-11-29).
+     */
+    syncSize() {
+      if (!live()) return false;
+      const box = map.getContainer?.();
+      const canvas = map.getCanvas?.();
+      if (!box || !canvas) return false;
+      // MapLibre's _containerDimensions floors the container's size.
+      const width = Math.floor(box.clientWidth);
+      const height = Math.floor(box.clientHeight);
+      if (!(width > 0 && height > 0) || (width === canvas.clientWidth && height === canvas.clientHeight)) return false;
+      map.resize();
+      return true;
+    },
+
+    /**
+     * Shows or hides every layer of a layers-menu group (the slot markers are never shown). A hidden raster whose source
+     * was just given new tiles (setRasterTiles) is shown once MapLibre has taken them (TRB-04, 2026-11-29).
+     */
     setGroupVisibility(group, visible) {
       if (group === SLOT_GROUP) return;
       groupVisible.set(group, Boolean(visible));
       const layers = [...styleLayers.values()].filter(layer => layer.metadata?.['occ:group'] === group);
       whenStyleReady(() => {
-        for (const layer of layers) {
-          if (map.getLayer(layer.id)) map.setLayoutProperty(layer.id, 'visibility', layerVisibility(layer));
-        }
+        for (const layer of layers) applyLayerVisibility(layer);
       });
     },
 
@@ -876,6 +1203,40 @@ export function createMapEngine({
     /** The sky set (setSky), a copy, or null. */
     getSky() {
       return sky === null ? null : structuredClone(sky);
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D (2026-11-29): `on` takes the sky and its atmosphere away while the 3D watchdog lightens
+     * «Seguir en 3D» (core/aircraft3d.js); off puts the sky set (setSky) back. The same answer changes nothing; a map
+     * without a sky is never told to have none.
+     */
+    setSkySuppressed(on) {
+      const next = on === true;
+      if (!live() || next === skySuppressed) return;
+      skySuppressed = next;
+      if (sky !== null) whenStyleReady(applySky);
+    },
+
+    /** Whether the sky is taken away for now (setSkySuppressed). */
+    isSkySuppressed() {
+      return skySuppressed;
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D (2026-11-29): `'reduced'` asks MapLibre for fewer tiles towards the horizon on every source
+     * (setSourceTileLodParams with TILE_LOD.reduced), `'full'` for its own again. Kept across a context loss; the same
+     * answer changes nothing.
+     */
+    setTileLod(next) {
+      const value = next === 'reduced' ? 'reduced' : 'full';
+      if (!live() || value === tileLod) return;
+      tileLod = value;
+      whenStyleReady(applyTileLod);
+    },
+
+    /** The tiles asked for (setTileLod): `'full'` or `'reduced'`. */
+    getTileLod() {
+      return tileLod;
     },
 
     /**
@@ -1049,6 +1410,7 @@ export function createMapEngine({
         const maxzoom = maxName === undefined ? layer.maxzoom ?? 24 : thresholds?.[maxName];
         if (Number.isFinite(minzoom) && Number.isFinite(maxzoom)) ranges.push([layer.id, minzoom, maxzoom]);
       }
+      for (const [id, minzoom, maxzoom] of ranges) zoomRanges.set(id, [minzoom, maxzoom]);
       whenStyleReady(() => {
         for (const [id, minzoom, maxzoom] of ranges) {
           if (map.getLayer(id)) map.setLayerZoomRange(id, minzoom, maxzoom);
@@ -1062,8 +1424,24 @@ export function createMapEngine({
       });
     },
 
+    /**
+     * The camera that fits `bounds`, as MapLibre's cameraForBounds answers. North up with `absolutePadding` while the
+     * globe is drawn (M8, QA of 2026-11-28: MON-02, MON-14), the fit is Web Mercator's (cameraPresets.js:
+     * mercatorCameraForBounds), since MapLibre's globe helper ignores asymmetric padding and every view is drawn flat.
+     * The viewport is the canvas's CSS size, as getViewport reads it (MapLibre 6 has no public `transform`).
+     */
     cameraForBounds(bounds, options) {
-      return live() ? map.cameraForBounds(bounds, options) ?? null : null;
+      if (!live()) return null;
+      const canvas = map.getCanvas?.();
+      const width = canvas?.clientWidth;
+      const height = canvas?.clientHeight;
+      if (options?.absolutePadding && !options.bearing && width > 0 && height > 0 && globeRendering()) {
+        const pad = typeof options.padding === 'number'
+          ? Object.fromEntries(INSET_SIDES.map(side => [side, options.padding])) : options.padding;
+        return mercatorCameraForBounds(bounds, { width, height, padding: pad,
+          maxZoom: Number.isFinite(options.maxZoom) ? options.maxZoom : map.getMaxZoom?.() ?? ENGINE_MAX_ZOOM });
+      }
+      return map.cameraForBounds(bounds, options) ?? null;
     },
 
     fitBounds(bounds, options) {
@@ -1209,6 +1587,24 @@ export function createMapEngine({
       return area === null ? [] : map.queryRenderedFeatures(area, { layers: ids });
     },
 
+    /**
+     * What MapLibre draws of `layers` in `box` (`[[left, top], [right, bottom]]`, CSS pixels from the canvas's top-left
+     * corner), as queryRenderedFeatures answers it: for a symbol layer, the words it placed there (QA 2026-11-28: the
+     * words under a tag of the traffic, style/labelPriority.js; the route under the pointer). `[]` without a map, before
+     * the style has loaded or when the style has none of the layers or hides them all; a layer the style lacks or hides
+     * is never queried (QA-PANORAMA-3: a hidden layer answers nothing, so asking would only cost the frame).
+     */
+    featuresIn(box, layers) {
+      if (!live() || !styleReady || !Array.isArray(box)) return [];
+      const ids = (layers ?? []).filter(shown);
+      return ids.length === 0 ? [] : map.queryRenderedFeatures(box, { layers: ids });
+    },
+
+    /** Whether the style has the layer `id` and shows it (its visibility is not 'none'); false before it has loaded. */
+    layerShown(id) {
+      return live() && styleReady && shown(id);
+    },
+
     /** The top feature of a pickable layer under `point`: `{ kind, id, feature }` from `occ:pick` / `occ:pickId`. */
     pickAt,
 
@@ -1226,6 +1622,28 @@ export function createMapEngine({
       if (!live()) return false;
       map.easeTo({ center: lngLat, zoom, duration: CLUSTER_EASE_MS });
       return true;
+    },
+
+    /**
+     * Shows or takes out an optional part of the style (`options.optional`, CLIMA-OPCIONAL): `true` adds its sources and
+     * layers where the style puts them, `false` removes them, so a part that is off asks for nothing and holds no
+     * source. The same value again changes nothing; an unknown part is ignored. Kept through context losses.
+     */
+    setOptionalShown(id, shown) {
+      const part = optionalParts.get(id);
+      const next = shown === true;
+      if (!part || part.shown === next) return;
+      part.shown = next;
+      whenStyleReady(() => {
+        if (part.shown !== next) return;
+        if (next) addOptionalNow(id);
+        else removeOptionalNow(id);
+      });
+    },
+
+    /** Whether an optional part of the style is shown (setOptionalShown); false for an unknown one. */
+    isOptionalShown(id) {
+      return optionalParts.get(id)?.shown === true;
     },
 
     /** Adds a custom layer at the top of `slot` (below the next slot's marker) and keeps it through context losses. */
@@ -1270,6 +1688,7 @@ export function createMapEngine({
      * FOLLOW-ALTITUD (2026-11-28): also `elevation`, the height of the camera's centre in metres (the followed aircraft's
      * in the air, or null), and each source's tiles by their zoom (`byZoom`: `{ [z]: count }`) and, past the source's
      * own zoom, by the zoom MapLibre reparses them at (`overscaled`: each one a request of its own for the same tile).
+     * SEG-05 (2026-11-29): and `programWarmup`, the state of the warm-up of MapLibre's programs.
      */
     renderStats() {
       const style = live() ? map.style : null;
@@ -1294,8 +1713,12 @@ export function createMapEngine({
         return { id, tiles: ids.length, byZoom, overscaled };
       });
       const elevation = map.getCenterElevation?.();
+      // SEG-05: where the warm-up of MapLibre's programs is: 'waiting' for the first idle, 'running', 'done',
+      // 'cancelled' or 'skipped' (programWarmup.js), or null when it is off.
+      let warmup = programWarmup?.state() ?? null;
+      if (warmupOnIdle !== null) warmup = 'waiting';
       return { zoom, pitch: map.getPitch(), elevation: Number.isFinite(elevation) ? elevation : null, layers: layers.length,
-        sources };
+        sources, programWarmup: warmup };
     },
 
     /** The pixel ratio the map draws at, or null without a map (PR M7: the 3D governor lowers it). */
@@ -1314,6 +1737,31 @@ export function createMapEngine({
       map.removeControl(scaleControl);
       map.removeControl(attributionControl);
       addBottomControls();
+    },
+
+    /**
+     * The words MapLibre puts on the canvas and its controls (`{ 'Map.Title': …, 'NavigationControl.ZoomIn': … }`), in
+     * the screen's language once it changes (TRA-09, PAN-14, POS-08; QA of 2026-11-28). MapLibre 6.16 has no public
+     * setLocale: it reads `map._locale` whenever a control draws (the scale on every move, the attribution when it is
+     * added again), so the engine merges the new words there and writes them in place on what is already drawn (the
+     * canvas's label, the zoom and compass buttons, the attribution's button), without taking any control away.
+     */
+    setLocale(locale) {
+      if (!live() || locale === null || typeof locale !== 'object') return;
+      map._locale = { ...map._locale, ...locale };
+      const words = key => (typeof map._locale?.[key] === 'string' ? map._locale[key] : null);
+      const label = (element, key) => {
+        const text = words(key);
+        if (!element || text === null) return;
+        element.title = text;
+        element.setAttribute('aria-label', text);
+      };
+      const title = words('Map.Title');
+      if (title !== null) map.getCanvas?.()?.setAttribute('aria-label', title);
+      label(container.querySelector('.maplibregl-ctrl-zoom-in'), 'NavigationControl.ZoomIn');
+      label(container.querySelector('.maplibregl-ctrl-zoom-out'), 'NavigationControl.ZoomOut');
+      label(container.querySelector('.maplibregl-ctrl-compass'), 'NavigationControl.ResetBearing');
+      label(container.querySelector('.maplibregl-ctrl-attrib-button'), 'AttributionControl.ToggleAttribution');
     },
 
     setCursor(cursor) {

@@ -241,6 +241,9 @@ export const LAB_SATELLITE = Object.freeze({
   imerg: Object.freeze({ time: '2026-11-13T14:30:00Z', precision: 'instant' }),
 });
 
+// The wind on (CLIMA-OPCIONAL, 29 November 2026): the weather opens off on every map, so the wind scenes turn it on.
+const WIND_ON = Object.freeze({ 'weather.wind': true });
+
 // A map scene with the weather of PR M8: a reference scene with, when given, its satellite images and its layers.
 function weatherScene(id, { satellite = null, layers = null, ...options }) {
   return {
@@ -432,18 +435,21 @@ export const SCENES = deepFreeze([
       + 'viento de frente y de costado de cada pista en su tooltip.',
     view: 'airfield',
     weather: createAerodromeWeather(),
+    layers: WIND_ON,
   }),
   weatherScene('airfield-wind-stale', {
     title: 'Aeródromo: viento sin actualizar',
     description: 'El último METAR es de las 08:00: el viento se atenúa y dice «Sin actualizar desde las 08:00».',
     view: 'airfield',
     weather: createAerodromeWeather({ status: 'Stale' }),
+    layers: WIND_ON,
   }),
   weatherScene('airfield-wind-unavailable', {
     title: 'Aeródromo: sin clima del aeródromo',
     description: 'El servicio del clima no tiene METAR: no hay viento en el mapa y el menú de capas dice por qué.',
     view: 'airfield',
     weather: createAerodromeWeather({ status: 'Unavailable' }),
+    layers: WIND_ON,
   }),
   // The demo flight in motion (PR M6): each scene fires it with the server's timeline so the lab's instant finds it where
   // the scene says (lab/trafficScenes.js).

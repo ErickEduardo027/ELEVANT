@@ -5,6 +5,7 @@ import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fa
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { OccBootContext } from '../../admin-occ/boot/occBootContext';
+import { OccShellTestProvider, createOccShellValue } from '../../admin-occ/shell/testing/occShellFixtures';
 import tailwindConfig from '../../../../tailwind.config.js';
 import { findLegacyColourClasses } from '../../../styles/occLegacyBridge';
 import { readSource } from '../../../styles/occSourceScan';
@@ -16,6 +17,7 @@ import { runwayEnd } from '../airport/runwayInUse';
 import { FOLLOW_ZOOM } from '../kinematics/followCamera';
 import { AIRFIELD_LAYER_IDS } from '../style/airfieldLayers';
 import { REFERENCE_LAYER_IDS, ourAirportsFeatures, referenceFeatures } from '../style/referenceLayers';
+import { ROUTE_SHOWN_LAYER_IDS, routeShownFilter, routesOverlay } from '../style/routeLayers';
 import { mapOccupancyToRampPositions } from '../../positions-map/positionsMapMappers';
 import { ghostFeatures, placingGhost } from '../stands/placing';
 import { buildStandFeatures, diffStandFeatures } from '../stands/standFeatures';
@@ -34,6 +36,7 @@ import {
   createAerodromeWeather, createRadarFrames, createRegionWeather, createSigmets, WEATHER_NOON,
 } from '../testing/weatherFixtures';
 import { nightShadeFeatures } from '../traffic/nightShade';
+import { STATIONS_SOURCE, STATION_LAYER_IDS } from '../traffic/weatherLayers';
 import { createMotionStore } from '../traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situationModel';
 import { createTrailStore, trailFeatures } from '../traffic/trailStore';
@@ -47,6 +50,9 @@ import { createRenderClock, metresPerPixel } from './frameLoop';
 import { liveEngineCount } from './mapEngine';
 import OccMap from './OccMap';
 import { useOccMap } from './OccMapContext';
+import {
+  WEATHER_SCREENS, WEATHER_STORAGE_PREFIX, resetWeatherChoicesForTests, setWeatherKey,
+} from './weatherChoice';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
@@ -301,6 +307,87 @@ describe('OccMap', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('frames Rampa and Aeródromo clear of the control column at 1366, 1440 and 1920 px (PAN-08)', () => {
+    // The column (ui/MapDock.jsx) is 88 px wide, 12 px from the right edge: a view ends 12 px left of it.
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      const width = fake.state.size.width;
+      const box = this.classList?.contains('occ-map-dock')
+        ? { left: width - 100, right: width - 12, width: 88 }
+        : { left: 0, right: width, width };
+      return { ...box, top: 0, bottom: 0, height: 0, x: box.left, y: 0, toJSON() {} };
+    });
+    for (const [width, insets, right] of [
+      [1366, { top: 56, right: 0, bottom: 48, left: 0 }, 112],
+      [1440, { top: 56, right: 0, bottom: 48, left: 360 }, 112],
+      // A panel left of the column already holds its reserve: its inset is the padding.
+      [1920, { top: 56, right: 420, bottom: 48, left: 360 }, 420],
+    ]) {
+      fake.state.size.width = width;
+      const { map, unmount } = renderMap({ insets, children: <div className="occ-map-dock" /> });
+      loadStyle(map);
+      const fit = vi.spyOn(map, 'cameraForBounds');
+      for (const key of ['3', '4']) {
+        fit.mockClear();
+        press(map.getCanvas(), key);
+        const options = fit.mock.calls.at(-1)?.[1];
+        expect(options?.padding, `${width} ${key}`).toEqual({ ...insets, right });
+        // Integration of 2026-11-29: one measurement of the column (MON-14, withRail) pads the camera itself, so the
+        // view needs no offset of its own; the inset variables stay the panels'.
+        expect(options).not.toHaveProperty('offset');
+        expect(map.getPadding(), `${width} ${key}`).toEqual({ ...insets, right });
+        expect(screen.getByTestId('occ-map').style.getPropertyValue('--occ-map-inset-right'), `${width} ${key}`)
+          .toBe(`${insets.right}px`);
+      }
+      // The fits of the views (and so their thresholds) are taken in the same room.
+      const fits = probe().fits;
+      expect(fits.ramp, String(width)).toBeCloseTo(map.cameraForBounds(targetsOf().ramp.bounds,
+        { padding: { ...insets, right }, absolutePadding: true, bearing: targetsOf().ramp.bearing ?? 0 }).zoom, 6);
+      unmount();
+    }
+    rects.mockRestore();
+  });
+
+  it('lowers a tilted Rampa and Aeródromo so their box still fits once the camera tilts (PAN-08)', () => {
+    const { map } = renderMap({ pitchMode: '3d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
+    loadStyle(map);
+    const { fits, thresholds } = probe();
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    for (const [key, view, pitch, threshold] of [['3', 'airfield', 40, 'polygons'], ['4', 'ramp', 55, 'codes']]) {
+      fit.mockClear();
+      press(map.getCanvas(), key);
+      const [, options] = fit.mock.calls[0];
+      // Fitted at the bearing the view turns to, then lowered for its pitch.
+      expect(options.bearing, view).toBe(-17);
+      const turned = fit.mock.results[0].value.zoom;
+      expect(map.getPitch(), view).toBe(pitch);
+      expect(map.getZoom(), view).toBeLessThan(turned);
+      // The cap is measured from the fit north up the thresholds come from: never below the stand polygons and codes.
+      expect(map.getZoom(), view).toBeGreaterThanOrEqual(fits[view] - 0.25 - 1e-9);
+      expect(map.getZoom(), view).toBeGreaterThan(thresholds[threshold]);
+    }
+    // Turning the box costs zoom of its own (as MapLibre's fit of a turned box does): the tilt still keeps the view
+    // within 0.25 of its flat fit, above the thresholds (29 November 2026).
+    fit.mockRestore();
+    const real = map.cameraForBounds.bind(map);
+    const turning = vi.spyOn(map, 'cameraForBounds').mockImplementation((bounds, options = {}) => {
+      const camera = real(bounds, options);
+      return camera && (options.bearing ?? 0) !== 0 ? { ...camera, zoom: camera.zoom - 0.55 } : camera;
+    });
+    for (const [key, view, threshold] of [['3', 'airfield', 'polygons'], ['4', 'ramp', 'codes']]) {
+      press(map.getCanvas(), key);
+      expect(map.getZoom(), view).toBeCloseTo(fits[view] - 0.25, 6);
+      expect(map.getZoom(), view).toBeGreaterThan(thresholds[threshold]);
+    }
+    turning.mockRestore();
+    // Flat, the same views keep their fit.
+    const { map: flatMap } = renderMap({ pitchMode: '2d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
+    loadStyle(flatMap);
+    const flatFit = vi.spyOn(flatMap, 'cameraForBounds');
+    press(flatMap.getCanvas(), '4');
+    expect(flatFit.mock.calls.at(-1)[1].bearing).toBe(0);
+    expect(flatMap.getZoom()).toBeCloseTo(flatFit.mock.results.at(-1).value.zoom, 6);
+  });
+
   it('leaves the map keys to a child that opts out with data-occ-map-keys="off" (M1)', () => {
     const onSelect = vi.fn();
     const { map } = renderMap({
@@ -464,9 +551,17 @@ describe('OccMap', () => {
     expect(view.map.getCenter().lng).toBeCloseTo(boundsCenter(airfield)[0], 9);
     expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding').map(call => call.method)).toEqual(['jumpTo']);
     expect(probe().activeView).toBe('airfield');
-    // Once framed, a later resize keeps the camera where it is.
+    // QA of 2026-11-28 (TRB-03): while nobody moved it, a later resize frames the same view again at once in the new
+    // canvas, so the rail keeps «Aeródromo» and does not relabel the old zoom.
     act(() => fake.state.resize(view.map, { width: 1200 }));
-    expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding')).toHaveLength(1);
+    expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding').map(call => call.method))
+      .toEqual(['jumpTo', 'jumpTo']);
+    expect(view.map.getZoom()).toBeCloseTo(probe().fits.airfield, 6);
+    expect(probe().fits.airfield).toBeLessThan(fits.airfield);
+    expect(probe().activeView).toBe('airfield');
+    // The same size again frames nothing more.
+    act(() => fake.state.resize(view.map, { width: 1200 }));
+    expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding')).toHaveLength(2);
     view.unmount();
 
     // A person who moves the map before it has a size keeps the camera they chose.
@@ -476,6 +571,86 @@ describe('OccMap', () => {
     act(() => fake.state.resize(view.map, { width: 1440 }));
     expect(view.map.getZoom()).toBe(9);
     expect(probe().activeView).toBe('approach');
+  });
+
+  // QA of 2026-11-28 (MON-03, MON-14): the page measures its panels after the map started, and the control column is
+  // no panel of the page; the opening view kept the framing of the whole map, under the board and under the column.
+  it('frames its view again in the room the panels and the control column leave, until a person moves it', () => {
+    const rectOf = (left, right) => ({ left, right, top: 0, bottom: 900, width: right - left, height: 900, x: left, y: 0 });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function boxOf() {
+      if (this.classList.contains('occ-map-dock')) return rectOf(1340, 1428);
+      if (this.dataset.testid === 'occ-map') return rectOf(0, 1440);
+      return rectOf(0, 0);
+    });
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const dock = <div className="occ-map-dock" />;
+    const { map, rerender } = renderMap({ defaultView: 'region', children: dock });
+    const root = screen.getByTestId('occ-map');
+    // The column's reserve (its 88 px, the 12 px to the edge and 12 px more) pads the camera, not the controls.
+    expect(map.getPadding()).toEqual({ top: 0, right: 112, bottom: 0, left: 0 });
+    expect(root.style.getPropertyValue('--occ-map-inset-right')).toBe('0px');
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 112), 6);
+
+    // The board, measured after the start: the same view, framed in the room it leaves, and still «Región».
+    rerender({ defaultView: 'region', children: dock, insets: { left: 404 } });
+    expect(map.getPadding()).toEqual({ top: 0, right: 112, bottom: 0, left: 404 });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404 - 112), 6);
+    expect(map.getCenter().lng).toBeCloseTo(boundsCenter(region)[0], 9);
+    expect(probe().activeView).toBe('region');
+    // A panel at the right that already keeps clear of the column takes its own width, not the reserve twice.
+    rerender({ defaultView: 'region', children: dock, insets: { left: 404, right: 472 } });
+    expect(map.getPadding()).toEqual({ top: 0, right: 472, bottom: 0, left: 404 });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404 - 472), 6);
+
+    // A person's zoom keeps their camera when the room changes again.
+    act(() => map.jumpTo({ zoom: 9, originalEvent: new MouseEvent('wheel') }));
+    rerender({ defaultView: 'region', children: dock, insets: { left: 0 } });
+    expect(map.getZoom()).toBe(9);
+  });
+
+  // QA of 2026-11-28 (TRB-02, TRB-03): a window resized in one step re-measures the panels before MapLibre's own
+  // ResizeObserver resizes the map, so the view was framed for the old canvas and the rail relabelled the old zoom.
+  it('a window resized in one step resizes the map before it frames the view in the new room', () => {
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const { map, rerender } = renderMap({ defaultView: 'region', insets: { left: 404 } });
+    loadStyle(map);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440 - 404), 6);
+    let size = { width: 1440, height: 900 };
+    expect(map.transform).toBeUndefined();
+    Object.defineProperties(map.getContainer(), {
+      clientWidth: { configurable: true, get: () => size.width },
+      clientHeight: { configurable: true, get: () => size.height },
+    });
+    vi.spyOn(map, 'resize').mockImplementation(() => {
+      fake.state.resize(map, size);
+      return map;
+    });
+    size = { width: 1366, height: 768 };
+    rerender({ defaultView: 'region', insets: { left: 300 } });
+    expect(map.resize).toHaveBeenCalledTimes(1);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1366 - 300), 6);
+    expect(probe().activeView).toBe('region');
+    expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'region');
+    // MapLibre's own resize back, with the panels as they were: the view again, for the new canvas.
+    size = { width: 1920, height: 1080 };
+    act(() => fake.state.resize(map, size));
+    expect(map.getZoom()).toBeCloseTo(fitFor(1920 - 300), 6);
+    expect(probe().activeView).toBe('region');
+  });
+
+  it('with reframe="size" (Panorama, whose console frames its views in a new room) only a new canvas frames it again', () => {
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const { map, rerender } = renderMap({ defaultView: 'region', reframe: 'size' });
+    loadStyle(map);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440), 6);
+    rerender({ defaultView: 'region', reframe: 'size', insets: { left: 404 } });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440), 6);
+    act(() => fake.state.resize(map, { width: 1366 }));
+    expect(map.getZoom()).toBeCloseTo(fitFor(1366 - 404), 6);
+    expect(probe().activeView).toBe('region');
   });
 
   it('insets feed the padding and the CSS variables and re-derive the thresholds', () => {
@@ -528,9 +703,9 @@ describe('OccMap', () => {
   it('counts on screen the stands whose polygon the insets leave in sight, again whenever the insets change', () => {
     const { map, rerender } = renderMap();
     loadStyle(map);
-    // Up close on A2 (a 1440 × 900 map at zoom 18). A stand counts when its polygon reaches into the area the panels
-    // leave free: here that is read in pixels, from the polygons the map draws.
-    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18 }));
+    // A person comes up close on A2 (a 1440 × 900 map at zoom 18). A stand counts when its polygon reaches into the area
+    // the panels leave free: here that is read in pixels, from the polygons the map draws.
+    act(() => map.jumpTo({ center: standPoint('A2'), zoom: 18, originalEvent: new MouseEvent('wheel') }));
     const pixelBox = code => {
       const points = DRAWN.find(stand => stand.id === code).geometry.polygon.map(point => map.project(point));
       return { left: Math.min(...points.map(p => p.x)), right: Math.max(...points.map(p => p.x)) };
@@ -907,7 +1082,7 @@ describe('OccMap', () => {
     loadStyle(map);
     expect(map.options.locale).toMatchObject({
       'Map.Title': 'Mapa del OCC', 'NavigationControl.ZoomIn': 'Acercar', 'NavigationControl.ZoomOut': 'Alejar',
-      'ScaleControl.NauticalMiles': 'NM',
+      'ScaleControl.NauticalMiles': 'NM', 'ScaleControl.Meters': 'm', 'ScaleControl.Kilometers': 'km',
     });
     expect(map.getPitch()).toBe(0);
     rerender({ pitchMode: '3d', groups: { 'buildings-3d': true } });
@@ -930,7 +1105,8 @@ describe('OccMap', () => {
     const ids = map.layerIds();
     expect(ids.slice(ids.indexOf('slot-stands') + 1, ids.indexOf('slot-routes'))).toEqual([
       'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-      'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+      'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin',
+      'occ-stands-leadin-arriving',
       'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
       'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
     ]);
@@ -1240,6 +1416,65 @@ describe('OccMap', () => {
     const pointRamp = presetTargets({ stands: STANDS }).ramp.bounds;
     expect(probe().fits.ramp).toBeCloseTo(Math.log2((1440 * 360) / (512 * (pointRamp[1][0] - pointRamp[0][0]))), 9);
     expect(probe().airfieldOnScreen).toEqual([]);
+  });
+
+  // Owner decision of 2026-11-28 (QA PAN-04): the routes from Punta Cana are thin and unlabelled; the route under the
+  // pointer and the chosen flight's are drawn bright with their label, through the filter of the shown layers.
+  it('shows the label of the route from Punta Cana under the pointer and of the chosen flight, and of no other', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    const flights = [{ id: 'leg-7', flightKey: 'leg-7', counterpart: { iataCode: 'JFK', icaoCode: 'KJFK' } }];
+    // Shown as in Región (core/layersMenu.js: the routes belong to the world and the region).
+    const groups = { 'reference.routes': true };
+    const { map, rerender } = renderMap({ overlays: [routesOverlay()], flights, groups });
+    loadStyle(map);
+    const filters = () => ROUTE_SHOWN_LAYER_IDS.map(id => map.getLayer(id).filter);
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+    let under = [];
+    fake.state.setRenderedFeatures(map, (_geometry, options) => under.filter(feature => options.layers.includes(feature.layer.id)));
+    const hover = features => {
+      under = features;
+      act(() => {
+        fake.state.emit(map, 'mousemove', { point: { x: 400, y: 300 }, lngLat: map.unproject([400, 300]) });
+        frames.shift()?.(0);
+      });
+    };
+    hover([{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }]);
+    expect(filters()).toEqual([routeShownFilter(['YYZ']), routeShownFilter(['YYZ'])]);
+    const calls = () => map.calls.filter(call => call.method === 'setFilter').length;
+    const before = calls();
+    // The same route further along writes nothing.
+    hover([{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }]);
+    expect(calls()).toBe(before);
+    hover([]);
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+    // The chosen flight shows the route to its counterpart, by its IATA or ICAO code.
+    rerender({ overlays: [routesOverlay()], flights, groups, selection: { kind: 'flight', id: 'leg-7' } });
+    expect(filters()).toEqual([routeShownFilter(['JFK', 'KJFK']), routeShownFilter(['JFK', 'KJFK'])]);
+    rerender({ overlays: [routesOverlay()], flights, groups, selection: null });
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+  });
+
+  // QA-PANORAMA-3 (2026-11-29, fluency first): a map without the routes from Punta Cana, or with them hidden (any view
+  // but the world and the region), asks MapLibre nothing about them while the pointer moves.
+  it('asks for no route under the pointer on a map without the routes or with them hidden', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    for (const props of [{}, { overlays: [routesOverlay()], groups: { 'reference.routes': false } }]) {
+      const { map, unmount } = renderMap(props);
+      loadStyle(map);
+      const asked = [];
+      fake.state.setRenderedFeatures(map, (_geometry, options) => {
+        asked.push(options?.layers ?? []);
+        return [{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }];
+      });
+      act(() => {
+        fake.state.emit(map, 'mousemove', { point: { x: 400, y: 300 }, lngLat: map.unproject([400, 300]) });
+        frames.shift()?.(0);
+      });
+      expect(asked.some(layers => layers.includes('occ-routes-line'))).toBe(false);
+      unmount();
+    }
   });
 
   it('hovering or clicking a runway shows its designator, length and width; a taxiway its name; a click elsewhere closes it', async () => {
@@ -1649,9 +1884,9 @@ describe('OccMap', () => {
     const css = stylesheet.replace(/\/\*[\s\S]*?\*\//g, '');
     const preludes = [...css.matchAll(/([^{}]+)\{/g)].map(([, prelude]) => prelude.trim());
     // The at-rules give the control rail its touch size (CN-32), keep MapLibre's own icons in forced colours, thin the
-    // ticks of a narrow altitude scale and keep the credit of a narrow map on one line.
+    // ticks of a narrow altitude scale («30,000» first, PAN-13) and keep the credit of a narrow map on one line.
     expect(preludes.filter(prelude => prelude.startsWith('@'))).toEqual(['@media (pointer: coarse)',
-      '@media (forced-colors: active)', '@container (max-width: 27rem)', '@container (max-width: 18rem)',
+      '@media (forced-colors: active)', '@container (max-width: 38rem)', '@container (max-width: 27rem)', '@container (max-width: 18rem)',
       '@container (max-width: 12rem)',
       '@container occ-map (min-width: 36.0625rem)', '@container occ-map (max-width: 36rem)']);
     const selectors = preludes.filter(prelude => !prelude.startsWith('@')).flatMap(prelude => prelude.split(',').map(part => part.trim()));
@@ -1729,8 +1964,17 @@ describe('OccMap', () => {
     expect(dock).toMatchObject({ top: 'calc(var(--occ-map-gap) + var(--occ-map-zoom-height) + 8px)',
       right: 'var(--occ-map-gap)', bottom: 'var(--occ-map-gap)' });
     expect(Object.values(dock).join(' ')).not.toMatch(/--occ-map-inset/);
+    // SEG-03 (2026-11-29): while the panel of «Seguir en 3D» is open in the right slot, the area in sight ends left of
+    // it, a gap short of it; the column stays where it is.
+    const openPanel = '.occ-map:has(.occ-map-follow-panel[data-open="true"]) > *';
     expect(rules.filter(rule => Object.values(rule.declarations).some(value => value.includes('--occ-map-inset-right')))
-      .map(rule => rule.selector)).toEqual(['.occ-map']);
+      .map(rule => rule.selector)).toEqual(['.occ-map', openPanel]);
+    expect(all(openPanel)).toEqual([{ '--occ-map-clear-right': 'max(var(--occ-map-inset-right, 0px), '
+      + 'calc(var(--occ-map-rail-reserve) + min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)) '
+      + '+ var(--occ-map-gap)))' }]);
+    // MON-07: a data block docked on the map gives way to the open panel.
+    expect(all('.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-docked-block'))
+      .toEqual([{ display: 'none' }]);
     // The scale and the credits sit left of the column, or of a panel left of it.
     expect(all('.occ-map > .occ-map-host .maplibregl-ctrl-bottom-right')[0].right).toBe('var(--occ-map-clear-right)');
     // «Seguir en 3D» takes the right slot: left of the column, inside the top and bottom insets; over the screen's
@@ -1749,9 +1993,28 @@ describe('OccMap', () => {
     // A screen's own notices (Mapa de posiciones, M1) sit at the top centre of the area in sight, short of the column,
     // and push the traffic's chips under them.
     const [pageChips] = all('.occ-map .occ-map-page-chips');
+    const topCentre = 'calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2)';
     expect(pageChips).toMatchObject({ top: 'calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap))',
-      left: 'calc(var(--occ-map-inset-left, 0px) + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2)',
-      transform: 'translateX(-50%)' });
+      left: topCentre, transform: 'translateX(-50%)' });
+    // POS-13 (2026-11-28): the base-map notice, the traffic's chips and the screen's notices share the top centre of
+    // the area in sight, which starts right of a data block docked at its top left and ends left of an open menu of
+    // the rail (left of the panel at the right too, for a legend flown out beside it); never narrower than 12 rem.
+    for (const selector of ['.occ-map .occ-map-chip', '.occ-map .occ-map-source-chips', '.occ-map .occ-map-page-chips']) {
+      expect(all(selector)[0], selector).toMatchObject({ left: topCentre,
+        'max-width': 'min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right) - 2 * var(--occ-map-gap))))' });
+    }
+    expect(root).toMatchObject({ '--occ-map-top-left': 'var(--occ-map-inset-left, 0px)',
+      '--occ-map-top-clear-right': 'var(--occ-map-clear-right)', '--occ-map-block-width': '20rem',
+      '--occ-map-flyout-width': '20rem' });
+    expect(all('.occ-map:has(> [data-occ-data-block])')).toEqual([{
+      '--occ-map-top-left': 'calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap) + var(--occ-map-block-width))' }]);
+    expect(all('.occ-map:has(> .occ-map-dock .occ-map-flyout:not([hidden]))')).toEqual([{
+      '--occ-map-top-clear-right': 'max(var(--occ-map-clear-right), calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px + var(--occ-map-flyout-width)))' }]);
+    expect(all('.occ-map:has(> .occ-map-dock .occ-map-flyout[data-clear-right]:not([hidden]))')).toEqual([{
+      '--occ-map-top-clear-right': 'calc(max(calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px), var(--occ-map-clear-right)) + var(--occ-map-flyout-width) + 8px)' }]);
+    // POS-02: a legend opened beside a panel at the right flies out left of it, or where it always was with none.
+    expect(all('.occ-map .occ-map-flyout[data-clear-right]')).toEqual([{
+      right: 'max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)))' }]);
     expect(all('.occ-map .occ-map-page-chips ~ .occ-map-source-status .occ-map-source-chips')).toEqual([
       { top: 'calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap) + 3.25rem)' }]);
     // The list of a map that cannot draw fills the area the floating panels leave, short of the column, so the
@@ -3098,8 +3361,25 @@ describe('OccMap weather (PR M8)', () => {
     expect(without.options.style.sources['occ-weather-wind']).toBeUndefined();
     plain.unmount();
 
-    // With it (null until there is a reading): its sources and layers, and the wind written when what it draws changes.
-    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} {...props}><ReferenceProbe /></OccMap>;
+    // With weather but every key off (CLIMA-OPCIONAL, 29 November 2026: the weather opens off in every view): no
+    // occ-weather-* source or layer in the map, nothing written and nothing of GIBS read.
+    const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-13T14:50:00Z' } });
+    for (const defaultView of ['region', 'approach', 'airfield']) {
+      const off = render(<OccMap defaultView={defaultView} frozenAt={WEATHER_NOON_MS} weather={weatherAt()}
+        satelliteService={service} />);
+      const idle = fake.state.liveMaps().at(-1);
+      expect(Object.keys(idle.options.style.sources).filter(id => id.startsWith('occ-weather-')), defaultView).toEqual([]);
+      expect(idle.options.style.layers.filter(layer => layer.id.startsWith('occ-weather-')), defaultView).toEqual([]);
+      loadStyle(idle);
+      expect(idle.layerIds().filter(id => id.startsWith('occ-weather-')), defaultView).toEqual([]);
+      off.unmount();
+    }
+    expect(service.calls).toEqual([]);
+
+    // With the wind on (null until there is a reading): its sources and layers, and the wind written when what it draws
+    // changes.
+    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS}
+      layerOverrides={{ 'weather.wind': true }} {...props}><ReferenceProbe /></OccMap>;
     const view = render(element({ weather: null }));
     const map = fake.state.liveMaps().at(-1);
     expect(map.options.style.sources['occ-weather-wind']).toMatchObject({ type: 'geojson' });
@@ -3128,7 +3408,7 @@ describe('OccMap weather (PR M8)', () => {
       view.rerender(element({ weather: weatherAt({ status }) }));
       expect(wind.data.features, status).toEqual([]);
     }
-    // The wind shows in Aeródromo by default (design E7), as its own group; the satellite images stay hidden.
+    // The wind shows as its own group once turned on; the satellite images stay hidden.
     expect(layoutOf(map, 'occ-weather-wind')).toBe('visible');
     expect(layoutOf(map, 'occ-weather-goes-image')).toBe('none');
     expect(layoutOf(map, 'occ-weather-imerg-image')).toBe('none');
@@ -3160,6 +3440,9 @@ describe('OccMap weather (PR M8)', () => {
     await settle();
     // The clouds pinned to the time of their image, then shown: the tiles before the layer.
     expect(map.getSource('occ-weather-goes').setTilesCalls).toEqual([[PINNED_GOES]]);
+    // TRB-04 (2026-11-29): drawn once MapLibre has taken its new tiles (their `content`), so each is asked for once.
+    expect(layoutOf(map, 'occ-weather-goes-image')).toBe('none');
+    act(() => fake.state.emit(map, 'sourcedata', { sourceId: 'occ-weather-goes', sourceDataType: 'content' }));
     expect(layoutOf(map, 'occ-weather-goes-image')).toBe('visible');
     const order = map.calls.filter(call => call.method === 'setTiles'
       || (call.method === 'setLayoutProperty' && call.args[0] === 'occ-weather-goes-image' && call.args[2] === 'visible'))
@@ -3210,6 +3493,20 @@ describe('OccMap weather (PR M8)', () => {
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_GeoColor/default/2026-11-28T${time}:00Z/`
       + 'GoogleMapsCompatible_Level7/{z}/{y}/{x}.png'));
     expect(pinned.join(' ')).not.toContain('16:50');
+    // TRB-04 (2026-11-29): each loop source pinned once at the open, and each frame drawn only once MapLibre has taken
+    // its tiles (its `content`), so no tile in view is asked for before the reload asks for it again.
+    for (let index = 0; index < 6; index += 1) {
+      expect(map.getSource(`occ-weather-loop-${index}`).setTilesCalls).toHaveLength(1);
+    }
+    const visibility = () => Array.from({ length: 6 }, (_, index) =>
+      map.getLayoutProperty(`occ-weather-loop-${index}-image`, 'visibility'));
+    expect(visibility()).toEqual(Array(6).fill('none'));
+    for (let index = 0; index < 6; index += 1) {
+      act(() => fake.state.emit(map, 'sourcedata', { sourceId: `occ-weather-loop-${index}`, sourceDataType: 'content' }));
+    }
+    expect(visibility()).toEqual(Array(6).fill('visible'));
+    expect(map.calls.filter(call => call.method === 'setTiles' && String(call.args[0]).startsWith('occ-weather-loop')))
+      .toHaveLength(6);
   });
 
   // Hotfix of 2026-11-28, step 2: an instant GIBS lists whose tiles still fail (a 404 seen that day) is skipped, so the
@@ -3304,7 +3601,8 @@ describe('OccMap weather (PR M8)', () => {
 
   it('credits NOAA while the wind is on screen', () => {
     const element = props => (
-      <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()} {...props}><ReferenceProbe /></OccMap>
+      <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()}
+        layerOverrides={{ 'weather.wind': true }} {...props}><ReferenceProbe /></OccMap>
     );
     render(element({}));
     const map = fake.state.liveMaps().at(-1);
@@ -3336,7 +3634,8 @@ describe('OccMap weather (PR M8)', () => {
   });
 
   it('the wind tooltip', async () => {
-    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()} {...props} />;
+    const element = props => <OccMap defaultView="airfield" frozenAt={WEATHER_NOON_MS} weather={weatherAt()}
+      layerOverrides={{ 'weather.wind': true }} {...props} />;
     const view = render(element({}));
     const map = fake.state.liveMaps().at(-1);
     loadStyle(map);
@@ -3364,6 +3663,93 @@ describe('OccMap weather (PR M8)', () => {
     expect(within(card()).getByText('Viento 120° 9 kt · No oficial')).toBeInTheDocument();
     view.rerender(element({ weather: weatherAt({ status: 'Unavailable' }) }));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+  });
+
+  // CLIMA-OPCIONAL (29 November 2026): the weather opens off; a key a person turns on is that screen's, remembered in
+  // the browser, and only its layer shows and reads.
+  it('adds only the weather a person turns on, without setStyle, and remembers it for the screen', async () => {
+    const afternoon = Date.parse('2026-11-28T17:20:00Z');
+    const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-28T16:50:00Z' },
+      domains: { geocolor: ['2026-11-28T16:20:00Z'], ir: ['2026-11-28T16:50:00Z'] } });
+    const read = data => ({ status: 'success', data });
+    const regionWeather = { region: read(createRegionWeather()), sigmets: read(createSigmets()),
+      wind: { status: 'loading', data: null }, radar: read(createRadarFrames()), demo: false };
+    const element = () => (
+      <OccMap defaultView="region" frozenAt={afternoon} weather={weatherAt()} regionWeather={regionWeather}
+        satelliteService={service} weatherMemory={WEATHER_SCREENS.console}><ReferenceProbe /></OccMap>
+    );
+    const view = render(element());
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    const weatherLayers = () => map.layerIds().filter(id => id.startsWith('occ-weather-'));
+    const shownWeather = () => weatherLayers().filter(id => layoutOf(map, id) === 'visible');
+    // Off: no weather source or layer, no loop and nothing of GIBS read.
+    expect(weatherLayers()).toEqual([]);
+    expect(Object.keys(map.sources ?? {}).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(service.calls).toEqual([]);
+
+    // The stations on: the weather comes into the map where the style puts it, and only the stations show.
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.stations', true));
+    await settle();
+    expect(map.styleCalls).toEqual([]);
+    expect(map.getSource(STATIONS_SOURCE).data.features.length).toBeGreaterThan(0);
+    expect(shownWeather().length).toBeGreaterThan(0);
+    expect(shownWeather().every(id => STATION_LAYER_IDS.includes(id))).toBe(true);
+    expect(service.calls).toEqual([]);
+    expect(window.localStorage.getItem(`${WEATHER_STORAGE_PREFIX}${WEATHER_SCREENS.console}`))
+      .toBe('["weather.stations"]');
+
+    // Off again: out of the map.
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.stations', false));
+    await settle();
+    expect(weatherLayers()).toEqual([]);
+    expect(map.getSource(STATIONS_SOURCE)).toBeUndefined();
+
+    // The loop on is the only one that reads GIBS, and a map of the same screen opened again starts with it.
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.loop', true));
+    await settle();
+    await settle();
+    expect(service.calls).toEqual([{ loop: true, read: 'domain', band: 'geocolor' }]);
+    view.unmount();
+    render(element());
+    const again = fake.state.liveMaps().at(-1);
+    expect(again.options.style.sources['occ-weather-loop-0']).toBeDefined();
+    expect(again.options.style.sources[STATIONS_SOURCE]).toBeDefined();
+    // Another screen keeps its own choice: nothing on.
+    cleanup();
+    render(<OccMap defaultView="region" weather={weatherAt()} regionWeather={regionWeather} satelliteService={service}
+      weatherMemory={WEATHER_SCREENS.monitoring} />);
+    const other = fake.state.liveMaps().at(-1);
+    expect(Object.keys(other.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    resetWeatherChoicesForTests();
+  });
+
+  // CLIMA-OPCIONAL: the source list of the OCC frame names «Satélite» only while a satellite key is on.
+  it('names no satellite source while nothing satellite is on, and names it once the loop is', async () => {
+    const shell = createOccShellValue();
+    const satellite = () => shell.sourceStore.getSnapshot().find(item => item.id === 'satellite') ?? null;
+    const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-28T16:50:00Z' },
+      domains: { geocolor: ['2026-11-28T16:20:00Z'], ir: ['2026-11-28T16:50:00Z'] } });
+    render(
+      <OccShellTestProvider value={shell}>
+        <OccMap defaultView="region" frozenAt={Date.parse('2026-11-28T17:20:00Z')} weather={weatherAt()}
+          regionWeather={null} satelliteService={service} weatherMemory={WEATHER_SCREENS.console} />
+      </OccShellTestProvider>,
+    );
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    expect(satellite()).toBeNull();
+    expect(service.calls).toEqual([]);
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.loop', true));
+    await settle();
+    await settle();
+    expect(satellite()).not.toBeNull();
+    act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.loop', false));
+    await settle();
+    expect(satellite()).toBeNull();
+    resetWeatherChoicesForTests();
   });
 });
 

@@ -29,7 +29,7 @@ const AIRFIELD = Object.freeze(['Pista', 'Calle de rodaje', 'Calle de rodaje (pa
 const standEntries = map => map.getByRole('list', { name: 'Leyenda' })
   .locator('li:not([data-legend-traffic]):not([role="presentation"])');
 const trafficEntries = map => map.getByRole('list', { name: 'Leyenda' }).locator('li[data-legend-traffic]');
-const SEARCH = 'Buscar posición, vuelo o matrícula...';
+const SEARCH = 'Posición, vuelo o matrícula…';
 
 async function openPositionsMap(page, isolation, query = '') {
   const api = createOccApi();
@@ -146,13 +146,17 @@ test.describe('Mapa de posiciones on the map engine', () => {
     await expect(page.locator('#main-content').getByRole('button', { name: 'Leyenda', exact: true })).toHaveCount(1);
     await expect(page.getByRole('banner').getByRole('button', { name: 'Leyenda', exact: true })).toHaveCount(1);
     await expect(map.getByRole('button', { name: 'Leyenda', exact: true })).toBeVisible();
+    // It opens folded up to 1440 px (POS-05, 2026-11-28): open, whatever the width.
+    await setLegend(page, true);
     // The stub board read now with the map flights (PR M6): every state of the vocabulary in its order, the attention
     // signal of the two stands with a flight due and nobody covering them and the notice of A6, whose aircraft stands on
     // it with nobody having recorded its arrival; the aircraft to scale on their stands and those still to come, the link
     // of A10 to A9 and «No oficial»; then the airfield the map draws from the MDPC dataset in the ramp view (PR M3). The
-    // progress bars start past the three-line threshold, closer than the ramp view.
+    // progress bars start past the three-line threshold, closer than the ramp view. «Ocupado · obs.» (POS-01, 28-nov)
+    // is a state of the vocabulary, with what it means under its word (2026-11-29, integration of the QA).
     await expect(standEntries(map)).toHaveText([
-      'Libre', 'Planificada', 'Llegando', 'Ocupada', 'Por liberar', 'Inhabilitada', 'Sin verificar', /^Atención/, /^Aviso/,
+      'Libre', 'Planificada', 'Llegando', 'Ocupada', 'Por liberar', /^Ocupado · obs\./, 'Inhabilitada', 'Sin verificar',
+      /^Atención/, /^Aviso/,
       'Avión en la posición, a escala', /^Avión previsto, a escala/, /^Enlace con/, /^No oficial/, ...AIRFIELD,
     ]);
     // Before them, the traffic on the ramp: ZZ111 on its way to B24 and the aircraft standing on B28. ZZ102 is A6's: the
@@ -167,6 +171,8 @@ test.describe('Mapa de posiciones on the map engine', () => {
       const { map } = await openPositionsMap(page, isolation, '?view=ramp');
       await expect(map).toHaveAttribute('data-occ-view', 'ramp');
       await settled(page);
+      // The legend opens folded at 1440 px and open at 1920 px (POS-05, 2026-11-28); open here, and the tab remembers it.
+      await setLegend(page, true);
       // The aircraft on the ramp, the stands' aircraft to scale and the notice of A6 (PR M6).
       await expect(standEntries(map)).toContainText(['Aviso', 'Avión en la posición, a escala', /^Avión previsto, a escala/]);
       await expect(trafficEntries(map)).toContainText(['Vuelo de AVIAM que llega']);

@@ -269,6 +269,12 @@ describe('traffic features (design E3, contracts 2.4)', () => {
     const thresholds = { airfield: 11.2 };
     expect(trafficOnScreen(aircraft, null, { zoom: 9, thresholds }).kinds).not.toContain('otherGround');
     expect(trafficOnScreen(aircraft, null, { zoom: 14, thresholds }).kinds).toContain('otherGround');
+    // MON-04: on the globe of Monitoreo other traffic in the air is a dot below worldDotsBelow, and the legend says so.
+    expect(trafficOnScreen(aircraft, null, { zoom: 2, worldDotsBelow: 4 }).kinds)
+      .toEqual(['aviamArrival', 'aviamDeparture', 'otherWorld', 'otherGround']);
+    expect(trafficOnScreen(aircraft, null, { zoom: 4, worldDotsBelow: 4 }).kinds).toContain('other');
+    expect(trafficOnScreen(aircraft, null, { zoom: 4, worldDotsBelow: 4 }).kinds).not.toContain('otherWorld');
+    expect(trafficOnScreen(aircraft, null, { zoom: 2 }).kinds).not.toContain('otherWorld');
     expect(trafficOnScreen(aircraft, null, { groups: { 'traffic.other': false } }))
       .toEqual({ kinds: ['aviamArrival', 'aviamDeparture'], tags: ['demo', 'estimated'], trails: [], route: [] });
 

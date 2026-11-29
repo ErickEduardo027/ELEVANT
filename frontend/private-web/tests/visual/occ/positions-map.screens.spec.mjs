@@ -46,12 +46,12 @@ const apart = (left, right) => left.x + left.width <= right.x || right.x + right
 // The page's map tools (2D/3D, «Centrar PUJ» and full screen) are one opaque block (N29): one box holds the three, with
 // a background of its own that lets nothing of the map through, between the tools or behind them.
 async function expectOneToolBlock(page) {
-  const view = page.getByRole('button', { name: /^Cambiar a vista [23]D$/ });
+  const view = page.getByRole('button', { name: 'Vista 3D', exact: true });
   const tools = await view.locator('xpath=..').evaluate(block => ({
     background: getComputedStyle(block).backgroundColor,
     names: [...block.children].map(child => child.getAttribute('aria-label')),
   }));
-  expect(tools.names).toEqual([expect.stringMatching(/^Cambiar a vista [23]D$/), 'Centrar PUJ', 'Pantalla completa']);
+  expect(tools.names).toEqual(['Vista 3D', 'Centrar PUJ', 'Pantalla completa']);
   expect(tools.background, 'an opaque background, never one with an alpha').toMatch(/^rgb\(/);
 }
 
@@ -80,7 +80,8 @@ test.describe('Mapa de posiciones as a work map', () => {
       const { map } = await openPositions(page, isolation, { viewport, query: '?stand=A11' });
       await expect(inspector(page).getByText('A11').first()).toBeVisible();
       // The screen opens in 3D (M9, 27 de noviembre de 2026): 3D first, then 2D.
-      await expect(page.getByRole('button', { name: 'Cambiar a vista 2D' })).toHaveAttribute('aria-pressed', 'true');
+      // «Vista 3D» keeps its name in both views and is pressed in 3D (TRA-14).
+      await expect(page.getByRole('button', { name: 'Vista 3D', exact: true })).toHaveAttribute('aria-pressed', 'true');
       // The compass of the map's own controls leans with the camera (visualizePitch): the tilt of 3D has been applied.
       await expect(map.locator('.maplibregl-ctrl-compass .maplibregl-ctrl-icon'))
         .toHaveAttribute('style', /rotateX\([3-9]\d(?:\.\d+)?deg\)/);
@@ -88,8 +89,8 @@ test.describe('Mapa de posiciones as a work map', () => {
       await shoot(page, testInfo, `n29-posiciones-a11-3d-${viewport.width}`);
       await expectOneToolBlock(page);
 
-      await page.getByRole('button', { name: 'Cambiar a vista 2D' }).click();
-      await expect(page.getByRole('button', { name: 'Cambiar a vista 3D' })).toHaveAttribute('aria-pressed', 'false');
+      await page.getByRole('button', { name: 'Vista 3D', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Vista 3D', exact: true })).toHaveAttribute('aria-pressed', 'false');
       await settled(map);
       await shoot(page, testInfo, `n29-posiciones-a11-2d-${viewport.width}`);
       await expectOneToolBlock(page);

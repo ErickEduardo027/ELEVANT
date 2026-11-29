@@ -2,6 +2,7 @@ import { CrosshairIcon } from '../../flight-monitoring/components/icons';
 import { CubeIcon, LayersIcon, MaximizeIcon, MinimizeIcon } from './icons';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { RAIL_ICON_TOOL, RAIL_TOOL_ROW } from '../../maps/ui/railClasses';
+import { OCC_SHORTCUTS } from '../../occ-ui/occShortcuts';
 import { positionsMapMessages } from '../positionsMapMessages';
 
 // The page's map tools (design B.5): 2D/3D, «Centrar PUJ» and full screen, in the map's control rail (CN-32, PositionMap's
@@ -10,6 +11,11 @@ import { positionsMapMessages } from '../positionsMapMessages';
 // a label or a «Demo» plate in 3D, shows between or through them (N29). The slab clips nothing, so the focus ring of a
 // tool stays whole; the first and last tools round their hover to the slab's inner corners. On a touch screen the
 // three stand one under the other, each 44 px high, so the rail keeps its width.
+
+// The 2D/3D tool is a toggle with one name, «Vista 3D», pressed while the map is in 3D, and the D key of the key table
+// in its tooltip, as the «3D» of the other maps (TRA-14, QA of 2026-11-28): a name that changed with the state read
+// «Cambiar a vista 2D, presionado» in 3D.
+const VIEW_KEY = OCC_SHORTCUTS.find(row => row.action === 'toggle3d').key.toUpperCase();
 
 const blockClass = `${RAIL_TOOL_ROW} [@media(pointer:coarse)]:flex-col [@media(pointer:coarse)]:divide-x-0 `
   + '[@media(pointer:coarse)]:divide-y';
@@ -21,9 +27,10 @@ export default function MapControls({ viewMode, onToggleViewMode, onCenterPuj, f
       <button
         type="button"
         onClick={onToggleViewMode}
-        title={viewMode === '3d' ? t('controls.view2d') : t('controls.view3d')}
-        aria-label={viewMode === '3d' ? t('controls.switchTo2d') : t('controls.switchTo3d')}
+        title={`${t('controls.view3d')} (${VIEW_KEY})`}
+        aria-label={t('controls.view3d')}
         aria-pressed={viewMode === '3d'}
+        aria-keyshortcuts={VIEW_KEY}
         className={`${RAIL_ICON_TOOL} ${viewMode === '3d' ? 'bg-occ-accent-soft' : ''}`}
       >
         {viewMode === '3d' ? (

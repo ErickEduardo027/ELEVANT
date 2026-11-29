@@ -98,8 +98,14 @@ const DRAWINGS = Object.freeze({
   centrelines: <Centreline colour={STRONG} width={1} />,
   runwayInUse: <Centreline colour={TEXT} width={1.5} />,
   airports: <circle cx="10" cy="10" r="3" style={{ fill: tokenColour('--occ-nav'), stroke: tokenColour('--occ-faint'), strokeWidth: 1 }} />,
-  // The dot of an airport ringed in the text colour, as the map rings the airport of a flight of today.
-  counterparts: <circle cx="10" cy="10" r="5" style={{ fill: tokenColour('--occ-faint'), stroke: TEXT, strokeWidth: 2 }} />,
+  // The ring of an airport in the text colour with its centre dot, as the map rings the airport of a flight of today
+  // (QA 2026-11-28, PAN-05: an airport is never a filled dot, which is a METAR station's).
+  counterparts: (
+    <g>
+      <circle cx="10" cy="10" r="5.5" style={{ fill: tokenColour('--occ-nav'), stroke: TEXT, strokeWidth: 2.5 }} />
+      <circle cx="10" cy="10" r="2.2" style={{ fill: tokenColour('--occ-faint') }} />
+    </g>
+  ),
   vor: <NavaidSymbol image="navaid-vor-dme" />,
   ndb: <NavaidSymbol image="navaid-ndb" />,
   night: (
@@ -107,7 +113,10 @@ const DRAWINGS = Object.freeze({
       <rect x="0" y="0" width="20" height="20" rx="2" style={{ fill: 'var(--occ-swatch-land)' }} />
       <path d="M11 0 C9 7 13 13 10.5 20 H18 A2 2 0 0 0 20 18 V2 A2 2 0 0 0 18 0 Z"
         style={{ fill: 'var(--occ-swatch-night)', fillOpacity: 'var(--occ-swatch-night-opacity)' }} />
-      <path d="M11 0 C9 7 13 13 10.5 20" style={{ fill: 'none', stroke: LINE, strokeWidth: 1 }} />
+      <path d="M11 0 C9 7 13 13 10.5 20" style={{ fill: 'none', stroke: STRONG, strokeWidth: 1 }} />
+      {/* Framed in the strong joint, so the land and its night read on the panel in the light theme too (TRA-08). */}
+      <rect x="0.5" y="0.5" width="19" height="19" rx="2" data-swatch-frame
+        style={{ fill: 'none', stroke: STRONG, strokeWidth: 1 }} />
     </>
   ),
   // The weather (PR M8): the wind's arrow; the satellite clouds, a soft white patch at the opacity the map draws them;

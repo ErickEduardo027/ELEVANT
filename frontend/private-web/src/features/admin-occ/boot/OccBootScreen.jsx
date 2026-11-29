@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import Image, { getImageProps } from 'next/image';
 import { preload } from 'react-dom';
 import styles from './OccBootScreen.module.css';
 
@@ -6,13 +6,24 @@ import styles from './OccBootScreen.module.css';
 // screen is always the dark canvas, and one download serves both.
 export const OCC_BOOT_ISOTYPE_SRC = '/brand/elevant-mark-dark.png';
 
+// The isotype as next/image asks for it (the screen's and the rail's <Image>): with `images.unoptimized` and a
+// deployment id, `/brand/elevant-mark-dark.png?dpl=<id>`.
+const ISOTYPE_IMAGE = Object.freeze({ src: OCC_BOOT_ISOTYPE_SRC, alt: '', width: 560, height: 401 });
+
+/** The URL the isotype's <Image> loads, the one its preload must name (TRB-06). */
+export function occBootIsotypeUrl() {
+  return getImageProps(ISOTYPE_IMAGE).props.src;
+}
+
 /**
  * Asks the browser for the isotype from the page's <head> (`<link rel="preload">`, also in the server render), so the
  * screen's entry never waits for it after a login. Called while OccBootProvider renders, as Next documents
- * ReactDOM.preload; repeated calls are one hint.
+ * ReactDOM.preload; repeated calls are one hint. It names the URL the image really loads (TRB-06, 29 November 2026: a
+ * deployed build adds `?dpl=` to the image, so a hint for the bare path was never used and Chrome warned again and
+ * again, and fetched the file twice).
  */
 export function preloadOccBootIsotype() {
-  preload(OCC_BOOT_ISOTYPE_SRC, { as: 'image' });
+  preload(occBootIsotypeUrl(), { as: 'image' });
 }
 
 // Inline, so that no stylesheet can delay it: a leaving screen never takes a click.
@@ -71,7 +82,7 @@ export default function OccBootScreen({ phase, progress }) {
     >
       {BACKGROUND}
       <div className={styles.brand}>
-        <Image src={OCC_BOOT_ISOTYPE_SRC} alt="" width={560} height={401} loading="eager" draggable={false}
+        <Image {...ISOTYPE_IMAGE} alt="" loading="eager" draggable={false}
           className={styles.isotype} data-occ-boot-part="isotype" />
         <p className={styles.wordmark} data-occ-boot-part="wordmark">
           ELEVANT <span className={styles.unit}>· OCC</span>

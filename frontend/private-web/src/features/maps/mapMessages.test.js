@@ -14,6 +14,9 @@ function leafPaths(tree, prefix = '') {
     : [`${prefix}${key}`]));
 }
 
+// The paths that say nothing in Spanish on purpose (ui/MapCreditsDialog.jsx draws no line for them there).
+const SPANISH_SILENT = new Set(['credits.models.recorded']);
+
 describe('map messages', () => {
   it('Spanish and English carry the same keys', () => {
     expect(Object.keys(mapMessages)).toEqual(['es', 'en']);
@@ -24,7 +27,9 @@ describe('map messages', () => {
       for (const path of spanish) {
         const text = t(path);
         expect(typeof text, `${language} ${path}`).toBe('string');
-        expect(text.trim(), `${language} ${path}`).not.toBe('');
+        // A line that only frames text quoted in Spanish is empty in Spanish, where it needs no word (TRA-11).
+        if (language === 'es' && SPANISH_SILENT.has(path)) expect(text).toBe('');
+        else expect(text.trim(), `${language} ${path}`).not.toBe('');
         expect(text, `${language} ${path}`).toBe(text.trim());
       }
     }
@@ -115,7 +120,7 @@ describe('map messages', () => {
     expect(es('placing.saving', { code: 'A5' })).toBe('Guardando la ubicación de A5…');
     expect(es('placing.saved', { code: 'A5' })).toBe('A5 quedó ubicada en el mapa.');
     expect(es('placing.label', { code: 'A5' })).toBe('Ubicar A5 en el mapa');
-    expect(en('placing.prompt', { code: 'A5' })).toBe('Click the centre of stand A5.');
+    expect(en('placing.prompt', { code: 'A5' })).toBe('Click the center of stand A5.');
     expect([en('placing.save'), en('placing.cancel'), en('placing.saved', { code: 'A5' })])
       .toEqual(['Save location', 'Cancel', 'A5 is now placed on the map.']);
     expect(['sameAgent', 'sameAgentHover', 'ghost', 'pending'].map(key => es(`legend.${key}`))).toEqual([
@@ -152,6 +157,9 @@ describe('map messages', () => {
       .map(key => es(`legend.traffic.${key}`))).toEqual(['Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale',
       'Otro tráfico', 'Otro tráfico en tierra', 'Estela', 'Estela estimada']);
     expect(en('legend.traffic.aviamDeparture')).toBe('AVIAM departure');
+    // MON-04: the dot of other traffic at world scale on the globe of Monitoreo.
+    expect([es('legend.traffic.otherWorld'), en('legend.traffic.otherWorld')])
+      .toEqual(['Otro tráfico (punto a escala mundial)', 'Other traffic (dot at world scale)']);
     // The tag: GND on the ground. «est.» and «Sin actualizar desde las {time}» are the vocabulary's (TAGS), so the map
     // has no words of its own for a stale position: no age, no «Sin señal».
     expect(es('traffic.ground')).toBe('GND');
@@ -184,6 +192,9 @@ describe('map messages', () => {
         'Cancelado por el proveedor (demo)']);
     expect([es('dataBlock.viewTurnaround'), es('dataBlock.viewStand'), es('dataBlock.close')])
       .toEqual(['Ver escala', 'Ver posición', 'Cerrar']);
+    // MON-11/PAN-15: why «Ver escala» waits.
+    expect([es('dataBlock.turnaroundUnavailable'), en('dataBlock.turnaroundUnavailable')])
+      .toEqual(['Disponible cuando el vuelo esté importado en el OCC', 'Available once the flight is imported into the OCC']);
     expect(['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route'].map(key => es(`layers.key.${key}`)))
       .toEqual(['Vuelos de AVIAM', 'Otro tráfico', 'Etiquetas de todo el tráfico', 'Estelas de todo el tráfico',
         'Ruta del vuelo elegido']);
@@ -205,7 +216,7 @@ describe('map messages', () => {
     expect(keys.map(key => es(`layers.key.${key}`))).toEqual(['Aeropuertos de la región', 'Rutas desde Punta Cana',
       'Anillos de distancia', 'Ejes de pista', 'Radioayudas', 'Día y noche']);
     expect(keys.map(key => en(`layers.key.${key}`))).toEqual(['Airports of the region', 'Routes from Punta Cana',
-      'Range rings', 'Runway centrelines', 'Navaids', 'Day and night']);
+      'Range rings', 'Runway centerlines', 'Navaids', 'Day and night']);
     // The legend: what each reference on screen is.
     const entries = ['rings', 'centrelines', 'airports', 'counterparts', 'vor', 'ndb', 'night'];
     expect(entries.map(key => es(`legend.reference.${key}`))).toEqual([
@@ -298,6 +309,7 @@ describe('map messages', () => {
       .toEqual(['Pausar movimiento', 'Reanudar movimiento', 'Movimiento en pausa · datos de las 14:20', 'Movimiento en pausa']);
     expect([en('motion.pause'), en('motion.resume'), en('motion.paused', { time: '14:20' })])
       .toEqual(['Pause movement', 'Resume movement', 'Movement paused · data from 14:20']);
+    expect([es('motion.pausedShort'), en('motion.pausedShort')]).toEqual(['Pausado', 'Paused']);
     // The runway in use of a real flight with where the choice comes from (airport/runwayInUse.js: its `source`).
     expect(['live', 'wind', 'default'].map(source => es('dataBlock.runwayFrom', { id: '08', source: es(`dataBlock.runwaySource.${source}`) })))
       .toEqual(['Pista 08 (por el tráfico)', 'Pista 08 (por el viento)', 'Pista 08 (habitual)']);

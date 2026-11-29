@@ -59,6 +59,37 @@ export const ORBIT_VIEWS = Object.freeze({
   close: Object.freeze({ mode: 'relative', offsetDeg: 0, pitch: 74, zoom: 20.9 }),
 });
 
+/**
+ * QA-CAMARA-CRUCERO (2026-11-28): «Persecución», «Lateral» and «Muy cerca» in the air. MapLibre 6.16 draws its sky above
+ * a horizon it places by the pitch alone (geo/projection/mercator_utils.ts: getMercatorHorizon, 0.85 · tan(90° − pitch)
+ * camera distances above the centre), whatever the centre's elevation. At the ground presets' 72-80° the horizon of an
+ * aircraft at cruise sat in the top tenth of the map, under the panels, and the camera seemed to look straight down on
+ * the sea 10 km below. In the air these views tilt to `views` (the horizon in the upper third: at 82° some 0.32 of the
+ * map's height from its top), from the view's own tilt at `fromM` over the field to the full tilt at `fullM`, so a climb
+ * or a descent eases through it; on the ground and under `fromM` the presets stay as they are. A tilt of the person
+ * moves both by the same degrees. «Desde arriba», «Desde la torre» and «Órbita libre» keep their own.
+ * Not to be confused with QA-SEGUIR3D's least pitch in the air (SEG-01: a FLOOR of 62° when the pivot flies so high
+ * over the zoom that a lower tilt would have MapLibre cover kilometres of ground and hang the tab): this one is an
+ * elevation of the chase views towards the horizon. With both, the camera's pitch in the air is the larger of the two.
+ */
+export const ORBIT_AIR_CHASE_PITCH = Object.freeze({
+  fromM: 300,
+  fullM: 1500,
+  views: Object.freeze({ chase: 82, side: 84, close: 80 }),
+});
+
+/**
+ * The degrees the view `view` tilts by over its preset with the pivot `heightM` over the field (ORBIT_AIR_CHASE_PITCH):
+ * 0 on the ground, up to 300 m and for the views it leaves alone, the whole lift from 1500 m, in proportion between.
+ */
+export function airPitchLift(view, heightM) {
+  const { fromM, fullM, views } = ORBIT_AIR_CHASE_PITCH;
+  const air = Object.hasOwn(views, view) ? views[view] : null;
+  if (!finite(air) || !finite(heightM) || heightM <= fromM) return 0;
+  const share = Math.min(1, (heightM - fromM) / (fullM - fromM));
+  return (air - ORBIT_VIEWS[view].pitch) * share;
+}
+
 /** The view names in the panel's order. */
 export const ORBIT_VIEW_NAMES = Object.freeze(['chase', 'close', 'side', 'top', 'tower', 'orbit']);
 
@@ -99,11 +130,59 @@ export function closestOrbitZoom({ lengthM = null, latDeg = 0, viewportHeightPx 
 
 const lengthOf = lengthM => (finite(lengthM) && lengthM > 0 ? lengthM : CLOSE_CHASE.lengthM);
 
-// The zoom at which MapLibre's camera, 1.5 map heights (800 px when unknown) from the pivot, stands `distanceM` from it.
-function zoomAtDistance(distanceM, { latDeg, viewportHeightPx }) {
+// MapLibre's camera distance to the pivot at zoom 0, in metres: 1.5 map heights (800 px when unknown) at the pivot's
+// latitude.
+function cameraReachM({ latDeg, viewportHeightPx }) {
   const height = finite(viewportHeightPx) && viewportHeightPx > 0 ? viewportHeightPx : 800;
-  const metresPerPxZ0 = METRES_PER_PX_Z0 * Math.cos(((finite(latDeg) ? latDeg : 0) * Math.PI) / 180);
-  return clamp(Math.log2((CAMERA_HEIGHTS * height * metresPerPxZ0) / distanceM), ORBIT.minZoom, ORBIT.maxZoom);
+  return CAMERA_HEIGHTS * height * METRES_PER_PX_Z0 * Math.cos(((finite(latDeg) ? latDeg : 0) * Math.PI) / 180);
+}
+
+// The zoom at which MapLibre's camera, 1.5 map heights (800 px when unknown) from the pivot, stands `distanceM` from it.
+function zoomAtDistance(distanceM, sizing) {
+  return clamp(Math.log2(cameraReachM(sizing) / distanceM), ORBIT.minZoom, ORBIT.maxZoom);
+}
+
+/** How far MapLibre's camera stands from the pivot at `zoom`, in metres, on a map `viewportHeightPx` high (800). */
+export function orbitDistanceM({ zoom, latDeg = 0, viewportHeightPx = null } = {}) {
+  return finite(zoom) ? cameraReachM({ latDeg, viewportHeightPx }) / 2 ** zoom : null;
+}
+
+/**
+ * SEG-01 (2026-11-28): the least tilt of the orbit's camera with its pivot in the air. MapLibre 6.16 gives every tile
+ * the zoom of the map's centre while the pitch is at or under 60° (geo/projection/mercator_covering_tiles_details_
+ * provider.ts: allowVariableZoom, 78.5° minus half the field of view, at most 60°), and with the centre up at the
+ * aircraft each tile's box spans the ground to that height (getTileBoundingVolume). The ground in sight is then
+ * (height + distance) / distance times wider than at the pivot, and every source covers all of it at the pivot's zoom:
+ * at FL340 «Desde arriba» (pitch 0, zoom 17.8, the camera some 400 m above the aircraft) put a ground of some 13 × 8 km
+ * at z17 in each GeoJSON source, and «Inclinar hacia el suelo» from «Persecución» did the same under 60°; the page
+ * stopped answering in MapLibre's tile manager and the tab crashed (QA of 2026-11-28, SEG-01). Above 60° the zoom of
+ * each tile falls with its distance to the camera and the ground far below takes few, coarse tiles. So the floor rises
+ * with the pivot's height over the camera's distance to it: none up to `fromRatio` times that distance (the ground in
+ * sight at most three times wider; in the QA «Desde arriba» at 1 535 m, about 3.5 times the distance, still answered),
+ * `minPitch` from `fullRatio` times it, in a line between. On the ground and near it the views are as before.
+ */
+export const ORBIT_AIR_PITCH = Object.freeze({ minPitch: 62, fromRatio: 2, fullRatio: 4 });
+
+/**
+ * The least pitch of the orbit's camera (SEG-01, ORBIT_AIR_PITCH) for a pivot `heightM` over the field at `zoom`, on a
+ * map `viewportHeightPx` high (800 when unknown) at latitude `latDeg`: 0 on the ground.
+ */
+export function airPitchFloor({ heightM, zoom, latDeg = 0, viewportHeightPx = null } = {}) {
+  if (!finite(heightM) || heightM <= 0) return 0;
+  const distanceM = orbitDistanceM({ zoom, latDeg, viewportHeightPx });
+  const { minPitch, fromRatio, fullRatio } = ORBIT_AIR_PITCH;
+  if (!finite(distanceM) || distanceM <= 0) return minPitch;
+  return minPitch * clamp((heightM / distanceM - fromRatio) / (fullRatio - fromRatio), 0, 1);
+}
+
+/**
+ * The camera (`{ pitch, elevation, zoom, … }`, elevation the pivot's height) tilted at least to airPitchFloor: the same
+ * object when it already is.
+ */
+export function withAirPitchFloor(camera, { latDeg = 0, viewportHeightPx = null } = {}) {
+  if (!camera || !finite(camera.pitch)) return camera;
+  const floor = airPitchFloor({ heightM: camera.elevation, zoom: camera.zoom, latDeg, viewportHeightPx });
+  return camera.pitch >= floor ? camera : Object.freeze({ ...camera, pitch: floor });
 }
 
 /**
@@ -161,10 +240,29 @@ export function orbitRotate(orbit, deltaDeg) {
   });
 }
 
-/** The orbit tilted by `deltaDeg` (positive: towards the horizon), within 0–85°. */
+/**
+ * The orbit tilted by `deltaDeg` (positive: towards the horizon), within 0–85° as the person sees it: in the air the
+ * chase views add `orbit.liftDeg` (airPitchLift, kept by orbitLift), so the orbit's own tilt stops at 85° less that
+ * lift and a tilt back moves the camera at once, with no dead zone at the top (QA-CAMARA-CRUCERO, 2026-11-29).
+ */
 export function orbitTilt(orbit, deltaDeg) {
   if (!finite(deltaDeg) || deltaDeg === 0) return orbit;
-  return Object.freeze({ ...orbit, pitch: clamp(orbit.pitch + deltaDeg, ORBIT.minPitch, ORBIT.maxPitch) });
+  const lift = finite(orbit.liftDeg) ? Math.max(0, orbit.liftDeg) : 0;
+  const top = Math.max(ORBIT.minPitch, ORBIT.maxPitch - lift);
+  // A lift that grew since the last tilt (the aircraft climbed) leaves the tilt above what can be seen: it starts there.
+  const from = Math.min(orbit.pitch, top);
+  return Object.freeze({ ...orbit, pitch: clamp(from + deltaDeg, ORBIT.minPitch, top) });
+}
+
+/**
+ * The orbit that knows the lift `liftDeg` its target adds in the air (orbitTarget's `liftDeg`), so orbitTilt clamps the
+ * tilt the person sees; the same orbit while it does not change.
+ */
+export function orbitLift(orbit, liftDeg) {
+  const lift = finite(liftDeg) ? Math.max(0, liftDeg) : 0;
+  const was = finite(orbit?.liftDeg) ? orbit.liftDeg : 0;
+  if (!orbit || Math.abs(lift - was) < 1e-6) return orbit;
+  return Object.freeze({ ...orbit, liftDeg: lift });
 }
 
 /** The orbit `delta` zoom levels closer (negative: farther), within its limits. */
@@ -200,7 +298,8 @@ export function orbitAdvance(orbit, dtS, hold = null) {
  * along `bearing`, so it sits on the opposite side: behind the aircraft is its own track. 'relative' turns with the
  * track, 'absolute' keeps its bearing, 'tower' looks from `tower` to the aircraft and tilts by the angle the tower sees
  * it at, between 20° and the orbit's own tilt. `heightM`, when given, is the height the 3D model is drawn at and the
- * pivot's elevation.
+ * pivot's elevation. In the air «Persecución», «Lateral» and «Muy cerca» tilt towards the horizon (airPitchLift): the
+ * degrees added are `liftDeg` (0 for the other views and on the ground), which orbitLift hands back to the orbit.
  */
 export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_TOWER, heightM = null } = {}) {
   if (!orbit || !aircraft || !finite(aircraft.lon) || !finite(aircraft.lat)) return null;
@@ -211,6 +310,7 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
   const track = finite(aircraft.trackDeg) ? aircraft.trackDeg : 0;
   let bearing;
   let { pitch } = orbit;
+  let liftDeg = 0;
   if (orbit.mode === 'absolute') bearing = orbit.bearingDeg;
   else if (orbit.mode === 'tower' && tower?.point) {
     const distanceM = haversineM(tower.point, center);
@@ -218,13 +318,19 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
     // The tower looks down at what is on the ground and up at what flies over it.
     const lookDeg = (Math.atan2(distanceM, Math.max(1, (tower.heightM ?? 50) - above)) * 180) / Math.PI;
     pitch = clamp(Math.min(orbit.pitch, lookDeg), 20, ORBIT.maxPitch);
-  } else bearing = track + orbit.offsetDeg;
+  } else {
+    bearing = track + orbit.offsetDeg;
+    // In the air the chase views look out to the horizon (ORBIT_AIR_CHASE_PITCH, QA-CAMARA-CRUCERO).
+    if (orbit.mode === 'relative') liftDeg = airPitchLift(orbit.view, above);
+    pitch += liftDeg;
+  }
   return Object.freeze({
     center: Object.freeze(center),
     elevation: above,
     bearing: wrap180(bearing),
     pitch: clamp(pitch, ORBIT.minPitch, ORBIT.maxPitch),
     zoom: clamp(orbit.zoom, ORBIT.minZoom, ORBIT.maxZoom),
+    liftDeg,
   });
 }
 

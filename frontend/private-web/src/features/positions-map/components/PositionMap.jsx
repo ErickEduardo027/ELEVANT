@@ -3,12 +3,14 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { airportFollowLimits, airportLockOptions, PUJ_ARP } from '../../maps/core/cameraPresets';
 import OccMap from '../../maps/core/OccMap';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import { mapMessages } from '../../maps/mapMessages';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
 import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
 import MapFollowButton from '../../maps/ui/MapFollowButton';
 import MapLayersMenu from '../../maps/ui/MapLayersMenu';
+import MapWeatherMenu from '../../maps/ui/MapWeatherMenu';
 import MapLegend from '../../maps/ui/MapLegend';
 import MapMotionControl from '../../maps/ui/MapMotionControl';
 import MapPresetSwitcher from '../../maps/ui/MapPresetSwitcher';
@@ -34,7 +36,9 @@ const AIRPORT_AIRCRAFT_3D = Object.freeze({ liveries: true });
 // `onMapClick` gives the clicked point; `placingCode` also draws that stand's box at the pointer and a click gives the
 // point it snapped to (`{ latitude, longitude, snapped }`), `pendingLocation` draws the location waiting for «Guardar
 // ubicación» and `onCancelPlacing` is what Esc on the map does first. `weather` (PR M8, what useMdpcWeather answers)
-// gives the map its wind at the airfield; without it the map draws no weather, as on the console's apron.
+// gives the map its wind at the airfield; without it the map draws no weather, as on the console's apron. The wind opens
+// off and is the screen's choice (CLIMA-OPCIONAL, 29 November 2026), remembered under `weatherMemory` (a screen of
+// maps/core/weatherChoice.js, by default Mapa de posiciones).
 // The live traffic (PR M6) is optional and given whole by the screen, inside the OCC frame (maps/MapSituationGate.jsx):
 // `traffic` (useMapSituation's, read once when the map starts: the aircraft, their motion and the chosen flight's
 // route), `trafficSelection` (the chosen flight or aircraft, `{ kind: 'flight' | 'aircraft', id }`, which takes the
@@ -43,6 +47,10 @@ const AIRPORT_AIRCRAFT_3D = Object.freeze({ liveries: true });
 // movimiento», which show only on a map that moves its traffic. Without them it is the map it always was.
 // `focusSelectedOnStart` (U5): a stand the page opens with (a `stand=` link) is brought to the centre once the map is
 // ready, as a row of the list does; it starts with the legend folded. `legendFoldKey` folds the legend when it changes.
+// The legend (POS-02 and POS-05, 2026-11-28): `legendDefaultOpen` is how it starts when nothing is remembered (Mapa de
+// posiciones folds it up to 1440 px), `legendMemoryId` the id it remembers its button's fold by (occPanelMemory) and
+// `rightPanelOpen` says a panel floats open at the right of the map (the stand inspector): the open legend steps aside
+// while it is and comes back as the person left it, or flies out to the left of it when its button opens it.
 // `railTools` (CN-32) are the screen's own map tools, such as Mapa de posiciones' 2D/3D, «Centrar PUJ» and full screen:
 // they go in the map's control rail, after «Seguir» and before the pause.
 // `fixedOnAirport` (M9, only Mapa de posiciones; Planificación and the console stay as they are): the camera is held over
@@ -61,8 +69,9 @@ const PositionMap = forwardRef(function PositionMap({
   positions = EMPTY, selectedPositionId = null, onSelectPosition, viewMode = '2d', initialCamera, onCameraChange,
   allowBuildingExtrusion = false, dashboardLabels = false, onMapClick, placing = false, placingCode = null,
   pendingLocation = null, onCancelPlacing, weather, traffic, trafficSelection = null, onSelectTraffic,
-  focusSelectedOnStart = false, legendFoldKey = null, railTools = null, fixedOnAirport = false, onViewModeChange,
-  follow3dButton = false, insets, className = 'rounded-md', children,
+  focusSelectedOnStart = false, legendFoldKey = null, legendDefaultOpen = true, legendMemoryId = null,
+  rightPanelOpen = false, railTools = null, fixedOnAirport = false, onViewModeChange,
+  follow3dButton = false, insets, weatherMemory = WEATHER_SCREENS.positions, className = 'rounded-md', children,
 }, ref) {
   const { t } = useTranslation(positionsMapMessages);
   const { t: tMap } = useTranslation(mapMessages);
@@ -97,6 +106,8 @@ const PositionMap = forwardRef(function PositionMap({
     // A stand comes at least a step past the ramp fit (OccMap derives it from the screen).
     flyToPosition: id => mapRef.current?.flyToStand(id),
     flyToBounds: coords => mapRef.current?.flyToBounds(coords),
+    // A flight the search found (POS-04), where its aircraft is drawn.
+    flyToFlight: id => mapRef.current?.flyToFlight(id),
     // Frames the positions the page shows, as it always did.
     flyToAll: () => mapRef.current?.flyToBounds(positions.map(position => [position.longitude, position.latitude])),
     flyToPuj: () => mapRef.current?.flyToPuj(),
@@ -132,6 +143,7 @@ const PositionMap = forwardRef(function PositionMap({
       pitchMode={threeD ? '3d' : '2d'}
       onPitchModeChange={onViewModeChange}
       weather={weather}
+      weatherMemory={weatherMemory}
       groups={{ 'buildings-3d': allowBuildingExtrusion && threeD }}
       labels={{
         unavailableTitle: t('map.unavailableTitle'),
@@ -142,18 +154,22 @@ const PositionMap = forwardRef(function PositionMap({
       fallbackItems={fallbackItems}
       onFallbackSelect={id => onSelectPosition?.(positionIdOf(id))}
     >
-      {children}
+      {/* The control rail first among the map's children: the keyboard reaches it right after MapLibre's controls (TRA-02). */}
       <MapDock>
         <MapPresetSwitcher views={fixedOnAirport ? AIRPORT_VIEWS : undefined} toggle3d={!fixedOnAirport} />
         <MapFollowButton />
         {follow3dButton ? <MapFollow3dButton /> : null}
         {railTools}
         <MapMotionControl />
+        {/* «Clima» (CLIMA-OPCIONAL): the wind, chosen here even where «Capas» is not on the rail. */}
+        <MapWeatherMenu />
         {fixedOnAirport ? <MapLayersMenu /> : null}
         {/* A stand a link opens with is brought to the centre: the legend starts folded so it does not cover it. */}
-        <MapLegend defaultOpen={!dashboardLabels && !(focusSelectedOnStart && selectedPositionId != null)}
-          foldKey={legendFoldKey} />
+        <MapLegend
+          defaultOpen={legendDefaultOpen && !dashboardLabels && !(focusSelectedOnStart && selectedPositionId != null)}
+          foldKey={legendFoldKey} memoryId={legendMemoryId} besideRightPanel={rightPanelOpen} />
       </MapDock>
+      {children}
     </OccMap>
   );
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useId } from 'react';
 import { useTranslation } from '../../i18n/LanguageScope';
 import OccGlyph from './OccGlyph';
 import { occUiMessages } from './occUiMessages';
@@ -26,7 +27,7 @@ const FIGURE_LINK = 'rounded-sm underline decoration-occ-line-strong decoration-
  *   word «Atención» or «Urgente» for assistive technology. The figure itself never takes a hue.
  * - `loading` (or no `value` yet) shows «—», read as «Cargando»: never a zero that nobody counted.
  * - `isLowerBound` writes «≥3», read as «al menos 3», for a count the read cut short.
- * - `href` makes the figure a link to where the counted items are.
+ * - `href` makes the figure a link to where the counted items are, named by the label and the figure (TRA-03).
  * - `detail` says more of the figure on a line under it, on screen («1 abierta tras la salida», N30), and only once
  *   the figure is counted. `detailTone` `attention` or `urgent` puts that signal's glyph before it, with its word for
  *   assistive technology; the label and the figure keep the tile's own tone.
@@ -39,6 +40,8 @@ export default function OccStatTile({
   compact = false, className = '',
 }) {
   const { t, language } = useTranslation(occUiMessages);
+  const labelId = useId();
+  const linkId = useId();
   if (!OCC_STAT_TONES.includes(tone)) throw new RangeError(`Unknown OCC stat tone: ${String(tone)}`);
   if (!OCC_STAT_TONES.includes(detailTone)) throw new RangeError(`Unknown OCC stat tone: ${String(detailTone)}`);
   const pending = loading || value === null || value === undefined;
@@ -59,11 +62,18 @@ export default function OccStatTile({
     <div data-occ-stat="" data-tone={lit ? tone : 'neutral'} className={`min-w-0 ${className}`}>
       <dt className="flex items-center gap-1.5 text-xs font-medium text-occ-muted">
         {lit ? <OccGlyph name={tone} /> : null}
-        <span className="min-w-0">{label}</span>
+        {/* On a strip (compact) the label keeps to its tile's width, cut with an ellipsis, the whole of it in its title
+            and its accessible name (PAN-12, 29 November 2026). */}
+        <span id={labelId} className={compact ? 'min-w-0 truncate' : 'min-w-0'} title={compact ? label : undefined}>
+          {label}
+        </span>
         {lit ? <span className="sr-only">{`, ${SIGNALS[tone][language]}`}</span> : null}
       </dt>
       <dd className={`mt-0.5 ${compact ? FIGURE_COMPACT : FIGURE}`}>
-        {href && !pending ? <Link href={href} className={FIGURE_LINK}>{figure}</Link> : figure}
+        {/* A linked figure is named by its label and its figure («Escalas 0»), never by the figure alone (TRA-03). */}
+        {href && !pending
+          ? <Link href={href} id={linkId} aria-labelledby={`${labelId} ${linkId}`} className={FIGURE_LINK}>{figure}</Link>
+          : figure}
       </dd>
       {said ? (
         <dd data-occ-stat-detail="" className={`mt-0.5 flex items-start gap-1 text-xs ${

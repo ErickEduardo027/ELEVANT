@@ -29,11 +29,20 @@ const reviewPath = operationId => `/admin-occ/review?operationId=${encodeURIComp
 function PendingAction({ action, t, onAssign, onImport }) {
   if (!action) return null;
   const label = t(`pending.actions.${action.kind}`);
-  if (action.kind === 'review') return <Link href={reviewPath(action.target)} className={CONSOLE_ACTION}>{label}</Link>;
-  if (action.kind === 'chooseStand') return <Link href={POSITIONS_PATH} className={CONSOLE_ACTION}>{label}</Link>;
+  // Its name says which flight or operation it acts on, starting with the words it shows (TRA-03).
+  const subject = typeof action.subject === 'string' ? action.subject.trim() : '';
+  const name = subject === '' ? undefined : t(`pending.actionNames.${action.kind}`, { subject });
+  if (action.kind === 'review') {
+    return <Link href={reviewPath(action.target)} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
+  }
+  if (action.kind === 'chooseStand') {
+    return <Link href={POSITIONS_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
+  }
   const run = action.kind === 'assign' ? onAssign : onImport;
   if (typeof run !== 'function') return null;
-  return <button type="button" onClick={() => run(action.target)} className={CONSOLE_ACTION}>{label}</button>;
+  return (
+    <button type="button" onClick={() => run(action.target)} aria-label={name} className={CONSOLE_ACTION}>{label}</button>
+  );
 }
 
 function PendingItem({ item, t, language, onSelect, onAssign, onImport }) {

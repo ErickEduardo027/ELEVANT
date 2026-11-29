@@ -36,6 +36,18 @@
   /* How far from the right edge of the map the area in sight ends: at the control column, or further in at a panel
      floating left of it (its right inset already holds the column's reserve). */
   --occ-map-clear-right: max(var(--occ-map-inset-right, 0px), calc(var(--occ-map-rail) + var(--occ-map-gap)));
+  /* The widest menu of the rail (the legend, 20 rem at most; «Capas» is 18 rem) and the 20 rem data block of a chosen
+     flight or aircraft docked at the top left of the area in sight (ui/FlightDataBlock.jsx). */
+  --occ-map-flyout-width: 20rem;
+  --occ-map-block-width: 20rem;
+  /* Where the states at the top centre of the area in sight (the base-map notice, the traffic's chips, the screen's
+     notices) start and end (POS-13, 2026-11-28): the area in sight, or right of a docked data block and left of an open
+     menu of the rail, below. */
+  --occ-map-top-left: var(--occ-map-inset-left, 0px);
+  --occ-map-top-clear-right: var(--occ-map-clear-right);
+  /* The room the key at the bottom left leaves for MapLibre's nautical scale in the bottom right corner: the scale is
+     126 px wide in Rampa (PAN-13 and MON-15, 29 November 2026; 7rem, 112 px, let the altitude scale run under it). */
+  --occ-map-scale-room: 9rem;
   isolation: isolate;
   /* The map is the container of its narrow-map rule below (its root fills its parent, so its size does not depend on
      what it holds). */
@@ -254,6 +266,29 @@
   scrollbar-width: thin;
 }
 
+/* A legend opened beside a panel floating at the right of the map (POS-02, 2026-11-28: Mapa de posiciones' stand
+   inspector, ui/MapLegend.jsx `besideRightPanel`) flies out to the left of that panel, so it never covers the panel or
+   its close button; with no panel there it stays where it is. */
+.occ-map .occ-map-flyout[data-clear-right] {
+  right: max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)));
+}
+
+/* The states at the top centre of the area in sight keep clear of a data block docked at its top left and of an open
+   menu of the rail (POS-13, 2026-11-28: «No se pudo cargar el mapa base…» was cut by both at 1366 and 1440 px). */
+.occ-map:has(> [data-occ-data-block]) {
+  --occ-map-top-left: calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap) + var(--occ-map-block-width));
+}
+
+.occ-map:has(> .occ-map-dock .occ-map-flyout:not([hidden])) {
+  --occ-map-top-clear-right: max(var(--occ-map-clear-right),
+    calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px + var(--occ-map-flyout-width)));
+}
+
+.occ-map:has(> .occ-map-dock .occ-map-flyout[data-clear-right]:not([hidden])) {
+  --occ-map-top-clear-right: calc(max(calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px), var(--occ-map-clear-right))
+    + var(--occ-map-flyout-width) + 8px);
+}
+
 /* The key of the map at the bottom left of the area in sight: the credit of the aircraft data on the bottom line and,
    over it, the altitude scale of the traffic (ui/AltitudeLegend.jsx); both short of the control column and of the
    nautical scale of the bottom right corner. The scale clears the credit by the height the credit writes on the map
@@ -263,7 +298,7 @@
   z-index: 10;
   left: calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap));
   bottom: calc(var(--occ-map-inset-bottom, 0px) + var(--occ-map-gap));
-  max-width: calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap) - 7rem);
+  max-width: calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap) - var(--occ-map-scale-room));
 }
 
 .occ-map .occ-map-altitude {
@@ -272,7 +307,7 @@
   bottom: calc(var(--occ-map-inset-bottom, 0px) + var(--occ-map-gap) + var(--occ-map-credit-height, 24px) + 8px);
   left: calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap));
   width: min(30rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap)
-    - 7rem));
+    - var(--occ-map-scale-room)));
 }
 
 .occ-map .occ-map-altitude[data-open="false"] {
@@ -280,10 +315,18 @@
 }
 
 /* A narrow area in sight writes fewer ticks, so their numbers never run into each other: the minor ones go first, then
-   all but 0, 10 000 and 40 000+, and last 10 000 (INT, 2026-11-28: Panorama at 1366 px with «Meteorología PUJ» open
+   all but 0, 10,000 and 40,000+, and last 10,000 (INT, 2026-11-28: Panorama at 1366 px with «Meteorología PUJ» open
    leaves the scale a few centimetres). The gradient keeps every stop. */
 .occ-map .occ-map-altitude {
   container-type: inline-size;
+}
+
+/* «40,000+» ends at the bar's end (PAN-13), so «30,000», a tenth of the bar before it, has room only on a scale wider
+   than the 30rem the key takes at most: it goes first. */
+@container (max-width: 38rem) {
+  .occ-map .occ-map-altitude [data-altitude-tick="30000"] {
+    visibility: hidden;
+  }
 }
 
 @container (max-width: 27rem) {
@@ -310,10 +353,9 @@
   position: absolute;
   z-index: 11;
   top: calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap));
-  left: calc(var(--occ-map-inset-left, 0px)
-    + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2);
-  max-width: min(36rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)
-    - 2 * var(--occ-map-gap)));
+  left: calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2);
+  max-width: min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)
+    - 2 * var(--occ-map-gap))));
   transform: translateX(-50%);
 }
 
@@ -324,12 +366,11 @@
   position: absolute;
   z-index: 11;
   top: calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap));
-  left: calc(var(--occ-map-inset-left, 0px)
-    + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2);
+  left: calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2);
   display: flex;
   width: max-content;
-  max-width: min(36rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)
-    - 2 * var(--occ-map-gap)));
+  max-width: min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)
+    - 2 * var(--occ-map-gap))));
   flex-direction: column;
   align-items: center;
   gap: 8px;
@@ -357,12 +398,11 @@
   position: absolute;
   z-index: 11;
   top: calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap));
-  left: calc(var(--occ-map-inset-left, 0px)
-    + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2);
+  left: calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2);
   display: flex;
   width: max-content;
-  max-width: min(36rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)
-    - 2 * var(--occ-map-gap)));
+  max-width: min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)
+    - 2 * var(--occ-map-gap))));
   flex-direction: column;
   align-items: center;
   gap: 8px;
@@ -414,13 +454,21 @@
   bottom: auto;
 }
 
-/* While it is open in the right slot, the scale and the credits of the bottom right corner move left of it, so «i»
-   stays in reach and nothing shows through the panel (INT, 2026-11-28: «Muy cerca» at 1920 px). */
+/* While it is open in the right slot, the area in sight ends left of it (--occ-map-clear-right): the scale and the
+   credits of the bottom right corner, the altitude scale, the credit and the screen's notices move left of it, so «i»
+   stays in reach and nothing shows through the panel (INT, 2026-11-28: «Muy cerca» at 1920 px; SEG-03, 2026-11-29:
+   Panorama at 1366 px). The orbit's camera leaves it the same room (ui/stageInsets.js: followPanelPadding). */
 @container occ-map (min-width: 36.0625rem) {
-  .occ-map:has(.occ-map-follow-panel[data-open="true"]) > .occ-map-host .maplibregl-ctrl-bottom-right {
-    right: max(var(--occ-map-clear-right),
-      calc(var(--occ-map-rail-reserve) + min(20rem, 100% - var(--occ-map-rail-reserve) - var(--occ-map-gap))));
+  .occ-map:has(.occ-map-follow-panel[data-open="true"]) > * {
+    --occ-map-clear-right: max(var(--occ-map-inset-right, 0px), calc(var(--occ-map-rail-reserve)
+      + min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)) + var(--occ-map-gap)));
   }
+}
+
+/* MON-07 (2026-11-29): a data block docked on the map (Monitoreo, flight-monitoring/components/FlightMap.jsx) gives way
+   to the open panel of «Seguir en 3D», which names the same flight and has «Dejar de seguir»; folded, it is back. */
+.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-docked-block {
+  display: none;
 }
 
 /* A narrow map (beside a list and an inspector on a 1366 px laptop, or on a phone): the credit of the aircraft data

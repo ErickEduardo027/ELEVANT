@@ -362,7 +362,7 @@ describe('OccShellProvider', () => {
     expect(screen.getByRole('button', { name: 'Sin alertas' })).toBeInTheDocument();
     expect(screen.queryByTestId('notifications-badge')).not.toBeInTheDocument();
     // The live link is the shell's: connecting until the observer reports.
-    expect(screen.getByRole('button', { name: 'Reconectando' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Conectando' })).toBeInTheDocument();
     act(() => created[0].onStatus({ hubs: hubs('Connected', 'Connected'), lastOkAt: Date.now(), lastErrorAt: null,
       failingSince: null }));
     expect(screen.getByRole('button', { name: 'En vivo' })).toBeInTheDocument();
@@ -552,7 +552,8 @@ describe('OccShellProvider', () => {
     const { created, createObserver } = fakeObservers();
     render(frame(null, { createObserver }));
     await flush();
-    expect(shell.live).toEqual({ state: 'reconnecting', since: START, lastOkAt: null });
+    // A normal open connects; it does not reconnect (TRB-01).
+    expect(shell.live).toEqual({ state: 'connecting', since: START, lastOkAt: null });
 
     act(() => created[0].onStatus({ hubs: hubs('Connected', 'Connected'), lastOkAt: START, lastErrorAt: null,
       failingSince: null }));
@@ -617,7 +618,7 @@ describe('OccShellProvider', () => {
     // A session without an account id, or a test that leaves observing off, starts nothing.
     auth.session = { accountId: 'test-admin_occ', stationScopes: [] };
     const unknown = render(frame(null, { createObserver }));
-    expect(shell.live.state).toBe('reconnecting');
+    expect(shell.live.state).toBe('connecting');
     await flush(60_000);
     // Nothing tells such a tab that its picture is current.
     expect(shell.live.state).toBe('offline');

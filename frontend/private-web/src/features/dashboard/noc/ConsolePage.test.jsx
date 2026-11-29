@@ -17,6 +17,7 @@ import { DepartmentAccessProvider } from '../../access/DepartmentAccessContext';
 import { createOccShellValue, OccShellTestProvider } from '../../admin-occ/shell/testing/occShellFixtures';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { MODE_3D_STORAGE_KEY } from '../../maps/core/aircraft3d';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests, setWeatherKey } from '../../maps/core/weatherChoice';
 import { createRegionWeatherScenario } from '../../maps/testing/weatherFixtures';
 import { attachStandGeometry } from '../../maps/stands/standModel';
 import { MIN_VISIBLE_MAP_PX, STAGE_SIDE_EDGE } from '../../maps/ui/stageInsets';
@@ -294,6 +295,7 @@ afterEach(() => {
   act(() => resetLanguageForTests('es'));
   resetPanelFoldsForTests();
   resetClosedArrivalsForTests();
+  resetWeatherChoicesForTests();
   FakeResizeObserver.instances = [];
   laidOut?.mockRestore();
   laidOut = null;
@@ -314,8 +316,20 @@ describe('the OCC console', () => {
     // Región, tilted (cameraPresets.js: CAMERA_3D_WIDE), north up.
     await waitFor(() => expect(map.getPitch()).toBe(35));
     expect(map.getBearing()).toBe(0);
-    // The regional layers are in the style, and their reads went through the injected adapter once each; the wind grid,
-    // not drawn yet, is not read (2026-11-28).
+    // The weather opens off (CLIMA-OPCIONAL, 29 November 2026): no weather source in the map and no regional read,
+    // while «Meteorología PUJ» stays (below).
+    const weatherSources = () => Object.keys(map.getStyle().sources).filter(id => id.startsWith('occ-weather-'));
+    expect(weatherSources()).toEqual([]);
+    expect(regionWeatherService.calls).toEqual([]);
+    expect(screen.getByTestId('weather-panel')).toBeInTheDocument();
+    // Turned on in Panorama, the regional layers come into the map, and their reads go through the injected adapter
+    // once each; the wind grid, not drawn yet, is not read (2026-11-28).
+    act(() => {
+      for (const key of ['weather.loop', 'weather.radar', 'weather.stations', 'weather.sigmet', 'weather.wind']) {
+        setWeatherKey(WEATHER_SCREENS.console, key, true);
+      }
+    });
+    await waitFor(() => expect(weatherSources()).toContain('occ-weather-stations'));
     const sources = Object.keys(map.getStyle().sources);
     for (const id of ['occ-weather-loop-0', 'occ-weather-radar-0', 'occ-weather-stations', 'occ-weather-sigmet',
       'occ-weather-wind']) expect(sources, id).toContain(id);
@@ -483,9 +497,11 @@ describe('the OCC console', () => {
     expect(within(pending).getByText(/ZZ610 sin agente/)).toBeInTheDocument();
     const day = stationDay().replaceAll('-', '');
     expect(within(pending).getByText(`PUJ-${day}-005 por revisar`)).toBeInTheDocument();
-    expect(within(pending).getByRole('link', { name: 'Revisar' }))
+    // Each action names the flight or the operation it acts on (TRA-03).
+    expect(within(pending).getByRole('link', { name: `Revisar PUJ-${day}-005` }))
       .toHaveAttribute('href', `/admin-occ/review?operationId=${reviewQueue().operations[0].operationId}`);
-    expect(within(pending).getAllByRole('link', { name: 'Elegir posición' })[0]).toHaveAttribute('href', '/admin-occ/positions-map');
+    expect(within(pending).getByRole('link', { name: 'Elegir posición para ZZ610' })).toHaveAttribute('href', '/admin-occ/positions-map');
+    expect(within(pending).getByRole('button', { name: 'Asignar agente a ZZ500' })).toHaveTextContent(/^Asignar agente$/);
   });
 
   it('Importar vuelos opens the import dialog over the console', async () => {
@@ -515,7 +531,7 @@ describe('the OCC console', () => {
     await boardReady();
     const pending = within(region('Alertas')).getByRole('region', { name: 'Pendientes de la jornada' });
     const item = (await within(pending).findByText(/ZZ500 sin agente/)).closest('li');
-    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente a ZZ500' }));
     const day = stationDay().replaceAll('-', '');
     const drawer = await screen.findByRole('dialog', { name: `Asignación de PUJ-${day}-003` });
     await waitFor(() => expect(drawer).toHaveTextContent('success'));
@@ -536,7 +552,7 @@ describe('the OCC console', () => {
       renderConsole({ services });
       await act(async () => { await vi.advanceTimersByTimeAsync(500); });
       const item = within(pendingRegion()).getByText(/ZZ500 sin agente/).closest('li');
-      act(() => { fireEvent.click(within(item).getByRole('button', { name: 'Asignar agente' })); });
+      act(() => { fireEvent.click(within(item).getByRole('button', { name: 'Asignar agente a ZZ500' })); });
       await act(async () => { await vi.advanceTimersByTimeAsync(50); });
       const drawer = screen.getByRole('dialog', { name: /^Asignación de/ });
       expect(drawer).toHaveTextContent('success');
@@ -557,7 +573,7 @@ describe('the OCC console', () => {
     renderConsole();
     await boardReady();
     const item = (await within(pendingRegion()).findByText(/ZZ500 sin agente/)).closest('li');
-    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Asignar agente a ZZ500' }));
     const drawer = await screen.findByRole('dialog', { name: /^Asignación de/ });
     await userEvent.click(within(drawer).getByRole('button', { name: 'Liberar agente' }));
     expect(await screen.findByText('Agente liberado. Ya puedes asignar a otro.')).toBeInTheDocument();
@@ -802,6 +818,8 @@ describe('the OCC console', () => {
     // «Llegadas»: the demo arrival still to import, without a stand and due within the hour; the map draws its aircraft
     // where its demo clock puts it (PR M6), an estimated position, so its strip also says «est.».
     await waitFor(() => expect(body()).toHaveTextContent('ZZ9001'));
+    // The map's picture renders as a transition (PERF-FLUIDEZ, 2026-11-29): the strip's «est.» can follow the strip.
+    await waitFor(() => expect(marksOf(body())).toEqual(expect.arrayContaining(['attention', 'demo', 'estimated'])));
     await waitFor(() => expect(legendKeys()).toEqual(marksOf(body())));
     expect(legendKeys()).toEqual(expect.arrayContaining(['attention', 'demo', 'estimated']));
     expect(legend()).toHaveTextContent('Atención');
@@ -981,10 +999,11 @@ describe('the camera around the panels', () => {
     expect(map.getZoom()).toBeCloseTo(zoom, 6);
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'approach');
     // The console's dock moves its traffic like the other OCC maps and offers «Pausar movimiento»; paused, the button
-    // says «Reanudar movimiento» without a status line, so the dock stays one row beside the panels.
+    // says «Reanudar movimiento» and a short chip «Pausado» says the state (PAN-07): the time it holds is in the
+    // provenance line at the foot of the map.
     await userEvent.click(screen.getByRole('button', { name: 'Pausar movimiento' }));
     expect(screen.getByRole('button', { name: 'Reanudar movimiento' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(screen.getByTestId('map-motion-control')).queryByRole('status')).toBeNull();
+    expect(within(screen.getByTestId('map-motion-control')).getByRole('status')).toHaveTextContent(/^Pausado$/);
     // M4: the rail also carries «Seguir en 3D», right after the views (Panorama has no rail «Seguir», the S key is it).
     const dock = screen.getByTestId('map-preset-switcher').parentElement;
     expect(within(dock).getByRole('button', { name: 'Seguir en 3D' })).toHaveAttribute('aria-pressed', 'false');
@@ -1003,6 +1022,31 @@ describe('the camera around the panels', () => {
     });
     expect(movedToSince(map, from, aircraft, AIRCRAFT_TOLERANCE)).toBe(-1);
     expect(near(map.getCenter(), [-68.3, 18.6])).toBe(true);
+  });
+
+  // SEG-07 (QA-SEGUIR3D, 2026-11-29): a reload of a followed flight (flightId=…&follow=1) keeps following: the console's
+  // opening framing leaves the camera to follow mode, and nothing says «Dejaste de seguir a —».
+  it('a page opened with follow=1 keeps following the flight, without the opening framing (SEG-07)', async () => {
+    const demoFix = nowMs => ({ ...airPicture({ now: nowMs, trails: 'none' }).aircraft[0], hex: 'f1c901',
+      callsign: 'ZZZ9001', registration: 'ZZ-TST5', latitude: 18.48, longitude: -68.62,
+      matchedFlightKey: DEMO_FLIGHT_KEYS.arrival, matchedBy: 'Callsign', trail: [] });
+    const mapService = createSimulatedOccMapAdapter({ scenario: {
+      picture: ({ nowMs, stationId, trails }) => {
+        const picture = airPicture({ now: nowMs, stationId, trails });
+        return { ...picture, aircraft: [...picture.aircraft, demoFix(nowMs)] };
+      },
+      flights: ({ nowMs, stationId }) => mapFlights({ now: nowMs, stationId, demo: true }),
+    } });
+    const { map } = renderConsole({ mapService, url: `${PAGE}?flightId=${DEMO_FLIGHT_KEYS.arrival}&follow=1` });
+    await boardReady();
+    await act(async () => fake.state.emit(map, 'style.load'));
+    await act(async () => {
+      fake.state.emit(map, 'idle');
+      await new Promise(resolve => { setTimeout(resolve, 0); });
+    });
+    expect(search().get('follow')).toBe('1');
+    expect(search().get('flightId')).toBe(DEMO_FLIGHT_KEYS.arrival);
+    expect(screen.queryByText(/Dejaste de seguir/)).toBeNull();
   });
 });
 
@@ -1138,7 +1182,9 @@ describe('the weather pill', () => {
   const pill = () => screen.getByRole('button', { name: /Viento|observación|meteorológica/ });
 
   it('shows the MDPC observation with its wind, QNH, age and unofficial source, and its detail', async () => {
-    weatherView.current = weatherOf('success', observation(20));
+    // PAN-11: the pill counts on the console's server clock, read every 15 s like «Meteorología PUJ»'s: 20.5 minutes
+    // ago is «hace 20 min» at any instant of that step.
+    weatherView.current = weatherOf('success', observation(20.5));
     renderConsole();
     expect(pill()).toHaveTextContent('Viento 100° · 13 kt · ráfagas 25 kt');
     expect(pill()).toHaveTextContent('QNH 1015');
@@ -1224,7 +1270,7 @@ describe('the console in English', () => {
       .findByRole('tablist', { name: 'Board view', hidden: true });
     const pending = within(region('Alerts')).getByRole('region', { name: 'Open items of the day' });
     const item = (await within(pending).findByText(/ZZ500 without an agent/)).closest('li');
-    await userEvent.click(within(item).getByRole('button', { name: 'Assign agent' }));
+    await userEvent.click(within(item).getByRole('button', { name: 'Assign agent to ZZ500' }));
     const drawer = await screen.findByRole('dialog', { name: /^Asignación de/ });
     await userEvent.click(within(drawer).getByRole('button', { name: 'Liberar agente' }));
     expect(await screen.findByText('Agent released. You can assign another one.')).toBeInTheDocument();

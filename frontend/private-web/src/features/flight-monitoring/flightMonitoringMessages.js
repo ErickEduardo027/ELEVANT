@@ -61,6 +61,8 @@ export const flightMonitoringMessages = {
         scheduled: 'Programado',
         landed: 'Aterrizó',
         departed: 'Salió',
+        // PAN-02: a departure whose aircraft the live ADS-B shows in the air, before its actual time.
+        airborne: 'En vuelo',
         inOperation: 'En operación',
         cancelled: 'Cancelado',
         diverted: 'Desviado',
@@ -81,7 +83,10 @@ export const flightMonitoringMessages = {
     empty: {
       'no-flights': {
         title: 'Sin vuelos para mostrar',
-        description: 'No hay vuelos relacionados con la estación en este momento.',
+        // MON-09: the board lists the imported flights only; the map also draws those still to import.
+        description: 'Ningún vuelo importado todavía.',
+        onMap: 'Ningún vuelo importado todavía: el mapa tiene {count} vuelos de AVIAM sin importar. Impórtalos desde «Por importar» o con «Importar vuelos» en el tablero de Panorama.',
+        onMapOne: 'Ningún vuelo importado todavía: el mapa tiene 1 vuelo de AVIAM sin importar. Impórtalo desde «Por importar» o con «Importar vuelos» en el tablero de Panorama.',
       },
       'no-results': {
         title: 'Sin resultados',
@@ -185,6 +190,7 @@ export const flightMonitoringMessages = {
         scheduled: 'Scheduled',
         landed: 'Landed',
         departed: 'Departed',
+        airborne: 'Airborne',
         inOperation: 'In operation',
         cancelled: 'Cancelled',
         diverted: 'Diverted',
@@ -205,7 +211,9 @@ export const flightMonitoringMessages = {
     empty: {
       'no-flights': {
         title: 'No flights to show',
-        description: 'There are no flights related to the station right now.',
+        description: 'No flights imported yet.',
+        onMap: 'No flights imported yet: the map has {count} AVIAM flights not imported. Import them from «To import» or with «Import flights» on the Panorama board.',
+        onMapOne: 'No flights imported yet: the map has 1 AVIAM flight not imported. Import it from «To import» or with «Import flights» on the Panorama board.',
       },
       'no-results': {
         title: 'No results',

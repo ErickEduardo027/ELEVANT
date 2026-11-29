@@ -4,8 +4,10 @@ import { createImageResolver } from '../style/mapImages';
 import { buildOccStyle, globeProjection, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
-  liveEngineCount, ORBIT_AIR_TILES,
+  liveEngineCount, ORBIT_AIR_TILES, TILE_LOD,
 } from './mapEngine';
+import { BASEMAP_SOURCE_ID } from '../style/basemapLayers';
+import { mercatorCameraForBounds } from './cameraPresets';
 import { occSky } from './mapSky';
 import { MAPLIBRE_WORKER_URL } from './workerUrl';
 
@@ -594,6 +596,70 @@ describe('map engine', () => {
     expect(map.calls.filter(call => call.method === 'setMinZoom').map(call => call.args[0])).toEqual([13, ENGINE_MIN_ZOOM, 13]);
   });
 
+  // QA of 2026-11-28 (TRA-01): MapLibre constrains the camera into new limits without a move event.
+  it('setCameraLimits that move the camera announce it with one jump where it stands, and only then', () => {
+    const onCamera = vi.fn();
+    const { engine, map } = setup({ camera: { center: [-68.36, 18.57], zoom: 7.8 }, onCamera });
+    engine.setCameraLimits({ maxBounds: null, minZoom: 4.5 });
+    expect(map.calls.filter(call => call.method === 'jumpTo')).toEqual([]);
+    expect(onCamera).not.toHaveBeenCalled();
+    engine.setCameraLimits({ maxBounds: null, minZoom: 13 });
+    expect(map.getZoom()).toBe(13);
+    expect(map.calls.filter(call => call.method === 'jumpTo')).toHaveLength(1);
+    expect(onCamera).toHaveBeenLastCalledWith(expect.objectContaining({ zoom: 13 }), { byUser: false });
+  });
+
+  // QA of 2026-11-28 (TRB-02): the panels are measured before MapLibre's throttled ResizeObserver resizes the map.
+  // MapLibre 6's Map has no public `transform` (2026-11-29): the canvas, which MapLibre sizes as its transform, says it.
+  it('syncSize resizes the map only when its container no longer has the size of its canvas', () => {
+    const onResize = vi.fn();
+    const { engine, map, state } = setup({ onResize });
+    const box = map.getContainer();
+    let size = { width: 1440, height: 900 };
+    Object.defineProperties(box, {
+      clientWidth: { configurable: true, get: () => size.width },
+      clientHeight: { configurable: true, get: () => size.height },
+    });
+    expect(map.transform).toBeUndefined();
+    vi.spyOn(map, 'resize').mockImplementation(() => {
+      state.resize(map, size);
+      return map;
+    });
+    expect(engine.syncSize()).toBe(false);
+    // A fractional container is floored, as MapLibre's _containerDimensions floors it.
+    size = { width: 1440.6, height: 900.4 };
+    expect(engine.syncSize()).toBe(false);
+    size = { width: 1366, height: 768 };
+    expect(engine.syncSize()).toBe(true);
+    expect(map.resize).toHaveBeenCalledTimes(1);
+    expect(onResize).toHaveBeenCalledTimes(1);
+    expect(engine.syncSize()).toBe(false);
+    // A container without size (hidden) is left alone.
+    size = { width: 0, height: 0 };
+    expect(engine.syncSize()).toBe(false);
+  });
+
+  // QA of 2026-11-28 (MON-02, MON-14): MapLibre's globe helper ignores asymmetric padding.
+  it('fits north-up boxes in Web Mercator with their padding while the globe is drawn', () => {
+    const { engine, map } = setup();
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    const box = [[-72.1, 17.3], [-65.2, 20.1]];
+    const padding = { top: 0, right: 112, bottom: 0, left: 404 };
+    // No `transform` on MapLibre 6's Map: the viewport is the canvas's CSS size (1440 × 900 in the fake).
+    expect(map.transform).toBeUndefined();
+    // Flat: MapLibre's own answer.
+    engine.cameraForBounds(box, { padding, absolutePadding: true });
+    expect(fit).toHaveBeenCalledTimes(1);
+    Object.defineProperty(map, 'style', { configurable: true, get: () => ({ projection: { transitionState: 1 } }) });
+    const camera = engine.cameraForBounds(box, { padding, absolutePadding: true, bearing: 0 });
+    expect(fit).toHaveBeenCalledTimes(1);
+    expect(camera).toEqual(mercatorCameraForBounds(box, { width: 1440, height: 900, padding, maxZoom: map.getMaxZoom() }));
+    // A bearing (follow mode) or a relative padding stays MapLibre's.
+    engine.cameraForBounds(box, { padding, absolutePadding: true, bearing: 30 });
+    engine.cameraForBounds(box, { padding });
+    expect(fit).toHaveBeenCalledTimes(3);
+  });
+
   it('setGroupVisibility toggles only the layers of that group', () => {
     const { engine, map } = ready(setup());
     const stands = groupLayerIds(STYLE, 'stands');
@@ -732,6 +798,72 @@ describe('map engine', () => {
     expect(map.featureStateOf('occ-stands', 'A2')).toEqual({ selected: true });
   });
 
+  it('CLIMA-OPCIONAL: an optional part starts out of the map and comes in where the style puts it, without setStyle', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/Clouds/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';
+    const pinned = latest.replace('/default/default/', '/default/2026-11-13T14:50:00Z/');
+    const weather = {
+      sources: {
+        'occ-weather-goes': { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 6 },
+        'occ-weather-wind': { type: 'geojson' },
+      },
+      layers: [
+        { slot: 'weather', id: 'occ-weather-goes-image', type: 'raster', source: 'occ-weather-goes',
+          layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.goes' } },
+        { slot: 'stands', id: 'occ-weather-wind-arrow', type: 'symbol', source: 'occ-weather-wind',
+          metadata: { 'occ:group': 'weather.wind', 'occ:pick': 'wind', 'occ:minThreshold': 'codes' } },
+      ],
+    };
+    const style = buildOccStyle({ overlays: [OVERLAY, weather] });
+    const optional = { weather: { sources: Object.keys(weather.sources), layers: weather.layers.map(layer => layer.id),
+      shown: false } };
+    const context = setup({ style, optional });
+    const { engine, map, state } = context;
+    // Out of the map at start: neither its sources nor its layers, and the rest of the style as it is.
+    expect(map.options.style.layers.map(layer => layer.id)).toEqual(style.layers.map(layer => layer.id)
+      .filter(id => !id.startsWith('occ-weather-')));
+    expect(Object.keys(map.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    // What is asked of it meanwhile is kept for when it comes in.
+    engine.setGroupVisibility('weather.wind', true);
+    engine.applyThresholds({ codes: 15 });
+    engine.setRasterTiles('occ-weather-goes', [pinned]);
+    ready(context);
+    expect(engine.isOptionalShown('weather')).toBe(false);
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(engine.pickAt({ x: 10, y: 10 })).toBeNull();
+
+    engine.setOptionalShown('weather', true);
+    expect(engine.isOptionalShown('weather')).toBe(true);
+    const ids = map.layerIds();
+    expect(ids.indexOf('occ-weather-goes-image')).toBe(ids.indexOf('slot-reference') - 1);
+    expect(ids.indexOf('occ-weather-wind-arrow')).toBeLessThan(ids.indexOf('slot-routes'));
+    expect(ids.indexOf('occ-weather-wind-arrow')).toBeGreaterThan(ids.indexOf('occ-stand-points'));
+    expect(map.getSource('occ-weather-goes').serialize().tiles).toEqual([pinned]);
+    expect(map.getLayer('occ-weather-wind-arrow').layout.visibility).toBe('visible');
+    expect(map.getLayer('occ-weather-goes-image').layout.visibility).toBe('none');
+    expect(map.getLayer('occ-weather-wind-arrow').minzoom).toBe(15);
+    expect(map.calls.some(call => call.method === 'setStyle')).toBe(false);
+    // The same value again changes nothing.
+    const added = map.calls.filter(call => call.method === 'addLayer').length;
+    engine.setOptionalShown('weather', true);
+    expect(map.calls.filter(call => call.method === 'addLayer')).toHaveLength(added);
+
+    // A context loss keeps it in the map once shown.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual(['occ-weather-goes-image',
+      'occ-weather-wind-arrow']);
+
+    // Out again: its layers and its sources go.
+    engine.setOptionalShown('weather', false);
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(map.getSource('occ-weather-goes')).toBeUndefined();
+    expect(map.getSource('occ-weather-wind')).toBeUndefined();
+    // An unknown part is ignored.
+    expect(() => engine.setOptionalShown('nothing', true)).not.toThrow();
+    expect(engine.isOptionalShown('nothing')).toBe(false);
+  });
+
   it('setRasterTiles sets the tiles and restores them after a context loss', () => {
     // A raster source of PR M8 (a satellite image of GIBS), its tiles the latest image until they are pinned.
     const latest = 'https://gibs.example/wmts/epsg3857/best/Clouds/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';
@@ -776,6 +908,54 @@ describe('map engine', () => {
     engine.destroy();
     expect(() => engine.setRasterTiles('occ-weather-goes', [latest])).not.toThrow();
     expect(map.calls.filter(call => call.method === 'setTiles')).toHaveLength(2);
+  });
+
+  // TRB-04 (2026-11-29): MapLibre 6.16 takes new tiles at once, so a layer shown in the same frame asks for every tile in
+  // view, and the `content` of setTiles one frame later reloads them as expired, asking for each one twice.
+  it('shows a hidden raster given new tiles only once MapLibre has taken them, so no tile is asked for twice', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/GeoColor/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png';
+    const at = time => latest.replace('/default/default/', `/default/${time}/`);
+    const style = buildOccStyle({ overlays: [OVERLAY, {
+      sources: Object.fromEntries([0, 1].map(index => [`occ-weather-loop-${index}`,
+        { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 7 }])),
+      layers: [0, 1].map(index => ({ slot: 'weather', id: `occ-weather-loop-${index}-image`, type: 'raster',
+        source: `occ-weather-loop-${index}`, layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.loop' } })),
+    }] });
+    const { engine, map, state } = ready(setup({ style }));
+    const visibility = index => map.getLayoutProperty(`occ-weather-loop-${index}-image`, 'visibility');
+    // The loop opens: both frames pinned, then the group shown, in the same commit. Source 1 already had its tiles.
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:00:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    expect(visibility(0)).toBe('none');
+    expect(visibility(1)).toBe('visible');
+    // Another source's reload changes nothing; its own `content` shows it.
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-1', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('none');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('visible');
+    // A layer already drawn keeps being drawn when its source gets new tiles (TRB-05: only the frame that changed):
+    // MapLibre does not ask again for a tile already in view, and the `content` asks for each once while the tile before
+    // is still drawn (review of 2026-11-29).
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:10:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    expect(visibility(0)).toBe('visible');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('visible');
+    // The same for a visible raster given new tiles with no group change (the radar re-pinned every 5 minutes).
+    engine.setRasterTiles('occ-weather-loop-1', [at('2026-11-29T14:10:00Z')]);
+    expect(visibility(1)).toBe('visible');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-1', sourceDataType: 'content' });
+    expect(visibility(1)).toBe('visible');
+    expect(map.calls.filter(call => call.method === 'setLayoutProperty'
+      && call.args?.[0] === 'occ-weather-loop-1-image' && call.args?.[2] === 'none')).toHaveLength(0);
+    // Hidden again before the `content`: it stays hidden after it.
+    engine.setGroupVisibility('weather.loop', false);
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:20:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    engine.setGroupVisibility('weather.loop', false);
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('none');
+    expect(visibility(1)).toBe('none');
   });
 
   // Hotfix of 2026-11-28, step 2: a frame of the satellite loop whose tiles fail, by an `error` or by a quiet 404.
@@ -1218,8 +1398,12 @@ describe('map engine', () => {
     engine.setCameraLimits({});
     engine.jumpTo({ zoom: 16, elevation: 5_000 });
     expect([map.getMaxZoom(), map.transformConstrain]).toEqual([ENGINE_MAX_ZOOM, null]);
-    // The overlay sources are never touched: no source call at all.
-    expect(map.calls.slice(from).some(call => /Source|setTiles|setUrl|setStyle/.test(call.method))).toBe(false);
+    // The overlay sources are never touched: no source call but the base map's zoom function (2026-11-29,
+    // applyAirTileZoom), built once with MapLibre's own LOD.
+    const sourceCalls = map.calls.slice(from).filter(call => /Source|setTiles|setUrl|setStyle/.test(call.method));
+    expect(sourceCalls.map(call => [call.method, ...call.args])).toEqual([
+      ['setSourceTileLodParams', ...TILE_LOD.full, BASEMAP_SOURCE_ID],
+    ]);
   });
 
   it('a second «Seguir en 3D» in the air lowers the maxZoom to 18 again and nothing lifts it while in the air (FOLLOW-ALTITUD)', () => {
@@ -1252,6 +1436,48 @@ describe('map engine', () => {
     // Down again, the orbit gives back the latest screen limit (24) over its own 22.
     engine.setOrbitMode(false);
     expect([map.getMaxZoom(), map.transformConstrain]).toEqual([24, null]);
+  });
+
+  it('in the air no base map tile is reparsed past its z14, so a camera that travels asks for each tile once (FOLLOW-ALTITUD, 2026-11-29)', () => {
+    const context = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 17 } }));
+    const { engine, map, state } = context;
+    const basemap = () => map.getSource(BASEMAP_SOURCE_ID);
+    const overlays = () => [...map.sources.values()].filter(source => source.type !== 'vector');
+    expect(basemap().type).toBe('vector');
+    // The zoom a tile under the camera wants at cruise (covering_tiles.ts: measured to the centre up at the aircraft).
+    const wants = 20.6;
+    engine.setOrbitMode(true);
+    engine.jumpTo({ center: [-68.36, 18.57], zoom: 20.9, pitch: 74, elevation: 0 });
+    expect(basemap().calculateTileZoom).toBeUndefined();
+    // From 300 m: capped at the source's maxzoom (14), a tile farther away keeps the lower zoom it wants.
+    engine.jumpTo({ zoom: 20.9, pitch: 82, elevation: 10_000 });
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    expect(basemap().calculateTileZoom(11.2, 0, 0, 0, 36.87)).toBe(11.2);
+    // The overlays (GeoJSON, raster) keep MapLibre's own.
+    expect(overlays().every(source => source.calculateTileZoom === undefined)).toBe(true);
+    // Once, not every frame.
+    const capped = basemap().calculateTileZoom;
+    for (let frame = 0; frame < 10; frame += 1) engine.jumpTo({ center: [-68.36 - frame * 1e-3, 18.57], elevation: 10_000 });
+    expect(basemap().calculateTileZoom).toBe(capped);
+    // The 3D watchdog's fewer tiles (setTileLod) in the air: its function, capped too; back to full, capped again.
+    engine.setTileLod('reduced');
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    expect(map.calls.filter(call => call.method === 'setSourceTileLodParams').at(-1).args.slice(0, 2))
+      .toEqual([...TILE_LOD.reduced]);
+    engine.setTileLod('full');
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    // A context loss rebuilds the style: its new base map is capped once it is ready.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(basemap().calculateTileZoom?.(wants, 0, 0, 0, 36.87)).toBe(14);
+    // Down under 150 m the function the source had is back, and with «Dejar de seguir» too.
+    engine.jumpTo({ zoom: 20.9, elevation: 100 });
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(wants);
+    engine.jumpTo({ zoom: 20.9, elevation: 10_000 });
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    engine.setOrbitMode(false);
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(wants);
   });
 
   it('setCameraLimits and setOrbitMode do not fight: the orbit keeps zoom 22 and gives back the latest limits (M4, M9)', () => {
@@ -1372,6 +1598,100 @@ describe('map engine', () => {
     expect(skyCalls()).toHaveLength(3);
     // The sky is a property of the style: never a setStyle.
     expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('a map with the globe warms the globe programs at rest, from each painter, and lets go on destroy (PERF-FLUIDEZ, 2026-11-29)', () => {
+    const context = ready(setup({ style: buildOccStyle({ basemap: false, projection: 'globe' }) }));
+    const { engine, map, state } = context;
+    const linked = [];
+    const programCache = {
+      programs: {},
+      getProgram(variant) {
+        const key = `${variant.name}/${variant.projectionShaderVariant.name}`;
+        if (!this.programs[key]) linked.push(key);
+        this.programs[key] ||= { key };
+        return this.programs[key];
+      },
+    };
+    const own = programCache.getProgram;
+    map.painter = { programCache };
+    const style = { projection: { name: 'globe', _verticalPerspectiveProjection: {
+      shaderVariantName: 'globe', shaderDefine: '#define GLOBE', shaderPreludeCode: { vertexSource: '' },
+    } } };
+    Object.defineProperty(map, 'style', { configurable: true, get: () => style });
+    const idle = [];
+    vi.stubGlobal('requestIdleCallback', task => idle.push(task));
+    const repaints = () => map.calls.filter(call => call.method === 'triggerRepaint').length;
+    const before = repaints();
+    state.emit(map, 'idle');
+    // The first idle wraps the cache and asks for a frame that shows it the programs drawn.
+    expect(programCache.getProgram).not.toBe(own);
+    expect(repaints()).toBe(before + 1);
+    programCache.getProgram({ name: 'fill', projectionShaderVariant: { name: 'mercator' } });
+    state.emit(map, 'idle');
+    expect(idle).toHaveLength(1);
+    // One program per idle callback: the globe's depth pass and atmosphere first, then what the map drew.
+    for (let step = 0; step < 3; step += 1) idle.shift()();
+    expect(linked).toEqual(['fill/mercator', 'depth/globe', 'atmosphere/globe', 'fill/globe']);
+    engine.destroy();
+    expect(programCache.getProgram).toBe(own);
+  });
+
+  it('a Mercator map wraps no program cache', () => {
+    const context = ready(setup({ style: buildOccStyle({ basemap: false }) }));
+    const programCache = { getProgram: () => ({}) };
+    const own = programCache.getProgram;
+    context.map.painter = { programCache };
+    context.state.emit(context.map, 'idle');
+    expect(programCache.getProgram).toBe(own);
+  });
+
+  it('setSkySuppressed takes the sky away for the 3D watchdog and puts the one set back (ANTICONGELAMIENTO-3D)', () => {
+    const context = setup();
+    const { engine, map } = context;
+    const skyCalls = () => map.calls.filter(call => call.method === 'setSky');
+    ready(context);
+    // Without a sky set, suppressing it tells MapLibre nothing.
+    engine.setSkySuppressed(true);
+    expect(skyCalls()).toHaveLength(0);
+    engine.setSky(occSky('dark'));
+    expect(skyCalls()).toHaveLength(1);
+    expect(map.getSky()).toBeUndefined();
+    expect(engine.getSky()).toEqual(occSky('dark'));
+    engine.setSkySuppressed(false);
+    expect(map.getSky()).toEqual(occSky('dark'));
+    engine.setSkySuppressed(true);
+    expect(map.getSky()).toBeUndefined();
+    expect(engine.isSkySuppressed()).toBe(true);
+    // The same answer again changes nothing.
+    engine.setSkySuppressed(true);
+    expect(skyCalls()).toHaveLength(3);
+    engine.setSkySuppressed(false);
+    expect(map.getSky()).toEqual(occSky('dark'));
+    expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('setTileLod asks MapLibre for fewer tiles and for its own again, once per change (ANTICONGELAMIENTO-3D)', () => {
+    const context = setup();
+    const { engine, map, state } = context;
+    const lodCalls = () => map.calls.filter(call => call.method === 'setSourceTileLodParams');
+    expect(engine.getTileLod()).toBe('full');
+    engine.setTileLod('full');
+    // Before the style the call waits.
+    engine.setTileLod('reduced');
+    expect(lodCalls()).toHaveLength(0);
+    ready(context);
+    expect(lodCalls().map(call => call.args.slice(0, 2))).toEqual([[...TILE_LOD.reduced]]);
+    engine.setTileLod('reduced');
+    expect(lodCalls()).toHaveLength(1);
+    // Kept across a context loss.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(lodCalls()).toHaveLength(2);
+    engine.setTileLod('full');
+    expect(lodCalls().at(-1).args.slice(0, 2)).toEqual([...TILE_LOD.full]);
+    expect(engine.getTileLod()).toBe('full');
   });
 
   it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
@@ -1503,11 +1823,52 @@ describe('map engine', () => {
     expect(latest.hit).toBe(latest.hit);
     expect(queries).toEqual([[[8, 18], [16, 26]]]);
 
-    // Without a handler there is no resize listener; without a map there are no bounds.
-    expect(setup().map.listenerCount('resize')).toBe(0);
+    // Without a handler the engine's only resize listener is its own size cache (PERF-FLUIDEZ); without a map there
+    // are no bounds.
+    expect(setup().map.listenerCount('resize')).toBe(1);
     engine.destroy();
     expect(engine.getBounds()).toBeNull();
     expect(onResize).toHaveBeenCalledOnce();
+  });
+
+  it('reads the canvas size once and again only after MapLibre resizes it (PERF-FLUIDEZ, 2026-11-29)', () => {
+    const { engine, map, state } = ready(setup());
+    state.setRenderedFeatures(map, () => []);
+    const canvas = map.getCanvas();
+    let reads = 0;
+    const width = Object.getOwnPropertyDescriptor(canvas, 'clientWidth');
+    Object.defineProperty(canvas, 'clientWidth', { configurable: true, get: () => { reads += 1; return width.get(); } });
+    for (let index = 0; index < 5; index += 1) {
+      engine.getVisibleBounds();
+      engine.renderedFeatures(['occ-stand-points']);
+    }
+    expect(reads).toBe(1);
+    // A resize is the only way MapLibre changes the canvas size: the next read takes the new one.
+    state.resize(map, { width: 720 });
+    const queries = [];
+    state.setRenderedFeatures(map, geometry => {
+      queries.push(geometry);
+      return [];
+    });
+    engine.renderedFeatures(['occ-stand-points']);
+    engine.renderedFeatures(['occ-stand-points']);
+    expect(reads).toBe(2);
+    expect(queries).toEqual([[[0, 0], [720, 900]], [[0, 0], [720, 900]]]);
+  });
+
+  it('does not keep the size of a map that has none yet', () => {
+    const fake = createFakeMapLibre();
+    fake.state.size.width = 0;
+    const { engine, map, state } = ready(setup({ fake }));
+    expect(engine.renderedFeatures(['occ-stand-points'])).toEqual([]);
+    fake.state.size.width = 1440;
+    const queries = [];
+    state.setRenderedFeatures(map, geometry => {
+      queries.push(geometry);
+      return [];
+    });
+    engine.renderedFeatures(['occ-stand-points']);
+    expect(queries).toEqual([[[0, 0], [1440, 900]]]);
   });
 
   it('renderedFeatures answers what is drawn of the given layers in the area the insets leave in sight', () => {
@@ -1541,6 +1902,34 @@ describe('map engine', () => {
     engine.destroy();
     expect(engine.renderedFeatures(['occ-stand-points'])).toEqual([]);
     expect(queries).toHaveLength(asked);
+  });
+
+  // QA-PANORAMA-3 (2026-11-29): the words under the tags and the route under the pointer ask only for the layers the
+  // map shows; a hidden layer answers nothing, so it is never queried.
+  it('featuresIn asks only for the layers the style has and shows, and layerShown tells which those are', () => {
+    const early = setup();
+    expect(early.engine.layerShown('occ-flights')).toBe(false);
+    expect(early.engine.featuresIn([[0, 0], [10, 10]], ['occ-flights'])).toEqual([]);
+
+    const { engine, map, state } = ready(setup());
+    const queries = [];
+    state.setRenderedFeatures(map, (geometry, options) => {
+      queries.push({ geometry, options });
+      return [];
+    });
+    expect(engine.layerShown('occ-flights')).toBe(true);
+    expect(engine.layerShown('occ-missing')).toBe(false);
+    engine.featuresIn([[0, 0], [10, 10]], ['occ-flights', 'occ-stand-points', 'occ-missing']);
+    expect(queries.at(-1)).toEqual({ geometry: [[0, 0], [10, 10]], options: { layers: ['occ-flights', 'occ-stand-points'] } });
+    engine.setGroupVisibility('stands', false);
+    expect(engine.layerShown('occ-stand-points')).toBe(false);
+    engine.featuresIn([[0, 0], [10, 10]], ['occ-flights', 'occ-stand-points']);
+    expect(queries.at(-1).options.layers).toEqual(['occ-flights']);
+    const asked = queries.length;
+    expect(engine.featuresIn([[0, 0], [10, 10]], ['occ-stand-points', 'occ-missing'])).toEqual([]);
+    expect(queries).toHaveLength(asked);
+    engine.destroy();
+    expect(engine.layerShown('occ-flights')).toBe(false);
   });
 
   it('reports every idle frame to onIdle, and listens to idle only with a handler', () => {
@@ -1682,6 +2071,34 @@ describe('map engine', () => {
     expect(engine.getVisibleBounds(insets)).toBeNull();
   });
 
+  it('writes the scale in metres below 0.1 NM and in nautical miles above, setting the unit only when it changes (SEG-10)', () => {
+    const { engine, fake, map } = setup({ camera: { center: [-68.3634, 18.5674], zoom: 14, pitch: 0 } });
+    const scaleOf = () => map.controls.find(entry => entry.control instanceof fake.module.ScaleControl).control;
+    const first = scaleOf();
+    expect(first.options.unit).toBe('nautical');
+    expect(first.unitCalls).toEqual([]);
+    map.jumpTo({ zoom: 19 });
+    expect(first.options.unit).toBe('metric');
+    // Moves that cross nothing ask nothing of the control.
+    map.jumpTo({ zoom: 18 });
+    map.jumpTo({ center: [-68.36, 18.57] });
+    expect(first.unitCalls).toEqual(['metric']);
+    map.jumpTo({ zoom: 14 });
+    expect(first.unitCalls).toEqual(['metric', 'nautical']);
+
+    // A new attribution brings a new scale control, which starts nautical and follows the same rule at once.
+    map.jumpTo({ zoom: 19 });
+    engine.setAttribution('OCC · Datos de aeronaves: adsb.fi');
+    const renewed = scaleOf();
+    expect(renewed).not.toBe(first);
+    expect(renewed.unitCalls).toEqual(['metric']);
+    map.jumpTo({ zoom: 14 });
+    expect(renewed.unitCalls).toEqual(['metric', 'nautical']);
+    expect(first.unitCalls).toEqual(['metric', 'nautical', 'metric']);
+    // One listener of the engine for every control it makes.
+    expect(map.listenerCount('move')).toBe(1);
+  });
+
   it('setAttribution replaces the attribution and keeps it in the corner, closed', () => {
     const { engine, map } = setup({ attribution: 'OCC' });
     engine.setAttribution('OCC · Datos de aeronaves: adsb.fi');
@@ -1691,5 +2108,93 @@ describe('map engine', () => {
     expect(corner.firstElementChild.className).toContain('maplibregl-ctrl-scale');
     expect(corner.lastElementChild.textContent).toBe('OCC · Datos de aeronaves: adsb.fi');
     expect(corner.lastElementChild.hasAttribute('open')).toBe(false);
+  });
+
+  it('setLocale words the canvas and the controls in the new language in place, keeping every control (TRA-09)', () => {
+    const { engine, map } = setup({ attribution: 'OCC', mapOptions: { locale: { 'Map.Title': 'Mapa del OCC' } } });
+    expect(map.getCanvas()).toHaveAttribute('aria-label', 'Mapa del OCC');
+    const controls = [...map.controls];
+    const removals = map.calls.filter(call => call.method === 'removeControl').length;
+    engine.setLocale({
+      'Map.Title': 'OCC map', 'NavigationControl.ZoomIn': 'Zoom in', 'NavigationControl.ZoomOut': 'Zoom out',
+      'NavigationControl.ResetBearing': 'Reset north', 'AttributionControl.ToggleAttribution': 'Show or hide the map credits',
+    });
+    expect(map.controls).toEqual(controls);
+    expect(map.calls.filter(call => call.method === 'removeControl')).toHaveLength(removals);
+    expect(map._locale['Map.Title']).toBe('OCC map');
+    // MapLibre's other words stay: the new ones are merged over them.
+    expect(map._locale['ScaleControl.NauticalMiles']).toBeTruthy();
+    expect(map.getCanvas()).toHaveAttribute('aria-label', 'OCC map');
+    const host = map.getContainer();
+    for (const [selector, words] of [['.maplibregl-ctrl-zoom-in', 'Zoom in'], ['.maplibregl-ctrl-zoom-out', 'Zoom out'],
+      ['.maplibregl-ctrl-compass', 'Reset north'], ['.maplibregl-ctrl-attrib-button', 'Show or hide the map credits']]) {
+      expect(host.querySelector(selector)).toHaveAttribute('title', words);
+      expect(host.querySelector(selector)).toHaveAttribute('aria-label', words);
+    }
+    // Nothing to word without a map, or without words.
+    expect(() => engine.setLocale(null)).not.toThrow();
+    engine.destroy();
+    expect(() => engine.setLocale({ 'Map.Title': 'x' })).not.toThrow();
+  });
+
+  describe('SEG-05: the warm-up of MapLibre’s programs', () => {
+    const warmCalls = (map, method) => map.calls.filter(call => call.method === method
+      && String(call.args[0]).startsWith('occ-program-warmup'));
+
+    it('adds nothing on a map that cannot say when a source has loaded (the fake)', () => {
+      vi.useFakeTimers();
+      const context = ready(setup());
+      context.state.emit(context.map, 'idle');
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(context.map, 'addLayer')).toEqual([]);
+      expect(warmCalls(context.map, 'addSource')).toEqual([]);
+    });
+
+    it('starts at the first idle after the style, under the first layer over the background, and stops on a loss', () => {
+      vi.useFakeTimers();
+      const context = ready(setup());
+      context.map.isSourceLoaded = () => true;
+      // Not before the map rests.
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(context.map, 'addLayer')).toEqual([]);
+      context.state.emit(context.map, 'idle');
+      vi.advanceTimersByTime(100);
+      const added = warmCalls(context.map, 'addLayer');
+      expect(added).toHaveLength(1);
+      const firstOver = STYLE.layers.find(layer => layer.type !== 'background').id;
+      expect(added[0].args[1]).toBe(firstOver);
+      expect(context.map.getSource('occ-program-warmup')).toBeDefined();
+      // Two frames later the layer goes and the next one comes at the next idle step.
+      context.state.emit(context.map, 'render');
+      context.state.emit(context.map, 'render');
+      expect(warmCalls(context.map, 'removeLayer')).toHaveLength(1);
+      vi.advanceTimersByTime(100);
+      expect(warmCalls(context.map, 'addLayer')).toHaveLength(2);
+      // A lost context takes the programs: the warm-up stops and adds nothing more.
+      context.state.loseContext(context.map);
+      vi.advanceTimersByTime(5_000);
+      context.state.emit(context.map, 'render');
+      context.state.emit(context.map, 'render');
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(context.map, 'addLayer')).toHaveLength(2);
+    });
+
+    it('can be turned off, and goes with the engine', () => {
+      vi.useFakeTimers();
+      const off = ready(setup({ warmPrograms: false }));
+      off.map.isSourceLoaded = () => true;
+      off.state.emit(off.map, 'idle');
+      vi.advanceTimersByTime(1_000);
+      expect(warmCalls(off.map, 'addLayer')).toEqual([]);
+
+      const on = ready(setup());
+      on.map.isSourceLoaded = () => true;
+      on.state.emit(on.map, 'idle');
+      vi.advanceTimersByTime(100);
+      expect(warmCalls(on.map, 'addLayer')).toHaveLength(1);
+      on.engine.destroy();
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(on.map, 'addLayer')).toHaveLength(1);
+    });
   });
 });

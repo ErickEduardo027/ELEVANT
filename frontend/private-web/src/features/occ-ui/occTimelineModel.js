@@ -17,6 +17,12 @@ const TIME_KINDS = Object.freeze(['actual', 'estimated', 'scheduled']);
 const MINUTE_MS = 60_000;
 const QUARTER_MS = 15 * MINUTE_MS;
 const minuteFormats = new Map();
+const hourFormats = new Map();
+const HOUR_MS = 60 * MINUTE_MS;
+/** The room an hour's number needs on the axis, in CSS pixels («14:00» in the mono face, with its gap). */
+export const AXIS_LABEL_PX = 44;
+// The steps the axis may write its hours at: every hour, or every 2, 3, 4 or 6 hours of the station.
+const AXIS_STEPS_H = Object.freeze([1, 2, 3, 4, 6]);
 
 // The window as two numbers, or null when it is not a window.
 function windowOf(windowStart, windowEnd) {
@@ -69,9 +75,20 @@ function minuteInZone(ms, timeZone) {
   return Number(format.format(ms));
 }
 
+// The hour of the day in `timeZone`, 0 to 23.
+function hourInZone(ms, timeZone) {
+  const key = timeZone ?? '';
+  let format = hourFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone });
+    hourFormats.set(key, format);
+  }
+  return Number(format.format(ms)) % 24;
+}
+
 /**
- * The full hours of the station inside the window, for the band's axis: `[{ at, fraction, label }]`, with `at` in
- * milliseconds and `label` «14:00». Every time zone in use sits a whole number of quarter hours from UTC, so the
+ * The full hours of the station inside the window, for the band's axis: `[{ at, fraction, label, hour }]`, with `at` in
+ * milliseconds, `label` «14:00» and `hour` the station's hour of the day (14). Every time zone in use sits a whole number of quarter hours from UTC, so the
  * quarter hours of the window are enough to find its full local hours, also across midnight and a change of offset.
  */
 export function hourTicks(windowStart, windowEnd, timeZone, locale) {
@@ -80,9 +97,55 @@ export function hourTicks(windowStart, windowEnd, timeZone, locale) {
   const ticks = [];
   for (let at = Math.ceil(window.start / QUARTER_MS) * QUARTER_MS; at <= window.end; at += QUARTER_MS) {
     if (minuteInZone(at, timeZone) !== 0) continue;
-    ticks.push({ at, fraction: (at - window.start) / (window.end - window.start), label: formatClock(at, locale, timeZone) });
+    ticks.push({
+      at, fraction: (at - window.start) / (window.end - window.start), label: formatClock(at, locale, timeZone),
+      hour: hourInZone(at, timeZone),
+    });
   }
   return ticks;
+}
+
+/**
+ * Every how many hours the axis writes its numbers on an axis `widthPx` wide (PAN-09 and POS-06, 29 November 2026): the
+ * smallest of 1, 2, 3, 4 and 6 h that gives each number AXIS_LABEL_PX, so a 24 h TAF in a narrow panel and the stand
+ * band of a laptop do not run their hours into each other. 1 without a width (the first render, or a test without
+ * layout); 6 when even that does not fit.
+ */
+export function axisLabelStep(windowStart, windowEnd, widthPx) {
+  const window = windowOf(windowStart, windowEnd);
+  if (window === null || !(widthPx > 0)) return 1;
+  const hourPx = widthPx * (HOUR_MS / (window.end - window.start));
+  return AXIS_STEPS_H.find(step => step * hourPx >= AXIS_LABEL_PX) ?? AXIS_STEPS_H.at(-1);
+}
+
+// Where an hour's number sits on the axis, in pixels: centred on its line, but starting at a line by the left edge and
+// ending at one by the right edge (OccTimeline's tickPlacement).
+function labelExtent(fraction, widthPx) {
+  const at = fraction * widthPx;
+  if (fraction < 0.04) return [at, at + AXIS_LABEL_PX];
+  if (fraction > 0.96) return [at - AXIS_LABEL_PX, at];
+  return [at - AXIS_LABEL_PX / 2, at + AXIS_LABEL_PX / 2];
+}
+
+/**
+ * Which hour lines of the axis write their number: `ticks` (hourTicks) each with `labelled`. Only the hours on the step
+ * (axisLabelStep) keep it, and none whose number would fall under the «ahora» chip: the chip is `nowChipPx` wide at
+ * `nowFraction`, to the left of its line past the middle of the axis and to its right before. The lines themselves
+ * stay at every hour. Without a width every hour is labelled.
+ */
+export function axisLabels(ticks, { windowStart, windowEnd, widthPx, nowFraction = null, nowChipPx = 0 } = {}) {
+  const step = axisLabelStep(windowStart, windowEnd, widthPx);
+  const measured = widthPx > 0;
+  return ticks.map(tick => {
+    let labelled = tick.hour % step === 0;
+    if (labelled && measured && Number.isFinite(nowFraction)) {
+      const [left, right] = labelExtent(tick.fraction, widthPx);
+      const now = nowFraction * widthPx;
+      const [from, to] = nowFraction > 0.5 ? [now - nowChipPx, now] : [now, now + nowChipPx];
+      labelled = right <= from || left >= to;
+    }
+    return { ...tick, labelled };
+  });
 }
 
 /**

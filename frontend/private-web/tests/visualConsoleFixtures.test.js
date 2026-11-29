@@ -16,6 +16,9 @@ import {
 import { OCC_ACCESS, STATION } from './visual/occ/fixtures/occApi.mjs';
 import { REGION_WEATHER_PATHS } from './visual/occ/fixtures/regionWeatherApi.mjs';
 
+// PAN-17 (2026-11-29): the console's durations keep together with no-break spaces.
+const NBSP = String.fromCharCode(0xa0);
+
 // The synthetic API of the console's visual spec (tests/visual/occ/console.spec.mjs) must be answers the app accepts:
 // the shared client validates every read strictly, and the console checks the station of each answer, so a fixture
 // that drifted from the contract would leave a panel in its error state instead of drawing the day.
@@ -116,7 +119,7 @@ describe('visual suite console fixtures', () => {
     const board = buildBoard({ flights: mapFlights({ now: NOW, openAfterDeparture: true }).flights,
       planningTurnarounds: planning.turnarounds, nowMs: NOW, t });
     expect(buildPending({ board, nowMs: NOW, t }).filter(item => item.kind === 'openAfterDeparture')
-      .map(item => item.label)).toEqual(['ZZ801 con la operación abierta, salió hace 1 h 20 min']);
+      .map(item => item.label)).toEqual([`ZZ801 con la operación abierta, salió hace 1${NBSP}h${NBSP}20${NBSP}min`]);
     expect(buildFigures({ planning, visits: board.visits, nowMs: NOW })).toMatchObject({ inOperation: 2,
       openAfterDeparture: 1 });
     // Without it, the day of the other specs has none: ZZ700 was handed off.

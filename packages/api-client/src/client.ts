@@ -2350,7 +2350,7 @@ function isChangeCursor(value: unknown): value is string {
 }
 
 function isAccountChangeListResponse(
-  value: unknown, after: string | undefined, limit: number,
+  value: unknown, after: string | undefined, limit: number, fromLatest = false,
 ): value is AccountChangeListResponse {
   if (!isRecord(value) || !hasOnlyKeys(value, ["changes", "nextCursor", "hasMore"]) ||
       !Array.isArray(value.changes) || value.changes.length > limit ||
@@ -2364,9 +2364,11 @@ function isAccountChangeListResponse(
     /^[a-z0-9_-]+$/.test(item.resource) && isUuid(item.resourceId) &&
     isDateTimeOffset(item.occurredAt))) return false;
   const last = value.changes.at(-1) as { cursor: string } | undefined;
-  return last ? value.nextCursor === last.cursor :
-    (after === undefined ? value.nextCursor === null || value.nextCursor === undefined
-      : value.nextCursor === after);
+  if (last) return value.nextCursor === last.cursor;
+  const noCursor = value.nextCursor === null || value.nextCursor === undefined;
+  // From the present, an empty page carries the account's head (or nothing when it has no history yet).
+  if (fromLatest) return noCursor || isChangeCursor(value.nextCursor);
+  return after === undefined ? noCursor : value.nextCursor === after;
 }
 
 function isOccStationResponse(value: unknown) {
@@ -6227,10 +6229,14 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
       options?: GetAccountChangesOptions,
     ) {
       if (parameters !== undefined &&
-          (!isRecord(parameters) || !hasOnlyKeys(parameters, ["after", "limit"])))
+          (!isRecord(parameters) || !hasOnlyKeys(parameters, ["after", "limit", "from"])))
         throw new TypeError("Change feed parameters are invalid.");
       const after = parameters?.after;
       const limit = parameters?.limit ?? 50;
+      // `from: "latest"` starts a fresh client at the account's present (TRB-01); it never goes with a cursor.
+      const fromLatest = parameters?.from !== undefined;
+      if (fromLatest && (parameters?.from !== "latest" || after !== undefined))
+        throw new TypeError("Change feed start is invalid.");
       if (after !== undefined && !isChangeCursor(after))
         throw new TypeError("Change feed cursor is invalid.");
       if (!Number.isInteger(limit) || limit < 1 || limit > 100)
@@ -6244,7 +6250,7 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
       }
       const result = await execute(getGetAccountChangesUrl(parameters),
         { ...requestOptions, method: "GET", headers }, true);
-      if (!isAccountChangeListResponse(result.data, after, limit))
+      if (!isAccountChangeListResponse(result.data, after, limit, fromLatest))
         throw malformedResponse(result.status);
       return result.data;
     },

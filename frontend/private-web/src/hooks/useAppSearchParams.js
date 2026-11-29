@@ -39,6 +39,13 @@ export function useAppSearchParams() {
     navigation.current.draft = nextQuery;
     navigation.current.pending.push(nextQuery);
     const target = nextQuery ? `${pathname}?${nextQuery}` : pathname;
+    if (options.shallow === true && typeof window !== 'undefined') {
+      // Only the query of a client page changes (PERF-FLUIDEZ, 2026-11-29): the native history call keeps
+      // useSearchParams in sync (Next 16, «Native History API») without fetching the route's RSC again, which every
+      // view or selection change on the OCC maps used to do.
+      window.history[options.replace ? 'replaceState' : 'pushState'](null, '', target);
+      return;
+    }
     router[options.replace ? 'replace' : 'push'](target, { scroll: false });
   }, [pathname, router]);
 

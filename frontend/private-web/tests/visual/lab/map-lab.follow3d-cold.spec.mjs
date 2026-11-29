@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import { NOON, labIdle, openLab } from '../support/map.mjs';
-import { gpuReport, gpuRun, recordPerf } from '../support/perf.mjs';
+import { gpuReport, gpuRun, profileSummary, recordPerf } from '../support/perf.mjs';
 import { expect, production, test } from '../support/test.mjs';
 
 // HOTFIX-3D (2026-11-28, after review): the cold entry into «Seguir en 3D», each test in a browser of its own whose GPU
@@ -14,6 +15,9 @@ import { expect, production, test } from '../support/test.mjs';
 // for OCC_COLD_ENTRY_SECONDS (15) from the click, none may block the page for more than OCC_COLD_ENTRY_MAX_TASK_MS
 // (100, the lane's objective) on the real GPU (OCC_VISUAL_GPU). SwiftShader compiles in software: there the numbers are
 // printed only. The tasks before the click (the page's load under `next dev`) are printed, never gated.
+// QA-SEGUIR3D (2026-11-29): with OCC_PROFILE_OUT=<prefix>, Chrome's sampling profiler records the 4 s from the click,
+// writes <prefix>-<entry>.cpuprofile and prints the functions with the most time (self and total), to tell what the
+// long tasks of the entry do; the numbers are then those of a profiled page, never gated.
 
 const ARRIVAL = 'p:5c900000-0000-4000-8000-000000000893';
 const ON_BLOCK_S = 480;
@@ -40,6 +44,9 @@ const coldTest = test.extend({
     await browser.close();
   },
 });
+
+const profileOut = process.env.OCC_PROFILE_OUT;
+const PROFILE_MS = 4_000;
 
 const followButton = page => page.getByRole('button', { name: 'Seguir en 3D', exact: true });
 const stats = page => page.evaluate(() => window.__occMapLab.aircraft3d()?.stats ?? null);
@@ -78,7 +85,24 @@ coldTest.describe('the cold entry into follow mode in 3D (HOTFIX-3D)', () => {
         await expect.poll(async () => (await stats(page))?.instances ?? 0, { message: 'the 3D aircraft drawn' })
           .toBeGreaterThan(0);
       }
+      // SEG-05 (2026-11-29): the click comes once the map has rested, as a person takes a moment to click: MapLibre's
+      // programs and the models of the types on screen are warmed by then (the time it took is printed, never gated).
+      const warmStarted = Date.now();
+      const warmedUp = await page.waitForFunction(() => {
+        const lab = window.__occMapLab;
+        const programs = lab.renderStats()?.programWarmup ?? null;
+        const models = lab.aircraft3d()?.stats?.warm ?? null;
+        return !['waiting', 'running'].includes(programs) && (models === null || models.done === true)
+          ? { programs, models } : false;
+      }, null, { timeout: 60_000, polling: 250 }).then(handle => handle.jsonValue(), () => null);
+      const warmMs = Date.now() - warmStarted;
       const before = await stats(page);
+      const cdp = profileOut ? await page.context().newCDPSession(page) : null;
+      if (cdp !== null) {
+        await cdp.send('Profiler.enable');
+        await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+        await cdp.send('Profiler.start');
+      }
       await page.evaluate(() => {
         window.__coldEntry.click = performance.now();
       });
@@ -87,6 +111,13 @@ coldTest.describe('the cold entry into follow mode in 3D (HOTFIX-3D)', () => {
       await expect.poll(async () => (await stats(page))?.detail?.key ?? null, { message: 'the detailed aircraft drawn' })
         .not.toBeNull();
       const shownMs = await page.evaluate(() => Math.round(performance.now() - window.__coldEntry.click));
+      if (cdp !== null) {
+        await page.waitForFunction(ms => performance.now() - window.__coldEntry.click >= ms, PROFILE_MS, { polling: 100 });
+        const { profile } = await cdp.send('Profiler.stop');
+        const entryName = pitch === '2d' ? '2d' : '3d';
+        fs.writeFileSync(`${profileOut}-${entryName}.cpuprofile`, JSON.stringify(profile));
+        console.log(`[profile ${entryName}] the ${PROFILE_MS} ms from the click\n${profileSummary(profile)}`);
+      }
       await page.waitForFunction(ms => performance.now() - window.__coldEntry.click >= ms, seconds * 1_000,
         { timeout: seconds * 1_000 + 60_000, polling: 500 });
       const after = await stats(page);
@@ -104,6 +135,8 @@ coldTest.describe('the cold entry into follow mode in 3D (HOTFIX-3D)', () => {
         seconds,
         maxTaskGateMs: maxTaskMs,
         detailShownMs: shownMs,
+        warmMs,
+        warmedUp,
         detail: after?.detail ?? null,
         longTasks: tasks.length,
         maxLongTaskMs: Math.max(0, ...durations),
@@ -119,7 +152,7 @@ coldTest.describe('the cold entry into follow mode in 3D (HOTFIX-3D)', () => {
       await testInfo.attach(`follow3d-cold-entry-${result.entry}.json`, { body: JSON.stringify(result, null, 2),
         contentType: 'application/json' });
       expect(after).toMatchObject({ failed: false, lost: false });
-      if (process.env.OCC_FLUENCY_REPORT_ONLY === '1' || !gpuRun) return;
+      if (process.env.OCC_FLUENCY_REPORT_ONLY === '1' || !gpuRun || profileOut) return;
       expect(result.maxLongTaskMs, 'the longest task from the entry into «Seguir en 3D» (ms)')
         .toBeLessThanOrEqual(maxTaskMs);
     });

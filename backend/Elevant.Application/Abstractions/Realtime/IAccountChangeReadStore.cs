@@ -10,6 +10,14 @@ public interface IAccountChangeReadStore
     /// <summary>Scopes mobile-only hints to the installation making this request.</summary>
     Task<AccountChangePage?> ReadAsync(Guid accountId, long after, int limit,
         Guid? installationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The sequence of the account's newest change written before <paramref name="createdBefore"/>, or 0 when there
+    /// is none: a feed position only, so a fresh client starts at the present instead of the whole history. It reveals
+    /// no change; the page read from it still rechecks the actor.
+    /// </summary>
+    Task<long> ReadStartAsync(Guid accountId, DateTimeOffset createdBefore,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed record AccountChangeData(

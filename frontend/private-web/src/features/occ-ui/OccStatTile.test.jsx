@@ -143,7 +143,8 @@ describe('OccStatTile', () => {
     expect(within(bound).getByText('≥3')).toHaveAttribute('aria-hidden', 'true');
     expect(within(bound).getByText('al menos 3')).toHaveClass('sr-only');
     expect(tileOf('Por revisar')).toHaveAttribute('data-tone', 'attention');
-    const link = within(bound).getByRole('link', { name: 'al menos 3' });
+    // Its name is the label and the figure, never the figure alone (TRA-03: two links of Cifras read only «0»).
+    const link = within(bound).getByRole('link', { name: 'Por revisar al menos 3' });
     expect(link).toHaveAttribute('href', '/admin-occ/review');
     // A link stays plain text with an underline: the figures never light up.
     expect(classesOf(link)).toEqual(expect.arrayContaining(['underline', 'decoration-occ-line-strong']));

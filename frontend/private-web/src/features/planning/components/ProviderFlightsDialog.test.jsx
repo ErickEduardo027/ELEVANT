@@ -247,6 +247,22 @@ it('names the runway time «aterrizó» on an arrival and «despegó» on a depa
   expect(screen.getByRole('dialog')).not.toHaveTextContent(/· real /);
 });
 
+it('names a runway time still ahead the provider’s estimate, never «aterrizó» (PAN-01, note of 28 November 2026)', async () => {
+  getManualTurnaroundOptions.mockResolvedValue(options);
+  // The provider's prediction for flights it still expects: runway times long after the clock of this test.
+  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { scheduledAt: '2099-11-03T14:05:00Z',
+    runwayAt: '2099-11-03T14:01:00Z' }), leg('gone', 'Departure', 'ZZ900', { scheduledAt: '2099-11-03T14:05:00Z',
+    runwayAt: '2099-11-03T15:12:00Z' })]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
+
+  const arrival = within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).getByRole('listitem');
+  expect(arrival).toHaveTextContent('10:05 · aterriza est. 10:01');
+  expect(arrival).toHaveTextContent('Programado');
+  expect(arrival).not.toHaveTextContent(/aterrizó|Aterrizó/);
+  const departure = within(screen.getByRole('list', { name: 'Salidas sin llegada' })).getByRole('listitem');
+  expect(departure).toHaveTextContent('10:05 · despega est. 11:12');
+});
+
 it('names each aircraft type by its code first and every chosen option whole (N37)', async () => {
   // The seed's type carries «Development» in its model: cut at 14 rem, «Airbus A320 Development · A320» lost its code.
   getManualTurnaroundOptions.mockResolvedValue({ ...options, aircraftTypes: [{ ...a320, model: 'A320 Development' }, b738] });

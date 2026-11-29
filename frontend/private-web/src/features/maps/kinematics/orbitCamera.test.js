@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { destinationPoint, initialBearing } from '../airport/geo.js';
 import {
-  CLOSE_CHASE, CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, ORBIT_VIEW_NAMES, PUJ_TOWER, closeChaseZoom, closestOrbitZoom,
-  createOrbit, orbitAdvance, orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt,
-  orbitWheel, orbitZoom, stepOrbitCamera, wrap360,
+  CLOSE_CHASE, CLOSE_UP_ZOOM, ORBIT, ORBIT_AIR_CHASE_PITCH, ORBIT_AIR_PITCH, ORBIT_VIEWS, ORBIT_VIEW_NAMES, PUJ_TOWER,
+  airPitchFloor, airPitchLift, closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance, orbitAuto, orbitDistanceM,
+  orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera, withAirPitchFloor,
+  wrap360,
 } from './orbitCamera.js';
 
 // «Seguir en 3D» (CN-30): the orbit of the camera round the followed aircraft.
@@ -165,5 +166,134 @@ describe('«Muy cerca» and the ultra zoom (M4)', () => {
     expect(createOrbit('close', { zoom: 3 }).zoom).toBe(ORBIT.minZoom);
     expect(createOrbit('close', { zoom: Number.NaN }).zoom).toBe(ORBIT_VIEWS.close.zoom);
     expect(createOrbit('chase').zoom).toBe(ORBIT_VIEWS.chase.zoom);
+  });
+  it('tilts «Persecución», «Lateral» and «Muy cerca» to the horizon in the air, by the height (QA-CAMARA-CRUCERO)', () => {
+    // On the ground, up to 300 m and for the other views: the presets as they are.
+    for (const view of ORBIT_VIEW_NAMES) {
+      expect(airPitchLift(view, 0), view).toBe(0);
+      expect(airPitchLift(view, ORBIT_AIR_CHASE_PITCH.fromM), view).toBe(0);
+    }
+    for (const view of ['top', 'tower', 'orbit', 'nowhere']) expect(airPitchLift(view, 10_000), view).toBe(0);
+    expect(airPitchLift('chase', Number.NaN)).toBe(0);
+    // From 1500 m the whole tilt, in proportion between, never past it.
+    for (const view of ['chase', 'side', 'close']) {
+      const full = ORBIT_AIR_CHASE_PITCH.views[view] - ORBIT_VIEWS[view].pitch;
+      expect(full, view).toBeGreaterThan(0);
+      expect(airPitchLift(view, ORBIT_AIR_CHASE_PITCH.fullM), view).toBeCloseTo(full, 9);
+      expect(airPitchLift(view, 10_363), view).toBeCloseTo(full, 9);
+      expect(airPitchLift(view, (ORBIT_AIR_CHASE_PITCH.fromM + ORBIT_AIR_CHASE_PITCH.fullM) / 2), view).toBeCloseTo(full / 2, 9);
+    }
+    // At FL340 over the sea: 82°, 84° and 80°, so MapLibre's horizon (0.85 · tan(90° − pitch) camera distances of 1.5
+    // map heights above the centre) sits in the upper third of the map, under its top tenth's panels.
+    const cruise = { ...AIRCRAFT, onGround: false, altM: 10_363 };
+    const horizonFromTop = pitch => 0.5 - 0.85 * 1.5 * Math.tan(((90 - pitch) * Math.PI) / 180);
+    for (const [view, pitch] of [['chase', 82], ['side', 84], ['close', 80]]) {
+      const target = orbitTarget(createOrbit(view), cruise);
+      expect(target.pitch, view).toBeCloseTo(pitch, 9);
+      expect(horizonFromTop(target.pitch), view).toBeGreaterThan(0.25);
+      expect(horizonFromTop(target.pitch), view).toBeLessThan(0.4);
+    }
+    expect(horizonFromTop(ORBIT_VIEWS.chase.pitch)).toBeLessThan(0.1);
+    // The same aircraft taxiing, parked or just off the runway: the presets.
+    expect(orbitTarget(createOrbit('chase'), { ...cruise, onGround: true }).pitch).toBe(ORBIT_VIEWS.chase.pitch);
+    expect(orbitTarget(createOrbit('chase'), { ...cruise, altM: 200 }).pitch).toBe(ORBIT_VIEWS.chase.pitch);
+    expect(orbitTarget(createOrbit('close'), cruise, { heightM: 120 }).pitch).toBe(ORBIT_VIEWS.close.pitch);
+    // «Desde arriba» and the tower keep theirs at cruise; a turned chase still lifts; a tilt of the person moves with
+    // it, within 85°.
+    expect(orbitTarget(createOrbit('top'), cruise).pitch).toBe(0);
+    expect(orbitTarget(createOrbit('orbit'), cruise).pitch).toBe(ORBIT_VIEWS.orbit.pitch);
+    expect(orbitTarget(orbitRotate(createOrbit('chase'), 45), cruise).pitch).toBeCloseTo(82, 9);
+    expect(orbitTarget(orbitTilt(createOrbit('chase'), -20), cruise).pitch).toBeCloseTo(62, 9);
+    expect(orbitTarget(orbitTilt(createOrbit('side'), 10), cruise).pitch).toBe(ORBIT.maxPitch);
+  });
+
+  it('clamps the tilt of the person to what they see in the air, so a tilt back moves the camera at once', () => {
+    const cruise = { ...AIRCRAFT, onGround: false, altM: 10_363 };
+    // «Persecución» at FL340: 82° seen, the orbit's own 72° plus the 10° the target hands back to it.
+    let orbit = createOrbit('chase');
+    const first = orbitTarget(orbit, cruise);
+    expect(first.liftDeg).toBeCloseTo(10, 9);
+    orbit = orbitLift(orbit, first.liftDeg);
+    expect(orbitLift(orbit, first.liftDeg)).toBe(orbit);
+    // Up twice: 85° seen, the orbit's own tilt stops at 75°; down once: 75° seen, not stuck at 85°.
+    orbit = orbitTilt(orbitTilt(orbit, ORBIT.tiltStepDeg), ORBIT.tiltStepDeg);
+    expect(orbit.pitch).toBeCloseTo(ORBIT.maxPitch - 10, 9);
+    expect(orbitTarget(orbit, cruise).pitch).toBe(ORBIT.maxPitch);
+    orbit = orbitTilt(orbit, -ORBIT.tiltStepDeg);
+    expect(orbitTarget(orbit, cruise).pitch).toBeCloseTo(75, 9);
+    expect(orbitTarget(orbit, cruise).pitch).toBeLessThan(ORBIT.maxPitch);
+    // A held tilt stops at the same top; a lift that grew after the tilt starts the next tilt back from what is seen.
+    const held = orbitAdvance(orbitLift(createOrbit('side'), 6), 0.25, { tilt: 1 });
+    expect(held.pitch).toBeLessThanOrEqual(ORBIT.maxPitch - 6 + 1e-9);
+    const grown = orbitLift(Object.freeze({ ...createOrbit('chase'), pitch: 85 }), 10);
+    expect(orbitTarget(orbitTilt(grown, -ORBIT.tiltStepDeg), cruise).pitch).toBeCloseTo(75, 9);
+    // On the ground (no lift) the tilt keeps its 0–85°.
+    expect(orbitTarget(createOrbit('chase'), AIRCRAFT).liftDeg).toBe(0);
+    expect(orbitTilt(orbitLift(createOrbit('chase'), 0), 30).pitch).toBe(ORBIT.maxPitch);
+  });
+});
+
+describe('the orbit in the air keeps MapLibre on its variable tile zoom (SEG-01)', () => {
+  // MapLibre 6.16 gives every tile the centre's zoom at a pitch at or under 78.5° − fov / 2 (fov 36.87°), at most 60°.
+  const MAX_CONSTANT_ZOOM_PITCH = Math.min(60, 78.5 - 36.87 / 2);
+  const FL340_M = 34_000 * 0.3048 - 14;
+  const CRUISE = Object.freeze({ lon: -68.9, lat: 18.6, altM: 34_000 * 0.3048, onGround: false, trackDeg: 260 });
+  const sizing = Object.freeze({ latDeg: CRUISE.lat, viewportHeightPx: 1080 });
+
+  it("orbitDistanceM is MapLibre's 1.5 map heights from the pivot, halved by each zoom level", () => {
+    expect(orbitDistanceM({ zoom: 17.8, latDeg: CRUISE.lat })).toBeCloseTo(
+      (1.5 * 800 * (40_075_016.686 / 512) * Math.cos((CRUISE.lat * Math.PI) / 180)) / 2 ** 17.8, 6);
+    expect(orbitDistanceM({ zoom: 18.8, latDeg: CRUISE.lat, viewportHeightPx: 800 }))
+      .toBeCloseTo(orbitDistanceM({ zoom: 17.8, latDeg: CRUISE.lat }) / 2, 6);
+    expect(orbitDistanceM({ zoom: Number.NaN })).toBeNull();
+  });
+
+  it("every view at FL340 tilts above the pitch where MapLibre covers the ground at the aircraft's zoom", () => {
+    expect(ORBIT_AIR_PITCH.minPitch).toBeGreaterThan(MAX_CONSTANT_ZOOM_PITCH);
+    for (const view of ORBIT_VIEW_NAMES) {
+      for (const viewportHeightPx of [500, 800, 1080, 1440]) {
+        const orbit = createOrbit(view, { trackDeg: CRUISE.trackDeg });
+        const camera = withAirPitchFloor(orbitTarget(orbit, CRUISE, { fieldElevationM: 14 }),
+          { latDeg: CRUISE.lat, viewportHeightPx });
+        expect(camera.elevation, view).toBeCloseTo(FL340_M, 0);
+        expect(camera.pitch, `${view} on a map ${viewportHeightPx} px high`).toBeGreaterThan(MAX_CONSTANT_ZOOM_PITCH);
+      }
+    }
+    // «Desde arriba» (pitch 0) and «Inclinar hacia el suelo» twice from «Persecución» (72 to 52), as the QA did.
+    const top = orbitTarget(createOrbit('top'), CRUISE, { fieldElevationM: 14 });
+    expect(top.pitch).toBe(0);
+    expect(withAirPitchFloor(top, sizing).pitch).toBe(ORBIT_AIR_PITCH.minPitch);
+    const tilted = orbitTilt(orbitTilt(createOrbit('chase'), -10), -10);
+    expect(withAirPitchFloor(orbitTarget(tilted, CRUISE, { fieldElevationM: 14 }), sizing).pitch)
+      .toBeCloseTo(ORBIT_AIR_PITCH.minPitch, 9);
+    // Integration of QA-CAMARA-CRUCERO and SEG-01 (2026-11-29): the pitch in the air is the greater of the chase
+    // camera's lift (ORBIT_AIR_CHASE_PITCH) and the floor. «Persecución» keeps its 82°; three steps down (72 − 30 + 10 =
+    // 52°) stop at the floor's 62°.
+    const lifted = orbitTarget(createOrbit('chase'), CRUISE, { fieldElevationM: 14 });
+    expect(withAirPitchFloor(lifted, sizing).pitch).toBeCloseTo(ORBIT_AIR_CHASE_PITCH.views.chase, 9);
+    const lower = orbitTilt(orbitTilt(orbitTilt(createOrbit('chase'), -10), -10), -10);
+    expect(orbitTarget(lower, CRUISE, { fieldElevationM: 14 }).pitch).toBeCloseTo(52, 9);
+    expect(withAirPitchFloor(orbitTarget(lower, CRUISE, { fieldElevationM: 14 }), sizing).pitch)
+      .toBe(ORBIT_AIR_PITCH.minPitch);
+  });
+
+  it("changes nothing on the ground and near it, and rises in a line with the height over the camera's distance", () => {
+    const atZoom = (heightM, zoom = 17.8) => airPitchFloor({ heightM, zoom, ...sizing });
+    const distanceM = orbitDistanceM({ zoom: 17.8, ...sizing });
+    expect(atZoom(0)).toBe(0);
+    expect(atZoom(Number.NaN)).toBe(0);
+    expect(atZoom(-5)).toBe(0);
+    expect(atZoom(distanceM * ORBIT_AIR_PITCH.fromRatio)).toBe(0);
+    expect(atZoom(distanceM * 3)).toBeCloseTo(ORBIT_AIR_PITCH.minPitch / 2, 6);
+    expect(atZoom(distanceM * ORBIT_AIR_PITCH.fullRatio)).toBeCloseTo(ORBIT_AIR_PITCH.minPitch, 6);
+    expect(atZoom(FL340_M)).toBe(ORBIT_AIR_PITCH.minPitch);
+    // Farther out the camera is (a lower zoom), the higher the pivot may be before the floor applies.
+    expect(atZoom(1_000, 15)).toBe(0);
+    // The views on the ground stay as they were: the same object back.
+    const ground = orbitTarget(createOrbit('top'), AIRCRAFT);
+    expect(withAirPitchFloor(ground, sizing)).toBe(ground);
+    const chase = orbitTarget(createOrbit('chase'), CRUISE, { fieldElevationM: 14 });
+    expect(withAirPitchFloor(chase, sizing)).toBe(chase);
+    expect(withAirPitchFloor(null, sizing)).toBeNull();
   });
 });
