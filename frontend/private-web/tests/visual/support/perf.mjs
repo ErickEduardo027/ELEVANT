@@ -157,3 +157,29 @@ export function recordPerf(name, result, gpu) {
   all[name] = { ...result, gpu, measuredAt: new Date().toISOString() };
   fs.writeFileSync(out, `${JSON.stringify(all, null, 2)}\n`);
 }
+
+// The functions of a CPU profile with the most self and total time, in ms, `count` of each.
+export function profileSummary(profile, count = 40) {
+  const byId = new Map(profile.nodes.map(node => [node.id, node]));
+  const parent = new Map();
+  profile.nodes.forEach(node => (node.children ?? []).forEach(child => parent.set(child, node.id)));
+  const dt = new Map();
+  profile.samples.forEach((id, index) => dt.set(id, (dt.get(id) ?? 0) + (profile.timeDeltas[index] ?? 0)));
+  const name = ({ callFrame }) => `${callFrame.functionName || '(anonymous)'} ${callFrame.url.split('/').pop() || '(native)'}:${callFrame.lineNumber + 1}`;
+  const self = new Map();
+  const total = new Map();
+  for (const [id, us] of dt) {
+    const key = name(byId.get(id));
+    self.set(key, (self.get(key) ?? 0) + us);
+    const seen = new Set();
+    for (let at = id; at !== undefined; at = parent.get(at)) {
+      const frame = name(byId.get(at));
+      if (seen.has(frame)) continue;
+      seen.add(frame);
+      total.set(frame, (total.get(frame) ?? 0) + us);
+    }
+  }
+  const top = map => [...map].sort((a, b) => b[1] - a[1]).slice(0, count)
+    .map(([key, us]) => `${(us / 1_000).toFixed(0).padStart(6)} ms  ${key}`).join('\n');
+  return `self\n${top(self)}\ntotal\n${top(total)}`;
+}

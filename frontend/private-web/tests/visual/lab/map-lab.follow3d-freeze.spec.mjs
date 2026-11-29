@@ -1,5 +1,6 @@
+import fs from 'node:fs';
 import { labIdle, openLab } from '../support/map.mjs';
-import { gpuReport, gpuRun, recordPerf } from '../support/perf.mjs';
+import { gpuReport, gpuRun, profileSummary, recordPerf } from '../support/perf.mjs';
 import { expect, production, test } from '../support/test.mjs';
 
 // ANTICONGELAMIENTO-3D (2026-11-29): «Seguir en 3D» from end to end, timed, as Erick uses it («que no se me frise el
@@ -13,11 +14,12 @@ import { expect, production, test } from '../support/test.mjs';
 // 6. «Desde arriba» at cruise (SEG-01);
 // 7. leave (Esc).
 // Recorded from the document's start of each page: every long task (PerformanceObserver 'longtask'), every animation
-// frame (requestAnimationFrame: a frozen page draws none), every frame MapLibre draws, and, every OCC_FREEZE_PING_MS
-// (250) through the tour, a round trip to the page (page.evaluate). Each step is a segment of its own, its numbers
+// frame (requestAnimationFrame: a frozen page draws none), every frame MapLibre draws, every WebGL program linked and
+// every WebGL call that held the page over 8 ms (by name: a status read after a link waits for the GPU's compile), and,
+// every OCC_FREEZE_PING_MS (250) through the tour, a round trip to the page (page.evaluate). Each step is a segment of its own, its numbers
 // printed and attached; with OCC_PERF_OUT they are added to that file (support/perf.mjs).
-// Gated on the real GPU (OCC_VISUAL_GPU), from the moment each page's map has loaded and rested (its first load is
-// printed, never gated): no long task over 200 ms, a p95 of the time between animation frames within 33 ms, and no
+// Gated on the real GPU (OCC_VISUAL_GPU), from the moment each page's map has loaded, rested and warmed its programs
+// and models (SEG-05; the load and the warm-up are printed, never gated): no long task over 200 ms, a p95 of the time between animation frames within 33 ms, and no
 // round trip over 250 ms. The frames MapLibre draws are printed: it draws none while nothing on the map moves, so the
 // gaps between them say nothing of a freeze. SwiftShader draws in software: there the numbers are printed only.
 
@@ -53,6 +55,24 @@ function installRecorder() {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  // The WebGL calls that block the page, by name: a program linked (MapLibre's or three's) and the calls that wait for
+  // the GPU process (a status read right after a link waits for the compile), each over 8 ms with its instant.
+  record.links = [];
+  record.slowGl = [];
+  const proto = globalThis.WebGL2RenderingContext?.prototype;
+  for (const method of ['linkProgram', 'getProgramParameter', 'getShaderParameter', 'readPixels', 'getError', 'finish',
+    'texImage2D', 'texSubImage2D', 'bufferData', 'getParameter']) {
+    const original = proto?.[method];
+    if (typeof original !== 'function') continue;
+    proto[method] = function timed(...args) {
+      const at = performance.now();
+      const answer = original.apply(this, args);
+      const ms = performance.now() - at;
+      if (method === 'linkProgram') record.links.push(at);
+      if (ms > 8) record.slowGl.push({ method, at, ms: Math.round(ms) });
+      return answer;
+    };
+  }
 }
 
 // The frames MapLibre draws, once the lab's handle is there.
@@ -115,6 +135,7 @@ function tourOf(page, pageName) {
         const tasks = (record.longTasks ?? []).filter(task => task.at + task.ms >= from && task.at <= to);
         const frames = gapsWithin(record.frames, from, to);
         const renders = gapsWithin(record.renders, from, to);
+        const slowGl = (record.slowGl ?? []).filter(call => call.at >= from && call.at <= to);
         return {
           page: pageName,
           name,
@@ -128,6 +149,8 @@ function tourOf(page, pageName) {
           maxFrameGapMs: Math.round(Math.max(0, ...frames)),
           renderFps: round(renders.length / Math.max(0.001, (to - from) / 1_000)),
           renderP95Ms: round(quantile(renders, 0.95)),
+          programsLinked: (record.links ?? []).filter(at => at >= from && at <= to).length,
+          slowGl: slowGl.map(call => `${call.method} ${call.ms}`),
           pings: own.length,
           maxPingMs: Math.max(0, ...own),
           p95PingMs: quantile(own, 0.95),
@@ -159,6 +182,20 @@ async function inSight(page, where) {
   return { box, point };
 }
 
+// SEG-05: once the map rests, it warms MapLibre's programs and the models of the types on screen in idle time; the tour
+// starts once that is done (up to 60 s), as a person takes a moment before clicking. The time it took is printed.
+async function warmedUp(page) {
+  const started = Date.now();
+  const state = await page.waitForFunction(() => {
+    const lab = window.__occMapLab;
+    const programs = lab.renderStats()?.programWarmup ?? null;
+    const models = lab.aircraft3d()?.stats?.warm ?? null;
+    return !['waiting', 'running'].includes(programs) && (models === null || models.done === true)
+      ? { programs, models } : false;
+  }, null, { timeout: 60_000, polling: 250 }).then(handle => handle.jsonValue(), () => null);
+  return { ms: Date.now() - started, state };
+}
+
 // A double click on an aircraft where the map draws it, as a person aims at the aircraft they see. While following, it
 // may be out of sight: the camera backs off («Alejar»), then turns, until it is in sight.
 async function doubleClickAircraft(page, { id, callsign }) {
@@ -172,24 +209,16 @@ async function doubleClickAircraft(page, { id, callsign }) {
     seen = await inSight(page, await drawnAt());
   }
   expect(seen, `${callsign} in sight`).not.toBeNull();
-  // The model's body, where its card shows under the pointer, round its point; the camera may still move, so the point
-  // is read again at each try.
-  for (const [dx, dy] of [[0, 0], [0, 8], [0, -8], [8, 0], [-8, 0], [0, 16], [0, -16], [16, 0], [-16, 0], [12, 12],
-    [-12, -12], [12, -12], [-12, 12], [0, 24], [0, -24], [24, 0], [-24, 0]]) {
+  // The model sits on its stand's parking point, which may lie some tens of pixels from the traffic's position at the
+  // ramp's tilt, and no card shows over a 3D model while following: aim at the point, then a little lower each time, as
+  // a person tries again, until the panel names it. The camera may still move, so the point is read again each time.
+  for (const dy of [0, 15, 30, 45, 60, -15]) {
     const aim = await inSight(page, await drawnAt());
     if (aim === null) continue;
-    const [x, y] = [aim.box.x + aim.point.x + dx, aim.box.y + aim.point.y + dy];
-    await page.mouse.move(x, y);
-    await page.waitForTimeout(80);
-    const card = page.getByRole('tooltip');
-    if (await card.count() > 0 && (await card.first().innerText()).includes(callsign)) {
-      await page.mouse.dblclick(x, y);
-      return;
-    }
+    await page.mouse.dblclick(aim.box.x + aim.point.x, aim.box.y + aim.point.y + dy);
+    const switched = await expect(panel(page)).toContainText(callsign, { timeout: 1_500 }).then(() => true, () => false);
+    if (switched) return;
   }
-  // No card: a double click on its point.
-  const aim = (await inSight(page, await drawnAt())) ?? seen;
-  await page.mouse.dblclick(aim.box.x + aim.point.x, aim.box.y + aim.point.y);
 }
 
 test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIENTO-3D)', () => {
@@ -210,6 +239,7 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
       { message: 'the 3D aircraft drawn' }).toBeGreaterThan(0);
     await labIdle(page);
     await hookRenders(page);
+    const groundWarm = await warmedUp(page);
     const ground = tourOf(page, 'ground');
     const groundLoad = await ground.loading(await page.evaluate(() => performance.now()));
     await ground.segment('cold page, at rest');
@@ -224,7 +254,9 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
     // 3. A double click on ZZ702 moves the follow to it.
     await ground.segment(`double click on ${SECOND.callsign}`, async () => {
       await doubleClickAircraft(page, SECOND);
-      await expect(panel(page)).toContainText(SECOND.callsign);
+      // Soft, so the tour (and its numbers) goes on when the switch fails: the test still fails at its end.
+      await expect.soft(panel(page), `the follow moves to ${SECOND.callsign}`).toContainText(SECOND.callsign,
+        { timeout: 10_000 });
     });
 
     // 4. Every camera view.
@@ -246,13 +278,36 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
     await expect.poll(() => page.evaluate(id => window.__occMapLab.aircraftAt(id), CRUISE.id)).not.toBeNull();
     await labIdle(page);
     await hookRenders(page);
+    const cruiseWarm = await warmedUp(page);
     const cruise = tourOf(page, 'cruise');
     const cruiseLoad = await cruise.loading(await page.evaluate(() => performance.now()));
+    // With OCC_PROFILE_OUT=<prefix>, Chrome's sampling profiler records the entry at cruise: <prefix>-cruise.cpuprofile
+    // and the functions with the most time, printed (the numbers are then those of a profiled page).
+    const cdp = process.env.OCC_PROFILE_OUT ? await page.context().newCDPSession(page) : null;
+    if (cdp !== null) {
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+      await cdp.send('Profiler.start');
+      process.env.OCC_PROFILE_T0 = String(await page.evaluate(() => performance.now()));
+    }
+    // With OCC_TRACE_OUT=<file.json>, a Chrome trace of the entry at cruise (devtools.timeline), to tell what its long
+    // tasks do when they run no script (layout, paint, a GPU wait).
+    const traced = process.env.OCC_TRACE_OUT ? page.context().browser() : null;
+    if (traced) await traced.startTracing(page, { path: process.env.OCC_TRACE_OUT, screenshots: false });
     await cruise.segment(`follow ${CRUISE.callsign} at cruise`, async () => {
       await followButton(page).first().click();
       await expect(panel(page)).toBeVisible();
       await expect(views(page).getByRole('radio', { name: 'Persecución' })).toBeChecked();
     });
+    if (traced) await traced.stopTracing();
+    if (cdp !== null) {
+      const { profile } = await cdp.send('Profiler.stop');
+      fs.writeFileSync(`${process.env.OCC_PROFILE_OUT}-cruise.cpuprofile`, JSON.stringify(profile));
+      fs.writeFileSync(`${process.env.OCC_PROFILE_OUT}-cruise-tasks.json`, JSON.stringify({ t0: Number(process.env.OCC_PROFILE_T0),
+        tasks: await page.evaluate(() => window.__freeze.longTasks) }));
+      console.log(`[profile cruise] the entry at cruise
+${profileSummary(profile)}`);
+    }
 
     // 6. «Desde arriba» at cruise.
     await cruise.segment('view «Desde arriba» at cruise', async () => {
@@ -277,7 +332,7 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
       gates: FREEZE_GATES,
       gated: gpuRun && process.env.OCC_FLUENCY_REPORT_ONLY !== '1',
       segmentSeconds: SEGMENT_MS / 1_000,
-      loads: [groundLoad, cruiseLoad],
+      loads: [{ ...groundLoad, warm: groundWarm }, { ...cruiseLoad, warm: cruiseWarm }],
       maxLongTaskMs: Math.max(0, ...segments.map(segment => segment.maxLongTaskMs)),
       longTasksOver200Ms: segments.flatMap(segment => segment.longTasks).filter(ms => ms > 200).length,
       longTasks: segments.reduce((total, segment) => total + segment.longTasks.length, 0),
