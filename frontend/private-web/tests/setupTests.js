@@ -16,8 +16,8 @@ globalThis.__nextRouterMock = {
 // Next 16 syncs a native history call made with Next's own shape (`null` state, «Native History API») into
 // usePathname and useSearchParams, without a request for the route (useAppSearchParams: `shallow`). The mock below
 // reads the location on popstate, so such a call announces itself the same way. Calls with any other state (the
-// tests' own `replaceState({}, …)`) stay silent, as before.
-for (const method of ['pushState', 'replaceState']) {
+// tests' own `replaceState({}, …)`) stay silent, as before. Tests in the node environment have no window.
+for (const method of typeof window === 'undefined' ? [] : ['pushState', 'replaceState']) {
   const native = window.history[method].bind(window.history);
   window.history[method] = (state, unused, url) => {
     native(state, unused, url);
