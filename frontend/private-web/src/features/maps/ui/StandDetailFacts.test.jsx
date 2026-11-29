@@ -180,13 +180,15 @@ describe('StandDetailFacts', () => {
     expect(screen.getByTestId('stand-detail-facts')).toHaveAttribute('data-state', 'observed');
     expect(factsOf('state')[0]).toHaveTextContent(STAND_STATES.observed.es);
     expect(factsOf('reason')[0]).toHaveTextContent(
-      'Ocupado · obs.: ADS-B ve AAL1619 · N123AA · A321 estacionado aquí desde las 13:52, sin escala asignada');
+      'ADS-B ve AAL1619 · N123AA · A321 estacionado aquí desde las 13:52, sin escala asignada');
+    // The badge already says «Ocupado · obs.»: the reason does not repeat it (PAN-17's criterion, 2026-11-29).
+    expect(factsOf('reason')[0].textContent).not.toContain('Ocupado');
     expect(factsOf('next-change')).toEqual([]);
     view.unmount();
     act(() => resetLanguageForTests('en'));
     render(<LanguageScope><StandDetailFacts position={seen} /></LanguageScope>);
     expect(factsOf('state')[0]).toHaveTextContent('Occupied · obs.');
     expect(factsOf('reason')[0]).toHaveTextContent(
-      'Occupied · obs.: ADS-B sees AAL1619 · N123AA · A321 parked here since 13:52, no turnaround assigned');
+      'ADS-B sees AAL1619 · N123AA · A321 parked here since 13:52, no turnaround assigned');
   });
 });

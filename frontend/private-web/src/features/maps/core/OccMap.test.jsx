@@ -331,10 +331,12 @@ describe('OccMap', () => {
         press(map.getCanvas(), key);
         const options = fit.mock.calls.at(-1)?.[1];
         expect(options?.padding, `${width} ${key}`).toEqual({ ...insets, right });
-        // The map keeps the insets as its padding; the box's centre moves left by half of the column's extra.
-        if (right > insets.right) expect(options.offset, `${width} ${key}`).toEqual([-(right - insets.right) / 2, 0]);
-        else expect(options).not.toHaveProperty('offset');
-        expect(map.padding, `${width} ${key}`).toEqual(insets);
+        // Integration of 2026-11-29: one measurement of the column (MON-14, withRail) pads the camera itself, so the
+        // view needs no offset of its own; the inset variables stay the panels'.
+        expect(options).not.toHaveProperty('offset');
+        expect(map.getPadding(), `${width} ${key}`).toEqual({ ...insets, right });
+        expect(screen.getByTestId('occ-map').style.getPropertyValue('--occ-map-inset-right'), `${width} ${key}`)
+          .toBe(`${insets.right}px`);
       }
       // The fits of the views (and so their thresholds) are taken in the same room.
       const fits = probe().fits;
