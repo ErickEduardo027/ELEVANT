@@ -29,7 +29,7 @@ const AIRFIELD = Object.freeze(['Pista', 'Calle de rodaje', 'Calle de rodaje (pa
 const standEntries = map => map.getByRole('list', { name: 'Leyenda' })
   .locator('li:not([data-legend-traffic]):not([role="presentation"])');
 const trafficEntries = map => map.getByRole('list', { name: 'Leyenda' }).locator('li[data-legend-traffic]');
-const SEARCH = 'Buscar posición, vuelo o matrícula...';
+const SEARCH = 'Posición, vuelo o matrícula…';
 
 async function openPositionsMap(page, isolation, query = '') {
   const api = createOccApi();

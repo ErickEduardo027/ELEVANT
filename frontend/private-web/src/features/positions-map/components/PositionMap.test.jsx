@@ -260,7 +260,8 @@ describe('PositionMap on the map engine', () => {
   it('keeps the imperative handle flyToPosition, flyToBounds, flyToAll, flyToPuj and resetNorth', () => {
     const { map, ref, rerender } = renderPositions();
     loadStyle(map);
-    expect(Object.keys(ref.current).sort()).toEqual(['flyToAll', 'flyToBounds', 'flyToPosition', 'flyToPuj', 'resetNorth']);
+    expect(Object.keys(ref.current).sort()).toEqual(['flyToAll', 'flyToBounds', 'flyToFlight', 'flyToPosition', 'flyToPuj',
+      'resetNorth']);
 
     // A stand comes at least a step and a half past the ramp fit.
     act(() => ref.current.flyToPosition('A5'));

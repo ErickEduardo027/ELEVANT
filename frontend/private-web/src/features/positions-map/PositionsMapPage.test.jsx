@@ -322,11 +322,11 @@ describe('PositionsMapPage', () => {
     expect(screen.queryByText(/Aeropuerto Internacional de Punta Cana/)).not.toBeInTheDocument();
   });
 
-  it('shows "No se encontró la posición." when a search does not match any position', async () => {
+  it('shows "No se encontró ninguna posición, vuelo ni matrícula." when a search does not match any position', async () => {
     render(<PositionsMapPage status="success" data={SNAPSHOT} error={null} connection="connected" onRetry={() => {}} />);
-    const input = screen.getByPlaceholderText('Buscar posición, vuelo o matrícula...');
+    const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
     await userEvent.type(input, 'ZZZ99{enter}');
-    expect(screen.getByText('No se encontró la posición.')).toBeInTheDocument();
+    expect(screen.getByText('No se encontró ninguna posición, vuelo ni matrícula.')).toBeInTheDocument();
   });
 
   it('opens the side panel via the toolbar button and shows every position', async () => {
@@ -575,7 +575,7 @@ describe('PositionsMapPage in English', () => {
     expect(screen.getByRole('heading', { name: 'Positions map' })).toBeInTheDocument();
     expect(screen.getByText('PUJ · Punta Cana International Airport')).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Filter by terminal' })).toHaveTextContent('All');
-    expect(screen.getByPlaceholderText('Search stand, flight or registration...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Stand, flight or registration…')).toBeInTheDocument();
     // M9: the map opens in 3D, so its tool offers the 2D view.
     expect(screen.getByRole('button', { name: 'Switch to 2D view' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Center on PUJ' })).toBeInTheDocument();
@@ -609,8 +609,8 @@ describe('PositionsMapPage in English', () => {
   it('shows the not-found search message and the disconnected banner in English', async () => {
     renderEnglish({ forceState: 'positionsMapDisconnected' });
     expect(screen.getByText('Stale data — no connection with the positions provider.')).toBeInTheDocument();
-    await userEvent.type(screen.getByPlaceholderText('Search stand, flight or registration...'), 'ZZZ99{enter}');
-    expect(screen.getByText('Stand not found.')).toBeInTheDocument();
+    await userEvent.type(screen.getByPlaceholderText('Stand, flight or registration…'), 'ZZZ99{enter}');
+    expect(screen.getByText('No stand, flight or registration found.')).toBeInTheDocument();
   });
 });
 

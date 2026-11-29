@@ -685,7 +685,7 @@ describe('MapLegend', () => {
     // In English.
     resetLanguageForTests('en');
     render(<LanguageScope>{withReferences(ALL)}</LanguageScope>);
-    expect(legendItems().slice(0, 3)).toEqual(['Range rings', 'Extended runway centreline (a tick per NM)',
+    expect(legendItems().slice(0, 3)).toEqual(['Range rings', 'Extended runway centerline (a tick per NM)',
       'Runway 08 (estimated from the wind)']);
   });
   it('lists the weather on screen after the references: the wind, dimmed when stale, and each image with its time', () => {

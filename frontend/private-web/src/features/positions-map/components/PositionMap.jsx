@@ -102,6 +102,8 @@ const PositionMap = forwardRef(function PositionMap({
     // A stand comes at least a step past the ramp fit (OccMap derives it from the screen).
     flyToPosition: id => mapRef.current?.flyToStand(id),
     flyToBounds: coords => mapRef.current?.flyToBounds(coords),
+    // A flight the search found (POS-04), where its aircraft is drawn.
+    flyToFlight: id => mapRef.current?.flyToFlight(id),
     // Frames the positions the page shows, as it always did.
     flyToAll: () => mapRef.current?.flyToBounds(positions.map(position => [position.longitude, position.latitude])),
     flyToPuj: () => mapRef.current?.flyToPuj(),

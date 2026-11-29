@@ -41,6 +41,32 @@ export function findPositionByQuery(positions, query) {
   );
 }
 
+// A flight number, callsign or registration as typed or as received: upper case, without spaces nor hyphens, so
+// «n-2038j» finds N2038J and «b6 174» finds B6174.
+const compactId = value => String(value ?? '').toUpperCase().replace(/[\s-]+/g, '');
+
+/**
+ * The aircraft of the map's air picture a search names (QA of 2026-11-28, POS-04): by its flight number, its callsign
+ * or its registration, in that order. An aircraft drawn hidden in a stand someone owns is not one the map shows.
+ * `null` when none matches.
+ */
+export function findAircraftByQuery(aircraft, query) {
+  const wanted = compactId(query);
+  if (wanted === '' || !Array.isArray(aircraft)) return null;
+  const shown = aircraft.filter(item => item != null && item.hiddenInStand !== true);
+  for (const field of ['flightNumber', 'callsign', 'registration']) {
+    const found = shown.find(item => compactId(item[field]) === wanted);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** What selecting an aircraft the search found is (useMapSelection): its flight when it is AVIAM's, else its address. */
+export function trafficSelectionOfAircraft(aircraft) {
+  if (aircraft?.kind === 'aviam' && aircraft.flightKey) return { kind: 'flight', id: String(aircraft.flightKey) };
+  return aircraft?.hex ? { kind: 'aircraft', id: String(aircraft.hex) } : null;
+}
+
 export function computePositionsSummary(positions) {
   return positions.reduce(
     (summary, position) => {

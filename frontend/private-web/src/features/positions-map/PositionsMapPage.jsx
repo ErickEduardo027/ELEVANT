@@ -19,7 +19,7 @@ import { serverClock } from '../../services/serverClock';
 import { usePositionsMapFilters } from './usePositionsMapFilters';
 import { usePositionAlerts } from './usePositionAlerts';
 import { useIsTabletBreakpoint } from '../flight-monitoring/useIsTabletBreakpoint';
-import { findPositionByQuery, mapStandCode } from './positionsMapMappers';
+import { findAircraftByQuery, findPositionByQuery, mapStandCode, trafficSelectionOfAircraft } from './positionsMapMappers';
 import { ADMIN_OCC_MODULE_IDS } from '../admin-occ/navigation';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { positionsMapMessages } from './positionsMapMessages';
@@ -229,7 +229,8 @@ function PositionsMapScreen({
   const displayedPositions = useStandDisplay(placedPositions, standOptions);
   // The stand each aircraft is seen parked on, for its data block's «En B22 · obs.».
   const observedStands = useMemo(() => observedStandOfAircraft(displayedPositions), [displayedPositions]);
-  const { search, setSearch, terminalFilter, setTerminalFilter, filteredPositions } = usePositionsMapFilters(displayedPositions);
+  const { search, setSearch, terminalFilter, setTerminalFilter, terminalPositions, filteredPositions } =
+    usePositionsMapFilters(displayedPositions);
   const { toasts, dismissToast } = usePositionAlerts(positions, displayConnection);
   // The page's notices in the OCC's toast stack (occ-ui/OccToastStack.jsx), at the bottom right of the work area.
   const pageToasts = useMemo(() => toasts.map(toast => ({ id: toast.id, priority: 'attention',
@@ -258,25 +259,40 @@ function PositionsMapScreen({
     setSearchNotFound(false);
   }
 
+  // Enter opens the stand the search names (its code, its flight or its registration) or, when no stand does, selects
+  // the aircraft of the air picture with that flight number, callsign or registration (POS-04): its data block opens and
+  // the map brings it, or the stand it is on, into sight. Nothing found says so and the map keeps its stands.
   function handleSearchSubmit(query) {
     const found = findPositionByQuery(positions, query);
-    if (!found) {
+    if (found) {
+      setSearchNotFound(false);
+      openStand(found.id);
+      mapRef.current?.flyToPosition(found.id);
+      return;
+    }
+    const aircraft = findAircraftByQuery(situation?.aircraft, query);
+    const next = trafficSelectionOfAircraft(aircraft);
+    if (next === null) {
       setSearchNotFound(true);
       return;
     }
     setSearchNotFound(false);
-    openStand(found.id);
-    mapRef.current?.flyToPosition(found.id);
+    setDrawerOpen(false);
+    handleSelectTraffic(next);
+    const standCode = aircraft.standCode ?? observedStands.get(aircraft.id) ?? null;
+    if (standCode) mapRef.current?.flyToPosition(standCode);
+    else if (next.kind === 'flight') mapRef.current?.flyToFlight(next.id);
   }
 
+  // A terminal frames its stands, and «Todas» every stand of the apron, from the page's own list (POS-03: never the
+  // map's, which still holds the terminal chosen before); a click on the chosen one frames it again.
   function handleTerminalChange(terminalId) {
     setTerminalFilter(terminalId);
-    if (terminalId === 'all') {
-      mapRef.current?.flyToAll();
-      return;
-    }
-    const coords = positions.filter(position => position.terminal === terminalId).map(position => [position.longitude, position.latitude]);
-    mapRef.current?.flyToBounds(coords);
+    const coords = positions
+      .filter(position => terminalId === 'all' || position.terminal === terminalId)
+      .filter(position => Number.isFinite(position.longitude) && Number.isFinite(position.latitude))
+      .map(position => [position.longitude, position.latitude]);
+    if (coords.length > 0) mapRef.current?.flyToBounds(coords);
   }
 
   // A stand chosen on the map or in the list: the map brings it into sight when it is not, and its drawer opens.
@@ -469,7 +485,7 @@ function PositionsMapScreen({
     <div ref={stageRef} data-occ-positions-map="map" className={frame.stage}>
       <PositionMap
         ref={mapRef}
-        positions={filteredPositions}
+        positions={terminalPositions}
         selectedPositionId={selectedPositionId}
         onSelectPosition={handleSelectPosition}
         theme={theme}

@@ -85,6 +85,13 @@ export function nextChangeText(next, t, locale) {
   return `${line} · ${countdown}`;
 }
 
+const AIRCRAFT_SIZE_CLASSES = new Set(['Narrowbody', 'Widebody']);
+
+/** The largest aircraft of a stand in words (POS-12): «fuselaje estrecho», «narrow-body»; another value as received. */
+export function aircraftSizeWords(size, t) {
+  return AIRCRAFT_SIZE_CLASSES.has(size) ? t(`standInfo.maxAircraftSizes.${size}`) : size;
+}
+
 function Characteristic({ fact, label, children }) {
   return (
     <div data-fact={fact} className="contents">
@@ -203,7 +210,8 @@ export default function StandDetailFacts({ position, layout = MDPC_LAYOUT, aircr
           )}
           {(size || facts.maxAircraft) && (
             <Characteristic fact="size" label={t('standInfo.size')}>
-              {[size, facts.maxAircraft ? t('standInfo.maxAircraft', { size: facts.maxAircraft }) : null].filter(Boolean).join(' · ')}
+              {[size, facts.maxAircraft ? t('standInfo.maxAircraft', { size: aircraftSizeWords(facts.maxAircraft, t) }) : null]
+                .filter(Boolean).join(' · ')}
             </Characteristic>
           )}
           {facts.nose && (

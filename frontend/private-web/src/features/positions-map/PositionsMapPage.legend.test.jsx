@@ -212,7 +212,7 @@ describe('PositionsMapPage with its map', () => {
       renderPage(SNAPSHOT);
       expect(legendButton()).toHaveAttribute('aria-expanded', 'true');
       // A stand found by the search opens its inspector: the legend leaves it, «Cerrar detalle» included, in sight.
-      const input = screen.getByPlaceholderText('Buscar posición, vuelo o matrícula...');
+      const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
       fireEvent.change(input, { target: { value: 'A5' } });
       fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
       const inspector = screen.getByTestId('position-detail-drawer');

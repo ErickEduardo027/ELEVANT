@@ -115,7 +115,7 @@ describe('map messages', () => {
     expect(es('placing.saving', { code: 'A5' })).toBe('Guardando la ubicación de A5…');
     expect(es('placing.saved', { code: 'A5' })).toBe('A5 quedó ubicada en el mapa.');
     expect(es('placing.label', { code: 'A5' })).toBe('Ubicar A5 en el mapa');
-    expect(en('placing.prompt', { code: 'A5' })).toBe('Click the centre of stand A5.');
+    expect(en('placing.prompt', { code: 'A5' })).toBe('Click the center of stand A5.');
     expect([en('placing.save'), en('placing.cancel'), en('placing.saved', { code: 'A5' })])
       .toEqual(['Save location', 'Cancel', 'A5 is now placed on the map.']);
     expect(['sameAgent', 'sameAgentHover', 'ghost', 'pending'].map(key => es(`legend.${key}`))).toEqual([
@@ -205,7 +205,7 @@ describe('map messages', () => {
     expect(keys.map(key => es(`layers.key.${key}`))).toEqual(['Aeropuertos de la región', 'Rutas desde Punta Cana',
       'Anillos de distancia', 'Ejes de pista', 'Radioayudas', 'Día y noche']);
     expect(keys.map(key => en(`layers.key.${key}`))).toEqual(['Airports of the region', 'Routes from Punta Cana',
-      'Range rings', 'Runway centrelines', 'Navaids', 'Day and night']);
+      'Range rings', 'Runway centerlines', 'Navaids', 'Day and night']);
     // The legend: what each reference on screen is.
     const entries = ['rings', 'centrelines', 'airports', 'counterparts', 'vor', 'ndb', 'night'];
     expect(entries.map(key => es(`legend.reference.${key}`))).toEqual([
