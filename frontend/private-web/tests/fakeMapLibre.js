@@ -149,8 +149,38 @@ class FakeControl {
   }
 }
 
+// The UI strings of MapLibre 6.16 (default_locale.ts) the OCC maps word, so a fake map without a locale has them too.
+const DEFAULT_LOCALE = Object.freeze({
+  'Map.Title': 'Map',
+  'NavigationControl.ZoomIn': 'Zoom in',
+  'NavigationControl.ZoomOut': 'Zoom out',
+  'NavigationControl.ResetBearing': 'Drag to rotate map, click to reset north',
+  'AttributionControl.ToggleAttribution': 'Toggle attribution',
+  'ScaleControl.NauticalMiles': 'nm',
+});
+
+// A control's title and aria-label from the map's UI strings, as MapLibre's _setButtonTitle and _setElementTitle.
+function titled(element, map, key) {
+  const text = map?._locale?.[key] ?? DEFAULT_LOCALE[key];
+  element.title = text;
+  element.setAttribute('aria-label', text);
+  return element;
+}
+
 class FakeNavigationControl extends FakeControl {
   static controlClass = 'maplibregl-ctrl-group';
+
+  // The zoom and compass buttons of MapLibre 6.16, titled from the map's locale when they are added.
+  onAdd(map) {
+    const element = super.onAdd(map);
+    for (const [name, key] of [['zoom-in', 'ZoomIn'], ['zoom-out', 'ZoomOut'], ['compass', 'ResetBearing']]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `maplibregl-ctrl-${name}`;
+      element.append(titled(button, map, `NavigationControl.${key}`));
+    }
+    return element;
+  }
 }
 
 class FakeScaleControl extends FakeControl {
@@ -172,6 +202,7 @@ class FakeAttributionControl extends FakeControl {
     details.className = 'maplibregl-ctrl maplibregl-ctrl-attrib';
     const summary = document.createElement('summary');
     summary.className = 'maplibregl-ctrl-attrib-button';
+    titled(summary, map, 'AttributionControl.ToggleAttribution');
     const inner = document.createElement('div');
     inner.className = 'maplibregl-ctrl-attrib-inner';
     const texts = [this.options.customAttribution].flat().filter(text => typeof text === 'string' && text.trim() !== '');
@@ -403,6 +434,9 @@ function createModule(state) {
         clientHeight: { configurable: true, get: () => state.size.height },
       });
       this.canvasContainer.append(this.canvas);
+      // MapLibre's UI strings: its defaults with the map's `locale` over them, and the canvas labelled with its title.
+      this._locale = { ...DEFAULT_LOCALE, ...options.locale };
+      this.canvas.setAttribute('aria-label', this._locale['Map.Title']);
       this.controlContainer = document.createElement('div');
       this.controlContainer.className = 'maplibregl-control-container';
       this.controlPositions = Object.fromEntries(POSITIONS.map(position => {

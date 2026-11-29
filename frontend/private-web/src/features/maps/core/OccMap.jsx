@@ -560,6 +560,12 @@ function createViewStore(initial) {
   };
 }
 
+// What the attribution of a map was written from: the weather's credit with its label (none without weather) and the
+// words of the link «Créditos y licencias».
+function attributionKeyOf(weatherCreditKey, weatherLabel, creditsLabel) {
+  return weatherCreditKey === '' ? `|${creditsLabel}` : `${weatherCreditKey}|${weatherLabel}|${creditsLabel}`;
+}
+
 // The words MapLibre puts on its canvas and controls, in the screen's language.
 function engineLocale(t, mapLabel) {
   return {
@@ -2036,8 +2042,9 @@ const OccMapView = forwardRef(function OccMapView({
     reduced?.addEventListener?.('change', onReducedMotion);
     const stopClock = motionClock?.subscribe?.(() => store.set({ motion: motionState() }));
     // The weather of this engine (PR M8): the wind written, the tiles each satellite image is pinned to, and the credit
-    // shown.
-    Object.assign(appliedRef.current, { drawsWeather: props.drawsWeather, wind: null, rasterTiles: {}, credit: '' });
+    // shown (the key of the attribution it starts with), and the words it was given (TRA-09).
+    Object.assign(appliedRef.current, { drawsWeather: props.drawsWeather, wind: null, rasterTiles: {},
+      credit: attributionKeyOf('', '', props.creditsLabel), localeKey: JSON.stringify(props.locale) });
     // The regional weather of this engine (lane M7): what it was given, and its frame loop (started below).
     Object.assign(appliedRef.current, { regional: props.drawsRegional ? createRegionalApplied() : null,
       regionalLoop: null });
@@ -2615,11 +2622,25 @@ const OccMapView = forwardRef(function OccMapView({
     if (radarSource !== null) list.push(Object.freeze({ ...radarSource, label: radarLabel }));
     return list;
   }, [windCreditKey, weatherLabel, radarSource, radarLabel]);
+  // The words of MapLibre's canvas and controls follow the screen's language (TRA-09, PAN-14, POS-08; QA of
+  // 2026-11-28): the map starts with them (mapOptions.locale) and takes the new ones in place when the language
+  // changes. This effect runs before the attribution's, so an attribution added again is worded in the new language.
+  const localeKey = JSON.stringify(engineLocale(t, labels?.map));
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    const key = weatherCreditKey === '' ? '' : `${weatherCreditKey}|${weatherLabel}|${creditsLabel}`;
-    if (!engine || !applied.drawsWeather || applied.credit === key) return;
+    if (!engine || applied.localeKey === localeKey) return;
+    applied.localeKey = localeKey;
+    engine.setLocale?.(JSON.parse(localeKey));
+  }, [localeKey]);
+  // The attribution is written again when its credits or its words change: the weather's credit, and the link
+  // «Créditos y licencias» in the screen's language on every map, with weather or without (TRA-09). The engine starts
+  // with the key of its first attribution (attributionKeyOf), so nothing is written again at the start.
+  useEffect(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    const key = attributionKeyOf(weatherCreditKey, weatherLabel, creditsLabel);
+    if (!engine || applied.credit === key) return;
     applied.credit = key;
     engine.setAttribution(buildAttribution(weatherSources, { aircraftDataLabel, creditsLabel }));
   }, [aircraftDataLabel, creditsLabel, weatherCreditKey, weatherLabel, weatherSources]);

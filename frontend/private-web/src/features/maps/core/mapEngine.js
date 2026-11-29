@@ -1316,6 +1316,31 @@ export function createMapEngine({
       addBottomControls();
     },
 
+    /**
+     * The words MapLibre puts on the canvas and its controls (`{ 'Map.Title': …, 'NavigationControl.ZoomIn': … }`), in
+     * the screen's language once it changes (TRA-09, PAN-14, POS-08; QA of 2026-11-28). MapLibre 6.16 has no public
+     * setLocale: it reads `map._locale` whenever a control draws (the scale on every move, the attribution when it is
+     * added again), so the engine merges the new words there and writes them in place on what is already drawn (the
+     * canvas's label, the zoom and compass buttons, the attribution's button), without taking any control away.
+     */
+    setLocale(locale) {
+      if (!live() || locale === null || typeof locale !== 'object') return;
+      map._locale = { ...map._locale, ...locale };
+      const words = key => (typeof map._locale?.[key] === 'string' ? map._locale[key] : null);
+      const label = (element, key) => {
+        const text = words(key);
+        if (!element || text === null) return;
+        element.title = text;
+        element.setAttribute('aria-label', text);
+      };
+      const title = words('Map.Title');
+      if (title !== null) map.getCanvas?.()?.setAttribute('aria-label', title);
+      label(container.querySelector('.maplibregl-ctrl-zoom-in'), 'NavigationControl.ZoomIn');
+      label(container.querySelector('.maplibregl-ctrl-zoom-out'), 'NavigationControl.ZoomOut');
+      label(container.querySelector('.maplibregl-ctrl-compass'), 'NavigationControl.ResetBearing');
+      label(container.querySelector('.maplibregl-ctrl-attrib-button'), 'AttributionControl.ToggleAttribution');
+    },
+
     setCursor(cursor) {
       if (live()) map.getCanvas().style.cursor = cursor ?? '';
     },
