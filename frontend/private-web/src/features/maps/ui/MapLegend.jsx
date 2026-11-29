@@ -12,6 +12,7 @@ import { FLIGHT_ROUTES_GROUP, FLIGHT_ROUTE_STYLE } from '../style/flightRouteLay
 import { AIRPORT_KINDS } from '../style/referenceLayers';
 import { basemapColorsFor } from '../style/mapTheme';
 import { useOptionalTheme } from '../../shell/useTheme';
+import { readPanelFolded, writePanelFolded } from '../../occ-ui/occPanelMemory';
 import { legendEntries } from './legendEntries';
 import { RAIL_FLYOUT, RAIL_KEY, railToolClass } from './railClasses';
 import { referenceLegendEntries } from './referenceLegend';
@@ -414,8 +415,17 @@ function WideEntry({ swatch, name, hint }) {
  * height of the column and scrolling past it (occ-map.css: .occ-map-flyout); the layers menu opens in the same place,
  * so opening one closes the other. While the map follows an aircraft (follow mode) an open legend steps aside, so it
  * never covers what the camera tracks, and comes back when following ends; its button opens it meanwhile.
+ * - `memoryId` (POS-05, 2026-11-28): the legend remembers the fold its button leaves for the tab session
+ *   (occ-ui/occPanelMemory.js, keyed by that id) and starts from it, `defaultOpen` only when nothing is remembered. Only
+ *   the person's press is remembered: a fold of the map's own (a fold key, the layers menu, a panel beside it) is not.
+ * - `besideRightPanel` (POS-02, 2026-11-28): a panel floating at the right of the map is open (Mapa de posiciones' stand
+ *   inspector). The open legend steps aside while it is, as for follow mode, and comes back as the person left it when
+ *   the panel closes; its button opens it meanwhile, and then it flies out to the left of that panel
+ *   (`data-clear-right`, occ-map.css), so it never covers the panel or its «Cerrar detalle».
  */
-export default function MapLegend({ stands, bounds = null, defaultOpen = true, foldKey = null, className = '' }) {
+export default function MapLegend({
+  stands, bounds = null, defaultOpen = true, foldKey = null, memoryId = null, besideRightPanel = false, className = '',
+}) {
   const {
     standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
     activeView, referencesOnScreen, layersMenuOpen = false, setLayersMenuOpen, follow, views, boardFilter = false,
@@ -423,7 +433,11 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
   } = useOccMap();
   const theme = useOptionalTheme()?.theme;
   const { t, language } = useTranslation(mapMessages);
-  const [open, setOpen] = useState(defaultOpen);
+  // What the person left (memoryId) or, when nothing is remembered, `defaultOpen`.
+  const [open, setOpen] = useState(() => {
+    const folded = memoryId === null ? null : readPanelFolded(memoryId);
+    return folded === null ? defaultOpen : !folded;
+  });
   // A new fold key folds the legend (adjusted while rendering, no effect); the first one is the starting state's.
   const [heardFoldKey, setHeardFoldKey] = useState(foldKey);
   if (foldKey !== heardFoldKey) {
@@ -445,7 +459,15 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
     setHeardFollowing(following);
     setAsideForFollow(following);
   }
-  const shownOpen = open && !asideForFollow;
+  // A panel at the right of the map (POS-02): the same, while it is open (adjusted while rendering, no effect).
+  const rightPanel = besideRightPanel === true;
+  const [heardRightPanel, setHeardRightPanel] = useState(rightPanel);
+  const [asideForPanel, setAsideForPanel] = useState(rightPanel);
+  if (rightPanel !== heardRightPanel) {
+    setHeardRightPanel(rightPanel);
+    setAsideForPanel(rightPanel);
+  }
+  const shownOpen = open && !asideForFollow && !asideForPanel;
   const panelId = useId();
   const { flights, states, chips, signals, tags, marks, airfield } = useMemo(() => (stands === undefined
     ? legendEntries({
@@ -479,20 +501,24 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
   const framesMap = references.length > 0 || airfield.length > 0;
   const shown = listsOthers || framesMap;
   if (!shown) return null;
+  // The person's press, remembered with memoryId (POS-05).
   const toggle = () => {
+    if (memoryId !== null) writePanelFolded(memoryId, shownOpen);
     if (shownOpen) {
       setOpen(false);
       return;
     }
     setLayersMenuOpen?.(false);
     setAsideForFollow(false);
+    setAsideForPanel(false);
     setOpen(true);
   };
 
   return (
     // No position of its own: the panel is placed against the rail (occ-map.css), as the layers menu's.
     <div data-testid="map-legend" className={className || undefined}>
-      <div id={panelId} hidden={!shownOpen} className={`${RAIL_FLYOUT} w-max max-w-xs overflow-y-auto`}>
+      <div id={panelId} hidden={!shownOpen} data-clear-right={rightPanel ? '' : undefined}
+        className={`${RAIL_FLYOUT} w-max max-w-xs overflow-y-auto`}>
         <ul aria-label={t('legend.title')} className="grid grid-cols-2 gap-y-1.5 text-sm text-occ-text">
           {traffic.map(entry => (
             <li key={entry.key} data-legend-traffic={entry.key}
@@ -523,12 +549,21 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
           )}
           {flights && <WideEntry swatch={<FlightSwatch />} name={t('legend.flight')} hint={t('legend.flightHint')} />}
           {chips && <WideEntry swatch={<ChipSwatch />} name={t('legend.chip')} hint={t('legend.chipHint')} />}
-          {states.map(state => (
+          {/* «Ocupado · obs.» (POS-01) says what it means below its word: ADS-B sees it, nobody assigned it. */}
+          {states.map(state => (state === 'observed' ? (
+            <li key={state} data-state={state} className="col-span-2 flex items-center gap-2">
+              <StateSwatch state={state} />
+              <span>
+                <span className="block">{word(STAND_STATES[state])}</span>
+                <span className="block text-occ-muted">{t('legend.observedHint')}</span>
+              </span>
+            </li>
+          ) : (
             <li key={state} data-state={state} className="flex items-center gap-2 pr-3">
               <StateSwatch state={state} />
               <span>{word(STAND_STATES[state])}</span>
             </li>
-          ))}
+          )))}
           {signals.map(signal => (
             <li key={signal} data-signal={signal} className="flex items-center gap-2 pr-3">
               <SignalSwatch signal={signal} />

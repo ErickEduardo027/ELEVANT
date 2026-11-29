@@ -26,6 +26,8 @@ export const mapMessages = {
       footprintPlannedHint: 'Muestra si cabe en la posición',
       progress: 'Avance de la escala',
       progressHint: 'Hitos registrados de {total}',
+      // «Ocupado · obs.» (POS-01): what the state means, beside its swatch.
+      observedHint: 'Avión estacionado que ve ADS-B, sin escala asignada',
       flight: 'Vuelo',
       flightHint: 'Apunta según su rumbo; al norte si no se conoce',
       runway: 'Pista',
@@ -47,7 +49,7 @@ export const mapMessages = {
         aviam3dHint: 'En 3D, de cerca, con la librea de su aerolínea',
         other3dHint: 'En 3D, sin librea',
         demoHint: 'Vuelo simulado',
-        estimatedHint: 'Calculada con el horario',
+        estimatedHint: 'Calculada con el horario, no medida',
         staleHint: 'Atenuado, con la hora de su última posición',
         trail: 'Estela',
         trailEstimated: 'Estela estimada',
@@ -101,6 +103,9 @@ export const mapMessages = {
       remote: 'Remota',
       contact: 'De contacto',
       maxAircraft: 'Avión máximo: {size}',
+      // The size classes of the stand's largest aircraft (services/occMasterDataService.js AIRCRAFT_SIZES), never the
+      // raw value (QA of 2026-11-28, POS-12).
+      maxAircraftSizes: { Narrowbody: 'fuselaje estrecho', Widebody: 'fuselaje ancho' },
       // «Características» of a clicked stand (stands/standStatus.js: standCharacteristics).
       label: 'Características',
       kind: 'Tipo',
@@ -132,6 +137,8 @@ export const mapMessages = {
       reason: 'Por qué',
       nextChange: 'Próximo cambio',
       available: 'Libre: sin escalas asignadas',
+      // «Ocupado · obs.» (POS-01): an aircraft ADS-B sees parked on a stand without a turnaround; it is no assignment.
+      observed: 'Ocupado · obs.: ADS-B ve {aircraft} estacionado aquí desde las {since}, sin escala asignada',
       disabled: 'Inhabilitada en la configuración de posiciones',
       disabledBy: 'Inhabilitada: anulada por {code} ocupada',
       unverified: 'Sin verificar: la posición no está registrada en ELEVANT',
@@ -157,6 +164,7 @@ export const mapMessages = {
       countdown: 'en {minutes} min',
       due: 'ahora',
       unknownFlight: 'un vuelo',
+      unknownAircraft: 'un avión',
     },
     turnaround: {
       current: 'Escala en la posición',
@@ -268,6 +276,8 @@ export const mapMessages = {
       conflict: 'Otra aeronave llega a esta posición',
       // A plain notice (PR M6): an aircraft stands on the stand and nothing records its arrival.
       arrivalNotRecorded: 'El avión ya está en la posición. Registra la llegada.',
+      // The full label of a stand that reads «Ocupado · obs.»: the aircraft ADS-B sees on it.
+      observedAircraft: '{aircraft} · obs.',
       progress: 'Hitos registrados: {done} de {total}',
       cancelledBy: 'Anulada por {code}',
       narrowbodyOnly: 'Solo fuselaje estrecho',
@@ -407,6 +417,8 @@ export const mapMessages = {
       leftStand: 'Salió de la posición {code}',
       suggestedStand: 'Posición sugerida {code}',
       noStand: 'Sin posición asignada',
+      // An aircraft with no stand assigned that ADS-B sees parked on one (POS-01): never an assignment.
+      observedStand: 'En {code} · obs.',
       runway: 'Pista {id}',
       // The runway a real flight's estimated path uses, and why (PR M6, airport/runwayInUse.js): the live arrivals,
       // the wind of the METAR (PR M8) or the airport's usual runway.
@@ -667,6 +679,7 @@ export const mapMessages = {
       footprintPlannedHint: 'Shows whether it fits the stand',
       progress: 'Turnaround progress',
       progressHint: 'Milestones recorded out of {total}',
+      observedHint: 'Parked aircraft seen by ADS-B, no turnaround assigned',
       flight: 'Flight',
       flightHint: 'Points along its heading; north when unknown',
       runway: 'Runway',
@@ -685,7 +698,7 @@ export const mapMessages = {
         aviam3dHint: 'In 3D, up close, in its airline livery',
         other3dHint: 'In 3D, without a livery',
         demoHint: 'Simulated flight',
-        estimatedHint: 'Calculated from the schedule',
+        estimatedHint: 'Calculated from the schedule, not measured',
         staleHint: 'Dimmed, with the time of its last position',
         trail: 'Trail',
         trailEstimated: 'Estimated trail',
@@ -697,7 +710,7 @@ export const mapMessages = {
       },
       reference: {
         rings: 'Range rings',
-        centrelines: 'Extended runway centreline (a tick per NM)',
+        centrelines: 'Extended runway centerline (a tick per NM)',
         airports: 'Airport in the region',
         counterparts: 'Origin or destination of a flight today',
         vor: 'VOR-DME navaid',
@@ -730,6 +743,7 @@ export const mapMessages = {
       remote: 'Remote',
       contact: 'Contact stand',
       maxAircraft: 'Largest aircraft: {size}',
+      maxAircraftSizes: { Narrowbody: 'narrow-body', Widebody: 'wide-body' },
       label: 'Characteristics',
       kind: 'Type',
       fbo: 'General aviation (FBO)',
@@ -740,7 +754,7 @@ export const mapMessages = {
       nose: 'Nose to the {direction} ({degrees}°)',
       dimensions: 'Dimensions',
       dimensionsValue: '≈ {length} × {width} m',
-      center: 'Centre',
+      center: 'Center',
       taxiway: 'Taxiway',
       taxiwayValue: 'Taxiway {ref}',
       constraints: 'Constraints',
@@ -758,6 +772,7 @@ export const mapMessages = {
       reason: 'Why',
       nextChange: 'Next change',
       available: 'Free: no turnaround assigned',
+      observed: 'Occupied · obs.: ADS-B sees {aircraft} parked here since {since}, no turnaround assigned',
       disabled: 'Disabled in the stand configuration',
       disabledBy: 'Disabled: cancelled by {code}, which is occupied',
       unverified: 'Unverified: the stand is not registered in ELEVANT',
@@ -782,6 +797,7 @@ export const mapMessages = {
       countdown: 'in {minutes} min',
       due: 'now',
       unknownFlight: 'a flight',
+      unknownAircraft: 'an aircraft',
     },
     turnaround: {
       current: 'Turnaround on the stand',
@@ -813,7 +829,7 @@ export const mapMessages = {
     },
     altitude: {
       title: 'Altitude (ft)',
-      label: 'Colour scale by altitude, in feet',
+      label: 'Color scale by altitude, in feet',
       show: 'Show the altitude scale',
       hide: 'Hide the altitude scale',
       ground: 'On the ground',
@@ -852,7 +868,7 @@ export const mapMessages = {
     },
     placing: {
       label: 'Place {code} on the map',
-      prompt: 'Click the centre of stand {code}.',
+      prompt: 'Click the center of stand {code}.',
       save: 'Save location',
       cancel: 'Cancel',
       saving: 'Saving the location of {code}…',
@@ -875,6 +891,7 @@ export const mapMessages = {
       overdue: 'Past its departure time',
       conflict: 'Another aircraft is arriving at this stand',
       arrivalNotRecorded: 'The aircraft is already on the stand. Record its arrival.',
+      observedAircraft: '{aircraft} · obs.',
       progress: 'Milestones recorded: {done} of {total}',
       cancelledBy: 'Cancelled by {code}',
       narrowbodyOnly: 'Narrow-body aircraft only',
@@ -893,24 +910,24 @@ export const mapMessages = {
       flights: 'Flights on the map',
     },
     attribution: {
-      aircraftData: 'Aircraft data', weather: 'Weather', radar: 'Radar', credits: 'Credits and licences',
+      aircraftData: 'Aircraft data', weather: 'Weather', radar: 'Radar', credits: 'Credits and licenses',
     },
     credits: {
-      title: 'Credits and licences',
-      intro: 'What the map uses from third parties: 3D models, logos, data and tiles, with their authors and licences.',
+      title: 'Credits and licenses',
+      intro: 'What the map uses from third parties: 3D models, logos, data and tiles, with their authors and licenses.',
       loading: 'Loading credits…',
       error: 'The credits of the models and logos could not be loaded.',
       retry: 'Retry',
       models: {
         title: 'Aircraft 3D models',
-        intro: "GPL-licensed models, adapted by ELEVANT and served as separate files, each with its licence, notice and source. The liveries are ELEVANT's own: colours, name and logo are painted on top. A type without a model (such as the B763) uses the app's own model.",
+        intro: "GPL-licensed models, adapted by ELEVANT and served as separate files, each with its license, notice and source. The liveries are ELEVANT's own: colors, name and logo are painted on top. A type without a model (such as the B763) uses the app's own model.",
         base: 'Base model',
         proxy: 'Adjusted from the {base}',
         authors: 'Authors',
         source: 'Source',
         commit: 'commit {commit}',
         upstream: 'Origin',
-        licence: 'Licence',
+        licence: 'License',
         modified: 'Modified: {date}, ELEVANT / AVIAM',
         changes: 'Changes to the {icao}',
         notices: 'Files of the {icao}',
@@ -918,7 +935,7 @@ export const mapMessages = {
       },
       logos: {
         title: 'Airline logos',
-        intro: 'Text logos from Wikimedia Commons, in the public domain because they do not reach the threshold of originality. They are trademarks of their owners: they are used only to identify the airline in this internal tool, for demonstration, without affiliation, sponsorship or endorsement. They are painted in one colour, without their brand colours.',
+        intro: 'Text logos from Wikimedia Commons, in the public domain because they do not reach the threshold of originality. They are trademarks of their owners: they are used only to identify the airline in this internal tool, for demonstration, without affiliation, sponsorship or endorsement. They are painted in one color, without their brand colors.',
         noLogo: 'Airlines without a logo here carry their IATA code on the fin.',
         commons: 'File on Commons',
         empty: 'There are no logos in this installation.',
@@ -928,7 +945,7 @@ export const mapMessages = {
         title: 'Data and base maps',
         basemap: 'Base map',
         airfield: 'Airport layout',
-        references: 'Airports, extended centrelines and navaids',
+        references: 'Airports, extended centerlines and navaids',
         satellite: 'Satellite images',
         weather: 'Aerodrome weather',
         font: 'Livery lettering',
@@ -1004,6 +1021,7 @@ export const mapMessages = {
       leftStand: 'Left stand {code}',
       suggestedStand: 'Suggested stand {code}',
       noStand: 'No stand assigned',
+      observedStand: 'At {code} · obs.',
       runway: 'Runway {id}',
       runwayFrom: 'Runway {id} ({source})',
       runwaySource: {
@@ -1125,7 +1143,7 @@ export const mapMessages = {
         },
         route: 'Route of the selected flight',
         rings: 'Range rings',
-        centrelines: 'Runway centrelines',
+        centrelines: 'Runway centerlines',
         navaids: 'Navaids',
         daynight: 'Day and night',
         weather: {

@@ -16,6 +16,7 @@ import { STAND_REFERENCE } from '../stands/standReference';
 import { MAP_COLORS } from '../style/mapColors';
 import { MAP_IMAGE_SHAPES } from '../style/mapImages';
 import { THEME_STORAGE_KEY } from '../../shell/occTheme';
+import { readPanelFolded, resetPanelFoldsForTests } from '../../occ-ui/occPanelMemory';
 import { ThemeProvider } from '../../shell/useTheme';
 import { createMapStands, createRampScenario, standPoint } from '../testing/mapFixtures';
 import MapLegend from './MapLegend';
@@ -125,7 +126,10 @@ describe('MapLegend', () => {
     // One stand of each state, as a screen derived it.
     const stands = STAND_STATE_KEYS.map((state, index) => ({ ...DRAWN[index], displayStatus: state, locationSource: 'occ' }));
     const view = render(<MapLegend stands={stands} />);
-    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => STAND_STATES[state].es));
+    // «Ocupado · obs.» (POS-01) says what it means below its word.
+    const withHint = (state, language, hint) => STAND_STATES[state][language] + (state === 'observed' ? hint : '');
+    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => withHint(state, 'es',
+      'Avión estacionado que ve ADS-B, sin escala asignada')));
     // What each swatch shows without colour: its fill kind, its outline's width and dash, and its marks.
     const swatches = Object.fromEntries(stateSwatches().map(svg => [svg.closest('li').dataset.state, svg]));
     const channels = state => {
@@ -145,7 +149,7 @@ describe('MapLegend', () => {
     // The marks: the aircraft on «Ocupada» and «Por liberar», the clock of «Por liberar», the lead-in of «Llegando»
     // and the hatch of «Inhabilitada».
     expect(Object.fromEntries(STAND_STATE_KEYS.map(state => [state, glyphsOf(swatches[state])]))).toEqual({
-      available: '', planned: '', arriving: 'leadin', occupied: 'aircraft', releasing: 'aircraft+clock',
+      available: '', planned: '', arriving: 'leadin', occupied: 'aircraft', releasing: 'aircraft+clock', observed: '',
       disabled: 'hatch', unverified: '',
     });
     for (const [index, first] of STAND_STATE_KEYS.entries()) {
@@ -158,7 +162,8 @@ describe('MapLegend', () => {
 
     resetLanguageForTests('en');
     render(<LanguageScope><MapLegend stands={stands} /></LanguageScope>);
-    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => STAND_STATES[state].en));
+    expect(legendItems()).toEqual(STAND_STATE_KEYS.map(state => withHint(state, 'en',
+      'Parked aircraft seen by ADS-B, no turnaround assigned')));
   });
 
   it('lists the flights drawn on screen first, with the aircraft the map draws for them', () => {
@@ -266,7 +271,8 @@ describe('MapLegend', () => {
     // urgent one (A4, another flight arriving), the demo flight's B38M to scale on A6, where it is still to come (PR M6),
     // the link of A10 to A9 and the tag.
     expect(legendItems()).toEqual([
-      ...STAND_STATE_KEYS.map(state => STAND_STATES[state].es), ATTENTION, URGENT,
+      // The scenario's board carries no live aircraft, so no stand reads «Ocupado · obs.».
+      ...STAND_STATE_KEYS.filter(state => state !== 'observed').map(state => STAND_STATES[state].es), ATTENTION, URGENT,
       'Avión previsto, a escalaMuestra si cabe en la posición', COMBINED, UNOFFICIAL,
     ]);
     const shapes = [...screen.getByTestId('map-legend').querySelectorAll('svg[data-swatch="signal"]')];
@@ -595,7 +601,7 @@ describe('MapLegend', () => {
     const legend = screen.getByTestId('map-legend');
     expect(legendItems()).toEqual([
       'Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale', 'Otro tráfico', 'Otro tráfico en tierra',
-      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario`,
+      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario, no medida`,
       `${TAGS.stale.short.es}Atenuado, con la hora de su última posición`, 'Estela', 'Estela estimada',
       FLIGHT_ENTRY,
     ]);
@@ -679,7 +685,7 @@ describe('MapLegend', () => {
     // In English.
     resetLanguageForTests('en');
     render(<LanguageScope>{withReferences(ALL)}</LanguageScope>);
-    expect(legendItems().slice(0, 3)).toEqual(['Range rings', 'Extended runway centreline (a tick per NM)',
+    expect(legendItems().slice(0, 3)).toEqual(['Range rings', 'Extended runway centerline (a tick per NM)',
       'Runway 08 (estimated from the wind)']);
   });
   it('lists the weather on screen after the references: the wind, dimmed when stale, and each image with its time', () => {
@@ -793,6 +799,75 @@ describe('MapLegend', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     rerender(view({ ...base, follow: { following: false } }));
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('remembers the fold its button leaves under its memory id, and only that (POS-05, 2026-11-28)', () => {
+    resetPanelFoldsForTests();
+    const value = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'], layersMenuOpen: false, setLayersMenuOpen: vi.fn() };
+    const view = (props, context = value) => (
+      <OccMapContext.Provider value={context}><MapLegend memoryId="pm-legend" {...props} /></OccMapContext.Provider>);
+    try {
+      // Nothing remembered: it starts from its default, folded here.
+      const first = render(view({ defaultOpen: false }));
+      const toggle = () => screen.getByRole('button', { name: 'Leyenda' });
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      expect(readPanelFolded('pm-legend')).toBeNull();
+      // The person opens it: the tab remembers it open, and the next legend with that id starts open.
+      fireEvent.click(toggle());
+      expect(readPanelFolded('pm-legend')).toBe(false);
+      first.unmount();
+      const second = render(view({ defaultOpen: false }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+      // A fold of the map's own (the layers menu, a fold key) is not the person's choice: it is not remembered.
+      second.rerender(view({ defaultOpen: false }, { ...value, layersMenuOpen: true }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      second.rerender(view({ defaultOpen: false, foldKey: 1 }));
+      expect(readPanelFolded('pm-legend')).toBe(false);
+      // Folded by the person, it starts folded next time, even where its default is open.
+      fireEvent.click(toggle());
+      fireEvent.click(toggle());
+      expect(readPanelFolded('pm-legend')).toBe(true);
+      second.unmount();
+      render(view({ defaultOpen: true }));
+      expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+      cleanup();
+      // Without a memory id it remembers nothing.
+      resetPanelFoldsForTests();
+      render(<OccMapContext.Provider value={value}><MapLegend /></OccMapContext.Provider>);
+      fireEvent.click(toggle());
+      expect(readPanelFolded('pm-legend')).toBeNull();
+    } finally {
+      resetPanelFoldsForTests();
+    }
+  });
+
+  it('steps aside while a panel is open at the right of the map and flies out left of it when opened (POS-02)', () => {
+    const base = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'] };
+    const view = beside => (
+      <OccMapContext.Provider value={base}><MapLegend besideRightPanel={beside} /></OccMapContext.Provider>);
+    const { rerender } = render(view(false));
+    const toggle = screen.getByRole('button', { name: 'Leyenda' });
+    const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).not.toHaveAttribute('data-clear-right');
+    // The inspector opens: the open legend leaves it in sight.
+    rerender(view(true));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toBeVisible();
+    // The inspector closes: the legend comes back as the person left it, open.
+    rerender(view(false));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // Its button opens it meanwhile, left of the panel (occ-map.css: .occ-map-flyout[data-clear-right]).
+    rerender(view(true));
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toBeVisible();
+    expect(panel).toHaveAttribute('data-clear-right', '');
+    // Folded by the person while the panel is open, it stays folded when the panel closes.
+    fireEvent.click(toggle);
+    rerender(view(false));
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panel).not.toHaveAttribute('data-clear-right');
   });
 
   it('shares its place with the layers menu: opening one folds the other (CN-32)', () => {

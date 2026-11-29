@@ -61,7 +61,7 @@ test.describe('Mapa de posiciones: the airport of PUJ in 3D', () => {
       await shoot(page, testInfo, `m9-terminal-b-3d-${viewport.width}`);
       // Up close on the fingers: the page's search brings B23 to the middle of the map, a step past the ramp view; its
       // drawer closes and the search is cleared.
-      const field = page.getByPlaceholder('Buscar posición, vuelo o matrícula...');
+      const field = page.getByPlaceholder('Posición, vuelo o matrícula…');
       await field.fill('B23');
       await field.press('Enter');
       const drawer = page.getByTestId('position-detail-drawer');

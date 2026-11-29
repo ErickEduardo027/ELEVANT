@@ -66,9 +66,10 @@ const DOCKED_BLOCK_STYLE = Object.freeze({ top: 12, left: 12 });
  * (ui/MapSourceStatus.jsx) and the data block of the chosen flight or aircraft (ui/FlightDataBlock.jsx), docked at
  * `blockStyle`, with «Seguir» when the map can follow. Nothing without `live` (outside the OCC frame); no data block while
  * nothing is chosen or while the map cannot draw (its fallback list stands in for it). `onClose` is the block's
- * «Cerrar».
+ * «Cerrar». `observedStands` (POS-01, Mapa de posiciones: stands/standObservations.js observedStandOfAircraft) maps an
+ * aircraft id to the stand it is seen parked on without an assignment, for the block's «En B22 · obs.».
  */
-export function MapSituationOverlays({ live, onClose, blockStyle = DOCKED_BLOCK_STYLE }) {
+export function MapSituationOverlays({ live, onClose, blockStyle = DOCKED_BLOCK_STYLE, observedStands = null }) {
   const { engineStatus, follow } = useOccMap();
   if (!live) return null;
   return (
@@ -78,7 +79,8 @@ export function MapSituationOverlays({ live, onClose, blockStyle = DOCKED_BLOCK_
       {live.target && engineStatus !== 'unavailable' && (
         <FlightDataBlock target={live.target} telemetry={live.telemetry} station={live.flights?.stationAirport ?? null}
           stationId={live.stationId ?? null} onClose={onClose} onFollow={follow.available ? follow.toggle : null}
-          following={follow.following} style={blockStyle} />
+          following={follow.following} style={blockStyle}
+          observedStand={observedStands?.get(live.target.aircraft?.id) ?? null} />
       )}
       {/* «Seguir en 3D» (CN-30): the followed aircraft's panel, while the map orbits it. */}
       {engineStatus !== 'unavailable' && (

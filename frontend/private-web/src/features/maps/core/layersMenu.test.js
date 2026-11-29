@@ -8,7 +8,8 @@ import { weatherOverlay } from '../traffic/weatherLayers';
 import { VIEW_NAMES } from './cameraPresets';
 import {
   LAYERS_STORAGE_KEY, LAYER_DEFAULTS, LAYER_GROUPS, LAYER_KEYS, LOCKED_LAYERS, availableLayerKeys, cleanOverrides,
-  engineGroupsFor, readLayerOverrides, resolveLayers, setLayerOverride, writeLayerOverrides,
+  engineGroupsFor, layerKeyCeilings, reachableLayerKeys, readLayerOverrides, resolveLayers, setLayerOverride,
+  writeLayerOverrides,
 } from './layersMenu';
 
 const TRAFFIC_KEYS = ['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route', 'traffic.routes'];
@@ -226,5 +227,41 @@ describe('layers menu', () => {
     }))).toEqual(LAYER_KEYS);
     expect(availableLayerKeys(buildOccStyle({ overlays: [] }))).toEqual([]);
     expect(availableLayerKeys(null)).toEqual([]);
+  });
+});
+
+describe('reachableLayerKeys (QA of 2026-11-28, POS-07)', () => {
+  // The thresholds a 1440 px map derives (cameraPresets.js: thresholdsFromFits), as in its tests.
+  const THRESHOLDS = Object.freeze({ polygons: 13.7, codes: 15.2, threeLine: 16.3, airfield: 11.5, approach: 7.5 });
+  const style = buildOccStyle({ overlays: [trafficOverlay(), referenceOverlay({ airports: true }), weatherOverlay()] });
+  const keys = availableLayerKeys(style);
+  const ceilings = layerKeyCeilings(style);
+
+  it('reads how far in each key draws: a threshold name, a zoom, or null when nothing ends it', () => {
+    expect(ceilings['reference.airports'].every(ceiling => ceiling === 'airfield')).toBe(true);
+    expect(ceilings.daynight.every(ceiling => ceiling === 'airfield')).toBe(true);
+    expect(ceilings.rings).toEqual(expect.arrayContaining(['approach', 'airfield']));
+    expect(ceilings['traffic.aviam']).toContain(null);
+    expect(layerKeyCeilings({ layers: [{ id: 'x', maxzoom: 9, metadata: { 'occ:group': 'navaids' } },
+      { id: 'y', metadata: { 'occ:group': 'not-a-key' } }] })).toEqual({ navaids: [9] });
+  });
+
+  it('leaves out of a map locked at zoom 13 the keys it can never draw, and the satellite views note with them', () => {
+    const reachable = reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: 13 });
+    for (const key of ['reference.airports', 'rings', 'daynight', 'weather.goes', 'weather.imerg']) {
+      expect(keys, key).toContain(key);
+      expect(reachable, key).not.toContain(key);
+    }
+    // What still draws there stays: the traffic, the centrelines, the navaids (up to the polygons) and the wind.
+    for (const key of ['traffic.aviam', 'traffic.other', 'centrelines', 'navaids', 'weather.wind']) {
+      expect(reachable, key).toContain(key);
+    }
+  });
+
+  it('keeps every key on a map without a lowest zoom, or while its thresholds are not known', () => {
+    expect(reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: null })).toBe(keys);
+    expect(reachableLayerKeys(keys, ceilings, { thresholds: null, minZoom: 13 })).toBe(keys);
+    // A lowest zoom under every threshold keeps them all too, as the same list.
+    expect(reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: 3 })).toBe(keys);
   });
 });

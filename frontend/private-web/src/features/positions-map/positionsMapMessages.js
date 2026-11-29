@@ -36,8 +36,8 @@ export const positionsMapMessages = {
     },
     search: {
       label: 'Buscar posición',
-      placeholder: 'Buscar posición, vuelo o matrícula...',
-      notFound: 'No se encontró la posición.',
+      placeholder: 'Posición, vuelo o matrícula…',
+      notFound: 'No se encontró ninguna posición, vuelo ni matrícula.',
     },
     controls: {
       view2d: 'Vista 2D',
@@ -206,8 +206,8 @@ export const positionsMapMessages = {
     },
     search: {
       label: 'Search stand',
-      placeholder: 'Search stand, flight or registration...',
-      notFound: 'Stand not found.',
+      placeholder: 'Stand, flight or registration…',
+      notFound: 'No stand, flight or registration found.',
     },
     controls: {
       view2d: '2D view',

@@ -1,4 +1,4 @@
-// The one vocabulary of OCC states: the seven stand states, the provenance tags and the three signals. Maps, lists,
+// The one vocabulary of OCC states: the eight stand states, the provenance tags and the three signals. Maps, lists,
 // boards and legends read these keys, so a state has the same word and the same drawing everywhere.
 // Pure data: every entry carries its Spanish and English label, and colours are token names of occPalette.js.
 //
@@ -14,7 +14,7 @@ function deepFreeze(value) {
 }
 
 export const STAND_STATE_KEYS = Object.freeze([
-  'available', 'planned', 'arriving', 'occupied', 'releasing', 'disabled', 'unverified',
+  'available', 'planned', 'arriving', 'occupied', 'releasing', 'observed', 'disabled', 'unverified',
 ]);
 
 const NO_FILL = { kind: 'none', token: null, opacity: 0 };
@@ -31,8 +31,10 @@ const SLAB_FILL = { kind: 'solid', token: '--occ-panel-raised', opacity: 1 };
  *   `line-dasharray` counts in line widths, so a map divides both numbers by the width.
  * - `extra` names the mark that goes with the state: `code` (the stand code), `flight-time` (flight, time and a
  *   dashed footprint), `lead-in` (the lead-in line emphasised, «en N min»), `footprint-progress` (footprint and
- *   progress bar), `clock` (clock glyph, «sale en N min»), `combined-link` («Anulada por 9A» and the link line) and
- *   `muted-code` (the stand code, muted).
+ *   progress bar), `clock` (clock glyph, «sale en N min»), `observed` (the stand code; the live aircraft the map draws
+ *   on it is the mark), `combined-link` («Anulada por 9A» and the link line) and `muted-code` (the stand code, muted).
+ * - `observed` (2026-11-28, owner decision on POS-01): the ADS-B picture shows an aircraft parked in the stand's box and
+ *   OCC assigned no visit to it. It is not an assignment: any OCC assignment wins over it.
  */
 export const STAND_STATES = deepFreeze({
   available: {
@@ -55,6 +57,10 @@ export const STAND_STATES = deepFreeze({
   releasing: {
     es: 'Por liberar', en: 'Releasing',
     fill: SLAB_FILL, outline: { token: '--occ-text', width: 2 }, dash: null, extra: 'clock',
+  },
+  observed: {
+    es: 'Ocupado · obs.', en: 'Occupied · obs.',
+    fill: SLAB_FILL, outline: { token: '--occ-text', width: 2 }, dash: [6, 3], extra: 'observed',
   },
   disabled: {
     es: 'Inhabilitada', en: 'Disabled',

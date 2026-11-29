@@ -15,6 +15,10 @@ const ONE_LINE = 'h-8 [@media(pointer:coarse)]:h-11';
 const MULTI_LINE = 'py-1.5';
 // The error under a control: secondary size, in the red of the OCC (4.5:1 on every surface a field sits on).
 const ERROR = 'text-xs font-medium text-occ-danger';
+// An error that floats under its control (`errorPlacement="float"`, QA of 2026-11-28, POS-11): a flat slab over what is
+// below, so a bar keeps its height when the error shows.
+const FLOAT_ERROR = 'absolute left-0 top-full z-20 mt-1 max-w-[min(28rem,90vw)] rounded border border-occ-line '
+  + 'bg-occ-panel-float px-2 py-1';
 
 /**
  * The classes of an OCC control of a `kind` (`input`, `select` or `textarea`), for a control that is not inside an
@@ -40,20 +44,24 @@ const joinIds = (...ids) => ids.filter(Boolean).join(' ') || undefined;
  *   observer that app/layout.jsx installs on every route (src/components/formValidation.js) removes each message of
  *   that class that none of its own fields names, so it would take this one away, and React would then fail to remove
  *   it when the error clears.
+ * `errorPlacement` is `flow` (default: the error takes a line under the control) or `float` (it floats under the
+ * control, over what follows, so the field never changes height: a search in a bar).
  * `className` goes on the field.
  */
-export default function OccField({ id, label, hint, error, className = '', children }) {
+export default function OccField({ id, label, hint, error, errorPlacement = 'flow', className = '', children }) {
   const generated = useId();
   const controlId = id ?? `occ-field${generated}`;
   const hintId = hint ? `${controlId}-hint` : undefined;
   const errorId = error ? `${controlId}-error` : undefined;
   const control = { id: controlId, 'aria-describedby': joinIds(hintId, errorId), 'aria-invalid': error ? true : undefined };
+  const floats = errorPlacement === 'float';
   return (
-    <div data-occ-field="" className={`flex min-w-0 flex-col gap-1 ${className}`}>
+    <div data-occ-field="" className={`${floats ? 'relative ' : ''}flex min-w-0 flex-col gap-1 ${className}`}>
       <label htmlFor={controlId} className="text-xs font-medium text-occ-muted">{label}</label>
       {children(control)}
       {hint ? <p id={hintId} className="text-xs text-occ-muted">{hint}</p> : null}
-      {error ? <p id={errorId} role="alert" data-occ-field-error="" className={ERROR}>{error}</p> : null}
+      {error ? <p id={errorId} role="alert" data-occ-field-error="" data-occ-field-error-placement={errorPlacement}
+        className={floats ? `${ERROR} ${FLOAT_ERROR}` : ERROR}>{error}</p> : null}
     </div>
   );
 }

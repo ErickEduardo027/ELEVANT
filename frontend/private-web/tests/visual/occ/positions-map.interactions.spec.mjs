@@ -44,7 +44,7 @@ const canvas = page => page.getByTestId('position-map-container').locator('canva
 
 // The page's search puts `code` in the middle of the map, a step past the ramp view, and opens its drawer.
 async function search(page, code) {
-  const field = page.getByPlaceholder('Buscar posición, vuelo o matrícula...');
+  const field = page.getByPlaceholder('Posición, vuelo o matrícula…');
   await field.fill(code);
   await field.press('Enter');
   await expect(drawer(page)).toBeVisible();
@@ -56,7 +56,7 @@ async function centreOn(page, code) {
   await search(page, code);
   await page.keyboard.press('Escape');
   await expect(drawer(page)).toHaveCount(0);
-  await page.getByPlaceholder('Buscar posición, vuelo o matrícula...').fill('');
+  await page.getByPlaceholder('Posición, vuelo o matrícula…').fill('');
   await settled(page);
 }
 
@@ -191,7 +191,7 @@ test.describe('Mapa de posiciones: what a person does with the stands', () => {
     const notice = page.getByRole('group', { name: 'Ubicar B27 en el mapa' });
     await expect(notice.getByRole('status')).toHaveText('Haz clic en el centro de la posición B27.');
     await expect(notice.getByRole('button', { name: 'Guardar ubicación' })).toBeDisabled();
-    await page.getByPlaceholder('Buscar posición, vuelo o matrícula...').fill('');
+    await page.getByPlaceholder('Posición, vuelo o matrícula…').fill('');
     await foldLegend(page);
     await settled(page);
 

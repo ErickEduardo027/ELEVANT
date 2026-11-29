@@ -19,7 +19,7 @@ import { serverClock } from '../../services/serverClock';
 import { usePositionsMapFilters } from './usePositionsMapFilters';
 import { usePositionAlerts } from './usePositionAlerts';
 import { useIsTabletBreakpoint } from '../flight-monitoring/useIsTabletBreakpoint';
-import { findPositionByQuery, mapStandCode } from './positionsMapMappers';
+import { findAircraftByQuery, findPositionByQuery, mapStandCode, trafficSelectionOfAircraft } from './positionsMapMappers';
 import { ADMIN_OCC_MODULE_IDS } from '../admin-occ/navigation';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { positionsMapMessages } from './positionsMapMessages';
@@ -30,6 +30,8 @@ import MapSituationGate, { MapSituationOverlays, trafficSelectionOf } from '../m
 import { mapMessages } from '../maps/mapMessages';
 import { attachStandGeometry, unlocatedStands } from '../maps/stands/standModel';
 import { useStandDisplay } from '../maps/stands/useStandDisplay';
+import { useStandObservations } from '../maps/stands/useStandObservations';
+import { observedStandOfAircraft } from '../maps/stands/standObservations';
 import { useOccStation } from '../admin-occ/useOccStation';
 import { useMdpcWeather } from '../weather/useMdpcWeather';
 import { standInputsOf } from '../maps/traffic/standInputs';
@@ -47,6 +49,13 @@ const TOOLBAR_PANEL_ID = 'pm-toolbar';
 const LIST_PANEL_ID = 'pm-list';
 const INSPECTOR_PANEL_ID = 'pm-inspector';
 const BAND_PANEL_ID = 'pm-band';
+// The map's legend (owner decision of 2026-11-28, POS-05): it opens folded up to 1440 px (a 1366 or 1440 px laptop,
+// where open it hides most of a terminal's stands) and open on wider screens; its button opens and folds it, and the
+// tab remembers that choice (occPanelMemory) under this id.
+export const POSITIONS_MAP_LEGEND_ID = 'pm-legend';
+export const POSITIONS_MAP_LEGEND_FOLDED_QUERY = '(max-width: 1440px)';
+const matches = query => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  && window.matchMedia(query).matches;
 // The location saved for a stand, as «Ubicar en el mapa» always sent it: six decimals, about 10 cm.
 const toSixDecimals = value => Number(Number(value).toFixed(6));
 
@@ -150,8 +159,8 @@ function PositionsMapScreen({
   const [sidePanelOpen, setSidePanelOpen] = useState(false);
   // The stand band starts folded (its header still counts the stands by state): the map keeps its height.
   const [bandOpen, setBandOpen] = useState(false);
-  // Counts the stands brought to the centre from the list or the band: each one folds the map's legend.
-  const [legendFold, setLegendFold] = useState(0);
+  // How the legend starts when the tab remembers nothing of it: folded up to 1440 px (POS-05), read once.
+  const [legendStartsOpen] = useState(() => !matches(POSITIONS_MAP_LEGEND_FOLDED_QUERY));
   const [fullscreen, setFullscreen] = useState(false);
   const [searchNotFound, setSearchNotFound] = useState(false);
   // The stand OCC is placing on the map (ADR-0027, Decision D-2): `pointing` until a click on the map sets a pending
@@ -201,7 +210,7 @@ function PositionsMapScreen({
   }, [data, forceState]);
   const displayConnection = forceState === 'positionsMapDisconnected' ? 'disconnected' : connection;
 
-  // Each stand as it reads now (the seven states, recomputed on the minute): the map draws it and the drawer says it;
+  // Each stand as it reads now (the eight states, recomputed on the minute): the map draws it and the drawer says it;
   // the list, the summary and the alerts keep the board's status. Inside the OCC frame (PR M6) with the map flights and
   // the aircraft positions, and placed on the airport layout first, so a stand reads the aircraft inside its box.
   const layout = live?.layout ?? null;
@@ -212,9 +221,16 @@ function PositionsMapScreen({
   // On the clock the map draws its aircraft at (the server's, paused with the motion), so a demo stand changes state
   // when its aircraft parks or leaves.
   const standClock = live?.renderClock ?? null;
-  const standOptions = useMemo(() => ({ ...standInputs, clock: standClock }), [standInputs, standClock]);
+  // «Ocupado · obs.» (owner decision of 2026-11-28, POS-01): a stand without a visit where the live picture shows an
+  // aircraft parked in its box; any OCC assignment wins over it. From the same reads, with a short hysteresis.
+  const observedByStand = useStandObservations(layout ? placedPositions : NO_POSITIONS, situation?.aircraft);
+  const standOptions = useMemo(() => ({ ...standInputs, observedByStand, clock: standClock }),
+    [standInputs, observedByStand, standClock]);
   const displayedPositions = useStandDisplay(placedPositions, standOptions);
-  const { search, setSearch, terminalFilter, setTerminalFilter, filteredPositions } = usePositionsMapFilters(displayedPositions);
+  // The stand each aircraft is seen parked on, for its data block's «En B22 · obs.».
+  const observedStands = useMemo(() => observedStandOfAircraft(displayedPositions), [displayedPositions]);
+  const { search, setSearch, terminalFilter, setTerminalFilter, terminalPositions, filteredPositions } =
+    usePositionsMapFilters(displayedPositions);
   const { toasts, dismissToast } = usePositionAlerts(positions, displayConnection);
   // The page's notices in the OCC's toast stack (occ-ui/OccToastStack.jsx), at the bottom right of the work area.
   const pageToasts = useMemo(() => toasts.map(toast => ({ id: toast.id, priority: 'attention',
@@ -243,25 +259,40 @@ function PositionsMapScreen({
     setSearchNotFound(false);
   }
 
+  // Enter opens the stand the search names (its code, its flight or its registration) or, when no stand does, selects
+  // the aircraft of the air picture with that flight number, callsign or registration (POS-04): its data block opens and
+  // the map brings it, or the stand it is on, into sight. Nothing found says so and the map keeps its stands.
   function handleSearchSubmit(query) {
     const found = findPositionByQuery(positions, query);
-    if (!found) {
+    if (found) {
+      setSearchNotFound(false);
+      openStand(found.id);
+      mapRef.current?.flyToPosition(found.id);
+      return;
+    }
+    const aircraft = findAircraftByQuery(situation?.aircraft, query);
+    const next = trafficSelectionOfAircraft(aircraft);
+    if (next === null) {
       setSearchNotFound(true);
       return;
     }
     setSearchNotFound(false);
-    openStand(found.id);
-    mapRef.current?.flyToPosition(found.id);
+    setDrawerOpen(false);
+    handleSelectTraffic(next);
+    const standCode = aircraft.standCode ?? observedStands.get(aircraft.id) ?? null;
+    if (standCode) mapRef.current?.flyToPosition(standCode);
+    else if (next.kind === 'flight') mapRef.current?.flyToFlight(next.id);
   }
 
+  // A terminal frames its stands, and «Todas» every stand of the apron, from the page's own list (POS-03: never the
+  // map's, which still holds the terminal chosen before); a click on the chosen one frames it again.
   function handleTerminalChange(terminalId) {
     setTerminalFilter(terminalId);
-    if (terminalId === 'all') {
-      mapRef.current?.flyToAll();
-      return;
-    }
-    const coords = positions.filter(position => position.terminal === terminalId).map(position => [position.longitude, position.latitude]);
-    mapRef.current?.flyToBounds(coords);
+    const coords = positions
+      .filter(position => terminalId === 'all' || position.terminal === terminalId)
+      .filter(position => Number.isFinite(position.longitude) && Number.isFinite(position.latitude))
+      .map(position => [position.longitude, position.latitude]);
+    if (coords.length > 0) mapRef.current?.flyToBounds(coords);
   }
 
   // A stand chosen on the map or in the list: the map brings it into sight when it is not, and its drawer opens.
@@ -274,11 +305,10 @@ function PositionsMapScreen({
   }
 
   // A stand chosen in the table or on the band: the map brings it to the centre of its area, beside the inspector.
-  // The legend folds then, so it does not cover the stand.
+  // The open legend steps aside while the inspector is open (POS-02), so it covers neither the stand nor the inspector.
   function handleSelectFromList(id) {
     if (id == null) return;
     openStand(id);
-    setLegendFold(count => count + 1);
     mapRef.current?.flyToPosition(id);
   }
 
@@ -455,7 +485,7 @@ function PositionsMapScreen({
     <div ref={stageRef} data-occ-positions-map="map" className={frame.stage}>
       <PositionMap
         ref={mapRef}
-        positions={filteredPositions}
+        positions={terminalPositions}
         selectedPositionId={selectedPositionId}
         onSelectPosition={handleSelectPosition}
         theme={theme}
@@ -473,7 +503,9 @@ function PositionsMapScreen({
         onSelectTraffic={live ? handleSelectTraffic : undefined}
         focusSelectedOnStart
         follow3dButton
-        legendFoldKey={legendFold}
+        legendDefaultOpen={legendStartsOpen}
+        legendMemoryId={POSITIONS_MAP_LEGEND_ID}
+        rightPanelOpen={inspectorOpen}
         insets={insets}
         className=""
         railTools={(
@@ -517,7 +549,7 @@ function PositionsMapScreen({
         </div>
         {/* Before the traffic's state, so its chips go under the page's (occ-map.css). */}
         {chips}
-        <MapSituationOverlays live={live} onClose={clear} blockStyle={DATA_BLOCK_STYLE} />
+        <MapSituationOverlays live={live} onClose={clear} blockStyle={DATA_BLOCK_STYLE} observedStands={observedStands} />
       </PositionMap>
 
       {isTablet ? (

@@ -35,10 +35,11 @@ const fake = sharedFakeMapLibre();
 const STANDS = createMapStands();
 const PAGE = '/admin-occ/positions-map?stationId=s-1';
 const VIEWPORT_PX = 1440;
-// The stands slot: the polygons with their fill, hatch, outlines, lines and casings.
+// The stands slot: the polygons with their fill, hatch, outlines (dashed 6-3 for «Ocupado · obs.»), lines and casings.
 const STAND_LAYERS = [
   'occ-stands-fill', 'occ-stands-hatch', 'occ-stands-outline-solid', 'occ-stands-outline-dash-4-3',
-  'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin', 'occ-stands-leadin-arriving',
+  'occ-stands-outline-dash-6-3', 'occ-stands-outline-dash-2-2', 'occ-stands-outline-dot-1-3', 'occ-stands-leadin',
+  'occ-stands-leadin-arriving',
   'occ-stands-combined-link', 'occ-stands-narrow-inner', 'occ-stands-progress-track', 'occ-stands-progress-done',
   'occ-stands-selection', 'occ-stands-related', 'occ-stands-same-agent',
 ];
@@ -259,7 +260,8 @@ describe('PositionMap on the map engine', () => {
   it('keeps the imperative handle flyToPosition, flyToBounds, flyToAll, flyToPuj and resetNorth', () => {
     const { map, ref, rerender } = renderPositions();
     loadStyle(map);
-    expect(Object.keys(ref.current).sort()).toEqual(['flyToAll', 'flyToBounds', 'flyToPosition', 'flyToPuj', 'resetNorth']);
+    expect(Object.keys(ref.current).sort()).toEqual(['flyToAll', 'flyToBounds', 'flyToFlight', 'flyToPosition', 'flyToPuj',
+      'resetNorth']);
 
     // A stand comes at least a step and a half past the ramp fit.
     act(() => ref.current.flyToPosition('A5'));
@@ -516,6 +518,21 @@ describe('PositionMap fixed on PUJ (M9, Mapa de posiciones)', () => {
     expect(map.getZoom()).toBeCloseTo(CENTRED_FIT, 6);
     expect(map.getCenter().lng).toBeCloseTo(PUJ_ARP[0], 9);
     expect(map.getCenter().lat).toBeCloseTo(PUJ_ARP[1], 9);
+  });
+
+  // QA of 2026-11-28 (POS-07): the camera never goes under zoom 13, so «Capas» lists only what draws from there.
+  it('«Capas» lists only the layers a map held over PUJ can draw', () => {
+    const { map } = renderPositions({ fixedOnAirport: true, viewMode: '3d', onViewModeChange: () => {},
+      traffic: liveTraffic() });
+    loadStyle(map);
+    fireEvent.keyDown(map.getCanvas(), { key: 'l' });
+    const menu = screen.getByRole('group', { name: 'Capas del mapa' });
+    for (const name of ['Anillos de distancia', 'Día y noche', 'Aeropuertos de la región']) {
+      expect(within(menu).queryByRole('checkbox', { name }), name).not.toBeInTheDocument();
+    }
+    // What draws over the airfield stays.
+    expect(within(menu).getByRole('checkbox', { name: 'Ejes de pista' })).toBeInTheDocument();
+    expect(within(menu).getByRole('checkbox', { name: 'Radioayudas' })).toBeInTheDocument();
   });
 
   // Review of 2026-11-28: the held camera clamped every frame of follow mode, so a departure climbing out left the screen

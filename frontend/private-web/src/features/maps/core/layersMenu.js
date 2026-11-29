@@ -181,3 +181,38 @@ export function availableLayerKeys(style) {
   const groups = new Set((style?.layers ?? []).map(layer => layer?.metadata?.['occ:group']).filter(Boolean));
   return Object.freeze(LAYER_KEYS.filter(key => groups.has(key)));
 }
+
+/**
+ * How far in each key of the menu draws (QA of 2026-11-28, POS-07): `{ [key]: [ceiling, …] }`, one ceiling per layer of
+ * its group: the name of the threshold that ends it (`occ:maxThreshold`), its own `maxzoom`, or `null` when nothing
+ * ends it. Read once from the style, as availableLayerKeys.
+ */
+export function layerKeyCeilings(style) {
+  const ceilings = {};
+  for (const layer of style?.layers ?? []) {
+    const key = layer?.metadata?.['occ:group'];
+    if (!LAYER_KEYS.includes(key)) continue;
+    const named = layer.metadata['occ:maxThreshold'];
+    const ceiling = typeof named === 'string' ? named : Number.isFinite(layer.maxzoom) ? layer.maxzoom : null;
+    (ceilings[key] ??= []).push(ceiling);
+  }
+  return Object.freeze(ceilings);
+}
+
+/**
+ * The keys a map whose camera never goes under `minZoom` (Mapa de posiciones: zoom 13, M9) can ever draw (POS-07): a
+ * key all of whose layers end at or under that zoom («Aeropuertos de la región», «Anillos de distancia», «Día y
+ * noche», the satellite images: all end at the airfield threshold) is left out of the menu, so ticking a key never
+ * does nothing, and no note sends the person to a view the map does not have. Without a minimum zoom, or while the
+ * thresholds are not known yet, every key stays.
+ */
+export function reachableLayerKeys(keys = [], ceilings = {}, { thresholds = null, minZoom = null } = {}) {
+  if (!Number.isFinite(minZoom) || thresholds === null || thresholds === undefined) return keys;
+  const reaches = ceiling => {
+    if (ceiling === null || ceiling === undefined) return true;
+    const zoom = typeof ceiling === 'string' ? thresholds[ceiling] : ceiling;
+    return !Number.isFinite(zoom) || zoom > minZoom;
+  };
+  const kept = keys.filter(key => !Array.isArray(ceilings[key]) || ceilings[key].some(reaches));
+  return kept.length === keys.length ? keys : Object.freeze(kept);
+}

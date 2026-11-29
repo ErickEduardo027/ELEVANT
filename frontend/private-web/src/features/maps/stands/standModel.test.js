@@ -503,8 +503,8 @@ describe('deriveDisplayStatus with the map situation (PR M6)', () => {
     expect(shown).toMatchObject({ state: 'releasing', milestonesDone: 9, signals: [{ kind: 'attention', reason: 'overdue' }] });
     expect(Object.keys(shown).sort()).toEqual([
       'aircraftType', 'arrivalAt', 'cancelledBy', 'coverage', 'departureAt', 'detail', 'flightNumber', 'footprint',
-      'isDemo', 'milestonesDone', 'milestonesTotal', 'minutesToArrival', 'minutesToDeparture', 'next', 'signals', 'state',
-      'typeSpec', 'visit',
+      'isDemo', 'milestonesDone', 'milestonesTotal', 'minutesToArrival', 'minutesToDeparture', 'next', 'observed', 'signals',
+      'state', 'typeSpec', 'visit',
     ]);
     // Without the board's coverage windows (an older API) the display says nothing of them (N26).
     expect(shown.coverage).toBeNull();

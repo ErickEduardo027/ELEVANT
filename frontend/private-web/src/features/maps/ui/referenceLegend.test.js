@@ -32,7 +32,7 @@ describe('reference legend entries', () => {
 
   it('speaks English', () => {
     expect(referenceLegendEntries(ALL, { language: 'en' }).map(entry => entry.label)).toEqual([
-      'Range rings', 'Extended runway centreline (a tick per NM)', 'Runway 08 (estimated from the wind)',
+      'Range rings', 'Extended runway centerline (a tick per NM)', 'Runway 08 (estimated from the wind)',
       'Origin or destination of a flight today', 'VOR-DME navaid', 'NDB navaid',
       'Night (after civil twilight)',
     ]);

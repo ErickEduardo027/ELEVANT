@@ -87,8 +87,8 @@ import {
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
 import {
-  availableLayerKeys, cleanOverrides, engineGroupsFor, readLayerOverrides, resolveLayers, setLayerOverride,
-  writeLayerOverrides,
+  availableLayerKeys, cleanOverrides, engineGroupsFor, layerKeyCeilings, reachableLayerKeys, readLayerOverrides,
+  resolveLayers, setLayerOverride, writeLayerOverrides,
 } from './layersMenu';
 import { createMapEngine } from './mapEngine';
 import { skyFor } from './mapSky';
@@ -168,6 +168,7 @@ const referencesKey = ({ kinds, runway, imagery }) => `${kinds.join('|')}#${runw
   + `#${imageryKey(imagery)}`;
 // The weather (PR M8): no note under a key of the layers menu.
 const NO_NOTES = Object.freeze({});
+const NO_CEILINGS = Object.freeze({});
 const EMPTY_COLLECTION = Object.freeze({ type: 'FeatureCollection', features: EMPTY });
 // The groups of the references (PR M8) and the great circles of every AVIAM flight (M8 lane, Monitoreo's globe, whose
 // default follows the view): not what the traffic source draws, so a change of view never rewrites it.
@@ -531,6 +532,8 @@ const initialSnapshot = basemap => ({
   trafficOnScreen: NO_TRAFFIC_ON_SCREEN,
   // The keys of the layers menu this map's style has layers for (PR M5, core/layersMenu.js).
   layerKeys: EMPTY,
+  // How far in each of those keys draws (POS-07): the menu leaves out the keys the camera's lowest zoom never reaches.
+  layerCeilings: NO_CEILINGS,
   // The references drawn in that area (PR M8): their legend kinds and the runway in use.
   referencesOnScreen: NO_REFERENCES_ON_SCREEN,
   // The motion of the traffic (PR M6): whether this map moves it, whether «Pausar movimiento» holds it and since when,
@@ -2074,7 +2077,8 @@ const OccMapView = forwardRef(function OccMapView({
       ...props.overlays,
     ];
     // The keys of the layers menu this style has layers for (PR M5).
-    store.set({ layerKeys: availableLayerKeys({ layers: overlays.flatMap(overlay => overlay.layers ?? []) }) });
+    const styleLayers = { layers: overlays.flatMap(overlay => overlay.layers ?? []) };
+    store.set({ layerKeys: availableLayerKeys(styleLayers), layerCeilings: layerKeyCeilings(styleLayers) });
     // A loop frame whose tiles failed (hotfix of 2026-11-28, step 2): marked at the tiles this engine pinned it to, so
     // the loop skips it; an error of any other source is the engine's to log.
     const pinnedLoopFrame = sourceId => {
@@ -2973,7 +2977,11 @@ const OccMapView = forwardRef(function OccMapView({
   ]);
   // With the traffic on screen and its source (PR M5), for the legend and the status over the map, and the layers menu;
   // and the references on screen (PR M8), for the legend.
-  const { layerKeys, referencesOnScreen } = snapshot;
+  // A map whose camera never goes under a zoom (Mapa de posiciones, M9) lists only the keys it can draw (POS-07).
+  const { layerKeys: styleLayerKeys, layerCeilings, referencesOnScreen } = snapshot;
+  const lowestZoom = mapOptions?.minZoom ?? null;
+  const layerKeys = useMemo(() => reachableLayerKeys(styleLayerKeys, layerCeilings, { thresholds, minZoom: lowestZoom }),
+    [styleLayerKeys, layerCeilings, thresholds, lowestZoom]);
   // What the layers menu says under a weather key that is on and shows nothing (PR M8): why, or the time of its image;
   // the same words keep the same object, so the minute does not re-render the menu.
   const layerNotesKey = drawsWeather ? JSON.stringify(weatherLayerNotes({ layers: resolvedLayers, view: layerView, imagery,

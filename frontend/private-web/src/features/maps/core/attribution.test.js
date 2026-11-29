@@ -146,8 +146,8 @@ describe('map attribution', () => {
     expect(new URL(CREDITS_LINK_HREF, 'https://maplibre.invalid/').protocol).toBe('https:');
     // After the sources, the link stays last; its words are escaped; without words there is no link.
     const withWeather = buildAttribution([{ name: 'NOAA', homeUrl: 'https://aviationweather.gov', label: 'Clima' }],
-      { creditsLabel: 'Credits and licences' });
-    expect(parse(withWeather).textContent.endsWith('Clima: NOAA · Credits and licences')).toBe(true);
+      { creditsLabel: 'Credits and licenses' });
+    expect(parse(withWeather).textContent.endsWith('Clima: NOAA · Credits and licenses')).toBe(true);
     expect(creditsLink('<b>x</b>')).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(buildAttribution([], { creditsLabel: '  ' })).toBe(FIXED_ATTRIBUTION);
 

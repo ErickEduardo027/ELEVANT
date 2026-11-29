@@ -164,7 +164,7 @@ describe('MapCreditsDialog (PR M5)', () => {
       </LanguageScope>,
     );
     await act(async () => {});
-    const dialog = screen.getByRole('dialog', { name: 'Credits and licences' });
+    const dialog = screen.getByRole('dialog', { name: 'Credits and licenses' });
     expect(dialog).toHaveTextContent('There are no 3D models in this installation.');
     expect(within(dialog).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
       .toEqual(['Aircraft 3D models', 'Airline logos', 'Data and base maps']);

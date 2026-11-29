@@ -7,6 +7,9 @@ import { standPoint } from '../testing/mapFixtures';
 import MapLab, { MAP_LAB_MARKER } from './MapLab';
 import { SCENES, findScene } from './scenes';
 
+// The seven states a board gives: «Ocupado · obs.» (POS-01) needs a live aircraft parked on a free stand.
+const BOARD_STATES = STAND_STATE_KEYS.filter(state => state !== 'observed');
+
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
 const fake = sharedFakeMapLibre();
@@ -71,7 +74,7 @@ describe('MapLab', () => {
     // The 41 stands as polygons, read at the frozen instant: the seven states of the scene.
     const polygons = map.getSource('occ-stands').data.features;
     expect(polygons).toHaveLength(41);
-    expect(new Set(polygons.map(feature => feature.properties.state))).toEqual(new Set(STAND_STATE_KEYS));
+    expect(new Set(polygons.map(feature => feature.properties.state))).toEqual(new Set(BOARD_STATES));
     expect(polygons.find(feature => feature.id === 'A3').properties.state).toBe('arriving');
     // The countdowns too: A3's flight is due ten minutes after noon.
     expect(map.getSource('occ-stand-labels').data.features.find(feature => feature.id === 'A3').properties.label3)

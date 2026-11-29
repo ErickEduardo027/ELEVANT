@@ -16,9 +16,10 @@ function rgba(value) {
 }
 
 describe('stand states', () => {
-  it('lists the seven stand states of the contracts page with their Spanish and English labels', () => {
+  // The seven of the contracts page and «Ocupado · obs.» (owner decision of 2026-11-28, POS-01).
+  it('lists the eight stand states with their Spanish and English labels', () => {
     expect(STAND_STATE_KEYS).toEqual([
-      'available', 'planned', 'arriving', 'occupied', 'releasing', 'disabled', 'unverified',
+      'available', 'planned', 'arriving', 'occupied', 'releasing', 'observed', 'disabled', 'unverified',
     ]);
     expect(Object.keys(STAND_STATES)).toEqual(STAND_STATE_KEYS);
 
@@ -29,6 +30,7 @@ describe('stand states', () => {
       arriving: ['Llegando', 'Arriving'],
       occupied: ['Ocupada', 'Occupied'],
       releasing: ['Por liberar', 'Releasing'],
+      observed: ['Ocupado · obs.', 'Occupied · obs.'],
       disabled: ['Inhabilitada', 'Disabled'],
       unverified: ['Sin verificar', 'Unverified'],
     });
@@ -45,6 +47,7 @@ describe('stand states', () => {
       arriving: ['tint', '--occ-arriving-fill', 1, 2.5, '--occ-text', null, 'lead-in'],
       occupied: ['solid', '--occ-panel-raised', 1, 2, '--occ-text', null, 'footprint-progress'],
       releasing: ['solid', '--occ-panel-raised', 1, 2, '--occ-text', null, 'clock'],
+      observed: ['solid', '--occ-panel-raised', 1, 2, '--occ-text', [6, 3], 'observed'],
       disabled: ['hatch', '--occ-line-strong', 1, 1.5, '--occ-line-strong', [2, 2], 'combined-link'],
       unverified: ['none', null, 0, 1, '--occ-faint', [1, 3], 'muted-code'],
     });
@@ -70,7 +73,7 @@ describe('stand states', () => {
     const signature = state => JSON.stringify([state.fill.kind, state.outline.width, state.dash, state.extra]);
     const pairs = STAND_STATE_KEYS.flatMap((left, index) =>
       STAND_STATE_KEYS.slice(index + 1).map(right => [left, right]));
-    expect(pairs).toHaveLength(21);
+    expect(pairs).toHaveLength(28);
 
     for (const [left, right] of pairs) {
       expect(signature(STAND_STATES[left]), `${left} and ${right}`).not.toBe(signature(STAND_STATES[right]));

@@ -65,7 +65,7 @@ function LegendContent() {
 }
 
 /**
- * «Leyenda», reachable from every OCC screen (owner's request, contratos 2.4): the seven stand states with their
+ * «Leyenda», reachable from every OCC screen (owner's request, contratos 2.4): the eight stand states with their
  * drawing, the three signals with their glyph and the four tags with their texture, each with its word, from
  * statusVocabulary.js. The content mounts only while the panel is open. `panelClassName` adds to the panel's classes:
  * the account menu fixes it to the screen, so the menu's own panel does not clip it.

@@ -36,6 +36,15 @@
   /* How far from the right edge of the map the area in sight ends: at the control column, or further in at a panel
      floating left of it (its right inset already holds the column's reserve). */
   --occ-map-clear-right: max(var(--occ-map-inset-right, 0px), calc(var(--occ-map-rail) + var(--occ-map-gap)));
+  /* The widest menu of the rail (the legend, 20 rem at most; «Capas» is 18 rem) and the 20 rem data block of a chosen
+     flight or aircraft docked at the top left of the area in sight (ui/FlightDataBlock.jsx). */
+  --occ-map-flyout-width: 20rem;
+  --occ-map-block-width: 20rem;
+  /* Where the states at the top centre of the area in sight (the base-map notice, the traffic's chips, the screen's
+     notices) start and end (POS-13, 2026-11-28): the area in sight, or right of a docked data block and left of an open
+     menu of the rail, below. */
+  --occ-map-top-left: var(--occ-map-inset-left, 0px);
+  --occ-map-top-clear-right: var(--occ-map-clear-right);
   isolation: isolate;
   /* The map is the container of its narrow-map rule below (its root fills its parent, so its size does not depend on
      what it holds). */
@@ -254,6 +263,29 @@
   scrollbar-width: thin;
 }
 
+/* A legend opened beside a panel floating at the right of the map (POS-02, 2026-11-28: Mapa de posiciones' stand
+   inspector, ui/MapLegend.jsx `besideRightPanel`) flies out to the left of that panel, so it never covers the panel or
+   its close button; with no panel there it stays where it is. */
+.occ-map .occ-map-flyout[data-clear-right] {
+  right: max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)));
+}
+
+/* The states at the top centre of the area in sight keep clear of a data block docked at its top left and of an open
+   menu of the rail (POS-13, 2026-11-28: «No se pudo cargar el mapa base…» was cut by both at 1366 and 1440 px). */
+.occ-map:has(> [data-occ-data-block]) {
+  --occ-map-top-left: calc(var(--occ-map-inset-left, 0px) + var(--occ-map-gap) + var(--occ-map-block-width));
+}
+
+.occ-map:has(> .occ-map-dock .occ-map-flyout:not([hidden])) {
+  --occ-map-top-clear-right: max(var(--occ-map-clear-right),
+    calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px + var(--occ-map-flyout-width)));
+}
+
+.occ-map:has(> .occ-map-dock .occ-map-flyout[data-clear-right]:not([hidden])) {
+  --occ-map-top-clear-right: calc(max(calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px), var(--occ-map-clear-right))
+    + var(--occ-map-flyout-width) + 8px);
+}
+
 /* The key of the map at the bottom left of the area in sight: the credit of the aircraft data on the bottom line and,
    over it, the altitude scale of the traffic (ui/AltitudeLegend.jsx); both short of the control column and of the
    nautical scale of the bottom right corner. The scale clears the credit by the height the credit writes on the map
@@ -310,10 +342,9 @@
   position: absolute;
   z-index: 11;
   top: calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap));
-  left: calc(var(--occ-map-inset-left, 0px)
-    + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2);
-  max-width: min(36rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)
-    - 2 * var(--occ-map-gap)));
+  left: calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2);
+  max-width: min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)
+    - 2 * var(--occ-map-gap))));
   transform: translateX(-50%);
 }
 
@@ -324,12 +355,11 @@
   position: absolute;
   z-index: 11;
   top: calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap));
-  left: calc(var(--occ-map-inset-left, 0px)
-    + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2);
+  left: calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2);
   display: flex;
   width: max-content;
-  max-width: min(36rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)
-    - 2 * var(--occ-map-gap)));
+  max-width: min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)
+    - 2 * var(--occ-map-gap))));
   flex-direction: column;
   align-items: center;
   gap: 8px;
@@ -357,12 +387,11 @@
   position: absolute;
   z-index: 11;
   top: calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap));
-  left: calc(var(--occ-map-inset-left, 0px)
-    + (100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)) / 2);
+  left: calc(var(--occ-map-top-left) + (100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)) / 2);
   display: flex;
   width: max-content;
-  max-width: min(36rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right)
-    - 2 * var(--occ-map-gap)));
+  max-width: min(36rem, max(12rem, calc(100% - var(--occ-map-top-left) - var(--occ-map-top-clear-right)
+    - 2 * var(--occ-map-gap))));
   flex-direction: column;
   align-items: center;
   gap: 8px;

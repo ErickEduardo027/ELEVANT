@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  findAircraftByQuery,
+  trafficSelectionOfAircraft,
   matchesTerminalFilter,
   mapOccupancyToRampPositions,
   mapTurnaroundsToRampPositions,
@@ -288,5 +290,34 @@ describe('mapOccupancyToRampPositions over the airport layout (PR M4)', () => {
     // No stand row, or a board without the windows (an API that does not send them): nothing is known.
     expect(a3.coverage).toBeNull();
     expect(mapOccupancyToRampPositions(reference, { ...board, positions: [boardStand('A01')] }, nowIso)[0].coverage).toBeNull();
+  });
+});
+
+describe('findAircraftByQuery (QA of 2026-11-28, POS-04)', () => {
+  const AIRCRAFT = [
+    { id: 'f:p:1', kind: 'aviam', flightKey: 'p:1', hex: 'f0a001', flightNumber: 'ZZ161', callsign: 'ZZZ161',
+      registration: 'ZZ-TST1' },
+    { id: 'h:f0a002', kind: 'other', hex: 'f0a002', flightNumber: null, callsign: 'ZZZ804', registration: 'N2038J' },
+    { id: 'h:f0a003', kind: 'other', hex: 'f0a003', callsign: 'ZZZ900', registration: 'ZZ-HID', hiddenInStand: true },
+  ];
+
+  it('finds an aircraft by its flight number, callsign or registration, however it is typed', () => {
+    expect(findAircraftByQuery(AIRCRAFT, 'zz161')?.id).toBe('f:p:1');
+    expect(findAircraftByQuery(AIRCRAFT, ' ZZZ804 ')?.id).toBe('h:f0a002');
+    expect(findAircraftByQuery(AIRCRAFT, 'n-2038j')?.id).toBe('h:f0a002');
+    expect(findAircraftByQuery(AIRCRAFT, 'zz tst1')?.id).toBe('f:p:1');
+  });
+
+  it('finds nothing for an unknown name, an empty search or an aircraft hidden in a stand', () => {
+    expect(findAircraftByQuery(AIRCRAFT, 'QQ000')).toBeNull();
+    expect(findAircraftByQuery(AIRCRAFT, '  ')).toBeNull();
+    expect(findAircraftByQuery(AIRCRAFT, 'ZZZ900')).toBeNull();
+    expect(findAircraftByQuery(null, 'ZZ161')).toBeNull();
+  });
+
+  it('selects an AVIAM aircraft by its flight and other traffic by its address', () => {
+    expect(trafficSelectionOfAircraft(AIRCRAFT[0])).toEqual({ kind: 'flight', id: 'p:1' });
+    expect(trafficSelectionOfAircraft(AIRCRAFT[1])).toEqual({ kind: 'aircraft', id: 'f0a002' });
+    expect(trafficSelectionOfAircraft(null)).toBeNull();
   });
 });

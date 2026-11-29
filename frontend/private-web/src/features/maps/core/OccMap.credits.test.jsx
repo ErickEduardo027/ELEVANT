@@ -97,5 +97,5 @@ it('names the link in English on an English screen', () => {
   render(<LanguageScope><div className="relative h-96"><OccMap stands={STANDS} testId="credits-map" /></div></LanguageScope>);
   const map = fake.state.liveMaps().at(-1);
   act(() => fake.state.emit(map, 'style.load'));
-  expect(creditsLinkOn(map).textContent).toBe('Credits and licences');
+  expect(creditsLinkOn(map).textContent).toBe('Credits and licenses');
 });

@@ -330,7 +330,7 @@ recuperar foco/conexión y cada 25 segundos con la pestaña visible; los sondeos
 de snapshot existentes continúan. La señal no sustituye la lectura REST ni
 acredita latencia o promoción remota.
 
-El Mapa de posiciones también usa el alcance PUJ. Representa geometría local revisada y superpone únicamente asignaciones planificadas, sin inferir disponibilidad física. En otra estación muestra una lista de posiciones asignadas desde planificación, sin reutilizar coordenadas de PUJ; si no hay asignaciones, el vacío es explícito. Refresca el snapshot entero cada 30 segundos (desde CN-18/19, con `occ_planning` en el canal del marco y un sondeo de seguridad de 60 segundos), oculta resultados previos ante fallos y conserva la estación al abrir un vuelo en Monitoreo. Faltan coordenadas y ocupación física verificadas de otras estaciones, así como prueba remota. Fuentes: [adaptador de posiciones](../../frontend/private-web/src/services/positionsMapService.js), [ruta](../../frontend/private-web/src/features/positions-map/PositionsMapRoute.jsx) y [vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx). *Posterior al commit verificado (PR M6):* dentro del marco del OCC, el mapa dibuja también el tráfico, y sus posiciones leen los vuelos del mapa y dónde está cada avión, en vivo o estimado: ver [Cinemática y vuelo demo en el mapa (PR M6)](#cinemática-y-vuelo-demo-en-el-mapa-pr-m6).
+El Mapa de posiciones también usa el alcance PUJ. Representa geometría local revisada y superpone únicamente asignaciones planificadas, sin inferir disponibilidad física. *Posterior al commit verificado:* una posición sin asignación donde ADS-B ve un avión estacionado se marca «Ocupado · obs.», sin ser una asignación: ver [«Ocupado · obs.» en Mapa de posiciones](#ocupado--obs-en-mapa-de-posiciones-pos-01-28-de-noviembre-de-2026). Su leyenda abre plegada hasta 1440 px y nunca tapa el inspector: ver [Leyenda e inspector del Mapa de posiciones](#leyenda-e-inspector-del-mapa-de-posiciones-pos-02-pos-05-y-pos-13-28-de-noviembre-de-2026). Su búsqueda encuentra también aviones y no vacía el mapa, y «Capas» lista solo lo que puede dibujar: ver [Búsqueda, filtros y textos del Mapa de posiciones](#búsqueda-filtros-y-textos-del-mapa-de-posiciones-qa-del-28-de-noviembre-de-2026). En otra estación muestra una lista de posiciones asignadas desde planificación, sin reutilizar coordenadas de PUJ; si no hay asignaciones, el vacío es explícito. Refresca el snapshot entero cada 30 segundos (desde CN-18/19, con `occ_planning` en el canal del marco y un sondeo de seguridad de 60 segundos), oculta resultados previos ante fallos y conserva la estación al abrir un vuelo en Monitoreo. Faltan coordenadas y ocupación física verificadas de otras estaciones, así como prueba remota. Fuentes: [adaptador de posiciones](../../frontend/private-web/src/services/positionsMapService.js), [ruta](../../frontend/private-web/src/features/positions-map/PositionsMapRoute.jsx) y [vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx). *Posterior al commit verificado (PR M6):* dentro del marco del OCC, el mapa dibuja también el tráfico, y sus posiciones leen los vuelos del mapa y dónde está cada avión, en vivo o estimado: ver [Cinemática y vuelo demo en el mapa (PR M6)](#cinemática-y-vuelo-demo-en-el-mapa-pr-m6).
 
 En la rama de integración de Development, planificación incorpora el alta manual de una escala OCC. La pantalla obtiene de la API las aerolíneas con contrato vigente, aeropuertos y posiciones activas para una estación autorizada; envía llegada, salida, fecha, posición y un UUID de intención estable para un reintento ambiguo. La API vuelve a comprobar alcance, contrato, ruta y disponibilidad de posición. Crear una escala deja su operación planificada. OCC puede programar después un turno local para un agente cuyo único impedimento sea la cobertura; el panel refresca opciones y ETag antes de asignar. Ninguno de esos comandos factura ni demuestra por sí solo promoción o prueba de navegador contra el VPS.
 
@@ -3151,6 +3151,87 @@ Las capturas se revisaron en local con la API simulada de la suite visual
 1920×1080, en oscuro y en claro. Falta el aviso
 de marcas de las libreas y una medición con GPU real. Nada de esto acredita un
 despliegue ni una revisión visual en el VPS.
+
+## «Ocupado · obs.» en Mapa de posiciones (POS-01, 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. La decisión es del dueño (28 de
+noviembre de 2026) y la cuenta la nota de la misma fecha de
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md). No cambia la API, lo
+que lee la pantalla ni su cadencia.
+
+- Una posición sin asignación del OCC donde la imagen de ADS-B ve un avión
+  estacionado (en tierra, a menos de 2 kt, dentro de su caja) se dibuja
+  «Ocupado · obs.», con contorno a trazos 6-3 y su propio color, en lugar de
+  «Libre» ([observación](../../frontend/private-web/src/features/maps/stands/standObservations.js),
+  [modelo](../../frontend/private-web/src/features/maps/stands/standModel.js)).
+  Es lo que ve ADS-B, no una asignación: la asignación del OCC manda siempre.
+- Una visita que ya hizo push-back no cuenta como asignación aunque el tablero
+  la siga listando hasta «Liberar»: un avión que estaciona después en esa
+  posición la marca «Ocupado · obs.».
+- Un avión que rueda no marca posiciones. Una posición sigue leyendo su avión
+  30 s después de que sale de la caja, para que no parpadee.
+- La leyenda del mapa, la lista y la banda nombran el estado. El inspector dice
+  qué avión ve ADS-B y desde qué hora, y el bloque de datos del avión dice
+  «En B22 · obs.» en lugar de «Sin posición asignada».
+- Se calcula en la pantalla con las posiciones del plano y el tráfico que ya
+  lee; no añade peticiones.
+
+Probado con Vitest; sin captura ni revisión en el VPS.
+
+## Leyenda e inspector del Mapa de posiciones (POS-02, POS-05 y POS-13, 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. La decisión es del dueño (28 de
+noviembre de 2026) y la cuenta la nota de la misma fecha de
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md). No cambia la API, lo
+que lee la pantalla ni su cadencia.
+
+- La leyenda del mapa abre plegada hasta 1440 px y abierta en pantallas más
+  anchas. El botón «Leyenda» la abre y la pliega, y la pestaña recuerda esa
+  elección ([vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx),
+  [leyenda](../../frontend/private-web/src/features/maps/ui/MapLegend.jsx)).
+- Mientras el inspector de una posición está abierto, la leyenda abierta se
+  aparta y vuelve como estaba al cerrarlo. Abierta a mano mientras tanto, se
+  despliega a la izquierda del inspector, sin tapar «Cerrar detalle».
+- El aviso «No se pudo cargar el mapa base…» y los demás avisos del centro
+  superior quedan entre el bloque de datos de un vuelo y el menú abierto del
+  riel, sin que ninguno los corte
+  ([estilos del mapa](../../frontend/private-web/src/styles/occ-map.css)).
+
+Probado con Vitest; sin captura ni revisión en el VPS.
+
+## Búsqueda, filtros y textos del Mapa de posiciones (QA del 28 de noviembre de 2026)
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`fix/occ-qa-posiciones`, sin desplegar. Corrige los hallazgos POS-03, POS-04,
+POS-07, POS-09, POS-11, POS-12, POS-14 y POS-16 de la QA; la nota de la misma
+fecha de [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md) los detalla.
+No cambia la API, lo que lee la pantalla ni su cadencia.
+
+- «Todas» vuelve a encuadrar todas las posiciones tras elegir una terminal, y un
+  segundo clic vuelve a encuadrar
+  ([vista](../../frontend/private-web/src/features/positions-map/PositionsMapPage.jsx)).
+- La búsqueda filtra solo «Lista de posiciones»: el mapa conserva las posiciones
+  de la terminal elegida. Con Enter abre la posición que nombra o, si ninguna
+  coincide, selecciona el avión del tráfico con ese vuelo, indicativo o
+  matrícula y abre su bloque de datos. Sin coincidencias dice «No se encontró
+  ninguna posición, vuelo ni matrícula.», en un aviso que flota bajo el campo
+  sin mover la barra. El texto de ayuda es «Posición, vuelo o matrícula…»
+  ([búsqueda](../../frontend/private-web/src/features/positions-map/positionsMapMappers.js)).
+- «Capas» lista solo lo que este mapa, fijado en PUJ desde zoom 13, puede
+  dibujar. Ya no ofrece «Aeropuertos de la región», «Anillos de distancia»,
+  «Día y noche», «Nubes por satélite» ni «Lluvia estimada»
+  ([menú de capas](../../frontend/private-web/src/features/maps/core/layersMenu.js)).
+- Las muestras de estado de la lista, la banda, la «Leyenda» de la barra y el
+  inspector usan los colores del mapa para el tema activo: «Libre» es verde en
+  todas ([muestra](../../frontend/private-web/src/features/occ-ui/OccStandSwatch.jsx)).
+- El inspector dice «Avión máximo: fuselaje estrecho» (EN «narrow-body»). La
+  tarjeta del avión bajo el puntero escribe la ruta, la velocidad y la
+  aerolínea como el bloque de datos. Los textos en inglés de los mapas usan la
+  ortografía estadounidense («Center», «Color», «licenses»).
+
+Probado con Vitest, ESLint y el typecheck; sin captura ni revisión en el VPS.
 
 ## Estado de integración
 

@@ -4,6 +4,7 @@ import { STAND_STATES, TAGS } from '../../occ-ui/statusVocabulary';
 import { isRetired, standCodeOf } from '../core/cameraPresets';
 import { boxOfPoints, boxesMeet } from './standFeatures';
 import { displayFromStatus, sameAgentCodes, standCoverageNames, standStateOf } from './standModel';
+import { observedAircraftName } from './standObservations';
 
 // What a person's pointer and selection do to the stands of an OCC map (PR M4, design D5): the words of the tooltip of
 // a stand, the feature-state a hover or a selection writes (only what changes), and whether a selected stand lies
@@ -64,6 +65,9 @@ export function standTooltip(code, stands, t, language = 'es') {
   const display = stand.display ?? displayFromStatus(stand);
   const demo = display.isDemo ? TAGS.demo[language] ?? TAGS.demo.es : null;
   const flight = display.flightNumber ? [display.flightNumber, demo].filter(Boolean).join(SEPARATOR) : null;
+  // «Ocupado · obs.» (POS-01): the aircraft ADS-B sees parked on it.
+  const seen = state === 'observed' ? observedAircraftName(display.observed) : null;
+  const observed = seen === null ? null : t('stand.observedAircraft', { aircraft: seen });
   const names = standCoverageNames(stand);
   const coverage = names.length > 0 ? t('stand.coveredBy', { names: joinNames(names, language) }) : null;
   const signals = Array.isArray(stand.signals) ? stand.signals : display.signals ?? [];
@@ -72,7 +76,7 @@ export function standTooltip(code, stands, t, language = 'es') {
     .map(signal => ({ signal: signal.kind, text: t(`stand.${signal.reason}`) }));
   if (state === 'disabled' && display.cancelledBy) reasons.push({ signal: null, text: t('stand.cancelledBy', { code: display.cancelledBy }) });
   if (stand.narrowbodyOnly === true) reasons.push({ signal: null, text: t('stand.narrowbodyOnly') });
-  const detail = [flight, coverage].filter(Boolean).join(SEPARATOR);
+  const detail = [flight, observed, coverage].filter(Boolean).join(SEPARATOR);
   return {
     kind: 'stand',
     id,
