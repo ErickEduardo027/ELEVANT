@@ -82,7 +82,7 @@ export default function OccBootScreen({ phase, progress }) {
     >
       {BACKGROUND}
       <div className={styles.brand}>
-        <Image {...ISOTYPE_IMAGE} loading="eager" draggable={false}
+        <Image {...ISOTYPE_IMAGE} alt="" loading="eager" draggable={false}
           className={styles.isotype} data-occ-boot-part="isotype" />
         <p className={styles.wordmark} data-occ-boot-part="wordmark">
           ELEVANT <span className={styles.unit}>· OCC</span>
