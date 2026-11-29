@@ -126,6 +126,61 @@ describe('the words that give way to the tags of the traffic', () => {
     expect(plain).toHaveBeenCalledTimes(2);
   });
 
+  // While the map is dragged or zoomed the tags and the words under them move together: nothing is asked until the
+  // gesture ends; taking every tag away still shows the words again.
+  it('asks nothing while the map is busy, but shows the words again when every tag goes', () => {
+    const query = vi.fn(() => [{ source: 'occ-stand-labels', id: 'A7' }]);
+    const setState = vi.fn();
+    let busy = false;
+    const yielding = createLabelYield({ query, setState, busy: () => busy, schedule: () => () => {} });
+    const box = { left: 10, top: 0, right: 50, bottom: 14 };
+    yielding.update([box]);
+    expect(query).toHaveBeenCalledTimes(1);
+    busy = true;
+    yielding.update([{ ...box, left: 200, right: 240 }]);
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(yielding.size()).toBe(1);
+    busy = false;
+    yielding.update([{ ...box, left: 200, right: 240 }]);
+    expect(query).toHaveBeenCalledTimes(2);
+    busy = true;
+    yielding.update([]);
+    expect(setState.mock.calls.at(-1)).toEqual(['occ-stand-labels', 'A7', { [UNDER_TAG]: false }]);
+    expect(yielding.size()).toBe(0);
+  });
+
+  // A map that stops drawing when the gesture ends lays out no tag again: the boxes skipped are read once it is over.
+  it('reads the boxes skipped during a gesture once it is over, and nothing after dispose', () => {
+    const query = vi.fn(() => [{ source: 'occ-stand-labels', id: 'A7' }]);
+    const setState = vi.fn();
+    const tasks = [];
+    let busy = true;
+    const schedule = vi.fn((task, ms) => {
+      const entry = { task, ms, cancelled: false };
+      tasks.push(entry);
+      return () => { entry.cancelled = true; };
+    });
+    const yielding = createLabelYield({ query, setState, busy: () => busy, schedule, retryMs: 300 });
+    const box = { left: 10, top: 0, right: 50, bottom: 14 };
+    yielding.update([box]);
+    yielding.update([{ ...box, left: 20, right: 60 }]);
+    expect(query).not.toHaveBeenCalled();
+    expect(tasks.map(entry => [entry.ms, entry.cancelled])).toEqual([[300, true], [300, false]]);
+    tasks[1].task();
+    expect(query).not.toHaveBeenCalled();
+    expect(tasks).toHaveLength(3);
+    busy = false;
+    tasks[2].task();
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][0]).toEqual([[21, 1], [59, 13]]);
+    expect(setState).toHaveBeenCalledWith('occ-stand-labels', 'A7', { [UNDER_TAG]: true });
+    busy = true;
+    yielding.update([box]);
+    yielding.dispose();
+    expect(tasks.at(-1).cancelled).toBe(true);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it('reads at most the first boxes, the tags placed first', () => {
     const query = vi.fn(() => []);
     const yielding = createLabelYield({ query, setState: () => {}, maxBoxes: 2 });

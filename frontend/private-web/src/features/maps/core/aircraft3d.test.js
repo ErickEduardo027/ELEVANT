@@ -573,6 +573,26 @@ describe('createAircraft3dController', () => {
     expect(engine.setFeatureState.mock.calls).toEqual([['occ-stand-labels', 'A7', { [UNDER_TAG]: false }]]);
   });
 
+  // QA-PANORAMA-3 (2026-11-29): while the person drags the map nothing is asked; with the camera still, a tag that did
+  // not move keeps what was found under it.
+  it('asks the map for the words under the tags neither while it is dragged nor again for a tag that stayed', async () => {
+    const { controller, made, settle, engine } = world();
+    let interacting = true;
+    engine.isInteracting = () => interacting;
+    engine.getCamera = () => ({ center: [-68.36, 18.57], zoom: 9, bearing: 0, pitch: 0 });
+    engine.getViewport = () => ({ width: 1440, height: 900 });
+    controller.setEnabled(true);
+    controller.plan({ aircraft: [aviam('f:k-1')], ...AT_RAMP });
+    await settle();
+    const box = { id: 'a', left: 10, top: 10, right: 60, bottom: 24 };
+    made[0].options.onTagBoxes([box]);
+    expect(engine.featuresIn).not.toHaveBeenCalled();
+    interacting = false;
+    made[0].options.onTagBoxes([box]);
+    made[0].options.onTagBoxes([box]);
+    expect(engine.featuresIn).toHaveBeenCalledTimes(1);
+  });
+
   it('HOTFIX-3D: «Seguir en 3D» keeps the 2D symbol of the followed aircraft until the layer really drew its model', async () => {
     const { controller, made, settle, onChange } = world({ reports: true });
     const copa = aviam('f:k-9', { callsign: 'CMP893', registration: 'zz-cmp1', typeIcao: 'B738' });

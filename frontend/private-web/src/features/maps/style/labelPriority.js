@@ -45,16 +45,38 @@ const keyOf = (source, id) => `${source}\u0000${String(id)}`;
  *   `reuseMs` (`now()` in ms) instead of asking MapLibre again: on the real GPU (Intel UHD, Panorama Región) a layout
  *   cost about 1.2 ms for 4 tags (0.3 ms a query), so only the tags that moved, or whose answer is older than that,
  *   are read again; a camera that moved reads them all. Without `view` every layout reads every box, as before.
+ *   `busy()` true (the person drags or zooms the map) asks nothing: a tag and the words under it are both pinned to
+ *   the ground, so a pan keeps them together, and the first layout after the gesture reads them again. Only taking
+ *   every tag away (`[]`) is written while busy. A map that stops drawing when the gesture ends (no traffic moves)
+ *   lays out no tag again, so the boxes skipped are read `retryMs` after the last one once `busy()` is false
+ *   (`schedule(task, ms)` answers its cancel; `dispose()` drops a read still waiting).
  */
 export function createLabelYield({
-  query, setState, view = null, now = () => globalThis.performance?.now() ?? Date.now(),
-  layers = TAG_YIELD_LAYER_IDS, maxBoxes = 64, insetPx = 1, reuseMs = 1000,
+  query, setState, view = null, busy = null, now = () => globalThis.performance?.now() ?? Date.now(),
+  schedule = (task, ms) => { const timer = setTimeout(task, ms); return () => clearTimeout(timer); },
+  layers = TAG_YIELD_LAYER_IDS, maxBoxes = 64, insetPx = 1, reuseMs = 1000, retryMs = 300,
 } = {}) {
   let held = new Map();
   // The words found under each box of the last layout, by the box rounded to the pixel, with when they were asked for,
   // while `view()` named `cachedView`.
   let cache = new Map();
   let cachedView = null;
+  // The boxes skipped while `busy()`, read again once the gesture is over, and the cancel of that read.
+  let pending = null;
+  let cancelRetry = null;
+  function dropRetry() {
+    cancelRetry?.();
+    cancelRetry = null;
+  }
+  function retry() {
+    cancelRetry = null;
+    if (pending === null) return;
+    if (busy() === true) {
+      cancelRetry = schedule(retry, retryMs);
+      return;
+    }
+    update(pending);
+  }
   function wordsIn(area) {
     const words = [];
     const found = query(area, layers);
@@ -69,6 +91,14 @@ export function createLabelYield({
   function update(boxes) {
     const next = new Map();
     const list = Array.isArray(boxes) ? boxes.slice(0, maxBoxes) : [];
+    if (list.length > 0 && typeof busy === 'function' && busy() === true) {
+      pending = list;
+      dropRetry();
+      cancelRetry = schedule(retry, retryMs);
+      return;
+    }
+    pending = null;
+    dropRetry();
     const seen = typeof view === 'function' ? view() : null;
     const reuse = typeof seen === 'string' && seen === cachedView;
     const at = now();
@@ -92,6 +122,11 @@ export function createLabelYield({
   return {
     update,
     clear: () => update([]),
+    /** Drops a read still waiting for the end of a gesture (the map goes away). */
+    dispose: () => {
+      pending = null;
+      dropRetry();
+    },
     /** How many words are hidden now (tests and the map lab). */
     size: () => held.size,
   };

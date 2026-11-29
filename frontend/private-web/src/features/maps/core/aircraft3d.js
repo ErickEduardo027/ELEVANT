@@ -376,6 +376,8 @@ export function createAircraft3dController({
     setState: (source, id, state) => engine?.setFeatureState?.(source, id, state),
     // QA-PANORAMA-3: while the camera and the size of the map stay, only the tags that moved are read again.
     view: () => labelView(engine),
+    // While the person drags or zooms the map nothing is asked: the tags and the words move together.
+    busy: () => engine?.isInteracting?.() === true,
   });
   let enabled = false;
   let status = 'off';
@@ -957,6 +959,7 @@ export function createAircraft3dController({
     dispose() {
       if (disposed) return;
       removeLayer();
+      labelYield.dispose();
       disposed = true;
       layer = null;
     },
