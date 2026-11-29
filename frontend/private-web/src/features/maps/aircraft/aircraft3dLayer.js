@@ -808,6 +808,13 @@ export function createAircraft3dLayer({
     return null;
   }
 
+  // Whether the models' warm-up has nothing left: every type named made and compiled, or without a model to warm.
+  function warmFinished() {
+    if (typeof models?.status !== 'function') return true;
+    return warmTypes.every(code => WARM_LEVELS.every(level => warmDone.has(`${code}:${level}`)
+      || ['none', 'failed'].includes(models.status(code, level))));
+  }
+
   // Runs the models' warm-up one step per idle callback while there is a step to run.
   function scheduleModelWarm() {
     if (cancelModelWarm !== null || removed || warmTypes.length === 0) return;
@@ -1752,7 +1759,7 @@ export function createAircraft3dLayer({
         ...(labelStats === null ? {} : { labels: labelStats.count }),
         ...(modelled > 0 ? { models: modelled } : {}), ...(detail === null ? {} : { detail }),
         // SEG-05: the types named to warm and how many of their models are made and compiled.
-        ...(warmTypes.length === 0 ? {} : { warm: { types: [...warmTypes], ready: warmDone.size } }) };
+        ...(warmTypes.length === 0 ? {} : { warm: { types: [...warmTypes], ready: warmDone.size, done: warmFinished() } }) };
     },
   };
 }

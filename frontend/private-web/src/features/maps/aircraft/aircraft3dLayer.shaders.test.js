@@ -484,7 +484,7 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     const { layer, frame, runIdle, idleTasks, renderer, warmModels: models, renderers, answer } = warmSetup();
     frame();
     // Only the types the app models, once each.
-    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 0 });
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 0, done: false });
     // The program warm-up of onAdd and the models' first step: the manifest is asked for once.
     runIdle();
     runIdle();
@@ -522,7 +522,7 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     while (idleTasks.length > 0) runIdle();
     await compileAll(renderer());
     while (idleTasks.length > 0) runIdle();
-    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 2 });
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 2, done: true });
 
     // «Seguir en 3D» then finds the L2 model ready: its detailed aircraft draws on its first frame, compiling nothing.
     const compiled = renderer().compiledObjects.length;

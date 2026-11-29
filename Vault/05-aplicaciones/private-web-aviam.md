@@ -2546,7 +2546,16 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   posición en el mapa: se seguirá en cuanto la tenga.»; cambiar el tema no
   deja de seguir; mientras se sigue en 3D ninguna vista del riel aparece
   pulsada, y el botón del panel se llama «Restablecer cámara» para no
-  confundirse con «Restablecer vista» del riel.
+  confundirse con «Restablecer vista» del riel. Además (sin desplegar;
+  ADR-0043), el mapa precalienta en tiempo libre, en cuanto queda en reposo,
+  los programas de MapLibre de su estilo y el cielo, y los modelos 3D de hasta
+  cuatro tipos en pantalla (el del avión elegido primero), con sus programas y
+  las texturas de librea ya en la GPU, así que entrar en «Seguir en 3D» no
+  compila ni prepara nada (en la GPU Intel del dueño, la tarea más larga al
+  entrar bajó de 212-279 ms a 51-62 ms). En el globo de Monitoreo los
+  programas de MapLibre no se precalientan. En «Muy cerca» las luces son un
+  punto con un halo tenue; el panel marca «est.» las lecturas estimadas y
+  nombra la aerolínea como el inspector.
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código

@@ -1308,6 +1308,7 @@ export function createMapEngine({
      * FOLLOW-ALTITUD (2026-11-28): also `elevation`, the height of the camera's centre in metres (the followed aircraft's
      * in the air, or null), and each source's tiles by their zoom (`byZoom`: `{ [z]: count }`) and, past the source's
      * own zoom, by the zoom MapLibre reparses them at (`overscaled`: each one a request of its own for the same tile).
+     * SEG-05 (2026-11-29): and `programWarmup`, the state of the warm-up of MapLibre's programs.
      */
     renderStats() {
       const style = live() ? map.style : null;
@@ -1332,8 +1333,12 @@ export function createMapEngine({
         return { id, tiles: ids.length, byZoom, overscaled };
       });
       const elevation = map.getCenterElevation?.();
+      // SEG-05: where the warm-up of MapLibre's programs is: 'waiting' for the first idle, 'running', 'done',
+      // 'cancelled' or 'skipped' (programWarmup.js), or null when it is off.
+      let warmup = programWarmup?.state() ?? null;
+      if (warmupOnIdle !== null) warmup = 'waiting';
       return { zoom, pitch: map.getPitch(), elevation: Number.isFinite(elevation) ? elevation : null, layers: layers.length,
-        sources };
+        sources, programWarmup: warmup };
     },
 
     /** The pixel ratio the map draws at, or null without a map (PR M7: the 3D governor lowers it). */
