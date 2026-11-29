@@ -59,6 +59,33 @@ export const ORBIT_VIEWS = Object.freeze({
   close: Object.freeze({ mode: 'relative', offsetDeg: 0, pitch: 74, zoom: 20.9 }),
 });
 
+/**
+ * QA-CAMARA-CRUCERO (2026-11-28): «Persecución», «Lateral» and «Muy cerca» in the air. MapLibre 6.16 draws its sky above
+ * a horizon it places by the pitch alone (geo/projection/mercator_utils.ts: getMercatorHorizon, 0.85 · tan(90° − pitch)
+ * camera distances above the centre), whatever the centre's elevation. At the ground presets' 72-80° the horizon of an
+ * aircraft at cruise sat in the top tenth of the map, under the panels, and the camera seemed to look straight down on
+ * the sea 10 km below. In the air these views tilt to `views` (the horizon in the upper third: at 82° some 0.32 of the
+ * map's height from its top), from the view's own tilt at `fromM` over the field to the full tilt at `fullM`, so a climb
+ * or a descent eases through it; on the ground and under `fromM` the presets stay as they are. A tilt of the person
+ * moves both by the same degrees. «Desde arriba», «Desde la torre» and «Órbita libre» keep their own.
+ */
+export const ORBIT_AIR_PITCH = Object.freeze({
+  fromM: 300,
+  fullM: 1500,
+  views: Object.freeze({ chase: 82, side: 84, close: 80 }),
+});
+
+/**
+ * The degrees the view `view` tilts by over its preset with the pivot `heightM` over the field (ORBIT_AIR_PITCH): 0 on
+ * the ground, up to 300 m and for the views it leaves alone, the whole lift from 1500 m, in proportion between.
+ */
+export function airPitchLift(view, heightM) {
+  const air = Object.hasOwn(ORBIT_AIR_PITCH.views, view) ? ORBIT_AIR_PITCH.views[view] : null;
+  if (!finite(air) || !finite(heightM) || heightM <= ORBIT_AIR_PITCH.fromM) return 0;
+  const share = Math.min(1, (heightM - ORBIT_AIR_PITCH.fromM) / (ORBIT_AIR_PITCH.fullM - ORBIT_AIR_PITCH.fromM));
+  return (air - ORBIT_VIEWS[view].pitch) * share;
+}
+
 /** The view names in the panel's order. */
 export const ORBIT_VIEW_NAMES = Object.freeze(['chase', 'close', 'side', 'top', 'tower', 'orbit']);
 
@@ -200,7 +227,7 @@ export function orbitAdvance(orbit, dtS, hold = null) {
  * along `bearing`, so it sits on the opposite side: behind the aircraft is its own track. 'relative' turns with the
  * track, 'absolute' keeps its bearing, 'tower' looks from `tower` to the aircraft and tilts by the angle the tower sees
  * it at, between 20° and the orbit's own tilt. `heightM`, when given, is the height the 3D model is drawn at and the
- * pivot's elevation.
+ * pivot's elevation. In the air «Persecución», «Lateral» and «Muy cerca» tilt towards the horizon (airPitchLift).
  */
 export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_TOWER, heightM = null } = {}) {
   if (!orbit || !aircraft || !finite(aircraft.lon) || !finite(aircraft.lat)) return null;
@@ -218,7 +245,11 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
     // The tower looks down at what is on the ground and up at what flies over it.
     const lookDeg = (Math.atan2(distanceM, Math.max(1, (tower.heightM ?? 50) - above)) * 180) / Math.PI;
     pitch = clamp(Math.min(orbit.pitch, lookDeg), 20, ORBIT.maxPitch);
-  } else bearing = track + orbit.offsetDeg;
+  } else {
+    bearing = track + orbit.offsetDeg;
+    // In the air the chase views look out to the horizon (ORBIT_AIR_PITCH, QA-CAMARA-CRUCERO).
+    if (orbit.mode === 'relative') pitch += airPitchLift(orbit.view, above);
+  }
   return Object.freeze({
     center: Object.freeze(center),
     elevation: above,
