@@ -2564,6 +2564,14 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
   (Intel UHD o similar) el seguimiento arranca ya con el L1 y `pixelRatio` 1, y
   sube si sobra. Las lecturas del panel se refrescan cuatro veces por segundo.
+  Al seguir en la rampa, los demás aviones se siguen dibujando; antes
+  desaparecían y el doble clic no tenía a qué apuntar. Si el avión está a más
+  de 5 km, la cámara salta a la órbita sin el vuelo de entrada, porque ese
+  vuelo cancelaba teselas en cada cuadro y trababa la página. Una prueba del
+  laboratorio en la GPU real recorre todo el seguimiento sin tareas de más de
+  200 ms: en tierra, doble clic, todas las vistas, crucero, «Desde arriba» y
+  salida. En la versión del VPS, «Desde arriba» en crucero colgaba la página
+  unos 24 s (ADR-0043, nota «Seguir en 3D sin congelarse», sin desplegar).
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código
