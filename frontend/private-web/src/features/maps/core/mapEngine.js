@@ -1,5 +1,7 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
+import { occSky } from './mapSky';
+import { startProgramWarmup } from './programWarmup';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
 
@@ -96,6 +98,9 @@ const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
  * @param {string|string[]} [options.attribution] the custom attribution of the compact control.
  * @param {(id: string) => object|null} [options.imageResolver] images the style names (style/mapImages.js).
  * @param {object} [options.mapOptions] extra MapLibre options, applied last.
+ * @param {boolean} [options.warmPrograms=true] SEG-05 (2026-11-29): once the style is ready and the map first idle,
+ *   draw each of MapLibre's programs the style will need once, unseen (core/programWarmup.js), so that a zoom to the
+ *   ramp, the sky or «Seguir en 3D» links none on its first frame; again after a WebGL context comes back.
  * @param {(status: object) => void} [options.onStatus] `{ engine: 'starting'|'ready'|'unavailable', basemap:
  *   'off'|'loading'|'ok'|'degraded', reason: null|'webgl'|'error' }`, on every change. `unavailable` comes with
  *   `basemap: 'off'` and is the last status reported: the map never started, or the engine removed it when its WebGL
@@ -120,7 +125,7 @@ const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
  *   reloaded belongs to its tiles before and is not reported. MapLibre 6.16 fires none for a 404 tile (failedTiles).
  */
 export function createMapEngine({
-  maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions,
+  maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions, warmPrograms = true,
   onStatus, onCamera, onIdle, onRender, onResize, onClick, onDoubleClick, onPointerMove, onUserGesture, onSourceError,
 } = {}) {
   if (!maplibre) throw new TypeError('createMapEngine needs the maplibre-gl module');
@@ -176,6 +181,9 @@ export function createMapEngine({
   // `content` source data, the tiles MapLibre holds of them, failed or not, are of their tiles before.
   const reloadingRaster = new Set();
   const idleWaiters = new Set();
+  // SEG-05: the warm-up of MapLibre's programs running now (startProgramWarmup) and the first idle it waits for.
+  let programWarmup = null;
+  let warmupOnIdle = null;
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
   // good, nothing changes the status again or brings back `ready`.
@@ -407,6 +415,7 @@ export function createMapEngine({
   // map. The engine's listeners go first, so nothing the map fires while it goes reaches the engine.
   function releaseMap() {
     dropLimitsWaiter();
+    stopProgramWarmup();
     const dropped = pending;
     pending = [];
     for (const { drop } of dropped) drop?.();
@@ -499,6 +508,33 @@ export function createMapEngine({
     }
     flushPending();
     report({ engine: 'ready' });
+    scheduleProgramWarmup();
+  }
+
+  function stopProgramWarmup() {
+    if (warmupOnIdle !== null) map?.off('idle', warmupOnIdle);
+    warmupOnIdle = null;
+    programWarmup?.cancel();
+    programWarmup = null;
+  }
+
+  // SEG-05: MapLibre's programs, drawn once each when the map first rests after its style (or a context) is ready.
+  // The warm-up's layers go under the first layer drawn over the background.
+  function scheduleProgramWarmup() {
+    if (!warmPrograms || !live() || typeof map.once !== 'function') return;
+    stopProgramWarmup();
+    const layers = [...styleLayers.values()];
+    const beforeId = layers.find(layer => layer.type !== 'background')?.id;
+    warmupOnIdle = () => {
+      warmupOnIdle = null;
+      if (!live() || !styleReady) return;
+      programWarmup = startProgramWarmup(map, {
+        styleLayers: layers,
+        beforeId: beforeId !== undefined && map.getLayer(beforeId) ? beforeId : undefined,
+        sky: { spec: occSky(), isSet: () => sky !== null },
+      });
+    };
+    map.once('idle', warmupOnIdle);
   }
 
   // MapLibre opens a compact attribution with content as soon as it is added, and again when its content first
@@ -710,6 +746,8 @@ export function createMapEngine({
     listen('webglcontextlost', () => {
       styleReady = false;
       gpuInfo = null;
+      // The programs go with the context: they are warmed again once it is back (markStyleReady).
+      stopProgramWarmup();
     });
     // MapLibre 6.16 rebuilds the style after this event and loads it on a later frame: restore on that style.load,
     // or now when the style is already there.
