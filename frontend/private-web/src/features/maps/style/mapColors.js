@@ -70,6 +70,8 @@ export const MAP_COLORS = deepFreeze({
       arriving: { color: '#22bfe0', opacity: 0.32 },
       occupied: { color: '#e0a33a', opacity: 0.4 },
       releasing: { color: '#9b6cf0', opacity: 0.4 },
+      // An aircraft seen parked by ADS-B on a stand nobody assigned (POS-01, 2026-11-28): magenta, apart from Ocupada.
+      observed: { color: '#d8579f', opacity: 0.4 },
       disabled: { color: '#6b7780', opacity: 0.35 },
       unverified: { color: '#8a949a', opacity: 0.12 },
     },
@@ -108,6 +110,7 @@ export const MAP_COLORS = deepFreeze({
       arriving: { color: '#1a9fc0', opacity: 0.26 },
       occupied: { color: '#d08a20', opacity: 0.32 },
       releasing: { color: '#7d50d8', opacity: 0.3 },
+      observed: { color: '#c23f88', opacity: 0.3 },
       disabled: { color: '#7a858c', opacity: 0.3 },
       unverified: { color: '#9aa4aa', opacity: 0.12 },
     },

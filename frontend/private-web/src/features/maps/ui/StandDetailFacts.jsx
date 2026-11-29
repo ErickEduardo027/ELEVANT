@@ -64,6 +64,11 @@ export function reasonText(reason, t, locale) {
     case 'releasingEstimated':
     case 'releasingLate':
       return t(`standStatus.${key}`, { departure: time(params.departureAt), minutes: params.minutes });
+    // «Ocupado · obs.» (POS-01): which aircraft ADS-B sees parked on the stand, and since when.
+    case 'observed':
+      return t('standStatus.observed', {
+        aircraft: params.aircraft ?? t('standStatus.unknownAircraft'), since: time(params.sinceAt),
+      });
     default:
       return t(`standStatus.${key}`, { ...params, flight });
   }

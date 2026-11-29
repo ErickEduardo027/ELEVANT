@@ -376,6 +376,8 @@ function display(state, extra = {}) {
     next: null,
     // Who covers the stand from its coverage windows (N26: coverageOf), null without them.
     coverage: null,
+    // «Ocupado · obs.»: the aircraft ADS-B sees parked on a stand without a visit (stands/standObservations.js).
+    observed: null,
     ...extra,
   };
 }
@@ -402,9 +404,10 @@ export function displayFromStatus(position) {
  * `flightsByTurnaround` (the map flights of contracts 1.3, one or both legs per turnaround id) and
  * `aircraftByTurnaround` (per turnaround id: `{ position: [lng, lat], onGround, gsMs, quality }` as
  * traffic/standInputs.js gives it, or just `[lng, lat]` or `{ latitude, longitude }`) are optional, as a Map or a plain
- * object.
+ * object. `observedByStand` (optional, a Map by normalized stand code, stands/standObservations.js) is the aircraft the
+ * live air picture sees parked in each stand's box.
  *
- * The state is one of the seven of contracts 2.4:
+ * The state is one of the seven of contracts 2.4, and the eighth of the owner decision of 2026-11-28 (POS-01):
  * 1. a stand without the board's visits (`turnarounds`, as the dashboard gives its stands) keeps its own state;
  * 2. `unverified`: a map stand with no database row; 3. `disabled`: a free stand cancelled by a combined stand;
  * 4. a visit stops counting once a leg of it ends it (mapSelection.js: endsItsVisit, its PUSHBACK among them; the
@@ -412,7 +415,9 @@ export function displayFromStatus(position) {
  * 5. with an aircraft on the stand: `releasing` when its departure is due within 15 minutes, else `occupied`;
  * 6. otherwise, for the next visit: `arriving` when it landed and its aircraft is not on the stand yet (for a demo
  *    flight before the server's on-block; for any other, no BLOCK_ON and its aircraft, live or estimated, outside the
- *    stand box or in the air), or it is due within 15 minutes; else `planned`; 7. no visit: `available`.
+ *    stand box or in the air), or it is due within 15 minutes; else `planned`; 7. no visit: `observed` («Ocupado ·
+ *    obs.») when `observedByStand` has an aircraft parked on it, which never wins over a visit OCC assigned; else
+ *    `available`.
  * Signals, the most urgent first: `urgent` `conflict` (two aircraft are on the stand, or another visit comes onto it
  * before its aircraft leaves: that visit landed already, or it is due within 15 minutes and before the departure of the
  * aircraft on the stand, a departure nobody knows without a time or once it is past; a turnover due once that aircraft
@@ -439,9 +444,13 @@ export function displayFromStatus(position) {
  * when the windows cannot tell: past the board's midnight with nobody in them);
  * `ended` and `upcoming` the last window that ended and the first still to start of each agent who does not cover it
  * now (`[{ name, endsAt | startsAt, isReinforcement }]`); and `windows` every window of the day, by start (`[{ name,
- * startsAt, endsAt, isReinforcement }]`, instants in ms). On another date only `windows` is filled.
+ * startsAt, endsAt, isReinforcement }]`, instants in ms). On another date only `windows` is filled. `observed` is the
+ * aircraft of an `observed` stand (`{ aircraftId, hex, callsign, flightNumber, registration, typeIcao, since }`), null
+ * otherwise.
  */
-export function deriveDisplayStatus(position, { nowMs, flightsByTurnaround, aircraftByTurnaround } = {}) {
+export function deriveDisplayStatus(position, {
+  nowMs, flightsByTurnaround, aircraftByTurnaround, observedByStand,
+} = {}) {
   const exactNow = Number.isFinite(nowMs) ? nowMs : Date.now();
   const now = floorToMinute(exactNow);
   const cancelledBy = cancellerOf(position);
@@ -500,7 +509,16 @@ export function deriveDisplayStatus(position, { nowMs, flightsByTurnaround, airc
   // Who covers the visit shown: the aircraft on the stand now, the one to come at its chocks (D-N26).
   const coverage = coverageOf(windows, live, now, current !== null ? now : next !== null ? chocksOf(next, now) : null,
     dayEnd);
-  if (shown === null) return display(state, { signals, cancelledBy, coverage });
+  if (shown === null) {
+    // No visit: what ADS-B sees parked on the stand, if anything (owner decision of 2026-11-28).
+    const observed = state === 'available' ? lookup(observedByStand, codeOf(position)) ?? null : null;
+    if (observed !== null && typeof observed === 'object') {
+      return display('observed', {
+        signals, cancelledBy, coverage, observed, aircraftType: observed.typeIcao ?? null,
+      });
+    }
+    return display(state, { signals, cancelledBy, coverage });
+  }
   return display(state, {
     signals,
     coverage,
@@ -532,17 +550,21 @@ export function deriveDisplayStatus(position, { nowMs, flightsByTurnaround, airc
 
 /**
  * Copies of `positions` (the stands of a screen) with how each reads at `nowMs` (deriveDisplayStatus, with the same
- * optional inputs): `displayStatus` (the state the maps draw), `signals` and `display` (the visit the stand shows, its
+ * optional inputs, `observedByStand` among them): `displayStatus` (the state the maps draw), `signals` and `display` (the visit the stand shows, its
  * times, flight, type and demo mark). The screen's own `status` stays as it is, for its lists, summary and alerts.
  * Anything that is not an object is left out. Pure: stands/useStandDisplay.js keeps the result per minute.
  */
-export function withStandDisplay(positions = [], { nowMs, flightsByTurnaround, aircraftByTurnaround } = {}) {
+export function withStandDisplay(positions = [], {
+  nowMs, flightsByTurnaround, aircraftByTurnaround, observedByStand,
+} = {}) {
   // One instant for every stand; the model rounds it to the minute itself, except for the server's demo instants.
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   return (positions ?? [])
     .filter(position => position !== null && typeof position === 'object')
     .map(position => {
-      const shown = deriveDisplayStatus(position, { nowMs: now, flightsByTurnaround, aircraftByTurnaround });
+      const shown = deriveDisplayStatus(position, {
+        nowMs: now, flightsByTurnaround, aircraftByTurnaround, observedByStand,
+      });
       return { ...position, displayStatus: shown.state, signals: shown.signals, display: shown };
     });
 }

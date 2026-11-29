@@ -26,6 +26,8 @@ export const mapMessages = {
       footprintPlannedHint: 'Muestra si cabe en la posición',
       progress: 'Avance de la escala',
       progressHint: 'Hitos registrados de {total}',
+      // «Ocupado · obs.» (POS-01): what the state means, beside its swatch.
+      observedHint: 'Avión estacionado que ve ADS-B, sin escala asignada',
       flight: 'Vuelo',
       flightHint: 'Apunta según su rumbo; al norte si no se conoce',
       runway: 'Pista',
@@ -132,6 +134,8 @@ export const mapMessages = {
       reason: 'Por qué',
       nextChange: 'Próximo cambio',
       available: 'Libre: sin escalas asignadas',
+      // «Ocupado · obs.» (POS-01): an aircraft ADS-B sees parked on a stand without a turnaround; it is no assignment.
+      observed: 'Ocupado · obs.: ADS-B ve {aircraft} estacionado aquí desde las {since}, sin escala asignada',
       disabled: 'Inhabilitada en la configuración de posiciones',
       disabledBy: 'Inhabilitada: anulada por {code} ocupada',
       unverified: 'Sin verificar: la posición no está registrada en ELEVANT',
@@ -157,6 +161,7 @@ export const mapMessages = {
       countdown: 'en {minutes} min',
       due: 'ahora',
       unknownFlight: 'un vuelo',
+      unknownAircraft: 'un avión',
     },
     turnaround: {
       current: 'Escala en la posición',
@@ -268,6 +273,8 @@ export const mapMessages = {
       conflict: 'Otra aeronave llega a esta posición',
       // A plain notice (PR M6): an aircraft stands on the stand and nothing records its arrival.
       arrivalNotRecorded: 'El avión ya está en la posición. Registra la llegada.',
+      // The full label of a stand that reads «Ocupado · obs.»: the aircraft ADS-B sees on it.
+      observedAircraft: '{aircraft} · obs.',
       progress: 'Hitos registrados: {done} de {total}',
       cancelledBy: 'Anulada por {code}',
       narrowbodyOnly: 'Solo fuselaje estrecho',
@@ -407,6 +414,8 @@ export const mapMessages = {
       leftStand: 'Salió de la posición {code}',
       suggestedStand: 'Posición sugerida {code}',
       noStand: 'Sin posición asignada',
+      // An aircraft with no stand assigned that ADS-B sees parked on one (POS-01): never an assignment.
+      observedStand: 'En {code} · obs.',
       runway: 'Pista {id}',
       // The runway a real flight's estimated path uses, and why (PR M6, airport/runwayInUse.js): the live arrivals,
       // the wind of the METAR (PR M8) or the airport's usual runway.
@@ -667,6 +676,7 @@ export const mapMessages = {
       footprintPlannedHint: 'Shows whether it fits the stand',
       progress: 'Turnaround progress',
       progressHint: 'Milestones recorded out of {total}',
+      observedHint: 'Parked aircraft seen by ADS-B, no turnaround assigned',
       flight: 'Flight',
       flightHint: 'Points along its heading; north when unknown',
       runway: 'Runway',
@@ -758,6 +768,7 @@ export const mapMessages = {
       reason: 'Why',
       nextChange: 'Next change',
       available: 'Free: no turnaround assigned',
+      observed: 'Occupied · obs.: ADS-B sees {aircraft} parked here since {since}, no turnaround assigned',
       disabled: 'Disabled in the stand configuration',
       disabledBy: 'Disabled: cancelled by {code}, which is occupied',
       unverified: 'Unverified: the stand is not registered in ELEVANT',
@@ -782,6 +793,7 @@ export const mapMessages = {
       countdown: 'in {minutes} min',
       due: 'now',
       unknownFlight: 'a flight',
+      unknownAircraft: 'an aircraft',
     },
     turnaround: {
       current: 'Turnaround on the stand',
@@ -875,6 +887,7 @@ export const mapMessages = {
       overdue: 'Past its departure time',
       conflict: 'Another aircraft is arriving at this stand',
       arrivalNotRecorded: 'The aircraft is already on the stand. Record its arrival.',
+      observedAircraft: '{aircraft} · obs.',
       progress: 'Milestones recorded: {done} of {total}',
       cancelledBy: 'Cancelled by {code}',
       narrowbodyOnly: 'Narrow-body aircraft only',
@@ -1004,6 +1017,7 @@ export const mapMessages = {
       leftStand: 'Left stand {code}',
       suggestedStand: 'Suggested stand {code}',
       noStand: 'No stand assigned',
+      observedStand: 'At {code} · obs.',
       runway: 'Runway {id}',
       runwayFrom: 'Runway {id} ({source})',
       runwaySource: {

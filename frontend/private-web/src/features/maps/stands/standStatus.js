@@ -4,6 +4,7 @@ import { matchStand } from '../airport/layoutIndex';
 import { nearestEdge } from '../airport/taxiGraph';
 import { ARRIVING_WINDOW_MS, RELEASING_WINDOW_MS, attachStandGeometry, displayFromStatus, standLayoutIndex, standStateOf }
   from './standModel';
+import { observedAircraftName } from './standObservations';
 
 // What a stand says of itself when it is clicked (owner request of 2026-11-15, «características e información de su
 // estado»), for its drawer on Mapa de posiciones, the console's inspector and the panel beside the planning map. Two
@@ -172,7 +173,9 @@ export function standAircraftOf(position) {
  *   runway time (N23), «llegada registrada» when somebody recorded that time, and without a time when nobody knows it
  *   (the aircraft seen in the box); it turns «Por liberar» 15 minutes before its departure;
  * - releasing: its departure time, scheduled or estimated, or how late it is; the stand frees then, or the next visit
- *   comes.
+ *   comes;
+ * - observed («Ocupado · obs.», POS-01): the aircraft ADS-B sees parked on it (`aircraft`, standObservations.js:
+ *   observedAircraftName) and since when this screen sees it there (`sinceAt`); no next change, since nobody plans it.
  */
 export function standStatus(position) {
   if (!position) return null;
@@ -230,6 +233,12 @@ export function standStatus(position) {
         ? nextChange('nextVisit', upcoming.arrivalAt, upcoming.minutesToArrival, { flight: text(upcoming.flightNumber) })
         : nextChange('becomesFree', departureAt, toDeparture);
       return result(key, { flight, departureAt, minutes: toDeparture === null ? null : Math.abs(toDeparture) }, next);
+    }
+    case 'observed': {
+      const observed = display.observed ?? null;
+      return result('observed', {
+        aircraft: observedAircraftName(observed), sinceAt: finite(observed?.since) ? observed.since : null,
+      });
     }
     default:
       return result('available');

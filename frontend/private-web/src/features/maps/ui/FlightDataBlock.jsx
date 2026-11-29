@@ -228,15 +228,21 @@ const RUNWAY_SOURCES = new Set(['live', 'wind', 'default']);
  * The stand and runway line of an ELEVANT flight: «Posición A5 · Pista 08»; a departure that has left says where from.
  * A demo flight always names 08 (contracts 2.3); a real flight the runway its estimated path uses (PR M6, from the
  * telemetry: `runwayIdent`, `runwaySource`) with where that choice comes from, «Pista 08 (por el tráfico)», and none
- * while the map has no path for it.
+ * while the map has no path for it. `observedStand` (POS-01) is the stand the screen sees the aircraft parked on by
+ * ADS-B («Ocupado · obs.»): without an assigned stand the line says «En B22 · obs.», with the suggested one after it,
+ * instead of «Sin posición asignada». An assigned stand always wins.
  */
-export function standWords(flight, t, telemetry = null) {
+export function standWords(flight, t, telemetry = null, observedStand = null) {
   if (!flight) return null;
   const assigned = text(flight.stand?.code);
   const suggested = text(flight.suggestedStandCode);
+  const observed = text(observedStand);
   let stand = t('dataBlock.noStand');
   if (assigned) stand = t(hasLeft(flight) ? 'dataBlock.leftStand' : 'dataBlock.stand', { code: normalizeStandCode(assigned) });
-  else if (suggested) stand = t('dataBlock.suggestedStand', { code: normalizeStandCode(suggested) });
+  else if (observed) {
+    stand = [t('dataBlock.observedStand', { code: normalizeStandCode(observed) }),
+      suggested ? t('dataBlock.suggestedStand', { code: normalizeStandCode(suggested) }) : null].filter(Boolean).join(' · ');
+  } else if (suggested) stand = t('dataBlock.suggestedStand', { code: normalizeStandCode(suggested) });
   if (flight.isDemo === true) return `${stand} · ${t('dataBlock.runway', { id: DEMO_RUNWAY })}`;
   const runway = text(telemetry?.runwayIdent);
   if (runway === null) return stand;
@@ -273,9 +279,11 @@ const ACTION_ON = 'inline-flex min-h-9 items-center rounded border border-occ-ac
  *   links to its turnaround and its stand (ui/MapSidePanel.jsx, Monitoreo de vuelos): a group without its own heading,
  *   «Cerrar» or links, that keeps its tags, its route and time, the telemetry, its stand and runway, its status, the
  *   source of its position and «Seguir».
+ * - `observedStand` (POS-01, Mapa de posiciones): the stand the screen sees the aircraft parked on by ADS-B without an
+ *   assignment («Ocupado · obs.»); the card says «En B22 · obs.», also for traffic that is no ELEVANT flight.
  */
 export default function FlightDataBlock({ target, telemetry: store = null, station = null, stationId = null, onClose,
-  onFollow = null, following = false, variant = 'overlay', style, className = '' }) {
+  onFollow = null, following = false, variant = 'overlay', observedStand = null, style, className = '' }) {
   const { t, language, locale } = useTranslation(mapMessages);
   const { t: tk } = useTranslation(kinematicsMessages);
   const aircraft = target?.aircraft ?? null;
@@ -373,7 +381,14 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
 
       {aircraft !== null && <Telemetry telemetry={telemetry} t={t} locale={locale} />}
 
-      {flight !== null && <p className="border-t border-occ-line pt-2">{standWords(flight, t, telemetry)}</p>}
+      {flight !== null && (
+        <p data-stand-line="" className="border-t border-occ-line pt-2">{standWords(flight, t, telemetry, observedStand)}</p>
+      )}
+      {flight === null && text(observedStand) !== null && (
+        <p data-stand-line="observed" className="border-t border-occ-line pt-2">
+          {t('dataBlock.observedStand', { code: normalizeStandCode(observedStand) })}
+        </p>
+      )}
 
       {shownStatus !== null && <p data-status-line="" className="font-semibold text-occ-text">{shownStatus}</p>}
 

@@ -523,12 +523,21 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
           )}
           {flights && <WideEntry swatch={<FlightSwatch />} name={t('legend.flight')} hint={t('legend.flightHint')} />}
           {chips && <WideEntry swatch={<ChipSwatch />} name={t('legend.chip')} hint={t('legend.chipHint')} />}
-          {states.map(state => (
+          {/* «Ocupado · obs.» (POS-01) says what it means below its word: ADS-B sees it, nobody assigned it. */}
+          {states.map(state => (state === 'observed' ? (
+            <li key={state} data-state={state} className="col-span-2 flex items-center gap-2">
+              <StateSwatch state={state} />
+              <span>
+                <span className="block">{word(STAND_STATES[state])}</span>
+                <span className="block text-occ-muted">{t('legend.observedHint')}</span>
+              </span>
+            </li>
+          ) : (
             <li key={state} data-state={state} className="flex items-center gap-2 pr-3">
               <StateSwatch state={state} />
               <span>{word(STAND_STATES[state])}</span>
             </li>
-          ))}
+          )))}
           {signals.map(signal => (
             <li key={signal} data-signal={signal} className="flex items-center gap-2 pr-3">
               <SignalSwatch signal={signal} />

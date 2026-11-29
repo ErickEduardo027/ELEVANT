@@ -30,6 +30,8 @@ import MapSituationGate, { MapSituationOverlays, trafficSelectionOf } from '../m
 import { mapMessages } from '../maps/mapMessages';
 import { attachStandGeometry, unlocatedStands } from '../maps/stands/standModel';
 import { useStandDisplay } from '../maps/stands/useStandDisplay';
+import { useStandObservations } from '../maps/stands/useStandObservations';
+import { observedStandOfAircraft } from '../maps/stands/standObservations';
 import { useOccStation } from '../admin-occ/useOccStation';
 import { useMdpcWeather } from '../weather/useMdpcWeather';
 import { standInputsOf } from '../maps/traffic/standInputs';
@@ -201,7 +203,7 @@ function PositionsMapScreen({
   }, [data, forceState]);
   const displayConnection = forceState === 'positionsMapDisconnected' ? 'disconnected' : connection;
 
-  // Each stand as it reads now (the seven states, recomputed on the minute): the map draws it and the drawer says it;
+  // Each stand as it reads now (the eight states, recomputed on the minute): the map draws it and the drawer says it;
   // the list, the summary and the alerts keep the board's status. Inside the OCC frame (PR M6) with the map flights and
   // the aircraft positions, and placed on the airport layout first, so a stand reads the aircraft inside its box.
   const layout = live?.layout ?? null;
@@ -212,8 +214,14 @@ function PositionsMapScreen({
   // On the clock the map draws its aircraft at (the server's, paused with the motion), so a demo stand changes state
   // when its aircraft parks or leaves.
   const standClock = live?.renderClock ?? null;
-  const standOptions = useMemo(() => ({ ...standInputs, clock: standClock }), [standInputs, standClock]);
+  // «Ocupado · obs.» (owner decision of 2026-11-28, POS-01): a stand without a visit where the live picture shows an
+  // aircraft parked in its box; any OCC assignment wins over it. From the same reads, with a short hysteresis.
+  const observedByStand = useStandObservations(layout ? placedPositions : NO_POSITIONS, situation?.aircraft);
+  const standOptions = useMemo(() => ({ ...standInputs, observedByStand, clock: standClock }),
+    [standInputs, observedByStand, standClock]);
   const displayedPositions = useStandDisplay(placedPositions, standOptions);
+  // The stand each aircraft is seen parked on, for its data block's «En B22 · obs.».
+  const observedStands = useMemo(() => observedStandOfAircraft(displayedPositions), [displayedPositions]);
   const { search, setSearch, terminalFilter, setTerminalFilter, filteredPositions } = usePositionsMapFilters(displayedPositions);
   const { toasts, dismissToast } = usePositionAlerts(positions, displayConnection);
   // The page's notices in the OCC's toast stack (occ-ui/OccToastStack.jsx), at the bottom right of the work area.
@@ -517,7 +525,7 @@ function PositionsMapScreen({
         </div>
         {/* Before the traffic's state, so its chips go under the page's (occ-map.css). */}
         {chips}
-        <MapSituationOverlays live={live} onClose={clear} blockStyle={DATA_BLOCK_STYLE} />
+        <MapSituationOverlays live={live} onClose={clear} blockStyle={DATA_BLOCK_STYLE} observedStands={observedStands} />
       </PositionMap>
 
       {isTablet ? (
