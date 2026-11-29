@@ -52,12 +52,19 @@ describe('the sky of the OCC map (M4, 2026-11-28)', () => {
     expect(occSky('dark', { phase: 'night' })).toEqual(occSky('dark'));
     expect(occSky('dark', { phase: 'noon' })).toEqual(occSky('dark'));
     expect(SKY_PHASES).toEqual(['day', 'twilight', 'night']);
-    // By day a blue-grey sky over a pale haze, in the twilight a dim amber horizon; the far ground fogs into the canvas.
+    // By day a blue-grey sky over a pale haze, in the twilight a raised slate horizon (never the amber of attention, ADR-0044); the far ground fogs into the canvas.
     expect(colours('dark', 'day')).toEqual([occColor('accent-soft', 'dark'), occColor('line-strong', 'dark'),
       occColor('canvas', 'dark')]);
-    expect(colours('dark', 'twilight')).toEqual([occColor('nav', 'dark'), occColor('warn-soft', 'dark'),
+    expect(colours('dark', 'twilight')).toEqual([occColor('nav', 'dark'), occColor('panel-raised', 'dark'),
       occColor('canvas', 'dark')]);
-    expect(colours('light', 'twilight')[1]).toBe(occColor('warn-soft', 'light'));
+    expect(colours('light', 'twilight')[1]).toBe(occColor('panel-raised', 'light'));
+    for (const theme of ['dark', 'light']) {
+      for (const phase of SKY_PHASES) {
+        const horizon = colours(theme, phase)[1];
+        expect(horizon).not.toBe(occColor('warn-soft', theme));
+        expect(horizon).not.toBe(occColor('warn', theme));
+      }
+    }
     expect(colours('light', 'day')).toEqual(colours('light', 'night'));
     // The three parts differ in the dark theme, and the blends never change.
     expect(new Set(SKY_PHASES.map(phase => colours('dark', phase).join())).size).toBe(3);

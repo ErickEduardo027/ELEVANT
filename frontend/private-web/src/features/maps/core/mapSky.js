@@ -26,17 +26,18 @@ const SKY_PROPERTIES = Object.freeze(['sky-color', 'horizon-color', 'fog-color',
 // The palette's tokens of each theme: in dark a slate sky over a blue-grey horizon, in light a pale blue sky
 // over a white horizon; the fog is the map's canvas, so the far ground melts into it. QA-CAMARA-CRUCERO (2026-11-28):
 // the part of the day (traffic/solar.js: dayPhase of the sun over the airfield) tints them within the palette: by day
-// the dark sky is the blue-grey and its horizon a pale haze (--occ-line-strong), in the twilight the horizon glows a dim
-// amber (--occ-warn-soft), and at night, or without a known time, the sky is M4's.
+// the dark sky is the blue-grey and its horizon a pale haze (--occ-line-strong), in the twilight the horizon is a raised
+// slate (--occ-panel-raised), and at night, or without a known time, the sky is M4's. The twilight is not amber
+// (2026-11-29): ADR-0044 keeps --occ-warn and --occ-warn-soft for what needs attention, and the decorative sky is not.
 const SKY_TOKENS = Object.freeze({
   dark: Object.freeze({
     night: Object.freeze({ sky: '--occ-nav', horizon: '--occ-accent-soft', fog: '--occ-canvas' }),
-    twilight: Object.freeze({ sky: '--occ-nav', horizon: '--occ-warn-soft', fog: '--occ-canvas' }),
+    twilight: Object.freeze({ sky: '--occ-nav', horizon: '--occ-panel-raised', fog: '--occ-canvas' }),
     day: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-line-strong', fog: '--occ-canvas' }),
   }),
   light: Object.freeze({
     night: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-panel', fog: '--occ-canvas' }),
-    twilight: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-warn-soft', fog: '--occ-canvas' }),
+    twilight: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-panel-raised', fog: '--occ-canvas' }),
     day: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-panel', fog: '--occ-canvas' }),
   }),
 });
