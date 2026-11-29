@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { destinationPoint, initialBearing } from '../airport/geo.js';
 import {
   CLOSE_CHASE, CLOSE_UP_ZOOM, ORBIT, ORBIT_AIR_CHASE_PITCH, ORBIT_VIEWS, ORBIT_VIEW_NAMES, PUJ_TOWER, airPitchLift,
-  closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance, orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt,
-  orbitWheel, orbitZoom, stepOrbitCamera, wrap360,
+  closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance, orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget,
+  orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera, wrap360,
 } from './orbitCamera.js';
 
 // «Seguir en 3D» (CN-30): the orbit of the camera round the followed aircraft.
@@ -204,5 +204,30 @@ describe('«Muy cerca» and the ultra zoom (M4)', () => {
     expect(orbitTarget(orbitRotate(createOrbit('chase'), 45), cruise).pitch).toBeCloseTo(82, 9);
     expect(orbitTarget(orbitTilt(createOrbit('chase'), -20), cruise).pitch).toBeCloseTo(62, 9);
     expect(orbitTarget(orbitTilt(createOrbit('side'), 10), cruise).pitch).toBe(ORBIT.maxPitch);
+  });
+
+  it('clamps the tilt of the person to what they see in the air, so a tilt back moves the camera at once', () => {
+    const cruise = { ...AIRCRAFT, onGround: false, altM: 10_363 };
+    // «Persecución» at FL340: 82° seen, the orbit's own 72° plus the 10° the target hands back to it.
+    let orbit = createOrbit('chase');
+    const first = orbitTarget(orbit, cruise);
+    expect(first.liftDeg).toBeCloseTo(10, 9);
+    orbit = orbitLift(orbit, first.liftDeg);
+    expect(orbitLift(orbit, first.liftDeg)).toBe(orbit);
+    // Up twice: 85° seen, the orbit's own tilt stops at 75°; down once: 75° seen, not stuck at 85°.
+    orbit = orbitTilt(orbitTilt(orbit, ORBIT.tiltStepDeg), ORBIT.tiltStepDeg);
+    expect(orbit.pitch).toBeCloseTo(ORBIT.maxPitch - 10, 9);
+    expect(orbitTarget(orbit, cruise).pitch).toBe(ORBIT.maxPitch);
+    orbit = orbitTilt(orbit, -ORBIT.tiltStepDeg);
+    expect(orbitTarget(orbit, cruise).pitch).toBeCloseTo(75, 9);
+    expect(orbitTarget(orbit, cruise).pitch).toBeLessThan(ORBIT.maxPitch);
+    // A held tilt stops at the same top; a lift that grew after the tilt starts the next tilt back from what is seen.
+    const held = orbitAdvance(orbitLift(createOrbit('side'), 6), 0.25, { tilt: 1 });
+    expect(held.pitch).toBeLessThanOrEqual(ORBIT.maxPitch - 6 + 1e-9);
+    const grown = orbitLift(Object.freeze({ ...createOrbit('chase'), pitch: 85 }), 10);
+    expect(orbitTarget(orbitTilt(grown, -ORBIT.tiltStepDeg), cruise).pitch).toBeCloseTo(75, 9);
+    // On the ground (no lift) the tilt keeps its 0–85°.
+    expect(orbitTarget(createOrbit('chase'), AIRCRAFT).liftDeg).toBe(0);
+    expect(orbitTilt(orbitLift(createOrbit('chase'), 0), 30).pitch).toBe(ORBIT.maxPitch);
   });
 });

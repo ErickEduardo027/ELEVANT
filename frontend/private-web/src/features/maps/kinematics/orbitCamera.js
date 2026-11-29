@@ -192,10 +192,29 @@ export function orbitRotate(orbit, deltaDeg) {
   });
 }
 
-/** The orbit tilted by `deltaDeg` (positive: towards the horizon), within 0–85°. */
+/**
+ * The orbit tilted by `deltaDeg` (positive: towards the horizon), within 0–85° as the person sees it: in the air the
+ * chase views add `orbit.liftDeg` (airPitchLift, kept by orbitLift), so the orbit's own tilt stops at 85° less that
+ * lift and a tilt back moves the camera at once, with no dead zone at the top (QA-CAMARA-CRUCERO, 2026-11-29).
+ */
 export function orbitTilt(orbit, deltaDeg) {
   if (!finite(deltaDeg) || deltaDeg === 0) return orbit;
-  return Object.freeze({ ...orbit, pitch: clamp(orbit.pitch + deltaDeg, ORBIT.minPitch, ORBIT.maxPitch) });
+  const lift = finite(orbit.liftDeg) ? Math.max(0, orbit.liftDeg) : 0;
+  const top = Math.max(ORBIT.minPitch, ORBIT.maxPitch - lift);
+  // A lift that grew since the last tilt (the aircraft climbed) leaves the tilt above what can be seen: it starts there.
+  const from = Math.min(orbit.pitch, top);
+  return Object.freeze({ ...orbit, pitch: clamp(from + deltaDeg, ORBIT.minPitch, top) });
+}
+
+/**
+ * The orbit that knows the lift `liftDeg` its target adds in the air (orbitTarget's `liftDeg`), so orbitTilt clamps the
+ * tilt the person sees; the same orbit while it does not change.
+ */
+export function orbitLift(orbit, liftDeg) {
+  const lift = finite(liftDeg) ? Math.max(0, liftDeg) : 0;
+  const was = finite(orbit?.liftDeg) ? orbit.liftDeg : 0;
+  if (!orbit || Math.abs(lift - was) < 1e-6) return orbit;
+  return Object.freeze({ ...orbit, liftDeg: lift });
 }
 
 /** The orbit `delta` zoom levels closer (negative: farther), within its limits. */
@@ -231,7 +250,8 @@ export function orbitAdvance(orbit, dtS, hold = null) {
  * along `bearing`, so it sits on the opposite side: behind the aircraft is its own track. 'relative' turns with the
  * track, 'absolute' keeps its bearing, 'tower' looks from `tower` to the aircraft and tilts by the angle the tower sees
  * it at, between 20° and the orbit's own tilt. `heightM`, when given, is the height the 3D model is drawn at and the
- * pivot's elevation. In the air «Persecución», «Lateral» and «Muy cerca» tilt towards the horizon (airPitchLift).
+ * pivot's elevation. In the air «Persecución», «Lateral» and «Muy cerca» tilt towards the horizon (airPitchLift): the
+ * degrees added are `liftDeg` (0 for the other views and on the ground), which orbitLift hands back to the orbit.
  */
 export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_TOWER, heightM = null } = {}) {
   if (!orbit || !aircraft || !finite(aircraft.lon) || !finite(aircraft.lat)) return null;
@@ -242,6 +262,7 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
   const track = finite(aircraft.trackDeg) ? aircraft.trackDeg : 0;
   let bearing;
   let { pitch } = orbit;
+  let liftDeg = 0;
   if (orbit.mode === 'absolute') bearing = orbit.bearingDeg;
   else if (orbit.mode === 'tower' && tower?.point) {
     const distanceM = haversineM(tower.point, center);
@@ -252,7 +273,8 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
   } else {
     bearing = track + orbit.offsetDeg;
     // In the air the chase views look out to the horizon (ORBIT_AIR_CHASE_PITCH, QA-CAMARA-CRUCERO).
-    if (orbit.mode === 'relative') pitch += airPitchLift(orbit.view, above);
+    if (orbit.mode === 'relative') liftDeg = airPitchLift(orbit.view, above);
+    pitch += liftDeg;
   }
   return Object.freeze({
     center: Object.freeze(center),
@@ -260,6 +282,7 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
     bearing: wrap180(bearing),
     pitch: clamp(pitch, ORBIT.minPitch, ORBIT.maxPitch),
     zoom: clamp(orbit.zoom, ORBIT.minZoom, ORBIT.maxZoom),
+    liftDeg,
   });
 }
 

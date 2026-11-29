@@ -22,7 +22,7 @@ import { resolveAircraftType } from '../aircraft/types';
 import { followCamera, needsReframe, stepCamera } from '../kinematics/followCamera';
 import {
   CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance,
-  orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
+  orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
 } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
 import { ghostFeatures, placedLocation, placingGhost } from '../stands/placing';
@@ -1807,6 +1807,8 @@ const OccMapView = forwardRef(function OccMapView({
     const heightM = pose?.id === item.id && Number.isFinite(pose.heightM) ? pose.heightM : null;
     const target = orbitTarget(f3.orbit, item, { fieldElevationM, heightM });
     if (target === null) return;
+    // The lift the air adds to the tilt (QA-CAMARA-CRUCERO): the next tilt of the person is clamped to what they see.
+    f3.orbit = orbitLift(f3.orbit, target.liftDeg);
     let next;
     if (f3.entry !== null && !reduced) {
       if (!Number.isFinite(f3.entry.startMs)) f3.entry.startMs = tMs;
