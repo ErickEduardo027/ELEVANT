@@ -626,7 +626,9 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
       <div ref={rootRef} data-occ-console-map=""
         className={layout === 'grid' ? 'relative h-80 shrink-0' : 'relative h-full min-h-0'}>
         <OccBootContext.Provider value={CONSOLE_MAP_BOOT}>
-          <OccMap ref={mapRef} defaultView={CONSOLE_DEFAULT_VIEW} regional3d weather={weather ?? null}
+          {/* The console frames its views in a new room itself (the room-change effect above); the map, for a new
+              canvas (QA of 2026-11-28, TRB-02). */}
+          <OccMap ref={mapRef} defaultView={CONSOLE_DEFAULT_VIEW} regional3d weather={weather ?? null} reframe="size"
             regionWeather={regionWeather} stands={stands} flights={mapFlights} traffic={traffic}
             selection={chosen} onSelect={handleMapSelect} insets={insets} labels={mapLabels}
             overlays={routeOverlays} overlayData={routes.overlayData}

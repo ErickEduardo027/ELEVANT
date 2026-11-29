@@ -661,6 +661,12 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  *   While the projection is not all Mercator the three.js aircraft wait, their frames being Mercator's, and so does
  *   the animated traffic (PR M2): there the GeoJSON icons draw every aircraft (core/aircraft3d.js: projected3d).
  *   `defaultView` may also be 'rd', the framing of the Dominican Republic and Puerto Rico (core/cameraPresets.js).
+ * - `reframe` (QA of 2026-11-28: MON-03, TRB-02, TRB-03): a view the camera still holds as it was framed (nobody moved
+ *   it since: no person, no follow mode, no stand, flight or box flown to) is framed again when its room changes:
+ *   'room' (the default) for new insets or a new size of the map, at once when the size changed; 'size' only for a new
+ *   size (Panorama's console frames its views in a new room of the panels itself, ConsolePage.jsx). The camera's
+ *   padding keeps clear of the control column too (MON-14): its measured reserve at the right, the inset variables
+ *   staying the panels'.
  * - `flightEmphasis` (M8, Monitoreo's board filter): `null` (no filter) or the flight keys of the map flights the board
  *   keeps. Every other AVIAM aircraft of `traffic` is dimmed through the feature state `outside` of the traffic source
  *   (traffic/trafficLayers.js: OUTSIDE_FILTER_OPACITY), so a new filter writes no data; OccMapContext's `boardFilter`
@@ -781,6 +787,7 @@ const OccMapView = forwardRef(function OccMapView({
   airfieldCentre = null,
   structures = false,
   projection = 'mercator',
+  reframe: reframeOn = 'room',
   flightEmphasis = null,
   className = '',
   children,
@@ -973,7 +980,7 @@ const OccMapView = forwardRef(function OccMapView({
     latest.current = {
       stands, attached, standFeatures, presetStands: presetStands ?? EMPTY, flights, selection, onSelect, onPick,
       onMapClick, placing: placingNow, placingStand, onCancelPlacing, onCameraChange, isShortcutBlocked, pitchMode,
-      padding, panelInsets, targets, urlView, urlTerminal, defaultView, initialCamera, basemap, overlays, interactive,
+      padding, panelInsets, reframe: reframeOn, targets, urlView, urlTerminal, defaultView, initialCamera, basemap, overlays, interactive,
       mapOptions, views, followLimits,
       layout, t, language, theme, resumeCameraRef, projection: mapProjection, hasWorld,
       locale: engineLocale(t, labels?.map),
@@ -1046,17 +1053,18 @@ const OccMapView = forwardRef(function OccMapView({
     engineRef.current?.setCameraLimits(limits);
   }, []);
   // QA of 2026-11-28 (TRA-01): with `back`, following that ends without a camera of its own to go to (S, «Seguir», the
-  // URL letting go) frames again the view the map showed when it began, so the rail and the legend have a view of the
+  // URL letting go) flies back to the view the map showed when it began, so the rail and the legend have a view of the
   // map's own again (Aeródromo or Rampa), not the lock's floor.
   const holdCamera = useCallback(({ back = false } = {}) => {
     const applied = appliedRef.current;
     if (!applied.limitsReleased) return;
     applied.limitsReleased = false;
-    const { maxBounds = null, minZoom = null, maxZoom = null } = latest.current?.mapOptions ?? {};
-    engineRef.current?.setCameraLimits({ maxBounds, minZoom, maxZoom }, { afterMove: true });
+    // The flight back first: the limits then wait for its end, so they never clamp it on its way.
     const before = applied.viewBeforeFollow;
     applied.viewBeforeFollow = null;
     if (back && before) applyViewRef.current?.(before.view, { terminal: before.terminal });
+    const { maxBounds = null, minZoom = null, maxZoom = null } = latest.current?.mapOptions ?? {};
+    engineRef.current?.setCameraLimits({ maxBounds, minZoom, maxZoom }, { afterMove: true });
   }, []);
 
   const stopFollowing = useCallback(({ notice = false, restore = false, back = false } = {}) => {
@@ -1527,6 +1535,8 @@ const OccMapView = forwardRef(function OccMapView({
     const room = roomKey();
     if (room === framed.room) return;
     const resized = framed.room.split('@')[1] !== room.split('@')[1];
+    // A page that frames its views in a new room itself (Panorama's console) leaves only a new canvas to the map.
+    if (!resized && latest.current.reframe === 'size') return;
     applyView(framed.view, { terminal: framed.terminal, animate: !resized && store.get().engineStatus === 'ready' });
   }, [applyView, roomKey, store]);
 

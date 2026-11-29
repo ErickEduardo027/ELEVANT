@@ -554,6 +554,19 @@ describe('OccMap', () => {
     expect(probe().activeView).toBe('region');
   });
 
+  it('with reframe="size" (Panorama, whose console frames its views in a new room) only a new canvas frames it again', () => {
+    const region = targetsOf().region.bounds;
+    const fitFor = width => Math.log2((width * 360) / (512 * (region[1][0] - region[0][0])));
+    const { map, rerender } = renderMap({ defaultView: 'region', reframe: 'size' });
+    loadStyle(map);
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440), 6);
+    rerender({ defaultView: 'region', reframe: 'size', insets: { left: 404 } });
+    expect(map.getZoom()).toBeCloseTo(fitFor(1440), 6);
+    act(() => fake.state.resize(map, { width: 1366 }));
+    expect(map.getZoom()).toBeCloseTo(fitFor(1366 - 404), 6);
+    expect(probe().activeView).toBe('region');
+  });
+
   it('insets feed the padding and the CSS variables and re-derive the thresholds', () => {
     const insets = { top: 56, right: 320, bottom: 48, left: 0 };
     const { map, rerender } = renderMap({ insets });
