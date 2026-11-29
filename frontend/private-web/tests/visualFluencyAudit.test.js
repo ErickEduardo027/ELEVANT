@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sourceOf, summarizeProfile } from './visual/support/fluencyAudit.mjs';
+import { FLUENCY_GATES, fluencyGateFailures, sourceOf, summarizeProfile } from './visual/support/fluencyAudit.mjs';
 
 // The pure half of the fluency audit of the three OCC maps (tests/visual/support/fluencyAudit.mjs): where a profiled
 // function comes from, and the summary of a CPU profile that the note «Fluidez de los tres mapas» of ADR-0043 reads.
@@ -64,5 +64,35 @@ describe('summarizeProfile', () => {
     expect(summary.stretches.longest[0].self.map(entry => entry.fn)).toEqual([
       'planSprites · src/features/maps/aircraft/instancePlan.js:672', 'render · maplibre-gl',
     ]);
+  });
+});
+
+describe('fluencyGateFailures (PERF-FLUIDEZ, step 2)', () => {
+  const result = (scenario, fps, p95Ms, maxMs) => ({ scenario: `monitoreo-${scenario}`, fps, p95Ms,
+    longTasks: { over50: 1, over200: maxMs > 200 ? 1 : 0, maxMs } });
+
+  it('passes at 30 fps, a p95 of 33 ms and a 200 ms task', () => {
+    expect(FLUENCY_GATES).toMatchObject({ minFps: 30, maxP95Ms: 33, maxTaskMs: 200 });
+    expect(fluencyGateFailures('monitoreo', result('drag', 30, 33, 200))).toEqual([]);
+  });
+
+  it('names every broken gate of a scenario', () => {
+    expect(fluencyGateFailures('monitoreo', result('views', 29.5, 38, 1161))).toEqual([
+      'monitoreo views: 29.5 fps < 30', 'monitoreo views: p95 38 ms > 33', 'monitoreo views: a long task of 1161 ms > 200',
+    ]);
+  });
+
+  it('allows a long task at rest, never while the person interacts', () => {
+    expect(fluencyGateFailures('panorama', { ...result('refresh', 80, 15, 250), scenario: 'panorama-refresh' })).toEqual([]);
+    expect(fluencyGateFailures('panorama', { ...result('idle', 80, 15, 250), scenario: 'panorama-idle' })).toEqual([]);
+    for (const scenario of FLUENCY_GATES.interacting) {
+      expect(fluencyGateFailures('panorama', { ...result(scenario, 80, 15, 250), scenario: `panorama-${scenario}` }),
+        scenario).toHaveLength(1);
+    }
+  });
+
+  it('fails a scenario with no frames measured', () => {
+    expect(fluencyGateFailures('posiciones', { scenario: 'posiciones-idle', fps: null, p95Ms: null, longTasks: {} }))
+      .toHaveLength(2);
   });
 });

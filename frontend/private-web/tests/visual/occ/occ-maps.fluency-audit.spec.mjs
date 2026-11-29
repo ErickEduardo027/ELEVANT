@@ -3,7 +3,9 @@ import { createConsoleApi, iemCurrents } from './fixtures/consoleApi.mjs';
 import { withDenseSky } from './fixtures/denseSky.mjs';
 import { createMonitoringApi } from './fixtures/monitoringApi.mjs';
 import { AUTH_STORAGE_KEY, createOccApi, occSession } from './fixtures/occApi.mjs';
-import { installFluencyProbes, measureScenario, openProfiler, scenarioLine } from '../support/fluencyAudit.mjs';
+import {
+  fluencyGateFailures, FLUENCY_GATES, installFluencyProbes, measureScenario, openProfiler, scenarioLine,
+} from '../support/fluencyAudit.mjs';
 import { mapReady } from '../support/map.mjs';
 import { gpuReport, gpuRun, recordPerf } from '../support/perf.mjs';
 import { expect, test } from '../support/test.mjs';
@@ -23,9 +25,12 @@ import { expect, test } from '../support/test.mjs';
 // Every scenario records the frames MapLibre draws a second, p50 and p95 of the frame time, the long tasks over 50 ms
 // (and over 200 ms), the GeoJSON writes (setData) by source, the reads, React's commits and the components that rendered,
 // and a CPU profile through the Chrome DevTools Protocol, summarised as the top main-thread costs by function and
-// source file (support/fluencyAudit.mjs); the full profiles are written to test-results for Chrome DevTools. An audit
-// only: no gate yet (the plan's gates come with the fixes). OCC_PERF_OUT=<file.json> keeps the numbers;
-// OCC_AUDIT_SCREENS=panorama,monitoreo limits the screens.
+// source file (support/fluencyAudit.mjs); the full profiles are written to test-results for Chrome DevTools.
+// OCC_PERF_OUT=<file.json> keeps the numbers; OCC_AUDIT_SCREENS=panorama,monitoreo limits the screens.
+// The gates (step 2, 2026-11-29; support/fluencyAudit.mjs: FLUENCY_GATES): every scenario at ≥ 30 frames a second with
+// a p95 of ≤ 33 ms, and no long task over 200 ms while the person interacts (drag, views, pick, panels, resize). They
+// are read without the CPU profile, whose sampling costs the page time: OCC_AUDIT_PROFILE=1 takes it (the audit), and
+// then the gates only report (OCC_AUDIT_GATES=1 enforces them anyway).
 
 const IDLE_MS = Number(process.env.OCC_AUDIT_IDLE_MS ?? 20_000);
 const DRAG_MS = 2_500;
@@ -59,6 +64,8 @@ const SCREENS = Object.freeze({
   }),
 });
 const ONLY = (process.env.OCC_AUDIT_SCREENS ?? '').split(',').map(name => name.trim()).filter(Boolean);
+const PROFILE = process.env.OCC_AUDIT_PROFILE === '1';
+const GATED = !PROFILE || process.env.OCC_AUDIT_GATES === '1';
 
 async function openScreen(page, isolation, screen) {
   const api = screen.api();
@@ -228,7 +235,7 @@ test.describe('the fluency audit of the three OCC maps on the GPU', () => {
       await drag(page, await dragStart(page), 1_000, 1);
       await page.waitForTimeout(1_500);
       const initialView = await map.getAttribute('data-occ-view');
-      const cdp = await openProfiler(page);
+      const cdp = PROFILE ? await openProfiler(page) : null;
       const results = [];
       for (const [scenario, run] of SCENARIOS) {
         const result = await measureScenario(page, cdp, testInfo, `${name}-${scenario}`,
@@ -243,12 +250,18 @@ test.describe('the fluency audit of the three OCC maps on the GPU', () => {
         }
         await page.waitForTimeout(1_000);
       }
-      await cdp.detach();
+      await cdp?.detach();
       const report = { screen: name, initialView, viewport: VIEWPORT, results };
       await testInfo.attach(`${name}-fluency.json`, { body: JSON.stringify(report, null, 2), contentType: 'application/json' });
       recordPerf(`fluency-${name}`, report, gpu);
       for (const result of results) {
         expect(result.frames, `${name} ${result.scenario}: the map drew`).toBeGreaterThan(5);
+      }
+      const failures = results.flatMap(result => fluencyGateFailures(name, result));
+      if (failures.length > 0) console.log(`[fluency] gates (${GATED ? 'enforced' : 'reported'}): ${failures.join('; ')}`);
+      if (GATED) {
+        expect(failures, `${name}: ≥ ${FLUENCY_GATES.minFps} fps, p95 ≤ ${FLUENCY_GATES.maxP95Ms} ms and no task over `
+          + `${FLUENCY_GATES.maxTaskMs} ms while interacting`).toEqual([]);
       }
     });
   }

@@ -388,17 +388,45 @@ export async function openProfiler(page, intervalUs = 500) {
  */
 export async function measureScenario(page, cdp, testInfo, name, action) {
   await openWindow(page);
-  await cdp.send('Profiler.start');
+  // Without a CDP session (OCC_AUDIT_PROFILE=0) no profile is taken: the gates are read without its overhead.
+  if (cdp) await cdp.send('Profiler.start');
   let note = null;
   let profile = null;
   try {
     note = (await action()) ?? null;
   } finally {
-    ({ profile } = await cdp.send('Profiler.stop'));
+    if (cdp) ({ profile } = await cdp.send('Profiler.stop'));
   }
   const window = await closeWindow(page);
-  fs.writeFileSync(testInfo.outputPath(`${name}.cpuprofile`), JSON.stringify(profile));
-  return { scenario: name, ...(note === null ? {} : { note }), ...window, profile: summarizeProfile(profile) };
+  if (profile) fs.writeFileSync(testInfo.outputPath(`${name}.cpuprofile`), JSON.stringify(profile));
+  return { scenario: name, ...(note === null ? {} : { note }), ...window,
+    profile: profile ? summarizeProfile(profile) : NO_PROFILE };
+}
+
+const NO_PROFILE = Object.freeze({ selfTop: Object.freeze([]), totalTop: Object.freeze([]), busyShare: 0 });
+
+/**
+ * The fluency gates of the plan (PERF-FLUIDEZ, step 2, 2026-11-29), for every scenario of the three OCC maps on the
+ * real GPU: at least FLUENCY_GATES.minFps frames a second with a p95 frame time of at most FLUENCY_GATES.maxP95Ms, and,
+ * while the person interacts (FLUENCY_GATES.interacting), no long task over FLUENCY_GATES.maxTaskMs. Answers the
+ * broken gates as sentences, `[]` when the scenario passes.
+ */
+export const FLUENCY_GATES = Object.freeze({
+  minFps: 30,
+  maxP95Ms: 33,
+  maxTaskMs: 200,
+  interacting: Object.freeze(['drag', 'views', 'pick', 'panels', 'resize']),
+});
+
+export function fluencyGateFailures(screen, result, gates = FLUENCY_GATES) {
+  const scenario = String(result.scenario).replace(`${screen}-`, '');
+  const failures = [];
+  if (!(Number.isFinite(result.fps) && result.fps >= gates.minFps)) failures.push(`${screen} ${scenario}: ${result.fps} fps < ${gates.minFps}`);
+  if (!(Number.isFinite(result.p95Ms) && result.p95Ms <= gates.maxP95Ms)) failures.push(`${screen} ${scenario}: p95 ${result.p95Ms} ms > ${gates.maxP95Ms}`);
+  if (gates.interacting.includes(scenario) && result.longTasks?.maxMs > gates.maxTaskMs) {
+    failures.push(`${screen} ${scenario}: a long task of ${result.longTasks.maxMs} ms > ${gates.maxTaskMs}`);
+  }
+  return failures;
 }
 
 /** One line of a scenario for the log: the numbers of the audit's table. */
