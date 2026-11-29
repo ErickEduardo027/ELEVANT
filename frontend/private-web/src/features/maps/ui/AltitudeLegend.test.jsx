@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { readSource } from '../../../styles/occSourceScan';
 import { OccMapContext } from '../core/OccMapContext';
 import { MAP_COLORS } from '../style/mapColors';
 import AltitudeLegend, { altitudeTicks } from './AltitudeLegend';
@@ -49,5 +50,20 @@ describe('AltitudeLegend', () => {
     cleanup();
     renderLegend({ ...withTraffic, engineStatus: 'unavailable' });
     expect(screen.queryByTestId('altitude-legend')).toBeNull();
+  });
+
+  it('keeps «40 000+» inside its box and leaves room for the nautical scale of Rampa (PAN-13, MON-15)', () => {
+    renderLegend();
+    const legend = screen.getByTestId('altitude-legend');
+    const ticks = [...legend.querySelectorAll('[data-altitude-tick]')];
+    expect(ticks.at(-1)).toHaveAttribute('data-altitude-tick', '40000');
+    expect(ticks.at(-1).className).toContain('-translate-x-full');
+    expect(ticks.at(-1).className).not.toContain('-translate-x-1/2');
+    for (const tick of ticks.slice(0, -1)) expect(tick.className).toContain('-translate-x-1/2');
+    // The key and the scale leave 9rem for MapLibre's nautical scale, 126 px wide in Rampa.
+    const css = readSource('src/styles/occ-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/--occ-map-scale-room:\s*9rem;/);
+    expect(css).not.toMatch(/- 7rem/);
+    expect(css.match(/- var\(--occ-map-scale-room\)/g)).toHaveLength(2);
   });
 });

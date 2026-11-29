@@ -24,6 +24,10 @@ const levelOf = feet => {
 };
 const tickText = (feet, last) => `${String(feet).replace(/\B(?=(\d{3})+(?!\d))/g, THIN_SPACE)}${last ? '+' : ''}`;
 
+// Each number centred on its stop, but the last, «40 000+», ends at the bar's end: centred, it ran out of the box
+// (PAN-13 and MON-15, 29 November 2026).
+const tickAlign = tick => (tick.at >= 100 ? '-translate-x-full' : '-translate-x-1/2');
+
 /** The ticks of the scale: `[{ feet, text, at }]`, `at` the share of the bar in percent. */
 export function altitudeTicks() {
   const last = ALTITUDE_STOPS_FT.length - 1;
@@ -65,7 +69,7 @@ export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
           <div aria-hidden="true" className="relative mt-0.5 h-3.5 font-mono text-[10px] leading-none text-occ-muted">
             {ticks.map(tick => (
               <span key={tick.feet} data-altitude-tick={tick.feet} data-altitude-level={levelOf(tick.feet)}
-                className="absolute top-0 -translate-x-1/2 whitespace-nowrap" style={{ left: `${tick.at}%` }}>
+                className={`absolute top-0 whitespace-nowrap ${tickAlign(tick)}`} style={{ left: `${tick.at}%` }}>
                 {tick.text}
               </span>
             ))}
