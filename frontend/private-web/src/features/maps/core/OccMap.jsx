@@ -87,8 +87,8 @@ import {
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
 import {
-  availableLayerKeys, cleanOverrides, engineGroupsFor, readLayerOverrides, resolveLayers, setLayerOverride,
-  writeLayerOverrides,
+  WEATHER_LAYER_KEYS, availableLayerKeys, cleanOverrides, engineGroupsFor, readLayerOverrides, resolveLayers,
+  setLayerOverride, writeLayerOverrides,
 } from './layersMenu';
 import { createMapEngine } from './mapEngine';
 import { skyFor } from './mapSky';
@@ -98,6 +98,7 @@ import { OccMapContext } from './OccMapContext';
 import { useMapSelection } from './useMapSelection';
 import { useMinuteClock } from './useMinuteClock';
 import { useRecentArrivals } from './useRecentArrivals';
+import { setWeatherKey, useWeatherChoice } from './weatherChoice';
 
 // The one map component of the OCC (design A4). Client only: the pages load it through next/dynamic with ssr false.
 // It owns one engine (core/mapEngine.js) for its whole life, the four views of contracts 2.3 with thresholds derived
@@ -676,6 +677,12 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  *   METAR stations and the SIGMETs, in Región and Aproximación, each shown only once it has something pinned, listed in
  *   the legend and explained in the layers menu; the radar's provider joins the attribution while it is on screen.
  *   `regional3d` tilts Región and Aproximación too in 3D (cameraPresets.js: CAMERA_3D_WIDE).
+ * - The weather is optional (CLIMA-OPCIONAL, 29 November 2026): every weather key opens off, and while none is on the
+ *   map holds no weather source or layer (the engine's optional part `weather`, core/mapEngine.js: setOptionalShown),
+ *   runs no regional loop and reads nothing of GIBS. The first key turned on adds the weather overlay where the style
+ *   puts it, without a setStyle, and the last one turned off takes it out. `weatherMemory` (a screen of
+ *   core/weatherChoice.js: WEATHER_SCREENS) keeps the weather keys a person turns on for that screen in the browser,
+ *   apart from the other choices of the layers menu; without it the weather keys last until the page closes.
  * - The motion of the traffic (PR M6, design H): when `traffic.motion` is given at start (traffic/motionStore.js, with
  *   its render clock as `motion.clock`), the map runs one frame loop for the life of its engine (core/frameLoop.js).
  *   A frame whose write is due samples the aircraft at the render clock's time and writes them with one updateData of
@@ -726,6 +733,7 @@ const OccMapView = forwardRef(function OccMapView({
   regional3d = false,
   satelliteService = remoteSatelliteImagery,
   layerOverrides: layerOverridesProp,
+  weatherMemory = null,
   overlays = EMPTY,
   overlayData,
   selection = null,
@@ -877,6 +885,15 @@ const OccMapView = forwardRef(function OccMapView({
     : cleanOverrides(layerOverridesProp)));
   // Choices a page gives (the map lab's scenes, PR M8) are not the browser's: they are never written back.
   const [keepsLayers] = useState(() => layerOverridesProp === undefined);
+  // The weather keys a person turned on for this screen (CLIMA-OPCIONAL, core/weatherChoice.js), read once with the
+  // screen: they replace the weather keys of the choices above; a page that gives its own choices keeps them.
+  const [weatherScreen] = useState(() => (keepsLayers && typeof weatherMemory === 'string' && weatherMemory !== ''
+    ? weatherMemory : null));
+  const [weatherChoice] = useWeatherChoice(weatherScreen);
+  const chosenLayers = useMemo(() => (weatherScreen === null ? layerOverrides : Object.freeze({
+    ...Object.fromEntries(Object.entries(layerOverrides).filter(([key]) => !WEATHER_LAYER_KEYS.includes(key))),
+    ...weatherChoice,
+  })), [weatherScreen, layerOverrides, weatherChoice]);
   const [layersMenuOpen, setLayersMenuOpenState] = useState(false);
   const layersMenusRef = useRef(0);
   const setLayersMenuOpen = useCallback(open => setLayersMenuOpenState(open === true), []);
@@ -889,8 +906,12 @@ const OccMapView = forwardRef(function OccMapView({
     };
   }, []);
   const layerView = snapshot.activeView ?? defaultView;
-  const resolvedLayers = useMemo(() => resolveLayers(layerView, layerOverrides), [layerView, layerOverrides]);
+  const resolvedLayers = useMemo(() => resolveLayers(layerView, chosenLayers), [layerView, chosenLayers]);
   const menuGroups = useMemo(() => engineGroupsFor(resolvedLayers), [resolvedLayers]);
+  // Whether the weather overlay is in the map (CLIMA-OPCIONAL): while a weather key this map draws is on.
+  const [weatherKeysHere] = useState(() => (drawsWeather
+    ? availableLayerKeys({ layers: weatherOverlay({ regional: drawsRegional }).layers }) : EMPTY));
+  const weatherOn = weatherKeysHere.some(key => resolvedLayers[key] === true);
   // The satellite images (PR M8): read only while the menu shows one and the map is in Región or Aproximación, and
   // shown only once their tiles are pinned to the time GIBS reports.
   const wanted = wantedImagery({ groups: menuGroups, view: layerView, drawsWeather });
@@ -949,8 +970,9 @@ const OccMapView = forwardRef(function OccMapView({
     // tags, the trails it draws beside the chosen flight's route, and the layers menu the map keys open and close.
     Object.assign(latest.current, { traffic: traffic ?? null, drawsTraffic: traffic !== undefined, groups: shownGroups,
       language, shownTrails, layersMenuOpen, setLayersMenuOpen });
-    // The weather (PR M8): whether the map draws it, the satellite images and the wind it draws.
-    Object.assign(latest.current, { drawsWeather, imagery, windData, drawsStructures });
+    // The weather (PR M8): whether the map draws it, the satellite images and the wind it draws; and whether a weather
+    // key is on (CLIMA-OPCIONAL), so the overlay is in the map.
+    Object.assign(latest.current, { drawsWeather, imagery, windData, drawsStructures, weatherOn });
     // The regional weather (lane M7): what it draws, and whether Región and Aproximación tilt in 3D.
     Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true,
       regionalFrozenAt: frozenAt });
@@ -961,10 +983,15 @@ const OccMapView = forwardRef(function OccMapView({
   });
 
   // A choice of the layers menu: a difference from the defaults of the view on screen, kept in the browser.
+  // A weather key of a screen that remembers its weather is that screen's (CLIMA-OPCIONAL, core/weatherChoice.js).
   const setLayer = useCallback((key, on) => {
+    if (weatherScreen !== null && WEATHER_LAYER_KEYS.includes(key)) {
+      setWeatherKey(weatherScreen, key, on);
+      return;
+    }
     const view = store.get().activeView ?? latest.current?.defaultView ?? null;
     setLayerOverrides(current => setLayerOverride(current, view, key, on));
-  }, [store]);
+  }, [store, weatherScreen]);
   const writtenLayersRef = useRef(layerOverrides);
   useEffect(() => {
     if (writtenLayersRef.current === layerOverrides) return;
@@ -2036,8 +2063,10 @@ const OccMapView = forwardRef(function OccMapView({
     reduced?.addEventListener?.('change', onReducedMotion);
     const stopClock = motionClock?.subscribe?.(() => store.set({ motion: motionState() }));
     // The weather of this engine (PR M8): the wind written, the tiles each satellite image is pinned to, and the credit
-    // shown.
-    Object.assign(appliedRef.current, { drawsWeather: props.drawsWeather, wind: null, rasterTiles: {}, credit: '' });
+    // shown; and whether its overlay is in the map (CLIMA-OPCIONAL: only while a weather key is on).
+    const weatherShown = props.drawsWeather === true && props.weatherOn === true;
+    Object.assign(appliedRef.current, { drawsWeather: props.drawsWeather, wind: null, rasterTiles: {}, credit: '',
+      weatherShown });
     // The regional weather of this engine (lane M7): what it was given, and its frame loop (started below).
     Object.assign(appliedRef.current, { regional: props.drawsRegional ? createRegionalApplied() : null,
       regionalLoop: null });
@@ -2058,6 +2087,7 @@ const OccMapView = forwardRef(function OccMapView({
 
     // The airfield goes before the references: they share the airfield slot, and the mark of PUJ stays above the
     // pavement.
+    const weather = props.drawsWeather ? weatherOverlay({ regional: props.drawsRegional }) : null;
     const overlays = [
       selectionOverlay(),
       ...(props.layout ? [airfieldOverlay({ structures: props.drawsStructures === true })] : []),
@@ -2070,7 +2100,7 @@ const OccMapView = forwardRef(function OccMapView({
       ...(props.drawsFlights ? [flightOverlay()] : []),
       ...(props.drawsTraffic ? [trafficOverlay({ theme: props.theme })] : []),
       // The weather (PR M8): the satellite images under the references, the wind over the stands.
-      ...(props.drawsWeather ? [weatherOverlay({ regional: props.drawsRegional })] : []),
+      ...(weather ? [weather] : []),
       ...props.overlays,
     ];
     // The keys of the layers menu this style has layers for (PR M5).
@@ -2124,6 +2154,9 @@ const OccMapView = forwardRef(function OccMapView({
       onPointerMove: event => handlePointer(with3dHit(event)),
       onUserGesture: handleGesture,
       onSourceError: ({ sourceId }) => loopFrameError(sourceId),
+      // The weather overlay (CLIMA-OPCIONAL) is in the map only while a weather key is on.
+      optional: weather ? { weather: { sources: Object.keys(weather.sources), layers: weather.layers.map(layer => layer.id),
+        shown: weatherShown } } : undefined,
     });
     engineRef.current = engine;
     // The 3D aircraft of this engine (PR M7): fed by the writes of its traffic on its one frame loop, lit by the sun at
@@ -2160,18 +2193,21 @@ const OccMapView = forwardRef(function OccMapView({
     if (initialView === null) handleCamera(engine.getCamera(), { byUser: false });
     else applyView(initialView, { terminal: initialTerminal, animate: false });
     if (props.placing) engine.setCursor('crosshair');
-    // The loop of the regional frames (lane M7): held on the latest frame under reduced motion or a frozen clock.
-    const regionalLoop = props.drawsRegional ? startRegionalLoop(engine, {
+    // The loop of the regional frames (lane M7): held on the latest frame under reduced motion or a frozen clock; it runs
+    // only while the weather overlay is in the map (CLIMA-OPCIONAL), so it starts again when a weather key comes on.
+    const startLoop = () => startRegionalLoop(engine, {
       getDrawing: () => latest.current?.regional ?? null,
       isStill: () => Number.isFinite(latest.current?.regionalFrozenAt) || reducedMotionQuery()?.matches === true,
       onFrameFailed: markLoopFrame,
       onFrameRecovered: unmarkLoopFrame,
-    }) : null;
-    appliedRef.current.regionalLoop = regionalLoop;
+    });
+    appliedRef.current.startRegionalLoop = props.drawsRegional ? startLoop : null;
+    appliedRef.current.regionalLoop = props.drawsRegional && weatherShown ? startLoop() : null;
 
     return () => {
-      regionalLoop?.stop();
-      if (appliedRef.current.regionalLoop === regionalLoop) appliedRef.current.regionalLoop = null;
+      appliedRef.current.regionalLoop?.stop();
+      appliedRef.current.regionalLoop = null;
+      appliedRef.current.startRegionalLoop = null;
       if (pointer.frame) cancelFrame(pointer.frame);
       pointer.frame = 0;
       pointer.event = null;
@@ -2311,25 +2347,46 @@ const OccMapView = forwardRef(function OccMapView({
     markSettled(rootRef.current, false);
   }, [nightData]);
 
+  // The weather overlay in or out of the map (CLIMA-OPCIONAL): in with the first weather key turned on, with nothing
+  // written yet (the wind, the images and the regional weather are written again just after, `weatherEpoch`) and the
+  // regional loop started; out with the last one turned off, the loop stopped.
+  const [weatherEpoch, setWeatherEpoch] = useState(0);
+  useEffect(() => {
+    const engine = engineRef.current;
+    const applied = appliedRef.current;
+    if (!engine || !applied.drawsWeather || applied.weatherShown === weatherOn) return;
+    applied.weatherShown = weatherOn;
+    engine.setOptionalShown('weather', weatherOn);
+    applied.regionalLoop?.stop();
+    applied.regionalLoop = null;
+    if (weatherOn) {
+      Object.assign(applied, { wind: null, rasterTiles: {} });
+      if (applied.regional) applied.regional = createRegionalApplied();
+      applied.regionalLoop = applied.startRegionalLoop?.() ?? null;
+      setWeatherEpoch(epoch => epoch + 1);
+    }
+    markSettled(rootRef.current, false);
+  }, [weatherOn]);
+
   // The weather (PR M8): the wind, one setData when what it draws changes (a new METAR, the runway in use, the language,
   // a METAR that ages), never on a read that brings the same; its tooltip follows.
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    if (!engine || !applied.drawsWeather) return;
+    if (!engine || !applied.drawsWeather || !applied.weatherShown) return;
     const key = JSON.stringify(windData.features);
     if (applied.wind === key) return;
     applied.wind = key;
     engine.setData(WIND_SOURCE, windData);
     markSettled(rootRef.current, false);
     refreshWindTooltip();
-  }, [windData, refreshWindTooltip]);
+  }, [windData, refreshWindTooltip, weatherEpoch]);
   // Each satellite image pinned to the time GIBS reports, once per image and before the layers menu shows it (this
   // effect runs before the menu's); the legend follows.
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    if (!engine || !applied.drawsWeather) return;
+    if (!engine || !applied.drawsWeather || !applied.weatherShown) return;
     for (const key of SATELLITE_KEYS) {
       const tiles = imagery[key].status === 'ready' ? satelliteTiles(key, imagery[key]) : null;
       if (tiles === null || applied.rasterTiles[key] === tiles[0]) continue;
@@ -2338,17 +2395,17 @@ const OccMapView = forwardRef(function OccMapView({
       markSettled(rootRef.current, false);
     }
     updateOnScreen();
-  }, [imagery, updateOnScreen]);
+  }, [imagery, updateOnScreen, weatherEpoch]);
   // The regional weather (lane M7): the stations and the SIGMETs when their features change, each frame source pinned
   // once, the loop's band; then its frame loop writes the opacities again and the legend follows.
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
-    if (!engine || !applied.regional || regional === null) return;
+    if (!engine || !applied.regional || regional === null || !applied.weatherShown) return;
     if (applyRegionalDrawing(engine, applied.regional, regional)) markSettled(rootRef.current, false);
     applied.regionalLoop?.rewrite();
     updateOnScreen();
-  }, [regional, updateOnScreen]);
+  }, [regional, updateOnScreen, weatherEpoch]);
 
   // The traffic (PR M5): the aircraft, again whenever the selection, the shown groups or the language change what
   // they draw, then what is on screen. A read that moved nothing writes nothing. With motion (PR M6) the write is at

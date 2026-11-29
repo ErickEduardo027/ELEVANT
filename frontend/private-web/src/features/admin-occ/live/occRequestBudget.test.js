@@ -8,8 +8,9 @@ import { ADMIN_OCC_NAVIGATION } from '../navigation';
 import { OCC_COALESCE_MS, OCC_HINT_COALESCE_MS, OCC_OBSERVER_POLL_MS } from './occCadence';
 import {
   OCC_DEMO_MINUTE, OCC_OBSERVER_SITES, OCC_REQUEST_BUDGET, OCC_REQUEST_PLAN, OCC_SCREEN_POLLS, OCC_SCREEN_REFRESH,
-  OCC_SHELL_LISTENERS,
+  OCC_SHELL_LISTENERS, OCC_WEATHER_ON_DEMAND,
 } from './occRequestPlan';
+import { WEATHER_LAYER_KEYS, regionReadsWanted } from '../../maps/core/weatherChoice';
 import { createRefreshScheduler } from './refreshScheduler';
 import { createScreenRefresh } from './useOccScreenRefresh';
 
@@ -462,34 +463,55 @@ describe('OCC request budget', () => {
     }
   });
 
-  it('the regional weather (lane M7) fits the budget: none in a minute at rest, four when Panorama opens', () => {
+  it('CLIMA-OPCIONAL (29 November 2026): Panorama opens with no weather read, and with every key on it still fits', () => {
+    // The weather opens off: the plan of a tab that opens holds no weather read.
+    expect(OCC_REQUEST_PLAN.weather).toEqual([]);
+    const opened = () => {
+      const sim = createSimulation();
+      const hub = createHub();
+      addShellObserver(sim, hub);
+      return { sim, hub };
+    };
+    const atStart = opened();
+    [...OCC_REQUEST_PLAN.frame, ...OCC_REQUEST_PLAN.console, ...OCC_REQUEST_PLAN.weather, ...OCC_REQUEST_PLAN.references]
+      .forEach(entry => addShellRead(atStart.sim, atStart.hub, entry));
+    atStart.sim.runUntil(MINUTE_MS);
+    const demandKeys = OCC_WEATHER_ON_DEMAND.map(entry => entry.key);
+    expect(atStart.sim.requests.filter(request => demandKeys.includes(request.key))).toEqual([]);
+    // Every weather key on: only the reads a key wants (the wind grid none), each once in the minute Panorama opens.
+    const everything = regionReadsWanted(Object.fromEntries(WEATHER_LAYER_KEYS.map(key => [key, true])));
+    const wanted = OCC_WEATHER_ON_DEMAND.filter(entry => entry.wantedBy !== null);
+    expect(wanted.map(entry => entry.key)).toEqual(['regionWeather', 'sigmets', 'radarFrames']);
+    expect(everything).toEqual({ region: true, sigmets: true, wind: false, radar: true });
     const withWeather = script => simulate({
-      shellReads: [...OCC_REQUEST_PLAN.frame, ...OCC_REQUEST_PLAN.console, ...OCC_REQUEST_PLAN.weather], script });
+      shellReads: [...OCC_REQUEST_PLAN.frame, ...OCC_REQUEST_PLAN.console, ...wanted], script });
     // Their paces are five and ten minutes: the counted minute holds none of them, at rest or in the demo minute.
     expect(withWeather([]).byKey).toEqual(plannedConsole([]).byKey);
     expect(withWeather(OCC_DEMO_MINUTE).total).toBe(plannedConsole(OCC_DEMO_MINUTE).total);
-    // The minute Panorama opens: every read once, the four weather reads and the two references included.
-    const sim = createSimulation();
-    const hub = createHub();
-    addShellObserver(sim, hub);
-    [...OCC_REQUEST_PLAN.frame, ...OCC_REQUEST_PLAN.console, ...OCC_REQUEST_PLAN.weather, ...OCC_REQUEST_PLAN.references]
-      .forEach(entry => addShellRead(sim, hub, entry));
-    sim.runUntil(MINUTE_MS);
-    const opening = sim.requests.filter(request => request.at < MINUTE_MS);
-    const weatherKeys = OCC_REQUEST_PLAN.weather.map(entry => entry.key);
-    expect(opening.filter(request => weatherKeys.includes(request.key))).toHaveLength(4);
+    const allOn = opened();
+    [...OCC_REQUEST_PLAN.frame, ...OCC_REQUEST_PLAN.console, ...wanted, ...OCC_REQUEST_PLAN.references]
+      .forEach(entry => addShellRead(allOn.sim, allOn.hub, entry));
+    allOn.sim.runUntil(MINUTE_MS);
+    const opening = allOn.sim.requests.filter(request => request.at < MINUTE_MS);
+    expect(opening.filter(request => demandKeys.includes(request.key))).toHaveLength(3);
     expect(opening.length).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.rest);
-    // An hour at rest: six of each ten-minute read and twelve of the radar index, under one a minute together.
+    // An hour with every key on: six of each ten-minute read and twelve of the radar index, under one a minute together.
     const hour = createSimulation();
-    OCC_REQUEST_PLAN.weather.forEach(entry => addShellRead(hour, createHub(), entry));
+    wanted.forEach(entry => addShellRead(hour, createHub(), entry));
     hour.runUntil(3_600_000);
-    expect(hour.requests.length).toBeLessThanOrEqual(6 * 3 + 12 + 4);
+    expect(hour.requests.length).toBeLessThanOrEqual(6 * 2 + 12 + 3);
   });
 
-  it('the regional weather of the plan is what useRegionWeather reads, on its own poll and never on an announcement', () => {
+  it('the regional weather on demand is what useRegionWeather reads, on its own poll and never on an announcement', () => {
     const reads = Object.values(REGION_WEATHER_READS);
-    expect(OCC_REQUEST_PLAN.weather.map(entry => entry.read)).toEqual(reads.map(entry => entry.read));
-    for (const [index, entry] of OCC_REQUEST_PLAN.weather.entries()) {
+    expect(OCC_WEATHER_ON_DEMAND.map(entry => entry.read)).toEqual(reads.map(entry => entry.read));
+    // Each read is wanted by the key regionReadsWanted gives it.
+    const names = Object.keys(REGION_WEATHER_READS);
+    for (const [index, entry] of OCC_WEATHER_ON_DEMAND.entries()) {
+      const only = entry.wantedBy === null ? {} : { [entry.wantedBy]: true };
+      expect(regionReadsWanted(only)[names[index]], entry.key).toBe(entry.wantedBy !== null);
+    }
+    for (const [index, entry] of OCC_WEATHER_ON_DEMAND.entries()) {
       const own = reads[index];
       expect(entry.pollMs, entry.key).toBe(own.pollMs);
       expect(entry.pollMs, entry.key).toBeGreaterThanOrEqual(300_000);
@@ -507,7 +529,7 @@ describe('OCC request budget', () => {
       expect(regionWeatherPollMs(own, 0, { refreshAfterSeconds: 60 })).toBe(own.pollMs);
       expect(regionWeatherPollMs(own, 0, { refreshAfterSeconds: 3600 })).toBe(3_600_000);
     }
-    expect(OCC_REQUEST_PLAN.weather.find(entry => entry.key === 'radarFrames').pollMs).toBe(300_000);
+    expect(OCC_WEATHER_ON_DEMAND.find(entry => entry.key === 'radarFrames').pollMs).toBe(300_000);
   });
 
   it('the planned console is what useConsoleData and useMapSituation read', () => {

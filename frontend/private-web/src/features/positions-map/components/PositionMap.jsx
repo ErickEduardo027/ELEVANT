@@ -3,6 +3,7 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { airportFollowLimits, airportLockOptions, PUJ_ARP } from '../../maps/core/cameraPresets';
 import OccMap from '../../maps/core/OccMap';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import { mapMessages } from '../../maps/mapMessages';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
 import MapDock from '../../maps/ui/MapDock';
@@ -34,7 +35,9 @@ const AIRPORT_AIRCRAFT_3D = Object.freeze({ liveries: true });
 // `onMapClick` gives the clicked point; `placingCode` also draws that stand's box at the pointer and a click gives the
 // point it snapped to (`{ latitude, longitude, snapped }`), `pendingLocation` draws the location waiting for «Guardar
 // ubicación» and `onCancelPlacing` is what Esc on the map does first. `weather` (PR M8, what useMdpcWeather answers)
-// gives the map its wind at the airfield; without it the map draws no weather, as on the console's apron.
+// gives the map its wind at the airfield; without it the map draws no weather, as on the console's apron. The wind opens
+// off and is the screen's choice (CLIMA-OPCIONAL, 29 November 2026), remembered under `weatherMemory` (a screen of
+// maps/core/weatherChoice.js, by default Mapa de posiciones).
 // The live traffic (PR M6) is optional and given whole by the screen, inside the OCC frame (maps/MapSituationGate.jsx):
 // `traffic` (useMapSituation's, read once when the map starts: the aircraft, their motion and the chosen flight's
 // route), `trafficSelection` (the chosen flight or aircraft, `{ kind: 'flight' | 'aircraft', id }`, which takes the
@@ -62,7 +65,7 @@ const PositionMap = forwardRef(function PositionMap({
   allowBuildingExtrusion = false, dashboardLabels = false, onMapClick, placing = false, placingCode = null,
   pendingLocation = null, onCancelPlacing, weather, traffic, trafficSelection = null, onSelectTraffic,
   focusSelectedOnStart = false, legendFoldKey = null, railTools = null, fixedOnAirport = false, onViewModeChange,
-  follow3dButton = false, insets, className = 'rounded-md', children,
+  follow3dButton = false, insets, weatherMemory = WEATHER_SCREENS.positions, className = 'rounded-md', children,
 }, ref) {
   const { t } = useTranslation(positionsMapMessages);
   const { t: tMap } = useTranslation(mapMessages);
@@ -132,6 +135,7 @@ const PositionMap = forwardRef(function PositionMap({
       pitchMode={threeD ? '3d' : '2d'}
       onPitchModeChange={onViewModeChange}
       weather={weather}
+      weatherMemory={weatherMemory}
       groups={{ 'buildings-3d': allowBuildingExtrusion && threeD }}
       labels={{
         unavailableTitle: t('map.unavailableTitle'),

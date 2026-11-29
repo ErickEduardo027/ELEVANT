@@ -5,6 +5,7 @@ import { mapOccupancyToRampPositions, mapStandCode } from '../../positions-map/p
 import { loadOccPositions } from '../../../services/occPositionsService';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { useMapSelection } from '../../maps/core/useMapSelection';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import MapSituationGate, { MapSituationOverlays, trafficSelectionOf } from '../../maps/MapSituationGate';
 import { attachStandGeometry } from '../../maps/stands/standModel';
 import { useStandDisplay } from '../../maps/stands/useStandDisplay';
@@ -107,6 +108,7 @@ function PlanningMapView({ stationId, date, flights = [], timeZone, onSelectFlig
       <div className={`${panelClass} relative min-h-[460px] overflow-hidden`}>
         <PositionMap ref={mapRef} positions={mapPositions} selectedPositionId={selected?.id ?? selectedCode}
           onSelectPosition={selectPosition} viewMode="2d" traffic={live?.traffic} weather={weather}
+          weatherMemory={WEATHER_SCREENS.planning}
           trafficSelection={trafficSelection} onSelectTraffic={live ? selectTraffic : undefined}>
           <MapSituationOverlays live={live} onClose={clear} />
         </PositionMap>

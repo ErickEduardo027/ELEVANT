@@ -14,6 +14,7 @@ import { STATION_TIME_ZONE } from '../../admin-occ/shell/status/OccClocks';
 import { matchFlight, relatedEntities } from '../../maps/core/mapSelection';
 import OccMap from '../../maps/core/OccMap';
 import { useOccMap } from '../../maps/core/OccMapContext';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import Follow3dPanel from '../../maps/ui/Follow3dPanel';
 import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
@@ -627,6 +628,7 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
         className={layout === 'grid' ? 'relative h-80 shrink-0' : 'relative h-full min-h-0'}>
         <OccBootContext.Provider value={CONSOLE_MAP_BOOT}>
           <OccMap ref={mapRef} defaultView={CONSOLE_DEFAULT_VIEW} regional3d weather={weather ?? null}
+            weatherMemory={WEATHER_SCREENS.console}
             regionWeather={regionWeather} stands={stands} flights={mapFlights} traffic={traffic}
             selection={chosen} onSelect={handleMapSelect} insets={insets} labels={mapLabels}
             overlays={routeOverlays} overlayData={routes.overlayData}

@@ -8,6 +8,7 @@ import { PUJ_ARP, defaultFlightView, lngLatOf } from '../../maps/core/cameraPres
 import { matchFlight } from '../../maps/core/mapSelection';
 import OccMap from '../../maps/core/OccMap';
 import { useOccMap } from '../../maps/core/OccMapContext';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import { useMapSelection } from '../../maps/core/useMapSelection';
 import { mapMessages } from '../../maps/mapMessages';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
@@ -115,6 +116,7 @@ function FlightMapView({
       flights={drawnFlights ?? flights}
       traffic={traffic}
       weather={weather}
+      weatherMemory={WEATHER_SCREENS.monitoring}
       selection={selection}
       onSelect={onSelect ?? handleSelect}
       labels={{

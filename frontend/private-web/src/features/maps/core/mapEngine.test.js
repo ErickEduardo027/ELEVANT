@@ -732,6 +732,72 @@ describe('map engine', () => {
     expect(map.featureStateOf('occ-stands', 'A2')).toEqual({ selected: true });
   });
 
+  it('CLIMA-OPCIONAL: an optional part starts out of the map and comes in where the style puts it, without setStyle', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/Clouds/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';
+    const pinned = latest.replace('/default/default/', '/default/2026-11-13T14:50:00Z/');
+    const weather = {
+      sources: {
+        'occ-weather-goes': { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 6 },
+        'occ-weather-wind': { type: 'geojson' },
+      },
+      layers: [
+        { slot: 'weather', id: 'occ-weather-goes-image', type: 'raster', source: 'occ-weather-goes',
+          layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.goes' } },
+        { slot: 'stands', id: 'occ-weather-wind-arrow', type: 'symbol', source: 'occ-weather-wind',
+          metadata: { 'occ:group': 'weather.wind', 'occ:pick': 'wind', 'occ:minThreshold': 'codes' } },
+      ],
+    };
+    const style = buildOccStyle({ overlays: [OVERLAY, weather] });
+    const optional = { weather: { sources: Object.keys(weather.sources), layers: weather.layers.map(layer => layer.id),
+      shown: false } };
+    const context = setup({ style, optional });
+    const { engine, map, state } = context;
+    // Out of the map at start: neither its sources nor its layers, and the rest of the style as it is.
+    expect(map.options.style.layers.map(layer => layer.id)).toEqual(style.layers.map(layer => layer.id)
+      .filter(id => !id.startsWith('occ-weather-')));
+    expect(Object.keys(map.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    // What is asked of it meanwhile is kept for when it comes in.
+    engine.setGroupVisibility('weather.wind', true);
+    engine.applyThresholds({ codes: 15 });
+    engine.setRasterTiles('occ-weather-goes', [pinned]);
+    ready(context);
+    expect(engine.isOptionalShown('weather')).toBe(false);
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(engine.pickAt({ x: 10, y: 10 })).toBeNull();
+
+    engine.setOptionalShown('weather', true);
+    expect(engine.isOptionalShown('weather')).toBe(true);
+    const ids = map.layerIds();
+    expect(ids.indexOf('occ-weather-goes-image')).toBe(ids.indexOf('slot-reference') - 1);
+    expect(ids.indexOf('occ-weather-wind-arrow')).toBeLessThan(ids.indexOf('slot-routes'));
+    expect(ids.indexOf('occ-weather-wind-arrow')).toBeGreaterThan(ids.indexOf('occ-stand-points'));
+    expect(map.getSource('occ-weather-goes').serialize().tiles).toEqual([pinned]);
+    expect(map.getLayer('occ-weather-wind-arrow').layout.visibility).toBe('visible');
+    expect(map.getLayer('occ-weather-goes-image').layout.visibility).toBe('none');
+    expect(map.getLayer('occ-weather-wind-arrow').minzoom).toBe(15);
+    expect(map.calls.some(call => call.method === 'setStyle')).toBe(false);
+    // The same value again changes nothing.
+    const added = map.calls.filter(call => call.method === 'addLayer').length;
+    engine.setOptionalShown('weather', true);
+    expect(map.calls.filter(call => call.method === 'addLayer')).toHaveLength(added);
+
+    // A context loss keeps it in the map once shown.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual(['occ-weather-goes-image',
+      'occ-weather-wind-arrow']);
+
+    // Out again: its layers and its sources go.
+    engine.setOptionalShown('weather', false);
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(map.getSource('occ-weather-goes')).toBeUndefined();
+    expect(map.getSource('occ-weather-wind')).toBeUndefined();
+    // An unknown part is ignored.
+    expect(() => engine.setOptionalShown('nothing', true)).not.toThrow();
+    expect(engine.isOptionalShown('nothing')).toBe(false);
+  });
+
   it('setRasterTiles sets the tiles and restores them after a context loss', () => {
     // A raster source of PR M8 (a satellite image of GIBS), its tiles the latest image until they are pinned.
     const latest = 'https://gibs.example/wmts/epsg3857/best/Clouds/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';

@@ -84,6 +84,20 @@ const normalizeInsets = insets =>
 
 const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
 
+// The style the map starts with: without the sources and layers of the optional parts that are not shown
+// (CLIMA-OPCIONAL). The same style when every part is shown or there is none.
+function withoutHiddenParts(style, parts) {
+  const hidden = [...parts.values()].filter(part => !part.shown);
+  if (!style || hidden.length === 0) return style;
+  const sources = new Set(hidden.flatMap(part => part.sources));
+  const layers = new Set(hidden.flatMap(part => part.layers));
+  return {
+    ...style,
+    sources: Object.fromEntries(Object.entries(style.sources ?? {}).filter(([id]) => !sources.has(id))),
+    layers: (style.layers ?? []).filter(layer => !layers.has(layer.id)),
+  };
+}
+
 /**
  * Creates the map inside `host`.
  *
@@ -118,10 +132,16 @@ const stateKey = (source, id) => `${source}\u0000${typeof id}:${String(id)}`;
  *   source other than the base map reports an error MapLibre fires (hotfix of 2026-11-28: a frame of the satellite
  *   loop); `true` means it was handled and is not logged. An error of a raster source given new tiles and not yet
  *   reloaded belongs to its tiles before and is not reported. MapLibre 6.16 fires none for a 404 tile (failedTiles).
+ * @param {object} [options.optional] parts of `style` that are in the map only while they are shown (CLIMA-OPCIONAL,
+ *   29 November 2026: the weather of the OCC maps opens off, and its sources and layers are not in the map until a
+ *   person turns one of its keys on): `{ [id]: { sources: string[], layers: string[], shown: boolean } }`, the ids of
+ *   sources and layers of `style`. A part that is not shown starts out of the map; setOptionalShown adds it where the
+ *   style puts it, or takes it out, never with a setStyle.
  */
 export function createMapEngine({
   maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions,
   onStatus, onCamera, onIdle, onRender, onResize, onClick, onDoubleClick, onPointerMove, onUserGesture, onSourceError,
+  optional,
 } = {}) {
   if (!maplibre) throw new TypeError('createMapEngine needs the maplibre-gl module');
   if (!host?.ownerDocument) throw new TypeError('createMapEngine needs a host element');
@@ -136,6 +156,17 @@ export function createMapEngine({
   const styleLayers = new Map((style?.layers ?? []).map(layer => [layer.id, layer]));
   const pickableLayerIds = [...styleLayers.values()].filter(layer => layer.metadata?.['occ:pick']).map(layer => layer.id);
   const hasBasemap = Boolean(style?.sources?.[BASEMAP_SOURCE_ID]);
+  // The optional parts of the style (CLIMA-OPCIONAL): what each one holds and whether it is shown, and the order of
+  // every layer of the style, so a part added later goes where the style puts it.
+  const optionalParts = new Map(Object.entries(optional ?? {}).map(([id, part]) => [id, {
+    sources: Object.freeze([...(part?.sources ?? [])].filter(source => Object.hasOwn(style?.sources ?? {}, source))),
+    layers: Object.freeze([...(part?.layers ?? [])].filter(layer => styleLayers.has(layer))),
+    shown: part?.shown === true,
+  }]));
+  const layerOrder = (style?.layers ?? []).map(layer => layer.id);
+  // The zoom ranges applyThresholds gave last, by layer: an optional layer added later takes its own.
+  const zoomRanges = new Map();
+  const startStyle = withoutHiddenParts(style, optionalParts);
 
   let status = { engine: 'starting', basemap: hasBasemap ? 'loading' : 'off', reason: null };
   let map = null;
@@ -450,6 +481,47 @@ export function createMapEngine({
     map.addLayer(entry.layer, beforeIdFor(entry.slot));
   }
 
+  // An optional part of the style (CLIMA-OPCIONAL) into the map: its sources as the style declares them (a raster with
+  // the tiles it was last given), then each layer before the next layer of the style the map holds, with the visibility
+  // of its group, its zoom range, the close-up filter and the feature state remembered. What the map holds already
+  // stays as it is.
+  function addOptionalNow(id) {
+    const part = optionalParts.get(id);
+    if (!part) return;
+    for (const sourceId of part.sources) {
+      if (map.getSource(sourceId)) continue;
+      const spec = structuredClone(style.sources[sourceId]);
+      if (rasterTiles.has(sourceId)) spec.tiles = [...rasterTiles.get(sourceId)];
+      map.addSource(sourceId, spec);
+    }
+    for (const layerId of layerOrder.filter(layer => part.layers.includes(layer))) {
+      if (map.getLayer(layerId)) continue;
+      const own = styleLayers.get(layerId);
+      const layer = structuredClone(own);
+      layer.layout = { ...layer.layout, visibility: layerVisibility(own) };
+      const range = zoomRanges.get(layerId);
+      if (range) [layer.minzoom, layer.maxzoom] = range;
+      const narrow = own.metadata?.['occ:closeUpFilter'];
+      if (closeUp && Array.isArray(narrow)) layer.filter = own.filter == null ? narrow : ['all', own.filter, narrow];
+      const before = layerOrder.slice(layerOrder.indexOf(layerId) + 1).find(next => map.getLayer(next));
+      map.addLayer(layer, before);
+    }
+    for (const { source, id: featureId, state } of featureStates.values()) {
+      if (part.sources.includes(source)) applyFeatureState(source, featureId, state);
+    }
+  }
+
+  // An optional part out of the map: its layers, then its sources; the tiles a raster was given stay for its return.
+  function removeOptionalNow(id) {
+    const part = optionalParts.get(id);
+    if (!part) return;
+    for (const layerId of part.layers) if (map.getLayer(layerId)) map.removeLayer(layerId);
+    for (const sourceId of part.sources) {
+      reloadingRaster.delete(sourceId);
+      if (map.getSource(sourceId)) map.removeSource(sourceId);
+    }
+  }
+
   function applyFeatureState(source, id, state) {
     if (map.getSource(source)) map.setFeatureState({ source, id }, state);
   }
@@ -482,6 +554,7 @@ export function createMapEngine({
   // What MapLibre does not keep through a context loss or a worker restart. MapLibre 6.16 rebuilds a raster source with
   // the tiles it was last given; the engine puts them back only when a rebuilt style comes without them.
   function restoreRuntimeState() {
+    for (const [id, part] of optionalParts) if (part.shown) runWhileLoading(() => addOptionalNow(id));
     for (const id of customLayers.keys()) runWhileLoading(() => addCustomLayerNow(id));
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
@@ -688,7 +761,7 @@ export function createMapEngine({
       ...cameraOptions(camera),
       ...mapOptions,
       container,
-      style,
+      style: startStyle,
     });
   } catch (error) {
     const reason = isGpuError(maplibre, error) ? 'webgl' : 'error';
@@ -1049,6 +1122,7 @@ export function createMapEngine({
         const maxzoom = maxName === undefined ? layer.maxzoom ?? 24 : thresholds?.[maxName];
         if (Number.isFinite(minzoom) && Number.isFinite(maxzoom)) ranges.push([layer.id, minzoom, maxzoom]);
       }
+      for (const [id, minzoom, maxzoom] of ranges) zoomRanges.set(id, [minzoom, maxzoom]);
       whenStyleReady(() => {
         for (const [id, minzoom, maxzoom] of ranges) {
           if (map.getLayer(id)) map.setLayerZoomRange(id, minzoom, maxzoom);
@@ -1226,6 +1300,28 @@ export function createMapEngine({
       if (!live()) return false;
       map.easeTo({ center: lngLat, zoom, duration: CLUSTER_EASE_MS });
       return true;
+    },
+
+    /**
+     * Shows or takes out an optional part of the style (`options.optional`, CLIMA-OPCIONAL): `true` adds its sources and
+     * layers where the style puts them, `false` removes them, so a part that is off asks for nothing and holds no
+     * source. The same value again changes nothing; an unknown part is ignored. Kept through context losses.
+     */
+    setOptionalShown(id, shown) {
+      const part = optionalParts.get(id);
+      const next = shown === true;
+      if (!part || part.shown === next) return;
+      part.shown = next;
+      whenStyleReady(() => {
+        if (part.shown !== next) return;
+        if (next) addOptionalNow(id);
+        else removeOptionalNow(id);
+      });
+    },
+
+    /** Whether an optional part of the style is shown (setOptionalShown); false for an unknown one. */
+    isOptionalShown(id) {
+      return optionalParts.get(id)?.shown === true;
     },
 
     /** Adds a custom layer at the top of `slot` (below the next slot's marker) and keeps it through context losses. */
