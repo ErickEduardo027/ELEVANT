@@ -1729,8 +1729,17 @@ describe('OccMap', () => {
     expect(dock).toMatchObject({ top: 'calc(var(--occ-map-gap) + var(--occ-map-zoom-height) + 8px)',
       right: 'var(--occ-map-gap)', bottom: 'var(--occ-map-gap)' });
     expect(Object.values(dock).join(' ')).not.toMatch(/--occ-map-inset/);
+    // SEG-03 (2026-11-29): while the panel of «Seguir en 3D» is open in the right slot, the area in sight ends left of
+    // it, a gap short of it; the column stays where it is.
+    const openPanel = '.occ-map:has(.occ-map-follow-panel[data-open="true"]) > *';
     expect(rules.filter(rule => Object.values(rule.declarations).some(value => value.includes('--occ-map-inset-right')))
-      .map(rule => rule.selector)).toEqual(['.occ-map']);
+      .map(rule => rule.selector)).toEqual(['.occ-map', openPanel]);
+    expect(all(openPanel)).toEqual([{ '--occ-map-clear-right': 'max(var(--occ-map-inset-right, 0px), '
+      + 'calc(var(--occ-map-rail-reserve) + min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)) '
+      + '+ var(--occ-map-gap)))' }]);
+    // MON-07: a data block docked on the map gives way to the open panel.
+    expect(all('.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-docked-block'))
+      .toEqual([{ display: 'none' }]);
     // The scale and the credits sit left of the column, or of a panel left of it.
     expect(all('.occ-map > .occ-map-host .maplibregl-ctrl-bottom-right')[0].right).toBe('var(--occ-map-clear-right)');
     // «Seguir en 3D» takes the right slot: left of the column, inside the top and bottom insets; over the screen's

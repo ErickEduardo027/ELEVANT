@@ -1063,3 +1063,7 @@ Reemplaza el «La suite visual no se corrió» de la nota anterior y, del [ADR-0
   - `positions-map.spec.mjs` provoca la relectura con el evento `online`. Desde CN-19 las pantallas del OCC no escuchan el foco de la ventana.
 
 **Límites.** Las capturas usan la API simulada de la suite visual y no acreditan un despliegue ni una revisión en el VPS. Las especificaciones de la suite corrieron solo en oscuro; en claro solo se tomaron las capturas de revisión. La primera apertura de una ruta con `next dev` en frío agotó a veces la espera de `main#main-content`, y pasó al repetirla.
+
+## Nota del 29 de noviembre de 2026: la cámara de «Seguir en 3D» deja sitio a su panel (QA-SEGUIR3D)
+
+Enmienda el último punto del apartado 3 de la nota de M1 («Seguir en 3D» no se mide en los márgenes). El panel sigue sin medirse en los márgenes del escenario, que lo colocan, pero abierto informa al mapa de dónde está, y solo la cámara de la órbita le deja sitio, para que el avión seguido quede en el centro del área libre y nunca debajo del panel. Con el panel abierto en la ranura derecha, `--occ-map-clear-right` termina a su izquierda y el bloque de datos acoplado de Monitoreo se oculta. El botón del panel se llama «Restablecer cámara», distinto de «Restablecer vista» del riel. Detalle en ADR-0043 (actualización del 29 de noviembre de 2026). Sin despliegue.

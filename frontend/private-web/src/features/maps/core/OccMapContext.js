@@ -46,7 +46,9 @@ import { VIEW_NAMES } from './cameraPresets';
 //   aircraft as the frames draw it (the panel's, ui/Follow3dPanel.jsx); outside an OccMap there is none. M4:
 //   `startOn({ kind, id })` starts it on the aircraft a click on it would select, choosing it first when it is not the
 //   selection (a double click on the map, a stand's inspector), and answers whether the map can follow it;
-//   `parkedAt(code)` is the selection of the traffic aircraft parked on that stand, or null.
+//   `parkedAt(code)` is the selection of the traffic aircraft parked on that stand, or null. SEG-03: `setPanel(room)`
+//   is how the open panel tells where it sits (ui/Follow3dPanel.jsx: panelRoomOf, null folded), so the orbit leaves it
+//   room.
 // - board filter (M8, OccMap's `flightEmphasis`): `boardFilter`, whether the filter of Monitoreo's board dims AVIAM
 //   aircraft on the map, for the legend.
 // - runway in use (2026-11-28): `runwayInUse`, the runway the map draws in use (`{ arrival, departure, source }`, from

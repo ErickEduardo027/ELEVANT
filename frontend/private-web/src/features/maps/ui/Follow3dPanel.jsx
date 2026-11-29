@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { BUSINESS_TIME_ZONE } from '../../../services/businessDay';
 import { buildMilestonePhases } from '../../occ-ui/milestonePhases';
@@ -17,11 +17,13 @@ import { flightFacts, operationFacts } from './followPanelModel';
 // The panel of «Seguir en 3D» (CN-30): in the right slot of the map while its camera orbits the followed aircraft
 // (core/OccMap.jsx), collapsible. occ-map.css places it (.occ-map-follow-panel, M1): left of the map's control column,
 // inside the top and bottom insets, so it covers neither the zoom group nor the rail and the rail's menus open over it;
-// on a narrow map a sheet along the bottom, still left of the column. It is never measured into the insets: folded, its
-// pill would feed the inset it is placed by. It shows:
+// on a narrow map a sheet along the bottom, still left of the column. It is never measured into the stage insets: folded,
+// its pill would feed the inset it is placed by. SEG-03 (QA-SEGUIR3D, 2026-11-29): open, it tells the map where it sits
+// (`follow.three.setPanel`, panelRoomOf) and only the orbit's camera leaves it room, so the followed aircraft sits in the
+// middle of the area left in sight and never under it. It shows:
 // - the camera: the six views («Muy cerca», M4, flies in close behind the tail), turn / tilt / zoom in steps or held,
-//   «Restablecer vista», «Girar automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits,
-//   the wheel zooms);
+//   «Restablecer cámara» (MON-16: not the rail's «Restablecer vista», which frames the screen's view), «Girar
+//   automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits, the wheel zooms);
 // - the flight: the identity, the route, the instruments (altitude, speed, vertical rate, heading), the squawk, how far
 //   from Punta Cana and when it arrives, and its phase, read twice a second from the map's own frames;
 // - the operation of an ELEVANT flight from its map flight row (code, state, stand, the times of its leg, the delay, the
@@ -60,6 +62,21 @@ const ICONS = Object.freeze({
   collapse: 'M6 8 L10 12 L14 8',
   expand: 'M6 12 L10 8 L14 12',
 });
+
+/**
+ * Where the panel `element` sits in its map (the closest `.occ-map`), as OccMap's setFollowPanel takes it: `{ fromRight,
+ * fromBottom, width, height }` in px, from the map's right edge to the panel's left edge and from the map's bottom edge
+ * to its top; null outside a map or without a size.
+ */
+export function panelRoomOf(element) {
+  const root = element?.closest?.('.occ-map') ?? null;
+  if (!root) return null;
+  const map = root.getBoundingClientRect();
+  const panel = element.getBoundingClientRect();
+  if (!(map.width > 0 && map.height > 0 && panel.width > 0 && panel.height > 0)) return null;
+  return { fromRight: map.right - panel.left, fromBottom: map.bottom - panel.top, width: panel.width,
+    height: panel.height };
+}
 
 /** A button that steps once on a click and, held, keeps turning (`hold(sign)` and `hold(0)`); a key steps once. */
 function HoldButton({ label, icon, onStep, onHold }) {
@@ -143,6 +160,28 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   const titleId = useId();
   const store = three?.subject ?? null;
   const subject = useSyncExternalStore(store?.subscribe ?? noSubscription, store?.get ?? nothing, store?.get ?? nothing);
+  const panelRef = useRef(null);
+  const setPanel = three?.setPanel ?? null;
+  const shown = three?.on === true;
+  // SEG-03: open, the panel reports where it sits, again whenever it or the map changes size; folded or gone, nothing.
+  useLayoutEffect(() => {
+    if (typeof setPanel !== 'function') return undefined;
+    const element = panelRef.current;
+    if (!shown || !open || !element) {
+      setPanel(null);
+      return undefined;
+    }
+    const report = () => setPanel(panelRoomOf(element));
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(element);
+    const root = element.closest('.occ-map');
+    if (root) observer?.observe(root);
+    return () => {
+      observer?.disconnect();
+      setPanel(null);
+    };
+  }, [setPanel, shown, open]);
   if (!three?.on) return null;
   const item = subject?.item ?? null;
   const rows = Array.isArray(flights) ? flights : (flights?.flights ?? null);
@@ -182,6 +221,7 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
 
   return (
     <aside
+      ref={panelRef}
       aria-labelledby={titleId}
       data-testid="follow-3d-panel"
       data-follow-view={three.view ?? ''}

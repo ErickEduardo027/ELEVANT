@@ -2525,7 +2525,7 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   otra cosa, y la cámara vuelve a donde estaba. El panel lateral
   ([`Follow3dPanel.jsx`](../../frontend/private-web/src/features/maps/ui/Follow3dPanel.jsx))
   muestra la cámara (vistas, botones de girar, inclinar y acercar, también
-  manteniéndolos pulsados, «Restablecer vista» y «Girar automáticamente»), el
+  manteniéndolos pulsados, «Restablecer cámara» y «Girar automáticamente»), el
   vuelo (ruta, altitud, velocidad, régimen vertical, rumbo, transpondedor,
   distancia y llegada a Punta Cana, fase) y, para un vuelo de AVIAM, su
   operación (código, estado, posición, horas, demora, hitos y, en la consola,
@@ -2537,6 +2537,16 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   y el avión seguido y el tráfico a 10 km se siguen moviendo aunque el suelo a
   la vista quede lejos de ellos (QA-SEGUIR3D, 28 de noviembre de 2026, sin
   desplegar; ADR-0043).
+  Desde el 29 de noviembre (QA-SEGUIR3D, sin desplegar; ADR-0043): con el panel
+  abierto, el avión seguido queda en el centro del área que dejan libre los
+  paneles, nunca debajo del panel de seguimiento, y en Monitoreo el bloque de
+  datos acoplado se oculta mientras el panel está abierto; un doble clic sobre
+  otro avión pasa a seguirlo en 3D; una página recargada con `follow=1` sigue
+  el vuelo y, si el tráfico no lo dibuja, dice «El vuelo elegido no tiene
+  posición en el mapa: se seguirá en cuanto la tenga.»; cambiar el tema no
+  deja de seguir; mientras se sigue en 3D ninguna vista del riel aparece
+  pulsada, y el botón del panel se llama «Restablecer cámara» para no
+  confundirse con «Restablecer vista» del riel.
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código

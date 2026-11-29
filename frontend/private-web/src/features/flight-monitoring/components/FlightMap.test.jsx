@@ -672,6 +672,7 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
       const block = within(slot).getByRole('group', { name: 'Vuelo ZZ161' });
       expect(block).toHaveAttribute('data-variant', 'embedded');
       expect(block).toHaveTextContent('Llega 11:10 · en 10 min');
+      expect(block).not.toHaveClass('occ-map-docked-block');
       expect(within(screen.getByTestId('occ-map')).queryByTestId('flight-data-block')).not.toBeInTheDocument();
       // Through a portal it keeps the map's context: «Seguir» is the map's switch.
       expect(within(block).getByRole('button', { name: 'Seguir' })).toHaveAttribute('aria-pressed', 'false');
@@ -680,6 +681,8 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
       const docked = within(screen.getByTestId('occ-map')).getByRole('dialog', { name: 'Vuelo ZZ161' });
       expect(docked.style.top).toBe('calc(var(--occ-map-inset-top, 0px) + 12px)');
       expect(docked.style.left).toBe('calc(var(--occ-map-inset-left, 0px) + 12px)');
+      // MON-07 (2026-11-29): docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css); in the slot, never.
+      expect(docked).toHaveClass('occ-map-docked-block');
       expect(slot).toBeEmptyDOMElement();
     } finally {
       slot.remove();

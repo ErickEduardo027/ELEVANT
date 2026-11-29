@@ -437,6 +437,8 @@ export const mapMessages = {
     follow: {
       label: 'Seguir',
       stopped: 'Dejaste de seguir a {id}. Pulsa Seguir para volver.',
+      // SEG-07: following (follow=1, a reload) a flight the traffic read has no position for yet.
+      noPosition: 'El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.',
       label3d: 'Seguir en 3D',
       // M4: the rail's «Seguir en 3D» (ui/MapFollow3dButton.jsx), whose title says the double click does the same.
       title3d: 'Seguir en 3D el avión elegido. También con doble clic sobre un avión.',
@@ -464,7 +466,7 @@ export const mapMessages = {
       tiltDown: 'Inclinar hacia el suelo',
       zoomIn: 'Acercar',
       zoomOut: 'Alejar',
-      reset: 'Restablecer vista',
+      reset: 'Restablecer cámara',
       auto: 'Girar automáticamente',
       gestures: 'Arrastra para girar alrededor del avión, la rueda acerca. Esc deja de seguir.',
       flight: 'Vuelo',
@@ -1027,6 +1029,7 @@ export const mapMessages = {
     follow: {
       label: 'Follow',
       stopped: 'You stopped following {id}. Press Follow to resume.',
+      noPosition: 'The chosen flight has no position on the map: it will be followed as soon as it has one.',
       label3d: 'Follow in 3D',
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',
       stop3d: 'Stop following in 3D and go back to the previous view.',
@@ -1047,7 +1050,7 @@ export const mapMessages = {
       tiltDown: 'Tilt towards the ground',
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
-      reset: 'Reset view',
+      reset: 'Reset camera',
       auto: 'Turn automatically',
       gestures: 'Drag to turn around the aircraft, the wheel zooms. Esc stops following.',
       flight: 'Flight',

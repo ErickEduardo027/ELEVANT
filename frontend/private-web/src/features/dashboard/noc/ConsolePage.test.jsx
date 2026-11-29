@@ -1004,6 +1004,31 @@ describe('the camera around the panels', () => {
     expect(movedToSince(map, from, aircraft, AIRCRAFT_TOLERANCE)).toBe(-1);
     expect(near(map.getCenter(), [-68.3, 18.6])).toBe(true);
   });
+
+  // SEG-07 (QA-SEGUIR3D, 2026-11-29): a reload of a followed flight (flightId=…&follow=1) keeps following: the console's
+  // opening framing leaves the camera to follow mode, and nothing says «Dejaste de seguir a —».
+  it('a page opened with follow=1 keeps following the flight, without the opening framing (SEG-07)', async () => {
+    const demoFix = nowMs => ({ ...airPicture({ now: nowMs, trails: 'none' }).aircraft[0], hex: 'f1c901',
+      callsign: 'ZZZ9001', registration: 'ZZ-TST5', latitude: 18.48, longitude: -68.62,
+      matchedFlightKey: DEMO_FLIGHT_KEYS.arrival, matchedBy: 'Callsign', trail: [] });
+    const mapService = createSimulatedOccMapAdapter({ scenario: {
+      picture: ({ nowMs, stationId, trails }) => {
+        const picture = airPicture({ now: nowMs, stationId, trails });
+        return { ...picture, aircraft: [...picture.aircraft, demoFix(nowMs)] };
+      },
+      flights: ({ nowMs, stationId }) => mapFlights({ now: nowMs, stationId, demo: true }),
+    } });
+    const { map } = renderConsole({ mapService, url: `${PAGE}?flightId=${DEMO_FLIGHT_KEYS.arrival}&follow=1` });
+    await boardReady();
+    await act(async () => fake.state.emit(map, 'style.load'));
+    await act(async () => {
+      fake.state.emit(map, 'idle');
+      await new Promise(resolve => { setTimeout(resolve, 0); });
+    });
+    expect(search().get('follow')).toBe('1');
+    expect(search().get('flightId')).toBe(DEMO_FLIGHT_KEYS.arrival);
+    expect(screen.queryByText(/Dejaste de seguir/)).toBeNull();
+  });
 });
 
 describe('honesty of the console states', () => {

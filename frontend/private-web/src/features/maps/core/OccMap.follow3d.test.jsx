@@ -8,11 +8,14 @@ import {
   CLOSE_UP_ZOOM, ORBIT, ORBIT_AIR_PITCH, ORBIT_VIEWS, airPitchFloor, closeChaseZoom,
 } from '../kinematics/orbitCamera';
 import {
-  createAirPicture, createDemoBlock, createDemoFlights, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_NOON,
+  createAirPicture, createDemoBlock, createDemoFlights, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_HEX, TRAFFIC_NOON,
 } from '../testing/trafficFixtures';
 import { createMotionStore } from '../traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situationModel';
+import { ThemeProvider, useTheme } from '../../shell/useTheme';
 import Follow3dPanel from '../ui/Follow3dPanel';
+import MapPresetSwitcher from '../ui/MapPresetSwitcher';
+import { STAGE_INSET_GAP_PX } from '../ui/stageInsets';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
 import { createRenderClock } from './frameLoop';
 import { occSky } from './mapSky';
@@ -28,6 +31,7 @@ vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre
 const fake = sharedFakeMapLibre();
 const PAGE = '/admin-occ/dashboard?stationId=s-1';
 const DEMO_ID = `f:${KEY.demoArrival}`;
+const OVERFLIGHT = TRAFFIC_HEX.overflight;
 const query = () => new URLSearchParams(window.location.search);
 const angle = (a, b) => Math.abs(((b - a + 540) % 360) - 180);
 
@@ -51,20 +55,29 @@ function controlledFrames() {
 }
 
 function Follow3dProbe() {
-  const { follow } = useOccMap();
+  const { follow, requestView } = useOccMap();
   const three = follow.three;
   return (
     <>
       <pre data-testid="three-probe">{JSON.stringify({ on: three?.on ?? false, view: three?.view ?? null,
         following: follow.following })}</pre>
       <button type="button" onClick={() => three.start()}>start</button>
+      <button type="button" onClick={() => requestView('region')}>region</button>
     </>
   );
+}
+
+function ThemeButton() {
+  const { toggleTheme } = useTheme();
+  return <button type="button" onClick={toggleTheme}>tema</button>;
 }
 const threeProbe = () => JSON.parse(screen.getByTestId('three-probe').textContent);
 
 // The demo flight on its approach, chosen, on a map whose frames and server time the test moves.
-function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', id: KEY.demoArrival }, onSelect } = {}) {
+// `live` draws the lab's whole air picture too (the overflight ZZZ804 among it), `switcher` the view selector, `themed`
+// a ThemeProvider with its toggle («tema»).
+function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', id: KEY.demoArrival }, onSelect,
+  live = false, switcher = false, themed = false } = {}) {
   const frames = controlledFrames();
   const block = createDemoBlock({ appearAt: Date.parse(TRAFFIC_NOON) - appearS * 1_000, imported: true });
   const response = createDemoFlights(block, { imported: true, standCode: 'A6' });
@@ -72,19 +85,23 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
   const server = { at: Date.parse(TRAFFIC_NOON), now() { return this.at; } };
   const clock = createRenderClock({ clock: server });
   const motion = createMotionStore({ clock });
-  const pictureModel = toPictureModel(createAirPicture({ status: 'Disabled' }));
+  const pictureModel = toPictureModel(live ? createAirPicture() : createAirPicture({ status: 'Disabled' }));
   const flightsModel = toFlightsModel(flights);
   motion.ingest({ picture: pictureModel, flights: flightsModel });
   const situation = buildSituation({ picture: pictureModel, flights: flightsModel, nowMs: server.now(),
     estimates: motion.estimatesAt(server.now()), estimatesChangeAt: motion.nextChangeAt(server.now()) });
   const traffic = { aircraft: situation.aircraft, trails: { type: 'FeatureCollection', features: [] }, route: null,
     source: null, motion };
+  const map3d = selection => (
+    <OccMap defaultView="airfield" basemap={false} traffic={traffic} selection={selection} onSelect={onSelect}>
+      <Follow3dProbe />
+      <Follow3dPanel flights={flightsModel.flights} />
+      {switcher && <MapPresetSwitcher toggle3d={false} />}
+    </OccMap>
+  );
   const element = selection => (
     <LanguageScope>
-      <OccMap defaultView="airfield" basemap={false} traffic={traffic} selection={selection} onSelect={onSelect}>
-        <Follow3dProbe />
-        <Follow3dPanel flights={flightsModel.flights} />
-      </OccMap>
+      {themed ? <ThemeProvider><ThemeButton />{map3d(selection)}</ThemeProvider> : map3d(selection)}
     </LanguageScope>
   );
   const view = render(element(initial));
@@ -169,6 +186,95 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     act(() => { screen.getByRole('button', { name: 'Desplegar el panel' }).click(); });
     expect(panel).toHaveAttribute('data-open', 'true');
     expect(screen.getByRole('radio', { name: 'Persecución' })).toBeInTheDocument();
+  });
+
+  // SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): the open panel tells the map where it sits, and the orbit's camera leaves
+  // it room, so the aircraft is drawn in the middle of the area left in sight, never under the panel; folded, the room
+  // goes back to the stage insets.
+  it('keeps the followed aircraft out from under its open panel and gives the room back folded (SEG-03)', () => {
+    const MAP = { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0 };
+    const PANEL = { left: 1008, top: 12, right: 1328, bottom: 888, width: 320, height: 876, x: 1008, y: 12 };
+    const NONE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      if (this.classList?.contains('occ-map')) return { ...MAP, toJSON: () => MAP };
+      if (this.dataset?.testid === 'follow-3d-panel') return { ...PANEL, toJSON: () => PANEL };
+      return { ...NONE, toJSON: () => NONE };
+    });
+    const { map, seconds, root } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    const last = () => map.cameraCalls.filter(call => call.method === 'jumpTo').at(-1).options;
+    // The panel's left edge is 432 px from the map's right edge: the camera keeps that and the gap clear on the right.
+    expect(last().padding.right).toBeGreaterThanOrEqual(1440 - PANEL.left + STAGE_INSET_GAP_PX);
+    expect(last().padding).toMatchObject({ top: 0, bottom: 0, left: 0 });
+    // Folded, its header alone stays: the room eases back to the stage insets.
+    act(() => { screen.getByRole('button', { name: 'Plegar el panel' }).click(); });
+    seconds(2);
+    expect(last().padding).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    // Unfolded again, then ended: the map's padding is the stage insets again.
+    act(() => { screen.getByRole('button', { name: 'Desplegar el panel' }).click(); });
+    seconds(2);
+    expect(map.padding.right).toBeGreaterThan(0);
+    fireEvent(root, createEvent.keyDown(root, { key: 'Escape' }));
+    expect(map.padding).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  });
+
+  // MON-08: the orbit's zoom is no view's: while it follows in 3D no view is pressed.
+  it('presses no view of the selector while it follows in 3D (MON-08)', () => {
+    const { seconds, root } = renderFollow3d({ switcher: true });
+    const group = screen.getByTestId('map-preset-switcher');
+    expect(within(group).getAllByRole('button', { pressed: true })).toHaveLength(1);
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    expect(within(group).queryAllByRole('button', { pressed: true })).toEqual([]);
+    expect(group).toHaveAttribute('data-follow-3d', 'true');
+    fireEvent(root, createEvent.keyDown(root, { key: 'Escape' }));
+    expect(within(group).getAllByRole('button', { pressed: true })).toHaveLength(1);
+    expect(group).not.toHaveAttribute('data-follow-3d');
+  });
+
+  // MON-16: the panel's reset is the orbit camera's, not the rail's «Restablecer vista».
+  it('names its reset «Restablecer cámara» (MON-16)', () => {
+    const { seconds } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(1);
+    const panel = screen.getByTestId('follow-3d-panel');
+    expect(within(panel).getByRole('button', { name: 'Restablecer cámara' })).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Restablecer vista' })).toBeNull();
+  });
+
+  // SEG-07: a page opened with follow=1 on a flight the traffic read draws nowhere says it waits, and a view asked for
+  // then ends follow mode without «Dejaste de seguir a —».
+  it('says it waits for a followed flight without a position, and never «Dejaste de seguir a —» (SEG-07)', () => {
+    window.history.replaceState({}, '', `${PAGE}&follow=1`);
+    const { seconds } = renderFollow3d({ selection: { kind: 'flight', id: 'p:sin-posicion' } });
+    seconds(1);
+    expect(screen.getByText('El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.'))
+      .toHaveAttribute('role', 'status');
+    act(() => { screen.getByRole('button', { name: 'region' }).click(); });
+    seconds(1);
+    expect(query().get('follow')).toBeNull();
+    expect(screen.queryByText(/Dejaste de seguir/)).toBeNull();
+    expect(screen.queryByText(/se seguirá en cuanto la tenga/)).toBeNull();
+  });
+
+  // SEG-08: a theme change re-creates the map; the «Seguir en 3D» it had goes on in the new one, view and orbit kept.
+  it('keeps following in 3D, in its view, across a theme change (SEG-08)', () => {
+    const { seconds } = renderFollow3d({ themed: true });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(1);
+    act(() => { screen.getByRole('radio', { name: 'Muy cerca' }).click(); });
+    seconds(1);
+    expect(threeProbe()).toEqual({ on: true, view: 'close', following: true });
+    act(() => { screen.getByRole('button', { name: 'tema' }).click(); });
+    const next = fake.state.liveMaps().at(-1);
+    act(() => fake.state.emit(next, 'style.load'));
+    seconds(2);
+    expect(fake.state.liveMaps()).toHaveLength(1);
+    expect(threeProbe()).toEqual({ on: true, view: 'close', following: true });
+    expect(query().get('follow')).toBe('1');
+    expect(next.dragPan.isEnabled()).toBe(false);
+    expect(screen.getByTestId('follow-3d-panel')).toHaveAttribute('data-follow-view', 'close');
   });
 
   it('turns, tilts and zooms from the panel and by a drag without ending follow mode', () => {
@@ -366,6 +472,48 @@ describe('OccMap double click on an aircraft (M4)', () => {
     expect(haversineM(back.center, before.center)).toBeLessThan(1);
     expect(back.zoom).toBeCloseTo(before.zoom, 6);
     expect(back.pitch).toBeCloseTo(before.pitch, 6);
+  });
+
+  // SEG-04 (QA-SEGUIR3D, 2026-11-29): Next's router takes a URL write later. The first click of the double click
+  // chooses the other aircraft (the 3D of the first ends: follow=0 written), the double click starts its own (follow=1
+  // written) before either lands: the 3D follows the new aircraft, with its panel and follow mode on.
+  it('a double click on another aircraft while it follows hands the 3D over to it, the URL landing late (SEG-04)', () => {
+    const router = globalThis.__nextRouterMock;
+    const replace = router.replace;
+    const queued = [];
+    router.replace = href => { queued.push(href); };
+    const land = () => act(() => {
+      const href = queued.splice(0).at(-1);
+      if (!href) return;
+      window.history.replaceState({}, '', href);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    try {
+      const { map, seconds, rerender } = renderFollow3d({ live: true });
+      under(map, [demoUnder]);
+      act(() => { fake.state.doubleClick(map, AT); });
+      land();
+      seconds(2);
+      expect(threeProbe()).toEqual({ on: true, view: 'close', following: true });
+      // The first click: the page chooses the overflight; then the double click on it, both URL writes still queued.
+      const other = { layer: { id: 'occ-traffic-other' }, properties: { id: `h:${OVERFLIGHT}`, hex: OVERFLIGHT } };
+      act(() => rerender({ kind: 'aircraft', id: OVERFLIGHT }));
+      under(map, [other]);
+      act(() => { fake.state.doubleClick(map, AT); });
+      seconds(1);
+      land();
+      seconds(2);
+      expect(threeProbe()).toEqual({ on: true, view: 'close', following: true });
+      expect(query().get('follow')).toBe('1');
+      const panel = screen.getByTestId('follow-3d-panel');
+      expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('ZZZ804');
+      // The camera is on the overflight, not on its way back to the view from before.
+      const drawn = map.getSource('occ-traffic').data.features
+        .find(feature => feature.properties.id === `h:${OVERFLIGHT}`).geometry.coordinates;
+      expect(haversineM(map.getCenter().toArray(), drawn)).toBeLessThan(5);
+    } finally {
+      router.replace = replace;
+    }
   });
 
   it('a 3D started once the ease back is over keeps the camera it starts from', () => {

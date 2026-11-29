@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { OCC_MAP_IDLE, OccMapContext } from '../core/OccMapContext';
-import Follow3dPanel from './Follow3dPanel';
+import Follow3dPanel, { panelRoomOf } from './Follow3dPanel';
 
 // QA-SEGUIR3D (2026-11-29): what the panel of «Seguir en 3D» says of its aircraft, over a map context of its own whose
 // `follow.three.subject` hands it the aircraft the map draws.
@@ -19,17 +19,17 @@ const ESTIMATED = Object.freeze({
   flightNumber: 'WS2448',
 });
 
-function renderPanel(item, { language = 'es' } = {}) {
+function renderPanel(item, { language = 'es', setPanel } = {}) {
   act(() => resetLanguageForTests(language));
   const subject = { item };
   const store = { subscribe: () => () => {}, get: () => subject };
   const value = { ...OCC_MAP_IDLE, engineStatus: 'ready',
     follow: { available: true, following: true, canFollow: false, toggle: vi.fn(),
       three: { on: true, view: 'chase', auto: false, subject: store, stop: vi.fn(), setView: vi.fn(), rotate: vi.fn(),
-        tilt: vi.fn(), zoom: vi.fn(), hold: vi.fn(), reset: vi.fn(), setAuto: vi.fn() } } };
+        tilt: vi.fn(), zoom: vi.fn(), hold: vi.fn(), reset: vi.fn(), setAuto: vi.fn(), setPanel } } };
   return render(
     <LanguageScope>
-      <OccMapContext.Provider value={value}><Follow3dPanel /></OccMapContext.Provider>
+      <div className="occ-map"><OccMapContext.Provider value={value}><Follow3dPanel /></OccMapContext.Provider></div>
     </LanguageScope>,
   );
 }
@@ -77,5 +77,38 @@ describe('Follow3dPanel (QA-SEGUIR3D)', () => {
     expect(screen.queryByText(/Posición estimada/)).not.toBeInTheDocument();
     expect(tile('Altitud')).not.toHaveAttribute('data-estimated');
     expect(tile('Altitud')).not.toHaveClass('border-dashed');
+  });
+
+  it('SEG-03: open, it tells the map where it sits from the right and bottom edges of the map; folded or gone, nothing', () => {
+    const MAP = { left: 100, top: 50, right: 1540, bottom: 950, width: 1440, height: 900 };
+    const PANEL = { left: 1108, top: 62, right: 1428, bottom: 938, width: 320, height: 876 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      if (this.classList?.contains('occ-map')) return MAP;
+      if (this.dataset?.testid === 'follow-3d-panel') return PANEL;
+      return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    });
+    const setPanel = vi.fn();
+    const view = renderPanel(PARKED, { setPanel });
+    expect(setPanel).toHaveBeenLastCalledWith({ fromRight: 432, fromBottom: 888, width: 320, height: 876 });
+    act(() => { screen.getByRole('button', { name: 'Plegar el panel' }).click(); });
+    expect(setPanel).toHaveBeenLastCalledWith(null);
+    act(() => { screen.getByRole('button', { name: 'Desplegar el panel' }).click(); });
+    expect(setPanel).toHaveBeenLastCalledWith({ fromRight: 432, fromBottom: 888, width: 320, height: 876 });
+    view.unmount();
+    expect(setPanel).toHaveBeenLastCalledWith(null);
+    vi.restoreAllMocks();
+  });
+
+  it('SEG-03: panelRoomOf answers null outside a map or without a size', () => {
+    expect(panelRoomOf(null)).toBeNull();
+    expect(panelRoomOf(document.createElement('aside'))).toBeNull();
+  });
+
+  it('MON-16: names its reset «Restablecer cámara», «Reset camera» in EN', () => {
+    renderPanel(PARKED);
+    expect(screen.getByRole('button', { name: 'Restablecer cámara' })).toBeInTheDocument();
+    cleanup();
+    renderPanel(PARKED, { language: 'en' });
+    expect(screen.getByRole('button', { name: 'Reset camera' })).toBeInTheDocument();
   });
 });
