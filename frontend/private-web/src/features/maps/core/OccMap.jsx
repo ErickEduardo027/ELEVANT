@@ -253,6 +253,11 @@ const FOLLOW_OFF = Object.freeze({
 // route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it was twice a second with the
 // traffic's writes, and its start lagged the model).
 const FOLLOW_3D_ENTRY_MS = 1_400;
+// ANTICONGELAMIENTO-3D (2026-11-29): from a camera farther than this from the aircraft, «Seguir en 3D» jumps to the
+// orbit instead of flying in. Flying 30 NM out to an aircraft at cruise, every frame of the fly-in asked MapLibre for
+// another set of tiles and dropped the last one still loading: aborting those requests held the page for 120-350 ms at
+// a time on the owner's Intel GPU (map-lab.follow3d-freeze.spec.mjs, MapLibre's _cleanUpVectorTiles → abortTile).
+const FOLLOW_3D_ENTRY_MAX_M = 5_000;
 const FOLLOW_3D_RESTORE_MS = 1_000;
 const FOLLOW_3D_SUBJECT_MS = 250;
 const NO_HOLD = Object.freeze({ rotate: 0, tilt: 0, zoom: 0 });
@@ -480,6 +485,13 @@ const FOLLOW_3D_TRAFFIC_ZONE_M = 10_000;
 function trafficZone(engine, inset, followed = null) {
   const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
   return withFollowedZone(zone, followed ? [followed.lon, followed.lat] : null, FOLLOW_3D_TRAFFIC_ZONE_M);
+}
+
+// Whether the camera is too far from the aircraft to fly in to its orbit (FOLLOW_3D_ENTRY_MAX_M).
+function flyInTooFar(camera, item) {
+  const center = Array.isArray(camera?.center) ? camera.center : [camera?.center?.lng, camera?.center?.lat];
+  if (!item || !Number.isFinite(item.lon) || !Number.isFinite(item.lat) || !center.every(Number.isFinite)) return false;
+  return haversineM(center, [item.lon, item.lat]) > FOLLOW_3D_ENTRY_MAX_M;
 }
 
 // The aircraft «Seguir en 3D» follows, as the last write drew it (SEG-02), or null.
@@ -2582,7 +2594,7 @@ const OccMapView = forwardRef(function OccMapView({
       trackDeg: applied.chosen?.trackDeg ?? camera.bearing ?? 0 });
     applied.follow3d = {
       ...FOLLOW_3D_OFF, on: true, saved: kept?.saved ?? resumed ?? camera,
-      entry: kept ? null : { from: camera, startMs: null }, orbit, subjectAt: null,
+      entry: kept || flyInTooFar(camera, applied.chosen) ? null : { from: camera, startMs: null }, orbit, subjectAt: null,
       // SEG-03: the orbit's padding starts at the stage insets, so the room for the panel eases in.
       padding: latest.current.padding ?? null,
     };

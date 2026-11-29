@@ -468,6 +468,38 @@ describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => 
   });
 });
 
+describe('OccMap «Seguir en 3D» from far away (ANTICONGELAMIENTO-3D)', () => {
+  // Flying 30 NM out to an aircraft at cruise, each frame of the fly-in asked MapLibre for another set of tiles and
+  // aborted the last one: 120-350 ms long tasks on the owner's GPU. From farther than 5 km the camera jumps.
+  const startFrom = (map, aircraftAt, eastDeg) => {
+    const [lng, lat] = aircraftAt().geometry.coordinates;
+    act(() => { map.jumpTo({ center: [lng + eastDeg, lat], zoom: 11, pitch: 0, bearing: 0 }); });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+  };
+
+  it('jumps to the orbit at once from a camera far from the aircraft', () => {
+    const { map, seconds, aircraftAt } = renderFollow3d();
+    // Some 20 km east of the aircraft.
+    startFrom(map, aircraftAt, 0.19);
+    seconds(0.1);
+    // On the aircraft from the first frame (the orbit's own easing a step behind it at some 70 m/s).
+    expect(haversineM(map.getCenter().toArray(), aircraftAt().geometry.coordinates)).toBeLessThan(20);
+    expect(map.getZoom()).toBeCloseTo(ORBIT_VIEWS.chase.zoom, 1);
+    expect(map.getPitch()).toBeCloseTo(ORBIT_VIEWS.chase.pitch, 0);
+  });
+
+  it('still flies in from a camera near the aircraft', () => {
+    const { map, seconds, aircraftAt } = renderFollow3d();
+    // Some 1 km east of the aircraft.
+    startFrom(map, aircraftAt, 0.0095);
+    seconds(0.1);
+    expect(map.getZoom()).toBeLessThan(ORBIT_VIEWS.chase.zoom - 1);
+    seconds(2);
+    expect(haversineM(map.getCenter().toArray(), aircraftAt().geometry.coordinates)).toBeLessThan(0.5);
+    expect(map.getZoom()).toBeCloseTo(ORBIT_VIEWS.chase.zoom, 1);
+  });
+});
+
 describe('OccMap double click on an aircraft (M4)', () => {
   const AT = { point: { x: 100, y: 100 }, lngLat: { lng: -68.36, lat: 18.57 } };
   const demoUnder = { layer: { id: 'occ-traffic-aviam' }, properties: { id: DEMO_ID, flightKey: KEY.demoArrival } };
