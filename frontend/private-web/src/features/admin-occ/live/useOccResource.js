@@ -6,8 +6,10 @@ import { abortForEffectCleanup } from '../../../lib/abort';
 import { useOccShellChannel } from '../shell/occShellContext';
 import { OCC_COALESCE_MS, OCC_READ_TIMEOUT_MS, OCC_SAFETY_POLL_MS } from './occCadence';
 import { createRefreshScheduler } from './refreshScheduler';
+import { useTransitionSnapshot } from './useTransitionSnapshot';
 
 const NO_RESOURCES = Object.freeze([]);
+const NO_SUBSCRIPTION = () => () => {};
 const closedView = status => Object.freeze({ status, data: null, refreshing: false, refreshFailed: false, fetchedAt: null });
 const IDLE_VIEW = closedView('idle');
 const LOADING_VIEW = closedView('loading');
@@ -206,17 +208,24 @@ function createResourceEngine(key) {
  * - With `sourceId` it reports the read to the shell's source list. `enabled: false` reads nothing (`idle`).
  * - `refreshing` is true while a refresh that keeps the data runs only with `reportRefreshing: true`; otherwise it stays
  *   false and such a refresh does not render the readers until it answers (one render per read, not two).
+ * - `transition: true` renders each answer as a transition (useTransitionSnapshot), for a large screen whose readers
+ *   are only shown the data: the OCC maps.
  * `key` names the read in its errors.
  */
 export function useOccResource({ key, load, permission, resources = NO_RESOURCES, scopeKey = '', enabled = true,
   pollMs = OCC_SAFETY_POLL_MS, coalesceMs = OCC_COALESCE_MS, timeoutMs = OCC_READ_TIMEOUT_MS, isEmpty, sourceId,
-  reportRefreshing = false }) {
+  reportRefreshing = false, transition = false }) {
   const channel = useOccShellChannel();
   const { access } = useDepartmentAccess();
   const granted = Boolean(access) && (!permission || access.can(permission));
   const active = Boolean(enabled) && granted;
   const [engine] = useState(() => createResourceEngine(key));
-  const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
+  // `transition` (PERF-FLUIDEZ, 2026-11-29): an answer renders its readers as a transition, in slices the map draws
+  // between, instead of in one synchronous task (useTransitionSnapshot). The read loop is the same.
+  const syncSnapshot = useSyncExternalStore(transition ? NO_SUBSCRIPTION : engine.subscribe, engine.getSnapshot,
+    engine.getSnapshot);
+  const transitionSnapshot = useTransitionSnapshot(transition ? engine.subscribe : null, engine.getSnapshot);
+  const snapshot = transition ? transitionSnapshot : syncSnapshot;
   const resourcesKey = [...new Set(resources)].sort().join('\n');
 
   // The latest read options; this effect runs first, so a start below always reads with them.

@@ -7,7 +7,8 @@ import { readSelection, writeSelection } from './mapSelection';
 /**
  * The URL selection of the OCC screens (contracts 2.1). Every write starts from the current query, touches only the
  * selection keys and replaces the history entry, so selecting on the map never stacks history and never drops
- * stationId, operationId or any other key.
+ * stationId, operationId or any other key. The write is shallow (PERF-FLUIDEZ, 2026-11-29): the native history call,
+ * with no new request for the route.
  *
  * Returns `{ selection, view, terminal, follow, focus, selectFlight, selectStand, selectAircraft, clear,
  * setView(view, { terminal }), setFollow, setFocus }`. `clear()` also stops following: there is nothing left to follow.
@@ -18,7 +19,7 @@ export function useMapSelection() {
   const state = useMemo(() => readSelection(query), [query]);
 
   const write = useCallback(patch => {
-    setSearchParams(current => writeSelection(current, patch), { replace: true });
+    setSearchParams(current => writeSelection(current, patch), { replace: true, shallow: true });
   }, [setSearchParams]);
 
   const selectFlight = useCallback(id => write({ selection: { kind: 'flight', id } }), [write]);
