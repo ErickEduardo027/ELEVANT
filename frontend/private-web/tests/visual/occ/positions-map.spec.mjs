@@ -152,9 +152,11 @@ test.describe('Mapa de posiciones on the map engine', () => {
     // signal of the two stands with a flight due and nobody covering them and the notice of A6, whose aircraft stands on
     // it with nobody having recorded its arrival; the aircraft to scale on their stands and those still to come, the link
     // of A10 to A9 and «No oficial»; then the airfield the map draws from the MDPC dataset in the ramp view (PR M3). The
-    // progress bars start past the three-line threshold, closer than the ramp view.
+    // progress bars start past the three-line threshold, closer than the ramp view. «Ocupado · obs.» (POS-01, 28-nov)
+    // is a state of the vocabulary, with what it means under its word (2026-11-29, integration of the QA).
     await expect(standEntries(map)).toHaveText([
-      'Libre', 'Planificada', 'Llegando', 'Ocupada', 'Por liberar', 'Inhabilitada', 'Sin verificar', /^Atención/, /^Aviso/,
+      'Libre', 'Planificada', 'Llegando', 'Ocupada', 'Por liberar', /^Ocupado · obs\./, 'Inhabilitada', 'Sin verificar',
+      /^Atención/, /^Aviso/,
       'Avión en la posición, a escala', /^Avión previsto, a escala/, /^Enlace con/, /^No oficial/, ...AIRFIELD,
     ]);
     // Before them, the traffic on the ramp: ZZ111 on its way to B24 and the aircraft standing on B28. ZZ102 is A6's: the
