@@ -4,7 +4,7 @@ import {
 } from '../testing/weatherFixtures';
 import {
   LOOP_BANDS, LOOP_FRAME_COUNT, LOOP_FRAME_MS, RADAR_FRAME_COUNT, RADAR_OPACITY, SIGMET_SOURCE, STATIONS_SOURCE,
-  WEATHER_GROUPS, loopLayerId, loopSourceId, radarLayerId, radarSourceId, weatherLayerNotes,
+  WEATHER_GROUPS, loopLayerId, loopPinnedOf, loopSourceId, radarLayerId, radarSourceId, weatherLayerNotes,
 } from '../traffic/weatherLayers';
 import {
   LOOP_FRAME_FAILED_SHARE, LOOP_FRAME_MIN_FAILED, LOOP_FRAME_RETRY_MS, applyRegionalDrawing, createRegionalApplied,
@@ -75,17 +75,53 @@ describe('the regional weather of an OCC map (lane M7)', () => {
   it('gives a source new tiles only when its frame changes', () => {
     const engine = fakeEngine();
     const applied = createRegionalApplied();
-    const drawingOf = times => regionalDrawing({ regionWeather: weather(),
-      loopImages: { status: 'ready', band: 'geocolor', times }, nowMs: AFTERNOON_28 });
+    let pinnedBefore = null;
+    const drawingOf = times => {
+      const drawing = regionalDrawing({ regionWeather: weather(), loopImages: { status: 'ready', band: 'geocolor', times },
+        loopPinned: pinnedBefore, nowMs: AFTERNOON_28 });
+      pinnedBefore = loopPinnedOf(drawing.loop.frames);
+      return drawing;
+    };
     applyRegionalDrawing(engine, applied, drawingOf(GEOCOLOR_28));
     engine.setRasterTiles.mockClear();
     // The same images, listed again in another order: nothing is pinned again.
     expect(applyRegionalDrawing(engine, applied, drawingOf([...GEOCOLOR_28].reverse()))).toBe(false);
-    // A new image moves every frame one step: each loop source is pinned once more, to an image GIBS has.
-    applyRegionalDrawing(engine, applied, drawingOf([...GEOCOLOR_28, '2026-11-28T16:30:00Z']));
-    const pinned = engine.setRasterTiles.mock.calls.map(([, tiles]) => tiles[0]);
-    expect(pinned).toHaveLength(LOOP_FRAME_COUNT);
-    expect(pinned.at(-1)).toContain('/2026-11-28T16:30:00Z/');
+    // TRB-05 (2026-11-29): a new image keeps the five frames still in the window on the sources that hold them, and
+    // only the source of the image that left takes the new one: one source pinned, not six.
+    const before = { ...pinnedBefore };
+    const next = drawingOf([...GEOCOLOR_28, '2026-11-28T16:30:00Z']);
+    applyRegionalDrawing(engine, applied, next);
+    expect(engine.setRasterTiles.mock.calls).toEqual([[loopSourceId(0), [expect.stringContaining('/2026-11-28T16:30:00Z/')]]]);
+    expect(before[loopSourceId(0)]).toContain('/2026-11-28T15:20:00Z/');
+    // The frames still go oldest first, the newest on the source the oldest left.
+    expect(next.loop.frames.map(frame => [frame.time.slice(11, 16), frame.source])).toEqual([
+      ['15:30', loopSourceId(1)], ['15:40', loopSourceId(2)], ['15:50', loopSourceId(3)], ['16:10', loopSourceId(4)],
+      ['16:20', loopSourceId(5)], ['16:30', loopSourceId(0)]]);
+    // And another, with a hole (16:40 skipped): again one source, the one of 15:30.
+    engine.setRasterTiles.mockClear();
+    applyRegionalDrawing(engine, applied, drawingOf([...GEOCOLOR_28, '2026-11-28T16:30:00Z', '2026-11-28T16:50:00Z']));
+    expect(engine.setRasterTiles.mock.calls.map(([source]) => source)).toEqual([loopSourceId(1)]);
+  });
+
+  it('runs a loop whose frames sit on shifted sources oldest first, by their own layers', () => {
+    const times = [...LOOP.times.slice(1), '2026-11-13T15:00:00Z'];
+    const first = regionalDrawing({ regionWeather: weather(), loopImages: LOOP, nowMs: NOON });
+    const shifted = regionalDrawing({ regionWeather: weather(), loopImages: { ...LOOP, times },
+      loopPinned: loopPinnedOf(first.loop.frames), nowMs: NOON });
+    expect(shifted.loop.frames.map(frame => frame.layer)).toEqual([1, 2, 3, 4, 5, 0].map(loopLayerId));
+    const band = LOOP_BANDS[shifted.loop.band].opacity;
+    // At the start the oldest frame (14:10, on layer 1) shows; held still, the newest (15:00, on layer 0).
+    const opacities = regionalOpacities(shifted, 0);
+    expect(Object.entries(opacities).filter(([id, value]) => id.startsWith('occ-weather-loop') && value > 0))
+      .toEqual([[loopLayerId(1), band]]);
+    expect(regionalOpacities(shifted, 0, { still: true })[loopLayerId(0)]).toBe(band);
+    expect(regionalOpacities(shifted, 0, { still: true })[loopLayerId(5)]).toBe(0);
+    // A frame that failed keeps its mark while it stays on its source: the new image does not clear it (#247).
+    const failed = shifted.loop.frames[2];
+    const marks = { [failed.source]: failed.tiles[0] };
+    const again = regionalDrawing({ regionWeather: weather(), loopImages: { ...LOOP, times }, loopMissing: marks,
+      loopPinned: loopPinnedOf(shifted.loop.frames), nowMs: NOON });
+    expect(again.loop.frames.filter(frame => frame.missing).map(frame => frame.source)).toEqual([failed.source]);
   });
 
   it('keeps the loop and the radar hidden until their frames are pinned', () => {

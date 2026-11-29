@@ -76,6 +76,7 @@ export const mapMessages = {
       // actualizar» are the vocabulary's.
       weather: {
         wind: 'Viento en pista',
+        windHint: 'La flecha apunta hacia donde sopla',
         goes: 'Nubes por satélite (GOES-East, infrarrojo)',
         imerg: 'Lluvia estimada (IMERG)',
         imageAt: 'Imagen de las {time}',
@@ -604,6 +605,25 @@ export const mapMessages = {
         noSigmet: 'No hay SIGMET vigentes en la región.',
       },
     },
+    // The weather menu of the rail (CLIMA-OPCIONAL, 29 November 2026, ui/MapWeatherMenu.jsx): the same weather keys as
+    // «Capas» → «Meteorología», with their names there and a short hint each.
+    weatherMenu: {
+      button: 'Clima',
+      menu: 'Clima del mapa',
+      show: 'Elegir qué clima ver',
+      hide: 'Ocultar el menú del clima',
+      on: 'con clima encendido',
+      off: 'Todo apagado: el mapa no lee el clima.',
+      hint: {
+        loop: 'Nubes de las últimas horas, en movimiento',
+        radar: 'Lluvia reciente en la región',
+        stations: 'Categoría de vuelo y viento de cada aeródromo',
+        sigmet: 'Fenómenos peligrosos vigentes',
+        wind: 'Flecha hacia donde sopla el viento, sobre la pista',
+        goes: 'Última imagen de nubes (GOES)',
+        imerg: 'Lluvia estimada por satélite (IMERG)',
+      },
+    },
     // The words the map draws by its references (traffic/referenceFeatures.js): the runway in use and where it comes
     // from (contracts 2.3). Map labels keep to Latin-1 characters.
     reference: {
@@ -669,6 +689,8 @@ export const mapMessages = {
     wind: {
       title: 'Viento {wind}',
       calmTitle: 'Viento en calma',
+      // The same convention as the console's pill (PAN-06, 2026-11-29).
+      arrow: 'La flecha apunta hacia donde sopla',
       observed: 'METAR de las {time}',
       head: '{speed} kt de frente',
       tail: '{speed} kt de cola',
@@ -740,6 +762,7 @@ export const mapMessages = {
       },
       weather: {
         wind: 'Runway wind',
+        windHint: 'The arrow points where the wind blows to',
         goes: 'Satellite clouds (GOES-East, infrared)',
         imerg: 'Estimated rain (IMERG)',
         imageAt: 'Image of {time}',
@@ -1199,6 +1222,23 @@ export const mapMessages = {
         noSigmet: 'No SIGMET in force in the region.',
       },
     },
+    weatherMenu: {
+      button: 'Weather',
+      menu: 'Map weather',
+      show: 'Choose which weather to show',
+      hide: 'Hide the weather menu',
+      on: 'with weather on',
+      off: 'All off: the map reads no weather.',
+      hint: {
+        loop: 'Clouds over the last hours, moving',
+        radar: 'Recent rain in the region',
+        stations: 'Flight category and wind of each airfield',
+        sigmet: 'Hazards in force',
+        wind: 'Arrow where the wind blows to, over the runway',
+        goes: 'Latest cloud image (GOES)',
+        imerg: 'Satellite rain estimate (IMERG)',
+      },
+    },
     reference: {
       runway: {
         live: 'Runway {ident} (from the arrivals)',
@@ -1253,6 +1293,7 @@ export const mapMessages = {
     wind: {
       title: 'Wind {wind}',
       calmTitle: 'Calm wind',
+      arrow: 'The arrow points where the wind blows to',
       observed: 'METAR of {time}',
       head: '{speed} kt headwind',
       tail: '{speed} kt tailwind',

@@ -14,10 +14,12 @@ import { STATION_TIME_ZONE } from '../../admin-occ/shell/status/OccClocks';
 import { matchFlight, relatedEntities } from '../../maps/core/mapSelection';
 import OccMap from '../../maps/core/OccMap';
 import { useOccMap } from '../../maps/core/OccMapContext';
+import { WEATHER_SCREENS } from '../../maps/core/weatherChoice';
 import Follow3dPanel from '../../maps/ui/Follow3dPanel';
 import MapDock from '../../maps/ui/MapDock';
 import MapFollow3dButton from '../../maps/ui/MapFollow3dButton';
 import MapLayersMenu from '../../maps/ui/MapLayersMenu';
+import MapWeatherMenu from '../../maps/ui/MapWeatherMenu';
 import MapLegend from '../../maps/ui/MapLegend';
 import MapMotionControl from '../../maps/ui/MapMotionControl';
 import MapPresetSwitcher from '../../maps/ui/MapPresetSwitcher';
@@ -597,12 +599,14 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     <>
       <EngineStatusProbe onChange={setEngineStatus} />
       {/* The control rail (CN-32): the views and 3D, «Seguir en 3D» (M4, also a double click on an aircraft), the
-          pause, «Capas» and «Leyenda». «Seguir» is the S key, «Ver y seguir» and the inspector's flight.
-          First among the map's children, so the keyboard reaches it right after MapLibre's controls (TRA-02). */}
+          pause, «Clima» (CLIMA-OPCIONAL), «Capas» and «Leyenda». «Seguir» is the S key, «Ver y seguir» and the
+          inspector's flight. First among the map's children, so the keyboard reaches it right after MapLibre's
+          controls (TRA-02). */}
       <MapDock>
         <MapPresetSwitcher />
         <MapFollow3dButton />
         <MapMotionControl compact />
+        <MapWeatherMenu />
         <MapLayersMenu />
         {/* Folded at first: the legend opens over the map beside the panels. */}
         <MapLegend defaultOpen={false} />
@@ -643,6 +647,7 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
           {/* The console frames its views in a new room itself (the room-change effect above); the map, for a new
               canvas (QA of 2026-11-28, TRB-02). */}
           <OccMap ref={mapRef} defaultView={CONSOLE_DEFAULT_VIEW} regional3d weather={weather ?? null} reframe="size"
+            weatherMemory={WEATHER_SCREENS.console}
             regionWeather={regionWeather} stands={stands} flights={mapFlights} traffic={traffic}
             selection={chosen} onSelect={handleMapSelect} insets={insets} labels={mapLabels}
             overlays={routeOverlays} overlayData={routes.overlayData}

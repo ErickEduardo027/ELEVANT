@@ -35,6 +35,8 @@ import { VIEW_NAMES } from './cameraPresets';
 // - layers menu (PR M5, core/layersMenu.js): `layers` (`{ keys, values }`: the keys the map can show and whether each is
 //   on now), `setLayer(key, on)`, `layersMenuOpen`, `setLayersMenuOpen(open)` and `registerLayersMenu()`, which a menu
 //   on screen calls (it returns the call that unregisters it): the L key opens a menu only while one is registered.
+// - weather menu (CLIMA-OPCIONAL, 29 November 2026, ui/MapWeatherMenu.jsx): `weatherMenuOpen` and
+//   `setWeatherMenuOpen(open)`; it opens where the layers menu does, so opening one closes the other.
 // - motion (PR M6, core/frameLoop.js): `motion` is `{ available, paused, pausedAt, dataAt, pause(), resume() }`: whether
 //   the map moves its traffic, whether «Pausar movimiento» holds it and at which instant, the server instant of the
 //   newest data the map draws, and the two actions (ui/MapMotionControl.jsx).
@@ -82,7 +84,9 @@ export const OCC_MAP_IDLE = Object.freeze({
   layers: Object.freeze({ keys: Object.freeze([]), values: Object.freeze({}), notes: Object.freeze({}) }),
   setLayer: doNothing,
   layersMenuOpen: false,
+  weatherMenuOpen: false,
   setLayersMenuOpen: doNothing,
+  setWeatherMenuOpen: doNothing,
   registerLayersMenu: () => doNothing,
   registerDock: () => doNothing,
   motion: Object.freeze({ available: false, paused: false, pausedAt: null, dataAt: null, pause: doNothing, resume: doNothing }),

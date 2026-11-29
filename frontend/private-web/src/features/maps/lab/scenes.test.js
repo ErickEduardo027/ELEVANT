@@ -310,6 +310,8 @@ describe('map lab scenes', () => {
     for (const id of ['airfield-wind-live', 'airfield-wind-stale', 'airfield-wind-unavailable']) {
       expect(findScene(id).view, id).toBe('airfield');
       expect(findScene(id).satellite, id).toBeUndefined();
+      // The weather opens off on every map (CLIMA-OPCIONAL, 29 November 2026): the wind scenes turn the wind on.
+      expect(findScene(id).layers, id).toEqual({ 'weather.wind': true });
     }
     // The region opens with both images on, over its traffic, from a simulated GIBS that names their times.
     const region = findScene('region-satellite');
@@ -326,7 +328,8 @@ describe('map lab scenes', () => {
       expect(info.tileTemplate, layer).toContain(`/default/${info.time}/`);
     }
     // Every other scene opens with the browser's layers.
-    expect(SCENES.filter(scene => scene.layers !== undefined).map(scene => scene.id)).toEqual(['region-satellite']);
+    expect(SCENES.filter(scene => scene.layers !== undefined).map(scene => scene.id)).toEqual(['region-satellite',
+      'airfield-wind-live', 'airfield-wind-stale', 'airfield-wind-unavailable']);
   });
 
   it('reads the scene, the base map and the frozen clock from the URL', () => {

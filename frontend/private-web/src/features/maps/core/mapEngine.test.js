@@ -797,6 +797,72 @@ describe('map engine', () => {
     expect(map.featureStateOf('occ-stands', 'A2')).toEqual({ selected: true });
   });
 
+  it('CLIMA-OPCIONAL: an optional part starts out of the map and comes in where the style puts it, without setStyle', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/Clouds/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';
+    const pinned = latest.replace('/default/default/', '/default/2026-11-13T14:50:00Z/');
+    const weather = {
+      sources: {
+        'occ-weather-goes': { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 6 },
+        'occ-weather-wind': { type: 'geojson' },
+      },
+      layers: [
+        { slot: 'weather', id: 'occ-weather-goes-image', type: 'raster', source: 'occ-weather-goes',
+          layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.goes' } },
+        { slot: 'stands', id: 'occ-weather-wind-arrow', type: 'symbol', source: 'occ-weather-wind',
+          metadata: { 'occ:group': 'weather.wind', 'occ:pick': 'wind', 'occ:minThreshold': 'codes' } },
+      ],
+    };
+    const style = buildOccStyle({ overlays: [OVERLAY, weather] });
+    const optional = { weather: { sources: Object.keys(weather.sources), layers: weather.layers.map(layer => layer.id),
+      shown: false } };
+    const context = setup({ style, optional });
+    const { engine, map, state } = context;
+    // Out of the map at start: neither its sources nor its layers, and the rest of the style as it is.
+    expect(map.options.style.layers.map(layer => layer.id)).toEqual(style.layers.map(layer => layer.id)
+      .filter(id => !id.startsWith('occ-weather-')));
+    expect(Object.keys(map.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    // What is asked of it meanwhile is kept for when it comes in.
+    engine.setGroupVisibility('weather.wind', true);
+    engine.applyThresholds({ codes: 15 });
+    engine.setRasterTiles('occ-weather-goes', [pinned]);
+    ready(context);
+    expect(engine.isOptionalShown('weather')).toBe(false);
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(engine.pickAt({ x: 10, y: 10 })).toBeNull();
+
+    engine.setOptionalShown('weather', true);
+    expect(engine.isOptionalShown('weather')).toBe(true);
+    const ids = map.layerIds();
+    expect(ids.indexOf('occ-weather-goes-image')).toBe(ids.indexOf('slot-reference') - 1);
+    expect(ids.indexOf('occ-weather-wind-arrow')).toBeLessThan(ids.indexOf('slot-routes'));
+    expect(ids.indexOf('occ-weather-wind-arrow')).toBeGreaterThan(ids.indexOf('occ-stand-points'));
+    expect(map.getSource('occ-weather-goes').serialize().tiles).toEqual([pinned]);
+    expect(map.getLayer('occ-weather-wind-arrow').layout.visibility).toBe('visible');
+    expect(map.getLayer('occ-weather-goes-image').layout.visibility).toBe('none');
+    expect(map.getLayer('occ-weather-wind-arrow').minzoom).toBe(15);
+    expect(map.calls.some(call => call.method === 'setStyle')).toBe(false);
+    // The same value again changes nothing.
+    const added = map.calls.filter(call => call.method === 'addLayer').length;
+    engine.setOptionalShown('weather', true);
+    expect(map.calls.filter(call => call.method === 'addLayer')).toHaveLength(added);
+
+    // A context loss keeps it in the map once shown.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual(['occ-weather-goes-image',
+      'occ-weather-wind-arrow']);
+
+    // Out again: its layers and its sources go.
+    engine.setOptionalShown('weather', false);
+    expect(map.layerIds().filter(id => id.startsWith('occ-weather-'))).toEqual([]);
+    expect(map.getSource('occ-weather-goes')).toBeUndefined();
+    expect(map.getSource('occ-weather-wind')).toBeUndefined();
+    // An unknown part is ignored.
+    expect(() => engine.setOptionalShown('nothing', true)).not.toThrow();
+    expect(engine.isOptionalShown('nothing')).toBe(false);
+  });
+
   it('setRasterTiles sets the tiles and restores them after a context loss', () => {
     // A raster source of PR M8 (a satellite image of GIBS), its tiles the latest image until they are pinned.
     const latest = 'https://gibs.example/wmts/epsg3857/best/Clouds/default/default/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png';
@@ -841,6 +907,54 @@ describe('map engine', () => {
     engine.destroy();
     expect(() => engine.setRasterTiles('occ-weather-goes', [latest])).not.toThrow();
     expect(map.calls.filter(call => call.method === 'setTiles')).toHaveLength(2);
+  });
+
+  // TRB-04 (2026-11-29): MapLibre 6.16 takes new tiles at once, so a layer shown in the same frame asks for every tile in
+  // view, and the `content` of setTiles one frame later reloads them as expired, asking for each one twice.
+  it('shows a hidden raster given new tiles only once MapLibre has taken them, so no tile is asked for twice', () => {
+    const latest = 'https://gibs.example/wmts/epsg3857/best/GeoColor/default/default/GoogleMapsCompatible_Level7/{z}/{y}/{x}.png';
+    const at = time => latest.replace('/default/default/', `/default/${time}/`);
+    const style = buildOccStyle({ overlays: [OVERLAY, {
+      sources: Object.fromEntries([0, 1].map(index => [`occ-weather-loop-${index}`,
+        { type: 'raster', tiles: [latest], tileSize: 256, maxzoom: 7 }])),
+      layers: [0, 1].map(index => ({ slot: 'weather', id: `occ-weather-loop-${index}-image`, type: 'raster',
+        source: `occ-weather-loop-${index}`, layout: { visibility: 'none' }, metadata: { 'occ:group': 'weather.loop' } })),
+    }] });
+    const { engine, map, state } = ready(setup({ style }));
+    const visibility = index => map.getLayoutProperty(`occ-weather-loop-${index}-image`, 'visibility');
+    // The loop opens: both frames pinned, then the group shown, in the same commit. Source 1 already had its tiles.
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:00:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    expect(visibility(0)).toBe('none');
+    expect(visibility(1)).toBe('visible');
+    // Another source's reload changes nothing; its own `content` shows it.
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-1', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('none');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('visible');
+    // A layer already drawn keeps being drawn when its source gets new tiles (TRB-05: only the frame that changed):
+    // MapLibre does not ask again for a tile already in view, and the `content` asks for each once while the tile before
+    // is still drawn (review of 2026-11-29).
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:10:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    expect(visibility(0)).toBe('visible');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('visible');
+    // The same for a visible raster given new tiles with no group change (the radar re-pinned every 5 minutes).
+    engine.setRasterTiles('occ-weather-loop-1', [at('2026-11-29T14:10:00Z')]);
+    expect(visibility(1)).toBe('visible');
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-1', sourceDataType: 'content' });
+    expect(visibility(1)).toBe('visible');
+    expect(map.calls.filter(call => call.method === 'setLayoutProperty'
+      && call.args?.[0] === 'occ-weather-loop-1-image' && call.args?.[2] === 'none')).toHaveLength(0);
+    // Hidden again before the `content`: it stays hidden after it.
+    engine.setGroupVisibility('weather.loop', false);
+    engine.setRasterTiles('occ-weather-loop-0', [at('2026-11-29T14:20:00Z')]);
+    engine.setGroupVisibility('weather.loop', true);
+    engine.setGroupVisibility('weather.loop', false);
+    state.emit(map, 'sourcedata', { sourceId: 'occ-weather-loop-0', sourceDataType: 'content' });
+    expect(visibility(0)).toBe('none');
+    expect(visibility(1)).toBe('none');
   });
 
   // Hotfix of 2026-11-28, step 2: a frame of the satellite loop whose tiles fail, by an `error` or by a quiet 404.

@@ -431,7 +431,7 @@ export default function MapLegend({
   const {
     standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
     activeView, referencesOnScreen, layersMenuOpen = false, setLayersMenuOpen, follow, views, boardFilter = false,
-    view3d,
+    view3d, weatherMenuOpen = false, setWeatherMenuOpen,
   } = useOccMap();
   const theme = useOptionalTheme()?.theme;
   const { t, language } = useTranslation(mapMessages);
@@ -447,10 +447,12 @@ export default function MapLegend({
     if (open) setOpen(false);
   }
   // The layers menu opens where the legend does: its opening folds the legend (adjusted while rendering, no effect).
-  const [heardLayersOpen, setHeardLayersOpen] = useState(layersMenuOpen);
-  if (layersMenuOpen !== heardLayersOpen) {
-    setHeardLayersOpen(layersMenuOpen);
-    if (layersMenuOpen && open) setOpen(false);
+  // So does the weather menu (CLIMA-OPCIONAL, ui/MapWeatherMenu.jsx).
+  const menuOpen = layersMenuOpen === true || weatherMenuOpen === true;
+  const [heardLayersOpen, setHeardLayersOpen] = useState(menuOpen);
+  if (menuOpen !== heardLayersOpen) {
+    setHeardLayersOpen(menuOpen);
+    if (menuOpen && open) setOpen(false);
   }
   // Follow mode (CN-32): the open legend steps aside while the map follows an aircraft and comes back when it stops
   // (adjusted while rendering, no effect). `shown` is what the button and the panel say.
@@ -528,6 +530,7 @@ export default function MapLegend({
       return;
     }
     setLayersMenuOpen?.(false);
+    setWeatherMenuOpen?.(false);
     setAsideForFollow(false);
     setAsideForPanel(false);
     setOpen(true);

@@ -17,6 +17,7 @@ import { DepartmentAccessProvider } from '../../access/DepartmentAccessContext';
 import { createOccShellValue, OccShellTestProvider } from '../../admin-occ/shell/testing/occShellFixtures';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { MODE_3D_STORAGE_KEY } from '../../maps/core/aircraft3d';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests, setWeatherKey } from '../../maps/core/weatherChoice';
 import { createRegionWeatherScenario } from '../../maps/testing/weatherFixtures';
 import { attachStandGeometry } from '../../maps/stands/standModel';
 import { MIN_VISIBLE_MAP_PX, STAGE_SIDE_EDGE } from '../../maps/ui/stageInsets';
@@ -294,6 +295,7 @@ afterEach(() => {
   act(() => resetLanguageForTests('es'));
   resetPanelFoldsForTests();
   resetClosedArrivalsForTests();
+  resetWeatherChoicesForTests();
   FakeResizeObserver.instances = [];
   laidOut?.mockRestore();
   laidOut = null;
@@ -314,8 +316,20 @@ describe('the OCC console', () => {
     // Región, tilted (cameraPresets.js: CAMERA_3D_WIDE), north up.
     await waitFor(() => expect(map.getPitch()).toBe(35));
     expect(map.getBearing()).toBe(0);
-    // The regional layers are in the style, and their reads went through the injected adapter once each; the wind grid,
-    // not drawn yet, is not read (2026-11-28).
+    // The weather opens off (CLIMA-OPCIONAL, 29 November 2026): no weather source in the map and no regional read,
+    // while «Meteorología PUJ» stays (below).
+    const weatherSources = () => Object.keys(map.getStyle().sources).filter(id => id.startsWith('occ-weather-'));
+    expect(weatherSources()).toEqual([]);
+    expect(regionWeatherService.calls).toEqual([]);
+    expect(screen.getByTestId('weather-panel')).toBeInTheDocument();
+    // Turned on in Panorama, the regional layers come into the map, and their reads go through the injected adapter
+    // once each; the wind grid, not drawn yet, is not read (2026-11-28).
+    act(() => {
+      for (const key of ['weather.loop', 'weather.radar', 'weather.stations', 'weather.sigmet', 'weather.wind']) {
+        setWeatherKey(WEATHER_SCREENS.console, key, true);
+      }
+    });
+    await waitFor(() => expect(weatherSources()).toContain('occ-weather-stations'));
     const sources = Object.keys(map.getStyle().sources);
     for (const id of ['occ-weather-loop-0', 'occ-weather-radar-0', 'occ-weather-stations', 'occ-weather-sigmet',
       'occ-weather-wind']) expect(sources, id).toContain(id);

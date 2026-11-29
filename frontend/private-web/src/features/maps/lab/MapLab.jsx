@@ -20,6 +20,7 @@ import Follow3dPanel from '../ui/Follow3dPanel';
 import MapDock from '../ui/MapDock';
 import MapFollowButton from '../ui/MapFollowButton';
 import MapLayersMenu from '../ui/MapLayersMenu';
+import MapWeatherMenu from '../ui/MapWeatherMenu';
 import MapLegend from '../ui/MapLegend';
 import MapMotionControl from '../ui/MapMotionControl';
 import MapPresetSwitcher from '../ui/MapPresetSwitcher';
@@ -359,6 +360,7 @@ function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null }) 
           {traffic && <Follow3dPanel flights={traffic.flights ?? null} />}
           {scene.layersMenu && <OpenLayersMenu />}
           <MapDock>
+            <MapWeatherMenu />
             <MapLayersMenu />
             <MapPresetSwitcher />
             <MapFollowButton />

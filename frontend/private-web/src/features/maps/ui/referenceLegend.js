@@ -45,8 +45,11 @@ const word = (entry, language) => entry?.[language] ?? entry?.es ?? null;
 // dimmed and «Sin actualizar» (contracts 2.4 and 2.5: a late METAR is no more official, and nothing depends on hover);
 // a satellite image says the time of its image.
 function weatherExtras(kind, imagery, language, t) {
-  if (kind === 'wind') return { tag: word(TAGS.unofficial, language), hint: null };
-  if (kind === 'windStale') return { tag: word(TAGS.unofficial, language), hint: word(TAGS.stale.short, language) };
+  // The arrow points where the wind blows to, as the console's pill draws it (PAN-06, 2026-11-29).
+  if (kind === 'wind') return { tag: word(TAGS.unofficial, language), hint: t('legend.weather.windHint') };
+  if (kind === 'windStale') {
+    return { tag: word(TAGS.unofficial, language), hint: `${word(TAGS.stale.short, language)} · ${t('legend.weather.windHint')}` };
+  }
   const detail = imagery?.[kind] ?? null;
   const demo = detail?.demo === true ? word(TAGS.demo, language) : null;
   if (LOOPS.has(kind)) return { tag: demo, hint: loopSpanWords(detail, language) };

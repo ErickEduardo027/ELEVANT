@@ -24,6 +24,25 @@ export const OCC_DEMO_MINUTE = Object.freeze([
 ].sort((left, right) => left.at - right.at));
 
 /**
+ * The regional weather of Panorama a person can turn on (lane M7, features/weather/useRegionWeather.js:
+ * REGION_WEATHER_READS; CLIMA-OPCIONAL, 29 November 2026): the stations, the SIGMETs and the wind grid every ten minutes
+ * and the radar index every five, each on its own poll from its last answer, paused while the tab is hidden and never on
+ * an announcement. `wantedBy` is the weather key of the layers menu that needs it (maps/core/weatherChoice.js:
+ * regionReadsWanted): the stations read the region, the SIGMETs theirs, the radar its index; no key draws the wind grid
+ * yet (null), so it is never read. None is read while its key is off, and none at all when the tab opens.
+ */
+export const OCC_WEATHER_ON_DEMAND = Object.freeze([
+  Object.freeze({ key: 'regionWeather', read: 'getOccRegionWeather', resources: Object.freeze([]), pollMs: 600_000,
+    coalesceMs: OCC_COALESCE_MS, wantedBy: 'weather.stations', owner: 'src/features/weather/useRegionWeather.js' }),
+  Object.freeze({ key: 'sigmets', read: 'getOccSigmets', resources: Object.freeze([]), pollMs: 600_000,
+    coalesceMs: OCC_COALESCE_MS, wantedBy: 'weather.sigmet', owner: 'src/features/weather/useRegionWeather.js' }),
+  Object.freeze({ key: 'windGrid', read: 'getOccWindGrid', resources: Object.freeze([]), pollMs: 600_000,
+    coalesceMs: OCC_COALESCE_MS, wantedBy: null, owner: 'src/features/weather/useRegionWeather.js' }),
+  Object.freeze({ key: 'radarFrames', read: 'getOccRadarFrames', resources: Object.freeze([]), pollMs: 300_000,
+    coalesceMs: OCC_COALESCE_MS, wantedBy: 'weather.radar', owner: 'src/features/weather/useRegionWeather.js' }),
+]);
+
+/**
  * The reads of the plan. `resources` re-read through useOccResource (coalesced, one per `coalesceMs`); `pollMs` is
  * the safety poll, counted from the last finished read. `owner` is the file that issues the read.
  */
@@ -59,19 +78,10 @@ export const OCC_REQUEST_PLAN = Object.freeze({
     Object.freeze({ key: 'readiness', read: 'getOccAssignmentReadiness', resources: Object.freeze([]),
       pollMs: OCC_SAFETY_POLL_MS, coalesceMs: OCC_COALESCE_MS, owner: 'src/features/dashboard/noc/useConsoleData.js' }),
   ]),
-  // The regional weather of Panorama (lane M7, features/weather/useRegionWeather.js: REGION_WEATHER_READS): the stations,
-  // the SIGMETs and the wind grid every ten minutes and the radar index every five, each on its own poll from its last
-  // answer, paused while the tab is hidden and never on an announcement. A minute at rest holds none of them.
-  weather: Object.freeze([
-    Object.freeze({ key: 'regionWeather', read: 'getOccRegionWeather', resources: Object.freeze([]), pollMs: 600_000,
-      coalesceMs: OCC_COALESCE_MS, owner: 'src/features/weather/useRegionWeather.js' }),
-    Object.freeze({ key: 'sigmets', read: 'getOccSigmets', resources: Object.freeze([]), pollMs: 600_000,
-      coalesceMs: OCC_COALESCE_MS, owner: 'src/features/weather/useRegionWeather.js' }),
-    Object.freeze({ key: 'windGrid', read: 'getOccWindGrid', resources: Object.freeze([]), pollMs: 600_000,
-      coalesceMs: OCC_COALESCE_MS, owner: 'src/features/weather/useRegionWeather.js' }),
-    Object.freeze({ key: 'radarFrames', read: 'getOccRadarFrames', resources: Object.freeze([]), pollMs: 300_000,
-      coalesceMs: OCC_COALESCE_MS, owner: 'src/features/weather/useRegionWeather.js' }),
-  ]),
+  // The regional weather of Panorama (lane M7): none when the tab opens. Its weather opens off (CLIMA-OPCIONAL, 29
+  // November 2026: maps/core/weatherChoice.js), so Panorama reads it only once a person turns a key on, and then only
+  // the reads of the keys on (OCC_WEATHER_ON_DEMAND).
+  weather: Object.freeze([]),
   // The console's AeroDataBox reference reads (ADR-0028, note of 15 November 2026), on their own visible-tab timers: the
   // delays pill every 15 minutes and the routes every hour. The aircraft and an origin's delays are read only when a
   // flight or a stand is chosen, so they have no pace. The API keeps every answer, so they spend units at most hourly.

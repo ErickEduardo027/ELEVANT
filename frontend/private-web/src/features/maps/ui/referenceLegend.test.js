@@ -42,21 +42,23 @@ describe('reference legend entries', () => {
     const entries = referenceLegendEntries({ kinds: ['imerg', 'wind', 'rings', 'goes'], runway: null, imagery });
     expect(entries).toEqual([
       { key: 'rings', swatch: 'rings', label: 'Anillos de distancia' },
-      { key: 'wind', swatch: 'wind', label: 'Viento en pista', tag: TAGS.unofficial.es, hint: null },
+      { key: 'wind', swatch: 'wind', label: 'Viento en pista', tag: TAGS.unofficial.es,
+        hint: 'La flecha apunta hacia donde sopla' },
       { key: 'goes', swatch: 'goes', label: 'Nubes por satélite (GOES-East, infrarrojo)', tag: null, hint: 'Imagen de las 10:50' },
       { key: 'imerg', swatch: 'imerg', label: 'Lluvia estimada (IMERG)', tag: null, hint: 'Imagen del 13 nov' },
     ]);
     // A stale wind is dimmed and says it with the vocabulary's word, and it is still not official: a late METAR is no
     // more official, and the map's label never says it (contracts 2.4: nothing depends on hover). In English too.
     expect(referenceLegendEntries({ kinds: ['windStale'] })).toEqual([
-      { key: 'windStale', swatch: 'windStale', label: 'Viento en pista', tag: TAGS.unofficial.es, hint: TAGS.stale.short.es },
+      { key: 'windStale', swatch: 'windStale', label: 'Viento en pista', tag: TAGS.unofficial.es,
+        hint: `${TAGS.stale.short.es} · La flecha apunta hacia donde sopla` },
     ]);
     expect(referenceLegendEntries({ kinds: ['wind', 'goes'], imagery }, { language: 'en' }).map(entry => [entry.label,
       entry.tag, entry.hint])).toEqual([
-      ['Runway wind', 'Unofficial', null], ['Satellite clouds (GOES-East, infrared)', null, 'Image of 10:50'],
+      ['Runway wind', 'Unofficial', 'The arrow points where the wind blows to'], ['Satellite clouds (GOES-East, infrared)', null, 'Image of 10:50'],
     ]);
     expect(referenceLegendEntries({ kinds: ['windStale'] }, { language: 'en' }).map(entry => [entry.label, entry.tag,
-      entry.hint])).toEqual([['Runway wind', 'Unofficial', 'Not updated']]);
+      entry.hint])).toEqual([['Runway wind', 'Unofficial', 'Not updated · The arrow points where the wind blows to']]);
     // An image without its time is still listed, without a hint.
     expect(referenceLegendEntries({ kinds: ['goes'] })[0].hint).toBeNull();
   });
@@ -71,7 +73,7 @@ describe('reference legend entries', () => {
     const kinds = ['barb', 'categoryLIFR', 'categoryNone', 'categoryVFR', 'sigmet', 'radar', 'loopGeocolor', 'wind'];
     const entries = referenceLegendEntries({ kinds, imagery });
     expect(entries.map(entry => [entry.key, entry.swatch, entry.tag, entry.hint])).toEqual([
-      ['wind', 'wind', TAGS.unofficial.es, null],
+      ['wind', 'wind', TAGS.unofficial.es, 'La flecha apunta hacia donde sopla'],
       ['loopGeocolor', 'loopGeocolor', null, 'De las 10:00 a las 10:50'],
       ['radar', 'radar', TAGS.demo.es, 'De las 10:00 a las 10:50'],
       ['sigmet', 'sigmet', TAGS.unofficial.es, 'Tormentas, Turbulencia'],
