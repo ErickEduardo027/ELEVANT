@@ -9,7 +9,7 @@ import {
 } from './pendingModel';
 
 // The durations keep their units together with no-break spaces (PAN-17); the labels below are read with plain ones.
-const NBSP = ' ';
+const NBSP = String.fromCharCode(0xa0);
 const buildPending = input => buildPendingItems(input)
   .map(item => (typeof item.label === 'string' ? { ...item, label: item.label.replaceAll(NBSP, ' ') } : item));
 

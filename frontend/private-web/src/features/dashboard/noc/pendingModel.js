@@ -52,7 +52,7 @@ const standOf = (flight, visit) => (visit?.source === 'map' ? visit.standCode : 
 
 // An arrival's time that is its runway time (the map flights' `actualKind`, boardModel.js: bestTime): it only says that
 // the aircraft landed, never that it arrived on its stand (N23).
-const NBSP = ' ';
+const NBSP = String.fromCharCode(0xa0);
 const isLanding = deadline => deadline.direction === 'Arrival' && deadline.time.kind === 'actual'
   && deadline.time.actualKind === 'Runway';
 
