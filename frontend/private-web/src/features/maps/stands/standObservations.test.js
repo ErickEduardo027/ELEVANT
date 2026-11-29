@@ -61,9 +61,11 @@ describe('nextStandObservations', () => {
     expect(read(NO_OBSERVATIONS, [aircraftAt(at, { gsMs: null })]).observed.size).toBe(1);
   });
 
-  it('an aircraft inside a stand OCC assigned a visit to is observed nowhere: the assignment wins', () => {
-    const assigned = positionsOf([boardStand('A05', { turnarounds: [boardVisit({ nowMs: NOW, arrivalInMin: 90 })] })]);
-    expect(read(NO_OBSERVATIONS, [aircraftAt(centreOf('A5'))], NOW, assigned).observed.size).toBe(0);
+  it('an aircraft inside a stand OCC assigned a visit to is read on that stand, never lent to a neighbour', () => {
+    const assigned = positionsOf([boardStand('A05', { turnarounds: [boardVisit({ nowMs: NOW, arrivalInMin: 90 })] }),
+      boardStand('A06', { turnarounds: [] })]);
+    // The stand model decides whether it shows: the assignment wins while the visit is live (below).
+    expect([...read(NO_OBSERVATIONS, [aircraftAt(centreOf('A5'))], NOW, assigned).observed.keys()]).toEqual(['A5']);
   });
 
   it('keeps the observation while the aircraft is in the box at any speed and for the hold once it left, then frees', () => {
@@ -127,6 +129,31 @@ describe('the stand model with an observation', () => {
       .toMatchObject({ state: 'planned', observed: null });
     // Without the observation, a free stand is free, as before.
     expect(deriveDisplayStatus(standOf(FREE, 'A5'), { nowMs: NOW })).toMatchObject({ state: 'available', observed: null });
+  });
+
+  it('a stand whose only visit pushed back, not yet released by OCC, reads «Ocupado · obs.» with an aircraft parked', () => {
+    // B25's case of the review: the board keeps the visit until «Liberar»; another aircraft parks there hours later.
+    const left = boardVisit({ nowMs: NOW, flight: 'DM401', arrivalInMin: -300, departureInMin: -240, arrived: true });
+    const pushedBack = [{ code: 'BLOCK_ON', actualAt: iso(NOW - 298 * 60 * SECOND) },
+      { code: 'PUSHBACK', actualAt: iso(NOW - 240 * 60 * SECOND) }];
+    const flightsByTurnaround = { 'turn-DM401': [
+      { direction: 'Arrival', phase: 'arrived', milestones: pushedBack },
+      { direction: 'Departure', phase: 'scheduled', milestones: pushedBack },
+    ] };
+    const served = positionsOf([boardStand('A05', { turnarounds: [left] }), boardStand('A06', { turnarounds: [] })]);
+    const reading = read(NO_OBSERVATIONS, [aircraftAt(centreOf('A5'))], NOW, served).observed;
+    expect(reading.get('A5')).toMatchObject({ aircraftId: 'h:0c2f1a', since: NOW });
+    const shown = withStandDisplay(served, { nowMs: NOW, flightsByTurnaround, observedByStand: reading });
+    expect(standOf(shown, 'A5')).toMatchObject({ displayStatus: 'observed' });
+    expect(standOf(shown, 'A5').display).toMatchObject({ state: 'observed', visit: null, observed: reading.get('A5') });
+    expect(observedStandOfAircraft(shown)).toEqual(new Map([['h:0c2f1a', 'A5']]));
+    // The same once its departure leg departed.
+    const departed = withStandDisplay(served, { nowMs: NOW, observedByStand: reading,
+      flightsByTurnaround: { 'turn-DM401': { direction: 'Departure', phase: 'departed' } } });
+    expect(standOf(departed, 'A5').displayStatus).toBe('observed');
+    // While the board alone still holds the visit (no map flights say it left), the assignment wins.
+    expect(standOf(withStandDisplay(served, { nowMs: NOW, observedByStand: reading }), 'A5').displayStatus)
+      .not.toBe('observed');
   });
 });
 

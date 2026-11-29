@@ -1,12 +1,18 @@
 import { normalizeStandCode } from '../../../services/standCodes';
 import { haversineM, pointInPolygon } from '../airport/geo';
 
-// «Ocupado · obs.» (owner decision of 2026-11-28 on POS-01): a stand OCC assigned no visit to, where the live air picture
+// «Ocupado · obs.» (owner decision of 2026-11-28 on POS-01): a stand without a live OCC visit, where the live air picture
 // shows an aircraft parked in its box. It is what ADS-B sees, never an assignment: the stand model (standModel.js:
 // deriveDisplayStatus) reads it only for a stand without a visit, so any OCC assignment wins over it. Computed on the
 // screen from what it already reads (the stands placed on the airport layout and the aircraft of the map situation):
 // no endpoint and no request of its own. Pure: stands/useStandObservations.js keeps the previous reading between two
 // reads of the picture.
+//
+// Every stand reads what ADS-B sees, the assigned ones too (fix of 2026-11-28): the board keeps a visit on its stand
+// after push-back until OCC presses «Liberar», and deriveDisplayStatus already draws such a stand «Libre», so leaving
+// out the stands with a visit hid an aircraft parked later on any stand that served a flight earlier in the day. The
+// aircraft stays on its nearest stand, so an assigned stand does not lend it to an overlapping neighbour, and the
+// stand model ignores the reading while that stand shows a live visit: the OCC assignment still wins.
 //
 // A stand starts to read an aircraft when that aircraft stands still (under 2 kt) on the ground inside its box, so a
 // taxiing aircraft that crosses a box never marks it. It keeps reading it while that aircraft is inside the box at any
@@ -43,9 +49,6 @@ function readingTime(aircraft) {
   }
   return at;
 }
-
-// A stand OCC assigned a visit to: the board lists one on it. Its assignment wins over anything ADS-B sees.
-const isAssigned = stand => Array.isArray(stand?.turnarounds) && stand.turnarounds.length > 0;
 
 // The stands an aircraft at `point` is inside, with how far it is from each centre.
 function standsAround(point, boxes) {
@@ -89,8 +92,8 @@ const keyOf = observed => [...observed.entries()].map(([code, item]) => [code, i
  * `stands` are the stands of a screen placed on the airport layout (standModel.js: attachStandGeometry, a `geometry`
  * with its `polygon` and `center`), `aircraft` the aircraft of the map situation (traffic/situationModel.js:
  * buildSituation), `nowMs` the instant of the reading (by default the picture's, from its aircraft).
- * - An aircraft is read on one stand at most: among the stands whose box holds it, the one whose centre is nearest. One
- *   inside the box of a stand OCC assigned a visit to is read on none, since that assignment wins.
+ * - An aircraft is read on one stand at most: among the stands whose box holds it, the one whose centre is nearest,
+ *   assigned or not. The stand model (deriveDisplayStatus) shows the reading only on a stand without a live visit.
  * - `observed` maps the normalized code of each stand that reads an aircraft to `{ aircraftId, hex, callsign,
  *   flightNumber, registration, typeIcao, since }`, `since` the instant it was first read there. It keeps its identity
  *   while none of that changes, so the stands and the map write nothing between two reads of the same parking.
@@ -101,17 +104,16 @@ export function nextStandObservations(previous = NO_OBSERVATIONS, { stands = [],
   const list = Array.isArray(aircraft) ? aircraft.filter(isSeenOnGround) : [];
   const boxes = (Array.isArray(stands) ? stands : [])
     .filter(stand => stand !== null && typeof stand === 'object' && Array.isArray(stand.geometry?.polygon))
-    .map(stand => ({ code: codeOf(stand), polygon: stand.geometry.polygon, center: stand.geometry.center,
-      assigned: isAssigned(stand) }))
+    .map(stand => ({ code: codeOf(stand), polygon: stand.geometry.polygon, center: stand.geometry.center }))
     .filter(box => box.code !== '');
   const now = finite(nowMs) ? nowMs : readingTime(Array.isArray(aircraft) ? aircraft : []);
   if (boxes.length === 0 || now === null) return before.observed.size === 0 ? before : NO_OBSERVATIONS;
 
-  // Where each aircraft is: the nearest stand whose box holds it, and none inside an assigned stand's box.
+  // Where each aircraft is: the nearest stand whose box holds it, whether OCC assigned that stand a visit or not.
   const at = new Map();
   for (const item of list) {
     const around = standsAround([item.lon, item.lat], boxes);
-    if (around.length === 0 || around.some(entry => entry.box.assigned)) continue;
+    if (around.length === 0) continue;
     around.sort((first, second) => first.distanceM - second.distanceM || first.box.code.localeCompare(second.box.code));
     const code = around[0].box.code;
     if (!at.has(code)) at.set(code, []);

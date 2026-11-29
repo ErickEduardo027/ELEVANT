@@ -3151,6 +3151,9 @@ que lee la pantalla ni su cadencia.
   «Libre» ([observación](../../frontend/private-web/src/features/maps/stands/standObservations.js),
   [modelo](../../frontend/private-web/src/features/maps/stands/standModel.js)).
   Es lo que ve ADS-B, no una asignación: la asignación del OCC manda siempre.
+- Una visita que ya hizo push-back no cuenta como asignación aunque el tablero
+  la siga listando hasta «Liberar»: un avión que estaciona después en esa
+  posición la marca «Ocupado · obs.».
 - Un avión que rueda no marca posiciones. Una posición sigue leyendo su avión
   30 s después de que sale de la caja, para que no parpadee.
 - La leyenda del mapa, la lista y la banda nombran el estado. El inspector dice
