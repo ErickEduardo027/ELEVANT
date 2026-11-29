@@ -4,7 +4,9 @@ import { sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { haversineM } from '../airport/geo';
-import { CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, closeChaseZoom } from '../kinematics/orbitCamera';
+import {
+  CLOSE_UP_ZOOM, ORBIT, ORBIT_AIR_PITCH, ORBIT_VIEWS, airPitchFloor, closeChaseZoom,
+} from '../kinematics/orbitCamera';
 import {
   createAirPicture, createDemoBlock, createDemoFlights, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_NOON,
 } from '../testing/trafficFixtures';
@@ -238,6 +240,56 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     expect(map.getSky()).toBeUndefined();
     expect(skyCalls()).toHaveLength(2);
     expect(map.styleCalls).toEqual([]);
+  });
+});
+
+describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => {
+  // The demo flight right after it appears, some 1 km over the field: high enough, close in, for the floor of the air.
+  const panelButton = name => within(screen.getByTestId('follow-3d-panel')).getByRole('button', { name });
+
+  it('«Desde arriba» close in on an aircraft in the air tilts no lower than the floor, and a tilt starts from there', () => {
+    const { map, seconds } = renderFollow3d({ appearS: 5 });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    act(() => { screen.getByRole('radio', { name: 'Desde arriba' }).click(); });
+    for (let step = 0; step < 5; step += 1) act(() => { fireEvent.click(panelButton('Acercar'), { detail: 0 }); });
+    seconds(2);
+    const sizing = { latDeg: map.getCenter().lat, viewportHeightPx: map.getContainer().clientHeight };
+    const floor = airPitchFloor({ heightM: map.getCenterElevation(), zoom: map.getZoom(), ...sizing });
+    expect(map.getCenterElevation()).toBeGreaterThan(500);
+    expect(floor).toBeGreaterThan(ORBIT_AIR_PITCH.minPitch - 1);
+    // MapLibre gives every tile the zoom of the centre at or under 60°: never there with the pivot this high.
+    expect(map.getPitch()).toBeGreaterThan(60);
+    expect(map.cameraCalls.filter(call => call.method === 'jumpTo').every(call => call.options.pitch === undefined
+      || call.options.elevation === undefined || call.options.pitch >= airPitchFloor({ heightM: call.options.elevation,
+        zoom: call.options.zoom, ...sizing }) - 1e-6)).toBe(true);
+    expect(threeProbe().view).toBe('top');
+    // «Inclinar hacia el horizonte» moves the camera at once, from the floor, not from the orbit's own 0°.
+    act(() => { fireEvent.click(panelButton('Inclinar hacia el horizonte'), { detail: 0 }); });
+    seconds(2);
+    expect(map.getPitch()).toBeGreaterThan(floor + ORBIT.tiltStepDeg - 1);
+  });
+
+  it('keeps moving the followed aircraft and the camera when the area in sight is a speck far from it', () => {
+    const { map, seconds, aircraftAt } = renderFollow3d({ appearS: 5 });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    // As MapLibre at cruise with the pivot 11.6 km up (QA of 2026-11-28): the ground in sight a speck under the camera,
+    // 2 km off the aircraft.
+    const away = map.getCenter().toArray().map((value, index) => value + (index === 0 ? 0.02 : 0));
+    const speck = [[away[0], away[1]], [away[0] + 0.001, away[1] + 0.001]];
+    vi.spyOn(map, 'getBounds').mockImplementation(() => ({ getWest: () => speck[0][0], getSouth: () => speck[0][1],
+      getEast: () => speck[1][0], getNorth: () => speck[1][1] }));
+    vi.spyOn(map, 'unproject').mockImplementation(([x, y]) => ({ lng: speck[0][0] + (x > 0 ? 0.001 : 0),
+      lat: speck[0][1] + (y > 0 ? 0 : 0.001) }));
+    const before = aircraftAt().geometry.coordinates;
+    const centre = map.getCenter().toArray();
+    seconds(6);
+    const after = aircraftAt().geometry.coordinates;
+    // The approach at some 170 kt: well over 300 m in 6 s, the camera on it.
+    expect(haversineM(before, after)).toBeGreaterThan(300);
+    expect(haversineM(centre, map.getCenter().toArray())).toBeGreaterThan(300);
+    expect(haversineM(map.getCenter().toArray(), after)).toBeLessThan(0.5);
   });
 });
 
