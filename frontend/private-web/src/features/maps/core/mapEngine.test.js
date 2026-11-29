@@ -6,6 +6,7 @@ import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
   liveEngineCount, ORBIT_AIR_TILES, TILE_LOD,
 } from './mapEngine';
+import { BASEMAP_SOURCE_ID } from '../style/basemapLayers';
 import { mercatorCameraForBounds } from './cameraPresets';
 import { occSky } from './mapSky';
 import { MAPLIBRE_WORKER_URL } from './workerUrl';
@@ -1397,8 +1398,12 @@ describe('map engine', () => {
     engine.setCameraLimits({});
     engine.jumpTo({ zoom: 16, elevation: 5_000 });
     expect([map.getMaxZoom(), map.transformConstrain]).toEqual([ENGINE_MAX_ZOOM, null]);
-    // The overlay sources are never touched: no source call at all.
-    expect(map.calls.slice(from).some(call => /Source|setTiles|setUrl|setStyle/.test(call.method))).toBe(false);
+    // The overlay sources are never touched: no source call but the base map's zoom function (2026-11-29,
+    // applyAirTileZoom), built once with MapLibre's own LOD.
+    const sourceCalls = map.calls.slice(from).filter(call => /Source|setTiles|setUrl|setStyle/.test(call.method));
+    expect(sourceCalls.map(call => [call.method, ...call.args])).toEqual([
+      ['setSourceTileLodParams', ...TILE_LOD.full, BASEMAP_SOURCE_ID],
+    ]);
   });
 
   it('a second «Seguir en 3D» in the air lowers the maxZoom to 18 again and nothing lifts it while in the air (FOLLOW-ALTITUD)', () => {
@@ -1431,6 +1436,48 @@ describe('map engine', () => {
     // Down again, the orbit gives back the latest screen limit (24) over its own 22.
     engine.setOrbitMode(false);
     expect([map.getMaxZoom(), map.transformConstrain]).toEqual([24, null]);
+  });
+
+  it('in the air no base map tile is reparsed past its z14, so a camera that travels asks for each tile once (FOLLOW-ALTITUD, 2026-11-29)', () => {
+    const context = ready(setup({ camera: { center: [-68.36, 18.57], zoom: 17 } }));
+    const { engine, map, state } = context;
+    const basemap = () => map.getSource(BASEMAP_SOURCE_ID);
+    const overlays = () => [...map.sources.values()].filter(source => source.type !== 'vector');
+    expect(basemap().type).toBe('vector');
+    // The zoom a tile under the camera wants at cruise (covering_tiles.ts: measured to the centre up at the aircraft).
+    const wants = 20.6;
+    engine.setOrbitMode(true);
+    engine.jumpTo({ center: [-68.36, 18.57], zoom: 20.9, pitch: 74, elevation: 0 });
+    expect(basemap().calculateTileZoom).toBeUndefined();
+    // From 300 m: capped at the source's maxzoom (14), a tile farther away keeps the lower zoom it wants.
+    engine.jumpTo({ zoom: 20.9, pitch: 82, elevation: 10_000 });
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    expect(basemap().calculateTileZoom(11.2, 0, 0, 0, 36.87)).toBe(11.2);
+    // The overlays (GeoJSON, raster) keep MapLibre's own.
+    expect(overlays().every(source => source.calculateTileZoom === undefined)).toBe(true);
+    // Once, not every frame.
+    const capped = basemap().calculateTileZoom;
+    for (let frame = 0; frame < 10; frame += 1) engine.jumpTo({ center: [-68.36 - frame * 1e-3, 18.57], elevation: 10_000 });
+    expect(basemap().calculateTileZoom).toBe(capped);
+    // The 3D watchdog's fewer tiles (setTileLod) in the air: its function, capped too; back to full, capped again.
+    engine.setTileLod('reduced');
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    expect(map.calls.filter(call => call.method === 'setSourceTileLodParams').at(-1).args.slice(0, 2))
+      .toEqual([...TILE_LOD.reduced]);
+    engine.setTileLod('full');
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    // A context loss rebuilds the style: its new base map is capped once it is ready.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(basemap().calculateTileZoom?.(wants, 0, 0, 0, 36.87)).toBe(14);
+    // Down under 150 m the function the source had is back, and with «Dejar de seguir» too.
+    engine.jumpTo({ zoom: 20.9, elevation: 100 });
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(wants);
+    engine.jumpTo({ zoom: 20.9, elevation: 10_000 });
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(14);
+    engine.setOrbitMode(false);
+    expect(basemap().calculateTileZoom(wants, 0, 0, 0, 36.87)).toBe(wants);
   });
 
   it('setCameraLimits and setOrbitMode do not fight: the orbit keeps zoom 22 and gives back the latest limits (M4, M9)', () => {

@@ -335,6 +335,10 @@ function createModule(state) {
       id,
       type: spec.type,
       spec,
+      // As MapLibre 6.16 once a vector source's TileJSON loaded: its maxzoom (the OCC base map's is 14), and no zoom
+      // function of its own until setSourceTileLodParams gives it one (calculateTileZoom).
+      maxzoom: Number.isFinite(spec.maxzoom) ? spec.maxzoom : (spec.type === 'vector' ? 14 : undefined),
+      calculateTileZoom: undefined,
       data: spec.data ?? null,
       setDataCalls: [],
       updateDataCalls: [],
@@ -511,7 +515,18 @@ function createModule(state) {
     setSourceTileLodParams(maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId) {
       this._requireStyle();
       this._record('setSourceTileLodParams', [maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId]);
-      this.tileLod = [maxZoomLevelsOnScreen, tileCountMaxMinRatio];
+      if (sourceId !== undefined && !this.sources.has(sourceId)) {
+        throw new Error(`There is no source with ID "${sourceId}", cannot set LOD parameters`);
+      }
+      // Each source (or the one named) gets a zoom function of its own; this one gives back the zoom asked for, tagged
+      // with the parameters it was made with.
+      for (const [id, source] of this.sources) {
+        if (sourceId !== undefined && id !== sourceId) continue;
+        const zoomOf = requestedCenterZoom => requestedCenterZoom;
+        zoomOf.lod = [maxZoomLevelsOnScreen, tileCountMaxMinRatio];
+        source.calculateTileZoom = zoomOf;
+      }
+      if (sourceId === undefined) this.tileLod = [maxZoomLevelsOnScreen, tileCountMaxMinRatio];
       return this;
     }
 

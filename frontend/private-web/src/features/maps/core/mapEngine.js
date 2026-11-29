@@ -600,6 +600,8 @@ export function createMapEngine({
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
     if (tileLod !== 'full') runWhileLoading(applyTileLod);
+    // The rebuilt style's sources in the air (FOLLOW-ALTITUD: applyAirTileZoom); applyTileLod caps them itself.
+    else if (orbitAir) runWhileLoading(applyAirTileZoom);
     if (projectionMoved) runWhileLoading(applyProjection);
   }
 
@@ -808,6 +810,57 @@ export function createMapEngine({
       map.setMaxZoom?.(orbitMaxZoom());
       map.setTransformConstrain(null);
     }
+    applyAirTileZoom();
+  }
+
+  // FOLLOW-ALTITUD (2026-11-29, integration of the QA): in the air the zoom each tile of a vector source wants is capped
+  // at the source's own maxzoom. MapLibre 6.16 (geo/projection/covering_tiles.ts) reparses a tile of the source's
+  // maxzoom at the zoom it wants (`overscaledZ`, reparseOverscaled), measured from the camera to the centre up at the
+  // aircraft (z15-z21 for the z14 tiles under the camera at cruise), and each overscaledZ is a tile of its own
+  // (tile_manager.ts: its key) that asks for the same z14 URL again (vector_tile_source.ts). Since SEG-02 the camera
+  // travels with the aircraft, so those zooms change every few seconds and the same z14 tiles were asked for 28-55
+  // times over in 45 s (map-lab.follow3d-tiles.spec.mjs). Capped, the cover is the same tiles at the same zooms, only
+  // without an overscaledZ past the source's maxzoom, so each is asked for once, and the ground 10 km below is drawn
+  // from the base map's own z14. Only `vector` sources (the base map): the overlays and the GeoJSON of the traffic are
+  // never touched. The function the source had comes back on the way down; applyTileLod caps its new ones again.
+  const AIR_CAP = Symbol('occ:airTileZoom');
+  const airZoomCaps = new Map();
+  function applyAirTileZoom() {
+    for (const [id, inner] of airZoomCaps) {
+      const source = map.getSource?.(id);
+      if (source?.calculateTileZoom?.[AIR_CAP] === true) source.calculateTileZoom = inner;
+    }
+    airZoomCaps.clear();
+    if (!orbitAir || typeof map.getSource !== 'function') return;
+    let ids = [];
+    try {
+      ids = Object.keys(map.getStyle?.()?.sources ?? {});
+    } catch {
+      // A style still loading: restoreRuntimeState caps its sources once it is ready.
+    }
+    for (const id of ids) {
+      const source = map.getSource(id);
+      if (source?.type !== 'vector') continue;
+      // MapLibre's default zoom function is not exported: setSourceTileLodParams with the LOD in use builds it.
+      if (typeof source.calculateTileZoom !== 'function' && typeof map.setSourceTileLodParams === 'function') {
+        try {
+          map.setSourceTileLodParams(...TILE_LOD[tileLod], id);
+        } catch {
+          continue;
+        }
+      }
+      const inner = source.calculateTileZoom;
+      if (typeof inner !== 'function') continue;
+      // Read on each call: the base map's TileJSON (occStyle.js: `url`) gives its maxzoom (14) only once it loaded, and
+      // a style rebuilt after a context loss is capped while it still says MapLibre's 22.
+      const capped = (...args) => {
+        const wanted = inner(...args);
+        return Number.isFinite(source.maxzoom) ? Math.min(source.maxzoom, wanted) : wanted;
+      };
+      capped[AIR_CAP] = true;
+      airZoomCaps.set(id, inner);
+      source.calculateTileZoom = capped;
+    }
   }
 
   // The height of the orbit's pivot over the field, as a jump gives it: in the air from aboveM, back down under belowM.
@@ -836,6 +889,8 @@ export function createMapEngine({
     } catch {
       // A source that went away meanwhile: the next style keeps MapLibre's own.
     }
+    // In the air its new functions are capped again (applyAirTileZoom).
+    if (orbitAir) applyAirTileZoom();
   }
 
   // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
