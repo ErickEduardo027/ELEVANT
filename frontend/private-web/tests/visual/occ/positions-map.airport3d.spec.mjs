@@ -36,7 +36,7 @@ test.describe('Mapa de posiciones: the airport of PUJ in 3D', () => {
     test(`opens in 3D on Aeródromo with the estimated structures at ${size}`, async ({ page, isolation }, testInfo) => {
       const map = await openPositions(page, isolation, { viewport });
       await expect(map).toHaveAttribute('data-occ-view', 'airfield');
-      await expect(page.getByRole('button', { name: 'Cambiar a vista 2D' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: 'Vista 3D', exact: true })).toHaveAttribute('aria-pressed', 'true');
       const views = map.getByRole('group', { name: 'Vista del mapa' });
       await expect(views.getByRole('button', { name: VIEW_LABELS.airfield, exact: true })).toBeVisible();
       await expect(views.getByRole('button', { name: VIEW_LABELS.ramp, exact: true })).toBeVisible();

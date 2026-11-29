@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { SIGNALS, STAND_STATES, TAGS } from '../../occ-ui/statusVocabulary';
 import { AIRCRAFT_SILHOUETTE_PATH, AIRCRAFT_SILHOUETTE_VIEWBOX } from '../aircraftSilhouette';
@@ -236,7 +236,7 @@ function FlightSwatch() {
 
 // The airfield items, each a small crop of the map (style/airfieldLayers.js): on the land colour, the pavement in the
 // base-map colours and the markings in --occ-text. The map draws an apron without an outline; its swatch frames the
-// patch with a hairline so its tone, barely lighter than the land, reads at this size.
+// patch with the strong joint so its tone, barely lighter than the land, reads at this size in either theme (TRA-08).
 const MARK = tokenColour('--occ-text');
 const AIRFIELD_SWATCHES = Object.freeze({
   runway: (
@@ -256,7 +256,7 @@ const AIRFIELD_SWATCHES = Object.freeze({
     </>
   ),
   apron: (
-    <rect x="3.5" y="4.5" width="13" height="11" style={{ fill: 'var(--occ-swatch-apron)', stroke: tokenColour('--occ-line'), strokeWidth: 1 }} />
+    <rect x="3.5" y="4.5" width="13" height="11" style={{ fill: 'var(--occ-swatch-apron)', stroke: tokenColour('--occ-line-strong'), strokeWidth: 1 }} />
   ),
   terminal: (
     <rect x="4.5" y="5.5" width="11" height="9" style={{ fill: 'var(--occ-swatch-building)', stroke: tokenColour('--occ-line-strong'), strokeWidth: 1 }} />
@@ -366,7 +366,9 @@ function WorldBaseSwatch({ theme }) {
   const colours = mapColorsFor(theme);
   return (
     <svg {...SWATCH_PROPS} data-swatch="world-base" data-world-base={theme === 'light' ? 'light' : 'dark'}>
-      <rect x="0" y="0" width="20" height="20" rx="2" style={{ fill: colours.basemap.land }} />
+      {/* Framed in the strong joint, so the tile of the land reads on the panel in either theme (TRA-08). */}
+      <rect x="0.5" y="0.5" width="19" height="19" rx="2" data-swatch-frame
+        style={{ fill: colours.basemap.land, stroke: tokenColour('--occ-line-strong'), strokeWidth: 1 }} />
       {theme !== 'light'
         ? <circle cx="12" cy="9" r="2.5" style={{ fill: colours.basemap.placeLabel }} />
         : <path d="M0 13 L7 8 L12 11 L20 6 L20 20 L0 20 Z" style={{ fill: colours.airports.halo, opacity: 0.35 }} />}
@@ -447,6 +449,23 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
   }
   const shownOpen = open && !asideForFollow;
   const panelId = useId();
+  const rootRef = useRef(null);
+  const buttonRef = useRef(null);
+  // Esc inside the open legend (its button or its panel) folds it and gives the focus back to its button, as the layers
+  // menu that opens in the same place (MapLayersMenu.jsx; TRA-17, QA of 2026-11-28). A listener of its own on the
+  // legend runs before the map's keys, which listen further up, on the map's root.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !shownOpen) return undefined;
+    const onKeyDown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      setOpen(false);
+      buttonRef.current?.focus();
+    };
+    root.addEventListener('keydown', onKeyDown);
+    return () => root.removeEventListener('keydown', onKeyDown);
+  });
   const { flights, states, chips, signals, tags, marks, airfield } = useMemo(() => (stands === undefined
     ? legendEntries({
       stands: standsOnScreen, flights: flightsOnScreen, chips: chipsOnScreen, marks: standMarksOnScreen, airfield: airfieldOnScreen,
@@ -491,7 +510,7 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
 
   return (
     // No position of its own: the panel is placed against the rail (occ-map.css), as the layers menu's.
-    <div data-testid="map-legend" className={className || undefined}>
+    <div ref={rootRef} data-testid="map-legend" className={className || undefined}>
       <div id={panelId} hidden={!shownOpen} className={`${RAIL_FLYOUT} w-max max-w-xs overflow-y-auto`}>
         <ul aria-label={t('legend.title')} className="grid grid-cols-2 gap-y-1.5 text-sm text-occ-text">
           {traffic.map(entry => (
@@ -578,6 +597,7 @@ export default function MapLegend({ stands, bounds = null, defaultOpen = true, f
         </ul>
       </div>
       <button
+        ref={buttonRef}
         type="button"
         aria-expanded={shownOpen}
         aria-controls={panelId}

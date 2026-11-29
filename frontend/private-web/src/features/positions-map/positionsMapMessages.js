@@ -40,10 +40,7 @@ export const positionsMapMessages = {
       notFound: 'No se encontró la posición.',
     },
     controls: {
-      view2d: 'Vista 2D',
       view3d: 'Vista 3D',
-      switchTo2d: 'Cambiar a vista 2D',
-      switchTo3d: 'Cambiar a vista 3D',
       centerPuj: 'Centrar PUJ',
       fullscreen: 'Pantalla completa',
       exitFullscreen: 'Salir de pantalla completa',
@@ -210,10 +207,7 @@ export const positionsMapMessages = {
       notFound: 'Stand not found.',
     },
     controls: {
-      view2d: '2D view',
       view3d: '3D view',
-      switchTo2d: 'Switch to 2D view',
-      switchTo3d: 'Switch to 3D view',
       centerPuj: 'Center on PUJ',
       fullscreen: 'Full screen',
       exitFullscreen: 'Exit full screen',
