@@ -13,6 +13,8 @@ const SIZES = Object.freeze([[1440, 900], [1920, 1080]]);
 const CLOUDS = 'Nubes por satélite (GOES-East, infrarrojo)';
 const RAIN = 'Lluvia estimada (IMERG)';
 const WIND = 'Viento en pista';
+// The arrow's convention, the same as the console pill's (PAN-06, 2026-11-29), in the legend and the tooltip.
+const WIND_ARROW = 'La flecha apunta hacia donde sopla';
 const GOES_TIME = '2026-11-13T14:50:00Z';
 const IMERG_TIME = '2026-11-13T14:30:00Z';
 
@@ -73,7 +75,7 @@ test.describe('map lab weather', () => {
       const live = await openLab(page, `scene=airfield-wind-live&t=${NOON}`);
       await expect(live).toHaveAttribute('data-occ-view', 'airfield');
       await labIdle(page);
-      await expect(legendEntry(page, WIND)).toHaveText(`${WIND}No oficial`);
+      await expect(legendEntry(page, WIND)).toHaveText(`${WIND}${WIND_ARROW}No oficial`);
       await expect(credits(page)).toContainText('Clima: NOAA Aviation Weather Center');
       await expect(credits(page)).not.toContainText('NASA GIBS');
       await shoot(page, testInfo, `airfield-wind-live-${width}`);
@@ -84,13 +86,14 @@ test.describe('map lab weather', () => {
       await expect(tooltip(page)).toContainText('METAR de las 10:50');
       await expect(tooltip(page)).toContainText('R08: 12 kt de frente · 6 kt de la derecha');
       await expect(tooltip(page)).toContainText('R27: 13 kt de cola · 3 kt de la izquierda');
+      await expect(tooltip(page)).toContainText(WIND_ARROW);
       await shoot(page, testInfo, `airfield-wind-tooltip-${width}`);
 
       // A stale METAR: the wind dimmed, «Sin actualizar» and still «No oficial» in the legend, and the time of its METAR
       // in the tooltip.
       await openLab(page, `scene=airfield-wind-stale&t=${NOON}`);
       await labIdle(page);
-      await expect(legendEntry(page, WIND)).toHaveText(`${WIND}Sin actualizarNo oficial`);
+      await expect(legendEntry(page, WIND)).toHaveText(`${WIND}Sin actualizar · ${WIND_ARROW}No oficial`);
       await shoot(page, testInfo, `airfield-wind-stale-${width}`);
       await hoverWind(page);
       await expect(tooltip(page)).toContainText('Sin actualizar desde las 08:00');
