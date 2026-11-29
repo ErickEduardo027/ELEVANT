@@ -22,9 +22,11 @@ afterEach(() => {
 });
 
 describe('OccLiveIndicator', () => {
-  it('shows each of the four live words with a shape', () => {
+  it('shows each live word with a shape', () => {
     const cases = [
       ['live', 'En vivo', 'dot', null],
+      // The first connection of a normal open (TRB-01) shares the half dot of a reconnect, with its own word.
+      ['connecting', 'Conectando', 'half-dot', null],
       ['reconnecting', 'Reconectando', 'half-dot', null],
       ['polling', 'Sin tiempo real', 'triangle', 'bg-occ-warn-soft'],
       ['offline', 'Sin conexión', 'octagon', 'bg-occ-danger-soft'],
@@ -38,7 +40,7 @@ describe('OccLiveIndicator', () => {
       expect(tints, state).toEqual(tint ? [tint] : []);
       view.unmount();
     }
-    // Four states, four shapes: none of them is told by colour alone.
+    // Four shapes for the four kinds of link: none of them is told by colour alone.
     expect(new Set(cases.map(([, , shape]) => shape)).size).toBe(4);
     // A state it does not know reads as offline rather than live.
     render(indicator({ state: 'connected', since: SINCE, lastOkAt: LAST_OK }));
@@ -53,6 +55,7 @@ describe('OccLiveIndicator', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     const sentences = {
+      connecting: ['Conectando', 'Abriendo la conexión en vivo.'],
       reconnecting: ['Reconectando', 'Reintentando la conexión en vivo.'],
       polling: ['Sin tiempo real', 'La pantalla se actualiza cada 25 segundos.'],
       offline: ['Sin conexión', 'Sin respuesta de ELEVANT desde las 14:02.'],

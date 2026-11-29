@@ -60,7 +60,7 @@ describe('account change observer', () => {
       { changes: [], nextCursor: 'c2', hasMore: false },
     ]);
     await f.observer.start();
-    expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(1, { limit: 100 });
+    expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(1, { from: 'latest', limit: 100 });
     expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(2, { after: 'c1', limit: 100 });
     expect(f.onChanges).toHaveBeenCalledWith(['notifications']);
     expect(f.onChanges).toHaveBeenCalledWith(['operation_messages']);
@@ -69,6 +69,59 @@ describe('account change observer', () => {
     await f.observer.reconcile();
     expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(3, { after: 'c2', limit: 100 });
     await f.observer.stop();
+  });
+
+  it('starts at the present of the account instead of replaying its whole history (TRB-01)', async () => {
+    // An empty page from the present carries the head: nothing is delivered, and the next read follows it.
+    const f = fixture([
+      { changes: [], nextCursor: 'head', hasMore: false },
+      { changes: [change('occ_planning', 'c9')], nextCursor: 'c9', hasMore: false },
+    ]);
+    await f.observer.start();
+    expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(1, { from: 'latest', limit: 100 });
+    expect(f.onChanges).not.toHaveBeenCalled();
+    await f.observer.reconcile();
+    expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(2, { after: 'head', limit: 100 });
+    expect(f.onChanges).toHaveBeenCalledExactlyOnceWith(['occ_planning']);
+    await f.observer.stop();
+
+    // An account without any change yet has no head: from then on every change of it is new, so it reads from the start.
+    const fresh = fixture([
+      { changes: [], nextCursor: null, hasMore: false },
+      { changes: [change('notifications', 'c1')], nextCursor: 'c1', hasMore: false },
+    ]);
+    await fresh.observer.start();
+    await fresh.observer.reconcile();
+    expect(fresh.api.getAccountChanges.mock.calls).toEqual([[{ from: 'latest', limit: 100 }], [{ limit: 100 }]]);
+    expect(fresh.onChanges).toHaveBeenCalledExactlyOnceWith(['notifications']);
+    await fresh.observer.stop();
+
+    // The changes of the last minutes still arrive with the first page, so a REST read that began before misses none.
+    const recent = fixture([
+      { changes: [change('notifications', 'c4'), change('occ_planning', 'c5')], nextCursor: 'c5', hasMore: false },
+      { changes: [], nextCursor: 'c5', hasMore: false },
+    ]);
+    await recent.observer.start();
+    await recent.observer.reconcile();
+    expect(recent.onChanges).toHaveBeenCalledExactlyOnceWith(['notifications', 'occ_planning']);
+    expect(recent.api.getAccountChanges).toHaveBeenNthCalledWith(2, { after: 'c5', limit: 100 });
+    await recent.observer.stop();
+
+    // A failed first read keeps asking from the present.
+    const failing = fixture([], {});
+    failing.api.getAccountChanges.mockRejectedValueOnce(new Error('offline'));
+    failing.api.getAccountChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await failing.observer.start();
+    await failing.observer.reconcile();
+    expect(failing.api.getAccountChanges.mock.calls).toEqual([[{ from: 'latest', limit: 100 }],
+      [{ from: 'latest', limit: 100 }]]);
+    await failing.observer.stop();
+
+    // `fromLatest: false` keeps the old start at the oldest change.
+    const replay = fixture([{ changes: [], nextCursor: null, hasMore: false }], { fromLatest: false });
+    await replay.observer.start();
+    expect(replay.api.getAccountChanges).toHaveBeenCalledExactlyOnceWith({ limit: 100 });
+    await replay.observer.stop();
   });
 
   it('reconciles on reconnect, focus, online and bounded poll even without hints', async () => {
@@ -120,7 +173,8 @@ describe('account change observer', () => {
     f.onChanges.mockImplementationOnce(() => { throw new Error('render failed'); });
     await f.observer.start();
     await f.observer.reconcile();
-    expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(2, { limit: 100 });
+    // Nothing was acknowledged, so the feed is asked again from the present, whose window holds that page again.
+    expect(f.api.getAccountChanges).toHaveBeenNthCalledWith(2, { from: 'latest', limit: 100 });
     expect(f.onChanges).toHaveBeenCalledTimes(2);
     await f.observer.stop();
   });
