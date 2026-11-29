@@ -28,7 +28,8 @@ export const ROUTE_SOURCE = 'occ-route';
 export const TRAFFIC_SCALES = Object.freeze({ aviam: 1.25, other: 0.85, otherGround: 0.6, selected: 1.4 });
 
 /** What the legend can list, in its order. */
-export const TRAFFIC_KINDS = Object.freeze(['aviamArrival', 'aviamDeparture', 'other', 'otherGround']);
+// `otherWorld` (MON-04, 2026-11-28): other traffic in the air as the globe of Monitoreo draws it at world scale, a dot.
+export const TRAFFIC_KINDS = Object.freeze(['aviamArrival', 'aviamDeparture', 'other', 'otherWorld', 'otherGround']);
 export const TRAFFIC_TAGS = Object.freeze(['demo', 'estimated', 'stale']);
 export const TRAIL_KINDS = Object.freeze(['live', 'estimated']);
 /**
@@ -355,6 +356,8 @@ const lineInBounds = (points, bounds) => points.some(point => isInBounds(point, 
  * - `groups`: the layers-menu groups the map shows: `traffic.aviam`, `traffic.other` and `route` unless `false`, and
  *   `traffic.trails` (the trails of the rest of the traffic) only when `true`, as the style starts them.
  * - `zoom` and `thresholds`: other traffic on the ground is drawn only from the airfield threshold up.
+ * - `worldDotsBelow` (the globe of Monitoreo: traffic/trafficLayers.js WORLD_TRAFFIC_ZOOM): below that zoom other traffic
+ *   in the air is a dot, so it brings `otherWorld` instead of `other`.
  * - `trails`: the trails FeatureCollection (traffic/trailStore.js: trailFeatures).
  * - `route`: the chosen flight's route (traffic/routeFeatures.js: buildRoute): its lines drawn inside `bounds` or across
  *   them, and its marks (points) inside them.
@@ -363,10 +366,11 @@ const lineInBounds = (points, bounds) => points.some(point => isInBounds(point, 
  *   still bring the tags `estimated` and `demo`.
  */
 export function trafficOnScreen(aircraft = [], bounds = null, { groups = {}, zoom = null, thresholds = null, trails = null,
-  route = null, parkedIds = null } = {}) {
+  route = null, parkedIds = null, worldDotsBelow = null } = {}) {
   const kinds = new Set();
   const tags = new Set();
   const groundHidden = finite(zoom) && finite(thresholds?.airfield) && zoom < thresholds.airfield;
+  const otherKind = finite(zoom) && finite(worldDotsBelow) && zoom < worldDotsBelow ? 'otherWorld' : 'other';
   const parked = idsOf(parkedIds);
   for (const item of Array.isArray(aircraft) ? aircraft : []) {
     if (!isDrawn(item) || (bounds !== null && !isInBounds([item.lon, item.lat], bounds))) continue;
@@ -383,7 +387,7 @@ export function trafficOnScreen(aircraft = [], bounds = null, { groups = {}, zoo
     else if (item.onGround === true) {
       if (groundHidden) continue;
       kinds.add('otherGround');
-    } else kinds.add('other');
+    } else kinds.add(otherKind);
     if (aviam && item.isDemo === true) tags.add('demo');
     if (item.quality === 'estimated' || item.quality === 'stale') tags.add(item.quality);
   }

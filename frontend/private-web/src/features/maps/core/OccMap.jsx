@@ -59,7 +59,7 @@ import {
   ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE, featuresById, isDrawn, isEmptyDiff, onScreenKey, sameData,
   selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen as trafficOnScreenOf,
 } from '../traffic/trafficFeatures';
-import { trafficOverlay } from '../traffic/trafficLayers';
+import { WORLD_TRAFFIC_ZOOM, trafficOverlay } from '../traffic/trafficLayers';
 import {
   SATELLITE_KEYS, SATELLITE_SOURCES, SIGMET_LAYER_IDS, STATION_LAYER_IDS, WIND_FEATURE_ID, WIND_LAYER_IDS, WIND_SOURCE,
   loopBandAt, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
@@ -1423,6 +1423,8 @@ const OccMapView = forwardRef(function OccMapView({
       ? trafficOnScreenOf(drawn, bounds, {
         groups: latest.current.groups, zoom, thresholds, trails: latest.current.shownTrails ?? null,
         route: current?.route ?? null, parkedIds: appliedRef.current.parkedIds ?? null,
+        // MON-04: on the globe other traffic is a dot below WORLD_TRAFFIC_ZOOM, and the legend says so.
+        worldDotsBelow: latest.current.hasWorld === true ? WORLD_TRAFFIC_ZOOM : null,
       })
       : NO_TRAFFIC_ON_SCREEN;
     if (onScreenKey(next) !== onScreenKey(store.get().trafficOnScreen)) store.set({ trafficOnScreen: next });
@@ -2157,7 +2159,7 @@ const OccMapView = forwardRef(function OccMapView({
       referenceOverlay({ airports: props.drawsTraffic, theme: props.theme, world: props.hasWorld }),
       ...(props.drawsStands ? [standOverlay({ labels: props.standLabels, theme: props.theme })] : []),
       ...(props.drawsFlights ? [flightOverlay()] : []),
-      ...(props.drawsTraffic ? [trafficOverlay({ theme: props.theme })] : []),
+      ...(props.drawsTraffic ? [trafficOverlay({ theme: props.theme, world: props.hasWorld })] : []),
       // The weather (PR M8): the satellite images under the references, the wind over the stands.
       ...(props.drawsWeather ? [weatherOverlay({ regional: props.drawsRegional })] : []),
       ...props.overlays,

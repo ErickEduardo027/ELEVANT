@@ -152,6 +152,9 @@ describe('map messages', () => {
       .map(key => es(`legend.traffic.${key}`))).toEqual(['Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale',
       'Otro tráfico', 'Otro tráfico en tierra', 'Estela', 'Estela estimada']);
     expect(en('legend.traffic.aviamDeparture')).toBe('AVIAM departure');
+    // MON-04: the dot of other traffic at world scale on the globe of Monitoreo.
+    expect([es('legend.traffic.otherWorld'), en('legend.traffic.otherWorld')])
+      .toEqual(['Otro tráfico (punto a escala mundial)', 'Other traffic (dot at world scale)']);
     // The tag: GND on the ground. «est.» and «Sin actualizar desde las {time}» are the vocabulary's (TAGS), so the map
     // has no words of its own for a stale position: no age, no «Sin señal».
     expect(es('traffic.ground')).toBe('GND');

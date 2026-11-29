@@ -42,6 +42,7 @@ export const mapMessages = {
         aviamArrival: 'Vuelo de AVIAM que llega',
         aviamDeparture: 'Vuelo de AVIAM que sale',
         other: 'Otro tráfico',
+        otherWorld: 'Otro tráfico (punto a escala mundial)',
         otherGround: 'Otro tráfico en tierra',
         // PR M5: what the 3D aircraft wear up close (aircraft/instancePlan.js: liveries).
         aviam3dHint: 'En 3D, de cerca, con la librea de su aerolínea',
@@ -681,6 +682,7 @@ export const mapMessages = {
         aviamArrival: 'AVIAM arrival',
         aviamDeparture: 'AVIAM departure',
         other: 'Other traffic',
+        otherWorld: 'Other traffic (dot at world scale)',
         otherGround: 'Other traffic on the ground',
         aviam3dHint: 'In 3D, up close, in its airline livery',
         other3dHint: 'In 3D, without a livery',

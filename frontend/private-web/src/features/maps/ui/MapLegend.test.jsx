@@ -616,6 +616,12 @@ describe('MapLegend', () => {
     // Only what is on screen: other traffic alone, and nothing at all without traffic or flights.
     rerender(withTraffic({ kinds: ['other'], tags: [], trails: [] }));
     expect(legendItems()).toEqual(['Otro tráfico', FLIGHT_ENTRY]);
+    // MON-04: on the globe of Monitoreo, at world scale, other traffic is the dot the map draws.
+    rerender(withTraffic({ kinds: ['otherWorld'], tags: [], trails: [] }));
+    expect(legendItems()).toEqual(['Otro tráfico (punto a escala mundial)', FLIGHT_ENTRY]);
+    const dot = screen.getByTestId('map-legend').querySelector('[data-traffic-swatch="otherWorld"] circle');
+    expect(dot.style.fill).toBe('var(--occ-faint)');
+    expect(dot.style.stroke).toBe('var(--occ-nav)');
     rerender(
       <OccMapContext.Provider value={{ ...OCC_MAP_IDLE, trafficOnScreen: { kinds: [], tags: [], trails: [] } }}>
         <MapLegend />
