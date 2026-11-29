@@ -59,7 +59,9 @@ export default function OccStatTile({
     <div data-occ-stat="" data-tone={lit ? tone : 'neutral'} className={`min-w-0 ${className}`}>
       <dt className="flex items-center gap-1.5 text-xs font-medium text-occ-muted">
         {lit ? <OccGlyph name={tone} /> : null}
-        <span className="min-w-0">{label}</span>
+        {/* On a strip (compact) the label keeps to its tile's width, cut with an ellipsis, the whole of it in its title
+            and its accessible name (PAN-12, 29 November 2026). */}
+        <span className={compact ? 'min-w-0 truncate' : 'min-w-0'} title={compact ? label : undefined}>{label}</span>
         {lit ? <span className="sr-only">{`, ${SIGNALS[tone][language]}`}</span> : null}
       </dt>
       <dd className={`mt-0.5 ${compact ? FIGURE_COMPACT : FIGURE}`}>

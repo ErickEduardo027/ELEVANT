@@ -23,10 +23,10 @@ const FIGURES = Object.freeze([
 ]);
 
 // The strip never wraps (PAN-12, 29 November 2026): a second row of figures covered the map under it at 1366 and
-// 1440 px. Its six tiles share the line, each label cut with an ellipsis when it does not fit (the whole label stays in
-// the DOM, and the hint too), with a narrower padding below 1600 px.
+// 1440 px. Its six tiles share the line, each label cut with an ellipsis when it does not fit (OccStatTile's
+// `compact`: the whole label stays in its title and in the DOM, and the hint too), with a narrower padding below 1600 px.
 const STRIP_LIST = 'flex h-full flex-nowrap items-stretch divide-x divide-occ-line';
-const STRIP_TILE = 'min-w-0 flex-1 basis-0 px-2 py-1 min-[1600px]:px-3 [&_dt]:whitespace-nowrap [&_dt>span]:truncate';
+const STRIP_TILE = 'min-w-0 flex-1 basis-0 px-2 py-1 min-[1600px]:px-3 [&_dt]:whitespace-nowrap';
 
 /** The line a figure says of its count `figures[figure.detail]`, once it is above zero; `null` otherwise. */
 function detailOf(figure, figures, t) {

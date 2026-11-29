@@ -67,5 +67,7 @@ describe('AltitudeLegend', () => {
     expect(css).toMatch(/--occ-map-scale-room:\s*9rem;/);
     expect(css).not.toMatch(/- 7rem/);
     expect(css.match(/- var\(--occ-map-scale-room\)/g)).toHaveLength(2);
+    // With «40,000+» at the end, «30,000» gives way on any scale the key can be (at most 30rem wide).
+    expect(css).toMatch(/@container \(max-width: 38rem\) \{\s*\.occ-map \.occ-map-altitude \[data-altitude-tick="30000"\] \{\s*visibility: hidden;/);
   });
 });

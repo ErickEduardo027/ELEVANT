@@ -83,7 +83,9 @@ describe('FiguresPanel', () => {
     expect(strip.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
     for (const tile of panel.querySelectorAll('[data-occ-stat]')) {
       expect(tile.className).toContain('min-w-0');
-      expect(tile.className).toContain('[&_dt>span]:truncate');
+      const label = tile.querySelector('dt span:not(.sr-only)');
+      expect(label.className).toContain('truncate');
+      expect(label).toHaveAttribute('title', label.textContent);
       expect(tile.className).toContain('px-2');
     }
     cleanup();
