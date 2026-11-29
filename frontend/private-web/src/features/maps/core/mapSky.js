@@ -1,4 +1,5 @@
 import { occColor } from '../../occ-ui/occPalette';
+import { dayPhase, sunPosition } from '../traffic/solar';
 
 // The sky of the OCC map (M4, 2026-11-28): MapLibre's own sky (setSky, a property of the style, so never a setStyle),
 // on for the 3D views and while «Seguir en 3D» follows an aircraft, off in 2D. A tilted camera then sees a horizon that
@@ -23,16 +24,33 @@ const SKY_PROPERTIES = Object.freeze(['sky-color', 'horizon-color', 'fog-color',
   'fog-ground-blend', 'atmosphere-blend']);
 
 // The palette's tokens of each theme: in dark a slate sky over a blue-grey horizon, in light a pale blue sky
-// over a white horizon; the fog is the map's canvas, so the far ground melts into it.
+// over a white horizon; the fog is the map's canvas, so the far ground melts into it. QA-CAMARA-CRUCERO (2026-11-28):
+// the part of the day (traffic/solar.js: dayPhase of the sun over the airfield) tints them within the palette: by day
+// the dark sky is the blue-grey and its horizon a pale haze (--occ-line-strong), in the twilight the horizon glows a dim
+// amber (--occ-warn-soft), and at night, or without a known time, the sky is M4's.
 const SKY_TOKENS = Object.freeze({
-  dark: Object.freeze({ sky: '--occ-nav', horizon: '--occ-accent-soft', fog: '--occ-canvas' }),
-  light: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-panel', fog: '--occ-canvas' }),
+  dark: Object.freeze({
+    night: Object.freeze({ sky: '--occ-nav', horizon: '--occ-accent-soft', fog: '--occ-canvas' }),
+    twilight: Object.freeze({ sky: '--occ-nav', horizon: '--occ-warn-soft', fog: '--occ-canvas' }),
+    day: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-line-strong', fog: '--occ-canvas' }),
+  }),
+  light: Object.freeze({
+    night: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-panel', fog: '--occ-canvas' }),
+    twilight: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-warn-soft', fog: '--occ-canvas' }),
+    day: Object.freeze({ sky: '--occ-accent-soft', horizon: '--occ-panel', fog: '--occ-canvas' }),
+  }),
 });
 
-/** The SkySpecification of the OCC map in `theme` ('dark' by default, or 'light'); a new object each call. */
-export function occSky(theme = 'dark') {
+/** The parts of the day the sky knows (traffic/solar.js: dayPhase). */
+export const SKY_PHASES = Object.freeze(['day', 'twilight', 'night']);
+
+/**
+ * The SkySpecification of the OCC map in `theme` ('dark' by default, or 'light') at `phase` of the day ('day',
+ * 'twilight' or 'night'; the night's, M4's sky, for anything else); a new object each call.
+ */
+export function occSky(theme = 'dark', { phase = 'night' } = {}) {
   const name = theme === 'light' ? 'light' : 'dark';
-  const tokens = SKY_TOKENS[name];
+  const tokens = SKY_TOKENS[name][SKY_PHASES.includes(phase) ? phase : 'night'];
   return {
     'sky-color': occColor(tokens.sky, name),
     'horizon-color': occColor(tokens.horizon, name),
@@ -50,7 +68,16 @@ export function skyWanted({ pitchMode, following3d = false } = {}) {
   return pitchMode === '3d' || following3d === true;
 }
 
-/** The sky the map should show now: occSky(theme) when skyWanted, else null (none). */
-export function skyFor({ theme = 'dark', pitchMode, following3d = false } = {}) {
-  return skyWanted({ pitchMode, following3d }) ? occSky(theme) : null;
+/** The sky the map should show now: occSky(theme, { phase }) when skyWanted, else null (none). */
+export function skyFor({ theme = 'dark', pitchMode, following3d = false, phase = 'night' } = {}) {
+  return skyWanted({ pitchMode, following3d }) ? occSky(theme, { phase }) : null;
+}
+
+/**
+ * The part of the day for the sky at `nowMs` where the sun stands over `lngLat` (traffic/solar.js: sunPosition and
+ * dayPhase), or 'night' (M4's sky) without a finite instant or place.
+ */
+export function skyPhaseAt(nowMs, lngLat) {
+  if (!Number.isFinite(nowMs) || !Array.isArray(lngLat) || !lngLat.every(Number.isFinite)) return 'night';
+  return dayPhase(sunPosition(nowMs, lngLat).elevationDeg);
 }
