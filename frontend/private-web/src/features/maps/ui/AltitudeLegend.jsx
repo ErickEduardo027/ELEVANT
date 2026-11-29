@@ -13,7 +13,6 @@ import { ALTITUDE_STOPS_FT, altitudeGradient, mapColorsFor } from '../style/mapC
 // it to its title and opens it again; folded it stays out of the way of the panels. Equal steps between the stops, as
 // the ADS-B maps the OCC knows draw it: the low altitudes, where the airport works, get as much room as the high ones.
 
-const THIN_SPACE = ' ';
 // Which ticks a narrow scale leaves out first (occ-map.css): the minor ones, then all but the ends and 10 000 ft, and
 // last 10 000 ft, so the narrowest scale keeps only its ends.
 const MINOR_TICKS = new Set([500, 2000, 6000, 30000]);
@@ -22,21 +21,28 @@ const levelOf = feet => {
   if (MAJOR_TICKS.has(feet)) return 'major';
   return MINOR_TICKS.has(feet) ? 'minor' : 'middle';
 };
-const tickText = (feet, last) => `${String(feet).replace(/\B(?=(\d{3})+(?!\d))/g, THIN_SPACE)}${last ? '+' : ''}`;
+// MON-10 (QA of Monitoreo, 2026-11-28): the ticks in the number format of the readings beside them (ui/Follow3dPanel.jsx,
+// Intl.NumberFormat of the language's locale), not a format of their own.
+const tickText = (format, feet, last) => `${format.format(feet)}${last ? '+' : ''}`;
 
-/** The ticks of the scale: `[{ feet, text, at }]`, `at` the share of the bar in percent. */
-export function altitudeTicks() {
+/**
+ * The ticks of the scale in `locale` (the language's, i18n/languageStore.js: localeFor): `[{ feet, text, at }]`, `at` the
+ * share of the bar in percent.
+ */
+export function altitudeTicks(locale = 'es-DO') {
+  const format = new Intl.NumberFormat(locale);
   const last = ALTITUDE_STOPS_FT.length - 1;
-  return ALTITUDE_STOPS_FT.map((feet, index) => ({ feet, text: tickText(feet, index === last), at: (index / last) * 100 }));
+  return ALTITUDE_STOPS_FT.map((feet, index) => ({ feet, text: tickText(format, feet, index === last),
+    at: (index / last) * 100 }));
 }
 
 /** The altitude scale of an OccMap that draws traffic; nothing without traffic on screen or a map that cannot draw. */
 export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
   const { trafficOnScreen, engineStatus } = useOccMap();
-  const { t } = useTranslation(mapMessages);
+  const { t, locale } = useTranslation(mapMessages);
   const [open, setOpen] = useState(defaultOpen);
   if (engineStatus === 'unavailable' || !(trafficOnScreen?.kinds?.length > 0)) return null;
-  const ticks = altitudeTicks();
+  const ticks = altitudeTicks(locale);
   const { ground } = mapColorsFor(theme).altitude;
   return (
     <div data-testid="altitude-legend" data-open={open ? 'true' : 'false'}

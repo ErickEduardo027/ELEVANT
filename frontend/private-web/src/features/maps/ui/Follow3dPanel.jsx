@@ -114,7 +114,8 @@ function Fact({ label, children }) {
   );
 }
 
-const signed = value => (value > 0 ? `+${value}` : String(value));
+// MON-10 (2026-11-28): the vertical speed in the number format of the other readings, its sign always shown but at 0.
+const signed = (value, locale) => new Intl.NumberFormat(locale, { signDisplay: 'exceptZero' }).format(value);
 
 /**
  * The panel; nothing while the map does not follow in 3D. `flights` are the screen's map flight rows (the followed
@@ -242,7 +243,7 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
               <dl className="grid grid-cols-2 gap-1">
                 <Reading label={t('follow3d.altitude')} value={altitude} unit={facts.altitude.ground ? null : 'ft'} />
                 <Reading label={t('follow3d.speed')} value={facts.speedKt} unit="kt" />
-                <Reading label={t('follow3d.vertical')} value={finite(facts.verticalFpm) ? signed(facts.verticalFpm) : null}
+                <Reading label={t('follow3d.vertical')} value={finite(facts.verticalFpm) ? signed(facts.verticalFpm, locale) : null}
                   unit="ft/min" />
                 <Reading label={t('follow3d.heading')}
                   value={finite(facts.headingDeg) ? `${String(facts.headingDeg).padStart(3, '0')}°` : null} />

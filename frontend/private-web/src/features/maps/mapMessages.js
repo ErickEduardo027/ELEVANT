@@ -1063,7 +1063,8 @@ export const mapMessages = {
       ground: 'On the ground',
       speed: 'Speed',
       vertical: 'Vertical',
-      heading: 'Heading',
+      // MON-10: the direction it flies over the ground (the feed's `track`), as «Rumbo» says in Spanish.
+      heading: 'Track',
       squawk: 'Squawk',
       distance: 'To Punta Cana',
       distanceEta: '{nm} NM · arrives in {min} min',

@@ -169,6 +169,19 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     expect(screen.getByRole('radio', { name: 'Persecución' })).toBeInTheDocument();
   });
 
+  it('reads its instruments in the language\'s number format, and in English the direction is «Track» (MON-10)', () => {
+    resetLanguageForTests('en');
+    const { seconds } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    const panel = within(screen.getByTestId('follow-3d-panel'));
+    expect(panel.getByText('Track')).toBeInTheDocument();
+    expect(panel.queryByText('Heading')).not.toBeInTheDocument();
+    const vertical = panel.getByText('Vertical').closest('div').querySelector('dd span').textContent;
+    // A climb or a descent always carries its sign, in the format of the altitude beside it (no bare «-1200»).
+    expect(vertical).toMatch(/^[+-]\d{1,3}(,\d{3})*$/);
+  });
+
   it('turns, tilts and zooms from the panel and by a drag without ending follow mode', () => {
     const { map, seconds } = renderFollow3d();
     act(() => { screen.getByRole('button', { name: 'start' }).click(); });
