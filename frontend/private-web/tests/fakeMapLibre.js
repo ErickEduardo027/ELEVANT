@@ -24,7 +24,7 @@
 //   `error` for it); there is no style while the context is lost or before `style.load`, and `setTiles` of a raster
 //   source drops its tiles, as MapLibre reloads them.
 // Camera moves are applied at once and fire their events synchronously: movestart, zoomstart, rotatestart and
-// pitchstart for what changes, moveend. A person's gesture is `emit(map, 'dragstart', { originalEvent })` and the like,
+// pitchstart for what changes, move, moveend. A person's gesture is `emit(map, 'dragstart', { originalEvent })` and the like,
 // ended with `emit(map, 'moveend', { originalEvent })`. A double click is `doubleClick(map, { point, lngLat })`: the
 // `dblclick` listeners first, then MapLibre's double-click zoom unless one of them prevented it.
 //
@@ -155,6 +155,17 @@ class FakeNavigationControl extends FakeControl {
 
 class FakeScaleControl extends FakeControl {
   static controlClass = 'maplibregl-ctrl-scale';
+
+  constructor(options = {}) {
+    super(options);
+    this.unitCalls = [];
+  }
+
+  // As MapLibre 6.16's setUnit: the unit changes and the scale is drawn again.
+  setUnit(unit) {
+    this.options.unit = unit;
+    this.unitCalls.push(unit);
+  }
 }
 
 class FakeAttributionControl extends FakeControl {
@@ -570,7 +581,7 @@ function createModule(state) {
     }
 
     // As MapLibre 6.16's jumpTo and easeTo: movestart, then zoomstart/rotatestart/pitchstart (each with its end) for what
-    // changes, then moveend. Every event carries `originalEvent` only when the move does (a test standing in for a
+    // changes, then move and moveend. Every event carries `originalEvent` only when the move does (a test standing in for a
     // person's gesture passes one in the options); the moves code makes carry none.
     _move(method, options, camera = options) {
       this._record(method, [options]);
@@ -585,6 +596,7 @@ function createModule(state) {
         this._fire(`${type}start`, { originalEvent });
         this._fire(`${type}end`, { originalEvent });
       }
+      this._fire('move', { originalEvent });
       this._fire('moveend', { originalEvent });
       return this;
     }

@@ -2,6 +2,7 @@ import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/
 import { collapseCompactAttribution } from './attribution';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
+import { scaleSpanM, scaleUnitFor } from './mapScale';
 
 // The only module of the OCC maps that constructs a MapLibre Map (design A2). Everything a screen draws is declared in
 // the style document (style/occStyle.js); the engine is the thin imperative shell around it:
@@ -163,6 +164,8 @@ export function createMapEngine({
   let lastTileReloadAt = -Infinity;
   let attributionControl = null;
   let scaleControl = null;
+  // The unit the scale control writes (SEG-10): every new control starts in nautical miles.
+  let scaleUnit = 'nautical';
   let customAttribution = attribution;
   let attributionPristine = true;
   // Whether a person is moving the map: from the start of a gesture until the move ends.
@@ -513,12 +516,24 @@ export function createMapEngine({
     attributionControl = new maplibre.AttributionControl({ compact: true, customAttribution });
     map.addControl(attributionControl, 'bottom-right');
     scaleControl = new maplibre.ScaleControl({ unit: 'nautical' });
+    scaleUnit = 'nautical';
     map.addControl(scaleControl, 'bottom-right');
     attributionPristine = true;
     container.querySelector(`${ATTRIBUTION_SELECTOR} > summary`)?.addEventListener('click', () => {
       attributionPristine = false;
     }, { once: true });
     keepAttributionClosed();
+    syncScaleUnit();
+  }
+
+  // Metres below 0.1 NM, nautical miles above (SEG-10, core/mapScale.js). Runs on every move, and asks the control to
+  // draw again only when the unit changes: setUnit draws it at once in the new unit.
+  function syncScaleUnit() {
+    if (!live() || scaleControl === null) return;
+    const unit = scaleUnitFor(scaleSpanM(map));
+    if (unit === null || unit === scaleUnit) return;
+    scaleUnit = unit;
+    scaleControl.setUnit?.(unit);
   }
 
   function readCamera() {
@@ -758,6 +773,7 @@ export function createMapEngine({
       const key = event?.originalEvent;
       if (key?.type === 'keydown' && PAN_KEYS.has(key.key) && !key.shiftKey) gesture('pan');
     });
+    listen('move', syncScaleUnit);
     listen('moveend', event => {
       interacting = false;
       onCamera?.(readCamera(), { byUser: Boolean(event?.originalEvent) });

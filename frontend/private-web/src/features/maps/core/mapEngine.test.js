@@ -1682,6 +1682,34 @@ describe('map engine', () => {
     expect(engine.getVisibleBounds(insets)).toBeNull();
   });
 
+  it('writes the scale in metres below 0.1 NM and in nautical miles above, setting the unit only when it changes (SEG-10)', () => {
+    const { engine, fake, map } = setup({ camera: { center: [-68.3634, 18.5674], zoom: 14, pitch: 0 } });
+    const scaleOf = () => map.controls.find(entry => entry.control instanceof fake.module.ScaleControl).control;
+    const first = scaleOf();
+    expect(first.options.unit).toBe('nautical');
+    expect(first.unitCalls).toEqual([]);
+    map.jumpTo({ zoom: 19 });
+    expect(first.options.unit).toBe('metric');
+    // Moves that cross nothing ask nothing of the control.
+    map.jumpTo({ zoom: 18 });
+    map.jumpTo({ center: [-68.36, 18.57] });
+    expect(first.unitCalls).toEqual(['metric']);
+    map.jumpTo({ zoom: 14 });
+    expect(first.unitCalls).toEqual(['metric', 'nautical']);
+
+    // A new attribution brings a new scale control, which starts nautical and follows the same rule at once.
+    map.jumpTo({ zoom: 19 });
+    engine.setAttribution('OCC · Datos de aeronaves: adsb.fi');
+    const renewed = scaleOf();
+    expect(renewed).not.toBe(first);
+    expect(renewed.unitCalls).toEqual(['metric']);
+    map.jumpTo({ zoom: 14 });
+    expect(renewed.unitCalls).toEqual(['metric', 'nautical']);
+    expect(first.unitCalls).toEqual(['metric', 'nautical', 'metric']);
+    // One listener of the engine for every control it makes.
+    expect(map.listenerCount('move')).toBe(1);
+  });
+
   it('setAttribution replaces the attribution and keeps it in the corner, closed', () => {
     const { engine, map } = setup({ attribution: 'OCC' });
     engine.setAttribution('OCC · Datos de aeronaves: adsb.fi');

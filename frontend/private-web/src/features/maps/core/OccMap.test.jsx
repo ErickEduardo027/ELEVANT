@@ -907,7 +907,7 @@ describe('OccMap', () => {
     loadStyle(map);
     expect(map.options.locale).toMatchObject({
       'Map.Title': 'Mapa del OCC', 'NavigationControl.ZoomIn': 'Acercar', 'NavigationControl.ZoomOut': 'Alejar',
-      'ScaleControl.NauticalMiles': 'NM',
+      'ScaleControl.NauticalMiles': 'NM', 'ScaleControl.Meters': 'm', 'ScaleControl.Kilometers': 'km',
     });
     expect(map.getPitch()).toBe(0);
     rerender({ pitchMode: '3d', groups: { 'buildings-3d': true } });

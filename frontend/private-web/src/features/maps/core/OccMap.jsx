@@ -571,6 +571,8 @@ function engineLocale(t, mapLabel) {
     'NavigationControl.ResetBearing': t('controls.resetBearing'),
     'AttributionControl.ToggleAttribution': t('controls.attribution'),
     'ScaleControl.NauticalMiles': t('controls.nauticalMiles'),
+    'ScaleControl.Meters': t('controls.metres'),
+    'ScaleControl.Kilometers': t('controls.kilometres'),
   };
 }
 
