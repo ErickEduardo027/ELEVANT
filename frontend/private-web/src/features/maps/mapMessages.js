@@ -1058,7 +1058,8 @@ export const mapMessages = {
       registration: 'Registration',
       route: 'Route',
       altitude: 'Altitude',
-      ground: 'On the ground',
+      // SEG-09: as short as «En tierra», so the reading fits its tile whole.
+      ground: 'On ground',
       speed: 'Speed',
       vertical: 'Vertical',
       heading: 'Heading',

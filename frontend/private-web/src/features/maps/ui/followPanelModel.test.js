@@ -31,7 +31,7 @@ describe('the follow panel model (CN-30)', () => {
     expect(facts).toMatchObject({
       title: 'AA465', subtitle: 'AAL465', airline: 'American Airlines', type: 'A321', registration: 'ZZ-AA465',
       from: 'MIA', to: 'PUJ', altitude: { ft: 3_800, ground: false }, speedKt: 261, verticalFpm: -900, headingDeg: 120,
-      squawk: '2531', phase: 'approach', source: 'live',
+      squawk: '2531', phase: 'approach', source: 'live', estimated: false,
     });
     expect(facts.distanceNm).toBeCloseTo(20, 0);
     // 20 NM at 261 kt: about 5 minutes.
@@ -41,7 +41,8 @@ describe('the follow panel model (CN-30)', () => {
   it('reads other traffic without a row, and a departure from the station', () => {
     const other = flightFacts({ ...AIRBORNE, kind: 'other', flightKey: null, flightNumber: null, callsign: 'ACA1410' }, null,
       { station: STATION });
-    expect(other).toMatchObject({ title: 'ACA1410', airline: 'ACA', from: null, to: null });
+    // SEG-11: the airline's name, never the bare designator of its callsign.
+    expect(other).toMatchObject({ title: 'ACA1410', airline: 'Air Canada', from: null, to: null });
     const departing = flightFacts({ ...AIRBORNE, direction: 'Departure', vrateMs: 2_000 * FPM, phase: null },
       { ...ROW, direction: 'Departure', counterpart: { iataCode: 'PTY' } }, { station: STATION });
     expect(departing).toMatchObject({ from: 'PUJ', to: 'PTY', etaMin: null, phase: 'climb' });
@@ -61,6 +62,25 @@ describe('the follow panel model (CN-30)', () => {
     expect(flightFacts({ ...AIRBORNE, onGround: true, altM: 14 }, ROW, { station: STATION })).toMatchObject({
       altitude: { ft: null, ground: true }, verticalFpm: null, etaMin: null,
     });
+  });
+
+  it('SEG-11: names the airline as the inspectors do, from its designator before a name in capitals', () => {
+    const upper = { ...ROW, airline: { name: 'DELTA AIRLINES', iataCode: 'DL', icaoCode: 'DAL' } };
+    expect(flightFacts(AIRBORNE, upper, { station: STATION }).airline).toBe('Delta Air Lines');
+    const unknown = { ...ROW, airline: { name: 'ZETA AIR DE PRUEBA', iataCode: 'ZZ', icaoCode: 'ZZZ' } };
+    expect(flightFacts(AIRBORNE, unknown, { station: STATION }).airline).toBe('Zeta Air De Prueba');
+    const other = { ...AIRBORNE, kind: 'other', flightKey: null, flightNumber: null };
+    expect(flightFacts({ ...other, callsign: 'DWI512' }, null, { station: STATION }).airline).toBe('Arajet');
+    expect(flightFacts({ ...other, callsign: 'TOM42' }, null, { station: STATION }).airline).toBe('TUI Airways');
+    // A designator the table does not know: no name rather than the bare code (the callsign already says it).
+    expect(flightFacts({ ...other, callsign: 'KSZ810' }, null, { station: STATION }).airline).toBeNull();
+  });
+
+  it('MON-13: says when the position is estimated from the schedule', () => {
+    expect(flightFacts({ ...AIRBORNE, quality: 'estimated' }, ROW, { station: STATION }))
+      .toMatchObject({ source: 'estimated', estimated: true });
+    expect(flightFacts({ ...AIRBORNE, quality: 'stale' }, ROW, { station: STATION }))
+      .toMatchObject({ source: 'stale', estimated: false });
   });
 
   it('reads the operation of an ELEVANT flight: code, state, stand, times, delay and milestones', () => {

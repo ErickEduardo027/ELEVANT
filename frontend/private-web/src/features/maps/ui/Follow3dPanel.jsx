@@ -6,6 +6,8 @@ import { BUSINESS_TIME_ZONE } from '../../../services/businessDay';
 import { buildMilestonePhases } from '../../occ-ui/milestonePhases';
 import OccMilestoneStrip from '../../occ-ui/OccMilestoneStrip';
 import OccPlate from '../../occ-ui/OccPlate';
+import OccStandSwatch from '../../occ-ui/OccStandSwatch';
+import { TAGS } from '../../occ-ui/statusVocabulary';
 import { PUJ_ARP } from '../core/cameraPresets';
 import { useOccMap } from '../core/OccMapContext';
 import { ORBIT_VIEW_NAMES } from '../kinematics/orbitCamera';
@@ -27,6 +29,10 @@ import { flightFacts, operationFacts } from './followPanelModel';
 //   of its assigned agents and services and notes of it, or a node). Other traffic shows the
 //   flight alone.
 // The content is this component's; `className` adds to where it sits.
+// QA-SEGUIR3D (2026-11-29): a reading in words («En tierra», «On ground») is set smaller and never cut (SEG-09); an
+// aircraft whose position is estimated from the schedule (`quality: 'estimated'`, MON-13) says so under its route, with
+// the dashed swatch and the sentence of the data block, and marks every reading taken from that position «est.» in a
+// dashed tile, never as a live reading.
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const noSubscription = () => () => {};
@@ -92,13 +98,21 @@ function HoldButton({ label, icon, onStep, onHold }) {
   );
 }
 
-/** One instrument: its name and its reading, the reading large. */
-function Reading({ label, value, unit = null }) {
+/**
+ * One instrument: its name and its reading, the reading large; a reading in words (`words`) smaller and whole, and an
+ * estimated one (`estimated`, the vocabulary's «est.») in a dashed tile with the mark after its name.
+ */
+function Reading({ label, value, unit = null, words = false, estimated = null }) {
   return (
-    <div className="min-w-0 rounded border border-occ-line bg-occ-canvas px-2 py-1.5">
-      <dt className="text-xs text-occ-muted">{label}</dt>
-      <dd className="mt-0.5 flex items-baseline gap-1 font-mono text-lg font-semibold leading-6 text-occ-text">
-        <span className="truncate">{value ?? '—'}</span>
+    <div data-estimated={estimated ? 'true' : undefined}
+      className={`min-w-0 rounded border border-occ-line bg-occ-canvas px-2 py-1.5${estimated ? ' border-dashed' : ''}`}>
+      <dt className="flex items-baseline gap-1 text-xs text-occ-muted">
+        <span className="truncate">{label}</span>
+        {estimated && <span data-occ-tag="estimated" className="shrink-0 font-semibold text-occ-text">{estimated}</span>}
+      </dt>
+      <dd className={`mt-0.5 flex items-baseline gap-1 font-mono font-semibold text-occ-text ${words
+        ? 'text-sm leading-6' : 'text-lg leading-6'}`}>
+        <span className={words ? 'break-words' : 'truncate'}>{value ?? '—'}</span>
         {unit !== null && value !== null && <span className="text-xs font-normal text-occ-muted">{unit}</span>}
       </dd>
     </div>
@@ -160,6 +174,8 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
     else if (operation.delayMin > 0) delay = t('follow3d.delayMin', { min: operation.delayMin });
     else delay = t('follow3d.earlyMin', { min: -operation.delayMin });
   }
+  // MON-13: the readings of a position estimated from the schedule carry the vocabulary's «est.».
+  const estimatedTag = facts?.estimated ? (TAGS.estimated[language] ?? TAGS.estimated.es) : null;
   let view3dNotice = null;
   if (view3d?.follow === 'failed') view3dNotice = 'view3dFailed';
   else if (view3d?.notice === 'paused') view3dNotice = 'view3dPaused';
@@ -239,18 +255,31 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
                   {t(`follow3d.phases.${facts.phase}`)}
                 </span>
               </div>
+              {estimatedTag && (
+                <p data-follow-source="estimated" className="flex items-start gap-1.5 text-xs text-occ-text">
+                  <OccStandSwatch tag="estimated" />
+                  <span>{TAGS.estimated.description[language] ?? TAGS.estimated.description.es}</span>
+                </p>
+              )}
               <dl className="grid grid-cols-2 gap-1">
-                <Reading label={t('follow3d.altitude')} value={altitude} unit={facts.altitude.ground ? null : 'ft'} />
-                <Reading label={t('follow3d.speed')} value={facts.speedKt} unit="kt" />
+                <Reading label={t('follow3d.altitude')} value={altitude} unit={facts.altitude.ground ? null : 'ft'}
+                  words={facts.altitude.ground} estimated={estimatedTag} />
+                <Reading label={t('follow3d.speed')} value={facts.speedKt} unit="kt" estimated={estimatedTag} />
                 <Reading label={t('follow3d.vertical')} value={finite(facts.verticalFpm) ? signed(facts.verticalFpm) : null}
-                  unit="ft/min" />
+                  unit="ft/min" estimated={estimatedTag} />
                 <Reading label={t('follow3d.heading')}
-                  value={finite(facts.headingDeg) ? `${String(facts.headingDeg).padStart(3, '0')}°` : null} />
+                  value={finite(facts.headingDeg) ? `${String(facts.headingDeg).padStart(3, '0')}°` : null}
+                  estimated={estimatedTag} />
               </dl>
               <dl>
                 {facts.airline && <Fact label={t('follow3d.airline')}>{facts.airline}</Fact>}
                 {facts.squawk && <Fact label={t('follow3d.squawk')}><span className="font-mono">{facts.squawk}</span></Fact>}
-                {distance && <Fact label={t('follow3d.distance')}>{distance}</Fact>}
+                {distance && (
+                  <Fact label={t('follow3d.distance')}>
+                    {distance}
+                    {estimatedTag && <span data-occ-tag="estimated" className="ml-1 font-semibold">{estimatedTag}</span>}
+                  </Fact>
+                )}
               </dl>
             </section>
           )}

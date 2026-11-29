@@ -1,6 +1,7 @@
 import { haversineM } from '../airport/geo';
 import { stationTime } from '../traffic/stationTime';
 import { operationStatusLabel } from '../../operations/operationLabels';
+import { airlineDisplayName } from './airlineName';
 
 // What the panel of «Seguir en 3D» says of the followed aircraft (CN-30): the flight (identity, route, what it does in
 // the air or on the ground, how far from Punta Cana and when it arrives) and, for an ELEVANT flight, its operation
@@ -26,7 +27,6 @@ const instant = value => {
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN;
   return Number.isFinite(ms) ? ms : null;
 };
-const OPERATOR = /^([A-Z]{3})\d/;
 
 /** The words of each phase the motion names (kinematics/estimator.js, legPlans.js), as the panel's keys. */
 export const FOLLOW_PHASES = Object.freeze({
@@ -57,8 +57,10 @@ export function phaseKeyOf(item) {
 /**
  * The flight facts of the followed aircraft (`item`, as the map draws it) and its map flight row (`flight`, or null for
  * other traffic): `{ title, subtitle, airline, type, registration, from, to, altitude: { ft, ground }, speedKt,
- * verticalFpm, headingDeg, squawk, distanceNm, etaMin, phase, source }`; numbers rounded as the panel shows them, null
- * when unknown. `station` is `{ code, point: [lng, lat] }` (Punta Cana by default from the caller).
+ * verticalFpm, headingDeg, squawk, distanceNm, etaMin, phase, source, estimated }`; numbers rounded as the panel shows
+ * them, null when unknown. `source` is 'demo', 'estimated' (MON-13: a position from the schedule, not from the aircraft's
+ * signal), 'stale', 'reported' or 'live'; `estimated` says whether the readings come from such a position. `station` is
+ * `{ code, point: [lng, lat] }` (Punta Cana by default from the caller).
  */
 export function flightFacts(item, flight = null, { station = null } = {}) {
   if (!item) return null;
@@ -89,7 +91,9 @@ export function flightFacts(item, flight = null, { station = null } = {}) {
     title,
     subtitle: [flightNumber !== null && flightNumber !== title ? flightNumber : null,
       callsign !== null && callsign !== title ? callsign : null].filter(Boolean).join(' / ') || null,
-    airline: text(flight?.airline?.name) ?? (callsign ? OPERATOR.exec(callsign)?.[1] ?? null : null),
+    // SEG-11: the airline's name as the inspectors write it, never a bare ICAO designator nor a name in capitals.
+    airline: airlineDisplayName({ name: flight?.airline?.name, icao: flight?.airline?.icaoCode ?? item.airlineIcao,
+      iata: flight?.airline?.iataCode ?? item.airlineIata, callsign, flightNumber }),
     type: text(item.typeIcao) ?? text(flight?.aircraft?.typeIcaoCode),
     registration: text(item.registration) ?? text(flight?.aircraft?.registration),
     from,
@@ -103,6 +107,7 @@ export function flightFacts(item, flight = null, { station = null } = {}) {
     etaMin,
     phase: phaseKeyOf(item),
     source: item.isDemo === true ? 'demo' : (text(item.quality) ?? 'live'),
+    estimated: text(item.quality) === 'estimated',
   });
 }
 
