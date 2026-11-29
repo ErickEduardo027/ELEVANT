@@ -41,7 +41,11 @@ export function wantsL1({ lengthM, metresPerPixel: scale, current = 'procedural'
   return instancedLevel({ lengthM, metresPerPixel: scale, hasModel: true, current }) === 'l1';
 }
 
-/** The level of the detailed aircraft: 'l2' once its type's L2 model is loaded, else 'procedural'. */
-export function detailLevel({ hasModel } = {}) {
-  return hasModel === true ? 'l2' : 'procedural';
+/**
+ * The level of the detailed aircraft: 'l2' once its type's L2 model is loaded, else 'procedural'. ANTICONGELAMIENTO-3D
+ * (2026-11-29): `level` 'l1' when the 3D watchdog lightened it to its type's L1 model.
+ */
+export function detailLevel({ hasModel, level = 'l2' } = {}) {
+  if (hasModel !== true) return 'procedural';
+  return level === 'l1' ? 'l1' : 'l2';
 }

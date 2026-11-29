@@ -381,7 +381,9 @@ function sameSun(a, b) {
  * `pick({ x, y })` (CSS pixels from the canvas's top-left corner) answers `{ kind: 'aircraft', id }` with the plan's id
  * of the aircraft under the pointer, or `null` when the ray meets no aircraft (a shadow is no aircraft), before the
  * first frame, while the context is lost and while the layer has failed: the map then picks in 2D.
- * `setQuality({ shadows, dropLines })` lets the frame loop's governor lighten the scene without switching it off.
+ * `setQuality({ shadows, dropLines, detail })` lets the frame loop's governor lighten the scene without switching it off;
+ * `detail` 'l1' (ANTICONGELAMIENTO-3D, the 3D watchdog) draws the detailed aircraft with its type's L1 model once that
+ * is ready, the L2 one kept hidden for the step back (and 'l2' swaps them again without building either).
  * `stats()` → `{ meshes, instances, contacts, triangles, drawCalls, lost, failed }` (and `programs`, three's programs,
  * with a renderer that counts them, HOTFIX-3D; `sprites`, `spritesFailed`
  * once the animated traffic asked for sprites, PR M2): the meshes held, the instances and triangles drawn, the contact
@@ -411,7 +413,9 @@ export function createAircraft3dLayer({
   const raycaster = new three.Raycaster();
   const near = new three.Vector3();
   const far = new three.Vector3();
-  const quality = { shadows: true, dropLines: true };
+  // `detail` (ANTICONGELAMIENTO-3D): the level the detailed aircraft wants, its type's 'l2' model or, lightened by the
+  // 3D watchdog, its 'l1' one.
+  const quality = { shadows: true, dropLines: true, detail: 'l2' };
   // key → { geometry, triangles, mesh, capacity, aircraftCount, instances, ids, idleSince }
   const meshes = new Map();
 
@@ -445,6 +449,9 @@ export function createAircraft3dLayer({
   let detailHemisphere = null;
   let detailSun = null;
   let detailHeld = null;
+  // ANTICONGELAMIENTO-3D: the same aircraft's model at the level it last left (hidden), so the watchdog's step back up
+  // to L2, or down again, swaps two models already made and compiled instead of building one at the step.
+  let detailSpare = null;
   let detailDrawn = null;
   let blinkTimer = null;
   let night = true;
@@ -866,6 +873,7 @@ export function createAircraft3dLayer({
       if (atlas) uploads.add(liveryTextures.atlas);
       // Only the detailed aircraft whose livery has this logo repaints its fin: every livery's logo loads here.
       const fin = detailHeld?.logoTexture === url && detailHeld.model.refreshLogo(image) === true;
+      if (detailSpare?.logoTexture === url) detailSpare.model.refreshLogo(image);
       if ((atlas || fin) && !removed) map?.triggerRepaint();
     }, () => {});
   }
@@ -1321,30 +1329,75 @@ export function createAircraft3dLayer({
       }
     }
     if (detailHeld?.idleSince != null && time - detailHeld.idleSince >= UNUSED_MESH_MS) disposeDetail();
+    if (detailSpare?.idleSince != null && time - detailSpare.idleSince >= UNUSED_MESH_MS) disposeSpare();
+  }
+
+  function disposeHeldDetail(held) {
+    held.model.dispose();
+    held.shadow.removeFromParent();
+    held.shadow.geometry.dispose();
+    // Its contact shadow shares the traffic's disc; both materials are the layer's (HOTFIX-3D), kept for the next one.
+    held.contact.removeFromParent();
+  }
+
+  function disposeSpare() {
+    if (detailSpare === null) return;
+    disposeHeldDetail(detailSpare);
+    detailSpare = null;
   }
 
   function disposeDetail() {
+    disposeSpare();
     if (detailHeld === null) return;
-    detailHeld.model.dispose();
-    detailHeld.shadow.removeFromParent();
-    detailHeld.shadow.geometry.dispose();
-    // Its contact shadow shares the traffic's disc; both materials are the layer's (HOTFIX-3D), kept for the next one.
-    detailHeld.contact.removeFromParent();
+    disposeHeldDetail(detailHeld);
     detailHeld = null;
+  }
+
+  function hideDetail(held, time) {
+    held.model.object.visible = false;
+    held.shadow.visible = false;
+    held.contact.visible = false;
+    held.idleSince ??= time;
+  }
+
+  // The level of a loaded model of the detailed aircraft's type that can draw it now (its programs ready, or one of
+  // the two models held already at that level), or null.
+  function usableLevel(detail, level) {
+    const loaded = models !== null && typeof detail.code === 'string' ? models.get(detail.code, level) : null;
+    if (loaded === null) return null;
+    const holds = held => held?.level === level && held.code === detail.code;
+    return holds(detailHeld) || holds(detailSpare) || l2Ready(loaded, detail) ? level : null;
   }
 
   // The detailed aircraft's model for `detail` (built once per type, livery and registration), with its logo once it
   // loads.
   function detailModel(detail, time) {
-    // PR M5: its type's L2 model once it has loaded, else the procedural one.
-    const loaded = models !== null && typeof detail.code === 'string' ? models.get(detail.code, 'l2') : null;
-    // HOTFIX-3D: the L2 model replaces the procedural airframe only once its programs are ready (l2Ready).
-    const usable = loaded !== null && ((detailHeld?.level === 'l2' && detailHeld.code === detail.code)
-      || l2Ready(loaded, detail));
-    const level = detailLevel({ hasModel: usable });
+    // PR M5: its type's L2 model once it has loaded, else the procedural one. HOTFIX-3D: a model replaces the
+    // procedural airframe only once its programs are ready (l2Ready, which compiles any level's airframe).
+    // ANTICONGELAMIENTO-3D: lightened (quality.detail 'l1'), its type's L1 model, and the L2 one until that is ready.
+    const wanted = quality.detail === 'l1' ? 'l1' : 'l2';
+    const found = usableLevel(detail, wanted) ?? (wanted === 'l1' ? usableLevel(detail, 'l2') : null);
+    const level = detailLevel({ hasModel: found !== null, level: found ?? 'l2' });
     if (detailHeld !== null && detailHeld.key === detail.key && detailHeld.level === level) return detailHeld;
-    disposeDetail();
-    const airframe = !usable ? null : buildModelAirframe(three, loaded, { spec: detail.spec,
+    // The other level of the same aircraft, held from the last step: swapped in, made and compiled already.
+    if (detailSpare !== null && detailSpare.key === detail.key && detailSpare.level === level) {
+      const spare = detailSpare;
+      detailSpare = detailHeld;
+      if (detailSpare !== null) hideDetail(detailSpare, time);
+      detailHeld = spare;
+      return detailHeld;
+    }
+    if (detailHeld !== null && detailHeld.key === detail.key && found !== null && detailHeld.level !== 'procedural') {
+      // Another level of the same aircraft: the one shown waits, hidden, for the step back.
+      disposeSpare();
+      detailSpare = detailHeld;
+      hideDetail(detailSpare, time);
+      detailHeld = null;
+    } else {
+      disposeDetail();
+    }
+    const loaded = found === null ? null : models.get(detail.code, found);
+    const airframe = loaded === null ? null : buildModelAirframe(three, loaded, { spec: detail.spec,
       livery: detail.livery, textures: sharedLiveryTextures(), materials: sharedMaterial });
     const model = buildDetail(three, detail.spec, {
       code: detail.code, livery: detail.livery, registration: detail.registration, createCanvas, night,
@@ -1370,12 +1423,7 @@ export function createAircraft3dLayer({
   function renderDetail(detail, mainMatrix, target, time) {
     detailDrawn = null;
     if (detail == null || detailScene === null) {
-      if (detailHeld !== null) {
-        detailHeld.model.object.visible = false;
-        detailHeld.shadow.visible = false;
-        detailHeld.contact.visible = false;
-        detailHeld.idleSince ??= time;
-      }
+      if (detailHeld !== null) hideDetail(detailHeld, time);
       return;
     }
     const held = detailModel(detail, time);
@@ -1693,9 +1741,10 @@ export function createAircraft3dLayer({
       return spriteId === null ? null : { kind: 'aircraft', id: spriteId };
     },
 
-    setQuality({ shadows, dropLines } = {}) {
+    setQuality({ shadows, dropLines, detail } = {}) {
       if (typeof shadows === 'boolean') quality.shadows = shadows;
       if (typeof dropLines === 'boolean') quality.dropLines = dropLines;
+      if (detail === 'l1' || detail === 'l2') quality.detail = detail;
       for (const held of meshes.values()) applyCount(held);
       applyContactCount();
       if (lines !== null) lines.visible = quality.dropLines;
@@ -1748,7 +1797,7 @@ export function createAircraft3dLayer({
         triangles += detailTriangles;
         drawCalls += detailCalls;
         detail = { key: detailDrawn.key, triangles: detailTriangles, drawCalls: detailCalls,
-          textured: detailDrawn.model.textured, ...(detailDrawn.level === 'l2' ? { level: 'l2' } : {}) };
+          textured: detailDrawn.model.textured, ...(detailDrawn.level === 'procedural' ? {} : { level: detailDrawn.level }) };
       }
       // HOTFIX-3D: how many programs three holds, with a renderer that says.
       const programs = renderer?.info?.programs;

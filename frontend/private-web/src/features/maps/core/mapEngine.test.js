@@ -4,7 +4,7 @@ import { createImageResolver } from '../style/mapImages';
 import { buildOccStyle, globeProjection, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
-  liveEngineCount, ORBIT_AIR_TILES,
+  liveEngineCount, ORBIT_AIR_TILES, TILE_LOD,
 } from './mapEngine';
 import { occSky } from './mapSky';
 import { MAPLIBRE_WORKER_URL } from './workerUrl';
@@ -1372,6 +1372,54 @@ describe('map engine', () => {
     expect(skyCalls()).toHaveLength(3);
     // The sky is a property of the style: never a setStyle.
     expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('setSkySuppressed takes the sky away for the 3D watchdog and puts the one set back (ANTICONGELAMIENTO-3D)', () => {
+    const context = setup();
+    const { engine, map } = context;
+    const skyCalls = () => map.calls.filter(call => call.method === 'setSky');
+    ready(context);
+    // Without a sky set, suppressing it tells MapLibre nothing.
+    engine.setSkySuppressed(true);
+    expect(skyCalls()).toHaveLength(0);
+    engine.setSky(occSky('dark'));
+    expect(skyCalls()).toHaveLength(1);
+    expect(map.getSky()).toBeUndefined();
+    expect(engine.getSky()).toEqual(occSky('dark'));
+    engine.setSkySuppressed(false);
+    expect(map.getSky()).toEqual(occSky('dark'));
+    engine.setSkySuppressed(true);
+    expect(map.getSky()).toBeUndefined();
+    expect(engine.isSkySuppressed()).toBe(true);
+    // The same answer again changes nothing.
+    engine.setSkySuppressed(true);
+    expect(skyCalls()).toHaveLength(3);
+    engine.setSkySuppressed(false);
+    expect(map.getSky()).toEqual(occSky('dark'));
+    expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('setTileLod asks MapLibre for fewer tiles and for its own again, once per change (ANTICONGELAMIENTO-3D)', () => {
+    const context = setup();
+    const { engine, map, state } = context;
+    const lodCalls = () => map.calls.filter(call => call.method === 'setSourceTileLodParams');
+    expect(engine.getTileLod()).toBe('full');
+    engine.setTileLod('full');
+    // Before the style the call waits.
+    engine.setTileLod('reduced');
+    expect(lodCalls()).toHaveLength(0);
+    ready(context);
+    expect(lodCalls().map(call => call.args.slice(0, 2))).toEqual([[...TILE_LOD.reduced]]);
+    engine.setTileLod('reduced');
+    expect(lodCalls()).toHaveLength(1);
+    // Kept across a context loss.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(lodCalls()).toHaveLength(2);
+    engine.setTileLod('full');
+    expect(lodCalls().at(-1).args.slice(0, 2)).toEqual([...TILE_LOD.full]);
+    expect(engine.getTileLod()).toBe('full');
   });
 
   it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {

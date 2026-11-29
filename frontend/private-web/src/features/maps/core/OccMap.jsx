@@ -249,11 +249,12 @@ const FOLLOW_OFF = Object.freeze({
 });
 // «Seguir en 3D» (CN-30, kinematics/orbitCamera.js): the camera flies in to the orbit over FOLLOW_3D_ENTRY_MS and back
 // to where it was over FOLLOW_3D_RESTORE_MS; the follow panel reads the followed aircraft at most every
-// FOLLOW_3D_SUBJECT_MS; its route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it
-// was twice a second with the traffic's writes, and its start lagged the model).
+// FOLLOW_3D_SUBJECT_MS (ANTICONGELAMIENTO-3D, 2026-11-29: four times a second, never a render of React per frame); its
+// route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it was twice a second with the
+// traffic's writes, and its start lagged the model).
 const FOLLOW_3D_ENTRY_MS = 1_400;
 const FOLLOW_3D_RESTORE_MS = 1_000;
-const FOLLOW_3D_SUBJECT_MS = 500;
+const FOLLOW_3D_SUBJECT_MS = 250;
 const NO_HOLD = Object.freeze({ rotate: 0, tilt: 0, zoom: 0 });
 // M4: how far under CLOSE_UP_ZOOM the camera goes back before the hidden labels return.
 const CLOSE_UP_RELEASE = 0.2;
@@ -2529,15 +2530,20 @@ const OccMapView = forwardRef(function OccMapView({
     setStored3d(next === '3d');
   }, []);
   const resume3d = useCallback(() => appliedRef.current.aircraft3d?.resume(), []);
+  // ANTICONGELAMIENTO-3D: «Restaurar», the full quality of «Seguir en 3D» back after the watchdog lowered it.
+  const restoreQuality3d = useCallback(() => appliedRef.current.aircraft3d?.restoreQuality?.(), []);
   const view3dState = snapshot.view3d;
   const view3d = useMemo(() => Object.freeze({
     available: toggles3d && snapshot.engineStatus !== 'unavailable', on: pitchMode === '3d', toggle: toggle3d,
     status: view3dState.status, notice: view3dState.notice, resume: resume3d,
     // CN-30: the followed aircraft's own 3D («Seguir en 3D»): off, loading, ready or failed.
     follow: view3dState.follow ?? 'off',
+    // ANTICONGELAMIENTO-3D: whether the watchdog holds «Seguir en 3D» lower than its GPU profile, and «Restaurar».
+    qualityReduced: view3dState.quality?.reduced === true, restoreQuality: restoreQuality3d,
     // M9 with PR M5: whether the 3D aircraft wear their airlines' liveries (aircraft3d={{ liveries }}), for the legend.
     liveries: aircraft3dOptions?.liveries === true,
-  }), [toggles3d, snapshot.engineStatus, pitchMode, toggle3d, view3dState, resume3d, aircraft3dOptions?.liveries]);
+  }), [toggles3d, snapshot.engineStatus, pitchMode, toggle3d, view3dState, resume3d, restoreQuality3d,
+    aircraft3dOptions?.liveries]);
   useLayoutEffect(() => {
     latest.current.view3d = view3d;
   });

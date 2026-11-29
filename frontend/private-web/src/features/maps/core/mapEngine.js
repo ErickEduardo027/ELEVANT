@@ -48,6 +48,13 @@ export const ENGINE_MAX_ZOOM = 19.5;
  */
 export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM: 150 });
 
+/**
+ * ANTICONGELAMIENTO-3D (2026-11-29): MapLibre's tile level of detail, `[maxZoomLevelsOnScreen, tileCountMaxMinRatio]`
+ * of setSourceTileLodParams: `full` its own defaults (MapLibre 6.16: 9.314 and 3), `reduced` the last step of the 3D
+ * watchdog, fewer zoom levels towards the horizon and at most half again the tiles of a camera looking straight down.
+ */
+export const TILE_LOD = Object.freeze({ full: Object.freeze([9.314, 3]), reduced: Object.freeze([4, 1.5]) });
+
 const PICK_TOLERANCE_PX = 4;
 const CLUSTER_EASE_MS = 500;
 const INSET_SIDES = ['top', 'right', 'bottom', 'left'];
@@ -495,6 +502,7 @@ export function createMapEngine({
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
+    if (tileLod !== 'full') runWhileLoading(applyTileLod);
     if (projectionMoved) runWhileLoading(applyProjection);
   }
 
@@ -670,8 +678,22 @@ export function createMapEngine({
   // The sky (M4, setSky): the SkySpecification the map shows, or null for none; put back after a context loss.
   let sky = null;
   let skyKey = 'null';
+  // ANTICONGELAMIENTO-3D (setSkySuppressed): the 3D watchdog took the sky away for now; the sky set stays to come back.
+  let skySuppressed = false;
   function applySky() {
-    if (typeof map.setSky === 'function') map.setSky(sky ?? undefined);
+    if (typeof map.setSky === 'function') map.setSky(skySuppressed ? undefined : (sky ?? undefined));
+  }
+
+  // ANTICONGELAMIENTO-3D (setTileLod): fewer tiles towards the horizon while the 3D watchdog asks for them.
+  let tileLod = 'full';
+  function applyTileLod() {
+    if (typeof map.setSourceTileLodParams !== 'function') return;
+    const [levels, ratio] = TILE_LOD[tileLod];
+    try {
+      map.setSourceTileLodParams(levels, ratio);
+    } catch {
+      // A source that went away meanwhile: the next style keeps MapLibre's own.
+    }
   }
 
   // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
@@ -914,6 +936,40 @@ export function createMapEngine({
     /** The sky set (setSky), a copy, or null. */
     getSky() {
       return sky === null ? null : structuredClone(sky);
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D (2026-11-29): `on` takes the sky and its atmosphere away while the 3D watchdog lightens
+     * «Seguir en 3D» (core/aircraft3d.js); off puts the sky set (setSky) back. The same answer changes nothing; a map
+     * without a sky is never told to have none.
+     */
+    setSkySuppressed(on) {
+      const next = on === true;
+      if (!live() || next === skySuppressed) return;
+      skySuppressed = next;
+      if (sky !== null) whenStyleReady(applySky);
+    },
+
+    /** Whether the sky is taken away for now (setSkySuppressed). */
+    isSkySuppressed() {
+      return skySuppressed;
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D (2026-11-29): `'reduced'` asks MapLibre for fewer tiles towards the horizon on every source
+     * (setSourceTileLodParams with TILE_LOD.reduced), `'full'` for its own again. Kept across a context loss; the same
+     * answer changes nothing.
+     */
+    setTileLod(next) {
+      const value = next === 'reduced' ? 'reduced' : 'full';
+      if (!live() || value === tileLod) return;
+      tileLod = value;
+      whenStyleReady(applyTileLod);
+    },
+
+    /** The tiles asked for (setTileLod): `'full'` or `'reduced'`. */
+    getTileLod() {
+      return tileLod;
     },
 
     /**

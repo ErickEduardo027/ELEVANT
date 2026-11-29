@@ -25,7 +25,8 @@ import { flightFacts, operationFacts } from './followPanelModel';
 //   «Restablecer cámara» (MON-16: not the rail's «Restablecer vista», which frames the screen's view), «Girar
 //   automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits, the wheel zooms);
 // - the flight: the identity, the route, the instruments (altitude, speed, vertical rate, heading), the squawk, how far
-//   from Punta Cana and when it arrives, and its phase, read twice a second from the map's own frames;
+//   from Punta Cana and when it arrives, and its phase, read four times a second from the map's own frames
+//   (ANTICONGELAMIENTO-3D, 2026-11-29: the map hands them over at that rate, never a render per frame);
 // - the operation of an ELEVANT flight from its map flight row (code, state, stand, the times of its leg, the delay, the
 //   milestones by phase) and what the page adds of it (`operational(flight)`: `{ agents, services, notes }`, the names
 //   of its assigned agents and services and notes of it, or a node). Other traffic shows the
@@ -35,6 +36,8 @@ import { flightFacts, operationFacts } from './followPanelModel';
 // aircraft whose position is estimated from the schedule (`quality: 'estimated'`, MON-13) says so under its route, with
 // the dashed swatch and the sentence of the data block, and marks every reading taken from that position «est.» in a
 // dashed tile, never as a live reading.
+// ANTICONGELAMIENTO-3D (2026-11-29): while the map's 3D watchdog holds the quality lower to keep it fluid
+// (`view3d.qualityReduced`), the camera section says so in one line with «Restaurar» (`view3d.restoreQuality`).
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const noSubscription = () => () => {};
@@ -280,6 +283,15 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
               <p role="status" data-follow-3d-notice={view3dNotice} className="text-xs font-semibold text-occ-warn">
                 {t(`follow3d.${view3dNotice}`)}
               </p>
+            )}
+            {view3d?.qualityReduced === true && (
+              <div role="status" data-follow-3d-quality="reduced"
+                className="flex items-center justify-between gap-2 text-xs text-occ-muted">
+                <span>{t('follow3d.qualityReduced')}</span>
+                <button type="button" onClick={view3d.restoreQuality} className={`${BUTTON} shrink-0 text-xs`}>
+                  {t('follow3d.restoreQuality')}
+                </button>
+              </div>
             )}
           </section>
 

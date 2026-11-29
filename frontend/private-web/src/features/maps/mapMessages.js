@@ -511,6 +511,8 @@ export const mapMessages = {
       notImported: 'Vuelo sin importar en el OCC',
       view3dPaused: 'El 3D del resto del tráfico está en pausa; el avión seguido sigue en 3D.',
       view3dFailed: 'Este navegador no pudo mostrar el avión en 3D: lo seguimos en 2D.',
+      qualityReduced: 'Calidad 3D reducida para mantener la fluidez.',
+      restoreQuality: 'Restaurar',
     },
     // The 3D aircraft (PR M7, core/aircraft3d.js) and the dock's 2D/3D control (ui/Map3dToggle.jsx).
     view3d: {
@@ -1096,6 +1098,8 @@ export const mapMessages = {
       notImported: 'Flight not imported into the OCC',
       view3dPaused: '3D is paused for the other traffic; the followed aircraft stays in 3D.',
       view3dFailed: 'This browser could not show the aircraft in 3D: it is followed in 2D.',
+      qualityReduced: '3D quality lowered to keep it fluid.',
+      restoreQuality: 'Restore',
     },
     view3d: {
       to2d: 'Show the map in 2D',
