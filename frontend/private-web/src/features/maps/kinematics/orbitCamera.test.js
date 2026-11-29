@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { destinationPoint, initialBearing } from '../airport/geo.js';
 import {
-  CLOSE_CHASE, CLOSE_UP_ZOOM, ORBIT, ORBIT_AIR_PITCH, ORBIT_VIEWS, ORBIT_VIEW_NAMES, PUJ_TOWER, airPitchLift,
+  CLOSE_CHASE, CLOSE_UP_ZOOM, ORBIT, ORBIT_AIR_CHASE_PITCH, ORBIT_VIEWS, ORBIT_VIEW_NAMES, PUJ_TOWER, airPitchLift,
   closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance, orbitAuto, orbitDrag, orbitRotate, orbitTarget, orbitTilt,
   orbitWheel, orbitZoom, stepOrbitCamera, wrap360,
 } from './orbitCamera.js';
@@ -170,17 +170,17 @@ describe('«Muy cerca» and the ultra zoom (M4)', () => {
     // On the ground, up to 300 m and for the other views: the presets as they are.
     for (const view of ORBIT_VIEW_NAMES) {
       expect(airPitchLift(view, 0), view).toBe(0);
-      expect(airPitchLift(view, ORBIT_AIR_PITCH.fromM), view).toBe(0);
+      expect(airPitchLift(view, ORBIT_AIR_CHASE_PITCH.fromM), view).toBe(0);
     }
     for (const view of ['top', 'tower', 'orbit', 'nowhere']) expect(airPitchLift(view, 10_000), view).toBe(0);
     expect(airPitchLift('chase', Number.NaN)).toBe(0);
     // From 1500 m the whole tilt, in proportion between, never past it.
     for (const view of ['chase', 'side', 'close']) {
-      const full = ORBIT_AIR_PITCH.views[view] - ORBIT_VIEWS[view].pitch;
+      const full = ORBIT_AIR_CHASE_PITCH.views[view] - ORBIT_VIEWS[view].pitch;
       expect(full, view).toBeGreaterThan(0);
-      expect(airPitchLift(view, ORBIT_AIR_PITCH.fullM), view).toBeCloseTo(full, 9);
+      expect(airPitchLift(view, ORBIT_AIR_CHASE_PITCH.fullM), view).toBeCloseTo(full, 9);
       expect(airPitchLift(view, 10_363), view).toBeCloseTo(full, 9);
-      expect(airPitchLift(view, (ORBIT_AIR_PITCH.fromM + ORBIT_AIR_PITCH.fullM) / 2), view).toBeCloseTo(full / 2, 9);
+      expect(airPitchLift(view, (ORBIT_AIR_CHASE_PITCH.fromM + ORBIT_AIR_CHASE_PITCH.fullM) / 2), view).toBeCloseTo(full / 2, 9);
     }
     // At FL340 over the sea: 82°, 84° and 80°, so MapLibre's horizon (0.85 · tan(90° − pitch) camera distances of 1.5
     // map heights above the centre) sits in the upper third of the map, under its top tenth's panels.

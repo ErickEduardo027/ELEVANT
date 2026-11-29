@@ -68,21 +68,25 @@ export const ORBIT_VIEWS = Object.freeze({
  * map's height from its top), from the view's own tilt at `fromM` over the field to the full tilt at `fullM`, so a climb
  * or a descent eases through it; on the ground and under `fromM` the presets stay as they are. A tilt of the person
  * moves both by the same degrees. «Desde arriba», «Desde la torre» and «Órbita libre» keep their own.
+ * Not to be confused with QA-SEGUIR3D's least pitch in the air (SEG-01: a FLOOR of 62° when the pivot flies so high
+ * over the zoom that a lower tilt would have MapLibre cover kilometres of ground and hang the tab): this one is an
+ * elevation of the chase views towards the horizon. With both, the camera's pitch in the air is the larger of the two.
  */
-export const ORBIT_AIR_PITCH = Object.freeze({
+export const ORBIT_AIR_CHASE_PITCH = Object.freeze({
   fromM: 300,
   fullM: 1500,
   views: Object.freeze({ chase: 82, side: 84, close: 80 }),
 });
 
 /**
- * The degrees the view `view` tilts by over its preset with the pivot `heightM` over the field (ORBIT_AIR_PITCH): 0 on
- * the ground, up to 300 m and for the views it leaves alone, the whole lift from 1500 m, in proportion between.
+ * The degrees the view `view` tilts by over its preset with the pivot `heightM` over the field (ORBIT_AIR_CHASE_PITCH):
+ * 0 on the ground, up to 300 m and for the views it leaves alone, the whole lift from 1500 m, in proportion between.
  */
 export function airPitchLift(view, heightM) {
-  const air = Object.hasOwn(ORBIT_AIR_PITCH.views, view) ? ORBIT_AIR_PITCH.views[view] : null;
-  if (!finite(air) || !finite(heightM) || heightM <= ORBIT_AIR_PITCH.fromM) return 0;
-  const share = Math.min(1, (heightM - ORBIT_AIR_PITCH.fromM) / (ORBIT_AIR_PITCH.fullM - ORBIT_AIR_PITCH.fromM));
+  const { fromM, fullM, views } = ORBIT_AIR_CHASE_PITCH;
+  const air = Object.hasOwn(views, view) ? views[view] : null;
+  if (!finite(air) || !finite(heightM) || heightM <= fromM) return 0;
+  const share = Math.min(1, (heightM - fromM) / (fullM - fromM));
   return (air - ORBIT_VIEWS[view].pitch) * share;
 }
 
@@ -247,7 +251,7 @@ export function orbitTarget(orbit, aircraft, { fieldElevationM = 0, tower = PUJ_
     pitch = clamp(Math.min(orbit.pitch, lookDeg), 20, ORBIT.maxPitch);
   } else {
     bearing = track + orbit.offsetDeg;
-    // In the air the chase views look out to the horizon (ORBIT_AIR_PITCH, QA-CAMARA-CRUCERO).
+    // In the air the chase views look out to the horizon (ORBIT_AIR_CHASE_PITCH, QA-CAMARA-CRUCERO).
     if (orbit.mode === 'relative') pitch += airPitchLift(orbit.view, above);
   }
   return Object.freeze({

@@ -6,7 +6,7 @@ import { expect, production, test } from '../support/test.mjs';
 // and B6495 at FL230-FL340 looked almost straight down on the sea, with no horizon: MapLibre 6.16 places its sky above
 // a horizon set by the pitch alone (getMercatorHorizon), which at the ground presets' 72° sat in the top tenth of the
 // map, under the panels. In the air «Persecución», «Lateral» and «Muy cerca» now tilt to 82°, 84° and 80°
-// (kinematics/orbitCamera.js: ORBIT_AIR_PITCH). Here ZZZ752 at FL340 and 450 kt (lab/trafficScenes.js:
+// (kinematics/orbitCamera.js: ORBIT_AIR_CHASE_PITCH). Here ZZZ752 at FL340 and 450 kt (lab/trafficScenes.js:
 // cruise-follow-air, the scene's 11:00 in Punta Cana) is followed with each view, screenshots in test-results/visual for
 // review, and for «Persecución» the top band of the map between the panels must show the day's sky (core/mapSky.js:
 // --occ-accent-soft into the --occ-line-strong haze), while the band under the aircraft shows the ground.
