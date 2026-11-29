@@ -7539,6 +7539,17 @@ public sealed partial class SqlServerMigrationTests
                     item => item.Resource == "finance_preinvoices");
                 Assert.DoesNotContain(Assert.IsType<AccountChangePage>(page).Changes,
                     item => item.Resource == "airline_preinvoices");
+                // TRB-01: a fresh client starts at the account's newest change, not at its oldest one.
+                var feed = readScope.ServiceProvider.GetRequiredService<IAccountChangeReadStore>();
+                var head = await feed.ReadStartAsync(financePublicId, DateTimeOffset.UtcNow.AddDays(1),
+                    cancellationToken);
+                Assert.True(head >= page.Changes.Max(item => item.Sequence));
+                Assert.Empty(Assert.IsType<AccountChangePage>(await feed.ReadAsync(
+                    financePublicId, head, 100, cancellationToken)).Changes);
+                Assert.Equal(0, await feed.ReadStartAsync(financePublicId,
+                    new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero), cancellationToken));
+                Assert.Equal(0, await feed.ReadStartAsync(Guid.NewGuid(), DateTimeOffset.UtcNow.AddDays(1),
+                    cancellationToken));
                 var airlinePage = await readScope.ServiceProvider
                     .GetRequiredService<IAccountChangeReadStore>()
                     .ReadAsync(Guid.Parse("40000000-0000-7000-8000-000000000003"),

@@ -20,6 +20,28 @@ internal sealed class EfAccountChangeReadStore(
         CancellationToken cancellationToken = default) =>
         ReadAsync(accountId, after, limit, null, cancellationToken);
 
+    public async Task<long> ReadStartAsync(Guid accountId, DateTimeOffset createdBefore,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+            throw new ArgumentOutOfRangeException(nameof(accountId));
+
+        var accountInternalId = await context.Users.AsNoTracking()
+            .Where(account => account.PublicId == accountId)
+            .Select(account => account.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (accountInternalId <= 0)
+            return 0;
+
+        // A backward seek on (recipient_account_id, id): it stops at the first row older than the window.
+        return await context.AccountChanges.AsNoTracking()
+            .Where(change => change.RecipientAccountId == accountInternalId &&
+                change.CreatedAt < createdBefore)
+            .OrderByDescending(change => change.Id)
+            .Select(change => change.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<AccountChangePage?> ReadAsync(Guid accountId, long after, int limit,
         Guid? installationId, CancellationToken cancellationToken = default)
     {
