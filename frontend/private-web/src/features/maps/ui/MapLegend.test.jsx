@@ -691,7 +691,8 @@ describe('MapLegend', () => {
     const imagery = { goes: { time: '2026-11-13T14:50:00Z', precision: 'instant' }, imerg: { time: '2026-11-13T14:30:00Z',
       precision: 'instant' } };
     const { rerender } = render(withWeather({ kinds: ['rings', 'wind', 'goes', 'imerg'], runway: null, imagery }));
-    expect(legendItems()).toEqual(['Anillos de distancia', `Viento en pista${TAGS.unofficial.es}`,
+    // The arrow's convention, the console pill's (PAN-06, 2026-11-29).
+    expect(legendItems()).toEqual(['Anillos de distancia', `Viento en pistaLa flecha apunta hacia donde sopla${TAGS.unofficial.es}`,
       'Nubes por satélite (GOES-East, infrarrojo)Imagen de las 10:50', 'Lluvia estimada (IMERG)Imagen de las 10:30']);
     const legend = screen.getByTestId('map-legend');
     // The wind's arrow in the text colour; «No oficial» a plate of the vocabulary; each image's time muted.
@@ -707,10 +708,11 @@ describe('MapLegend', () => {
     // Stale: the arrow dimmed and «Sin actualizar» muted below its name, and still the «No oficial» plate (contracts 2.4:
     // the map's label never says it, and nothing depends on hover); nothing of the weather on screen, nothing listed.
     rerender(withWeather({ kinds: ['windStale'], runway: null }));
-    expect(legendItems()).toEqual([`Viento en pista${TAGS.stale.short.es}${TAGS.unofficial.es}`]);
+    expect(legendItems()).toEqual([
+      `Viento en pista${TAGS.stale.short.es} · La flecha apunta hacia donde sopla${TAGS.unofficial.es}`]);
     const stale = within(screen.getByTestId('map-legend').querySelector('[data-legend-reference="windStale"]'));
     expect(stale.getByText(TAGS.unofficial.es)).toHaveClass('rounded-sm', 'border-occ-line-strong');
-    expect(stale.getByText(TAGS.stale.short.es)).toHaveClass('text-occ-muted');
+    expect(stale.getByText(`${TAGS.stale.short.es} · La flecha apunta hacia donde sopla`)).toHaveClass('text-occ-muted');
     expect(screen.getByTestId('map-legend').querySelector('[data-glyph="wind"]').style.opacity).toBe('0.75');
     rerender(withWeather({ kinds: [], runway: null }));
     expect(screen.queryByTestId('map-legend')).not.toBeInTheDocument();

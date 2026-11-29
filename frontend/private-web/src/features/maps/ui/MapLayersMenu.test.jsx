@@ -255,6 +255,8 @@ describe('MapLayersMenu', () => {
       .toHaveAccessibleDescription('No hay imagen en este momento.');
     expect(within(meteorology).getByRole('checkbox', { name: 'Lluvia estimada' })).toHaveAccessibleDescription('Imagen de las 10:30');
     expect(visibilityOf(map, 'occ-weather-goes-image')).toBe('none');
+    // Drawn once MapLibre has taken its tiles (TRB-04, 2026-11-29).
+    act(() => fake.state.emit(map, 'sourcedata', { sourceId: 'occ-weather-imerg', sourceDataType: 'content' }));
     expect(visibilityOf(map, 'occ-weather-imerg-image')).toBe('visible');
     // The wind on, with an aerodrome weather that has none: the menu says the state of that weather.
     await user.click(within(meteorology).getByRole('checkbox', { name: 'Viento en pista' }));

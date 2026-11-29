@@ -3182,6 +3182,9 @@ describe('OccMap weather (PR M8)', () => {
     await settle();
     // The clouds pinned to the time of their image, then shown: the tiles before the layer.
     expect(map.getSource('occ-weather-goes').setTilesCalls).toEqual([[PINNED_GOES]]);
+    // TRB-04 (2026-11-29): drawn once MapLibre has taken its new tiles (their `content`), so each is asked for once.
+    expect(layoutOf(map, 'occ-weather-goes-image')).toBe('none');
+    act(() => fake.state.emit(map, 'sourcedata', { sourceId: 'occ-weather-goes', sourceDataType: 'content' }));
     expect(layoutOf(map, 'occ-weather-goes-image')).toBe('visible');
     const order = map.calls.filter(call => call.method === 'setTiles'
       || (call.method === 'setLayoutProperty' && call.args[0] === 'occ-weather-goes-image' && call.args[2] === 'visible'))
@@ -3232,6 +3235,20 @@ describe('OccMap weather (PR M8)', () => {
       `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_GeoColor/default/2026-11-28T${time}:00Z/`
       + 'GoogleMapsCompatible_Level7/{z}/{y}/{x}.png'));
     expect(pinned.join(' ')).not.toContain('16:50');
+    // TRB-04 (2026-11-29): each loop source pinned once at the open, and each frame drawn only once MapLibre has taken
+    // its tiles (its `content`), so no tile in view is asked for before the reload asks for it again.
+    for (let index = 0; index < 6; index += 1) {
+      expect(map.getSource(`occ-weather-loop-${index}`).setTilesCalls).toHaveLength(1);
+    }
+    const visibility = () => Array.from({ length: 6 }, (_, index) =>
+      map.getLayoutProperty(`occ-weather-loop-${index}-image`, 'visibility'));
+    expect(visibility()).toEqual(Array(6).fill('none'));
+    for (let index = 0; index < 6; index += 1) {
+      act(() => fake.state.emit(map, 'sourcedata', { sourceId: `occ-weather-loop-${index}`, sourceDataType: 'content' }));
+    }
+    expect(visibility()).toEqual(Array(6).fill('visible'));
+    expect(map.calls.filter(call => call.method === 'setTiles' && String(call.args[0]).startsWith('occ-weather-loop')))
+      .toHaveLength(6);
   });
 
   // Hotfix of 2026-11-28, step 2: an instant GIBS lists whose tiles still fail (a 404 seen that day) is skipped, so the

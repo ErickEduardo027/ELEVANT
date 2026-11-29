@@ -305,6 +305,10 @@ describe('MapLab', () => {
     await act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
     expect(map.getSource('occ-weather-goes').setTilesCalls).toEqual([[expect.stringContaining('/default/2026-11-13T14:50:00Z/')]]);
     expect(map.getSource('occ-weather-imerg').setTilesCalls).toEqual([[expect.stringContaining('/default/2026-11-13T14:30:00Z/')]]);
+    // Each image drawn once MapLibre has taken its tiles (TRB-04, 2026-11-29).
+    for (const source of ['occ-weather-goes', 'occ-weather-imerg']) {
+      act(() => fake.state.emit(map, 'sourcedata', { sourceId: source, sourceDataType: 'content' }));
+    }
     expect(map.getLayer('occ-weather-goes-image').layout.visibility).toBe('visible');
     expect(map.getLayer('occ-weather-imerg-image').layout.visibility).toBe('visible');
     // The scene's layers are not the browser's: nothing is kept.
