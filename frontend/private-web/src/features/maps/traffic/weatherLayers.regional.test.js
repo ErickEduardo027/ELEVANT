@@ -5,6 +5,7 @@ import { availableLayerKeys } from '../core/layersMenu';
 import { MAP_IMAGE_IDS } from '../style/mapImages';
 import { contrastRatio } from '../style/mapTheme';
 import { SLOT_ORDER, buildOccStyle } from '../style/occStyle';
+import { yieldsToTags } from '../style/labelPriority';
 import { referenceOverlay } from '../style/referenceLayers';
 import { FLIGHT_CATEGORY_COLORS, SIGMET_HAZARD_COLORS } from '../style/weatherColors';
 import { barbImageId } from '../style/weatherImages';
@@ -14,7 +15,7 @@ import {
 import { trafficOverlay } from './trafficLayers';
 import {
   AWC_ATTRIBUTION, LOOP_BANDS, LOOP_FRAME_COUNT, RADAR_FRAME_COUNT, RADAR_PLACEHOLDER_TILE, SIGMET_LAYER_IDS,
-  SIGMET_SOURCE, STATION_LAYER_IDS, STATIONS_SOURCE, WEATHER_GROUPS, WEATHER_LEGEND_KINDS, flightCategoryOf,
+  SIGMET_SOURCE, STATION_LABEL_ANCHORS, STATION_LABEL_OFFSET_EM, STATION_LAYER_IDS, STATIONS_SOURCE, WEATHER_GROUPS, WEATHER_LEGEND_KINDS, flightCategoryOf,
   frameOpacities, loopBandAt, loopFrameIndex, loopFrameTimes, loopFrameTimesFrom, loopFrames, loopLayerId, loopPaint, loopSourceId,
   loopSpanWords, loopTileAt, radarFrames, radarLayerId, radarSourceId, sigmetFeatures, sigmetHazardOf, stationFeatures,
   wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay,
@@ -64,7 +65,8 @@ describe('regional weather: the overlay', () => {
     });
     expect(sources[radarSourceId(0)]).toEqual({ type: 'raster', tiles: [RADAR_PLACEHOLDER_TILE], tileSize: 256, maxzoom: 7 });
     // The stations and the SIGMETs are GeoJSON with the credit of the AWC.
-    expect(sources[STATIONS_SOURCE]).toEqual({ type: 'geojson', attribution: AWC_ATTRIBUTION });
+    // The stations keyed by their ICAO, so their codes give way to the tags of the traffic (QA 2026-11-28).
+    expect(sources[STATIONS_SOURCE]).toEqual({ type: 'geojson', attribution: AWC_ATTRIBUTION, promoteId: 'id' });
     expect(sources[SIGMET_SOURCE]).toEqual({ type: 'geojson', attribution: AWC_ATTRIBUTION });
     expect(layers.filter(layer => layer.source === STATIONS_SOURCE).map(layer => [layer.id, layer.type, layer.slot]))
       .toEqual([[STATION_LAYER_IDS[0], 'circle', 'standLabels'], [STATION_LAYER_IDS[1], 'symbol', 'standLabels'],
@@ -72,6 +74,20 @@ describe('regional weather: the overlay', () => {
     expect(layers.filter(layer => layer.source === SIGMET_SOURCE).map(layer => [layer.id, layer.type, layer.slot]))
       .toEqual([[SIGMET_LAYER_IDS[0], 'fill', 'weather'], [SIGMET_LAYER_IDS[1], 'line', 'weather'],
         [SIGMET_LAYER_IDS[2], 'symbol', 'weather']]);
+  });
+
+  // QA 2026-11-28 (PAN-03, TRA-19): a station's code moves round its dot where another word leaves no room, and gives way
+  // to the tags of the traffic; a code that fits nowhere leaves the dot alone.
+  it('places the code of a station beside its dot on the side that is free, and hides it under a tag', () => {
+    const label = weatherOverlay({ regional: true }).layers.find(layer => layer.id === STATION_LAYER_IDS[2]);
+    expect(label.layout['text-variable-anchor']).toEqual([...STATION_LABEL_ANCHORS]);
+    expect(STATION_LABEL_ANCHORS[0]).toBe('top-left');
+    expect(label.layout['text-radial-offset']).toBe(STATION_LABEL_OFFSET_EM);
+    expect(label.layout).not.toHaveProperty('text-anchor');
+    expect(label.layout).not.toHaveProperty('text-offset');
+    expect(label.layout).not.toHaveProperty('text-allow-overlap');
+    expect(label.layout['text-optional']).toBe(true);
+    expect(label.paint['text-opacity']).toEqual(yieldsToTags());
   });
 
   it('paints the flight categories and the SIGMET hazards in aviation colours, and passes the style spec', () => {

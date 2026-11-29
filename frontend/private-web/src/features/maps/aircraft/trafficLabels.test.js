@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tagTextOf } from '../traffic/trafficFeatures';
-import { TAG_LAYOUT_MS, anchorOffset } from '../traffic/tagLayout';
+import { TAG_LAYOUT_MS, anchorOffset, tagBox } from '../traffic/tagLayout';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { LABEL_ATTRIBUTES, createTrafficLabels } from './trafficLabels';
 
@@ -40,6 +40,24 @@ function labelsWorld(options = {}) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('createTrafficLabels', () => {
+  // QA 2026-11-28 (PAN-03): the boxes of the tags laid out, for the map's words that give way to them.
+  it('answers the boxes of the tags of each layout, placed first first, and says when it laid them out', () => {
+    const { labels } = labelsWorld();
+    const tags = [item('b', 400, 300), item('a', 100, 300, { priority: 0, always: true })];
+    expect(labels.frame({ tags, marks: [], ring: null }, { toPixel, viewport, nowMs: 0 })).toBe(true);
+    const boxes = labels.boxes();
+    expect(boxes.map(box => box.id)).toEqual(['a', 'b']);
+    const { width, height } = boxes[0].right - boxes[0].left > 0
+      ? { width: boxes[0].right - boxes[0].left, height: boxes[0].bottom - boxes[0].top } : {};
+    expect(boxes[0]).toEqual({ id: 'a', ...tagBox(labels.anchors().get('a'), { x: 100, y: 300, width, height, offsetPx: 15 }) });
+    // Between two layouts nothing new to tell.
+    expect(labels.frame({ tags, marks: [], ring: null }, { toPixel, viewport, nowMs: 16 })).toBe(false);
+    // The tags gone: one last answer, with no box.
+    expect(labels.frame(null, { toPixel, viewport, nowMs: 32 })).toBe(true);
+    expect(labels.boxes()).toEqual([]);
+    expect(labels.frame(null, { toPixel, viewport, nowMs: 48 })).toBe(false);
+  });
+
   it('anchors each tag to its aircraft every frame, at the anchor of a layout made four times a second', () => {
     const { labels, mesh, attribute } = labelsWorld();
     const frame = (x, nowMs, extra = {}) => labels.frame({ tags: [item('a', x, 300), item('b', x + 40, 400)], marks: [],

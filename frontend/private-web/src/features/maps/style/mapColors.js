@@ -97,7 +97,7 @@ export const MAP_COLORS = deepFreeze({
     altitude: { stops: stops(ALTITUDE_LIGHT), ground: '#69747b', unknown: '#a3acb2', halo: '#1c2830' },
     // Darker rings, and the codes in a dark amber on a light halo: yellow does not read on a light map.
     airports: {
-      home: '#0a7fa8', international: '#1c2730', regional: '#55626c', other: '#8a949a', label: '#6e5200', halo: '#fdfefe',
+      home: '#0a7fa8', international: '#1c2730', regional: '#55626c', other: '#66717a', label: '#6e5200', halo: '#fdfefe',
     },
     routes: { line: '#c2334a', label: '#7a1426', halo: '#fdfefe' },
     // On the light map the night must still darken it: a deep blue-grey, lighter in weight.

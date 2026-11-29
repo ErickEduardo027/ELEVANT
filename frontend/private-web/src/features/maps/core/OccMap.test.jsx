@@ -16,6 +16,7 @@ import { runwayEnd } from '../airport/runwayInUse';
 import { FOLLOW_ZOOM } from '../kinematics/followCamera';
 import { AIRFIELD_LAYER_IDS } from '../style/airfieldLayers';
 import { REFERENCE_LAYER_IDS, ourAirportsFeatures, referenceFeatures } from '../style/referenceLayers';
+import { ROUTE_SHOWN_LAYER_IDS, routeShownFilter, routesOverlay } from '../style/routeLayers';
 import { mapOccupancyToRampPositions } from '../../positions-map/positionsMapMappers';
 import { ghostFeatures, placingGhost } from '../stands/placing';
 import { buildStandFeatures, diffStandFeatures } from '../stands/standFeatures';
@@ -1240,6 +1241,41 @@ describe('OccMap', () => {
     const pointRamp = presetTargets({ stands: STANDS }).ramp.bounds;
     expect(probe().fits.ramp).toBeCloseTo(Math.log2((1440 * 360) / (512 * (pointRamp[1][0] - pointRamp[0][0]))), 9);
     expect(probe().airfieldOnScreen).toEqual([]);
+  });
+
+  // Owner decision of 2026-11-28 (QA PAN-04): the routes from Punta Cana are thin and unlabelled; the route under the
+  // pointer and the chosen flight's are drawn bright with their label, through the filter of the shown layers.
+  it('shows the label of the route from Punta Cana under the pointer and of the chosen flight, and of no other', () => {
+    const frames = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
+    const flights = [{ id: 'leg-7', flightKey: 'leg-7', counterpart: { iataCode: 'JFK', icaoCode: 'KJFK' } }];
+    const { map, rerender } = renderMap({ overlays: [routesOverlay()], flights });
+    loadStyle(map);
+    const filters = () => ROUTE_SHOWN_LAYER_IDS.map(id => map.getLayer(id).filter);
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+    let under = [];
+    fake.state.setRenderedFeatures(map, (_geometry, options) => under.filter(feature => options.layers.includes(feature.layer.id)));
+    const hover = features => {
+      under = features;
+      act(() => {
+        fake.state.emit(map, 'mousemove', { point: { x: 400, y: 300 }, lngLat: map.unproject([400, 300]) });
+        frames.shift()?.(0);
+      });
+    };
+    hover([{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }]);
+    expect(filters()).toEqual([routeShownFilter(['YYZ']), routeShownFilter(['YYZ'])]);
+    const calls = () => map.calls.filter(call => call.method === 'setFilter').length;
+    const before = calls();
+    // The same route further along writes nothing.
+    hover([{ layer: { id: 'occ-routes-line' }, source: 'occ-routes', properties: { code: 'YYZ' } }]);
+    expect(calls()).toBe(before);
+    hover([]);
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
+    // The chosen flight shows the route to its counterpart, by its IATA or ICAO code.
+    rerender({ overlays: [routesOverlay()], flights, selection: { kind: 'flight', id: 'leg-7' } });
+    expect(filters()).toEqual([routeShownFilter(['JFK', 'KJFK']), routeShownFilter(['JFK', 'KJFK'])]);
+    rerender({ overlays: [routesOverlay()], flights, selection: null });
+    expect(filters()).toEqual([routeShownFilter([]), routeShownFilter([])]);
   });
 
   it('hovering or clicking a runway shows its designator, length and width; a taxiway its name; a click elsewhere closes it', async () => {

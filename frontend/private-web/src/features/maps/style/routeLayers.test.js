@@ -71,7 +71,7 @@ describe('routes from Punta Cana', () => {
     expect(label.paint['text-opacity']).toEqual(['case', ['boolean', ['feature-state', UNDER_TAG], false], 0, 1]);
   });
 
-  it('names the routes shown by the pointer and by the chosen flight's counterpart, in upper case and once', () => {
+  it('names the routes shown by the pointer and by the counterpart of the chosen flight, in upper case and once', () => {
     expect(routeShownFilter(['jfk', 'MDSD', 'JFK', '', null])).toEqual(['in', ['upcase', ['to-string', ['get', 'code']]],
       ['literal', ['JFK', 'MDSD']]]);
     expect(shownRouteCodes()).toEqual([]);

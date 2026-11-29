@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TAG_YIELD_LAYER_IDS, UNDER_TAG } from '../style/labelPriority';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint } from '../airport/geo';
 import { GROUND_TRAFFIC_3D_RADIUS_M, liveryInstanceColours } from '../aircraft/instancePlan';
@@ -256,6 +257,9 @@ function world({ fail = false, webgl = true, liveries = false, animate = false, 
     setPixelRatio: vi.fn(ratio => {
       engine.ratio = ratio;
     }),
+    // QA 2026-11-28: the map's words under a box, and their feature-state.
+    featuresIn: vi.fn(() => []),
+    setFeatureState: vi.fn(),
   };
   const made = [];
   const modules = {
@@ -545,6 +549,28 @@ describe('createAircraft3dController', () => {
     controller.plan({ aircraft: [copa], zoom: 9, minZoom: 15 });
     expect(engine.layers).toEqual([]);
     expect(controller.state().follow).toBe('off');
+  });
+
+  // QA 2026-11-28 (PAN-03, TRA-19, POS-15): the station codes, the runway wind, the rings and the stand codes under a
+  // tag of the animated traffic give way to it (style/labelPriority.js).
+  it('hides the map’s words under the tags the layer laid out, and shows them again once no tag covers them', async () => {
+    const { controller, made, settle, engine } = world();
+    controller.setEnabled(true);
+    controller.plan({ aircraft: [aviam('f:k-1')], ...AT_RAMP });
+    await settle();
+    engine.featuresIn.mockImplementation(box => (box[0][0] < 100
+      ? [{ source: 'occ-weather-stations', id: 'MDPC' }] : [{ source: 'occ-stand-labels', id: 'A7' }]));
+    made[0].options.onTagBoxes([{ id: 'a', left: 10, top: 10, right: 60, bottom: 24 }]);
+    expect(engine.featuresIn).toHaveBeenCalledWith([[11, 11], [59, 23]], TAG_YIELD_LAYER_IDS);
+    expect(engine.setFeatureState.mock.calls).toEqual([['occ-weather-stations', 'MDPC', { [UNDER_TAG]: true }]]);
+    engine.setFeatureState.mockClear();
+    made[0].options.onTagBoxes([{ id: 'a', left: 200, top: 10, right: 260, bottom: 24 }]);
+    expect(engine.setFeatureState.mock.calls).toEqual([
+      ['occ-weather-stations', 'MDPC', { [UNDER_TAG]: false }], ['occ-stand-labels', 'A7', { [UNDER_TAG]: true }],
+    ]);
+    engine.setFeatureState.mockClear();
+    made[0].options.onTagBoxes([]);
+    expect(engine.setFeatureState.mock.calls).toEqual([['occ-stand-labels', 'A7', { [UNDER_TAG]: false }]]);
   });
 
   it('HOTFIX-3D: «Seguir en 3D» keeps the 2D symbol of the followed aircraft until the layer really drew its model', async () => {

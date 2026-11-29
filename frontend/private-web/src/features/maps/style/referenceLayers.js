@@ -354,11 +354,11 @@ const REFERENCE_LAYERS = referenceOverlay().layers;
 /**
  * The layers OccMap asks the map about for the legend (what is drawn of each reference, read back from the map): the
  * rings, the centrelines and their ticks, the airports, the navaids and the night, in drawing order. The labels and
- * the mark of PUJ are not legend items.
+ * the mark of PUJ are not legend items, nor the centres of the airports' rings (their rings are read).
  */
 export const REFERENCE_LAYER_IDS = Object.freeze(REFERENCE_LAYERS
   .filter(layer => Object.values(REFERENCE_GROUPS).includes(layer.metadata['occ:group']))
-  .filter(layer => !layer.id.includes('label') && layer.id !== 'occ-night-edge')
+  .filter(layer => !layer.id.includes('label') && layer.id !== 'occ-night-edge' && layer.id !== 'occ-region-airport-centres')
   .map(layer => layer.id));
 
 /** The legend layers of REFERENCE_LAYER_IDS whose group is shown in `groups` (OccMap's shown groups). */
