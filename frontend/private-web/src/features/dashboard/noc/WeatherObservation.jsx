@@ -53,7 +53,7 @@ function Variable({ label, value }) {
 }
 
 /** The decoded METAR: temperature, dew point, wind, visibility, clouds, QNH, present weather and trend. */
-export function Observation({ t, observation }) {
+export function Observation({ t, observation, locale }) {
   const { metar } = observation;
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
@@ -61,7 +61,7 @@ export function Observation({ t, observation }) {
       <Variable label={t('weather.dewPoint')} value={metar.dewPointC != null ? `${metar.dewPointC} °C` : '—'} />
       <Variable label={t('weather.wind')} value={describeWind(t, metar.wind)} />
       <Variable label={t('weather.visibility')} value={describeVisibility(t, metar.visibility)} />
-      <Variable label={t('weather.clouds')} value={describeClouds(t, metar.clouds)} />
+      <Variable label={t('weather.clouds')} value={describeClouds(t, metar.clouds, locale)} />
       <Variable label={t('weather.qnh')} value={metar.qnhHpa != null ? `${metar.qnhHpa} hPa` : '—'} />
       <Variable label={t('weather.weatherNow')}
         value={metar.weather.length ? metar.weather.map(item => describeWeather(t, item)).join(', ') : t('weather.noWeather')} />

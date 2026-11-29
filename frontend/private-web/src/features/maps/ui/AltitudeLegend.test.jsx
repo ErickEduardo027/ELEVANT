@@ -14,10 +14,12 @@ function renderLegend(context = withTraffic, props = {}) {
 }
 
 describe('AltitudeLegend', () => {
-  it('the ticks of the owner: 0 to 40 000+, evenly spaced', () => {
+  it('the ticks of the owner: 0 to 40,000+, evenly spaced', () => {
     const ticks = altitudeTicks();
-    expect(ticks.map(tick => tick.text.replace(/\u202f/g, ' '))).toEqual(['0', '500', '1 000', '2 000', '4 000', '6 000',
-      '8 000', '10 000', '20 000', '30 000', '40 000+']);
+    // PAN-16: the thousands as the rest of the OCC writes them.
+    expect(ticks.map(tick => tick.text)).toEqual(['0', '500', '1,000', '2,000', '4,000', '6,000',
+      '8,000', '10,000', '20,000', '30,000', '40,000+']);
+    expect(altitudeTicks('en-US').at(-1).text).toBe('40,000+');
     expect(ticks[0].at).toBe(0);
     expect(ticks.at(-1).at).toBe(100);
     expect(ticks[5].at).toBe(50);
@@ -52,7 +54,7 @@ describe('AltitudeLegend', () => {
     expect(screen.queryByTestId('altitude-legend')).toBeNull();
   });
 
-  it('keeps «40 000+» inside its box and leaves room for the nautical scale of Rampa (PAN-13, MON-15)', () => {
+  it('keeps «40,000+» inside its box and leaves room for the nautical scale of Rampa (PAN-13, MON-15)', () => {
     renderLegend();
     const legend = screen.getByTestId('altitude-legend');
     const ticks = [...legend.querySelectorAll('[data-altitude-tick]')];

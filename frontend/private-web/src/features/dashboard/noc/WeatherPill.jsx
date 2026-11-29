@@ -101,7 +101,7 @@ function WeatherDetail({ t, locale, weather, now }) {
       <WeatherState t={t} weather={weather} />
       {observation ? (
         <>
-          <Observation t={t} observation={observation} />
+          <Observation t={t} observation={observation} locale={locale} />
           <div>
             <p className={WEATHER_LABEL}>{t('weather.raw')}</p>
             <p className="mt-1 break-words rounded-sm bg-occ-panel p-2 font-mono text-xs text-occ-text">

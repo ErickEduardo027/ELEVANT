@@ -184,7 +184,7 @@ export default function WeatherPanel({
           {observation ? (
             <>
               <FlightCategory t={t} observation={observation} />
-              <Observation t={t} observation={observation} />
+              <Observation t={t} observation={observation} locale={locale} />
               <p className="break-words rounded-sm bg-occ-panel p-2 font-mono text-xs text-occ-text">{observation.metar.raw}</p>
               <Freshness t={t} locale={locale} weather={weather} now={now} />
             </>

@@ -2,18 +2,18 @@
 
 import { useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
+import { localeFor } from '../../../i18n/languageStore';
 import { useOccMap } from '../core/OccMapContext';
 import { mapMessages } from '../mapMessages';
 import { ALTITUDE_STOPS_FT, altitudeGradient, mapColorsFor } from '../style/mapColors';
 
 // The altitude scale of the traffic (owner request of 2026-11-15): «Altitud (ft)» over the gradient the aircraft are
-// coloured with (style/mapColors.js, traffic/trafficLayers.js), its ticks at the stops (0 … 40 000+), and the light grey
+// coloured with (style/mapColors.js, traffic/trafficLayers.js), its ticks at the stops (0 … 40,000+), and the light grey
 // of an aircraft on the ground beside it. It sits at the bottom of the area in sight, just above the map's dock and
 // inside the insets (occ-map.css: .occ-map-altitude), only while the map draws traffic on screen. Its own button folds
 // it to its title and opens it again; folded it stays out of the way of the panels. Equal steps between the stops, as
 // the ADS-B maps the OCC knows draw it: the low altitudes, where the airport works, get as much room as the high ones.
 
-const THIN_SPACE = ' ';
 // Which ticks a narrow scale leaves out first (occ-map.css): the minor ones, then all but the ends and 10 000 ft, and
 // last 10 000 ft, so the narrowest scale keeps only its ends.
 const MINOR_TICKS = new Set([500, 2000, 6000, 30000]);
@@ -22,25 +22,29 @@ const levelOf = feet => {
   if (MAJOR_TICKS.has(feet)) return 'major';
   return MINOR_TICKS.has(feet) ? 'minor' : 'middle';
 };
-const tickText = (feet, last) => `${String(feet).replace(/\B(?=(\d{3})+(?!\d))/g, THIN_SPACE)}${last ? '+' : ''}`;
+// The thousands as every figure of the OCC writes them in `locale` («10,000», PAN-16 of 29 November 2026: the scale's
+// thin spaces were the only ones on the screen).
+const tickText = (feet, last, locale) => `${feet.toLocaleString(locale)}${last ? '+' : ''}`;
 
-// Each number centred on its stop, but the last, «40 000+», ends at the bar's end: centred, it ran out of the box
+// Each number centred on its stop, but the last, «40,000+», ends at the bar's end: centred, it ran out of the box
 // (PAN-13 and MON-15, 29 November 2026).
 const tickAlign = tick => (tick.at >= 100 ? '-translate-x-full' : '-translate-x-1/2');
 
-/** The ticks of the scale: `[{ feet, text, at }]`, `at` the share of the bar in percent. */
-export function altitudeTicks() {
+/** The ticks of the scale: `[{ feet, text, at }]`, `at` the share of the bar in percent, written in `locale`. */
+export function altitudeTicks(locale = localeFor('es')) {
   const last = ALTITUDE_STOPS_FT.length - 1;
-  return ALTITUDE_STOPS_FT.map((feet, index) => ({ feet, text: tickText(feet, index === last), at: (index / last) * 100 }));
+  return ALTITUDE_STOPS_FT.map((feet, index) => ({
+    feet, text: tickText(feet, index === last, locale), at: (index / last) * 100,
+  }));
 }
 
 /** The altitude scale of an OccMap that draws traffic; nothing without traffic on screen or a map that cannot draw. */
 export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
   const { trafficOnScreen, engineStatus } = useOccMap();
-  const { t } = useTranslation(mapMessages);
+  const { t, locale } = useTranslation(mapMessages);
   const [open, setOpen] = useState(defaultOpen);
   if (engineStatus === 'unavailable' || !(trafficOnScreen?.kinds?.length > 0)) return null;
-  const ticks = altitudeTicks();
+  const ticks = altitudeTicks(locale);
   const { ground } = mapColorsFor(theme).altitude;
   return (
     <div data-testid="altitude-legend" data-open={open ? 'true' : 'false'}
