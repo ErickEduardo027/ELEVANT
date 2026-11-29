@@ -2,8 +2,8 @@ import { Box3, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
-  BLINK, FUSELAGE_TEXTURE, PROPELLER_BLADES, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft, mainWheelsOf,
-  nextBlinkInMs, paintFuselage, paintTail, strobeOn,
+  BLINK, FUSELAGE_TEXTURE, LIGHT_LOOK, PROPELLER_BLADES, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft,
+  lightScales, mainWheelsOf, nextBlinkInMs, paintFuselage, paintTail, strobeOn,
 } from './aircraftDetail';
 import { DEFAULT_LIVERY, LIVERIES } from './liveries';
 import { AIRCRAFT_TYPES } from './types';
@@ -100,6 +100,43 @@ describe('the detailed 3D aircraft (CN-30)', () => {
     expect(model.lights.beacons.every(({ mesh }) => !mesh.visible)).toBe(true);
     model.setState({ lights: {}, timeMs: 0, night: false });
     expect(model.lights.nav.every(({ glow }) => !glow.visible)).toBe(true);
+    model.dispose();
+  });
+
+  it('keeps its lights points with a faint halo up close, and their size in metres from farther (SEG-12)', () => {
+    expect(lightScales(null, 0.2)).toEqual({ lamp: 1, halo: 1 });
+    expect(lightScales(Number.NaN, 0.2)).toEqual({ lamp: 1, halo: 1 });
+    expect(lightScales(Infinity, 0.2)).toEqual({ lamp: 1, halo: 1 });
+    // From 20 m a 0.2 m lamp would look 0.01 rad wide: it shrinks to LIGHT_LOOK's angle, and its halo too.
+    const near = lightScales(20, 0.2);
+    expect(near.lamp).toBeCloseTo((20 * LIGHT_LOOK.lampAngleRad) / 0.2, 9);
+    expect(near.halo).toBeCloseTo((20 * LIGHT_LOOK.haloAngleRad) / (0.2 * LIGHT_LOOK.haloFactor), 9);
+    expect(near.lamp).toBeLessThan(1);
+    expect(near.halo).toBeLessThan(1);
+    expect(lightScales(2_000, 0.2)).toEqual({ lamp: 1, halo: 1 });
+
+    const model = build('A320', {});
+    // The tail strobe stands 0.15 m from the tail light: it has no halo of its own.
+    expect(model.lights.strobes.at(-1).glow).toBeNull();
+    expect(model.lights.nav.every(({ glow }) => glow !== null)).toBe(true);
+    const halos = [];
+    model.object.traverse(node => {
+      if (node.name === 'halo') halos.push(node);
+    });
+    expect(halos).toHaveLength(model.lights.halos.length);
+    const lampRadius = model.lights.nav[0].mesh.geometry.parameters.radius;
+    expect(model.lights.nav[0].glow.geometry.parameters.radius).toBeCloseTo(lampRadius * LIGHT_LOOK.haloFactor, 9);
+    expect(model.lights.nav[0].glow.material.opacity).toBe(LIGHT_LOOK.haloOpacity.day);
+
+    model.setState({ lights: { beacon: true, strobes: true }, timeMs: 0, night: true, viewDistanceM: 20 });
+    const expected = lightScales(20, lampRadius);
+    for (const { mesh, glow } of [...model.lights.nav, ...model.lights.beacons, ...model.lights.strobes]) {
+      expect(mesh.scale.x).toBeCloseTo(expected.lamp, 9);
+      if (glow !== null) expect(glow.scale.x).toBeCloseTo(expected.halo, 9);
+    }
+    // Without a distance (or from far) the lights keep their size.
+    model.setState({ lights: {}, timeMs: 0, night: true, viewDistanceM: null });
+    expect(model.lights.nav.every(({ mesh, glow }) => mesh.scale.x === 1 && glow.scale.x === 1)).toBe(true);
     model.dispose();
   });
 

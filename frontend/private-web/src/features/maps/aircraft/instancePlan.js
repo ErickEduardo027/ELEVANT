@@ -236,6 +236,22 @@ export function poseMatrix({
 }
 
 /**
+ * SEG-12 (QA-SEGUIR3D, 2026-11-29): where the camera's eye is in a frame, `[x, y, z]`, from the inverse `inverse`
+ * (16 numbers, column-major as three's Matrix4.elements) of the frame's projection matrix (projection · view · frame).
+ * A perspective projection takes the eye to the clip point (0, 0, c, 0): the eye is that point brought back, divided
+ * by its w. Null for an orthographic projection (no eye: w is 0) or a matrix that is not 16 finite numbers.
+ */
+export function eyeInFrame(inverse) {
+  if (inverse == null || inverse.length !== 16) return null;
+  const x = inverse[8];
+  const y = inverse[9];
+  const z = inverse[10];
+  const w = inverse[11];
+  if (![x, y, z, w].every(finite) || Math.abs(w) < 1e-12) return null;
+  return [x / w, y / w, z / w];
+}
+
+/**
  * Where a model pitches and banks (CN-30): over its main wheels, a little behind the middle of its length, about the
  * axis of its fuselage (aircraft/aircraftDetail.js says the same of its detailed model).
  */

@@ -731,6 +731,32 @@ function canvasTexture(three, createCanvas, { width, height }, paint) {
 
 const LIGHT_COLOURS = Object.freeze({ red: '#ff2a1f', green: '#1fff5a', white: '#ffffff', beacon: '#ff3b2e' });
 
+/**
+ * SEG-12 (QA-SEGUIR3D, 2026-11-29): how large the lights look. A lamp is a sphere of `lightRadius` metres and its halo
+ * `haloFactor` times that, at `haloOpacity` by day or by night (it was 5 times, at 0.28 and 0.5: a white ball some 90 px
+ * across over the tail cone in «Muy cerca»). Close to the camera both shrink so a lamp never looks wider than
+ * `lampAngleRad` and its halo than `haloAngleRad` (radius over distance: some 5 and 12 px at 1440 × 900), a point of
+ * light and not a sphere; from farther they keep their size in metres.
+ */
+export const LIGHT_LOOK = Object.freeze({
+  haloFactor: 2.5,
+  haloOpacity: Object.freeze({ day: 0.2, night: 0.35 }),
+  lampAngleRad: 0.0035,
+  haloAngleRad: 0.009,
+});
+
+/**
+ * The scales of a lamp of `lightRadius` metres and of its halo seen from `distanceM` metres (in the model's own metres),
+ * `{ lamp, halo }`, each at most 1; both 1 when the distance is unknown.
+ */
+export function lightScales(distanceM, lightRadius) {
+  if (!(distanceM > 0) || !(lightRadius > 0) || !Number.isFinite(distanceM)) return { lamp: 1, halo: 1 };
+  return {
+    lamp: Math.min(1, (distanceM * LIGHT_LOOK.lampAngleRad) / lightRadius),
+    halo: Math.min(1, (distanceM * LIGHT_LOOK.haloAngleRad) / (lightRadius * LIGHT_LOOK.haloFactor)),
+  };
+}
+
 /** Whether a beacon flashes at `timeMs` (the bottom one half a period after the top one). */
 export function beaconOn(timeMs, phase = 0) {
   const t = (((timeMs + phase * BLINK.beaconPeriodMs) % BLINK.beaconPeriodMs) + BLINK.beaconPeriodMs) % BLINK.beaconPeriodMs;
@@ -780,8 +806,9 @@ export function detailMaterialKey(options, basic = false) {
  *   light halos.
  * - `object` is a three Group in the frame of the instanced models; `gear` the landing gear's group; `pivot` `{ y, z }`
  *   where the model pitches (over its main wheels) and banks (its fuselage axis).
- * - `setState({ gearDown, lights: { beacon, strobes }, timeMs, propellerRpm })` shows or hides the gear, blinks the
- *   lights at `timeMs` and turns the propellers.
+ * - `setState({ gearDown, lights: { beacon, strobes }, timeMs, propellerRpm, viewDistanceM })` shows or hides the gear,
+ *   blinks the lights at `timeMs`, turns the propellers and, SEG-12, shrinks the lamps and their halos seen from
+ *   `viewDistanceM` metres (lightScales).
  * - PR M5: `airframe` `{ meshes, dispose, refreshLogo }` (aircraft/modelAircraft.js) is the type's 3D model in its
  *   livery, drawn instead of the procedural airframe; the gear (the model has none) and the lights stay the app's own.
  * - HOTFIX-3D: `materials(key, make)` answers the shared material of a key (detailMaterialKey), made by `make()` the
@@ -822,6 +849,7 @@ export function buildDetailedAircraft(three, spec, {
   const gear = new three.Group();
   gear.name = 'gear';
   const lights = { nav: [], beacons: [], strobes: [], halos: [] };
+  let lampRadiusM = 0;
   const propellers = [];
 
   if (!Object.hasOwn(TUBE_FRAMES, spec.family) || spec.family === 'pistonSingle') {
@@ -948,23 +976,30 @@ export function buildDetailedAircraft(three, spec, {
     object.add(gear);
 
     // The lights: steady red and green at the wingtips and white at the tail, red beacons on the crown and the belly,
-    // white strobes at the wingtips and the tail; each with a faint halo while it shines.
+    // white strobes at the wingtips and the tail; each with a faint halo while it shines (LIGHT_LOOK), but for the tail
+    // strobe, 0.15 m from the tail light, whose halo would stack on the light's (SEG-12).
     const lightRadius = Math.max(0.12, 0.04 * air.D);
+    lampRadiusM = lightRadius;
     const sphere = new three.SphereGeometry(lightRadius, 10, 8);
-    const halo = new three.SphereGeometry(lightRadius * 5, 12, 10);
+    const halo = new three.SphereGeometry(lightRadius * LIGHT_LOOK.haloFactor, 12, 10);
     geometries.push(sphere, halo);
-    const lamp = (colour, [x, y, z], kind, phase = 0) => {
+    const lamp = (colour, [x, y, z], kind, phase = 0, { glows = true } = {}) => {
       const mesh = new three.Mesh(sphere, material({ color: colour }, { basic: true }));
       mesh.name = 'light';
       mesh.position.set(x, y, z);
       mesh.frustumCulled = false;
-      const glow = new three.Mesh(halo, material({ color: colour, transparent: true, opacity: night ? 0.5 : 0.28,
-        blending: three.AdditiveBlending, depthWrite: false }, { basic: true }));
-      glow.name = 'halo';
-      glow.position.set(x, y, z);
-      glow.frustumCulled = false;
-      object.add(mesh, glow);
-      lights.halos.push(glow);
+      object.add(mesh);
+      let glow = null;
+      if (glows) {
+        glow = new three.Mesh(halo, material({ color: colour, transparent: true,
+          opacity: night ? LIGHT_LOOK.haloOpacity.night : LIGHT_LOOK.haloOpacity.day, blending: three.AdditiveBlending,
+          depthWrite: false }, { basic: true }));
+        glow.name = 'halo';
+        glow.position.set(x, y, z);
+        glow.frustumCulled = false;
+        object.add(glow);
+        lights.halos.push(glow);
+      }
       lights[kind].push({ mesh, glow, phase });
       return mesh;
     };
@@ -977,8 +1012,8 @@ export function buildDetailedAircraft(three, spec, {
     for (const side of [1, -1]) {
       const [x, y, z] = tipPoint(side);
       lamp(LIGHT_COLOURS.white, [x, y - 0.5, z], 'strobes');
-  }
-  lamp(LIGHT_COLOURS.white, [0, tail.tailTip.y - 0.25, tail.tailTip.z + 0.1], 'strobes');
+    }
+    lamp(LIGHT_COLOURS.white, [0, tail.tailTip.y - 0.25, tail.tailTip.z + 0.1], 'strobes', 0, { glows: false });
   }
 
   function finish({ air: frame = null, gearGeometry: gearInfo = null, engineCount: engines = 0, refresh = null } = {}) {
@@ -1005,21 +1040,25 @@ export function buildDetailedAircraft(three, spec, {
       drawCalls,
       textured: textures.length > 0,
       modelled: airframe !== null,
-      setState({ gearDown: down = true, lights: on = {}, timeMs = 0, propellerRpm = 0, night: dark = night } = {}) {
+      setState({ gearDown: down = true, lights: on = {}, timeMs = 0, propellerRpm = 0, night: dark = night,
+        viewDistanceM = null } = {}) {
         gear.visible = down !== false;
-        for (const { mesh, glow } of lights.nav) {
-          mesh.visible = true;
-          glow.visible = dark === true;
+        const scales = lightScales(viewDistanceM, lampRadiusM);
+        const show = ({ mesh, glow }, lamp, halo) => {
+          mesh.visible = lamp;
+          mesh.scale.setScalar(scales.lamp);
+          if (glow === null) return;
+          glow.visible = halo;
+          glow.scale.setScalar(scales.halo);
+        };
+        for (const light of lights.nav) show(light, true, dark === true);
+        for (const light of lights.beacons) {
+          const shining = on.beacon === true && beaconOn(timeMs, light.phase);
+          show(light, shining, shining);
         }
-        for (const { mesh, glow, phase } of lights.beacons) {
-          const shining = on.beacon === true && beaconOn(timeMs, phase);
-          mesh.visible = shining;
-          glow.visible = shining;
-        }
-        for (const { mesh, glow } of lights.strobes) {
+        for (const light of lights.strobes) {
           const shining = on.strobes === true && strobeOn(timeMs);
-          mesh.visible = shining;
-          glow.visible = shining;
+          show(light, shining, shining);
         }
         if (propellers.length > 0 && finite(timeMs)) {
           const dt = lastTimeMs === null ? 0 : Math.max(0, Math.min(0.2, (timeMs - lastTimeMs) / 1000));
