@@ -454,13 +454,21 @@
   bottom: auto;
 }
 
-/* While it is open in the right slot, the scale and the credits of the bottom right corner move left of it, so «i»
-   stays in reach and nothing shows through the panel (INT, 2026-11-28: «Muy cerca» at 1920 px). */
+/* While it is open in the right slot, the area in sight ends left of it (--occ-map-clear-right): the scale and the
+   credits of the bottom right corner, the altitude scale, the credit and the screen's notices move left of it, so «i»
+   stays in reach and nothing shows through the panel (INT, 2026-11-28: «Muy cerca» at 1920 px; SEG-03, 2026-11-29:
+   Panorama at 1366 px). The orbit's camera leaves it the same room (ui/stageInsets.js: followPanelPadding). */
 @container occ-map (min-width: 36.0625rem) {
-  .occ-map:has(.occ-map-follow-panel[data-open="true"]) > .occ-map-host .maplibregl-ctrl-bottom-right {
-    right: max(var(--occ-map-clear-right),
-      calc(var(--occ-map-rail-reserve) + min(20rem, 100% - var(--occ-map-rail-reserve) - var(--occ-map-gap))));
+  .occ-map:has(.occ-map-follow-panel[data-open="true"]) > * {
+    --occ-map-clear-right: max(var(--occ-map-inset-right, 0px), calc(var(--occ-map-rail-reserve)
+      + min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)) + var(--occ-map-gap)));
   }
+}
+
+/* MON-07 (2026-11-29): a data block docked on the map (Monitoreo, flight-monitoring/components/FlightMap.jsx) gives way
+   to the open panel of «Seguir en 3D», which names the same flight and has «Dejar de seguir»; folded, it is back. */
+.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-docked-block {
+  display: none;
 }
 
 /* A narrow map (beside a list and an inspector on a 1366 px laptop, or on a phone): the credit of the aircraft data

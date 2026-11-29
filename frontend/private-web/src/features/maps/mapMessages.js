@@ -474,6 +474,8 @@ export const mapMessages = {
       stop: 'Dejar de seguir al avión elegido.',
       choose: 'Elige un avión del mapa para seguirlo.',
       stopped: 'Dejaste de seguir a {id}. Pulsa Seguir para volver.',
+      // SEG-07: following (follow=1, a reload) a flight the traffic read has no position for yet.
+      noPosition: 'El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.',
       label3d: 'Seguir en 3D',
       // M4: the rail's «Seguir en 3D» (ui/MapFollow3dButton.jsx), whose title says the double click does the same.
       title3d: 'Seguir en 3D el avión elegido. También con doble clic sobre un avión.',
@@ -501,7 +503,7 @@ export const mapMessages = {
       tiltDown: 'Inclinar hacia el suelo',
       zoomIn: 'Acercar',
       zoomOut: 'Alejar',
-      reset: 'Restablecer vista',
+      reset: 'Restablecer cámara',
       auto: 'Girar automáticamente',
       gestures: 'Arrastra para girar alrededor del avión, la rueda acerca. Esc deja de seguir.',
       flight: 'Vuelo',
@@ -546,6 +548,8 @@ export const mapMessages = {
       notImported: 'Vuelo sin importar en el OCC',
       view3dPaused: 'El 3D del resto del tráfico está en pausa; el avión seguido sigue en 3D.',
       view3dFailed: 'Este navegador no pudo mostrar el avión en 3D: lo seguimos en 2D.',
+      qualityReduced: 'Calidad 3D reducida para mantener la fluidez.',
+      restoreQuality: 'Restaurar',
     },
     // The 3D aircraft (PR M7, core/aircraft3d.js) and the dock's 2D/3D control (ui/Map3dToggle.jsx).
     view3d: {
@@ -1106,6 +1110,7 @@ export const mapMessages = {
       stop: 'Stop following the chosen aircraft.',
       choose: 'Choose an aircraft on the map to follow it.',
       stopped: 'You stopped following {id}. Press Follow to resume.',
+      noPosition: 'The chosen flight has no position on the map: it will be followed as soon as it has one.',
       label3d: 'Follow in 3D',
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',
       stop3d: 'Stop following in 3D and go back to the previous view.',
@@ -1126,7 +1131,7 @@ export const mapMessages = {
       tiltDown: 'Tilt towards the ground',
       zoomIn: 'Zoom in',
       zoomOut: 'Zoom out',
-      reset: 'Reset view',
+      reset: 'Reset camera',
       auto: 'Turn automatically',
       gestures: 'Drag to turn around the aircraft, the wheel zooms. Esc stops following.',
       flight: 'Flight',
@@ -1137,7 +1142,8 @@ export const mapMessages = {
       registration: 'Registration',
       route: 'Route',
       altitude: 'Altitude',
-      ground: 'On the ground',
+      // SEG-09: as short as «En tierra», so the reading fits its tile whole.
+      ground: 'On ground',
       speed: 'Speed',
       vertical: 'Vertical',
       // MON-10: the direction it flies over the ground (the feed's `track`), as «Rumbo» says in Spanish.
@@ -1172,6 +1178,8 @@ export const mapMessages = {
       notImported: 'Flight not imported into the OCC',
       view3dPaused: '3D is paused for the other traffic; the followed aircraft stays in 3D.',
       view3dFailed: 'This browser could not show the aircraft in 3D: it is followed in 2D.',
+      qualityReduced: '3D quality lowered to keep it fluid.',
+      restoreQuality: 'Restore',
     },
     view3d: {
       to2d: 'Show the map in 2D',

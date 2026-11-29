@@ -672,7 +672,7 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     expect(layer.stats()).toEqual({ meshes: 2, instances: 4, contacts: 1, triangles: 2 * triangles, drawCalls: 4,
       lost: false, failed: false });
 
-    expect(layer.setQuality({ shadows: false, dropLines: false })).toEqual({ shadows: false, dropLines: false });
+    expect(layer.setQuality({ shadows: false, dropLines: false })).toEqual({ shadows: false, dropLines: false, detail: 'l2' });
     expect(map.triggerRepaint).toHaveBeenCalledTimes(1);
     layer.render(gl, view.input);
     expect(made[0].calls.filter(call => call === 'render')).toHaveLength(2);
@@ -689,12 +689,12 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     expect([a320.count, b738.count]).toEqual([1, 1]);
 
     // Back up, one lever at a time.
-    expect(layer.setQuality({ shadows: true })).toEqual({ shadows: true, dropLines: false });
+    expect(layer.setQuality({ shadows: true })).toEqual({ shadows: true, dropLines: false, detail: 'l2' });
     expect([a320.count, b738.count]).toEqual([2, 2]);
     expect(lines.visible).toBe(false);
-    expect(layer.setQuality({ dropLines: true })).toEqual({ shadows: true, dropLines: true });
+    expect(layer.setQuality({ dropLines: true })).toEqual({ shadows: true, dropLines: true, detail: 'l2' });
     expect(lines.visible).toBe(true);
-    expect(layer.setQuality()).toEqual({ shadows: true, dropLines: true });
+    expect(layer.setQuality()).toEqual({ shadows: true, dropLines: true, detail: 'l2' });
     expect(layer.stats()).toMatchObject({ contacts: 1, drawCalls: 4 });
   });
 

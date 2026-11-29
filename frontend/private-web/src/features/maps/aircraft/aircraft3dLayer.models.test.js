@@ -315,4 +315,52 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     frame();
     expect(built).toHaveLength(2);
   });
+
+  it('lightened by the watchdog, draws the L1 model and swaps back to the L2 one it kept, building neither again', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const built = [];
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      const model = { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false,
+        textured: false };
+      built.push({ options, model });
+      return model;
+    };
+    const { layer, models, frame } = setup({ list: [], detail, buildDetail, loaded: ['A320:l2'],
+      loadImage: () => new Promise(() => {}) });
+    frame();
+    expect(layer.stats().detail).toMatchObject({ level: 'l2' });
+    expect(built).toHaveLength(1);
+    // L1 asked for but not loaded yet: the L2 model stays, nothing is built.
+    expect(layer.setQuality({ detail: 'l1' })).toMatchObject({ detail: 'l1' });
+    frame();
+    expect(models.state.asked).toContain('A320:l1');
+    expect(built).toHaveLength(1);
+    expect(layer.stats().detail.level).toBe('l2');
+    models.state.load('A320:l1');
+    frame();
+    expect(built).toHaveLength(2);
+    expect(built[1].options.airframe).not.toBeNull();
+    expect(layer.stats().detail.level).toBe('l1');
+    // The L2 model is kept hidden, not disposed, and comes back without a build.
+    expect(built[0].model.dispose).not.toHaveBeenCalled();
+    expect(built[0].model.object.visible).toBe(false);
+    layer.setQuality({ detail: 'l2' });
+    frame();
+    expect(built).toHaveLength(2);
+    expect(layer.stats().detail.level).toBe('l2');
+    expect(built[0].model.object.visible).toBe(true);
+    expect(built[1].model.object.visible).toBe(false);
+    layer.setQuality({ detail: 'l1' });
+    frame();
+    expect(built).toHaveLength(2);
+    expect(layer.stats().detail.level).toBe('l1');
+    // Taken off the map, both go.
+    layer.onRemove();
+    expect(built[0].model.dispose).toHaveBeenCalled();
+    expect(built[1].model.dispose).toHaveBeenCalled();
+  });
 });

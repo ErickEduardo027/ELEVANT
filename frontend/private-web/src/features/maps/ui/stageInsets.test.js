@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { readSource } from '../../../styles/occSourceScan';
-import { MIN_VISIBLE_MAP_PX, STAGE_INSET_GAP_PX, insetsFromPanels, sameInsets } from './stageInsets';
+import {
+  FOLLOW_PADDING_TAU_S, MIN_VISIBLE_MAP_PX, STAGE_INSET_GAP_PX, easePadding, followPanelPadding, insetsFromPanels,
+  sameInsets,
+} from './stageInsets';
 
 // A map of 1400 × 800 px whose box starts 240 px from the left of the window and 48 px from its top (under the status
 // bar, right of the rail), as the console's map sits at 1920 × 1080 with the rail open. Rects as getBoundingClientRect
@@ -136,5 +139,70 @@ describe('sameInsets', () => {
     expect(sameInsets({ top: 1, right: 2, bottom: 3, left: 4 }, { top: 1, right: 2, bottom: 3, left: 4 })).toBe(true);
     expect(sameInsets({ top: 1, right: 2, bottom: 3, left: 4 }, { top: 1, right: 2, bottom: 3, left: 5 })).toBe(false);
     expect(sameInsets(null, { top: 0, right: 0, bottom: 0, left: 0 })).toBe(true);
+  });
+});
+
+// SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): the camera padding of «Seguir en 3D», the stage insets widened by its open
+// panel (20 rem left of the 112 px reserve of the control column: 432 px from the right edge of a wide map).
+describe('followPanelPadding', () => {
+  const RIGHT_SLOT = height => ({ fromRight: 432, fromBottom: height - 12, width: 320, height: height - 24 });
+  const BOARD = Object.freeze({ top: 0, right: 0, bottom: 0, left: 396 });
+
+  it('takes the panel of the right slot from the right, plus the gap, at 1366, 1440 and 1920 px', () => {
+    for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080]]) {
+      const padding = followPanelPadding(BOARD, { width, height }, RIGHT_SLOT(height));
+      expect(padding, `${width}`).toEqual({ top: 0, right: 432 + STAGE_INSET_GAP_PX, bottom: 0, left: 396 });
+      // The aircraft, in the middle of what is left, is left of the panel.
+      const middle = padding.left + (width - padding.left - padding.right) / 2;
+      expect(middle, `${width}`).toBeLessThan(width - 432);
+    }
+  });
+
+  it('takes the sheet of a narrow map from the bottom, and keeps a larger stage inset', () => {
+    const sheet = { fromRight: 548, fromBottom: 397, width: 536, height: 385 };
+    expect(followPanelPadding(null, { width: 560, height: 700 }, sheet))
+      .toEqual({ top: 0, right: 0, bottom: 397 + STAGE_INSET_GAP_PX, left: 0 });
+    expect(followPanelPadding({ top: 0, right: 500, bottom: 0, left: 0 }, { width: 1440, height: 900 }, RIGHT_SLOT(900)))
+      .toEqual({ top: 0, right: 500, bottom: 0, left: 0 });
+  });
+
+  it('is the stage insets when the panel is folded, gone or the map has no size', () => {
+    expect(followPanelPadding(BOARD, { width: 1440, height: 900 }, null)).toEqual(BOARD);
+    expect(followPanelPadding(BOARD, null, RIGHT_SLOT(900))).toEqual(BOARD);
+    expect(followPanelPadding(undefined, { width: 1440, height: 900 }, null)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+  });
+
+  it('gives back room in proportion so MIN_VISIBLE_MAP_PX stays in sight', () => {
+    const padding = followPanelPadding({ top: 0, right: 0, bottom: 0, left: 300 }, { width: 800, height: 600 },
+      RIGHT_SLOT(600));
+    expect(800 - padding.left - padding.right).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.width);
+    expect(padding.right).toBeGreaterThan(padding.left);
+  });
+});
+
+describe('easePadding', () => {
+  const ZERO = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
+  const ROOM = Object.freeze({ top: 0, right: 440, bottom: 0, left: 0 });
+
+  it('moves towards the target over a few frames and lands on it', () => {
+    let padding = ZERO;
+    const steps = [];
+    for (let frame = 0; frame < 120 && padding !== ROOM; frame += 1) {
+      padding = easePadding(padding, ROOM, 1 / 60);
+      steps.push(padding.right);
+    }
+    expect(padding).toBe(ROOM);
+    expect(steps[0]).toBeGreaterThan(0);
+    expect(steps[0]).toBeLessThan(440);
+    // About 63 % of the way in one time constant.
+    const tauFrames = Math.round(FOLLOW_PADDING_TAU_S * 60);
+    expect(steps[tauFrames - 1]).toBeGreaterThan(440 * 0.55);
+    expect(steps.every((value, index) => index === 0 || value >= steps[index - 1])).toBe(true);
+  });
+
+  it('jumps without a current padding, without time or under reduced motion', () => {
+    expect(easePadding(null, ROOM, 1 / 60)).toBe(ROOM);
+    expect(easePadding(ZERO, ROOM, 0)).toBe(ROOM);
+    expect(easePadding(ZERO, ROOM, 1 / 60, { reduced: true })).toBe(ROOM);
   });
 });

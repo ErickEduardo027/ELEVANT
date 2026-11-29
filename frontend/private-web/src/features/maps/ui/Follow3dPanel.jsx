@@ -1,11 +1,13 @@
 'use client';
 
-import { useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { BUSINESS_TIME_ZONE } from '../../../services/businessDay';
 import { buildMilestonePhases } from '../../occ-ui/milestonePhases';
 import OccMilestoneStrip from '../../occ-ui/OccMilestoneStrip';
 import OccPlate from '../../occ-ui/OccPlate';
+import OccStandSwatch from '../../occ-ui/OccStandSwatch';
+import { TAGS } from '../../occ-ui/statusVocabulary';
 import { PUJ_ARP } from '../core/cameraPresets';
 import { useOccMap } from '../core/OccMapContext';
 import { ORBIT_VIEW_NAMES } from '../kinematics/orbitCamera';
@@ -15,18 +17,27 @@ import { flightFacts, operationFacts } from './followPanelModel';
 // The panel of «Seguir en 3D» (CN-30): in the right slot of the map while its camera orbits the followed aircraft
 // (core/OccMap.jsx), collapsible. occ-map.css places it (.occ-map-follow-panel, M1): left of the map's control column,
 // inside the top and bottom insets, so it covers neither the zoom group nor the rail and the rail's menus open over it;
-// on a narrow map a sheet along the bottom, still left of the column. It is never measured into the insets: folded, its
-// pill would feed the inset it is placed by. It shows:
+// on a narrow map a sheet along the bottom, still left of the column. It is never measured into the stage insets: folded,
+// its pill would feed the inset it is placed by. SEG-03 (QA-SEGUIR3D, 2026-11-29): open, it tells the map where it sits
+// (`follow.three.setPanel`, panelRoomOf) and only the orbit's camera leaves it room, so the followed aircraft sits in the
+// middle of the area left in sight and never under it. It shows:
 // - the camera: the six views («Muy cerca», M4, flies in close behind the tail), turn / tilt / zoom in steps or held,
-//   «Restablecer vista», «Girar automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits,
-//   the wheel zooms);
+//   «Restablecer cámara» (MON-16: not the rail's «Restablecer vista», which frames the screen's view), «Girar
+//   automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits, the wheel zooms);
 // - the flight: the identity, the route, the instruments (altitude, speed, vertical rate, heading), the squawk, how far
-//   from Punta Cana and when it arrives, and its phase, read twice a second from the map's own frames;
+//   from Punta Cana and when it arrives, and its phase, read four times a second from the map's own frames
+//   (ANTICONGELAMIENTO-3D, 2026-11-29: the map hands them over at that rate, never a render per frame);
 // - the operation of an ELEVANT flight from its map flight row (code, state, stand, the times of its leg, the delay, the
 //   milestones by phase) and what the page adds of it (`operational(flight)`: `{ agents, services, notes }`, the names
 //   of its assigned agents and services and notes of it, or a node). Other traffic shows the
 //   flight alone.
 // The content is this component's; `className` adds to where it sits.
+// QA-SEGUIR3D (2026-11-29): a reading in words («En tierra», «On ground») is set smaller and never cut (SEG-09); an
+// aircraft whose position is estimated from the schedule (`quality: 'estimated'`, MON-13) says so under its route, with
+// the dashed swatch and the sentence of the data block, and marks every reading taken from that position «est.» in a
+// dashed tile, never as a live reading.
+// ANTICONGELAMIENTO-3D (2026-11-29): while the map's 3D watchdog holds the quality lower to keep it fluid
+// (`view3d.qualityReduced`), the camera section says so in one line with «Restaurar» (`view3d.restoreQuality`).
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const noSubscription = () => () => {};
@@ -54,6 +65,21 @@ const ICONS = Object.freeze({
   collapse: 'M6 8 L10 12 L14 8',
   expand: 'M6 12 L10 8 L14 12',
 });
+
+/**
+ * Where the panel `element` sits in its map (the closest `.occ-map`), as OccMap's setFollowPanel takes it: `{ fromRight,
+ * fromBottom, width, height }` in px, from the map's right edge to the panel's left edge and from the map's bottom edge
+ * to its top; null outside a map or without a size.
+ */
+export function panelRoomOf(element) {
+  const root = element?.closest?.('.occ-map') ?? null;
+  if (!root) return null;
+  const map = root.getBoundingClientRect();
+  const panel = element.getBoundingClientRect();
+  if (!(map.width > 0 && map.height > 0 && panel.width > 0 && panel.height > 0)) return null;
+  return { fromRight: map.right - panel.left, fromBottom: map.bottom - panel.top, width: panel.width,
+    height: panel.height };
+}
 
 /** A button that steps once on a click and, held, keeps turning (`hold(sign)` and `hold(0)`); a key steps once. */
 function HoldButton({ label, icon, onStep, onHold }) {
@@ -92,13 +118,21 @@ function HoldButton({ label, icon, onStep, onHold }) {
   );
 }
 
-/** One instrument: its name and its reading, the reading large. */
-function Reading({ label, value, unit = null }) {
+/**
+ * One instrument: its name and its reading, the reading large; a reading in words (`words`) smaller and whole, and an
+ * estimated one (`estimated`, the vocabulary's «est.») in a dashed tile with the mark after its name.
+ */
+function Reading({ label, value, unit = null, words = false, estimated = null }) {
   return (
-    <div className="min-w-0 rounded border border-occ-line bg-occ-canvas px-2 py-1.5">
-      <dt className="text-xs text-occ-muted">{label}</dt>
-      <dd className="mt-0.5 flex items-baseline gap-1 font-mono text-lg font-semibold leading-6 text-occ-text">
-        <span className="truncate">{value ?? '—'}</span>
+    <div data-estimated={estimated ? 'true' : undefined}
+      className={`min-w-0 rounded border border-occ-line bg-occ-canvas px-2 py-1.5${estimated ? ' border-dashed' : ''}`}>
+      <dt className="flex items-baseline gap-1 text-xs text-occ-muted">
+        <span className="truncate">{label}</span>
+        {estimated && <span data-occ-tag="estimated" className="shrink-0 font-semibold text-occ-text">{estimated}</span>}
+      </dt>
+      <dd className={`mt-0.5 flex items-baseline gap-1 font-mono font-semibold text-occ-text ${words
+        ? 'text-sm leading-6' : 'text-lg leading-6'}`}>
+        <span className={words ? 'break-words' : 'truncate'}>{value ?? '—'}</span>
         {unit !== null && value !== null && <span className="text-xs font-normal text-occ-muted">{unit}</span>}
       </dd>
     </div>
@@ -130,6 +164,28 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   const titleId = useId();
   const store = three?.subject ?? null;
   const subject = useSyncExternalStore(store?.subscribe ?? noSubscription, store?.get ?? nothing, store?.get ?? nothing);
+  const panelRef = useRef(null);
+  const setPanel = three?.setPanel ?? null;
+  const shown = three?.on === true;
+  // SEG-03: open, the panel reports where it sits, again whenever it or the map changes size; folded or gone, nothing.
+  useLayoutEffect(() => {
+    if (typeof setPanel !== 'function') return undefined;
+    const element = panelRef.current;
+    if (!shown || !open || !element) {
+      setPanel(null);
+      return undefined;
+    }
+    const report = () => setPanel(panelRoomOf(element));
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(element);
+    const root = element.closest('.occ-map');
+    if (root) observer?.observe(root);
+    return () => {
+      observer?.disconnect();
+      setPanel(null);
+    };
+  }, [setPanel, shown, open]);
   if (!three?.on) return null;
   const item = subject?.item ?? null;
   const rows = Array.isArray(flights) ? flights : (flights?.flights ?? null);
@@ -164,12 +220,15 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
     else if (operation.delayMin > 0) delay = t('follow3d.delayMin', { min: operation.delayMin });
     else delay = t('follow3d.earlyMin', { min: -operation.delayMin });
   }
+  // MON-13: the readings of a position estimated from the schedule carry the vocabulary's «est.».
+  const estimatedTag = facts?.estimated ? (TAGS.estimated[language] ?? TAGS.estimated.es) : null;
   let view3dNotice = null;
   if (view3d?.follow === 'failed') view3dNotice = 'view3dFailed';
   else if (view3d?.notice === 'paused') view3dNotice = 'view3dPaused';
 
   return (
     <aside
+      ref={panelRef}
       aria-labelledby={titleId}
       data-testid="follow-3d-panel"
       data-follow-view={three.view ?? ''}
@@ -229,6 +288,15 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
                 {t(`follow3d.${view3dNotice}`)}
               </p>
             )}
+            {view3d?.qualityReduced === true && (
+              <div role="status" data-follow-3d-quality="reduced"
+                className="flex items-center justify-between gap-2 text-xs text-occ-muted">
+                <span>{t('follow3d.qualityReduced')}</span>
+                <button type="button" onClick={view3d.restoreQuality} className={`${BUTTON} shrink-0 text-xs`}>
+                  {t('follow3d.restoreQuality')}
+                </button>
+              </div>
+            )}
           </section>
 
           {facts !== null && (
@@ -243,18 +311,32 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
                   {t(`follow3d.phases.${facts.phase}`)}
                 </span>
               </div>
+              {estimatedTag && (
+                <p data-follow-source="estimated" className="flex items-start gap-1.5 text-xs text-occ-text">
+                  <OccStandSwatch tag="estimated" />
+                  <span>{TAGS.estimated.description[language] ?? TAGS.estimated.description.es}</span>
+                </p>
+              )}
               <dl className="grid grid-cols-2 gap-1">
-                <Reading label={t('follow3d.altitude')} value={altitude} unit={facts.altitude.ground ? null : 'ft'} />
-                <Reading label={t('follow3d.speed')} value={facts.speedKt} unit="kt" />
-                <Reading label={t('follow3d.vertical')} value={finite(facts.verticalFpm) ? signed(facts.verticalFpm, locale) : null}
-                  unit="ft/min" />
+                <Reading label={t('follow3d.altitude')} value={altitude} unit={facts.altitude.ground ? null : 'ft'}
+                  words={facts.altitude.ground} estimated={estimatedTag} />
+                <Reading label={t('follow3d.speed')} value={facts.speedKt} unit="kt" estimated={estimatedTag} />
+                <Reading label={t('follow3d.vertical')}
+                  value={finite(facts.verticalFpm) ? signed(facts.verticalFpm, locale) : null}
+                  unit="ft/min" estimated={estimatedTag} />
                 <Reading label={t('follow3d.heading')}
-                  value={finite(facts.headingDeg) ? `${String(facts.headingDeg).padStart(3, '0')}°` : null} />
+                  value={finite(facts.headingDeg) ? `${String(facts.headingDeg).padStart(3, '0')}°` : null}
+                  estimated={estimatedTag} />
               </dl>
               <dl>
                 {facts.airline && <Fact label={t('follow3d.airline')}>{facts.airline}</Fact>}
                 {facts.squawk && <Fact label={t('follow3d.squawk')}><span className="font-mono">{facts.squawk}</span></Fact>}
-                {distance && <Fact label={t('follow3d.distance')}>{distance}</Fact>}
+                {distance && (
+                  <Fact label={t('follow3d.distance')}>
+                    {distance}
+                    {estimatedTag && <span data-occ-tag="estimated" className="ml-1 font-semibold">{estimatedTag}</span>}
+                  </Fact>
+                )}
               </dl>
             </section>
           )}

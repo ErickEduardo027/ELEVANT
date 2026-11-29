@@ -2527,12 +2527,54 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   otra cosa, y la cámara vuelve a donde estaba. El panel lateral
   ([`Follow3dPanel.jsx`](../../frontend/private-web/src/features/maps/ui/Follow3dPanel.jsx))
   muestra la cámara (vistas, botones de girar, inclinar y acercar, también
-  manteniéndolos pulsados, «Restablecer vista» y «Girar automáticamente»), el
+  manteniéndolos pulsados, «Restablecer cámara» y «Girar automáticamente»), el
   vuelo (ruta, altitud, velocidad, régimen vertical, rumbo, transpondedor,
   distancia y llegada a Punta Cana, fase) y, para un vuelo de AVIAM, su
   operación (código, estado, posición, horas, demora, hitos y, en la consola,
   agentes y servicios). Está en Panorama, Monitoreo, Mapa de posiciones y el
-  laboratorio.
+  laboratorio. Con el avión en el aire, la cámara no baja de 62° de
+  inclinación cuando el avión está muy por encima de ella (en crucero,
+  «Desde arriba» se ve a 62°, no en vertical), porque por debajo de 60° el
+  mapa pedía teselas de todo el suelo bajo la cámara y la pestaña se colgaba;
+  y el avión seguido y el tráfico a 10 km se siguen moviendo aunque el suelo a
+  la vista quede lejos de ellos (QA-SEGUIR3D, 28 de noviembre de 2026, sin
+  desplegar; ADR-0043).
+  Desde el 29 de noviembre (QA-SEGUIR3D, sin desplegar; ADR-0043): con el panel
+  abierto, el avión seguido queda en el centro del área que dejan libre los
+  paneles, nunca debajo del panel de seguimiento, y en Monitoreo el bloque de
+  datos acoplado se oculta mientras el panel está abierto; un doble clic sobre
+  otro avión pasa a seguirlo en 3D; una página recargada con `follow=1` sigue
+  el vuelo y, si el tráfico no lo dibuja, dice «El vuelo elegido no tiene
+  posición en el mapa: se seguirá en cuanto la tenga.»; cambiar el tema no
+  deja de seguir; mientras se sigue en 3D ninguna vista del riel aparece
+  pulsada, y el botón del panel se llama «Restablecer cámara» para no
+  confundirse con «Restablecer vista» del riel. Además (sin desplegar;
+  ADR-0043), el mapa precalienta en tiempo libre, en cuanto queda en reposo,
+  los programas de MapLibre de su estilo y el cielo, y los modelos 3D de hasta
+  cuatro tipos en pantalla (el del avión elegido primero), con sus programas y
+  las texturas de librea ya en la GPU, así que entrar en «Seguir en 3D» no
+  compila ni prepara nada (en la GPU Intel del dueño, la tarea más larga al
+  entrar bajó de 212-279 ms a 51-62 ms). En el globo de Monitoreo los
+  programas de MapLibre no se precalientan. En «Muy cerca» las luces son un
+  punto con un halo tenue; el panel marca «est.» las lecturas estimadas y
+  nombra la aerolínea como el inspector. También desde el 29 de noviembre (sin
+  desplegar; ADR-0043), mientras se sigue un avión en 3D, un vigilante baja la
+  calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
+  dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atiende
+  a las tareas largas. El orden es: modelo L1 en vez del L2,
+  sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
+  calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
+  3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
+  (Intel UHD o similar) el seguimiento arranca ya con el L1 y `pixelRatio` 1, y
+  sube si sobra. Las lecturas del panel se refrescan cuatro veces por segundo.
+  Al seguir en la rampa, los demás aviones se siguen dibujando; antes
+  desaparecían y el doble clic no tenía a qué apuntar. Si el avión está a más
+  de 5 km, la cámara salta a la órbita sin el vuelo de entrada, porque ese
+  vuelo cancelaba teselas en cada cuadro y trababa la página. Una prueba del
+  laboratorio en la GPU real recorre todo el seguimiento sin tareas de más de
+  200 ms: en tierra, doble clic, todas las vistas, crucero, «Desde arriba» y
+  salida. En la versión del VPS, «Desde arriba» en crucero colgaba la página
+  unos 24 s (ADR-0043, nota «Seguir en 3D sin congelarse», sin desplegar).
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código

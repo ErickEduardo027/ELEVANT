@@ -29,9 +29,12 @@ const SHORT_LABELS = Object.freeze({
  * (OccMapContext's `views`: the four, the world and the four on Monitoreo's globe, or the ones a map fixed on the
  * airport keeps): the others show no button, and their keys do nothing on that map.
  * `toggle3d={false}` leaves the 2D/3D control to a screen that has its own in the rail (Mapa de posiciones, M9).
+ * MON-08 (QA-SEGUIR3D, 2026-11-29): while «Seguir en 3D» orbits an aircraft no view is pressed (the orbit's zoom is no
+ * view's, «4 Rampa» over a cruise), and the group says so (`data-follow-3d`); a click still flies to a view and ends it.
  */
 export default function MapPresetSwitcher({ className = '', views: viewsProp, toggle3d = true }) {
-  const { activeView, requestView, engineStatus, views: mapViews } = useOccMap();
+  const { activeView, requestView, engineStatus, views: mapViews, follow } = useOccMap();
+  const following3d = follow?.three?.on === true;
   const offered = Array.isArray(viewsProp) ? viewsProp : Array.isArray(mapViews) ? mapViews : VIEW_NAMES;
   const { t, language } = useTranslation(mapMessages);
   const buttons = VIEW_BUTTONS.filter(({ view }) => offered.includes(view));
@@ -42,10 +45,11 @@ export default function MapPresetSwitcher({ className = '', views: viewsProp, to
         role="group"
         aria-label={t('view.group')}
         data-testid="map-preset-switcher"
+        data-follow-3d={following3d ? 'true' : undefined}
         className={`flex flex-col gap-px rounded border border-occ-line bg-occ-panel p-px ${className}`.trim()}
       >
         {buttons.map(({ view, key, label }) => {
-          const pressed = activeView === view;
+          const pressed = !following3d && activeView === view;
           const word = label[language] ?? label.es;
           return (
             <button

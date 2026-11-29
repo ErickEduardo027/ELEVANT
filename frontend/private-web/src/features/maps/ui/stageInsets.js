@@ -91,3 +91,60 @@ export function insetsFromPanels(rootRect, panels = [], gapPx = STAGE_INSET_GAP_
 export function sameInsets(first, second) {
   return STAGE_PANEL_SIDES.every(side => (first?.[side] ?? 0) === (second?.[side] ?? 0));
 }
+
+/**
+ * The camera padding of «Seguir en 3D» (SEG-03, MON-01; 2026-11-28): the stage `insets` widened by the open panel of
+ * the follow (ui/Follow3dPanel.jsx), so the followed aircraft sits in the middle of the area the floating panels leave
+ * free. The panel stays out of the stage insets (ADR-0044 M1: they place it); only the orbit's camera makes room for it.
+ * - `viewport` is the map's size `{ width, height }` in pixels;
+ * - `panel` is where the open panel sits from the map's right and bottom edges, `{ fromRight, fromBottom, width,
+ *   height }` (fromRight: the map's right edge to the panel's left edge; fromBottom: the map's bottom edge to its top),
+ *   or null when it is folded or gone. Both slots occ-map.css gives it hang from those edges: the right slot of a wide
+ *   map, left of the control column, and the sheet along the bottom of a narrow one;
+ * - the panel takes its room from the right or from the bottom, whichever leaves the larger area in sight, plus `gapPx`,
+ *   never less than the stage insets already take there; opposite insets give back room in proportion so
+ *   MIN_VISIBLE_MAP_PX stays in sight.
+ * Without a panel or a viewport the answer is the stage insets as they are.
+ */
+export function followPanelPadding(insets, viewport, panel, gapPx = STAGE_INSET_GAP_PX) {
+  const stage = Object.fromEntries(STAGE_PANEL_SIDES.map(side => [side, Math.max(0, Number(insets?.[side]) || 0)]));
+  const width = viewport?.width;
+  const height = viewport?.height;
+  if (!panel || !finite(width) || !finite(height) || width <= 0 || height <= 0) return Object.freeze(stage);
+  const gap = finite(gapPx) && gapPx > 0 ? gapPx : 0;
+  const fromRight = finite(panel.fromRight) ? Math.min(width, Math.max(0, panel.fromRight)) : 0;
+  const fromBottom = finite(panel.fromBottom) ? Math.min(height, Math.max(0, panel.fromBottom)) : 0;
+  if (fromRight <= 0 || fromBottom <= 0) return Object.freeze(stage);
+  const right = Math.max(stage.right, Math.ceil(fromRight + gap));
+  const bottom = Math.max(stage.bottom, Math.ceil(fromBottom + gap));
+  const across = Math.max(0, width - stage.left - right) * Math.max(0, height - stage.top - stage.bottom);
+  const down = Math.max(0, width - stage.left - stage.right) * Math.max(0, height - stage.top - bottom);
+  const next = across >= down ? { ...stage, right } : { ...stage, bottom };
+  const [left, fittedRight] = fit(next.left, next.right, width, MIN_VISIBLE_MAP_PX.width);
+  const [top, fittedBottom] = fit(next.top, next.bottom, height, MIN_VISIBLE_MAP_PX.height);
+  return Object.freeze({ top, right: fittedRight, bottom: fittedBottom, left });
+}
+
+/** How fast the orbit's padding moves to a new one (a fold, a panel that came), in seconds to cover about 63 %. */
+export const FOLLOW_PADDING_TAU_S = 0.18;
+
+/**
+ * The padding `current` eased towards `target` over `dtS` seconds (FOLLOW_PADDING_TAU_S), whole pixels; at once without
+ * a current one, without time or under reduced motion (`reduced`), and once it is within a pixel.
+ */
+export function easePadding(current, target, dtS, { reduced = false, tauS = FOLLOW_PADDING_TAU_S } = {}) {
+  if (!current || reduced || !finite(dtS) || dtS <= 0) return target;
+  const k = 1 - Math.exp(-dtS / tauS);
+  let same = true;
+  const next = {};
+  for (const side of STAGE_PANEL_SIDES) {
+    const from = current[side] ?? 0;
+    const to = target[side] ?? 0;
+    // At least a pixel a frame, so a small step never stalls short of the target.
+    const value = Math.abs(to - from) <= 1 ? to
+      : from + Math.sign(to - from) * Math.max(1, Math.round(Math.abs(to - from) * k));
+    next[side] = value;
+    if (value !== to) same = false;
+  }
+  return same ? target : Object.freeze(next);
+}

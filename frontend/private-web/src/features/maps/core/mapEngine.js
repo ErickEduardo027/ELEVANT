@@ -2,6 +2,8 @@ import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/
 import { collapseCompactAttribution } from './attribution';
 import { mercatorCameraForBounds } from './cameraPresets';
 import { createGlobeProgramWarmup } from './globeProgramWarmup';
+import { occSky } from './mapSky';
+import { startProgramWarmup } from './programWarmup';
 import { ensureWorkerUrl } from './workerUrl';
 import { ORBIT } from '../kinematics/orbitCamera.js';
 import { scaleSpanM, scaleUnitFor } from './mapScale';
@@ -48,6 +50,13 @@ export const ENGINE_MAX_ZOOM = 19.5;
  * near it the orbit is as before.
  */
 export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM: 150 });
+
+/**
+ * ANTICONGELAMIENTO-3D (2026-11-29): MapLibre's tile level of detail, `[maxZoomLevelsOnScreen, tileCountMaxMinRatio]`
+ * of setSourceTileLodParams: `full` its own defaults (MapLibre 6.16: 9.314 and 3), `reduced` the last step of the 3D
+ * watchdog, fewer zoom levels towards the horizon and at most half again the tiles of a camera looking straight down.
+ */
+export const TILE_LOD = Object.freeze({ full: Object.freeze([9.314, 3]), reduced: Object.freeze([4, 1.5]) });
 
 const PICK_TOLERANCE_PX = 4;
 const CLUSTER_EASE_MS = 500;
@@ -113,6 +122,9 @@ function withoutHiddenParts(style, parts) {
  * @param {string|string[]} [options.attribution] the custom attribution of the compact control.
  * @param {(id: string) => object|null} [options.imageResolver] images the style names (style/mapImages.js).
  * @param {object} [options.mapOptions] extra MapLibre options, applied last.
+ * @param {boolean} [options.warmPrograms=true] SEG-05 (2026-11-29): once the style is ready and the map first idle,
+ *   draw each of MapLibre's programs the style will need once, unseen (core/programWarmup.js), so that a zoom to the
+ *   ramp, the sky or «Seguir en 3D» links none on its first frame; again after a WebGL context comes back.
  * @param {(status: object) => void} [options.onStatus] `{ engine: 'starting'|'ready'|'unavailable', basemap:
  *   'off'|'loading'|'ok'|'degraded', reason: null|'webgl'|'error' }`, on every change. `unavailable` comes with
  *   `basemap: 'off'` and is the last status reported: the map never started, or the engine removed it when its WebGL
@@ -142,7 +154,7 @@ function withoutHiddenParts(style, parts) {
  *   style puts it, or takes it out, never with a setStyle.
  */
 export function createMapEngine({
-  maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions,
+  maplibre, host, style, camera, interactive = true, attribution, imageResolver, mapOptions, warmPrograms = true,
   onStatus, onCamera, onIdle, onRender, onResize, onClick, onDoubleClick, onPointerMove, onUserGesture, onSourceError,
   optional,
 } = {}) {
@@ -221,6 +233,9 @@ export function createMapEngine({
   // linked at rest before «0 Mundo» needs it (core/globeProgramWarmup.js), and the program cache it wraps.
   let globeWarmup = null;
   let globeWarmupCache = null;
+  // SEG-05: the warm-up of MapLibre's programs running now (startProgramWarmup) and the first idle it waits for.
+  let programWarmup = null;
+  let warmupOnIdle = null;
 
   // Every status change goes through here, and `unavailable` is terminal: once a map could not start or lost WebGL for
   // good, nothing changes the status again or brings back `ready`.
@@ -452,6 +467,7 @@ export function createMapEngine({
   // map. The engine's listeners go first, so nothing the map fires while it goes reaches the engine.
   function releaseMap() {
     dropLimitsWaiter();
+    stopProgramWarmup();
     const dropped = pending;
     pending = [];
     for (const { drop } of dropped) drop?.();
@@ -583,6 +599,7 @@ export function createMapEngine({
     for (const { source, id, state } of featureStates.values()) runWhileLoading(() => applyFeatureState(source, id, state));
     for (const [sourceId, tiles] of rasterTiles) runWhileLoading(() => applyRasterTiles(sourceId, tiles));
     if (sky !== null) runWhileLoading(applySky);
+    if (tileLod !== 'full') runWhileLoading(applyTileLod);
     if (projectionMoved) runWhileLoading(applyProjection);
   }
 
@@ -596,6 +613,33 @@ export function createMapEngine({
     }
     flushPending();
     report({ engine: 'ready' });
+    scheduleProgramWarmup();
+  }
+
+  function stopProgramWarmup() {
+    if (warmupOnIdle !== null) map?.off('idle', warmupOnIdle);
+    warmupOnIdle = null;
+    programWarmup?.cancel();
+    programWarmup = null;
+  }
+
+  // SEG-05: MapLibre's programs, drawn once each when the map first rests after its style (or a context) is ready.
+  // The warm-up's layers go under the first layer drawn over the background.
+  function scheduleProgramWarmup() {
+    if (!warmPrograms || !live() || typeof map.once !== 'function') return;
+    stopProgramWarmup();
+    const layers = [...styleLayers.values()];
+    const beforeId = layers.find(layer => layer.type !== 'background')?.id;
+    warmupOnIdle = () => {
+      warmupOnIdle = null;
+      if (!live() || !styleReady) return;
+      programWarmup = startProgramWarmup(map, {
+        styleLayers: layers,
+        beforeId: beforeId !== undefined && map.getLayer(beforeId) ? beforeId : undefined,
+        sky: { spec: occSky(), isSet: () => sky !== null },
+      });
+    };
+    map.once('idle', warmupOnIdle);
   }
 
   // MapLibre opens a compact attribution with content as soon as it is added, and again when its content first
@@ -776,8 +820,22 @@ export function createMapEngine({
   // The sky (M4, setSky): the SkySpecification the map shows, or null for none; put back after a context loss.
   let sky = null;
   let skyKey = 'null';
+  // ANTICONGELAMIENTO-3D (setSkySuppressed): the 3D watchdog took the sky away for now; the sky set stays to come back.
+  let skySuppressed = false;
   function applySky() {
-    if (typeof map.setSky === 'function') map.setSky(sky ?? undefined);
+    if (typeof map.setSky === 'function') map.setSky(skySuppressed ? undefined : (sky ?? undefined));
+  }
+
+  // ANTICONGELAMIENTO-3D (setTileLod): fewer tiles towards the horizon while the 3D watchdog asks for them.
+  let tileLod = 'full';
+  function applyTileLod() {
+    if (typeof map.setSourceTileLodParams !== 'function') return;
+    const [levels, ratio] = TILE_LOD[tileLod];
+    try {
+      map.setSourceTileLodParams(levels, ratio);
+    } catch {
+      // A source that went away meanwhile: the next style keeps MapLibre's own.
+    }
   }
 
   // The projection (perf lane of 2026-11-28, setProjection): the style's at start, as the engine last set it after.
@@ -873,6 +931,8 @@ export function createMapEngine({
     listen('webglcontextlost', () => {
       styleReady = false;
       gpuInfo = null;
+      // The programs go with the context: they are warmed again once it is back (markStyleReady).
+      stopProgramWarmup();
     });
     // MapLibre 6.16 rebuilds the style after this event and loads it on a later frame: restore on that style.load,
     // or now when the style is already there.
@@ -937,7 +997,9 @@ export function createMapEngine({
         if (cache === null) return;
         if (globeWarmupCache !== cache) {
           globeWarmup?.stop();
-          globeWarmup = createGlobeProgramWarmup(map);
+          // One wrapper on the cache: the Mercator warm-up (SEG-05) wraps nothing, and while one of its steps is on
+          // the map the globe's warm-up neither notes its programs nor links one (globeProgramWarmup.js).
+          globeWarmup = createGlobeProgramWarmup(map, { busy: () => programWarmup?.drawing?.() === true });
           globeWarmupCache = cache;
           map.triggerRepaint?.();
           return;
@@ -1086,6 +1148,40 @@ export function createMapEngine({
     /** The sky set (setSky), a copy, or null. */
     getSky() {
       return sky === null ? null : structuredClone(sky);
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D (2026-11-29): `on` takes the sky and its atmosphere away while the 3D watchdog lightens
+     * «Seguir en 3D» (core/aircraft3d.js); off puts the sky set (setSky) back. The same answer changes nothing; a map
+     * without a sky is never told to have none.
+     */
+    setSkySuppressed(on) {
+      const next = on === true;
+      if (!live() || next === skySuppressed) return;
+      skySuppressed = next;
+      if (sky !== null) whenStyleReady(applySky);
+    },
+
+    /** Whether the sky is taken away for now (setSkySuppressed). */
+    isSkySuppressed() {
+      return skySuppressed;
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D (2026-11-29): `'reduced'` asks MapLibre for fewer tiles towards the horizon on every source
+     * (setSourceTileLodParams with TILE_LOD.reduced), `'full'` for its own again. Kept across a context loss; the same
+     * answer changes nothing.
+     */
+    setTileLod(next) {
+      const value = next === 'reduced' ? 'reduced' : 'full';
+      if (!live() || value === tileLod) return;
+      tileLod = value;
+      whenStyleReady(applyTileLod);
+    },
+
+    /** The tiles asked for (setTileLod): `'full'` or `'reduced'`. */
+    getTileLod() {
+      return tileLod;
     },
 
     /**
@@ -1537,6 +1633,7 @@ export function createMapEngine({
      * FOLLOW-ALTITUD (2026-11-28): also `elevation`, the height of the camera's centre in metres (the followed aircraft's
      * in the air, or null), and each source's tiles by their zoom (`byZoom`: `{ [z]: count }`) and, past the source's
      * own zoom, by the zoom MapLibre reparses them at (`overscaled`: each one a request of its own for the same tile).
+     * SEG-05 (2026-11-29): and `programWarmup`, the state of the warm-up of MapLibre's programs.
      */
     renderStats() {
       const style = live() ? map.style : null;
@@ -1561,8 +1658,12 @@ export function createMapEngine({
         return { id, tiles: ids.length, byZoom, overscaled };
       });
       const elevation = map.getCenterElevation?.();
+      // SEG-05: where the warm-up of MapLibre's programs is: 'waiting' for the first idle, 'running', 'done',
+      // 'cancelled' or 'skipped' (programWarmup.js), or null when it is off.
+      let warmup = programWarmup?.state() ?? null;
+      if (warmupOnIdle !== null) warmup = 'waiting';
       return { zoom, pitch: map.getPitch(), elevation: Number.isFinite(elevation) ? elevation : null, layers: layers.length,
-        sources };
+        sources, programWarmup: warmup };
     },
 
     /** The pixel ratio the map draws at, or null without a map (PR M7: the 3D governor lowers it). */

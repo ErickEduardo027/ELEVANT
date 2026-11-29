@@ -306,7 +306,9 @@ function SelectionCard({ target, detail, slot = null, ...block }) {
   if (target === null || engineStatus === 'unavailable') return detail;
   const followProps = { onFollow: follow.available ? follow.toggle : null, following: follow.following };
   if (slot) return createPortal(<FlightDataBlock target={target} variant="embedded" {...followProps} {...block} />, slot);
-  return <FlightDataBlock target={target} style={DOCKED_BLOCK_STYLE} {...followProps} {...block} />;
+  // MON-07: docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css: .occ-map-docked-block).
+  return <FlightDataBlock target={target} style={DOCKED_BLOCK_STYLE} className="occ-map-docked-block" {...followProps}
+    {...block} />;
 }
 
 /**

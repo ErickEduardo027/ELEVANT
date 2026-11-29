@@ -4,7 +4,7 @@ import { createImageResolver } from '../style/mapImages';
 import { buildOccStyle, globeProjection, groupLayerIds } from '../style/occStyle';
 import {
   BASEMAP_RETRY_DELAYS_MS, BASEMAP_TILE_RELOAD_MS, BASEMAP_TIMEOUT_MS, createMapEngine, ENGINE_MAX_ZOOM, ENGINE_MIN_ZOOM,
-  liveEngineCount, ORBIT_AIR_TILES,
+  liveEngineCount, ORBIT_AIR_TILES, TILE_LOD,
 } from './mapEngine';
 import { mercatorCameraForBounds } from './cameraPresets';
 import { occSky } from './mapSky';
@@ -1599,6 +1599,54 @@ describe('map engine', () => {
     expect(programCache.getProgram).toBe(own);
   });
 
+  it('setSkySuppressed takes the sky away for the 3D watchdog and puts the one set back (ANTICONGELAMIENTO-3D)', () => {
+    const context = setup();
+    const { engine, map } = context;
+    const skyCalls = () => map.calls.filter(call => call.method === 'setSky');
+    ready(context);
+    // Without a sky set, suppressing it tells MapLibre nothing.
+    engine.setSkySuppressed(true);
+    expect(skyCalls()).toHaveLength(0);
+    engine.setSky(occSky('dark'));
+    expect(skyCalls()).toHaveLength(1);
+    expect(map.getSky()).toBeUndefined();
+    expect(engine.getSky()).toEqual(occSky('dark'));
+    engine.setSkySuppressed(false);
+    expect(map.getSky()).toEqual(occSky('dark'));
+    engine.setSkySuppressed(true);
+    expect(map.getSky()).toBeUndefined();
+    expect(engine.isSkySuppressed()).toBe(true);
+    // The same answer again changes nothing.
+    engine.setSkySuppressed(true);
+    expect(skyCalls()).toHaveLength(3);
+    engine.setSkySuppressed(false);
+    expect(map.getSky()).toEqual(occSky('dark'));
+    expect(map.styleCalls).toHaveLength(0);
+  });
+
+  it('setTileLod asks MapLibre for fewer tiles and for its own again, once per change (ANTICONGELAMIENTO-3D)', () => {
+    const context = setup();
+    const { engine, map, state } = context;
+    const lodCalls = () => map.calls.filter(call => call.method === 'setSourceTileLodParams');
+    expect(engine.getTileLod()).toBe('full');
+    engine.setTileLod('full');
+    // Before the style the call waits.
+    engine.setTileLod('reduced');
+    expect(lodCalls()).toHaveLength(0);
+    ready(context);
+    expect(lodCalls().map(call => call.args.slice(0, 2))).toEqual([[...TILE_LOD.reduced]]);
+    engine.setTileLod('reduced');
+    expect(lodCalls()).toHaveLength(1);
+    // Kept across a context loss.
+    state.loseContext(map);
+    state.restoreContext(map);
+    state.emit(map, 'style.load');
+    expect(lodCalls()).toHaveLength(2);
+    engine.setTileLod('full');
+    expect(lodCalls().at(-1).args.slice(0, 2)).toEqual([...TILE_LOD.full]);
+    expect(engine.getTileLod()).toBe('full');
+  });
+
   it('setProjection moves the globe blend once, without a setStyle, and puts it back after a context loss (perf lane, 2026-11-28)', () => {
     const style = buildOccStyle({ basemap: false, projection: 'globe' });
     const context = setup({ style });
@@ -2040,5 +2088,66 @@ describe('map engine', () => {
     expect(() => engine.setLocale(null)).not.toThrow();
     engine.destroy();
     expect(() => engine.setLocale({ 'Map.Title': 'x' })).not.toThrow();
+  });
+
+  describe('SEG-05: the warm-up of MapLibre’s programs', () => {
+    const warmCalls = (map, method) => map.calls.filter(call => call.method === method
+      && String(call.args[0]).startsWith('occ-program-warmup'));
+
+    it('adds nothing on a map that cannot say when a source has loaded (the fake)', () => {
+      vi.useFakeTimers();
+      const context = ready(setup());
+      context.state.emit(context.map, 'idle');
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(context.map, 'addLayer')).toEqual([]);
+      expect(warmCalls(context.map, 'addSource')).toEqual([]);
+    });
+
+    it('starts at the first idle after the style, under the first layer over the background, and stops on a loss', () => {
+      vi.useFakeTimers();
+      const context = ready(setup());
+      context.map.isSourceLoaded = () => true;
+      // Not before the map rests.
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(context.map, 'addLayer')).toEqual([]);
+      context.state.emit(context.map, 'idle');
+      vi.advanceTimersByTime(100);
+      const added = warmCalls(context.map, 'addLayer');
+      expect(added).toHaveLength(1);
+      const firstOver = STYLE.layers.find(layer => layer.type !== 'background').id;
+      expect(added[0].args[1]).toBe(firstOver);
+      expect(context.map.getSource('occ-program-warmup')).toBeDefined();
+      // Two frames later the layer goes and the next one comes at the next idle step.
+      context.state.emit(context.map, 'render');
+      context.state.emit(context.map, 'render');
+      expect(warmCalls(context.map, 'removeLayer')).toHaveLength(1);
+      vi.advanceTimersByTime(100);
+      expect(warmCalls(context.map, 'addLayer')).toHaveLength(2);
+      // A lost context takes the programs: the warm-up stops and adds nothing more.
+      context.state.loseContext(context.map);
+      vi.advanceTimersByTime(5_000);
+      context.state.emit(context.map, 'render');
+      context.state.emit(context.map, 'render');
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(context.map, 'addLayer')).toHaveLength(2);
+    });
+
+    it('can be turned off, and goes with the engine', () => {
+      vi.useFakeTimers();
+      const off = ready(setup({ warmPrograms: false }));
+      off.map.isSourceLoaded = () => true;
+      off.state.emit(off.map, 'idle');
+      vi.advanceTimersByTime(1_000);
+      expect(warmCalls(off.map, 'addLayer')).toEqual([]);
+
+      const on = ready(setup());
+      on.map.isSourceLoaded = () => true;
+      on.state.emit(on.map, 'idle');
+      vi.advanceTimersByTime(100);
+      expect(warmCalls(on.map, 'addLayer')).toHaveLength(1);
+      on.engine.destroy();
+      vi.advanceTimersByTime(5_000);
+      expect(warmCalls(on.map, 'addLayer')).toHaveLength(1);
+    });
   });
 });

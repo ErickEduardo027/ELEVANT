@@ -21,8 +21,9 @@ import { WORLD_AIRPORTS } from '../airport/worldAirports';
 import { resolveAircraftType } from '../aircraft/types';
 import { followCamera, needsReframe, stepCamera } from '../kinematics/followCamera';
 import {
-  CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit, orbitAdvance,
-  orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom, stepOrbitCamera,
+  CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, airPitchFloor, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit,
+  orbitAdvance, orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom,
+  stepOrbitCamera, withAirPitchFloor,
 } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
 import { ghostFeatures, placedLocation, placingGhost } from '../stands/placing';
@@ -69,6 +70,7 @@ import {
   windTooltip, withPinnedImagery,
 } from '../traffic/weatherLayers';
 import { aircraftCard, flightRowOf } from '../ui/aircraftCard';
+import { easePadding, followPanelPadding } from '../ui/stageInsets';
 import AltitudeLegend from '../ui/AltitudeLegend';
 import FrameMeter from '../ui/FrameMeter';
 import MapCreditsDialog from '../ui/MapCreditsDialog';
@@ -85,7 +87,7 @@ import {
 import {
   MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, tiltedFitZoom,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
-  transitionFor, unionBounds,
+  transitionFor, unionBounds, withFollowedZone,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
@@ -289,15 +291,24 @@ const FOLLOW_OFF = Object.freeze({
 });
 // «Seguir en 3D» (CN-30, kinematics/orbitCamera.js): the camera flies in to the orbit over FOLLOW_3D_ENTRY_MS and back
 // to where it was over FOLLOW_3D_RESTORE_MS; the follow panel reads the followed aircraft at most every
-// FOLLOW_3D_SUBJECT_MS; its route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it
-// was twice a second with the traffic's writes, and its start lagged the model).
+// FOLLOW_3D_SUBJECT_MS (ANTICONGELAMIENTO-3D, 2026-11-29: four times a second, never a render of React per frame); its
+// route goes as every animated route does (ANIMATED_ROUTE_MS: PR M2, 2026-11-28, review; it was twice a second with the
+// traffic's writes, and its start lagged the model).
 const FOLLOW_3D_ENTRY_MS = 1_400;
+// ANTICONGELAMIENTO-3D (2026-11-29): from a camera farther than this from the aircraft, «Seguir en 3D» jumps to the
+// orbit instead of flying in. Flying 30 NM out to an aircraft at cruise, every frame of the fly-in asked MapLibre for
+// another set of tiles and dropped the last one still loading: aborting those requests held the page for 120-350 ms at
+// a time on the owner's Intel GPU (map-lab.follow3d-freeze.spec.mjs, MapLibre's _cleanUpVectorTiles → abortTile).
+const FOLLOW_3D_ENTRY_MAX_M = 5_000;
 const FOLLOW_3D_RESTORE_MS = 1_000;
-const FOLLOW_3D_SUBJECT_MS = 500;
+const FOLLOW_3D_SUBJECT_MS = 250;
 const NO_HOLD = Object.freeze({ rotate: 0, tilt: 0, zoom: 0 });
 // M4: how far under CLOSE_UP_ZOOM the camera goes back before the hidden labels return.
 const CLOSE_UP_RELEASE = 0.2;
-const FOLLOW_3D_OFF = Object.freeze({ on: false, orbit: null, hold: NO_HOLD, camera: null, saved: null, entry: null });
+// `padding` is the orbit's camera padding (SEG-03): the stage insets, widened by the open follow panel.
+const FOLLOW_3D_OFF = Object.freeze({
+  on: false, orbit: null, hold: NO_HOLD, camera: null, saved: null, entry: null, padding: null,
+});
 
 // M4 (2026-11-28): the sky of the map (core/mapSky.js) is on in the 3D views and while «Seguir en 3D» follows, in the
 // map's theme, and off in 2D; QA-CAMARA-CRUCERO (2026-11-28): tinted by the part of the day over the airfield at the
@@ -329,6 +340,18 @@ function closestZoomOf(f3, item, engine) {
   const key = `${item?.id}|${item?.typeIcao ?? item?.model ?? ''}|${Math.round(sizing.latDeg)}|${sizing.viewportHeightPx}`;
   if (f3.closest?.key !== key) f3.closest = { key, zoom: closestOrbitZoom(sizing) };
   return f3.closest.zoom;
+}
+
+// SEG-01: the orbit of `f3` tilted up to the floor its camera last had in the air (kinematics/orbitCamera.js:
+// airPitchFloor), so a tilt from under it («Desde arriba» at cruise) moves the camera at once instead of climbing to it
+// unseen; the same orbit when it is above. Integration with QA-CAMARA-CRUCERO (2026-11-29): the camera's pitch is the
+// greater of the orbit's own tilt plus the lift of the chase views in the air (`liftDeg`, orbitLift) and the floor, so
+// the orbit's own tilt is lifted only to the floor less that lift.
+function liftedToFloor(f3) {
+  const floor = Number.isFinite(f3?.pitchFloor) ? f3.pitchFloor : 0;
+  const lift = Number.isFinite(f3?.orbit?.liftDeg) ? Math.max(0, f3.orbit.liftDeg) : 0;
+  const own = floor - lift;
+  return f3?.orbit && f3.orbit.pitch < own ? orbitTilt(f3.orbit, own - f3.orbit.pitch) : f3?.orbit;
 }
 
 // The orbit's gestures on the map's element (CN-30): a drag (any button) turns and tilts, two pointers turn, pinch and
@@ -495,6 +518,32 @@ function widenBounds(bounds, share) {
   const dy = (north - south) * share;
   return [[west - dx, south - dy], [east + dx, north + dy]];
 }
+
+// SEG-02 (2026-11-28): how far round the aircraft «Seguir en 3D» follows the traffic counts as in sight, in metres.
+const FOLLOW_3D_TRAFFIC_ZONE_M = 10_000;
+
+/**
+ * Where the traffic of a write counts as in sight (CN-18): the area in sight widened by TRAFFIC_MARGIN, or null (all of
+ * it) without one. SEG-02 (2026-11-28): while «Seguir en 3D» follows `followed` (`{ lon, lat }`, as the last write drew
+ * it) the box FOLLOW_3D_TRAFFIC_ZONE_M round it counts too (cameraPresets.js: withFollowedZone). With the pivot at
+ * cruise the area in sight of a tilted camera shrinks to a speck of ground under the camera (0.001° at pitch 72 and
+ * 11.6 km in the QA), far from the aircraft, so neither the followed aircraft nor its neighbours were sampled again: the
+ * model, the camera and the panel stood still.
+ */
+function trafficZone(engine, inset, followed = null) {
+  const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
+  return withFollowedZone(zone, followed ? [followed.lon, followed.lat] : null, FOLLOW_3D_TRAFFIC_ZONE_M);
+}
+
+// Whether the camera is too far from the aircraft to fly in to its orbit (FOLLOW_3D_ENTRY_MAX_M).
+function flyInTooFar(camera, item) {
+  const center = Array.isArray(camera?.center) ? camera.center : [camera?.center?.lng, camera?.center?.lat];
+  if (!item || !Number.isFinite(item.lon) || !Number.isFinite(item.lat) || !center.every(Number.isFinite)) return false;
+  return haversineM(center, [item.lon, item.lat]) > FOLLOW_3D_ENTRY_MAX_M;
+}
+
+// The aircraft «Seguir en 3D» follows, as the last write drew it (SEG-02), or null.
+const followed3d = applied => (applied.follow3d?.on === true ? applied.chosen ?? null : null);
 
 // What says where the camera is, to know when it moved since the last write.
 function cameraKey(camera) {
@@ -877,7 +926,12 @@ const OccMapView = forwardRef(function OccMapView({
   const followAvailable = snapshot.motion.available && snapshot.engineStatus !== 'unavailable';
   const canFollow = followAvailable && followedId !== null;
   const followingNow = followAvailable && urlFollow === true;
+  // SEG-07: following a chosen flight or aircraft the traffic, once read, does not draw: the map says it waits for it.
+  const followWaits = followingNow && followedId === null && snapshot.motion.dataAt != null
+    && (selection?.kind === 'flight' || selection?.kind === 'aircraft');
   const [followNotice, setFollowNotice] = useState(null);
+  // M4: a «Seguir en 3D» waiting for its selection (startFollow3dOn below).
+  const pendingFollow3dRef = useRef(null);
   // «Seguir en 3D» (CN-30): what its panel shows of the orbit (`{ view, auto }`, null while off), and the aircraft it
   // follows, read by the panel from its own store.
   const [follow3dUi, setFollow3dUi] = useState(null);
@@ -1071,6 +1125,8 @@ const OccMapView = forwardRef(function OccMapView({
 
   // The newest props for engine callbacks and imperative calls; assigned after each render, never during it.
   useLayoutEffect(() => {
+    // SEG-04: a follow write the URL has not taken yet (writeFollow) outlives the renders until it lands.
+    const written = latest.current?.followWritten ?? null;
     latest.current = {
       stands, attached, standFeatures, presetStands: presetStands ?? EMPTY, flights, selection, onSelect, onPick,
       onMapClick, placing: placingNow, placingStand, onCancelPlacing, onCameraChange, isShortcutBlocked, pitchMode,
@@ -1093,7 +1149,8 @@ const OccMapView = forwardRef(function OccMapView({
     Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true,
       regionalFrozenAt: frozenAt });
     // Follow mode (PR M6): what the URL says and how to change it.
-    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow });
+    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey,
+      followWritten: written === (urlFollow === true) ? null : written });
     // The 3D aircraft (PR M7): whether they are on, and how the page or the browser changes it.
     Object.assign(latest.current, { pitchModeProp, onPitchModeChange, aircraft3dOptions: aircraft3dOptions ?? null });
   });
@@ -1115,6 +1172,15 @@ const OccMapView = forwardRef(function OccMapView({
     if (keepsLayers) writeLayerOverrides(layerStorage(), layerOverrides);
   }, [layerOverrides, keepsLayers]);
 
+  // SEG-04 (QA-SEGUIR3D, 2026-11-29): follow mode in the URL. The URL takes a write a render or more later (the router), so
+  // two writes in one turn (A's 3D ending, B's starting) answer to the last one written, not to the URL of this render.
+  const writeFollow = useCallback(on => {
+    const props = latest.current;
+    if (!props?.setFollow || (props.followWritten ?? props.urlFollow) === on) return;
+    props.followWritten = on;
+    props.setFollow(on);
+  }, []);
+
   // Follow mode ends (PR M6): at once for the frames, then in the URL; `notice` says so to the person who moved the
   // camera away («Dejaste de seguir a … Pulsa Seguir para volver.»).
   // «Seguir en 3D» ends (CN-30): the gestures go back to MapLibre and, when `restore`, the camera flies back to where it
@@ -1127,6 +1193,8 @@ const OccMapView = forwardRef(function OccMapView({
     applied.follow3d = { ...FOLLOW_3D_OFF };
     const engine = engineRef.current;
     engine?.setOrbitMode(false);
+    // SEG-03: the room the orbit made for its panel goes back to the stage insets before the camera flies back.
+    if (f3.padding && engine?.map) engine.setInsets(latest.current?.padding);
     // M4: the labels hidden close up come back, and the sky goes with the 3D follow unless the 3D views keep it.
     engine?.setCloseUp?.(false);
     syncSky(engine, applied, latest.current?.theme);
@@ -1175,10 +1243,11 @@ const OccMapView = forwardRef(function OccMapView({
     const restores3d = restore && applied.follow3d?.on === true;
     endFollow3d({ restore });
     if (state) Object.assign(state, { on: false, engage: false, transition: false });
-    if (notice && wasOn) setFollowNotice({ name: followedName(applied.chosen) });
+    // SEG-07: only for an aircraft the map drew (never «Dejaste de seguir a —» while the traffic still loads).
+    if (notice && wasOn && applied.chosen !== null) setFollowNotice({ name: followedName(applied.chosen) });
     holdCamera({ back: back && !restores3d });
-    if (latest.current?.urlFollow) latest.current.setFollow(false);
-  }, [endFollow3d, holdCamera]);
+    writeFollow(false);
+  }, [endFollow3d, holdCamera, writeFollow]);
 
   // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side (or
   // `{ top, right, bottom, left }`).
@@ -1381,11 +1450,14 @@ const OccMapView = forwardRef(function OccMapView({
   // The aircraft of a write where they are drawn at `t` (CN-18): those in or around the area in sight
   // (TRAFFIC_MARGIN, where the last write drew them) are sampled again; the others keep where the last write drew them,
   // until the camera moves, a read brings new aircraft or FULL_SAMPLE_MS passed, when every one is sampled and only
-  // those that came near the area in sight move. Only those around the area in sight count as moving.
+  // those that came near the area in sight move. Only those around the area in sight count as moving. SEG-02: the
+  // aircraft «Seguir en 3D» follows, and the traffic round it, always count as in sight (trafficZone).
   const sampleTraffic = useCallback((motion, aircraft, t, engine, inset) => {
     const applied = appliedRef.current;
-    const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
-    const relevant = item => zone === null || isInBounds([item.lon, item.lat], zone);
+    const followed = followed3d(applied);
+    const zone = trafficZone(engine, inset, followed);
+    const relevant = item => zone === null || (followed !== null && item?.id === followed.id)
+      || isInBounds([item.lon, item.lat], zone);
     const viewKey = cameraKey(engine.getCamera());
     const last = applied.sampledById;
     // In «Seguir en 3D» the camera moves every frame (CN-30): that alone samples no more than the area around it.
@@ -1425,8 +1497,11 @@ const OccMapView = forwardRef(function OccMapView({
     const t1 = t + applied.trafficIntervalMs;
     let ahead = null;
     if (applied.trafficIntervalMs > 0 && typeof motion.sampleAhead === 'function') {
-      const zone = widenBounds(engine.getVisibleBounds(inset), TRAFFIC_MARGIN);
-      const due = zone === null ? drawn : drawn.filter(item => isInBounds([item.lon, item.lat], zone));
+      // SEG-02: the aircraft followed in 3D, and the traffic round it, get where they will be (trafficZone).
+      const followed = followed3d(applied);
+      const zone = trafficZone(engine, inset, followed);
+      const due = zone === null ? drawn : drawn.filter(item => (followed !== null && item?.id === followed.id)
+        || isInBounds([item.lon, item.lat], zone));
       ahead = new Map(motion.sampleAhead(due, t1).filter(Boolean).map(item => [item.id, item]));
     }
     writeKeyframes(applied.keyframes, { t0Ms: t, t1Ms: t1, from: drawn, ahead });
@@ -2037,6 +2112,8 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     const dtS = Math.max(0, dtMs) / 1_000;
+    // SEG-01: a tilt held from under the floor of the air starts where the camera is.
+    if (!reduced && f3.hold?.tilt) f3.orbit = liftedToFloor(f3);
     if (!reduced) f3.orbit = orbitAdvance(f3.orbit, dtS, f3.hold);
     // M4: past zoom 19.5 the camera would end inside a long fuselage; the orbit stops where the type's length allows.
     const closest = closestZoomOf(f3, item, engine);
@@ -2062,15 +2139,24 @@ const OccMapView = forwardRef(function OccMapView({
       f3.entry = null;
       next = reduced || f3.camera === null ? target : stepOrbitCamera(f3.camera, target, dtS);
     }
+    // SEG-01 (kinematics/orbitCamera.js: airPitchFloor): with the pivot in the air the camera never tilts down to where
+    // MapLibre would cover the ground far below at the aircraft's zoom, in the fly-in too.
+    const sizing = { latDeg: item.lat, viewportHeightPx: engine.getViewport?.()?.height ?? null };
+    next = withAirPitchFloor(next, sizing);
+    f3.pitchFloor = airPitchFloor({ heightM: next.elevation, zoom: next.zoom, ...sizing });
     f3.camera = next;
     // M4: close up (past zoom 19.5, a fifth of a level back before it lets go, so a zoom resting on it does not flicker)
     // the map hides the labels that would crowd the aircraft; the engine changes nothing while the answer stays.
     engine.setCloseUp?.(next.zoom > CLOSE_UP_ZOOM - (engine.isCloseUp?.() ? CLOSE_UP_RELEASE : 0));
+    // SEG-03, MON-01: the aircraft sits in the middle of the area the floating panels leave free, the open follow panel
+    // included (ui/stageInsets.js: followPanelPadding); a fold or a panel that comes eases the room over a few frames.
+    const room = followPanelPadding(latest.current?.padding, engine.getViewport?.() ?? null, applied.follow3dPanel);
+    f3.padding = easePadding(f3.padding, room, dtS, { reduced });
     applied.followMoving = true;
     applied.followFrameAt = tMs;
     try {
       engine.jumpTo({ center: next.center, zoom: next.zoom, pitch: next.pitch, bearing: next.bearing,
-        elevation: next.elevation });
+        elevation: next.elevation, padding: f3.padding });
     } finally {
       applied.followMoving = false;
     }
@@ -2302,6 +2388,8 @@ const OccMapView = forwardRef(function OccMapView({
     // page kept, else the default view.
     const kept = props.resumeCameraRef?.current;
     const resume = kept && kept.theme !== props.theme && kept.camera ? kept.camera : null;
+    // SEG-08: the «Seguir en 3D» of the map this one replaces, taken up once it can follow again (below).
+    appliedRef.current.resumeFollow3d = kept && kept.theme !== props.theme ? kept.follow3d ?? null : null;
     if (props.resumeCameraRef) props.resumeCameraRef.current = null;
     const initialView = resume ? null : props.urlView ?? (props.initialCamera ? null : props.defaultView);
     const initialTerminal = props.urlView ? props.urlTerminal : null;
@@ -2405,7 +2493,10 @@ const OccMapView = forwardRef(function OccMapView({
       // PR M2: the traffic animated by the layer at the loop's instant, for what is in or around the area in sight.
       animate: loop !== null && props.aircraft3dOptions?.animate !== false,
       frameTime: () => loop?.now() ?? sunClock.now(),
-      frameZone: () => widenBounds(engine.getVisibleBounds(latest.current?.padding), TRAFFIC_MARGIN),
+      // ANTICONGELAMIENTO-3D (2026-11-29): while «Seguir en 3D» orbits at 72°, the area in sight MapLibre answers left
+      // out every other aircraft, so the frames drew only the followed one; the traffic round it counts as in sight
+      // here too, as it does for the samples and the keyframes (SEG-02: trafficZone).
+      frameZone: () => trafficZone(engine, latest.current?.padding, followed3d(appliedRef.current)),
       onChange: () => {
         if (appliedRef.current.aircraft3d !== aircraft3d) return;
         store.set({ view3d: aircraft3d.state() });
@@ -2449,8 +2540,12 @@ const OccMapView = forwardRef(function OccMapView({
       stopAnimationFrames?.();
       if (idleTimer !== null) clearTimeout(idleTimer);
       idleTimer = null;
-      // «Seguir en 3D» (CN-30) does not outlive its engine (a theme change re-creates the map).
+      // «Seguir en 3D» (CN-30) does not outlive its engine (a theme change re-creates the map); SEG-08: the map re-created
+      // for another theme takes it up again where it was (its orbit, its view, the camera it returns to).
       appliedRef.current.lastFollow3dSaved = null;
+      const f3 = appliedRef.current.follow3d;
+      const follow3dKept = f3?.on && f3.orbit
+        ? { key: latest.current?.selectionKey ?? '', orbit: f3.orbit, saved: f3.saved ?? null } : null;
       if (appliedRef.current.follow3d?.on) {
         appliedRef.current.follow3d = { ...FOLLOW_3D_OFF };
         setFollow3dUi(null);
@@ -2461,7 +2556,9 @@ const OccMapView = forwardRef(function OccMapView({
       if (appliedRef.current.loop === loop) appliedRef.current.loop = null;
       // Read before teardown: a map re-created for another theme opens where this one was.
       const resumeRef = latest.current?.resumeCameraRef;
-      if (resumeRef) resumeRef.current = { theme: latest.current.theme, camera: engine.getCamera() };
+      if (resumeRef) {
+        resumeRef.current = { theme: latest.current.theme, camera: engine.getCamera(), follow3d: follow3dKept };
+      }
       // The 3D layer goes with its renderer before the map (PR M7).
       aircraft3d?.dispose();
       if (appliedRef.current.aircraft3d === aircraft3d) appliedRef.current.aircraft3d = null;
@@ -2698,6 +2795,8 @@ const OccMapView = forwardRef(function OccMapView({
     const state = applied.follow;
     if (!state) return;
     if (!followingNow) {
+      // SEG-04: a follow just written (a double click's 3D) is not ended by the URL of a render before it lands.
+      if (latest.current?.followWritten === true) return;
       Object.assign(state, { on: false, engage: false, transition: false });
       endFollow3d({ restore: false });
       holdCamera({ back: true });
@@ -2726,14 +2825,20 @@ const OccMapView = forwardRef(function OccMapView({
     const previous = lastSelectionRef.current;
     lastSelectionRef.current = selectionKey;
     if (previous === undefined || previous === selectionKey) return;
-    // Another aircraft chosen ends «Seguir en 3D» (CN-30): the camera flies back and nothing is followed.
+    // Another aircraft chosen ends «Seguir en 3D» (CN-30): the camera flies back and nothing is followed. SEG-04: unless a
+    // double click hands the 3D over to it (pendingFollow3dRef): A's 3D ends, the follow stays, and B's starts below.
     if (appliedRef.current.follow3d?.on) {
+      const pending = pendingFollow3dRef.current;
+      if (pending?.handoff && pending.id === followedId) {
+        endFollow3d({ restore: true });
+        return;
+      }
       stopFollowing({ notice: false, restore: true });
       return;
     }
     const kind = latest.current?.selection?.kind ?? null;
-    if (latest.current?.urlFollow && kind !== 'flight' && kind !== 'aircraft') latest.current.setFollow(false);
-  }, [selectionKey, stopFollowing]);
+    if (kind !== 'flight' && kind !== 'aircraft') writeFollow(false);
+  }, [selectionKey, followedId, endFollow3d, stopFollowing, writeFollow]);
 
   // «Dejaste de seguir a …» stays a few seconds.
   useEffect(() => {
@@ -2755,15 +2860,20 @@ const OccMapView = forwardRef(function OccMapView({
     setStored3d(next === '3d');
   }, []);
   const resume3d = useCallback(() => appliedRef.current.aircraft3d?.resume(), []);
+  // ANTICONGELAMIENTO-3D: «Restaurar», the full quality of «Seguir en 3D» back after the watchdog lowered it.
+  const restoreQuality3d = useCallback(() => appliedRef.current.aircraft3d?.restoreQuality?.(), []);
   const view3dState = snapshot.view3d;
   const view3d = useMemo(() => Object.freeze({
     available: toggles3d && snapshot.engineStatus !== 'unavailable', on: pitchMode === '3d', toggle: toggle3d,
     status: view3dState.status, notice: view3dState.notice, resume: resume3d,
     // CN-30: the followed aircraft's own 3D («Seguir en 3D»): off, loading, ready or failed.
     follow: view3dState.follow ?? 'off',
+    // ANTICONGELAMIENTO-3D: whether the watchdog holds «Seguir en 3D» lower than its GPU profile, and «Restaurar».
+    qualityReduced: view3dState.quality?.reduced === true, restoreQuality: restoreQuality3d,
     // M9 with PR M5: whether the 3D aircraft wear their airlines' liveries (aircraft3d={{ liveries }}), for the legend.
     liveries: aircraft3dOptions?.liveries === true,
-  }), [toggles3d, snapshot.engineStatus, pitchMode, toggle3d, view3dState, resume3d, aircraft3dOptions?.liveries]);
+  }), [toggles3d, snapshot.engineStatus, pitchMode, toggle3d, view3dState, resume3d, restoreQuality3d,
+    aircraft3dOptions?.liveries]);
   useLayoutEffect(() => {
     latest.current.view3d = view3d;
   });
@@ -2773,14 +2883,14 @@ const OccMapView = forwardRef(function OccMapView({
     const info = latest.current?.followInfo;
     if (!info?.available) return;
     if (info.following) stopFollowing({ notice: false, back: true });
-    else if (info.canFollow) latest.current.setFollow(true);
-  }, [stopFollowing]);
+    else if (info.canFollow) writeFollow(true);
+  }, [stopFollowing, writeFollow]);
   // «Seguir en 3D» (CN-30): starts on the chosen aircraft the map draws (following it, in the URL too), with the camera
   // of «Persecución» flown in from where it was, the 3D aircraft on for it whatever the 2D/3D choice, and MapLibre's own
   // gestures handed to the orbit; «Dejar de seguir», Esc or another aircraft chosen end it and fly the camera back.
   // `view` (M4) is the view it starts in: «Persecución» unless it names another (the double click: «Muy cerca»).
   // `handoff` says it takes over from a 3D that ended for it (a double click waiting for its selection).
-  const startFollow3d = useCallback((view, { handoff = false } = {}) => {
+  const startFollow3d = useCallback((view, { handoff = false, kept = null } = {}) => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
     const info = latest.current?.followInfo;
@@ -2794,26 +2904,34 @@ const OccMapView = forwardRef(function OccMapView({
     const last = applied.lastFollow3dSaved;
     applied.lastFollow3dSaved = null;
     const resumed = last && (handoff || performance.now() - last.at < FOLLOW_3D_RESTORE_MS) ? last.saved : null;
+    // SEG-08: a 3D kept across a theme change (`kept`) goes on with its orbit, its camera to return to and no fly-in.
+    const orbit = kept?.orbit ?? orbitFor(start, { item: applied.chosen, engine,
+      trackDeg: applied.chosen?.trackDeg ?? camera.bearing ?? 0 });
     applied.follow3d = {
-      ...FOLLOW_3D_OFF, on: true, saved: resumed ?? camera, entry: { from: camera, startMs: null },
-      orbit: orbitFor(start, { item: applied.chosen, engine,
-        trackDeg: applied.chosen?.trackDeg ?? camera.bearing ?? 0 }),
-      subjectAt: null,
+      ...FOLLOW_3D_OFF, on: true, saved: kept?.saved ?? resumed ?? camera,
+      entry: kept || flyInTooFar(camera, applied.chosen) ? null : { from: camera, startMs: null }, orbit, subjectAt: null,
+      // SEG-03: the orbit's padding starts at the stage insets, so the room for the panel eases in.
+      padding: latest.current.padding ?? null,
     };
+    // SEG-04: the 3D follows through follow mode, so follow mode is on for what is chosen now, whatever the URL said in
+    // the meantime (another aircraft's 3D that ended a moment ago turned it off).
+    const key = latest.current.selectionKey ?? '';
+    if (applied.follow && !(applied.follow.on && applied.follow.key === key)) {
+      Object.assign(applied.follow, { ...FOLLOW_OFF, on: true, key, engage: false, converged: true });
+    }
     engine.setOrbitMode(true);
     syncSky(engine, applied, latest.current.theme);
-    if (!latest.current.urlFollow) latest.current.setFollow(true);
+    writeFollow(true);
     setFollowNotice(null);
-    setFollow3dUi({ view: start, auto: false });
+    setFollow3dUi({ view: orbit.view ?? start, auto: orbit.auto === true });
     applied.loop?.wake();
-  }, []);
+  }, [writeFollow]);
   const stopFollow3d = useCallback(() => {
     stopFollowing({ notice: false, restore: true });
   }, [stopFollowing]);
   // M4: «Seguir en 3D» on an aircraft that may not be chosen yet (a double click, a stand's inspector): `target` is the
   // selection a click on it makes. Chosen and drawn, it starts now; else the map chooses it (onSelect) and starts once
   // the selection names it (pendingFollow3dRef). Answers whether the map takes it: false for something it cannot follow.
-  const pendingFollow3dRef = useRef(null);
   // `view` is the view it starts in (the double click: «Muy cerca»).
   const startFollow3dOn = useCallback((target, { view = 'chase' } = {}) => {
     const props = latest.current;
@@ -2839,10 +2957,27 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     if (!f3?.on || !f3.orbit) return;
-    const next = change(f3.orbit);
+    let next = change(f3.orbit);
+    // SEG-01: a tilt (a step, a drag) from under the floor of the air starts where the camera is (liftedToFloor); a new
+    // view, a turn or a zoom keeps the orbit's own tilt. The changes are pure.
+    const lifted = liftedToFloor(f3);
+    if (lifted !== f3.orbit && next.view === f3.orbit.view && next.pitch !== f3.orbit.pitch) next = change(lifted);
     if (next === f3.orbit) return;
     f3.orbit = next;
     setFollow3dUi(ui => (ui && (ui.view !== next.view || ui.auto !== next.auto) ? { view: next.view, auto: next.auto } : ui));
+    applied.loop?.wake();
+  }, []);
+  // SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): where the open panel of «Seguir en 3D» sits (ui/Follow3dPanel.jsx reports
+  // it, `{ fromRight, fromBottom, width, height }` in px from the map's right and bottom edges, or null folded or gone);
+  // the orbit's camera leaves it room (follow3dFrame: followPanelPadding).
+  const setFollowPanel = useCallback(panel => {
+    const applied = appliedRef.current;
+    const sides = ['fromRight', 'fromBottom', 'width', 'height'];
+    const next = panel && sides.every(side => Number.isFinite(panel[side]))
+      ? Object.freeze(Object.fromEntries(sides.map(side => [side, Math.round(panel[side])]))) : null;
+    const previous = applied.follow3dPanel ?? null;
+    if (next === previous || (next && previous && sides.every(side => next[side] === previous[side]))) return;
+    applied.follow3dPanel = next;
     applied.loop?.wake();
   }, []);
   const follow3d = useMemo(() => Object.freeze({
@@ -2870,7 +3005,8 @@ const OccMapView = forwardRef(function OccMapView({
     // M4: start on an aircraft by the selection a click on it makes, and the aircraft parked on a stand.
     startOn: startFollow3dOn,
     parkedAt,
-  }), [follow3dUi, followSubject, startFollow3d, stopFollow3d, changeOrbit, startFollow3dOn, parkedAt]);
+    setPanel: setFollowPanel,
+  }), [follow3dUi, followSubject, startFollow3d, stopFollow3d, changeOrbit, startFollow3dOn, parkedAt, setFollowPanel]);
   const followInfo = useMemo(() => Object.freeze({
     available: followAvailable, following: followingNow, canFollow, toggle: toggleFollow, three: follow3d,
   }), [followAvailable, followingNow, canFollow, toggleFollow, follow3d]);
@@ -2887,12 +3023,27 @@ const OccMapView = forwardRef(function OccMapView({
       if (!canFollow) return;
       pendingFollow3dRef.current = null;
       if (appliedRef.current.follow3d?.on) return;
-      latest.current.setFollow(true);
       startFollow3d(pending.view, { handoff: pending.handoff });
       return;
     }
     if (selectionKey !== pending.from) pendingFollow3dRef.current = null;
   }, [followedId, canFollow, selectionKey, startFollow3d]);
+  // SEG-08 (QA-SEGUIR3D, 2026-11-29): a theme change re-creates the map; the «Seguir en 3D» it had goes on in the new one
+  // with its view and its orbit, without a new fly-in, once the new map is ready and draws the same chosen aircraft. A
+  // selection changed or follow mode ended in between forgets it.
+  const engineReady = snapshot.engineStatus === 'ready';
+  useEffect(() => {
+    const applied = appliedRef.current;
+    const kept = applied.resumeFollow3d;
+    if (!kept) return;
+    if (kept.key !== selectionKey || (urlFollow !== true && latest.current?.followWritten !== true)) {
+      applied.resumeFollow3d = null;
+      return;
+    }
+    if (!canFollow || !engineReady || applied.follow3d?.on) return;
+    applied.resumeFollow3d = null;
+    startFollow3d(kept.orbit.view, { kept });
+  }, [selectionKey, urlFollow, canFollow, engineReady, startFollow3d]);
 
   // The source of the aircraft data on screen (owner decision 6, contracts 2.5), while traffic is on screen. Its credit,
   // «Datos de aeronaves: {source}» with its links, is the one line ui/MapSourceStatus.jsx draws at the bottom left of
@@ -3390,6 +3541,13 @@ const OccMapView = forwardRef(function OccMapView({
           <p role="status"
             className="occ-map-notice rounded-md border border-occ-line bg-occ-panel-float px-3 py-2 text-sm text-occ-text">
             {t('follow.stopped', { id: followNotice.name })}
+          </p>
+        )}
+        {/* SEG-07: following a chosen flight the traffic read has no position for (a reload of follow=1): it waits. */}
+        {!unavailable && followNotice === null && followWaits && (
+          <p role="status" data-follow-waiting=""
+            className="occ-map-notice rounded-md border border-occ-line bg-occ-panel-float px-3 py-2 text-sm text-occ-text">
+            {t('follow.noPosition')}
           </p>
         )}
         {/* The 3D aircraft (PR M7): paused by the governor, with «Volver a 3D», or drawn in 2D after a failure. */}

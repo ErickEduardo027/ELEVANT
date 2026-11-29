@@ -403,7 +403,9 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     if (verdict === 'drop') aim.current = null;
     if (!roomChanged) return;
     state.key = insetsKey;
-    if (first || (!state.moved && !held)) {
+    // SEG-07 (2026-11-29): a page opened following (`follow=1`, a reload of «Seguir») lets follow mode frame its aircraft;
+    // the first framing would end it, with «Dejaste de seguir a —» before the traffic drew the aircraft.
+    if ((first && !selection.follow) || (!first && !state.moved && !held)) {
       state.moved = false;
       map.flyToPreset(framedView, { terminal: framedTerminal });
       return;
@@ -412,7 +414,7 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     if (chosen === null || before.key !== insetsKey || !before.inSight) return;
     if (chosenInSight(insets, REVEAL_MARGIN_PX) === false) bringIntoSight();
   }, [aimTick, bringIntoSight, carryOut, chosen, chosenInSight, engineStatus, framedTerminal, framedView, held, insets,
-    insetsKey, layout, measured]);
+    insetsKey, layout, measured, selection.follow]);
   const handleCamera = useCallback((camera, details) => {
     if (!details?.byUser) return;
     framing.current.moved = true;

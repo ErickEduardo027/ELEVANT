@@ -93,6 +93,7 @@ export function projected3d({ projection = 'mercator', zoom, minZoom, followedId
 }
 
 const NO_IDS = Object.freeze(new Set());
+const NO_STEPS = Object.freeze(new Set());
 // The layer a 3D pick names in its feature: the custom layer's id (aircraft/aircraft3dLayer.js), which this module may
 // not import (only the 3D chunk does).
 const AIRCRAFT_3D_PICK_LAYER = 'occ-aircraft-3d';
@@ -117,6 +118,38 @@ function findAircraft(aircraft, parked, id) {
   const moving = (Array.isArray(aircraft) ? aircraft : []).find(item => item?.id === id) ?? null;
   if (moving === null || !isDrawn(moving) || !finite(moving.lon) || !finite(moving.lat)) return null;
   return { item: moving, onStand: false };
+}
+
+/** SEG-05 (QA-SEGUIR3D, 2026-11-29): how many types a write names for the 3D layer to warm (warmTypesOf). */
+export const WARM_TYPES_LIMIT = 4;
+
+const typeCodeOf = item => resolveAircraftType({ typeIcao: item?.typeIcao ?? null, model: item?.model ?? null }).code;
+
+/**
+ * SEG-05: the types the map may soon follow or show up close, for the 3D layer to read and compile their models ahead
+ * when the page is idle (aircraft/aircraft3dLayer.js: `warm`): the followed aircraft's, the chosen one's, then those of
+ * the ELEVANT flights on stands and in the traffic, then the other traffic's, each type once, `limit` of them at most;
+ * only types the app knows by their designator or model (a generic airframe has no model). A frozen array.
+ */
+export function warmTypesOf(aircraft = [], parked = [], { followedId = null, selectedId = null,
+  limit = WARM_TYPES_LIMIT } = {}) {
+  const codes = [];
+  const add = item => {
+    if (item == null || codes.length >= limit) return;
+    const code = typeCodeOf(item);
+    if (code !== null && !codes.includes(code)) codes.push(code);
+  };
+  const moving = Array.isArray(aircraft) ? aircraft : [];
+  const onStands = Array.isArray(parked) ? parked : [];
+  for (const id of [followedId, selectedId]) {
+    if (id == null) continue;
+    add(onStands.find(item => item?.id === id) ?? moving.find(item => item?.id === id));
+  }
+  for (const item of onStands) if (item?.kind === 'aviam') add(item);
+  for (const item of moving) if (item?.kind === 'aviam') add(item);
+  for (const item of onStands) add(item);
+  for (const item of moving) add(item);
+  return Object.freeze(codes);
 }
 
 /**
@@ -325,6 +358,230 @@ export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
 }
 
 /**
+ * ANTICONGELAMIENTO-3D (2026-11-29): the watchdog of «Seguir en 3D». The governor's mean of two seconds never sees a
+ * single block of the main thread, and that was the freeze people saw: while a flight is followed in 3D a long task of
+ * `blockMs` or more (PerformanceObserver 'longtask'), a frame that took that long, or `slowFramesInRow` frames of more
+ * than `slowFrameMs` in a row take one step of FOLLOW_STEPS down at once. A step lets `settleMs` pass before the next
+ * one, so one block (its long task and the frame gap it left) is one step and the step's own cost is never counted.
+ * Frames are read only while the map was drawing at its normal rate before them (a frame under `slowFrameMs` since
+ * the last idle gap, and a block or a step needs that rate again before the next frame counts): under reduced motion the
+ * frame loop ticks once a second and no tick is a block, and the controller hears no frame at all then (only the long
+ * tasks), because MapLibre's own bursts between the ticks would make each tick look like one. A gap over
+ * `maxGapMs` (a hidden tab, the map idling) is no frame. With margin, `recoverMs` without a block and a mean frame of
+ * `marginFrameMs` or less over the last `windowMs`, it takes one step back up; a block within `relapseMs` of a step up
+ * doubles the wait before the next (up to `maxRecoverMs`), so the quality does not swing.
+ */
+export const WATCHDOG = Object.freeze({
+  blockMs: 180, slowFrameMs: 100, slowFramesInRow: 2, settleMs: 1_500, maxGapMs: 2_000, marginFrameMs: 20,
+  windowMs: 2_000, recoverMs: 10_000, relapseMs: 15_000, maxRecoverMs: 120_000,
+});
+
+/**
+ * What the watchdog takes away, in order, one step each (plan B.3): the followed aircraft's L2 model for its L1, the
+ * shadows and drop lines, the sky and its atmosphere, a pixel ratio of 1, then fewer tiles towards the horizon. A GPU
+ * profile (gpuProfileOf) has its own order and starts part of the way down.
+ */
+export const FOLLOW_STEPS = Object.freeze({
+  standard: Object.freeze(['detail', 'shadows', 'sky', 'pixelRatio', 'tiles']),
+  // A modest GPU starts with the L1 model at a pixel ratio of 1 (plan B.4), then loses the rest in the same order.
+  modest: Object.freeze(['detail', 'pixelRatio', 'shadows', 'sky', 'tiles']),
+});
+
+/** Where each profile starts: the modest one with its first two steps taken (L1 and a pixel ratio of 1). */
+export const FOLLOW_PROFILE_START = Object.freeze({ standard: 0, modest: 2 });
+
+// The GPUs that start light (plan B.4): Intel's integrated graphics (UHD, HD, Iris, «Intel(R) Graphics»), AMD's APU
+// graphics without a model number, the mobile GPUs and the software renderers, as WebGL names them (ANGLE included:
+// «ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)»).
+const MODEST_GPU = Object.freeze([
+  /\bintel\b.*\b(?:u?hd|iris)\b/i,
+  /\bintel\(r\)\s+graphics\b/i,
+  /\bradeon\(tm\)\s+graphics\b/i,
+  /\bradeon\b.*\bvega\s*\d+\s+graphics\b/i,
+  /\b(?:mali|adreno|powervr)\b/i,
+  /\b(?:swiftshader|llvmpipe|softpipe)\b/i,
+  /microsoft basic render/i,
+]);
+
+/** The profile of «Seguir en 3D» for a GPU as rendererInfo names it (`{ renderer }`, or its string): `modest` or `standard`. */
+export function gpuProfileOf(info) {
+  const renderer = typeof info === 'string' ? info : info?.renderer;
+  if (typeof renderer !== 'string' || renderer === '') return 'standard';
+  return MODEST_GPU.some(pattern => pattern.test(renderer)) ? 'modest' : 'standard';
+}
+
+/**
+ * Whether the browser asks for reduced motion, read live (`() => boolean`): false where it cannot say (no matchMedia).
+ * The controller's default for `reducedMotion`; one MediaQueryList, whose `matches` follows the setting.
+ */
+export function prefersReducedMotion(match = globalThis.matchMedia) {
+  const query = typeof match === 'function' ? match.call(globalThis, '(prefers-reduced-motion: reduce)') : null;
+  return () => query?.matches === true;
+}
+
+/**
+ * The watchdog's arithmetic, without a map. `reset(profile)` starts a follow in that profile; `longTask(durationMs,
+ * atMs)` and `frame(dtMs, atMs, { continuous })` answer the step taken (`-1` down, `+1` up, `0` none); `restore()`
+ * («Restaurar») gives the full quality back at once; `reductions()` the steps taken now (a Set); `reduced` whether it is
+ * lower than its profile starts (the notice says so); `level` and `profile` what it is at.
+ */
+export function createWatchdog({ limits = WATCHDOG, profile: startProfile = 'standard' } = {}) {
+  let profile = 'standard';
+  let steps = FOLLOW_STEPS.standard;
+  let level = 0;
+  let floor = 0;
+  let settledAt = -Infinity;
+  let calmSince = null;
+  let frames = [];
+  let slowRun = 0;
+  let flowing = false;
+  let recoverMs = limits.recoverMs;
+  let upAt = null;
+
+  function startOver() {
+    frames = [];
+    slowRun = 0;
+    flowing = false;
+    calmSince = null;
+  }
+
+  function down(atMs) {
+    if (atMs - settledAt < limits.settleMs) return 0;
+    settledAt = atMs;
+    calmSince = null;
+    frames = [];
+    slowRun = 0;
+    // After a step only a frame at the normal rate again lets a slow one count (the step's own renders are no block).
+    flowing = false;
+    if (upAt !== null && atMs - upAt < limits.relapseMs) recoverMs = Math.min(limits.maxRecoverMs, recoverMs * 2);
+    upAt = null;
+    if (level >= steps.length) return 0;
+    level += 1;
+    return -1;
+  }
+
+  const watchdog = {
+    get level() {
+      return level;
+    },
+    get profile() {
+      return profile;
+    },
+    get steps() {
+      return steps;
+    },
+    get reduced() {
+      return level > floor;
+    },
+    reductions: () => new Set(steps.slice(0, level)),
+    reset(next = 'standard') {
+      profile = FOLLOW_STEPS[next] ? next : 'standard';
+      steps = FOLLOW_STEPS[profile];
+      level = FOLLOW_PROFILE_START[profile] ?? 0;
+      floor = level;
+      settledAt = -Infinity;
+      recoverMs = limits.recoverMs;
+      upAt = null;
+      startOver();
+    },
+    restore() {
+      const changed = level !== 0 || floor !== 0;
+      level = 0;
+      floor = 0;
+      recoverMs = limits.recoverMs;
+      upAt = null;
+      startOver();
+      return changed;
+    },
+    longTask(durationMs, atMs) {
+      if (!finite(durationMs) || !finite(atMs)) return 0;
+      if (durationMs >= limits.blockMs) return down(atMs);
+      // A shorter long task is no block, but no margin either.
+      if (durationMs > limits.slowFrameMs / 2) calmSince = null;
+      return 0;
+    },
+    frame(dtMs, atMs, { continuous = true } = {}) {
+      if (continuous !== true || !finite(dtMs) || !finite(atMs) || dtMs <= 0 || dtMs > limits.maxGapMs) {
+        startOver();
+        return 0;
+      }
+      if (dtMs > limits.slowFrameMs) {
+        // Only after the map drew at its own rate: a frame loop that ticks once a second (reduced motion) is no block.
+        if (!flowing) return 0;
+        calmSince = null;
+        frames = [];
+        if (dtMs >= limits.blockMs) {
+          // A block counts once: the frames after it must flow again before another one can (reduced motion's bursts
+          // between its ticks, review of 2026-11-29).
+          slowRun = 0;
+          flowing = false;
+          return down(atMs);
+        }
+        slowRun += 1;
+        if (slowRun < limits.slowFramesInRow) return 0;
+        slowRun = 0;
+        return down(atMs);
+      }
+      flowing = true;
+      slowRun = 0;
+      frames.push([atMs, dtMs]);
+      while (frames.length > 0 && frames[0][0] < atMs - limits.windowMs) frames.shift();
+      if (level === 0) return 0;
+      const mean = frames.reduce((total, [, dt]) => total + dt, 0) / frames.length;
+      if (mean > limits.marginFrameMs || atMs - settledAt < limits.settleMs) {
+        calmSince = null;
+        return 0;
+      }
+      calmSince ??= atMs;
+      if (atMs - calmSince < recoverMs || atMs - frames[0][0] < limits.windowMs * 0.9) return 0;
+      level -= 1;
+      floor = Math.min(floor, level);
+      upAt = atMs;
+      calmSince = atMs;
+      return 1;
+    },
+  };
+  watchdog.reset(startProfile);
+  return watchdog;
+}
+
+/**
+ * The quality the 3D draws at while it follows: the governor's level (shadows and drop lines from 1, its pixel ratios
+ * from 2) and what the watchdog took away (`reductions`, a Set of FOLLOW_STEPS), the most reduced of both.
+ * `{ shadows, dropLines, detail: 'l2' | 'l1', sky, tiles: 'full' | 'reduced', pixelRatio }`, `pixelRatio` the ratio to
+ * cap the map's at, or null for its own.
+ */
+export function followQuality(governorLevel = 0, reductions = new Set()) {
+  const light = governorLevel >= 1 || reductions.has('shadows');
+  let pixelRatio = governorLevel >= 2
+    ? GOVERNOR.pixelRatios[Math.min(governorLevel - 2, GOVERNOR.pixelRatios.length - 1)] : null;
+  if (reductions.has('pixelRatio')) pixelRatio = 1;
+  return {
+    shadows: !light, dropLines: !light, detail: reductions.has('detail') ? 'l1' : 'l2', sky: !reductions.has('sky'),
+    tiles: reductions.has('tiles') ? 'reduced' : 'full', pixelRatio,
+  };
+}
+
+// The long tasks of the page, as PerformanceObserver reports them (`onTask(durationMs, endMs)`), or nothing in a
+// browser that does not; answers the function that stops listening.
+function observeLongTasks(onTask) {
+  const Observer = globalThis.PerformanceObserver;
+  if (typeof Observer !== 'function') return () => {};
+  const types = Observer.supportedEntryTypes;
+  if (Array.isArray(types) && !types.includes('longtask')) return () => {};
+  let observer;
+  try {
+    observer = new Observer(list => {
+      for (const entry of list.getEntries()) onTask(entry.duration, entry.startTime + entry.duration);
+    });
+    observer.observe({ type: 'longtask' });
+  } catch {
+    return () => {};
+  }
+  return () => observer.disconnect();
+}
+
+/**
  * The 3D aircraft of one map engine (core/mapEngine.js). `originLngLat` the ARP, `fieldElevationM` the field's height,
  * `theme` the colours of the aircraft (aircraft/instancePlan.js: aircraft3dColors), `getNow()` the instant of the
  * map's render clock (the sun is read at it), `onChange()` hears every change of what the 3D draws or says (OccMap then
@@ -350,6 +607,13 @@ export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
  *   follow, the followed aircraft's 3D: `off` without one, `loading`, `ready`, or `failed` when the browser cannot draw
  *   3D, so the map says it shows it in 2D), `stats()` (the layer's, or null) and `dispose()`; PR M2: `framePosition(id)`
  *   and `framedCount()`, what the last animated frame drew.
+ * - ANTICONGELAMIENTO-3D (2026-11-29): while a flight is followed in 3D (`setFollowing(true)` and a `followedId`) on a
+ *   governed map, a watchdog (createWatchdog) hears the page's long tasks (`longTasks`, PerformanceObserver by default)
+ *   and the time between frames, and on a block takes one step down at once: the followed aircraft's L1 model, no
+ *   shadows and drop lines, no sky (`engine.setSkySuppressed`), a pixel ratio of 1, fewer tiles (`engine.setTileLod`).
+ *   It starts in the profile of the GPU (`engine.rendererInfo()`: gpuProfileOf) and climbs back with margin; under
+ *   reduced motion (`reducedMotion()`, prefersReducedMotion by default) it hears the long tasks alone, no frame;
+ *   `restoreQuality()` («Restaurar») gives the full quality back, and `state().quality` says where it is.
  * - PR M2: `animate` (with `frameTime()`, the frame loop's instant, and `frameZone()`, the area in sight and its margin)
  *   lets `plan({ …, animation: { keyframes }, parkedIds })` hand the layer the keyframes of a write of moving traffic: the
  *   layer then draws every aircraft each frame, in 2D too, and `plan` answers all their ids; `animating()` says whether
@@ -367,6 +631,7 @@ export function createAircraft3dController({
   engine, originLngLat, fieldElevationM = 0, theme = 'dark', getNow = () => Date.now(), onChange,
   governor: governed = true, load = loadAircraft3d, now = () => globalThis.performance?.now() ?? Date.now(),
   webgl = supportsWebgl2, liveries = false, animate = false, frameTime = null, frameZone = null,
+  longTasks = observeLongTasks, page = globalThis.document ?? null, reducedMotion = prefersReducedMotion(),
 } = {}) {
   const colors = aircraft3dColors(theme);
   const governor = createGovernor();
@@ -379,6 +644,12 @@ export function createAircraft3dController({
     // While the person drags or zooms the map nothing is asked: the tags and the words move together.
     busy: () => engine?.isInteracting?.() === true,
   });
+  // ANTICONGELAMIENTO-3D: the watchdog, on while a flight is followed in 3D on a governed map (syncWatchdog).
+  const watchdog = createWatchdog();
+  let watching = false;
+  let stopWatching = null;
+  // The detail level the layer was last told (it starts at L2): told again only when it changes.
+  let appliedDetail = 'l2';
   let enabled = false;
   let status = 'off';
   let notice = null;
@@ -391,6 +662,8 @@ export function createAircraft3dController({
   let disposed = false;
   let revision = 0;
   let current = { revision: 0, plan: new Map() };
+  // SEG-05: the types the last write named for the layer to warm (warmTypesOf); the same array while they stay.
+  let warm = Object.freeze([]);
   let drawnIds = NO_IDS;
   let lastFrameAt = null;
   // Whether the map drew the last frame while it animated continuously (PR M2: what the governor measures).
@@ -429,13 +702,22 @@ export function createAircraft3dController({
     changed();
   }
 
+  // The governor's level and, while it follows, what the watchdog took away (followQuality): the layer's shadows, drop
+  // lines and detail, the map's sky, tiles and pixel ratio.
   function applyLevel(level) {
+    const quality = followQuality(level, watching ? watchdog.reductions() : NO_STEPS);
+    engine?.setSkySuppressed?.(!quality.sky);
+    engine?.setTileLod?.(quality.tiles);
     if (layer === null) return;
-    const light = level >= 1;
-    layer.setQuality({ shadows: !light, dropLines: !light });
+    const next = { shadows: quality.shadows, dropLines: quality.dropLines };
+    if (quality.detail !== appliedDetail) {
+      next.detail = quality.detail;
+      appliedDetail = quality.detail;
+    }
+    layer.setQuality(next);
     if (typeof engine?.setPixelRatio !== 'function') return;
     basePixelRatio ??= engine.getPixelRatio?.() ?? null;
-    const ratio = level >= 2 ? GOVERNOR.pixelRatios[Math.min(level - 2, GOVERNOR.pixelRatios.length - 1)] : null;
+    const ratio = quality.pixelRatio;
     if (ratio === null || !finite(basePixelRatio)) {
       if (finite(basePixelRatio)) engine.setPixelRatio(basePixelRatio);
       return;
@@ -445,6 +727,43 @@ export function createAircraft3dController({
 
   function restorePixelRatio() {
     if (finite(basePixelRatio)) engine?.setPixelRatio?.(basePixelRatio);
+  }
+
+  // The watchdog stepped (or «Restaurar»): the new quality now, and the notice after this frame.
+  function watchdogStepped() {
+    applyLevel(governor.level);
+    Promise.resolve().then(changed);
+  }
+
+  // The watchdog listens while a flight is followed in 3D on a governed map, from the profile of its GPU (plan B.4);
+  // the follow over, all it took away comes back.
+  function syncWatchdog() {
+    const next = governed && !disposed && followingCamera && followedId !== null;
+    if (next === watching) return;
+    watching = next;
+    stopWatching?.();
+    stopWatching = null;
+    if (next) {
+      watchdog.reset(gpuProfileOf(engine?.rendererInfo?.() ?? null));
+      const stopTasks = longTasks?.((durationMs, endMs) => {
+        if (!watching) return;
+        if (watchdog.longTask(durationMs, finite(endMs) ? endMs : now()) !== 0) watchdogStepped();
+      }) ?? null;
+      // A tab shown again draws after a gap that is no frame.
+      const onVisibility = () => {
+        lastFrameAt = null;
+      };
+      page?.addEventListener?.('visibilitychange', onVisibility);
+      stopWatching = () => {
+        if (typeof stopTasks === 'function') stopTasks();
+        page?.removeEventListener?.('visibilitychange', onVisibility);
+      };
+    } else {
+      watchdog.reset('standard');
+    }
+    applyLevel(governor.level);
+    // After this write: syncWatchdog runs inside plan(), and the map's onChange writes the traffic again.
+    Promise.resolve().then(changed);
   }
 
   function removeLayer() {
@@ -494,6 +813,11 @@ export function createAircraft3dController({
     const continuous = continuousNow && lastContinuous;
     lastContinuous = continuousNow;
     if (!governed || dt === null || (!enabled && followedId === null)) return;
+    // ANTICONGELAMIENTO-3D: while it follows, a block takes a step down at once (createWatchdog).
+    // Under reduced motion it hears no frame (the long tasks alone): the follow ticks once a second and MapLibre's
+    // bursts between the ticks (tiles, writes, a drag) would make every tick look like a block (review, 2026-11-29).
+    const heard = continuous && reducedMotion?.() !== true;
+    if (watching && watchdog.frame(dt, at, { continuous: heard }) !== 0) watchdogStepped();
     const before = governor.level;
     const step = governor.sample(dt, at, { continuous });
     if (step === 0) return;
@@ -507,6 +831,7 @@ export function createAircraft3dController({
   }
 
   function createLayer() {
+    appliedDetail = 'l2';
     const made = modules.createAircraft3dLayer({
       three: modules.three,
       originLngLat,
@@ -742,7 +1067,7 @@ export function createAircraft3dController({
     labels.rest = !moving;
     revision += 1;
     frameDrawn = new Map(items.map(item => [item.id, item]));
-    const answer = { revision, plan: models, detail, sprites, labels };
+    const answer = { revision, plan: models, detail, sprites, labels, warm };
     frameCache = { animation, bearing, zoneKey, zoomKey, detail: current.detail, answer, rest: !moving, closeUp,
       outsideIds };
     return answer;
@@ -787,6 +1112,7 @@ export function createAircraft3dController({
       lastPlanZoom = finite(zoom) ? zoom : null;
       lastSelectedId = selectedId ?? null;
       governor.setFollowing(followingCamera || followedId !== null);
+      syncWatchdog();
       const followFound = followedId === null ? null : findAircraft(aircraft, parked, followedId);
       const reached = finite(zoom) && finite(minZoom) && zoom >= minZoom;
       // The detailed model: the followed aircraft, else the chosen one up close while the 3D draws.
@@ -795,6 +1121,8 @@ export function createAircraft3dController({
         found = findAircraft(aircraft, parked, selectedId);
       }
       detailFound = found;
+      const nextWarm = warmTypesOf(aircraft, parked, { followedId, selectedId });
+      if (nextWarm.join(',') !== warm.join(',')) warm = nextWarm;
       // PR M2: the keyframes of this write, for the frames until the next one.
       animation = animate === true && frames?.keyframes != null ? {
         keyframes: frames.keyframes,
@@ -811,7 +1139,7 @@ export function createAircraft3dController({
       if (animation !== null) animation.words = tagWordsOf(animation.items.values(), animation);
       if (!enabled && found === null && !wantsAnimation()) {
         syncForcedLayer();
-        current = { revision: (revision += 1), plan: new Map(), detail: null };
+        current = { revision: (revision += 1), plan: new Map(), detail: null, warm };
         drawnIds = NO_IDS;
         // Said after this write, never inside it (the map's onChange writes the traffic again).
       if (followChanged) Promise.resolve().then(changed);
@@ -840,7 +1168,7 @@ export function createAircraft3dController({
           groundRadiusM: liveries === true && governor.level === 0 ? GROUND_TRAFFIC_3D_RADIUS_M : 0 })
         : new Map();
       revision += 1;
-      current = { revision, plan, detail };
+      current = { revision, plan, detail, warm };
       frameCache = null;
       if (animating()) {
         // Every aircraft of the write, as a model or a sprite, each frame (PR M2), once the layer drew a whole frame of
@@ -914,6 +1242,15 @@ export function createAircraft3dController({
     setFollowing(on) {
       followingCamera = on === true;
       governor.setFollowing(followingCamera || followedId !== null);
+      syncWatchdog();
+    },
+
+    /**
+     * ANTICONGELAMIENTO-3D: «Restaurar», the full quality back at once while it follows (the watchdog keeps listening).
+     */
+    restoreQuality() {
+      if (!watching || !watchdog.restore()) return;
+      watchdogStepped();
     },
 
     pause() {
@@ -931,7 +1268,11 @@ export function createAircraft3dController({
       else setStatus('idle', null);
     },
 
-    state: () => ({ enabled, status, notice, level: governor.level, follow: followStatus() }),
+    // `quality` (ANTICONGELAMIENTO-3D), while it follows: `{ reduced, profile, level, steps }`, `reduced` true while
+    // the watchdog holds the 3D lower than its GPU profile starts (the notice and «Restaurar»); null otherwise.
+    state: () => ({ enabled, status, notice, level: governor.level, follow: followStatus(), quality: watching
+      ? { reduced: watchdog.reduced, profile: watchdog.profile, level: watchdog.level, steps: [...watchdog.reductions()] }
+      : null }),
 
     stats: () => (layer === null || !added ? null : layer.stats()),
 
@@ -961,6 +1302,13 @@ export function createAircraft3dController({
       removeLayer();
       labelYield.dispose();
       disposed = true;
+      if (watching) {
+        watching = false;
+        stopWatching?.();
+        stopWatching = null;
+        engine?.setSkySuppressed?.(false);
+        engine?.setTileLod?.('full');
+      }
       layer = null;
     },
   };

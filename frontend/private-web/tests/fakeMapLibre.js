@@ -507,6 +507,14 @@ function createModule(state) {
       return this.sky === undefined ? undefined : clone(this.sky);
     }
 
+    // ANTICONGELAMIENTO-3D: as MapLibre 6.16, the tile level of detail of every source (or of one); recorded only.
+    setSourceTileLodParams(maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId) {
+      this._requireStyle();
+      this._record('setSourceTileLodParams', [maxZoomLevelsOnScreen, tileCountMaxMinRatio, sourceId]);
+      this.tileLod = [maxZoomLevelsOnScreen, tileCountMaxMinRatio];
+      return this;
+    }
+
     // As MapLibre 6.16 (style.ts: setProjection): no setStyle, but an expression projection never matches the name of
     // the projection in place, so every call rebuilds it and reloads every source; the fake records that reload
     // ('reloadSources') and counts it (projectionReloads), so tests can pin how often it happens.
