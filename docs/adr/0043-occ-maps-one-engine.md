@@ -1818,3 +1818,35 @@ La rama `fix/occ-qa-integracion` une `fix/occ-qa-seguir3d` (ANTICONGELAMIENTO-3D
 1. **Inclinación en el aire.** La inclinación final de la órbita es la mayor entre la elevación de las vistas de persecución (`ORBIT_AIR_CHASE_PITCH`: 82°, 84° y 80°, que suma `liftDeg` a la inclinación propia de la órbita) y el suelo de SEG-01 (`ORBIT_AIR_PITCH`, 62° en crucero, `withAirPitchFloor`). La inclinación de la persona sigue limitada a 85° menos `liftDeg` (`orbitTilt`). Una inclinación que empieza por debajo del suelo parte de donde está la cámara (`OccMap.jsx: liftedToFloor`), y ahora descuenta `liftDeg`: la órbita sube solo hasta el suelo menos esa elevación, para que la elevación no se cuente dos veces (antes, «Inclinar hacia el horizonte» desde el suelo saltaba unos 6° de más a 1 km de altura).
 2. **Los dos precalentamientos de programas.** El de Seguir en 3D (`core/programWarmup.js`, SEG-05) dibuja una mota con una capa de cada programa Mercator y no envuelve la caché de programas de MapLibre. El del globo de Monitoreo (`core/globeProgramWarmup.js`, Fluidez) es el único que envuelve `ProgramCache.getProgram`, una vez por pintor. Mientras un paso del primero está en el mapa (`drawing()`), el segundo no anota los programas que piden esos cuadros, porque sus capas no se dibujan en el globo y enlazar su variante del globo sería trabajo de más. Tampoco enlaza ningún programa en ese tiempo (opción `busy` de `createGlobeProgramWarmup`), así que los dos nunca cargan los mismos cuadros. Un programa que luego dibuja una capa real se anota en ese momento.
 3. **Pruebas.** `kinematics/orbitCamera.test.js` (la mayor de las dos en FL340), `core/OccMap.follow3d.test.jsx` («Persecución» por debajo del suelo vuelve a subir desde el suelo, con la elevación contada una vez; falla con la versión anterior de `liftedToFloor`), `core/globeProgramWarmup.test.js` (nada se anota ni se enlaza durante un paso del otro precalentamiento) y `core/programWarmup.test.js` (`drawing()`). Nada de esto acredita un despliegue ni una medición en el VPS.
+
+## Actualización (29 de noviembre de 2026). «Seguir en 3D» en crucero no vuelve a pedir teselas en la rama integrada
+
+Rama `fix/occ-qa-integracion`, sin desplegar. Sin cambios en la API, el esquema ni las fuentes de datos; CN-18 y CN-19 no cambian.
+
+1. **La causa de las teselas repetidas en crucero.** MapLibre 6.16 (`geo/projection/covering_tiles.ts`) reprocesa cada tesela de la profundidad máxima de una fuente vectorial al zoom que pide (`overscaledZ`, `reparseOverscaled`). Ese zoom se mide desde la cámara hasta el centro, que está arriba con el avión, así que las z14 bajo la cámara en crucero piden de z15 a z21. Cada `overscaledZ` es una tesela distinta (`tile_manager.ts`) y vuelve a pedir la misma URL de z14 (`vector_tile_source.ts`). Antes de SEG-02 la cámara se quedaba donde empezó y esos zooms no cambiaban. Desde SEG-02 viaja con el avión, así que cambian cada pocos segundos, y las mismas z14 se pedían de 28 a 55 veces en 45 s. No es el relleno del panel (SEG-03).
+2. **El arreglo (`core/mapEngine.js: applyAirTileZoom`).** En el aire (FOLLOW-ALTITUD, desde 300 m sobre el campo), la función de zoom de cada fuente `vector` (el mapa base) se limita a su `maxzoom`. Ese `maxzoom` se lee en cada llamada, porque el TileJSON del mapa base solo lo da (14) una vez cargado. La cobertura son las mismas teselas a los mismos zooms, pero ninguna se sobreescala más allá de z14, así que cada una se pide una vez. El suelo, 10 km más abajo, se dibuja con la z14 del mapa base. Los detalles:
+   - La función se construye con `setSourceTileLodParams` y el LOD en uso, porque la de MapLibre no se exporta.
+   - Se limita una sola vez, no en cada cuadro.
+   - Al bajar de 150 m, o con «Dejar de seguir», vuelve la función que tenía la fuente.
+   - La menor carga de teselas del vigilante (`setTileLod`) y el estilo que se reconstruye tras perder el contexto se limitan otra vez.
+   - Las capas superpuestas y el GeoJSON del tráfico no se tocan.
+   
+   SEG-01 (suelo de 62°), SEG-02 (`trafficZone`) y SEG-03 (`followPanelPadding`/`easePadding`) no cambian.
+3. **Mediciones con SwiftShader a 1440 × 900 durante 45 s (`map-lab.follow3d-tiles.spec.mjs`, peticiones/distintas).**
+   - Crucero: «Persecución» 36/36, «Muy cerca» 37/37 y «Lateral» 40/40. No se repite ninguna tesela, nada pasa de z14 y en crucero no hay ninguna tesela sobreescalada. Antes se repetían de 42 a 48, y «Muy cerca» tenía 5-6 sobreescaladas.
+   - Referencia en tierra, sin cambios: «Persecución» 47/19 y «Muy cerca» 55/28.
+   
+   Las cinco pruebas pasan dos veces.
+4. **La lentitud de `map-lab.follow3d-cruise.spec.mjs` es solo de SwiftShader.**
+   - Con SwiftShader, la spec sigue fallando por tareas de 243 a 365 ms después de la entrada.
+   - En la GPU real (ANGLE D3D11, Intel UHD, 1920 × 1080, `OCC_VISUAL_GPU=1`) no hay ninguna tarea larga en todas las vistas.
+   - En la misma GPU, el recorrido de `map-lab.follow3d-freeze.spec.mjs` pasa con las barreras puestas: tarea más larga de 188 ms, p95 de cuadro de 14 ms, ping máximo de 22 ms, y precalentamiento en 1,6-1,9 s.
+   - `map-lab.follow3d-cold.spec.mjs` también pasa en la GPU real.
+   
+   Por eso no se cambia el código: el coste de cada cuadro dibujado por software no se reproduce en la GPU. La barrera de 200 ms de esa spec solo vale en la GPU real.
+5. **Las otras suites.**
+   - Pasan con SwiftShader: `map-lab.follow3d.spec.mjs` y `map-lab.follow3d-cold.spec.mjs` (14 pruebas) y `map-lab.follow3d-freeze.spec.mjs`. En `occ`, pasan `console`, `flight-monitoring` y `positions-map`.
+   - `positions-map.spec.mjs` ahora lee «Ocupado · obs.» (POS-01) entre los estados de la leyenda, porque la suite visual aún no lo contaba.
+   - La primera prueba de `flight-monitoring.spec.mjs` (2560 × 1440) no encontró `main#main-content` en 30 s en la primera pasada, con la página aún compilando en frío. Pasó al repetirla.
+   
+   Nada de esto se ha medido en el VPS ni acredita un despliegue.
