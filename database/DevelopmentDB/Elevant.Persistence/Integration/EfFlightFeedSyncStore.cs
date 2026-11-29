@@ -348,8 +348,10 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
             if (proposal.FlightLegId is { } legId && linkedLegs.TryGetValue(legId, out var leg) &&
                 leg.Source == OperationalDataSource.ExternalProvider)
             {
-                leg.EstimatedAt = flight.RevisedUtc;
-                leg.ActualAt = flight.RunwayUtc;
+                // A runway time still ahead is the provider's prediction: the leg's estimate, never its actual time
+                // (ProviderRunwayTimes, PAN-01 and MON-06).
+                leg.EstimatedAt = ProviderRunwayTimes.Estimated(flight.RevisedUtc, flight.RunwayUtc, call.OccurredAt);
+                leg.ActualAt = ProviderRunwayTimes.Actual(flight.RunwayUtc, call.OccurredAt);
                 leg.SourceObservedAt = call.OccurredAt;
                 leg.UpdatedAt = call.OccurredAt;
                 updatedLegs++;

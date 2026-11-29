@@ -46,9 +46,10 @@ public static class MapFlightPhases
     };
 
     /// <summary>
-    /// The phase of a leg at <paramref name="now"/>. An actual time decides first: a runway time is <c>landed</c> for an
-    /// arrival and <c>departed</c> for a departure; an on-block time is <c>arrived</c> and <c>departed</c>. Without one, the
-    /// provider's text decides, in any case and without the spaces around it:
+    /// The phase of a leg at <paramref name="now"/>. An actual time already reached decides first: a runway time is
+    /// <c>landed</c> for an arrival and <c>departed</c> for a departure; an on-block time is <c>arrived</c> and
+    /// <c>departed</c>. An actual time after <paramref name="now"/> is a prediction (ProviderRunwayTimes, note of 28 November
+    /// 2026) and decides nothing. Without one, the provider's text decides, in any case and without the spaces around it:
     /// <list type="bullet">
     /// <item>Expected, Unknown, CheckIn, Boarding, GateClosed and Delayed, or no text: <c>scheduled</c>, except an arrival
     /// whose time (the estimated one, else the scheduled one) has come, which is <c>enroute</c>;</item>
@@ -68,7 +69,7 @@ public static class MapFlightPhases
         DateTimeOffset? actualAt, string? actualKind, DateTimeOffset now)
     {
         var arrival = IsArrival(direction);
-        if (actualAt is not null)
+        if (actualAt is { } actual && actual <= now)
         {
             if (string.Equals(actualKind, MapFlightActualKinds.Runway, StringComparison.OrdinalIgnoreCase))
                 return arrival ? Landed : Departed;

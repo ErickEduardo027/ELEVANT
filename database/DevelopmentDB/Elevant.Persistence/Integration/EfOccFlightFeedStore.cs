@@ -96,7 +96,8 @@ internal sealed class EfOccFlightFeedStore(
             ? LiveAircraft(station.Code, rows.Where(row => row.Proposal.Status == ExternalFlightProposalStatus.Proposed)
                 .Select(row => new MapFlightMatchKey(row.Proposal.PublicId.ToString(), row.Proposal.Direction.ToString(),
                     row.Proposal.FlightNumber, row.AirlineIcaoCode, row.IataCode, row.Proposal.AircraftRegistration,
-                    row.Proposal.RunwayAt ?? row.Proposal.RevisedAt ?? row.Proposal.ScheduledAt, row.Proposal.RunwayAt is not null,
+                    row.Proposal.RunwayAt ?? row.Proposal.RevisedAt ?? row.Proposal.ScheduledAt,
+                    ProviderRunwayTimes.Actual(row.Proposal.RunwayAt, now) is not null,
                     row.Proposal.Provider == DemoFlightProvider.Name)).ToArray(), now)
             : new Dictionary<string, AirTrafficAircraft>();
         var needHistory = open
@@ -811,7 +812,8 @@ internal sealed class EfOccFlightFeedStore(
     {
         PublicId = Guid.CreateVersion7(), TurnaroundId = turnaroundId, Direction = proposal.Direction,
         FlightNumber = proposal.FlightNumber, OriginAirportId = originId, DestinationAirportId = destinationId,
-        ScheduledAt = proposal.ScheduledAt, EstimatedAt = proposal.RevisedAt, ActualAt = proposal.RunwayAt,
+        ScheduledAt = proposal.ScheduledAt, EstimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, proposal.RunwayAt, now),
+        ActualAt = ProviderRunwayTimes.Actual(proposal.RunwayAt, now),
         Source = OperationalDataSource.ExternalProvider, ExternalReference = proposal.ExternalReference,
         SourceObservedAt = proposal.LastSeenAt, CreatedAt = now, UpdatedAt = now,
     };
