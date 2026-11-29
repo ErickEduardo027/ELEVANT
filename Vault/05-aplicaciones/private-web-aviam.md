@@ -3206,6 +3206,24 @@ Misma rama y mismo día, sin desplegar; las decisiones están en la nota de
 Se verificó con pruebas unitarias y de componentes de la web; no se revisó en
 un navegador ni en el VPS, y nada de esto acredita un despliegue.
 
+### Revisión de las salidas en el aire y de la hora de pista (29 de noviembre)
+
+Misma rama, sin desplegar; las decisiones están en la nota del 29 de noviembre
+de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md).
+
+- **Solo cuenta un avión que sale.** El avión en vivo en el aire de una salida
+  la da por despegada solo si el emparejador lo dio por el indicativo o si
+  sube. El avión que todavía llega en aproximación, dado a la salida por su
+  matrícula, no la quita de «Debía salir».
+- **La hora de pista se juzga cuando el proveedor la dijo.** Una hora de pista
+  prevista que nadie refrescó sigue siendo una estimación cuando el reloj la
+  pasa, en las propuestas igual que en los tramos importados, hasta el
+  siguiente sondeo. Importar el vuelo no la vuelve real.
+
+Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
+SQL de la API en LocalDB; no se revisó en un navegador ni en el VPS, y nada de
+esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
