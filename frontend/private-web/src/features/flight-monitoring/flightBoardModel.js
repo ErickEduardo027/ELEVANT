@@ -1,5 +1,5 @@
 import { normalizeStandCode } from '../../services/standCodes';
-import { bestTime, DUE_SOON_MS } from '../dashboard/noc/boardModel';
+import { actualAhead, bestTime, DUE_SOON_MS } from '../dashboard/noc/boardModel';
 import { matchFlight } from '../maps/core/mapSelection';
 import { delayMinutesOf } from '../occ-ui/occDelay';
 import { isInOperation } from '../occ-ui/statusVocabulary';
@@ -155,8 +155,13 @@ function byTime(left, right) {
 }
 
 function stripOf(flight, direction, { nowMs, t, mapFlights }) {
-  const times = legTimes(flight, direction);
-  const time = bestTime(times);
+  const given = legTimes(flight, direction);
+  // An actual time still ahead of the board's time is the provider's prediction a leg may still carry from before the
+  // note of 28 November 2026 (PAN-01, MON-06): the strip reads it as the estimate («est.»), never «real», and the leg has
+  // neither landed nor left by it.
+  const ahead = actualAhead(given, nowMs);
+  const times = ahead ? { ...given, estimatedAt: given.estimatedAt ?? given.actualAt, actualAt: null } : given;
+  const time = bestTime(times, nowMs);
   const code = normalizeStandCode(flight.stand?.code ?? flight.stand);
   const standCode = code === '' ? null : code;
   const status = stripStatus(flight, { direction, time, standCode, actualAt: times.actualAt, nowMs });

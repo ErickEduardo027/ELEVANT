@@ -71,6 +71,26 @@ describe('buildFlightBoard', () => {
     expect(words).toEqual(['13:50realreal', '14:25est.estimada', '15:10prog.programada']);
   });
 
+  it('never says real nor landed of an actual time still ahead (MON-06, note of 28 November 2026)', () => {
+    // A leg the feed wrote before the note: the provider's runway time 26 minutes ahead as its actual time.
+    const result = board([
+      leg({ id: 'ahead', flightNumber: 'ZZ201', scheduledAt: at(-30), actualAt: at(26) }),
+      leg({ id: 'revised', flightNumber: 'ZZ202', scheduledAt: at(-30), estimatedAt: at(20), actualAt: at(26),
+        turnaroundId: 'tat-4' }),
+      departure({ id: 'not-left', flightNumber: 'ZZ203', scheduledAt: at(10), actualAt: at(15), turnaroundId: 'tat-2' }),
+      leg({ id: 'down', flightNumber: 'ZZ204', scheduledAt: at(-30), actualAt: at(-2), turnaroundId: 'tat-3' }),
+    ]);
+    const of = id => result.all.find(strip => strip.id === id);
+    expect([of('ahead').time, of('ahead').status.key]).toEqual([{ at: NOW + 26 * 60_000, kind: 'estimated' }, 'scheduled']);
+    expect(of('revised').time).toEqual({ at: NOW + 20 * 60_000, kind: 'estimated' });
+    expect(of('not-left').status.key).not.toBe('departed');
+    expect([of('down').time.kind, of('down').status.key]).toEqual(['actual', 'landed']);
+    expect(of('ahead').place).toBeNull();
+    render(createElement(OccFlightStrip, { flight: of('ahead'), now: NOW, timeZone: ZONE }));
+    expect(document.querySelector('[data-part="time"]').textContent).toBe('14:26est.estimada');
+    expect(document.querySelector('[data-part="countdown"]').textContent).toBe('en 26 min');
+  });
+
   it('tags a demo flight and keeps estimated false without the map', () => {
     const result = board([leg({ id: 'demo', flightNumber: 'ZZ9001', isDemo: true }), leg({ id: 'plain' })]);
     expect(result.all.map(strip => [strip.id, strip.demo, strip.estimated])).toEqual([

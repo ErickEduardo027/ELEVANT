@@ -103,8 +103,12 @@ function milestoneAt(flight, code) {
  * - when the provider says so before it gives a time (an arrival `landed` or `arrived`, a departure `departed`): the
  *   same verb with the planned time, named as such, and no count that would date it («Aterrizó · hora prevista 11:10»);
  * - a planned time gone by is overdue («Debía llegar 11:10 · hace 5 min»); one still to come, «Llega 11:10 · en 10 min».
+ * An actual time still ahead of `nowMs` is the provider's prediction (PAN-01, MON-06, note of 28 November 2026), never
+ * what happened: it is the planned time when the flight has no estimate, and the phase it gave (`landed`, `departed`)
+ * says nothing, so an arrival still in the air reads «Llega 22:48 · en 22 min», never «Aterrizó». With `airborne` (its
+ * aircraft live and in the air) an arrival's runway time does not say that it landed either.
  */
-export function flightTimeLine(flight, nowMs, { t, locale }) {
+export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
   if (!flight) return null;
   if (flight.isDemo === true && flight.demo?.state === 'Cancelled') return { words: t('dataBlock.cancelledDemo'), at: null, relative: null };
   if (flight.phase === 'cancelled') return { words: t('dataBlock.cancelled'), at: null, relative: null };
@@ -113,16 +117,20 @@ export function flightTimeLine(flight, nowMs, { t, locale }) {
   const line = (key, at, relative = relativeText(at, nowMs, t)) => ({
     words: t(key, { time: stationTime(at, locale) }), at, relative,
   });
-  const actual = parseInstant(flight.actualAt ?? null);
+  const given = parseInstant(flight.actualAt ?? null);
+  const inTheAir = arrival && airborne === true;
+  const ahead = given !== null && ((finite(nowMs) && given > nowMs) || (inTheAir && flight.actualKind !== 'OnBlock'));
+  const actual = ahead ? null : given;
   if (actual !== null) {
     if (!arrival) return line('dataBlock.departed', actual);
     return line(flight.actualKind === 'OnBlock' ? 'dataBlock.onBlock' : 'dataBlock.landed', actual);
   }
   const onBlock = arrival ? milestoneAt(flight, 'BLOCK_ON') : null;
   if (onBlock !== null) return line('dataBlock.onBlock', onBlock);
-  const planned = parseInstant(flight.estimatedAt ?? null) ?? parseInstant(flight.scheduledAt ?? null);
+  const planned = parseInstant(flight.estimatedAt ?? null) ?? (ahead ? given : null)
+    ?? parseInstant(flight.scheduledAt ?? null);
   if (planned === null) return null;
-  if (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight)) {
+  if (!ahead && !inTheAir && (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight))) {
     return line(arrival ? 'dataBlock.landedPlanned' : 'dataBlock.departedPlanned', planned, null);
   }
   if (finite(nowMs) && nowMs - planned >= NOW_MS) {
@@ -294,7 +302,8 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const stationCode = text(station?.iataCode) ?? text(station?.icaoCode);
   const counterpart = text(flight?.counterpart?.iataCode) ?? text(flight?.counterpart?.icaoCode);
   const ends = flight?.direction === 'Departure' ? [stationCode, counterpart] : [counterpart, stationCode];
-  const time = flightTimeLine(flight, nowMs, { t, locale });
+  const airborne = telemetry?.quality === 'live' && telemetry.onGround === false;
+  const time = flightTimeLine(flight, nowMs, { t, locale, airborne });
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;

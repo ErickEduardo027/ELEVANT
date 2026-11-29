@@ -72,4 +72,20 @@ describe('the follow panel model (CN-30)', () => {
     expect(operation.milestones).toEqual([{ code: 'BLOCK_ON', at: '11:30' }]);
     expect(operationFacts(null)).toBeNull();
   });
+
+  it('never shows «Real» of a time still to come (MON-06, note of 28 November 2026)', () => {
+    // WS2448 at 22:25 AST: «Prog. 18:45 · Est. 22:48 · Real 22:48» while it flew; its actual time was a prediction.
+    const row = { ...ROW, scheduledAt: '2026-11-28T22:45:00Z', estimatedAt: null, actualAt: '2026-11-29T02:48:00Z',
+      actualKind: 'Runway', phase: 'landed' };
+    const nowMs = Date.parse('2026-11-29T02:25:00Z');
+    expect(operationFacts(row, null, { locale: 'es-DO', nowMs })).toMatchObject({
+      scheduled: '18:45', estimated: '22:48', actual: null, delayMin: 243,
+    });
+    expect(operationFacts({ ...row, estimatedAt: '2026-11-29T02:40:00Z' }, null, { locale: 'es-DO', nowMs }))
+      .toMatchObject({ estimated: '22:40', actual: null, delayMin: 235 });
+    // Once reached, it is the actual time; without the instant, as the row says.
+    expect(operationFacts(row, null, { locale: 'es-DO', nowMs: Date.parse('2026-11-29T02:50:00Z') }))
+      .toMatchObject({ estimated: null, actual: '22:48' });
+    expect(operationFacts(row, null, { locale: 'es-DO' })).toMatchObject({ actual: '22:48' });
+  });
 });

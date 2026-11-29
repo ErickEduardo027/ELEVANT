@@ -134,4 +134,45 @@ describe('buildFigures', () => {
     // The ends of the window count; a flight landed, cancelled or on its stand does not, whatever its time says.
     expect(buildFigures({ flights: edges, nowMs: NOW }).arriving60).toBe(2);
   });
+
+  it('counts an arrival whose landing time is still ahead, and never one live in the air as landed (PAN-01)', () => {
+    const arrival = (key, minutes, extra = {}) => ({ flightKey: key, direction: 'Arrival', phase: 'scheduled',
+      scheduledAt: at(minutes - 30), estimatedAt: null, actualAt: null, milestones: [], providerStatus: 'Expected',
+      ...extra });
+    // The API before the note of 28 November 2026: «landed» with the provider's runway time 1, 9, 18 and 55 min ahead
+    // (B61669, AA465, B62931, AA2301) and 396 min ahead (WS2448), «Por importar» ones included.
+    const read = [
+      arrival('p:b61669', 1, { phase: 'landed', actualAt: at(1), actualKind: 'Runway', imported: false, proposalId: 'b' }),
+      arrival('p:aa465', 9, { phase: 'landed', actualAt: at(9), actualKind: 'Runway', imported: false, proposalId: 'a' }),
+      arrival('l:b62931', 18, { phase: 'landed', actualAt: at(18), actualKind: 'Runway', imported: true }),
+      arrival('l:aa2301', 55, { phase: 'landed', estimatedAt: at(55), actualAt: at(55), actualKind: 'Runway',
+        imported: true }),
+      arrival('l:ws2448', 396, { phase: 'landed', actualAt: at(396), actualKind: 'Runway', imported: true }),
+      // Landed for real three minutes ago, and one whose landing the live air picture contradicts.
+      arrival('l:down', -3, { phase: 'landed', actualAt: at(-3), actualKind: 'Runway' }),
+      arrival('l:airborne', 12, { phase: 'landed', estimatedAt: at(12), actualAt: at(-1), actualKind: 'Runway' }),
+    ];
+    expect(buildFigures({ flights: read, nowMs: NOW }).arriving60).toBe(4);
+    const aircraft = [{ flightKey: 'l:airborne', quality: 'live', onGround: false }];
+    expect(buildFigures({ flights: read, aircraft, nowMs: NOW }).arriving60).toBe(5);
+    // An estimated or stale position, or one on the ground, contradicts nothing.
+    for (const item of [{ quality: 'estimated', onGround: false }, { quality: 'stale', onGround: false },
+      { quality: 'live', onGround: true }]) {
+      expect(buildFigures({ flights: read, aircraft: [{ flightKey: 'l:airborne', ...item }], nowMs: NOW }).arriving60)
+        .toBe(4);
+    }
+  });
+
+  it('counts the same arrivals the board shows as still to come', () => {
+    const arrival = (key, minutes, extra = {}) => ({ flightKey: key, direction: 'Arrival', phase: 'landed',
+      scheduledAt: at(minutes - 30), estimatedAt: null, actualAt: at(minutes), actualKind: 'Runway', milestones: [],
+      providerStatus: 'Expected', ...extra });
+    const flights = [arrival('p:one', 5, { proposalId: 'one', imported: false }), arrival('l:two', 40, { imported: true,
+      turnaroundId: 't-2', legId: 'two', stand: { code: 'A1' } })];
+    const board = buildBoard({ flights, nowMs: NOW, t });
+    const coming = [...board.arrivals, ...board.toImport.arrivals]
+      .filter(strip => strip.time.kind !== 'actual' && strip.status.key !== 'landed');
+    expect(coming.map(strip => strip.time.kind)).toEqual(['estimated', 'estimated']);
+    expect(buildFigures({ flights, nowMs: NOW }).arriving60).toBe(coming.length);
+  });
 });

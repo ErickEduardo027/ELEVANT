@@ -124,12 +124,22 @@ function boardStateOf(live, board) {
     onRetry: live.retry };
 }
 
-// The flight keys of the aircraft drawn at an estimated position, one per line, sorted: what the board reads of them.
-function estimatedFlightKeysOf(aircraft) {
+// What the board reads of the aircraft, one `<mark> <flightKey>` per line, sorted: the flights drawn at an estimated
+// position (`estimated`) and those whose aircraft is live in the air (`airborne`, boardModel.js: airborneFlightKeys,
+// which never reads as landed, note of 28 November 2026).
+function boardAircraftKeysOf(aircraft) {
   if (!Array.isArray(aircraft)) return '';
-  return [...new Set(aircraft.filter(item => item?.quality === 'estimated' && typeof item.flightKey === 'string')
-    .map(item => item.flightKey))].sort().join('\n');
+  const lines = aircraft.filter(item => typeof item?.flightKey === 'string').map(item => {
+    if (item.quality === 'estimated') return `estimated ${item.flightKey}`;
+    return item.quality === 'live' && item.onGround === false ? `airborne ${item.flightKey}` : null;
+  }).filter(Boolean);
+  return [...new Set(lines)].sort().join('\n');
 }
+
+const BOARD_AIRCRAFT_OF = {
+  estimated: flightKey => ({ quality: 'estimated', flightKey }),
+  airborne: flightKey => ({ quality: 'live', onGround: false, flightKey }),
+};
 
 // The first item of `items` for each key, as `Array.prototype.find` would return it.
 function firstBy(items, keyOf) {
@@ -210,17 +220,19 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
 
   const planningFlights = useMemo(() => withAssignmentReadiness(planning.data?.flights ?? EMPTY, readiness.data),
     [planning.data, readiness.data]);
-  // The board reads of the aircraft only which flights are drawn at an estimated position (boardModel.js: buildBoard),
-  // so it is rebuilt when that list changes, not on every read of the air picture.
-  const estimatedKey = estimatedFlightKeysOf(aircraft);
-  const boardAircraft = useMemo(() => (estimatedKey === '' ? EMPTY
-    : estimatedKey.split('\n').map(flightKey => ({ quality: 'estimated', flightKey }))), [estimatedKey]);
+  // The board reads of the aircraft only which flights are drawn at an estimated position and which are live in the air
+  // (boardModel.js: buildBoard), so it is rebuilt when those lists change, not on every read of the air picture.
+  const aircraftKey = boardAircraftKeysOf(aircraft);
+  const boardAircraft = useMemo(() => (aircraftKey === '' ? EMPTY : aircraftKey.split('\n').map(line => {
+    const space = line.indexOf(' ');
+    return BOARD_AIRCRAFT_OF[line.slice(0, space)](line.slice(space + 1));
+  })), [aircraftKey]);
   const board = useMemo(() => (flightRows ? buildBoard({ flights: flightRows, aircraft: boardAircraft,
     planningTurnarounds: planning.data?.turnarounds ?? null, nowMs, t }) : null),
   [boardAircraft, flightRows, nowMs, planning.data, t]);
   const figures = useMemo(() => buildFigures({ planning: planning.data, reviewQueue: reviewQueue.data,
-    flights: live.flights, visits: board?.visits ?? null, nowMs }), [board, live.flights, nowMs, planning.data,
-    reviewQueue.data]);
+    flights: live.flights, visits: board?.visits ?? null, aircraft: boardAircraft, nowMs }),
+  [board, boardAircraft, live.flights, nowMs, planning.data, reviewQueue.data]);
   const alerts = useMemo(() => consoleAlerts(notices.data ?? EMPTY, { stationCode: station.stationCode }).entries,
     [notices.data, station.stationCode]);
   const pending = useMemo(() => buildPending({ board, planningFlights: planning.data ? planningFlights : null,
