@@ -2530,7 +2530,13 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   distancia y llegada a Punta Cana, fase) y, para un vuelo de AVIAM, su
   operación (código, estado, posición, horas, demora, hitos y, en la consola,
   agentes y servicios). Está en Panorama, Monitoreo, Mapa de posiciones y el
-  laboratorio.
+  laboratorio. Con el avión en el aire, la cámara no baja de 62° de
+  inclinación cuando el avión está muy por encima de ella (en crucero,
+  «Desde arriba» se ve a 62°, no en vertical), porque por debajo de 60° el
+  mapa pedía teselas de todo el suelo bajo la cámara y la pestaña se colgaba;
+  y el avión seguido y el tráfico a 10 km se siguen moviendo aunque el suelo a
+  la vista quede lejos de ellos (QA-SEGUIR3D, 28 de noviembre de 2026, sin
+  desplegar; ADR-0043).
 - **Aviones 3D detallados.** El avión seguido (y el elegido de cerca) se dibuja
   con un modelo propio, hecho en el navegador con las medidas reales de su
   tipo, con la librea de su aerolínea (colores de marca y su nombre y código
