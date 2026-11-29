@@ -329,11 +329,15 @@ const mercatorY = lat => (1 - Math.log(Math.tan(Math.PI / 4 + radians(lat) / 2))
  * area in sight once the camera tilts to `pitch` (PAN-08, 29 November 2026: Aeródromo at 40° and Rampa at 55°, turned
  * −17°, ran under the panels and the control column). Under a tilt the near edge of the box, at the bottom of the
  * screen, grows by D / (D − d·sin pitch), D the camera's distance to the centre in pixels: the near corners must still
- * fit the width and the near edge the height. Never above `zoom`, nor more than TILT_FIT_MAX_DROP below it; `zoom`
- * itself flat, or without a size or a box.
+ * fit the width and the near edge the height. Never above `zoom`, nor more than TILT_FIT_MAX_DROP below `flatZoom`;
+ * `zoom` itself flat, or without a size or a box.
+ * `flatZoom` is the fit north up (bearing 0) the fits and thresholds are built from (fitZooms, thresholdsFromFits),
+ * `zoom` when absent: turning the box costs zoom of its own (0.55 for Aeródromo at 1366 × 768), so the cap is measured
+ * from it, and the result may then stand above `zoom` (29 November 2026: Rampa and Aeródromo in 3D still draw the stand
+ * codes and polygons).
  * `viewport` is `{ width, height }` in CSS pixels and `padding` `{ top, right, bottom, left }`.
  */
-export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, padding } = {}) {
+export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, padding, flatZoom } = {}) {
   if (!Number.isFinite(zoom) || !(pitch > 0) || !Array.isArray(bounds) || !(viewport?.width > 0)
     || !(viewport?.height > 0)) return zoom;
   const [[west, south], [east, north]] = bounds;
@@ -356,7 +360,8 @@ export function tiltedFitZoom(zoom, { bounds, bearing = 0, pitch = 0, viewport, 
   const byWidth = (roomWidth * distance) / (distance * halfWidth + roomWidth * halfHeight * tiltSin);
   const byHeight = (roomHeight * distance) / (halfHeight * (distance * tiltCos + roomHeight * tiltSin));
   const scale = Math.min(1, byWidth, byHeight);
-  return scale > 0 ? zoom + Math.max(-TILT_FIT_MAX_DROP, Math.log2(scale)) : zoom;
+  const floor = (Number.isFinite(flatZoom) ? flatZoom : zoom) - TILT_FIT_MAX_DROP;
+  return scale > 0 ? Math.max(floor, zoom + Math.log2(scale)) : zoom;
 }
 
 /** Whether two results of fitZooms are the same. */

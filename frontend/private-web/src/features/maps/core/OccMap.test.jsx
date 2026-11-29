@@ -343,19 +343,35 @@ describe('OccMap', () => {
   it('lowers a tilted Rampa and Aeródromo so their box still fits once the camera tilts (PAN-08)', () => {
     const { map } = renderMap({ pitchMode: '3d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
     loadStyle(map);
+    const { fits, thresholds } = probe();
     const fit = vi.spyOn(map, 'cameraForBounds');
-    for (const [key, view, pitch] of [['3', 'airfield', 40], ['4', 'ramp', 55]]) {
+    for (const [key, view, pitch, threshold] of [['3', 'airfield', 40, 'polygons'], ['4', 'ramp', 55, 'codes']]) {
       fit.mockClear();
       press(map.getCanvas(), key);
-      const [, options] = fit.mock.calls.at(-1);
+      const [, options] = fit.mock.calls[0];
       // Fitted at the bearing the view turns to, then lowered for its pitch.
       expect(options.bearing, view).toBe(-17);
-      const flat = fit.mock.results.at(-1).value.zoom;
+      const turned = fit.mock.results[0].value.zoom;
       expect(map.getPitch(), view).toBe(pitch);
-      expect(map.getZoom(), view).toBeLessThan(flat);
-      // Never below the thresholds of the stand polygons and codes, 0.3 under the fits.
-      expect(map.getZoom(), view).toBeGreaterThanOrEqual(flat - 0.25 - 1e-9);
+      expect(map.getZoom(), view).toBeLessThan(turned);
+      // The cap is measured from the fit north up the thresholds come from: never below the stand polygons and codes.
+      expect(map.getZoom(), view).toBeGreaterThanOrEqual(fits[view] - 0.25 - 1e-9);
+      expect(map.getZoom(), view).toBeGreaterThan(thresholds[threshold]);
     }
+    // Turning the box costs zoom of its own (as MapLibre's fit of a turned box does): the tilt still keeps the view
+    // within 0.25 of its flat fit, above the thresholds (29 November 2026).
+    fit.mockRestore();
+    const real = map.cameraForBounds.bind(map);
+    const turning = vi.spyOn(map, 'cameraForBounds').mockImplementation((bounds, options = {}) => {
+      const camera = real(bounds, options);
+      return camera && (options.bearing ?? 0) !== 0 ? { ...camera, zoom: camera.zoom - 0.55 } : camera;
+    });
+    for (const [key, view, threshold] of [['3', 'airfield', 'polygons'], ['4', 'ramp', 'codes']]) {
+      press(map.getCanvas(), key);
+      expect(map.getZoom(), view).toBeCloseTo(fits[view] - 0.25, 6);
+      expect(map.getZoom(), view).toBeGreaterThan(thresholds[threshold]);
+    }
+    turning.mockRestore();
     // Flat, the same views keep their fit.
     const { map: flatMap } = renderMap({ pitchMode: '2d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
     loadStyle(flatMap);

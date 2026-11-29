@@ -533,4 +533,49 @@ describe('a map fixed on the airport (M9)', () => {
     expect((distance * halfWidth) / (distance - halfHeight * sin)).toBeLessThanOrEqual(free.width / 2 + 1e-6);
     expect((distance * halfHeight * cos) / (distance - halfHeight * sin)).toBeLessThanOrEqual(free.height / 2 + 1e-6);
   });
+
+  it('keeps Aeródromo and Rampa in 3D above the stand polygon and code thresholds of the PUJ layout (PAN-08)', () => {
+    // MapLibre's fit of a turned box in Mercator: the box's corners turned by the bearing, their envelope in the room.
+    const x = lng => (lng + 180) / 360;
+    const y = lat => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+    const span = values => Math.max(...values) - Math.min(...values);
+    const fitter = (viewport, padding) => (bounds, { bearing = 0 } = {}) => {
+      const [[west, south], [east, north]] = bounds;
+      const turn = (-bearing * Math.PI) / 180;
+      const corners = [[west, north], [east, north], [east, south], [west, south]]
+        .map(([lng, lat]) => [x(lng), y(lat)])
+        .map(([px, py]) => [px * Math.cos(turn) - py * Math.sin(turn), px * Math.sin(turn) + py * Math.cos(turn)]);
+      const free = { width: viewport.width - padding.left - padding.right, height: viewport.height - padding.top - padding.bottom };
+      const scale = Math.min(free.width / span(corners.map(([cx]) => cx)), free.height / span(corners.map(([, cy]) => cy)));
+      return { zoom: Math.log2(scale / 512) };
+    };
+    const targets = presetTargets({ layout: MDPC_LAYOUT });
+    const screens = [
+      { viewport: { width: 1366, height: 768 }, padding: { top: 56, right: 112, bottom: 48, left: 0 } },
+      { viewport: { width: 1440, height: 900 }, padding: { top: 56, right: 112, bottom: 48, left: 360 } },
+      { viewport: { width: 1920, height: 1080 }, padding: { top: 56, right: 112, bottom: 48, left: 360 } },
+    ];
+    for (const { viewport, padding } of screens) {
+      const label = `${viewport.width} × ${viewport.height}`;
+      const fit = fitter(viewport, padding);
+      const fits = fitZooms(fit, targets);
+      const thresholds = thresholdsFromFits(fits);
+      for (const [view, threshold] of [['airfield', 'polygons'], ['ramp', 'codes']]) {
+        const { bounds } = targets[view];
+        const { bearing, pitch } = CAMERA_3D[view];
+        const turned = fit(bounds, { bearing }).zoom;
+        const zoom = tiltedFitZoom(turned, { bounds, bearing, pitch, viewport, padding, flatZoom: fits[view] });
+        expect(zoom, `${label} ${view}`).toBeGreaterThanOrEqual(fits[view] - TILT_FIT_MAX_DROP - 1e-9);
+        expect(zoom, `${label} ${view}`).toBeGreaterThan(thresholds[threshold]);
+        expect(zoom, `${label} ${view}`).toBeLessThanOrEqual(fits[view]);
+      }
+    }
+    // Measured from the turned fit alone, Aeródromo at 1366 × 768 fell under its polygon threshold: the turn costs zoom.
+    const [{ viewport, padding }] = screens;
+    const fit = fitter(viewport, padding);
+    const { bounds } = targets.airfield;
+    const turned = fit(bounds, { bearing: CAMERA_3D.airfield.bearing }).zoom;
+    const unclamped = tiltedFitZoom(turned, { bounds, ...CAMERA_3D.airfield, viewport, padding });
+    expect(unclamped).toBeLessThan(thresholdsFromFits(fitZooms(fit, targets)).polygons);
+  });
 });

@@ -1088,7 +1088,12 @@ const OccMapView = forwardRef(function OccMapView({
       padding: fit, absolutePadding: true, bearing, ...(shift > 0 ? { offset: [-shift, 0] } : {}),
     });
     if (!Number.isFinite(camera?.zoom)) return null;
-    const zoom = tiltedFitZoom(camera.zoom, { bounds, bearing, pitch, viewport: engine.getViewport?.(), padding: fit });
+    // The cap of the tilt is measured from the fit north up, the one the fits and thresholds come from (refit).
+    const flatZoom = bearing === 0 ? camera.zoom
+      : engine.cameraForBounds(bounds, { padding: fit, absolutePadding: true, bearing: 0 })?.zoom;
+    const zoom = tiltedFitZoom(camera.zoom, {
+      bounds, bearing, pitch, viewport: engine.getViewport?.(), padding: fit, flatZoom,
+    });
     return { center: camera.center, zoom, padding: current };
   }, []);
 
