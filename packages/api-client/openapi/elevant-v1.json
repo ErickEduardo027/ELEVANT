@@ -30,6 +30,13 @@
             }
           },
           {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "X-Elevant-Installation-Id",
             "in": "header",
             "schema": {
