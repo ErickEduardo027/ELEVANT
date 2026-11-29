@@ -83,7 +83,7 @@ import {
   startRegionalLoop, unmarkLoopFrameMissing, withPinnedRegional,
 } from './regionalWeather';
 import {
-  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds,
+  MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, tiltedFitZoom,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
   transitionFor, unionBounds,
 } from './cameraPresets';
@@ -152,6 +152,25 @@ const insetsKey = insets => INSET_SIDES.map(side => insets[side]).join('|');
 const insetsFromKey = key => Object.fromEntries(key.split('|').map((value, index) => [INSET_SIDES[index], Number(value)]));
 const insetVariables = insets => Object.fromEntries(INSET_SIDES.map(side => [`--occ-map-inset-${side}`, `${insets[side]}px`]));
 const addPadding = (insets, extra) => Object.fromEntries(INSET_SIDES.map(side => [side, insets[side] + extra]));
+// The gap between the control column and what the map frames left of it (occ-map.css: --occ-map-gap).
+const RAIL_GAP_PX = 12;
+
+/**
+ * How far from the right edge of the map a view must end to clear the control column (ui/MapDock.jsx), in pixels: the
+ * column's left edge and its gap (occ-map.css: --occ-map-clear-right), measured, so a touch screen's wider controls
+ * count too. 0 without a column on the map, or where nothing is laid out (a test). PAN-08, 29 November 2026: with the
+ * panels folded at 1366 px the right inset is 0, and Rampa and Aeródromo ran under the column.
+ */
+function railClearance(root) {
+  const dock = root?.querySelector?.('.occ-map-dock');
+  if (!dock) return 0;
+  const rail = dock.getBoundingClientRect();
+  if (!(rail.width > 0)) return 0;
+  return Math.max(0, Math.round(root.getBoundingClientRect().right - rail.left + RAIL_GAP_PX));
+}
+
+// The padding with its right side clear of the control column: the larger of the inset and the column's reserve.
+const clearOfRail = (padding, clearance) => (clearance > padding.right ? { ...padding, right: clearance } : padding);
 const viewKey = (view, terminal) => `${view}:${terminal ?? ''}`;
 // What the legend reads of a stand on screen: its state, the signal the map draws on it and where its location comes
 // from.
@@ -1055,6 +1074,24 @@ const OccMapView = forwardRef(function OccMapView({
     return Number.isFinite(camera?.zoom) ? { center: camera.center, zoom: camera.zoom, padding: current } : null;
   }, []);
 
+  // The camera of a view's box (PAN-08, 29 November 2026): fitted at the bearing the view turns to, in the area the
+  // insets leave and clear of the control column, and lowered so the box still fits once the camera tilts to the view's
+  // pitch (cameraPresets.js: tiltedFitZoom). The map keeps the insets as its padding: the box's centre is moved left
+  // by half of what the column takes beyond them.
+  const viewCamera = useCallback((bounds, { bearing = 0, pitch = 0 } = {}) => {
+    const engine = engineRef.current;
+    if (!engine?.map || !bounds) return null;
+    const current = latest.current.padding;
+    const fit = clearOfRail(current, railClearance(rootRef.current));
+    const shift = (fit.right - current.right) / 2;
+    const camera = engine.cameraForBounds(bounds, {
+      padding: fit, absolutePadding: true, bearing, ...(shift > 0 ? { offset: [-shift, 0] } : {}),
+    });
+    if (!Number.isFinite(camera?.zoom)) return null;
+    const zoom = tiltedFitZoom(camera.zoom, { bounds, bearing, pitch, viewport: engine.getViewport?.(), padding: fit });
+    return { center: camera.center, zoom, padding: current };
+  }, []);
+
   const moveCamera = useCallback((camera, { animate = true } = {}) => {
     const engine = engineRef.current;
     if (!engine?.map) return;
@@ -1070,18 +1107,19 @@ const OccMapView = forwardRef(function OccMapView({
     // Another view closes the map tooltip, held or not.
     store.set({ tooltip: null });
     const target = view === WORLD_VIEW && !latest.current.hasWorld ? null : targetFor(latest.current.targets, view, terminal);
-    // The world (M8) is a camera of its own; every other view frames its box.
+    // The world (M8) is a camera of its own; every other view frames its box at the angles it is shown with.
+    const angles = cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d });
     const camera = Number.isFinite(target?.zoom) && engineRef.current?.map
       ? { center: targetCenter(target), zoom: target.zoom, padding: latest.current.padding }
-      : cameraFor(target?.bounds);
+      : viewCamera(target?.bounds, angles);
     if (!camera) {
       if (target && engineRef.current?.map) pendingViewRef.current = { view, terminal };
       return false;
     }
     pendingViewRef.current = null;
-    moveCamera({ ...camera, ...cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d }) }, { animate });
+    moveCamera({ ...camera, ...angles }, { animate });
     return true;
-  }, [cameraFor, moveCamera, store]);
+  }, [viewCamera, moveCamera, store]);
 
   // A move to somewhere else, asked for by a person or a page, ends follow mode first (PR M6) and says so.
   const flyToPreset = useCallback((view, { terminal = null } = {}) => {
@@ -1482,8 +1520,10 @@ const OccMapView = forwardRef(function OccMapView({
     const engine = engineRef.current;
     if (!engine?.map) return;
     const { padding: inset, targets: current } = latest.current;
+    // Clear of the control column, as each view is framed (viewCamera, PAN-08).
+    const room = clearOfRail(inset, railClearance(rootRef.current));
     const fits = fitZooms((bounds, options) => engine.cameraForBounds(bounds, {
-      ...options, padding: inset, absolutePadding: true,
+      ...options, padding: room, absolutePadding: true,
     }), current, { world: latest.current.hasWorld === true });
     // The globe (M8) blends into Mercator against these fits (perf lane of 2026-11-28). The blend stays while it still
     // serves them (stableGlobeBlend): in MapLibre 6.16 a new expression projection rebuilds the projection and reloads

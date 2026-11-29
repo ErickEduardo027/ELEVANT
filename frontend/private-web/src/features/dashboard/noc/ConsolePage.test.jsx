@@ -1139,7 +1139,9 @@ describe('the weather pill', () => {
   const pill = () => screen.getByRole('button', { name: /Viento|observación|meteorológica/ });
 
   it('shows the MDPC observation with its wind, QNH, age and unofficial source, and its detail', async () => {
-    weatherView.current = weatherOf('success', observation(20));
+    // PAN-11: the pill counts on the console's server clock, read every 15 s like «Meteorología PUJ»'s: 20.5 minutes
+    // ago is «hace 20 min» at any instant of that step.
+    weatherView.current = weatherOf('success', observation(20.5));
     renderConsole();
     expect(pill()).toHaveTextContent('Viento 100° · 13 kt · ráfagas 25 kt');
     expect(pill()).toHaveTextContent('QNH 1015');

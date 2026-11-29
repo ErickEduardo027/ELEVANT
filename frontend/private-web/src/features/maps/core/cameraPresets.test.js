@@ -7,7 +7,7 @@ import {
   AIRPORT_FOLLOW_MAX_ZOOM, AIRPORT_LOCK_MARGIN_M, AIRPORT_LOCK_MIN_ZOOM, APPROACH_RADIUS_NM, CAMERA_3D, CAMERA_3D_WIDE,
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
-  airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
+  airfieldBounds, tiltedFitZoom, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter, cameraAngles, centredBounds,
   defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits, isInBounds, targetCenter,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
   thresholdsFromFits, transitionFor, unionBounds,
@@ -486,5 +486,46 @@ describe('a map fixed on the airport (M9)', () => {
     expect(AIRPORT_FOLLOW_MAX_ZOOM).toBe(22);
     // Without a layout the 1.5 NM ring around the ARP stands in for the airfield box.
     expect(isInBounds(PUJ_ARP, airportLockBounds())).toBe(true);
+  });
+
+  it('tiltedFitZoom lowers a tilted view just enough for its near corners to fit the room (PAN-08)', () => {
+    // A box wider than the room: the width binds, as Rampa's terminals do on a laptop.
+    const bounds = [[-68.40, 18.564], [-68.33, 18.572]];
+    const viewport = { width: 1366, height: 768 };
+    const padding = { top: 56, right: 112, bottom: 48, left: 0 };
+    // Flat, or without a size or a box, the fit stays.
+    expect(tiltedFitZoom(16, { bounds, pitch: 0, viewport, padding })).toBe(16);
+    expect(tiltedFitZoom(16, { bounds, pitch: 55, viewport: null, padding })).toBe(16);
+    expect(tiltedFitZoom(16, { pitch: 55, viewport, padding })).toBe(16);
+    expect(tiltedFitZoom(Number.NaN, { bounds, pitch: 55, viewport, padding })).toBeNaN();
+    // The zoom at which the box, at the bearing of the airport views, fills the free room flat.
+    const turn = (-CAMERA_3D.ramp.bearing * Math.PI) / 180;
+    const x = lng => (lng + 180) / 360;
+    const y = lat => (1 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / Math.PI) / 2;
+    const corners = [[-68.40, 18.572], [-68.33, 18.572], [-68.33, 18.564], [-68.40, 18.564]]
+      .map(([lng, lat]) => [x(lng), y(lat)])
+      .map(([px, py]) => [px * Math.cos(turn) - py * Math.sin(turn), px * Math.sin(turn) + py * Math.cos(turn)]);
+    const span = values => Math.max(...values) - Math.min(...values);
+    const free = { width: 1366 - 112, height: 768 - 56 - 48 };
+    const flat = Math.log2(Math.min(free.width / span(corners.map(([cx]) => cx)), free.height / span(corners.map(([, cy]) => cy))) / 512);
+    const airfield = tiltedFitZoom(flat, { bounds, bearing: CAMERA_3D.ramp.bearing, pitch: CAMERA_3D.airfield.pitch, viewport, padding });
+    const ramp = tiltedFitZoom(flat, { bounds, bearing: CAMERA_3D.ramp.bearing, pitch: CAMERA_3D.ramp.pitch, viewport, padding });
+    // A steeper tilt asks for more room, and never as much as the 0.75 zoom between two views' fits.
+    expect(airfield).toBeLessThan(flat);
+    expect(ramp).toBeLessThan(airfield);
+    expect(flat - ramp).toBeLessThan(0.6);
+    expect([flat - airfield, flat - ramp].map(step => Number(step.toFixed(2)))).toEqual([0.19, 0.24]);
+    // A box with room to spare keeps its zoom: the tilt shortens it on screen more than it widens its near edge.
+    const tall = [[-68.37, 18.55], [-68.36, 18.59]];
+    expect(tiltedFitZoom(12, { bounds: tall, bearing: -17, pitch: 55, viewport, padding })).toBe(12);
+    // At that zoom the near corners of the tilted box, magnified by D / (D − d·sin pitch), are inside the free room.
+    const distance = 384 / Math.tan((36.87 * Math.PI) / 360);
+    const worldSize = 512 * 2 ** ramp;
+    const [halfWidth, halfHeight] = [span(corners.map(([cx]) => cx)), span(corners.map(([, cy]) => cy))]
+      .map(size => (size * worldSize) / 2);
+    const sin = Math.sin((55 * Math.PI) / 180);
+    const cos = Math.cos((55 * Math.PI) / 180);
+    expect((distance * halfWidth) / (distance - halfHeight * sin)).toBeLessThanOrEqual(free.width / 2 + 1e-6);
+    expect((distance * halfHeight * cos) / (distance - halfHeight * sin)).toBeLessThanOrEqual(free.height / 2 + 1e-6);
   });
 });

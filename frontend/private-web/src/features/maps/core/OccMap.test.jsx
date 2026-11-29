@@ -302,6 +302,68 @@ describe('OccMap', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('frames Rampa and Aeródromo clear of the control column at 1366, 1440 and 1920 px (PAN-08)', () => {
+    // The column (ui/MapDock.jsx) is 88 px wide, 12 px from the right edge: a view ends 12 px left of it.
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      const width = fake.state.size.width;
+      const box = this.classList?.contains('occ-map-dock')
+        ? { left: width - 100, right: width - 12, width: 88 }
+        : { left: 0, right: width, width };
+      return { ...box, top: 0, bottom: 0, height: 0, x: box.left, y: 0, toJSON() {} };
+    });
+    for (const [width, insets, right] of [
+      [1366, { top: 56, right: 0, bottom: 48, left: 0 }, 112],
+      [1440, { top: 56, right: 0, bottom: 48, left: 360 }, 112],
+      // A panel left of the column already holds its reserve: its inset is the padding.
+      [1920, { top: 56, right: 420, bottom: 48, left: 360 }, 420],
+    ]) {
+      fake.state.size.width = width;
+      const { map, unmount } = renderMap({ insets, children: <div className="occ-map-dock" /> });
+      loadStyle(map);
+      const fit = vi.spyOn(map, 'cameraForBounds');
+      for (const key of ['3', '4']) {
+        fit.mockClear();
+        press(map.getCanvas(), key);
+        const options = fit.mock.calls.at(-1)?.[1];
+        expect(options?.padding, `${width} ${key}`).toEqual({ ...insets, right });
+        // The map keeps the insets as its padding; the box's centre moves left by half of the column's extra.
+        if (right > insets.right) expect(options.offset, `${width} ${key}`).toEqual([-(right - insets.right) / 2, 0]);
+        else expect(options).not.toHaveProperty('offset');
+        expect(map.padding, `${width} ${key}`).toEqual(insets);
+      }
+      // The fits of the views (and so their thresholds) are taken in the same room.
+      const fits = probe().fits;
+      expect(fits.ramp, String(width)).toBeCloseTo(map.cameraForBounds(targetsOf().ramp.bounds,
+        { padding: { ...insets, right }, absolutePadding: true, bearing: targetsOf().ramp.bearing ?? 0 }).zoom, 6);
+      unmount();
+    }
+    rects.mockRestore();
+  });
+
+  it('lowers a tilted Rampa and Aeródromo so their box still fits once the camera tilts (PAN-08)', () => {
+    const { map } = renderMap({ pitchMode: '3d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
+    loadStyle(map);
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    for (const [key, view, pitch] of [['3', 'airfield', 40], ['4', 'ramp', 55]]) {
+      fit.mockClear();
+      press(map.getCanvas(), key);
+      const [, options] = fit.mock.calls.at(-1);
+      // Fitted at the bearing the view turns to, then lowered for its pitch.
+      expect(options.bearing, view).toBe(-17);
+      const flat = fit.mock.results.at(-1).value.zoom;
+      expect(map.getPitch(), view).toBe(pitch);
+      expect(map.getZoom(), view).toBeLessThan(flat);
+      expect(map.getZoom(), view).toBeGreaterThan(flat - 0.8);
+    }
+    // Flat, the same views keep their fit.
+    const { map: flatMap } = renderMap({ pitchMode: '2d', insets: { top: 56, right: 0, bottom: 48, left: 0 } });
+    loadStyle(flatMap);
+    const flatFit = vi.spyOn(flatMap, 'cameraForBounds');
+    press(flatMap.getCanvas(), '4');
+    expect(flatFit.mock.calls.at(-1)[1].bearing).toBe(0);
+    expect(flatMap.getZoom()).toBeCloseTo(flatFit.mock.results.at(-1).value.zoom, 6);
+  });
+
   it('leaves the map keys to a child that opts out with data-occ-map-keys="off" (M1)', () => {
     const onSelect = vi.fn();
     const { map } = renderMap({
