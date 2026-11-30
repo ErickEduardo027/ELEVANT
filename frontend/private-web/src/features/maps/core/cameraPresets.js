@@ -184,6 +184,27 @@ export function mercatorCameraForBounds(bounds, { width, height, padding = {}, m
 }
 
 /**
+ * R4-SEGUIR (2026-11-29): the camera centre that draws `center` (`[lng, lat]`) in the middle of the area `padding`
+ * leaves, on a map whose own padding is `mapPadding` (both `{ top, right, bottom, left }` in px), at `zoom` and
+ * `bearing`: MapLibre puts a camera's centre in the middle of the map's padding, so the centre moves by half the
+ * difference of the two paddings, turned by the bearing, in Web Mercator. `center` itself when they match.
+ */
+export function centerForPadding(center, { zoom, bearing = 0, padding = null, mapPadding = null } = {}) {
+  if (!Array.isArray(center) || !center.every(isCoordinate) || !Number.isFinite(zoom)) return center;
+  const side = (pad, key) => Math.max(0, Number(pad?.[key]) || 0);
+  const dx = ((side(padding, 'left') - side(mapPadding, 'left')) - (side(padding, 'right') - side(mapPadding, 'right'))) / 2;
+  const dy = ((side(padding, 'top') - side(mapPadding, 'top')) - (side(padding, 'bottom') - side(mapPadding, 'bottom'))) / 2;
+  if (dx === 0 && dy === 0) return center;
+  const turn = toRadians(Number.isFinite(bearing) ? bearing : 0);
+  const wx = dx * Math.cos(turn) - dy * Math.sin(turn);
+  const wy = dx * Math.sin(turn) + dy * Math.cos(turn);
+  const world = MERCATOR_TILE_PX * 2 ** zoom;
+  const x = mercatorX(center[0]) - wx / world;
+  const y = Math.min(1, Math.max(0, mercatorY(center[1]) - wy / world));
+  return [x * 360 - 180, latitudeOfY(y)];
+}
+
+/**
  * SEG-02 (2026-11-28): `zone` grown to take in the box `metres` round `point` (`[lng, lat]`, the aircraft «Seguir en 3D»
  * follows): `zone` itself when it is null (everything counts) or without a point, the box alone when `zone` is no box.
  */

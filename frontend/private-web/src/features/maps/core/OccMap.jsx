@@ -87,7 +87,7 @@ import {
 import {
   MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, tiltedFitZoom,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
-  transitionFor, unionBounds, withFollowedZone,
+  centerForPadding, transitionFor, unionBounds, withFollowedZone,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
@@ -458,27 +458,23 @@ function followedName(item) {
 // The camera follow mode aims at (kinematics/followCamera.js): a 'center' framing as it is; a 'bounds' one fitted by the
 // map in the area the insets leave (plus a margin) at the bearing on screen, its zoom capped. `null` when it cannot be
 // fitted. The bearing is the person's: follow mode never turns the map.
-// R4-SEGUIR: with `padded` (the docked data block widened `padding` past the stage insets the map is framed in) a
-// 'center' framing puts the aircraft in the middle of that area: a fit of the aircraft's point capped at its zoom.
-const FOLLOW_POINT_DEG = 1e-5;
-function followTarget(engine, framing, current, padding, { padded = false } = {}) {
-  if (framing.kind !== 'bounds' && padded) {
-    const [lng, lat] = framing.center;
-    const fitted = engine.cameraForBounds([[lng - FOLLOW_POINT_DEG, lat - FOLLOW_POINT_DEG],
-      [lng + FOLLOW_POINT_DEG, lat + FOLLOW_POINT_DEG]], {
-      padding, absolutePadding: true, bearing: current.bearing ?? 0, maxZoom: framing.zoom,
-    });
-    const center = lngLatArray(fitted?.center);
-    if (center !== null) return { center, zoom: framing.zoom, pitch: framing.pitch };
+// R4-SEGUIR: with `mapPadding` (the stage insets the map is framed in, which `padding` widens by the docked data block)
+// the target is drawn in the middle of the area `padding` leaves, with the map's padding as it is (centerForPadding).
+function followTarget(engine, framing, current, padding, { mapPadding = null } = {}) {
+  const shifted = target => (target === null || mapPadding === null ? target : {
+    ...target, center: centerForPadding(target.center, { zoom: target.zoom, bearing: current.bearing ?? 0, padding,
+      mapPadding }),
+  });
+  if (framing.kind !== 'bounds') {
+    return shifted({ center: [framing.center[0], framing.center[1]], zoom: framing.zoom, pitch: framing.pitch });
   }
-  if (framing.kind !== 'bounds') return { center: [framing.center[0], framing.center[1]], zoom: framing.zoom, pitch: framing.pitch };
   const fitted = engine.cameraForBounds(framing.bounds, {
     padding: addPadding(padding, FOLLOW_MARGIN_PX), absolutePadding: true, bearing: current.bearing ?? 0,
     maxZoom: framing.maxZoom,
   });
   const center = lngLatArray(fitted?.center);
   if (center === null || !Number.isFinite(fitted?.zoom)) return null;
-  return { center, zoom: Math.min(fitted.zoom, framing.maxZoom), pitch: framing.pitch };
+  return shifted({ center, zoom: Math.min(fitted.zoom, framing.maxZoom), pitch: framing.pitch });
 }
 
 // Whether a camera is where follow mode wants it (FOLLOW_SETTLED).
@@ -2213,7 +2209,7 @@ const OccMapView = forwardRef(function OccMapView({
     const targets = now?.motion?.followTargets?.(item.flightKey ?? null) ?? { airport: PUJ_ARP };
     const framing = followCamera({ aircraft: item, phase: item.phase ?? null, targets, mode3d: mode === '3d' });
     const target = framing === null ? null
-      : followTarget(engine, framing, current, inset, { padded: block !== null });
+      : followTarget(engine, framing, current, inset, { mapPadding: block === null ? null : stageInset });
     if (target === null) return;
     if (state.zoomFrozen) target.zoom = current.zoom;
     if (state.pitchFrozen) target.pitch = current.pitch;

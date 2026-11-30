@@ -8,7 +8,7 @@ import {
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
   TILT_FIT_MAX_DROP, airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter,
-  cameraAngles, centredBounds, defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits,
+  cameraAngles, centerForPadding, centredBounds, defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits,
   isInBounds, mercatorCameraForBounds, targetCenter, tiltedFitZoom,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
   thresholdsFromFits, transitionFor, unionBounds, withFollowedZone,
@@ -649,5 +649,30 @@ describe('the traffic in sight round the aircraft followed in 3D (SEG-02)', () =
     expect(withFollowedZone(speck, null, 10_000)).toBe(speck);
     expect(withFollowedZone(speck, [Number.NaN, 17.5], 10_000)).toBe(speck);
     expect(withFollowedZone(null, aircraft, 10_000)).toBeNull();
+  });
+});
+
+describe('the centre of a camera framed in a padding the map does not have (R4-SEGUIR)', () => {
+  const mapPadding = { top: 12, right: 72, bottom: 40, left: 652 };
+  it('is the centre itself when the paddings match, and moves away from the room a wider padding takes', () => {
+    expect(centerForPadding([-68.36, 18.57], { zoom: 9, padding: mapPadding, mapPadding })).toEqual([-68.36, 18.57]);
+    // 372 px more at the top (the docked data block): the point is drawn 186 px lower, so the camera looks 186 px north.
+    const top = centerForPadding([-68.36, 18.57], { zoom: 9, padding: { ...mapPadding, top: 384 }, mapPadding });
+    expect(top[0]).toBeCloseTo(-68.36, 9);
+    expect(top[1]).toBeGreaterThan(18.57);
+    const pxPerDegLat = (512 * 2 ** 9) / 360 / Math.cos(toRadians(18.57));
+    expect((top[1] - 18.57) * pxPerDegLat).toBeCloseTo(186, 0);
+    // 344 px more at the left: the camera looks 172 px west.
+    const left = centerForPadding([-68.36, 18.57], { zoom: 9, padding: { ...mapPadding, left: 996 }, mapPadding });
+    expect(left[1]).toBeCloseTo(18.57, 9);
+    expect((-68.36 - left[0]) * ((512 * 2 ** 9) / 360)).toBeCloseTo(172, 6);
+  });
+
+  it('turns the shift with the bearing, as MapLibre turns a padding offset', () => {
+    // Bearing 90 (east up): 186 px down on screen is 186 px west on the ground, so the camera looks east.
+    const turned = centerForPadding([-68.36, 18.57], { zoom: 9, bearing: 90, padding: { ...mapPadding, top: 384 },
+      mapPadding });
+    expect(turned[1]).toBeCloseTo(18.57, 6);
+    expect((-68.36 - turned[0]) * ((512 * 2 ** 9) / 360)).toBeCloseTo(-186, 4);
   });
 });

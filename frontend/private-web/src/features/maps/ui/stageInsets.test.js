@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readSource } from '../../../styles/occSourceScan';
 import {
-  FOLLOW_PADDING_TAU_S, MIN_VISIBLE_MAP_PX, STAGE_INSET_GAP_PX, easePadding, followPanelPadding, insetsFromPanels,
+  FOLLOW_PADDING_TAU_S, MIN_VISIBLE_MAP_PX, STAGE_INSET_GAP_PX, easePadding, followBlockPadding, followPanelPadding,
+  insetsFromPanels,
   sameInsets,
 } from './stageInsets';
 
@@ -204,5 +205,37 @@ describe('easePadding', () => {
     expect(easePadding(null, ROOM, 1 / 60)).toBe(ROOM);
     expect(easePadding(ZERO, ROOM, 0)).toBe(ROOM);
     expect(easePadding(ZERO, ROOM, 1 / 60, { reduced: true })).toBe(ROOM);
+  });
+});
+
+describe('followBlockPadding (R4-SEGUIR, 2D «Seguir»)', () => {
+  // Monitoreo at 1440 × 900: the board at the left (652 px), the control column at the right, and the data block docked
+  // at the top left of the free area, [664-984] × [60-360], as the QA of 2026-11-29 measured it.
+  const STAGE = Object.freeze({ top: 48, right: 72, bottom: 0, left: 652 });
+  const VIEWPORT = Object.freeze({ width: 1440, height: 900 });
+  const BLOCK = Object.freeze({ left: 664, top: 60, right: 984, bottom: 360 });
+
+  it("takes the block's room from the edge that leaves the larger area: under the block here", () => {
+    expect(followBlockPadding(STAGE, VIEWPORT, BLOCK)).toEqual({ ...STAGE, top: 360 + STAGE_INSET_GAP_PX });
+  });
+
+  it('beside the block when that leaves more: a tall block', () => {
+    const tall = { left: 664, top: 60, right: 984, bottom: 860 };
+    expect(followBlockPadding(STAGE, VIEWPORT, tall)).toEqual({ ...STAGE, left: 984 + STAGE_INSET_GAP_PX });
+  });
+
+  it('is the stage insets without a block, without a viewport, or with a block they already leave out', () => {
+    expect(followBlockPadding(STAGE, VIEWPORT, null)).toEqual(STAGE);
+    expect(followBlockPadding(STAGE, null, BLOCK)).toEqual(STAGE);
+    expect(followBlockPadding(STAGE, VIEWPORT, { left: 12, top: 60, right: 332, bottom: 360 })).toEqual(STAGE);
+    expect(followBlockPadding(STAGE, VIEWPORT, { left: 10, top: 10, right: 10, bottom: 10 })).toEqual(STAGE);
+  });
+
+  it('never leaves less than MIN_VISIBLE_MAP_PX of the map in sight', () => {
+    const small = { width: 700, height: 400 };
+    const padding = followBlockPadding({ top: 0, right: 0, bottom: 0, left: 300 }, small,
+      { left: 312, top: 12, right: 632, bottom: 388 });
+    expect(small.width - padding.left - padding.right).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.width);
+    expect(small.height - padding.top - padding.bottom).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.height);
   });
 });

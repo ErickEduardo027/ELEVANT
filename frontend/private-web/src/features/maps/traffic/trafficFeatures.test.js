@@ -6,7 +6,7 @@ import { buildSituation, toFlightsModel, toPictureModel } from './situationModel
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import {
   ROUTE_KINDS, ROUTE_SOURCE, TRAFFIC_SCALES, TRAFFIC_SOURCE, TRAILS_SOURCE, featuresById, flightLevelText, isEmptyDiff,
-  knotsText, onScreenKey, sameData, selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen,
+  knotsText, onScreenKey, sameData, selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen, withChosenHeld,
 } from './trafficFeatures';
 
 const NOON = Date.parse(TRAFFIC_NOON);
@@ -353,5 +353,35 @@ describe('traffic features (design E3, contracts 2.4)', () => {
     expect(parkedBoth.tags).toEqual(demo.quality === 'estimated' ? ['demo', 'estimated'] : ['demo']);
     const estimated = aircraft.map(item => (item.id === `f:${KEY.arrival}` ? { ...item, quality: 'estimated' } : item));
     expect(trafficOnScreen(estimated, final, { parkedIds: new Set([`f:${KEY.arrival}`]) }).tags).toContain('estimated');
+  });
+});
+
+describe('the chosen aircraft held where it was last seen (R4-SEGUIR)', () => {
+  it('puts back the chosen aircraft the motion no longer draws, stale tag and all, and nothing else', () => {
+    // The arrival «Sin actualizar desde…» past the time the motion carries it: the sample draws nothing for it.
+    const aircraft = aircraftAtNoon(item => (item.hex === HEX.arrival ? { ...item, positionAt: new Date(NOON - 900_000).toISOString() } : null));
+    const arrivalId = `f:${KEY.arrival}`;
+    const sampled = aircraft.map(item => (item.id === arrivalId || item.id === `h:${HEX.outsideWindow}` ? null : item));
+    // Chosen by its address (by its flight, the departure of its visit drawn would answer for it: matchFlight).
+    const chosen = { kind: 'aircraft', id: HEX.arrival };
+    const held = withChosenHeld(sampled, aircraft, chosen);
+    const index = aircraft.findIndex(item => item.id === arrivalId);
+    expect(held[index]).toBe(aircraft[index]);
+    // Only the chosen one: the other dropped aircraft stays dropped.
+    expect(held.filter(item => item === null)).toHaveLength(1);
+    // Drawn where it was last seen, saying since when.
+    const drawn = byId(trafficFeatures(held.filter(Boolean), { selection: chosen }));
+    expect(drawn[arrivalId]).toMatchObject({ selected: true });
+    expect(aircraft[index].quality).toBe('stale');
+    expect(drawn[arrivalId].suffix).toMatch(/^Sin actualizar desde/);
+  });
+
+  it('gives the sample back as it is when the chosen aircraft is drawn, has no position, or nothing is chosen', () => {
+    const aircraft = aircraftAtNoon();
+    expect(withChosenHeld(aircraft, aircraft, { kind: 'flight', id: KEY.arrival })).toBe(aircraft);
+    const sampled = aircraft.map(() => null);
+    expect(withChosenHeld(sampled, aircraft, { kind: 'flight', id: KEY.noFix })).toBe(sampled);
+    expect(withChosenHeld(sampled, aircraft, null)).toBe(sampled);
+    expect(withChosenHeld(sampled, aircraft, { kind: 'stand', id: 'A5' })).toBe(sampled);
   });
 });
