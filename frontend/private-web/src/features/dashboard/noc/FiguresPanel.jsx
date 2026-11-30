@@ -23,10 +23,13 @@ const FIGURES = Object.freeze([
 ]);
 
 // The strip never wraps (PAN-12, 29 November 2026): a second row of figures covered the map under it at 1366 and
-// 1440 px. Its six tiles share the line, each label cut with an ellipsis when it does not fit (OccStatTile's
-// `compact`: the whole label stays in its title and in the DOM, and the hint too), with a narrower padding below 1600 px.
+// 1440 px. Its six tiles share the line, with a narrower padding below 1600 px. A label that does not fit its tile
+// takes a second, tight line instead of an ellipsis (QA of confirmation, 2026-11-29: «Llegan en …», «En operac…»,
+// «Sin recurs…» and «Completa…» at 1366 and 1440 px); OccStatTile's `compact` keeps the whole label in its title and
+// in the DOM, and the hint too. Below 1600 px the button says «Cifras» (OccFloatingPanel's `shortTitle`), so the
+// tiles get the width the long title took at 1440 px.
 const STRIP_LIST = 'flex h-full flex-nowrap items-stretch divide-x divide-occ-line';
-const STRIP_TILE = 'min-w-0 flex-1 basis-0 px-2 py-1 min-[1600px]:px-3 [&_dt]:whitespace-nowrap';
+const STRIP_TILE = 'min-w-0 flex-1 basis-0 px-1.5 py-1 min-[1600px]:px-3';
 
 /** The line a figure says of its count `figures[figure.detail]`, once it is above zero; `null` otherwise. */
 function detailOf(figure, figures, t) {
@@ -40,7 +43,7 @@ function detailOf(figure, figures, t) {
  * figures come from (`{ status, staleSince, onRetry }`). A day without turnarounds (`empty`) is a day the planning
  * answered: its figures are counted, zeros included, next to «Llegan en 60 min» and «Por revisar», which come from the
  * map flights and the review queue. `strip` draws them as the one line along the top of the map: the header beside
- * the figures (`row`), the tiles a size smaller and «Cifras» on the button below 1400 px; otherwise a panel of tiles,
+ * the figures (`row`), the tiles a size smaller and «Cifras» on the button below 1600 px; otherwise a panel of tiles,
  * whatever its `layout`.
  */
 export default function FiguresPanel({

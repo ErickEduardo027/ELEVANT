@@ -339,10 +339,10 @@ describe('OccFloatingPanel', () => {
     expect(screen.getByRole('region', { name: 'Cifras de la jornada' })).toBeInTheDocument();
     const [full, short] = toggle.querySelectorAll('span');
     expect(full).toHaveTextContent('Cifras de la jornada');
-    expect(classesOf(full)).toContain('max-[1399.98px]:sr-only');
+    expect(classesOf(full)).toContain('max-[1599.98px]:sr-only');
     expect(short).toHaveTextContent(/^Cifras$/);
     expect(short).toHaveAttribute('aria-hidden', 'true');
-    expect(classesOf(short)).toContain('min-[1400px]:hidden');
+    expect(classesOf(short)).toContain('min-[1600px]:hidden');
   });
 
   it('throws on an unknown orientation', () => {

@@ -48,8 +48,9 @@ const NOTHING_REMEMBERED = () => null;
  * - Folded, only the header stays: the pill. The body stays mounted, `hidden`, so what it holds keeps its state and the
  *   console's ResizeObserver measures the pill. `foldedSummary` (the counts of «Posiciones») shows only while folded,
  *   next to the button, which it describes (`aria-describedby`); `meta` shows in both states; `actions` only open.
- * - `shortTitle` (CN-32): a shorter word the button shows instead of the title below 1400 px, such as «Cifras» for the
- *   strip of figures on a 1366 px laptop; the button's name stays the title.
+ * - `shortTitle` (CN-32): a shorter word the button shows instead of the title below 1600 px, such as «Cifras» for the
+ *   strip of figures on a 1366 or 1440 px laptop (1400 px until the QA of 2026-11-29, which found the long title left
+ *   the figures' labels cut at 1440 px); the button's name stays the title.
  * - `legend`, the key to the marks the body draws (contratos 2.4: a board shows its legend in its header), takes a line
  *   of its own at the foot of the header, only while open: folded, there is nothing on screen for it to explain.
  * - Each panel remembers its fold for the tab session (occPanelMemory.js, keyed by `panelId`) and starts from
@@ -100,8 +101,8 @@ export default function OccFloatingPanel({
         <Heading id={titleId} className="min-w-0">
           <button type="button" aria-expanded={!folded} aria-controls={bodyId}
             aria-describedby={summarised ? summaryId : undefined} onClick={toggle} className={FOLD}>
-            <span className={`min-w-0 truncate ${shortTitle ? 'max-[1399.98px]:sr-only' : ''}`}>{title}</span>
-            {shortTitle ? <span aria-hidden="true" className="min-w-0 truncate min-[1400px]:hidden">{shortTitle}</span> : null}
+            <span className={`min-w-0 truncate ${shortTitle ? 'max-[1599.98px]:sr-only' : ''}`}>{title}</span>
+            {shortTitle ? <span aria-hidden="true" className="min-w-0 truncate min-[1600px]:hidden">{shortTitle}</span> : null}
             <ChevronDownIcon className={`h-4 w-4 shrink-0 text-occ-muted ${folded ? '' : 'rotate-180'}`} />
           </button>
         </Heading>
