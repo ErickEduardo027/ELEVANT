@@ -7,8 +7,8 @@ status: documented
 maturity: evolving
 evidence: operator-recorded
 owner: equipo-elevant
-last_verified: "2026-11-28"
-verified_commit: "517bf8e68f6950a1ed77355e01446425362c374a"
+last_verified: "2026-11-30"
+verified_commit: "35fdebdb2b2dbb5dff8415ae27415eacc4475c3d"
 sources:
   - docs/adr/0043-occ-maps-one-engine.md
   - docs/adr/0044-occ-noc-visual-system.md
@@ -139,6 +139,21 @@ la medición del NOC en el VPS queda para después del despliegue.
 - Open-Meteo y adsb.fi son de uso no comercial y solo se usan en Development; Production necesita el plan comercial de
   Open-Meteo y revisar las condiciones de las demás fuentes.
 - Las alturas de las estructuras del aeropuerto en 3D son estimadas y se rotulan como tales.
+
+## Corrida 2 — Avianca (30-nov)
+
+Antes de la corrida se cerró la corrida 1 en el VPS: OCC aprobó las 28 entregas pendientes, Finanzas facturó las
+operaciones de diez aerolíneas (E310000000235 a E310000000244) y la estación pasó a llamarse «AVIAM Punta Cana» sin
+perder las firmas ya hechas (CN-27).
+
+Recorrido sobre el build `35fdebdb`: solicitud pública de una aerolínea nueva → confirmación del representante y
+borrador → paquete «Escala estándar A320 · PUJ» creado y publicado por Finanzas (USD 380 por escala) → aprobación de
+precios → cuenta del portal con contraseña temporal → firma de la aerolínea, permiso JAC y contrafirma de AVIAM
+(CTR-2026-0013 activo) → turnos y cobertura del día → vuelo demo AV9001/AV9002 en A1 → operación completa en la tablet
+→ revisión OCC → e-CF E310000000245 por US$448.40 (paquete más ITBIS) → cobro por transferencia → portal.
+
+Los hallazgos CN-33 a CN-52 están en [Arreglos pendientes al 30 de noviembre](arreglos-pendientes-2026-11-30.md), junto
+con lo que quedó abierto de la QA de mapas del NOC. Ninguno está corregido.
 
 ## Propuestas aplazadas
 
