@@ -159,6 +159,34 @@ public sealed class FlightAircraftMatcherTests
     }
 
     [Fact]
+    public void TheCallsignOfTheNextLegBeatsTheRegistrationOfALandedArrival()
+    {
+        // Note of 29 November 2026 (R4-ESTADOS), as on the VPS on 28 November: the arrival TS286 landed at 19:16 with
+        // the registration C-GOIE; its aircraft takes off again as TS287, which the feed sends without a registration,
+        // and broadcasts TSC287. It is TS287, by its callsign, never the landed TS286.
+        var landed = new MapFlightMatchKey("p:ts286", "Arrival", "TS286", "TSC", "TS", "C-GOIE", Now.AddMinutes(-105),
+            true, false);
+        var next = new MapFlightMatchKey("p:ts287", "Departure", "TS287", "TSC", "TS", null, Now.AddMinutes(-20), false,
+            false);
+        Assert.Equal(new FlightMatch("p:ts287", FlightMatch.ByCallsign),
+            Only(Match([Plane("0c0001", callsign: "TSC287", registration: "C-GOIE")], [landed, next])));
+
+        // The same aircraft broadcasting the arrival's callsign (taxiing in) stays the arrival; with a callsign no
+        // candidate has, or without the next leg among the flights, the registration still decides.
+        Assert.Equal(new FlightMatch("p:ts286", FlightMatch.ByRegistration),
+            Only(Match([Plane("0c0001", callsign: "TSC286", registration: "C-GOIE")], [landed, next])));
+        Assert.Equal(new FlightMatch("p:ts286", FlightMatch.ByRegistration),
+            Only(Match([Plane("0c0001", callsign: "YYB77", registration: "C-GOIE")], [landed, next])));
+        Assert.Equal(new FlightMatch("p:ts286", FlightMatch.ByRegistration),
+            Only(Match([Plane("0c0001", callsign: "TSC287", registration: "C-GOIE")], [landed])));
+
+        // A registration of a flight that has not happened yet keeps deciding, whatever the callsign says.
+        var inbound = landed with { BestTime = Now.AddMinutes(20), Happened = false };
+        Assert.Equal(new FlightMatch("p:ts286", FlightMatch.ByRegistration),
+            Only(Match([Plane("0c0001", callsign: "TSC287", registration: "C-GOIE")], [inbound, next])));
+    }
+
+    [Fact]
     public void OneAircraftPerFlightAndOneFlightPerAircraft()
     {
         // A registration beats a callsign, even a fresher one; the other aircraft stays without a flight.
