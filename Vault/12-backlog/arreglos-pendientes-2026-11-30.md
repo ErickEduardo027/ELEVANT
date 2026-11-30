@@ -26,6 +26,22 @@ y la tercera ronda de QA de los mapas del NOC (29-nov), ambas sobre el build `35
 lista está corregido ni aprobado: el responsable del producto elige qué entra y en qué orden. Las marcadas «Erick» las
 pidió el responsable del producto durante la corrida.
 
+## Ciclo operativo (corrida 3)
+
+Corrida 3 del 30-nov: Wingo con contrato por servicio (CTR-2026-0014), dos vuelos demo y los casos especiales del
+manual. JetBlue quedó bloqueada en la solicitud pública (CN-55) y se usó Wingo.
+
+| ID | Pantalla | Hallazgo | Gravedad | Propuesta |
+| --- | --- | --- | --- | --- |
+| CN-58 | Tablet · entrega devuelta | La tarjeta «Reenviar corrección 2 a OCC» no tiene nota ni botón y el Resumen dice «Inicio no disponible»: el agente no puede reenviar una entrega devuelta y la operación queda atascada (PUJ-20261130-002) | Crítica | Botón «Reenviar a OCC» con nota en la ronda devuelta, o iniciar la corrección desde el Resumen |
+| CN-56 | Tablet · entrega devuelta | El aviso «OCC devolvió tu operación» y la operación no muestran el motivo que escribió OCC: el agente no sabe qué corregir | Alta | Mostrar las correcciones de OCC en el aviso y arriba de la operación |
+| CN-57 | Tablet · entrega devuelta | Los servicios de la operación devuelta no ofrecen «Corregir servicio», aunque el código lo prevé para la ronda devuelta | Alta | Habilitar la corrección de servicios o aclarar que se corrige con la nota |
+| CN-53 | Tablet · servicios | Tras perder y recuperar la señal, «Confirmar completado» deja de responder sin aviso hasta cerrar y abrir la app; probable petición colgada que deja el bloqueo de servicio activo | Alta | Liberar el bloqueo al cortarse la red o con tiempo límite, y avisar |
+| CN-54 | Tablet · manifiesto | La llegada real (ATA) no apareció hasta seis minutos después, al tocar la pantalla: el detalle no se actualiza solo (refuerza CN-47) | Media | Refrescar el detalle con el aviso de cambio del vuelo |
+| CN-55 | Contratos · solicitudes | Una aerolínea con contrato terminado y cuentas del portal activas (JetBlue) no puede pedir uno nuevo por el sitio público y la pantalla no explica cómo recontratar | Media | Explicar el camino: nueva versión desde su portal o baja de las cuentas |
+| CN-59 | Portal · menú lateral (Erick) | Dos entradas se ven seleccionadas a la vez («Contratos» conserva el foco y «Facturas» es la activa) y queda un hueco grande entre «Operación» y «Cuenta» | Media | Un solo estado activo por ruta, sin foco persistente, y grupos sin hueco |
+| CN-60 | Finanzas · Emitir nota | La nota de ajuste rotula «Línea 1…5» sin el servicio ni la operación de cada línea | Media | Mostrar servicio, operación e importe junto a cada línea |
+
 ## Ciclo operativo (corrida 2)
 
 | ID | Pantalla | Hallazgo | Gravedad | Propuesta |
