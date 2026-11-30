@@ -5,7 +5,7 @@ const renderer = require('react-test-renderer');
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null), setItem: jest.fn(async () => undefined), removeItem: jest.fn(async () => undefined),
 }));
-jest.mock('@react-native-community/netinfo', () => ({ addEventListener: () => () => {} }));
+jest.mock('@react-native-community/netinfo', () => ({ addEventListener: () => () => {}, configure: jest.fn() }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../src/services/flight-report', () => ({
