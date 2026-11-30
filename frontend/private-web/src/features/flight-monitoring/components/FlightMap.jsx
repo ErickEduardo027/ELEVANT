@@ -4,6 +4,7 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import { useOptionalOccShellChannel } from '../../admin-occ/shell/occShellContext';
 import { useOccStation } from '../../admin-occ/useOccStation';
 import { airborneFlightKeys } from '../../dashboard/noc/boardModel';
+import { useDepartedAirborne } from '../../maps/core/airborneMemory';
 import { counterpartPoint } from '../../maps/airport/worldAirports';
 import { PUJ_ARP, defaultFlightView, lngLatOf } from '../../maps/core/cameraPresets';
 import { matchFlight } from '../../maps/core/mapSelection';
@@ -221,8 +222,10 @@ function LiveFlightMap({
   // from them (both legs of a visit share its operation), with no read of its own. Told again on each new read.
   const chosenMapFlight = selectedFlightId == null ? null : matchFlight(mapFlights, String(selectedFlightId)) ?? null;
   // PAN-02: the map flights whose aircraft is live in the air, kept by their keys so a new position of the same
-  // aircraft tells the page nothing new.
-  const airborneKey = [...airborneFlightKeys(situation.aircraft)].sort().join(' ');
+  // aircraft tells the page nothing new. A departure seen in the air today stays in the air once its aircraft leaves
+  // the ADS-B coverage (note of 29 November 2026, maps/core/airborneMemory.js).
+  const departedAirborne = useDepartedAirborne();
+  const airborneKey = [...new Set([...airborneFlightKeys(situation.aircraft), ...departedAirborne])].sort().join(' ');
   const airborneKeys = useMemo(() => (airborneKey === '' ? EMPTY : airborneKey.split(' ')), [airborneKey]);
   useEffect(() => {
     onSelectionFlights?.({ flight: chosenMapFlight, flights: mapFlights, airborneKeys });

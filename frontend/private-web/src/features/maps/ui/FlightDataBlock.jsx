@@ -7,7 +7,9 @@ import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
 import OccPlate from '../../occ-ui/OccPlate';
 import OccStandSwatch from '../../occ-ui/OccStandSwatch';
-import { departedInTheAir, inTheAirForItsFlight } from '../core/airborneDeparture';
+import { arrivalStillInbound, departedInTheAir, inTheAirForItsFlight, landedOnTheGround, onTheGroundAtStation }
+  from '../core/airborneDeparture';
+import { useDepartedAirborne } from '../core/airborneMemory';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
@@ -38,6 +40,7 @@ const LEVEL_FPM = 300;
 const NOW_MS = 30_000;
 // Feet per minute, the telemetry's vertical rate, in metres per second.
 const FOOT_PER_MINUTE_MS = 0.3048 / 60;
+const KNOT_MS = 1852 / 3_600;
 const STEP_MS = 5_000;
 
 const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -112,9 +115,11 @@ function milestoneAt(flight, code) {
  * says nothing, so an arrival still in the air reads «Llega 22:48 · en 22 min», never «Aterrizó». With `airborne` (its
  * aircraft live and in the air) an arrival's runway time does not say that it landed either, and a departure without
  * its runway time has left (PAN-02, departedInTheAir: within half an hour of its planned time): «Salió 15:08 · ADS-B
- * est.», its planned time and no count, never «Debía salir».
+ * est.», its planned time and no count, never «Debía salir». With `grounded` (its aircraft live on the ground at the
+ * field, note of 29 November 2026) an arrival without a runway time gone by has landed after its time
+ * (landedOnTheGround): «Aterrizó 20:57 · ADS-B est.», never «Debía llegar … hace 4 min».
  */
-export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
+export function flightTimeLine(flight, nowMs, { t, locale, airborne = false, grounded = false }) {
   if (!flight) return null;
   if (flight.isDemo === true && flight.demo?.state === 'Cancelled') return { words: t('dataBlock.cancelledDemo'), at: null, relative: null };
   if (flight.phase === 'cancelled') return { words: t('dataBlock.cancelled'), at: null, relative: null };
@@ -137,6 +142,7 @@ export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
     ?? parseInstant(flight.scheduledAt ?? null);
   if (planned === null) return null;
   if (!arrival && departedInTheAir(flight, { nowMs, airborne })) return line('dataBlock.departedAirborne', planned, null);
+  if (arrival && landedOnTheGround(flight, { nowMs, grounded })) return line('dataBlock.landedGround', planned, null);
   if (!ahead && !inTheAir && (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight))) {
     return line(arrival ? 'dataBlock.landedPlanned' : 'dataBlock.departedPlanned', planned, null);
   }
@@ -308,6 +314,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const nowMs = useServerTime(store, STEP_MS);
   const three = useOccMap()?.follow?.three ?? null;
   const turnaroundHintId = useId();
+  const departedAirborne = useDepartedAirborne();
   if (!target) return null;
 
   // Until the store holds the aircraft, the values the target was built with.
@@ -320,11 +327,19 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const counterpart = text(flight?.counterpart?.iataCode) ?? text(flight?.counterpart?.icaoCode);
   const ends = flight?.direction === 'Departure' ? [stationCode, counterpart] : [counterpart, stationCode];
   // A departure's aircraft is in the air for it only when it is outbound (inTheAirForItsFlight): matched by callsign or
-  // climbing, never the inbound on its approach that the matcher gave it by its registration.
-  const airborne = telemetry !== null && inTheAirForItsFlight({ quality: telemetry.quality, onGround: telemetry.onGround,
+  // climbing, never the inbound on its approach that the matcher gave it by its registration. A departure the screens
+  // saw in the air today stays in the air out of ADS-B coverage (PAN-02, core/airborneMemory.js). An arrival's only
+  // while it can still be flying in (arrivalStillInbound, note of 29 November 2026): never the aircraft of its next leg.
+  const reading = telemetry === null ? null : { quality: telemetry.quality, onGround: telemetry.onGround,
     direction: flight?.direction ?? aircraft?.direction ?? null, matchedBy: aircraft?.matchedBy ?? null,
-    vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null) });
-  const time = flightTimeLine(flight, nowMs, { t, locale, airborne });
+    vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null),
+    gsMs: Number.isFinite(telemetry.gsKt) ? telemetry.gsKt * KNOT_MS : (aircraft?.gsMs ?? null),
+    altM: aircraft?.altM ?? null, lon: aircraft?.lon ?? null, lat: aircraft?.lat ?? null };
+  const live = reading !== null && inTheAirForItsFlight(reading)
+    && (flight?.direction !== 'Arrival' || arrivalStillInbound(flight, reading, { nowMs }));
+  const airborne = live || (flight?.direction === 'Departure' && departedAirborne.includes(flight.flightKey));
+  const grounded = reading !== null && onTheGroundAtStation(reading);
+  const time = flightTimeLine(flight, nowMs, { t, locale, airborne, grounded });
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;

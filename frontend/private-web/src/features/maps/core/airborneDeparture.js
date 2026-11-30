@@ -1,6 +1,16 @@
+import { haversineM } from '../airport/geo';
+import { PUJ_ARP } from './cameraPresets';
+
 // A departure whose aircraft the air picture shows live and in the air has left (PAN-02, note of 28 November 2026): the
 // board, the pending list, the data block and Monitoreo say «En vuelo», never «Programado» nor «Debía salir … hace N
 // min», even while the provider has not yet sent its runway time. Pure.
+//
+// Note of 29 November 2026 (R4-ESTADOS, QA round 3): what the air picture says of an arrival is bounded by its landing.
+// An airborne aircraft is still an arrival only while it can still be flying in (arrivalStillInbound): before its
+// landing, or a few minutes after its runway time while it descends or flies the approach. After that the aircraft that
+// takes off again is the next leg of its turnaround (TS286 → TS287, C-GOIE), never a reason to read the landed arrival
+// as «Debía llegar … hace 1 h 47 min». And an arrival whose aircraft stands on the ground at the field after its time
+// has landed (landedOnTheGround), before the provider's next read says so.
 
 /**
  * How long before its planned time a departure may already be in the air and still count as departed. An aircraft in
@@ -15,7 +25,35 @@ export const DEPARTED_EARLY_MS = 30 * 60_000;
  */
 export const CLIMBING_MS = 1;
 
+/**
+ * How long after an arrival's runway time its aircraft may still show in the air (the lag of the ADS-B ground flag on
+ * the landing roll) and still be that arrival.
+ */
+export const LANDING_GRACE_MS = 5 * 60_000;
+
+/** The approach area: this far from the field and this low, an airborne aircraft is on its way in. */
+export const APPROACH_AREA_M = 15 * 1852;
+export const APPROACH_CEILING_M = 6_000 * 0.3048;
+
+/** On the ground this near the field's reference point and slower than this (40 kt), an aircraft is at the field. */
+export const ON_FIELD_M = 4_000;
+export const TAXI_MS = 40 * (1852 / 3_600);
+
+/**
+ * How long before its planned time an arrival may stand on the ground at the field and count as landed: an arrival
+ * often lands early, and the aircraft that flies it in cannot be on the ground here much sooner than that.
+ */
+export const EARLY_LANDING_MS = 15 * 60_000;
+
+/**
+ * The `matchedBy` the map gives an aircraft it moved from a landed arrival to the departure of the same visit
+ * (traffic/situationModel.js: claimFixes): it left as that departure, which is outbound evidence (outboundEvidence).
+ */
+export const TURNAROUND_MATCH = 'Turnaround';
+
 const CLOSED_PHASES = new Set(['cancelled', 'diverted']);
+const LANDED_PHASES = new Set(['landed', 'arrived']);
+const finite = value => typeof value === 'number' && Number.isFinite(value);
 const normalize = value => String(value ?? '').replace(/[\s_-]+/g, '').toLowerCase();
 
 function instant(value) {
@@ -27,13 +65,15 @@ function instant(value) {
 
 /**
  * Whether a live airborne aircraft shows that it is outbound (review of the note of 28 November 2026): the air picture
- * matched it by its callsign (`matchedBy: 'Callsign'`, a callsign of the flight it was given), or it climbs
+ * matched it by its callsign (`matchedBy: 'Callsign'`, a callsign of the flight it was given), the map moved it to it
+ * from its landed inbound (`matchedBy: TURNAROUND_MATCH`, note of 29 November 2026), or it climbs
  * (`vrateMs` above CLIMBING_MS). The matcher looks at the registration first, so a departure without its arrival among
  * the map flights is given the inbound aircraft still on its approach: matched by registration, sinking or level, that
  * aircraft says nothing of the departure. Pure.
  */
 export function outboundEvidence({ matchedBy = null, vrateMs = null } = {}) {
-  return matchedBy === 'Callsign' || (Number.isFinite(vrateMs) && vrateMs > CLIMBING_MS);
+  return matchedBy === 'Callsign' || matchedBy === TURNAROUND_MATCH
+    || (Number.isFinite(vrateMs) && vrateMs > CLIMBING_MS);
 }
 
 /**
@@ -57,4 +97,65 @@ export function departedInTheAir(flight, { nowMs, airborne = false } = {}) {
   if (CLOSED_PHASES.has(normalize(flight.phase))) return false;
   const planned = instant(flight.estimatedAt) ?? instant(flight.scheduledAt);
   return planned !== null && planned - nowMs <= DEPARTED_EARLY_MS;
+}
+
+const pointOf = item => (finite(item?.lon) && finite(item?.lat) ? [item.lon, item.lat] : null);
+const onBlockOf = flight => (flight.actualAt != null && flight.actualKind === 'OnBlock')
+  || (Array.isArray(flight.milestones) && flight.milestones.some(item => item?.code === 'BLOCK_ON' && item.actualAt != null));
+
+/**
+ * Whether an airborne aircraft (`aircraft`: `vrateMs`, `lon`, `lat`, `altM`, a fix or a RenderAircraft) given to the
+ * arrival `flight` can still be that arrival flying in at `nowMs` (note of 29 November 2026). Always while nothing says
+ * that it landed (no runway time gone by, no «landed» nor «arrived»; a runway time still ahead is the provider's
+ * prediction). Never once it is on its block (an on-block time, a BLOCK_ON), once its runway time is more than
+ * LANDING_GRACE_MS behind, nor while the aircraft climbs. In between (the provider said it landed, or its runway time
+ * has just gone by) only while it descends or flies inside the approach area (APPROACH_AREA_M around `station`, below
+ * APPROACH_CEILING_M). `false` for a leg that is not an arrival.
+ */
+export function arrivalStillInbound(flight, aircraft, { nowMs, station = PUJ_ARP } = {}) {
+  if (flight?.direction !== 'Arrival') return false;
+  const landedAt = instant(flight.actualAt);
+  if (landedAt !== null && finite(nowMs) && landedAt > nowMs && flight.actualKind !== 'OnBlock') return true;
+  if (onBlockOf(flight)) return false;
+  if (landedAt === null && !LANDED_PHASES.has(normalize(flight.phase))) return true;
+  if (landedAt !== null && (!finite(nowMs) || nowMs - landedAt > LANDING_GRACE_MS)) return false;
+  const vrate = finite(aircraft?.vrateMs) ? aircraft.vrateMs : null;
+  if (vrate !== null && vrate > CLIMBING_MS) return false;
+  if (vrate !== null && vrate < -CLIMBING_MS) return true;
+  const point = pointOf(aircraft);
+  if (point === null || !Array.isArray(station)) return false;
+  return haversineM(point, station) <= APPROACH_AREA_M && (!finite(aircraft.altM) || aircraft.altM <= APPROACH_CEILING_M);
+}
+
+/**
+ * Whether a drawn aircraft (a RenderAircraft: `quality`, `onGround`, `gsMs`, `lon`, `lat`) stands live on the ground at
+ * the field: within ON_FIELD_M of `station` and slower than TAXI_MS (taxiing or stopped, not on a take-off roll).
+ */
+export function onTheGroundAtStation(aircraft, { station = PUJ_ARP } = {}) {
+  if (aircraft?.quality !== 'live' || aircraft.onGround !== true) return false;
+  if (finite(aircraft.gsMs) && aircraft.gsMs >= TAXI_MS) return false;
+  const point = pointOf(aircraft);
+  return point !== null && Array.isArray(station) && haversineM(point, station) <= ON_FIELD_M;
+}
+
+/** The planned time of a leg at `nowMs`: its estimate, else a runway time still ahead, else its schedule; or `null`. */
+export function plannedAt(flight, nowMs = null) {
+  const given = instant(flight?.actualAt);
+  const ahead = given !== null && finite(nowMs) && given > nowMs ? given : null;
+  return instant(flight?.estimatedAt) ?? ahead ?? instant(flight?.scheduledAt);
+}
+
+/**
+ * Whether the arrival `flight` has landed by what the air picture shows at `nowMs` (note of 29 November 2026, AC1798):
+ * its aircraft stands on the ground at the field (`grounded`, as the caller read it: onTheGroundAtStation), it is
+ * neither cancelled nor diverted, no runway time gone by says so already, and its planned time (plannedAt) is at most
+ * EARLY_LANDING_MS ahead. Its time is that planned time, an estimate: «Aterrizó 20:57 · ADS-B est.».
+ */
+export function landedOnTheGround(flight, { nowMs, grounded = false } = {}) {
+  if (grounded !== true || flight?.direction !== 'Arrival' || !finite(nowMs)) return false;
+  if (CLOSED_PHASES.has(normalize(flight.phase))) return false;
+  const given = instant(flight.actualAt);
+  if (given !== null && given <= nowMs) return false;
+  const planned = plannedAt(flight, nowMs);
+  return planned !== null && planned - nowMs <= EARLY_LANDING_MS;
 }

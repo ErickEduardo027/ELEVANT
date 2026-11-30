@@ -11,6 +11,7 @@ import { useOccResource } from '../admin-occ/live/useOccResource';
 import { useTransitionSnapshot } from '../admin-occ/live/useTransitionSnapshot';
 import { useOptionalOccShellChannel } from '../admin-occ/shell/occShellContext';
 import { useLanguage } from '../../i18n/LanguageScope';
+import { departedAirborneKeysOf, departedMemory } from './core/airborneMemory';
 import { createRenderClock } from './core/frameLoop';
 import { MAP_PERMISSIONS } from './mapPermissions';
 import { createMotionStore } from './traffic/motionStore';
@@ -276,6 +277,12 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
     reads: ingested }), [ingested, motion, nowMs]);
   const situation = useMemo(() => buildSituation({ picture: estimated.reads.picture, flights: estimated.reads.flights,
     nowMs, estimates: estimated.estimates, estimatesChangeAt: estimated.changeAt }), [estimated, nowMs]);
+  // PAN-02 (note of 29 November 2026): the departures seen in the air stay in the air for the screens once their
+  // aircraft leaves the ADS-B coverage (core/airborneMemory.js).
+  const departedKey = departedAirborneKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
+  useEffect(() => {
+    if (departedKey !== '') departedMemory.remember(departedKey.split(' '), nowMs);
+  }, [departedKey, nowMs]);
   useEffect(() => {
     const due = situation.changesAt;
     if (due === null) return undefined;
