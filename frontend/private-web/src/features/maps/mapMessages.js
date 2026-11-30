@@ -484,6 +484,8 @@ export const mapMessages = {
       title3d: 'Seguir en 3D el avión elegido. También con doble clic sobre un avión.',
       stop3d: 'Dejar de seguir en 3D y volver a la vista anterior.',
       choose3d: 'Elige un avión del mapa para seguirlo en 3D, o haz doble clic sobre él.',
+      // R4-SEGUIR: the title of a disabled «Seguir» or «Seguir en 3D» whose chosen flight has no position at all.
+      unavailable: 'No se puede seguir: el vuelo elegido no tiene ninguna posición conocida en el mapa.',
     },
     // «Seguir en 3D» (CN-30, ui/Follow3dPanel.jsx): the panel of the followed aircraft, its camera and its operation.
     follow3d: {
@@ -1119,6 +1121,7 @@ export const mapMessages = {
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',
       stop3d: 'Stop following in 3D and go back to the previous view.',
       choose3d: 'Choose an aircraft on the map to follow it in 3D, or double-click it.',
+      unavailable: 'Cannot follow: the chosen flight has no known position on the map.',
     },
     follow3d: {
       panel: '3D follow of {id}',

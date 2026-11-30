@@ -1323,6 +1323,38 @@ describe('map engine', () => {
     expect(quiet.map.listenerCount('click') + quiet.map.listenerCount('mousemove')).toBe(0);
   });
 
+  it('drops a click whose press travelled further than a click may: a drag, even after MapLibre forgot its press (R4-SEGUIR)', () => {
+    const onClick = vi.fn();
+    const { map, state } = ready(setup({ onClick }));
+    const at = (x, y) => ({ point: { x, y }, lngLat: { lng: -68.36, lat: 18.57 } });
+    // The QA's drag to orbit: pressed at 502,361, released 200 px away, where MapLibre still fires its click.
+    state.emit(map, 'mousedown', at(502, 361));
+    state.emit(map, 'mousemove', at(600, 361));
+    state.emit(map, 'click', at(702, 361));
+    expect(onClick).not.toHaveBeenCalled();
+    // A drag that comes back to where it began is a gesture too.
+    state.emit(map, 'mousedown', at(300, 300));
+    state.emit(map, 'mousemove', at(340, 300));
+    state.emit(map, 'click', at(300, 300));
+    expect(onClick).not.toHaveBeenCalled();
+    // A click that wobbles within 3 px is a click, and so is one by touch.
+    state.emit(map, 'mousedown', at(100, 100));
+    state.emit(map, 'mousemove', at(102, 101));
+    state.emit(map, 'click', at(102, 101));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    state.emit(map, 'touchstart', at(50, 50));
+    state.emit(map, 'click', at(51, 50));
+    expect(onClick).toHaveBeenCalledTimes(2);
+    // A drag by touch is not.
+    state.emit(map, 'touchstart', at(50, 50));
+    state.emit(map, 'touchmove', at(90, 50));
+    state.emit(map, 'click', at(90, 50));
+    expect(onClick).toHaveBeenCalledTimes(2);
+    // A click with no press seen (a keyboard's, a test's) still counts.
+    state.emit(map, 'click', at(10, 10));
+    expect(onClick).toHaveBeenCalledTimes(3);
+  });
+
   it('reports a double click with what is under it; prevented, MapLibre does not zoom, else it zooms in (M4)', () => {
     let prevent = true;
     const onDoubleClick = vi.fn(event => { if (prevent) event.preventDefault(); });

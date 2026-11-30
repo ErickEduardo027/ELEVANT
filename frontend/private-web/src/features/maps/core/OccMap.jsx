@@ -61,7 +61,7 @@ import { counterpartCodes, mapRunwayInUse, referencesOnScreen as referencesOnScr
 import { trailsBesideRoute } from '../traffic/routeFeatures';
 import {
   ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE, featuresById, isDrawn, isEmptyDiff, onScreenKey, sameData,
-  selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen as trafficOnScreenOf,
+  selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen as trafficOnScreenOf, withChosenHeld,
 } from '../traffic/trafficFeatures';
 import { WORLD_TRAFFIC_ZOOM, trafficOverlay } from '../traffic/trafficLayers';
 import {
@@ -70,7 +70,7 @@ import {
   windTooltip, withPinnedImagery,
 } from '../traffic/weatherLayers';
 import { aircraftCard, flightRowOf } from '../ui/aircraftCard';
-import { easePadding, followPanelPadding } from '../ui/stageInsets';
+import { easePadding, followBlockPadding, followPanelPadding } from '../ui/stageInsets';
 import AltitudeLegend from '../ui/AltitudeLegend';
 import FrameMeter from '../ui/FrameMeter';
 import MapCreditsDialog from '../ui/MapCreditsDialog';
@@ -458,7 +458,19 @@ function followedName(item) {
 // The camera follow mode aims at (kinematics/followCamera.js): a 'center' framing as it is; a 'bounds' one fitted by the
 // map in the area the insets leave (plus a margin) at the bearing on screen, its zoom capped. `null` when it cannot be
 // fitted. The bearing is the person's: follow mode never turns the map.
-function followTarget(engine, framing, current, padding) {
+// R4-SEGUIR: with `padded` (the docked data block widened `padding` past the stage insets the map is framed in) a
+// 'center' framing puts the aircraft in the middle of that area: a fit of the aircraft's point capped at its zoom.
+const FOLLOW_POINT_DEG = 1e-5;
+function followTarget(engine, framing, current, padding, { padded = false } = {}) {
+  if (framing.kind !== 'bounds' && padded) {
+    const [lng, lat] = framing.center;
+    const fitted = engine.cameraForBounds([[lng - FOLLOW_POINT_DEG, lat - FOLLOW_POINT_DEG],
+      [lng + FOLLOW_POINT_DEG, lat + FOLLOW_POINT_DEG]], {
+      padding, absolutePadding: true, bearing: current.bearing ?? 0, maxZoom: framing.zoom,
+    });
+    const center = lngLatArray(fitted?.center);
+    if (center !== null) return { center, zoom: framing.zoom, pitch: framing.pitch };
+  }
   if (framing.kind !== 'bounds') return { center: [framing.center[0], framing.center[1]], zoom: framing.zoom, pitch: framing.pitch };
   const fitted = engine.cameraForBounds(framing.bounds, {
     padding: addPadding(padding, FOLLOW_MARGIN_PX), absolutePadding: true, bearing: current.bearing ?? 0,
@@ -1510,7 +1522,9 @@ const OccMapView = forwardRef(function OccMapView({
   // The traffic's features from the newest props: one updateData with what changed since the last write. With motion
   // (PR M6) the aircraft are those of the situation where they are drawn at `tMs` (the frame's instant, else the render
   // clock's now), and the write says how long until the next one is due.
-  const writeTraffic = useCallback((tMs = null) => {
+  // R4-SEGUIR: while following (or about to, `hold`) the chosen aircraft is drawn where it was last seen when the motion
+  // no longer draws it (traffic/trafficFeatures.js: withChosenHeld), so «Seguir» and «Seguir en 3D» always have it.
+  const writeTraffic = useCallback((tMs = null, { hold = false } = {}) => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
     // A map without traffic plans the aircraft its stands draw only (PR M7).
@@ -1522,7 +1536,9 @@ const OccMapView = forwardRef(function OccMapView({
     let drawn = aircraft;
     if (motion) {
       const t = Number.isFinite(tMs) ? tMs : applied.loop.now();
-      drawn = sampleTraffic(motion, aircraft, t, engine, inset).filter(Boolean);
+      const sampled = sampleTraffic(motion, aircraft, t, engine, inset);
+      const holds = hold || applied.follow?.on === true || applied.follow3d?.on === true;
+      drawn = (holds ? withChosenHeld(sampled, aircraft, chosen) : sampled).filter(Boolean);
       applied.trafficWrittenAt = t;
       // CN-18: two pixels of the fastest aircraft in sight, 2 to 15 writes a second; while the layer animates the
       // traffic, twice a second (PR M2). «Seguir en 3D» (CN-30) is no exception any more: its camera and the followed
@@ -2189,10 +2205,15 @@ const OccMapView = forwardRef(function OccMapView({
       follow3dFrame(tMs, { dtMs, reduced, item });
       return;
     }
-    const { traffic: now, padding: inset, pitchMode: mode } = latest.current;
+    const { traffic: now, padding: stageInset, pitchMode: mode } = latest.current;
+    // R4-SEGUIR: the docked data block of the followed aircraft is room the framing leaves too (followBlockPadding), so
+    // the aircraft is never framed under it, whatever its bearing from PUJ.
+    const block = applied.dataBlock ?? null;
+    const inset = block === null ? stageInset : followBlockPadding(stageInset, engine.getViewport?.() ?? null, block);
     const targets = now?.motion?.followTargets?.(item.flightKey ?? null) ?? { airport: PUJ_ARP };
     const framing = followCamera({ aircraft: item, phase: item.phase ?? null, targets, mode3d: mode === '3d' });
-    const target = framing === null ? null : followTarget(engine, framing, current, inset);
+    const target = framing === null ? null
+      : followTarget(engine, framing, current, inset, { padded: block !== null });
     if (target === null) return;
     if (state.zoomFrozen) target.zoom = current.zoom;
     if (state.pitchFrozen) target.pitch = current.pitch;
@@ -2214,7 +2235,8 @@ const OccMapView = forwardRef(function OccMapView({
       }
       state.transition = true;
       const { method, ...transition } = transitionFor(current.zoom, target.zoom);
-      engine[method]({ center: target.center, zoom: target.zoom, pitch: target.pitch, padding: inset, ...transition });
+      // The map keeps the stage insets as its padding: the block's room is in the target's centre already.
+      engine[method]({ center: target.center, zoom: target.zoom, pitch: target.pitch, padding: stageInset, ...transition });
       return;
     }
     if (state.transition) return;
@@ -2816,8 +2838,11 @@ const OccMapView = forwardRef(function OccMapView({
     framedRef.current = null;
     Object.assign(state, { ...FOLLOW_OFF, on: true, key: selectionKey, engage: true, converged: false });
     setFollowNotice(null);
+    // R4-SEGUIR: a write now, so an aircraft the motion no longer draws (stale) is held where it was last seen and the
+    // first frame has it to frame, whatever moves or not in the traffic.
+    writeTraffic(null, { hold: true });
     applied.loop?.wake();
-  }, [followingNow, selectionKey, endFollow3d, holdCamera, store]);
+  }, [followingNow, selectionKey, endFollow3d, holdCamera, store, writeTraffic]);
 
   // A selection that no longer names an aircraft (cleared, or a stand chosen) leaves nothing to follow.
   const lastSelectionRef = useRef(undefined);
@@ -2897,6 +2922,10 @@ const OccMapView = forwardRef(function OccMapView({
     if (!engine?.map || !applied.follow3d || applied.follow3d.on || !(info?.canFollow || info?.following)) return;
     const camera = engine.getCamera();
     if (!camera) return;
+    // R4-SEGUIR: the chosen aircraft, held where it was last seen when the motion no longer draws it (a stale one); never
+    // a panel «Seguimiento en 3D de —» over a camera that does not move: without it nothing starts.
+    if (!applied.chosen) writeTraffic(null, { hold: true });
+    if (!applied.chosen) return;
     // A click handler passes its event: only a view's name is one.
     const start = typeof view === 'string' && Object.hasOwn(ORBIT_VIEWS, view) ? view : 'chase';
     // Taking over from a 3D still flying back (or one that ended for it), it keeps that one's camera to return to; the
@@ -2923,9 +2952,11 @@ const OccMapView = forwardRef(function OccMapView({
     syncSky(engine, applied, latest.current.theme);
     writeFollow(true);
     setFollowNotice(null);
+    // R4-SEGUIR: the panel opens with the followed aircraft (its flight in the title), not with «—» until a frame.
+    followSubject.set(Object.freeze({ item: applied.chosen, atMs: applied.loop?.now?.() ?? null, orbit }));
     setFollow3dUi({ view: orbit.view ?? start, auto: orbit.auto === true });
     applied.loop?.wake();
-  }, [writeFollow]);
+  }, [writeFollow, writeTraffic, followSubject]);
   const stopFollow3d = useCallback(() => {
     stopFollowing({ notice: false, restore: true });
   }, [stopFollowing]);
@@ -2980,6 +3011,21 @@ const OccMapView = forwardRef(function OccMapView({
     applied.follow3dPanel = next;
     applied.loop?.wake();
   }, []);
+  // R4-SEGUIR: where the docked data block of the chosen aircraft sits (ui/FlightDataBlock.jsx reports it, `{ left, top,
+  // right, bottom }` in px from the map's top-left corner, or null hidden or gone); the 2D «Seguir» frames the aircraft
+  // out from under it (followFrame: followBlockPadding).
+  const setDataBlock = useCallback(block => {
+    const applied = appliedRef.current;
+    const sides = ['left', 'top', 'right', 'bottom'];
+    const next = block && sides.every(side => Number.isFinite(block[side])) && block.right > block.left
+      && block.bottom > block.top ? Object.freeze(Object.fromEntries(sides.map(side => [side, Math.round(block[side])])))
+      : null;
+    const previous = applied.dataBlock ?? null;
+    if (next === previous || (next && previous && sides.every(side => next[side] === previous[side]))) return;
+    applied.dataBlock = next;
+    if (applied.follow?.on) applied.follow.converged = false;
+    applied.loop?.wake();
+  }, []);
   const follow3d = useMemo(() => Object.freeze({
     on: follow3dUi !== null,
     view: follow3dUi?.view ?? null,
@@ -3007,9 +3053,14 @@ const OccMapView = forwardRef(function OccMapView({
     parkedAt,
     setPanel: setFollowPanel,
   }), [follow3dUi, followSubject, startFollow3d, stopFollow3d, changeOrbit, startFollow3dOn, parkedAt, setFollowPanel]);
+  // R4-SEGUIR: why the chosen flight or aircraft cannot be followed ('noPosition': none known at all), for the titles
+  // of the disabled buttons; null when it can, or when nothing is chosen.
+  const followBlocked = followAvailable && followedId === null
+    && (selection?.kind === 'flight' || selection?.kind === 'aircraft') ? 'noPosition' : null;
   const followInfo = useMemo(() => Object.freeze({
-    available: followAvailable, following: followingNow, canFollow, toggle: toggleFollow, three: follow3d,
-  }), [followAvailable, followingNow, canFollow, toggleFollow, follow3d]);
+    available: followAvailable, following: followingNow, canFollow, blocked: followBlocked, toggle: toggleFollow,
+    three: follow3d, setBlock: setDataBlock,
+  }), [followAvailable, followingNow, canFollow, followBlocked, toggleFollow, follow3d, setDataBlock]);
   useLayoutEffect(() => {
     latest.current.followInfo = followInfo;
   });

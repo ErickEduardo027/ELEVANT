@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
@@ -304,6 +304,20 @@ const ACTION_ON = 'inline-flex min-h-9 items-center rounded border border-occ-ac
  * - `observedStand` (POS-01, Mapa de posiciones): the stand the screen sees the aircraft parked on by ADS-B without an
  *   assignment («Ocupado · obs.»); the card says «En B22 · obs.», also for traffic that is no ELEVANT flight.
  */
+/**
+ * Where a data block over the map sits (R4-SEGUIR): `{ left, top, right, bottom }` in px from the top-left corner of
+ * the map it floats over (`.occ-map`), or null outside a map or without size (hidden, MON-07).
+ */
+export function blockRoomOf(element) {
+  const root = element?.closest?.('.occ-map') ?? null;
+  if (!root) return null;
+  const map = root.getBoundingClientRect();
+  const block = element.getBoundingClientRect();
+  if (!(map.width > 0 && map.height > 0 && block.width > 0 && block.height > 0)) return null;
+  return { left: block.left - map.left, top: block.top - map.top, right: block.right - map.left,
+    bottom: block.bottom - map.top };
+}
+
 export default function FlightDataBlock({ target, telemetry: store = null, station = null, stationId = null, onClose,
   onFollow = null, following = false, variant = 'overlay', observedStand = null, style, className = '' }) {
   const { t, language, locale } = useTranslation(mapMessages);
@@ -312,9 +326,33 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const flight = target?.flight ?? null;
   const fromStore = useTelemetry(store, aircraft?.id ?? null);
   const nowMs = useServerTime(store, STEP_MS);
-  const three = useOccMap()?.follow?.three ?? null;
+  const mapFollow = useOccMap()?.follow ?? null;
+  const three = mapFollow?.three ?? null;
   const turnaroundHintId = useId();
   const departedAirborne = useDepartedAirborne();
+  // R4-SEGUIR: over the map, the block reports where it sits, again whenever it or the map changes size (hidden, it
+  // reports nothing), so the 2D «Seguir» frames the aircraft out from under it.
+  const blockRef = useRef(null);
+  const setBlock = typeof mapFollow?.setBlock === 'function' ? mapFollow.setBlock : null;
+  const overMap = target != null && variant !== 'embedded';
+  useLayoutEffect(() => {
+    const element = blockRef.current;
+    if (setBlock === null || !overMap || !element) return undefined;
+    const report = () => setBlock(blockRoomOf(element));
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(element);
+    const root = element.closest?.('.occ-map');
+    if (root) observer?.observe(root);
+    return () => {
+      observer?.disconnect();
+      setBlock(null);
+    };
+  }, [setBlock, overMap]);
+  // A move without a change of size (the stage insets placing it anew) is read on the block's next render.
+  useLayoutEffect(() => {
+    if (setBlock !== null && overMap && blockRef.current) setBlock(blockRoomOf(blockRef.current));
+  });
   if (!target) return null;
 
   // Until the store holds the aircraft, the values the target was built with.
@@ -343,6 +381,10 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;
+  // R4-SEGUIR: «Seguir» and «Seguir en 3D» wait, disabled, while the aircraft has no known position at all (the map that
+  // follows says so too), and their title says why; a stale one is followed where it was last seen.
+  const cannotFollow = aircraft === null || mapFollow?.blocked === 'noPosition';
+  const cannotFollowTitle = cannotFollow ? t('follow.unavailable') : undefined;
   // What the motion says of it (PR M6): its plan's status, said once (a cancelled demo's time line already says it),
   // and whether the part it is in had to be scaled.
   const status = flight !== null ? statusLine(telemetry, tk) : null;
@@ -352,6 +394,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
 
   return (
     <div
+      ref={blockRef}
       role={embedded ? 'group' : 'dialog'}
       aria-label={t('dataBlock.label', { id: identifier })}
       data-testid="flight-data-block"
@@ -451,9 +494,10 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
               type="button"
               aria-pressed={following === true}
               aria-keyshortcuts="S"
-              disabled={following !== true && aircraft === null}
+              disabled={following !== true && cannotFollow}
+              title={following !== true ? cannotFollowTitle : undefined}
               onClick={onFollow}
-              className={following === true ? ACTION_ON : (aircraft === null ? ACTION_OFF : ACTION)}
+              className={following === true ? ACTION_ON : (cannotFollow ? ACTION_OFF : ACTION)}
             >
               {t('follow.label')}
             </button>
@@ -462,9 +506,10 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
             <button
               type="button"
               aria-pressed={three.on}
-              disabled={!three.on && aircraft === null}
+              disabled={!three.on && cannotFollow}
+              title={!three.on ? cannotFollowTitle : undefined}
               onClick={three.on ? three.stop : three.start}
-              className={three.on ? ACTION_ON : (aircraft === null ? ACTION_OFF : ACTION)}
+              className={three.on ? ACTION_ON : (cannotFollow ? ACTION_OFF : ACTION)}
             >
               {t('follow.label3d')}
             </button>

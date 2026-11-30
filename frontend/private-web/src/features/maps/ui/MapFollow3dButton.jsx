@@ -29,7 +29,8 @@ export default function MapFollow3dButton({ className = '' }) {
   if (!follow?.available || three === null || engineStatus === 'unavailable') return null;
   const on = three.on === true;
   const enabled = on || follow.canFollow === true;
-  let title = t('follow.choose3d');
+  // R4-SEGUIR: a chosen flight without any known position says so.
+  let title = t(follow.blocked === 'noPosition' ? 'follow.unavailable' : 'follow.choose3d');
   if (on) title = t('follow.stop3d');
   else if (enabled) title = t('follow.title3d');
   return (

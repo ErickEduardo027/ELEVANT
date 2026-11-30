@@ -59,6 +59,8 @@ export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM:
 export const TILE_LOD = Object.freeze({ full: Object.freeze([9.314, 3]), reduced: Object.freeze([4, 1.5]) });
 
 const PICK_TOLERANCE_PX = 4;
+// R4-SEGUIR: how far a press may travel and still be a click, as MapLibre's own clickTolerance (3 px).
+const CLICK_TOLERANCE_PX = 3;
 const CLUSTER_EASE_MS = 500;
 const INSET_SIDES = ['top', 'right', 'bottom', 'left'];
 const ATTRIBUTION_SELECTOR = 'details.maplibregl-ctrl-attrib';
@@ -939,6 +941,25 @@ export function createMapEngine({
     }
   }
 
+  // R4-SEGUIR: where the press of the next click began, and whether it travelled further than a click may.
+  let press = null;
+  function pressStarts(event) {
+    const point = event?.point;
+    press = point && Number.isFinite(point.x) && Number.isFinite(point.y) ? { x: point.x, y: point.y, moved: false } : null;
+  }
+  function pressMoves(event) {
+    const point = event?.point;
+    if (press === null || press.moved || !point) return;
+    if (Math.hypot(point.x - press.x, point.y - press.y) > CLICK_TOLERANCE_PX) press.moved = true;
+  }
+  function pressWasGesture(event) {
+    if (press === null) return false;
+    pressMoves(event);
+    const moved = press.moved;
+    press = null;
+    return moved;
+  }
+
   function listen(type, handler) {
     map.on(type, handler);
     listeners.push([type, handler]);
@@ -1068,7 +1089,20 @@ export function createMapEngine({
       canvasSize = null;
       onResize?.();
     });
-    if (onClick) listen('click', event => onClick(pointerEvent(event)));
+    if (onClick) {
+      // R4-SEGUIR (QA of 2026-11-29): a press that travelled more than CLICK_TOLERANCE_PX is a gesture, not a click.
+      // MapLibre checks this itself, but every jumpTo of «Seguir en 3D» stops its handlers and forgets where the press
+      // began, so a drag to orbit fired a click where it was released (choosing the stand or aircraft there and ending
+      // the follow). The engine keeps its own press.
+      listen('mousedown', pressStarts);
+      listen('touchstart', pressStarts);
+      listen('mousemove', pressMoves);
+      listen('touchmove', pressMoves);
+      listen('click', event => {
+        if (pressWasGesture(event)) return;
+        onClick(pointerEvent(event));
+      });
+    }
     if (onDoubleClick) {
       listen('dblclick', event => onDoubleClick({ ...pointerEvent(event), preventDefault: () => event.preventDefault?.() }));
     }
