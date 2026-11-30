@@ -65,7 +65,10 @@ describe('AltitudeLegend', () => {
     expect(ticks.at(-1)).toHaveAttribute('data-altitude-tick', '40000');
     expect(ticks.at(-1).className).toContain('-translate-x-full');
     expect(ticks.at(-1).className).not.toContain('-translate-x-1/2');
-    for (const tick of ticks.slice(0, -1)) expect(tick.className).toContain('-translate-x-1/2');
+    // «0» starts at the bar's start (QA of 2026-11-29), the middle ones are centred on their stops.
+    expect(ticks[0].className).toContain('translate-x-0');
+    expect(ticks[0].className).not.toContain('-translate-x-1/2');
+    for (const tick of ticks.slice(1, -1)) expect(tick.className).toContain('-translate-x-1/2');
     // The key and the scale leave 9rem for MapLibre's nautical scale, 126 px wide in Rampa.
     const css = readSource('src/styles/occ-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).toMatch(/--occ-map-scale-room:\s*9rem;/);
@@ -73,5 +76,21 @@ describe('AltitudeLegend', () => {
     expect(css.match(/- var\(--occ-map-scale-room\)/g)).toHaveLength(2);
     // With «40,000+» at the end, «30,000» gives way on any scale the key can be (at most 30rem wide).
     expect(css).toMatch(/@container \(max-width: 38rem\) \{\s*\.occ-map \.occ-map-altitude \[data-altitude-tick="30000"\] \{\s*visibility: hidden;/);
+  });
+
+  it('never prints «0» over «40,000+» nor cuts «En tierra» on the narrowest key (QA of 2026-11-29, 1366 px)', () => {
+    renderLegend();
+    const legend = screen.getByTestId('altitude-legend');
+    // The bar spans the whole box: no inner padding that would shrink it further.
+    const scale = legend.querySelector('[role="img"]');
+    expect(scale.className.split(' ').some(name => name.startsWith('px-'))).toBe(false);
+    // «En tierra» may break in two lines; it is never cut to one.
+    const ground = legend.querySelector('[data-altitude-ground-label]');
+    expect(ground.className).not.toContain('whitespace-nowrap');
+    expect(ground.className).toContain('min-w-0');
+    // 0 (6 px) and «40,000+» (7 characters of 6 px) fit in the content of the narrowest open key, 5rem less its padding.
+    const css = readSource('src/styles/occ-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.occ-map \.occ-map-altitude\[data-open="true"\] \{\s*min-width: 5rem;/);
+    expect(6 + 7 * 6).toBeLessThan(80 - 2 * 10);
   });
 });

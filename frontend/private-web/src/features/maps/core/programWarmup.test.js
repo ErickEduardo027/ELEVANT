@@ -1,8 +1,14 @@
+import { createPropertyExpression, expression, latest } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it, vi } from 'vitest';
 import { buildOccStyle } from '../style/occStyle';
+import { flightRoutesOverlay } from '../style/flightRouteLayers';
+import { referenceOverlay } from '../style/referenceLayers';
+import { routesOverlay } from '../style/routeLayers';
+import { trafficOverlay } from '../traffic/trafficLayers';
+import { regionalOverlay, weatherOverlay } from '../traffic/weatherLayers';
 import {
   WARMUP_FRAMES, WARMUP_LAYER_PREFIX, WARMUP_OPACITY, WARMUP_SOURCE_ID, drawsMercator, paintBinding, programSignature,
-  startProgramWarmup, warmupFeatures, warmupLayers,
+  startProgramWarmup, warmupFeatures, warmupLayers, warmupProperties,
 } from './programWarmup';
 
 // SEG-05 (QA-SEGUIR3D, 2026-11-29): MapLibre's programs drawn once each, unseen, when the map is idle, so a zoom to the
@@ -99,6 +105,50 @@ describe('the warm-up\'s layers and features', () => {
     expect(widthDeg).toBeGreaterThanOrEqual((6 / 8192) * (360 / 2 ** 17) - 1e-12);
     expect(widthDeg).toBeLessThan(pxDeg);
     expect(features[2].geometry.coordinates).toEqual([-70.6, 18.5]);
+  });
+
+  it('gives its features the properties the copied rules read, so MapLibre warns of none (QA of 2026-11-29)', () => {
+    // «layers[occ-program-warmup:6].paint.line-width[2]: Expected value to be of type number, but found null»: the
+    // routes' width interpolates «flights», which the warm-up's features did not carry.
+    const overlays = [];
+    for (const overlay of [routesOverlay(), flightRoutesOverlay(), referenceOverlay(), trafficOverlay(), weatherOverlay(),
+      regionalOverlay()]) {
+      const taken = new Set(overlays.flatMap(each => Object.keys(each.sources ?? {})));
+      if (!Object.keys(overlay.sources ?? {}).some(id => taken.has(id))) overlays.push(overlay);
+    }
+    const style = buildOccStyle({ basemap: true, overlays });
+    const layers = warmupLayers(style.layers);
+    const properties = warmupProperties(layers);
+    expect(properties.flights).toBe(1);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (const feature of warmupFeatures([-70.6, 18.5], 9, properties).features) {
+        const type = { Point: 1, LineString: 2, Polygon: 3 }[feature.geometry.type];
+        for (const layer of layers) {
+          for (const [name, value] of Object.entries(layer.paint ?? {})) {
+            const spec = latest[`paint_${layer.type}`]?.[name];
+            if (!spec || name.endsWith('-transition') || !expression.isExpression(value)) continue;
+            const parsed = createPropertyExpression(value, `layers.${layer.id}.paint.${name}`, spec);
+            expect(parsed.result, `${layer.id} ${name}`).toBe('success');
+            parsed.value.evaluate({ zoom: 9 }, { type, properties: feature.properties }, {});
+          }
+        }
+      }
+      expect(warn.mock.calls.map(call => String(call[0]))).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+    // Without them the route's width warns as on the VPS: the test sees the failure it guards against.
+    const bare = layers.find(layer => JSON.stringify(layer.paint?.['line-width'] ?? null).includes('"flights"'));
+    expect(bare).toBeDefined();
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      createPropertyExpression(bare.paint['line-width'], 'w', latest.paint_line['line-width'])
+        .value.evaluate({ zoom: 9 }, { type: 2, properties: {} }, {});
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
