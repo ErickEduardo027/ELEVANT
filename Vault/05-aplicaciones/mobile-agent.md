@@ -355,7 +355,11 @@ pasos, reglas, comandos ni contratos.
   además de lo anterior muestra stand y terminal, pasajeros que llegan y salen,
   MTOW, estado del checklist, de la Orden de Servicio y el rol del agente. El
   indicador de conexión vive en el héroe y en la cabecera del inicio, no como
-  píldora suelta.
+  píldora suelta. «En línea» y «Sin señal» significan si la tablet llega a
+  ELEVANT: la prueba de conexión consulta `/health` de la API y no la de internet
+  de Android, que preguntaba a un servidor de Google y marcaba «Sin señal» en la
+  red privada de la estación aunque todo llegara a ELEVANT (CN-38,
+  [conexión](../../frontend/mobile-agent/src/synchronization/reachability.ts)).
 - **Inicio**: cabecera compacta con estación, fecha, conexión y monograma del
   agente; accesos a chat, notificaciones y turnos; resumen de la cola
   (asignadas, en atención, en revisión, aprobadas).

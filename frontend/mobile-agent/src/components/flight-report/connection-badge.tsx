@@ -10,9 +10,13 @@ import {
   subscribeFlightReport,
 } from '../../services/flight-report';
 import { flushPendingRampIncidents } from '../../services/ramp-incidents';
+import { configureElevantReachability } from '../../synchronization/reachability';
 import { clockSkewWarning, loadServerClock, subscribeServerClock } from '../../synchronization/server-clock';
 import { colors, toneColors } from '../../theme/colors';
 import { radius, space, touch } from '../../theme/tokens';
+
+// CN-38: the connection state below means «ELEVANT answers», so the probe is set before any listener subscribes.
+configureElevantReachability();
 
 /** While something waits on the device, the queue is tried again this often even if no event arrives (3-I). */
 export const FLIGHT_REPORT_RETRY_MS = 60_000;
