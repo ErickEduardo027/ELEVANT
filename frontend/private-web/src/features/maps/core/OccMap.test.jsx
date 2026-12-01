@@ -1773,6 +1773,105 @@ describe('OccMap', () => {
     expect(moves()).toHaveLength(2);
   });
 
+  // QA of 2026-11-29 (POS-ENCUADRE): a stand chosen in the search or the list opens its inspector while the camera
+  // flies to it; the inspector's room set the map's padding (a jumpTo in MapLibre) and stopped the flight where it began.
+  it('a stand flown to keeps flying when the room changes on its way, to the centre of the new room', () => {
+    window.history.replaceState({}, '', PAGE);
+    const { map, ref, rerender } = renderMap({ defaultView: 'airfield' });
+    loadStyle(map);
+    const { fits } = probe();
+    // MapLibre's moves take time: the flight is on its way until it ends, and setPadding stops it where it is.
+    const flights = [];
+    const fly = options => {
+      flights.push(options);
+      map.moving = true;
+      return map;
+    };
+    vi.spyOn(map, 'flyTo').mockImplementation(fly);
+    vi.spyOn(map, 'easeTo').mockImplementation(fly);
+    const setPadding = map.setPadding.bind(map);
+    vi.spyOn(map, 'setPadding').mockImplementation(padding => {
+      map.moving = false;
+      return setPadding(padding);
+    });
+    act(() => ref.current.flyToStand('BN13'));
+    expect(flights).toHaveLength(1);
+    expect(flights[0]).toMatchObject({ center: standPoint('BN13'), padding: { top: 0, right: 0, bottom: 0, left: 0 } });
+    // The selection, then the inspector measured at the right: the flight goes on, in the new room.
+    rerender({ defaultView: 'airfield', selection: { kind: 'stand', id: 'BN13' } });
+    rerender({ defaultView: 'airfield', selection: { kind: 'stand', id: 'BN13' }, insets: { right: 396 } });
+    expect(flights).toHaveLength(2);
+    expect(flights[1]).toMatchObject({
+      center: standPoint('BN13'), zoom: fits.ramp + 1.5, padding: { top: 0, right: 396, bottom: 0, left: 0 },
+    });
+    // Once the flight has ended, a new room flies to nothing more (the stand stays in sight).
+    act(() => {
+      map.moving = false;
+      fake.state.emit(map, 'moveend');
+    });
+    vi.mocked(map.flyTo).mockRestore();
+    vi.mocked(map.easeTo).mockRestore();
+    act(() => map.jumpTo({ center: standPoint('BN13'), zoom: fits.ramp + 1.5, padding: { top: 0, right: 396, bottom: 0, left: 0 } }));
+    const moves = map.cameraCalls.length;
+    rerender({ defaultView: 'airfield', selection: { kind: 'stand', id: 'BN13' }, insets: { right: 400 } });
+    expect(map.cameraCalls.slice(moves).filter(call => call.method !== 'setPadding')).toEqual([]);
+  });
+
+  it('a stand chosen takes the camera from the framed view: the room its inspector makes frames no view again', () => {
+    window.history.replaceState({}, '', PAGE);
+    const { map, rerender } = renderMap({ defaultView: 'airfield' });
+    loadStyle(map);
+    const before = { zoom: map.getZoom() };
+    // A stand in sight, chosen on the map: no move of its own, and its inspector's room keeps the camera.
+    rerender({ defaultView: 'airfield', selection: { kind: 'stand', id: 'A5' } });
+    const moves = map.cameraCalls.length;
+    rerender({ defaultView: 'airfield', selection: { kind: 'stand', id: 'A5' }, insets: { right: 396 } });
+    expect(map.cameraCalls.slice(moves).filter(call => call.method !== 'setPadding')).toEqual([]);
+    expect(map.getZoom()).toBeCloseTo(before.zoom, 9);
+    // Without a stand chosen the view held is framed again in a new room, as before (MON-03).
+    cleanup();
+    fake.state.reset();
+    const plain = renderMap({ defaultView: 'airfield' });
+    loadStyle(plain.map);
+    const fit = plain.map.getZoom();
+    plain.rerender({ defaultView: 'airfield', insets: { right: 396 } });
+    expect(plain.map.getZoom()).toBeLessThan(fit);
+  });
+
+  it('a stand the new room leaves out of sight is eased into it, at the same zoom', () => {
+    window.history.replaceState({}, '', PAGE);
+    const { map, rerender } = renderMap({ selection: { kind: 'stand', id: 'B21' } });
+    loadStyle(map);
+    const b21 = DRAWN.find(stand => stand.id === 'B21').geometry.center;
+    // Up close on B21, then a panel at the right wider than half the map covers it.
+    act(() => map.jumpTo({ center: b21, zoom: 18, originalEvent: new MouseEvent('wheel') }));
+    const moves = map.cameraCalls.length;
+    rerender({ selection: { kind: 'stand', id: 'B21' }, insets: { right: 900 } });
+    const eased = map.cameraCalls.slice(moves).filter(call => call.method !== 'setPadding');
+    expect(eased).toHaveLength(1);
+    expect(eased[0]).toMatchObject({ method: 'easeTo', options: { center: b21, zoom: 18, padding: { right: 900 } } });
+  });
+
+  // QA of 2026-11-29 (MON-RUEDA): a wheel or trackpad zoom ends with a moveend without a DOM event; it is the person's.
+  it('a wheel zoom, a drag or a rotation is the person\'s move: a new room keeps their camera', () => {
+    const { map, ref, rerender } = renderMap({ defaultView: 'region' });
+    loadStyle(map);
+    for (const [start, init] of [['zoomstart', { zoom: 9 }], ['dragstart', { center: [-68.2, 18.6] }],
+      ['rotatestart', { bearing: -20 }]]) {
+      // The view framed again, held until the gesture.
+      act(() => ref.current.flyToPreset('region'));
+      act(() => map.jumpTo(init));
+      act(() => {
+        fake.state.emit(map, start, { originalEvent: new WheelEvent('wheel') });
+        fake.state.emit(map, 'moveend');
+      });
+      const camera = { zoom: map.getZoom(), center: map.getCenter().toArray(), bearing: map.getBearing() };
+      rerender({ defaultView: 'region', insets: { left: 404 } });
+      rerender({ defaultView: 'region', insets: { left: 0 } });
+      expect({ zoom: map.getZoom(), center: map.getCenter().toArray(), bearing: map.getBearing() }, start).toEqual(camera);
+    }
+  });
+
   it('while placing, the pointer moves the ghost once per frame and the click reports the snapped point', async () => {
     const frames = [];
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => frames.push(callback));
@@ -2013,8 +2112,11 @@ describe('OccMap', () => {
     expect(all('.occ-map:has(> .occ-map-dock .occ-map-flyout[data-clear-right]:not([hidden]))')).toEqual([{
       '--occ-map-top-clear-right': 'calc(max(calc(var(--occ-map-rail) + var(--occ-map-gap) + 8px), var(--occ-map-clear-right)) + var(--occ-map-flyout-width) + 8px)' }]);
     // POS-02: a legend opened beside a panel at the right flies out left of it, or where it always was with none.
+    // POS-LEYENDA (2026-11-29): there it ends above the key of the bottom corners, which a narrow screen leaves under it.
     expect(all('.occ-map .occ-map-flyout[data-clear-right]')).toEqual([{
-      right: 'max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)))' }]);
+      right: 'max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)))',
+      'max-height': 'calc(100% + var(--occ-map-zoom-height) + 8px + var(--occ-map-gap) - max(var(--occ-map-gap), '
+        + 'var(--occ-map-inset-top, 0px)) - var(--occ-map-inset-bottom, 0px) - var(--occ-map-flyout-key-room))' }]);
     expect(all('.occ-map .occ-map-page-chips ~ .occ-map-source-status .occ-map-source-chips')).toEqual([
       { top: 'calc(var(--occ-map-inset-top, 0px) + var(--occ-map-gap) + 3.25rem)' }]);
     // The list of a map that cannot draw fills the area the floating panels leave, short of the column, so the

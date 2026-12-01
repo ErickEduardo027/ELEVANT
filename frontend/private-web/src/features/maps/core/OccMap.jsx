@@ -1124,6 +1124,10 @@ const OccMapView = forwardRef(function OccMapView({
   const framedRef = useRef(null);
   // applyView, for the callbacks declared before it (holdCamera).
   const applyViewRef = useRef(null);
+  // QA of 2026-11-29 (POS-ENCUADRE): the camera a move of the code is on its way to (moveCamera), while MapLibre still
+  // moves it. A new room set while it flies (the inspector a chosen stand opens) stops the flight (map.setPadding is a
+  // jumpTo), so the insets effect flies on to the same place in the new room.
+  const motionRef = useRef(null);
   // What the current engine was given or drew last; reset whenever an engine starts.
   const appliedRef = useRef({ padding: null, pitchMode: null, groups: null, selection: null });
   const pointerRef = useRef({ event: null, frame: 0 });
@@ -1298,12 +1302,15 @@ const OccMapView = forwardRef(function OccMapView({
     if (!engine?.map) return;
     // A move that is not a view's (applyView marks its own after) takes the camera from the framed view.
     framedRef.current = null;
+    motionRef.current = null;
     if (!animate) {
       engine.jumpTo(camera);
       return;
     }
     const { method, ...transition } = transitionFor(engine.getCamera()?.zoom, camera.zoom);
     engine[method]({ ...camera, ...transition });
+    // Noted after the call: MapLibre's stop of the move before ends it first, and a move that ended at once is done.
+    if (engine.isMoving?.()) motionRef.current = camera;
   }, []);
 
   const applyView = useCallback((view, { terminal = null, animate = true } = {}) => {
@@ -1400,6 +1407,7 @@ const OccMapView = forwardRef(function OccMapView({
   const jumpTo = useCallback(camera => {
     if (!engineRef.current?.map) return false;
     framedRef.current = null;
+    motionRef.current = null;
     engineRef.current.jumpTo(camera);
     return true;
   }, []);
@@ -1811,6 +1819,8 @@ const OccMapView = forwardRef(function OccMapView({
       pendingViewRef.current = null;
       framedRef.current = null;
     }
+    // A move of the code that ended has nowhere left to fly on to.
+    if (details?.byUser || !engineRef.current?.isMoving?.()) motionRef.current = null;
     // The zoom is written straight to the DOM, without a render: the visual suite reads it to see the camera move.
     rootRef.current?.setAttribute('data-occ-zoom', camera.zoom.toFixed(2));
     markProjection(rootRef.current, camera.zoom, globeBlendRef.current);
@@ -2114,6 +2124,27 @@ const OccMapView = forwardRef(function OccMapView({
     return true;
   }, [moveCamera]);
 
+  // QA of 2026-11-29 (POS-ENCUADRE, POS-LEYENDA): the chosen stand, when the room the insets leave (or less: `clear`,
+  // `{ top, right, bottom, left }` in px from the map's edges, what a menu of the rail covers too) no longer has it in
+  // sight, is eased into that room at the same zoom; the map's own padding stays the insets'. False when nothing moves.
+  const keepStandInSight = useCallback((clear = null) => {
+    const engine = engineRef.current;
+    const { selection: chosen, attached: drawn, padding: inset } = latest.current ?? {};
+    const code = chosen?.kind === 'stand' ? mapStandCode(chosen.id) || null : null;
+    const geometry = code === null ? null : findStandByCode(drawn, code)?.geometry;
+    const camera = engine?.map ? engine.getCamera() : null;
+    if (!camera || !Array.isArray(geometry?.polygon)) return false;
+    const room = clear === null ? inset
+      : Object.fromEntries(INSET_SIDES.map(side => [side, Math.max(inset[side], Math.max(0, Number(clear?.[side]) || 0))]));
+    const bounds = engine.getVisibleBounds(room);
+    if (bounds === null || !isOutsideSafeArea(boxOfPoints(geometry.polygon), bounds)) return false;
+    // The centre of that room, from the centre of the insets' room.
+    const offset = [(room.left - room.right - inset.left + inset.right) / 2, (room.top - room.bottom - inset.top + inset.bottom) / 2];
+    moveCamera({ center: geometry.center, zoom: camera.zoom, padding: inset,
+      ...(offset[0] !== 0 || offset[1] !== 0 ? { offset } : {}) });
+    return true;
+  }, [moveCamera]);
+
   // «Seguir en 3D», one frame (CN-30, kinematics/orbitCamera.js): what the person holds and the automatic turn move the
   // orbit by the frame's time; the camera flies in from where it was, then eases every frame onto the orbit round the
   // aircraft where this frame draws it (followedItemAt: the pivot, at its height above the field), so it never jitters or jumps;
@@ -2266,6 +2297,11 @@ const OccMapView = forwardRef(function OccMapView({
   // zoom or a tilt keeps following with what the person chose; a rotation is the person's anyway.
   const handleGesture = useCallback(({ kind }) => {
     const applied = appliedRef.current;
+    // QA of 2026-11-29 (MON-RUEDA): a pan, a zoom (the wheel, a trackpad), a rotation or a tilt is the person's move
+    // from its start: the framed view no longer holds, so a panel folded or a window resized keeps their camera.
+    framedRef.current = null;
+    pendingViewRef.current = null;
+    motionRef.current = null;
     const state = applied.follow;
     if (!state?.on) return;
     state.transition = false;
@@ -2616,16 +2652,23 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     if (!engine || applied.padding === padding) return;
     applied.padding = padding;
+    // QA of 2026-11-29 (POS-ENCUADRE): a move of the code still on its way (a stand chosen in the search or the list,
+    // whose inspector makes this new room) is stopped by the new padding; it flies on to the same place in the new
+    // room, clear of the panel. Not a view's (framedRef: framed again below) nor follow mode's.
+    const flying = framedRef.current === null && !applied.follow?.on && engine.isMoving?.() && !engine.isInteracting()
+      ? motionRef.current : null;
     engine.setInsets(latest.current.panelInsets, padding);
     // A window resized in one step measures the panels before MapLibre resizes its canvas (TRB-02): the map takes its
     // new size first, and its resize refits (onResize); else the fits follow the new room here.
     if (!engine.syncSize()) refit();
+    if (flying) moveCamera({ ...flying, padding });
+    else if (framedRef.current === null && !applied.follow?.on && !engine.isInteracting()) keepStandInSight();
     updateOnScreen();
     if (applied.follow?.on) {
       applied.follow.converged = false;
       applied.loop?.wake();
     }
-  }, [padding, refit, updateOnScreen]);
+  }, [padding, refit, updateOnScreen, moveCamera, keepStandInSight]);
 
   // New stands may change what frames the views and what is on screen.
   useEffect(() => {
@@ -3247,6 +3290,9 @@ const OccMapView = forwardRef(function OccMapView({
     applyStandFlags(standFlags({ hover, selected: code, related, stands: attached }));
     if (code === applied.easedFor) return;
     applied.easedFor = code;
+    // QA of 2026-11-29 (POS-ENCUADRE): a stand chosen takes the camera from the framed view, so the room its inspector
+    // makes frames no view again over it; the stand is what the camera keeps in sight from now on.
+    if (code !== null) framedRef.current = null;
     const focused = focusRef.current;
     focusRef.current = null;
     if (code !== null && focused !== code) easeToStand(code);
@@ -3497,9 +3543,10 @@ const OccMapView = forwardRef(function OccMapView({
     flyToPreset,
     flyToStand,
     flyToFlight,
+    keepStandInSight,
   }), [
     engineStatus, basemapStatus, activeView, views, fits, thresholds, standsOnScreen, chipsOnScreen, standMarksOnScreen,
-    flightsOnScreen, airfieldOnScreen, requestView, flyToPreset, flyToStand, flyToFlight,
+    flightsOnScreen, airfieldOnScreen, requestView, flyToPreset, flyToStand, flyToFlight, keepStandInSight,
   ]);
   // With the traffic on screen and its source (PR M5), for the legend and the status over the map, and the layers menu;
   // and the references on screen (PR M8), for the legend.

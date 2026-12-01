@@ -882,6 +882,31 @@ describe('MapLegend', () => {
     expect(panel).not.toHaveAttribute('data-clear-right');
   });
 
+  // QA of 2026-11-29 (POS-LEYENDA): at 1366 px the legend opened beside the inspector covered the chosen stand.
+  it('opened beside a panel at the right, asks the map to keep the chosen stand clear of it too', () => {
+    const keepStandInSight = vi.fn();
+    const base = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'], keepStandInSight };
+    const view = beside => (
+      <OccMapContext.Provider value={base}>
+        <div className="occ-map" data-testid="map-box"><MapLegend besideRightPanel={beside} /></div>
+      </OccMapContext.Provider>);
+    const box = (left, right) => ({ left, right, top: 0, bottom: 768, width: right - left, height: 768, x: left, y: 0 });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function boxOf() {
+      if (this.dataset.testid === 'map-box') return box(0, 1366);
+      if (this.classList.contains('occ-map-flyout')) return box(530, 850);
+      return box(0, 0);
+    });
+    const { rerender } = render(view(false));
+    // Open with no panel beside it, it asks nothing; the panel opens and the legend steps aside.
+    expect(keepStandInSight).not.toHaveBeenCalled();
+    rerender(view(true));
+    expect(keepStandInSight).not.toHaveBeenCalled();
+    // Opened by hand beside the panel: the room left of it, 8 px clear.
+    fireEvent.click(screen.getByRole('button', { name: 'Leyenda' }));
+    expect(keepStandInSight).toHaveBeenCalledTimes(1);
+    expect(keepStandInSight).toHaveBeenCalledWith({ right: 1366 - 530 + 8 });
+  });
+
   it('shares its place with the layers menu: opening one folds the other (CN-32)', () => {
     const value = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'], layersMenuOpen: false, setLayersMenuOpen: vi.fn() };
     const { rerender } = render(<OccMapContext.Provider value={value}><MapLegend /></OccMapContext.Provider>);

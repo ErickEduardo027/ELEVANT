@@ -1061,9 +1061,12 @@ export function createMapEngine({
       if (key?.type === 'keydown' && PAN_KEYS.has(key.key) && !key.shiftKey) gesture('pan');
     });
     listen('move', syncScaleUnit);
+    // QA of 2026-11-29 (MON-RUEDA): MapLibre 6.16 ends a wheel or trackpad zoom with a moveend that carries no DOM
+    // event, though its zoomstart carried the wheel's; a move a person's gesture started is theirs however it ends.
     listen('moveend', event => {
+      const byUser = Boolean(event?.originalEvent) || interacting;
       interacting = false;
-      onCamera?.(readCamera(), { byUser: Boolean(event?.originalEvent) });
+      onCamera?.(readCamera(), { byUser });
     });
     // At rest, the globe's programs (PERF-FLUIDEZ): the warm-up starts on the first idle of each painter (a context
     // restored brings a new one), asks for one frame so it sees the programs drawn, and links one per idle callback.
@@ -1562,6 +1565,11 @@ export function createMapEngine({
         return;
       }
       applyLimits(limits);
+    },
+
+    /** Whether the camera is moving now, by a person or by a move the code made (MapLibre's isMoving). */
+    isMoving() {
+      return live() && map.isMoving?.() === true;
     },
 
     /** Whether a person is moving the map now (see `onUserGesture`): a move then must not take the camera from them. */

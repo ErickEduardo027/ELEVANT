@@ -48,6 +48,9 @@
   /* The room the key at the bottom left leaves for MapLibre's nautical scale in the bottom right corner: the scale is
      126 px wide in Rampa (PAN-13 and MON-15, 29 November 2026; 7rem, 112 px, let the altitude scale run under it). */
   --occ-map-scale-room: 9rem;
+  /* The height a legend flying out beside a panel at the right leaves for the key of the bottom corners
+     (POS-LEYENDA, 2026-11-29): the credit, the altitude scale over it and their gaps. */
+  --occ-map-flyout-key-room: 6rem;
   isolation: isolate;
   /* The map is the container of its narrow-map rule below (its root fills its parent, so its size does not depend on
      what it holds). */
@@ -271,6 +274,11 @@
    its close button; with no panel there it stays where it is. */
 .occ-map .occ-map-flyout[data-clear-right] {
   right: max(calc(100% + 8px), calc(var(--occ-map-clear-right) - var(--occ-map-gap)));
+  /* POS-LEYENDA (2026-11-29): there it also ends above the key of the bottom corners (the credit, the altitude scale
+     and the nautical scale), which a narrow screen leaves under it, and scrolls the rest. */
+  max-height: calc(100% + var(--occ-map-zoom-height) + 8px + var(--occ-map-gap)
+    - max(var(--occ-map-gap), var(--occ-map-inset-top, 0px)) - var(--occ-map-inset-bottom, 0px)
+    - var(--occ-map-flyout-key-room));
 }
 
 /* The states at the top centre of the area in sight keep clear of a data block docked at its top left and of an open

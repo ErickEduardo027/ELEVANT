@@ -1815,6 +1815,22 @@ describe('map engine', () => {
     expect(quiet.engine.isInteracting()).toBe(false);
   });
 
+  // QA of 2026-11-29 (MON-RUEDA): MapLibre 6.16 ends a wheel or trackpad zoom with a moveend without a DOM event.
+  it('a move a person started is theirs even when its moveend carries no DOM event; isMoving reads MapLibre', () => {
+    const onCamera = vi.fn();
+    const { engine, map, state } = ready(setup({ onCamera, camera: { center: [-68.36, 18.57], zoom: 12 } }));
+    state.emit(map, 'zoomstart', { originalEvent: new WheelEvent('wheel') });
+    state.emit(map, 'moveend');
+    expect(onCamera).toHaveBeenLastCalledWith(expect.any(Object), { byUser: true });
+    // The next move the code makes is not.
+    engine.jumpTo({ zoom: 13 });
+    expect(onCamera).toHaveBeenLastCalledWith(expect.any(Object), { byUser: false });
+    expect(engine.isMoving()).toBe(false);
+    map.moving = true;
+    expect(engine.isMoving()).toBe(true);
+    map.moving = false;
+  });
+
   it('getViewport is the size of the map on screen, or nothing without one', () => {
     const { engine, state, map } = ready(setup());
     expect(engine.getViewport()).toEqual({ width: 1440, height: 900 });

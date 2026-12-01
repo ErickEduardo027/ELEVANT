@@ -395,6 +395,9 @@ function WideEntry({ swatch, name, hint }) {
   );
 }
 
+// The room the chosen stand keeps from a legend open beside the inspector (POS-LEYENDA).
+const LEGEND_STAND_GAP_PX = 8;
+
 /**
  * The legend of a map (owner request: every map shows its legend). It lists only what is on screen: inside an OccMap
  * the flights drawn there, the terminal chips (below the stand polygons), the states of the stands whose polygon is
@@ -434,7 +437,7 @@ export default function MapLegend(props) {
   const {
     standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
     activeView, referencesOnScreen, layersMenuOpen = false, setLayersMenuOpen, follow, views, boardFilter = false,
-    view3d, weatherMenuOpen = false, setWeatherMenuOpen,
+    view3d, weatherMenuOpen = false, setWeatherMenuOpen, keepStandInSight,
   } = useOccMap();
   // PERF-FLUIDEZ (2026-11-29): the map's context changes with everything it shares (the motion, the tooltip, the
   // runway in use…); the legend renders only when what it reads of it does.
@@ -444,7 +447,7 @@ export default function MapLegend(props) {
       trafficOnScreen={trafficOnScreen} layers={layers} activeView={activeView} referencesOnScreen={referencesOnScreen}
       layersMenuOpen={layersMenuOpen} setLayersMenuOpen={setLayersMenuOpen} following={follow?.following === true}
       views={views} boardFilter={boardFilter} models3d={view3d?.on === true} liveries3d={view3d?.liveries === true}
-      weatherMenuOpen={weatherMenuOpen} setWeatherMenuOpen={setWeatherMenuOpen} />
+      weatherMenuOpen={weatherMenuOpen} setWeatherMenuOpen={setWeatherMenuOpen} keepStandInSight={keepStandInSight} />
   );
 }
 
@@ -452,7 +455,7 @@ const LegendPanel = memo(function LegendPanel({
   stands, bounds = null, defaultOpen = true, foldKey = null, memoryId = null, besideRightPanel = false, className = '',
   standsOnScreen, chipsOnScreen, standMarksOnScreen, flightsOnScreen, airfieldOnScreen, trafficOnScreen, layers,
   activeView, referencesOnScreen, layersMenuOpen, setLayersMenuOpen, following, views, boardFilter, models3d, liveries3d,
-  weatherMenuOpen = false, setWeatherMenuOpen,
+  weatherMenuOpen = false, setWeatherMenuOpen, keepStandInSight,
 }) {
   const theme = useOptionalTheme()?.theme;
   const { t, language } = useTranslation(mapMessages);
@@ -494,6 +497,18 @@ const LegendPanel = memo(function LegendPanel({
   const shownOpen = open && !asideForFollow && !asideForPanel;
   const panelId = useId();
   const rootRef = useRef(null);
+  const panelRef = useRef(null);
+  // QA of 2026-11-29 (POS-LEYENDA): opened beside the panel at the right (a narrow screen leaves little map left of it),
+  // the legend asks the map to ease the chosen stand clear of it too, so it never covers that stand.
+  const besideOpen = shownOpen && rightPanel;
+  useEffect(() => {
+    const panel = panelRef.current;
+    const map = panel?.closest('.occ-map');
+    if (!besideOpen || !map || typeof keepStandInSight !== 'function') return;
+    const own = panel.getBoundingClientRect();
+    if (!(own.width > 0)) return;
+    keepStandInSight({ right: Math.ceil(map.getBoundingClientRect().right - own.left + LEGEND_STAND_GAP_PX) });
+  }, [besideOpen, keepStandInSight]);
   const buttonRef = useRef(null);
   // Esc inside the open legend (its button or its panel) folds it and gives the focus back to its button, as the layers
   // menu that opens in the same place (MapLayersMenu.jsx; TRA-17, QA of 2026-11-28). A listener of its own on the
@@ -557,7 +572,7 @@ const LegendPanel = memo(function LegendPanel({
   return (
     // No position of its own: the panel is placed against the rail (occ-map.css), as the layers menu's.
     <div ref={rootRef} data-testid="map-legend" className={className || undefined}>
-      <div id={panelId} hidden={!shownOpen} data-clear-right={rightPanel ? '' : undefined}
+      <div ref={panelRef} id={panelId} hidden={!shownOpen} data-clear-right={rightPanel ? '' : undefined}
         className={`${RAIL_FLYOUT} w-max max-w-xs overflow-y-auto`}>
         <ul aria-label={t('legend.title')} className="grid grid-cols-2 gap-y-1.5 text-sm text-occ-text">
           {traffic.map(entry => (
