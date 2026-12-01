@@ -69,6 +69,7 @@ public sealed class AssignOccOperationHandler(
             return AssignOccOperationResult.Success(writeResult.Assignment!);
         }
 
+        // CN-62: a refusal keeps its code and, for an agent who is not eligible, the reasons and the missing permits.
         return AssignOccOperationResult.Failed(writeResult.Failure switch
         {
             OccAssignmentWriteFailure.NotFound => OccPlanningFailure.NotFound,
@@ -77,6 +78,10 @@ public sealed class AssignOccOperationHandler(
                 OccPlanningFailure.PreconditionFailed,
             _ => throw new InvalidOperationException(
                 "Unsupported OCC assignment write failure."),
-        });
+        }, writeResult.Code) with
+        {
+            Reasons = writeResult.Reasons,
+            MissingPermits = writeResult.MissingPermits,
+        };
     }
 }
