@@ -70,6 +70,16 @@ type CommandOutcome =
   | Readonly<{ state: 'waiting'; issue?: MobileServiceError }>;
 const outcomes = new Map<string, CommandOutcome>();
 const MAXIMUM_OUTCOMES = 200;
+/**
+ * CN-53: how long a screen waits for ELEVANT's answer to a command it sent. After it the command shows as saved on the
+ * device (it is, with its key) and the queue sends it on its own, however long the queue takes.
+ */
+export const FLIGHT_REPORT_SCREEN_WAIT_MS = 20_000;
+/**
+ * CN-53: the commands whose screen stopped waiting. Their answer reaches the screens through the queue (the items and
+ * the revisions), so it is not kept for anyone; a final answer also ends the mark.
+ */
+const abandoned = new Set<string>();
 /** Accounts whose commands reserved by an older version were already moved into the queue. */
 const importedAccounts = new Set<string>();
 
@@ -81,8 +91,35 @@ function publish(change: Partial<FlightReportSnapshot>) {
 function remember(idempotencyKey: string, outcome: CommandOutcome) {
   const key = idempotencyKey.toLowerCase();
   outcomes.delete(key);
+  if (abandoned.has(key)) {
+    if (outcome.state !== 'waiting') abandoned.delete(key);
+    return;
+  }
   outcomes.set(key, outcome);
   while (outcomes.size > MAXIMUM_OUTCOMES) outcomes.delete(outcomes.keys().next().value as string);
+}
+
+/** CN-53: nobody waits for this command any more; what the queue learns about it is not kept. */
+function abandon(idempotencyKey: string) {
+  const key = idempotencyKey.toLowerCase();
+  outcomes.delete(key);
+  abandoned.delete(key);
+  abandoned.add(key);
+  while (abandoned.size > MAXIMUM_OUTCOMES) abandoned.delete(abandoned.values().next().value as string);
+}
+
+/**
+ * Whether the queue's run ended within `waitMs` (CN-53). When it did not, it keeps running on its own; a run that fails
+ * in time fails here as it did before.
+ */
+async function flushedWithin(waitMs: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), waitMs); });
+  try {
+    return await Promise.race([flushFlightReport().then(() => true as const), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The queue and its sync state; the listener gets the current value at once. */
@@ -141,7 +178,9 @@ const sessionFailure = (issue: MobileServiceError) =>
  * the command waits on the device (no signal, ELEVANT unavailable, an earlier command of the operation still waiting);
  * it then goes out on its own. A refusal is thrown as the error its Problem Details code explains, and with
  * `discardRefused` it leaves the queue: the agent saw it on the screen that sent it. A revoked session is thrown
- * as well. With `idempotencyKey` a command already in the queue is sent again, never a second one.
+ * as well. With `idempotencyKey` a command already in the queue is sent again, never a second one. CN-53: the screen
+ * waits FLIGHT_REPORT_SCREEN_WAIT_MS at most; a command ELEVANT has not answered by then waits on the device, and a
+ * refusal that comes later stays in «Sincronización», since no screen showed it.
  */
 export async function sendFlightReportCommand(command: FlightReportCommand, options: Readonly<{
   idempotencyKey?: string; replaces?: string; discardRefused?: boolean;
@@ -152,8 +191,18 @@ export async function sendFlightReportCommand(command: FlightReportCommand, opti
   const idempotencyKey = (options.idempotencyKey ?? Crypto.randomUUID()).toLowerCase();
   publish({ items: await enqueueFlightReportCommand(accountId, command, idempotencyKey, serverNow(), options.replaces) });
   outcomes.delete(idempotencyKey);
-  await flushFlightReport();
+  // The same key sent again: a screen waits for it once more.
+  abandoned.delete(idempotencyKey);
+  const finished = await flushedWithin(FLIGHT_REPORT_SCREEN_WAIT_MS);
   const outcome = outcomes.get(idempotencyKey);
+  if (!finished && outcome?.state !== 'sent' && outcome?.state !== 'blocked') {
+    // CN-53: the queue is still on its way (a connection that hangs after airplane mode, a long run): the command is
+    // on the device with its key and goes out on its own; the screen learns the answer from the queue.
+    abandon(idempotencyKey);
+    const issue = outcome?.issue;
+    if (issue && sessionFailure(issue)) throw issue;
+    return { state: 'queued', idempotencyKey, ...(issue ? { issue } : {}) };
+  }
   outcomes.delete(idempotencyKey);
   if (outcome?.state === 'sent') return { state: 'sent', result: outcome.result, idempotencyKey };
   if (outcome?.state === 'blocked') {
@@ -593,6 +642,7 @@ function transitionRank(entry: LegacyRampCommand) {
 
 /** The agent discards a command the server rejected, after reviewing it in «Sincronización». */
 export async function discardFlightReportItem(idempotencyKey: string) {
+  abandoned.delete(idempotencyKey.toLowerCase());
   const identity = await getMobileSessionIdentity();
   const discarded = snapshot.items.find(item => item.idempotencyKey === idempotencyKey);
   if (discarded?.command.kind === 'damagePhoto') forgetWalkaroundPhoto(discarded.command.fileUri);
@@ -622,6 +672,12 @@ export async function retryFlightReportItem(idempotencyKey: string) {
 export function resetFlightReportForTests() {
   snapshot = { items: [], syncing: false, confirmed: {}, documents: {}, charters: {}, revisions: {} };
   outcomes.clear();
+  abandoned.clear();
   importedAccounts.clear();
   lastStop = undefined;
+}
+
+/** Test hook: the commands whose last outcome the module keeps for a screen that waits (CN-53). */
+export function flightReportOutcomeKeysForTests(): readonly string[] {
+  return [...outcomes.keys()];
 }

@@ -331,10 +331,20 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
       serviceRequestRef.current?.abort();
       submissionRequestRef.current?.abort();
       correctionRequestRef.current?.abort();
+      // CN-53: leaving the screen ends its waits. What the agent tapped stays in the device's queue and goes out on its
+      // own; back on the screen every button answers again, and a late answer of these requests changes nothing.
+      startRequestRef.current = null;
+      serviceRequestRef.current = null;
+      submissionRequestRef.current = null;
+      correctionRequestRef.current = null;
       startInFlightRef.current = false;
       serviceInFlightRef.current = false;
       submissionInFlightRef.current = false;
       correctionInFlightRef.current = false;
+      setStarting(false);
+      setBusyServiceId(null);
+      setSubmitting(false);
+      setCorrecting(false);
     };
   }, [id, load, readChecklist]));
 
@@ -408,10 +418,11 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         message: 'No pudimos iniciar la operación. Actualiza el detalle y vuelve a intentarlo.',
       });
     } finally {
+      // CN-53: the start's own request ends its busy state, aborted or not; a newer request keeps its own.
       if (startRequestRef.current === request) {
         startRequestRef.current = null;
         startInFlightRef.current = false;
-        if (!request.signal.aborted) setStarting(false);
+        setStarting(false);
       }
     }
   }, [load, operation, queueItems]);
@@ -513,10 +524,11 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         },
       }));
     } finally {
+      // CN-53: the service's own request ends its busy state, aborted or not; a newer request keeps its own.
       if (serviceRequestRef.current === request) {
         serviceRequestRef.current = null;
         serviceInFlightRef.current = false;
-        if (!request.signal.aborted) setBusyServiceId(null);
+        setBusyServiceId(null);
       }
     }
   }, [load, operation, queueItems]);
@@ -586,11 +598,13 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
       }
       try {
         const pending = await readRampOperationPendingSubmission(operation.operation.id);
+        if (request.signal.aborted) return;
         setPendingSubmission(pending);
         if (pending) setSubmissionNote(pending.request.agentNote ?? '');
         setSubmissionReconciliationRequired(false);
         setSubmissionNotice(submissionErrorNotice(error, Boolean(pending)));
       } catch {
+        if (request.signal.aborted) return;
         setSubmissionReconciliationRequired(true);
         setSubmissionNotice({
           tone: 'error',
@@ -600,10 +614,11 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         });
       }
     } finally {
+      // CN-53: the hand-off's own request ends its busy state, aborted or not; a newer request keeps its own.
       if (submissionRequestRef.current === request) {
         submissionRequestRef.current = null;
         submissionInFlightRef.current = false;
-        if (!request.signal.aborted) setSubmitting(false);
+        setSubmitting(false);
       }
     }
   }, [
@@ -639,6 +654,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         } }
         : current);
       await load(true);
+      if (request.signal.aborted) return;
       // N1: the correction brings a new checklist, which the close waits for again.
       void readChecklist();
       setCorrectionNotice({
@@ -656,6 +672,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
       }
       try {
         const pending = await readPendingRampCorrection(operation.operation.id);
+        if (request.signal.aborted) return;
         setCorrectionPending(pending);
         setCorrectionNotice({
           tone: 'warning', title: pending ? 'Corrección por confirmar' : 'No se abrió la corrección',
@@ -664,15 +681,17 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
             : 'Actualiza el detalle y comprueba que OCC devolvió la operación.',
         });
       } catch {
+        if (request.signal.aborted) return;
         setCorrectionNotice({ tone: 'error', title: 'Corrección sin confirmar',
           message: 'No pudimos confirmar la corrección guardada en esta tablet. Actualiza el detalle antes de ' +
             'volver a intentarlo.' });
       }
     } finally {
+      // CN-53: the correction's own request ends its busy state, aborted or not; a newer request keeps its own.
       if (correctionRequestRef.current === request) {
         correctionRequestRef.current = null;
         correctionInFlightRef.current = false;
-        if (!request.signal.aborted) setCorrecting(false);
+        setCorrecting(false);
       }
     }
   }, [cached, correctionPending, load, operation, readChecklist]);
