@@ -3453,6 +3453,36 @@ Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
 SQL de la API en LocalDB; no se revisó en un navegador ni en el VPS, y nada de
 esto acredita un despliegue.
 
+### Una rotación no deshace un aterrizaje (29 de noviembre, R4-ESTADOS)
+
+Rama `fix/occ-r4-estados`, sin desplegar. Las decisiones están en la nota del 29
+de noviembre de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md)
+sobre R4-ESTADOS.
+
+- **La llegada aterrizada sigue aterrizada.** Cuando su avión despega como el
+  vuelo siguiente (TS286 → TS287, C-GOIE), el avión pasa a la salida de la
+  misma visita o queda como otro tráfico. La llegada no vuelve a «Debía llegar
+  … hace 1 h 47 min» ni a «est.», y «Seguir en 3D» sobre ella no sigue nada en
+  el aire
+  ([regla](../../frontend/private-web/src/features/maps/core/airborneDeparture.js)).
+  En la API, el emparejador da el avión al vuelo cuyo indicativo emite si la
+  matrícula solo nombra vuelos que ya ocurrieron.
+- **En tierra es aterrizada.** Una llegada cuyo avión el ADS-B muestra en
+  tierra en el aeródromo después de su hora dice «Aterrizó 20:57 · ADS-B est.»
+  y «aterrizó hace 6 min» antes de la siguiente lectura del proveedor.
+- **«llega en N min» solo de lo que se acerca.** El panel de «Seguir en 3D»
+  muestra la distancia sin la cuenta cuando el avión se aleja de Punta Cana o
+  es una salida.
+- **Una salida vista en el aire sigue en el aire.** La pestaña la recuerda
+  durante la jornada
+  ([memoria](../../frontend/private-web/src/features/maps/core/airborneMemory.js)).
+  Al salir de la cobertura ADS-B la salida dice «En vuelo» o «Salió … est.» y
+  no vuelve a «Debía salir».
+
+Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
+unitarias del emparejador de la API. No se revisó en un navegador ni en el VPS,
+y nada de esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
