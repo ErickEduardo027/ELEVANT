@@ -329,6 +329,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const mapFollow = useOccMap()?.follow ?? null;
   const three = mapFollow?.three ?? null;
   const turnaroundHintId = useId();
+  const followHintId = useId();
   const departedAirborne = useDepartedAirborne();
   // R4-SEGUIR: over the map, the block reports where it sits, again whenever it or the map changes size (hidden, it
   // reports nothing), so the 2D «Seguir» frames the aircraft out from under it.
@@ -382,10 +383,14 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;
-  // R4-SEGUIR: «Seguir» and «Seguir en 3D» wait, disabled, while the aircraft has no known position at all (the map that
-  // follows says so too), and their title says why; a stale one is followed where it was last seen.
+  // R4-SEGUIR: «Seguir» and «Seguir en 3D» wait while the aircraft has no known position at all (the map that follows
+  // says so too), and say why; a stale one is followed where it was last seen. Review of 1 December 2026: aria-disabled
+  // rather than disabled, as «Ver escala» (MON-11), so the buttons keep their focus and the reason reaches the keyboard
+  // and a screen reader through an sr-only hint (aria-describedby), not only the title a touch screen never shows.
   const cannotFollow = aircraft === null || mapFollow?.blocked === 'noPosition';
   const cannotFollowTitle = cannotFollow ? t('follow.unavailable') : undefined;
+  const followWaits = cannotFollow && following !== true;
+  const follow3dWaits = cannotFollow && three !== null && !three.on;
   // What the motion says of it (PR M6): its plan's status, said once (a cancelled demo's time line already says it),
   // and whether the part it is in had to be scaled.
   const status = flight !== null ? statusLine(telemetry, tk) : null;
@@ -495,9 +500,10 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
               type="button"
               aria-pressed={following === true}
               aria-keyshortcuts="S"
-              disabled={following !== true && cannotFollow}
+              aria-disabled={followWaits ? 'true' : undefined}
+              aria-describedby={followWaits ? followHintId : undefined}
               title={following !== true ? cannotFollowTitle : undefined}
-              onClick={onFollow}
+              onClick={followWaits ? undefined : onFollow}
               className={following === true ? ACTION_ON : (cannotFollow ? ACTION_OFF : ACTION)}
             >
               {t('follow.label')}
@@ -507,14 +513,17 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
             <button
               type="button"
               aria-pressed={three.on}
-              disabled={!three.on && cannotFollow}
+              aria-disabled={follow3dWaits ? 'true' : undefined}
+              aria-describedby={follow3dWaits ? followHintId : undefined}
               title={!three.on ? cannotFollowTitle : undefined}
-              onClick={three.on ? three.stop : three.start}
+              onClick={follow3dWaits ? undefined : (three.on ? three.stop : three.start)}
               className={three.on ? ACTION_ON : (cannotFollow ? ACTION_OFF : ACTION)}
             >
               {t('follow.label3d')}
             </button>
           )}
+          {onFollow !== null && (followWaits || follow3dWaits)
+            ? <span id={followHintId} className="sr-only">{t('follow.unavailable')}</span> : null}
           {flight !== null && !embedded && (links.turnaround !== null
             ? <Link href={links.turnaround} className={ACTION}>{t('dataBlock.viewTurnaround')}</Link>
             // MON-11/PAN-15 (QA of Monitoreo, 2026-11-28): not imported yet, «Ver escala» says why on hover and to a
