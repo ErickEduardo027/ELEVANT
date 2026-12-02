@@ -27,7 +27,7 @@ export type ChargesExecutionClosed = 'closed' | 'returned';
 
 const CLOSED_NOTES: Readonly<Record<ChargesExecutionClosed, string>> = {
   closed: 'La ejecución está cerrada: ya no puedes cambiar los cargos desde la tablet.',
-  returned: 'Abre la corrección para volver a marcar cargos.',
+  returned: 'Para volver a marcar cargos, toca ABRIR CORRECCIÓN en «Servicios» o en «Cierre».',
 };
 
 /**

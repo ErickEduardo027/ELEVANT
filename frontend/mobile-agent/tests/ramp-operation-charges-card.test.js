@@ -172,7 +172,7 @@ describe('a closed execution explains itself once (N1)', () => {
   it('in a returned operation it points to the correction', async () => {
     mockGet.mockResolvedValue({ charges: readOnly(), fromCache: false });
     const tree = await render(finished, { executionClosed: 'returned' });
-    expect(lines(tree)).toContain('Abre la corrección para volver a marcar cargos.');
+    expect(lines(tree)).toContain('Para volver a marcar cargos, toca ABRIR CORRECCIÓN en «Servicios» o en «Cierre».');
     expect(JSON.stringify(tree.toJSON())).not.toContain(SERVICE_HINT);
     expect(JSON.stringify(tree.toJSON())).not.toContain('La ejecución está cerrada');
   });
@@ -190,6 +190,6 @@ describe('a closed execution explains itself once (N1)', () => {
     const tree = await render([{ ...services[0], status: 'Planned' }]);
     expect(lines(tree)).toContain(SERVICE_HINT);
     expect(JSON.stringify(tree.toJSON())).not.toContain('La ejecución está cerrada');
-    expect(JSON.stringify(tree.toJSON())).not.toContain('Abre la corrección');
+    expect(JSON.stringify(tree.toJSON())).not.toContain('ABRIR CORRECCIÓN');
   });
 });

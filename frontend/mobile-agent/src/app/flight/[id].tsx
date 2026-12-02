@@ -34,6 +34,7 @@ import {
   type ServiceExecutionNotice,
 } from '../../components/ramp-service-execution-card';
 import { RampOperationChargesCard, type ChargesExecutionClosed } from '../../components/ramp-operation-charges-card';
+import { ReturnedCorrection, returnedCorrectionStage } from '../../components/returned-correction';
 import { OperationTabBar } from '../../components/operation-tab-bar';
 import {
   assignmentPositionLabel,
@@ -633,7 +634,10 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
   ]);
 
   const reopenCorrection = useCallback(async () => {
-    if (correctionInFlightRef.current || !operation || cached ||
+    // CN-58: the start card, «Servicios» and «Cierre» offer the same command; one tap opens the correction once, and
+    // not while another command of the operation is going out.
+    if (correctionInFlightRef.current || startInFlightRef.current || serviceInFlightRef.current ||
+        submissionInFlightRef.current || !operation || cached ||
         (!correctionPending && (operation.operation.status !== 'Returned' ||
           operation.review?.status !== 'Returned' ||
           !operation.review.returnReason))) return;
@@ -696,14 +700,18 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
     }
   }, [cached, correctionPending, load, operation, readChecklist]);
 
+  // CN-58: the dialog confirms with the screen as it is then, so a second dialog confirmed after the correction opened
+  // finds it open and does nothing.
+  const reopenCorrectionRef = useRef(reopenCorrection);
+  useEffect(() => { reopenCorrectionRef.current = reopenCorrection; }, [reopenCorrection]);
   const confirmCorrection = useCallback(() => {
-    if (correctionPending) { void reopenCorrection(); return; }
+    if (correctionPending) { void reopenCorrectionRef.current(); return; }
     Alert.alert('Abrir corrección',
       'Se creará un checklist nuevo. El envío anterior, sus respuestas y la decisión de OCC permanecerán intactos.', [
         { text: 'Cancelar', style: 'cancel' },
-        { text: 'Abrir corrección', onPress: () => void reopenCorrection() },
+        { text: 'Abrir corrección', onPress: () => void reopenCorrectionRef.current() },
       ]);
-  }, [correctionPending, reopenCorrection]);
+  }, [correctionPending]);
 
   // Un handler estable por servicio: escribir la nota de traspaso u otros campos
   // no vuelve a renderizar las tarjetas de servicio memoizadas.
@@ -804,11 +812,15 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
   // under its card. Every section stays mounted and the hidden ones are only not displayed, so switching tabs never
   // loses what the agent typed or drew (a draft, a signature, a note) and the flow is the same.
   const tabbed = shown.operation.status !== 'Assigned';
+  // CN-58/57: OCC returned the operation (the start card, «Servicios» and «Cierre» offer its correction), or the
+  // correction is open (the summary keeps OCC's reason in sight).
+  const correctionStage = returnedCorrectionStage(operation.operation.status, operation.review, correctionPending);
   const progress = operationTabProgress({
     requirements,
     services: shown.services,
     returned: operation.review?.status === 'Returned' || correctionPending,
     closed: !executing && !notStarted && shown.operation.status !== 'Returned',
+    correctionToOpen: correctionStage === 'returned',
   });
 
   const cachedBanner = cached && (
@@ -828,8 +840,25 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
     />
   );
 
+  // CN-58/57: the correction's one block, wherever the agent looks; every place shares the one command and its state.
+  const correctionBlock = (framed: boolean) => correctionStage && (
+    <ReturnedCorrection
+      cached={cached}
+      framed={framed}
+      notice={correctionNotice}
+      onOpen={confirmCorrection}
+      opening={correcting}
+      otherBusy={starting || submitting || busyServiceId !== null}
+      pending={correctionPending}
+      review={operation.review}
+      stage={correctionStage}
+    />
+  );
+  const returnedToCorrect = correctionStage === 'returned';
+
   const startControl = (
     <OperationStartControl
+      correction={returnedToCorrect ? correctionBlock(false) : undefined}
       notice={startNotice}
       onDevice={projection.startOnDevice}
       onStart={() => void startOperation()}
@@ -868,42 +897,9 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
     />
   );
 
-  const returnedBlock = (operation.review?.status === 'Returned' || correctionPending) && (
-    <View style={[styles.handoffCard, styles.returnedCard]}>
-      <View style={styles.handoffHeader}>
-        <View style={[styles.handoffIcon, styles.returnedIcon]}>
-          <Ionicons name="arrow-undo-outline" size={22} color={colors.danger} />
-        </View>
-        <View style={styles.handoffCopy}>
-          <Text accessibilityRole="header" style={styles.handoffTitle}>
-            {operation.operation.status === 'Returned' ? 'Devuelta por OCC' : 'Corrección en curso'}
-          </Text>
-          <Text style={styles.startDescription}>
-            Revisión {operation.review?.revisionNumber ?? '—'} · Motivo de devolución:
-          </Text>
-        </View>
-      </View>
-      <Text style={styles.returnReason}>
-        {operation.review?.returnReason ?? 'Actualiza el detalle para consultar el motivo.'}
-      </Text>
-      <Hint>El checklist y los servicios enviados se conservan como historial.</Hint>
-      {(operation.operation.status === 'Returned' || correctionPending) && (
-        <PrimaryButton
-          disabled={cached || correcting ||
-            (!correctionPending && !operation.review?.returnReason)}
-          icon={correctionPending ? 'refresh-outline' : 'create-outline'}
-          onPress={confirmCorrection}
-          title={correcting ? 'ABRIENDO…' : correctionPending
-            ? 'REINTENTAR CORRECCIÓN' : 'ABRIR CORRECCIÓN'}
-        />
-      )}
-      {correctionNotice && (
-        <Text accessibilityLiveRegion="polite" style={styles.nextPhaseWarning}>
-          {correctionNotice.title}. {correctionNotice.message}
-        </Text>
-      )}
-    </View>
-  );
+  // CN-58: once OCC returned the operation, the start card offers the correction; once it is open, this card keeps
+  // OCC's reason in the summary, right under the start card, with what ELEVANT answered.
+  const correctionInProgress = correctionStage === 'open' && correctionBlock(true);
 
   const movement = (
     <>
@@ -938,6 +934,8 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         title="Servicios contratados"
         subtitle={`${shown.services.length} ${shown.services.length === 1 ? 'línea' : 'líneas'} de servicio`}
       />
+      {/* CN-57: a returned operation's services are corrected once its correction is open; the way out is here. */}
+      {returnedToCorrect && correctionBlock(true)}
       <View style={styles.servicesList}>
         {shown.services.length > 0 ? shown.services.map((service) => (
           <RampServiceExecutionCard
@@ -949,7 +947,9 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
             correctionMode={correctionMode}
             disabledReason={
               !executing
-                ? 'Inicia la operación antes de ejecutar sus servicios.'
+                ? returnedToCorrect
+                  ? 'Abre la corrección para corregir los servicios.'
+                  : 'Inicia la operación antes de ejecutar sus servicios.'
                 : busyServiceId && busyServiceId !== service.id
                   ? 'Espera a que termine el cambio del otro servicio.'
                   : undefined
@@ -1037,6 +1037,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
   const submission = (hasOperationalChecklist || pendingSubmission || operation.operation.status === 'PendingReview') && (
     <OperationSubmissionControl
       blocked={cached || busyServiceId !== null || submissionReconciliationRequired}
+      correction={returnedToCorrect ? correctionBlock(false) : undefined}
       note={submissionNote}
       notice={submissionNotice}
       onChangeNote={setSubmissionNote}
@@ -1086,8 +1087,8 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         { key: 'hero', node: hero },
         { key: 'tabs', node: tabBar },
         { key: 'start', node: startControl, tab: 'resumen' },
+        { key: 'returned', node: correctionInProgress, tab: 'resumen' },
         { key: 'attendance', node: attendance, tab: 'resumen' },
-        { key: 'returned', node: returnedBlock, tab: 'resumen' },
         { key: 'assignment', node: assignmentSection, tab: 'resumen' },
         { key: 'movement', node: movement, tab: 'vuelo' },
         { key: 'flight', node: flightCards, tab: 'vuelo' },
@@ -1105,7 +1106,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         { key: 'flight', node: flightCards },
         { key: 'documents', node: documentsPanel },
         { key: 'attendance', node: attendance },
-        { key: 'returned', node: returnedBlock },
+        { key: 'returned', node: correctionInProgress },
         { key: 'movement', node: movement },
         { key: 'services', node: services },
         { key: 'incidents', node: incidents },
@@ -1158,6 +1159,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
 type ScreenSection = Readonly<{ key: string; node: ReactNode; tab?: OperationTab }>;
 
 function OperationStartControl({
+  correction,
   notice,
   onDevice,
   onStart,
@@ -1166,6 +1168,8 @@ function OperationStartControl({
   starting,
   timeZone,
 }: {
+  /** CN-58: OCC returned the operation; its correction takes the card's heading, the first thing the agent reads. */
+  readonly correction?: ReactNode;
   readonly notice: StartNotice | null;
   /** 3-I: the start waits in the device's queue; the operation already runs from the tapped time. */
   readonly onDevice: boolean;
@@ -1178,18 +1182,21 @@ function OperationStartControl({
 }) {
   const isAssigned = operation.status === 'Assigned';
   const isInProgress = operation.status === 'InProgress';
+  const isReturned = operation.status === 'Returned';
   const closed = CLOSED_TITLES[operation.status];
-  const tone = isInProgress ? 'active' : isAssigned ? 'ready' : closed ? 'closed' : 'idle';
+  const tone = isInProgress ? 'active' : isAssigned ? 'ready' : isReturned ? 'returned' : closed ? 'closed' : 'idle';
 
   return (
     <View
       accessibilityLiveRegion="polite"
       style={[styles.startControl, START_LOOKS[tone].box]}
     >
+      {isReturned && correction ? correction : (
       <View style={styles.startHeading}>
         <View style={[styles.startIcon, { backgroundColor: START_LOOKS[tone].iconBg }]}>
           <Ionicons
-            name={isInProgress ? 'play' : isAssigned ? 'flag' : closed ? 'checkmark-done' : 'pause'}
+            name={isInProgress ? 'play' : isAssigned ? 'flag' : isReturned ? 'arrow-undo-outline'
+              : closed ? 'checkmark-done' : 'pause'}
             size={22}
             color={START_LOOKS[tone].icon}
           />
@@ -1221,6 +1228,7 @@ function OperationStartControl({
           </View>
         )}
       </View>
+      )}
 
       {(isInProgress || closed) && (
         <View style={styles.startedAtRow}>
@@ -1282,10 +1290,12 @@ const START_LOOKS = {
   active: { box: { borderColor: colors.greenLine }, iconBg: colors.paleGreen, icon: colors.success },
   closed: { box: { borderColor: colors.border }, iconBg: colors.paleGreen, icon: colors.success },
   idle: { box: { borderColor: colors.border }, iconBg: colors.surfaceSunken, icon: colors.muted },
+  returned: { box: { borderColor: colors.redLine }, iconBg: colors.paleRed, icon: colors.danger },
 } as const;
 
 function OperationSubmissionControl({
   blocked,
+  correction,
   note,
   notice,
   onChangeNote,
@@ -1300,6 +1310,8 @@ function OperationSubmissionControl({
   submitting,
 }: {
   readonly blocked: boolean;
+  /** CN-58/57: OCC returned the operation; the close offers its correction instead of a hand-off it cannot make. */
+  readonly correction?: ReactNode;
   readonly note: string;
   readonly notice: StartNotice | null;
   readonly onChangeNote: (value: string) => void;
@@ -1352,6 +1364,15 @@ function OperationSubmissionControl({
     }
     return null;
   };
+
+  if (correction && operation.status === 'Returned' && !pending) {
+    return (
+      <View style={styles.handoffCard}>
+        <Text style={styles.handoffKicker}>Cierre de ejecución</Text>
+        {correction}
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.handoffCard, delivered && styles.handoffDelivered]}>
@@ -1774,7 +1795,6 @@ const styles = StyleSheet.create({
     gap: space.md,
   },
   handoffDelivered: { borderColor: colors.greenLine },
-  returnedCard: { borderColor: colors.redLine },
   handoffHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   handoffIcon: {
     width: 48,
@@ -1785,19 +1805,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.paleOrange,
   },
   handoffIconDelivered: { backgroundColor: colors.paleGreen },
-  returnedIcon: { backgroundColor: colors.paleRed },
   handoffCopy: { flex: 1, minWidth: 0 },
   handoffKicker: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   handoffTitle: { ...type.title, color: colors.ink, marginTop: 1 },
-  returnReason: {
-    color: colors.ink,
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 21,
-    padding: space.md,
-    borderRadius: radius.sm,
-    backgroundColor: colors.paleRed,
-  },
   handoffNoteGroup: { gap: 6 },
   handoffLabel: { color: colors.navy, fontSize: 13, fontWeight: '800' },
   handoffNoteInput: {
@@ -1861,7 +1871,6 @@ const styles = StyleSheet.create({
   nextPhaseCopy: { flex: 1, gap: 10 },
   nextPhaseHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
   nextPhaseTitle: { ...type.title, color: colors.ink },
-  nextPhaseWarning: { color: colors.warning, fontSize: 13, fontWeight: '700', lineHeight: 18 },
   stateScreen: {
     flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 14, backgroundColor: colors.background,
   },
