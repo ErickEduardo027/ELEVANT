@@ -53,6 +53,22 @@ describe('OccShiftPanel', () => {
       expect.objectContaining({ signal: expect.any(AbortSignal) })));
   });
 
+  it('chooses the agent «Programar turno» asks for, and ignores one it cannot program (CN-62/63)', async () => {
+    const { rerender } = render(<OccShiftPanel flight={flight} optionsState={shiftOnlyOptions} />);
+    expect(screen.getByLabelText('Agente para turno')).toHaveValue('');
+
+    rerender(<OccShiftPanel flight={flight} optionsState={shiftOnlyOptions}
+      requestedAgent={{ agentId: 'agent-9', nonce: 1 }} />);
+    expect(screen.getByLabelText('Agente para turno')).toHaveValue('');
+
+    rerender(<OccShiftPanel flight={flight} optionsState={shiftOnlyOptions}
+      requestedAgent={{ agentId: 'agent-1', nonce: 2 }} />);
+    expect(screen.getByLabelText('Agente para turno')).toHaveValue('agent-1');
+    expect(screen.getByLabelText('Agente para turno')).toHaveFocus();
+    await waitFor(() => expect(getOccAgentShift).toHaveBeenCalledWith(flight.turnaroundId, 'agent-1',
+      expect.objectContaining({ signal: expect.any(AbortSignal) })));
+  });
+
   it('keeps manual edits instead of reverting to a previously chosen preset', async () => {
     render(<OccShiftPanel flight={flight} optionsState={shiftOnlyOptions} />);
     await userEvent.selectOptions(screen.getByLabelText('Horario precargado'), 'morning-0700');

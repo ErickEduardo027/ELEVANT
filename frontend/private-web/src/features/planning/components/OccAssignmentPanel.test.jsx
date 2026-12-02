@@ -28,7 +28,7 @@ const UNIT_OPTIONS_STATE = {
 };
 
 // The quantity each line of the manifest shows, in order.
-const manifestQuantities = () => within(screen.getByRole('list')).getAllByRole('listitem')
+const manifestQuantities = () => within(screen.getAllByRole('list')[0]).getAllByRole('listitem')
   .map(item => item.lastElementChild.textContent);
 
 afterEach(() => {
@@ -77,7 +77,7 @@ describe('OccAssignmentPanel', () => {
     expect(manifestQuantities()).toEqual(['1 hour', '2 hours', '0.5 hours', '0 operations', '2 × turno']);
   });
 
-  it('allows selecting only an eligible agent and explains every known ineligibility', () => {
+  it('lists only the eligible agents and explains every reason of the others under «No elegibles» (CN-62/63)', () => {
     renderPanel({
       optionsState: {
         ...OPTIONS_STATE_SUCCESS,
@@ -101,20 +101,74 @@ describe('OccAssignmentPanel', () => {
     });
 
     expect(screen.getByRole('radio', { name: /Riley Ramp/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /Morgan Ramp/ })).toBeDisabled();
-    expect(screen.getByText(/Turno no compatible/)).toHaveTextContent(
-      'Sin posición operativa compatible'
-    );
-    // 3-D: the conflict is the fourth simultaneous operation; a junior without a mentor never works alone.
-    expect(screen.getByText(/Turno no compatible/)).toHaveTextContent(
-      'Ya tiene 3 operaciones simultáneas'
-    );
-    expect(screen.getByText(/Turno no compatible/)).toHaveTextContent(
-      'Menos de 3 meses: necesita un mentor en su cobertura'
-    );
-    expect(screen.getByText(/Turno no compatible/)).toHaveTextContent(
-      'Ausencia aprobada para la fecha'
-    );
+    expect(screen.queryByRole('radio', { name: /Morgan Ramp/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    // Counted once, under its first reason in the policy's order.
+    expect(screen.getByTestId('occ-eligibility-summary')).toHaveTextContent(
+      '1 elegible · 1 no elegible: 1 sin cuenta móvil o alcance para esta escala');
+    expect(screen.getByText('No elegibles (1)').closest('details')).not.toHaveAttribute('open');
+    const morgan = screen.getByTestId('occ-ineligible-agent');
+    expect(within(morgan).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Sin posición operativa compatible',
+      'Turno no compatible',
+      'Ausencia aprobada para la fecha',
+      // 3-D: a junior without a mentor never works alone; the conflict is the fourth simultaneous operation.
+      'Menos de 3 meses: necesita un mentor en su cobertura',
+      'Ya tiene 3 operaciones simultáneas',
+    ]);
+    // With other reasons the shift alone does not make them eligible: no «Programar turno».
+    expect(within(morgan).queryByRole('button', { name: /Programar turno/ })).not.toBeInTheDocument();
+    expect(within(morgan).getByText(/Gestión Humana debe revisar su cuenta móvil/)).toBeInTheDocument();
+    expect(within(morgan).getByText(/Gestión Humana tiene una ausencia aprobada/)).toBeInTheDocument();
+    expect(within(morgan).getByRole('link', { name: 'Asignar mentor en Cobertura de posiciones' }))
+      .toHaveAttribute('href', '/admin-occ/position-coverage');
+    expect(within(morgan).getByText(/Espere a que termine una de sus operaciones/)).toBeInTheDocument();
+  });
+
+  it('counts each agent once under its main reason, groups the qualifications and names missing permits (CN-62/63)', () => {
+    const agent = (id, eligibilityReasons, extra = {}) => ({
+      id, displayName: `Agente ${id}`, employeeNumber: `DEV-${id}`, eligible: false, eligibilityReasons, ...extra });
+    renderPanel({
+      optionsState: {
+        ...OPTIONS_STATE_SUCCESS,
+        data: {
+          ...PLANNING_OPTIONS,
+          agents: [
+            PLANNING_OPTIONS.agents[0],
+            agent('a', ['shift_not_compatible', 'qualification_not_current']),
+            agent('b', ['airport_id_not_current']),
+            agent('c', ['required_permit_missing'], { missingPermits: ['Carnet de zona restringida'] }),
+            agent('d', ['shift_not_compatible']),
+            agent('e', ['agent_inactive']),
+            agent('f', ['agent_inactive', 'approved_absence']),
+          ],
+        },
+      },
+    });
+
+    expect(screen.getByTestId('occ-eligibility-summary')).toHaveTextContent(
+      '1 elegible · 6 no elegibles: 2 inactivos, 3 sin habilitación vigente, 1 sin turno compatible');
+    expect(screen.getByText('No elegibles (6)')).toBeInTheDocument();
+    expect(screen.getByText('Le falta: Carnet de zona restringida')).toBeInTheDocument();
+    const [first] = screen.getAllByTestId('occ-ineligible-agent');
+    expect(within(first).getAllByRole('listitem').map(item => item.textContent))
+      .toEqual(['Habilitación no vigente', 'Turno no compatible']);
+  });
+
+  it('offers «Programar turno» for an agent whose only reason is the shift (CN-62/63)', async () => {
+    const onScheduleShift = vi.fn();
+    renderPanel({ onScheduleShift });
+
+    await userEvent.click(screen.getByText('No elegibles (1)'));
+    await userEvent.click(screen.getByRole('button', { name: 'Programar turno · Morgan Ramp' }));
+
+    expect(onScheduleShift).toHaveBeenCalledWith('agent-2');
+  });
+
+  it('leaves out «Programar turno» when the shift form cannot show (CN-62/63)', () => {
+    renderPanel();
+
+    expect(screen.queryByRole('button', { name: /Programar turno/ })).not.toBeInTheDocument();
   });
 
   it('requires an explicit agent selection before sending one assignment', async () => {
@@ -133,7 +187,8 @@ describe('OccAssignmentPanel', () => {
   it.each([
     ['missing contract', { contract: null }, 'necesita un contrato aplicable'],
     ['missing services', { services: [] }, 'no contiene servicios operativos'],
-    ['no eligible agents', { agents: PLANNING_OPTIONS.agents.map(agent => ({ ...agent, eligible: false })) }, 'No hay agentes elegibles'],
+    ['no eligible agents', { agents: PLANNING_OPTIONS.agents.map(agent => ({ ...agent, eligible: false })) }, 'Ningún agente es elegible para esta operación. Abra «No elegibles»'],
+    ['no candidate agents', { agents: [] }, 'No hay agentes elegibles'],
   ])('blocks assignment for %s', (_label, dataOverride, expectedMessage) => {
     const { props } = renderPanel({
       optionsState: {

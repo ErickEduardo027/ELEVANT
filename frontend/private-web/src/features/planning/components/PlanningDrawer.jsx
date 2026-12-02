@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { XIcon } from './icons';
 import StatusBadge from '../../../components/StatusBadge';
 import { getPlanningStatusMeta } from '../planningStatus';
-import { isInitialAssignmentCandidate, isTurnaroundChangeCandidate, reasonTexts } from '../planningMappers';
+import {
+  isInitialAssignmentCandidate, isShiftPanelAvailable, isTurnaroundChangeCandidate, reasonTexts,
+} from '../planningMappers';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
 import OccAssignmentPanel from './OccAssignmentPanel';
 import {
@@ -362,6 +364,9 @@ export default function PlanningDrawer({
   const onCloseRef = useRef(onClose);
   const isSubmittingRef = useRef(false);
   const isSubmitting = assignmentState.status === 'submitting';
+  // CN-62/63: «Programar turno» in «No elegibles» opens the shift form with that agent chosen; each click is a new request.
+  const [shiftRequest, setShiftRequest] = useState(null);
+  const requestShift = agentId => setShiftRequest(previous => ({ agentId, nonce: (previous?.nonce ?? 0) + 1 }));
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -521,7 +526,7 @@ export default function PlanningDrawer({
           <FlightChanges flight={flight} onChangeFlight={onChangeFlight} />
 
           <Section title={t('drawer.occAssignment')}>
-            <OccShiftPanel flight={flight} optionsState={optionsState}
+            <OccShiftPanel flight={flight} optionsState={optionsState} requestedAgent={shiftRequest}
               onProgrammed={onShiftProgrammed} onStale={onStale} />
             <OccAssignmentPanel
               optionsState={optionsState}
@@ -529,6 +534,7 @@ export default function PlanningDrawer({
               assignable={isInitialAssignmentAvailable}
               onAssign={onAssign}
               onRetryOptions={onRetryOptions}
+              onScheduleShift={isShiftPanelAvailable(flight, optionsState) ? requestShift : undefined}
             />
           </Section>
         </div>

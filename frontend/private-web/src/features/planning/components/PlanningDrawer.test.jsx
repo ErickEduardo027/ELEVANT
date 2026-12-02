@@ -23,6 +23,12 @@ vi.mock('../../incidents/OperationIncidentsPanel', () => ({
     <div data-testid="incidents-panel" data-operation={operationId} data-refresh={String(refreshToken)} />
   ),
 }));
+// CN-62/63: «Programar turno» reads the chosen agent's shift; here the agent has none that day.
+const shifts = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock('../../../services/planningService', async importOriginal => ({
+  ...(await importOriginal()),
+  getOccAgentShift: shifts.read,
+}));
 const agents = vi.hoisted(() => ({ release: vi.fn(), options: vi.fn(), handOver: vi.fn(), attendance: vi.fn() }));
 vi.mock('../../../services/occCoverageService', () => ({
   releaseOccOperationAgent: agents.release,
@@ -283,8 +289,25 @@ describe('PlanningDrawer', () => {
     // N21: the minimum says its unit in words, as «Asignar agente» of the console shows it too.
     expect(section.getByText('BAGGAGE').closest('li')).toHaveTextContent(/1 operación$/);
     expect(section.getByText('Elegible')).toBeInTheDocument();
-    expect(section.getByText('No elegible')).toBeInTheDocument();
+    // CN-62/63: the ineligible agent is not offered; it waits under «No elegibles» with its reasons.
+    expect(section.queryByRole('radio', { name: /Morgan Ramp/ })).not.toBeInTheDocument();
+    expect(section.getByText('No elegibles (1)')).toBeInTheDocument();
     expect(section.getByText('Turno no compatible')).toBeInTheDocument();
+  });
+
+  it('opens the shift form with the agent chosen from «No elegibles» › «Programar turno» (CN-62/63)', async () => {
+    shifts.read.mockReset();
+    shifts.read.mockRejectedValue(Object.assign(new Error('HTTP 404'), { status: 404, code: 'shift_not_found' }));
+    renderDrawer();
+    const section = within(optionsSection());
+
+    expect(section.getByLabelText('Agente para turno')).toHaveValue('');
+    await userEvent.click(section.getByText('No elegibles (1)'));
+    await userEvent.click(section.getByRole('button', { name: 'Programar turno · Morgan Ramp' }));
+
+    expect(section.getByLabelText('Agente para turno')).toHaveValue('agent-2');
+    expect(section.getByLabelText('Agente para turno')).toHaveFocus();
+    await waitFor(() => expect(shifts.read).toHaveBeenCalledWith(FLIGHT.turnaroundId, 'agent-2', expect.anything()));
   });
 
   it('shows a loading state while authorized options are requested', () => {

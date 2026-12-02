@@ -7,6 +7,7 @@ import { problemMessage } from '../../../services/problemMessages';
 import { OCC_SHIFT_PRESETS, getOccShiftPreset } from './occShiftPresets';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { planningMessages, SHIFT_PROBLEM_MESSAGES } from '../planningMessages';
+import { isShiftCandidate, isShiftPanelAvailable } from '../planningMappers';
 
 function localClock(instant, timeZone) {
   if (!instant || !timeZone) return '';
@@ -67,7 +68,7 @@ const LOADING_SHIFT = Object.freeze({ status: 'loading', shift: null });
  * (`adjustHumanResourcesShift`, shared with Gestión Humana). A conflict reads the agent's shift or the options again
  * before a new intent.
  */
-export default function OccShiftPanel({ flight, optionsState, onProgrammed, onStale }) {
+export default function OccShiftPanel({ flight, optionsState, requestedAgent = null, onProgrammed, onStale }) {
   const { t } = useTranslation(planningMessages);
   const [agentId, setAgentId] = useState('');
   const [startsAtLocal, setStartsAtLocal] = useState('');
@@ -80,6 +81,8 @@ export default function OccShiftPanel({ flight, optionsState, onProgrammed, onSt
   const [shiftAnswer, setShiftAnswer] = useState(null);
   const [readAttempt, setReadAttempt] = useState(0);
   const controllerRef = useRef(null);
+  const formRef = useRef(null);
+  const agentSelectRef = useRef(null);
   const adjustment = useRef(createCommandKeyHolder());
   const turnaroundId = flight?.turnaroundId;
   const plannedStartAt = flight?.operation?.plannedStartAt;
@@ -101,6 +104,18 @@ export default function OccShiftPanel({ flight, optionsState, onProgrammed, onSt
     // Only another flight resets the form; a new read of the same flight keeps what OCC typed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnaroundId]);
+
+  // CN-62/63: «Programar turno» in «No elegibles» chooses its agent here and brings the form into view.
+  const candidateIds = (optionsState?.data?.agents ?? []).filter(isShiftCandidate).map(agent => agent.id).join('|');
+  useEffect(() => {
+    if (!requestedAgent?.agentId || !candidateIds.split('|').includes(requestedAgent.agentId)) return;
+    setAgentId(requestedAgent.agentId);
+    setError('');
+    formRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    agentSelectRef.current?.focus({ preventScroll: true });
+    // Only a new request moves the form; a new read of the options keeps what OCC chose.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedAgent?.nonce]);
 
   // 3-E: the shift the chosen agent already has that day decides between programming and adjusting.
   const shiftRequest = agentId && turnaroundId ? `${turnaroundId}:${agentId}:${readAttempt}` : null;
@@ -126,12 +141,9 @@ export default function OccShiftPanel({ flight, optionsState, onProgrammed, onSt
   }, [agentId, turnaroundId, shiftRequest]);
   const agentShift = !shiftRequest ? IDLE_SHIFT : shiftAnswer?.request === shiftRequest ? shiftAnswer : LOADING_SHIFT;
 
-  if (!flight || flight.operation?.status !== 'Planned' ||
-      !flight.stand?.terminal || optionsState.status !== 'success') return null;
+  if (!isShiftPanelAvailable(flight, optionsState)) return null;
 
-  const candidates = (optionsState.data?.agents ?? []).filter(agent =>
-    agent.eligible === false && agent.eligibilityReasons?.length === 1 &&
-    agent.eligibilityReasons[0] === 'shift_not_compatible');
+  const candidates = (optionsState.data?.agents ?? []).filter(isShiftCandidate);
   if (!candidates.length) return null;
 
   const shift = agentShift.status === 'found' ? agentShift.shift : null;
@@ -210,7 +222,7 @@ export default function OccShiftPanel({ flight, optionsState, onProgrammed, onSt
   const canSubmit = Boolean(agentId && startsAtLocal && endsAtLocal) && status !== 'submitting' && !blocked &&
     (!shift || (!otherTerminal && trimmedReason.length >= 5 && trimmedReason.length <= 500));
   return (
-    <form onSubmit={submit} aria-label={shift ? t('shift.adjustTitle') : t('shift.formLabel')} className="space-y-3 rounded-xl border border-accent-600/20 bg-accent-600/[0.04] p-3">
+    <form ref={formRef} onSubmit={submit} aria-label={shift ? t('shift.adjustTitle') : t('shift.formLabel')} className="space-y-3 rounded-xl border border-accent-600/20 bg-accent-600/[0.04] p-3">
       <div>
         <p className="text-xs font-semibold text-ink-900 dark:text-text-primary-dark">
           {shift ? t('shift.adjustTitle') : t('shift.title')}</p>
@@ -219,7 +231,7 @@ export default function OccShiftPanel({ flight, optionsState, onProgrammed, onSt
         </p>
       </div>
       <label className="block text-xs font-medium">{t('shift.agent')}
-        <select required value={agentId} onChange={event => { setAgentId(event.target.value); setError(''); }}
+        <select ref={agentSelectRef} required value={agentId} onChange={event => { setAgentId(event.target.value); setError(''); }}
           className={field}>
           <option value="">{t('shift.selectAgent')}</option>
           {candidates.map(agent => <option key={agent.id} value={agent.id}>{agent.displayName} · {agent.employeeNumber}</option>)}
