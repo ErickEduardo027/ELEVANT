@@ -12,7 +12,7 @@ import { readSession } from '../../auth/authService';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { ReconciliationIcon } from '../components/icons';
 import { invoiceLabel } from '../financeLabels';
-import AdjustmentNotesPanel from '../treasury/AdjustmentNotesPanel';
+import AdjustmentNotesPanel, { INVOICE_LINE_KIND_LABELS as KIND_LABELS } from '../treasury/AdjustmentNotesPanel';
 import StatementPage from '../treasury/StatementPage';
 import TreasuryPage from '../treasury/TreasuryPage';
 import { formatMoney, getFinanceInvoice, INVOICE_PAGE_SIZE, listFinanceInvoices } from '../../../services/financeBookService';
@@ -32,7 +32,6 @@ export const INVOICE_STATUS = {
   Paid: { label: 'Pagada', tone: 'success' }, Overdue: { label: 'Vencida', tone: 'danger' },
   Voided: { label: 'Anulada', tone: 'neutral' },
 };
-const KIND_LABELS = { Service: 'Servicio', Charge: 'Cargo', Adjustment: 'Ajuste', Package: 'Paquete', Excess: 'Exceso', Minimum: 'Mínimo' };
 const METHODS = { Transfer: 'Transferencia', Check: 'Cheque', Cash: 'Efectivo', Other: 'Otro', Card: 'Tarjeta' };
 const CARD_STATUS = { Approved: { label: 'Aprobado', tone: 'success' }, Declined: { label: 'Rechazado', tone: 'warning' }, Error: { label: 'Error del procesador', tone: 'danger' } };
 const DECLINES = { insufficient_funds: 'fondos insuficientes', expired_card: 'tarjeta vencida', card_not_accepted: 'tarjeta no aceptada', processing_error: 'reintentar' };
@@ -110,7 +109,7 @@ function InvoiceDetail({ invoiceId, revision, onChanged, onOpenReceipt }) {
       {detail.payments.map(payment => <li key={payment.id}>Pago {METHODS[payment.method] ?? payment.method} {payment.reference} · {payment.paidOn ?? ''} · <strong>{formatTreasuryMoney(payment.amount, summary.currencyCode)}</strong> · {payment.recordedBy}</li>)}
       {detail.creditNotes.map(note => <li key={note.id}>Nota {note.number} · <strong>{formatTreasuryMoney(note.amount, summary.currencyCode)}</strong> · {note.reason}</li>)}</ul></section>}
     {access?.can('finance.adjustments.read') && <AdjustmentNotesPanel invoiceId={invoiceId} invoiceNumber={summary.fiscalNumber ?? summary.number} currencyCode={summary.currencyCode}
-      onChanged={() => { void load(); onChanged('Nota de ajuste registrada.'); }} />}
+      invoiceLines={detail.lines} onChanged={() => { void load(); onChanged('Nota de ajuste registrada.'); }} />}
   </div>;
 }
 
