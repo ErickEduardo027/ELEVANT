@@ -146,3 +146,43 @@ describe("portal shell billing (PR F)", () => {
     expect(header).toHaveTextContent(/Impreso el \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
   });
 });
+describe("portal shell active item (CN-59)", () => {
+  const sidebarLinks = () => within(screen.getByRole("complementary", { name: "Navegación principal" }))
+    .getAllByRole("link").filter(link => link.closest("nav"));
+
+  it.each([
+    ["/portal/finanzas", "Facturas"],
+    ["/portal/finanzas/facturas/74000000-0000-7000-8000-000000000009", "Facturas"],
+    ["/portal/vuelos/ZZ-1234", "Vuelos"],
+    ["/portal", "Inicio"],
+  ])("marks exactly one sidebar item as the current page on %s", (route, label) => {
+    pathname = route;
+    mountShell();
+    const current = sidebarLinks().filter(link => link.getAttribute("aria-current") === "page");
+    expect(current.map(link => link.textContent)).toEqual([label]);
+    expect(sidebarLinks().filter(link => link.hasAttribute("data-active"))).toEqual(current);
+  });
+
+  it("moves the focus to the page content after a navigation, never on the first render", () => {
+    pathname = "/portal";
+    const { rerender } = render(<PortalShell><h1>Inicio</h1></PortalShell>);
+    const content = document.getElementById("portal-content")!;
+    const flights = sidebarLinks().find(link => link.textContent === "Vuelos")!;
+    expect(document.activeElement).not.toBe(content);
+
+    flights.focus();
+    const focus = vi.spyOn(content, "focus");
+    pathname = "/portal/vuelos";
+    rerender(<PortalShell><h1>Vuelos</h1></PortalShell>);
+    expect(document.activeElement).toBe(content);
+    expect(flights).not.toHaveFocus();
+    // No scroll jump: the page keeps its scroll position (Next.js handles it on navigation).
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+
+    // Re-rendering the same page leaves the focus where the user put it.
+    flights.focus();
+    rerender(<PortalShell><h1>Vuelos</h1></PortalShell>);
+    expect(flights).toHaveFocus();
+  });
+});

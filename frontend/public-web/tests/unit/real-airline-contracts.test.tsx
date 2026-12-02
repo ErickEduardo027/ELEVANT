@@ -113,6 +113,19 @@ it("shows a scheduled termination of a contract in force with its last day of co
   expect(screen.queryByText(/Terminación programada/)).not.toBeInTheDocument();
 });
 
+it("states the signing date only for a signed contract, never «Firmado» without a signature (CN-41)", async () => {
+  const [contract] = contracts.contracts;
+  mount({ ...contracts, contracts: [{ ...contract!, status: "Draft", signedOn: null }] });
+  expect(await screen.findByText("DEV-CONTRACT-0001")).toBeInTheDocument();
+  expect(screen.queryByText(/Firmado:/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Sin fecha registrada/)).not.toBeInTheDocument();
+  cleanup();
+  mount({ ...contracts, contracts: [{ ...contract!, status: "Suspended", signedOn: null, terminatedOn: "2027-01-15" }] });
+  expect(await screen.findByText(/^Terminación programada: termina el 2027-01-15$/)).toBeInTheDocument();
+  expect(screen.queryByText(/Firmado:/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/^ · /)).not.toBeInTheDocument();
+});
+
 it("shows an honest empty state with no fabricated contract", async () => {
   mount({ page: 1, limit: 20, hasMore: false, contracts: [] });
   expect(await screen.findByText(/No hay contratos aprobados/i)).toBeInTheDocument();

@@ -42,6 +42,18 @@ export function terminationNote(status: string, terminatedOn: string | null | un
     : ` · Terminación programada: termina el ${terminatedOn}`;
 }
 
+/**
+ * The note under a contract's heading (CN-41): «Firmado: <fecha>» only when the contract has a signing date, followed by
+ * its termination note. Without a signature only the termination note remains, without the leading separator; empty
+ * when there is neither.
+ */
+export function contractSigningNote(signedOn: string | null | undefined, status: string,
+  terminatedOn: string | null | undefined): string {
+  const termination = terminationNote(status, terminatedOn);
+  if (signedOn) return `Firmado: ${signedOn}${termination}`;
+  return termination.replace(/^ · /, "");
+}
+
 /** An approved version both parties have not signed yet: a renewal or an amendment shows «Pendiente de firmas». */
 export function versionAwaitingSignatures(contract: StandingContract | undefined, versionId: string): boolean {
   return Boolean(contract?.versionsAwaitingSignatures.includes(versionId));

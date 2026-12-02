@@ -159,6 +159,12 @@
   padding: 1.1rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
 }
 
+/* CN-59: the content takes focus after each navigation only so the clicked link loses it; that focus shows no ring.
+   A keyboard focus (the skip link «Saltar al contenido del portal») is :focus-visible and keeps the global ring. */
+.content:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .brandArea {
   padding: 1.45rem 1.35rem 1.15rem;
   border-bottom: 1px solid rgb(145 178 224 / 15%);
@@ -211,6 +217,8 @@
 
 .navigation {
   display: grid;
+  /* CN-59: the nav grows to fill the sidebar; its rows stay at the top instead of stretching apart. */
+  align-content: start;
   gap: 1.45rem;
   padding: 1.3rem 0.9rem;
 }
@@ -266,11 +274,21 @@
   box-shadow: 0 0 0.8rem rgb(255 100 31 / 55%);
 }
 
-.navigationLink:hover {
-  border-color: rgb(99 221 255 / 16%);
-  background: rgb(99 221 255 / 7%);
+/* CN-59: hover only where there is a real pointer; on touch screens a tap left a «sticky» hover that looked like a second active item. */
+@media (hover: hover) {
+  .navigationLink:hover {
+    border-color: rgb(99 221 255 / 16%);
+    background: rgb(99 221 255 / 7%);
+    color: #fff;
+    transform: translateX(0.1rem);
+  }
+}
+
+/* CN-59: keyboard focus is a cyan outline with no fill, so it never looks like the active item (filled background). */
+.navigationLink:focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
   color: #fff;
-  transform: translateX(0.1rem);
 }
 
 .navigationLink[data-active] {

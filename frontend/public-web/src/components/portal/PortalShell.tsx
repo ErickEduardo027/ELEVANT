@@ -186,6 +186,16 @@ export function PortalShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeprint", stamp);
   }, []);
 
+  // CN-59: after a client navigation the clicked link kept the focus (and its highlight) next to the new active item.
+  // Focus moves to the page content instead; not on the first render, and without scrolling.
+  const contentRef = useRef<HTMLElement>(null);
+  const previousPathname = useRef(pathname);
+  useEffect(() => {
+    if (previousPathname.current === pathname) return;
+    previousPathname.current = pathname;
+    contentRef.current?.focus({ preventScroll: true });
+  }, [pathname]);
+
   useEffect(() => {
     const closeOnDesktop = () => {
       if (window.matchMedia("(min-width: 64rem)").matches) {
@@ -274,7 +284,7 @@ export function PortalShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className={styles.content} id="portal-content" tabIndex={-1}>
+        <main className={styles.content} id="portal-content" tabIndex={-1} ref={contentRef}>
           {/* Only on paper: the page and when it was printed, since the navigation and the top bar are hidden. */}
           <p className={styles.printHeader} aria-hidden="true">
             Portal de aerolíneas · {airline} · {currentPageTitle(pathname)}{printedAt ? ` · Impreso el ${printedAt}` : ""}
