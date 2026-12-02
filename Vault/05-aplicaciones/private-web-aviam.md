@@ -340,6 +340,14 @@ La incorporación incremental de horarios sugeridos editables para esa cobertura
 
 En esta rama, una revalidación de planificación para la misma estación y fecha conserva el último snapshot hasta recibir la respuesta, evitando que se cierre transitoriamente el panel de una escala abierta. Cambiar estación o fecha, perder acceso o fallar la lectura retira los datos anteriores; una respuesta válida que ya no incluya la escala cierra el panel. Es comportamiento local verificado por pruebas del hook, no una confirmación de despliegue ni de una asignación real en el VPS. Fuente: [hook de planificación](../../frontend/private-web/src/features/planning/usePlanningData.js) y [pruebas](../../frontend/private-web/src/features/planning/usePlanningData.test.js).
 
+**Avisos y rótulos de revisión y cobertura (1 de diciembre de 2026, rama `fix/occ-asignacion-y-revision`, sin desplegar).**
+
+- **Revisión (CN-33).** Al aprobar o devolver una entrega, la fila decidida toma su nuevo estado en el acto: «Por revisar» y «Pendientes visibles» bajan antes de que responda la relectura. Un toast confirma «Entrega aprobada y registrada.» o «Entrega devuelta con correcciones.» y reemplaza la franja de éxito, que podía quedar fuera de la vista. El detalle se cierra sin añadir una entrada al historial del navegador. La cola se relee conservando las filas en pantalla. Los errores siguen mostrándose en línea.
+- **Cobertura de posiciones (CN-43).** Asignar posiciones muestra un toast con los códigos como los dibuja el mapa: «Posiciones A1, A2 asignadas a Riley Ramp.» o «Posición A1 asignada a Riley Ramp.».
+- **Formularios AVIAM en revisión (CN-36).** Un coordinador sin firma se lee «Sin firma del coordinador · no requerida». Los demás roles sin firma siguen diciendo «Pendiente», y «Firmar de nuevo» no cambia.
+
+Fuentes: [revisión](../../frontend/private-web/src/features/review/CanonicalReviewRoute.jsx), [formularios](../../frontend/private-web/src/features/review/components/OperationDocumentsSection.jsx) y [cobertura](../../frontend/private-web/src/features/position-coverage/CoverageRoute.jsx).
+
 ### Gestión Humana
 
 En esta rama local, el panel de [alertas de programación](../../frontend/private-web/src/features/human-resources/schedules/ScheduleWarningsPanel.jsx)
@@ -709,6 +717,8 @@ los vuelos sin posición; un clic abre el vuelo en el panel de asignación. Fuen
 [contratos listos](../../frontend/private-web/src/features/ready-contracts/ReadyContractsRoute.jsx),
 [mapa de Planificación](../../frontend/private-web/src/features/planning/components/PlanningMap.jsx) y
 [ADR-0027](../../docs/adr/0027-occ-ready-contracts-and-stand-locations.md).
+
+*En la rama `fix/occ-asignacion-y-revision` (1 de diciembre de 2026, sin desplegar ni probar en el VPS; CN-62 y CN-63).* El panel de asignación lista solo los agentes elegibles, con un resumen que cuenta a cada no elegible una vez bajo su motivo principal y una sección plegada «No elegibles (N)» con todos los motivos y la acción para cada uno. Un `409 agent_not_eligible` al asignar deja el cajón abierto, relee las opciones y explica los motivos. Detalle en [Opciones OCC de turno por vuelo](occ-turnos-vuelo.md#panel-de-asignación-solo-agentes-elegibles-cn-62-y-cn-63-1-de-diciembre-de-2026).
 
 ## Importar vuelos del proveedor en Planificación
 
