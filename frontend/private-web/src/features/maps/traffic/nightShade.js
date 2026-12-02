@@ -151,8 +151,12 @@ function edgeLines(ring) {
   return lines.filter(part => part.length >= 2);
 }
 
-/** The latitudes at which the shade writes its word, on the night side of its edge. */
-export const NIGHT_LABEL_LATITUDES = Object.freeze([-60, -50, -40, -30, -20, -10, 0, 10, 20, 30, 40, 50, 60]);
+/**
+ * The latitude at which the shade writes its word, on the night side of its edge: one, the Dominican Republic's band
+ * (20° N), so the globe reads «Noche» once on each side of the night, not down the whole edge (QA of 29-nov, MON-05).
+ * The edge of the civil twilight crosses 20° every day of the year.
+ */
+export const NIGHT_LABEL_LATITUDES = Object.freeze([20]);
 /** How far into the night the word sits from the edge, in degrees of longitude. */
 export const NIGHT_LABEL_OFFSET_DEG = 1.5;
 

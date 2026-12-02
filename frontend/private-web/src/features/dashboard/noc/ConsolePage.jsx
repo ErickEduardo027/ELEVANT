@@ -30,7 +30,9 @@ import { routesOverlay } from '../../maps/style/routeLayers';
 import { useOptionalTheme } from '../../shell/useTheme';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { notificationTargetPath } from '../../notifications/notificationKinds';
-import { inTheAirForItsFlight } from '../../maps/core/airborneDeparture';
+import { inTheAirForItsFlight, onTheGroundAtStation } from '../../maps/core/airborneDeparture';
+import { useDepartedAirborne } from '../../maps/core/airborneMemory';
+import { PUJ_ARP } from '../../maps/core/cameraPresets';
 import { panelStateOf } from '../../occ-ui/OccPanel';
 import ProviderFlightsDialog from '../../planning/components/ProviderFlightsDialog';
 import { isInitialAssignmentCandidate, withAssignmentReadiness } from '../../planning/planningMappers';
@@ -129,11 +131,14 @@ function boardStateOf(live, board) {
 
 // What the board reads of the aircraft, one `<mark> <flightKey>` per line, sorted: the flights drawn at an estimated
 // position (`estimated`) and those whose aircraft is live in the air (`airborne`, boardModel.js: airborneFlightKeys,
-// which never reads as landed, note of 28 November 2026; a departure's only when it is outbound, inTheAirForItsFlight).
+// which never reads as landed, note of 28 November 2026; a departure's only when it is outbound, inTheAirForItsFlight)
+// and those whose aircraft stands live on the ground at the field (`grounded`, boardModel.js: groundedFlightKeys, an
+// arrival that landed before the provider's next read, note of 29 November 2026).
 function boardAircraftKeysOf(aircraft) {
   if (!Array.isArray(aircraft)) return '';
   const lines = aircraft.filter(item => typeof item?.flightKey === 'string').map(item => {
     if (item.quality === 'estimated') return `estimated ${item.flightKey}`;
+    if (onTheGroundAtStation(item)) return `grounded ${item.flightKey}`;
     return inTheAirForItsFlight(item) ? `airborne ${item.flightKey}` : null;
   }).filter(Boolean);
   return [...new Set(lines)].sort().join('\n');
@@ -142,6 +147,7 @@ function boardAircraftKeysOf(aircraft) {
 const BOARD_AIRCRAFT_OF = {
   estimated: flightKey => ({ quality: 'estimated', flightKey }),
   airborne: flightKey => ({ quality: 'live', onGround: false, flightKey }),
+  grounded: flightKey => ({ quality: 'live', onGround: true, gsMs: 0, lon: PUJ_ARP[0], lat: PUJ_ARP[1], flightKey }),
 };
 
 // The first item of `items` for each key, as `Array.prototype.find` would return it.
@@ -230,9 +236,11 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     const space = line.indexOf(' ');
     return BOARD_AIRCRAFT_OF[line.slice(0, space)](line.slice(space + 1));
   })), [aircraftKey]);
+  // PAN-02 (note of 29 November 2026): the departures seen in the air today stay «En vuelo» out of ADS-B coverage.
+  const departedAirborne = useDepartedAirborne();
   const board = useMemo(() => (flightRows ? buildBoard({ flights: flightRows, aircraft: boardAircraft,
-    planningTurnarounds: planning.data?.turnarounds ?? null, nowMs, t }) : null),
-  [boardAircraft, flightRows, nowMs, planning.data, t]);
+    planningTurnarounds: planning.data?.turnarounds ?? null, nowMs, t, departedAirborne }) : null),
+  [boardAircraft, departedAirborne, flightRows, nowMs, planning.data, t]);
   const figures = useMemo(() => buildFigures({ planning: planning.data, reviewQueue: reviewQueue.data,
     flights: live.flights, visits: board?.visits ?? null, aircraft: boardAircraft, nowMs }),
   [board, boardAircraft, live.flights, nowMs, planning.data, reviewQueue.data]);

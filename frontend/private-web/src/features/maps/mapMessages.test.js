@@ -2,6 +2,7 @@ import { OCC_AIR_PICTURE_REASONS, OCC_TAF_CHANGES } from '@elevant/api-client';
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../../i18n/languageStore';
 import { OCC_SHORTCUTS } from '../occ-ui/occShortcuts';
+import { occUiMessages } from '../occ-ui/occUiMessages';
 import { STAND_STATES, TAGS } from '../occ-ui/statusVocabulary';
 import { ROUTE_LABELS, kinematicsMessages } from './kinematics/kinematicsMessages';
 import { mapMessages } from './mapMessages';
@@ -18,6 +19,16 @@ function leafPaths(tree, prefix = '') {
 const SPANISH_SILENT = new Set(['credits.models.recorded']);
 
 describe('map messages', () => {
+  it('POS-09: says what each tag means in the words of the status bar legend, one source for both', () => {
+    for (const language of ['es', 'en']) {
+      const t = createTranslator(mapMessages, language);
+      const meaning = occUiMessages[language].legend.tagMeaning;
+      expect([t('legend.traffic.demoHint'), t('legend.traffic.estimatedHint'), t('legend.unofficial'),
+        t('legend.traffic.staleHint'), t('stand.reference')], language)
+        .toEqual([meaning.demo, meaning.estimated, meaning.unofficial, meaning.stale, meaning.unofficial]);
+    }
+  });
+
   it('Spanish and English carry the same keys', () => {
     expect(Object.keys(mapMessages)).toEqual(['es', 'en']);
     const spanish = leafPaths(mapMessages.es);
@@ -94,7 +105,7 @@ describe('map messages', () => {
       .toEqual(['Sin agente que la cubra', 'Pasó su hora de salida', 'Otra aeronave llega a esta posición']);
     expect(es('stand.cancelledBy', { code: '9A' })).toBe('Anulada por 9A');
     expect(['narrowbodyOnly', 'unlocated', 'located', 'reference'].map(key => es(`stand.${key}`)))
-      .toEqual(['Solo fuselaje estrecho', 'Sin ubicar', 'Ubicada por OCC', 'Referencia interna sin verificar']);
+      .toEqual(['Solo fuselaje estrecho', 'Sin ubicar', 'Ubicada por OCC', 'Referencia interna, sin verificar']);
     expect(en('stand.arrivesIn', { time: '14:20', minutes: 12 })).toBe('Arrives 14:20 · in 12 min');
     expect(en('stand.departs', { time: '15:05' })).toBe('Departs 15:05');
     expect(['uncovered', 'overdue', 'conflict', 'unlocated'].map(key => en(`stand.${key}`)))
@@ -164,7 +175,7 @@ describe('map messages', () => {
     // has no words of its own for a stale position: no age, no «Sin señal».
     expect(es('traffic.ground')).toBe('GND');
     expect([es('legend.traffic.staleHint'), en('legend.traffic.staleHint')])
-      .toEqual(['Atenuado, con la hora de su última posición', 'Dimmed, with the time of its last position']);
+      .toEqual(['Atenuado, con la hora de su último dato', 'Dimmed, with the time of its last data']);
     for (const language of ['es', 'en']) {
       const texts = leafPaths(mapMessages[language]).map(path => createTranslator(mapMessages, language)(path));
       expect(texts.filter(text => /sin señal|no signal|sin actualizar|not updated|^· \{count\}/i.test(text)), language)

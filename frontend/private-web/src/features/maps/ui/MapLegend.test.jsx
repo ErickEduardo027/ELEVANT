@@ -38,7 +38,7 @@ const FLIGHTS = [
   { id: 'p:prop-2', heading: null, latitude: null, longitude: null },
 ];
 const FLIGHT_ENTRY = 'VueloApunta según su rumbo; al norte si no se conoce';
-const UNOFFICIAL = `${TAGS.unofficial.es}Ubicación de referencia interna, sin verificar`;
+const UNOFFICIAL = `${TAGS.unofficial.es}Referencia interna, sin verificar`;
 const CHIP = 'Posiciones de una terminalOcupadas del total; acerca el mapa para ver cada una';
 const CHIP_ARRIVING = 'Llega un vuelo a una posición de la terminal';
 const ATTENTION = SIGNALS.attention.es;
@@ -118,7 +118,7 @@ describe('MapLegend', () => {
     expect(english).toHaveAttribute('aria-expanded', 'false');
     expect(english).toHaveAttribute('title', 'Show legend');
     fireEvent.click(english);
-    expect(legendItems()).toEqual([...RAMP_ORDER.map(state => STAND_STATES[state].en), `${TAGS.unofficial.en}Internal reference location, not verified`]);
+    expect(legendItems()).toEqual([...RAMP_ORDER.map(state => STAND_STATES[state].en), `${TAGS.unofficial.en}Internal reference, not verified`]);
     expect(legendItems().at(0)).toBe('Free');
   });
 
@@ -603,8 +603,8 @@ describe('MapLegend', () => {
     const legend = screen.getByTestId('map-legend');
     expect(legendItems()).toEqual([
       'Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale', 'Otro tráfico', 'Otro tráfico en tierra',
-      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario, no medida`,
-      `${TAGS.stale.short.es}Atenuado, con la hora de su última posición`, 'Estela', 'Estela estimada',
+      `${TAGS.demo.es}Simulado para la demostración`, `${TAGS.estimated.es}Calculado, no medido`,
+      `${TAGS.stale.short.es}Atenuado, con la hora de su último dato`, 'Estela', 'Estela estimada',
       FLIGHT_ENTRY,
     ]);
     // Short over the map: the two trails share a line, everything else of the traffic takes one each.
@@ -880,6 +880,31 @@ describe('MapLegend', () => {
     rerender(view(false));
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(panel).not.toHaveAttribute('data-clear-right');
+  });
+
+  // QA of 2026-11-29 (POS-LEYENDA): at 1366 px the legend opened beside the inspector covered the chosen stand.
+  it('opened beside a panel at the right, asks the map to keep the chosen stand clear of it too', () => {
+    const keepStandInSight = vi.fn();
+    const base = { ...OCC_MAP_IDLE, standMarksOnScreen: ['sameAgent'], keepStandInSight };
+    const view = beside => (
+      <OccMapContext.Provider value={base}>
+        <div className="occ-map" data-testid="map-box"><MapLegend besideRightPanel={beside} /></div>
+      </OccMapContext.Provider>);
+    const box = (left, right) => ({ left, right, top: 0, bottom: 768, width: right - left, height: 768, x: left, y: 0 });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function boxOf() {
+      if (this.dataset.testid === 'map-box') return box(0, 1366);
+      if (this.classList.contains('occ-map-flyout')) return box(530, 850);
+      return box(0, 0);
+    });
+    const { rerender } = render(view(false));
+    // Open with no panel beside it, it asks nothing; the panel opens and the legend steps aside.
+    expect(keepStandInSight).not.toHaveBeenCalled();
+    rerender(view(true));
+    expect(keepStandInSight).not.toHaveBeenCalled();
+    // Opened by hand beside the panel: the room left of it, 8 px clear.
+    fireEvent.click(screen.getByRole('button', { name: 'Leyenda' }));
+    expect(keepStandInSight).toHaveBeenCalledTimes(1);
+    expect(keepStandInSight).toHaveBeenCalledWith({ right: 1366 - 530 + 8 });
   });
 
   it('shares its place with the layers menu: opening one folds the other (CN-32)', () => {

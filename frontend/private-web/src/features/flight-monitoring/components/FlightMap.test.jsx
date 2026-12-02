@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, SERVED_WORKER_URL, sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
-import { PUJ_ARP, RD_BOUNDS, WORLD_CAMERA, boundsCenter, presetTargets } from '../../maps/core/cameraPresets';
+import { PUJ_ARP, RD_BOUNDS, WORLD_CAMERA, boundsCenter, presetTargets, worldCameraZoom } from '../../maps/core/cameraPresets';
 import { liveEngineCount } from '../../maps/core/mapEngine';
 import { STAND_REFERENCE } from '../../maps/stands/standReference';
 import { OPENFREEMAP_TILEJSON, globeProjection, globeSky } from '../../maps/style/occStyle';
@@ -177,7 +177,11 @@ describe('FlightMap', () => {
     expect(buttons[0]).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.keyDown(screen.getByTestId('occ-map'), { key: '0' });
-    expect(map.getZoom()).toBeCloseTo(WORLD_CAMERA.zoom, 6);
+    // At the zoom that keeps its centre in the room the map has (QA of 29 November 2026: «0 Mundo» at 1920).
+    const canvas = map.getCanvas();
+    const room = { viewport: { width: canvas.clientWidth, height: canvas.clientHeight }, padding: map.padding };
+    expect(map.getZoom()).toBeCloseTo(worldCameraZoom(WORLD_CAMERA.zoom, room), 6);
+    expect(map.getZoom()).toBeGreaterThanOrEqual(WORLD_CAMERA.zoom);
     expect(map.getCenter().lng).toBeCloseTo(WORLD_CAMERA.center[0], 9);
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-view', 'world');
     expect(within(switcher).getByRole('button', { name: 'Mundo' })).toHaveAttribute('aria-pressed', 'true');
@@ -685,7 +689,8 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
       // Without the slot, back on the map at the top left of the area the page's panels leave in sight (M1).
       rerender({ dataBlockSlot: null });
       const docked = within(screen.getByTestId('occ-map')).getByRole('dialog', { name: 'Vuelo ZZ161' });
-      expect(docked.style.top).toBe('calc(var(--occ-map-inset-top, 0px) + 12px)');
+      // MON-07 (2026-12-01): it drops under the folded header of «Seguir en 3D» when both would meet (occ-map.css).
+      expect(docked.style.top).toBe('calc(var(--occ-map-inset-top, 0px) + 12px + var(--occ-map-docked-drop, 0px))');
       expect(docked.style.left).toBe('calc(var(--occ-map-inset-left, 0px) + 12px)');
       // MON-07 (2026-11-29): docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css); in the slot, never.
       expect(docked).toHaveClass('occ-map-docked-block');

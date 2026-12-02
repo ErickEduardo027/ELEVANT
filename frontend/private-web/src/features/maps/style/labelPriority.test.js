@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { standOverlay } from '../stands/standLayers';
+import { ROUTE_LAYER_IDS, trafficOverlay } from '../traffic/trafficLayers';
 import { weatherOverlay } from '../traffic/weatherLayers';
 import { TAG_YIELD_LAYER_IDS, UNDER_TAG, createLabelYield, yieldsToTags } from './labelPriority';
 import { buildOccStyle } from './occStyle';
@@ -19,7 +20,8 @@ describe('the words that give way to the tags of the traffic', () => {
 
   it('names layers that exist, each reading the feature-state, on sources whose features carry an id', () => {
     const style = buildOccStyle({
-      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay()],
+      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay(),
+        trafficOverlay()],
     });
     const byId = new Map(style.layers.map(layer => [layer.id, layer]));
     for (const id of TAG_YIELD_LAYER_IDS) {
@@ -30,15 +32,31 @@ describe('the words that give way to the tags of the traffic', () => {
       const source = style.sources[layer.source];
       expect(source.promoteId !== undefined || source.generateId === true, layer.source).toBe(true);
     }
+    // QA of 2026-11-29 (PAN-03): «Posición por asignar», the words of the chosen flight's route, give way too.
+    expect(TAG_YIELD_LAYER_IDS).toContain(ROUTE_LAYER_IDS.mark);
     // The chips of the terminals give way slab and words.
     expect(byId.get('occ-stand-groups').paint['icon-opacity'][1]).toEqual(UNDER);
+  });
+
+  it('lists every symbol layer whose words read the feature-state of the tags, so none is left unmarked', () => {
+    const style = buildOccStyle({
+      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay(),
+        trafficOverlay()],
+    });
+    const yielding = style.layers.filter(layer => layer.type === 'symbol'
+      && JSON.stringify(layer.paint?.['text-opacity'] ?? null).includes(JSON.stringify(UNDER))).map(layer => layer.id);
+    expect(yielding.length).toBeGreaterThan(0);
+    for (const id of yielding) expect(TAG_YIELD_LAYER_IDS, id).toContain(id);
+    // PAN-08 (1 December 2026): the wind words of Rampa.
+    expect(TAG_YIELD_LAYER_IDS).toContain('occ-weather-wind-label-ramp');
   });
 
   // The order MapLibre places its own words in: the upper slots first. The stand codes and the stations sit in the
   // slot of the stand labels, over the airports, the mark of PUJ and the references (rings, runway in use, navaids).
   it('places the stand codes and the stations before the airports and the rings', () => {
     const style = buildOccStyle({
-      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay()],
+      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay(),
+        trafficOverlay()],
     });
     const at = id => style.layers.findIndex(layer => layer.id === id);
     const top = Math.min(at('occ-stand-labels'), at('occ-weather-stations-label'));

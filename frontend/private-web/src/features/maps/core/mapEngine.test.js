@@ -660,6 +660,32 @@ describe('map engine', () => {
     expect(fit).toHaveBeenCalledTimes(3);
   });
 
+  // TRB (QA of 29 November 2026): MapLibre warned «Map cannot fit within canvas» on a fit asked for before the canvas
+  // had a size; without room the engine answers nothing and never asks MapLibre.
+  it('fits nothing while the canvas has no size or the padding fills it (canFit)', () => {
+    const { engine, map, state } = setup();
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    const box = [[-72.1, 17.3], [-65.2, 20.1]];
+    expect(engine.canFit({ top: 0, right: 112, bottom: 0, left: 404 })).toBe(true);
+    expect(engine.canFit(12)).toBe(true);
+    // The padding takes the whole width (1440) or the whole height (900).
+    expect(engine.canFit({ top: 0, right: 1040, bottom: 0, left: 400 })).toBe(false);
+    expect(engine.canFit({ top: 500, right: 0, bottom: 400, left: 0 })).toBe(false);
+    expect(engine.cameraForBounds(box, { padding: { left: 1440 }, absolutePadding: true })).toBeNull();
+    expect(fit).not.toHaveBeenCalled();
+    // A canvas not laid out yet.
+    state.resize(map, { width: 0, height: 0 });
+    expect(engine.canFit({ top: 0, right: 0, bottom: 0, left: 0 })).toBe(false);
+    expect(engine.cameraForBounds(box, { padding: 0, absolutePadding: true })).toBeNull();
+    expect(fit).not.toHaveBeenCalled();
+    state.resize(map, { width: 1366, height: 768 });
+    expect(engine.canFit({ top: 0, right: 0, bottom: 0, left: 0 })).toBe(true);
+    expect(engine.cameraForBounds(box, { padding: 0, absolutePadding: true })).not.toBeNull();
+    expect(fit).toHaveBeenCalledTimes(1);
+    engine.destroy();
+    expect(engine.canFit(0)).toBe(false);
+  });
+
   it('setGroupVisibility toggles only the layers of that group', () => {
     const { engine, map } = ready(setup());
     const stands = groupLayerIds(STYLE, 'stands');
@@ -1323,6 +1349,38 @@ describe('map engine', () => {
     expect(quiet.map.listenerCount('click') + quiet.map.listenerCount('mousemove')).toBe(0);
   });
 
+  it('drops a click whose press travelled further than a click may: a drag, even after MapLibre forgot its press (R4-SEGUIR)', () => {
+    const onClick = vi.fn();
+    const { map, state } = ready(setup({ onClick }));
+    const at = (x, y) => ({ point: { x, y }, lngLat: { lng: -68.36, lat: 18.57 } });
+    // The QA's drag to orbit: pressed at 502,361, released 200 px away, where MapLibre still fires its click.
+    state.emit(map, 'mousedown', at(502, 361));
+    state.emit(map, 'mousemove', at(600, 361));
+    state.emit(map, 'click', at(702, 361));
+    expect(onClick).not.toHaveBeenCalled();
+    // A drag that comes back to where it began is a gesture too.
+    state.emit(map, 'mousedown', at(300, 300));
+    state.emit(map, 'mousemove', at(340, 300));
+    state.emit(map, 'click', at(300, 300));
+    expect(onClick).not.toHaveBeenCalled();
+    // A click that wobbles within 3 px is a click, and so is one by touch.
+    state.emit(map, 'mousedown', at(100, 100));
+    state.emit(map, 'mousemove', at(102, 101));
+    state.emit(map, 'click', at(102, 101));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    state.emit(map, 'touchstart', at(50, 50));
+    state.emit(map, 'click', at(51, 50));
+    expect(onClick).toHaveBeenCalledTimes(2);
+    // A drag by touch is not.
+    state.emit(map, 'touchstart', at(50, 50));
+    state.emit(map, 'touchmove', at(90, 50));
+    state.emit(map, 'click', at(90, 50));
+    expect(onClick).toHaveBeenCalledTimes(2);
+    // A click with no press seen (a keyboard's, a test's) still counts.
+    state.emit(map, 'click', at(10, 10));
+    expect(onClick).toHaveBeenCalledTimes(3);
+  });
+
   it('reports a double click with what is under it; prevented, MapLibre does not zoom, else it zooms in (M4)', () => {
     let prevent = true;
     const onDoubleClick = vi.fn(event => { if (prevent) event.preventDefault(); });
@@ -1637,6 +1695,52 @@ describe('map engine', () => {
     expect(programCache.getProgram).toBe(own);
   });
 
+  it('a map with a painter links at rest the Mercator programs of its symbol layers not drawn yet (SEG-05, 1-dic)', () => {
+    const linked = [];
+    const programCache = {
+      programs: {},
+      getProgram(variant) {
+        const key = `${variant.name}${variant.programConfiguration?.cacheKey ?? ''}/${variant.projectionShaderVariant.name}`;
+        if (!this.programs[key]) linked.push(key);
+        this.programs[key] ||= { key };
+        return this.programs[key];
+      },
+    };
+    const own = programCache.getProgram;
+    const fake = createFakeMapLibre();
+    const Base = fake.module.Map;
+    fake.module.Map = class extends Base {
+      constructor(options) {
+        super(options);
+        this.painter = { programCache };
+      }
+    };
+    const context = ready(setup({ fake, style: buildOccStyle({ basemap: false }) }));
+    const { engine, map, state } = context;
+    class Configuration {
+      constructor(layer, zoom, filter) {
+        this.cacheKey = Object.keys(layer.paintSpec).filter(filter).map(key => `/u_${key}`).join('');
+      }
+    }
+    const stands = { type: 'symbol', id: 'stands', visibility: 'visible', minzoom: 15, paint: {},
+      paintSpec: { 'text-color': 1 }, layout: { get: () => null }, serialize: () => ({ layout: { 'text-field': 'x' } }) };
+    map.getLayersOrder = () => ['stands'];
+    const getLayer = map.getLayer.bind(map);
+    map.getLayer = id => (id === 'stands' ? stands : getLayer(id));
+    const idle = [];
+    vi.stubGlobal('requestIdleCallback', task => idle.push(task));
+    state.emit(map, 'idle');
+    expect(programCache.getProgram).not.toBe(own);
+    programCache.getProgram({ name: 'fill', programConfiguration: new Configuration({ paintSpec: {} }, 12, () => true),
+      projectionShaderVariant: { name: 'mercator' } });
+    state.emit(map, 'idle');
+    expect(idle.length).toBeGreaterThan(0);
+    while (idle.length > 0) idle.shift()();
+    expect(linked).toContain('symbolSDF/u_text-color/mercator');
+    engine.destroy();
+    expect(programCache.getProgram).toBe(own);
+  });
+
   it('a Mercator map wraps no program cache', () => {
     const context = ready(setup({ style: buildOccStyle({ basemap: false }) }));
     const programCache = { getProgram: () => ({}) };
@@ -1781,6 +1885,22 @@ describe('map engine', () => {
     expect(quiet.engine.isInteracting()).toBe(true);
     quiet.engine.destroy();
     expect(quiet.engine.isInteracting()).toBe(false);
+  });
+
+  // QA of 2026-11-29 (MON-RUEDA): MapLibre 6.16 ends a wheel or trackpad zoom with a moveend without a DOM event.
+  it('a move a person started is theirs even when its moveend carries no DOM event; isMoving reads MapLibre', () => {
+    const onCamera = vi.fn();
+    const { engine, map, state } = ready(setup({ onCamera, camera: { center: [-68.36, 18.57], zoom: 12 } }));
+    state.emit(map, 'zoomstart', { originalEvent: new WheelEvent('wheel') });
+    state.emit(map, 'moveend');
+    expect(onCamera).toHaveBeenLastCalledWith(expect.any(Object), { byUser: true });
+    // The next move the code makes is not.
+    engine.jumpTo({ zoom: 13 });
+    expect(onCamera).toHaveBeenLastCalledWith(expect.any(Object), { byUser: false });
+    expect(engine.isMoving()).toBe(false);
+    map.moving = true;
+    expect(engine.isMoving()).toBe(true);
+    map.moving = false;
   });
 
   it('getViewport is the size of the map on screen, or nothing without one', () => {

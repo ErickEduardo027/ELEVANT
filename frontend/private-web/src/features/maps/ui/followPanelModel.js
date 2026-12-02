@@ -1,4 +1,4 @@
-import { haversineM } from '../airport/geo';
+import { haversineM, initialBearing } from '../airport/geo';
 import { stationTime } from '../traffic/stationTime';
 import { operationStatusLabel } from '../../operations/operationLabels';
 import { airlineDisplayName } from './airlineName';
@@ -22,6 +22,18 @@ const GROUND_PHASES = new Set(['landing', 'taxiIn', 'parked', 'holding', 'pushba
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+// R4-ESTADOS (note of 29 November 2026): an aircraft «llega» only while its track points at the station closer than a
+// right angle, so the distance to it decreases; one flying away or abeam shows its distance without a countdown.
+const CLOSING_LIMIT_DEG = 90;
+
+/** Whether an aircraft at `point` flying `trackDeg` closes on `station` (its distance decreasing). */
+export function closingOn(point, trackDeg, station) {
+  if (!Array.isArray(point) || !Array.isArray(station) || !finite(trackDeg)) return false;
+  const bearing = initialBearing(point, station);
+  const off = Math.abs((((trackDeg - bearing) % 360) + 540) % 360 - 180);
+  return off < CLOSING_LIMIT_DEG;
+}
+
 const instant = value => {
   if (finite(value)) return value;
   const ms = typeof value === 'string' ? Date.parse(value) : Number.NaN;
@@ -84,8 +96,11 @@ export function flightFacts(item, flight = null, { station = null } = {}) {
   const point = Array.isArray(station?.point) ? station.point : null;
   const distanceM = point && finite(item.lon) && finite(item.lat) ? haversineM([item.lon, item.lat], point) : null;
   const distanceNm = distanceM === null ? null : Math.round((distanceM / NM_M) * 10) / 10;
-  // How long until it arrives at the speed it flies, for an arrival still in the air.
-  const etaMin = !departure && !ground && distanceM !== null && finite(item.gsMs) && item.gsMs > 10
+  // How long until it arrives at the speed it flies, for an arrival (or other traffic) still in the air that heads to the
+  // station, its distance decreasing (closingOn, note of 29 November 2026); never for a departure nor for one that flies
+  // away (DWI5370 at 152 NM and growing, the departing C-GOIE).
+  const closing = point !== null && finite(item.lon) && finite(item.lat) && closingOn([item.lon, item.lat], item.trackDeg, point);
+  const etaMin = !departure && !ground && closing && distanceM !== null && finite(item.gsMs) && item.gsMs > 10
     ? Math.max(1, Math.round(distanceM / item.gsMs / 60)) : null;
   return Object.freeze({
     title,
@@ -148,4 +163,21 @@ export function operationFacts(flight, item = null, { locale, language = 'es', n
     milestones: Object.freeze(milestones),
     mismatch: item?.standMismatch ?? null,
   });
+}
+
+/**
+ * MON-13 (note of 1 December 2026): the one arrival the panel tells for the followed aircraft (`facts`, from
+ * flightFacts) and its operation (`operation`, from operationFacts). The flight's own estimate wins: an ELEVANT arrival
+ * still in the air with an estimated time and no actual one says `{ kind: 'flight', at: '14:02' }`, the same time the
+ * times line shows as «Est.». Only without that estimate does the panel count `{ kind: 'count', min }` from the distance
+ * and the speed (flightFacts' `etaMin`). A departure, an aircraft on the ground or one with neither: null. Never both,
+ * so the panel never shows two arrivals that disagree. Pure.
+ */
+export function arrivalOf(facts, operation = null) {
+  if (!facts || facts.altitude?.ground === true) return null;
+  if (operation?.direction === 'departure') return null;
+  if (operation?.direction === 'arrival' && operation.actual === null && text(operation.estimated) !== null) {
+    return Object.freeze({ kind: 'flight', at: operation.estimated });
+  }
+  return finite(facts.etaMin) ? Object.freeze({ kind: 'count', min: facts.etaMin }) : null;
 }

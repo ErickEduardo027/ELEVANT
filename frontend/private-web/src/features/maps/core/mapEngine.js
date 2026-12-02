@@ -1,7 +1,7 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
 import { mercatorCameraForBounds } from './cameraPresets';
-import { createGlobeProgramWarmup } from './globeProgramWarmup';
+import { createGlobeProgramWarmup, createMercatorSymbolWarmup } from './globeProgramWarmup';
 import { occSky } from './mapSky';
 import { startProgramWarmup } from './programWarmup';
 import { ensureWorkerUrl } from './workerUrl';
@@ -59,6 +59,8 @@ export const ORBIT_AIR_TILES = Object.freeze({ maxZoom: 18, aboveM: 300, belowM:
 export const TILE_LOD = Object.freeze({ full: Object.freeze([9.314, 3]), reduced: Object.freeze([4, 1.5]) });
 
 const PICK_TOLERANCE_PX = 4;
+// R4-SEGUIR: how far a press may travel and still be a click, as MapLibre's own clickTolerance (3 px).
+const CLICK_TOLERANCE_PX = 3;
 const CLUSTER_EASE_MS = 500;
 const INSET_SIDES = ['top', 'right', 'bottom', 'left'];
 const ATTRIBUTION_SELECTOR = 'details.maplibregl-ctrl-attrib';
@@ -233,6 +235,10 @@ export function createMapEngine({
   // linked at rest before «0 Mundo» needs it (core/globeProgramWarmup.js), and the program cache it wraps.
   let globeWarmup = null;
   let globeWarmupCache = null;
+  // SEG-05 (1-dic): the Mercator programs of the symbol layers, linked at rest (createMercatorSymbolWarmup), and the
+  // program cache it wraps.
+  let symbolWarmup = null;
+  let symbolWarmupCache = null;
   // SEG-05: the warm-up of MapLibre's programs running now (startProgramWarmup) and the first idle it waits for.
   let programWarmup = null;
   let warmupOnIdle = null;
@@ -474,6 +480,9 @@ export function createMapEngine({
     globeWarmup?.stop();
     globeWarmup = null;
     globeWarmupCache = null;
+    symbolWarmup?.stop();
+    symbolWarmup = null;
+    symbolWarmupCache = null;
     if (map === null) return;
     const removed = map;
     map = null;
@@ -939,6 +948,39 @@ export function createMapEngine({
     }
   }
 
+  // R4-SEGUIR: where the press of the next click began, and whether it travelled further than a click may.
+  let press = null;
+  function pressStarts(event) {
+    const point = event?.point;
+    press = point && Number.isFinite(point.x) && Number.isFinite(point.y) ? { x: point.x, y: point.y, moved: false } : null;
+  }
+  function pressMoves(event) {
+    const point = event?.point;
+    if (press === null || press.moved || !point) return;
+    if (Math.hypot(point.x - press.x, point.y - press.y) > CLICK_TOLERANCE_PX) press.moved = true;
+  }
+  function pressWasGesture(event) {
+    if (press === null) return false;
+    pressMoves(event);
+    const moved = press.moved;
+    press = null;
+    return moved;
+  }
+
+  // The room cameraForBounds fits in: the canvas's CSS size less the padding (plus the map's own padding unless the
+  // padding is absolute), as MapLibre's cameraForBoxAndBearing measures it; `true` while both sides keep some.
+  function roomFor(padding, absolute) {
+    const canvas = map?.getCanvas?.();
+    const width = canvas?.clientWidth;
+    const height = canvas?.clientHeight;
+    if (!(width > 0) || !(height > 0)) return false;
+    const pad = typeof padding === 'number'
+      ? Object.fromEntries(INSET_SIDES.map(side => [side, padding])) : (padding ?? {});
+    const own = absolute ? {} : (map.getPadding?.() ?? {});
+    const side = key => (Number.isFinite(pad[key]) ? pad[key] : 0) + (Number.isFinite(own[key]) ? own[key] : 0);
+    return width - side('left') - side('right') > 0 && height - side('top') - side('bottom') > 0;
+  }
+
   function listen(type, handler) {
     map.on(type, handler);
     listeners.push([type, handler]);
@@ -1040,9 +1082,12 @@ export function createMapEngine({
       if (key?.type === 'keydown' && PAN_KEYS.has(key.key) && !key.shiftKey) gesture('pan');
     });
     listen('move', syncScaleUnit);
+    // QA of 2026-11-29 (MON-RUEDA): MapLibre 6.16 ends a wheel or trackpad zoom with a moveend that carries no DOM
+    // event, though its zoomstart carried the wheel's; a move a person's gesture started is theirs however it ends.
     listen('moveend', event => {
+      const byUser = Boolean(event?.originalEvent) || interacting;
       interacting = false;
-      onCamera?.(readCamera(), { byUser: Boolean(event?.originalEvent) });
+      onCamera?.(readCamera(), { byUser });
     });
     // At rest, the globe's programs (PERF-FLUIDEZ): the warm-up starts on the first idle of each painter (a context
     // restored brings a new one), asks for one frame so it sees the programs drawn, and links one per idle callback.
@@ -1062,13 +1107,43 @@ export function createMapEngine({
         globeWarmup.kick();
       });
     }
+    // SEG-05 (1-dic): at rest, the Mercator programs of the symbol layers not drawn yet (the ramp's words), one per idle
+    // callback, on every map that warms its programs and has a painter (MapLibre makes it in the constructor); after
+    // the globe's wrapper, on top of it, on Monitoreo.
+    if (warmPrograms && map.painter?.programCache) {
+      listen('idle', () => {
+        const cache = map.painter?.programCache ?? null;
+        if (cache === null) return;
+        if (symbolWarmupCache !== cache) {
+          symbolWarmup?.stop();
+          symbolWarmup = createMercatorSymbolWarmup(map, { busy: () => programWarmup?.drawing?.() === true });
+          symbolWarmupCache = cache;
+          map.triggerRepaint?.();
+          return;
+        }
+        symbolWarmup.kick();
+      });
+    }
     if (onIdle) listen('idle', () => onIdle());
     if (onRender) listen('render', () => onRender());
     listen('resize', () => {
       canvasSize = null;
       onResize?.();
     });
-    if (onClick) listen('click', event => onClick(pointerEvent(event)));
+    if (onClick) {
+      // R4-SEGUIR (QA of 2026-11-29): a press that travelled more than CLICK_TOLERANCE_PX is a gesture, not a click.
+      // MapLibre checks this itself, but every jumpTo of «Seguir en 3D» stops its handlers and forgets where the press
+      // began, so a drag to orbit fired a click where it was released (choosing the stand or aircraft there and ending
+      // the follow). The engine keeps its own press.
+      listen('mousedown', pressStarts);
+      listen('touchstart', pressStarts);
+      listen('mousemove', pressMoves);
+      listen('touchmove', pressMoves);
+      listen('click', event => {
+        if (pressWasGesture(event)) return;
+        onClick(pointerEvent(event));
+      });
+    }
     if (onDoubleClick) {
       listen('dblclick', event => onDoubleClick({ ...pointerEvent(event), preventDefault: () => event.preventDefault?.() }));
     }
@@ -1435,6 +1510,8 @@ export function createMapEngine({
       const canvas = map.getCanvas?.();
       const width = canvas?.clientWidth;
       const height = canvas?.clientHeight;
+      // Without room (canFit) MapLibre answers nothing but a «Map cannot fit within canvas» warning (TRB, 29 November).
+      if (!roomFor(options?.padding, options?.absolutePadding === true)) return null;
       if (options?.absolutePadding && !options.bearing && width > 0 && height > 0 && globeRendering()) {
         const pad = typeof options.padding === 'number'
           ? Object.fromEntries(INSET_SIDES.map(side => [side, options.padding])) : options.padding;
@@ -1442,6 +1519,16 @@ export function createMapEngine({
           maxZoom: Number.isFinite(options.maxZoom) ? options.maxZoom : map.getMaxZoom?.() ?? ENGINE_MAX_ZOOM });
       }
       return map.cameraForBounds(bounds, options) ?? null;
+    },
+
+    /**
+     * Whether a box can be fitted in the map with `padding` (`{ top, right, bottom, left }` or a number, in px, the
+     * camera padding cameraForBounds is given with `absolutePadding`): `false` while the canvas has no size (a map
+     * created in a container not laid out yet) or the padding leaves no width or no height, the cases in which MapLibre
+     * warns «Map cannot fit within canvas» (TRB, QA of 29 November 2026). OccMap refits once a resize gives it room.
+     */
+    canFit(padding) {
+      return live() && roomFor(padding, true);
     },
 
     fitBounds(bounds, options) {
@@ -1528,6 +1615,11 @@ export function createMapEngine({
         return;
       }
       applyLimits(limits);
+    },
+
+    /** Whether the camera is moving now, by a person or by a move the code made (MapLibre's isMoving). */
+    isMoving() {
+      return live() && map.isMoving?.() === true;
     },
 
     /** Whether a person is moving the map now (see `onUserGesture`): a move then must not take the camera from them. */

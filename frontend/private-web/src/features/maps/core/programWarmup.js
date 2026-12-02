@@ -141,12 +141,105 @@ export function warmupLayers(styleLayers = [], sourceId = WARMUP_SOURCE_ID) {
   return layers;
 }
 
+// QA of confirmation (2026-11-29, «layers[occ-program-warmup:6].paint.line-width[2]: Expected value to be of type
+// number, but found null»): the warm-up's features carried no properties, so a copied rule that reads one where a
+// number is due (the routes' width, an interpolation of «flights») failed on them and MapLibre warned on every map of
+// Panorama. The features now carry a value of the right kind for each property the warm-up's layers read; the paint is
+// still the layer's own, so its programs are the same.
+const NUMERIC_OPERATORS = new Set(['+', '-', '*', '/', '%', '^', 'min', 'max', 'abs', 'round', 'floor', 'ceil', 'sqrt',
+  'ln', 'log10', 'log2', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'number', 'to-number']);
+const COMPARISONS = new Set(['==', '!=', '<', '>', '<=', '>=']);
+const SAMPLE_OF = Object.freeze({ number: 1, string: 'x', boolean: false, color: '#000000' });
+const kindOf = value => {
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'string') return 'string';
+  if (typeof value === 'boolean') return 'boolean';
+  return null;
+};
+// The kind a paint property's value is: a colour, a number, or one this walk does not need to know.
+function propertyKind(property) {
+  if (property.endsWith('-color')) return 'color';
+  if (/-(opacity|width|gap-width|offset|blur|radius|height|base|stroke-width|intensity|weight)$/.test(property)) {
+    return 'number';
+  }
+  return null;
+}
+
+// Notes in `out` a sample value for each feature property `value` reads, of the kind its place in the expression wants.
+function sampleReads(value, expected, out) {
+  if (!Array.isArray(value)) return;
+  const [head] = value;
+  if (head === 'literal') return;
+  if (head === 'get' && value.length === 2 && typeof value[1] === 'string') {
+    if (!(value[1] in out) && expected in SAMPLE_OF) out[value[1]] = SAMPLE_OF[expected];
+    return;
+  }
+  const walk = (item, kind = null) => sampleReads(item, kind, out);
+  if (head === 'interpolate' || head === 'interpolate-hcl' || head === 'interpolate-lab') {
+    walk(value[2], 'number');
+    for (let i = 4; i < value.length; i += 2) walk(value[i], expected);
+  } else if (head === 'step') {
+    walk(value[1], 'number');
+    for (let i = 2; i < value.length; i += 2) walk(value[i], expected);
+  } else if (head === 'match') {
+    // The input is of the labels' kind and takes the first label, a value the expression knows.
+    const label = Array.isArray(value[2]) ? value[2][0] : value[2];
+    const input = value[1];
+    if (Array.isArray(input) && input[0] === 'get' && input.length === 2 && kindOf(label) !== null) {
+      if (!(input[1] in out)) out[input[1]] = label;
+    } else {
+      walk(input, kindOf(label));
+    }
+    for (let i = 3; i < value.length; i += 2) walk(value[i], expected);
+    walk(value.at(-1), expected);
+  } else if (head === 'case') {
+    for (let i = 1; i < value.length - 1; i += 2) {
+      walk(value[i], 'boolean');
+      walk(value[i + 1], expected);
+    }
+    walk(value.at(-1), expected);
+  } else if (NUMERIC_OPERATORS.has(head)) {
+    for (const item of value.slice(1)) walk(item, 'number');
+  } else if (COMPARISONS.has(head)) {
+    const kind = kindOf(value[1]) ?? kindOf(value[2]);
+    walk(value[1], kind);
+    walk(value[2], kind);
+  } else if (head === 'to-string' || head === 'string' || head === 'concat') {
+    for (const item of value.slice(1)) walk(item, 'string');
+  } else if (head === '!' || head === 'all' || head === 'any' || head === 'boolean' || head === 'to-boolean') {
+    for (const item of value.slice(1)) walk(item, 'boolean');
+  } else if (head === 'coalesce') {
+    for (const item of value.slice(1)) walk(item, expected);
+  } else if (head === 'to-color') {
+    for (const item of value.slice(1)) walk(item, 'color');
+  } else {
+    for (const item of value.slice(1)) walk(item);
+  }
+}
+
+/**
+ * The properties the warm-up's features carry for `layers` (warmupLayers): for each feature property their paint reads,
+ * a value of the kind it is read as (a number for an interpolation's input or a width, a match's first label, a
+ * colour…), so no copied rule fails on a missing property; the first reading of a property decides.
+ */
+export function warmupProperties(layers = []) {
+  const out = {};
+  for (const layer of Array.isArray(layers) ? layers : []) {
+    for (const [property, value] of Object.entries(layer.paint ?? {})) {
+      if (property.endsWith('-transition')) continue;
+      sampleReads(value, propertyKind(property), out);
+    }
+  }
+  return out;
+}
+
 /**
  * The warm-up's features at `center` ([lng, lat]) on a map at `zoom`: a square of about 0.4 px, its outline as a line
  * and its centre as a point; at least 6 units of the tiles of floor(zoom) across (8192 to a 512 px tile), so the
- * tiles keep it. A GeoJSON FeatureCollection without properties.
+ * tiles keep it. A GeoJSON FeatureCollection whose features carry `properties` (warmupProperties: the values the
+ * warm-up's layers read; none by default).
  */
-export function warmupFeatures(center, zoom) {
+export function warmupFeatures(center, zoom, properties = {}) {
   const [lng, lat] = center;
   const z = Math.max(0, Math.floor(Number.isFinite(zoom) ? zoom : 0));
   // Degrees of longitude per pixel at z (512 px tiles), and of latitude scaled by the latitude's cosine.
@@ -158,9 +251,9 @@ export function warmupFeatures(center, zoom) {
   return {
     type: 'FeatureCollection',
     features: [
-      { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } },
-      { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: ring.slice(0, 3) } },
-      { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [lng, lat] } },
+      { type: 'Feature', properties: { ...properties }, geometry: { type: 'Polygon', coordinates: [ring] } },
+      { type: 'Feature', properties: { ...properties }, geometry: { type: 'LineString', coordinates: ring.slice(0, 3) } },
+      { type: 'Feature', properties: { ...properties }, geometry: { type: 'Point', coordinates: [lng, lat] } },
     ],
   };
 }
@@ -207,7 +300,9 @@ export function startProgramWarmup(map, {
     || typeof map.addLayer !== 'function' || typeof map.on !== 'function' || !drawsMercator(map)) {
     return NO_WARMUP;
   }
-  const steps = warmupLayers(styleLayers).map(layer => ({ kind: 'layer', layer }));
+  const layers = warmupLayers(styleLayers);
+  const properties = warmupProperties(layers);
+  const steps = layers.map(layer => ({ kind: 'layer', layer }));
   if (sky?.spec != null && typeof sky.isSet === 'function' && typeof map.setSky === 'function') {
     steps.push({ kind: 'sky' });
   }
@@ -249,7 +344,7 @@ export function startProgramWarmup(map, {
   function placeSource() {
     const centre = map.getCenter?.();
     const lngLat = centre ? [centre.lng, centre.lat] : [0, 0];
-    const data = warmupFeatures(lngLat, map.getZoom?.());
+    const data = warmupFeatures(lngLat, map.getZoom?.(), properties);
     const source = map.getSource?.(WARMUP_SOURCE_ID);
     if (!source) {
       map.addSource(WARMUP_SOURCE_ID, { type: 'geojson', data, tolerance: 0, buffer: 0, lineMetrics: true });

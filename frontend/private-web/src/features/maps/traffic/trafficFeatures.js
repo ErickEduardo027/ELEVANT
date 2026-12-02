@@ -63,6 +63,28 @@ export function selectedAircraftId(aircraft, selection) {
   return null;
 }
 
+/**
+ * R4-SEGUIR (QA of 2026-11-29): the aircraft a write draws (`sampled`, the motion's sample of `aircraft`, index by index,
+ * `null` where it draws nothing) with the aircraft `selection` names held at its last known position (its situation
+ * row) when the motion stopped drawing it: an ELEVANT flight «Sin actualizar desde…» for longer than the motion carries
+ * it (kinematics/handoff.js: dropAviamAfterS) is still in the traffic read, and its data block says so. OccMap holds it
+ * while it follows the aircraft, so «Seguir» and «Seguir en 3D» frame it where it was last seen, its tag saying since
+ * when. The same array when nothing is held.
+ */
+export function withChosenHeld(sampled, aircraft, selection) {
+  const list = Array.isArray(aircraft) ? aircraft : [];
+  const drawn = Array.isArray(sampled) ? sampled : [];
+  if (!selection || drawn.length !== list.length) return drawn;
+  if (selectedAircraftId(drawn.filter(Boolean), selection) !== null) return drawn;
+  const id = selectedAircraftId(list, selection);
+  if (id === null) return drawn;
+  const index = list.findIndex(item => item?.id === id);
+  if (index < 0 || drawn[index] != null) return drawn;
+  const held = [...drawn];
+  held[index] = list[index];
+  return held;
+}
+
 /** Altitude in hundreds of feet, three digits («026» for 2 600 ft), or `null`. */
 /**
  * The altitude the traffic is coloured by (style/mapColors.js), in feet rounded to the hundred: 0 on the ground, -1

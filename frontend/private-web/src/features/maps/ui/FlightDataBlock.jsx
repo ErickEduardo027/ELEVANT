@@ -1,13 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
 import OccPlate from '../../occ-ui/OccPlate';
 import OccStandSwatch from '../../occ-ui/OccStandSwatch';
-import { departedInTheAir, inTheAirForItsFlight } from '../core/airborneDeparture';
+import { arrivalStillInbound, departedInTheAir, inTheAirForItsFlight, landedOnTheGround, onTheGroundAtStation }
+  from '../core/airborneDeparture';
+import { useDepartedAirborne } from '../core/airborneMemory';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
@@ -38,6 +40,7 @@ const LEVEL_FPM = 300;
 const NOW_MS = 30_000;
 // Feet per minute, the telemetry's vertical rate, in metres per second.
 const FOOT_PER_MINUTE_MS = 0.3048 / 60;
+const KNOT_MS = 1852 / 3_600;
 const STEP_MS = 5_000;
 
 const text = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
@@ -112,9 +115,11 @@ function milestoneAt(flight, code) {
  * says nothing, so an arrival still in the air reads «Llega 22:48 · en 22 min», never «Aterrizó». With `airborne` (its
  * aircraft live and in the air) an arrival's runway time does not say that it landed either, and a departure without
  * its runway time has left (PAN-02, departedInTheAir: within half an hour of its planned time): «Salió 15:08 · ADS-B
- * est.», its planned time and no count, never «Debía salir».
+ * est.», its planned time and no count, never «Debía salir». With `grounded` (its aircraft live on the ground at the
+ * field, note of 29 November 2026) an arrival without a runway time gone by has landed after its time
+ * (landedOnTheGround): «Aterrizó 20:57 · ADS-B est.», never «Debía llegar … hace 4 min».
  */
-export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
+export function flightTimeLine(flight, nowMs, { t, locale, airborne = false, grounded = false }) {
   if (!flight) return null;
   if (flight.isDemo === true && flight.demo?.state === 'Cancelled') return { words: t('dataBlock.cancelledDemo'), at: null, relative: null };
   if (flight.phase === 'cancelled') return { words: t('dataBlock.cancelled'), at: null, relative: null };
@@ -137,6 +142,7 @@ export function flightTimeLine(flight, nowMs, { t, locale, airborne = false }) {
     ?? parseInstant(flight.scheduledAt ?? null);
   if (planned === null) return null;
   if (!arrival && departedInTheAir(flight, { nowMs, airborne })) return line('dataBlock.departedAirborne', planned, null);
+  if (arrival && landedOnTheGround(flight, { nowMs, grounded })) return line('dataBlock.landedGround', planned, null);
   if (!ahead && !inTheAir && (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight))) {
     return line(arrival ? 'dataBlock.landedPlanned' : 'dataBlock.departedPlanned', planned, null);
   }
@@ -298,6 +304,20 @@ const ACTION_ON = 'inline-flex min-h-9 items-center rounded border border-occ-ac
  * - `observedStand` (POS-01, Mapa de posiciones): the stand the screen sees the aircraft parked on by ADS-B without an
  *   assignment («Ocupado · obs.»); the card says «En B22 · obs.», also for traffic that is no ELEVANT flight.
  */
+/**
+ * Where a data block over the map sits (R4-SEGUIR): `{ left, top, right, bottom }` in px from the top-left corner of
+ * the map it floats over (`.occ-map`), or null outside a map or without size (hidden, MON-07).
+ */
+export function blockRoomOf(element) {
+  const root = element?.closest?.('.occ-map') ?? null;
+  if (!root) return null;
+  const map = root.getBoundingClientRect();
+  const block = element.getBoundingClientRect();
+  if (!(map.width > 0 && map.height > 0 && block.width > 0 && block.height > 0)) return null;
+  return { left: block.left - map.left, top: block.top - map.top, right: block.right - map.left,
+    bottom: block.bottom - map.top };
+}
+
 export default function FlightDataBlock({ target, telemetry: store = null, station = null, stationId = null, onClose,
   onFollow = null, following = false, variant = 'overlay', observedStand = null, style, className = '' }) {
   const { t, language, locale } = useTranslation(mapMessages);
@@ -306,8 +326,34 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const flight = target?.flight ?? null;
   const fromStore = useTelemetry(store, aircraft?.id ?? null);
   const nowMs = useServerTime(store, STEP_MS);
-  const three = useOccMap()?.follow?.three ?? null;
+  const mapFollow = useOccMap()?.follow ?? null;
+  const three = mapFollow?.three ?? null;
   const turnaroundHintId = useId();
+  const followHintId = useId();
+  const departedAirborne = useDepartedAirborne();
+  // R4-SEGUIR: over the map, the block reports where it sits, again whenever it or the map changes size (hidden, it
+  // reports nothing), so the 2D «Seguir» frames the aircraft out from under it.
+  const blockRef = useRef(null);
+  const setBlock = typeof mapFollow?.setBlock === 'function' ? mapFollow.setBlock : null;
+  const overMap = target != null && variant !== 'embedded';
+  useLayoutEffect(() => {
+    const element = blockRef.current;
+    if (setBlock === null || !overMap || !element) return undefined;
+    const report = () => setBlock(blockRoomOf(element));
+    report();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
+    observer?.observe(element);
+    const root = element.closest?.('.occ-map');
+    if (root) observer?.observe(root);
+    return () => {
+      observer?.disconnect();
+      setBlock(null);
+    };
+  }, [setBlock, overMap]);
+  // A move without a change of size (the stage insets placing it anew) is read on the block's next render.
+  useLayoutEffect(() => {
+    if (setBlock !== null && overMap && blockRef.current) setBlock(blockRoomOf(blockRef.current));
+  });
   if (!target) return null;
 
   // Until the store holds the aircraft, the values the target was built with.
@@ -320,14 +366,31 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const counterpart = text(flight?.counterpart?.iataCode) ?? text(flight?.counterpart?.icaoCode);
   const ends = flight?.direction === 'Departure' ? [stationCode, counterpart] : [counterpart, stationCode];
   // A departure's aircraft is in the air for it only when it is outbound (inTheAirForItsFlight): matched by callsign or
-  // climbing, never the inbound on its approach that the matcher gave it by its registration.
-  const airborne = telemetry !== null && inTheAirForItsFlight({ quality: telemetry.quality, onGround: telemetry.onGround,
+  // climbing, never the inbound on its approach that the matcher gave it by its registration. A departure the screens
+  // saw in the air today stays in the air out of ADS-B coverage (PAN-02, core/airborneMemory.js). An arrival's only
+  // while it can still be flying in (arrivalStillInbound, note of 29 November 2026): never the aircraft of its next leg.
+  const reading = telemetry === null ? null : { quality: telemetry.quality, onGround: telemetry.onGround,
     direction: flight?.direction ?? aircraft?.direction ?? null, matchedBy: aircraft?.matchedBy ?? null,
-    vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null) });
-  const time = flightTimeLine(flight, nowMs, { t, locale, airborne });
+    vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null),
+    gsMs: Number.isFinite(telemetry.gsKt) ? telemetry.gsKt * KNOT_MS : (aircraft?.gsMs ?? null),
+    altM: aircraft?.altM ?? null, lon: aircraft?.lon ?? null, lat: aircraft?.lat ?? null,
+    trackDeg: Number.isFinite(telemetry.trackDeg) ? telemetry.trackDeg : (aircraft?.trackDeg ?? null) };
+  const live = reading !== null && inTheAirForItsFlight(reading)
+    && (flight?.direction !== 'Arrival' || arrivalStillInbound(flight, reading, { nowMs }));
+  const airborne = live || (flight?.direction === 'Departure' && departedAirborne.includes(flight.flightKey));
+  const grounded = reading !== null && onTheGroundAtStation(reading);
+  const time = flightTimeLine(flight, nowMs, { t, locale, airborne, grounded });
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;
+  // R4-SEGUIR: «Seguir» and «Seguir en 3D» wait while the aircraft has no known position at all (the map that follows
+  // says so too), and say why; a stale one is followed where it was last seen. Review of 1 December 2026: aria-disabled
+  // rather than disabled, as «Ver escala» (MON-11), so the buttons keep their focus and the reason reaches the keyboard
+  // and a screen reader through an sr-only hint (aria-describedby), not only the title a touch screen never shows.
+  const cannotFollow = aircraft === null || mapFollow?.blocked === 'noPosition';
+  const cannotFollowTitle = cannotFollow ? t('follow.unavailable') : undefined;
+  const followWaits = cannotFollow && following !== true;
+  const follow3dWaits = cannotFollow && three !== null && !three.on;
   // What the motion says of it (PR M6): its plan's status, said once (a cancelled demo's time line already says it),
   // and whether the part it is in had to be scaled.
   const status = flight !== null ? statusLine(telemetry, tk) : null;
@@ -337,6 +400,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
 
   return (
     <div
+      ref={blockRef}
       role={embedded ? 'group' : 'dialog'}
       aria-label={t('dataBlock.label', { id: identifier })}
       data-testid="flight-data-block"
@@ -436,9 +500,11 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
               type="button"
               aria-pressed={following === true}
               aria-keyshortcuts="S"
-              disabled={following !== true && aircraft === null}
-              onClick={onFollow}
-              className={following === true ? ACTION_ON : (aircraft === null ? ACTION_OFF : ACTION)}
+              aria-disabled={followWaits ? 'true' : undefined}
+              aria-describedby={followWaits ? followHintId : undefined}
+              title={following !== true ? cannotFollowTitle : undefined}
+              onClick={followWaits ? undefined : onFollow}
+              className={following === true ? ACTION_ON : (cannotFollow ? ACTION_OFF : ACTION)}
             >
               {t('follow.label')}
             </button>
@@ -447,13 +513,17 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
             <button
               type="button"
               aria-pressed={three.on}
-              disabled={!three.on && aircraft === null}
-              onClick={three.on ? three.stop : three.start}
-              className={three.on ? ACTION_ON : (aircraft === null ? ACTION_OFF : ACTION)}
+              aria-disabled={follow3dWaits ? 'true' : undefined}
+              aria-describedby={follow3dWaits ? followHintId : undefined}
+              title={!three.on ? cannotFollowTitle : undefined}
+              onClick={follow3dWaits ? undefined : (three.on ? three.stop : three.start)}
+              className={three.on ? ACTION_ON : (cannotFollow ? ACTION_OFF : ACTION)}
             >
               {t('follow.label3d')}
             </button>
           )}
+          {onFollow !== null && (followWaits || follow3dWaits)
+            ? <span id={followHintId} className="sr-only">{t('follow.unavailable')}</span> : null}
           {flight !== null && !embedded && (links.turnaround !== null
             ? <Link href={links.turnaround} className={ACTION}>{t('dataBlock.viewTurnaround')}</Link>
             // MON-11/PAN-15 (QA of Monitoreo, 2026-11-28): not imported yet, «Ver escala» says why on hover and to a

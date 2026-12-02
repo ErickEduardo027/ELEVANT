@@ -4,6 +4,7 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import { useOptionalOccShellChannel } from '../../admin-occ/shell/occShellContext';
 import { useOccStation } from '../../admin-occ/useOccStation';
 import { airborneFlightKeys } from '../../dashboard/noc/boardModel';
+import { useDepartedAirborne } from '../../maps/core/airborneMemory';
 import { counterpartPoint } from '../../maps/airport/worldAirports';
 import { PUJ_ARP, defaultFlightView, lngLatOf } from '../../maps/core/cameraPresets';
 import { matchFlight } from '../../maps/core/mapSelection';
@@ -45,7 +46,7 @@ const RESET_PADDING = Object.freeze({
 // The data block is docked at the top left of the area the page's floating panels leave in sight (OccMap's inset
 // variables, M1), so it never follows the aircraft on screen and never goes under the board.
 const DOCKED_BLOCK_STYLE = Object.freeze({
-  top: 'calc(var(--occ-map-inset-top, 0px) + 12px)', left: 'calc(var(--occ-map-inset-left, 0px) + 12px)',
+  top: 'calc(var(--occ-map-inset-top, 0px) + 12px + var(--occ-map-docked-drop, 0px))', left: 'calc(var(--occ-map-inset-left, 0px) + 12px)',
   maxWidth: 'calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right, 0px) - 24px)',
 });
 
@@ -221,8 +222,10 @@ function LiveFlightMap({
   // from them (both legs of a visit share its operation), with no read of its own. Told again on each new read.
   const chosenMapFlight = selectedFlightId == null ? null : matchFlight(mapFlights, String(selectedFlightId)) ?? null;
   // PAN-02: the map flights whose aircraft is live in the air, kept by their keys so a new position of the same
-  // aircraft tells the page nothing new.
-  const airborneKey = [...airborneFlightKeys(situation.aircraft)].sort().join(' ');
+  // aircraft tells the page nothing new. A departure seen in the air today stays in the air once its aircraft leaves
+  // the ADS-B coverage (note of 29 November 2026, maps/core/airborneMemory.js).
+  const departedAirborne = useDepartedAirborne();
+  const airborneKey = [...new Set([...airborneFlightKeys(situation.aircraft), ...departedAirborne])].sort().join(' ');
   const airborneKeys = useMemo(() => (airborneKey === '' ? EMPTY : airborneKey.split(' ')), [airborneKey]);
   useEffect(() => {
     onSelectionFlights?.({ flight: chosenMapFlight, flights: mapFlights, airborneKeys });
@@ -306,7 +309,8 @@ function SelectionCard({ target, detail, slot = null, ...block }) {
   if (target === null || engineStatus === 'unavailable') return detail;
   const followProps = { onFollow: follow.available ? follow.toggle : null, following: follow.following };
   if (slot) return createPortal(<FlightDataBlock target={target} variant="embedded" {...followProps} {...block} />, slot);
-  // MON-07: docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css: .occ-map-docked-block).
+  // MON-07: docked, it gives way to the open panel of «Seguir en 3D» and drops under its folded header when both would
+  // meet (occ-map.css: .occ-map-docked-block, --occ-map-docked-drop).
   return <FlightDataBlock target={target} style={DOCKED_BLOCK_STYLE} className="occ-map-docked-block" {...followProps}
     {...block} />;
 }

@@ -1,6 +1,13 @@
 // Copy of the OCC map (Spanish first, with English for the OCC screens). The names of the four views are not here:
 // they come with their keys from src/features/occ-ui/occShortcuts.js, and the stand states and tags from
 // src/features/occ-ui/statusVocabulary.js, so every screen uses the same words.
+// POS-09 (1 December 2026): what each tag means comes from the one place the status bar's «Leyenda» and the boards read
+// it (occ-ui/occUiMessages.js legend.tagMeaning), so «est.», «No oficial», «Sin actualizar» and «Demo» say the same
+// thing in the map's legend, its stand details and the status bar.
+import { occUiMessages } from '../occ-ui/occUiMessages';
+
+const tagMeaning = language => occUiMessages[language].legend.tagMeaning;
+
 export const mapMessages = {
   es: {
     map: { label: 'Mapa del OCC' },
@@ -9,7 +16,7 @@ export const mapMessages = {
       title: 'Leyenda',
       show: 'Mostrar leyenda',
       hide: 'Ocultar leyenda',
-      unofficial: 'Ubicación de referencia interna, sin verificar',
+      unofficial: tagMeaning('es').unofficial,
       chip: 'Posiciones de una terminal',
       chipHint: 'Ocupadas del total; acerca el mapa para ver cada una',
       chipArriving: 'Llega un vuelo a una posición de la terminal',
@@ -49,9 +56,9 @@ export const mapMessages = {
         // PR M5: what the 3D aircraft wear up close (aircraft/instancePlan.js: liveries).
         aviam3dHint: 'En 3D, de cerca, con la librea de su aerolínea',
         other3dHint: 'En 3D, sin librea',
-        demoHint: 'Vuelo simulado',
-        estimatedHint: 'Calculada con el horario, no medida',
-        staleHint: 'Atenuado, con la hora de su última posición',
+        demoHint: tagMeaning('es').demo,
+        estimatedHint: tagMeaning('es').estimated,
+        staleHint: tagMeaning('es').stale,
         trail: 'Estela',
         trailEstimated: 'Estela estimada',
         // The chosen flight's route (traffic/routeFeatures.js): «Trayecto estimado» is the words kinematics/
@@ -288,7 +295,7 @@ export const mapMessages = {
       narrowbodyOnly: 'Solo fuselaje estrecho',
       unlocated: 'Sin ubicar',
       located: 'Ubicada por OCC',
-      reference: 'Referencia interna sin verificar',
+      reference: tagMeaning('es').unofficial,
     },
     // Every map shows it, also those that draw no stand (Monitoreo) or a view that hides them (region, approach), so it
     // does not name what is drawn.
@@ -416,6 +423,9 @@ export const mapMessages = {
       // PAN-02: a departure whose aircraft the live ADS-B shows in the air, before any runway time: its planned time,
       // marked as an estimate.
       departedAirborne: 'Salió {time} · ADS-B est.',
+      // An arrival whose aircraft the live ADS-B shows on the ground at the field after its time, before the provider's
+      // next read (note of 29 November 2026): its planned time, marked as an estimate.
+      landedGround: 'Aterrizó {time} · ADS-B est.',
       overdueArrival: 'Debía llegar {time}',
       overdueDeparture: 'Debía salir {time}',
       in: 'en {duration}',
@@ -481,6 +491,8 @@ export const mapMessages = {
       title3d: 'Seguir en 3D el avión elegido. También con doble clic sobre un avión.',
       stop3d: 'Dejar de seguir en 3D y volver a la vista anterior.',
       choose3d: 'Elige un avión del mapa para seguirlo en 3D, o haz doble clic sobre él.',
+      // R4-SEGUIR: the title of a disabled «Seguir» or «Seguir en 3D» whose chosen flight has no position at all.
+      unavailable: 'No se puede seguir: el vuelo elegido no tiene ninguna posición conocida en el mapa.',
     },
     // «Seguir en 3D» (CN-30, ui/Follow3dPanel.jsx): the panel of the followed aircraft, its camera and its operation.
     follow3d: {
@@ -521,6 +533,8 @@ export const mapMessages = {
       squawk: 'Transpondedor',
       distance: 'A Punta Cana',
       distanceEta: '{nm} NM · llega en {min} min',
+      // MON-13: the flight's own estimate, the same time as «Est.» in the times line; never beside «llega en N min».
+      arrivalAt: 'llegada est. {time}',
       distanceOnly: '{nm} NM',
       phase: 'Fase',
       phases: {
@@ -713,7 +727,7 @@ export const mapMessages = {
       title: 'Legend',
       show: 'Show legend',
       hide: 'Hide legend',
-      unofficial: 'Internal reference location, not verified',
+      unofficial: tagMeaning('en').unofficial,
       chip: 'Stands of a terminal',
       chipHint: 'Occupied of the total; zoom in to see each one',
       chipArriving: 'A flight is arriving at a stand of the terminal',
@@ -748,9 +762,9 @@ export const mapMessages = {
         otherGround: 'Other traffic on the ground',
         aviam3dHint: 'In 3D, up close, in its airline livery',
         other3dHint: 'In 3D, without a livery',
-        demoHint: 'Simulated flight',
-        estimatedHint: 'Calculated from the schedule, not measured',
-        staleHint: 'Dimmed, with the time of its last position',
+        demoHint: tagMeaning('en').demo,
+        estimatedHint: tagMeaning('en').estimated,
+        staleHint: tagMeaning('en').stale,
         trail: 'Trail',
         trailEstimated: 'Estimated trail',
         routeFlownObserved: 'Observed path',
@@ -949,7 +963,7 @@ export const mapMessages = {
       narrowbodyOnly: 'Narrow-body aircraft only',
       unlocated: 'Not placed',
       located: 'Placed by OCC',
-      reference: 'Internal reference, not verified',
+      reference: tagMeaning('en').unofficial,
     },
     basemap: {
       degraded: 'The base map could not be loaded; retrying… ELEVANT data is still on the map.',
@@ -1062,6 +1076,7 @@ export const mapMessages = {
       landedPlanned: 'Landed · planned time {time}',
       departedPlanned: 'Departed · planned time {time}',
       departedAirborne: 'Departed {time} · ADS-B est.',
+      landedGround: 'Landed {time} · ADS-B est.',
       overdueArrival: 'Was due to arrive {time}',
       overdueDeparture: 'Was due to depart {time}',
       in: 'in {duration}',
@@ -1115,6 +1130,7 @@ export const mapMessages = {
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',
       stop3d: 'Stop following in 3D and go back to the previous view.',
       choose3d: 'Choose an aircraft on the map to follow it in 3D, or double-click it.',
+      unavailable: 'Cannot follow: the chosen flight has no known position on the map.',
     },
     follow3d: {
       panel: '3D follow of {id}',
@@ -1151,6 +1167,7 @@ export const mapMessages = {
       squawk: 'Squawk',
       distance: 'To Punta Cana',
       distanceEta: '{nm} NM · arrives in {min} min',
+      arrivalAt: 'est. arrival {time}',
       distanceOnly: '{nm} NM',
       phase: 'Phase',
       phases: {

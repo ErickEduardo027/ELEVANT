@@ -7,7 +7,7 @@ import { destinationPoint, METRES_PER_NM } from '../airport/geo';
 import { thresholdsFromFits } from '../core/cameraPresets';
 import {
   AIRCRAFT_3D_COLORS, AIRCRAFT_3D_RADIUS_NM, DROP_LINE_MIN_M, GROUND_TRAFFIC_3D_RADIUS_M, SHADOW, TYPE_MEMO_LIMIT,
-  eyeInFrame, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites,
+  eyeInFrame, eyeInModel, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites,
   typeMemoSizeForTests, pivotOf, poseMatrix,
 } from './instancePlan';
 import { contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
@@ -793,5 +793,32 @@ describe('eyeInFrame (SEG-12)', () => {
     expect(eyeInFrame(new Matrix4().makeOrthographic(-1, 1, 1, -1, 0.1, 10).invert().elements)).toBeNull();
     expect(eyeInFrame(null)).toBeNull();
     expect(eyeInFrame([1, 2, 3])).toBeNull();
+  });
+});
+
+describe('eyeInModel (SEG-12, 1-dic)', () => {
+  it('brings the eye into the model frame of a posed, scaled aircraft as three inverts it', () => {
+    const pose = poseMatrix({ x: 12, y: -30, z: 40, headingDeg: 237, pitchDeg: 6, bankDeg: -14, pivotY: -3, pivotZ: 3.6,
+      scale: 1.8 });
+    const eye = [55, -80, 61];
+    const expected = new Vector3(...eye).applyMatrix4(new Matrix4().fromArray(pose).invert());
+    const local = eyeInModel(eye, pose);
+    expect(local[0]).toBeCloseTo(expected.x, 6);
+    expect(local[1]).toBeCloseTo(expected.y, 6);
+    expect(local[2]).toBeCloseTo(expected.z, 6);
+  });
+
+  it('puts an eye just behind the tail near the tail, far from the origin', () => {
+    // Heading north (model +y), scale 1: the tail of a 37.6 m A320 is about 18 m behind the origin.
+    const pose = poseMatrix({ z: 0, headingDeg: 0 });
+    const local = eyeInModel([0, -26, 8], pose);
+    expect(Math.hypot(local[0], local[1] + 18, local[2] - 8)).toBeLessThan(Math.hypot(...local));
+  });
+
+  it('answers null for a matrix it cannot invert or no eye', () => {
+    expect(eyeInModel([1, 2, 3], new Array(16).fill(0))).toBeNull();
+    expect(eyeInModel(null, poseMatrix({}))).toBeNull();
+    expect(eyeInModel([1, 2, Number.NaN], poseMatrix({}))).toBeNull();
+    expect(eyeInModel([1, 2, 3], [1, 2])).toBeNull();
   });
 });

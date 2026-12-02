@@ -60,10 +60,12 @@ function deadlineOf(flight, visit) {
 const standOf = (flight, visit) => (visit?.source === 'map' ? visit.standCode : flight.stand?.code ?? null);
 
 // An arrival's time that is its runway time (the map flights' `actualKind`, boardModel.js: bestTime): it only says that
-// the aircraft landed, never that it arrived on its stand (N23).
+// the aircraft landed, never that it arrived on its stand (N23). So does the planned time of an arrival whose aircraft
+// stands on the ground at the field (`landed`, boardModel.js: shownTime, note of 29 November 2026, AC1798): «aterrizó
+// hace 4 min», never «debía llegar hace 4 min».
 const NBSP = String.fromCharCode(0xa0);
-const isLanding = deadline => deadline.direction === 'Arrival' && deadline.time.kind === 'actual'
-  && deadline.time.actualKind === 'Runway';
+const isLanding = deadline => deadline.direction === 'Arrival' && (deadline.time.landed === true
+  || (deadline.time.kind === 'actual' && deadline.time.actualKind === 'Runway'));
 
 /**
  * «llega en 23 min», «llega ahora», «llegó hace 5 min» (an actual time), «aterrizó hace 5 min» (an arrival's runway

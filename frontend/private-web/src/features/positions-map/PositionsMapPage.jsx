@@ -82,7 +82,7 @@ const CHIP = 'pointer-events-auto rounded-md border border-occ-line px-3 py-2 te
  * - Over the map (`stage`): the map fills the screen, and full screen takes the whole stage. Its panels float in it
  *   12 px from its edges, under the cards of the map (z-20) and its control column (z-30, occ-map.css): the bar
  *   (`toolbar`: the title, the terminals, the search and «Lista de posiciones», on one compact row from 1280 px) at the
- *   top left; «Lista de posiciones» (`list`, 24 rem, 28 rem from 1536 px, where the terminal and agent columns show) at
+ *   top left, a step over the other panels so the search's not-found line floats under it over the list (2026-11-29); «Lista de posiciones» (`list`, 24 rem, 28 rem from 1536 px, where the terminal and agent columns show) at
  *   the left under the bar, folded away below 1536 px while the inspector is open (`listWithInspector`); the inspector
  *   of the chosen stand (`inspector`, 24 rem) at the right, left of the control column (--occ-map-rail-reserve); the
  *   stand band (`band`) along the bottom, ending before the column. None is ever wider than the map leaves beside the
@@ -93,7 +93,7 @@ const CHIP = 'pointer-events-auto rounded-md border border-occ-line px-3 py-2 te
 export const POSITIONS_MAP_LAYOUT = Object.freeze({
   stage: 'relative h-full min-h-0 overflow-hidden bg-occ-canvas',
   scroll: 'flex h-full min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-3',
-  toolbar: `pointer-events-auto absolute left-3 top-3 z-10 max-w-[calc(100%_-_var(--occ-map-rail-reserve)_-_12px)] px-3 py-2 ${FLOAT_SLAB}`,
+  toolbar: `pointer-events-auto absolute left-3 top-3 z-[11] max-w-[calc(100%_-_var(--occ-map-rail-reserve)_-_12px)] px-3 py-2 ${FLOAT_SLAB}`,
   toolbarRow: 'gap-1.5 xl:flex-row xl:items-end xl:gap-4',
   list: `pointer-events-auto absolute left-3 z-10 flex w-[24rem] 2xl:w-[28rem] ${COLUMN} `
     + 'max-w-[calc(100%_-_var(--occ-map-rail-reserve)_-_12px)] min-h-0 flex-col',

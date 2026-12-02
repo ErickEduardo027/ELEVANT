@@ -158,6 +158,30 @@ const mercatorY = lat => {
 };
 const latitudeOfY = y => toDegrees(2 * Math.atan(Math.exp(Math.PI * (1 - 2 * y))) - Math.PI / 2);
 
+// How far above the least zoom that keeps the world's centre the world camera sits, so rounding never lets the clamp in.
+const WORLD_ZOOM_MARGIN = 0.02;
+
+/**
+ * The zoom of the world camera («0 Mundo», M8) in a room (QA of 29 November 2026: at 1920 × 1080 the globe opened on
+ * 54.9° W instead of 70.2° W). While the globe still blends from Mercator (a flight from a nearer view), MapLibre keeps
+ * a map without world copies inside the world's square: the area the padding leaves (`viewport` minus `padding`, both
+ * in px) may not reach past the world's edges, so at zoom 1.7 a room wider than the world (1663 px) moves the centre.
+ * This is `zoom` (the camera's) or, when that room needs it, the least zoom at which the world is wide and tall enough
+ * round `center` that the clamp leaves it there; `zoom` without a size.
+ */
+export function worldCameraZoom(zoom, { center = WORLD_CAMERA.center, viewport = null, padding = null } = {}) {
+  if (!Number.isFinite(zoom) || !Array.isArray(center) || !center.every(isCoordinate)) return zoom;
+  const width = (viewport?.width ?? 0) - (padding?.left ?? 0) - (padding?.right ?? 0);
+  const height = (viewport?.height ?? 0) - (padding?.top ?? 0) - (padding?.bottom ?? 0);
+  if (!(width > 0) || !(height > 0)) return zoom;
+  const x = mercatorX(center[0]);
+  const y = mercatorY(center[1]);
+  // The world, in px, the room needs on each side of the centre: half the room's width and half its height.
+  const worldPx = Math.max(width / (2 * Math.min(x, 1 - x)), height / (2 * Math.min(y, 1 - y)));
+  const needed = Math.log2(worldPx / MERCATOR_TILE_PX);
+  return Number.isFinite(needed) && needed + WORLD_ZOOM_MARGIN > zoom ? needed + WORLD_ZOOM_MARGIN : zoom;
+}
+
 /**
  * The north-up camera that fits `bounds` in Web Mercator inside a `width` × `height` px viewport less `padding`
  * (`{ top, right, bottom, left }`, the map's padding once the camera is applied): `{ center, zoom, bearing: 0, padding }`
@@ -181,6 +205,27 @@ export function mercatorCameraForBounds(bounds, { width, height, padding = {}, m
   if (!Number.isFinite(zoom)) return null;
   const center = [(west + east) / 2, latitudeOfY((mercatorY(south) + mercatorY(north)) / 2)];
   return { center, zoom, bearing: 0, padding: pad };
+}
+
+/**
+ * R4-SEGUIR (2026-11-29): the camera centre that draws `center` (`[lng, lat]`) in the middle of the area `padding`
+ * leaves, on a map whose own padding is `mapPadding` (both `{ top, right, bottom, left }` in px), at `zoom` and
+ * `bearing`: MapLibre puts a camera's centre in the middle of the map's padding, so the centre moves by half the
+ * difference of the two paddings, turned by the bearing, in Web Mercator. `center` itself when they match.
+ */
+export function centerForPadding(center, { zoom, bearing = 0, padding = null, mapPadding = null } = {}) {
+  if (!Array.isArray(center) || !center.every(isCoordinate) || !Number.isFinite(zoom)) return center;
+  const side = (pad, key) => Math.max(0, Number(pad?.[key]) || 0);
+  const dx = ((side(padding, 'left') - side(mapPadding, 'left')) - (side(padding, 'right') - side(mapPadding, 'right'))) / 2;
+  const dy = ((side(padding, 'top') - side(mapPadding, 'top')) - (side(padding, 'bottom') - side(mapPadding, 'bottom'))) / 2;
+  if (dx === 0 && dy === 0) return center;
+  const turn = toRadians(Number.isFinite(bearing) ? bearing : 0);
+  const wx = dx * Math.cos(turn) - dy * Math.sin(turn);
+  const wy = dx * Math.sin(turn) + dy * Math.cos(turn);
+  const world = MERCATOR_TILE_PX * 2 ** zoom;
+  const x = mercatorX(center[0]) - wx / world;
+  const y = Math.min(1, Math.max(0, mercatorY(center[1]) - wy / world));
+  return [x * 360 - 180, latitudeOfY(y)];
 }
 
 /**
@@ -340,9 +385,10 @@ export function targetCenter(target) {
 /**
  * The zoom at which each view fits the screen: `{ region, approach, airfield, ramp }`, or `null` while any of them
  * cannot be fitted. `cameraForBounds(bounds, { bearing })` is the map's (the caller adds the padding). With `world`
- * (M8) the result also carries the world's zoom, its fixed camera's.
+ * (M8) the result also carries the world's zoom: its camera's, raised for the room of `viewport` and `padding` (the
+ * map's size and padding) by worldCameraZoom.
  */
-export function fitZooms(cameraForBounds, targets, { world = false } = {}) {
+export function fitZooms(cameraForBounds, targets, { world = false, viewport = null, padding = null } = {}) {
   if (typeof cameraForBounds !== 'function' || !targets) return null;
   const fits = {};
   for (const view of VIEW_NAMES) {
@@ -352,7 +398,8 @@ export function fitZooms(cameraForBounds, targets, { world = false } = {}) {
     fits[view] = zoom;
   }
   if (world) {
-    const zoom = targets.world?.zoom;
+    // The world camera's zoom in this room (worldCameraZoom), the one applyView flies to.
+    const zoom = worldCameraZoom(targets.world?.zoom, { center: targets.world?.center, viewport, padding });
     if (!Number.isFinite(zoom)) return null;
     fits.world = zoom;
   }

@@ -12,7 +12,7 @@ import { PUJ_ARP } from '../core/cameraPresets';
 import { useOccMap } from '../core/OccMapContext';
 import { ORBIT_VIEW_NAMES } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
-import { flightFacts, operationFacts } from './followPanelModel';
+import { arrivalOf, flightFacts, operationFacts } from './followPanelModel';
 
 // The panel of «Seguir en 3D» (CN-30): in the right slot of the map while its camera orbits the followed aircraft
 // (core/OccMap.jsx), collapsible. occ-map.css places it (.occ-map-follow-panel, M1): left of the map's control column,
@@ -20,7 +20,8 @@ import { flightFacts, operationFacts } from './followPanelModel';
 // on a narrow map a sheet along the bottom, still left of the column. It is never measured into the stage insets: folded,
 // its pill would feed the inset it is placed by. SEG-03 (QA-SEGUIR3D, 2026-11-29): open, it tells the map where it sits
 // (`follow.three.setPanel`, panelRoomOf) and only the orbit's camera leaves it room, so the followed aircraft sits in the
-// middle of the area left in sight and never under it. It shows:
+// middle of the area left in sight and never under it; MON-07 (2026-12-01): folded, it still tells where its header
+// sits (`folded: true`), so the orbit keeps the aircraft out from under the header too. It shows:
 // - the camera: the six views («Muy cerca», M4, flies in close behind the tail), turn / tilt / zoom in steps or held,
 //   «Restablecer cámara» (MON-16: not the rail's «Restablecer vista», which frames the screen's view), «Girar
 //   automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits, the wheel zooms);
@@ -167,15 +168,19 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   const panelRef = useRef(null);
   const setPanel = three?.setPanel ?? null;
   const shown = three?.on === true;
-  // SEG-03: open, the panel reports where it sits, again whenever it or the map changes size; folded or gone, nothing.
+  // SEG-03: the panel reports where it sits, again whenever it or the map changes size; folded (MON-07) it reports its
+  // header with `folded: true`; gone, nothing.
   useLayoutEffect(() => {
     if (typeof setPanel !== 'function') return undefined;
     const element = panelRef.current;
-    if (!shown || !open || !element) {
+    if (!shown || !element) {
       setPanel(null);
       return undefined;
     }
-    const report = () => setPanel(panelRoomOf(element));
+    const report = () => {
+      const room = panelRoomOf(element);
+      setPanel(room && !open ? { ...room, folded: true } : room);
+    };
     report();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
     observer?.observe(element);
@@ -208,11 +213,16 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   let altitude = null;
   if (facts?.altitude.ground) altitude = t('follow3d.ground');
   else if (finite(facts?.altitude.ft)) altitude = new Intl.NumberFormat(locale).format(facts.altitude.ft);
+  // MON-13: one arrival only. The flight's own estimate (the times line's «Est.») wins over the count from distance and
+  // speed, which the panel tells only when the flight has no estimate.
+  const arrival = arrivalOf(facts, operation);
   let distance = null;
+  let arrivalWords = null;
   if (finite(facts?.distanceNm)) {
-    distance = finite(facts.etaMin)
-      ? t('follow3d.distanceEta', { nm: facts.distanceNm.toFixed(1), min: facts.etaMin })
-      : t('follow3d.distanceOnly', { nm: facts.distanceNm.toFixed(1) });
+    const nm = facts.distanceNm.toFixed(1);
+    if (arrival?.kind === 'count') distance = t('follow3d.distanceEta', { nm, min: arrival.min });
+    else distance = t('follow3d.distanceOnly', { nm });
+    if (arrival?.kind === 'flight') arrivalWords = t('follow3d.arrivalAt', { time: arrival.at });
   }
   let delay = null;
   if (finite(operation?.delayMin)) {
@@ -335,6 +345,7 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
                   <Fact label={t('follow3d.distance')}>
                     {distance}
                     {estimatedTag && <span data-occ-tag="estimated" className="ml-1 font-semibold">{estimatedTag}</span>}
+                    {arrivalWords && <span data-follow-arrival="flight">{` · ${arrivalWords}`}</span>}
                   </Fact>
                 )}
               </dl>

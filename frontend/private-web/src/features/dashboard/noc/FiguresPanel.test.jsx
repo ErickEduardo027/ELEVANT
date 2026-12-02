@@ -68,7 +68,7 @@ describe('FiguresPanel', () => {
       </LanguageScope>,
     );
     // Floating over the map: one line, the header at the left of the figures, «Cifras» on the button of a laptop
-    // (below 1400 px) while its name stays the whole title, and each figure a size down.
+    // (below 1600 px) while its name stays the whole title, and each figure a size down.
     show({ layout: 'float', strip: true });
     let panel = screen.getByRole('region', { name: 'Cifras de la jornada' });
     expect(panel).toHaveAttribute('data-layout', 'float');
@@ -77,17 +77,23 @@ describe('FiguresPanel', () => {
     expect(within(button).getByText('Cifras')).toHaveAttribute('aria-hidden', 'true');
     expect(figureClasses()).toHaveLength(6);
     for (const className of figureClasses()) expect(className).toContain('text-lg');
-    // PAN-12: one line that never wraps, its tiles sharing it and cutting a label that does not fit.
+    // PAN-12: one line of tiles that never wraps. A label that does not fit takes a second tight line, never an
+    // ellipsis (QA of confirmation, 2026-11-29: «Llegan en …» lost its «60 min» at 1366 and 1440 px).
     const strip = panel.querySelector('dl');
     expect(strip.className).toContain('flex-nowrap');
     expect(strip.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
     for (const tile of panel.querySelectorAll('[data-occ-stat]')) {
       expect(tile.className).toContain('min-w-0');
+      expect(tile.className).not.toContain('whitespace-nowrap');
       const label = tile.querySelector('dt span:not(.sr-only)');
-      expect(label.className).toContain('truncate');
+      expect(label.className).not.toContain('truncate');
+      expect(label.className).toContain('line-clamp-2');
+      expect(label.className).toContain('break-words');
       expect(label).toHaveAttribute('title', label.textContent);
-      expect(tile.className).toContain('px-2');
+      expect(tile.className).toContain('px-1.5');
     }
+    // «Cifras» on the button up to 1600 px, so at 1440 px the long title does not take the tiles' width.
+    expect(within(button).getByText('Cifras').className).toContain('min-[1600px]:hidden');
     cleanup();
     // Without `strip` the same floating layout is a panel of tiles: the header over them, the whole title on the
     // button, the figures at their size.

@@ -15,8 +15,10 @@ import { createMotionStore } from '../traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situationModel';
 import { ThemeProvider, useTheme } from '../../shell/useTheme';
 import Follow3dPanel from '../ui/Follow3dPanel';
+import MapFollow3dButton from '../ui/MapFollow3dButton';
+import MapFollowButton from '../ui/MapFollowButton';
 import MapPresetSwitcher from '../ui/MapPresetSwitcher';
-import { STAGE_INSET_GAP_PX } from '../ui/stageInsets';
+import { STAGE_INSET_GAP_PX, followBlockPadding } from '../ui/stageInsets';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
 import { createRenderClock } from './frameLoop';
 import { occSky } from './mapSky';
@@ -73,9 +75,15 @@ function Follow3dProbe() {
         following: follow.following })}</pre>
       <button type="button" onClick={() => three.start()}>start</button>
       <button type="button" onClick={() => requestView('region')}>region</button>
+      {/* R4-SEGUIR: the 2D «Seguir», why it cannot follow, and a docked data block where the test puts it. */}
+      <button type="button" onClick={() => follow.toggle()}>follow2d</button>
+      <pre data-testid="follow-blocked">{follow.blocked ?? ''}</pre>
+      <button type="button" onClick={() => follow.setBlock(probeBlock.rect)}>block</button>
     </>
   );
 }
+
+const probeBlock = { rect: null };
 
 // ANTICONGELAMIENTO-3D: how often the follow panel's readings change, and how often a reader of the map's context
 // renders, while it follows.
@@ -106,8 +114,10 @@ const threeProbe = () => JSON.parse(screen.getByTestId('three-probe').textConten
 // The demo flight on its approach, chosen, on a map whose frames and server time the test moves.
 // `live` draws the lab's whole air picture too (the overflight ZZZ804 among it), `switcher` the view selector, `themed`
 // a ThemeProvider with its toggle («tema»).
+// R4-SEGUIR: `dropped` makes the motion draw nothing for the demo flight, as it does for an ELEVANT aircraft
+// «Sin actualizar desde…» past the time it carries it; `rail` adds the rail's «Seguir» and «Seguir en 3D».
 function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', id: KEY.demoArrival }, onSelect,
-  live = false, switcher = false, themed = false, rateProbe = false } = {}) {
+  live = false, switcher = false, themed = false, rateProbe = false, dropped = false, rail = false } = {}) {
   const frames = controlledFrames();
   const block = createDemoBlock({ appearAt: Date.parse(TRAFFIC_NOON) - appearS * 1_000, imported: true });
   const response = createDemoFlights(block, { imported: true, standCode: 'A6' });
@@ -120,8 +130,11 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
   motion.ingest({ picture: pictureModel, flights: flightsModel });
   const situation = buildSituation({ picture: pictureModel, flights: flightsModel, nowMs: server.now(),
     estimates: motion.estimatesAt(server.now()), estimatesChangeAt: motion.nextChangeAt(server.now()) });
+  const drop = list => list.map(item => (item?.id === DEMO_ID ? null : item));
+  const drawnMotion = dropped ? { ...motion, sample: (...args) => drop(motion.sample(...args)),
+    sampleAhead: (...args) => drop(motion.sampleAhead(...args)) } : motion;
   const traffic = { aircraft: situation.aircraft, trails: { type: 'FeatureCollection', features: [] }, route: null,
-    source: null, motion };
+    source: null, motion: drawnMotion };
   const map3d = selection => (
     <OccMap defaultView="airfield" basemap={false} traffic={traffic} selection={selection} onSelect={onSelect}>
       <Follow3dProbe />
@@ -129,6 +142,7 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
       {rateProbe && <RateProbe />}
       <Follow3dPanel flights={flightsModel.flights} />
       {switcher && <MapPresetSwitcher toggle3d={false} />}
+      {rail && <><MapFollowButton /><MapFollow3dButton /></>}
     </OccMap>
   );
   const element = selection => (
@@ -141,7 +155,7 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
   act(() => fake.state.emit(map, 'style.load'));
   frames.run();
   return {
-    map, frames, server, motion, view, root: screen.getByTestId('occ-map'),
+    map, frames, server, motion, view, root: screen.getByTestId('occ-map'), situation,
     rerender: selection => view.rerender(element(selection)),
     aircraftAt: () => map.getSource('occ-traffic').data.features.find(feature => feature.properties.id === DEMO_ID),
     seconds: (count, step = 100) => {
@@ -154,6 +168,7 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
 }
 
 beforeEach(() => {
+  probeBlock.rect = null;
   fake.state.reset();
   window.history.replaceState({}, '', PAGE);
 });
@@ -236,13 +251,17 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
   // SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): the open panel tells the map where it sits, and the orbit's camera leaves
   // it room, so the aircraft is drawn in the middle of the area left in sight, never under the panel; folded, the room
   // goes back to the stage insets.
-  it('keeps the followed aircraft out from under its open panel and gives the room back folded (SEG-03)', () => {
+  it('keeps the followed aircraft out from under its open panel and only from under its header folded (SEG-03, MON-07)', () => {
     const MAP = { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0 };
     const PANEL = { left: 1008, top: 12, right: 1328, bottom: 888, width: 320, height: 876, x: 1008, y: 12 };
+    const HEADER = { left: 1008, top: 12, right: 1328, bottom: 70, width: 320, height: 58, x: 1008, y: 12 };
     const NONE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
       if (this.classList?.contains('occ-map')) return { ...MAP, toJSON: () => MAP };
-      if (this.dataset?.testid === 'follow-3d-panel') return { ...PANEL, toJSON: () => PANEL };
+      if (this.dataset?.testid === 'follow-3d-panel') {
+        const box = this.dataset.open === 'false' ? HEADER : PANEL;
+        return { ...box, toJSON: () => box };
+      }
       return { ...NONE, toJSON: () => NONE };
     });
     const { map, seconds, root } = renderFollow3d();
@@ -252,10 +271,10 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     // The panel's left edge is 432 px from the map's right edge: the camera keeps that and the gap clear on the right.
     expect(last().padding.right).toBeGreaterThanOrEqual(1440 - PANEL.left + STAGE_INSET_GAP_PX);
     expect(last().padding).toMatchObject({ top: 0, bottom: 0, left: 0 });
-    // Folded, its header alone stays: the room eases back to the stage insets.
+    // Folded, its header alone stays (MON-07): the room eases back to the stage insets but for the header's, at the top.
     act(() => { screen.getByRole('button', { name: 'Plegar el panel' }).click(); });
     seconds(2);
-    expect(last().padding).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    expect(last().padding).toEqual({ top: HEADER.bottom + STAGE_INSET_GAP_PX, right: 0, bottom: 0, left: 0 });
     // Unfolded again, then ended: the map's padding is the stage insets again.
     act(() => { screen.getByRole('button', { name: 'Desplegar el panel' }).click(); });
     seconds(2);
@@ -760,5 +779,114 @@ describe('OccMap «Muy cerca» and the ultra zoom (M4)', () => {
     act(() => { camera.getByRole('button', { name: 'Alejar' }).click(); });
     seconds(3);
     expect(map.getZoom()).toBeCloseTo(closest - ORBIT.zoomStep, 2);
+  });
+});
+
+// R4-SEGUIR (QA of 2026-11-29): «Seguir» works on an aircraft «Sin actualizar desde…», a drag to orbit never chooses
+// what is under its release, and the 2D «Seguir» keeps the aircraft out from under its own data block.
+describe('OccMap «Seguir» that always follows and never ends on its own (R4-SEGUIR)', () => {
+  const heldAt = situation => {
+    const item = situation.aircraft.find(entry => entry.id === DEMO_ID);
+    return [item.lon, item.lat];
+  };
+
+  it('follows in 3D an aircraft the motion no longer draws where it was last seen, its flight in the panel', () => {
+    const { map, seconds, aircraftAt, situation, root } = renderFollow3d({ dropped: true });
+    seconds(1);
+    expect(aircraftAt()).toBeUndefined();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    expect(threeProbe()).toEqual({ on: true, view: 'chase', following: true });
+    // Never «Seguimiento en 3D de —»: the panel opens with its flight.
+    const title = within(screen.getByTestId('follow-3d-panel')).getByRole('heading', { level: 2 }).textContent;
+    expect(title).toMatch(/^Seguimiento en 3D de \S/);
+    expect(title).not.toMatch(/—$/);
+    seconds(2);
+    // Drawn, and the camera on it, at its last known position.
+    expect(aircraftAt().geometry.coordinates).toEqual(heldAt(situation));
+    expect(haversineM(map.getCenter().toArray(), heldAt(situation))).toBeLessThan(0.5);
+    // Ended, it is no longer drawn.
+    fireEvent(root, createEvent.keyDown(root, { key: 'Escape' }));
+    seconds(1);
+    expect(aircraftAt()).toBeUndefined();
+  });
+
+  it('follows in 2D an aircraft the motion no longer draws where it was last seen', () => {
+    const { map, seconds, aircraftAt, situation } = renderFollow3d({ dropped: true });
+    seconds(1);
+    const before = haversineM(map.getCenter().toArray(), heldAt(situation));
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    expect(threeProbe().following).toBe(true);
+    seconds(4);
+    expect(aircraftAt().geometry.coordinates).toEqual(heldAt(situation));
+    expect(haversineM(map.getCenter().toArray(), heldAt(situation))).toBeLessThan(Math.max(before / 2, 50));
+  });
+
+  it('disables «Seguir» and «Seguir en 3D» for a chosen flight with no position at all, saying why', () => {
+    const { seconds } = renderFollow3d({ selection: { kind: 'flight', id: 'p:sin-posicion' }, rail: true });
+    seconds(1);
+    expect(screen.getByTestId('follow-blocked').textContent).toBe('noPosition');
+    const why = 'No se puede seguir: el vuelo elegido no tiene ninguna posición conocida en el mapa.';
+    for (const name of [/Seguir$/, /Seguir en 3D$/]) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', why);
+    }
+    // Nothing chosen: the usual «Elige un avión…».
+    cleanup();
+    renderFollow3d({ selection: null, rail: true });
+    expect(screen.getByTestId('follow-blocked').textContent).toBe('');
+    expect(screen.getByRole('button', { name: /Seguir$/ })).toHaveAttribute('title', 'Elige un avión del mapa para seguirlo.');
+  });
+
+  it('a drag to orbit released over an aircraft chooses nothing and keeps following; a click still chooses', () => {
+    const onSelect = vi.fn();
+    const { map, seconds } = renderFollow3d({ onSelect, live: true });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    const other = { layer: { id: 'occ-traffic-other' }, properties: { id: `h:${OVERFLIGHT}`, hex: OVERFLIGHT } };
+    fake.state.setRenderedFeatures(map,
+      (_geometry, options) => [other].filter(feature => options.layers.includes(feature.layer.id)));
+    const at = (x, y) => ({ point: { x, y }, lngLat: map.unproject([x, y]) });
+    // The QA's drag: pressed at 502,361, the follow's frames running, released 200 px away over the other aircraft.
+    act(() => fake.state.emit(map, 'mousedown', at(502, 361)));
+    seconds(0.3);
+    act(() => fake.state.emit(map, 'mousemove', at(602, 361)));
+    seconds(0.3);
+    act(() => fake.state.emit(map, 'click', at(702, 361)));
+    seconds(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(threeProbe()).toMatchObject({ on: true, following: true });
+    // A click (pressed and released in place) still chooses what is under it.
+    act(() => fake.state.emit(map, 'mousedown', at(702, 361)));
+    act(() => fake.state.emit(map, 'click', at(702, 361)));
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'aircraft', id: OVERFLIGHT });
+  });
+
+  it('frames the 2D follow out from under the docked data block, and gives the room back when it goes', () => {
+    const { map, seconds } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(4);
+    const lastJump = () => map.cameraCalls.filter(call => call.method === 'jumpTo').at(-1)?.options ?? null;
+    const without = lastJump();
+    expect(without).not.toBeNull();
+    // The block docked at the top left: the camera looks north of where it looked, by half the room it takes at the
+    // top, so the aircraft is drawn below the block, never beneath it.
+    probeBlock.rect = { left: 12, top: 12, right: 1100, bottom: 312 };
+    act(() => { screen.getByRole('button', { name: 'block' }).click(); });
+    seconds(4);
+    const withBlock = lastJump();
+    const padding = followBlockPadding({ top: 0, right: 0, bottom: 0, left: 0 }, { width: 1440, height: 900 },
+      probeBlock.rect);
+    expect(padding.top).toBeGreaterThan(0);
+    const pxPerDegLat = (512 * 2 ** withBlock.zoom) / 360 / Math.cos((withBlock.center[1] * Math.PI) / 180);
+    expect((withBlock.center[1] - without.center[1]) * pxPerDegLat).toBeGreaterThan(padding.top / 2 - 40);
+    // The map's own padding stays the stage insets: the block's room is in the centre only.
+    expect(map.padding).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    // The block gone, the framing comes back.
+    probeBlock.rect = null;
+    act(() => { screen.getByRole('button', { name: 'block' }).click(); });
+    seconds(4);
+    // (The aircraft flies on meanwhile: a few pixels at this zoom.)
+    expect((withBlock.center[1] - lastJump().center[1]) * pxPerDegLat).toBeGreaterThan(padding.top / 2 - 40);
   });
 });

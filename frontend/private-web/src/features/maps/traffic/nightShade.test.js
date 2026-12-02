@@ -110,7 +110,13 @@ describe('night shade', () => {
     for (const ms of [DUSK, NIGHT, EQUINOX]) {
       const [label] = nightShadeFeatures(ms).features.filter(item => item.properties.kind === 'nightLabel');
       expect(label.properties.label).toBe('Noche');
-      expect(label.geometry.coordinates.length).toBeGreaterThan(4);
+      // Once on each side of the night at most, not down the whole edge (MON-05).
+      expect(label.geometry.coordinates.length).toBeGreaterThanOrEqual(1);
+      expect(label.geometry.coordinates.length).toBeLessThanOrEqual(2);
+      if (label.geometry.coordinates.length === 2) {
+        const [[a], [b]] = label.geometry.coordinates;
+        expect(Math.abs(a - b)).toBeGreaterThan(60);
+      }
       for (const point of label.geometry.coordinates) {
         // In the night, at one of its latitudes, and close to the edge.
         expect(NIGHT_LABEL_LATITUDES).toContain(point[1]);

@@ -8,10 +8,10 @@ import {
   FALLBACK_AIRFIELD_RADIUS_NM, MAP_VIEWS, PUJ_ARP, RD_BOUNDS, RD_FRAMING, REGION_RADIUS_NM, TERMINALS, VIEW_NAMES,
   WORLD_CAMERA, WORLD_VIEW,
   TILT_FIT_MAX_DROP, airfieldBounds, airportFollowLimits, airportLockBounds, airportLockOptions, boundsCenter,
-  cameraAngles, centredBounds, defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits,
+  cameraAngles, centerForPadding, centredBounds, defaultFlightView, destinationPoint, distanceNm, fitZooms, globeBlendFromFits,
   isInBounds, mercatorCameraForBounds, targetCenter, tiltedFitZoom,
   presetForZoom, presetTargets, ringBounds, sameFits, stableGlobeBlend, standBounds, standPolygonPresetBounds, targetFor,
-  thresholdsFromFits, transitionFor, unionBounds, withFollowedZone,
+  thresholdsFromFits, transitionFor, unionBounds, withFollowedZone, worldCameraZoom,
 } from './cameraPresets';
 
 const METRES_PER_DEGREE = 6371008.8 * (Math.PI / 180);
@@ -397,6 +397,66 @@ describe('camera presets', () => {
     expect(stableGlobeBlend(null, null)).toBeNull();
   });
 
+  // MapLibre 6.16's Mercator constrain (mercator_transform.ts: defaultConstrain) on a map without world copies and the
+  // default latitude range: the room the padding leaves may not reach past the world's square.
+  const mercatorConstrain = ([lng, lat], zoom, { width, height, padding }) => {
+    const world = 512 * 2 ** zoom;
+    const roomWidth = width - padding.left - padding.right;
+    const roomHeight = height - padding.top - padding.bottom;
+    const max = 85.051129;
+    const yOf = latitude => (1 - Math.log(Math.tan(Math.PI / 4 + toRadians(latitude) / 2)) / Math.PI) / 2 * world;
+    const [minY, maxY] = [yOf(max), yOf(-max)];
+    const minX = 0;
+    const maxX = world;
+    if (maxX - minX < roomWidth || maxY - minY < roomHeight) return { moved: true };
+    let x = ((lng + 180) / 360) * world;
+    let y = yOf(lat);
+    if (x - roomWidth / 2 < minX) x = minX + roomWidth / 2;
+    if (x + roomWidth / 2 > maxX) x = maxX - roomWidth / 2;
+    if (y - roomHeight / 2 < minY) y = minY + roomHeight / 2;
+    if (y + roomHeight / 2 > maxY) y = maxY - roomHeight / 2;
+    return { lng: (x / world) * 360 - 180, y, expectedY: yOf(lat) };
+  };
+
+  // QA of 29 November 2026 (MON, «0 Mundo»): at 1920 × 1080 the globe opened on 54.9° W, the clamp of the Mercator the
+  // globe blends from moving the centre of zoom 1.7 in a room wider than the world.
+  it('the world camera keeps its centre at 1366, 1440 and 1920 (worldCameraZoom)', () => {
+    const none = { top: 0, right: 0, bottom: 0, left: 0 };
+    // Monitoreo's board on the left and the control column on the right, and the map without panels.
+    const rooms = [
+      { width: 1366, height: 768, padding: { top: 0, right: 64, bottom: 0, left: 360 } },
+      { width: 1440, height: 900, padding: { top: 0, right: 64, bottom: 0, left: 380 } },
+      { width: 1920, height: 1080, padding: { top: 0, right: 64, bottom: 0, left: 420 } },
+      { width: 1920, height: 1080, padding: none },
+      { width: 1366, height: 768, padding: none },
+    ];
+    // The report: the camera's own zoom at 1920 moves the centre to about 55° W.
+    expect(mercatorConstrain(WORLD_CAMERA.center, WORLD_CAMERA.zoom, rooms[2]).lng).toBeGreaterThan(-60);
+    for (const room of rooms) {
+      const label = `${room.width} ${JSON.stringify(room.padding)}`;
+      const zoom = worldCameraZoom(WORLD_CAMERA.zoom, { center: WORLD_CAMERA.center, viewport: room, padding: room.padding });
+      expect(zoom, label).toBeGreaterThanOrEqual(WORLD_CAMERA.zoom);
+      // Still a world: far from Región and inside the globe of the blend.
+      expect(zoom, label).toBeLessThan(GLOBE_BLEND_ZOOMS.globe);
+      const kept = mercatorConstrain(WORLD_CAMERA.center, zoom, room);
+      expect(kept.lng, label).toBeCloseTo(WORLD_CAMERA.center[0], 9);
+      expect(kept.y, label).toBeCloseTo(kept.expectedY, 9);
+    }
+    // A room the camera's zoom already serves keeps it.
+    const small = { width: 900, height: 700 };
+    expect(worldCameraZoom(WORLD_CAMERA.zoom, { viewport: small, padding: none })).toBe(WORLD_CAMERA.zoom);
+    // No size (or no room) leaves the camera's zoom; fitZooms carries the zoom of the room.
+    expect(worldCameraZoom(1.7, { viewport: null })).toBe(1.7);
+    expect(worldCameraZoom(1.7, { viewport: { width: 400, height: 300 }, padding: { left: 400 } })).toBe(1.7);
+    expect(worldCameraZoom(Number.NaN, { viewport: small })).toBeNaN();
+    const targets = presetTargets({ stands: STANDS });
+    const room = rooms[2];
+    const fits = fitZooms(cameraForWidth(1440), targets, { world: true, viewport: room, padding: room.padding });
+    expect(fits.world).toBeCloseTo(worldCameraZoom(WORLD_CAMERA.zoom, { viewport: room, padding: room.padding }), 12);
+    expect(fits.world).toBeGreaterThan(WORLD_CAMERA.zoom);
+    expect(fitZooms(cameraForWidth(1440), targets, { world: true }).world).toBe(WORLD_CAMERA.zoom);
+  });
+
   it('M8: the world view and the RD framing sit outside the four views, whose fits and thresholds stay the same', () => {
     expect(WORLD_VIEW).toBe('world');
     expect(MAP_VIEWS).toEqual(['world', 'region', 'approach', 'airfield', 'ramp']);
@@ -649,5 +709,30 @@ describe('the traffic in sight round the aircraft followed in 3D (SEG-02)', () =
     expect(withFollowedZone(speck, null, 10_000)).toBe(speck);
     expect(withFollowedZone(speck, [Number.NaN, 17.5], 10_000)).toBe(speck);
     expect(withFollowedZone(null, aircraft, 10_000)).toBeNull();
+  });
+});
+
+describe('the centre of a camera framed in a padding the map does not have (R4-SEGUIR)', () => {
+  const mapPadding = { top: 12, right: 72, bottom: 40, left: 652 };
+  it('is the centre itself when the paddings match, and moves away from the room a wider padding takes', () => {
+    expect(centerForPadding([-68.36, 18.57], { zoom: 9, padding: mapPadding, mapPadding })).toEqual([-68.36, 18.57]);
+    // 372 px more at the top (the docked data block): the point is drawn 186 px lower, so the camera looks 186 px north.
+    const top = centerForPadding([-68.36, 18.57], { zoom: 9, padding: { ...mapPadding, top: 384 }, mapPadding });
+    expect(top[0]).toBeCloseTo(-68.36, 9);
+    expect(top[1]).toBeGreaterThan(18.57);
+    const pxPerDegLat = (512 * 2 ** 9) / 360 / Math.cos(toRadians(18.57));
+    expect((top[1] - 18.57) * pxPerDegLat).toBeCloseTo(186, 0);
+    // 344 px more at the left: the camera looks 172 px west.
+    const left = centerForPadding([-68.36, 18.57], { zoom: 9, padding: { ...mapPadding, left: 996 }, mapPadding });
+    expect(left[1]).toBeCloseTo(18.57, 9);
+    expect((-68.36 - left[0]) * ((512 * 2 ** 9) / 360)).toBeCloseTo(172, 6);
+  });
+
+  it('turns the shift with the bearing, as MapLibre turns a padding offset', () => {
+    // Bearing 90 (east up): 186 px down on screen is 186 px west on the ground, so the camera looks east.
+    const turned = centerForPadding([-68.36, 18.57], { zoom: 9, bearing: 90, padding: { ...mapPadding, top: 384 },
+      mapPadding });
+    expect(turned[1]).toBeCloseTo(18.57, 6);
+    expect((-68.36 - turned[0]) * ((512 * 2 ** 9) / 360)).toBeCloseTo(-186, 4);
   });
 });

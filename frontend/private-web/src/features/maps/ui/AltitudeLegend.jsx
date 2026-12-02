@@ -28,8 +28,13 @@ const levelOf = feet => {
 const tickText = (format, feet, last) => `${format.format(feet)}${last ? '+' : ''}`;
 
 // Each number centred on its stop, but the last, «40,000+», ends at the bar's end: centred, it ran out of the box
-// (PAN-13 and MON-15, 29 November 2026).
-const tickAlign = tick => (tick.at >= 100 ? '-translate-x-full' : '-translate-x-1/2');
+// (PAN-13 and MON-15, 29 November 2026). And the first, «0», starts at the bar's start (QA of confirmation,
+// 2026-11-29): Panorama at 1366 px with «Meteorología PUJ» open leaves the key some 74 px, and with both ends inward
+// the bar spans the whole box, so «0» and «40,000+» never print one over the other.
+export const tickAlign = tick => {
+  if (tick.at >= 100) return '-translate-x-full';
+  return tick.at <= 0 ? 'translate-x-0' : '-translate-x-1/2';
+};
 
 /**
  * The ticks of the scale in `locale` (the language's, i18n/languageStore.js: localeFor): `[{ feet, text, at }]`, `at` the
@@ -54,7 +59,8 @@ export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
   return (
     <div data-testid="altitude-legend" data-open={open ? 'true' : 'false'}
       className="occ-map-altitude rounded-md border border-occ-line bg-occ-panel-float px-2.5 py-1.5 text-occ-text">
-      {/* A narrow area in sight (Panorama at 1366 px with «Meteorología PUJ» open) puts «En tierra» under the title. */}
+      {/* A narrow area in sight (Panorama at 1366 px with «Meteorología PUJ» open) puts «En tierra» under the title, and
+          narrower still breaks it in two lines rather than cutting it («On the grou», QA of 2026-11-29). */}
       <div className="flex flex-wrap items-center gap-x-2">
         <button type="button" aria-expanded={open} title={open ? t('altitude.hide') : t('altitude.show')}
           onClick={() => setOpen(value => !value)}
@@ -65,15 +71,15 @@ export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
           {t('altitude.title')}
         </button>
         {open && (
-          <span className="ml-auto flex items-center gap-1 whitespace-nowrap text-xs text-occ-muted">
-            <span aria-hidden="true" data-altitude-ground="" className="inline-block h-2.5 w-2.5 rounded-sm"
+          <span data-altitude-ground-label="" className="ml-auto flex min-w-0 items-center gap-1 text-xs text-occ-muted">
+            <span aria-hidden="true" data-altitude-ground="" className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm"
               style={{ backgroundColor: ground }} />
             {t('altitude.ground')}
           </span>
         )}
       </div>
       {open && (
-        <div role="img" aria-label={t('altitude.label')} className="mt-1 px-2">
+        <div role="img" aria-label={t('altitude.label')} className="mt-1">
           <div data-altitude-bar="" className="h-2 rounded-sm" style={{ backgroundImage: altitudeGradient(theme) }} />
           <div aria-hidden="true" className="relative mt-0.5 h-3.5 font-mono text-[10px] leading-none text-occ-muted">
             {ticks.map(tick => (

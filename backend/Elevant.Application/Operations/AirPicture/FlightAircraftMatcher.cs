@@ -30,6 +30,10 @@ public sealed record FlightMatch(string FlightKey, string MatchedBy)
 /// <item>An aircraft is matched by its registration when it and a candidate both know one; otherwise by its callsign,
 /// against the flight's callsigns: the airline's ICAO designator with the number without and with its leading zeros, the
 /// IATA designator with the number (with and without them) and the flight number itself.</item>
+/// <item>A registration names the airframe, not the leg it flies (note of 29 November 2026, R4-ESTADOS): when every
+/// flight planned with it has already happened and the aircraft broadcasts a callsign of none of them, a callsign of a
+/// flight that has not happened yet wins. The aircraft of a turnaround that took off again as the next leg (C-GOIE,
+/// <c>TSC287</c>, planned for the landed TS286) is that next flight, never the arrival it landed as.</item>
 /// <item>Among several flights the aircraft takes the one whose ICAO callsign it broadcasts exactly, then any other
 /// callsign of the flight; then a flight that has not happened yet, the earliest first; then the nearest in time.</item>
 /// <item>One flight per aircraft and one aircraft per flight: when two aircraft take the same flight, a registration
@@ -143,6 +147,18 @@ public static class FlightAircraftMatcher
             ? []
             : candidates.Where(candidate => candidate.Registration == registration).ToArray();
         var matchedBy = FlightMatch.ByRegistration;
+        if (pool.Length > 0 && callsign is not null &&
+            pool.All(candidate => candidate.Key.Happened && candidate.Strength(callsign) == 2))
+        {
+            var next = candidates
+                .Where(candidate => !candidate.Key.Happened && candidate.Callsigns.Contains(callsign))
+                .ToArray();
+            if (next.Length > 0)
+            {
+                pool = next;
+                matchedBy = FlightMatch.ByCallsign;
+            }
+        }
         if (pool.Length == 0)
         {
             if (callsign is null) return null;

@@ -429,7 +429,16 @@ describe('FlightDataBlock', () => {
     view.rerender(blockOf({ kind: 'aircraft', id: HEX.overflight }, { onFollow }));
     expect(within(block()).getByRole('button', { name: 'Seguir' })).toBeEnabled();
     view.rerender(blockOf({ kind: 'flight', id: KEY.departure }, { onFollow }));
-    expect(within(block()).getByRole('button', { name: 'Seguir' })).toBeDisabled();
+    // Review of 1 December 2026: it waits, focusable, and says why to the keyboard and a screen reader.
+    const waiting = within(block()).getByRole('button', { name: 'Seguir' });
+    expect(waiting).toHaveAttribute('aria-disabled', 'true');
+    expect(waiting).toHaveAccessibleDescription(
+      'No se puede seguir: el vuelo elegido no tiene ninguna posición conocida en el mapa.');
+    waiting.focus();
+    expect(waiting).toHaveFocus();
+    const clicks = onFollow.mock.calls.length;
+    fireEvent.click(waiting);
+    expect(onFollow).toHaveBeenCalledTimes(clicks);
     // In English.
     cleanup();
     act(() => resetLanguageForTests('en'));

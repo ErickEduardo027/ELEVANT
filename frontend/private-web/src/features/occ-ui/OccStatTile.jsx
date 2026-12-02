@@ -16,6 +16,9 @@ const FIGURE = "text-2xl font-semibold leading-8 text-occ-text [font-feature-set
 // The figure of a strip of figures along the top of the console's map (CN-32; floating since M1): one size down, so the
 // strip stays one line low over the map.
 const FIGURE_COMPACT = "text-lg font-semibold leading-6 text-occ-text [font-feature-settings:'tnum'_0]";
+// The label of a figure on a strip: at most two tight lines, a word that does not fit broken with a hyphen, never an
+// ellipsis on a label that a second line can hold.
+const COMPACT_LABEL = 'min-w-0 line-clamp-2 break-words hyphens-auto leading-[0.875rem]';
 // A linked figure stays plain text with an underline, so the console's figures never light up.
 const FIGURE_LINK = 'rounded-sm underline decoration-occ-line-strong decoration-1 underline-offset-4 '
   + 'hover:decoration-occ-accent';
@@ -62,9 +65,10 @@ export default function OccStatTile({
     <div data-occ-stat="" data-tone={lit ? tone : 'neutral'} className={`min-w-0 ${className}`}>
       <dt className="flex items-center gap-1.5 text-xs font-medium text-occ-muted">
         {lit ? <OccGlyph name={tone} /> : null}
-        {/* On a strip (compact) the label keeps to its tile's width, cut with an ellipsis, the whole of it in its title
-            and its accessible name (PAN-12, 29 November 2026). */}
-        <span id={labelId} className={compact ? 'min-w-0 truncate' : 'min-w-0'} title={compact ? label : undefined}>
+        {/* On a strip (compact) the label keeps to its tile's width, the whole of it in its title and its accessible
+            name (PAN-12, 29 November 2026). It takes two short lines rather than an ellipsis, so «Llegan en 60 min»
+            keeps its «60 min» at 1366 and 1440 px (QA of confirmation, 2026-11-29); only a third line would be cut. */}
+        <span id={labelId} className={compact ? COMPACT_LABEL : 'min-w-0'} title={compact ? label : undefined}>
           {label}
         </span>
         {lit ? <span className="sr-only">{`, ${SIGNALS[tone][language]}`}</span> : null}

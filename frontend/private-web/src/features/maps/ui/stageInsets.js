@@ -99,11 +99,14 @@ export function sameInsets(first, second) {
  * - `viewport` is the map's size `{ width, height }` in pixels;
  * - `panel` is where the open panel sits from the map's right and bottom edges, `{ fromRight, fromBottom, width,
  *   height }` (fromRight: the map's right edge to the panel's left edge; fromBottom: the map's bottom edge to its top),
- *   or null when it is folded or gone. Both slots occ-map.css gives it hang from those edges: the right slot of a wide
- *   map, left of the control column, and the sheet along the bottom of a narrow one;
- * - the panel takes its room from the right or from the bottom, whichever leaves the larger area in sight, plus `gapPx`,
- *   never less than the stage insets already take there; opposite insets give back room in proportion so
- *   MIN_VISIBLE_MAP_PX stays in sight.
+ *   or null when it is gone. Both slots occ-map.css gives it hang from those edges: the right slot of a wide map, left
+ *   of the control column, and the sheet along the bottom of a narrow one;
+ * - open, the panel takes its room from the right or from the bottom, whichever leaves the larger area in sight, plus
+ *   `gapPx`, never less than the stage insets already take there;
+ * - folded (`folded: true`, MON-07, 2026-12-01), only its header stays: a pill at the top of the right slot or at the
+ *   bottom of the sheet, which takes room only from the top or the bottom edge, the one it is nearer to (as the folded
+ *   panels of the stage, insetsFromPanels), so the followed aircraft is never framed under it;
+ * - opposite insets give back room in proportion so MIN_VISIBLE_MAP_PX stays in sight.
  * Without a panel or a viewport the answer is the stage insets as they are.
  */
 export function followPanelPadding(insets, viewport, panel, gapPx = STAGE_INSET_GAP_PX) {
@@ -115,6 +118,16 @@ export function followPanelPadding(insets, viewport, panel, gapPx = STAGE_INSET_
   const fromRight = finite(panel.fromRight) ? Math.min(width, Math.max(0, panel.fromRight)) : 0;
   const fromBottom = finite(panel.fromBottom) ? Math.min(height, Math.max(0, panel.fromBottom)) : 0;
   if (fromRight <= 0 || fromBottom <= 0) return Object.freeze(stage);
+  if (panel.folded === true) {
+    const tall = finite(panel.height) && panel.height > 0 ? Math.min(fromBottom, panel.height) : 0;
+    if (tall <= 0) return Object.freeze(stage);
+    const topEdge = height - fromBottom;
+    const nearTop = topEdge + tall / 2 < height / 2;
+    const pill = nearTop ? { ...stage, top: Math.max(stage.top, Math.ceil(topEdge + tall + gap)) }
+      : { ...stage, bottom: Math.max(stage.bottom, Math.ceil(fromBottom + gap)) };
+    const [top, bottom] = fit(pill.top, pill.bottom, height, MIN_VISIBLE_MAP_PX.height);
+    return Object.freeze({ ...pill, top, bottom });
+  }
   const right = Math.max(stage.right, Math.ceil(fromRight + gap));
   const bottom = Math.max(stage.bottom, Math.ceil(fromBottom + gap));
   const across = Math.max(0, width - stage.left - right) * Math.max(0, height - stage.top - stage.bottom);
@@ -123,6 +136,45 @@ export function followPanelPadding(insets, viewport, panel, gapPx = STAGE_INSET_
   const [left, fittedRight] = fit(next.left, next.right, width, MIN_VISIBLE_MAP_PX.width);
   const [top, fittedBottom] = fit(next.top, next.bottom, height, MIN_VISIBLE_MAP_PX.height);
   return Object.freeze({ top, right: fittedRight, bottom: fittedBottom, left });
+}
+
+/**
+ * The camera padding of the 2D «Seguir» (R4-SEGUIR, QA of 2026-11-29): the stage `insets` widened by the docked data
+ * block of the followed aircraft (ui/FlightDataBlock.jsx), so the aircraft is never framed under its own block,
+ * whatever its bearing from PUJ. Follow mode fitted the aircraft and its objective into the area the panels leave plus
+ * a margin; an aircraft north-west of PUJ landed in the top-left corner of that area, where the block is docked.
+ * - `viewport` is the map's size `{ width, height }` in pixels;
+ * - `block` is where the block sits from the map's top-left corner, `{ left, top, right, bottom }` in pixels, or null
+ *   when it is hidden or gone;
+ * - the block takes its room from the edge (top, right, bottom or left) that leaves the larger area in sight, plus
+ *   `gapPx`, never less than the stage insets already take there; opposite insets give back room in proportion so
+ *   MIN_VISIBLE_MAP_PX stays in sight.
+ * Without a block or a viewport the answer is the stage insets as they are.
+ */
+export function followBlockPadding(insets, viewport, block, gapPx = STAGE_INSET_GAP_PX) {
+  const stage = Object.fromEntries(STAGE_PANEL_SIDES.map(side => [side, Math.max(0, Number(insets?.[side]) || 0)]));
+  const width = viewport?.width;
+  const height = viewport?.height;
+  if (!isRect(block) || !finite(width) || !finite(height) || width <= 0 || height <= 0) return Object.freeze(stage);
+  const left = Math.max(0, block.left);
+  const top = Math.max(0, block.top);
+  const right = Math.min(width, block.right);
+  const bottom = Math.min(height, block.bottom);
+  // A block outside the map, or one the stage insets already leave out of the area in sight, takes nothing.
+  if (right <= left || bottom <= top || right <= stage.left || left >= width - stage.right
+    || bottom <= stage.top || top >= height - stage.bottom) return Object.freeze(stage);
+  const gap = finite(gapPx) && gapPx > 0 ? gapPx : 0;
+  const options = [
+    { ...stage, top: Math.max(stage.top, Math.ceil(bottom + gap)) },
+    { ...stage, left: Math.max(stage.left, Math.ceil(right + gap)) },
+    { ...stage, bottom: Math.max(stage.bottom, Math.ceil(height - top + gap)) },
+    { ...stage, right: Math.max(stage.right, Math.ceil(width - left + gap)) },
+  ];
+  const area = room => Math.max(0, width - room.left - room.right) * Math.max(0, height - room.top - room.bottom);
+  const next = options.reduce((best, room) => (area(room) > area(best) ? room : best));
+  const [fittedLeft, fittedRight] = fit(next.left, next.right, width, MIN_VISIBLE_MAP_PX.width);
+  const [fittedTop, fittedBottom] = fit(next.top, next.bottom, height, MIN_VISIBLE_MAP_PX.height);
+  return Object.freeze({ top: fittedTop, right: fittedRight, bottom: fittedBottom, left: fittedLeft });
 }
 
 /** How fast the orbit's padding moves to a new one (a fold, a panel that came), in seconds to cover about 63 %. */

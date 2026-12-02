@@ -26,7 +26,10 @@ export default function MapFollowButton({ className = '' }) {
   const { following, canFollow, toggle } = follow;
   const disabled = !following && !canFollow;
   // A title on every state, as «Seguir en 3D»: disabled, it says what it waits for (TRA-18, QA of 2026-11-28).
-  const title = t(following ? 'follow.stop' : disabled ? 'follow.choose' : 'follow.title');
+  // R4-SEGUIR: a chosen flight without any known position says so.
+  let title = t('follow.title');
+  if (following) title = t('follow.stop');
+  else if (disabled) title = t(follow.blocked === 'noPosition' ? 'follow.unavailable' : 'follow.choose');
   return (
     <button
       type="button"

@@ -204,7 +204,7 @@ describe('PositionsMapPage', () => {
     // The bar floats inside the map at the top left, on the floating slab, on one compact row from 1280 px.
     const bar = stub.querySelector('[data-occ-positions-toolbar]');
     expect(bar.className).toBe(POSITIONS_MAP_LAYOUT.toolbar);
-    expect(POSITIONS_MAP_LAYOUT.toolbar).toMatch(/absolute left-3 top-3 z-10/);
+    expect(POSITIONS_MAP_LAYOUT.toolbar).toMatch(/absolute left-3 top-3 z-\[11\]/);
     expect(POSITIONS_MAP_LAYOUT.toolbar).toContain('bg-occ-panel-float');
     expect(within(bar).getByRole('heading', { level: 1, name: 'Mapa de posiciones' })).toBeInTheDocument();
     expect(within(bar).getByRole('button', { name: 'Lista de posiciones' })).toBeInTheDocument();
@@ -348,7 +348,9 @@ describe('PositionsMapPage', () => {
     expect(map.handle.flyToPosition).toHaveBeenCalledWith('A5');
   });
 
-  it('floats the not-found line under the field, so the bar keeps its height (POS-11)', async () => {
+  // QA of 2026-11-29: under the field it covered «Lista de posiciones» (1440 ES) and «Stand list» (1366 EN), which the
+  // bar wraps under the field; it floats under the whole bar now, a step over the list.
+  it('floats the not-found line under the whole bar, so the bar keeps its height and its buttons stay free (POS-11)', async () => {
     render(<PositionsMapPage status="success" data={SNAPSHOT} error={null} connection="connected" onRetry={() => {}} />);
     const input = screen.getByPlaceholderText('Posición, vuelo o matrícula…');
     // The placeholder ends in a real ellipsis and the field is never narrower than it.
@@ -356,10 +358,18 @@ describe('PositionsMapPage', () => {
     expect(input.closest('[data-occ-field]').className).toMatch(/min-w-\[16rem\]/);
     await userEvent.type(input, 'ZZZ99{enter}');
     const error = screen.getByRole('alert');
-    expect(error).toHaveAttribute('data-occ-field-error-placement', 'float');
+    expect(error).toHaveAttribute('data-occ-field-error-placement', 'below');
     expect(error.className).toMatch(/(?:^|\s)absolute(?:\s|$)/);
     expect(error.className).toMatch(/top-full/);
-    expect(error.closest('[data-occ-field]').className).toMatch(/(?:^|\s)relative(?:\s|$)/);
+    // Positioned against the bar's slab, not the field: no positioned box between them.
+    const slab = error.closest('[data-occ-positions-toolbar]');
+    expect(slab.className).toMatch(/(?:^|\s)absolute(?:\s|$)/);
+    for (let box = error.parentElement; box !== slab; box = box.parentElement) {
+      expect(box.className, box.tagName).not.toMatch(/(?:^|\s)(?:relative|absolute|fixed|sticky)(?:\s|$)/);
+    }
+    // The bar is a step over the list and the inspector, so the line is read over them.
+    expect(POSITIONS_MAP_LAYOUT.toolbar).toMatch(/z-\[11\]/);
+    expect(POSITIONS_MAP_LAYOUT.list).toMatch(/z-10/);
   });
 
   it('«Todas» frames every stand of the apron again after a terminal, also on a second click (POS-03)', async () => {

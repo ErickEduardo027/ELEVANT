@@ -327,7 +327,7 @@ describe('PositionMap on the map engine', () => {
     const legend = screen.getByTestId('map-legend');
     expect(within(legend).getByRole('button', { name: 'Leyenda' })).toHaveAttribute('aria-expanded', 'true');
     expect(within(within(legend).getByRole('list', { name: 'Leyenda' })).getAllByRole('listitem').map(item => item.textContent))
-      .toEqual(['Libre', 'Planificada', 'Ocupada', 'Inhabilitada', 'Sin verificar', 'No oficialUbicación de referencia interna, sin verificar']);
+      .toEqual(['Libre', 'Planificada', 'Ocupada', 'Inhabilitada', 'Sin verificar', 'No oficialReferencia interna, sin verificar']);
     view.unmount();
 
     // Only what is on screen: three stands placed by OCC, none at a reference location.

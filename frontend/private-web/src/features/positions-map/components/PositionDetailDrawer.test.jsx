@@ -89,7 +89,7 @@ it('shows the stand facts and keeps its test id and «Ubicar en el mapa»', asyn
   const row = name => characteristics.querySelector(`[data-fact="${name}"] dd`);
   expect(row('kind')).toHaveTextContent(/^Terminal A/);
   expect(row('constraints')).toHaveTextContent('Anulada por A9Solo fuselaje estrecho');
-  expect(row('location')).toHaveTextContent('No oficialReferencia interna sin verificar');
+  expect(row('location')).toHaveTextContent('No oficialReferencia interna, sin verificar');
   // The existing explanation of the combined configuration stays, and so does the action that places the stand.
   expect(within(drawer).getByTestId('combined-position-banner')).toBeInTheDocument();
   await userEvent.click(within(drawer).getByRole('button', { name: 'Ubicar en el mapa' }));

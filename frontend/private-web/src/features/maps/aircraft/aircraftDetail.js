@@ -808,7 +808,8 @@ export function detailMaterialKey(options, basic = false) {
  *   where the model pitches (over its main wheels) and banks (its fuselage axis).
  * - `setState({ gearDown, lights: { beacon, strobes }, timeMs, propellerRpm, viewDistanceM })` shows or hides the gear,
  *   blinks the lights at `timeMs`, turns the propellers and, SEG-12, shrinks the lamps and their halos seen from
- *   `viewDistanceM` metres (lightScales).
+ *   `viewDistanceM` metres (lightScales), or, given `viewEye` (the eye `[x, y, z]` in the model's own frame and metres),
+ *   each lamp and halo for its own distance to that eye.
  * - PR M5: `airframe` `{ meshes, dispose, refreshLogo }` (aircraft/modelAircraft.js) is the type's 3D model in its
  *   livery, drawn instead of the procedural airframe; the gear (the model has none) and the lights stay the app's own.
  * - HOTFIX-3D: `materials(key, make)` answers the shared material of a key (detailMaterialKey), made by `make()` the
@@ -1041,10 +1042,15 @@ export function buildDetailedAircraft(three, spec, {
       textured: textures.length > 0,
       modelled: airframe !== null,
       setState({ gearDown: down = true, lights: on = {}, timeMs = 0, propellerRpm = 0, night: dark = night,
-        viewDistanceM = null } = {}) {
+        viewDistanceM = null, viewEye = null } = {}) {
         gear.visible = down !== false;
-        const scales = lightScales(viewDistanceM, lampRadiusM);
+        const whole = lightScales(viewDistanceM, lampRadiusM);
+        // SEG-12 (1-dic): with the eye in the model's own frame each lamp shrinks for its own distance (the tail light
+        // seen from behind the tail is much nearer than the model's origin).
+        const eye = Array.isArray(viewEye) && viewEye.length === 3 && viewEye.every(finite) ? viewEye : null;
         const show = ({ mesh, glow }, lamp, halo) => {
+          const scales = eye === null ? whole : lightScales(Math.hypot(eye[0] - mesh.position.x,
+            eye[1] - mesh.position.y, eye[2] - mesh.position.z), lampRadiusM);
           mesh.visible = lamp;
           mesh.scale.setScalar(scales.lamp);
           if (glow === null) return;

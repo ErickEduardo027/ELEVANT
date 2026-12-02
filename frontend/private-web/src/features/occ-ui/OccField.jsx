@@ -44,8 +44,10 @@ const joinIds = (...ids) => ids.filter(Boolean).join(' ') || undefined;
  *   observer that app/layout.jsx installs on every route (src/components/formValidation.js) removes each message of
  *   that class that none of its own fields names, so it would take this one away, and React would then fail to remove
  *   it when the error clears.
- * `errorPlacement` is `flow` (default: the error takes a line under the control) or `float` (it floats under the
- * control, over what follows, so the field never changes height: a search in a bar).
+ * `errorPlacement` is `flow` (default: the error takes a line under the control), `float` (it floats under the
+ * control, over what follows, so the field never changes height) or `below` (QA of 2026-11-29: it floats under the
+ * nearest positioned box around the field, such as a bar floating over a map, so it covers none of the bar's own
+ * buttons, even those a narrow bar wraps under the field: Mapa de posiciones' search).
  * `className` goes on the field.
  */
 export default function OccField({ id, label, hint, error, errorPlacement = 'flow', className = '', children }) {
@@ -54,9 +56,9 @@ export default function OccField({ id, label, hint, error, errorPlacement = 'flo
   const hintId = hint ? `${controlId}-hint` : undefined;
   const errorId = error ? `${controlId}-error` : undefined;
   const control = { id: controlId, 'aria-describedby': joinIds(hintId, errorId), 'aria-invalid': error ? true : undefined };
-  const floats = errorPlacement === 'float';
+  const floats = errorPlacement === 'float' || errorPlacement === 'below';
   return (
-    <div data-occ-field="" className={`${floats ? 'relative ' : ''}flex min-w-0 flex-col gap-1 ${className}`}>
+    <div data-occ-field="" className={`${errorPlacement === 'float' ? 'relative ' : ''}flex min-w-0 flex-col gap-1 ${className}`}>
       <label htmlFor={controlId} className="text-xs font-medium text-occ-muted">{label}</label>
       {children(control)}
       {hint ? <p id={hintId} className="text-xs text-occ-muted">{hint}</p> : null}

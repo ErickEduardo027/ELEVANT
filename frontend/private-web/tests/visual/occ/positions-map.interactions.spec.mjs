@@ -61,11 +61,23 @@ async function centreOn(page, code) {
 }
 
 // The pixel of the middle of the area in sight, plus `dx` and `dy`: since M1 the panels float over the map and the
-// camera centres what it brings in the area they leave (the map's insets, --occ-map-inset-*), not in the canvas.
+// camera centres what it brings in the area they leave (the map's insets, --occ-map-inset-*), not in the canvas; since
+// MON-14 (QA of 2026-11-28) it also keeps clear of the control column at the right (OccMap.jsx: railReserveOf and
+// withRail), which the insets do not write, so the middle is that much further left.
 async function mapPoint(page, dx = 0, dy = 0) {
   const box = await canvas(page).boundingBox();
-  const inset = await page.getByTestId('occ-map').evaluate(node => Object.fromEntries(['top', 'right', 'bottom', 'left']
-    .map(side => [side, Number.parseFloat(node.style.getPropertyValue(`--occ-map-inset-${side}`)) || 0])));
+  const inset = await page.getByTestId('occ-map').evaluate(node => {
+    const sides = Object.fromEntries(['top', 'right', 'bottom', 'left']
+      .map(side => [side, Number.parseFloat(node.style.getPropertyValue(`--occ-map-inset-${side}`)) || 0]));
+    const dock = node.querySelector('.occ-map-dock');
+    const map = node.getBoundingClientRect();
+    const rail = dock?.getBoundingClientRect();
+    const width = map.right - map.left;
+    if (!rail || !(width > 0) || !(rail.right - rail.left > 0) || rail.left <= map.left) return sides;
+    const reserve = Math.max(0, Math.ceil(map.right - rail.left + Math.max(0, map.right - rail.right)));
+    // RAIL_ROOM_MIN_PX: never so much that less than 240 px is left across.
+    return { ...sides, right: Math.max(sides.right, Math.min(reserve, Math.max(0, width - sides.left - 240))) };
+  });
   return { x: box.x + inset.left + (box.width - inset.left - inset.right) / 2 + dx,
     y: box.y + inset.top + (box.height - inset.top - inset.bottom) / 2 + dy };
 }
