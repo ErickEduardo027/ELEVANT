@@ -3532,6 +3532,36 @@ Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
 un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
 de esto acredita un despliegue.
 
+### Capas por pantalla, brújula y cobertura del día (2 de diciembre de 2026)
+
+Rama `fix/occ-capas-brujula-cobertura`, sobre la ronda 4 de los mapas. Sin
+desplegar. Las decisiones están en las actualizaciones del 2 de diciembre de
+2026 de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md) y
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md).
+
+- **Capas guardadas por pantalla y vista (CN-64).** Cada pantalla de mapa
+  guarda en este navegador sus capas de Tráfico y Referencias por vista, tal
+  como se eligieron, en `elevant-occ-map-layers:v2:<pantalla>`; apagar una capa
+  en Rampa ya no la apaga en Aeródromo ni en otra pantalla. Un cambio hecho en
+  otra pestaña llega a los mapas abiertos. Las elecciones de la antigua
+  `elevant-occ-map-layers:v1` (descrita más arriba, en M5) se traspasan una vez
+  a todas las vistas y luego se borran. El clima sigue con su propia entrada.
+  El Mapa de posiciones recuerda 2D o 3D (`elevant-occ-map-3d:v1:posiciones`;
+  3D si no hay nada guardado).
+- **Brújula con el norte rojo (CN-49).** La brújula ya no se invierte: el pico
+  norte es rojo y el sur blanco, con contorno oscuro, iguales en el tema oscuro,
+  en el claro y en colores forzados. Solo CSS.
+- **«Nadie cubre posiciones hoy» (CN-45).** Cuando el tablero de posiciones del
+  día tiene posiciones y ninguna tiene cobertura, «Pendientes de la jornada»
+  de la consola NOC lo dice primero, en ámbar, con el enlace «Asignar
+  posiciones» a Cobertura de posiciones. Usa la lectura de posiciones que la
+  consola ya hacía (sin peticiones nuevas) y no aparece mientras carga, si
+  falla o si su última actualización falló.
+
+Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
+un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
+de esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
