@@ -478,6 +478,22 @@
       + min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)) + var(--occ-map-gap)));
   }
 
+  /* SEG (QA of 29 November 2026, 1 December): beside the open panel the key at the bottom left (the credit and the
+     altitude scale) keeps a sane width, never less than 10 rem: the area in sight left of the panel can be narrower
+     than that (Monitoreo at 1366 px, beside its board), where the credit wrapped word by word and the scale shrank to
+     its 5 rem. The credit keeps one line and ends in «…»; what does not fit runs under the panel, which covers it
+     (z-index 20 over 10 and 9), and comes back whole when the panel folds or closes. */
+  .occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-credit {
+    min-width: 10rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-altitude[data-open="true"] {
+    min-width: 10rem;
+  }
+
   /* MON-07 (1 December 2026): folded, the panel's header stays at the top of the right slot, 20 rem wide, and
      the docked block is back at the top left of the area in sight. On a map too narrow for both side by side
      (Monitoreo at 1366 px, beside its board) the block drops under the header (--occ-map-docked-drop: the header's

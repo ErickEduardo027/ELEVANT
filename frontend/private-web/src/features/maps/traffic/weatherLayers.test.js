@@ -7,7 +7,7 @@ import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { haversineM, pointToPolylineM } from '../airport/geo';
 import { runwayEnds } from '../airport/runwayInUse';
 import { GIBS_ATTRIBUTION } from '../core/attribution';
-import { PUJ_ARP } from '../core/cameraPresets';
+import { PUJ_ARP, presetTargets } from '../core/cameraPresets';
 import { MAP_IMAGE_IDS } from '../style/mapImages';
 import { SLOT_ORDER, buildOccStyle } from '../style/occStyle';
 import { referenceOverlay } from '../style/referenceLayers';
@@ -17,7 +17,7 @@ import { yieldsToTags } from '../style/labelPriority';
 import {
   RASTER_VIEWS, SATELLITE_LAYER_IDS, SATELLITE_SOURCES, WEATHER_GROUPS, WIND_LAYER_IDS, WIND_SOURCE, imageTimeWords,
   isImageReady, loopSourceSlots, satelliteTiles, wantedImagery, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
-  windLabel, windPoint, windReading, windTooltip, withPinnedImagery,
+  rampWindPoint, windLabel, windPoint, windReading, windTooltip, withPinnedImagery,
 } from './weatherLayers';
 
 // The weather of the OCC maps (PR M8) over synthetic answers of GET occ/weather (testing/weatherFixtures.js, the lab's
@@ -143,8 +143,8 @@ describe('weather layers: the loop sources (TRB-05, 2026-11-29)', () => {
 describe('weather layers: the wind at the airfield', () => {
   it('the wind is an arrow and «100° 13 kt R08», with VRB, gust and calm', () => {
     const live = windFeatures({ reading: readingOf(), runway: '08', nowMs: NOON_MS });
-    expect(live.features).toHaveLength(2);
-    const [airfield, wide] = live.features;
+    expect(live.features).toHaveLength(3);
+    const [airfield, wide, ramp] = live.features;
     // In the airport's box, in the open ground between the runways: clear of the stands and of the runways; and further
     // out under the mark of PUJ.
     expect(airfield.properties.placement).toBe('airfield');
@@ -163,6 +163,8 @@ describe('weather layers: the wind at the airfield', () => {
     expect(windPoint(null)[1]).toBeGreaterThan(PUJ_ARP[1]);
     expect(wide.properties.placement).toBe('wide');
     expect(wide.geometry.coordinates).toEqual([...PUJ_ARP]);
+    expect(ramp.properties).toMatchObject({ placement: 'ramp', label: '100° 13 kt R08' });
+    expect(ramp.geometry.coordinates).toEqual(rampWindPoint(MDPC_LAYOUT));
     // The METAR's wind from 100° at 13 kt: an arrow turned to where it blows (280°), and its words with the runway.
     expect(airfield.properties).toMatchObject({
       kind: 'wind', id: 'wind', label: '100° 13 kt R08', arrow: true, rotate: 280, stale: false, calm: false,
@@ -306,5 +308,39 @@ describe('weather layers: on screen and in the layers menu', () => {
       .toEqual({ 'weather.wind': 'Cargando el clima del aeródromo…' });
     expect(weatherLayerNotes({ layers: wind, weather: readingOf({ status: 'Stale' }) })).toEqual({});
     expect(weatherLayerNotes({ layers: {}, view: 'ramp', weather: null })).toEqual({});
+  });
+});
+
+describe('weather layers: the wind in Rampa (QA of 29-nov, PAN-08)', () => {
+  it('stands north of the stands, mid-view in Rampa, not east of its box under the control column', () => {
+    const [[west, south], [east, north]] = presetTargets({ layout: MDPC_LAYOUT }).ramp.bounds;
+    const point = rampWindPoint(MDPC_LAYOUT);
+    // Inside what Rampa frames, halfway across its north edge, 120 m past the stands' polygons.
+    expect(point[0]).toBeCloseTo((west + east) / 2, 5);
+    expect(point[1]).toBeCloseTo(north, 5);
+    const standDistances = MDPC_LAYOUT.stands.flatMap(stand => stand.polygon ?? []).map(corner => haversineM(point, corner));
+    expect(Math.min(...standDistances)).toBeGreaterThan(100);
+    // Its words run east about 150 px at 12 px: at the zoom of Rampa at 1366 (the box ~1250 px across) a quarter of
+    // the box's width is ~310 px of room before its east edge, where the column begins.
+    expect((east - point[0]) / (east - west)).toBeGreaterThan(0.45);
+    // The Aeródromo point lies east of that box: in Rampa it fell under the column.
+    expect(windPoint(MDPC_LAYOUT)[0]).toBeGreaterThan(east);
+    expect(south).toBeLessThan(point[1]);
+    // Without a stand polygon, where it stands by the airfield.
+    expect(rampWindPoint(null)).toEqual(windPoint(null));
+  });
+
+  it('draws the airfield wind up to the stand codes and the ramp wind from them, never both', () => {
+    const layers = weatherOverlay().layers;
+    const metadataOf = id => layers.find(layer => layer.id === id).metadata;
+    for (const id of WIND_LAYER_IDS.slice(0, 2)) {
+      expect(metadataOf(id), id).toMatchObject({ 'occ:minThreshold': 'airfield', 'occ:maxThreshold': 'codes' });
+    }
+    for (const id of WIND_LAYER_IDS.slice(3)) {
+      expect(metadataOf(id), id).toMatchObject({ 'occ:minThreshold': 'codes', 'occ:pick': 'wind' });
+      expect(metadataOf(id), id).not.toHaveProperty('occ:maxThreshold');
+    }
+    expect(layers.find(layer => layer.id === WIND_LAYER_IDS[3]).filter).toEqual(['==', ['get', 'placement'], 'ramp']);
+    expect(layers.find(layer => layer.id === WIND_LAYER_IDS[4]).layout).toMatchObject({ 'text-anchor': 'left' });
   });
 });

@@ -8,7 +8,7 @@ import { destinationPoint, roundCoord } from '../airport/geo';
 import { layoutBounds } from '../airport/layoutBounds';
 import { runwayLabel, runwayWinds } from '../airport/runwayWind';
 import { GIBS_ATTRIBUTION } from '../core/attribution';
-import { PUJ_ARP } from '../core/cameraPresets';
+import { PUJ_ARP, standPolygonPresetBounds } from '../core/cameraPresets';
 import { mapMessages } from '../mapMessages';
 import { FONT_STACKS } from '../style/basemapLayers';
 import { FLIGHT_CATEGORIES, FLIGHT_CATEGORY_COLORS, SIGMET_HAZARDS, SIGMET_HAZARD_COLORS } from '../style/weatherColors';
@@ -78,12 +78,20 @@ export const SATELLITE_SATURATION = -1;
  * that view, under the map's controls).
  */
 export const WIND_BOX_POSITION = Object.freeze([0.84, 0.7]);
+/**
+ * Where the wind stands in Rampa (QA of 29-nov, PAN-08), as fractions of the ramp's box (its stand polygons plus their
+ * 120 m margin, what Rampa frames): halfway across its north edge, 120 m past the stands. The point of the Aeródromo
+ * view lies some 450 m east of that box, so in Rampa at 1366 its arrow and words fell under the control column at the
+ * right edge; this one sits in the middle of the view, its words running east far from the column at any width.
+ */
+export const RAMP_WIND_BOX_POSITION = Object.freeze([0.5, 1]);
 // Without an airport box, how far north-east of the reference point.
 const FALLBACK_WIND_OFFSET_M = 2000;
 /** The id of the wind's features, the one OccMap picks. */
 export const WIND_FEATURE_ID = 'wind';
 /** The wind's layers: the arrow and its words by the airport's box, and the words under the mark of PUJ further out. */
-export const WIND_LAYER_IDS = Object.freeze(['occ-weather-wind', 'occ-weather-wind-label', 'occ-weather-wind-label-wide']);
+export const WIND_LAYER_IDS = Object.freeze(['occ-weather-wind', 'occ-weather-wind-label', 'occ-weather-wind-label-wide',
+  'occ-weather-wind-ramp', 'occ-weather-wind-label-ramp']);
 /** The legend's weather kinds, in its order (ui/referenceLegend.js). */
 export const WEATHER_LEGEND_KINDS = Object.freeze([
   'wind', 'windStale', 'goes', 'imerg',
@@ -101,6 +109,7 @@ const WITH_METAR = new Set(['Live', 'Stale']);
 const STALE = ['==', ['get', 'stale'], true];
 const PLACED_BY_AIRFIELD = ['==', ['get', 'placement'], 'airfield'];
 const PLACED_WIDE = ['==', ['get', 'placement'], 'wide'];
+const PLACED_BY_RAMP = ['==', ['get', 'placement'], 'ramp'];
 const HALO = Object.freeze({ 'text-halo-color': occColor('nav'), 'text-halo-width': 1.2 });
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const emptyCollection = () => ({ type: 'FeatureCollection', features: [] });
@@ -135,6 +144,31 @@ function rasterLayer(key) {
 const windMetadata = thresholds => ({
   'occ:group': WEATHER_GROUPS.wind, 'occ:pick': 'wind', 'occ:pickId': 'id', ...thresholds,
 });
+
+// The arrow of the wind, turned on the map to where it blows, a ring for a calm or variable wind.
+function windArrowLayer(id, filter, thresholds) {
+  return {
+    slot: WIND_SLOT,
+    id,
+    type: 'symbol',
+    source: WIND_SOURCE,
+    filter,
+    layout: {
+      'icon-image': ['case', ['==', ['get', 'arrow'], true], 'wind-arrow', 'wind-calm'],
+      'icon-rotate': ['get', 'rotate'],
+      'icon-rotation-alignment': 'map',
+      'icon-allow-overlap': true,
+    },
+    paint: {
+      'icon-color': ['case', STALE, occColor('muted'), occColor('text')],
+      'icon-opacity': ['case', STALE, 0.75, 1],
+      'icon-halo-color': occColor('nav'),
+      'icon-halo-width': 1,
+    },
+    metadata: windMetadata(thresholds),
+  };
+}
+const WORDS_EAST = Object.freeze({ 'text-anchor': 'left', 'text-offset': [1.4, 0], 'text-justify': 'left' });
 
 // The words of the wind: in the text colour, or dimmed when its METAR is stale. `place` is where they sit around their
 // point: a fixed anchor and offset, or the anchors MapLibre tries in turn (variable) with their offset.
@@ -188,32 +222,17 @@ export function weatherOverlay({ regional = false } = {}) {
       rasterLayer('goes'),
       rasterLayer('imerg'),
       ...extra.layers.filter(layer => layer.type !== 'raster'),
-      {
-        slot: WIND_SLOT,
-        id: WIND_LAYER_IDS[0],
-        type: 'symbol',
-        source: WIND_SOURCE,
-        filter: PLACED_BY_AIRFIELD,
-        layout: {
-          'icon-image': ['case', ['==', ['get', 'arrow'], true], 'wind-arrow', 'wind-calm'],
-          'icon-rotate': ['get', 'rotate'],
-          'icon-rotation-alignment': 'map',
-          'icon-allow-overlap': true,
-        },
-        paint: {
-          'icon-color': ['case', STALE, occColor('muted'), occColor('text')],
-          'icon-opacity': ['case', STALE, 0.75, 1],
-          'icon-halo-color': occColor('nav'),
-          'icon-halo-width': 1,
-        },
-        metadata: windMetadata({ 'occ:minThreshold': 'airfield' }),
-      },
-      // By the airfield, to the east of the arrow.
+      // By the airfield (Aeródromo), up to the threshold of the stand codes, where Rampa takes over.
+      windArrowLayer(WIND_LAYER_IDS[0], PLACED_BY_AIRFIELD, { 'occ:minThreshold': 'airfield', 'occ:maxThreshold': 'codes' }),
+      // Its words to the east of the arrow.
       windWordsLayer(WIND_LAYER_IDS[1], {
         filter: PLACED_BY_AIRFIELD,
-        place: { 'text-anchor': 'left', 'text-offset': [1.4, 0], 'text-justify': 'left' },
-        thresholds: { 'occ:minThreshold': 'airfield' },
+        place: WORDS_EAST,
+        thresholds: { 'occ:minThreshold': 'airfield', 'occ:maxThreshold': 'codes' },
       }),
+      // In Rampa (PAN-08), from the threshold of the stand codes: north of the stands, mid-view, clear of the column.
+      windArrowLayer(WIND_LAYER_IDS[3], PLACED_BY_RAMP, { 'occ:minThreshold': 'codes' }),
+      windWordsLayer(WIND_LAYER_IDS[4], { filter: PLACED_BY_RAMP, place: WORDS_EAST, thresholds: { 'occ:minThreshold': 'codes' } }),
       // Further out, under the mark of PUJ (whose code sits above it), else beside it where the traffic leaves room.
       windWordsLayer(WIND_LAYER_IDS[2], {
         filter: PLACED_WIDE,
@@ -325,8 +344,20 @@ export function windPoint(layout = MDPC_LAYOUT) {
 }
 
 /**
+ * Where the wind stands in Rampa (PAN-08): at RAMP_WIND_BOX_POSITION of the ramp's box (its stand polygons plus their
+ * margin, as Rampa frames it), or, without a stand polygon, where it stands by the airfield (windPoint).
+ */
+export function rampWindPoint(layout = MDPC_LAYOUT) {
+  const bounds = standPolygonPresetBounds(layout);
+  if (!bounds || !bounds.flat().every(finite)) return windPoint(layout);
+  const [[west, south], [east, north]] = bounds;
+  const [across, up] = RAMP_WIND_BOX_POSITION;
+  return roundCoord([west + (east - west) * across, south + (north - south) * up], 6);
+}
+
+/**
  * The data of the wind's source: nothing without a wind (windReading), else the same wind twice, `placement: 'airfield'`
- * at windPoint(layout) and `placement: 'wide'` at the mark of PUJ. Each carries `kind: 'wind'`, `id`, `label` (windLabel
+ * at windPoint(layout), `placement: 'wide'` at the mark of PUJ and `placement: 'ramp'` at rampWindPoint(layout) (PAN-08). Each carries `kind: 'wind'`, `id`, `label` (windLabel
  * with the runway in use, `runway` an ident or `{ arrival }`, then «Sin actualizar desde las 14:02» on a second line
  * when stale), `arrow` (a direction to point to) and `rotate` (where the wind blows to: its direction + 180°), `stale`,
  * `calm`, `variable`, `directionDeg`, `speedKt`, `gustKt`, `observedAt` (ISO), `runway` and `runways`, the wind on
@@ -362,6 +393,7 @@ export function windFeatures({ reading = null, runway = null, layout = MDPC_LAYO
     features: [
       { type: 'Feature', properties: { ...properties, placement: 'airfield' }, geometry: { type: 'Point', coordinates: windPoint(layout) } },
       { type: 'Feature', properties: { ...properties, placement: 'wide' }, geometry: { type: 'Point', coordinates: [...PUJ_ARP] } },
+      { type: 'Feature', properties: { ...properties, placement: 'ramp' }, geometry: { type: 'Point', coordinates: rampWindPoint(layout) } },
     ],
   };
 }
