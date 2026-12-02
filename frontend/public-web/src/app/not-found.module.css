@@ -1,0 +1,42 @@
+.page {
+  display: grid;
+  min-height: 100svh;
+  padding: clamp(1.5rem, 5vw, 3rem) var(--gutter);
+  background:
+    radial-gradient(circle at 80% 10%, rgb(23 87 216 / 22%), transparent 55%),
+    var(--depth);
+}
+
+.inner {
+  display: grid;
+  width: 100%;
+  max-width: var(--shell);
+  margin: 0 auto;
+  align-content: start;
+  gap: clamp(3rem, 12vh, 8rem);
+}
+
+.body {
+  display: grid;
+  max-width: 44rem;
+  gap: 1.2rem;
+}
+
+.body h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2.2rem, 7vw, 4.2rem);
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.lead {
+  max-width: 52ch;
+  color: var(--text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.6rem;
+}
