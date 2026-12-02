@@ -10,6 +10,7 @@ import {
 } from '../kinematics/orbitCamera';
 import {
   createAirPicture, createDemoBlock, createDemoFlights, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_HEX, TRAFFIC_NOON,
+  TRAFFIC_SOURCE,
 } from '../testing/trafficFixtures';
 import { createMotionStore } from '../traffic/motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situationModel';
@@ -17,6 +18,8 @@ import { ThemeProvider, useTheme } from '../../shell/useTheme';
 import Follow3dPanel from '../ui/Follow3dPanel';
 import MapFollow3dButton from '../ui/MapFollow3dButton';
 import MapFollowButton from '../ui/MapFollowButton';
+import MapLegend from '../ui/MapLegend';
+import MapSourceStatus from '../ui/MapSourceStatus';
 import MapPresetSwitcher from '../ui/MapPresetSwitcher';
 import { STAGE_INSET_GAP_PX, followBlockPadding } from '../ui/stageInsets';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
@@ -117,7 +120,7 @@ const threeProbe = () => JSON.parse(screen.getByTestId('three-probe').textConten
 // R4-SEGUIR: `dropped` makes the motion draw nothing for the demo flight, as it does for an ELEVANT aircraft
 // «Sin actualizar desde…» past the time it carries it; `rail` adds the rail's «Seguir» and «Seguir en 3D».
 function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', id: KEY.demoArrival }, onSelect,
-  live = false, switcher = false, themed = false, rateProbe = false, dropped = false, rail = false } = {}) {
+  live = false, switcher = false, themed = false, rateProbe = false, dropped = false, rail = false, credited = false } = {}) {
   const frames = controlledFrames();
   const block = createDemoBlock({ appearAt: Date.parse(TRAFFIC_NOON) - appearS * 1_000, imported: true });
   const response = createDemoFlights(block, { imported: true, standCode: 'A6' });
@@ -134,7 +137,7 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
   const drawnMotion = dropped ? { ...motion, sample: (...args) => drop(motion.sample(...args)),
     sampleAhead: (...args) => drop(motion.sampleAhead(...args)) } : motion;
   const traffic = { aircraft: situation.aircraft, trails: { type: 'FeatureCollection', features: [] }, route: null,
-    source: null, motion: drawnMotion };
+    source: credited ? TRAFFIC_SOURCE : null, motion: drawnMotion };
   const map3d = selection => (
     <OccMap defaultView="airfield" basemap={false} traffic={traffic} selection={selection} onSelect={onSelect}>
       <Follow3dProbe />
@@ -143,6 +146,7 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
       <Follow3dPanel flights={flightsModel.flights} />
       {switcher && <MapPresetSwitcher toggle3d={false} />}
       {rail && <><MapFollowButton /><MapFollow3dButton /></>}
+      {credited && <><MapSourceStatus status="success" /><MapLegend defaultOpen={false} /></>}
     </OccMap>
   );
   const element = selection => (
@@ -475,6 +479,26 @@ describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => 
     seconds(2);
     expect(map.getPitch()).toBeGreaterThan(floor + ORBIT.tiltStepDeg - 1.5);
     expect(map.getPitch()).toBeLessThan(floor + ORBIT.tiltStepDeg + 1.5);
+  });
+
+  it('keeps the altitude scale, the credit of the aircraft data and «Leyenda» in «Persecución» with the ground out of sight (CN-73)', () => {
+    // VPS run of 2 December 2026 (p09-key-1440): behind AA827 at 21,664 ft the ground under it lay below the screen, out
+    // of the area in sight, and the scale, the adsb.fi credit and «Leyenda» went away with it.
+    const { map, seconds } = renderFollow3d({ appearS: 5, credited: true });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    seconds(2);
+    expect(threeProbe().view).toBe('chase');
+    expect(screen.getByTestId('altitude-legend')).toBeTruthy();
+    const away = map.getCenter().toArray().map((value, index) => value + (index === 0 ? 0.02 : 0));
+    const speck = [[away[0], away[1]], [away[0] + 0.001, away[1] + 0.001]];
+    vi.spyOn(map, 'getBounds').mockImplementation(() => ({ getWest: () => speck[0][0], getSouth: () => speck[0][1],
+      getEast: () => speck[1][0], getNorth: () => speck[1][1] }));
+    vi.spyOn(map, 'unproject').mockImplementation(([x, y]) => ({ lng: speck[0][0] + (x > 0 ? 0.001 : 0),
+      lat: speck[0][1] + (y > 0 ? 0 : 0.001) }));
+    seconds(4);
+    expect(screen.getByTestId('altitude-legend')).toBeTruthy();
+    expect(screen.getByTestId('map-source-status').textContent).toContain(TRAFFIC_SOURCE.name);
+    expect(screen.getByRole('button', { name: /Leyenda/ })).toBeTruthy();
   });
 
   it('keeps moving the followed aircraft and the camera when the area in sight is a speck far from it', () => {

@@ -386,16 +386,22 @@ const lineInBounds = (points, bounds) => points.some(point => isInBounds(point, 
  * - `parkedIds` (PR M6): the ELEVANT aircraft a stand draws instead (trafficFeatures' `parkedOnStand`): the stands'
  *   legend explains them, so they bring no kind of traffic; their «est.» ring and «Demo» plate stay drawn, so they
  *   still bring the tags `estimated` and `demo`.
+ * - `inSightId` (CN-73, 2 December 2026): the aircraft «Seguir en 3D» follows, which the camera keeps in sight wherever
+ *   `bounds` put the ground: in «Persecución» behind an aircraft in the air the ground under it lies below the bottom of
+ *   the screen, out of `bounds`, and the altitude scale and the credit of its data (adsb.fi, required by its licence)
+ *   went away with it. It counts as on screen whatever `bounds` say.
  */
 export function trafficOnScreen(aircraft = [], bounds = null, { groups = {}, zoom = null, thresholds = null, trails = null,
-  route = null, parkedIds = null, worldDotsBelow = null } = {}) {
+  route = null, parkedIds = null, worldDotsBelow = null, inSightId = null } = {}) {
   const kinds = new Set();
   const tags = new Set();
   const groundHidden = finite(zoom) && finite(thresholds?.airfield) && zoom < thresholds.airfield;
   const otherKind = finite(zoom) && finite(worldDotsBelow) && zoom < worldDotsBelow ? 'otherWorld' : 'other';
   const parked = idsOf(parkedIds);
   for (const item of Array.isArray(aircraft) ? aircraft : []) {
-    if (!isDrawn(item) || (bounds !== null && !isInBounds([item.lon, item.lat], bounds))) continue;
+    if (!isDrawn(item)) continue;
+    const inSight = inSightId !== null && item.id === inSightId;
+    if (!inSight && bounds !== null && !isInBounds([item.lon, item.lat], bounds)) continue;
     const aviam = item.kind === 'aviam';
     if (!visibleGroup(groups, aviam ? 'traffic.aviam' : 'traffic.other')) continue;
     // A parked one is drawn by its stand, whose legend explains it, but its estimated ring and «Demo» plate stay.

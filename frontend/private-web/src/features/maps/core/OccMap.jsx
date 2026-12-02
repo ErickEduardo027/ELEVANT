@@ -1653,6 +1653,8 @@ const OccMapView = forwardRef(function OccMapView({
         route: current?.route ?? null, parkedIds: appliedRef.current.parkedIds ?? null,
         // MON-04: on the globe other traffic is a dot below WORLD_TRAFFIC_ZOOM, and the legend says so.
         worldDotsBelow: latest.current.hasWorld === true ? WORLD_TRAFFIC_ZOOM : null,
+        // CN-73: the aircraft «Seguir en 3D» follows is in sight in every view, so its scale and credit stay.
+        inSightId: followed3d(appliedRef.current)?.id ?? null,
       })
       : NO_TRAFFIC_ON_SCREEN;
     if (onScreenKey(next) !== onScreenKey(store.get().trafficOnScreen)) store.set({ trafficOnScreen: next });
