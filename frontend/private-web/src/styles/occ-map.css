@@ -144,6 +144,14 @@
   filter: none;
 }
 
+/* CN-49: the compass reads as a compass on both themes, so it is not inverted: the north tip red, the south tip white,
+   both with a dark outline that holds on the dark panel and on the light one. Same shape as MapLibre's, which rotates
+   this element with the bearing. In forced colours it keeps these colours too: the outline carries it on any canvas. */
+.occ-map > .occ-map-host .maplibregl-ctrl button.maplibregl-ctrl-compass .maplibregl-ctrl-icon {
+  filter: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 29 29' stroke='%231b1f24' stroke-width='1' stroke-linejoin='round'%3E%3Cpath fill='%23e0322a' d='m10.5 14 4-8 4 8z'/%3E%3Cpath fill='%23fff' d='m10.5 16 4 8 4-8z'/%3E%3C/svg%3E");
+}
+
 /* In forced colours MapLibre swaps its control icons for the system's own colours: they stay as they come. */
 @media (forced-colors: active) {
   .occ-map > .occ-map-host .maplibregl-ctrl button .maplibregl-ctrl-icon {

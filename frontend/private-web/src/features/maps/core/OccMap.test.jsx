@@ -2043,7 +2043,9 @@ describe('OccMap', () => {
     const controls = parent => {
       const corner = position => `<div class="maplibregl-ctrl-${position}">`
         + '<div class="maplibregl-ctrl maplibregl-ctrl-group">'
-        + '<button type="button"><span class="maplibregl-ctrl-icon"></span></button><button type="button"></button></div>'
+        + '<button type="button"><span class="maplibregl-ctrl-icon"></span></button><button type="button"></button>'
+        // The compass, with its own icon (CN-49).
+        + '<button type="button" class="maplibregl-ctrl-compass"><span class="maplibregl-ctrl-icon"></span></button></div>'
         + '<details class="maplibregl-ctrl maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show" open>'
         + '<summary class="maplibregl-ctrl-attrib-button"></summary><a href="#">OSM</a>'
         // The link to the dialog of the map's credits (PR M5).
@@ -2065,6 +2067,23 @@ describe('OccMap', () => {
       const resting = selector.replace(/:(?:hover|active|focus-visible|focus)\b/g, '');
       if (!selector.includes(':root:not(.dark)')) expect(own.some(element => element.matches(resting)), selector).toBe(true);
     }
+  });
+
+  it('draws the compass with a red north and a white south, not inverted, on both themes (CN-49)', () => {
+    const css = readSource('src/styles/occ-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const compass = '.occ-map > .occ-map-host .maplibregl-ctrl button.maplibregl-ctrl-compass .maplibregl-ctrl-icon';
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, prelude]) => prelude.trim() === compass);
+    expect(rules).toHaveLength(1);
+    const body = rules[0][2];
+    expect(body).toMatch(/filter:\s*none;/);
+    const svg = decodeURIComponent(/background-image:\s*url\("data:image\/svg\+xml;charset=utf-8,([^"]+)"\)/.exec(body)[1]);
+    // MapLibre's shape (it rotates this element), the north tip red and the south tip white, with a dark outline.
+    expect(svg).toContain("viewBox='0 0 29 29'");
+    expect(svg).toMatch(/<path fill='#e0322a' d='m10\.5 14 4-8 4 8z'\/>/);
+    expect(svg).toMatch(/<path fill='#fff' d='m10\.5 16 4 8 4-8z'\/>/);
+    expect(svg).toContain("stroke='#1b1f24'");
+    // It comes after the inversion of the other icons and the light theme's rule, and wins over both.
+    expect(css.indexOf(compass)).toBeGreaterThan(css.indexOf('.occ-map:where(:root:not(.dark) *) > .occ-map-host .maplibregl-ctrl button .maplibregl-ctrl-icon'));
   });
 
   it('keeps the control column at the true right edge of the map and the right slot left of it (M1)', () => {
