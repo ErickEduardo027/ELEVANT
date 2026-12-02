@@ -197,7 +197,8 @@ instantánea firmada ([detalle](../../frontend/public-web/src/components/portal/
 y el portal no cambia. Cuando la API cambie, una Orden firmada después del
 cambio bajo un paquete por escala o por vuelo trae el paquete: la base y los
 excedentes, con los servicios cubiertos en 0. El monto coincide entonces con
-la factura. Una Orden aprobada antes conserva su monto firmado (por ejemplo,
+la factura. Una Orden firmada antes del cambio y ya entregada (pendiente de
+revisión, en revisión o aprobada) conserva su monto firmado (por ejemplo,
 USD 482 frente a los USD 380 facturados).
 
 **Historia (retirado del producto).** Antes de la fase 4, la aerolínea podía

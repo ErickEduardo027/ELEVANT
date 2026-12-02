@@ -871,9 +871,10 @@ API sí. Bajo un paquete por escala o por vuelo, cada servicio cubierto llega
 con monto 0 y «· Incluido en el paquete», y se añaden una línea «Paquete
 {nombre}» con la base y, si hace falta, líneas «Excedente {nombre}» sin precio
 unitario. El total de la hoja de firma es entonces el de la factura (USD 380
-en el caso de Avianca, no USD 482). Esas líneas son hechos firmados. Una Orden
-ya firmada y todavía no aprobada de una operación abierta bajo esos paquetes
-pide firmar de nuevo («Los datos cambiaron después de la firma: hay que firmar
+en el caso de Avianca, no USD 482). Esas líneas son hechos firmados. Un servicio
+cubierto no realizado o en 0 conserva su línea normal, como en la factura. Una
+Orden ya firmada de una operación todavía en rampa (en curso o devuelta) bajo
+esos paquetes pide firmar de nuevo («Los datos cambiaron después de la firma: hay que firmar
 de nuevo.»). La APK instalada lee esas líneas sin actualizarse, porque la
 respuesta no gana claves.
 

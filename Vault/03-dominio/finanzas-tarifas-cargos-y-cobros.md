@@ -277,7 +277,10 @@ depende de qué operaciones entren en la factura. La misma proyección valora en
 la Orden de Servicio los paquetes por escala y por vuelo: los servicios
 cubiertos van a 0 con «· Incluido en el paquete», y se suman una línea
 «Paquete {nombre}» con la base y una línea «Excedente {nombre}» por cada
-servicio que supera lo incluido. Los paquetes por período y los charters
+servicio que supera lo incluido. Solo se valora lo que la emisión factura: un
+servicio cubierto no realizado o en 0 conserva su línea normal. Una Orden
+firmada a precios unitarios antes del cambio y ya entregada conserva esa
+instantánea firmada. Los paquetes por período y los charters
 conservan los precios unitarios en la Orden
 ([ensamblador](../../database/DevelopmentDB/Elevant.Persistence/Operations/OperationDocumentAssembler.cs),
 [ADR-0032](../../docs/adr/0032-aviam-forms-signatures-and-walkaround.md),
