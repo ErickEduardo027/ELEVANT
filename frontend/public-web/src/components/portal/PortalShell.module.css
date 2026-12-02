@@ -159,8 +159,9 @@
   padding: 1.1rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
 }
 
-/* CN-59: the content takes focus after each navigation only so the clicked link loses it; it is not a control, so no ring. */
-.content:focus {
+/* CN-59: the content takes focus after each navigation only so the clicked link loses it; that focus shows no ring.
+   A keyboard focus (the skip link «Saltar al contenido del portal») is :focus-visible and keeps the global ring. */
+.content:focus:not(:focus-visible) {
   outline: none;
 }
 

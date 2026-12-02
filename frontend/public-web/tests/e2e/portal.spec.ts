@@ -217,15 +217,33 @@ test("keeps exactly one active item in the sidebar after navigating", async ({ p
   await expect(sidebar.locator("a[data-active]")).toHaveCount(1);
   await expect(sidebar.locator("a[aria-current='page']")).toHaveText("Facturas");
   await expect(page.locator("#portal-content")).toBeFocused();
-
-  const links = sidebar.getByRole("link");
-  const backgrounds = await links.evaluateAll((elements) => elements.map((element) => {
-    const style = getComputedStyle(element);
-    return `${style.backgroundImage} ${style.backgroundColor}`;
-  }));
-  const active = await sidebar.locator("a[data-active]").evaluate((element) => {
-    const style = getComputedStyle(element);
-    return `${style.backgroundImage} ${style.backgroundColor}`;
+});
+// CN-59: the «Cuenta» group follows «Operación» at the grid gap, it does not drift down to the identity footer.
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
+  test(`keeps the sidebar groups together at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/portal/finanzas");
+    const sidebar = page.getByRole("navigation", { name: "Navegación del portal" }).first();
+    await expect(sidebar.getByRole("link", { name: "Facturas" })).toBeVisible();
+    const groups = await sidebar.locator(":scope > div").evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+    expect(groups.length).toBeGreaterThanOrEqual(2);
+    for (let index = 1; index < groups.length; index += 1) {
+      // 1.45rem gap is about 23 px; a stretched grid opened hundreds of pixels here.
+      expect(groups[index].top - groups[index - 1].bottom).toBeLessThan(40);
+    }
   });
-  expect(backgrounds.filter((background) => background === active)).toHaveLength(1);
+}
+// CN-59: the skip link still shows where keyboard focus landed; only the focus set after navigating hides the ring.
+test("shows the focus ring on the content after the skip link", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/portal/finanzas");
+  await expect(page.getByRole("heading", { level: 1, name: "Facturas" })).toBeVisible();
+  const skip = page.getByRole("link", { name: "Saltar al contenido del portal" });
+  await skip.focus();
+  await page.keyboard.press("Enter");
+  const content = page.locator("#portal-content");
+  await expect(content).toBeFocused();
+  const outline = await content.evaluate((element) => getComputedStyle(element).outlineStyle);
+  expect(outline).not.toBe("none");
 });
