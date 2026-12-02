@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useId } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
+import { useOptionalDepartmentAccess } from '../../access/DepartmentAccessContext';
 import OccAlertQueue from '../../occ-ui/OccAlertQueue';
 import OccEmptyState from '../../occ-ui/OccEmptyState';
 import OccFloatingPanel from '../../occ-ui/OccFloatingPanel';
@@ -19,14 +20,19 @@ import { pendingCoverage } from './pendingModel';
 // «Abrir»; then «Pendientes de la jornada», the conditions of the day still open (pendingModel.js), each with the
 // action that closes it. The plain notices and the received alerts stay in the shell's «Alertas y avisos».
 //
-// The pending items come from four reads (pendingModel.js: PENDING_SOURCES), and each read blanks only its own items: a
+// The pending items come from five reads (pendingModel.js: PENDING_SOURCES), and each read blanks only its own items: a
 // read that has not answered, failed, was refused or shows old data gets one line that says so, above the items of the
 // others, and «No hay pendientes.» is said only once every read answered.
 
 const POSITIONS_PATH = '/admin-occ/positions-map';
+// CN-45: «Asignar posiciones» opens «Cobertura de posiciones» (admin-occ/navigation.js), offered only to an account
+// that may read it: the positions board the item comes from is another permission.
+const COVERAGE_PATH = '/admin-occ/position-coverage';
+const COVERAGE_PERMISSION = 'operations.coverage.read';
 const reviewPath = operationId => `/admin-occ/review?operationId=${encodeURIComponent(operationId)}`;
 
 function PendingAction({ action, t, onAssign, onImport }) {
+  const access = useOptionalDepartmentAccess();
   if (!action) return null;
   const label = t(`pending.actions.${action.kind}`);
   // Its name says which flight or operation it acts on, starting with the words it shows (TRA-03).
@@ -34,6 +40,10 @@ function PendingAction({ action, t, onAssign, onImport }) {
   const name = subject === '' ? undefined : t(`pending.actionNames.${action.kind}`, { subject });
   if (action.kind === 'review') {
     return <Link href={reviewPath(action.target)} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
+  }
+  if (action.kind === 'coverPositions') {
+    if (access && !access.can(COVERAGE_PERMISSION)) return null;
+    return <Link href={COVERAGE_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
   }
   if (action.kind === 'chooseStand') {
     return <Link href={POSITIONS_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;

@@ -10,7 +10,7 @@ import { bestTime, DUE_SOON_MS, instantMs } from './boardModel';
 // open an hour after its aircraft left, operations/openAfterDeparture.js). `nowMs` is the server's time.
 
 /** What can be pending. */
-export const PENDING_KINDS = Object.freeze(['noStand', 'noAgent', 'agentCannotOperate', 'toImport', 'toReview',
+export const PENDING_KINDS = Object.freeze(['noCoverage', 'noStand', 'noAgent', 'agentCannotOperate', 'toImport', 'toReview',
   'overdue', 'openAfterDeparture']);
 
 /**
@@ -18,15 +18,15 @@ export const PENDING_KINDS = Object.freeze(['noStand', 'noAgent', 'agentCannotOp
  * the operation they act on (`subject`), their names for assistive technology (`pending.actionNames.*`: «Importar
  * CM352», «Revisar PUJ-20261121-028»; TRA-03, QA of 2026-11-28).
  */
-export const PENDING_ACTIONS = Object.freeze(['chooseStand', 'assign', 'import', 'review']);
+export const PENDING_ACTIONS = Object.freeze(['coverPositions', 'chooseStand', 'assign', 'import', 'review']);
 
 /**
  * The reads the pending items come from, with their names (consoleMessages `pending.sources.*`): the planning snapshot
  * (`noStand`, `noAgent`), the readiness marks of its day (`agentCannotOperate`), the map flights (`toImport`,
  * `overdue`, and `openAfterDeparture`, which the board also takes from the snapshot for a turnaround the map's window
- * leaves out) and the review queue (`toReview`).
+ * leaves out), the review queue (`toReview`) and the positions board of the day (`noCoverage`, CN-45).
  */
-export const PENDING_SOURCES = Object.freeze(['planning', 'readiness', 'flights', 'reviewQueue']);
+export const PENDING_SOURCES = Object.freeze(['planning', 'readiness', 'flights', 'reviewQueue', 'positions']);
 
 /** What a note of «Pendientes de la jornada» says of a read (consoleMessages `pending.notes.*`). */
 export const PENDING_NOTE_KINDS = Object.freeze(['loading', 'failed', 'refused', 'stale']);
@@ -99,6 +99,16 @@ const nameOf = flight => flight.arrival?.flightNumber ?? flight.departure?.fligh
 const departureNameOf = visit => visit.departure?.flightNumber || visit.arrival?.flightNumber || visit.operationCode
   || '';
 
+// CN-45: whether the positions board of the day (getOccPositions, the console's own read) says that nobody covers any
+// of its stands: it has stands, and each of them answers with no name in `coveredBy` and no window in `coverage`. A
+// stand whose coverage the board does not state (no `coveredBy` list) is never read as uncovered.
+function nobodyCovers(positionsBoard) {
+  const stands = positionsBoard?.positions;
+  if (!Array.isArray(stands) || stands.length === 0) return false;
+  return stands.every(stand => isObject(stand) && Array.isArray(stand.coveredBy) && stand.coveredBy.length === 0
+    && (stand.coverage == null || (Array.isArray(stand.coverage) && stand.coverage.length === 0)));
+}
+
 function entry(kind, key, fields) {
   return Object.freeze({ id: `${kind}:${key}`, kind, flightKey: null, turnaroundId: null, ...fields });
 }
@@ -124,10 +134,15 @@ function entry(kind, key, fields) {
  *   (`departedAt`: its PUSHBACK, its departure once it departed, the demo clock's off-block or, out of the map's window,
  *   the snapshot's departure time; operations/openAfterDeparture.js), amber, at that instant and with no action of its
  *   own: the agent hands it off, or OCC hands it over. An aircraft still on its stand never left: it is `overdue`.
+ * - `noCoverage` (CN-45, «Asignar posiciones»): one item for the whole station, first of the list and amber, when the
+ *   positions board of the day (`positionsBoard`, the raw getOccPositions answer the console already reads) has stands
+ *   and none of them is covered by anybody today. The caller passes the board only when that read answered and is
+ *   current: never while it loads, after it failed or was refused, or when its last refresh failed.
  * `target` is the turnaround id, the proposal id or the operation id the action opens; `subject` the flight or operation
  * code it acts on, for its name.
  */
-export function buildPending({ board = null, planningFlights = null, readiness = null, reviewQueue = null, nowMs, t } = {}) {
+export function buildPending({ board = null, planningFlights = null, readiness = null, reviewQueue = null,
+  positionsBoard = null, nowMs, t } = {}) {
   const entries = [];
   const visits = new Map((board?.visits ?? NO_ROWS).filter(item => item?.turnaroundId)
     .map(item => [item.turnaroundId, item]));
@@ -215,14 +230,20 @@ export function buildPending({ board = null, planningFlights = null, readiness =
   }
 
   // Equal times keep one order: the kinds in the order of PENDING_KINDS (a stand before an agent), then the words.
-  return Object.freeze(entries.sort((left, right) => {
+  const sorted = entries.sort((left, right) => {
     const rank = PRIORITY_RANK[left.priority] - PRIORITY_RANK[right.priority];
     if (rank !== 0) return rank;
     const [a, b] = [left.at ?? Number.POSITIVE_INFINITY, right.at ?? Number.POSITIVE_INFINITY];
     if (a !== b) return a < b ? -1 : 1;
     return PENDING_KINDS.indexOf(left.kind) - PENDING_KINDS.indexOf(right.kind)
       || left.label.localeCompare(right.label) || left.id.localeCompare(right.id);
-  }));
+  });
+  // CN-45: a day nobody covers comes before any flight: without coverage no turnaround can be assigned an agent.
+  if (nobodyCovers(positionsBoard)) {
+    sorted.unshift(entry('noCoverage', 'station', { priority: 'attention', at: null, label: t('pending.noCoverage'),
+      action: Object.freeze({ kind: 'coverPositions', target: null, subject: null }) }));
+  }
+  return Object.freeze(sorted);
 }
 
 // What a note says of a read: nothing when it answered and is current.

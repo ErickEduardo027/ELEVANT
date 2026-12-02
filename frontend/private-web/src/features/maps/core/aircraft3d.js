@@ -183,24 +183,32 @@ export function supportsWebgl2() {
 }
 
 /**
- * The browser's 2D/3D choice: true for 3D, false for 2D. Without a stored choice, 3D where the browser can draw it
- * (contracts 2.3: 3D on by default in Aeródromo and Rampa). A browser that refuses storage keeps the default.
+ * Where the 2D/3D choice is kept: the browser's for the maps that share it, or a screen's own (CN-64: Mapa de posiciones,
+ * `MODE_3D_STORAGE_KEY:posiciones`, a screen of core/weatherChoice.js).
  */
-export function readMode3d(storage, { webgl = supportsWebgl2() } = {}) {
+export const mode3dStorageKey = screen => (typeof screen === 'string' && screen !== ''
+  ? `${MODE_3D_STORAGE_KEY}:${screen}` : MODE_3D_STORAGE_KEY);
+
+/**
+ * The browser's 2D/3D choice (or `screen`'s): true for 3D, false for 2D. Without a stored choice, `fallback`: by default
+ * 3D where the browser can draw it (contracts 2.3: 3D on by default in Aeródromo and Rampa). A browser that refuses
+ * storage keeps the fallback.
+ */
+export function readMode3d(storage, { webgl = supportsWebgl2(), screen = null, fallback = webgl === true } = {}) {
   try {
-    const stored = storage?.getItem(MODE_3D_STORAGE_KEY);
+    const stored = storage?.getItem(mode3dStorageKey(screen));
     if (stored === '3d') return true;
     if (stored === '2d') return false;
   } catch {
     // A browser that refuses storage keeps the default.
   }
-  return webgl === true;
+  return fallback === true;
 }
 
-/** Remembers the choice; a browser that refuses storage remembers nothing. */
-export function writeMode3d(storage, on) {
+/** Remembers the choice (of the browser, or of `screen`); a browser that refuses storage remembers nothing. */
+export function writeMode3d(storage, on, { screen = null } = {}) {
   try {
-    storage?.setItem(MODE_3D_STORAGE_KEY, on ? '3d' : '2d');
+    storage?.setItem(mode3dStorageKey(screen), on ? '3d' : '2d');
   } catch {
     // Nothing to remember it in.
   }

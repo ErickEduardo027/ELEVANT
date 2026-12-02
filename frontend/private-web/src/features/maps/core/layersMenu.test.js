@@ -7,9 +7,9 @@ import { routesOverlay } from '../style/routeLayers';
 import { weatherOverlay } from '../traffic/weatherLayers';
 import { VIEW_NAMES } from './cameraPresets';
 import {
-  LAYERS_STORAGE_KEY, LAYER_DEFAULTS, LAYER_GROUPS, LAYER_KEYS, LOCKED_LAYERS, availableLayerKeys, cleanOverrides,
-  engineGroupsFor, layerKeyCeilings, reachableLayerKeys, readLayerOverrides, resolveLayers, setLayerOverride,
-  writeLayerOverrides,
+  LAYERS_STORAGE_PREFIX, LAYERS_V1_STORAGE_KEY, LAYER_DEFAULTS, LAYER_GROUPS, LAYER_KEYS, LOCKED_LAYERS,
+  availableLayerKeys, cleanOverrides, engineGroupsFor, layerKeyCeilings, reachableLayerKeys, readLayerOverrides,
+  resolveLayers, setLayerOverride,
 } from './layersMenu';
 
 const TRAFFIC_KEYS = ['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route', 'traffic.routes'];
@@ -58,7 +58,8 @@ describe('layers menu', () => {
     expect(LAYER_GROUPS[0]).toEqual({ id: 'traffic', keys: TRAFFIC_KEYS });
     expect(LAYER_KEYS.slice(0, TRAFFIC_KEYS.length)).toEqual(TRAFFIC_KEYS);
     expect(LOCKED_LAYERS).toEqual(['traffic.aviam']);
-    expect(LAYERS_STORAGE_KEY).toBe('elevant-occ-map-layers:v1');
+    expect(LAYERS_STORAGE_PREFIX).toBe('elevant-occ-map-layers:v2:');
+    expect(LAYERS_V1_STORAGE_KEY).toBe('elevant-occ-map-layers:v1');
     for (const view of VIEW_NAMES) {
       expect(LAYER_DEFAULTS[view], view).toMatchObject({
         'traffic.aviam': true, 'traffic.other': true, 'traffic.labels': false, 'traffic.trails': false, route: true,
@@ -128,13 +129,10 @@ describe('layers menu', () => {
     expect(setLayerOverride({}, 'region', 'weather.goes', true)).toEqual({ 'weather.goes': true });
     expect(setLayerOverride({}, 'approach', 'weather.wind', true)).toEqual({ 'weather.wind': true });
     expect(setLayerOverride({ 'weather.wind': true }, 'airfield', 'weather.wind', false)).toEqual({});
-    // The browser's choices of this key leave the weather out: each screen keeps its own (core/weatherChoice.js), and a
+    // The browser's old choices leave the weather out: each screen keeps its own (core/weatherChoice.js), and a
     // weather key kept before CLIMA-OPCIONAL is ignored.
-    expect(readLayerOverrides(memoryStorage({ [LAYERS_STORAGE_KEY]: '{"weather.imerg":true,"route":false}' })))
+    expect(readLayerOverrides(memoryStorage({ [LAYERS_V1_STORAGE_KEY]: '{"weather.imerg":true,"route":false}' })))
       .toEqual({ route: false });
-    const kept = memoryStorage();
-    writeLayerOverrides(kept, { 'weather.radar': true, rings: true });
-    expect(kept.getItem(LAYERS_STORAGE_KEY)).toBe('{"rings":true}');
     // Each key is a group of the map of its own (OccMap also keeps a satellite image hidden until it is pinned).
     expect(engineGroupsFor(resolveLayers('region', { 'weather.goes': true }))).toMatchObject({
       'weather.goes': true, 'weather.imerg': false, 'weather.wind': false,
@@ -177,13 +175,9 @@ describe('layers menu', () => {
       'traffic.routes': true, ...REFERENCE_DEFAULTS.region, 'reference.airports': false, ...WEATHER_DEFAULTS.region,
     });
 
-    // Kept in the browser as the differences alone, sorted; none left removes the entry.
-    const storage = memoryStorage();
-    writeLayerOverrides(storage, { route: false, 'traffic.labels': true });
-    expect(storage.items.get(LAYERS_STORAGE_KEY)).toBe('{"route":false,"traffic.labels":true}');
+    // The browser's entry of before CN-64 reads as it was kept (core/layerChoice.js carries it over).
+    const storage = memoryStorage({ [LAYERS_V1_STORAGE_KEY]: '{"route":false,"traffic.labels":true}' });
     expect(readLayerOverrides(storage)).toEqual({ route: false, 'traffic.labels': true });
-    writeLayerOverrides(storage, {});
-    expect(storage.items.has(LAYERS_STORAGE_KEY)).toBe(false);
   });
 
   it('Vuelos de AVIAM cannot be turned off', () => {
@@ -192,23 +186,21 @@ describe('layers menu', () => {
     // Not even through a stored choice or a hand-made one.
     expect(resolveLayers('ramp', { 'traffic.aviam': false })['traffic.aviam']).toBe(true);
     expect(cleanOverrides({ 'traffic.aviam': false })).toEqual({});
-    expect(readLayerOverrides(memoryStorage({ [LAYERS_STORAGE_KEY]: '{"traffic.aviam":false}' }))).toEqual({});
+    expect(readLayerOverrides(memoryStorage({ [LAYERS_V1_STORAGE_KEY]: '{"traffic.aviam":false}' }))).toEqual({});
     expect(engineGroupsFor({ 'traffic.aviam': false })['traffic.aviam']).toBe(true);
   });
 
   it('ignores bad JSON and unknown keys', () => {
     for (const text of ['{not json', '[]', '"route"', 'null', '42']) {
-      expect(readLayerOverrides(memoryStorage({ [LAYERS_STORAGE_KEY]: text })), text).toEqual({});
+      expect(readLayerOverrides(memoryStorage({ [LAYERS_V1_STORAGE_KEY]: text })), text).toEqual({});
     }
-    expect(readLayerOverrides(memoryStorage({ [LAYERS_STORAGE_KEY]: '{"fir":true,"route":"no","traffic.trails":true}' })))
+    expect(readLayerOverrides(memoryStorage({ [LAYERS_V1_STORAGE_KEY]: '{"fir":true,"route":"no","traffic.trails":true}' })))
       .toEqual({ 'traffic.trails': true });
     expect(setLayerOverride({}, 'region', 'weather.lightning', true)).toEqual({});
     // A storage that refuses every call, or none at all, reads nothing and writes nothing, without throwing.
     const refusing = memoryStorage({}, { refuse: true });
     expect(readLayerOverrides(refusing)).toEqual({});
-    expect(() => writeLayerOverrides(refusing, { route: false })).not.toThrow();
     expect(readLayerOverrides(undefined)).toEqual({});
-    expect(() => writeLayerOverrides(undefined, { route: false })).not.toThrow();
   });
 
   it('offers only the keys whose layers the map has', () => {

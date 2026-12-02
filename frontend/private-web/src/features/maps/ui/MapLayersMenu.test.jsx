@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
-import { LAYERS_STORAGE_KEY } from '../core/layersMenu';
+import { LAYERS_STORAGE_PREFIX } from '../core/layersMenu';
+
+// A map without a screen of its own keeps its layers under «mapa» (CN-64, core/layerChoice.js).
+const LAYERS_STORAGE_KEY = `${LAYERS_STORAGE_PREFIX}mapa`;
 import OccMap from '../core/OccMap';
 import { OCC_MAP_IDLE, OccMapContext } from '../core/OccMapContext';
 import {
@@ -163,8 +166,8 @@ describe('MapLayersMenu', () => {
       expect(visibilityOf(first.map, id), id).toBe('none');
     }
     expect(visibilityOf(first.map, 'occ-traffic-aviam')).toBe('visible');
-    // Only the difference from the defaults is kept, and the legend no longer lists what the map no longer shows.
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"traffic.other":false}');
+    // The choice is kept for the view on screen, and the legend no longer lists what the map no longer shows.
+    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"region":{"traffic.other":false}}');
     expect(legendTraffic()).not.toContain('other');
     first.unmount();
 
@@ -179,8 +182,9 @@ describe('MapLayersMenu', () => {
     await user.click(checkbox('Otro tráfico'));
     expect(visibilityOf(second.map, 'occ-traffic-other')).toBe('visible');
     expect(visibilityOf(second.map, 'occ-traffic-tags-other')).toBe('visible');
-    // Back to the default, the entry goes; the labels stay as the one difference.
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"traffic.labels":true}');
+    // Back to the default, the choice stays as chosen (CN-64): a later default never undoes it.
+    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY))
+      .toBe('{"region":{"traffic.other":true,"traffic.labels":true}}');
     // The route of the chosen flight hides with its key: its four layers (PR M6), observed, estimated, still to fly and
     // its marked points.
     await user.click(checkbox('Ruta del vuelo elegido'));
@@ -210,7 +214,7 @@ describe('MapLayersMenu', () => {
     }
     await user.click(within(references).getByRole('checkbox', { name: 'Ejes de pista' }));
     expect(visibilityOf(map, 'occ-reference-centrelines')).toBe('visible');
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"centrelines":true,"rings":false}');
+    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"region":{"rings":false,"centrelines":true}}');
     // The mark of PUJ is no key of the menu: it always shows.
     expect(visibilityOf(map, 'occ-reference-arp')).not.toBe('none');
     cleanup();

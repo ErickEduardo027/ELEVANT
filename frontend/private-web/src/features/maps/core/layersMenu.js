@@ -1,9 +1,15 @@
 import { MAP_VIEWS, VIEW_NAMES } from './cameraPresets';
 
 // The layers menu of the OCC maps (design E7, PR M5): the keys a person can show or hide, grouped as the menu lists
-// them, their defaults by view, and the choices kept in the browser. Only what the person changed from the defaults of
-// the view on screen is stored (`localStorage`, LAYERS_STORAGE_KEY), so a new default reaches everyone who never
-// touched that key. Pure: OccMap holds the choices and ui/MapLayersMenu.jsx draws them.
+// them and their defaults by view. Pure: core/layerChoice.js keeps what a person chooses, OccMap resolves it for the
+// view on screen and ui/MapLayersMenu.jsx draws it.
+//
+// CN-64 (Erick, 1 December 2026: «no se guardan las configuraciones de las capas»): until then the choices lived in
+// one entry of the whole browser (LAYERS_V1_STORAGE_KEY), kept as differences from the view on screen and written
+// whole by each map, so going back to a view's default erased the choice in every view, every screen shared it and two
+// tabs overwrote each other. Each screen now keeps its own entry (LAYERS_STORAGE_PREFIX + the screen of
+// core/weatherChoice.js: WEATHER_SCREENS), with what the person chose in each view, on or off, as it is
+// (core/layerChoice.js); the old entry is read once to carry its choices over, then removed.
 //
 // M5 ships the «Tráfico» group. «Referencias» holds the region's airports and the routes from Punta Cana, and PR M8
 // adds to it the rings, the centrelines, the navaids and day and night (the FIR
@@ -52,8 +58,11 @@ export const WEATHER_LAYER_KEYS = Object.freeze([...LAYER_GROUPS.find(group => g
 /** Keys that are always on: the menu shows them checked and disabled («Siempre visible»). */
 export const LOCKED_LAYERS = Object.freeze(['traffic.aviam']);
 
-/** Where the choices of a browser are kept. */
-export const LAYERS_STORAGE_KEY = 'elevant-occ-map-layers:v1';
+/** Where a screen keeps its choices (CN-64): one entry per screen, `LAYERS_STORAGE_PREFIX + screen`. */
+export const LAYERS_STORAGE_PREFIX = 'elevant-occ-map-layers:v2:';
+
+/** The entry of the whole browser kept until CN-64: read once to carry its choices over to each screen, then removed. */
+export const LAYERS_V1_STORAGE_KEY = 'elevant-occ-map-layers:v1';
 
 // The views in which each key is on until a person changes it («Default on in» of design E7).
 // The world view of M8 (Monitoreo's globe) shows the traffic, the chosen route, the airports, the routes from Punta Cana
@@ -133,29 +142,16 @@ const withoutWeather = overrides => Object.freeze(Object.fromEntries(Object.entr
   .filter(([key]) => !WEATHER_LAYER_KEYS.includes(key))));
 
 /**
- * The choices kept in `storage` (a Storage): bad JSON, a storage that refuses to answer and unknown keys are ignored,
- * and so are the weather keys a browser kept before CLIMA-OPCIONAL (each screen keeps its own: core/weatherChoice.js).
+ * The choices kept until CN-64 in `storage` (LAYERS_V1_STORAGE_KEY), to carry them over (core/layerChoice.js): bad
+ * JSON, a storage that refuses to answer and unknown keys are ignored, and so are the weather keys a browser kept before
+ * CLIMA-OPCIONAL (each screen keeps its own: core/weatherChoice.js).
  */
 export function readLayerOverrides(storage) {
   try {
-    const text = storage?.getItem(LAYERS_STORAGE_KEY);
+    const text = storage?.getItem(LAYERS_V1_STORAGE_KEY);
     return typeof text === 'string' ? withoutWeather(JSON.parse(text)) : cleanOverrides(null);
   } catch {
     return cleanOverrides(null);
-  }
-}
-
-/**
- * Keeps the choices in `storage`, without the weather keys; nothing to keep removes the entry. A storage that refuses
- * to write is ignored.
- */
-export function writeLayerOverrides(storage, overrides) {
-  const clean = withoutWeather(overrides);
-  try {
-    if (Object.keys(clean).length === 0) storage?.removeItem(LAYERS_STORAGE_KEY);
-    else storage?.setItem(LAYERS_STORAGE_KEY, JSON.stringify(Object.fromEntries(Object.entries(clean).sort())));
-  } catch {
-    // Private windows and full storage: the choice still applies until the page closes.
   }
 }
 
