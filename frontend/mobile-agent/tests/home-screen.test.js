@@ -97,3 +97,37 @@ test('«Mis posiciones de hoy» shows each window in its station’s time', asyn
   expect(text).toContain('Terminal T4 · 19:00–03:00');
   await renderer.act(async () => tree.unmount());
 });
+
+// CN-46: a started operation whose aircraft has not reached the stand counts as «Preparando», not «En atención»; the
+// «Preparando» tile shows only while one is.
+test('the summary counts a started operation before the chocks as «Preparando» (CN-46)', async () => {
+  const arrival = { flightNumber: 'EV101', origin: { iataCode: 'BWI' }, destination: { iataCode: 'JFK' },
+    scheduledAt: '2026-11-17T00:30:00Z', estimatedAt: '2026-11-17T00:40:00Z', actualAt: null };
+  const started = (id, extra = {}) => {
+    const item = operation();
+    return { ...item, operation: { ...item.operation, id, status: 'InProgress' },
+      turnaround: { ...item.turnaround, arrival }, ...extra };
+  };
+  const returned = operation();
+  const tiles = tree => tree.root.findAll(node => node.props.accessible === true &&
+    typeof node.props.accessibilityLabel === 'string' && /^[^,]+: \d+$/.test(node.props.accessibilityLabel))
+    .map(node => node.props.accessibilityLabel);
+
+  mockGetAssigned.mockResolvedValue({ source: 'cache', updatedAt: '2026-11-17T00:46:00.000Z', operations: [
+    started('70000000-0000-4000-8000-0000000000a1'),
+    started('70000000-0000-4000-8000-0000000000a2', { milestones: [{ code: 'BLOCK_ON', actualAt: '2026-11-17T00:45:00Z' }] }),
+    { ...returned, operation: { ...returned.operation, id: '70000000-0000-4000-8000-0000000000a3', status: 'Returned' } },
+  ] });
+  let tree = await render();
+  expect(tiles(tree)).toEqual(expect.arrayContaining(['Asignadas: 3', 'Preparando: 1', 'En atención: 2']));
+  expect(screenText(tree)).toContain('Preparando · avión en ruta');
+  await renderer.act(async () => tree.unmount());
+
+  mockGetAssigned.mockResolvedValue({ source: 'cache', updatedAt: '2026-11-17T00:46:00.000Z', operations: [
+    started('70000000-0000-4000-8000-0000000000a2', { milestones: [{ code: 'BLOCK_ON', actualAt: '2026-11-17T00:45:00Z' }] }),
+  ] });
+  tree = await render();
+  expect(tiles(tree)).toContain('En atención: 1');
+  expect(tiles(tree).some(label => label.startsWith('Preparando'))).toBe(false);
+  await renderer.act(async () => tree.unmount());
+});

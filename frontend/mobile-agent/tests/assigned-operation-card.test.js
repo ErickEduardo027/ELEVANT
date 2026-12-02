@@ -222,3 +222,37 @@ describe('the flight as the ramp reads it', () => {
     await renderer.act(async () => tree.unmount());
   });
 });
+
+// CN-46: «Iniciar operación» does not put the aircraft on the stand. The card's pill reads «Preparando» in the info
+// tone until the «Bloqueo» or another milestone, then «En atención» in the active tone.
+describe('a started operation is «Preparando» until the chocks (CN-46)', () => {
+  const pill = tree => tree.root.findAll(node => node.props.text !== undefined && node.props.tone !== undefined
+    && typeof node.type === 'function' && node.type.name === 'StatusPill')[0].props;
+
+  test('en route, landed and on the stand read what the ramp is waiting for', async () => {
+    let tree = await render({ status: 'InProgress',
+      arrival: leg('EV101', 'BWI', 'PUJ', { estimatedAt: '2026-11-16T23:38:00.000Z' }) });
+    expect(pill(tree)).toMatchObject({ text: 'Preparando · avión en ruta', tone: 'blue' });
+    expect(spoken(tree)).toContain('Preparando · avión en ruta');
+    expect(texts(tree, /^En atención$/)).toHaveLength(0);
+    await renderer.act(async () => tree.unmount());
+
+    tree = await render({ status: 'InProgress',
+      arrival: leg('EV101', 'BWI', 'PUJ', { actualAt: '2026-11-16T23:35:00.000Z' }) });
+    expect(pill(tree)).toMatchObject({ text: 'Preparando · esperando calzos', tone: 'blue' });
+    await renderer.act(async () => tree.unmount());
+
+    tree = await render({ status: 'InProgress',
+      arrival: leg('EV101', 'BWI', 'PUJ', { actualAt: '2026-11-16T23:35:00.000Z' }),
+      milestones: [{ code: 'BLOCK_ON', actualAt: '2026-11-16T23:40:00.000Z' }] });
+    expect(pill(tree)).toMatchObject({ text: 'En atención', tone: 'orange' });
+    await renderer.act(async () => tree.unmount());
+  });
+
+  test('an operation that only departs is «En atención» from its start', async () => {
+    const tree = await render({ status: 'InProgress', arrival: null,
+      departure: leg('EV102', 'PUJ', 'BWI', { scheduledAt: '2026-11-17T01:00:00.000Z' }) });
+    expect(pill(tree)).toMatchObject({ text: 'En atención', tone: 'orange' });
+    await renderer.act(async () => tree.unmount());
+  });
+});

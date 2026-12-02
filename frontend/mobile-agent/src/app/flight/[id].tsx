@@ -39,7 +39,9 @@ import { OperationTabBar } from '../../components/operation-tab-bar';
 import {
   assignmentPositionLabel,
   assignmentRoleLabel,
+  operationDisplayStatus,
   serviceChangeSentence,
+  type OperationDisplayStatus,
 } from '../../features/assigned-operations/presentation';
 import { getAssignedOperations } from '../../services/assigned-operations';
 import { MobileServiceError } from '../../services/mobile-auth';
@@ -388,10 +390,14 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
         return { ...current, operation: response.operation };
       });
       setCached(false);
+      // CN-46: started is not «En atención» while the aircraft has not reached the stand.
+      const preparing = operationDisplayStatus({ ...operation, operation: response.operation });
       setStartNotice({
         tone: 'success',
         title: 'Operación iniciada',
-        message: 'El inicio quedó registrado y la operación ya está en atención.',
+        message: preparing.preparing
+          ? `El inicio quedó registrado. La operación queda «${preparing.label}» y pasa a «En atención» con el bloqueo (calzos) o el primer hito.`
+          : 'El inicio quedó registrado y la operación ya está en atención.',
       });
       await load(true);
     } catch (error) {
@@ -859,6 +865,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
   const startControl = (
     <OperationStartControl
       correction={returnedToCorrect ? correctionBlock(false) : undefined}
+      displayStatus={operationDisplayStatus(shown)}
       notice={startNotice}
       onDevice={projection.startOnDevice}
       onStart={() => void startOperation()}
@@ -1160,6 +1167,7 @@ type ScreenSection = Readonly<{ key: string; node: ReactNode; tab?: OperationTab
 
 function OperationStartControl({
   correction,
+  displayStatus,
   notice,
   onDevice,
   onStart,
@@ -1170,6 +1178,8 @@ function OperationStartControl({
 }: {
   /** CN-58: OCC returned the operation; its correction takes the card's heading, the first thing the agent reads. */
   readonly correction?: ReactNode;
+  /** CN-46: the state as the hero shows it; a started operation is «Preparando» until the chocks. */
+  readonly displayStatus?: OperationDisplayStatus;
   readonly notice: StartNotice | null;
   /** 3-I: the start waits in the device's queue; the operation already runs from the tapped time. */
   readonly onDevice: boolean;
@@ -1184,7 +1194,8 @@ function OperationStartControl({
   const isInProgress = operation.status === 'InProgress';
   const isReturned = operation.status === 'Returned';
   const closed = CLOSED_TITLES[operation.status];
-  const tone = isInProgress ? 'active' : isAssigned ? 'ready' : isReturned ? 'returned' : closed ? 'closed' : 'idle';
+  const preparing = isInProgress && displayStatus?.preparing === true;
+  const tone = preparing ? 'preparing' : isInProgress ? 'active' : isAssigned ? 'ready' : isReturned ? 'returned' : closed ? 'closed' : 'idle';
 
   return (
     <View
@@ -1203,12 +1214,19 @@ function OperationStartControl({
         </View>
         <View style={styles.startCopy}>
           <Text accessibilityRole="header" style={styles.startTitle}>
-            {isInProgress
+            {preparing && displayStatus
+              ? displayStatus.label
+              : isInProgress
               ? 'Operación en atención'
               : isAssigned
                 ? 'Lista para iniciar'
                 : closed ?? 'Inicio no disponible'}
           </Text>
+          {preparing && (
+            <Text style={styles.startDescription}>
+              Pasa a «En atención» con el bloqueo (calzos) o el primer hito del Flight Report.
+            </Text>
+          )}
           {isAssigned && !refusal && (
             <Text style={styles.startDescription}>Confirma que estás en posición antes de iniciar.</Text>
           )}
@@ -1288,6 +1306,7 @@ const CLOSED_TITLES: Readonly<Record<string, string>> = {
 const START_LOOKS = {
   ready: { box: { borderColor: colors.orangeLine }, iconBg: colors.paleOrange, icon: colors.orange },
   active: { box: { borderColor: colors.greenLine }, iconBg: colors.paleGreen, icon: colors.success },
+  preparing: { box: { borderColor: colors.blueLine }, iconBg: colors.paleBlue, icon: colors.info },
   closed: { box: { borderColor: colors.border }, iconBg: colors.paleGreen, icon: colors.success },
   idle: { box: { borderColor: colors.border }, iconBg: colors.surfaceSunken, icon: colors.muted },
   returned: { box: { borderColor: colors.redLine }, iconBg: colors.paleRed, icon: colors.danger },

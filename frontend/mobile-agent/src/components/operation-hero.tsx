@@ -18,8 +18,7 @@ import {
   assignmentRoleLabel,
   formatOperationDate,
   operationFlightLabel,
-  operationStatusLabel,
-  operationStatusTone,
+  operationDisplayStatus,
 } from '../features/assigned-operations/presentation';
 import { colors, toneColors, type Tone } from '../theme/colors';
 import { elevation, radius, space } from '../theme/tokens';
@@ -55,6 +54,7 @@ export const OperationHero = memo(function OperationHero({
   const { turnaround, assignment } = operation;
   const timeZone = turnaround.station.ianaTimeZone;
   const phase = flightPhase(operation);
+  const shownStatus = operationDisplayStatus(operation);
   const next = nextEvent(operation, now);
   const ground = groundTimeMinutes(turnaround);
   const aircraft = aircraftTypeLabel(turnaround.aircraft);
@@ -81,8 +81,7 @@ export const OperationHero = memo(function OperationHero({
             </Text>
           </View>
           <View style={styles.topRight}>
-            <StatusPill large text={operationStatusLabel(operation.operation.status)}
-              tone={operationStatusTone(operation.operation.status)} />
+            <StatusPill large text={shownStatus.label} tone={shownStatus.tone} />
             {connection}
           </View>
         </View>

@@ -275,3 +275,36 @@ describe('plain words when ELEVANT refused, changed or did not confirm something
     }
   }, 30_000);
 });
+
+// CN-46: «Iniciar operación» does not put the aircraft on the stand. Before the chocks the start card and the success
+// notice say «Preparando», with what the ramp waits for, never «en atención».
+test('a start before the chocks reads «Preparando», not «en atención» (CN-46)', async () => {
+  const arrival = { flightNumber: 'EV101', origin: { iataCode: 'BWI' }, destination: { iataCode: 'PUJ' },
+    scheduledAt: '2026-10-05T11:00:00Z', estimatedAt: null, actualAt: '2026-10-05T11:05:00Z' };
+  const before = { ...assigned('Assigned'), turnaround: { ...assigned('Assigned').turnaround, arrival } };
+  const after = { ...assigned('InProgress'), turnaround: { ...assigned('InProgress').turnaround, arrival } };
+  mockStart.mockResolvedValue({ state: 'sent', response: { operation: after.operation } });
+  const tree = await render(before);
+  mockGetAssigned.mockResolvedValue({ source: 'network', operations: [after] });
+  await press(tree, 'INICIAR OPERACIÓN');
+
+  const text = screenText(tree);
+  expect(text).toContain('Operación iniciada');
+  expect(text).toContain('El inicio quedó registrado. La operación queda «Preparando · esperando calzos» y pasa a '
+    + '«En atención» con el bloqueo (calzos) o el primer hito.');
+  expect(text).toContain('Pasa a «En atención» con el bloqueo (calzos) o el primer hito del Flight Report.');
+  expect(text).not.toMatch(/Operación en atención|ya está en atención/);
+  await renderer.act(async () => tree.unmount());
+}, 30_000);
+
+test('once the «Bloqueo» is recorded the start card reads «Operación en atención» (CN-46)', async () => {
+  const arrival = { flightNumber: 'EV101', origin: { iataCode: 'BWI' }, destination: { iataCode: 'PUJ' },
+    scheduledAt: '2026-10-05T11:00:00Z', estimatedAt: null, actualAt: '2026-10-05T11:05:00Z' };
+  const onStand = { ...assigned('InProgress'), turnaround: { ...assigned('InProgress').turnaround, arrival },
+    milestones: [{ code: 'BLOCK_ON', actualAt: '2026-10-05T11:08:00Z' }] };
+  const tree = await render(onStand);
+  const text = screenText(tree);
+  expect(text).toContain('Operación en atención');
+  expect(text).not.toContain('Preparando');
+  await renderer.act(async () => tree.unmount());
+}, 30_000);

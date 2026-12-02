@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AssignedOperationCard } from '../components/assigned-operation-card';
 import { MyPositionsCard } from '../components/my-positions-card';
 import { PrimaryButton } from '../components/ui';
-import { stationTimeZonesByCode } from '../features/assigned-operations/presentation';
+import { operationDisplayStatus, stationTimeZonesByCode } from '../features/assigned-operations/presentation';
 import { subscribeMobileChanges } from '../services/mobile-change-feed';
 import {
   getAssignedOperations,
@@ -242,6 +242,10 @@ export default function HomeScreen() {
       {!loading && blockingState === null && operations.length > 0 && (
         <View accessibilityRole="summary" style={styles.summary}>
           <SummaryTile icon="airplane-outline" label="Asignadas" value={summary.total} />
+          {/* CN-46: a started operation whose aircraft has not reached the stand is «Preparando», not «En atención». */}
+          {summary.preparing > 0 && (
+            <SummaryTile icon="hourglass-outline" label="Preparando" value={summary.preparing} />
+          )}
           <SummaryTile icon="play-circle-outline" label="En atención" value={summary.active} tone="brand" />
           <SummaryTile icon="time-outline" label="En revisión OCC" value={summary.review} tone="info" />
           <SummaryTile icon="checkmark-done-outline" label="Aprobadas" value={summary.approved} tone="success" />
@@ -375,15 +379,17 @@ function initialsOf(name: string | null | undefined) {
 /** The queue at a glance: how many operations the agent holds and where each one stands. */
 function queueSummary(operations: readonly RampAssignedOperationResponse[]) {
   let active = 0;
+  let preparing = 0;
   let review = 0;
   let approved = 0;
   for (const item of operations) {
     const status = item.operation.status;
-    if (status === 'InProgress' || status === 'Returned') active += 1;
+    if (status === 'InProgress' && operationDisplayStatus(item).preparing) preparing += 1;
+    else if (status === 'InProgress' || status === 'Returned') active += 1;
     else if (status === 'PendingReview' || status === 'InReview') review += 1;
     else if (status === 'Approved') approved += 1;
   }
-  return { total: operations.length, active, review, approved };
+  return { total: operations.length, active, preparing, review, approved };
 }
 
 function QuickAction({ icon, label, spoken, onPress }: {
