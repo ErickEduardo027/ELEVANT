@@ -42,7 +42,8 @@ describe('the words that give way to the tags of the traffic', () => {
   // slot of the stand labels, over the airports, the mark of PUJ and the references (rings, runway in use, navaids).
   it('places the stand codes and the stations before the airports and the rings', () => {
     const style = buildOccStyle({
-      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay()],
+      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay(),
+        trafficOverlay()],
     });
     const at = id => style.layers.findIndex(layer => layer.id === id);
     const top = Math.min(at('occ-stand-labels'), at('occ-weather-stations-label'));
