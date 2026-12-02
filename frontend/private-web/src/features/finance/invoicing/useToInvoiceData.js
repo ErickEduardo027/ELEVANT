@@ -45,6 +45,15 @@ export function toRow(operation) {
 }
 
 /**
+ * CN-34: the ITBIS of the selection as the invoice taxes it, line by line. The server sends each operation's tax
+ * summed over its own lines; an older server without `estimatedTax` falls back to 18 % of that operation's net.
+ */
+export function estimatedTaxOf(rows) {
+  return round2(rows.reduce((sum, item) => sum + (typeof item.estimatedTax === 'number'
+    ? item.estimatedTax : round2(item.estimate * ITBIS_RATE)), 0));
+}
+
+/**
  * Why `item` cannot join `selected` in one invoice (4-N06), in Spanish, or null when it fits: the same airline and
  * currency, and the server limits of operations, lines and days. Nothing is ever cut silently.
  */
@@ -273,9 +282,9 @@ export function useToInvoiceData(initialStationId) {
     else setNotice(null);
   }
   const net = round2(selected.reduce((sum, item) => sum + item.estimate, 0));
+  const tax = estimatedTaxOf(selected);
   const summary = { count: selected.length, airlineName: selected[0]?.airlineName ?? null, currency: selected[0]?.currency ?? null,
-    lines: selected.reduce((sum, item) => sum + item.lineEstimate, 0), net, tax: round2(net * ITBIS_RATE),
-    total: round2(net * (1 + ITBIS_RATE)) };
+    lines: selected.reduce((sum, item) => sum + item.lineEstimate, 0), net, tax, total: round2(net + tax) };
 
   function changeFilters(next) {
     setFrom(next.from);

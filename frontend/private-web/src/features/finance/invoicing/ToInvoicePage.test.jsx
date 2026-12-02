@@ -7,7 +7,7 @@ import {
   issueInvoiceFromOperations,
 } from '../../../services/invoicingService';
 import ToInvoicePage from './ToInvoicePage';
-import { calendarMonth, selectionProblem, toRow } from './useToInvoiceData';
+import { calendarMonth, estimatedTaxOf, selectionProblem, toRow } from './useToInvoiceData';
 
 const observer = vi.hoisted(() => ({ factory: vi.fn() }));
 vi.mock('../../auth/authService', () => ({ readSession: vi.fn() }));
@@ -126,6 +126,34 @@ describe('ToInvoicePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Descargar PDF' }));
     await waitFor(() => expect(downloadInvoiceDocument).toHaveBeenCalledWith('inv-1', 'factura-E310000000001.pdf'));
     expect(await screen.findByText(/No quedó ningún correo en cola/)).toBeInTheDocument();
+  });
+
+  it('adds the ITBIS the server estimated line by line, as the invoice (CN-34)', async () => {
+    // Two lines of 10.25: 18 % of each rounds to 1.85, so the invoice charges 3.70, not 18 % of 20.50 (3.69).
+    vi.mocked(getFinancePendingOperations).mockResolvedValue(page([
+      operation('op-1', 'DEV-TAT-0001', DEMO, 'Demo Airlines', { estimatedNet: 20.5, estimatedTax: 3.7 }),
+      operation('op-2', 'DEV-TAT-0002', DEMO, 'Demo Airlines', { estimatedNet: 380, estimatedTax: 68.4 }),
+    ]));
+    renderPage();
+    fireEvent.click(await screen.findByLabelText('Seleccionar DEV-TAT-0001'));
+    fireEvent.click(screen.getByLabelText('Seleccionar DEV-TAT-0002'));
+    const summary = screen.getByRole('region', { name: 'Resumen de la factura' });
+    expect(summary).toHaveTextContent(/subtotal\s*US\$\s*400\.50/);
+    expect(summary).toHaveTextContent(/ITBIS 18 %\s*US\$\s*72\.10/);
+    expect(summary).toHaveTextContent(/total\s*US\$\s*472\.60/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Emitir factura' }));
+    const invoice = within(screen.getByRole('dialog', { name: 'Emitir factura' }));
+    expect(invoice.getByText('ITBIS estimado').nextElementSibling).toHaveTextContent(/US\$\s*72\.10/);
+    expect(invoice.getByText('Total estimado').nextElementSibling).toHaveTextContent(/US\$\s*472\.60/);
+  });
+
+  it('falls back to 18 % of each operation when an older server sends no estimated tax (CN-34)', () => {
+    const rows = [toRow(operation('a', 'A', DEMO, 'Demo', { estimatedNet: 10.25 })),
+      toRow(operation('b', 'B', DEMO, 'Demo', { estimatedNet: 10.25, estimatedTax: null })),
+      toRow(operation('c', 'C', DEMO, 'Demo', { estimatedNet: 100, estimatedTax: 18 }))];
+    expect(estimatedTaxOf(rows)).toBe(21.7);
+    expect(estimatedTaxOf([])).toBe(0);
   });
 
   it('reads what the invoice queued and follows the queue until the server reports it (1-N08)', async () => {
