@@ -8,7 +8,7 @@ maturity: evolving
 evidence: operator-recorded
 owner: equipo-elevant
 last_verified: "2026-12-02"
-verified_commit: "35fdebdb2b2dbb5dff8415ae27415eacc4475c3d"
+verified_commit: "173708ff0c16c4a9bae6bf5fc6b4634c1606d2a3"
 sources:
   - Vault/12-backlog/caja-negra-2026-11.md
   - frontend/mobile-agent/src/components/flight-report/connection-badge.tsx
