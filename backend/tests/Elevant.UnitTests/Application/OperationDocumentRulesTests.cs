@@ -74,6 +74,9 @@ public sealed class OperationDocumentRulesTests
     [InlineData("María José Pérez-Gómez", true)]
     [InlineData("Liam O'Neil", true)]
     [InlineData("J. Pérez Gómez", true)]
+    // A non-breaking space or a tab between the words parts them as a space does, as on the tablet.
+    [InlineData("Ana Pérez", true)]
+    [InlineData("Ana	Pérez", true)]
     [InlineData("erdgdfg", false)]
     [InlineData("Ana", false)]
     [InlineData("Ana P", false)]

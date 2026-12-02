@@ -702,7 +702,8 @@ gana claves y ningún documento firmado cambia.
   nuevo con los campos vacíos. La prueba de jest cubre el ocultar y el reabrir;
   el comportamiento en Android solo se confirma en el dispositivo.
 - **Cabecera tras el push-back (CN-68).** En cuanto el agente registra el
-  push-back, también con el hito aún en la cola del dispositivo, la salida
+  push-back, también con el hito aún en la cola del dispositivo o ya confirmado
+  por ELEVANT pero antes de la siguiente lectura de la operación, la salida
   muestra como ATD la hora del hito con su demora frente a la STD, «Próximo
   movimiento» deja la cuenta atrás y dice «Push-back registrado», y el tiempo en
   tierra se fija en el push-back
@@ -720,20 +721,26 @@ gana claves y ningún documento firmado cambia.
   ([regla](../../frontend/mobile-agent/src/features/assigned-operations/flight-notices.ts)).
   Los demás cambios del vuelo, y un aterrizaje cuya operación no está en la
   copia del dispositivo, conservan «Cambió tu vuelo: revisa posición y horario».
-- **Datos del vuelo y firmante (CN-77, parte (a)).** El MTOW se acepta de
-  5,000 a 600,000 kg (antes 1,000 a 700,000), con «Debe ser de 5,000 a
-  600,000 kg.» junto al campo; la pista «¿Toneladas?» solo aparece si el valor
-  leído en toneladas cae en el rango. Los pasajeros siguen de 0 a 999. El
-  representante de la aerolínea firma con nombre y apellido (al menos dos
-  palabras de letras de 2 o más cada una); si no, el campo dice «Escribe nombre y
-  apellido de quien firma, como Ana Pérez.» y FIRMAR sigue apagado. Los roles de
-  AVIAM conservan la regla anterior. ELEVANT aplica las mismas reglas
-  (`RampExecutionPolicy` y `OperationDocumentRules.IsPlausibleSignerName`) y
-  responde con el 400 que ya existía. Lo ya guardado o firmado no se vuelve a
-  validar. Una vez desplegado el servidor, un comando en cola de la APK anterior
-  que no cumpla las reglas nuevas recibe 400 y queda bloqueado en el
-  dispositivo. La limpieza de los datos de Copa ya guardados es CN-37 y no va
-  aquí.
+- **Datos del vuelo y firmante (CN-77, parte (a)).** En la tablet, un MTOW
+  nuevo o cambiado debe ser de 5,000 a 600,000 kg (antes 1,000 a 700,000), con
+  «Debe ser de 5,000 a 600,000 kg.» junto al campo; la pista «¿Toneladas?» solo
+  aparece si el valor leído en toneladas cae en el rango. Un MTOW guardado antes
+  fuera de ese rango viaja sin cambios cuando el agente corrige solo los
+  pasajeros o la matrícula. Los pasajeros siguen de 0 a 999. El representante de
+  la aerolínea firma con nombre y apellido (al menos dos palabras de letras de 2
+  o más cada una); si no, el campo dice «Escribe nombre y apellido de quien
+  firma, como Ana Pérez.» y FIRMAR sigue apagado. El nombre sale con un espacio
+  normal entre palabras aunque se haya pegado con un espacio duro o un
+  tabulador. Los roles de AVIAM conservan la regla anterior.
+  En ELEVANT, el MTOW conserva el rango de 1,000 a 700,000 kg
+  (`RampExecutionPolicy.HasValidFlightData`), así un comando ya aceptado que se
+  reenvía con la misma clave recibe su resultado guardado. La regla del nombre
+  (`OperationDocumentRules.IsPlausibleSignerName`) responde con el 400 que ya
+  existía para una firma nueva; si ELEVANT ya tiene esa firma con ese nombre y
+  ese contenido, el comando sigue hasta el recibo y se repite su resultado. Una
+  vez desplegado el servidor, una firma nueva en cola de la APK anterior sin
+  nombre y apellido recibe 400 y queda bloqueada en el dispositivo. La
+  limpieza de los datos de Copa ya guardados es CN-37 y no va aquí.
 
 ## Desarrollo local
 

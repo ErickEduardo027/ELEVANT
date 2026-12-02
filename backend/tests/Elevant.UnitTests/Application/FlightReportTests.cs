@@ -56,13 +56,12 @@ public sealed class FlightReportTests
     [InlineData(null, null, null, null, true)]
     [InlineData(1000, 0, null, null, false)]
     [InlineData(0, 0, 500, null, false)]
-    // CN-77(a): 1,000 kg, as typed for an A320 in run 4, is no aircraft's MTOW; the A380 takes off at 575,000 kg.
-    [InlineData(100, 100, 1_000, null, false)]
-    [InlineData(0, 0, 4_999, null, false)]
-    [InlineData(0, 0, 5_000, null, true)]
-    [InlineData(0, 0, 600_000, null, true)]
-    [InlineData(0, 0, 600_001, null, false)]
-    [InlineData(0, 0, 700_000, null, false)]
+    // CN-77(a): the tablet holds a new MTOW to 5,000–600,000 kg; ELEVANT keeps 1,000–700,000 so a command it accepted
+    // before replays and an MTOW saved before travels unchanged with a passenger correction.
+    [InlineData(100, 100, 1_000, null, true)]
+    [InlineData(0, 0, 999, null, false)]
+    [InlineData(0, 0, 700_000, null, true)]
+    [InlineData(0, 0, 700_001, null, false)]
     [InlineData(-1, 0, null, null, false)]
     [InlineData(999, 999, null, null, true)]
     [InlineData(0, 0, null, "hi 1055", false)]
