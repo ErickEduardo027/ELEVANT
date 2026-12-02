@@ -20,7 +20,8 @@ import { flightFacts, operationFacts } from './followPanelModel';
 // on a narrow map a sheet along the bottom, still left of the column. It is never measured into the stage insets: folded,
 // its pill would feed the inset it is placed by. SEG-03 (QA-SEGUIR3D, 2026-11-29): open, it tells the map where it sits
 // (`follow.three.setPanel`, panelRoomOf) and only the orbit's camera leaves it room, so the followed aircraft sits in the
-// middle of the area left in sight and never under it. It shows:
+// middle of the area left in sight and never under it; MON-07 (2026-12-01): folded, it still tells where its header
+// sits (`folded: true`), so the orbit keeps the aircraft out from under the header too. It shows:
 // - the camera: the six views («Muy cerca», M4, flies in close behind the tail), turn / tilt / zoom in steps or held,
 //   «Restablecer cámara» (MON-16: not the rail's «Restablecer vista», which frames the screen's view), «Girar
 //   automáticamente» and «Dejar de seguir» (Esc does the same; a drag on the map orbits, the wheel zooms);
@@ -167,15 +168,19 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   const panelRef = useRef(null);
   const setPanel = three?.setPanel ?? null;
   const shown = three?.on === true;
-  // SEG-03: open, the panel reports where it sits, again whenever it or the map changes size; folded or gone, nothing.
+  // SEG-03: the panel reports where it sits, again whenever it or the map changes size; folded (MON-07) it reports its
+  // header with `folded: true`; gone, nothing.
   useLayoutEffect(() => {
     if (typeof setPanel !== 'function') return undefined;
     const element = panelRef.current;
-    if (!shown || !open || !element) {
+    if (!shown || !element) {
       setPanel(null);
       return undefined;
     }
-    const report = () => setPanel(panelRoomOf(element));
+    const report = () => {
+      const room = panelRoomOf(element);
+      setPanel(room && !open ? { ...room, folded: true } : room);
+    };
     report();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(report) : null;
     observer?.observe(element);

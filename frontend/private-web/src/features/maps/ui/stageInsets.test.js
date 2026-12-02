@@ -167,7 +167,25 @@ describe('followPanelPadding', () => {
       .toEqual({ top: 0, right: 500, bottom: 0, left: 0 });
   });
 
-  it('is the stage insets when the panel is folded, gone or the map has no size', () => {
+  // MON-07 (2026-12-01): folded, its header is a pill at the top of the right slot (or the bottom of the sheet).
+  it('takes a folded header only from the top or the bottom edge it is nearer to, at 1366, 1440 and 1920 px', () => {
+    for (const [width, height] of [[1366, 768], [1440, 900], [1920, 1080]]) {
+      const header = { fromRight: 432, fromBottom: height - 12, width: 320, height: 58, folded: true };
+      expect(followPanelPadding(BOARD, { width, height }, header), `${width}`)
+        .toEqual({ top: 12 + 58 + STAGE_INSET_GAP_PX, right: 0, bottom: 0, left: 396 });
+    }
+    const footer = { fromRight: 548, fromBottom: 70, width: 536, height: 58, folded: true };
+    expect(followPanelPadding(null, { width: 560, height: 700 }, footer))
+      .toEqual({ top: 0, right: 0, bottom: 70 + STAGE_INSET_GAP_PX, left: 0 });
+    // A larger stage inset stays; a header without height takes nothing.
+    expect(followPanelPadding({ top: 120, right: 0, bottom: 0, left: 0 }, { width: 1366, height: 768 },
+      { fromRight: 432, fromBottom: 756, width: 320, height: 58, folded: true }))
+      .toEqual({ top: 120, right: 0, bottom: 0, left: 0 });
+    expect(followPanelPadding(BOARD, { width: 1366, height: 768 },
+      { fromRight: 432, fromBottom: 756, width: 320, height: 0, folded: true })).toEqual(BOARD);
+  });
+
+  it('is the stage insets when the panel is gone or the map has no size', () => {
     expect(followPanelPadding(BOARD, { width: 1440, height: 900 }, null)).toEqual(BOARD);
     expect(followPanelPadding(BOARD, null, RIGHT_SLOT(900))).toEqual(BOARD);
     expect(followPanelPadding(undefined, { width: 1440, height: 900 }, null)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
@@ -237,5 +255,27 @@ describe('followBlockPadding (R4-SEGUIR, 2D «Seguir»)', () => {
       { left: 312, top: 12, right: 632, bottom: 388 });
     expect(small.width - padding.left - padding.right).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.width);
     expect(small.height - padding.top - padding.bottom).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.height);
+  });
+});
+
+// MON-07 (2026-12-01): with «Seguir en 3D» folded at 1366 px the docked data block is back at the top left of the area
+// in sight; the orbit's padding leaves room for the folded header and for the block, so the followed aircraft, in the
+// middle of what is left, is under neither.
+describe('the folded follow panel and the docked block (MON-07)', () => {
+  it('frames the aircraft clear of both at 1366 px', () => {
+    const viewport = { width: 1126, height: 700 };
+    const stage = { top: 0, right: 0, bottom: 0, left: 396 };
+    const header = { fromRight: 432, fromBottom: 688, width: 320, height: 58, folded: true };
+    // The block dropped under the header (occ-map.css: --occ-map-docked-drop), 320 px wide, 420 px tall.
+    const block = { left: 408, top: 90, right: 728, bottom: 510 };
+    const padding = followBlockPadding(followPanelPadding(stage, viewport, header), viewport, block);
+    const x = padding.left + (viewport.width - padding.left - padding.right) / 2;
+    const y = padding.top + (viewport.height - padding.top - padding.bottom) / 2;
+    const inside = (rect, px, py) => px >= rect.left && px <= rect.right && py >= rect.top && py <= rect.bottom;
+    expect(inside(block, x, y)).toBe(false);
+    const headerRect = { left: viewport.width - 432, top: 12, right: viewport.width - 112, bottom: 70 };
+    expect(inside(headerRect, x, y)).toBe(false);
+    expect(padding.top).toBeGreaterThanOrEqual(70 + STAGE_INSET_GAP_PX);
+    expect(viewport.width - padding.left - padding.right).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.width);
   });
 });

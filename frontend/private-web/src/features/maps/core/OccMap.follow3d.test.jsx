@@ -251,13 +251,17 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
   // SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): the open panel tells the map where it sits, and the orbit's camera leaves
   // it room, so the aircraft is drawn in the middle of the area left in sight, never under the panel; folded, the room
   // goes back to the stage insets.
-  it('keeps the followed aircraft out from under its open panel and gives the room back folded (SEG-03)', () => {
+  it('keeps the followed aircraft out from under its open panel and only from under its header folded (SEG-03, MON-07)', () => {
     const MAP = { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0 };
     const PANEL = { left: 1008, top: 12, right: 1328, bottom: 888, width: 320, height: 876, x: 1008, y: 12 };
+    const HEADER = { left: 1008, top: 12, right: 1328, bottom: 70, width: 320, height: 58, x: 1008, y: 12 };
     const NONE = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
       if (this.classList?.contains('occ-map')) return { ...MAP, toJSON: () => MAP };
-      if (this.dataset?.testid === 'follow-3d-panel') return { ...PANEL, toJSON: () => PANEL };
+      if (this.dataset?.testid === 'follow-3d-panel') {
+        const box = this.dataset.open === 'false' ? HEADER : PANEL;
+        return { ...box, toJSON: () => box };
+      }
       return { ...NONE, toJSON: () => NONE };
     });
     const { map, seconds, root } = renderFollow3d();
@@ -267,10 +271,10 @@ describe('OccMap «Seguir en 3D» (CN-30)', () => {
     // The panel's left edge is 432 px from the map's right edge: the camera keeps that and the gap clear on the right.
     expect(last().padding.right).toBeGreaterThanOrEqual(1440 - PANEL.left + STAGE_INSET_GAP_PX);
     expect(last().padding).toMatchObject({ top: 0, bottom: 0, left: 0 });
-    // Folded, its header alone stays: the room eases back to the stage insets.
+    // Folded, its header alone stays (MON-07): the room eases back to the stage insets but for the header's, at the top.
     act(() => { screen.getByRole('button', { name: 'Plegar el panel' }).click(); });
     seconds(2);
-    expect(last().padding).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    expect(last().padding).toEqual({ top: HEADER.bottom + STAGE_INSET_GAP_PX, right: 0, bottom: 0, left: 0 });
     // Unfolded again, then ended: the map's padding is the stage insets again.
     act(() => { screen.getByRole('button', { name: 'Desplegar el panel' }).click(); });
     seconds(2);

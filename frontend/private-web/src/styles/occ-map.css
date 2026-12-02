@@ -477,6 +477,19 @@
     --occ-map-clear-right: max(var(--occ-map-inset-right, 0px), calc(var(--occ-map-rail-reserve)
       + min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)) + var(--occ-map-gap)));
   }
+
+  /* MON-07 (1 December 2026): folded, the panel's header stays at the top of the right slot, 20 rem wide, and
+     the docked block is back at the top left of the area in sight. On a map too narrow for both side by side
+     (Monitoreo at 1366 px, beside its board) the block drops under the header (--occ-map-docked-drop: the header's
+     height and the gap, only when the block's right edge would pass the header's left one), so the header never
+     covers its «×»; on a wide map it stays where it is. The orbit frames the aircraft clear of both
+     (ui/stageInsets.js: followPanelPadding, followBlockPadding). */
+  .occ-map:has(.occ-map-follow-panel[data-open="false"]) .occ-map-docked-block {
+    --occ-map-follow-header: 4rem;
+    --occ-map-docked-drop: clamp(0px, 1000 * (var(--occ-map-inset-left, 0px) + 12px + var(--occ-map-block-width)
+      + var(--occ-map-gap) - (100cqw - var(--occ-map-rail-reserve)
+      - min(20rem, 100cqw - var(--occ-map-rail-reserve) - var(--occ-map-gap)))), var(--occ-map-follow-header));
+  }
 }
 
 /* MON-07 (2026-11-29): a data block docked on the map (Monitoreo, flight-monitoring/components/FlightMap.jsx) gives way
@@ -505,5 +518,13 @@
 
   .occ-map .occ-map-follow-panel[data-open="false"] {
     bottom: calc(var(--occ-map-inset-bottom, 0px) + var(--occ-map-gap));
+  }
+
+  /* MON-07: the docked block ends above the folded header at the bottom and scrolls the rest, so neither covers the
+     other. */
+  .occ-map:has(.occ-map-follow-panel[data-open="false"]) .occ-map-docked-block {
+    max-height: calc(100% - var(--occ-map-inset-top, 0px) - var(--occ-map-inset-bottom, 0px) - 12px
+      - 2 * var(--occ-map-gap) - 4rem);
+    overflow-y: auto;
   }
 }

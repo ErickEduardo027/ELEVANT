@@ -2074,6 +2074,13 @@ describe('OccMap', () => {
     // MON-07: a data block docked on the map gives way to the open panel.
     expect(all('.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-docked-block'))
       .toEqual([{ display: 'none' }]);
+    // MON-07 (2026-12-01): with the panel folded the block drops under its header only when they would meet (a clamp
+    // from 0 to the header's 4 rem), and on a narrow map it ends above the header at the bottom and scrolls.
+    const [foldedWide, foldedNarrow] = all('.occ-map:has(.occ-map-follow-panel[data-open="false"]) .occ-map-docked-block');
+    expect(foldedWide['--occ-map-follow-header']).toBe('4rem');
+    expect(foldedWide['--occ-map-docked-drop']).toMatch(/^clamp\(0px, 1000 \* \(.*\), var\(--occ-map-follow-header\)\)$/);
+    expect(foldedNarrow).toMatchObject({ 'overflow-y': 'auto' });
+    expect(foldedNarrow['max-height']).toContain('4rem');
     // The scale and the credits sit left of the column, or of a panel left of it.
     expect(all('.occ-map > .occ-map-host .maplibregl-ctrl-bottom-right')[0].right).toBe('var(--occ-map-clear-right)');
     // «Seguir en 3D» takes the right slot: left of the column, inside the top and bottom insets; over the screen's

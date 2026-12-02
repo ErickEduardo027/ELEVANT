@@ -96,7 +96,7 @@ describe('Follow3dPanel (QA-SEGUIR3D)', () => {
     expect(tile('Altitud')).not.toHaveClass('border-dashed');
   });
 
-  it('SEG-03: open, it tells the map where it sits from the right and bottom edges of the map; folded or gone, nothing', () => {
+  it('SEG-03: open, it tells the map where it sits from the right and bottom edges of the map; folded, its header (MON-07); gone, nothing', () => {
     const MAP = { left: 100, top: 50, right: 1540, bottom: 950, width: 1440, height: 900 };
     const PANEL = { left: 1108, top: 62, right: 1428, bottom: 938, width: 320, height: 876 };
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
@@ -108,7 +108,7 @@ describe('Follow3dPanel (QA-SEGUIR3D)', () => {
     const view = renderPanel(PARKED, { setPanel });
     expect(setPanel).toHaveBeenLastCalledWith({ fromRight: 432, fromBottom: 888, width: 320, height: 876 });
     act(() => { screen.getByRole('button', { name: 'Plegar el panel' }).click(); });
-    expect(setPanel).toHaveBeenLastCalledWith(null);
+    expect(setPanel).toHaveBeenLastCalledWith({ fromRight: 432, fromBottom: 888, width: 320, height: 876, folded: true });
     act(() => { screen.getByRole('button', { name: 'Desplegar el panel' }).click(); });
     expect(setPanel).toHaveBeenLastCalledWith({ fromRight: 432, fromBottom: 888, width: 320, height: 876 });
     view.unmount();

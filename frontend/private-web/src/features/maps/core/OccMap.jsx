@@ -2193,7 +2193,11 @@ const OccMapView = forwardRef(function OccMapView({
     engine.setCloseUp?.(next.zoom > CLOSE_UP_ZOOM - (engine.isCloseUp?.() ? CLOSE_UP_RELEASE : 0));
     // SEG-03, MON-01: the aircraft sits in the middle of the area the floating panels leave free, the open follow panel
     // included (ui/stageInsets.js: followPanelPadding); a fold or a panel that comes eases the room over a few frames.
-    const room = followPanelPadding(latest.current?.padding, engine.getViewport?.() ?? null, applied.follow3dPanel);
+    // MON-07: folded, the panel's header is room too, and so is the docked data block that comes back then
+    // (followBlockPadding), so the aircraft is framed under neither.
+    const viewport = engine.getViewport?.() ?? null;
+    const panelRoom = followPanelPadding(latest.current?.padding, viewport, applied.follow3dPanel);
+    const room = applied.dataBlock ? followBlockPadding(panelRoom, viewport, applied.dataBlock) : panelRoom;
     f3.padding = easePadding(f3.padding, room, dtS, { reduced });
     applied.followMoving = true;
     applied.followFrameAt = tMs;
@@ -3038,15 +3042,18 @@ const OccMapView = forwardRef(function OccMapView({
     applied.loop?.wake();
   }, []);
   // SEG-03, MON-01 (QA-SEGUIR3D, 2026-11-29): where the open panel of «Seguir en 3D» sits (ui/Follow3dPanel.jsx reports
-  // it, `{ fromRight, fromBottom, width, height }` in px from the map's right and bottom edges, or null folded or gone);
-  // the orbit's camera leaves it room (follow3dFrame: followPanelPadding).
+  // it, `{ fromRight, fromBottom, width, height }` in px from the map's right and bottom edges, `folded` when only its
+  // header stays (MON-07, 2026-12-01), or null gone); the orbit's camera leaves it room (follow3dFrame:
+  // followPanelPadding).
   const setFollowPanel = useCallback(panel => {
     const applied = appliedRef.current;
     const sides = ['fromRight', 'fromBottom', 'width', 'height'];
     const next = panel && sides.every(side => Number.isFinite(panel[side]))
-      ? Object.freeze(Object.fromEntries(sides.map(side => [side, Math.round(panel[side])]))) : null;
+      ? Object.freeze({ ...Object.fromEntries(sides.map(side => [side, Math.round(panel[side])])),
+        folded: panel.folded === true }) : null;
     const previous = applied.follow3dPanel ?? null;
-    if (next === previous || (next && previous && sides.every(side => next[side] === previous[side]))) return;
+    if (next === previous || (next && previous && sides.every(side => next[side] === previous[side])
+      && next.folded === previous.folded)) return;
     applied.follow3dPanel = next;
     applied.loop?.wake();
   }, []);

@@ -685,7 +685,8 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
       // Without the slot, back on the map at the top left of the area the page's panels leave in sight (M1).
       rerender({ dataBlockSlot: null });
       const docked = within(screen.getByTestId('occ-map')).getByRole('dialog', { name: 'Vuelo ZZ161' });
-      expect(docked.style.top).toBe('calc(var(--occ-map-inset-top, 0px) + 12px)');
+      // MON-07 (2026-12-01): it drops under the folded header of «Seguir en 3D» when both would meet (occ-map.css).
+      expect(docked.style.top).toBe('calc(var(--occ-map-inset-top, 0px) + 12px + var(--occ-map-docked-drop, 0px))');
       expect(docked.style.left).toBe('calc(var(--occ-map-inset-left, 0px) + 12px)');
       // MON-07 (2026-11-29): docked, it gives way to the open panel of «Seguir en 3D» (occ-map.css); in the slot, never.
       expect(docked).toHaveClass('occ-map-docked-block');

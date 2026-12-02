@@ -99,11 +99,14 @@ export function sameInsets(first, second) {
  * - `viewport` is the map's size `{ width, height }` in pixels;
  * - `panel` is where the open panel sits from the map's right and bottom edges, `{ fromRight, fromBottom, width,
  *   height }` (fromRight: the map's right edge to the panel's left edge; fromBottom: the map's bottom edge to its top),
- *   or null when it is folded or gone. Both slots occ-map.css gives it hang from those edges: the right slot of a wide
- *   map, left of the control column, and the sheet along the bottom of a narrow one;
- * - the panel takes its room from the right or from the bottom, whichever leaves the larger area in sight, plus `gapPx`,
- *   never less than the stage insets already take there; opposite insets give back room in proportion so
- *   MIN_VISIBLE_MAP_PX stays in sight.
+ *   or null when it is gone. Both slots occ-map.css gives it hang from those edges: the right slot of a wide map, left
+ *   of the control column, and the sheet along the bottom of a narrow one;
+ * - open, the panel takes its room from the right or from the bottom, whichever leaves the larger area in sight, plus
+ *   `gapPx`, never less than the stage insets already take there;
+ * - folded (`folded: true`, MON-07, 2026-12-01), only its header stays: a pill at the top of the right slot or at the
+ *   bottom of the sheet, which takes room only from the top or the bottom edge, the one it is nearer to (as the folded
+ *   panels of the stage, insetsFromPanels), so the followed aircraft is never framed under it;
+ * - opposite insets give back room in proportion so MIN_VISIBLE_MAP_PX stays in sight.
  * Without a panel or a viewport the answer is the stage insets as they are.
  */
 export function followPanelPadding(insets, viewport, panel, gapPx = STAGE_INSET_GAP_PX) {
@@ -115,6 +118,16 @@ export function followPanelPadding(insets, viewport, panel, gapPx = STAGE_INSET_
   const fromRight = finite(panel.fromRight) ? Math.min(width, Math.max(0, panel.fromRight)) : 0;
   const fromBottom = finite(panel.fromBottom) ? Math.min(height, Math.max(0, panel.fromBottom)) : 0;
   if (fromRight <= 0 || fromBottom <= 0) return Object.freeze(stage);
+  if (panel.folded === true) {
+    const tall = finite(panel.height) && panel.height > 0 ? Math.min(fromBottom, panel.height) : 0;
+    if (tall <= 0) return Object.freeze(stage);
+    const topEdge = height - fromBottom;
+    const nearTop = topEdge + tall / 2 < height / 2;
+    const pill = nearTop ? { ...stage, top: Math.max(stage.top, Math.ceil(topEdge + tall + gap)) }
+      : { ...stage, bottom: Math.max(stage.bottom, Math.ceil(fromBottom + gap)) };
+    const [top, bottom] = fit(pill.top, pill.bottom, height, MIN_VISIBLE_MAP_PX.height);
+    return Object.freeze({ ...pill, top, bottom });
+  }
   const right = Math.max(stage.right, Math.ceil(fromRight + gap));
   const bottom = Math.max(stage.bottom, Math.ceil(fromBottom + gap));
   const across = Math.max(0, width - stage.left - right) * Math.max(0, height - stage.top - stage.bottom);
