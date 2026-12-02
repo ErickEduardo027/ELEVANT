@@ -39,6 +39,48 @@ export function departedAirborneKeysOf(aircraft, flights, nowMs) {
 }
 
 /**
+ * PAN-02, corrida 4 (2 de diciembre de 2026, P57027): the keys of the departures among `flights` that `aircraft` shows in
+ * the air for their flight at `nowMs` (inTheAirForItsFlight and departedInTheAir), on any outbound evidence, also one too
+ * weak to remember for the day (a climb inside the approach area of an aircraft matched by registration). While the
+ * aircraft stays live the board reads it live; useMapSituation keeps these keys in departedSeenMemory so that
+ * departedOutOfSightKeysOf can still tell the departure left once its aircraft turns stale or estimated. Sorted. Pure.
+ */
+export function departedSeenKeysOf(aircraft, flights, nowMs) {
+  const byKey = departuresByKey(flights);
+  const keys = new Set();
+  for (const item of Array.isArray(aircraft) ? aircraft : NO_KEYS) {
+    const flight = typeof item?.flightKey === 'string' ? byKey.get(item.flightKey) : undefined;
+    if (flight && departedInTheAir(flight, { nowMs, airborne: inTheAirForItsFlight(item) })) keys.add(flight.flightKey);
+  }
+  return [...keys].sort();
+}
+
+const OUT_OF_SIGHT = new Set(['stale', 'estimated']);
+
+/**
+ * PAN-02, corrida 4 (2 de diciembre de 2026): the keys of the departures among `flights` whose aircraft `aircraft` no
+ * longer shows live, «Sin actualizar» (`stale`) or at an estimated position (`estimated`), off the ground, and that left
+ * by what the screen saw of them: `seen` (the keys of departedSeenMemory: seen in the air for their flight while live on
+ * this page), or a stale fix that is itself surely outbound (surelyOutbound: its callsign, or a climb outside the
+ * approach area), as a page opened after the aircraft left the coverage reads it. Neither cancelled nor diverted, the
+ * planned time at most DEPARTED_EARLY_MS ahead (departedInTheAir). useMapSituation adds them to departedMemory, so an
+ * open page recomputes the departure the moment its aircraft turns stale or estimated, instead of going back to
+ * «Debía salir … hace 1 h 35 min». A schedule estimate of a departure never seen in the air proves nothing. Sorted. Pure.
+ */
+export function departedOutOfSightKeysOf(aircraft, flights, nowMs, seen = NO_KEYS) {
+  const byKey = departuresByKey(flights);
+  const seenKeys = new Set(Array.isArray(seen) ? seen : NO_KEYS);
+  const keys = new Set();
+  for (const item of Array.isArray(aircraft) ? aircraft : NO_KEYS) {
+    const flight = typeof item?.flightKey === 'string' ? byKey.get(item.flightKey) : undefined;
+    if (!flight || !OUT_OF_SIGHT.has(item.quality) || item.onGround === true) continue;
+    const evidence = seenKeys.has(flight.flightKey) || (item.quality === 'stale' && surelyOutbound(item));
+    if (evidence && departedInTheAir(flight, { nowMs, airborne: true })) keys.add(flight.flightKey);
+  }
+  return [...keys].sort();
+}
+
+/**
  * The keys of the departures among `flights` whose aircraft `aircraft` shows live on the ground at the field
  * (airborneDeparture.js: onTheGroundAtStation) while the provider has given no take-off time gone by: a departure the
  * screens remembered in the air that stands at the field again never left (review of 1 December 2026: a go-around or a
@@ -147,6 +189,13 @@ export function createDepartedMemory({ keepMs = DEPARTED_MEMORY_MS } = {}) {
 
 /** The memory the OCC screens share (useMapSituation writes it, the board, Monitoreo and the data block read it). */
 export const departedMemory = createDepartedMemory();
+
+/**
+ * The departures this page has seen in the air for their flight on any outbound evidence (departedSeenKeysOf, PAN-02,
+ * 2 de diciembre de 2026): not «left» by itself, only the evidence departedOutOfSightKeysOf reads once the aircraft turns
+ * stale or estimated. useMapSituation writes it and forgets a departure whose aircraft stands at the field again.
+ */
+export const departedSeenMemory = createDepartedMemory();
 
 /**
  * The memory of the arrivals the screens have seen landed on the ground at the field (CN-65, landedGroundedKeysOf), with

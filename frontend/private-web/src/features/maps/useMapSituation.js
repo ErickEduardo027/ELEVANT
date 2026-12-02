@@ -12,8 +12,8 @@ import { useTransitionSnapshot } from '../admin-occ/live/useTransitionSnapshot';
 import { useOptionalOccShellChannel } from '../admin-occ/shell/occShellContext';
 import { useLanguage } from '../../i18n/LanguageScope';
 import {
-  arrivalAirborneKeysOf, departedAirborneKeysOf, departedGroundedKeysOf, departedMemory, landedGroundedKeysOf,
-  landedMemory,
+  arrivalAirborneKeysOf, departedAirborneKeysOf, departedGroundedKeysOf, departedMemory, departedOutOfSightKeysOf,
+  departedSeenKeysOf, departedSeenMemory, landedGroundedKeysOf, landedMemory, useDepartedAirborne,
 } from './core/airborneMemory';
 import { createRenderClock } from './core/frameLoop';
 import { MAP_PERMISSIONS } from './mapPermissions';
@@ -283,12 +283,22 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   // PAN-02 (note of 29 November 2026): the departures seen in the air stay in the air for the screens once their
   // aircraft leaves the ADS-B coverage (core/airborneMemory.js).
   // A remembered departure whose aircraft stands at the field again never left (review of 1 December 2026).
-  const departedKey = departedAirborneKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
+  // PAN-02, corrida 4 (2 de diciembre de 2026, P57027): a departure this page saw in the air (departedSeenMemory) whose
+  // aircraft turns stale or estimated, or whose stale fix is itself surely outbound, has left: the open page recomputes
+  // it then (departedOutOfSightKeysOf) instead of going back to «Debía salir».
+  const seenDepartures = useDepartedAirborne(departedSeenMemory);
+  const departedKey = [...new Set([...departedAirborneKeysOf(situation.aircraft, situation.flights, nowMs),
+    ...departedOutOfSightKeysOf(situation.aircraft, situation.flights, nowMs, seenDepartures)])].sort().join(' ');
+  const seenKey = departedSeenKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
   const groundedKey = departedGroundedKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
   useEffect(() => {
-    if (groundedKey !== '') departedMemory.forget(groundedKey.split(' '));
+    if (groundedKey !== '') {
+      departedMemory.forget(groundedKey.split(' '));
+      departedSeenMemory.forget(groundedKey.split(' '));
+    }
+    if (seenKey !== '') departedSeenMemory.remember(seenKey.split(' '), nowMs);
     if (departedKey !== '') departedMemory.remember(departedKey.split(' '), nowMs);
-  }, [departedKey, groundedKey, nowMs]);
+  }, [departedKey, groundedKey, nowMs, seenKey]);
   // CN-65 (2 December 2026): an arrival seen landed on the ground at the field keeps the instant it was first seen there,
   // its estimated landing, once its aircraft parks out of the ADS-B coverage; one whose aircraft flies again is forgotten.
   const landedKey = landedGroundedKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
