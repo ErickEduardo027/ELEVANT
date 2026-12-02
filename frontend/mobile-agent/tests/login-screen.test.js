@@ -60,6 +60,8 @@ jest.mock('expo-router', () => ({
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: require('react-native').View }));
 jest.mock('../src/utils/app-exit', () => ({ exitApplication: jest.fn() }));
+const mockKickChangeFeed = jest.fn();
+jest.mock('../src/services/mobile-change-feed', () => ({ kickMobileChangeFeed: () => mockKickChangeFeed() }));
 
 const { StyleSheet } = require('react-native');
 const { router } = require('expo-router');
@@ -366,5 +368,18 @@ test('in portrait the form no longer falls to the lower half: the logo and the f
   const footer = pushedDown.find(node => node.findAll(child => child.props?.children === 'ELEVANDO LA GESTIÓN DE').length > 0);
   expect(footer).toBeDefined();
   expect(footer).not.toBe(block);
+  await renderer.act(async () => tree.unmount());
+}, 30_000);
+
+// CN-47/54: the new session reads its changes at once instead of waiting up to 25 s for the feed's poll.
+test('a sign-in that succeeds reads the change feed at once; a refused one does not', async () => {
+  const tree = await renderLogin();
+  await attemptSignIn(tree, EMAIL_A, 'Clave-Equivocada-2026!');
+  expect(mockKickChangeFeed).not.toHaveBeenCalled();
+  expect(router.replace).not.toHaveBeenCalled();
+
+  await attemptSignIn(tree, EMAIL_A, PASSWORD);
+  expect(mockKickChangeFeed).toHaveBeenCalledTimes(1);
+  expect(router.replace).toHaveBeenCalledWith('/home');
   await renderer.act(async () => tree.unmount());
 }, 30_000);

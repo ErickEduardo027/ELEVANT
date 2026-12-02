@@ -18,8 +18,8 @@ import {
   assignmentRoleLabel,
   formatOperationDate,
   operationFlightLabel,
-  operationStatusLabel,
-  operationStatusTone,
+  operationDisplayStatus,
+  type OperationDisplayStatus,
 } from '../features/assigned-operations/presentation';
 import { colors, toneColors, type Tone } from '../theme/colors';
 import { elevation, radius, space } from '../theme/tokens';
@@ -41,7 +41,7 @@ const CHECKLIST_READING: Readonly<Record<ChecklistStanding, Readonly<{ text: str
  * role. `connection` is the always-visible sync state, which lives here instead of floating alone.
  */
 export const OperationHero = memo(function OperationHero({
-  operation, now, checklist, requirements, connection, started,
+  operation, now, checklist, requirements, connection, started, displayStatus,
 }: {
   /** ELEVANT's view with what still waits on the device applied (3-I). */
   operation: RampAssignedOperationResponse;
@@ -51,10 +51,13 @@ export const OperationHero = memo(function OperationHero({
   connection?: ReactNode;
   /** The operation has started: its progress shows. */
   started: boolean;
+  /** CN-46: the state with the milestones the agent recorded on the device; without it, ELEVANT's view alone. */
+  displayStatus?: OperationDisplayStatus;
 }) {
   const { turnaround, assignment } = operation;
   const timeZone = turnaround.station.ianaTimeZone;
   const phase = flightPhase(operation);
+  const shownStatus = displayStatus ?? operationDisplayStatus(operation);
   const next = nextEvent(operation, now);
   const ground = groundTimeMinutes(turnaround);
   const aircraft = aircraftTypeLabel(turnaround.aircraft);
@@ -81,8 +84,7 @@ export const OperationHero = memo(function OperationHero({
             </Text>
           </View>
           <View style={styles.topRight}>
-            <StatusPill large text={operationStatusLabel(operation.operation.status)}
-              tone={operationStatusTone(operation.operation.status)} />
+            <StatusPill large text={shownStatus.label} tone={shownStatus.tone} />
             {connection}
           </View>
         </View>

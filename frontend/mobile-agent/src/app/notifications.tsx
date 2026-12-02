@@ -4,6 +4,8 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../components/ui';
+import { returnReasonsByNotification } from '../features/assigned-operations/return-reasons';
+import { getCachedAssignedOperations } from '../services/assigned-operations';
 import { MobileServiceError } from '../services/mobile-service-error';
 import { subscribeMobileChanges } from '../services/mobile-change-feed';
 import { getOperationalNotifications, setOperationalNotificationRead } from '../services/operational-communication';
@@ -26,8 +28,13 @@ const titles: Record<string, string> = {
   flight_changed: 'Cambió tu vuelo: revisa posición y horario',
 };
 
+async function readCachedOperations() {
+  try { return (await getCachedAssignedOperations())?.operations ?? []; } catch { return []; }
+}
+
 export default function NotificationsScreen() {
   const [items, setItems] = useState<readonly OperationalNotificationResponse[]>([]);
+  const [operations, setOperations] = useState<Awaited<ReturnType<typeof readCachedOperations>>>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [revision, setRevision] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -42,7 +49,8 @@ export default function NotificationsScreen() {
     const load = async () => {
       try {
         const result = await getOperationalNotifications(controller.signal);
-        if (!controller.signal.aborted) { setItems(result.notifications); setStatus('ready'); }
+        const cached = result.notifications.some(item => item.kind === 'operation_returned') ? await readCachedOperations() : [];
+        if (!controller.signal.aborted) { setItems(result.notifications); setOperations(cached); setStatus('ready'); }
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof MobileServiceError && (error.code === 'unauthenticated' || error.code === 'session_expired')) resetToLogin('session_expired');
@@ -69,7 +77,8 @@ export default function NotificationsScreen() {
     } finally { setBusyId(null); }
   }, []);
   const unreadCount = useMemo(() => items.filter(item => !item.readAt).length, [items]);
-  const renderItem = useCallback(({ item }: { item: OperationalNotificationResponse }) => <NotificationCard item={item} busy={busyId === item.id} onToggle={toggle} />, [busyId, toggle]);
+  const returnReasons = useMemo(() => returnReasonsByNotification(items, operations), [items, operations]);
+  const renderItem = useCallback(({ item }: { item: OperationalNotificationResponse }) => <NotificationCard item={item} returnReason={returnReasons.get(item.id)} busy={busyId === item.id} onToggle={toggle} />, [busyId, returnReasons, toggle]);
 
   return <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
     <View style={styles.header}><Text style={styles.title}>Notificaciones</Text><Text style={styles.subtitle}>Avisos persistentes de tus operaciones</Text></View>
@@ -81,9 +90,10 @@ export default function NotificationsScreen() {
 
 const notificationKey = (item: OperationalNotificationResponse) => item.id;
 
-const NotificationCard = memo(function NotificationCard({ item, busy, onToggle }: Readonly<{ item: OperationalNotificationResponse; busy: boolean; onToggle: (item: OperationalNotificationResponse) => void }>) {
+const NotificationCard = memo(function NotificationCard({ item, returnReason, busy, onToggle }: Readonly<{ item: OperationalNotificationResponse; returnReason?: string; busy: boolean; onToggle: (item: OperationalNotificationResponse) => void }>) {
   return <View style={[styles.card, !item.readAt && styles.unread]}>
     <Text style={styles.cardTitle}>{titles[item.kind] ?? 'Evento operativo'}</Text><Text>{item.operationCode} · {item.stationCode}</Text><Text style={styles.date}>{formatLocalDateTime(item.occurredAt)}</Text>
+    {item.kind === 'operation_returned' ? <Text style={returnReason ? styles.reason : styles.hint}>{returnReason ? `Motivo: ${returnReason}` : 'Abre la operación para ver el motivo.'}</Text> : null}
     <View style={styles.actions}><Pressable accessibilityRole="button" onPress={() => item.kind === 'occ_message' || item.kind === 'agent_message' ? router.push({ pathname: '/chat', params: { operationId: item.operationId } }) : router.push({ pathname: '/flight/[id]', params: { id: item.operationId } })} style={styles.open}><Text style={styles.openText}>ABRIR</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={() => onToggle(item)} style={styles.read}><Text style={styles.readText}>{item.readAt ? 'MARCAR NO LEÍDA' : 'MARCAR LEÍDA'}</Text></Pressable></View>
   </View>;
 });
@@ -104,6 +114,8 @@ const styles = StyleSheet.create({
   unread: { borderColor: colors.blue, backgroundColor: colors.paleBlue },
   cardTitle: { fontWeight: '800', color: colors.navy, fontSize: 15 },
   date: { fontSize: 12, color: colors.muted },
+  reason: { color: colors.ink, fontWeight: '600' },
+  hint: { fontSize: 12, color: colors.muted },
   actions: { flexDirection: 'row', gap: 8, marginTop: 8 },
   open: { minHeight: 44, borderRadius: 9, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: colors.navy },
   openText: { color: colors.white, fontWeight: '800' },

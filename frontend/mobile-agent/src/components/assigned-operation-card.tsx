@@ -10,8 +10,8 @@ import {
   operationPrimaryTimeLabel,
   operationRouteDescription,
   operationStandLabel,
-  operationStatusLabel,
-  operationStatusTone,
+  operationDisplayStatus,
+  type OperationDisplayStatus,
 } from '../features/assigned-operations/presentation';
 import {
   aircraftTypeLabel,
@@ -45,18 +45,22 @@ export const AssignedOperationCard = memo(function AssignedOperationCard({
   onOpen,
   selected = false,
   now,
+  displayStatus,
 }: {
   readonly operation: RampAssignedOperationResponse;
   readonly onOpen: (operationId: string) => void;
   readonly selected?: boolean;
   readonly now?: number;
+  /** CN-46: the state with the milestones the agent recorded on the device; without it, ELEVANT's view alone. */
+  readonly displayStatus?: OperationDisplayStatus;
 }) {
   const { turnaround } = operation;
   const timeZone = turnaround.station.ianaTimeZone;
   const time = formatOperationTime(operationPrimaryTime(operation), timeZone);
   const timeLabel = operationPrimaryTimeLabel(operation);
   const operationDate = formatOperationDate(turnaround.operationDate);
-  const status = operationStatusLabel(operation.operation.status);
+  const shownStatus = displayStatus ?? operationDisplayStatus(operation);
+  const status = shownStatus.label;
   const phase = flightPhase(operation);
   const phaseTone = toneColors[FLIGHT_PHASE_TONES[phase]];
   const next = now === undefined ? null : nextEvent(operation, now);
@@ -121,7 +125,7 @@ export const AssignedOperationCard = memo(function AssignedOperationCard({
             <Text numberOfLines={1} style={styles.subtitle}>{turnaround.airline.name}</Text>
             <Text numberOfLines={1} style={styles.operationCode}>{turnaround.operationCode}</Text>
           </View>
-          <StatusPill text={status} tone={operationStatusTone(operation.operation.status)} />
+          <StatusPill text={status} tone={shownStatus.tone} />
         </View>
 
         {/* N10 (D-N10): every stop in order, «BWI → PUJ → BWI», with the station where the agent works highlighted. */}

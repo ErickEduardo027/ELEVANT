@@ -1,5 +1,8 @@
 import { AppState, type AppStateStatus } from 'react-native';
 
+/** CN-47/54: cada cuánto se releen las operaciones asignadas en el inicio y en el manifiesto abierto. */
+export const OPERATIONS_RELOAD_MS = 45_000;
+
 /**
  * Ejecuta `task` cada `intervalMs` solo mientras la app está en primer plano.
  * Al volver al primer plano lo ejecuta una vez y reanuda el intervalo, así no

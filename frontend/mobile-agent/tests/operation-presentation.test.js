@@ -3,10 +3,12 @@
 // N13 (D-N13): a service change ELEVANT confirmed reads as one natural sentence with the tapped time at the station.
 const {
   assignmentRoleLabel,
+  operationDisplayStatus,
   operationRouteDescription,
   operationRouteStops,
   serviceChangeSentence,
 } = require('../src/features/assigned-operations/presentation');
+const { deviceDisplayStatus } = require('../src/features/assigned-operations/device-display-status');
 
 const airports = {
   BWI: { id: '72000000-0000-4000-8000-000000000001', iataCode: 'BWI', icaoCode: 'KBWI',
@@ -125,5 +127,84 @@ describe('a confirmed service change in one natural sentence (N13, D-N13)', () =
     expect(serviceChangeSentence('Equipaje', 'Completed', 'not a time', PUJ)).toBe('Equipaje: completado.');
     expect(serviceChangeSentence('Equipaje', 'InProgress', null, PUJ, true))
       .toBe('Equipaje: corrección abierta. Registra el nuevo resultado.');
+  });
+});
+
+// CN-46: «Iniciar operación» does not put the aircraft on the stand. Until the chocks the started operation reads
+// «Preparando», with what it waits for; from the «Bloqueo» or any milestone on it is «En atención».
+describe('the started operation reads «Preparando» until the chocks (CN-46)', () => {
+  const started = (legs, milestones = []) => {
+    const item = operation(legs);
+    return { ...item, operation: { ...item.operation, status: 'InProgress' }, milestones };
+  };
+  const arrival = (times = {}) => ({ ...leg('UA1512', 'BWI', 'PUJ'), ...times });
+
+  test('an arrival with only its schedule is «Preparando · por llegar»', () => {
+    expect(operationDisplayStatus(started({ arrival: arrival() })))
+      .toEqual({ label: 'Preparando · por llegar', tone: 'blue', preparing: true });
+  });
+
+  test('an arrival with an estimate is «Preparando · avión en ruta»', () => {
+    expect(operationDisplayStatus(started({ arrival: arrival({ estimatedAt: '2026-11-16T23:40:00.000Z' }) })).label)
+      .toBe('Preparando · avión en ruta');
+  });
+
+  test('a landed aircraft without the «Bloqueo» is «Preparando · esperando calzos»', () => {
+    const item = started({ arrival: arrival({ actualAt: '2026-11-16T23:35:00.000Z' }) });
+    expect(operationDisplayStatus(item)).toEqual({ label: 'Preparando · esperando calzos', tone: 'blue', preparing: true });
+  });
+
+  test('from the «Bloqueo» or any other milestone it is «En atención»', () => {
+    const landed = { arrival: arrival({ actualAt: '2026-11-16T23:35:00.000Z' }) };
+    expect(operationDisplayStatus(started(landed, [{ code: 'BLOCK_ON' }])))
+      .toEqual({ label: 'En atención', tone: 'orange', preparing: false });
+    expect(operationDisplayStatus(started({ arrival: arrival() }, [{ code: 'WALKAROUND_START' }])).label).toBe('En atención');
+  });
+
+  test('an operation that only departs is «En atención» from its start', () => {
+    expect(operationDisplayStatus(started({ departure: leg('UA1513', 'PUJ', 'BWI') })).label).toBe('En atención');
+  });
+
+  test('every other status keeps its own label and tone, whatever the flight', () => {
+    const item = started({ arrival: arrival() });
+    for (const [status, label, tone] of [
+      ['Assigned', 'Asignada', 'blue'], ['PendingReview', 'Pendiente de revisión', 'orange'],
+      ['Returned', 'Devuelta', 'red'], ['Approved', 'Aprobada', 'green'],
+    ]) {
+      expect(operationDisplayStatus({ ...item, operation: { ...item.operation, status } }))
+        .toEqual({ label, tone, preparing: false });
+    }
+  });
+});
+
+// CN-46: the «Bloqueo» the agent just recorded ends «Preparando» at once, whether it still waits in the device's queue
+// or ELEVANT confirmed it before the next read of the operation; a refused one or another operation's does not.
+describe('a milestone recorded on the device ends «Preparando» at once (CN-46)', () => {
+  const landed = () => {
+    const item = operation({ arrival: { ...leg('UA1512', 'BWI', 'PUJ'), actualAt: '2026-11-16T23:35:00.000Z' } });
+    return { ...item, operation: { ...item.operation, status: 'InProgress' }, milestones: [] };
+  };
+  const milestone = (operationId, state = 'pending') => ({
+    idempotencyKey: `key-${operationId}-${state}`, state, attempts: 0, createdAt: '2026-11-16T23:40:00.000Z',
+    command: { kind: 'milestone', operationId, code: 'BLOCK_ON', occurredAt: '2026-11-16T23:40:00.000Z' },
+  });
+
+  test('a «Bloqueo» waiting in the queue reads «En atención»', () => {
+    const item = landed();
+    expect(deviceDisplayStatus(item, { items: [milestone(item.operation.id.toUpperCase())], confirmed: {} }))
+      .toEqual({ label: 'En atención', tone: 'orange', preparing: false });
+  });
+
+  test('a «Bloqueo» ELEVANT confirmed before the next read reads «En atención»', () => {
+    const item = landed();
+    const confirmed = { [item.operation.id]: { milestones: [{ code: 'BLOCK_ON' }] } };
+    expect(deviceDisplayStatus(item, { items: [], confirmed }).label).toBe('En atención');
+  });
+
+  test('a refused «Bloqueo» or one of another operation keeps «Preparando · esperando calzos»', () => {
+    const item = landed();
+    const other = '70000000-0000-4000-8000-000000000999';
+    expect(deviceDisplayStatus(item, { items: [milestone(item.operation.id, 'blocked'), milestone(other)],
+      confirmed: { [other]: { milestones: [{ code: 'BLOCK_ON' }] } } }).label).toBe('Preparando · esperando calzos');
   });
 });

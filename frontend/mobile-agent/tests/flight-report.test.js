@@ -50,7 +50,9 @@ const { ElevantApiError } = require('@elevant/api-client');
 const { enqueueFlightReportCommand, readFlightReportOutbox, pendingFor, isDiscardableWhileWaiting } =
   require('../src/synchronization/flight-report-outbox');
 const { recordMilestone, saveFlightData, markDamage, flushFlightReport, subscribeFlightReport, resetFlightReportForTests,
-  discardFlightReportItem, retryFlightReportItem } = require('../src/services/flight-report');
+  discardFlightReportItem, retryFlightReportItem, FLIGHT_REPORT_SCREEN_WAIT_MS, flightReportOutcomeKeysForTests,
+  sendFlightReportCommand } =
+  require('../src/services/flight-report');
 const walkaroundPhotos = require('../src/storage/walkaround-photos');
 const { startAssignedRampOperation } = require('../src/services/ramp-operation-start');
 const { transitionRampOperationService } = require('../src/services/ramp-operation-service-execution');
@@ -528,5 +530,141 @@ describe('a walk-around photo follows its mark', () => {
       lastError: 'ELEVANT no tiene la marca de este daño o la operación ya no está a tu cargo: descarta la foto.' });
     expect(released).toMatchObject({ idempotencyKey: key(2), state: 'blocked',
       lastError: 'Se liberó tu asignación o la operación ya no está a tu cargo.' });
+  });
+});
+
+// CN-53: with airplane mode switched on and off during «Confirmar completado» the connection hung and the screen waited
+// for the whole queue, «REGISTRANDO…», for good. A screen waits 20 s at most: the command is on the device with its key
+// and goes out on its own; its late answer reaches the screen through the queue and is kept for nobody.
+describe('a screen waits 20 s at most for ELEVANT (CN-53)', () => {
+  const completedRequest = { targetStatus: 'Completed', executedQuantity: 1 };
+  const latest = () => {
+    let value;
+    subscribeFlightReport(snapshot => { value = snapshot; })();
+    return value;
+  };
+  /** A request ELEVANT answers when the test says so. */
+  function hanging() {
+    const request = {};
+    request.promise = new Promise((resolve, reject) => { request.resolve = resolve; request.reject = reject; });
+    return request;
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers({ now: new Date('2026-11-04T16:00:00.000Z'),
+      doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
+  });
+
+  test('a queue that hangs answers «saved on the device» after 20 s; the command goes out once with its key', async () => {
+    const answer = hanging();
+    mockApi.transitionRampOperationService.mockReturnValueOnce(answer.promise);
+    let settled = false;
+    const sent = transitionRampOperationService(operationId, serviceId, completedRequest, { serviceName: 'Equipaje' });
+    sent.then(() => { settled = true; }, () => { settled = true; });
+    await jest.advanceTimersByTimeAsync(FLIGHT_REPORT_SCREEN_WAIT_MS - 1);
+    expect(settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    await expect(sent).resolves.toEqual({ state: 'queued' });
+    expect(FLIGHT_REPORT_SCREEN_WAIT_MS).toBe(20_000);
+    const [item] = await readFlightReportOutbox(accountId);
+    expect(item).toMatchObject({ state: 'pending', command: { kind: 'serviceTransition', targetStatus: 'Completed' } });
+    expect(mockApi.transitionRampOperationService).toHaveBeenCalledWith(operationId, serviceId,
+      { targetStatus: 'Completed', executedQuantity: 1, occurredAt: '2026-11-04T16:00:00.000Z' }, installationId,
+      item.idempotencyKey);
+
+    // ELEVANT answers late: the command leaves the device and the screen re-reads the operation; nobody keeps the
+    // answer for a screen that no longer waits.
+    answer.resolve(transitioned('Completed'));
+    await flushFlightReport();
+    expect(await readFlightReportOutbox(accountId)).toEqual([]);
+    expect(mockApi.transitionRampOperationService).toHaveBeenCalledTimes(1);
+    expect(latest().revisions[operationId]).toBe(1);
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
+  });
+
+  test('a refusal that comes after the 20 s waits in «Sincronización», since no screen showed it', async () => {
+    const answer = hanging();
+    mockApi.transitionRampOperationService.mockReturnValueOnce(answer.promise);
+    const sent = transitionRampOperationService(operationId, serviceId, completedRequest, { serviceName: 'Equipaje' });
+    await jest.advanceTimersByTimeAsync(FLIGHT_REPORT_SCREEN_WAIT_MS);
+    await expect(sent).resolves.toEqual({ state: 'queued' });
+
+    answer.reject(new ElevantApiError({ status: 409, code: 'time_outside_operation_window' }));
+    await flushFlightReport();
+    const [item] = await readFlightReportOutbox(accountId);
+    expect(item).toMatchObject({ state: 'blocked', lastCode: 'time_outside_operation_window' });
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
+  });
+
+  test('«Iniciar» tapped again sends the start that waits with its key and gets ELEVANT’s answer', async () => {
+    const answer = hanging();
+    mockApi.startRampOperation.mockReturnValueOnce(answer.promise);
+    const first = startAssignedRampOperation(operationId);
+    await jest.advanceTimersByTimeAsync(FLIGHT_REPORT_SCREEN_WAIT_MS);
+    await expect(first).resolves.toMatchObject({ state: 'queued' });
+    const [waiting] = await readFlightReportOutbox(accountId);
+
+    const again = startAssignedRampOperation(operationId);
+    await jest.advanceTimersByTimeAsync(0);
+    answer.resolve(started());
+    await expect(again).resolves.toMatchObject({ state: 'confirmed', response: { operation: { status: 'InProgress' } } });
+    expect(mockApi.startRampOperation).toHaveBeenCalledTimes(1);
+    expect(mockApi.startRampOperation).toHaveBeenCalledWith(operationId, installationId, waiting.idempotencyKey,
+      undefined, { startedAt: '2026-11-04T16:00:00.000Z' });
+    expect(await readFlightReportOutbox(accountId)).toEqual([]);
+  });
+
+  test('a screen that gives up never takes the answer from a newer tap of the same key', async () => {
+    const answer = hanging();
+    mockApi.startRampOperation.mockReturnValueOnce(answer.promise);
+    const first = startAssignedRampOperation(operationId);
+    await jest.advanceTimersByTimeAsync(10_000);
+    // The agent left, came back and tapped again: the same start, with its key, waits a second time.
+    const again = startAssignedRampOperation(operationId);
+    await jest.advanceTimersByTimeAsync(10_000);
+    await expect(first).resolves.toMatchObject({ state: 'queued' });
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    answer.resolve(started());
+    await expect(again).resolves.toMatchObject({ state: 'confirmed', response: { operation: { status: 'InProgress' } } });
+    expect(mockApi.startRampOperation).toHaveBeenCalledTimes(1);
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
+  });
+
+  test('a refusal that comes after one screen gave up still reaches the newer tap of the same key', async () => {
+    const answer = hanging();
+    mockApi.transitionRampOperationService.mockReturnValueOnce(answer.promise);
+    const first = transitionRampOperationService(operationId, serviceId, completedRequest, { serviceName: 'Equipaje' });
+    await jest.advanceTimersByTimeAsync(10_000);
+    const [waiting] = await readFlightReportOutbox(accountId);
+    const again = sendFlightReportCommand(waiting.command, { idempotencyKey: waiting.idempotencyKey, discardRefused: true });
+    again.catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(10_000);
+    await expect(first).resolves.toEqual({ state: 'queued' });
+
+    answer.reject(new ElevantApiError({ status: 409, code: 'time_outside_operation_window' }));
+    await expect(again).rejects.toMatchObject({ code: 'conflict' });
+    expect(await readFlightReportOutbox(accountId)).toEqual([]);
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
+  });
+
+  test('an answer that arrived within the 20 s is the screen’s, even while the queue goes on', async () => {
+    const milestoneAnswer = hanging();
+    mockApi.recordRampMilestone.mockReturnValueOnce(milestoneAnswer.promise);
+    mockApi.transitionRampOperationService.mockImplementationOnce(async () => {
+      // Another tap while the service is on its way: the queue runs once more and hangs there.
+      await recordMilestone(otherOperationId, 'BLOCK_ON', new Date('2026-11-04T16:00:00.000Z'));
+      return transitioned('Completed');
+    });
+    const sent = transitionRampOperationService(operationId, serviceId, completedRequest, { serviceName: 'Equipaje' });
+    await jest.advanceTimersByTimeAsync(FLIGHT_REPORT_SCREEN_WAIT_MS);
+    await expect(sent).resolves.toMatchObject({ state: 'confirmed', occurredAt: '2026-11-04T16:00:00.000Z',
+      response: { service: { id: serviceId, status: 'Completed' } } });
+    expect(mockApi.recordRampMilestone).toHaveBeenCalledTimes(1);
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
+
+    milestoneAnswer.resolve(response());
+    await flushFlightReport();
+    expect(await readFlightReportOutbox(accountId)).toEqual([]);
   });
 });

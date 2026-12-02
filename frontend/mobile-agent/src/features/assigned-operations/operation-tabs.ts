@@ -38,6 +38,8 @@ export type OperationTabsInput = Readonly<{
   returned: boolean;
   /** The execution is closed for the agent (handed off, approved): the close has nothing left. */
   closed: boolean;
+  /** CN-58: OCC returned the operation and its correction is not open yet: the close offers it. */
+  correctionToOpen?: boolean;
 }>;
 
 const NONE: OperationTabProgress = { hint: null, tone: null, spoken: null };
@@ -74,14 +76,16 @@ export function operationTabProgress(input: OperationTabsInput): Readonly<Record
 
   const holds = handoffHoldsFor(input.requirements).length;
   const met = input.requirements.length - holds;
-  const cierre: OperationTabProgress = input.closed
-    ? DONE('ejecución cerrada')
-    : input.requirements.length === 0
-      ? NONE
-      : holds === 0
-        ? DONE('lista para entregar a OCC')
-        : { hint: `${met}/${input.requirements.length}`, tone: 'pending',
-          spoken: `${holds} ${holds === 1 ? 'requisito pendiente' : 'requisitos pendientes'} para entregar` };
+  const cierre: OperationTabProgress = input.correctionToOpen
+    ? { hint: '!', tone: 'warning', spoken: 'abre la corrección' }
+    : input.closed
+      ? DONE('ejecución cerrada')
+      : input.requirements.length === 0
+        ? NONE
+        : holds === 0
+          ? DONE('lista para entregar a OCC')
+          : { hint: `${met}/${input.requirements.length}`, tone: 'pending',
+            spoken: `${holds} ${holds === 1 ? 'requisito pendiente' : 'requisitos pendientes'} para entregar` };
 
   return { resumen, vuelo, servicios, documentos, cierre };
 }

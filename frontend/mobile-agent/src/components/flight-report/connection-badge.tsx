@@ -57,7 +57,8 @@ export function startFlightReportSync() {
  * Always-visible connection and queue state; tapping opens «Sincronización». While the tablet's clock is off by more
  * than ELEVANT tolerates, a notice says so (3-N18): the captured times are corrected anyway.
  */
-export function ConnectionBadge() {
+/** align="center" centra la píldora en una fila (el encabezado del inicio, junto al avatar). */
+export function ConnectionBadge({ align = 'start' }: { align?: 'start' | 'center' } = {}) {
   const [online, setOnline] = useState(true);
   const [clockOffset, setClockOffset] = useState(0);
   const [pending, setPending] = useState(0);
@@ -83,7 +84,7 @@ export function ConnectionBadge() {
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`${look.text}. Abrir sincronización`}
-        onPress={() => router.push('/sync')} style={({ pressed }) => [styles.badge, { backgroundColor: look.bg, borderColor: look.line },
+        onPress={() => router.push('/sync')} style={({ pressed }) => [styles.badge, align === 'center' && styles.centered, { backgroundColor: look.bg, borderColor: look.line },
           pressed && styles.pressed]}>
         <Ionicons name={look.icon} size={18} color={look.fg} />
         <Text style={[styles.text, { color: look.fg }]}>{look.text}</Text>
@@ -99,6 +100,7 @@ export function ConnectionBadge() {
 }
 
 const styles = StyleSheet.create({
+  centered: { alignSelf: 'center' },
   badge: { minHeight: touch.min - 12, flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'flex-start',
     borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: space.md + 2 },
   pressed: { opacity: 0.8 },

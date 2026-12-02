@@ -36,6 +36,34 @@ export function operationStatusTone(status: string): OperationStatusTone {
   return 'blue';
 }
 
+/** CN-46: the operation's state as the agent reads it: the label, its pill tone and whether the ramp is still being prepared. */
+export type OperationDisplayStatus = Readonly<{ label: string; tone: OperationStatusTone; preparing: boolean }>;
+
+type DisplayStatusInput = Pick<RampAssignedOperationResponse, 'turnaround' | 'operation'> & {
+  milestones?: readonly Readonly<{ code: string }>[] | null;
+};
+
+/**
+ * CN-46: an operation ELEVANT holds as started (InProgress) is not yet «En atención» while its aircraft has not reached
+ * the stand. Before the chocks it reads «Preparando · por llegar» (only the schedule is known), «Preparando · avión en
+ * ruta» (an arrival estimate is published) or «Preparando · esperando calzos» (landed, no milestone yet). From the
+ * «Bloqueo» (BLOCK_ON) or any other milestone of the Flight Report on, and for an operation that only departs, it is
+ * «En atención». Display only: ELEVANT's status, the actions and their guards do not change. Every other status keeps
+ * its own label and tone.
+ */
+export function operationDisplayStatus(operation: DisplayStatusInput): OperationDisplayStatus {
+  const { status } = operation.operation;
+  const served = { label: operationStatusLabel(status), tone: operationStatusTone(status), preparing: false } as const;
+  if (status !== 'InProgress' || !operation.turnaround.arrival) return served;
+  // The same reading as flightPhase (flight-status.ts) up to «En posición», kept here so this module does not load the
+  // Flight Report catalog: any milestone puts the aircraft on the stand, then the arrival's actual time, its estimate.
+  const { arrival, departure } = operation.turnaround;
+  if ((operation.milestones ?? []).length > 0 || departure?.actualAt) return served;
+  if (arrival.actualAt) return { label: 'Preparando · esperando calzos', tone: 'blue', preparing: true };
+  if (arrival.estimatedAt) return { label: 'Preparando · avión en ruta', tone: 'blue', preparing: true };
+  return { label: 'Preparando · por llegar', tone: 'blue', preparing: true };
+}
+
 export function serviceStatusLabel(status: string) {
   return serviceStatusLabels[status] ?? 'Estado por confirmar';
 }

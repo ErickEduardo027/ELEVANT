@@ -29,8 +29,13 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}), removeItem: jest.fn(async () => {}),
 }));
+const mockFlightReportListeners = new Set();
 jest.mock('../src/services/flight-report', () => ({
-  subscribeFlightReport: listener => { listener({ items: [], revisions: {} }); return () => {}; },
+  subscribeFlightReport: listener => {
+    mockFlightReportListeners.add(listener);
+    listener({ items: [], revisions: {} });
+    return () => { mockFlightReportListeners.delete(listener); };
+  },
 }));
 jest.mock('../src/services/mobile-change-feed', () => ({ subscribeMobileChanges: () => () => {} }));
 jest.mock('../src/components/flight-report/connection-badge', () => ({ ConnectionBadge: () => null }));
@@ -275,3 +280,63 @@ describe('plain words when ELEVANT refused, changed or did not confirm something
     }
   }, 30_000);
 });
+
+// CN-46: «Iniciar operación» does not put the aircraft on the stand. Before the chocks the start card and the success
+// notice say «Preparando», with what the ramp waits for, never «en atención».
+test('a start before the chocks reads «Preparando», not «en atención» (CN-46)', async () => {
+  const arrival = { flightNumber: 'EV101', origin: { iataCode: 'BWI' }, destination: { iataCode: 'PUJ' },
+    scheduledAt: '2026-10-05T11:00:00Z', estimatedAt: null, actualAt: '2026-10-05T11:05:00Z' };
+  const before = { ...assigned('Assigned'), turnaround: { ...assigned('Assigned').turnaround, arrival } };
+  const after = { ...assigned('InProgress'), turnaround: { ...assigned('InProgress').turnaround, arrival } };
+  mockStart.mockResolvedValue({ state: 'sent', response: { operation: after.operation } });
+  const tree = await render(before);
+  mockGetAssigned.mockResolvedValue({ source: 'network', operations: [after] });
+  await press(tree, 'INICIAR OPERACIÓN');
+
+  const text = screenText(tree);
+  expect(text).toContain('Operación iniciada');
+  expect(text).toContain('El inicio quedó registrado. La operación queda «Preparando · esperando calzos» y pasa a '
+    + '«En atención» con el bloqueo (calzos) o el primer hito.');
+  expect(text).toContain('Pasa a «En atención» con el bloqueo (calzos) o el primer hito del Flight Report.');
+  expect(text).not.toMatch(/Operación en atención|ya está en atención/);
+  await renderer.act(async () => tree.unmount());
+}, 30_000);
+
+test('once the «Bloqueo» is recorded the start card reads «Operación en atención» (CN-46)', async () => {
+  const arrival = { flightNumber: 'EV101', origin: { iataCode: 'BWI' }, destination: { iataCode: 'PUJ' },
+    scheduledAt: '2026-10-05T11:00:00Z', estimatedAt: null, actualAt: '2026-10-05T11:05:00Z' };
+  const onStand = { ...assigned('InProgress'), turnaround: { ...assigned('InProgress').turnaround, arrival },
+    milestones: [{ code: 'BLOCK_ON', actualAt: '2026-10-05T11:08:00Z' }] };
+  const tree = await render(onStand);
+  const text = screenText(tree);
+  expect(text).toContain('Operación en atención');
+  expect(text).not.toContain('Preparando');
+  await renderer.act(async () => tree.unmount());
+}, 30_000);
+
+// CN-46: the «Bloqueo» the agent records ends «Preparando» on the screen at once, while it waits in the device's queue
+// and once ELEVANT confirms it, without waiting for the next read of the operation.
+test('a «Bloqueo» recorded on the device ends «Preparando» without a new read (CN-46)', async () => {
+  const arrival = { flightNumber: 'EV101', origin: { iataCode: 'BWI' }, destination: { iataCode: 'PUJ' },
+    scheduledAt: '2026-10-05T11:00:00Z', estimatedAt: null, actualAt: '2026-10-05T11:05:00Z' };
+  const landed = { ...assigned('InProgress'), turnaround: { ...assigned('InProgress').turnaround, arrival },
+    milestones: [] };
+  const tree = await render(landed);
+  expect(screenText(tree)).toContain('Preparando · esperando calzos');
+  const reads = mockGetAssigned.mock.calls.length;
+  const emit = async snapshot => {
+    await renderer.act(async () => { for (const listener of mockFlightReportListeners) listener(snapshot); });
+  };
+
+  await emit({ items: [{ idempotencyKey: 'block-on', state: 'pending', attempts: 0, createdAt: '2026-10-05T11:08:00Z',
+    command: { kind: 'milestone', operationId, code: 'BLOCK_ON', occurredAt: '2026-10-05T11:08:00Z' } }],
+  revisions: {} });
+  expect(screenText(tree)).toContain('Operación en atención');
+  expect(screenText(tree)).not.toContain('Preparando');
+
+  await emit({ items: [], revisions: {}, confirmed: { [operationId]: { milestones: [{ code: 'BLOCK_ON' }] } } });
+  expect(screenText(tree)).toContain('Operación en atención');
+  expect(screenText(tree)).not.toContain('Preparando');
+  expect(mockGetAssigned.mock.calls.length).toBe(reads);
+  await renderer.act(async () => tree.unmount());
+}, 30_000);

@@ -1,7 +1,7 @@
 import type { RampAssignedOperationResponse } from '@elevant/api-client';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,7 +17,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AssignedOperationCard } from '../components/assigned-operation-card';
 import { MyPositionsCard } from '../components/my-positions-card';
 import { PrimaryButton } from '../components/ui';
-import { stationTimeZonesByCode } from '../features/assigned-operations/presentation';
+import { deviceDisplayStatus } from '../features/assigned-operations/device-display-status';
+import { stationTimeZonesByCode, type OperationDisplayStatus } from '../features/assigned-operations/presentation';
+import { subscribeFlightReport, type FlightReportSnapshot } from '../services/flight-report';
 import { subscribeMobileChanges } from '../services/mobile-change-feed';
 import {
   getAssignedOperations,
@@ -35,6 +37,7 @@ import { radius, space, touch } from '../theme/tokens';
 import { ConnectionBadge } from '../components/flight-report/connection-badge';
 import { useMinuteClock } from '../hooks/use-minute-clock';
 import { exitApplication } from '../utils/app-exit';
+import { OPERATIONS_RELOAD_MS, startForegroundInterval } from '../utils/foreground-interval';
 import { signOutPendingEvidenceNote } from '../utils/pending-evidence';
 import { resetToLogin } from '../utils/session-navigation';
 import { useLayoutClass } from '../utils/layout-class';
@@ -57,7 +60,10 @@ export default function HomeScreen() {
   const [sessionClosing, setSessionClosing] = useState(false);
   const [unsentOwn, setUnsentOwn] = useState(0);
   const requestRef = useRef<AbortController | null>(null);
+  const loadInFlightRef = useRef(false);
   const hasLoadedRef = useRef(false);
+  // CN-47/54: each periodic re-read also reaches the manifest shown beside the list, which runs no interval of its own.
+  const [detailReloadTick, setDetailReloadTick] = useState(0);
   const layoutClass = useLayoutClass();
   const expanded = layoutClass === 'expanded';
   const columns = layoutClass === 'medium' ? 2 : 1;
@@ -75,6 +81,7 @@ export default function HomeScreen() {
     requestRef.current?.abort();
     const request = new AbortController();
     requestRef.current = request;
+    loadInFlightRef.current = true;
 
     if (refresh) setRefreshing(true);
     else if (!silent) setLoading(true);
@@ -124,6 +131,7 @@ export default function HomeScreen() {
 
       if (!silent) setBlockingState('unavailable');
     } finally {
+      if (requestRef.current === request) loadInFlightRef.current = false;
       if (!request.signal.aborted) {
         setLoading(false);
         setRefreshing(false);
@@ -133,8 +141,29 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
-    return () => requestRef.current?.abort();
+    // CN-47/54: a new assignment or an ATA shows up within 45 s even when no change hint reaches the tablet. Only in
+    // the foreground and on the screen; a tick waits for a read already in flight and for the first loaded list.
+    const stopInterval = startForegroundInterval(() => {
+      if (!hasLoadedRef.current) return;
+      if (!loadInFlightRef.current) void load();
+      setDetailReloadTick(tick => tick + 1);
+    }, OPERATIONS_RELOAD_MS);
+    return () => {
+      stopInterval();
+      requestRef.current?.abort();
+      loadInFlightRef.current = false;
+    };
   }, [load]));
+
+  // CN-46: what the agent recorded on the device (a «Bloqueo» still in the queue, or confirmed before the next read)
+  // ends «Preparando» on the card and in the summary at once.
+  const [deviceQueue, setDeviceQueue] = useState<Pick<FlightReportSnapshot, 'items' | 'confirmed'>>(
+    { items: [], confirmed: {} });
+  useEffect(() => subscribeFlightReport(snapshot => setDeviceQueue(current =>
+    current.items === snapshot.items && current.confirmed === snapshot.confirmed
+      ? current : { items: snapshot.items, confirmed: snapshot.confirmed })), []);
+  const displayStatusOf = useCallback((item: RampAssignedOperationResponse) => deviceDisplayStatus(item, deviceQueue),
+    [deviceQueue]);
 
   // A new assignment, a stand change or OCC's decision shows up without pulling to refresh.
   useFocusEffect(useCallback(() => subscribeMobileChanges(resources => {
@@ -173,18 +202,18 @@ export default function HomeScreen() {
   const renderOperation = useCallback(
     ({ item }: { item: RampAssignedOperationResponse }) => (
       <View style={columns > 1 ? styles.gridCell : undefined}>
-        <AssignedOperationCard now={now} operation={item} onOpen={openOperation}
-          selected={expanded && item.operation.id === activeId} />
+        <AssignedOperationCard displayStatus={displayStatusOf(item)} now={now} operation={item}
+          onOpen={openOperation} selected={expanded && item.operation.id === activeId} />
       </View>
     ),
-    [activeId, columns, expanded, now, openOperation],
+    [activeId, columns, displayStatusOf, expanded, now, openOperation],
   );
 
   const stationCodes = actor?.stationScopes.map(scope => scope.stationCode).join(' · ') ?? 'Sin estación';
   // N11: times in the station's zone, which only the operations carry; without one, AVIAM's calendar.
   const timeZones = useMemo(() => stationTimeZonesByCode(operations), [operations]);
   const agentTimeZone = actor?.stationScopes.map(scope => timeZones.get(scope.stationCode)).find(Boolean);
-  const summary = useMemo(() => queueSummary(operations), [operations]);
+  const summary = useMemo(() => queueSummary(operations, displayStatusOf), [displayStatusOf, operations]);
   const today = formatStationDate(new Date(now), agentTimeZone);
 
   return (
@@ -196,7 +225,7 @@ export default function HomeScreen() {
             <Text style={styles.eyebrow}>{`Rampa ${stationCodes} · ${today}`}</Text>
             <Text numberOfLines={1} style={styles.name}>{actor?.displayName ?? 'Agente de rampa'}</Text>
           </View>
-          <ConnectionBadge />
+          <ConnectionBadge align="center" />
           <Pressable
             accessibilityHint="Muestra la cuenta y las opciones de sesión"
             accessibilityLabel="Abrir perfil del agente"
@@ -242,6 +271,10 @@ export default function HomeScreen() {
       {!loading && blockingState === null && operations.length > 0 && (
         <View accessibilityRole="summary" style={styles.summary}>
           <SummaryTile icon="airplane-outline" label="Asignadas" value={summary.total} />
+          {/* CN-46: a started operation whose aircraft has not reached the stand is «Preparando», not «En atención». */}
+          {summary.preparing > 0 && (
+            <SummaryTile icon="hourglass-outline" label="Preparando" value={summary.preparing} />
+          )}
           <SummaryTile icon="play-circle-outline" label="En atención" value={summary.active} tone="brand" />
           <SummaryTile icon="time-outline" label="En revisión OCC" value={summary.review} tone="info" />
           <SummaryTile icon="checkmark-done-outline" label="Aprobadas" value={summary.approved} tone="success" />
@@ -305,7 +338,7 @@ export default function HomeScreen() {
         />
         {expanded && activeId && (
           <View style={styles.splitDetail}>
-            <OperationDetail key={activeId} operationId={activeId} />
+            <OperationDetail key={activeId} operationId={activeId} embedded reloadTick={detailReloadTick} />
           </View>
         )}
         </View>
@@ -373,17 +406,20 @@ function initialsOf(name: string | null | undefined) {
 }
 
 /** The queue at a glance: how many operations the agent holds and where each one stands. */
-function queueSummary(operations: readonly RampAssignedOperationResponse[]) {
+function queueSummary(operations: readonly RampAssignedOperationResponse[],
+  displayStatusOf: (item: RampAssignedOperationResponse) => OperationDisplayStatus) {
   let active = 0;
+  let preparing = 0;
   let review = 0;
   let approved = 0;
   for (const item of operations) {
     const status = item.operation.status;
-    if (status === 'InProgress' || status === 'Returned') active += 1;
+    if (status === 'InProgress' && displayStatusOf(item).preparing) preparing += 1;
+    else if (status === 'InProgress' || status === 'Returned') active += 1;
     else if (status === 'PendingReview' || status === 'InReview') review += 1;
     else if (status === 'Approved') approved += 1;
   }
-  return { total: operations.length, active, review, approved };
+  return { total: operations.length, active, preparing, review, approved };
 }
 
 function QuickAction({ icon, label, spoken, onPress }: {

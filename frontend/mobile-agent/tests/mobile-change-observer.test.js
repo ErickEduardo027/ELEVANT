@@ -24,8 +24,9 @@ test('drains the account feed, reconciles on foreground and polls only while act
   f.getChanges.mockResolvedValueOnce({ changes: [change('notifications', 'c1')], nextCursor: 'c1', hasMore: true });
   f.getChanges.mockResolvedValueOnce({ changes: [change('operation_messages', 'c2')], nextCursor: 'c2', hasMore: false });
   await f.observer.start();
-  expect(f.getChanges).toHaveBeenNthCalledWith(1, expect.objectContaining({ sessionId: 'session-a' }), undefined);
-  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.anything(), 'c1');
+  expect(f.getChanges).toHaveBeenNthCalledWith(1, expect.objectContaining({ sessionId: 'session-a' }),
+    { from: 'latest' });
+  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.anything(), { after: 'c1' });
   expect(f.onChanges).toHaveBeenCalledWith(['notifications']);
   expect(f.onChanges).toHaveBeenCalledWith(['operation_messages']);
   f.listeners[0]('background');
@@ -33,7 +34,7 @@ test('drains the account feed, reconciles on foreground and polls only while act
   expect(f.getChanges).toHaveBeenCalledTimes(2);
   f.listeners[0]('active');
   await f.observer.reconcile();
-  expect(f.getChanges).toHaveBeenNthCalledWith(3, expect.anything(), 'c2');
+  expect(f.getChanges).toHaveBeenNthCalledWith(3, expect.anything(), { after: 'c2' });
   await f.observer.stop();
 });
 
@@ -43,7 +44,8 @@ test('resets the cursor when a different account logs in', async () => {
   await f.observer.start();
   f.getContext.mockResolvedValue(context('session-b', 'account-b'));
   await f.observer.reconcile();
-  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.objectContaining({ accountId: 'account-b' }), undefined);
+  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.objectContaining({ accountId: 'account-b' }),
+    { from: 'latest' });
   await f.observer.stop();
 });
 
@@ -54,8 +56,8 @@ test('does not advance on offline failure and retries with the same cursor', asy
   f.getChanges.mockRejectedValueOnce(new Error('offline'));
   await f.observer.reconcile();
   await jest.advanceTimersByTimeAsync(25_000);
-  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.anything(), 'c1');
-  expect(f.getChanges).toHaveBeenNthCalledWith(3, expect.anything(), 'c1');
+  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.anything(), { after: 'c1' });
+  expect(f.getChanges).toHaveBeenNthCalledWith(3, expect.anything(), { after: 'c1' });
   await f.observer.stop();
 });
 
@@ -106,4 +108,123 @@ test('a SignalR ChangedV1 wakes the REST cursor at once and hubs sleep in backgr
   expect(operations.start).toHaveBeenCalledTimes(2);
   await observer.stop();
   expect(operations.stop).toHaveBeenCalledTimes(2);
+});
+
+// CN-47/54: the first read of a session starts at the account's present and keeps the head an empty page carries, so
+// a change that comes after it is read with its cursor and none is skipped.
+test('the first read of a session asks from latest and anchors on the head of an empty page', async () => {
+  const f = fixture();
+  f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+  await f.observer.start();
+  expect(f.getChanges).toHaveBeenNthCalledWith(1, expect.anything(), { from: 'latest' });
+  expect(f.onChanges).not.toHaveBeenCalled();
+  f.getChanges.mockResolvedValueOnce({ changes: [change('ramp_operations', 'c1')], nextCursor: 'c1', hasMore: false });
+  await f.observer.reconcile();
+  expect(f.getChanges).toHaveBeenNthCalledWith(2, expect.anything(), { after: 'head' });
+  expect(f.onChanges).toHaveBeenCalledTimes(1);
+  expect(f.onChanges).toHaveBeenCalledWith(['ramp_operations']);
+  f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'c1', hasMore: false });
+  await f.observer.reconcile();
+  expect(f.getChanges).toHaveBeenNthCalledWith(3, expect.anything(), { after: 'c1' });
+  await f.observer.stop();
+});
+
+test('an account with no change yet reads from the beginning after its first empty page', async () => {
+  const f = fixture();
+  await f.observer.start();
+  f.getChanges.mockResolvedValueOnce({ changes: [change('notifications', 'c1')], nextCursor: 'c1', hasMore: false });
+  await f.observer.reconcile();
+  expect(f.getChanges.mock.calls.map(call => call[1])).toEqual([{ from: 'latest' }, {}]);
+  expect(f.onChanges).toHaveBeenCalledTimes(1);
+  expect(f.onChanges).toHaveBeenCalledWith(['notifications']);
+  await f.observer.stop();
+});
+
+test('a failed first read keeps asking from latest, and a new session starts from latest again', async () => {
+  const f = fixture();
+  f.getChanges.mockRejectedValueOnce(new Error('offline'));
+  await f.observer.start();
+  f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head-a', hasMore: false });
+  await f.observer.reconcile();
+  f.getContext.mockResolvedValue(context('session-b', 'account-a'));
+  await f.observer.reconcile();
+  expect(f.getChanges.mock.calls.map(call => call[1])).toEqual([{ from: 'latest' }, { from: 'latest' },
+    { from: 'latest' }]);
+  await f.observer.stop();
+});
+
+test('kick connects the hubs and reads the feed at once after a sign-in, without waiting for the poll', async () => {
+  const listeners = [];
+  const appState = { currentState: 'active', addEventListener: jest.fn((name, listener) => {
+    listeners.push(listener);
+    return { remove: jest.fn() };
+  }) };
+  const operations = hub();
+  operations.start.mockImplementationOnce(() => Promise.reject(new Error('no session')));
+  const getContext = jest.fn().mockRejectedValue(new Error('no session'));
+  const getChanges = jest.fn().mockResolvedValue({ changes: [], nextCursor: 'head', hasMore: false });
+  const observer = createMobileChangeObserver({ appState, hubs: [operations], getContext, getChanges,
+    onChanges: jest.fn() });
+  await observer.start();
+  await Promise.resolve();
+  expect(getChanges).not.toHaveBeenCalled();
+  expect(operations.state).toBe('Disconnected');
+  getContext.mockResolvedValue(context());
+  await observer.kick();
+  expect(operations.start).toHaveBeenCalledTimes(2);
+  expect(getChanges).toHaveBeenCalledTimes(1);
+  expect(getChanges).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'session-a' }),
+    { from: 'latest' });
+  await observer.stop();
+  await observer.kick();
+  expect(getChanges).toHaveBeenCalledTimes(1);
+});
+
+// CN-47/54: from the present, the anchor skips what changed before it. When the first read failed (the tablet opened
+// without signal) or a hint arrived while it was on its way, the anchor announces every resource once so each screen
+// re-reads through REST; an anchor read at once announces nothing.
+describe('the anchor announces what it may have skipped (CN-47/54)', () => {
+  const { MOBILE_CHANGE_RESOURCES } = require('../src/services/mobile-change-observer');
+
+  test('a first read that failed: the anchor that follows announces every resource once', async () => {
+    const f = fixture();
+    f.getChanges.mockRejectedValueOnce(new Error('offline'));
+    await f.observer.start();
+    expect(f.onChanges).not.toHaveBeenCalled();
+    f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await f.observer.reconcile();
+    expect(f.onChanges).toHaveBeenCalledTimes(1);
+    expect(f.onChanges).toHaveBeenCalledWith(MOBILE_CHANGE_RESOURCES);
+    expect(MOBILE_CHANGE_RESOURCES).toEqual(expect.arrayContaining(['ramp_operations', 'notifications',
+      'operation_messages', 'ramp_schedule', 'attendance_draft']));
+
+    f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await f.observer.reconcile();
+    expect(f.onChanges).toHaveBeenCalledTimes(1);
+    expect(f.getChanges.mock.calls.map(call => call[1])).toEqual([{ from: 'latest' }, { from: 'latest' },
+      { after: 'head' }]);
+    await f.observer.stop();
+  });
+
+  test('a hint that arrives while the anchor is on its way is announced', async () => {
+    const f = fixture();
+    let answer;
+    f.getChanges.mockReturnValueOnce(new Promise(done => { answer = done; }));
+    const started = f.observer.start();
+    await Promise.resolve();
+    const hinted = f.observer.reconcile();
+    answer({ changes: [], nextCursor: 'head', hasMore: false });
+    await started;
+    await hinted;
+    expect(f.onChanges).toHaveBeenCalledWith(MOBILE_CHANGE_RESOURCES);
+    await f.observer.stop();
+  });
+
+  test('an anchor read at once announces nothing', async () => {
+    const f = fixture();
+    f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await f.observer.start();
+    expect(f.onChanges).not.toHaveBeenCalled();
+    await f.observer.stop();
+  });
 });

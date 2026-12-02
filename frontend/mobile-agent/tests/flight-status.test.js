@@ -59,6 +59,26 @@ describe('the phase', () => {
   test('a cancelled operation is cancelled whatever was recorded', () => {
     expect(flightPhase(operation({ status: 'Cancelled', milestones: [{ code: 'PUSHBACK' }] }))).toBe('cancelled');
   });
+
+  // CN-46: the chip of a started operation reads «Preparando» exactly while the strip has not reached «En posición».
+  test('a started operation is «Preparando» exactly while the aircraft has not reached the stand (CN-46)', () => {
+    const { operationDisplayStatus } = require('../src/features/assigned-operations/presentation');
+    const landed = leg({ actualAt: '2026-11-24T15:10:00.000Z' });
+    const cases = [
+      [operation({ arrival: leg({}) }), 'Preparando · por llegar'],
+      [operation({ arrival: leg({ estimatedAt: '2026-11-24T15:10:00.000Z' }) }), 'Preparando · avión en ruta'],
+      [operation({ arrival: landed }), 'Preparando · esperando calzos'],
+      [operation({ arrival: landed, milestones: [{ code: 'BLOCK_ON' }] }), 'En atención'],
+      [operation({ arrival: leg({}), milestones: [{ code: 'LOAD_SHEET' }] }), 'En atención'],
+      [operation({ arrival: landed, milestones: [{ code: 'BOARDING' }] }), 'En atención'],
+      [operation({ arrival: landed, departure: leg({ actualAt: '2026-11-24T16:00:00.000Z' }) }), 'En atención'],
+    ];
+    for (const [item, label] of cases) {
+      const shown = operationDisplayStatus(item);
+      expect(shown.label).toBe(label);
+      expect(shown.preparing).toBe(['scheduled', 'enroute', 'landed'].includes(flightPhase(item)));
+    }
+  });
 });
 
 test('the ground time goes from the arrival’s best time to the departure’s', () => {
