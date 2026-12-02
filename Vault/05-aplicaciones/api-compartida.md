@@ -120,6 +120,15 @@ validadores y consumidores afectados; los clientes nunca importan tipos EF.
 Una respuesta que lee la APK desplegada no gana claves nuevas: sus validadores
 rechazan las desconocidas.
 
+*1 de diciembre de 2026 (CN-34, en la rama `fix/paquetes-orden-y-estimacion`,
+todavía sin desplegar en el VPS):* la única excepción es la respuesta de
+`GET finance/invoicing/pending-operations`, que gana el campo opcional y
+anulable `estimatedTax`: el ITBIS estimado línea a línea, como la factura.
+Solo la consume AVIAM Web. Ni la APK ni el portal leen esa respuesta. La web
+desplegada antes del cambio rechaza la clave desconocida, así que «Por
+facturar» responde con error de contrato durante los minutos que pasan entre el
+despliegue de la API y el de la web. Las dos se despliegan juntas.
+
 ## Escrituras, versiones y errores
 
 - **Idempotencia.** El mismo cuerpo con la misma clave devuelve el resultado

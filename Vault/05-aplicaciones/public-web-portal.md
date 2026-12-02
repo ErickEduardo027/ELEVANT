@@ -190,6 +190,17 @@ propio del formulario («Complete este campo.») no se mezcla con su nombre
 ([vencimiento](../../frontend/public-web/src/lib/card-expiry.ts) y
 [pruebas](../../frontend/public-web/tests/unit/card-payment-panel.test.tsx)).
 
+*1 de diciembre de 2026 (CN-50 y CN-52, en la rama
+`fix/paquetes-orden-y-estimacion`, todavía sin desplegar en el VPS):* el
+«Monto» de la Orden de Servicio en el detalle de una operación sale de la
+instantánea firmada ([detalle](../../frontend/public-web/src/components/portal/AirlinePortalPage.tsx)),
+y el portal no cambia. Cuando la API cambie, una Orden firmada después del
+cambio bajo un paquete por escala o por vuelo trae el paquete: la base y los
+excedentes, con los servicios cubiertos en 0. El monto coincide entonces con
+la factura. Una Orden firmada antes del cambio y ya entregada (pendiente de
+revisión, en revisión o aprobada) conserva su monto firmado (por ejemplo,
+USD 482 frente a los USD 380 facturados).
+
 **Historia (retirado del producto).** Antes de la fase 4, la aerolínea podía
 registrar una disputa persistente e idempotente de líneas de una prefactura
 `Submitted` propia, Finanzas la resolvía manteniendo o anulando la prefactura,

@@ -145,6 +145,7 @@ function IssueConfirmDialog({ data, open, onClose }) {
       <dt className="font-semibold">Aerolínea</dt><dd>{summary.airlineName}</dd>
       <dt className="font-semibold">Operaciones</dt><dd>{summary.count}</dd>
       <dt className="font-semibold">Neto estimado</dt><dd>{money(summary.net, summary.currency)}</dd>
+      <dt className="font-semibold">ITBIS estimado</dt><dd>{money(summary.tax, summary.currency)}</dd>
       <dt className="font-semibold">Total estimado</dt><dd>{money(summary.total, summary.currency)} con ITBIS 18 %</dd>
     </dl>
     <p className="mt-2 text-xs">El importe final lo calcula la factura con paquetes, mínimos y cargos.</p>

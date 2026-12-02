@@ -65,6 +65,17 @@ describe("«Por facturar» (phase 4, block A)", () => {
       .toBe(false);
   });
 
+  it("accepts the per-line ITBIS estimate only as optional money (CN-34)", () => {
+    const withTax = (estimatedTax: unknown) => ({ ...page, operations: [{ ...operation, estimatedTax }] });
+    // An API that predates the field still validates; the server fills it, null stays tolerated.
+    expect(isFinancePendingOperationsResponse(page, stationId)).toBe(true);
+    expect(isFinancePendingOperationsResponse(withTax(20.7), stationId)).toBe(true);
+    expect(isFinancePendingOperationsResponse(withTax(0), stationId)).toBe(true);
+    expect(isFinancePendingOperationsResponse(withTax(null), stationId)).toBe(true);
+    for (const wrong of [-0.01, "20.70", Number.NaN, Number.POSITIVE_INFINITY, {}])
+      expect(isFinancePendingOperationsResponse(withTax(wrong), stationId)).toBe(false);
+  });
+
   it("closes operations without charge with the key of the intent and validates the answer", async () => {
     const calls: Array<{ url: string; key: string | null; body: unknown }> = [];
     let status = 201;

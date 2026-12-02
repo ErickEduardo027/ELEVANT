@@ -39,6 +39,12 @@ describe('invoicingService (phase 4, block A)', () => {
     expect(mocks.createClient.mock.calls[0][0].getAccessToken()).toBe('finance-token');
   });
 
+  it('carries the per-line ITBIS estimate of each pending operation untouched (CN-34)', async () => {
+    const operation = { operationId: 'op-1', estimatedNet: 20.5, estimatedTax: 3.7 };
+    mocks.pending.mockResolvedValue({ operations: [operation] });
+    await expect(getFinancePendingOperations({ stationId, limit: 50 })).resolves.toEqual({ operations: [operation] });
+  });
+
   it('sends the session to sign in again on a 401', async () => {
     mocks.issue.mockRejectedValue(problem(401));
     await expect(issueInvoiceFromOperations({ stationId })).rejects.toMatchObject({ status: 401 });

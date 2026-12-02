@@ -44,12 +44,15 @@ public sealed record FinancePendingServiceResponse(Guid ServiceId, string Servic
 
 /// <summary>
 /// A pending operation: its version, the invoice lines it adds (each service, its charges and its contractual minimum),
-/// the estimated net and every code that blocks it (empty when it is ready).
+/// the estimated net and every code that blocks it (empty when it is ready). CN-34: the net counts packages as the
+/// invoice does; <c>EstimatedTax</c> (optional, added after the first clients) is the ITBIS of the same lines, rounded
+/// line by line as the invoice rounds it.
 /// </summary>
 public sealed record FinancePendingOperationResponse(Guid OperationId, string Version, string OperationCode,
     DateOnly OperationDate, Guid AirlineId, string AirlineName, string FlightNumber, string? ContractCode,
     string? CurrencyCode, int ServiceCount, int LineEstimate, decimal EstimatedNet, bool Ready,
-    IReadOnlyList<string> BlockingReasons, IReadOnlyList<FinancePendingServiceResponse> Services);
+    IReadOnlyList<string> BlockingReasons, IReadOnlyList<FinancePendingServiceResponse> Services,
+    decimal? EstimatedTax = null);
 
 /// <summary>
 /// «Por facturar» (4-N16): the station's pending operations from the oldest, a page at a time; <c>NextCursor</c> is

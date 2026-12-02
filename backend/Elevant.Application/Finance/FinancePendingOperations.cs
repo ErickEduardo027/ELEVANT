@@ -21,12 +21,15 @@ public sealed record FinancePendingServiceData(Guid ServiceId, string ServiceCod
 /// <summary>
 /// A pending operation: its version (the expected version of an issuance or a closure), the lines it adds to an
 /// invoice (<see cref="LineEstimate"/>: each service, its charges and its contractual minimum), the estimated net and
-/// every reason that blocks it, valuation of its charges included (4-N18).
+/// every reason that blocks it, valuation of its charges included (4-N18). CN-34: the net counts packages as the
+/// invoice does, and <see cref="EstimatedTax"/> is the ITBIS of those same lines, rounded line by line as the invoice
+/// rounds it (optional: an older reader without it estimates the ITBIS on the net).
 /// </summary>
 public sealed record FinancePendingOperationData(Guid OperationId, string Version, string OperationCode,
     DateOnly OperationDate, Guid AirlineId, string AirlineName, string FlightNumber, string? ContractCode,
     string? CurrencyCode, int ServiceCount, int LineEstimate, decimal EstimatedNet, bool Ready,
-    IReadOnlyList<string> BlockingReasons, IReadOnlyList<FinancePendingServiceData> Services);
+    IReadOnlyList<string> BlockingReasons, IReadOnlyList<FinancePendingServiceData> Services,
+    decimal? EstimatedTax = null);
 
 /// <summary>The airlines with pending operations in the period, whatever the airline filter.</summary>
 public sealed record FinancePendingAirlineData(Guid AirlineId, string AirlineName, int PendingCount);
