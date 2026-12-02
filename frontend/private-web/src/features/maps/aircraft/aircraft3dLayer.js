@@ -5,7 +5,7 @@ import { buildAircraftGeometry, triangleCount, withLiveryZones } from './aircraf
 import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
-import { SHADOW, eyeInFrame, linearRgb, mercatorFrame, poseMatrix } from './instancePlan';
+import { SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix } from './instancePlan';
 import { LIVERY_ROWS, createLiveryMaterial, createLiveryTextures, liveryFont, tintLogo } from './liveryMaterial';
 import { buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
@@ -1466,12 +1466,14 @@ export function createAircraft3dLayer({
     held.contact.material.color.setScalar(strength);
     held.contact.visible = quality.shadows && strength > 0;
     const moving = detail.gsMs > 0.5 || detail.lights?.beacon === true;
-    // SEG-12: how far the eye is from the model, in the model's own metres, so that its lights stay points up close.
+    // SEG-12: how far the eye is from the model, in the model's own metres, so that its lights stay points up close;
+    // and (1-dic) the eye in the model's own frame, so each lamp shrinks for its own distance (eyeInModel).
     const eye = eyeInFrame(detailCamera.projectionMatrixInverse.elements);
     const viewDistanceM = eye === null ? null
       : Math.hypot(eye[0], eye[1], eye[2] - detail.heightM) / scale;
+    const viewEye = eye === null ? null : eyeInModel(eye, held.model.object.matrix.elements);
     held.model.setState({ gearDown: detail.gearDown, lights: detail.lights ?? {}, timeMs: time, night,
-      propellerRpm: moving ? PROPELLER_RPM : 0, viewDistanceM });
+      propellerRpm: moving ? PROPELLER_RPM : 0, viewDistanceM, viewEye });
     // HOTFIX-3D: drawn once its programs are ready; until then the map draws again when they are.
     if (held.readyOn !== renderer) {
       const ready = [held.model.object, held.shadow, held.contact]

@@ -252,6 +252,32 @@ export function eyeInFrame(inverse) {
 }
 
 /**
+ * SEG-12 (1-dic): the eye `eye` `[x, y, z]` of a frame brought into a model's own frame, from the model's affine matrix
+ * `matrix` (16 numbers, column-major, as poseMatrix writes it: the model's metres to the frame's): `[x, y, z]`, or null
+ * when the matrix is not 16 finite numbers or cannot be inverted. The detailed aircraft shrinks each lamp for its own
+ * distance to this eye, not the distance to its origin.
+ */
+export function eyeInModel(eye, matrix) {
+  if (eye == null || eye.length !== 3 || matrix == null || matrix.length !== 16) return null;
+  if (![...eye, ...matrix].every(finite)) return null;
+  // The upper 3 × 3 block a (a[row][column] = matrix[4 · column + row]) and the translation t.
+  const a = (row, column) => matrix[4 * column + row];
+  const d = [eye[0] - matrix[12], eye[1] - matrix[13], eye[2] - matrix[14]];
+  const c00 = a(1, 1) * a(2, 2) - a(1, 2) * a(2, 1);
+  const c01 = a(1, 2) * a(2, 0) - a(1, 0) * a(2, 2);
+  const c02 = a(1, 0) * a(2, 1) - a(1, 1) * a(2, 0);
+  const det = a(0, 0) * c00 + a(0, 1) * c01 + a(0, 2) * c02;
+  if (!(Math.abs(det) > 1e-12)) return null;
+  // The inverse is the adjugate over the determinant: row i of the inverse is column i of the cofactors.
+  const inverse = [
+    [c00, a(0, 2) * a(2, 1) - a(0, 1) * a(2, 2), a(0, 1) * a(1, 2) - a(0, 2) * a(1, 1)],
+    [c01, a(0, 0) * a(2, 2) - a(0, 2) * a(2, 0), a(0, 2) * a(1, 0) - a(0, 0) * a(1, 2)],
+    [c02, a(0, 1) * a(2, 0) - a(0, 0) * a(2, 1), a(0, 0) * a(1, 1) - a(0, 1) * a(1, 0)],
+  ];
+  return inverse.map(row => (row[0] * d[0] + row[1] * d[1] + row[2] * d[2]) / det);
+}
+
+/**
  * Where a model pitches and banks (CN-30): over its main wheels, a little behind the middle of its length, about the
  * axis of its fuselage (aircraft/aircraftDetail.js says the same of its detailed model).
  */

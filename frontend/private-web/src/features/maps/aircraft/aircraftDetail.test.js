@@ -134,6 +134,19 @@ describe('the detailed 3D aircraft (CN-30)', () => {
       expect(mesh.scale.x).toBeCloseTo(expected.lamp, 9);
       if (glow !== null) expect(glow.scale.x).toBeCloseTo(expected.halo, 9);
     }
+    // 1-dic: with the eye in the model's frame each lamp shrinks for its own distance. An eye 6 m behind the tail light
+    // keeps that light (and its halo) a point although the model's origin is some 25 m away.
+    const tailLight = model.lights.nav[2];
+    const at = tailLight.mesh.position;
+    const eye = [at.x, at.y - 6, at.z];
+    model.setState({ lights: {}, timeMs: 0, night: true, viewDistanceM: Math.hypot(...eye), viewEye: eye });
+    const tail = lightScales(6, lampRadius);
+    expect(tailLight.mesh.scale.x).toBeCloseTo(tail.lamp, 9);
+    expect(tailLight.glow.scale.x).toBeCloseTo(tail.halo, 9);
+    expect(tailLight.glow.scale.x).toBeLessThan(lightScales(Math.hypot(...eye), lampRadius).halo);
+    const tip = model.lights.nav[0].mesh.position;
+    const tipScales = lightScales(Math.hypot(eye[0] - tip.x, eye[1] - tip.y, eye[2] - tip.z), lampRadius);
+    expect(model.lights.nav[0].mesh.scale.x).toBeCloseTo(tipScales.lamp, 9);
     // Without a distance (or from far) the lights keep their size.
     model.setState({ lights: {}, timeMs: 0, night: true, viewDistanceM: null });
     expect(model.lights.nav.every(({ mesh, glow }) => mesh.scale.x === 1 && glow.scale.x === 1)).toBe(true);
