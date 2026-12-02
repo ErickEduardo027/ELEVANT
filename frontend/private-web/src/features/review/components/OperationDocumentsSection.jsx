@@ -83,8 +83,12 @@ function DamageMarks({ operationId, marks, timeZone }) {
   );
 }
 
-/** Who signed a form's role, who must sign it again (its content changed after the signature) and who is pending. */
-function SignatureState({ signature, stale }) {
+/**
+ * Who signed a form's role, who must sign it again (its content changed after the signature) and who is pending. The
+ * coordinator never blocks anything (CN-36): OCC's approval checks only the Service Order, so an unsigned coordinator
+ * reads «Sin firma del coordinador · no requerida», not «Pendiente».
+ */
+function SignatureState({ role, signature, stale }) {
   const { t } = useTranslation(reviewMessages);
   if (signature) return <span className="font-semibold text-occ-text">{t('documents.signed', { name: signature.signerName })}</span>;
   if (stale) {
@@ -95,7 +99,7 @@ function SignatureState({ signature, stale }) {
       </span>
     );
   }
-  return <span className="text-occ-muted">{t('documents.pending')}</span>;
+  return <span className="text-occ-muted">{t(role === 'Coordinator' ? 'documents.coordinatorOptional' : 'documents.pending')}</span>;
 }
 
 /**
@@ -161,7 +165,7 @@ export default function OperationDocumentsSection({ operationId, timeZone }) {
                   {document.requiredRoles.map(role => (
                     <li key={role} className="flex justify-between gap-2">
                       <span className="min-w-0 text-occ-muted">{roles[role] ?? role}</span>
-                      <SignatureState signature={document.signatures.find(item => item.role === role)}
+                      <SignatureState role={role} signature={document.signatures.find(item => item.role === role)}
                         stale={document.staleRoles.includes(role)} />
                     </li>
                   ))}

@@ -40,6 +40,19 @@ describe('OperationDocumentsSection (ADR-0032)', () => {
     await waitFor(() => expect(mocks.download).toHaveBeenCalledWith(operationId, order));
   });
 
+  it('says an unsigned coordinator is not required instead of «Pendiente» (CN-36)', async () => {
+    const bridge = {
+      kind: 'BridgeChecklist', number: 'PUJ000000006', title: 'Checklist de puente', formCode: 'F-RAM-PB 01',
+      contentSha256: 'b'.repeat(64), requiredRoles: ['BridgeOperator', 'Coordinator'],
+      signatures: [], staleRoles: [], isFullySigned: false, summary: {},
+    };
+    mocks.get.mockResolvedValue({ operationId, documents: [bridge], damageMarks: [] });
+    render(<OperationDocumentsSection operationId={operationId} />);
+    expect(await screen.findByText('Sin firma del coordinador · no requerida')).toBeTruthy();
+    // Another unsigned role is still pending.
+    expect(screen.getAllByText('Pendiente')).toHaveLength(1);
+  });
+
   it('lists the damages in the station time and opens a photo only on demand (3-K)', async () => {
     const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
     const revokeObjectURL = vi.fn();
