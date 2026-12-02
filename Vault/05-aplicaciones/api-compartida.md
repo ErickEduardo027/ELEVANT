@@ -145,6 +145,18 @@ despliegue de la API y el de la web. Las dos se despliegan juntas.
   `legacy_finance_route_retired` ([FinanceResults](../../backend/Elevant.Api/Controllers/FinanceResults.cs)).
   Una excepción inesperada produce un 500 genérico con `traceId`, sin texto
   interno.
+- **Agente no elegible (1 de diciembre de 2026, rama sin desplegar).** En
+  `POST occ/planning/turnarounds/{id}/assignment`, asignar un agente que no es
+  elegible responde 409 `agent_not_eligible` con el título «El agente no es
+  elegible para este vuelo.», `reasons` en el orden de la política de
+  elegibilidad y `missingPermits` con los nombres de los permisos que le
+  faltan, los mismos que dan las opciones; cada lista se omite cuando está
+  vacía ([OccPlanningController](../../backend/Elevant.Api/Controllers/OccPlanningController.cs)).
+  Un agente que no está entre los candidatos de la estación recibe el código
+  sin motivos. Los demás conflictos de la asignación (agente desconocido,
+  asignación abierta, contrato o servicios, checklist) siguen sin código, y
+  unas opciones viejas siguen respondiendo 412. No cambian el DTO ni el
+  OpenAPI.
 
 ## Tiempo real
 

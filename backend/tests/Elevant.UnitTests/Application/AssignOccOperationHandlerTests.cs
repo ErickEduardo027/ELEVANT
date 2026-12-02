@@ -71,6 +71,90 @@ public sealed class AssignOccOperationHandlerTests
 
         Assert.Equal(expectedFailure, result.Failure);
         Assert.Null(result.Assignment);
+        // CN-62: only an agent who is not eligible names the refusal; every other failure keeps no code.
+        Assert.Null(result.Code);
+        Assert.Empty(result.Reasons);
+        Assert.Empty(result.MissingPermits);
+    }
+
+    /// <summary>
+    /// CN-62: the store refuses an agent who is not eligible with the reasons GET options gives (in the policy's order)
+    /// and the permits the stand requires that the agent lacks; the handler keeps all three for the screen.
+    /// </summary>
+    [Fact]
+    public async Task AnIneligibleAgentRefusalKeepsTheCodeTheReasonsAndTheMissingPermits()
+    {
+        var store = new StubCommandStore(OccAssignmentWriteResult.NotEligible(
+            ["qualification_not_current", "airport_id_not_current", "required_permit_missing"],
+            ["Carnet de zona restringida"]));
+        var handler = new AssignOccOperationHandler(
+            new StubActorContextResolver(CreateActor()),
+            store);
+
+        var result = await handler.HandleAsync(
+            CreateCommand(),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Assignment);
+        Assert.Equal(OccPlanningFailure.Conflict, result.Failure);
+        Assert.Equal("agent_not_eligible", result.Code);
+        Assert.Equal(
+            ["qualification_not_current", "airport_id_not_current", "required_permit_missing"],
+            result.Reasons);
+        Assert.Equal(["Carnet de zona restringida"], result.MissingPermits);
+    }
+
+    /// <summary>CN-62: an agent who is no longer a candidate of the station is refused with the code and no reasons.</summary>
+    [Fact]
+    public async Task AnAgentOutsideTheCandidatesIsRefusedWithTheCodeAndNoReasons()
+    {
+        var store = new StubCommandStore(OccAssignmentWriteResult.NotEligible());
+        var handler = new AssignOccOperationHandler(
+            new StubActorContextResolver(CreateActor()),
+            store);
+
+        var result = await handler.HandleAsync(
+            CreateCommand(),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(OccPlanningFailure.Conflict, result.Failure);
+        Assert.Equal("agent_not_eligible", result.Code);
+        Assert.Empty(result.Reasons);
+        Assert.Empty(result.MissingPermits);
+    }
+
+    /// <summary>
+    /// CN-62: the refusal names exactly what <see cref="OccAgentEligibilityPolicy"/> gives for the agent, so the
+    /// assignment and GET options never disagree.
+    /// </summary>
+    [Fact]
+    public void TheRefusalOfAnIneligibleAgentCarriesThePolicysReasonsAndPermitNames()
+    {
+        var candidate = new OccAgentCandidateData(
+            AgentId,
+            "Riley Ramp",
+            "DEV-RA-001",
+            IsActive: true,
+            HasMobileAccount: true,
+            HasStationScope: true,
+            HasTerminalScope: true,
+            HasCurrentQualification: false,
+            HasCurrentAirportId: true,
+            HasCurrentRampDriverLicense: true,
+            HasCompatibleShift: true,
+            OperationalPositionId: Guid.Parse("52000000-0000-7000-8000-000000000001"),
+            HasAssignmentConflict: false,
+            RequiredPermits: [new RequiredPermitFact("ZONA-RESTRINGIDA", "Carnet de zona restringida")]);
+        var option = OccAgentEligibilityPolicy.Evaluate(candidate);
+
+        var refusal = OccAssignmentWriteResult.NotEligible(option.EligibilityReasons, option.MissingPermits);
+
+        Assert.False(refusal.IsSuccess);
+        Assert.Equal(OccAssignmentWriteFailure.Conflict, refusal.Failure);
+        Assert.Equal(OccAssignmentWriteResult.AgentNotEligibleCode, refusal.Code);
+        Assert.Equal(["qualification_not_current", "required_permit_missing"], refusal.Reasons);
+        Assert.Equal(["Carnet de zona restringida"], refusal.MissingPermits);
     }
 
     [Theory]

@@ -153,7 +153,9 @@ En la rama de la fase 3 ([ADR-0029](../../docs/adr/0029-ramp-realtime-alerts-and
 [RampOperationChangeWriter](../../database/DevelopmentDB/Elevant.Persistence/Operations/RampOperationChangeWriter.cs)
 reparte las pistas de cada escritura de rampa. Las escrituras son: asignación, inicio,
 checklist, servicio, incidente, recargo, corrección, entrega, decisión de OCC y cambio de
-posición. Las pistas son:
+posición. En la rama del 1 de diciembre de 2026, sin desplegar, se suman la lectura del feed
+de vuelos y el reloj del vuelo demo cuando mueven la ETA o la ATA de un tramo con agente
+asignado (sección siguiente). Las pistas son:
 
 - `occ_planning` para OCC;
 - `ramp_operations` para los agentes asignados;
@@ -182,6 +184,66 @@ Desconecta los hubs en segundo plano y conserva el sondeo de respaldo.
 **Pruebas.** La [prueba SQL](../../backend/tests/Elevant.IntegrationTests/Persistence/SqlServerMigrationTests.Realtime.cs)
 cubre el aviso a ambos lados, los no leídos, el «Visto» y que el cursor nunca retrocede. Esto
 **no** demuestra todavía latencia en el VPS ni entrega con la app cerrada.
+
+## Cambios del vuelo para el agente y avisos resueltos (CN-47/48/54)
+
+*1 de diciembre de 2026.* Esta sección describe la rama `fix/avisos-y-api-operaciones`, que
+todavía no está en `Development` ni en el VPS. Nada de esto está verificado en el VPS.
+
+**El vuelo avisa al agente asignado (CN-47/54).** Antes, la lectura del feed de vuelos y el
+reloj del vuelo demo cambiaban la ETA o la ATA de un tramo sin avisar a la tablet: el agente
+solo veía el cambio al releer por otra causa.
+[FlightLegAgentNotices](../../database/DevelopmentDB/Elevant.Persistence/Operations/FlightLegAgentNotices.cs)
+guarda las horas estimada y real de cada tramo antes de sobrescribirlas y, antes de guardar,
+revisa qué tramos cambiaron.
+
+- **Pista.** Por cada operación con una asignación abierta cuyo tramo cambió, anuncia
+  `ramp_operations` solo a los agentes asignados
+  (`RampOperationChangeWriter.AnnounceToAgents`), sin repetir la pista `occ_planning` que ya
+  emiten esas escrituras. Una operación sin asignación abierta no anuncia nada nuevo.
+- **Avisos `flight_changed`.** Cada agente asignado recibe uno cuando aparece la hora real de
+  llegada (el aterrizaje) y otro cuando el tramo cambia y su estimada queda 15 minutos o más
+  detrás de la programada mientras no tiene hora real. Es uno por agente y tramo: un retraso
+  mayor después no vuelve a avisar, los vaivenes de menos de 15 minutos solo dan la pista, y
+  un agente asignado a un vuelo que ya iba retrasado recibe el aviso en el siguiente cambio
+  del tramo. Solo avisa mientras el agente trabaja la operación (planificada, asignada, en
+  curso o devuelta); una operación entregada o aprobada solo recibe la pista.
+- **Sin repetición.** El origen del aviso es un UUID determinista por tramo y evento
+  (`landed` o `delayed`, SHA-256 del UUID del tramo y el evento). Antes de insertar se mira
+  la base y lo ya agregado en la misma escritura, así que la misma lectura ingerida otra vez
+  no repite ni la pista ni el aviso, y el índice único (destinatario, tipo, origen) de
+  `ops.operational_notifications` nunca rechaza la escritura.
+- **Junto con las horas.** En el feed, la pista y los avisos se agregan antes del guardado
+  que escribe las horas nuevas del tramo, así que se confirman juntos.
+- **Dónde.** La ingestión de propuestas del feed
+  ([EfFlightFeedSyncStore](../../database/DevelopmentDB/Elevant.Persistence/Integration/EfFlightFeedSyncStore.cs))
+  y el vuelo demo
+  ([EfDemoFlightStore](../../database/DevelopmentDB/Elevant.Persistence/Integration/EfDemoFlightStore.cs)):
+  el toque en tierra, el despegue y «Terminar demo».
+
+No hay tipos de aviso, pistas ni claves nuevas: la tablet recibe una pista `ramp_operations`
+y un aviso `flight_changed` como los que ya conocía.
+
+**La decisión resuelve los avisos de entrega (CN-48).** Antes, aprobar o devolver una entrega
+dejaba sin leer los avisos `operation_submitted` de OCC, y la insignia de «Revisión» no
+coincidía con «Por revisar».
+[EfOccReviewStore](../../database/DevelopmentDB/Elevant.Persistence/Operations/EfOccReviewStore.cs)
+marca ahora como leídos, en la misma transacción de la decisión y con su hora, los avisos
+`operation_submitted` sin leer de esa operación para todos sus destinatarios, y anuncia cada
+uno en la pista `notifications` de esa cuenta para que las pantallas abiertas relean la
+insignia. Los avisos ya leídos conservan su hora y no se vuelven a anunciar. Los avisos de
+entrega que quedaron sin leer antes de este cambio siguen sin leer hasta que alguien los
+marque.
+
+**Pruebas.** En SQL (LocalDB):
+`SqlServerMigrationTests.FlightChangeNotices.cs` (cambio de ETA de 5 minutos sin aviso,
+primer retraso de 20, retraso mayor sin aviso nuevo, aterrizaje una sola vez, la misma
+lectura repetida, vaivenes por debajo de 15 minutos, el aterrizaje del vuelo demo, «Terminar
+demo» y los vuelos sin asignar), `SqlServerMigrationTests.FlightNoticeRules.cs` (agente
+asignado a un vuelo ya retrasado, el umbral cruzado otra vez, el aterrizaje retirado y vuelto
+a marcar, y operaciones entregadas o aprobadas) y `SqlServerMigrationTests.ReviewNotices.cs` (aprobar y
+devolver; otro destinatario, un aviso ya leído y otra operación). Esto no demuestra la
+entrega en el VPS.
 
 ## Fase 2 del ciclo: pre-operación
 

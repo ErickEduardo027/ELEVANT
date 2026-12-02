@@ -22,7 +22,7 @@ internal static class OperationDocumentResponseMapper
             document.Signatures.Select(Map).ToArray(), document.StaleRoles.Select(role => role.ToString()).ToArray(),
             document.IsFullySigned,
             new OperationDocumentSummaryResponse(flight.FlightIn, flight.FlightOut, flight.Registration, flight.AircraftType,
-                flight.Position, flight.PassengersIn, flight.PassengersOut, flight.MtowKg,
+                StandCodes.Display(flight.Position), flight.PassengersIn, flight.PassengersOut, flight.MtowKg,
                 content.Services.Select(line => new OperationDocumentServiceLineResponse(line.Code, line.Name, line.Quantity,
                     line.Unit, line.Amount)).ToArray(),
                 content.Surcharges.Select(item => $"{item.Name} · {item.ServiceCode}").ToArray(), content.CurrencyCode,

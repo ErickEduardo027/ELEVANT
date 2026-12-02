@@ -11,7 +11,8 @@ public sealed class StandCodesTests
 {
     private sealed record Vector(string Input, string Expected);
 
-    private sealed record SharedVectors(IReadOnlyList<Vector> Normalize, IReadOnlyList<IReadOnlyList<string>> Distinct);
+    private sealed record SharedVectors(IReadOnlyList<Vector> Normalize, IReadOnlyList<IReadOnlyList<string>> Distinct,
+        IReadOnlyList<Vector>? Display = null);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -53,5 +54,29 @@ public sealed class StandCodesTests
         Assert.Equal("1", StandCodes.Normalize("1"));
         Assert.Equal("9A", StandCodes.Normalize("9A"));
         Assert.Equal("23A", StandCodes.Normalize("23A"));
+    }
+
+    [Fact]
+    public void ShowsEverySharedDisplayVectorAsTheAppsDo()
+    {
+        var vectors = Load().Display;
+
+        Assert.NotNull(vectors);
+        Assert.NotEmpty(vectors);
+        Assert.All(vectors, vector =>
+        {
+            Assert.Equal(vector.Expected, StandCodes.Display(vector.Input));
+            // The tablet applies standDisplayCode again on what the API prints: showing a shown code changes nothing.
+            Assert.Equal(vector.Expected, StandCodes.Display(StandCodes.Display(vector.Input)));
+        });
+        // CN-51: the stored «A01» is printed as the map draws it, and nothing else is rewritten.
+        Assert.Contains(new Vector("A01", "A1"), vectors);
+        Assert.Contains(new Vector("A10", "A10"), vectors);
+        Assert.Contains(new Vector("a-1", "a-1"), vectors);
+        Assert.Contains(new Vector("E2E-XXXX-1", "E2E-XXXX-1"), vectors);
+        Assert.Null(StandCodes.Display(null));
+        // Only ASCII capitals and digits, and no trailing line break taken as the end (JavaScript's «$»).
+        Assert.Equal("A01\n", StandCodes.Display("A01\n"));
+        Assert.Equal("A0\u0661", StandCodes.Display("A0\u0661"));
     }
 }

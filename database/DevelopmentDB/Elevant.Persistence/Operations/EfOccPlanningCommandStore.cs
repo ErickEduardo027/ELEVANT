@@ -214,12 +214,19 @@ internal sealed class EfOccPlanningCommandStore(
             return PreconditionFailed();
         }
 
+        // CN-62: an agent who is not eligible is refused with the reasons GET options gives for them (the same facts,
+        // in the policy's order) and the permits the stand requires that they lack; one who is no longer a candidate of
+        // the station, with none.
         var candidate = options.AgentCandidates.SingleOrDefault(item => item.Id == request.AgentId);
-        if (candidate is null ||
-            candidate.OperationalPositionId is null ||
-            !OccAgentEligibilityPolicy.Evaluate(candidate).Eligible)
+        if (candidate is null)
         {
-            return Conflict();
+            return OccAssignmentWriteResult.NotEligible();
+        }
+
+        var eligibility = OccAgentEligibilityPolicy.Evaluate(candidate);
+        if (!eligibility.Eligible || candidate.OperationalPositionId is null)
+        {
+            return OccAssignmentWriteResult.NotEligible(eligibility.EligibilityReasons, eligibility.MissingPermits);
         }
 
         var position = await context.OperationalPositions

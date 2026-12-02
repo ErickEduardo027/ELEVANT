@@ -290,6 +290,16 @@ public sealed class OccPlanningController(
 
         if (!result.IsSuccess)
         {
+            // CN-62: an agent who is not eligible is refused with the reasons and the missing permits GET options gives
+            // for them, so the screen says why; every other refusal keeps its response.
+            if (result.Failure == OccPlanningFailure.Conflict &&
+                result.Code == OccAssignmentWriteResult.AgentNotEligibleCode)
+            {
+                return CodedResult<OccAssignmentResponse>(StatusCodes.Status409Conflict,
+                    "El agente no es elegible para este vuelo.", OccAssignmentWriteResult.AgentNotEligibleCode,
+                    result.Reasons, result.MissingPermits);
+            }
+
             return FailureResult<OccAssignmentResponse>(result.Failure!.Value);
         }
 
@@ -330,12 +340,17 @@ public sealed class OccPlanningController(
             "Authentication failed.");
     }
 
-    /// <summary>A failure with a stable code the screens explain (phase 2, block C).</summary>
-    private ActionResult<T> CodedResult<T>(int statusCode, string title, string code, IReadOnlyList<string>? reasons = null)
+    /// <summary>
+    /// A failure with a stable code the screens explain (phase 2, block C); with <paramref name="missingPermits"/>, the
+    /// names of the permits the stand requires that the agent lacks («Le falta: …», ADR-0045, CN-62).
+    /// </summary>
+    private ActionResult<T> CodedResult<T>(int statusCode, string title, string code, IReadOnlyList<string>? reasons = null,
+        IReadOnlyList<string>? missingPermits = null)
     {
         var problem = new ProblemDetails { Status = statusCode, Title = title, Instance = HttpContext.Request.Path };
         problem.Extensions["code"] = code;
         if (reasons is { Count: > 0 }) problem.Extensions["reasons"] = reasons;
+        if (missingPermits is { Count: > 0 }) problem.Extensions["missingPermits"] = missingPermits;
         return new ObjectResult(problem) { StatusCode = statusCode };
     }
 
