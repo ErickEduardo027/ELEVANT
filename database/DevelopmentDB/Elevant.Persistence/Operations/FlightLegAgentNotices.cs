@@ -11,8 +11,9 @@ namespace Elevant.Persistence.Operations;
 /// What the assigned agents learn when the flight feed or the demo-flight clock moves a leg's times (CN-47, CN-54,
 /// ADR-0029). The writer records each tracked leg before it changes its estimated or actual time; the flush, before the
 /// save, announces <c>ramp_operations</c> to the agents of every operation with an open assignment whose leg moved, and
-/// leaves them a <c>flight_changed</c> notice when the arrival lands and when the leg first runs 15 minutes or more late.
-/// Each notice has a source derived from the leg, so a feed read again or a clock tick repeated never notifies twice.
+/// leaves them a <c>flight_changed</c> notice, while they still work the operation, when the arrival lands and when the
+/// leg runs 15 minutes or more late. Each notice has a source derived from the leg, so each agent gets at most one per
+/// leg and event, however often the leg moves.
 /// </summary>
 internal sealed class FlightLegAgentNotices
 {
@@ -47,7 +48,11 @@ internal sealed class FlightLegAgentNotices
                                 where turnaroundIds.Contains(operation.TurnaroundId) &&
                                       context.OperationAgentAssignments.Any(assignment =>
                                           assignment.GroundOperationId == operation.Id && assignment.ReleasedAt == null)
-                                select new { operation.Id, operation.PublicId, operation.TurnaroundId, turnaround.StationId })
+                                select new
+                                {
+                                    operation.Id, operation.PublicId, operation.TurnaroundId, turnaround.StationId,
+                                    operation.CurrentStatus,
+                                })
             .ToArrayAsync(cancellationToken);
         foreach (var operation in operations)
         {
@@ -55,15 +60,18 @@ internal sealed class FlightLegAgentNotices
                 operation.Id, occurredAt, null, cancellationToken);
             if (agents.Length == 0) continue;
             RampOperationChangeWriter.AnnounceToAgents(context, agents, operation.StationId, operation.PublicId, occurredAt);
-            foreach (var (leg, estimatedAt, actualAt) in moved.Where(item => item.Leg.TurnaroundId == operation.TurnaroundId))
+            // The tablet still lists a handed-off or approved operation, so it re-reads; but the agent no longer works it,
+            // and «Cambió tu vuelo» would ask for something they can no longer do.
+            if (!StillWorked(operation.CurrentStatus)) continue;
+            foreach (var (leg, _, actualAt) in moved.Where(item => item.Leg.TurnaroundId == operation.TurnaroundId))
             {
                 if (leg.Direction == FlightDirection.Arrival && actualAt is null && leg.ActualAt is not null)
                     await NotifyOnceAsync(context, agents, operation.StationId, operation.Id, SourceId(leg.PublicId, "landed"),
                         occurredAt, cancellationToken);
-                // Only the first delay: once the leg ran late its source exists, and a leg that already landed or took
-                // off says so with its actual time.
-                if (leg.ActualAt is null && IsDelayed(leg.ScheduledAt, leg.EstimatedAt) &&
-                    !IsDelayed(leg.ScheduledAt, estimatedAt))
+                // One delay notice per leg and agent: its source dedupes it, so an agent assigned after the leg already
+                // ran late still hears it the next time the leg moves. A leg that already landed or took off says so with
+                // its actual time.
+                if (leg.ActualAt is null && IsDelayed(leg.ScheduledAt, leg.EstimatedAt))
                     await NotifyOnceAsync(context, agents, operation.StationId, operation.Id, SourceId(leg.PublicId, "delayed"),
                         occurredAt, cancellationToken);
             }
@@ -80,6 +88,10 @@ internal sealed class FlightLegAgentNotices
         guid[8] = (byte)((guid[8] & 0x3F) | 0x80);
         return new Guid(guid);
     }
+
+    /// <summary>Statuses in which the agent still works the operation on the ramp.</summary>
+    private static bool StillWorked(GroundOperationStatus status) => status is GroundOperationStatus.Planned or
+        GroundOperationStatus.Assigned or GroundOperationStatus.InProgress or GroundOperationStatus.Returned;
 
     private static bool IsDelayed(DateTimeOffset scheduledAt, DateTimeOffset? estimatedAt) =>
         estimatedAt is { } estimate && estimate - scheduledAt >= DelayThreshold;

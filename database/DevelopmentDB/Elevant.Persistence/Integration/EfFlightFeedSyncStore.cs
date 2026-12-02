@@ -359,6 +359,10 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
                 updatedLegs++;
             }
         }
+        // The assigned agents hear that their flight moved, landed or runs late (CN-47, CN-54). Queued before the save
+        // that stores the leg's new times, so the times and their notices commit together: a lost save never leaves a
+        // landing recorded whose notice the next read can no longer see.
+        await agentNotices.FlushAsync(context, call.OccurredAt, cancellationToken);
         // New counterpart airports get their key on save; link them to the proposals afterwards.
         await context.SaveChangesAsync(cancellationToken);
         foreach (var (flight, _, _) in legs)
@@ -368,8 +372,6 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
         // Both legs of a turnaround usually change in the same read: one alert per turnaround and kind.
         foreach (var (turnaroundId, kind) in alerts.Distinct())
             await ProviderFlightAlerts.AlertOccAsync(context, turnaroundId, kind, call.OccurredAt, cancellationToken);
-        // The assigned agents hear that their flight moved, landed or runs late (CN-47, CN-54); the caller saves.
-        await agentNotices.FlushAsync(context, call.OccurredAt, cancellationToken);
         return (contractedLegs, created, updatedLegs);
     }
 
