@@ -131,9 +131,11 @@ En la rama `fix/avisos-y-api-operaciones`, sin desplegar ni verificar en el VPS:
 - **Cambios del vuelo (CN-47/54).** La lectura del feed de vuelos y el reloj del vuelo demo
   anuncian `ramp_operations` a los agentes con una asignación abierta cuando cambian la ETA o
   la ATA del tramo (`FlightLegAgentNotices`). Cada agente recibe un aviso `flight_changed` al
-  aterrizar el vuelo y otro con el primer retraso de 15 minutos o más (estimada contra
-  programada, mientras no haya hora real). El origen del aviso es determinista por tramo y
-  evento, así que una lectura repetida no lo duplica. Sin tipos ni claves nuevas.
+  aterrizar el vuelo y otro cuando el tramo cambia con un retraso de 15 minutos o más
+  (estimada contra programada, mientras no haya hora real), también si se le asignó cuando el
+  vuelo ya iba retrasado. El origen del aviso es determinista por tramo y evento, así que cada
+  agente recibe como mucho uno por tramo y evento. Una operación entregada o aprobada recibe
+  la pista, no el aviso. Sin tipos ni claves nuevas.
 - **Decisión de OCC (CN-48).** Aprobar o devolver una entrega marca como leídos, en la misma
   transacción, los avisos `operation_submitted` sin leer de esa operación para todos sus
   destinatarios y anuncia `notifications` a cada uno; la insignia de «Revisión» coincide con

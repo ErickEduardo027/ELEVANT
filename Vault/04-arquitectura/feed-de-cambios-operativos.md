@@ -202,14 +202,19 @@ revisa qué tramos cambiaron.
   (`RampOperationChangeWriter.AnnounceToAgents`), sin repetir la pista `occ_planning` que ya
   emiten esas escrituras. Una operación sin asignación abierta no anuncia nada nuevo.
 - **Avisos `flight_changed`.** Cada agente asignado recibe uno cuando aparece la hora real de
-  llegada (el aterrizaje) y otro la primera vez que la estimada queda 15 minutos o más
-  detrás de la programada mientras el tramo no tiene hora real. Un retraso mayor después no
-  vuelve a avisar, y los vaivenes de menos de 15 minutos solo dan la pista.
+  llegada (el aterrizaje) y otro cuando el tramo cambia y su estimada queda 15 minutos o más
+  detrás de la programada mientras no tiene hora real. Es uno por agente y tramo: un retraso
+  mayor después no vuelve a avisar, los vaivenes de menos de 15 minutos solo dan la pista, y
+  un agente asignado a un vuelo que ya iba retrasado recibe el aviso en el siguiente cambio
+  del tramo. Solo avisa mientras el agente trabaja la operación (planificada, asignada, en
+  curso o devuelta); una operación entregada o aprobada solo recibe la pista.
 - **Sin repetición.** El origen del aviso es un UUID determinista por tramo y evento
   (`landed` o `delayed`, SHA-256 del UUID del tramo y el evento). Antes de insertar se mira
   la base y lo ya agregado en la misma escritura, así que la misma lectura ingerida otra vez
   no repite ni la pista ni el aviso, y el índice único (destinatario, tipo, origen) de
   `ops.operational_notifications` nunca rechaza la escritura.
+- **Junto con las horas.** En el feed, la pista y los avisos se agregan antes del guardado
+  que escribe las horas nuevas del tramo, así que se confirman juntos.
 - **Dónde.** La ingestión de propuestas del feed
   ([EfFlightFeedSyncStore](../../database/DevelopmentDB/Elevant.Persistence/Integration/EfFlightFeedSyncStore.cs))
   y el vuelo demo
@@ -234,7 +239,9 @@ marque.
 `SqlServerMigrationTests.FlightChangeNotices.cs` (cambio de ETA de 5 minutos sin aviso,
 primer retraso de 20, retraso mayor sin aviso nuevo, aterrizaje una sola vez, la misma
 lectura repetida, vaivenes por debajo de 15 minutos, el aterrizaje del vuelo demo, «Terminar
-demo» y los vuelos sin asignar) y `SqlServerMigrationTests.ReviewNotices.cs` (aprobar y
+demo» y los vuelos sin asignar), `SqlServerMigrationTests.FlightNoticeRules.cs` (agente
+asignado a un vuelo ya retrasado, el umbral cruzado otra vez, el aterrizaje retirado y vuelto
+a marcar, y operaciones entregadas o aprobadas) y `SqlServerMigrationTests.ReviewNotices.cs` (aprobar y
 devolver; otro destinatario, un aviso ya leído y otra operación). Esto no demuestra la
 entrega en el VPS.
 
