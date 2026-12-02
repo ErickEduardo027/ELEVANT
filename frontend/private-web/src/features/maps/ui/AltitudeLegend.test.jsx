@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readSource } from '../../../styles/occSourceScan';
 import { OccMapContext } from '../core/OccMapContext';
 import { MAP_COLORS } from '../style/mapColors';
-import AltitudeLegend, { altitudeTicks } from './AltitudeLegend';
+import AltitudeLegend, { ALTITUDE_HEIGHT_PROPERTY, altitudeTicks } from './AltitudeLegend';
 
 afterEach(cleanup);
 
@@ -92,5 +92,34 @@ describe('AltitudeLegend', () => {
     const css = readSource('src/styles/occ-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(css).toMatch(/\.occ-map \.occ-map-altitude\[data-open="true"\] \{\s*min-width: 5rem;/);
     expect(6 + 7 * 6).toBeLessThan(80 - 2 * 10);
+  });
+
+  it('beside the open panel of «Seguir en 3D» takes the whole width, the nautical scale over it (CN-73)', () => {
+    // VPS run of 2 December 2026 (p09-key-1440): Monitoreo at 1440 px, beside its board, the key was a column of some
+    // 176 px with only «0» and «40,000+», and the credit cut to «Datos de aeronaves: adsb…».
+    const root = document.createElement('div');
+    root.className = 'occ-map';
+    document.body.append(root);
+    try {
+      const view = render(<OccMapContext.Provider value={withTraffic}><AltitudeLegend /></OccMapContext.Provider>,
+        { container: root });
+      // The scale writes its height on the map, and takes it away with it.
+      expect(root.style.getPropertyValue(ALTITUDE_HEIGHT_PROPERTY)).toMatch(/^\d+px$/);
+      view.unmount();
+      expect(root.style.getPropertyValue(ALTITUDE_HEIGHT_PROPERTY)).toBe('');
+    } finally {
+      root.remove();
+    }
+    const css = readSource('src/styles/occ-map.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const open = '.occ-map:has(.occ-map-follow-panel[data-open="true"])';
+    const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // The last rule with that selector: the one that wins.
+    const rule = selector => [...css.matchAll(new RegExp(`${escape(selector)}\\s*\\{([^}]*)\\}`, 'g'))].at(-1)?.[1] ?? '';
+    expect(css).toMatch(/\.occ-map:has\(\.occ-map-follow-panel\[data-open="true"\]\) \.occ-map-altitude\[data-open="true"\] \{\s*width: min\(30rem, calc\(100% - var\(--occ-map-inset-left, 0px\) - var\(--occ-map-clear-right\) - 2 \* var\(--occ-map-gap\)\)\);/);
+    expect(rule(`${open} .occ-map-credit`)).toContain('- var(--occ-map-attrib-room)');
+    expect(rule(`${open} .occ-map-credit`)).not.toContain('scale-room');
+    expect(css).toMatch(/--occ-map-attrib-room:\s*3rem;/);
+    expect(rule(`${open} > .occ-map-host .maplibregl-ctrl-bottom-right .maplibregl-ctrl-scale`))
+      .toMatch(/margin-bottom:\s*calc\(10px \+ var\(--occ-map-altitude-height, 0px\)\)/);
   });
 });

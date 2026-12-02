@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { localeFor } from '../../../i18n/languageStore';
 import { useOccMap } from '../core/OccMapContext';
@@ -48,16 +48,42 @@ export function altitudeTicks(locale = localeFor('es')) {
   }));
 }
 
+// CN-73 (2 December 2026): the custom property of the map root that says how tall the scale is (occ-map.css), so the
+// nautical scale of the bottom right corner can stand over it while the open panel of «Seguir en 3D» gives the key the
+// whole width of the area in sight (beside it, the key was a column of some 176 px).
+export const ALTITUDE_HEIGHT_PROPERTY = '--occ-map-altitude-height';
+
+// Writes the height of the scale on the map that holds it, and takes it away with the scale.
+function useAltitudeHeight() {
+  const release = useRef(null);
+  return useCallback(node => {
+    release.current?.();
+    release.current = null;
+    const root = node?.closest('.occ-map');
+    if (!node || !root) return;
+    const write = () => root.style.setProperty(ALTITUDE_HEIGHT_PROPERTY,
+      `${Math.ceil(node.getBoundingClientRect().height)}px`);
+    write();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(write) : null;
+    observer?.observe(node);
+    release.current = () => {
+      observer?.disconnect();
+      root.style.removeProperty(ALTITUDE_HEIGHT_PROPERTY);
+    };
+  }, []);
+}
+
 /** The altitude scale of an OccMap that draws traffic; nothing without traffic on screen or a map that cannot draw. */
 export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
   const { trafficOnScreen, engineStatus } = useOccMap();
   const { t, locale } = useTranslation(mapMessages);
   const [open, setOpen] = useState(defaultOpen);
+  const heightRef = useAltitudeHeight();
   if (engineStatus === 'unavailable' || !(trafficOnScreen?.kinds?.length > 0)) return null;
   const ticks = altitudeTicks(locale);
   const { ground } = mapColorsFor(theme).altitude;
   return (
-    <div data-testid="altitude-legend" data-open={open ? 'true' : 'false'}
+    <div ref={heightRef} data-testid="altitude-legend" data-open={open ? 'true' : 'false'}
       className="occ-map-altitude rounded-md border border-occ-line bg-occ-panel-float px-2.5 py-1.5 text-occ-text">
       {/* A narrow area in sight (Panorama at 1366 px with «Meteorología PUJ» open) puts «En tierra» under the title, and
           narrower still breaks it in two lines rather than cutting it («On the grou», QA of 2026-11-29). */}

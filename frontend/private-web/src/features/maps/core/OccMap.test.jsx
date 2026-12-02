@@ -2129,11 +2129,13 @@ describe('OccMap', () => {
     expect(foldedNarrow).toMatchObject({ 'overflow-y': 'auto' });
     expect(foldedNarrow['max-height']).toContain('4rem');
     // SEG (2026-12-01): beside the open panel the key keeps 10 rem, the credit on one line ending in «…», never a word
-    // per line; what does not fit runs under the panel.
+    // per line; what does not fit runs under the panel. CN-73 (2026-12-02): the key takes the whole width of the area in
+    // sight, the credit all of it but the «i» of the credits (ui/AltitudeLegend.test.jsx).
     expect(all('.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-credit')).toEqual([{
-      'min-width': '10rem', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap' }]);
+      'min-width': '10rem', 'max-width': expect.stringContaining('var(--occ-map-attrib-room)'), overflow: 'hidden',
+      'text-overflow': 'ellipsis', 'white-space': 'nowrap' }]);
     expect(all('.occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-altitude[data-open="true"]'))
-      .toEqual([{ 'min-width': '10rem' }]);
+      .toEqual([{ width: expect.stringMatching(/^min\(30rem, /), 'min-width': '10rem' }]);
     // The scale and the credits sit left of the column, or of a panel left of it.
     expect(all('.occ-map > .occ-map-host .maplibregl-ctrl-bottom-right')[0].right).toBe('var(--occ-map-clear-right)');
     // «Seguir en 3D» takes the right slot: left of the column, inside the top and bottom insets; over the screen's
