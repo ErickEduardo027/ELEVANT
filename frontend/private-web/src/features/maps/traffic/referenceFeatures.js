@@ -298,7 +298,8 @@ export function airportLabel(airport) {
  * The airports of the region (`region.airports`, MDPC among them as the `home` kind), each with its kind
  * (airportKind), its label «MDSD/SDQ» (airportLabel) and `counterpart: true` for the airport of a flight of today
  * (`counterparts`, codes as counterpartCodes gives them; never the home airport). With `emphasis` (the globe of
- * Monitoreo) each also carries `rd` (a Dominican airport) and `hub` (one of MAIN_HUB_ICAOS).
+ * Monitoreo) each also carries `rd` (a Dominican airport), `hub` (one of MAIN_HUB_ICAOS) and `code`, the short label the
+ * globe writes from afar (its IATA code, else its ICAO: MON-05, so the Dominican and US codes fit side by side).
  */
 export function regionAirportFeatures(region = REGION_CONTEXT, { counterparts = [], emphasis = false } = {}) {
   const wanted = new Set((counterparts ?? []).map(code => String(code).toUpperCase()));
@@ -315,7 +316,7 @@ export function regionAirportFeatures(region = REGION_CONTEXT, { counterparts = 
         iata,
         label: airportLabel(airport),
         counterpart: kind !== 'home' && (wanted.has(icao) || (iata !== null && wanted.has(iata))),
-        ...(emphasis ? { rd: isEmphasisedAirport(airport), hub: isMainHub(airport) } : {}),
+        ...(emphasis ? { rd: isEmphasisedAirport(airport), hub: isMainHub(airport), code: iata ?? icao } : {}),
       }, point([airport.p[0], airport.p[1]]));
     });
 }

@@ -136,12 +136,16 @@ function airportLayers(theme, { world = false } = {}) {
       layout: {
         // On the globe only the operation's airports are labelled below WORLD_LABELS_MAX_ZOOM, and the Dominican
         // airports' codes move to their own layer from RD_LABELS_MIN_ZOOM on.
+        // From afar the short code (`code`: «SDQ», «JFK»), so the Dominican airports and the US gateways, a few px
+        // apart at that zoom, are not dropped for the length of «MDSD/SDQ» (MON-05).
         'text-field': world
-          ? ['step', ['zoom'], ['case', relevant, label, ''], WORLD_LABELS_MAX_ZOOM, ['case', rd, '', label]]
+          ? ['step', ['zoom'], ['case', relevant, ['coalesce', ['get', 'code'], label], ''], WORLD_LABELS_MAX_ZOOM,
+            ['case', rd, '', label]]
           : label,
         ...labelLayout,
         'symbol-sort-key': world
-          ? ['case', ['==', kind, 'home'], 0, rd, 1, counterpart, 2, ['match', kind, 'international', 3, 'regional', 4, 5]]
+          ? ['case', ['==', kind, 'home'], 0, rd, 1, counterpart, 2, ['==', ['get', 'hub'], true], 3,
+            ['match', kind, 'international', 4, 'regional', 5, 6]]
           : ['case', ['==', kind, 'home'], 0, counterpart, 1, ['match', kind, 'international', 2, 'regional', 3, 4]],
       },
       paint,
@@ -352,7 +356,11 @@ export function referenceOverlay({ theme = 'dark', airports = true, world = fals
         slot: NIGHT_SLOT,
         source: NIGHT_SOURCE,
         filter: kindIs('nightLabel'),
-        layout: { 'text-field': ['get', 'label'], 'text-font': fonts('regular'), 'text-size': LABEL_SIZE, 'text-optional': true },
+        layout: {
+          'text-field': ['get', 'label'], 'text-font': fonts('regular'), 'text-size': LABEL_SIZE, 'text-optional': true,
+          // One word per side of the edge (traffic/nightShade.js: NIGHT_LABEL_LATITUDES), never two over each other.
+          'text-padding': 24,
+        },
         paint: { 'text-color': occColor('faint'), ...HALO },
         thresholds: { 'occ:maxThreshold': 'airfield' },
       }),

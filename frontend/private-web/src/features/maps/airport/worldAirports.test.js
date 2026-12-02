@@ -127,6 +127,13 @@ describe('the world\'s airports on the globe (M8)', () => {
     expect(world).toEqual(expect.arrayContaining(['MDPC', 'MDSD', 'MDST', 'LEMD', ...MAIN_HUB_ICAOS]));
     expect(world).not.toContain('RJTT');
     expect(world.length).toBeLessThan(80);
+    // From afar the short code, so the Dominican and US codes a few px apart fit side by side (MON-05).
+    const textAt = (zoom, icao) => field.value.evaluate({ zoom },
+      { properties: features.find(item => item.properties.icao === icao).properties });
+    expect(textAt(WORLD_LABELS_MAX_ZOOM - 1, 'MDSD')).toBe('SDQ');
+    expect(textAt(WORLD_LABELS_MAX_ZOOM - 1, 'KJFK')).toBe('JFK');
+    expect(textAt(WORLD_LABELS_MAX_ZOOM - 1, 'KEWR')).toBe('EWR');
+    expect(textAt(WORLD_LABELS_MAX_ZOOM, 'KJFK')).toBe('KJFK/JFK');
     // From the Caribbean view every airport but the Dominican ones (on their own layer) is labelled, as before.
     const caribbean = labelledAt(WORLD_LABELS_MAX_ZOOM);
     expect(caribbean).toContain('RJTT');
