@@ -117,16 +117,20 @@ function usePositionShortcut(onPositionsChanged, choose) {
   const allowed = Boolean(onPositionsChanged) && Boolean(access?.can('human_resources.positions.create'));
   const [draft, setDraft] = useState(null);
   const close = useCallback(() => setDraft(null), []);
+  // The modal cannot be closed while it saves, so the form is still waiting for this answer. The new position is
+  // chosen only when the reloaded options offer it: never a hidden value the selector cannot show.
   async function saved({ id }) {
-    try { await onPositionsChanged(); } catch { /* The position exists; the selector shows it on the next read. */ }
+    let next = null;
+    try { next = await onPositionsChanged(); } catch { /* The position exists; the selector shows it on the next read. */ }
     setDraft(null);
-    if (id) choose(id);
+    if (id && next?.positions?.some(position => position.id === id)) choose(id);
   }
-  const link = (department, { ramp = false } = {}) => allowed && department ? (
-    <button type="button" onClick={() => setDraft({ ...newPositionDraft(department, { isRampPosition: ramp }), ramp })}
+  // `ramp` starts the ramp flag ticked; `lock` keeps it (a ramp agent's record can only take a ramp position).
+  const link = (department, { ramp = false, lock = ramp } = {}) => allowed && department ? (
+    <button type="button" onClick={() => setDraft({ ...newPositionDraft(department, { isRampPosition: ramp }), lockRamp: lock })}
       className="mt-1 text-xs font-semibold text-accent-600 underline-offset-2 hover:underline">¿No está el puesto? Crear puesto</button>
   ) : null;
-  const modal = <PositionFormModal draft={draft} fixed lockRamp={Boolean(draft?.ramp)} onClose={close} onSaved={saved} />;
+  const modal = <PositionFormModal draft={draft} fixed lockRamp={Boolean(draft?.lockRamp)} onClose={close} onSaved={saved} />;
   return { link, modal, open: Boolean(draft) };
 }
 
@@ -225,7 +229,7 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved, onPo
           </div>
           <div><label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => set({ positionId: event.target.value })} className={fieldClass}>
             <option value="">Selecciona…</option>{positions.map(position => <option key={position.id} value={position.id}>{position.name}{position.isRampPosition ? ' · rampa' : ''}</option>)}</select></label>
-            {shortcut.link(form.department)}</div>
+            {shortcut.link(form.department, { ramp: Boolean(employee?.summary.position.isRampPosition), lock: false })}</div>
           <StationChecks stations={options?.stations ?? []} value={form.stationIds} attempted={attempted} onChange={stationIds => set({ stationIds })} />
         </form>
       )}

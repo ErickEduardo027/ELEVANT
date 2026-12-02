@@ -39,10 +39,12 @@ export default function PositionFormModal({ draft, fixed = false, lockRamp = fal
     }
   }
 
+  // A save in flight finishes in this modal: closing it then would let the answer change a form the user left.
+  const closeUnlessBusy = busy ? () => {} : onClose;
   const formId = fixed ? 'position-shortcut-form' : 'position-form';
   return (
-    <Modal open={Boolean(draft && form)} onClose={onClose} title={form?.id ? 'Editar puesto' : 'Nuevo puesto'}
-      footer={<div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
+    <Modal open={Boolean(draft && form)} onClose={closeUnlessBusy} title={form?.id ? 'Editar puesto' : 'Nuevo puesto'}
+      footer={<div className="flex justify-end gap-2"><button type="button" onClick={closeUnlessBusy} disabled={busy} className="rounded-lg border px-4 py-2 text-sm disabled:opacity-60">Cancelar</button>
         <button type="submit" form={formId} disabled={busy} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Guardando…' : 'Guardar'}</button></div>}>
       {form && (
         <form id={formId} onSubmit={submit} className="space-y-3">

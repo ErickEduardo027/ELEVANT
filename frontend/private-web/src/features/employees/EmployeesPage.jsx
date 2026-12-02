@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Drawer from '../../components/Drawer';
 import EmptyState from '../../components/EmptyState';
 import FilterBar from '../../components/FilterBar';
@@ -104,9 +104,21 @@ export default function EmployeesPage() {
     }
   }, [filters]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { getEmployeeOptions().then(setOptions).catch(() => setOptions(null)); }, []);
-  // A position created from a form or from the Puestos tab is offered by every form at once (CN-61).
-  const reloadOptions = useCallback(async () => { setOptions(await getEmployeeOptions()); }, []);
+  // Only the latest read of the options applies: a slow first read never replaces a list reloaded after it.
+  const optionsRead = useRef(0);
+  useEffect(() => {
+    const read = ++optionsRead.current;
+    getEmployeeOptions().then(next => { if (read === optionsRead.current) setOptions(next); })
+      .catch(() => { if (read === optionsRead.current) setOptions(null); });
+  }, []);
+  // A position created from a form or from the Puestos tab is offered by every form at once (CN-61). The new options
+  // are returned so the form can choose the position only when it is offered.
+  const reloadOptions = useCallback(async () => {
+    const read = ++optionsRead.current;
+    const next = await getEmployeeOptions();
+    if (read === optionsRead.current) setOptions(next);
+    return next;
+  }, []);
   const positionsChanged = useCallback(() => { reloadOptions().catch(() => {}); }, [reloadOptions]);
   useEffect(() => {
     if (tab !== 'pending' || !canCreate) return;

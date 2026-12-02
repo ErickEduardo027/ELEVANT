@@ -577,9 +577,11 @@ hay departamento destino) y «Registrar expediente» muestran «¿No está el
 puesto? Crear puesto» junto al selector de puesto, solo a cuentas con
 `human_resources.positions.create`. El modal pequeño crea un puesto activo en
 el departamento del formulario (fijo; en un agente de rampa, «Puesto de rampa»
-queda marcado) con el mismo comando de la pestaña Puestos; al guardar se
-releen las opciones, el puesto nuevo queda elegido y lo ya escrito en el
-formulario se conserva, sin enviarlo. La pestaña Puestos se abre por enlace
+queda marcado y fijo; al editar a un empleado de rampa empieza marcado, pero
+se puede desmarcar) con el mismo comando de la pestaña Puestos. Mientras
+guarda, el modal no se puede cancelar; al guardar se releen las opciones y el
+puesto nuevo queda elegido solo si las opciones releídas lo ofrecen; lo ya
+escrito en el formulario se conserva, sin enviarlo. La pestaña Puestos se abre por enlace
 con `?tab=positions` (y «Expedientes pendientes» con `?tab=pending`) solo si
 la cuenta tiene el permiso de esa pestaña; el menú no cambia y Puestos sigue
 fuera de él (ADR-0047). Fuentes:
