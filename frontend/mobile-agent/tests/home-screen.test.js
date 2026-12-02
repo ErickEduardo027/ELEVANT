@@ -166,3 +166,27 @@ test('the list is re-read every 45 s, skipping a tick while a read is in flight,
     AppState.currentState = previousState;
   }
 });
+
+// CN-66: the clock notice was cut on «Inicio» because it rendered inside the header's row, next to the pill and the
+// avatar. It is now its own full-width line under the header, outside any row.
+test('a tablet off by eleven minutes is told so on its own full-width line under the header (CN-66)', async () => {
+  const clock = require('../src/synchronization/server-clock');
+  clock.resetServerClockForTests();
+  const now = Date.now();
+  clock.observeServerDate(new Date(now - 11 * 60_000).toUTCString(), now - 100, now);
+  try {
+    const tree = await render();
+    const notice = tree.root.find(node => node.props.testID === 'clock-skew-notice' && typeof node.type === 'string');
+    expect(screenText(tree)).toContain('La hora de esta tablet difiere 11 min de ELEVANT');
+    const { StyleSheet } = require('react-native');
+    expect(StyleSheet.flatten(notice.props.style).alignSelf).toBe('stretch');
+    // No ancestor lays it out in a row: it takes the screen's width, not a slot beside the header's controls.
+    for (let node = notice.parent; node; node = node.parent) {
+      if (typeof node.type !== 'string') continue;
+      expect(StyleSheet.flatten(node.props.style)?.flexDirection ?? 'column').not.toBe('row');
+    }
+    await renderer.act(async () => tree.unmount());
+  } finally {
+    clock.resetServerClockForTests();
+  }
+});

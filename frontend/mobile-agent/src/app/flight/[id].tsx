@@ -85,6 +85,7 @@ import { colors } from '../../theme/colors';
 import { radius, space, type } from '../../theme/tokens';
 import { resetToLogin } from '../../utils/session-navigation';
 import { formatStationDateTime, stationTimeTitle } from '../../utils/date-format';
+import { ClockSkewNotice } from '../../components/flight-report/clock-skew-notice';
 import { ConnectionBadge } from '../../components/flight-report/connection-badge';
 import { OPERATIONS_RELOAD_MS, startForegroundInterval } from '../../utils/foreground-interval';
 import { DocumentsPanel, WalkaroundCard } from '../../components/documents/operation-documents';
@@ -866,16 +867,20 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   );
 
   // The flight board: everything the tablet knows about the flight and how far the operation is, with the sync state.
+  // CN-66: the clock notice goes on its own full-width line under the board, not in the pill's narrow column.
   const hero = (
-    <OperationHero
-      checklist={checklist}
-      connection={<ConnectionBadge />}
-      displayStatus={displayStatus}
-      now={now}
-      operation={shown}
-      requirements={requirements}
-      started={!notStarted}
-    />
+    <>
+      <OperationHero
+        checklist={checklist}
+        connection={<ConnectionBadge />}
+        displayStatus={displayStatus}
+        now={now}
+        operation={shown}
+        requirements={requirements}
+        started={!notStarted}
+      />
+      <ClockSkewNotice />
+    </>
   );
 
   // CN-58/57: the correction's one block, wherever the agent looks; every place shares the one command and its state.

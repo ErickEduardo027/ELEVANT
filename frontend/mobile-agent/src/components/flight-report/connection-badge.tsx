@@ -2,7 +2,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text } from 'react-native';
 import {
   currentFlightReportSnapshot,
   flushFlightReport,
@@ -11,8 +11,8 @@ import {
 } from '../../services/flight-report';
 import { flushPendingRampIncidents } from '../../services/ramp-incidents';
 import { configureElevantReachability } from '../../synchronization/reachability';
-import { clockSkewWarning, loadServerClock, subscribeServerClock } from '../../synchronization/server-clock';
-import { colors, toneColors } from '../../theme/colors';
+import { loadServerClock } from '../../synchronization/server-clock';
+import { toneColors } from '../../theme/colors';
 import { radius, space, touch } from '../../theme/tokens';
 
 // CN-38: the connection state below means «ELEVANT answers», so the probe is set before any listener subscribes.
@@ -54,13 +54,12 @@ export function startFlightReportSync() {
 }
 
 /**
- * Always-visible connection and queue state; tapping opens «Sincronización». While the tablet's clock is off by more
- * than ELEVANT tolerates, a notice says so (3-N18): the captured times are corrected anyway.
+ * Always-visible connection and queue state; tapping opens «Sincronización». CN-66: the clock notice (3-N18) is no
+ * longer part of the pill; each screen places {@link ClockSkewNotice} on its own full-width line under its header.
  */
 /** align="center" centra la píldora en una fila (el encabezado del inicio, junto al avatar). */
 export function ConnectionBadge({ align = 'start' }: { align?: 'start' | 'center' } = {}) {
   const [online, setOnline] = useState(true);
-  const [clockOffset, setClockOffset] = useState(0);
   const [pending, setPending] = useState(0);
   const [blocked, setBlocked] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -71,8 +70,6 @@ export function ConnectionBadge({ align = 'start' }: { align?: 'start' | 'center
     setBlocked(snapshot.items.filter(item => item.state === 'blocked').length);
     setSyncing(snapshot.syncing);
   }), []);
-  useEffect(() => subscribeServerClock(setClockOffset), []);
-  const clockWarning = clockSkewWarning(clockOffset);
   const tone = blocked > 0 ? 'blocked' : !online ? 'offline' : pending > 0 || syncing ? 'syncing' : 'online';
   const look = {
     online: { ...toneColors.success, icon: 'cloud-done-outline' as const, text: 'En línea' },
@@ -82,20 +79,12 @@ export function ConnectionBadge({ align = 'start' }: { align?: 'start' | 'center
     blocked: { ...toneColors.danger, icon: 'alert-circle' as const, text: `${blocked} por revisar` },
   }[tone];
   return (
-    <>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${look.text}. Abrir sincronización`}
-        onPress={() => router.push('/sync')} style={({ pressed }) => [styles.badge, align === 'center' && styles.centered, { backgroundColor: look.bg, borderColor: look.line },
-          pressed && styles.pressed]}>
-        <Ionicons name={look.icon} size={18} color={look.fg} />
-        <Text style={[styles.text, { color: look.fg }]}>{look.text}</Text>
-      </Pressable>
-      {clockWarning ? (
-        <View accessibilityLiveRegion="polite" style={styles.clock}>
-          <Ionicons name="time-outline" size={18} color={colors.warning} />
-          <Text style={styles.clockText}>{clockWarning}</Text>
-        </View>
-      ) : null}
-    </>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${look.text}. Abrir sincronización`}
+      onPress={() => router.push('/sync')} style={({ pressed }) => [styles.badge, align === 'center' && styles.centered, { backgroundColor: look.bg, borderColor: look.line },
+        pressed && styles.pressed]}>
+      <Ionicons name={look.icon} size={18} color={look.fg} />
+      <Text style={[styles.text, { color: look.fg }]}>{look.text}</Text>
+    </Pressable>
   );
 }
 
@@ -105,7 +94,4 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: space.md + 2 },
   pressed: { opacity: 0.8 },
   text: { fontSize: 13, fontWeight: '800' },
-  clock: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.md,
-    backgroundColor: colors.paleOrange },
-  clockText: { flex: 1, color: colors.warning, fontSize: 13, fontWeight: '700' },
 });
