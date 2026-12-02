@@ -3565,6 +3565,64 @@ Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
 un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
 de esto acredita un despliegue.
 
+## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
+
+Rama `fix/c4-occ-revision`, con los arreglos CN-70, CN-71, CN-75 y CN-76 de la
+corrida 4, aprobados el 2 de diciembre de 2026. Sin desplegar: nada de esto se
+ha comprobado en el VPS.
+
+- **Orden de Servicio aprobada sin firmas en el PDF (CN-76).** Diagnóstico: la
+  regla de aprobación no tenía hueco; OCC sigue sin poder aprobar una Orden sin
+  firmar o desactualizada (`service_order_unsigned`, `service_order_stale`). La
+  operación PUJ-20261130-004 se entregó antes de su retroempuje. Sin el hito
+  `PUSHBACK`, el ensamblador toma la salida del tramo de vuelo (`ActualAt` o, si
+  no hay, `ScheduledAt`), y con esa hora se firmó la Orden. Después de la
+  aprobación, el vuelo demo escribió el despegue en ese tramo (el feed del
+  proveedor hace lo mismo). El contenido armado de nuevo ya no coincidía con la
+  huella firmada, y la vista de documentos y el PDF de OCC lo dibujaban sin
+  firmas («Firma: pendiente»). Ahora una operación aprobada muestra sus
+  documentos congelados: la Orden de Servicio sale de la versión sobre la que
+  se aprobó (la más reciente firmada por completo, o la corrección de OCC de
+  una firmada), con su huella y sus firmas, en la vista de OCC y de la tablet,
+  en el PDF de OCC y en la copia de la aerolínea. Los otros formularios de una
+  operación aprobada muestran su versión firmada por completo más reciente.
+  Aprobar, reabrir y registrar correcciones siguen comprobando el contenido
+  vivo, y el estado de la Orden en el detalle de la revisión sigue diciendo
+  desactualizada en ese caso. El contenido firmado, las respuestas de la API y
+  el esquema no cambian. Ver la actualización del 2 de diciembre de 2026 de
+  [ADR-0032](../../docs/adr/0032-aviam-forms-signatures-and-walkaround.md).
+  Fuentes: [firmas de la Orden](../../database/DevelopmentDB/Elevant.Persistence/Operations/ServiceOrderSignatures.cs)
+  y [documentos de la operación](../../database/DevelopmentDB/Elevant.Persistence/Operations/EfOperationDocumentStore.cs).
+- **«Importar escala» espera el catálogo (CN-70).** En «Importar vuelos»,
+  mientras cargan las posiciones y los tipos de avión, el botón de cada llegada
+  está desactivado y dice «Cargando posiciones…»; al llegar el catálogo, la
+  escala se importa con la posición y el avión sugeridos. Si el catálogo falla,
+  se puede importar sin ellos, como dice el aviso, y «Reintentar» vuelve a
+  esperar. El servidor no aplica la posición sugerida: una importación hecha
+  tras un fallo del catálogo sigue creando la escala sin posición. Fuente:
+  [diálogo](../../frontend/private-web/src/features/planning/components/ProviderFlightsDialog.jsx).
+- **«Revisión N» baja al decidir (CN-71).** Al aprobar o devolver una entrega,
+  el servidor marca leído su aviso «Operación entregada para revisión»
+  (CN-48), pero el feed de cambios no anuncia lecturas. Ahora la pantalla de
+  revisión pide al shell del OCC que relea sus avisos después de una decisión
+  registrada, y el número del menú baja en la misma pestaña sin recargar. Una
+  decisión rechazada no pide la relectura. Los avisos de entregas decididas
+  antes de CN-48 siguen sin leer hasta que OCC los marque. Fuente:
+  [revisión](../../frontend/private-web/src/features/review/CanonicalReviewRoute.jsx).
+- **Solicitud sin segunda afiliación (CN-75).** Para una aerolínea que ya
+  opera, «Aprobar y crear borrador» ya estaba desactivado; ahora la razón se lee
+  debajo del botón (y es su descripción accesible): «No se puede aprobar: la
+  aerolínea ya tiene un contrato vigente o en curso, o cuentas activas en el
+  portal. Amplía sus servicios con una enmienda o una renovación de su
+  contrato, o cancela esta solicitud.». La API también la rechaza con
+  `409 airline_already_contracted`. Fuente:
+  [solicitud](../../frontend/private-web/src/features/contracts/requests/CommercialIntakePage.jsx).
+
+Se verificó con pruebas de componentes de la web (CN-70, CN-71 y CN-75) y una
+prueba de integración en SQL Server LocalDB (CN-76) que firma sin retroempuje,
+entrega, aprueba y recibe después el despegue. No se revisó en un navegador ni
+en el VPS, y nada de esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
