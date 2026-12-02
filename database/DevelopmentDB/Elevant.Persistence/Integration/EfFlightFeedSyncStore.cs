@@ -310,6 +310,7 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
         var created = 0;
         var updatedLegs = 0;
         var alerts = new List<(long TurnaroundId, string Kind)>();
+        var agentNotices = new FlightLegAgentNotices();
         foreach (var (flight, date, airlineId) in legs)
         {
             var reference = Reference(flight);
@@ -350,6 +351,7 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
             {
                 // A runway time still ahead is the provider's prediction: the leg's estimate, never its actual time
                 // (ProviderRunwayTimes, PAN-01 and MON-06).
+                agentNotices.Record(leg);
                 leg.EstimatedAt = ProviderRunwayTimes.Estimated(flight.RevisedUtc, flight.RunwayUtc, call.OccurredAt);
                 leg.ActualAt = ProviderRunwayTimes.Actual(flight.RunwayUtc, call.OccurredAt);
                 leg.SourceObservedAt = call.OccurredAt;
@@ -366,6 +368,8 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
         // Both legs of a turnaround usually change in the same read: one alert per turnaround and kind.
         foreach (var (turnaroundId, kind) in alerts.Distinct())
             await ProviderFlightAlerts.AlertOccAsync(context, turnaroundId, kind, call.OccurredAt, cancellationToken);
+        // The assigned agents hear that their flight moved, landed or runs late (CN-47, CN-54); the caller saves.
+        await agentNotices.FlushAsync(context, call.OccurredAt, cancellationToken);
         return (contractedLegs, created, updatedLegs);
     }
 

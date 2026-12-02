@@ -43,6 +43,17 @@ internal static class RampOperationChangeWriter
                 occurredAt);
     }
 
+    /// <summary>
+    /// Tells only the given agents' tablets that the operation changed (CN-47, CN-54): the flight feed and the demo
+    /// clock announce OCC planning themselves, so this does not announce it again.
+    /// </summary>
+    public static void AnnounceToAgents(ElevantDbContext context, IEnumerable<long> agentAccountIds, long stationId,
+        Guid operationPublicId, DateTimeOffset occurredAt)
+    {
+        foreach (var account in agentAccountIds.Distinct())
+            AccountChangeOutboxWriter.Add(context, account, stationId, RampOperationsResource, operationPublicId, occurredAt);
+    }
+
     /// <summary>Tells a ramp agent's own tablet that their shifts or documents changed («Mis turnos»).</summary>
     public static async Task AnnounceScheduleAsync(ElevantDbContext context, long rampAgentId, Guid resourceId,
         DateTimeOffset occurredAt, CancellationToken cancellationToken)

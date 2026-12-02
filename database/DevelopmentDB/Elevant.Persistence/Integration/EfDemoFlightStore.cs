@@ -514,6 +514,7 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
                     .Select(item => item.PublicId).SingleAsync(cancellationToken);
                 var confirmed = group.Rows.Any(row => row.Status == ExternalFlightProposalStatus.Confirmed);
 
+                var agentNotices = new FlightLegAgentNotices();
                 string state;
                 if (intent == DemoFlightIntent.Cancel)
                 {
@@ -541,6 +542,7 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
                     {
                         if (await ProviderLegAsync(group.Departure.FlightLegId, cancellationToken) is { } leg)
                         {
+                            agentNotices.Record(leg);
                             leg.EstimatedAt = revisedAt;
                             leg.SourceObservedAt = now;
                             leg.UpdatedAt = now;
@@ -562,6 +564,8 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
                     Resource, group.DemoId, group.Arrival.StationId, now,
                     new AuditFieldChangeData(StateField, nameof(DemoFlightState.Active), state));
                 await OccPlanningChangeWriter.AddForStationAsync(context, group.Arrival.StationId, station, now, cancellationToken);
+                // The assigned agents learn the departure came forward (CN-47).
+                await agentNotices.FlushAsync(context, now, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
                 return Step.Done(group.DemoId);
             }, id => ReadAsync(id, cancellationToken), cancellationToken);
@@ -589,7 +593,8 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
                 context.ChangeTracker.Clear();
                 var group = (await DemoFlightGroups.LoadAsync(context, DemoFlightGroups.Of(context, candidate.DemoId),
                     tracked: true, cancellationToken)).SingleOrDefault();
-                if (group is null || !await WriteAsync(group, now, cancellationToken)) continue;
+                var agentNotices = new FlightLegAgentNotices();
+                if (group is null || !await WriteAsync(group, now, agentNotices, cancellationToken)) continue;
                 var stationId = group.Arrival.StationId;
                 if (!announced.Contains(stationId))
                 {
@@ -597,6 +602,8 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
                         .Select(item => item.PublicId).SingleAsync(cancellationToken);
                     await OccPlanningChangeWriter.AddForStationAsync(context, stationId, station, now, cancellationToken);
                 }
+                // The assigned agents learn their flight landed or took off (CN-47, CN-54).
+                await agentNotices.FlushAsync(context, now, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
                 announced.Add(stationId);
                 changed++;
@@ -647,7 +654,8 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
             group.Rows.Any(row => row.Status == ExternalFlightProposalStatus.Proposed), null, null);
     }
 
-    private async Task<bool> WriteAsync(DemoFlightGroup group, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<bool> WriteAsync(DemoFlightGroup group, DateTimeOffset now, FlightLegAgentNotices agentNotices,
+        CancellationToken cancellationToken)
     {
         var reached = Reached(group, now);
         if (!reached.Any) return false;
@@ -667,9 +675,9 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
             return true;
         }
         if (reached.LandedAt is { } landedAt)
-            await StampAsync(group.Arrival, DemoProviderStatus.Arrived, landedAt, now, cancellationToken);
+            await StampAsync(group.Arrival, DemoProviderStatus.Arrived, landedAt, now, agentNotices, cancellationToken);
         if (reached.TookOffAt is { } tookOffAt)
-            await StampAsync(group.Departure, DemoProviderStatus.Departed, tookOffAt, now, cancellationToken);
+            await StampAsync(group.Departure, DemoProviderStatus.Departed, tookOffAt, now, agentNotices, cancellationToken);
         return true;
     }
 
@@ -678,11 +686,12 @@ internal sealed class EfDemoFlightStore(ElevantDbContext context, IActorContextR
     /// time OCC recorded by hand is never rewritten. The instant is the one the clock planned, not the tick's.
     /// </summary>
     private async Task StampAsync(ExternalFlightProposal row, string providerStatus, DateTimeOffset runwayAt,
-        DateTimeOffset now, CancellationToken cancellationToken)
+        DateTimeOffset now, FlightLegAgentNotices agentNotices, CancellationToken cancellationToken)
     {
         row.RunwayAt = runwayAt;
         Report(row, providerStatus, now);
         if (await ProviderLegAsync(row.FlightLegId, cancellationToken) is not { } leg) return;
+        agentNotices.Record(leg);
         leg.ActualAt = runwayAt;
         leg.SourceObservedAt = now;
         leg.UpdatedAt = now;
