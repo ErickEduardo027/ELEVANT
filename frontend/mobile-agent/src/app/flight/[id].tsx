@@ -70,7 +70,7 @@ import {
   type HandoffRequirement,
 } from '../../features/assigned-operations/handoff';
 import { operationTabProgress, type OperationTab } from '../../features/assigned-operations/operation-tabs';
-import { isPushbackRecorded } from '../../features/assigned-operations/pushback-recorded';
+import { isPushbackRecorded, recordedMilestones } from '../../features/assigned-operations/pushback-recorded';
 import { getRampOperationChecklist } from '../../services/ramp-operation-checklist';
 import { countUnsentRampIncidents } from '../../services/ramp-incidents';
 import {
@@ -814,12 +814,16 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   const executionClosed: ChargesExecutionClosed | undefined = shown.operation.status === 'Returned'
     ? 'returned' : !executing && !notStarted ? 'closed' : undefined;
   // CN-24: whether the push-back is recorded, confirmed or waiting on the device; the forms warn until it is.
-  const pushbackRecorded = isPushbackRecorded({
+  const deviceMilestones = {
     milestones: shown.milestones,
     confirmed: confirmedMilestones,
     items: queueItems,
     operationId: operation.operation.id,
-  });
+  };
+  const pushbackRecorded = isPushbackRecorded(deviceMilestones);
+  // CN-46: «Preparando» ends with the block or the first milestone the agent recorded, confirmed or still on the device,
+  // without waiting for the next read of the operation.
+  const displayStatus = operationDisplayStatus({ ...shown, milestones: recordedMilestones(deviceMilestones) });
   // N1: where the checklist stands, and everything a new hand-off needs (3-N06): the services as the agent left them,
   // the checklist, the incident reports still on the device, the flight data on the Service Order (S1, a warning only),
   // the signed Service Order and the queue.
@@ -866,6 +870,7 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
     <OperationHero
       checklist={checklist}
       connection={<ConnectionBadge />}
+      displayStatus={displayStatus}
       now={now}
       operation={shown}
       requirements={requirements}
@@ -892,7 +897,7 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   const startControl = (
     <OperationStartControl
       correction={returnedToCorrect ? correctionBlock(false) : undefined}
-      displayStatus={operationDisplayStatus(shown)}
+      displayStatus={displayStatus}
       notice={startNotice}
       onDevice={projection.startOnDevice}
       onStart={() => void startOperation()}

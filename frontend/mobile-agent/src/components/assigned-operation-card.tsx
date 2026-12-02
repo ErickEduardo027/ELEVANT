@@ -11,6 +11,7 @@ import {
   operationRouteDescription,
   operationStandLabel,
   operationDisplayStatus,
+  type OperationDisplayStatus,
 } from '../features/assigned-operations/presentation';
 import {
   aircraftTypeLabel,
@@ -44,18 +45,21 @@ export const AssignedOperationCard = memo(function AssignedOperationCard({
   onOpen,
   selected = false,
   now,
+  displayStatus,
 }: {
   readonly operation: RampAssignedOperationResponse;
   readonly onOpen: (operationId: string) => void;
   readonly selected?: boolean;
   readonly now?: number;
+  /** CN-46: the state with the milestones the agent recorded on the device; without it, ELEVANT's view alone. */
+  readonly displayStatus?: OperationDisplayStatus;
 }) {
   const { turnaround } = operation;
   const timeZone = turnaround.station.ianaTimeZone;
   const time = formatOperationTime(operationPrimaryTime(operation), timeZone);
   const timeLabel = operationPrimaryTimeLabel(operation);
   const operationDate = formatOperationDate(turnaround.operationDate);
-  const shownStatus = operationDisplayStatus(operation);
+  const shownStatus = displayStatus ?? operationDisplayStatus(operation);
   const status = shownStatus.label;
   const phase = flightPhase(operation);
   const phaseTone = toneColors[FLIGHT_PHASE_TONES[phase]];

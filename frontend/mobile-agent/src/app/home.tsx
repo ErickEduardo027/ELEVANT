@@ -1,7 +1,7 @@
 import type { RampAssignedOperationResponse } from '@elevant/api-client';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -17,7 +17,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AssignedOperationCard } from '../components/assigned-operation-card';
 import { MyPositionsCard } from '../components/my-positions-card';
 import { PrimaryButton } from '../components/ui';
-import { operationDisplayStatus, stationTimeZonesByCode } from '../features/assigned-operations/presentation';
+import { deviceDisplayStatus } from '../features/assigned-operations/device-display-status';
+import { stationTimeZonesByCode, type OperationDisplayStatus } from '../features/assigned-operations/presentation';
+import { subscribeFlightReport, type FlightReportSnapshot } from '../services/flight-report';
 import { subscribeMobileChanges } from '../services/mobile-change-feed';
 import {
   getAssignedOperations,
@@ -153,6 +155,16 @@ export default function HomeScreen() {
     };
   }, [load]));
 
+  // CN-46: what the agent recorded on the device (a «Bloqueo» still in the queue, or confirmed before the next read)
+  // ends «Preparando» on the card and in the summary at once.
+  const [deviceQueue, setDeviceQueue] = useState<Pick<FlightReportSnapshot, 'items' | 'confirmed'>>(
+    { items: [], confirmed: {} });
+  useEffect(() => subscribeFlightReport(snapshot => setDeviceQueue(current =>
+    current.items === snapshot.items && current.confirmed === snapshot.confirmed
+      ? current : { items: snapshot.items, confirmed: snapshot.confirmed })), []);
+  const displayStatusOf = useCallback((item: RampAssignedOperationResponse) => deviceDisplayStatus(item, deviceQueue),
+    [deviceQueue]);
+
   // A new assignment, a stand change or OCC's decision shows up without pulling to refresh.
   useFocusEffect(useCallback(() => subscribeMobileChanges(resources => {
     if (resources.includes('ramp_operations') || resources.includes('notifications')) void load();
@@ -190,18 +202,18 @@ export default function HomeScreen() {
   const renderOperation = useCallback(
     ({ item }: { item: RampAssignedOperationResponse }) => (
       <View style={columns > 1 ? styles.gridCell : undefined}>
-        <AssignedOperationCard now={now} operation={item} onOpen={openOperation}
-          selected={expanded && item.operation.id === activeId} />
+        <AssignedOperationCard displayStatus={displayStatusOf(item)} now={now} operation={item}
+          onOpen={openOperation} selected={expanded && item.operation.id === activeId} />
       </View>
     ),
-    [activeId, columns, expanded, now, openOperation],
+    [activeId, columns, displayStatusOf, expanded, now, openOperation],
   );
 
   const stationCodes = actor?.stationScopes.map(scope => scope.stationCode).join(' · ') ?? 'Sin estación';
   // N11: times in the station's zone, which only the operations carry; without one, AVIAM's calendar.
   const timeZones = useMemo(() => stationTimeZonesByCode(operations), [operations]);
   const agentTimeZone = actor?.stationScopes.map(scope => timeZones.get(scope.stationCode)).find(Boolean);
-  const summary = useMemo(() => queueSummary(operations), [operations]);
+  const summary = useMemo(() => queueSummary(operations, displayStatusOf), [displayStatusOf, operations]);
   const today = formatStationDate(new Date(now), agentTimeZone);
 
   return (
@@ -394,14 +406,15 @@ function initialsOf(name: string | null | undefined) {
 }
 
 /** The queue at a glance: how many operations the agent holds and where each one stands. */
-function queueSummary(operations: readonly RampAssignedOperationResponse[]) {
+function queueSummary(operations: readonly RampAssignedOperationResponse[],
+  displayStatusOf: (item: RampAssignedOperationResponse) => OperationDisplayStatus) {
   let active = 0;
   let preparing = 0;
   let review = 0;
   let approved = 0;
   for (const item of operations) {
     const status = item.operation.status;
-    if (status === 'InProgress' && operationDisplayStatus(item).preparing) preparing += 1;
+    if (status === 'InProgress' && displayStatusOf(item).preparing) preparing += 1;
     else if (status === 'InProgress' || status === 'Returned') active += 1;
     else if (status === 'PendingReview' || status === 'InReview') review += 1;
     else if (status === 'Approved') approved += 1;

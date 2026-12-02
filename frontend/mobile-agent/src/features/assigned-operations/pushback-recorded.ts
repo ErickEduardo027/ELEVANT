@@ -10,19 +10,35 @@ export const PUSHBACK_MILESTONE = 'PUSHBACK';
 export const PUSHBACK_BEFORE_SIGNING =
   'Registra el push-back antes de firmar: al registrarlo cambia la hora de salida y habrá que firmar de nuevo.';
 
-/**
- * Whether the operation's push-back is recorded: confirmed by ELEVANT (on the operation or in the last answer the
- * device kept) or waiting in the device's queue. A push-back ELEVANT refused is not recorded.
- */
-export function isPushbackRecorded(input: Readonly<{
+type RecordedMilestonesInput = Readonly<{
   milestones?: readonly Readonly<{ code: string }>[] | null;
   confirmed?: readonly Readonly<{ code: string }>[] | null;
   items: readonly FlightReportOutboxItem[];
   operationId: string;
-}>) {
-  if ((input.milestones ?? []).some(item => item.code === PUSHBACK_MILESTONE)) return true;
-  if ((input.confirmed ?? []).some(item => item.code === PUSHBACK_MILESTONE)) return true;
+}>;
+
+/**
+ * The operation's milestones as the agent recorded them: the ones on ELEVANT's last read, the ones in the last answer
+ * the device kept, and the ones still waiting in the device's queue (CN-24, CN-46). One per code; a milestone ELEVANT
+ * refused is not recorded.
+ */
+export function recordedMilestones(input: RecordedMilestonesInput): readonly Readonly<{ code: string }>[] {
+  const codes = new Set<string>();
+  for (const item of input.milestones ?? []) codes.add(item.code);
+  for (const item of input.confirmed ?? []) codes.add(item.code);
   const id = input.operationId.toLowerCase();
-  return input.items.some(item => item.state === 'pending' && item.command.kind === 'milestone' &&
-    item.command.code === PUSHBACK_MILESTONE && item.command.operationId.toLowerCase() === id);
+  for (const item of input.items) {
+    if (item.state === 'pending' && item.command.kind === 'milestone' && item.command.operationId.toLowerCase() === id) {
+      codes.add(item.command.code);
+    }
+  }
+  return [...codes].map(code => ({ code }));
+}
+
+/**
+ * Whether the operation's push-back is recorded: confirmed by ELEVANT (on the operation or in the last answer the
+ * device kept) or waiting in the device's queue. A push-back ELEVANT refused is not recorded.
+ */
+export function isPushbackRecorded(input: RecordedMilestonesInput) {
+  return recordedMilestones(input).some(item => item.code === PUSHBACK_MILESTONE);
 }

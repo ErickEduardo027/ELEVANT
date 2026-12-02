@@ -8,6 +8,7 @@ const {
   operationRouteStops,
   serviceChangeSentence,
 } = require('../src/features/assigned-operations/presentation');
+const { deviceDisplayStatus } = require('../src/features/assigned-operations/device-display-status');
 
 const airports = {
   BWI: { id: '72000000-0000-4000-8000-000000000001', iataCode: 'BWI', icaoCode: 'KBWI',
@@ -173,5 +174,37 @@ describe('the started operation reads «Preparando» until the chocks (CN-46)', 
       expect(operationDisplayStatus({ ...item, operation: { ...item.operation, status } }))
         .toEqual({ label, tone, preparing: false });
     }
+  });
+});
+
+// CN-46: the «Bloqueo» the agent just recorded ends «Preparando» at once, whether it still waits in the device's queue
+// or ELEVANT confirmed it before the next read of the operation; a refused one or another operation's does not.
+describe('a milestone recorded on the device ends «Preparando» at once (CN-46)', () => {
+  const landed = () => {
+    const item = operation({ arrival: { ...leg('UA1512', 'BWI', 'PUJ'), actualAt: '2026-11-16T23:35:00.000Z' } });
+    return { ...item, operation: { ...item.operation, status: 'InProgress' }, milestones: [] };
+  };
+  const milestone = (operationId, state = 'pending') => ({
+    idempotencyKey: `key-${operationId}-${state}`, state, attempts: 0, createdAt: '2026-11-16T23:40:00.000Z',
+    command: { kind: 'milestone', operationId, code: 'BLOCK_ON', occurredAt: '2026-11-16T23:40:00.000Z' },
+  });
+
+  test('a «Bloqueo» waiting in the queue reads «En atención»', () => {
+    const item = landed();
+    expect(deviceDisplayStatus(item, { items: [milestone(item.operation.id.toUpperCase())], confirmed: {} }))
+      .toEqual({ label: 'En atención', tone: 'orange', preparing: false });
+  });
+
+  test('a «Bloqueo» ELEVANT confirmed before the next read reads «En atención»', () => {
+    const item = landed();
+    const confirmed = { [item.operation.id]: { milestones: [{ code: 'BLOCK_ON' }] } };
+    expect(deviceDisplayStatus(item, { items: [], confirmed }).label).toBe('En atención');
+  });
+
+  test('a refused «Bloqueo» or one of another operation keeps «Preparando · esperando calzos»', () => {
+    const item = landed();
+    const other = '70000000-0000-4000-8000-000000000999';
+    expect(deviceDisplayStatus(item, { items: [milestone(item.operation.id, 'blocked'), milestone(other)],
+      confirmed: { [other]: { milestones: [{ code: 'BLOCK_ON' }] } } }).label).toBe('Preparando · esperando calzos');
   });
 });
