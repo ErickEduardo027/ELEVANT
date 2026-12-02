@@ -627,19 +627,27 @@ respuesta de la API gana claves y ningún documento firmado cambia.
   motivo.». El aviso no tiene campo de motivo (ADR-0039), así que una copia
   desactualizada muestra esa línea hasta que se relee.
 - **Botones que no se quedan ocupados y espera máxima (CN-53).** Al salir de la
-  operación se cancelan el inicio, la transición de servicio, la entrega y la
-  corrección en curso, y al volver sus botones responden de nuevo, también
-  después del modo avión. Una respuesta tardía no toca el estado de una petición
-  más nueva. La pantalla espera a ELEVANT 20 s como máximo
+  operación la pantalla deja de esperar, y al volver sus botones responden de
+  nuevo, también después del modo avión. Un inicio o un cambio de servicio ya
+  tocado no se cancela: sigue en la cola del dispositivo y sale solo con su
+  misma clave. En la entrega a OCC y la apertura de la corrección, que van
+  directo a ELEVANT, la tablet corta la petición en curso. Una respuesta tardía no toca el estado de una
+  petición más nueva. Solo los comandos de la cola (inicio, servicios,
+  checklist) esperan a ELEVANT 20 s como máximo en pantalla
   (`FLIGHT_REPORT_SCREEN_WAIT_MS` en
   [flight-report](../../frontend/mobile-agent/src/services/flight-report.ts)):
-  después muestra el comando como guardado en el dispositivo, y este sale solo
-  con su misma clave. Un rechazo que llega tarde queda en «Sincronización».
+  después se muestran como guardados en el dispositivo y salen solos con su
+  misma clave. Si se vuelve a tocar con la misma clave mientras otra pantalla
+  aún espera, la respuesta llega a la que sigue esperando. Un rechazo que llega
+  cuando ya nadie espera queda en «Sincronización». La entrega y la corrección
+  no tienen ese tope: pueden tardar más de 20 s con la pantalla abierta.
 - **«Preparando» antes de los calzos (CN-46).** Una operación iniciada
   (`InProgress`) con llegada dice «Preparando · por llegar», «Preparando · avión
   en ruta» o «Preparando · esperando calzos» en la tarjeta de la lista, la
   cabecera, la tarjeta de inicio y el aviso de inicio, hasta el «Bloqueo» u otro
-  hito del Flight Report; desde ahí dice «En atención». Una operación solo de
+  hito del Flight Report; desde ahí dice «En atención». Cuenta el hito que el
+  agente registró en la tablet, aunque siga en la cola o ELEVANT lo haya
+  confirmado antes de releer la operación. Una operación solo de
   salida dice «En atención» desde el inicio. La pantalla principal muestra un mosaico
   «Preparando» mientras haya alguna. Es solo presentación
   ([`operationDisplayStatus`](../../frontend/mobile-agent/src/features/assigned-operations/presentation.ts)):
@@ -652,7 +660,9 @@ respuesta de la API gana claves y ningún documento firmado cambia.
   iniciar sesión, la tablet conecta los hubs y lee el feed de cambios enseguida
   ([feed](../../frontend/mobile-agent/src/services/mobile-change-feed.ts)). La
   primera lectura de una sesión empieza en el presente (`from=latest`) y el
-  cursor se guarda también de las páginas vacías. La parte del servidor de estos
+  cursor se guarda también de las páginas vacías. Si esa lectura falló (sin
+  señal) o llegó un aviso mientras estaba en camino, al anclarse el feed avisa
+  una vez a todas las pantallas para que relean por REST. La parte del servidor de estos
   hallazgos va en otro PR; sin ella, la tablet ve un cambio perdido en 45 s como
   mucho.
 - **Hoja de documentos (CN-51, CN-36).** La línea «Posición» muestra el puesto
