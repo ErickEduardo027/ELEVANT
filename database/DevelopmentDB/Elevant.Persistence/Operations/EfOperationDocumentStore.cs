@@ -272,12 +272,14 @@ internal sealed class EfOperationDocumentStore(ElevantDbContext context, TimePro
     /// <summary>
     /// The current Service Order when it can be approved (3-N02): signed, with its own signatures, or corrected by OCC
     /// after the signature, with the signatures of the version it corrects and the corrections, oldest first. Null
-    /// when it is not signed or its content changed since the signature.
+    /// when it is not signed or its content changed since the signature. CN-76: an approved operation answers the
+    /// order its approval stood on (<see cref="ServiceOrderSignatures.EvaluateAsApprovedAsync"/>).
     /// </summary>
     private async Task<SignedOperationDocument?> CurrentServiceOrderAsync(long operationId,
         CancellationToken cancellationToken)
     {
-        var evaluation = await ServiceOrderSignatures.EvaluateAsync(context, operationId, timeProvider, cancellationToken);
+        var evaluation = await ServiceOrderSignatures.EvaluateAsApprovedAsync(context, operationId, timeProvider,
+            cancellationToken);
         if (!evaluation.CanBeApproved || evaluation.CurrentVersionId is not long currentId ||
             evaluation.SignedVersionId is not long signedId)
             return null;
@@ -308,7 +310,11 @@ internal sealed class EfOperationDocumentStore(ElevantDbContext context, TimePro
     /// <summary>
     /// Current content of every form, with the signatures that still match it. CN-27: when a stored version attests
     /// the same operational facts (only descriptive labels such as the station or service name changed since), the
-    /// form is that version as stored, what was signed, with its signatures.
+    /// form is that version as stored, what was signed, with its signatures. CN-76: once the operation is approved its
+    /// forms are frozen: a form whose live content no longer matches a fully signed version (a runway time the feed or
+    /// the demo flight stamped after the approval) is the version the approval stood on, the Service Order as
+    /// <see cref="ServiceOrderSignatures.EvaluateAsApprovedAsync"/> answers it and any other form its newest fully
+    /// signed version, with its signatures.
     /// </summary>
     private async Task<OperationDocumentsView> ViewAsync(long operationId, Guid operationPublicId,
         CancellationToken cancellationToken)
@@ -317,11 +323,24 @@ internal sealed class EfOperationDocumentStore(ElevantDbContext context, TimePro
                         ?? throw new InvalidOperationException("The operation disappeared while reading its forms.");
         var versions = await SignedDocumentVersions.ReadAsync(context, operationId, null, cancellationToken);
         var signatures = await SignaturesAsync(versions.Select(item => item.Id).ToArray(), cancellationToken);
+        var approved = await context.GroundOperations.AsNoTracking().AnyAsync(item =>
+            item.Id == operationId && item.CurrentStatus == GroundOperationStatus.Approved, cancellationToken);
+        var approvedOrder = approved && assembled.Documents.Any(item => item.Kind == OperationDocumentKind.ServiceOrder)
+            ? await ServiceOrderSignatures.EvaluateAsApprovedAsync(context, operationId, timeProvider, cancellationToken)
+            : null;
+        bool FullySigned(SignedDocumentVersions.Stored version) => OperationDocumentRules.RolesFor(version.Kind)
+            .All(role => (signatures.GetValueOrDefault(version.Id) ?? []).Any(signature => signature.Role == role));
+        SignedDocumentVersions.Stored? Frozen(OperationDocumentKind kind) => kind == OperationDocumentKind.ServiceOrder
+            ? approvedOrder is { CanBeApproved: true, CurrentVersionId: long orderId }
+                ? versions.Single(item => item.Id == orderId) : null
+            : versions.Where(item => item.Kind == kind).OrderByDescending(item => item.Id).FirstOrDefault(FullySigned);
         var documents = assembled.Documents.Select(content =>
         {
             var fresh = OperationDocumentRules.Sha256Of(OperationDocumentRules.CanonicalJson(content));
             var current = SignedDocumentVersions.Presented(SignedDocumentVersions.SameFacts(content, fresh, versions),
                 content.Kind, id => (signatures.GetValueOrDefault(id) ?? []).Select(item => item.Role).ToArray());
+            if (approved && (current is null || !FullySigned(current)) && Frozen(content.Kind) is { } frozen)
+                current = frozen;
             var valid = current is null ? [] : signatures.GetValueOrDefault(current.Id) ?? [];
             var stale = versions.Where(item => item.Kind == content.Kind && item.Id != current?.Id)
                 .SelectMany(item => signatures.GetValueOrDefault(item.Id) ?? [])

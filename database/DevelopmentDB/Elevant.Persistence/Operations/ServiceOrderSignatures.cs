@@ -52,18 +52,8 @@ internal static class ServiceOrderSignatures
         var stored = await SignedDocumentVersions.ReadAsync(context, operationId, OperationDocumentKind.ServiceOrder,
             cancellationToken);
         var versions = stored.Select(item => new VersionRow(item.Id, item.ContentSha256, item.CorrectsVersionId)).ToArray();
-        var ids = versions.Select(item => item.Id).ToArray();
-        var roles = (await context.Set<OperationDocumentSignature>().AsNoTracking()
-                .Where(item => ids.Contains(item.OperationDocumentVersionId))
-                .Select(item => new { item.OperationDocumentVersionId, item.Role })
-                .ToArrayAsync(cancellationToken))
-            .GroupBy(item => item.OperationDocumentVersionId)
-            .ToDictionary(group => group.Key, group => (IReadOnlyCollection<OperationSignatureRole>)group
-                .Select(item => item.Role).Distinct().ToArray());
-        var signed = roles
-            .Where(pair => OperationDocumentRules.RolesFor(OperationDocumentKind.ServiceOrder)
-                .All(role => pair.Value.Contains(role)))
-            .Select(pair => pair.Key).ToHashSet();
+        var roles = await RolesAsync(context, versions, cancellationToken);
+        var signed = FullySigned(roles);
         var sameFacts = SignedDocumentVersions.SameFacts(content, sha, stored);
         if (sameFacts.FirstOrDefault(item => signed.Contains(item.Id)) is { } fullySigned)
             return StoredEvaluation(ServiceOrderStates.FullySigned, fullySigned, fullySigned.Id);
@@ -75,11 +65,59 @@ internal static class ServiceOrderSignatures
                 id => roles.GetValueOrDefault(id) ?? []) is { } presented
             ? StoredEvaluation(state, presented, null)
             : new Evaluation(state, content, sha, null, null);
-
-        static Evaluation StoredEvaluation(string state, SignedDocumentVersions.Stored version, long? signedVersionId) =>
-            new(state, OperationDocumentRules.Parse(version.ContentJson), version.ContentSha256, version.Id,
-                signedVersionId);
     }
+
+    /// <summary>
+    /// CN-76: the Service Order as OCC approved it. Once the operation is approved nothing signs or corrects its order
+    /// again, yet the content assembled now still reads live data: a runway time that the feed or the demo flight
+    /// stamps on a flight leg after the approval (an order signed before the push-back prints the departure from the
+    /// leg) makes it differ from what was signed, and the readers then showed the approved order «sin firmas». For an
+    /// approved operation whose current content no longer stands on a signed version, this answers the newest version
+    /// that could be approved (signed, or OCC's correction of a signed one): the snapshot the approval stood on, with
+    /// its own content and hash. Otherwise it is <see cref="EvaluateAsync"/>. Only readers use it: approving,
+    /// reopening and correcting keep judging the live content.
+    /// </summary>
+    public static async Task<Evaluation> EvaluateAsApprovedAsync(ElevantDbContext context, long operationId,
+        TimeProvider? timeProvider, CancellationToken cancellationToken)
+    {
+        var live = await EvaluateAsync(context, operationId, timeProvider, cancellationToken);
+        if (live.CanBeApproved || live.Content is null ||
+            !await context.GroundOperations.AsNoTracking().AnyAsync(item =>
+                item.Id == operationId && item.CurrentStatus == GroundOperationStatus.Approved, cancellationToken))
+            return live;
+        var stored = await SignedDocumentVersions.ReadAsync(context, operationId, OperationDocumentKind.ServiceOrder,
+            cancellationToken);
+        var versions = stored.Select(item => new VersionRow(item.Id, item.ContentSha256, item.CorrectsVersionId)).ToArray();
+        var signed = FullySigned(await RolesAsync(context, versions, cancellationToken));
+        foreach (var version in stored.OrderByDescending(item => item.Id))
+        {
+            if (signed.Contains(version.Id)) return StoredEvaluation(ServiceOrderStates.FullySigned, version, version.Id);
+            if (SignedAncestor(versions.Single(item => item.Id == version.Id), versions, signed) is long ancestor)
+                return StoredEvaluation(ServiceOrderStates.Corrected, version, ancestor);
+        }
+        return live;
+    }
+
+    private static Evaluation StoredEvaluation(string state, SignedDocumentVersions.Stored version, long? signedVersionId) =>
+        new(state, OperationDocumentRules.Parse(version.ContentJson), version.ContentSha256, version.Id, signedVersionId);
+
+    private static async Task<Dictionary<long, IReadOnlyCollection<OperationSignatureRole>>> RolesAsync(
+        ElevantDbContext context, IReadOnlyCollection<VersionRow> versions, CancellationToken cancellationToken)
+    {
+        var ids = versions.Select(item => item.Id).ToArray();
+        return (await context.Set<OperationDocumentSignature>().AsNoTracking()
+                .Where(item => ids.Contains(item.OperationDocumentVersionId))
+                .Select(item => new { item.OperationDocumentVersionId, item.Role })
+                .ToArrayAsync(cancellationToken))
+            .GroupBy(item => item.OperationDocumentVersionId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyCollection<OperationSignatureRole>)group
+                .Select(item => item.Role).Distinct().ToArray());
+    }
+
+    private static HashSet<long> FullySigned(Dictionary<long, IReadOnlyCollection<OperationSignatureRole>> roles) =>
+        roles.Where(pair => OperationDocumentRules.RolesFor(OperationDocumentKind.ServiceOrder)
+                .All(role => pair.Value.Contains(role)))
+            .Select(pair => pair.Key).ToHashSet();
 
     /// <summary>
     /// After an OCC adjustment (a charge added or removed, a service excluded from billing or included again) of a
