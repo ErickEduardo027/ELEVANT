@@ -203,6 +203,14 @@ La rama `fix/c4-textos` cambia en la semilla Development el nombre del equipo de
 
 **Lo que se queda como está.** Los avisos de Gestión Humana que ya se enviaron («Habilitación Ground power unit · …») guardaron el asunto al crearse y no cambian. Los avisos nuevos y las pantallas que leen el equipo muestran el nombre nuevo después del paso 2.
 
+## Ciudades del vuelo demo en español (2 de diciembre de 2026)
+
+Las listas «Origen» y «Destino de la salida» del vuelo demo en Superadmin mostraban ciudades en inglés: «Havana», «Mexico City», «New York», «London», «Frankfurt-am-Main» (CN-72). Esos nombres **no vienen de la semilla**. Son filas de `ref.airports` que el feed de vuelos guardó con el nombre de municipio del proveedor, así que no hay semilla que corregir ni dato que renombrar con SQL.
+
+**Cambio en la rama `fix/c4-textos`.** La corrección es sólo de presentación en AVIAM Web: una tabla de traducción por código IATA ([mapeo](../../frontend/private-web/src/features/governance/airportCityNames.js), [pruebas](../../frontend/private-web/src/features/governance/airportCityNames.test.js)) que usa el [panel del vuelo demo](../../frontend/private-web/src/features/governance/DemoFlightsPanel.jsx). Por ejemplo, HAV se muestra como La Habana, MEX como Ciudad de México, JFK como Nueva York, LHR como Londres y FRA como Fráncfort del Meno. El formulario sigue enviando el código IATA. El mapeo sólo traduce mientras el nombre guardado sea el inglés esperado del proveedor. Por eso conservan su nombre los homónimos (London, Ontario), las ciudades sin nombre común en español (Miami, Toronto) y cualquier nombre que alguien ya haya editado. La estación PUJ no cambia (como CN-39). Al cierre de esta nota el cambio **no está desplegado** en el VPS.
+
+**Lo que se queda como está.** Las filas de `ref.airports` en el VPS conservan la ciudad en inglés del proveedor. Las demás pantallas que muestran la ciudad de un aeropuerto, como las rutas y los mapas del OCC, siguen mostrando el nombre guardado.
+
 ## Límites y brechas
 
 - **Límite actual:** las aplicaciones no deben acoplarse a nombres de tabla ni entidades EF.
