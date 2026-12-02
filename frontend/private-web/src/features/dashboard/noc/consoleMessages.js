@@ -132,6 +132,8 @@ export const consoleMessages = {
         arrivesPast: 'llegó hace {duration}',
         // An arrival's runway time only says that it landed (N23).
         landedPast: 'aterrizó hace {duration}',
+        // CN-65: its aircraft has just been seen on the ground at the field.
+        landedNow: 'aterrizó ahora',
         arrivesDue: 'debía llegar hace {duration}',
         departs: 'sale en {duration}',
         departsNow: 'sale ahora',
@@ -466,6 +468,7 @@ export const consoleMessages = {
         arrivesNow: 'arrives now',
         arrivesPast: 'arrived {duration} ago',
         landedPast: 'landed {duration} ago',
+        landedNow: 'landed just now',
         arrivesDue: 'was due {duration} ago',
         departs: 'departs in {duration}',
         departsNow: 'departs now',

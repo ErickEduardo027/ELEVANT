@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import { departedInTheAir, inTheAirForItsFlight, onTheGroundAtStation, surelyOutbound } from './airborneDeparture';
+import {
+  departedInTheAir, inTheAirForItsFlight, landedOnTheGround, onTheGroundAtStation, surelyOutbound,
+} from './airborneDeparture';
 
 // PAN-02, note of 29 November 2026 (R4-ESTADOS): a departure the screen has seen in the air stays in the air. Once its
 // aircraft leaves the ADS-B coverage the air picture no longer has it, and the departure would read «Debía salir … hace
@@ -12,8 +14,12 @@ export const DEPARTED_MEMORY_MS = 24 * 60 * 60_000;
 const NO_KEYS = Object.freeze([]);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 
-const departuresByKey = flights => new Map((Array.isArray(flights) ? flights : NO_KEYS)
-  .filter(row => row?.direction === 'Departure' && typeof row.flightKey === 'string').map(row => [row.flightKey, row]));
+const NO_ENTRIES = Object.freeze({});
+
+const legsByKey = direction => flights => new Map((Array.isArray(flights) ? flights : NO_KEYS)
+  .filter(row => row?.direction === direction && typeof row.flightKey === 'string').map(row => [row.flightKey, row]));
+const departuresByKey = legsByKey('Departure');
+const arrivalsByKey = legsByKey('Arrival');
 
 /**
  * The keys of the departures among `flights` (map flights) that `aircraft` (the situation's RenderAircraft) shows in
@@ -52,17 +58,53 @@ export function departedGroundedKeysOf(aircraft, flights, nowMs) {
 }
 
 /**
- * A memory of the departures seen in the air: `{ remember(keys, nowMs), forget(keys), has(key), getSnapshot(),
+ * CN-65 (2 December 2026, DL1916 and AA2256 at PUJ): the keys of the arrivals among `flights` (map flights) whose
+ * aircraft `aircraft` (the situation's RenderAircraft) shows live on the ground at the field at `nowMs`
+ * (airborneDeparture.js: onTheGroundAtStation) and that have landed by it (landedOnTheGround: no runway time gone by yet,
+ * the planned time at most EARLY_LANDING_MS ahead). The screens remember when they first saw each (landedMemory), so the
+ * arrival keeps its estimated landing time once its aircraft parks out of the ADS-B coverage. Sorted. Pure.
+ */
+export function landedGroundedKeysOf(aircraft, flights, nowMs) {
+  const byKey = arrivalsByKey(flights);
+  const keys = new Set();
+  for (const item of Array.isArray(aircraft) ? aircraft : NO_KEYS) {
+    const flight = typeof item?.flightKey === 'string' ? byKey.get(item.flightKey) : undefined;
+    if (!flight || !onTheGroundAtStation(item)) continue;
+    if (landedOnTheGround(flight, { nowMs, grounded: true })) keys.add(flight.flightKey);
+  }
+  return [...keys].sort();
+}
+
+/**
+ * The keys of the arrivals among `flights` whose aircraft `aircraft` shows live in the air (inTheAirForItsFlight): the
+ * situation gives an arrival only the aircraft still flying it in (traffic/situationModel.js: claimFixes), so an arrival
+ * the screens remembered on the ground that flies again was a wrong reading, and useMapSituation forgets it. Sorted.
+ */
+export function arrivalAirborneKeysOf(aircraft, flights) {
+  const byKey = arrivalsByKey(flights);
+  const keys = new Set();
+  for (const item of Array.isArray(aircraft) ? aircraft : NO_KEYS) {
+    const flight = typeof item?.flightKey === 'string' ? byKey.get(item.flightKey) : undefined;
+    if (flight && inTheAirForItsFlight(item)) keys.add(flight.flightKey);
+  }
+  return [...keys].sort();
+}
+
+/**
+ * A memory of the departures seen in the air (and, CN-65, of the arrivals seen landed on the ground): `{ remember(keys, nowMs), forget(keys), has(key), getSnapshot(),
  * subscribe(listener), clear() }`. `remember` keeps each key from the first instant it was given and forgets it
  * `keepMs` after that; `forget` drops the keys given at once (departedGroundedKeysOf);
- * `getSnapshot` is a frozen sorted array, the same one until the keys change, for useSyncExternalStore.
+ * `getSnapshot` is a frozen sorted array, the same one until the keys change, for useSyncExternalStore, and
+ * `getEntries` a frozen object of each key and the instant it was first given (`since(key)` reads one), likewise.
  */
 export function createDepartedMemory({ keepMs = DEPARTED_MEMORY_MS } = {}) {
   const seen = new Map();
   const listeners = new Set();
   let snapshot = NO_KEYS;
+  let entries = NO_ENTRIES;
   const publish = () => {
     snapshot = Object.freeze([...seen.keys()].sort());
+    entries = Object.freeze(Object.fromEntries(snapshot.map(key => [key, seen.get(key)])));
     for (const listener of listeners) listener();
   };
   return {
@@ -88,7 +130,9 @@ export function createDepartedMemory({ keepMs = DEPARTED_MEMORY_MS } = {}) {
       if (changed) publish();
     },
     has: key => seen.has(key),
+    since: key => seen.get(key) ?? null,
     getSnapshot: () => snapshot,
+    getEntries: () => entries,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -104,9 +148,24 @@ export function createDepartedMemory({ keepMs = DEPARTED_MEMORY_MS } = {}) {
 /** The memory the OCC screens share (useMapSituation writes it, the board, Monitoreo and the data block read it). */
 export const departedMemory = createDepartedMemory();
 
+/**
+ * The memory of the arrivals the screens have seen landed on the ground at the field (CN-65, landedGroundedKeysOf), with
+ * the instant each was first seen there: useMapSituation writes it, the board and the data block read it.
+ */
+export const landedMemory = createDepartedMemory();
+
 const serverSnapshot = () => NO_KEYS;
+const serverEntries = () => NO_ENTRIES;
 
 /** The keys of the departures the screens have seen in the air today (departedMemory), as a frozen sorted array. */
 export function useDepartedAirborne(memory = departedMemory) {
   return useSyncExternalStore(memory.subscribe, memory.getSnapshot, serverSnapshot);
+}
+
+/**
+ * The arrivals the screens have seen landed on the ground at the field today (landedMemory, CN-65), as a frozen object of
+ * each flight key and the instant (milliseconds) its aircraft was first seen there.
+ */
+export function useLandedOnTheGround(memory = landedMemory) {
+  return useSyncExternalStore(memory.subscribe, memory.getEntries, serverEntries);
 }

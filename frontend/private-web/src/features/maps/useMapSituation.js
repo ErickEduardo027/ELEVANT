@@ -11,7 +11,10 @@ import { useOccResource } from '../admin-occ/live/useOccResource';
 import { useTransitionSnapshot } from '../admin-occ/live/useTransitionSnapshot';
 import { useOptionalOccShellChannel } from '../admin-occ/shell/occShellContext';
 import { useLanguage } from '../../i18n/LanguageScope';
-import { departedAirborneKeysOf, departedGroundedKeysOf, departedMemory } from './core/airborneMemory';
+import {
+  arrivalAirborneKeysOf, departedAirborneKeysOf, departedGroundedKeysOf, departedMemory, landedGroundedKeysOf,
+  landedMemory,
+} from './core/airborneMemory';
 import { createRenderClock } from './core/frameLoop';
 import { MAP_PERMISSIONS } from './mapPermissions';
 import { createMotionStore } from './traffic/motionStore';
@@ -286,6 +289,14 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
     if (groundedKey !== '') departedMemory.forget(groundedKey.split(' '));
     if (departedKey !== '') departedMemory.remember(departedKey.split(' '), nowMs);
   }, [departedKey, groundedKey, nowMs]);
+  // CN-65 (2 December 2026): an arrival seen landed on the ground at the field keeps the instant it was first seen there,
+  // its estimated landing, once its aircraft parks out of the ADS-B coverage; one whose aircraft flies again is forgotten.
+  const landedKey = landedGroundedKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
+  const flyingKey = arrivalAirborneKeysOf(situation.aircraft, situation.flights).join(' ');
+  useEffect(() => {
+    if (flyingKey !== '') landedMemory.forget(flyingKey.split(' '));
+    if (landedKey !== '') landedMemory.remember(landedKey.split(' '), nowMs);
+  }, [flyingKey, landedKey, nowMs]);
   useEffect(() => {
     const due = situation.changesAt;
     if (due === null) return undefined;

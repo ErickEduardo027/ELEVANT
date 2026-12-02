@@ -69,7 +69,7 @@ const isLanding = deadline => deadline.direction === 'Arrival' && (deadline.time
 
 /**
  * «llega en 23 min», «llega ahora», «llegó hace 5 min» (an actual time), «aterrizó hace 5 min» (an arrival's runway
- * time) or «debía llegar hace 5 min» (a time that passed with nothing recorded); the same for a departure, and «en
+ * time, or its aircraft on the ground at the field, CN-65: «aterrizó ahora» when it has just been seen there) or «debía llegar hace 5 min» (a time that passed with nothing recorded); the same for a departure, and «en
  * vuelo» for a departure whose aircraft is live in the air (PAN-02), never «debía salir». An empty text without a
  * deadline.
  */
@@ -79,7 +79,7 @@ function whenWords(deadline, nowMs, t) {
   const parts = relativeTimeParts(deadline.time.at, nowMs);
   if (parts === null) return '';
   const leg = deadline.direction === 'Arrival' ? 'arrives' : 'departs';
-  if (parts.tense === 'now') return t(`pending.when.${leg}Now`);
+  if (parts.tense === 'now') return t(isLanding(deadline) ? 'pending.when.landedNow' : `pending.when.${leg}Now`);
   // One unit with its number: «1 h 59 min» never splits across two lines of «Pendientes» (PAN-17, 29 November 2026).
   const duration = durationText(parts, t).replaceAll(' ', NBSP);
   if (parts.tense === 'future') return t(`pending.when.${leg}`, { duration });
