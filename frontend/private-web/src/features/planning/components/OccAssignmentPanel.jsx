@@ -77,7 +77,7 @@ function EligibilitySummary({ agents }) {
 }
 
 const ACTION_CLASS = 'inline-flex min-h-9 items-center rounded-lg border border-accent-600/40 px-3 text-[11px] ' +
-  'font-semibold text-accent-600 hover:bg-accent-600/[0.06] focus:outline-none focus:ring-2 focus:ring-accent-600 ' +
+  'font-semibold text-accent-600 hover:bg-accent-600/10 focus:outline-none focus:ring-2 focus:ring-accent-600 ' +
   'focus:ring-offset-2';
 
 function IneligibleAction({ action, agent, onScheduleShift }) {
@@ -117,7 +117,7 @@ function IneligibleAgents({ agents, onScheduleShift }) {
             const actions = ineligibleActions(agent);
             return (
               <li key={agent.id} data-testid="occ-ineligible-agent"
-                className="rounded-lg border border-black/5 bg-black/[0.02] p-2.5 dark:border-white/5 dark:bg-white/[0.025]">
+                className="rounded-lg border border-black/5 bg-black/[0.025] p-2.5 dark:border-white/5 dark:bg-white/[0.025]">
                 <p className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-sm font-semibold">{agent.displayName}</span>
                   <span className="font-mono text-[10px] text-text-secondary-light dark:text-text-secondary-dark">{agent.employeeNumber}</span>
