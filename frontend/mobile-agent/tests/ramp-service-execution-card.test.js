@@ -277,3 +277,34 @@ describe('the confirmation in sight (CN-23)', () => {
     expect(lines(tree)).toContain('La nota es obligatoria para este resultado.');
   });
 });
+
+// CN-67: every re-read of the operation (the periodic one, the change feed, a milestone the queue just sent) hands the
+// card a new copy of the same service. The open result form used to close on that copy, so the agent's tap on
+// CONFIRMAR COMPLETADO landed on a closed form: nothing was sent, nothing was said, and the service stayed «En
+// ejecución». A copy with the same state keeps the form; a service that really changed closes it.
+describe('a re-read does not close the open result form (CN-67)', () => {
+  async function rerender(tree, onTransition, overrides = {}) {
+    await renderer.act(async () => {
+      tree.update(React.createElement(RampServiceExecutionCard,
+        { actionable: true, busy: false, onTransition, service: service(overrides) }));
+    });
+  }
+
+  test('a new copy of the same service keeps the form and the typed quantity, and CONFIRMAR still sends', async () => {
+    const { tree, onTransition } = await render();
+    await chooseCompleted(tree);
+    await type(tree, '0,5');
+    await rerender(tree, onTransition);
+    expect(button(tree, 'CONFIRMAR COMPLETADO')).toBeDefined();
+    expect(quantityInput(tree).props.value).toBe('0,5');
+    await confirm(tree);
+    expect(onTransition).toHaveBeenCalledWith({ targetStatus: 'Completed', executedQuantity: 0.5 });
+  });
+
+  test('a service that changed on ELEVANT closes the form', async () => {
+    const { tree, onTransition } = await render();
+    await chooseCompleted(tree);
+    await rerender(tree, onTransition, { status: 'Completed', executedQuantity: 1 });
+    expect(button(tree, 'CONFIRMAR COMPLETADO')).toBeUndefined();
+  });
+});
