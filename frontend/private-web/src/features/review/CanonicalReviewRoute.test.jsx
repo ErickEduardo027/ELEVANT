@@ -132,6 +132,14 @@ describe('CanonicalReviewRoute', () => {
     await user.click(screen.getByRole('button', { name: 'Ver detalle' }));
     const panel = await screen.findByRole('region', { name: 'Detalle de entrega' });
     await within(panel).findByText(/Detalle visible/);
+    // From here on the query changes only through a shallow replace: no router navigation, no new history entry.
+    const routerPush = vi.spyOn(globalThis.__nextRouterMock, 'push');
+    const routerReplace = vi.spyOn(globalThis.__nextRouterMock, 'replace');
+    const nativePush = vi.spyOn(window.history, 'pushState');
+    const nativeReplace = vi.spyOn(window.history, 'replaceState');
+    onTestFinished(() => {
+      routerPush.mockRestore(); routerReplace.mockRestore(); nativePush.mockRestore(); nativeReplace.mockRestore();
+    });
     await user.click(within(panel).getByRole('button', { name: 'Aprobar' }));
     await user.click(within(panel).getByRole('button', { name: 'Confirmar decisión' }));
     const toast = await screen.findByText('Entrega aprobada y registrada.');
@@ -141,6 +149,10 @@ describe('CanonicalReviewRoute', () => {
     // The detail closes with a shallow replace of the query and the queue is read again behind the patched rows.
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Detalle de entrega' })).not.toBeInTheDocument());
     expect(window.location.search).not.toContain('operationId');
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(nativePush).not.toHaveBeenCalled();
+    expect(nativeReplace).toHaveBeenCalledWith(null, '', expect.not.stringContaining('operationId'));
     expect(mocks.queue).toHaveBeenCalledTimes(2);
   });
 
