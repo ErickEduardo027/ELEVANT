@@ -1482,8 +1482,8 @@ public sealed partial class SqlServerMigrationTests
         // stands of the catalogue, and OCC placed none of them.
         Assert.Equal(
             [
-                ("A01", true, "Riley Ramp", 1, false, ""), ("A02", true, "Riley Ramp", 1, true, ""),
-                ("A03", true, "Riley Ramp", 1, false, ""), ("A9", true, "", 0, false, "stand_not_covered"),
+                ("A01", true, "Rubén Ramírez", 1, false, ""), ("A02", true, "Rubén Ramírez", 1, true, ""),
+                ("A03", true, "Rubén Ramírez", 1, false, ""), ("A9", true, "", 0, false, "stand_not_covered"),
                 ("A10", true, "", 0, false, "stand_not_covered"), ("B01", false, "", 0, false, ""),
                 ("B02", false, "", 0, false, ""), ("B03", false, "", 0, false, ""),
             ],

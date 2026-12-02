@@ -150,6 +150,46 @@ Antes de aceptar una migración se inspeccionan operaciones/SQL, se prueba una b
 
 El acceso humano de Development es una frontera controlada y separada para manipular datos sintéticos; DDL, backups y administración continúan denegados. Lee el [contrato de acceso SQL](../../docs/security/database-access.md) antes de usarlo. No copies cuentas, endpoints ni contraseñas al Vault.
 
+## Nombres de la semilla en una base ya sembrada (1 de diciembre de 2026)
+
+La rama `fix/datos-demo-nombres` cambia los nombres de las personas demo del seed Development (CN-40). Los servicios (CN-35) y el aeropuerto (CN-39) ya estaban en español desde `45dc5526`. Al cierre de esta nota el cambio **no está desplegado** en el VPS.
+
+**Por qué la base del VPS conserva los nombres viejos.** El seeder sólo inserta: `SeedPersonAsync` busca a la persona por e-mail y no la renombra, `SeedRoleAsync` busca el rol por `NormalizedName` y los servicios se buscan por código. Los e-mails, los public ids, las identificaciones y el código `RAMP_AGENT` no cambian, así que la corrida del seed en el VPS no falla y tampoco toca lo que ya existe. Sólo una base sembrada desde cero recibe los nombres nuevos.
+
+**Procedimiento del operador después del despliegue.** Se hace desde la aplicación con una cuenta autorizada. Nunca se usa SQL.
+
+1. **CN-35, servicios.** Si el catálogo del VPS todavía muestra servicios en inglés, ve a Contratos › Catálogo AVIAM › «Editar» y guarda el nombre en español (`updateManagedService`):
+
+   | Nombre viejo | Nombre nuevo |
+   | --- | --- |
+   | Baggage handling | Manejo de equipaje |
+   | Passenger boarding bridge operation | Operación de pasarela de abordaje |
+
+   Las facturas emitidas, los documentos firmados y los snapshots del historial conservan la etiqueta anterior porque son hechos inmutables.
+2. **CN-40, personas con expediente de empleado.** Ve a Gestión Humana › Empleados › «Editar expediente» y cambia el nombre y el apellido.
+
+   El seed creó a estas personas con una identificación provisional (tipo `Synthetic`, número `DEV-*-001`), así que el formulario la vacía y avisa «Este expediente tiene una identificación provisional: registre la real.». No se puede guardar sólo el nombre: la API exige una cédula, residencia o pasaporte con formato válido y único (si no, responde `identification_invalid` o `identification_in_use`). Para estas personas demo registra el pasaporte de prueba de la tabla: cumple ICAO 9303 (6 a 9 letras y dígitos, con al menos un dígito), es distinto por persona y reemplaza la identificación provisional. El seed no depende de ese valor porque busca a las personas por e-mail. Si un pasaporte de la tabla ya estuviera en uso, cambia el número final por otro libre.
+
+
+   | Nombre viejo | Nombre nuevo | Cuenta o expediente | Pasaporte de prueba |
+   | --- | --- | --- | --- |
+   | Alex Operations | Alejandro Ortiz | DEV-EMP-OCC-001 | DEMO0001 |
+   | Riley Ramp | Rubén Ramírez | DEV-RA-001 (agente de rampa) | DEMO0002 |
+   | Camila Development | Camila Duarte | DEV-EMP-HR-001 | DEMO0003 |
+   | Daniela Contracts | Daniela Contreras | DEV-EMP-CON-001 | DEMO0004 |
+   | Sofia Finance | Sofía Fernández | DEV-EMP-FIN-001 | DEMO0005 |
+   | Ariana Gobernanza | Ariana Gómez | DEV-EMP-TI-001 (sólo si existe la cuenta de superadministrador) | DEMO0006 |
+   | Valeria Candidata | Valeria Cabrera | DEV-EMP-FIN-002 | DEMO0007 |
+   | Mateo Candidato | Mateo Cordero | DEV-RA-002 | DEMO0008 |
+
+3. **Lo que se queda como está:**
+   - **Casey Airline → Carolina Espinal.** Es el contacto de la aerolínea y no tiene expediente de empleado, así que conserva su nombre hasta que exista una edición del nombre de cuenta. La solicitud de afiliación sembrada también conserva su `ContactName`.
+   - **«Ramp Agent» → «Agente de rampa».** El rol queda con su nombre viejo porque `UpdateRole` está retirado.
+   - **CN-39, aeropuerto.** Ninguna API renombra aeropuertos, así que el aeropuerto se queda como está en el VPS. Esta decisión está aceptada.
+   - **Nombres ya guardados.** Las firmas, los snapshots de facturas y los registros de auditoría o de historial guardaron el nombre vigente cuando se crearon, y no cambian.
+
+**Efecto en las pruebas E2E del ciclo.** `frontend/public-web/tests/e2e-cycle` espera «Rubén Ramírez» como agente. Contra una base ya sembrada, sea el VPS o un volumen persistido de `elevant-vps16`, pasa sólo después de renombrar al agente con el paso 2 o al sembrar una base nueva.
+
 ## Límites y brechas
 
 - **Límite actual:** las aplicaciones no deben acoplarse a nombres de tabla ni entidades EF.

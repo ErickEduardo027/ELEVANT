@@ -67,7 +67,7 @@ public sealed partial class SqlServerMigrationTests
         var candidates = (await hr.ListAccessCandidatesAsync(FinanceAccount, "finance", null, cancellationToken))!;
         var candidate = Assert.Single(candidates, item => item.EmployeeId == created.Id);
         Assert.Equal(analyst.SuggestedAccessProfileId, candidate.SuggestedAccessProfileId);
-        Assert.DoesNotContain(candidates, item => item.LastName == "Finance");
+        Assert.DoesNotContain(candidates, item => item.LastName == "Fernández");
         Assert.Null(await hr.ListAccessCandidatesAsync(ContractsAccount, "finance", null, cancellationToken));
         var personsBefore = await context.Persons.CountAsync(cancellationToken);
         var requestId = Guid.NewGuid();

@@ -398,14 +398,14 @@ public sealed partial class SqlServerMigrationTests
             (await demo.Options()).Stands.Select(DemoStandRow).ToArray();
         // A01 to A03, which the seeded agent covers, as the agent's verdict leaves them.
         static (string, bool, string, int, bool, string)[] Covered(string reasons) =>
-            [.. DemoCoveredStands.Select(code => (code, true, "Riley Ramp", reasons.Length == 0 ? 1 : 0,
+            [.. DemoCoveredStands.Select(code => (code, true, "Rubén Ramírez", reasons.Length == 0 ? 1 : 0,
                 reasons.Length == 0, reasons))];
 
         // The seeded agent covers A01 to A03 and passes the rule; nobody covers A04; B01 to B03 are no catalogue stands.
         Assert.Equal(
             [
-                ("A01", true, "Riley Ramp", 1, true, ""), ("A02", true, "Riley Ramp", 1, true, ""),
-                ("A03", true, "Riley Ramp", 1, true, ""), ("A04", true, "", 0, false, "stand_not_covered"),
+                ("A01", true, "Rubén Ramírez", 1, true, ""), ("A02", true, "Rubén Ramírez", 1, true, ""),
+                ("A03", true, "Rubén Ramírez", 1, true, ""), ("A04", true, "", 0, false, "stand_not_covered"),
                 ("B01", false, "", 0, false, ""), ("B02", false, "", 0, false, ""), ("B03", false, "", 0, false, ""),
             ], await Stands());
         Assert.Empty((await demo.Options()).Warnings);
@@ -675,14 +675,14 @@ public sealed partial class SqlServerMigrationTests
         // after it, and the shift must cover the whole visit (N24). With the shift from 06:00 to 22:00 that hour is
         // theirs, while an hour from 21:10 still leaves after their shift ends, although their coverage goes on.
         await CoverStandsAsync(database.ConnectionString, demo.Agent, ["A01"], LocalAt(demo.Day, 20), LocalAt(demo.Day, 23), ct);
-        Assert.Equal(("A01", true, "Riley Ramp", 0, false, "shift_not_compatible"),
+        Assert.Equal(("A01", true, "Rubén Ramírez", 0, false, "shift_not_compatible"),
             DemoStandRow(await demo.Stand("A01", Visit(8))));
         await using (var setup = CreateContext(database.ConnectionString))
             await setup.ShiftAssignments.Where(item => item.RampAgentId == demo.Agent && item.WorkDate == demo.Day)
                 .ExecuteUpdateAsync(update => update.SetProperty(item => item.StartsAtLocal, new TimeOnly(6, 0))
                     .SetProperty(item => item.EndsAtLocal, new TimeOnly(22, 0)), ct);
-        Assert.Equal(("A01", true, "Riley Ramp", 1, true, ""), DemoStandRow(await demo.Stand("A01", Visit(8))));
-        Assert.Equal(("A01", true, "Riley Ramp", 0, false, "shift_not_compatible"),
+        Assert.Equal(("A01", true, "Rubén Ramírez", 1, true, ""), DemoStandRow(await demo.Stand("A01", Visit(8))));
+        Assert.Equal(("A01", true, "Rubén Ramírez", 0, false, "shift_not_compatible"),
             DemoStandRow(await demo.Stand("A01", Visit(30))));
     }
 
@@ -702,7 +702,7 @@ public sealed partial class SqlServerMigrationTests
         await using var demo = await DemoFlightsAsync(database, ct, start: day => LocalAt(day, 20));
         var hour = DemoFlightOptionsQuery.Default(SeededPujStation);
         var covered = (await demo.Options(hour)).Stands.Where(item => DemoCoveredStands.Contains(item.Code));
-        Assert.Equal(DemoCoveredStands.Select(code => (code, true, "Riley Ramp", 0, false, "shift_not_compatible")),
+        Assert.Equal(DemoCoveredStands.Select(code => (code, true, "Rubén Ramírez", 0, false, "shift_not_compatible")),
             covered.Select(DemoStandRow));
         Assert.Equal([("no_eligible_stand", "shift_not_compatible")],
             (await demo.Options(hour)).Warnings.Select(DemoWarningRow));

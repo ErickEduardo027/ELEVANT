@@ -13,7 +13,7 @@ The seeder has no direct `UPDATE` permission and fails closed on identity drift.
 The OCC fixtures intentionally preserve `DEV-TAT-0001`, including its historical
 date mismatch, and add `DEV-TAT-0002` on 2026-08-19 as the deterministic planning
 example. The second turnaround uses stand A02, the BAGGAGE contract service and a
-compatible Riley Ramp shift, but starts without an agent assignment so the OCC
+compatible Rubén Ramírez shift, but starts without an agent assignment so the OCC
 read and future assignment flows remain observable.
 
 `seed-development-scenario` is a separate, operator-triggered command. It

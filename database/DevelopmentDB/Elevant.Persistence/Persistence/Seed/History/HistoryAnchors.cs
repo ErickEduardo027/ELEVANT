@@ -31,7 +31,7 @@ internal sealed partial class HistoryAnchors
     public required AirportAnchor Puj { get; init; }
     public required AirportAnchor Mia { get; init; }
 
-    /// <summary>OCC administrator (Alex Operations).</summary>
+    /// <summary>OCC administrator (Alejandro Ortiz).</summary>
     public required AccountAnchor Occ { get; init; }
     public required AccountAnchor HumanResources { get; init; }
 

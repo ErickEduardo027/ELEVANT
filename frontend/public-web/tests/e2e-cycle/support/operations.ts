@@ -13,7 +13,7 @@ import { loadRun, STATE_DIR } from "./env";
  */
 
 /** The seeded ramp agent (DEV-RA-001), scoped to Terminal A of PUJ. */
-export const RAMP_AGENT = "Riley Ramp";
+export const RAMP_AGENT = "Rubén Ramírez";
 
 /**
  * A stand code as AVIAM Web shows it (N27, `standDisplayCode` in frontend/private-web/src/services/standCodes.js): a
