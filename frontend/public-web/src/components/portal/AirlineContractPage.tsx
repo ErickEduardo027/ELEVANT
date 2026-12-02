@@ -10,7 +10,7 @@ import { AirlineContractSignature } from "./AirlineContractSignature";
 import { ContractPdfActions } from "./ContractPdfActions";
 import { AirlinePermitsSection, ContractTimeline } from "./AirlinePermitsSection";
 import { billingUnitLabel } from "@/lib/billing-units";
-import { contractStatusLabel, standingContract, terminationNote, versionAwaitingSignatures } from "@/lib/contract-status";
+import { contractSigningNote, contractStatusLabel, standingContract, versionAwaitingSignatures } from "@/lib/contract-status";
 import styles from "./AirlinePortalPage.module.css";
 
 /** Why an observation was refused, by its Problem Details code; the server title is never shown. */
@@ -106,14 +106,14 @@ export function AirlineContractPage() {
       <p className={styles.empty}>Todavía no existe un contrato consultable para esta aerolínea.</p>
     </section> : null}
     {contracts.length > 0 && <div className={styles.contractGrid}>
-      {contracts.map(contract => { const known = standingContract(standingData, contract.id); return <article className={styles.panel} key={contract.id}>
+      {contracts.map(contract => { const known = standingContract(standingData, contract.id);
+        const signingNote = contractSigningNote(contract.signedOn, contract.status, contract.terminatedOn); return <article className={styles.panel} key={contract.id}>
         <div className={styles.sectionHeading}>
           <div><span className={styles.kicker}>Contrato · {contract.code}</span>
             <h2>{contract.code}</h2></div>
           <span>{contractStatusLabel(contract.status, known?.pendingReason)}</span>
         </div>
-        <p className={styles.note}>Firmado: {contract.signedOn ?? "Sin fecha registrada"}
-          {terminationNote(contract.status, contract.terminatedOn)}</p>
+        {signingNote && <p className={styles.note}>{signingNote}</p>}
         {contract.approvedVersions.map(version => <section key={version.id} className={styles.contractVersion}>
           <h3>Versión aprobada {version.versionNumber}</h3>
           {versionAwaitingSignatures(known, version.id) && <p><strong className={styles.draftBadge}>Pendiente de firmas</strong></p>}
