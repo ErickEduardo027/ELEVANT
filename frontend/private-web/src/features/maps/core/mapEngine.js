@@ -959,6 +959,18 @@ export function createMapEngine({
     if (press === null || press.moved || !point) return;
     if (Math.hypot(point.x - press.x, point.y - press.y) > CLICK_TOLERANCE_PX) press.moved = true;
   }
+  // Round 3 of the QA of 2 December 2026 (rueda): a single notch of a mouse wheel (deltaY ±100 or ±400, as Chrome on
+  // Windows sends it) is not a multiple of MapLibre's wheelZoomDelta, so its ScrollZoomHandler waits 40 ms to type it
+  // and starts the zoom without keeping the event: its zoomstart carries no DOM event. The handler is active from that
+  // start to 200 ms after the zoom ends; the moves the code makes never make it so.
+  function wheelZooming() {
+    try {
+      return map?.scrollZoom?.isActive?.() === true;
+    } catch {
+      return false;
+    }
+  }
+
   function pressWasGesture(event) {
     if (press === null) return false;
     pressMoves(event);
@@ -1074,7 +1086,7 @@ export function createMapEngine({
     };
     for (const [type, kind] of Object.entries(GESTURE_EVENTS)) {
       listen(type, event => {
-        if (event?.originalEvent) gesture(kind);
+        if (event?.originalEvent || (type === 'zoomstart' && wheelZooming())) gesture(kind);
       });
     }
     listen('movestart', event => {
