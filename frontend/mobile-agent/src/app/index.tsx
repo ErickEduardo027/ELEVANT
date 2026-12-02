@@ -29,6 +29,7 @@ import {
   type EndedMobileSession,
   type PendingEvidenceCount,
 } from '../services/mobile-auth';
+import { kickMobileChangeFeed } from '../services/mobile-change-feed';
 import { colors } from '../theme/colors';
 import { exitApplication } from '../utils/app-exit';
 import { loginPendingEvidenceNotice } from '../utils/pending-evidence';
@@ -107,6 +108,8 @@ export default function LoginScreen() {
 
     try {
       await loginMobileAgent(email.trim(), password, { signal: request.signal });
+      // CN-47/54: the new session reads its changes now, not at the next poll of the feed.
+      kickMobileChangeFeed();
       if (!request.signal.aborted) router.replace('/home');
     } catch (loginError) {
       if (request.signal.aborted) return;
@@ -145,6 +148,7 @@ export default function LoginScreen() {
     setChangeStatus('signing_in');
     try {
       await loginMobileAgent(passwordChange.email, newPassword, { signal: request.signal });
+      kickMobileChangeFeed();
       if (!request.signal.aborted) router.replace('/home');
     } catch (loginError) {
       if (request.signal.aborted) return;

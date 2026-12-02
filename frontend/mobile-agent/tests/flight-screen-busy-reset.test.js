@@ -251,3 +251,66 @@ test.each([
     expect(service).toHaveBeenCalledTimes(2);
     await renderer.act(async () => tree.unmount());
   }, 30_000);
+
+// CN-47/54: an ATA, a stand change or OCC's decision reached the open manifest only with a manual refresh when no change
+// hint arrived. The screen re-reads the operation every 45 s while it is on screen, one read at a time.
+describe('the periodic re-read of the manifest (CN-47, CN-54)', () => {
+  const { OperationDetail } = require('../src/app/flight/[id]');
+  const advance = ms => renderer.act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+
+  // jest-expo leaves AppState.currentState as a mock; a tablet in use is in the foreground.
+  const { AppState } = require('react-native');
+  let previousState;
+  beforeEach(() => { previousState = AppState.currentState; AppState.currentState = 'active'; jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); AppState.currentState = previousState; });
+
+  test('every 45 s while on screen, silently, skipping a tick while a read is in flight', async () => {
+    const tree = await render(assigned('Assigned'));
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+    await advance(44_999);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+
+    const slow = hanging();
+    mockGetAssigned.mockReturnValueOnce(slow.promise);
+    await advance(1);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(2);
+    expect(screenText(tree)).toContain('INICIAR OPERACIÓN');
+    await advance(45_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(2);
+
+    // OCC's change arrives with the read: the screen shows it without a spinner or a manual refresh.
+    await renderer.act(async () => { slow.settle({ source: 'network', operations: [assigned('InProgress', 'Pending')] }); });
+    expect(screenText(tree)).not.toContain('INICIAR OPERACIÓN');
+    mockGetAssigned.mockResolvedValue({ source: 'network', operations: [assigned('InProgress', 'Pending')] });
+    await advance(45_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(3);
+    await renderer.act(async () => tree.unmount());
+  });
+
+  test('stops when the agent leaves the screen and starts again when the agent comes back', async () => {
+    const tree = await render(assigned('Assigned'));
+    await leave();
+    await advance(135_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+    await comeBack();
+    expect(mockGetAssigned).toHaveBeenCalledTimes(2);
+    await advance(45_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(3);
+    await renderer.act(async () => tree.unmount());
+    await advance(90_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(3);
+  });
+
+  test('beside the list it runs no interval of its own and re-reads with each tick of the home screen', async () => {
+    mockGetAssigned.mockResolvedValue({ source: 'network', operations: [assigned('Assigned')] });
+    const element = reloadTick => React.createElement(OperationDetail, { operationId, embedded: true, reloadTick });
+    let tree;
+    await renderer.act(async () => { tree = renderer.create(element(0)); });
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+    await advance(135_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+    await renderer.act(async () => { tree.update(element(1)); });
+    expect(mockGetAssigned).toHaveBeenCalledTimes(2);
+    await renderer.act(async () => tree.unmount());
+  });
+});

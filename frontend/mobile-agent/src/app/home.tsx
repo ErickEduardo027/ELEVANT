@@ -35,6 +35,7 @@ import { radius, space, touch } from '../theme/tokens';
 import { ConnectionBadge } from '../components/flight-report/connection-badge';
 import { useMinuteClock } from '../hooks/use-minute-clock';
 import { exitApplication } from '../utils/app-exit';
+import { OPERATIONS_RELOAD_MS, startForegroundInterval } from '../utils/foreground-interval';
 import { signOutPendingEvidenceNote } from '../utils/pending-evidence';
 import { resetToLogin } from '../utils/session-navigation';
 import { useLayoutClass } from '../utils/layout-class';
@@ -57,7 +58,10 @@ export default function HomeScreen() {
   const [sessionClosing, setSessionClosing] = useState(false);
   const [unsentOwn, setUnsentOwn] = useState(0);
   const requestRef = useRef<AbortController | null>(null);
+  const loadInFlightRef = useRef(false);
   const hasLoadedRef = useRef(false);
+  // CN-47/54: each periodic re-read also reaches the manifest shown beside the list, which runs no interval of its own.
+  const [detailReloadTick, setDetailReloadTick] = useState(0);
   const layoutClass = useLayoutClass();
   const expanded = layoutClass === 'expanded';
   const columns = layoutClass === 'medium' ? 2 : 1;
@@ -75,6 +79,7 @@ export default function HomeScreen() {
     requestRef.current?.abort();
     const request = new AbortController();
     requestRef.current = request;
+    loadInFlightRef.current = true;
 
     if (refresh) setRefreshing(true);
     else if (!silent) setLoading(true);
@@ -124,6 +129,7 @@ export default function HomeScreen() {
 
       if (!silent) setBlockingState('unavailable');
     } finally {
+      if (requestRef.current === request) loadInFlightRef.current = false;
       if (!request.signal.aborted) {
         setLoading(false);
         setRefreshing(false);
@@ -133,7 +139,18 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
-    return () => requestRef.current?.abort();
+    // CN-47/54: a new assignment or an ATA shows up within 45 s even when no change hint reaches the tablet. Only in
+    // the foreground and on the screen; a tick waits for a read already in flight and for the first loaded list.
+    const stopInterval = startForegroundInterval(() => {
+      if (!hasLoadedRef.current) return;
+      if (!loadInFlightRef.current) void load();
+      setDetailReloadTick(tick => tick + 1);
+    }, OPERATIONS_RELOAD_MS);
+    return () => {
+      stopInterval();
+      requestRef.current?.abort();
+      loadInFlightRef.current = false;
+    };
   }, [load]));
 
   // A new assignment, a stand change or OCC's decision shows up without pulling to refresh.
@@ -309,7 +326,7 @@ export default function HomeScreen() {
         />
         {expanded && activeId && (
           <View style={styles.splitDetail}>
-            <OperationDetail key={activeId} operationId={activeId} />
+            <OperationDetail key={activeId} operationId={activeId} embedded reloadTick={detailReloadTick} />
           </View>
         )}
         </View>

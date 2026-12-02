@@ -20,11 +20,17 @@ export interface MobileChangeHub {
   onreconnected(listener: () => void): void;
 }
 
+/**
+ * Where a page of the feed starts: after a cursor, at the account's present (`from: 'latest'`, the first read of a
+ * session: every screen reads its data through REST anyway) or, for an account with no change yet, at its beginning.
+ */
+export type MobileChangeStart = { readonly after: string } | { readonly from: 'latest' } | Record<string, never>;
+
 interface MobileChangeObserverOptions {
   appState: AppStateSource;
   hubs?: readonly MobileChangeHub[];
   getContext(): Promise<MobileChangeContext>;
-  getChanges(context: MobileChangeContext, cursor?: string): Promise<AccountChangeListResponse>;
+  getChanges(context: MobileChangeContext, start: MobileChangeStart): Promise<AccountChangeListResponse>;
   onChanges(resources: readonly string[]): void;
   pollMs?: number;
 }
@@ -39,6 +45,8 @@ export function createMobileChangeObserver({ appState, hubs = [], getContext, ge
   let foreground = appState.currentState !== 'background';
   let identity: string | undefined;
   let cursor: string | undefined;
+  // Whether a page of this session has been read, so the feed position is known even when the account has no change.
+  let anchored = false;
   let interval: ReturnType<typeof setInterval> | undefined;
   let subscription: { remove(): void } | undefined;
   let active: Promise<void> | undefined;
@@ -67,17 +75,20 @@ export function createMobileChangeObserver({ appState, hubs = [], getContext, ge
           const context = await getContext();
           if (!running || !foreground) return;
           const requestIdentity = `${context.accountId}:${context.sessionId}`;
-          if (identity !== requestIdentity) { identity = requestIdentity; cursor = undefined; }
+          if (identity !== requestIdentity) { identity = requestIdentity; cursor = undefined; anchored = false; }
           let page: AccountChangeListResponse;
           do {
-            page = await getChanges(context, cursor);
+            let start: MobileChangeStart = {};
+            if (cursor) start = { after: cursor };
+            else if (!anchored) start = { from: 'latest' };
+            page = await getChanges(context, start);
             const current = await getContext();
             if (!running || !foreground ||
                 `${current.accountId}:${current.sessionId}` !== requestIdentity) return;
-            if (page.changes.length > 0) {
-              onChanges([...new Set(page.changes.map(item => item.resource))]);
-              cursor = page.nextCursor ?? undefined;
-            }
+            if (page.changes.length > 0) onChanges([...new Set(page.changes.map(item => item.resource))]);
+            // An empty page from the present carries the account's head; any other one repeats the cursor it was given.
+            if (page.nextCursor) cursor = page.nextCursor;
+            anchored = true;
           } while (page.hasMore && running && foreground);
         } catch {
           // A missing session or transient network failure does not acknowledge a page.
@@ -90,6 +101,12 @@ export function createMobileChangeObserver({ appState, hubs = [], getContext, ge
 
   return {
     reconcile,
+    /** A session just began (CN-47/54): connect the hubs and read the feed now instead of waiting for the poll. */
+    kick(): Promise<void> {
+      if (!running) return Promise.resolve();
+      connectHubs();
+      return reconcile();
+    },
     async start() {
       if (running) return;
       running = true;
@@ -115,6 +132,7 @@ export function createMobileChangeObserver({ appState, hubs = [], getContext, ge
       disconnectHubs();
       identity = undefined;
       cursor = undefined;
+      anchored = false;
     },
   };
 }

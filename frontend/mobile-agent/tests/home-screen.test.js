@@ -131,3 +131,38 @@ test('the summary counts a started operation before the chocks as «Preparando»
   expect(tiles(tree).some(label => label.startsWith('Preparando'))).toBe(false);
   await renderer.act(async () => tree.unmount());
 });
+
+// CN-47/54: a new assignment or an ATA reached the home screen only with a manual refresh when no change hint arrived.
+// The list is re-read every 45 s while the screen is shown, one read at a time, and never after it is gone.
+test('the list is re-read every 45 s, skipping a tick while a read is in flight, and stops with the screen', async () => {
+  // jest-expo leaves AppState.currentState as a mock; a tablet in use is in the foreground.
+  const { AppState } = require('react-native');
+  const previousState = AppState.currentState;
+  AppState.currentState = 'active';
+  jest.useFakeTimers();
+  try {
+    const advance = ms => renderer.act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+    const tree = await render();
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+    await advance(44_999);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(1);
+
+    let settle;
+    mockGetAssigned.mockReturnValueOnce(new Promise(resolve => { settle = resolve; }));
+    await advance(1);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(2);
+    await advance(45_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(2);
+
+    await renderer.act(async () => { settle({ source: 'network', operations: [operation()] }); });
+    await advance(45_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(3);
+
+    await renderer.act(async () => tree.unmount());
+    await advance(135_000);
+    expect(mockGetAssigned).toHaveBeenCalledTimes(3);
+  } finally {
+    jest.useRealTimers();
+    AppState.currentState = previousState;
+  }
+});

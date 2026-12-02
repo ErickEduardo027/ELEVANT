@@ -86,6 +86,7 @@ import { radius, space, type } from '../../theme/tokens';
 import { resetToLogin } from '../../utils/session-navigation';
 import { formatStationDateTime, stationTimeTitle } from '../../utils/date-format';
 import { ConnectionBadge } from '../../components/flight-report/connection-badge';
+import { OPERATIONS_RELOAD_MS, startForegroundInterval } from '../../utils/foreground-interval';
 import { DocumentsPanel, WalkaroundCard } from '../../components/documents/operation-documents';
 import { CharterCard } from '../../components/documents/charter-card';
 import { DeviationAction, FlightDataCard, FlightReportPanel } from '../../components/flight-report/flight-report-panel';
@@ -117,8 +118,15 @@ export default function OperationDetailScreen() {
   return <OperationDetail operationId={id} />;
 }
 
-/** Manifiesto de una operación; la ruta lo usa a pantalla completa y el inicio en tablet lo muestra junto a la lista. */
-export function OperationDetail({ operationId: id }: Readonly<{ operationId?: string }>) {
+/**
+ * Manifiesto de una operación; la ruta lo usa a pantalla completa y el inicio en tablet lo muestra junto a la lista.
+ * `embedded`: dentro del inicio no relee por su cuenta; lo hace con cada `reloadTick` del inicio (CN-47/54).
+ */
+export function OperationDetail({ operationId: id, embedded = false, reloadTick = 0 }: Readonly<{
+  operationId?: string;
+  embedded?: boolean;
+  reloadTick?: number;
+}>) {
   const [operation, setOperation] = useState<RampAssignedOperationResponse | null>(null);
   const [focused, setFocused] = useState(false);
   const [state, setState] = useState<DetailState>('loading');
@@ -156,6 +164,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
   }> | null>(null);
   const checklistRequestRef = useRef<AbortController | null>(null);
   const requestRef = useRef<AbortController | null>(null);
+  const loadInFlightRef = useRef(false);
   const startRequestRef = useRef<AbortController | null>(null);
   const serviceRequestRef = useRef<AbortController | null>(null);
   const submissionRequestRef = useRef<AbortController | null>(null);
@@ -174,6 +183,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
     requestRef.current?.abort();
     const request = new AbortController();
     requestRef.current = request;
+    loadInFlightRef.current = true;
     if (refresh === true) setRefreshing(true);
     else if (refresh !== 'silent') {
       setState('loading');
@@ -261,9 +271,22 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
       if (refresh === 'silent' && loadedOperationIdRef.current === id) return;
       setState('unavailable');
     } finally {
+      if (requestRef.current === request) loadInFlightRef.current = false;
       if (!request.signal.aborted) setRefreshing(false);
     }
   }, [id]);
+
+  /**
+   * CN-47/54: an ATA, a stand change or OCC's decision shows up within 45 s even when no change hint reaches the
+   * tablet. Only an operation already on screen is re-read, silently, and a tick waits for a read already in flight.
+   */
+  const reloadPeriodically = useCallback(() => {
+    if (loadInFlightRef.current || loadedOperationIdRef.current !== id) return;
+    void load('silent');
+  }, [id, load]);
+  useEffect(() => {
+    if (embedded && reloadTick > 0) reloadPeriodically();
+  }, [embedded, reloadTick, reloadPeriodically]);
 
   /**
    * N1: reads the operation's checklist for the close and its card: when the screen gains focus, when the queue moves
@@ -326,9 +349,13 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
     setFocused(true);
     void load(loadedOperationIdRef.current === id ? 'silent' : false);
     void readChecklist();
+    // Beside the list the home screen's interval re-reads both, so there are never two intervals.
+    const stopInterval = embedded ? null : startForegroundInterval(reloadPeriodically, OPERATIONS_RELOAD_MS);
     return () => {
+      stopInterval?.();
       setFocused(false);
       requestRef.current?.abort();
+      loadInFlightRef.current = false;
       checklistRequestRef.current?.abort();
       startRequestRef.current?.abort();
       serviceRequestRef.current?.abort();
@@ -349,7 +376,7 @@ export function OperationDetail({ operationId: id }: Readonly<{ operationId?: st
       setSubmitting(false);
       setCorrecting(false);
     };
-  }, [id, load, readChecklist]));
+  }, [embedded, id, load, readChecklist, reloadPeriodically]));
 
   const startOperation = useCallback(async () => {
     // 3-I: with or without signal, the tap is saved on the device with its time and goes out on its own.

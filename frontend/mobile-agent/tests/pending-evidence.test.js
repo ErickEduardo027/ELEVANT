@@ -14,6 +14,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../src/utils/app-exit', () => ({ exitApplication: jest.fn() }));
+jest.mock('../src/services/mobile-change-feed', () => ({ kickMobileChangeFeed: jest.fn() }));
 jest.mock('../src/services/mobile-auth', () => ({
   MobileServiceError: class MobileServiceError extends Error {},
   getMobileSession: jest.fn(async () => null),

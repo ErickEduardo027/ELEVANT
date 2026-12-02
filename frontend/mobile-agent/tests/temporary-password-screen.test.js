@@ -15,6 +15,8 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: require('react-native').View }));
 jest.mock('../src/utils/pending-evidence', () => ({ loginPendingEvidenceNotice: () => '' }));
 jest.mock('../src/utils/app-exit', () => ({ exitApplication: jest.fn() }));
+const mockKick = jest.fn();
+jest.mock('../src/services/mobile-change-feed', () => ({ kickMobileChangeFeed: () => mockKick() }));
 jest.mock('../src/services/mobile-auth', () => {
   class MobileServiceError extends Error {
     constructor(code) {
@@ -129,6 +131,8 @@ test('204 signs in with the new password and continues to the home screen', asyn
   expect(mockChange).toHaveBeenCalledWith(email, temporary, next, expect.objectContaining({ signal: expect.anything() }));
   expect(mockLogin).toHaveBeenLastCalledWith(email, next, expect.objectContaining({ signal: expect.anything() }));
   expect(mockReplace).toHaveBeenCalledWith('/home');
+  // CN-47/54: the session that just began reads the change feed at once.
+  expect(mockKick).toHaveBeenCalledTimes(1);
   await renderer.act(async () => tree.unmount());
 });
 
@@ -178,6 +182,7 @@ test('if the sign-in after the change fails the agent is back at sign-in, told t
   expect(input(tree, 'Correo de la cuenta AVIAM').props.value).toBe(email);
   expect(input(tree, 'Contraseña de la cuenta AVIAM').props.value).toBe('');
   expect(mockReplace).not.toHaveBeenCalled();
+  expect(mockKick).not.toHaveBeenCalled();
   await renderer.act(async () => tree.unmount());
 });
 

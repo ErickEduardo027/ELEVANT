@@ -3,7 +3,7 @@ import { AppState } from 'react-native';
 import { createMobileAgentApiClient } from '../config/elevant-api';
 import { getMobileSessionRequestContext, rejectMobileSessionRequest } from './mobile-auth';
 import { asMobileServiceError, MobileServiceError } from './mobile-service-error';
-import { createMobileChangeObserver } from './mobile-change-observer';
+import { createMobileChangeObserver, type MobileChangeStart } from './mobile-change-observer';
 import { readOrCreateMobileInstallationId } from '../storage/mobile-session';
 
 type ChangeListener = (resources: readonly string[]) => void;
@@ -20,10 +20,10 @@ const hubs = hubBase ? ['/hubs/operations', '/hubs/notifications'].map(path => n
   .withAutomaticReconnect([0, 2_000, 10_000, 30_000])
   .build()) : [];
 
-async function readAccountChanges(accessToken: string, after: string | undefined) {
+async function readAccountChanges(accessToken: string, start: MobileChangeStart) {
   const installationId = await readOrCreateMobileInstallationId();
   return createMobileAgentApiClient({ getAccessToken: () => accessToken })
-    .getAccountChanges({ ...(after ? { after } : {}), limit: 100 }, { installationId });
+    .getAccountChanges({ ...start, limit: 100 }, { installationId });
 }
 
 const observer = createMobileChangeObserver({
@@ -34,9 +34,9 @@ const observer = createMobileChangeObserver({
     return { sessionId: context.sessionId, accountId: context.session.actor.accountId,
       accessToken: context.accessToken };
   },
-  getChanges: async (context, after) => {
+  getChanges: async (context, start) => {
     try {
-      return await readAccountChanges(context.accessToken, after);
+      return await readAccountChanges(context.accessToken, start);
     } catch (error) {
       const normalized = asMobileServiceError(error);
       if (normalized.code === 'unauthenticated' || normalized.code === 'forbidden') {
@@ -46,7 +46,7 @@ const observer = createMobileChangeObserver({
           // the next reconciliation.
           const renewed = await getMobileSessionRequestContext();
           if (renewed.sessionId !== context.sessionId) throw new MobileServiceError('cancelled');
-          return readAccountChanges(renewed.accessToken, after);
+          return readAccountChanges(renewed.accessToken, start);
         }
         if (!cleared) throw new MobileServiceError('cancelled');
       }
@@ -60,6 +60,8 @@ const observer = createMobileChangeObserver({
 
 export function startMobileChangeFeed() { void observer.start(); }
 export function stopMobileChangeFeed() { void observer.stop(); }
+/** Right after a sign-in: the hubs connect and the feed is read at once, not at the next 25 s poll (CN-47/54). */
+export function kickMobileChangeFeed() { void observer.kick().catch(() => {}); }
 export function subscribeMobileChanges(listener: ChangeListener) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
