@@ -115,6 +115,8 @@ export const consoleMessages = {
     },
     pending: {
       title: 'Pendientes de la jornada',
+      // CN-45: one item for the whole station when the positions board of the day has stands and nobody covers any.
+      noCoverage: 'Nadie cubre posiciones hoy',
       noStand: '{flight} sin posición',
       noAgent: '{flight} sin agente',
       agentCannotOperate: '{flight}: un agente asignado no puede operar',
@@ -140,6 +142,7 @@ export const consoleMessages = {
       },
       empty: 'No hay pendientes.',
       actions: {
+        coverPositions: 'Asignar posiciones',
         chooseStand: 'Elegir posición',
         assign: 'Asignar agente',
         review: 'Revisar',
@@ -448,6 +451,7 @@ export const consoleMessages = {
     },
     pending: {
       title: 'Open items of the day',
+      noCoverage: 'Nobody covers any stand today',
       noStand: '{flight} without a stand',
       noAgent: '{flight} without an agent',
       agentCannotOperate: '{flight}: an assigned agent cannot operate',
@@ -470,6 +474,7 @@ export const consoleMessages = {
       },
       empty: 'Nothing is pending.',
       actions: {
+        coverPositions: 'Assign stands',
         chooseStand: 'Choose stand',
         assign: 'Assign agent',
         review: 'Review',

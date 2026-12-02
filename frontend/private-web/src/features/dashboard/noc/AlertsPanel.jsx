@@ -24,6 +24,8 @@ import { pendingCoverage } from './pendingModel';
 // others, and «No hay pendientes.» is said only once every read answered.
 
 const POSITIONS_PATH = '/admin-occ/positions-map';
+// CN-45: «Asignar posiciones» opens «Cobertura de posiciones» (admin-occ/navigation.js).
+const COVERAGE_PATH = '/admin-occ/position-coverage';
 const reviewPath = operationId => `/admin-occ/review?operationId=${encodeURIComponent(operationId)}`;
 
 function PendingAction({ action, t, onAssign, onImport }) {
@@ -34,6 +36,9 @@ function PendingAction({ action, t, onAssign, onImport }) {
   const name = subject === '' ? undefined : t(`pending.actionNames.${action.kind}`, { subject });
   if (action.kind === 'review') {
     return <Link href={reviewPath(action.target)} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
+  }
+  if (action.kind === 'coverPositions') {
+    return <Link href={COVERAGE_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
   }
   if (action.kind === 'chooseStand') {
     return <Link href={POSITIONS_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;

@@ -1119,6 +1119,41 @@ describe('honesty of the console states', () => {
     await waitFor(() => expect(queue.mock.calls.length).toBeGreaterThan(reads));
   });
 
+  it('says «Nadie cubre posiciones hoy» first when the positions board of the day has stands and nobody covers them (CN-45)',
+    async () => {
+      const uncovered = async (stationId, date) => {
+        const answer = positionsBoard({ now: Date.now(), stationId, date });
+        return { ...answer, positions: answer.positions.map(stand => ({ ...stand, coveredBy: [] })) };
+      };
+      const services = consoleServices({ loadOccPositions: vi.fn(uncovered) });
+      renderConsole({ services });
+      await boardReady();
+      const item = (await within(pendingRegion()).findByText('Nadie cubre posiciones hoy')).closest('li');
+      expect(item).toHaveAttribute('data-pending', 'noCoverage');
+      expect(within(pendingRegion()).getAllByRole('listitem')[0]).toBe(item);
+      expect(within(item).getByRole('link', { name: 'Asignar posiciones' }))
+        .toHaveAttribute('href', '/admin-occ/position-coverage');
+      // The console's own positions read, no request of its own (CN-19).
+      expect(services.loadOccPositions).toHaveBeenCalledTimes(1);
+      cleanup();
+
+      // A stand covered today, a failing positions read or one still on its way: never said.
+      renderConsole();
+      await boardReady();
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente/)).toBeInTheDocument());
+      expect(within(pendingRegion()).queryByText('Nadie cubre posiciones hoy')).not.toBeInTheDocument();
+      cleanup();
+      renderConsole({ services: consoleServices({ loadOccPositions: vi.fn(async () => { throw new Error('boom'); }) }) });
+      await boardReady();
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente/)).toBeInTheDocument());
+      expect(within(pendingRegion()).queryByText('Nadie cubre posiciones hoy')).not.toBeInTheDocument();
+      cleanup();
+      renderConsole({ services: consoleServices({ loadOccPositions: vi.fn(() => new Promise(() => {})) }) });
+      await boardReady();
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente/)).toBeInTheDocument());
+      expect(within(pendingRegion()).queryByText('Nadie cubre posiciones hoy')).not.toBeInTheDocument();
+    });
+
   it('a panel the account may not read says so in plain words, never that the station is not authorized', async () => {
     const services = consoleServices();
     renderConsole({ services, access: accessWithout('operations.positions_map.read') });

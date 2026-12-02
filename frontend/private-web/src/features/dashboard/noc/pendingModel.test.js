@@ -252,7 +252,7 @@ describe('buildPending', () => {
   });
 
   it('orders by priority then time', () => {
-    expect(PENDING_KINDS).toEqual(['noStand', 'noAgent', 'agentCannotOperate', 'toImport', 'toReview', 'overdue',
+    expect(PENDING_KINDS).toEqual(['noCoverage', 'noStand', 'noAgent', 'agentCannotOperate', 'toImport', 'toReview', 'overdue',
       'openAfterDeparture']);
     const soon = createPlanningFlight({ assignedAgents: [], agents: [] });
     const landed = flightAt('t-landed', 'ZZ200', '11:30', { stand: null });
@@ -287,6 +287,50 @@ describe('buildPending', () => {
 
 // PAN-02 (QA of 28 November 2026): «Pendientes» listed departures already climbing on the live ADS-B as «debía salir
 // hace 1 h 50 min», amber. A departure whose aircraft is live in the air is «en vuelo», a notice, and never overdue.
+describe('buildPending · nobody covers the stands today (CN-45)', () => {
+  // The positions board of the day as getOccPositions answers it (the console's own read), synthetic.
+  const stand = (code, coveredBy = [], coverage) => ({ standId: `stand-${code}`, code, status: 'available',
+    coveredBy, ...(coverage === undefined ? {} : { coverage }) });
+  const positionsBoard = positions => ({ stationId: 'station-puj', stationCode: 'PUJ', operationDate: '2026-08-19',
+    positions });
+  const window = { agentName: 'Marta Castillo', startsAt: '2026-08-19T10:00:00Z', endsAt: '2026-08-19T18:00:00Z',
+    isReinforcement: false };
+
+  it('says it once, first and amber, with «Asignar posiciones» to the coverage screen', () => {
+    const due = createPlanningFlight({ assignedAgents: [], agents: [] });
+    const pending = buildPending({ planningFlights: [due], nowMs: NOW, t,
+      positionsBoard: positionsBoard([stand('A01'), stand('B02', [], []), stand('C03')]) });
+    expect(summary(pending)).toEqual([
+      ['noCoverage', 'attention', 'Nadie cubre posiciones hoy'],
+      ['noAgent', 'attention', 'ZZ102 sin agente, llega en 30 min'],
+    ]);
+    expect(pending[0]).toMatchObject({ id: 'noCoverage:station', at: null, flightKey: null, turnaroundId: null,
+      action: { kind: 'coverPositions', target: null, subject: null } });
+    expect(t('pending.actions.coverPositions')).toBe('Asignar posiciones');
+    const en = createTranslator(consoleMessages, 'en');
+    expect(buildPending({ nowMs: NOW, t: en, positionsBoard: positionsBoard([stand('A01')]) })[0].label)
+      .toBe('Nobody covers any stand today');
+    expect(en('pending.actions.coverPositions')).toBe('Assign stands');
+  });
+
+  it('says nothing when a stand is covered by name or by a window of the day', () => {
+    expect(buildPending({ nowMs: NOW, t,
+      positionsBoard: positionsBoard([stand('A01'), stand('B02', ['Marta Castillo'])]) })).toEqual([]);
+    expect(buildPending({ nowMs: NOW, t,
+      positionsBoard: positionsBoard([stand('A01', [], []), stand('B02', [], [window])]) })).toEqual([]);
+  });
+
+  it('says nothing without a board, without stands, or when a stand does not state its coverage', () => {
+    expect(buildPending({ nowMs: NOW, t })).toEqual([]);
+    expect(buildPending({ nowMs: NOW, t, positionsBoard: null })).toEqual([]);
+    expect(buildPending({ nowMs: NOW, t, positionsBoard: positionsBoard([]) })).toEqual([]);
+    expect(buildPending({ nowMs: NOW, t, positionsBoard: { stationId: 'station-puj' } })).toEqual([]);
+    expect(buildPending({ nowMs: NOW, t,
+      positionsBoard: positionsBoard([stand('A01'), { standId: 'stand-B02', code: 'B02', status: 'available' }]) }))
+      .toEqual([]);
+  });
+});
+
 describe('buildPending · a departure in the air (PAN-02)', () => {
   const noon = Date.parse(TRAFFIC_NOON);
   const later = noon + 45 * 60_000;

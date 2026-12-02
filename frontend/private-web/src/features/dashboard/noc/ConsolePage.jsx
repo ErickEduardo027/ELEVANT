@@ -246,9 +246,12 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
   [board, boardAircraft, live.flights, nowMs, planning.data, reviewQueue.data]);
   const alerts = useMemo(() => consoleAlerts(notices.data ?? EMPTY, { stationCode: station.stationCode }).entries,
     [notices.data, station.stationCode]);
+  // CN-45: the positions board takes part only once its read answered and is current (no request of its own).
+  const positionsBoard = positions.status === 'success' && !positions.refreshFailed
+    ? positions.data?.board ?? null : null;
   const pending = useMemo(() => buildPending({ board, planningFlights: planning.data ? planningFlights : null,
-    readiness: readiness.data, reviewQueue: reviewQueue.data, nowMs, t }),
-  [board, nowMs, planning.data, planningFlights, readiness.data, reviewQueue.data, t]);
+    readiness: readiness.data, reviewQueue: reviewQueue.data, positionsBoard, nowMs, t }),
+  [board, nowMs, planning.data, planningFlights, positionsBoard, readiness.data, reviewQueue.data, t]);
   const { arrival, dismiss: dismissArrival } = useNewDemoArrival(flightRows, { clock: live.clock, accountId });
 
   // What the one selection names, for the board, the band and the inspector.
