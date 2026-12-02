@@ -71,6 +71,9 @@ public sealed class FinanceInvoicingEndpointsTests(ElevantApiFactory factory) : 
             limits.GetProperty("maxDays").GetInt32()));
         var operation = Assert.Single(body.RootElement.GetProperty("operations").EnumerateArray());
         Assert.Equal("exchange_rate_missing", Assert.Single(operation.GetProperty("blockingReasons").EnumerateArray()).GetString());
+        // CN-34: the ITBIS of the invoice's own lines, rounded line by line (not 18 % of the 897.50 net, 161.55).
+        Assert.Equal((897.5m, 161.56m), (operation.GetProperty("estimatedNet").GetDecimal(),
+            operation.GetProperty("estimatedTax").GetDecimal()));
         Assert.Equal(7, body.RootElement.GetProperty("totalPending").GetInt32());
         Assert.Equal("next", body.RootElement.GetProperty("nextCursor").GetString());
     }
@@ -258,7 +261,8 @@ public sealed class FinanceInvoicingEndpointsTests(ElevantApiFactory factory) : 
                 [new FinancePendingAirlineData(Guid.NewGuid(), "Demo Airlines", 7)],
                 [new FinancePendingOperationData(Guid.NewGuid(), "AAAAAAAAB9E=", "DEV-TAT-0001", new DateOnly(2026, 11, 2),
                     Guid.NewGuid(), "Demo Airlines", "DM101", "DEV-CONTRACT-0001", "DOP", 1, 2, 897.5m, false,
-                    ["exchange_rate_missing"], [new FinancePendingServiceData(Guid.NewGuid(), "BAG", "Equipaje", true, null, 20m, 1)])],
+                    ["exchange_rate_missing"], [new FinancePendingServiceData(Guid.NewGuid(), "BAG", "Equipaje", true, null, 20m, 1)],
+                    161.56m)],
                 "next", 7));
         }
 

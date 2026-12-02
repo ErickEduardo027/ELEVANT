@@ -71,7 +71,7 @@ public sealed class FinanceInvoicingController : ControllerBase
                 item.ContractCode, item.CurrencyCode, item.ServiceCount, item.LineEstimate, item.EstimatedNet, item.Ready,
                 item.BlockingReasons, item.Services.Select(service => new FinancePendingServiceResponse(service.ServiceId,
                     service.ServiceCode, service.ServiceName, service.Ready, service.BlockingReason, service.Amount,
-                    service.ChargeCount)).ToArray())).ToArray(),
+                    service.ChargeCount)).ToArray(), item.EstimatedTax)).ToArray(),
             data.NextCursor, data.TotalPending));
     }
 

@@ -91,7 +91,7 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
         }
         var window = remaining.Take(query.Limit + 1).ToArray();
         var page = window.Take(query.Limit).ToArray();
-        var operations = await DescribeAsync(page, cancellationToken);
+        var operations = await DescribeAsync(station.Value, page, cancellationToken);
         return new FinancePendingOperationsData(query.StationId, airlines, operations,
             window.Length > query.Limit ? page[^1].Key.Encode() : null, filtered.Length);
     }
@@ -114,8 +114,13 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
                       select (long?)station.Id).SingleOrDefaultAsync(cancellationToken);
     }
 
-    /// <summary>Services, valuation, charges and blocking reasons of one page of operations.</summary>
-    private async Task<IReadOnlyList<FinancePendingOperationData>> DescribeAsync(Row[] page,
+    /// <summary>
+    /// Services, valuation, packages, charges and blocking reasons of one page of operations. CN-34: the estimate is
+    /// the invoice's own lines (each service, its minimum, its package's base and excess, its charges), each rounded to
+    /// cents and taxed with ITBIS as <see cref="FinanceInvoicePolicy.ApplyItbis"/> taxes it, so the net and the ITBIS of
+    /// the operations Finance selects add up to what the invoice charges.
+    /// </summary>
+    private async Task<IReadOnlyList<FinancePendingOperationData>> DescribeAsync(long stationId, Row[] page,
         CancellationToken cancellationToken)
     {
         if (page.Length == 0) return [];
@@ -146,7 +151,7 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
                                           later.RevisionNumber > submission.RevisionNumber)
                                 select new
                                 {
-                                    submission.GroundOperationId, submission.SubmittedAt,
+                                    submission.GroundOperationId, SubmissionId = submission.Id, submission.SubmittedAt,
                                     EvidenceJson = decision.ApprovedEvidenceJson ?? submission.EvidenceJson,
                                 }).ToArrayAsync(cancellationToken))
             .GroupBy(item => item.GroundOperationId).ToDictionary(group => group.Key, group => group.First());
@@ -217,12 +222,44 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
                 lines[row.Id].Select(line => line.Service.CurrencyCodeSnapshot).Distinct().Count() == 1 &&
                 approvals.ContainsKey(row.Id))
             .ToArray();
+        // CN-34: what the packages charge the ready operations, valued with the issuance's rules without reserving
+        // anything (FinancePackageProjection), together in the issuance's order so a scope's base is charged once; only
+        // when they block is each operation projected alone to name which ones. A period package depends on what else
+        // is invoiced with it, so its estimate is approximate.
+        var packages = new Dictionary<long, PackageScopedService>();
+        var packageBlocks = new Dictionary<long, string>();
         foreach (var group in ready.GroupBy(row => lines[row.Id].First().Service.CurrencyCodeSnapshot!))
+        {
+            PackageChargeableService[] Packaged(Row row) => lines[row.Id].Select(line => new PackageChargeableService(
+                line.Service.Id, line.Service.ServiceDefinitionId, line.Service.ContractServiceRateId, row.TurnaroundId,
+                approvals[row.Id].SubmissionId, approvals[row.Id].SubmittedAt, row.OperationDate,
+                line.Service.ExecutedQuantity, line.Service.BillingUnitSnapshot, line.Valued.Timing)).ToArray();
+            if (!group.Any(row => lines[row.Id].Any(line => line.Packages.Length > 0))) continue;
+            var together = await FinancePackageProjection.ProjectAsync(context, stationId, group.Key,
+                group.SelectMany(Packaged).ToArray(), cancellationToken);
+            if (together.BlockingReason is null)
+            {
+                foreach (var (serviceId, package) in together.Services) packages[serviceId] = package;
+                continue;
+            }
+            foreach (var row in group.Where(row => lines[row.Id].Any(line => line.Packages.Length > 0)))
+            {
+                var alone = await FinancePackageProjection.ProjectAsync(context, stationId, group.Key, Packaged(row),
+                    cancellationToken);
+                if (alone.BlockingReason is { } reason) packageBlocks[row.Id] = reason;
+                else foreach (var (serviceId, package) in alone.Services) packages[serviceId] = package;
+            }
+        }
+        // As the draft writes it, a service a package covers has no contractual minimum.
+        decimal MinimumOf(long serviceId, decimal minimum) => packages.ContainsKey(serviceId) ? 0m : minimum;
+
+        foreach (var group in ready.Where(row => !packageBlocks.ContainsKey(row.Id))
+                     .GroupBy(row => lines[row.Id].First().Service.CurrencyCodeSnapshot!))
         {
             ChargeableService[] Chargeable(Row row) => lines[row.Id].Select(line => new ChargeableService(line.Service.Id,
                 row.Id, row.TurnaroundId, line.Service.ContractServiceRateId, row.OperationDate, line.Service.ExecutedQuantity,
-                (line.Valued.Valuation.Amount ?? 0m) + line.Minimum, line.Valued.Charges,
-                approvals[row.Id].SubmittedAt, line.Valued.Timing)).ToArray();
+                (line.Valued.Valuation.Amount ?? 0m) + MinimumOf(line.Service.Id, line.Minimum), line.Valued.Charges,
+                approvals[row.Id].SubmittedAt, line.Valued.Timing, packages.ContainsKey(line.Service.Id))).ToArray();
             var together = await FinanceChargeValuation.ValueAsync(context, group.Key,
                 group.SelectMany(Chargeable).ToArray(), cancellationToken);
             if (together.BlockingReason is null)
@@ -254,6 +291,7 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
                 .Select(line => line.Service.CurrencyCodeSnapshot).Distinct().ToArray();
             if (currencies.Length > 1) reasons.Add("mixed_currency");
             if (!approvals.ContainsKey(row.Id)) reasons.Add("approved_evidence_mismatch");
+            if (packageBlocks.TryGetValue(row.Id, out var packageReason)) reasons.Add(packageReason);
             if (chargeBlocks.TryGetValue(row.Id, out var chargeReason)) reasons.Add(chargeReason);
             var valuedCharges = charges.GetValueOrDefault(row.Id);
             var chargeLines = valuedCharges?.Count(charge => !charge.IsExcluded) ?? own.Sum(line => line.Valued.Charges.Count);
@@ -263,9 +301,15 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
             var packageLines = own.Count(line => line.Packages.Length > 0) +
                 own.SelectMany(line => line.Packages).Distinct().Count();
             var minimumLines = own.Count(line => line.Packages.Length == 0 && line.Minimum > 0);
-            var net = own.Where(line => line.Valued.Valuation.Ready)
-                .Sum(line => (line.Valued.Valuation.Amount ?? 0m) + line.Minimum) +
-                (valuedCharges?.Sum(charge => charge.Amount) ?? 0m);
+            // CN-34: the nets of the lines the draft writes for the operation, each rounded to cents as the invoice rounds
+            // it: a covered service at zero, its package's base (once per scope) and excess, or its price and minimum.
+            var nets = own.Where(line => line.Valued.Valuation.Ready).SelectMany(line =>
+                    packages.TryGetValue(line.Service.Id, out var package)
+                        ? new[] { 0m, package.Price.BaseAmount, package.Price.ExcessAmount }
+                        : new[] { line.Valued.Valuation.Amount ?? 0m, line.Minimum })
+                .Concat(valuedCharges?.Where(charge => !charge.IsExcluded).Select(charge => charge.Amount) ?? [])
+                .Select(amount => decimal.Round(amount, 2, MidpointRounding.AwayFromZero))
+                .Where(amount => amount != 0m).ToArray();
             var distinct = reasons.Distinct(StringComparer.Ordinal).ToArray();
             return new FinancePendingOperationData(row.PublicId, MasterDataCommand.Version(row.RowVersion),
                 row.OperationCode, row.OperationDate, row.AirlineId, row.AirlineName,
@@ -273,12 +317,13 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
                 own.Select(line => line.ContractCode).FirstOrDefault(code => code is not null),
                 currencies.FirstOrDefault() ?? own.Select(line => line.Service.CurrencyCodeSnapshot).FirstOrDefault(),
                 own.Length, own.Length + minimumLines + packageLines + chargeLines,
-                decimal.Round(net, 2, MidpointRounding.AwayFromZero), distinct.Length == 0, distinct,
+                nets.Sum(), distinct.Length == 0, distinct,
                 own.Select(line => new FinancePendingServiceData(line.Service.PublicId,
                     line.Valued.Evidence?.Code ?? line.Service.Code, line.Valued.Evidence?.Name ?? line.Service.Name,
                     line.Valued.Valuation.Ready, line.Valued.Valuation.BlockingReason,
                     line.Valued.Valuation.Amount is { } amount ? decimal.Round(amount, 2, MidpointRounding.AwayFromZero) : null,
-                    line.Valued.Charges.Count)).ToArray());
+                    line.Valued.Charges.Count)).ToArray(),
+                nets.Sum(FinanceInvoicePolicy.Tax));
         }).ToArray();
     }
 }
