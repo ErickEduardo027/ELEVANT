@@ -35,6 +35,43 @@ const classIs = (...classes) => ['match', ['get', 'class'], classes, true, false
 const NAME = ['coalesce', ['get', 'name:es'], ['get', 'name']];
 const LABEL_SIZE = 12;
 
+/**
+ * Below this zoom (the world, «0 Mundo» of Monitoreo; equal to referenceLayers.js WORLD_LABELS_MAX_ZOOM) the base map
+ * names only the countries and seas of the operation's side of the world (MON-05, corrida 4, 2 de diciembre de 2026):
+ * on the globe every far country was written as well (Groenlandia, Islandia, Marruecos, Burkina Faso, Argentina…).
+ * From it on, every label is as before.
+ */
+export const WORLD_COUNTRY_LABELS_MAX_ZOOM = 4;
+
+/**
+ * The countries whose name the globe keeps below WORLD_COUNTRY_LABELS_MAX_ZOOM, by the `iso_a2` of the tiles: North
+ * America (without Greenland), Central America, the Caribbean and the north of South America.
+ */
+export const WORLD_LABEL_COUNTRIES = Object.freeze([
+  // North America
+  'US', 'CA', 'MX', 'BM',
+  // Central America
+  'GT', 'BZ', 'SV', 'HN', 'NI', 'CR', 'PA',
+  // The Caribbean
+  'DO', 'HT', 'CU', 'JM', 'PR', 'BS', 'TC', 'KY', 'VG', 'VI', 'AI', 'AG', 'KN', 'MS', 'GP', 'DM', 'MQ', 'LC', 'VC',
+  'BB', 'GD', 'TT', 'AW', 'CW', 'BQ', 'SX', 'MF', 'BL',
+  // The north of South America
+  'CO', 'VE', 'GY', 'SR', 'GF', 'EC',
+]);
+
+/** The seas the globe keeps named below WORLD_COUNTRY_LABELS_MAX_ZOOM besides the oceans (English or Spanish name). */
+export const WORLD_LABEL_SEAS = Object.freeze(['Caribbean Sea', 'Gulf of Mexico', 'Mar Caribe', 'Golfo de México']);
+
+const NEAR_COUNTRY = ['match', ['get', 'iso_a2'], [...WORLD_LABEL_COUNTRIES], true, false];
+const NEAR_WATER = ['any',
+  ['==', ['get', 'class'], 'ocean'],
+  ['match', ['coalesce', ['get', 'name:en'], ''], [...WORLD_LABEL_SEAS], true, false],
+  ['match', ['coalesce', ['get', 'name:es'], ''], [...WORLD_LABEL_SEAS], true, false],
+  ['match', ['coalesce', ['get', 'name'], ''], [...WORLD_LABEL_SEAS], true, false],
+];
+// The label's text: from afar only where `near` holds, from WORLD_COUNTRY_LABELS_MAX_ZOOM always.
+const nearFromAfar = near => ['step', ['zoom'], ['case', near, NAME, ''], WORLD_COUNTRY_LABELS_MAX_ZOOM, NAME];
+
 const ROAD_WIDTH = ['interpolate', ['exponential', 1.4], ['zoom'], 8, 0.5, 12, 1.2, 16, 4];
 const COAST_WIDTH = ['interpolate', ['linear'], ['zoom'], 4, 0.6, 12, 1.2];
 // Pavement drawn close to its real width from zoom 14 (a 45 m runway, a 23 m taxiway at 18.6° N), and never thinner
@@ -116,7 +153,7 @@ export function basemapLayers({ theme = 'dark', colors = basemapColorsFor(theme)
       id: 'base-label-water',
       type: 'symbol',
       filter: IS_POINT,
-      layout: { 'text-field': NAME, 'text-font': fonts('italic'), 'text-size': LABEL_SIZE, 'text-max-width': 8 },
+      layout: { 'text-field': nearFromAfar(NEAR_WATER), 'text-font': fonts('italic'), 'text-size': LABEL_SIZE, 'text-max-width': 8 },
       paint: labelPaint(colors.waterLabel, colors.labelHalo),
     }),
     tileLayer('place', 'basemap.labels', {
@@ -138,7 +175,7 @@ export function basemapLayers({ theme = 'dark', colors = basemapColorsFor(theme)
       type: 'symbol',
       filter: classIs('country'),
       layout: {
-        'text-field': NAME,
+        'text-field': nearFromAfar(NEAR_COUNTRY),
         'text-font': fonts('bold'),
         'text-size': ['interpolate', ['linear'], ['zoom'], 4, 12, 8, 14],
         'text-max-width': 7,
