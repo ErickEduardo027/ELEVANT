@@ -3565,6 +3565,41 @@ Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
 un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
 de esto acredita un despliegue.
 
+### Corrida 4: aterrizajes en tierra, la clave de «Seguir» y restos (2 de diciembre de 2026)
+
+Rama `fix/c4-noc-mapas`. Sin desplegar. Las decisiones están en las
+actualizaciones del 2 de diciembre de 2026 de
+[ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md),
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md) y
+[ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md).
+
+- **Llegada con el avión ya en tierra (CN-65).** El avión de una llegada en
+  tierra en PUJ cuenta como aterrizado a cualquier velocidad, también en la
+  carrera de aterrizaje. Su hora es la menor entre la estimada y la primera vez
+  que se vio en tierra, y la pestaña la recuerda aunque el avión se estacione
+  fuera de la cobertura ADS-B. El tablero, «Pendientes» («aterrizó ahora») y el
+  bloque de datos ya no dicen «llega en N min» ni «debía llegar». La tira del
+  tablero todavía no antepone «aterrizó» a una hora estimada.
+- **Salida en una página abierta (PAN-02).** Una salida que la página vio en el
+  aire sigue salida cuando su avión pasa a «sin actualizar» o «estimado»; en una
+  página nueva basta una posición vieja que ya pruebe la salida.
+- **La clave en «Seguir en 3D» (CN-73).** La escala de altitud, el crédito de
+  adsb.fi y «Leyenda» se ven en todas las vistas, y con el panel abierto la
+  escala y el crédito usan todo el ancho a la vista.
+- **«Seguir» en 2D (CN-74).** El encuadre deja el avión por encima de la clave
+  de altitud y del crédito.
+- **Restos de la ronda 3 y 4.** Una sola muesca de la rueda cuenta como gesto;
+  «Completadas» ya no se parte a 1366; la leyenda abierta junto al inspector a
+  1366 aparta la posición elegida también con el mapa girado; el globo de
+  Monitoreo solo nombra, por debajo del zoom 4, los países de la región y los
+  mares cercanos (MON-05).
+- **SEG-05, límite documentado.** La primera «Seguir en 3D» a 1920 tuvo en la
+  corrida 4 una tarea larga de 107 ms (antes 128-158 ms). No se cambia.
+
+Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
+un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
+de esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
