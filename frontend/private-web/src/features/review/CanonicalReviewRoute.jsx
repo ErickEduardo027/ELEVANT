@@ -4,6 +4,7 @@ import { useAppSearchParams as useSearchParams } from '../../hooks/useAppSearchP
 import { useAuth } from '../auth/AuthContext';
 import { selectOccStationScopes } from '../admin-occ/useOccStation';
 import { useOccReviewChangeVersion } from '../admin-occ/useOccReviewQueue';
+import { requestNotificationsRefresh } from '../notifications/useNotificationBadge';
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { createCommandKeyHolder } from '../../services/commandKeys';
@@ -386,6 +387,9 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
       // CN-33: the row leaves «Por revisar» at once and a toast confirms the decision wherever the page is scrolled.
       setQueue(previous => withDecidedRow(previous, current.operationId, decision));
       showToast(decision === 'Approved' ? t('decision.approved') : t('decision.returned'), 'success');
+      // CN-71: the decision marks its «Operación entregada para revisión» notice read on the server, and the feed
+      // announces no read receipt: the OCC shell re-reads its notices now, so «Revisión N» in the rail drops in this tab.
+      requestNotificationsRefresh();
       onSelectOperation(null, { replace: true });
     } catch (error) {
       if (controller.signal.aborted) return;
