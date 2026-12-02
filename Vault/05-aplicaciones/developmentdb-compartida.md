@@ -166,18 +166,21 @@ La rama `fix/datos-demo-nombres` cambia los nombres de las personas demo del see
    | Passenger boarding bridge operation | Operación de pasarela de abordaje |
 
    Las facturas emitidas, los documentos firmados y los snapshots del historial conservan la etiqueta anterior porque son hechos inmutables.
-2. **CN-40, personas con expediente de empleado.** Ve a Gestión Humana › Empleados › «Editar expediente» y cambia el nombre y el apellido:
+2. **CN-40, personas con expediente de empleado.** Ve a Gestión Humana › Empleados › «Editar expediente» y cambia el nombre y el apellido.
 
-   | Nombre viejo | Nombre nuevo | Cuenta o expediente |
-   | --- | --- | --- |
-   | Alex Operations | Alejandro Ortiz | DEV-EMP-OCC-001 |
-   | Riley Ramp | Rubén Ramírez | DEV-RA-001 (agente de rampa) |
-   | Camila Development | Camila Duarte | DEV-EMP-HR-001 |
-   | Daniela Contracts | Daniela Contreras | DEV-EMP-CON-001 |
-   | Sofia Finance | Sofía Fernández | DEV-EMP-FIN-001 |
-   | Ariana Gobernanza | Ariana Gómez | DEV-EMP-TI-001 (sólo si existe la cuenta de superadministrador) |
-   | Valeria Candidata | Valeria Cabrera | DEV-EMP-FIN-002 |
-   | Mateo Candidato | Mateo Cordero | DEV-RA-002 |
+   El seed creó a estas personas con una identificación provisional (tipo `Synthetic`, número `DEV-*-001`), así que el formulario la vacía y avisa «Este expediente tiene una identificación provisional: registre la real.». No se puede guardar sólo el nombre: la API exige una cédula, residencia o pasaporte con formato válido y único (si no, responde `identification_invalid` o `identification_in_use`). Para estas personas demo registra el pasaporte de prueba de la tabla: cumple ICAO 9303 (6 a 9 letras y dígitos, con al menos un dígito), es distinto por persona y reemplaza la identificación provisional. El seed no depende de ese valor porque busca a las personas por e-mail. Si un pasaporte de la tabla ya estuviera en uso, cambia el número final por otro libre.
+
+
+   | Nombre viejo | Nombre nuevo | Cuenta o expediente | Pasaporte de prueba |
+   | --- | --- | --- | --- |
+   | Alex Operations | Alejandro Ortiz | DEV-EMP-OCC-001 | DEMO0001 |
+   | Riley Ramp | Rubén Ramírez | DEV-RA-001 (agente de rampa) | DEMO0002 |
+   | Camila Development | Camila Duarte | DEV-EMP-HR-001 | DEMO0003 |
+   | Daniela Contracts | Daniela Contreras | DEV-EMP-CON-001 | DEMO0004 |
+   | Sofia Finance | Sofía Fernández | DEV-EMP-FIN-001 | DEMO0005 |
+   | Ariana Gobernanza | Ariana Gómez | DEV-EMP-TI-001 (sólo si existe la cuenta de superadministrador) | DEMO0006 |
+   | Valeria Candidata | Valeria Cabrera | DEV-EMP-FIN-002 | DEMO0007 |
+   | Mateo Candidato | Mateo Cordero | DEV-RA-002 | DEMO0008 |
 
 3. **Lo que se queda como está:**
    - **Casey Airline → Carolina Espinal.** Es el contacto de la aerolínea y no tiene expediente de empleado, así que conserva su nombre hasta que exista una edición del nombre de cuenta. La solicitud de afiliación sembrada también conserva su `ContactName`.

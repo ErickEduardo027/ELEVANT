@@ -65,7 +65,7 @@ La rama `fix/datos-demo-nombres` todavía no está desplegada. Cambia a nombres 
 El seeder sólo inserta, así que el VPS conserva los nombres viejos. Después del despliegue, el operador los renombra desde la aplicación y nunca con SQL:
 
 - **CN-35:** los servicios que sigan en inglés se renombran en Contratos › Catálogo AVIAM › «Editar».
-- **CN-40:** los empleados se renombran en Gestión Humana › «Editar expediente».
+- **CN-40:** los empleados se renombran en Gestión Humana › «Editar expediente». Su identificación sembrada es provisional, así que guardar exige registrar un documento válido y único: para estas personas demo, el pasaporte de prueba ICAO 9303 que indica el procedimiento de [DevelopmentDB compartida](../05-aplicaciones/developmentdb-compartida.md). El seed no depende de ese valor porque busca a las personas por e-mail.
 - **Lo que se queda como está:**
   - El contacto de aerolínea (Casey Airline) no tiene expediente de empleado.
   - El rol «Ramp Agent».
