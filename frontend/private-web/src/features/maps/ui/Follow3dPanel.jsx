@@ -12,7 +12,7 @@ import { PUJ_ARP } from '../core/cameraPresets';
 import { useOccMap } from '../core/OccMapContext';
 import { ORBIT_VIEW_NAMES } from '../kinematics/orbitCamera';
 import { mapMessages } from '../mapMessages';
-import { flightFacts, operationFacts } from './followPanelModel';
+import { arrivalOf, flightFacts, operationFacts } from './followPanelModel';
 
 // The panel of «Seguir en 3D» (CN-30): in the right slot of the map while its camera orbits the followed aircraft
 // (core/OccMap.jsx), collapsible. occ-map.css places it (.occ-map-follow-panel, M1): left of the map's control column,
@@ -213,11 +213,16 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
   let altitude = null;
   if (facts?.altitude.ground) altitude = t('follow3d.ground');
   else if (finite(facts?.altitude.ft)) altitude = new Intl.NumberFormat(locale).format(facts.altitude.ft);
+  // MON-13: one arrival only. The flight's own estimate (the times line's «Est.») wins over the count from distance and
+  // speed, which the panel tells only when the flight has no estimate.
+  const arrival = arrivalOf(facts, operation);
   let distance = null;
+  let arrivalWords = null;
   if (finite(facts?.distanceNm)) {
-    distance = finite(facts.etaMin)
-      ? t('follow3d.distanceEta', { nm: facts.distanceNm.toFixed(1), min: facts.etaMin })
-      : t('follow3d.distanceOnly', { nm: facts.distanceNm.toFixed(1) });
+    const nm = facts.distanceNm.toFixed(1);
+    if (arrival?.kind === 'count') distance = t('follow3d.distanceEta', { nm, min: arrival.min });
+    else distance = t('follow3d.distanceOnly', { nm });
+    if (arrival?.kind === 'flight') arrivalWords = t('follow3d.arrivalAt', { time: arrival.at });
   }
   let delay = null;
   if (finite(operation?.delayMin)) {
@@ -340,6 +345,7 @@ export default function Follow3dPanel({ flights = null, stationCode = 'PUJ', ope
                   <Fact label={t('follow3d.distance')}>
                     {distance}
                     {estimatedTag && <span data-occ-tag="estimated" className="ml-1 font-semibold">{estimatedTag}</span>}
+                    {arrivalWords && <span data-follow-arrival="flight">{` · ${arrivalWords}`}</span>}
                   </Fact>
                 )}
               </dl>

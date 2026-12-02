@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { destinationPoint } from '../airport/geo';
 import { PUJ_ARP } from '../core/cameraPresets';
-import { flightFacts, operationFacts, phaseKeyOf } from './followPanelModel';
+import { arrivalOf, flightFacts, operationFacts, phaseKeyOf } from './followPanelModel';
 
 // What the panel of «Seguir en 3D» says of the followed aircraft (CN-30).
 const STATION = { code: 'PUJ', point: PUJ_ARP };
@@ -107,5 +107,24 @@ describe('the follow panel model (CN-30)', () => {
     expect(operationFacts(row, null, { locale: 'es-DO', nowMs: Date.parse('2026-11-29T02:50:00Z') }))
       .toMatchObject({ estimated: null, actual: '22:48' });
     expect(operationFacts(row, null, { locale: 'es-DO' })).toMatchObject({ actual: '22:48' });
+  });
+
+  it('MON-13: tells one arrival, the flight estimate before the count from distance and speed', () => {
+    const facts = flightFacts(AIRBORNE, ROW, { station: STATION });
+    expect(facts.etaMin).toBe(5);
+    const operation = operationFacts(ROW, AIRBORNE, { locale: 'es-DO' });
+    expect(arrivalOf(facts, operation)).toEqual({ kind: 'flight', at: operation.estimated });
+    // No estimate in the row: the count.
+    expect(arrivalOf(facts, operationFacts({ ...ROW, estimatedAt: null }, AIRBORNE, { locale: 'es-DO' })))
+      .toEqual({ kind: 'count', min: 5 });
+    // Other traffic, without an operation: the count.
+    expect(arrivalOf(flightFacts(AIRBORNE, null, { station: STATION }), null)).toEqual({ kind: 'count', min: 5 });
+    // Landed (an actual time) the row has no arrival to tell beyond the count, which the ground never has.
+    const landed = operationFacts({ ...ROW, actualAt: '2026-11-13T15:20:00Z' }, AIRBORNE, { locale: 'es-DO' });
+    expect(arrivalOf(facts, landed)).toEqual({ kind: 'count', min: 5 });
+    expect(arrivalOf({ ...facts, altitude: { ft: null, ground: true }, etaMin: null }, operation)).toBeNull();
+    // A departure never arrives here.
+    expect(arrivalOf(facts, { ...operation, direction: 'departure' })).toBeNull();
+    expect(arrivalOf(null, operation)).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ session: null }) }));
 
 const fake = sharedFakeMapLibre();
 const PAGE = '/admin-occ/positions-map?stationId=s-1';
-const UNOFFICIAL = 'No oficialUbicación de referencia interna, sin verificar';
+const UNOFFICIAL = 'No oficialReferencia interna, sin verificar';
 
 // Synthetic stands of the page at their reference points (invented flight and states); OCC placed all but A5.
 function position(id, overrides = {}) {
@@ -158,7 +158,7 @@ describe('PositionsMapPage with its map', () => {
     act(() => resetLanguageForTests('en'));
     renderPage(SNAPSHOT, { english: true });
     expect(screen.getAllByRole('button', { name: 'Legend' })).toHaveLength(1);
-    expect(legendItems()).toEqual(['Free', 'Occupied', 'Disabled', 'UnofficialInternal reference location, not verified']);
+    expect(legendItems()).toEqual(['Free', 'Occupied', 'Disabled', 'UnofficialInternal reference, not verified']);
     expect(screen.queryByText('Combined configuration')).not.toBeInTheDocument();
   });
 

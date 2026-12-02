@@ -19,7 +19,7 @@ const ESTIMATED = Object.freeze({
   flightNumber: 'WS2448',
 });
 
-function renderPanel(item, { language = 'es', setPanel, view3d } = {}) {
+function renderPanel(item, { language = 'es', setPanel, view3d, flights = null } = {}) {
   act(() => resetLanguageForTests(language));
   const subject = { item };
   const store = { subscribe: () => () => {}, get: () => subject };
@@ -29,7 +29,7 @@ function renderPanel(item, { language = 'es', setPanel, view3d } = {}) {
         tilt: vi.fn(), zoom: vi.fn(), hold: vi.fn(), reset: vi.fn(), setAuto: vi.fn(), setPanel } } };
   return render(
     <LanguageScope>
-      <div className="occ-map"><OccMapContext.Provider value={value}><Follow3dPanel /></OccMapContext.Provider></div>
+      <div className="occ-map"><OccMapContext.Provider value={value}><Follow3dPanel flights={flights} /></OccMapContext.Provider></div>
     </LanguageScope>,
   );
 }
@@ -86,6 +86,23 @@ describe('Follow3dPanel (QA-SEGUIR3D)', () => {
     }
     expect(screen.getByText('A Punta Cana').closest('div')).toHaveTextContent(/NM · llega en \d+ min\s*est\./);
     expect(screen.getByText('Aerolínea').closest('div')).toHaveTextContent('WestJet');
+  });
+
+  it('MON-13: an arrival with its own estimate tells that time once, never a count from distance and speed', () => {
+    const row = { flightKey: 'p:9', direction: 'Arrival', flightNumber: 'WS2448', scheduledAt: '2026-11-29T15:00:00Z',
+      estimatedAt: '2026-11-29T15:26:00Z', actualAt: null, imported: true };
+    renderPanel({ ...ESTIMATED, flightKey: 'p:9', positionAt: Date.parse('2026-11-29T14:30:00Z') }, { flights: [row] });
+    const distance = screen.getByText('A Punta Cana').closest('div');
+    expect(distance).not.toHaveTextContent(/llega en/);
+    expect(distance.querySelector('[data-follow-arrival="flight"]')).toHaveTextContent(/^· llegada est\. \d{2}:\d{2}$/);
+    const at = distance.querySelector('[data-follow-arrival="flight"]').textContent.match(/\d{2}:\d{2}/)[0];
+    // The same time as «Est.» in the times line of the operation: one arrival, not two.
+    expect(screen.getByText(/^Prog\./)).toHaveTextContent(`Est. ${at}`);
+    cleanup();
+    // Without the flight's estimate the panel counts from the distance and the speed.
+    renderPanel({ ...ESTIMATED, flightKey: 'p:9' }, { flights: [{ ...row, estimatedAt: null }] });
+    expect(screen.getByText('A Punta Cana').closest('div')).toHaveTextContent(/NM · llega en \d+ min/);
+    expect(document.querySelector('[data-follow-arrival]')).toBeNull();
   });
 
   it('MON-13: a live position has no «est.» and no dashed tile', () => {

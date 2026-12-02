@@ -755,7 +755,7 @@ describe('OccMap', () => {
     expect(legend()).toEqual([
       'Libre', 'Planificada', 'Ocupada', 'Inhabilitada', 'Sin verificar',
       'Enlace con la posición que la anula', 'Caja de fuselaje estrecho',
-      'No oficialUbicación de referencia interna, sin verificar',
+      'No oficialReferencia interna, sin verificar',
     ]);
     // Below the codes threshold the narrow-body box is no longer drawn; the link is, with the polygons.
     act(() => map.jumpTo({ zoom: thresholds.codes - 0.1 }));

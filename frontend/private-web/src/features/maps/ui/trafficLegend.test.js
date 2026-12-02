@@ -22,8 +22,8 @@ describe('traffic legend entries', () => {
     ]);
     // A kind is its swatch and its name; a tag its word with a short hint; the two trails share a line. A stale
     // aircraft's tag says the time of its last position, and so does the hint. The route's marked points say which.
-    expect(entries.map(entry => entry.hint)).toEqual([null, null, null, null, null, 'Vuelo simulado', 'Calculada con el horario, no medida',
-      'Atenuado, con la hora de su última posición', null, null, null, null, null, 'Toma de pista, salida y posición']);
+    expect(entries.map(entry => entry.hint)).toEqual([null, null, null, null, null, 'Simulado para la demostración', 'Calculado, no medido',
+      'Atenuado, con la hora de su último dato', null, null, null, null, null, 'Toma de pista, salida y posición']);
     // Each part of the route takes a line.
     expect(entries.map(entry => entry.span)).toEqual([2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2, 2, 2]);
     // The route alone: only the parts on screen (trafficOnScreen lists them in the order of ROUTE_KINDS).
@@ -70,7 +70,7 @@ describe('traffic legend entries', () => {
       TAGS.stale.short.en, 'Trail', 'Estimated trail', 'Observed path', 'Estimated path', 'Planned route', 'Route points',
     ]);
     expect(english.at(-1).hint).toBe('Touchdown, runway exit and stand');
-    expect(english.find(entry => entry.key === 'estimated').hint).toBe('Calculated from the schedule, not measured');
-    expect(english.find(entry => entry.key === 'stale').hint).toBe('Dimmed, with the time of its last position');
+    expect(english.find(entry => entry.key === 'estimated').hint).toBe('Calculated, not measured');
+    expect(english.find(entry => entry.key === 'stale').hint).toBe('Dimmed, with the time of its last data');
   });
 });

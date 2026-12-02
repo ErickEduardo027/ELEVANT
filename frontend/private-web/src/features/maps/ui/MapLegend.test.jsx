@@ -38,7 +38,7 @@ const FLIGHTS = [
   { id: 'p:prop-2', heading: null, latitude: null, longitude: null },
 ];
 const FLIGHT_ENTRY = 'VueloApunta según su rumbo; al norte si no se conoce';
-const UNOFFICIAL = `${TAGS.unofficial.es}Ubicación de referencia interna, sin verificar`;
+const UNOFFICIAL = `${TAGS.unofficial.es}Referencia interna, sin verificar`;
 const CHIP = 'Posiciones de una terminalOcupadas del total; acerca el mapa para ver cada una';
 const CHIP_ARRIVING = 'Llega un vuelo a una posición de la terminal';
 const ATTENTION = SIGNALS.attention.es;
@@ -118,7 +118,7 @@ describe('MapLegend', () => {
     expect(english).toHaveAttribute('aria-expanded', 'false');
     expect(english).toHaveAttribute('title', 'Show legend');
     fireEvent.click(english);
-    expect(legendItems()).toEqual([...RAMP_ORDER.map(state => STAND_STATES[state].en), `${TAGS.unofficial.en}Internal reference location, not verified`]);
+    expect(legendItems()).toEqual([...RAMP_ORDER.map(state => STAND_STATES[state].en), `${TAGS.unofficial.en}Internal reference, not verified`]);
     expect(legendItems().at(0)).toBe('Free');
   });
 
@@ -603,8 +603,8 @@ describe('MapLegend', () => {
     const legend = screen.getByTestId('map-legend');
     expect(legendItems()).toEqual([
       'Vuelo de AVIAM que llega', 'Vuelo de AVIAM que sale', 'Otro tráfico', 'Otro tráfico en tierra',
-      `${TAGS.demo.es}Vuelo simulado`, `${TAGS.estimated.es}Calculada con el horario, no medida`,
-      `${TAGS.stale.short.es}Atenuado, con la hora de su última posición`, 'Estela', 'Estela estimada',
+      `${TAGS.demo.es}Simulado para la demostración`, `${TAGS.estimated.es}Calculado, no medido`,
+      `${TAGS.stale.short.es}Atenuado, con la hora de su último dato`, 'Estela', 'Estela estimada',
       FLIGHT_ENTRY,
     ]);
     // Short over the map: the two trails share a line, everything else of the traffic takes one each.

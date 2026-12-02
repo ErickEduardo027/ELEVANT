@@ -164,3 +164,20 @@ export function operationFacts(flight, item = null, { locale, language = 'es', n
     mismatch: item?.standMismatch ?? null,
   });
 }
+
+/**
+ * MON-13 (note of 1 December 2026): the one arrival the panel tells for the followed aircraft (`facts`, from
+ * flightFacts) and its operation (`operation`, from operationFacts). The flight's own estimate wins: an ELEVANT arrival
+ * still in the air with an estimated time and no actual one says `{ kind: 'flight', at: '14:02' }`, the same time the
+ * times line shows as «Est.». Only without that estimate does the panel count `{ kind: 'count', min }` from the distance
+ * and the speed (flightFacts' `etaMin`). A departure, an aircraft on the ground or one with neither: null. Never both,
+ * so the panel never shows two arrivals that disagree. Pure.
+ */
+export function arrivalOf(facts, operation = null) {
+  if (!facts || facts.altitude?.ground === true) return null;
+  if (operation?.direction === 'departure') return null;
+  if (operation?.direction === 'arrival' && operation.actual === null && text(operation.estimated) !== null) {
+    return Object.freeze({ kind: 'flight', at: operation.estimated });
+  }
+  return finite(facts.etaMin) ? Object.freeze({ kind: 'count', min: facts.etaMin }) : null;
+}

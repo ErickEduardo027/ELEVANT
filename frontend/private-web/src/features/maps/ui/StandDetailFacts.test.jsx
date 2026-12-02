@@ -37,7 +37,7 @@ describe('StandDetailFacts', () => {
     expect(signal).toHaveTextContent('Sin agente que la cubra');
     expect(within(signal).getByRole('img', { name: 'Atención' })).toHaveAttribute('data-shape', 'triangle');
     // At its point of the internal reference catalogue: «No oficial» and what it means.
-    expect(factsOf('location')[0]).toHaveTextContent(`${TAGS.unofficial.es}Referencia interna sin verificar`);
+    expect(factsOf('location')[0]).toHaveTextContent(`${TAGS.unofficial.es}Referencia interna, sin verificar`);
 
     // A4: occupied, Luis covers it, and another aircraft arrives: the urgent signal with its octagon.
     rerender(<StandDetailFacts position={stand('A4')} />);
