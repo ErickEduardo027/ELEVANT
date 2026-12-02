@@ -305,54 +305,54 @@ public sealed class DevelopmentDataSeeder(ElevantDbContext context)
 
         var adminPerson = await SeedPersonAsync(
             "30000000-0000-7000-8000-000000000001",
-            "Alex",
-            "Operations",
+            "Alejandro",
+            "Ortiz",
             "admin.occ@dev.elevant.test",
             "DEV-ADMIN-001",
             cancellationToken);
         var agentPerson = await SeedPersonAsync(
             "30000000-0000-7000-8000-000000000002",
-            "Riley",
-            "Ramp",
+            "Rubén",
+            "Ramírez",
             "ramp.agent@dev.elevant.test",
             "DEV-AGENT-001",
             cancellationToken);
         var clientPerson = await SeedPersonAsync(
             "30000000-0000-7000-8000-000000000003",
-            "Casey",
-            "Airline",
+            "Carolina",
+            "Espinal",
             "airline.client@dev.elevant.test",
             "DEV-CLIENT-001",
             cancellationToken);
         var humanResourcesPerson = await SeedPersonAsync(
             "30000000-0000-7000-8000-000000000004",
             "Camila",
-            "Development",
+            "Duarte",
             "gestion.humana@dev.elevant.test",
             "DEV-HR-001",
             cancellationToken);
         var contractsPerson = await SeedPersonAsync(
             "30000000-0000-7000-8000-000000000005",
             "Daniela",
-            "Contracts",
+            "Contreras",
             "contratos@dev.elevant.test",
             "DEV-CONTRACTS-001",
             cancellationToken);
         var financePerson = await SeedPersonAsync(
             "30000000-0000-7000-8000-000000000006",
-            "Sofia",
-            "Finance",
+            "Sofía",
+            "Fernández",
             "finanzas@dev.elevant.test",
             "DEV-FINANCE-001",
             cancellationToken);
         Person? superAdminPerson = null;
         if (accountPasswords.SuperAdministrator is not null)
             superAdminPerson = await SeedPersonAsync(
-                "30000000-0000-7000-8000-000000000007", "Ariana", "Gobernanza",
+                "30000000-0000-7000-8000-000000000007", "Ariana", "Gómez",
                 "super.admin@dev.elevant.test", "DEV-SUPERADMIN-001", cancellationToken);
 
         var adminRole = await SeedRoleAsync("Admin OCC", "ADMIN_OCC", PortalKind.BackOffice, "admin_occ", cancellationToken);
-        var agentRole = await SeedRoleAsync("Ramp Agent", "RAMP_AGENT", PortalKind.RampMobileApp, "ramp_agent", cancellationToken);
+        var agentRole = await SeedRoleAsync("Agente de rampa", "RAMP_AGENT", PortalKind.RampMobileApp, "ramp_agent", cancellationToken);
         var clientRole = await SeedRoleAsync("Airline Client", "AIRLINE_CLIENT", PortalKind.AirlinePortal, "airline_client", cancellationToken);
         var humanResourcesRole = await SeedRoleAsync("Gestión Humana", "GESTION_HUMANA", PortalKind.BackOffice, "human_resources", cancellationToken);
         var contractsRole = await SeedRoleAsync("Contratos", "CONTRATOS", PortalKind.BackOffice, "contracts", cancellationToken);
@@ -524,7 +524,7 @@ public sealed class DevelopmentDataSeeder(ElevantDbContext context)
                 RequestedAirlineName = airline.Name,
                 Type = CommercialRequestType.Affiliation,
                 Status = CommercialRequestStatus.Approved,
-                ContactName = "Casey Airline",
+                ContactName = "Carolina Espinal",
                 ContactEmail = clientPerson.PrimaryEmail!,
                 SubmittedAt = FixtureInstant.AddDays(-30),
                 ReviewedAt = FixtureInstant.AddDays(-29),
@@ -1241,9 +1241,9 @@ public sealed class DevelopmentDataSeeder(ElevantDbContext context)
         // Employees with no account yet: the department administrators request their access.
         var candidates = new[]
         {
-            ("30000000-0000-7000-8000-000000000011", "Valeria", "Candidata", "valeria.candidata@dev.elevant.test",
+            ("30000000-0000-7000-8000-000000000011", "Valeria", "Cabrera", "valeria.candidata@dev.elevant.test",
                 "DEV-CANDIDATE-001", "DEV-EMP-FIN-002", Department.Finance, "Analista de facturación", (long?)requisition.Id),
-            ("30000000-0000-7000-8000-000000000012", "Mateo", "Candidato", "mateo.candidato@dev.elevant.test",
+            ("30000000-0000-7000-8000-000000000012", "Mateo", "Cordero", "mateo.candidato@dev.elevant.test",
                 "DEV-CANDIDATE-002", "DEV-RA-002", Department.Operations, "Agente de rampa", null),
         };
         foreach (var (personId, firstName, lastName, email, identification, number, department, position, requisitionId) in candidates)

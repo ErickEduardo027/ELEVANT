@@ -46,7 +46,7 @@ type CoverageBoard = { terminals: Array<{ terminalId: string; code: string }>;
   coverages: Array<{ id: string; agentId: string }> };
 type Device = Awaited<ReturnType<typeof tablet>>;
 
-const AGENT = "Riley Ramp";
+const AGENT = "Rubén Ramírez";
 const MINUTE = 60_000;
 const localDay = () => new Date().toLocaleDateString("en-CA");
 const at = (minutesFromNow: number) => new Date(Date.now() + minutesFromNow * MINUTE).toISOString();

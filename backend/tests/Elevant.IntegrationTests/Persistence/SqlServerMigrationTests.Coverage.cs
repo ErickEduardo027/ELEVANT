@@ -130,7 +130,7 @@ public sealed partial class SqlServerMigrationTests
         // The map shows who covers each stand on the coverage's local day.
         var coverageDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(mateoCoverage.StartsAt,
             TimeZoneInfo.FindSystemTimeZoneById("America/Santo_Domingo")).DateTime);
-        Assert.Contains("Mateo Candidato", (await Run(services => services.GetRequiredService<IOccPositionStore>()
+        Assert.Contains("Mateo Cordero", (await Run(services => services.GetRequiredService<IOccPositionStore>()
             .ReadAsync(occ, stationId, coverageDay, ct))).Board!.Positions.Single(position => position.Code == "B01").CoveredBy ?? []);
         await using (var check = CreateContext(database.ConnectionString))
         {
@@ -362,11 +362,11 @@ public sealed partial class SqlServerMigrationTests
         var a01Board = board.Positions.Single(position => position.Code == "A01");
         Assert.Equal(
         [
-            new OccPositionCoverageData("Mateo Candidato", LocalAt(day.AddDays(-1), 22), LocalAt(day, 2), false),
-            new OccPositionCoverageData("Riley Ramp", LocalAt(day, 5), LocalAt(day, 17), false),
-            new OccPositionCoverageData("Mateo Candidato", LocalAt(day, 17), LocalAt(day, 23), true),
+            new OccPositionCoverageData("Mateo Cordero", LocalAt(day.AddDays(-1), 22), LocalAt(day, 2), false),
+            new OccPositionCoverageData("Rubén Ramírez", LocalAt(day, 5), LocalAt(day, 17), false),
+            new OccPositionCoverageData("Mateo Cordero", LocalAt(day, 17), LocalAt(day, 23), true),
         ], a01Board.Coverage);
-        Assert.Equal(["Mateo Candidato", "Riley Ramp"], (a01Board.CoveredBy ?? []).Order(StringComparer.Ordinal));
+        Assert.Equal(["Mateo Cordero", "Rubén Ramírez"], (a01Board.CoveredBy ?? []).Order(StringComparer.Ordinal));
         // A stand nobody covers that day has no window, and its list of names stays empty.
         var a02 = board.Positions.Single(position => position.Code == "A02");
         Assert.Equal((0, 0), (a02.Coverage?.Count ?? -1, a02.CoveredBy?.Count ?? -1));

@@ -2873,7 +2873,7 @@ public sealed partial class SqlServerMigrationTests
         var auditPage = (await governance.GetAuditAsync(superAdminId, 1, 10, cancellationToken))!;
         Assert.Equal(10, auditPage.Entries.Count);
         Assert.Contains(auditPage.Entries, entry => entry.Action == "governance.role.updated" &&
-            entry.Actor == "Ariana Gobernanza" &&
+            entry.Actor == "Ariana Gómez" &&
             entry.Changes.Any(change => change.Field == "role.permissions" &&
                 change.Before == "commercial.requests.read" &&
                 change.After!.Contains("commercial.requests.write", StringComparison.Ordinal)));
@@ -3874,7 +3874,7 @@ public sealed partial class SqlServerMigrationTests
                 cancellationToken);
         Assert.Equal(Guid.Parse("30000000-0000-7000-8000-000000000004"), humanResourcesPerson.PublicId);
         Assert.Equal("Camila", humanResourcesPerson.FirstName);
-        Assert.Equal("Development", humanResourcesPerson.LastName);
+        Assert.Equal("Duarte", humanResourcesPerson.LastName);
         Assert.Equal("DEV-HR-001", humanResourcesPerson.IdentificationNumber);
 
         var humanResourcesAccount = await context.Users
