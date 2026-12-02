@@ -24,9 +24,9 @@ export const PENDING_ACTIONS = Object.freeze(['coverPositions', 'chooseStand', '
  * The reads the pending items come from, with their names (consoleMessages `pending.sources.*`): the planning snapshot
  * (`noStand`, `noAgent`), the readiness marks of its day (`agentCannotOperate`), the map flights (`toImport`,
  * `overdue`, and `openAfterDeparture`, which the board also takes from the snapshot for a turnaround the map's window
- * leaves out) and the review queue (`toReview`).
+ * leaves out), the review queue (`toReview`) and the positions board of the day (`noCoverage`, CN-45).
  */
-export const PENDING_SOURCES = Object.freeze(['planning', 'readiness', 'flights', 'reviewQueue']);
+export const PENDING_SOURCES = Object.freeze(['planning', 'readiness', 'flights', 'reviewQueue', 'positions']);
 
 /** What a note of «Pendientes de la jornada» says of a read (consoleMessages `pending.notes.*`). */
 export const PENDING_NOTE_KINDS = Object.freeze(['loading', 'failed', 'refused', 'stale']);

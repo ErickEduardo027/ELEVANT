@@ -160,6 +160,7 @@ export const consoleMessages = {
         readiness: 'la disponibilidad de los agentes asignados',
         flights: 'los vuelos del mapa',
         reviewQueue: 'la cola de revisión',
+        positions: 'las posiciones del día',
       },
       notes: {
         loading: 'Cargando {source}…',
@@ -491,6 +492,7 @@ export const consoleMessages = {
         readiness: 'the availability of the assigned agents',
         flights: 'the map flights',
         reviewQueue: 'the review queue',
+        positions: "the day's positions board",
       },
       notes: {
         loading: 'Loading {source}…',

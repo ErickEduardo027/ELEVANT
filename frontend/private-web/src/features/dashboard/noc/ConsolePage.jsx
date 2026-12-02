@@ -505,7 +505,9 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     ...(ANSWERED.has(planning.status) ? [{ id: 'readiness', ...panelStateOf(readiness) }] : []),
     { id: 'flights', ...flightsStateOf(live) },
     { id: 'reviewQueue', ...panelStateOf(reviewQueue) },
-  ], [live, planning, readiness, reviewQueue]);
+    // CN-45: «Nadie cubre posiciones hoy» comes from the positions board, so its missing or old read says so too.
+    { id: 'positions', ...panelStateOf(positions) },
+  ], [live, planning, positions, readiness, reviewQueue]);
   const mapLabels = useMemo(() => ({
     map: t('map.label'), unavailableTitle: t('map.unavailableTitle'),
     unavailableDescription: t('map.unavailableDescription'), unavailableList: t('map.unavailableList'),

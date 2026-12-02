@@ -378,7 +378,7 @@ describe('pendingCoverage', () => {
   const kinds = coverage => coverage.notes.map(note => [note.id, note.kind]);
 
   it('says nothing while every read answered and is current', () => {
-    expect(PENDING_SOURCES).toEqual(['planning', 'readiness', 'flights', 'reviewQueue']);
+    expect(PENDING_SOURCES).toEqual(['planning', 'readiness', 'flights', 'reviewQueue', 'positions']);
     expect(PENDING_NOTE_KINDS).toEqual(['loading', 'failed', 'refused', 'stale']);
     const coverage = pendingCoverage(PENDING_SOURCES.map(id => source(id, id === 'planning' ? 'empty' : 'success')));
     // A day without turnarounds is an answer like any other: an empty list may say that nothing is pending.
