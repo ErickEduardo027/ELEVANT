@@ -55,6 +55,26 @@ describe('PAN-02: an open page recomputes a departure when its aircraft turns st
     expect(departed.getSnapshot()).toEqual([KEY]);
   });
 
+  it('a weak climb near the field, then stale on short final, is an inbound going around: the departure is not remembered', () => {
+    const seenMemory = createDepartedMemory();
+    const departed = createDepartedMemory();
+    const frame = (aircraft, at) => {
+      departed.remember([...departedAirborneKeysOf(aircraft, FLIGHTS, at),
+        ...departedOutOfSightKeysOf(aircraft, FLIGHTS, at, seenMemory.getSnapshot())], at);
+      seenMemory.remember(departedSeenKeysOf(aircraft, FLIGHTS, at), at);
+    };
+    frame([climbingOut('live', { vrateMs: 2, trackDeg: 45 })], NOW - 120_000);
+    expect(seenMemory.has(KEY)).toBe(true);
+    // Sinking towards the runway (the field lies north-east of NEAR), then level but still heading for it, then an
+    // estimate with nothing to tell.
+    frame([climbingOut('stale', { vrateMs: -4, altM: 400, trackDeg: 45 })], NOW - 60_000);
+    frame([climbingOut('stale', { vrateMs: 0, altM: 300, trackDeg: 45 })], NOW - 30_000);
+    frame([climbingOut('estimated', { vrateMs: null, trackDeg: null })], NOW);
+    expect(departed.has(KEY)).toBe(false);
+    // Climbing away from the field, or out of the approach area, it does leave.
+    expect(departedOutOfSightKeysOf([climbingOut('stale', { vrateMs: 0, trackDeg: 225 })], FLIGHTS, NOW, [KEY])).toEqual([KEY]);
+  });
+
   it('a page opened after the aircraft left the coverage reads a stale fix that is surely outbound', () => {
     const far = { lon: PUJ_ARP[0] - 0.6, lat: PUJ_ARP[1] - 0.6, altM: 6_000 };
     expect(departedOutOfSightKeysOf([climbingOut('stale', far)], FLIGHTS, NOW)).toEqual([KEY]);

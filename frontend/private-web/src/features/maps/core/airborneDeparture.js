@@ -148,6 +148,22 @@ export function surelyOutbound(aircraft, { station = PUJ_ARP } = {}) {
 }
 
 /**
+ * Whether an airborne fix the screens no longer see live (a stale or estimated RenderAircraft: `vrateMs`, `lon`, `lat`,
+ * `altM`, `trackDeg`) looks like an aircraft leaving the field rather than one flying in (review of the corrida 4 lane,
+ * 2 December 2026): it does not descend (`vrateMs` not below -CLIMBING_MS), and it is outside the approach area
+ * (APPROACH_AREA_M around `station`, below APPROACH_CEILING_M), or inside it on a known track that does not close on the
+ * field. A departure seen once climbing near the field (departedSeenMemory) whose aircraft then goes stale on short
+ * final, descending or heading for the runway, was an inbound levelling off or going around, not the departure. Pure.
+ */
+export function leavingTheField(aircraft, { station = PUJ_ARP } = {}) {
+  if (finite(aircraft?.vrateMs) && aircraft.vrateMs < -CLIMBING_MS) return false;
+  const point = pointOf(aircraft);
+  if (point === null || !Array.isArray(station)) return false;
+  if (!insideApproachArea(aircraft, point, station)) return true;
+  return finite(aircraft.trackDeg) && !closingOnStation(point, aircraft.trackDeg, station);
+}
+
+/**
  * Whether a drawn aircraft (a RenderAircraft: `quality`, `onGround`, `gsMs`, `lon`, `lat`, `direction`) stands live on
  * the ground at the field: within ON_FIELD_M of `station` and slower than TAXI_MS (taxiing or stopped, not on a take-off
  * roll). CN-65 (2 December 2026, B61078): the aircraft of an arrival is on the ground at the field at any speed, its

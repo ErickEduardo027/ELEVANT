@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import {
-  departedInTheAir, inTheAirForItsFlight, landedOnTheGround, onTheGroundAtStation, surelyOutbound,
+  departedInTheAir, inTheAirForItsFlight, landedOnTheGround, leavingTheField, onTheGroundAtStation, surelyOutbound,
 } from './airborneDeparture';
 
 // PAN-02, note of 29 November 2026 (R4-ESTADOS): a departure the screen has seen in the air stays in the air. Once its
@@ -61,7 +61,10 @@ const OUT_OF_SIGHT = new Set(['stale', 'estimated']);
  * PAN-02, corrida 4 (2 de diciembre de 2026): the keys of the departures among `flights` whose aircraft `aircraft` no
  * longer shows live, «Sin actualizar» (`stale`) or at an estimated position (`estimated`), off the ground, and that left
  * by what the screen saw of them: `seen` (the keys of departedSeenMemory: seen in the air for their flight while live on
- * this page), or a stale fix that is itself surely outbound (surelyOutbound: its callsign, or a climb outside the
+ * this page) while the fix the screens still draw looks like it leaves the field (leavingTheField: not descending, and
+ * outside the approach area or on a track away from the field; review of 2 December 2026: a single climb seen near the
+ * field may be an inbound levelling off or going around, which then goes stale on short final), or a stale fix that is
+ * itself surely outbound (surelyOutbound: its callsign, or a climb outside the
  * approach area), as a page opened after the aircraft left the coverage reads it. Neither cancelled nor diverted, the
  * planned time at most DEPARTED_EARLY_MS ahead (departedInTheAir). useMapSituation adds them to departedMemory, so an
  * open page recomputes the departure the moment its aircraft turns stale or estimated, instead of going back to
@@ -74,7 +77,8 @@ export function departedOutOfSightKeysOf(aircraft, flights, nowMs, seen = NO_KEY
   for (const item of Array.isArray(aircraft) ? aircraft : NO_KEYS) {
     const flight = typeof item?.flightKey === 'string' ? byKey.get(item.flightKey) : undefined;
     if (!flight || !OUT_OF_SIGHT.has(item.quality) || item.onGround === true) continue;
-    const evidence = seenKeys.has(flight.flightKey) || (item.quality === 'stale' && surelyOutbound(item));
+    const evidence = (seenKeys.has(flight.flightKey) && leavingTheField(item))
+      || (item.quality === 'stale' && surelyOutbound(item));
     if (evidence && departedInTheAir(flight, { nowMs, airborne: true })) keys.add(flight.flightKey);
   }
   return [...keys].sort();
