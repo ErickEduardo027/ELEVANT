@@ -3580,16 +3580,29 @@ ha comprobado en el VPS.
   aprobación, el vuelo demo escribió el despegue en ese tramo (el feed del
   proveedor hace lo mismo). El contenido armado de nuevo ya no coincidía con la
   huella firmada, y la vista de documentos y el PDF de OCC lo dibujaban sin
-  firmas («Firma: pendiente»). Ahora una operación aprobada muestra sus
-  documentos congelados: la Orden de Servicio sale de la versión sobre la que
-  se aprobó (la más reciente firmada por completo, o la corrección de OCC de
-  una firmada), con su huella y sus firmas, en la vista de OCC y de la tablet,
-  en el PDF de OCC y en la copia de la aerolínea. Los otros formularios de una
-  operación aprobada muestran su versión firmada por completo más reciente.
-  Aprobar, reabrir y registrar correcciones siguen comprobando el contenido
-  vivo, y el estado de la Orden en el detalle de la revisión sigue diciendo
-  desactualizada en ese caso. El contenido firmado, las respuestas de la API y
-  el esquema no cambian. Ver la actualización del 2 de diciembre de 2026 de
+  firmas («Firma: pendiente»). Ahora, en una operación aprobada, la Orden de
+  Servicio sale de la versión sobre la que se aprobó, con su huella y sus
+  firmas, en la vista de OCC y de la tablet, en el PDF de OCC y en la copia de
+  la aerolínea. Esa versión es, entre las guardadas hasta la aprobación que
+  se podían aprobar (firmada por completo, o corrección de OCC de una
+  firmada), la más reciente que dice lo mismo que el contenido vivo salvo las
+  horas de llegada y salida del tramo. La aprobación no guarda qué versión
+  usó; por eso una corrección que OCC deshizo antes de aprobar no se muestra.
+  Si el contenido cambió en algo más, la Orden se muestra viva y
+  desactualizada. Solo se congela la Orden de Servicio: la aprobación no exige
+  firmar el Reporte de Vuelo, el check-list de puente ni la solicitud de
+  charter, así que esos formularios siguen mostrando su contenido vivo con
+  las firmas desactualizadas. Aprobar, reabrir y registrar correcciones siguen
+  comprobando el contenido vivo, y el estado de la Orden en el detalle de la
+  revisión sigue siendo desactualizada. En una entrega aprobada, la pantalla
+  lo dice como «Aprobada firmada; la hora del vuelo cambió después de
+  aprobar», y «Reabrir revisión» explica que no se puede reabrir por ese
+  cambio, en vez de decir que la Orden no está firmada. El servidor sigue
+  rechazando la reapertura (`service_order_stale`). Hueco conocido, sin
+  arreglar: si el despegue llega al tramo entre la entrega y la decisión de
+  OCC, la Orden queda desactualizada antes de aprobar; OCC no puede aprobarla
+  ni corregirla, y solo puede devolverla a rampa. El contenido firmado, las
+  respuestas de la API y el esquema no cambian. Ver la actualización del 2 de diciembre de 2026 de
   [ADR-0032](../../docs/adr/0032-aviam-forms-signatures-and-walkaround.md).
   Fuentes: [firmas de la Orden](../../database/DevelopmentDB/Elevant.Persistence/Operations/ServiceOrderSignatures.cs)
   y [documentos de la operación](../../database/DevelopmentDB/Elevant.Persistence/Operations/EfOperationDocumentStore.cs).
@@ -3602,12 +3615,15 @@ ha comprobado en el VPS.
   tras un fallo del catálogo sigue creando la escala sin posición. Fuente:
   [diálogo](../../frontend/private-web/src/features/planning/components/ProviderFlightsDialog.jsx).
 - **«Revisión N» baja al decidir (CN-71).** Al aprobar o devolver una entrega,
-  el servidor marca leído su aviso «Operación entregada para revisión»
-  (CN-48), pero el feed de cambios no anuncia lecturas. Ahora la pantalla de
-  revisión pide al shell del OCC que relea sus avisos después de una decisión
-  registrada, y el número del menú baja en la misma pestaña sin recargar. Una
-  decisión rechazada no pide la relectura. Los avisos de entregas decididas
-  antes de CN-48 siguen sin leer hasta que OCC los marque. Fuente:
+  el servidor marca leídos sus avisos «Operación entregada para revisión»
+  (CN-48) y anuncia cada lectura en el recurso `notifications` del feed de
+  cambios de la cuenta que lo recibió. No se averiguó por qué en la corrida 4
+  el número a veces no bajaba (no se descartó un anuncio tardío o perdido del
+  feed). Ahora la pantalla de revisión, además, pide al shell del OCC que relea
+  sus avisos después de una decisión registrada, y el número del menú baja en
+  la misma pestaña sin esperar el anuncio. Una decisión rechazada no pide la
+  relectura. Los avisos de entregas decididas antes de CN-48 siguen sin leer
+  hasta que OCC los marque. Fuente:
   [revisión](../../frontend/private-web/src/features/review/CanonicalReviewRoute.jsx).
 - **Solicitud sin segunda afiliación (CN-75).** Para una aerolínea que ya
   opera, «Aprobar y crear borrador» ya estaba desactivado; ahora la razón se lee
@@ -3618,9 +3634,11 @@ ha comprobado en el VPS.
   `409 airline_already_contracted`. Fuente:
   [solicitud](../../frontend/private-web/src/features/contracts/requests/CommercialIntakePage.jsx).
 
-Se verificó con pruebas de componentes de la web (CN-70, CN-71 y CN-75) y una
-prueba de integración en SQL Server LocalDB (CN-76) que firma sin retroempuje,
-entrega, aprueba y recibe después el despegue. No se revisó en un navegador ni
+Se verificó con pruebas de componentes de la web (CN-70, CN-71, CN-75 y los
+textos de CN-76) y con pruebas de integración en SQL Server LocalDB (CN-76).
+Esas pruebas firman sin retroempuje, entregan, aprueban y reciben después el
+despegue. También cubren un Reporte de Vuelo que cambió después de su firma y
+una exclusión de OCC deshecha antes de aprobar. No se revisó en un navegador ni
 en el VPS, y nada de esto acredita un despliegue.
 
 ## Estado de integración
