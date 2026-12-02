@@ -225,7 +225,7 @@ export default function HomeScreen() {
             <Text style={styles.eyebrow}>{`Rampa ${stationCodes} · ${today}`}</Text>
             <Text numberOfLines={1} style={styles.name}>{actor?.displayName ?? 'Agente de rampa'}</Text>
           </View>
-          <ConnectionBadge />
+          <ConnectionBadge align="center" />
           <Pressable
             accessibilityHint="Muestra la cuenta y las opciones de sesión"
             accessibilityLabel="Abrir perfil del agente"
