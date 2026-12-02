@@ -203,3 +203,29 @@ test("billing: invoice table, invoice page with its URL and statement without ov
   await expect(drawer).toBeHidden();
   await expect(opener).toBeFocused();
 });
+// CN-59: one item of the sidebar looks active after navigating; the clicked link gives its focus to the content.
+test("keeps exactly one active item in the sidebar after navigating", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const sidebar = page.getByRole("navigation", { name: "Navegación del portal" }).first();
+  await sidebar.getByRole("link", { name: "Facturas" }).click();
+  await expect(page).toHaveURL(/\/portal\/finanzas$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Facturas" })).toBeVisible();
+  // The pointer leaves the sidebar, as it does when the user reads the page.
+  await page.mouse.move(1000, 600);
+
+  await expect(sidebar.locator("a[aria-current='page']")).toHaveCount(1);
+  await expect(sidebar.locator("a[data-active]")).toHaveCount(1);
+  await expect(sidebar.locator("a[aria-current='page']")).toHaveText("Facturas");
+  await expect(page.locator("#portal-content")).toBeFocused();
+
+  const links = sidebar.getByRole("link");
+  const backgrounds = await links.evaluateAll((elements) => elements.map((element) => {
+    const style = getComputedStyle(element);
+    return `${style.backgroundImage} ${style.backgroundColor}`;
+  }));
+  const active = await sidebar.locator("a[data-active]").evaluate((element) => {
+    const style = getComputedStyle(element);
+    return `${style.backgroundImage} ${style.backgroundColor}`;
+  });
+  expect(backgrounds.filter((background) => background === active)).toHaveLength(1);
+});
