@@ -52,6 +52,8 @@ public sealed class OperationDocumentEndpointsTests(ElevantApiFactory factory) :
             ("ServiceOrder/signatures/AirlineRepresentative", $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,1.5,0.2,0.2]]}"""),
             ("ServiceOrder/signatures/Coordinator", $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
             ("Invoice/signatures/AviamAgent", $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
+            // CN-77(a): the airline representative signs with a name and a surname.
+            ("ServiceOrder/signatures/AirlineRepresentative", $$"""{"signerName":"erdgdfg","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
         })
         {
             using var rejected = await client.SendAsync(Json(HttpMethod.Put,

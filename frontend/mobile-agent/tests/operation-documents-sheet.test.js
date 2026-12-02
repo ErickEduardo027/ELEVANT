@@ -401,6 +401,24 @@ describe('guards', () => {
     expect(modal(tree)).toBeUndefined();
   });
 
+  test('CN-77(a): the airline representative signs with a name and a surname, said beside the field', async () => {
+    const tree = await render();
+    await openSheet(tree);
+    await drawStroke(tree, [[60, 30], [120, 60]]);
+    const texts = () => JSON.stringify(modal(tree).findAll(node => node.type === 'Text').map(textOf));
+    for (const name of ['erdgdfg', 'Ana', 'Ana P.', 'asd123 qwe456']) {
+      await type(tree, 'Nombre de quien firma', name);
+      expect(texts()).toContain('Escribe nombre y apellido de quien firma, como Ana Pérez.');
+      expect(sheetButton(tree, 'FIRMAR').props.disabled).toBe(true);
+    }
+    await type(tree, 'Nombre de quien firma', 'José de la Cruz');
+    expect(texts()).not.toContain('Escribe nombre y apellido de quien firma, como Ana Pérez.');
+    expect(sheetButton(tree, 'FIRMAR').props.disabled).toBe(false);
+    await press(sheetButton(tree, 'FIRMAR'));
+    expect(mockSign).toHaveBeenCalledWith(OPERATION_ID, 'ServiceOrder', 'AirlineRepresentative', 'José de la Cruz', SHA,
+      [[0.1, 0.15, 0.2, 0.3]], undefined);
+  });
+
   test('the charter request asks for the ID or passport and signs it normalized (ADR-0033)', async () => {
     const tree = await render([charterRequest()]);
     await openSheet(tree);

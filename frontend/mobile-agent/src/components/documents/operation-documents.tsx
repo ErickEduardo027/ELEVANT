@@ -34,6 +34,7 @@ import { billingUnitAbbreviation } from '../../utils/billing-units';
 import { missingFlightData, orderFlightDataWarning } from '../../utils/flight-data';
 import { PUSHBACK_BEFORE_SIGNING } from '../../features/assigned-operations/pushback-recorded';
 import { isValidSignerIdentification, normalizeSignerIdentification } from '../../utils/signer-identification';
+import { isPlausibleSignerName, SIGNER_NAME_INVALID } from '../../utils/signer-name';
 import { standDisplayCode } from '../../utils/stand-codes';
 
 const TITLES: Record<OperationDocumentKind, string> = {
@@ -293,13 +294,15 @@ function SignSheet({ document, role, defaultName, charterFlight, flightDataWarni
   const idValid = !asksIdentification || isValidSignerIdentification(identification);
   const [strokes, setStrokes] = useState<Strokes>([]);
   const [drawing, setDrawing] = useState(false);
+  // CN-77(a): the airline's representative signs with a name and a surname; AVIAM's own roles keep their rule.
+  const nameValid = role !== 'AirlineRepresentative' || isPlausibleSignerName(name);
   const summary = document.summary;
   // N4 (D-N4): the Service Order's total is the services at contract price, before ITBIS and before the listed
   // surcharges are valued; Finance invoices the final amount. Not on a charter: its prices are the base tariff's.
   const subtotalNote = document.kind === 'ServiceOrder' && !charterFlight && summary.totalAmount != null
     ? (summary.surcharges.length > 0 ? `${SUBTOTAL_NOTE} ${SURCHARGES_NOTE}` : SUBTOTAL_NOTE)
     : null;
-  const ready = name.trim().length >= 2 && strokes.length > 0 && idValid;
+  const ready = name.trim().length >= 2 && nameValid && strokes.length > 0 && idValid;
   const fingerprint = `${document.contentSha256.slice(0, 12)}…${document.contentSha256.slice(-6)}`;
   // S2: FIRMAR and CANCELAR stay in the frame's fixed footer, within reach in landscape; only the body scrolls, and
   // not while a finger is on the pad.
@@ -321,6 +324,7 @@ function SignSheet({ document, role, defaultName, charterFlight, flightDataWarni
       <Text style={styles.fieldLabel}>Nombre de quien firma</Text>
       <TextInput accessibilityLabel="Nombre de quien firma" value={name} onChangeText={setName} maxLength={120}
         autoCapitalize="words" placeholder="Nombre y apellido" style={styles.input} />
+      {name.trim().length > 0 && !nameValid && <Text style={styles.error}>{SIGNER_NAME_INVALID}</Text>}
       {asksIdentification && (
         <>
           <Text style={styles.fieldLabel}>Cédula o pasaporte</Text>

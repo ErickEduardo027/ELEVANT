@@ -231,6 +231,19 @@ public static class OperationDocumentRules
         return value.Length is >= 2 and <= 120 ? value : null;
     }
 
+    /// <summary>
+    /// CN-77(a): the airline representative's name reads as a name and a surname: at least two words of letters, of two
+    /// or more each («Ana Pérez», «José de la Cruz»); «erdgdfg», as one Service Order of run 4 was signed, is not one.
+    /// The words may join with a hyphen or an apostrophe («O'Neil», «Pérez-Gómez»); other words, such as an initial,
+    /// are allowed beside them. Only a new signature is checked: one already given stays as it was.
+    /// </summary>
+    public static bool IsPlausibleSignerName(string? name) =>
+        (name ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries).Count(IsNameWord) >= 2;
+
+    private static bool IsNameWord(string word) =>
+        word.Count(char.IsLetter) >= 2 && char.IsLetter(word[0]) && char.IsLetter(word[^1]) &&
+        word.All(character => char.IsLetter(character) || character is '-' or '\'' or '’');
+
     public static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
@@ -276,6 +289,7 @@ public sealed class OperationDocumentHandler(IActorContextResolver actors, IOper
             : string.IsNullOrWhiteSpace(signerIdentification);
         if (operationId == Guid.Empty || installationId == Guid.Empty || idempotencyKey == Guid.Empty || name is null ||
             !identificationValid ||
+            (role == OperationSignatureRole.AirlineRepresentative && !OperationDocumentRules.IsPlausibleSignerName(name)) ||
             normalized is null || !OperationDocumentRules.IsSha256(documentSha256) ||
             !Enum.IsDefined(kind) || !OperationDocumentRules.RolesFor(kind).Contains(role))
             return (null, RampOperationsFailure.InvalidRequest, null);

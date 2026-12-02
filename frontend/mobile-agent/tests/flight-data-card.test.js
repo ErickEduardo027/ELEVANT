@@ -197,7 +197,7 @@ describe('one error per field and nothing typed is lost (S1)', () => {
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW, 'Matrícula'].map(label => input(tree, label).props.maxLength))
       .toEqual([4, 4, 9, 10]);
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW, 'Matrícula'].map(label => input(tree, label).props.placeholder))
-      .toEqual(['0 a 999', '0 a 999', '1,000 a 700,000 kg', 'Como HI1055']);
+      .toEqual(['0 a 999', '0 a 999', '5,000 a 600,000 kg', 'Como HI1055']);
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW].map(label => input(tree, label).props.returnKeyType))
       .toEqual(['next', 'next', 'next']);
     await renderer.act(async () => { input(tree, PASSENGERS_OUT).props.onSubmitEditing(); });

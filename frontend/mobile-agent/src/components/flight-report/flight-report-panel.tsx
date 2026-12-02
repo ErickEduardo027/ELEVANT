@@ -337,7 +337,7 @@ export function FlightReportPanel({ operation, timeZone, editable }: { operation
   );
 }
 
-/** S1: what each field takes; a passenger count fits in 4 characters and the MTOW in 9 («700,000» with room to spare). */
+/** S1: what each field takes; a passenger count fits in 4 characters and the MTOW in 9 («600,000» with room to spare). */
 const FIELD_LENGTH: Readonly<Record<FlightDataField, number>> = {
   passengersIn: 4, passengersOut: 4, mtowKg: 9, aircraftRegistration: 10,
 };

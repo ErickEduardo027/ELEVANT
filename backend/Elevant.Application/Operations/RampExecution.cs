@@ -83,10 +83,23 @@ public static partial class RampExecutionPolicy
 
     public static bool IsValidRegistration(string? value) => value is null || Registration().IsMatch(value);
 
+    /// <summary>
+    /// CN-77(a): the MTOW range any aircraft a ground handler meets can have, with no catalog of MTOW by type: from a
+    /// light business jet of a charter (an Embraer Phenom 300 takes off at about 8,150 kg) to the A380 (575,000 kg).
+    /// 1,000 kg, as typed for an A320 in run 4, is not one; a value already saved stays as it was.
+    /// </summary>
+    public const int MtowMinKg = 5_000;
+
+    /// <inheritdoc cref="MtowMinKg"/>
+    public const int MtowMaxKg = 600_000;
+
+    /// <summary>Passengers in or out of one flight: none, up to more than any cabin holds (an A380 seats 853 at most).</summary>
+    public const int MaxPassengers = 999;
+
     public static bool HasValidFlightData(int? passengersIn, int? passengersOut, int? mtowKg, string? registration) =>
-        passengersIn is null or (>= 0 and <= 999) &&
-        passengersOut is null or (>= 0 and <= 999) &&
-        mtowKg is null or (>= 1_000 and <= 700_000) &&
+        passengersIn is null or (>= 0 and <= MaxPassengers) &&
+        passengersOut is null or (>= 0 and <= MaxPassengers) &&
+        mtowKg is null or (>= MtowMinKg and <= MtowMaxKg) &&
         IsValidRegistration(registration);
 
     /// <summary>
