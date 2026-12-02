@@ -266,9 +266,11 @@ export function trafficOverlay({ theme = 'dark', world = false } = {}) {
     sources: {
       [TRAFFIC_SOURCE]: { type: 'geojson', promoteId: 'id' },
       [TRAILS_SOURCE]: { type: 'geojson', lineMetrics: true },
-      // generateId: the words of an apron hold («Posición por asignar») give way to the tags of the traffic
-      // (style/labelPriority.js, QA of 2026-11-29, PAN-03), read by their feature id.
-      [ROUTE_SOURCE]: { type: 'geojson', generateId: true },
+      // Keyed by `id` (kinematics/flightRoute.js: <flightKey>:<part>:<n>, <flightKey>:mark:<mark>): the words of an apron
+      // hold («Posición por asignar») give way to the tags of the traffic (style/labelPriority.js, QA of 2026-11-29,
+      // PAN-03), read by their feature id. A stable id, never generateId's index: the route is rewritten every frame
+      // and for every chosen flight, and a state kept by index would land on another feature (review of 1 December 2026).
+      [ROUTE_SOURCE]: { type: 'geojson', promoteId: 'id' },
     },
     layers: [
       // What it flew estimated, under what it flew observed, under what it still has to fly.

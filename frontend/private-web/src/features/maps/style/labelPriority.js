@@ -26,6 +26,8 @@ export const yieldsToTags = (base = 1) => ['case', UNDER, 0, base];
 export const TAG_YIELD_LAYER_IDS = Object.freeze([
   'occ-stand-labels', 'occ-stand-labels-3', 'occ-stand-groups',
   'occ-weather-stations-label', 'occ-weather-wind-label', 'occ-weather-wind-label-wide',
+  // PAN-08 (1 December 2026): the wind words of Rampa, north of the stands, give way too.
+  'occ-weather-wind-label-ramp',
   'occ-region-airport-labels', 'occ-reference-arp', 'occ-reference-centreline-label', 'occ-reference-navaids',
   'occ-reference-ring-labels-region', 'occ-reference-ring-labels-approach', 'occ-routes-label',
   // QA of 2026-11-29 (PAN-03): the words of the chosen flight's route («Posición por asignar» at an apron hold).

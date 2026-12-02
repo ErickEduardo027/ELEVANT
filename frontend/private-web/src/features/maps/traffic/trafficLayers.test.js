@@ -100,7 +100,7 @@ describe('traffic layers (design E1 and E3)', () => {
     expect(overlay.sources).toEqual({
       [TRAFFIC_SOURCE]: { type: 'geojson', promoteId: 'id' },
       [TRAILS_SOURCE]: { type: 'geojson', lineMetrics: true },
-      [ROUTE_SOURCE]: { type: 'geojson', generateId: true },
+      [ROUTE_SOURCE]: { type: 'geojson', promoteId: 'id' },
     });
     for (const layer of overlay.layers) {
       expect(SLOT_ORDER, layer.id).toContain(layer.slot);

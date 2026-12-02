@@ -38,6 +38,19 @@ describe('the words that give way to the tags of the traffic', () => {
     expect(byId.get('occ-stand-groups').paint['icon-opacity'][1]).toEqual(UNDER);
   });
 
+  it('lists every symbol layer whose words read the feature-state of the tags, so none is left unmarked', () => {
+    const style = buildOccStyle({
+      overlays: [standOverlay(), selectionOverlay(), weatherOverlay({ regional: true }), referenceOverlay(), routesOverlay(),
+        trafficOverlay()],
+    });
+    const yielding = style.layers.filter(layer => layer.type === 'symbol'
+      && JSON.stringify(layer.paint?.['text-opacity'] ?? null).includes(JSON.stringify(UNDER))).map(layer => layer.id);
+    expect(yielding.length).toBeGreaterThan(0);
+    for (const id of yielding) expect(TAG_YIELD_LAYER_IDS, id).toContain(id);
+    // PAN-08 (1 December 2026): the wind words of Rampa.
+    expect(TAG_YIELD_LAYER_IDS).toContain('occ-weather-wind-label-ramp');
+  });
+
   // The order MapLibre places its own words in: the upper slots first. The stand codes and the stations sit in the
   // slot of the stand labels, over the airports, the mark of PUJ and the references (rings, runway in use, navaids).
   it('places the stand codes and the stations before the airports and the rings', () => {

@@ -199,6 +199,15 @@ describe('the route of the chosen flight (design E5, PR M6)', () => {
     const waiting = routeOf(standless, { kind: 'flight', id: KEY.arrival }).route;
     expect(markOf(waiting, 'apronHold').properties.label).toBe('Posición por asignar');
     expect(markOf(waiting, 'stand')).toBeNull();
+    // Each feature keyed by a stable id (the source's promoteId): the hold's state never lands on another flight's
+    // feature when the route is rewritten (review of 1 December 2026, PAN-03).
+    for (const each of [route, english, waiting]) {
+      const ids = each.features.map(feature => feature.properties.id);
+      expect(ids.every(id => typeof id === 'string' && id !== '')).toBe(true);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+    expect(markOf(route, 'apronHold').properties.id).toBe(`${KEY.demoArrival}:mark:apronHold`);
+    expect(markOf(waiting, 'apronHold').properties.id).toBe(`${KEY.arrival}:mark:apronHold`);
   });
 
   it('a flight the map does not draw shows all of its route still to fly, or all flown once it is over', () => {
