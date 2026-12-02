@@ -107,9 +107,12 @@ function isPendingService(value: unknown): value is FinancePendingServiceRespons
 
 const OPERATION_KEYS = ["operationId", "version", "operationCode", "operationDate", "airlineId", "airlineName",
   "flightNumber", "contractCode", "currencyCode", "serviceCount", "lineEstimate", "estimatedNet", "ready",
-  "blockingReasons", "services"];
+  "blockingReasons", "services", "estimatedTax"];
 
-/** A pending operation: ready exactly when nothing blocks it, with one entry per billable service. */
+/**
+ * A pending operation: ready exactly when nothing blocks it, with one entry per billable service. `estimatedTax`
+ * (CN-34, the ITBIS taxed per line like the invoice) is optional: an API that predates it still validates.
+ */
 export function isFinancePendingOperation(value: unknown): value is FinancePendingOperationResponse {
   return isRecord(value) && hasOnlyKeys(value, OPERATION_KEYS) && isUuid(value.operationId) &&
     isVersion(value.version) && isText(value.operationCode, 1, 64) && isDate(value.operationDate) &&
@@ -118,7 +121,7 @@ export function isFinancePendingOperation(value: unknown): value is FinancePendi
     isNullable(value.currencyCode, (code) => typeof code === "string" && CURRENCY.test(code)) &&
     isCount(value.serviceCount, 1) && isCount(value.lineEstimate, 1) &&
     (value.lineEstimate as number) >= (value.serviceCount as number) && isMoney(value.estimatedNet) &&
-    typeof value.ready === "boolean" && Array.isArray(value.blockingReasons) && value.blockingReasons.length <= 32 &&
+    isNullable(value.estimatedTax, isMoney) && typeof value.ready === "boolean" && Array.isArray(value.blockingReasons) && value.blockingReasons.length <= 32 &&
     value.blockingReasons.every(isCode) && value.ready === (value.blockingReasons.length === 0) &&
     Array.isArray(value.services) && value.services.length === value.serviceCount &&
     value.services.every(isPendingService);

@@ -47125,6 +47125,11 @@
             "items": {
               "$ref": "#/components/schemas/FinancePendingServiceResponse"
             }
+          },
+          "estimatedTax": {
+            "type": "number",
+            "format": "double",
+            "nullable": true
           }
         },
         "additionalProperties": false

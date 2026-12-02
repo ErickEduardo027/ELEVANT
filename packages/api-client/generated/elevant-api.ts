@@ -2937,6 +2937,8 @@ export interface FinancePendingOperationResponse {
   ready: boolean;
   blockingReasons: string[];
   services: FinancePendingServiceResponse[];
+  /** @nullable */
+  estimatedTax?: number | null;
 }
 
 export interface FinancePendingOperationsResponse {
