@@ -4,6 +4,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PrimaryButton } from '../components/ui';
+import { landedFlightDetail, landedFlightNotices, type LandedFlightNotice } from '../features/assigned-operations/flight-notices';
 import { returnReasonsByNotification } from '../features/assigned-operations/return-reasons';
 import { getCachedAssignedOperations } from '../services/assigned-operations';
 import { MobileServiceError } from '../services/mobile-service-error';
@@ -37,6 +38,7 @@ export default function NotificationsScreen() {
   const [operations, setOperations] = useState<Awaited<ReturnType<typeof readCachedOperations>>>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [revision, setRevision] = useState(0);
+  const [landed, setLanded] = useState<ReadonlyMap<string, LandedFlightNotice>>(new Map());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [writeError, setWriteError] = useState('');
 
@@ -49,8 +51,9 @@ export default function NotificationsScreen() {
     const load = async () => {
       try {
         const result = await getOperationalNotifications(controller.signal);
-        const cached = result.notifications.some(item => item.kind === 'operation_returned') ? await readCachedOperations() : [];
-        if (!controller.signal.aborted) { setItems(result.notifications); setOperations(cached); setStatus('ready'); }
+        const cached = result.notifications.some(item => item.kind === 'operation_returned' || item.kind === 'flight_changed') ? await readCachedOperations() : [];
+        const landings = await landedFlightNotices(result.notifications, cached).catch(() => new Map<string, LandedFlightNotice>());
+        if (!controller.signal.aborted) { setItems(result.notifications); setOperations(cached); setLanded(landings); setStatus('ready'); }
       } catch (error) {
         if (controller.signal.aborted) return;
         if (error instanceof MobileServiceError && (error.code === 'unauthenticated' || error.code === 'session_expired')) resetToLogin('session_expired');
@@ -78,7 +81,7 @@ export default function NotificationsScreen() {
   }, []);
   const unreadCount = useMemo(() => items.filter(item => !item.readAt).length, [items]);
   const returnReasons = useMemo(() => returnReasonsByNotification(items, operations), [items, operations]);
-  const renderItem = useCallback(({ item }: { item: OperationalNotificationResponse }) => <NotificationCard item={item} returnReason={returnReasons.get(item.id)} busy={busyId === item.id} onToggle={toggle} />, [busyId, returnReasons, toggle]);
+  const renderItem = useCallback(({ item }: { item: OperationalNotificationResponse }) => <NotificationCard item={item} returnReason={returnReasons.get(item.id)} landed={landed.get(item.id)} busy={busyId === item.id} onToggle={toggle} />, [busyId, landed, returnReasons, toggle]);
 
   return <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
     <View style={styles.header}><Text style={styles.title}>Notificaciones</Text><Text style={styles.subtitle}>Avisos persistentes de tus operaciones</Text></View>
@@ -90,9 +93,11 @@ export default function NotificationsScreen() {
 
 const notificationKey = (item: OperationalNotificationResponse) => item.id;
 
-const NotificationCard = memo(function NotificationCard({ item, returnReason, busy, onToggle }: Readonly<{ item: OperationalNotificationResponse; returnReason?: string; busy: boolean; onToggle: (item: OperationalNotificationResponse) => void }>) {
+const NotificationCard = memo(function NotificationCard({ item, returnReason, landed, busy, onToggle }: Readonly<{ item: OperationalNotificationResponse; returnReason?: string; landed?: LandedFlightNotice; busy: boolean; onToggle: (item: OperationalNotificationResponse) => void }>) {
+  // CN-69: the landing has its own title and, when the device knows them, the stand and the ATA.
+  const landedDetail = landed ? landedFlightDetail(landed) : '';
   return <View style={[styles.card, !item.readAt && styles.unread]}>
-    <Text style={styles.cardTitle}>{titles[item.kind] ?? 'Evento operativo'}</Text><Text>{item.operationCode} · {item.stationCode}</Text><Text style={styles.date}>{formatLocalDateTime(item.occurredAt)}</Text>
+    <Text style={styles.cardTitle}>{landed ? 'Tu vuelo aterrizó' : titles[item.kind] ?? 'Evento operativo'}</Text>{landedDetail ? <Text style={styles.reason}>{landedDetail}</Text> : null}<Text>{item.operationCode} · {item.stationCode}</Text><Text style={styles.date}>{formatLocalDateTime(item.occurredAt)}</Text>
     {item.kind === 'operation_returned' ? <Text style={returnReason ? styles.reason : styles.hint}>{returnReason ? `Motivo: ${returnReason}` : 'Abre la operación para ver el motivo.'}</Text> : null}
     <View style={styles.actions}><Pressable accessibilityRole="button" onPress={() => item.kind === 'occ_message' || item.kind === 'agent_message' ? router.push({ pathname: '/chat', params: { operationId: item.operationId } }) : router.push({ pathname: '/flight/[id]', params: { id: item.operationId } })} style={styles.open}><Text style={styles.openText}>ABRIR</Text></Pressable><Pressable accessibilityRole="button" disabled={busy} onPress={() => onToggle(item)} style={styles.read}><Text style={styles.readText}>{item.readAt ? 'MARCAR NO LEÍDA' : 'MARCAR LEÍDA'}</Text></Pressable></View>
   </View>;
