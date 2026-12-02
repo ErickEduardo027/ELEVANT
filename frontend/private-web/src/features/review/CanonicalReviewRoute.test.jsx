@@ -311,6 +311,15 @@ describe('CanonicalReviewRoute incidents, Service Order and reopening (phase 3, 
     expect(within(panel).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
     stale.unmount();
 
+    // CN-76: on an approved hand-off «Stale» is the flight's time changing after the approval, not a missing signature.
+    mocks.detail.mockResolvedValueOnce({ ...detail, status: 'Approved', serviceOrderState: 'Stale' });
+    const approvedStale = renderRoute(detailRoute);
+    panel = await screen.findByRole('region', { name: 'Detalle de entrega' });
+    expect(await within(panel).findByText('Aprobada firmada; la hora del vuelo cambió después de aprobar'))
+      .toBeInTheDocument();
+    expect(within(panel).queryByText('Firma desactualizada')).not.toBeInTheDocument();
+    approvedStale.unmount();
+
     mocks.detail.mockResolvedValueOnce({ ...detail, serviceOrderState: 'Corrected' });
     renderRoute(detailRoute);
     panel = await screen.findByRole('region', { name: 'Detalle de entrega' });
