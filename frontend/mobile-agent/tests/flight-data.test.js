@@ -121,6 +121,19 @@ describe('validateFlightDataDraft (S1)', () => {
     expect(validateFlightDataDraft(draft({ mtowKg })).errors).toEqual({ mtowKg: message });
   });
 
+  test('CN-77(a): an MTOW saved before the range travels unchanged with a passenger correction', () => {
+    // Run 4 saved 1,000 kg for an A320; correcting the passengers sends it again, as ELEVANT already holds it.
+    expect(validateFlightDataDraft(draft({ passengersIn: '142', passengersOut: '138', mtowKg: '1,000' }), 1000))
+      .toEqual({ values: { passengersIn: 142, passengersOut: 138, mtowKg: 1000, aircraftRegistration: null },
+        errors: {} });
+    expect(validateFlightDataDraft(draft({ mtowKg: '650000' }), 650000).errors).toEqual({});
+    // An MTOW the agent changes is held to the range.
+    expect(validateFlightDataDraft(draft({ mtowKg: '1200' }), 1000).errors)
+      .toEqual({ mtowKg: 'Debe ser de 5,000 a 600,000 kg.' });
+    expect(validateFlightDataDraft(draft({ mtowKg: '1000' }), null).errors)
+      .toEqual({ mtowKg: 'Debe ser de 5,000 a 600,000 kg.' });
+  });
+
   test.each(['-5', '1.5', 'abc'])('«%s» passengers are refused', passengersIn => {
     expect(validateFlightDataDraft(draft({ passengersIn })).errors).toEqual({
       passengersIn: 'Escribe un número entero de 0 a 999, sin puntos ni decimales.' });

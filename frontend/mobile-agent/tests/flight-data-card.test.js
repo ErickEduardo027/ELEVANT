@@ -224,6 +224,15 @@ describe('one error per field and nothing typed is lost (S1)', () => {
       aircraftRegistration: null });
   });
 
+  test('CN-77(a): an MTOW saved before the range does not hold a passenger correction', async () => {
+    const tree = await render({ operation: flight({ passengersIn: 120, passengersOut: 118, mtowKg: 1000 }), editable: true });
+    await type(tree, PASSENGERS_OUT, '140');
+    expect(errorOf(tree, MTOW)).toBeUndefined();
+    await save(tree);
+    expect(mockSave).toHaveBeenCalledWith(OPERATION_ID, { passengersIn: 120, passengersOut: 140, mtowKg: 1000,
+      aircraftRegistration: null });
+  });
+
   test('the queue read after the first render shows, without overwriting what the agent typed', async () => {
     const tree = await render({ operation: flight({ passengersIn: 120, passengersOut: 118, mtowKg: 70000 }), editable: true });
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW].map(label => valueOf(tree, label))).toEqual(['120', '118', '70000']);
