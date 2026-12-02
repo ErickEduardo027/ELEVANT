@@ -656,7 +656,7 @@ VPS):*
 - **CN-55:** una solicitud de una aerolínea que todavía tiene cuentas activas
   en el portal (`airline_has_portal_account`) explica el camino: si su
   contrato anterior terminó, Superadministración desactiva esas cuentas
-  (Usuarios › eliminar usuario) y luego se aprueba la solicitud; si sigue
+  (Usuarios › Clientes › Desactivar) y luego se aprueba la solicitud; si sigue
   vigente, se amplían los servicios con una enmienda o una renovación. La
   regla del servidor no cambia
   ([mensajes](../../frontend/private-web/src/services/commercialProblems.js),

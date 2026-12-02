@@ -15,7 +15,7 @@ export const COMMERCIAL_REQUEST_MESSAGES = Object.freeze({
   representative_already_confirmed: 'La confirmación del representante ya estaba registrada. Actualiza la solicitud.',
   airline_already_contracted: 'La aerolínea ya tiene un contrato vigente o en curso. Amplía los servicios con una enmienda o una renovación de ese contrato.',
   airline_has_portal_account: 'La aerolínea todavía tiene cuentas activas en el portal. Si su contrato anterior terminó, pide a '
-    + 'Superadministración que las desactive (Usuarios › eliminar usuario) y luego aprueba la solicitud; si sigue vigente, amplía '
+    + 'Superadministración que las desactive (Usuarios › Clientes › Desactivar) y luego aprueba la solicitud; si sigue vigente, amplía '
     + 'los servicios con una enmienda o una renovación.',
   airline_code_in_use: 'El código IATA o ICAO ya pertenece a otra aerolínea que opera con AVIAM. Si es la misma, enmienda o renueva su contrato.',
   airline_profile_conflict: 'Otra ficha verificada ya usa ese código IATA o ICAO. Vincula la solicitud a esa ficha.',

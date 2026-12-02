@@ -31,6 +31,14 @@ function eligiblePackages(catalog, draft) {
     (!item.validTo || (draft.validTo && item.validTo >= draft.validTo)));
 }
 
+// The same coverage eligiblePackages asks for: from the contract's start and until its end, or with no end date.
+function coverage(draft) {
+  if (!draft.validFrom) return '';
+  const from = formatBusinessDate(draft.validFrom);
+  return draft.validTo ? ` vigente del ${from} al ${formatBusinessDate(draft.validTo)} (o sin fecha final)`
+    : ` vigente desde el ${from} y sin fecha final`;
+}
+
 // CN-42: Contracts cannot open Finance, so the empty state says who creates packages and what to ask for.
 function NoEligiblePackages({ catalog, draft }) {
   const currency = draft.currencyCode;
@@ -39,7 +47,7 @@ function NoEligiblePackages({ catalog, draft }) {
     {published ? `No hay paquetes en ${currency} elegibles para la vigencia del contrato.`
       : `Finanzas todavía no tiene paquetes publicados en ${currency}.`}
     {' '}Finanzas crea y publica los paquetes en Configuración › Paquetes: pídele uno en {currency}
-    {draft.validFrom ? ` vigente desde el ${formatBusinessDate(draft.validFrom)}` : ''} y luego pulsa «Actualizar paquetes».</p>;
+    {coverage(draft)} y luego pulsa «Actualizar paquetes».</p>;
 }
 
 function PackageDefinition({ item }) {

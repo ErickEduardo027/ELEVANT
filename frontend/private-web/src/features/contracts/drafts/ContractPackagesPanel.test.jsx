@@ -177,8 +177,18 @@ describe('ContractPackagesPanel', () => {
     catalog = patches.map(patch => packageVersion(patch));
     mount();
     expect(await screen.findByText(/Finanzas crea y publica los paquetes/)).toHaveTextContent(`${lead} Finanzas crea y publica `
-      + 'los paquetes en Configuración › Paquetes: pídele uno en USD vigente desde el 01/01/2027 y luego pulsa «Actualizar paquetes».');
+      + 'los paquetes en Configuración › Paquetes: pídele uno en USD vigente desde el 01/01/2027 y sin fecha final y luego pulsa «Actualizar paquetes».');
     expect(screen.queryByRole('link', { name: /Paquetes/ })).not.toBeInTheDocument();
+  });
+
+  it('asks Finanzas for a package that also covers the end of the contract (CN-42)', async () => {
+    currentDraft = draft({ validFrom: '2027-01-01', validTo: '2027-12-31' });
+    // A package that ends before the contract is not eligible, so the hint names the end date it must reach.
+    catalog = [packageVersion({ validFrom: '2027-01-01', validTo: '2027-06-30' })];
+    mount();
+    expect(await screen.findByText(/Finanzas crea y publica los paquetes/)).toHaveTextContent('No hay paquetes en USD elegibles para '
+      + 'la vigencia del contrato. Finanzas crea y publica los paquetes en Configuración › Paquetes: pídele uno en USD vigente del '
+      + '01/01/2027 al 31/12/2027 (o sin fecha final) y luego pulsa «Actualizar paquetes».');
   });
 
   it('does not fall back to an older long-lived version when the effective replacement cannot cover the contract', async () => {

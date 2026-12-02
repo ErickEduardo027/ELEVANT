@@ -140,7 +140,7 @@ it('warns that the airline already operates and keeps the approval closed', asyn
     representativeConfirmation: { confirmedAt: '2026-11-05T13:00:00Z', confirmedBy: 'Carla', note: 'Llamada.' } });
   expect(within(review).getByRole('note')).toHaveTextContent('No admite una segunda afiliación: amplía los servicios con una '
     + 'enmienda o una renovación de su contrato, o cancela esta solicitud. Si su contrato anterior ya terminó y solo quedan cuentas '
-    + 'del portal, pide a Superadministración que las desactive (Usuarios › eliminar usuario) y luego aprueba la solicitud.');
+    + 'del portal, pide a Superadministración que las desactive (Usuarios › Clientes › Desactivar) y luego aprueba la solicitud.');
   await userEvent.click(within(review).getByRole('checkbox', { name: /PUJ/ }));
   expect(within(review).getByRole('button', { name: 'Aprobar y crear borrador' })).toBeDisabled();
 });
