@@ -122,7 +122,15 @@ export function DocumentsPanel({ operationId, editable, executionOpen, pushbackR
 }) {
   const snapshot = useFlightReportSnapshot();
   const [state, setState] = useState<'loading' | 'ready' | 'offline'>('loading');
+  // CN-78: the sheet of the last FIRMAR stays mounted and hides when closed (`signing` null); each FIRMAR opens a new one
+  // (`opening`), with its fields empty. Taking a shown modal off the screen left FIRMAR without a sheet on Android.
   const [signing, setSigning] = useState<{ document: OperationDocumentResponse; role: OperationSignatureRole } | null>(null);
+  const [sheet, setSheet] = useState<{ document: OperationDocumentResponse; role: OperationSignatureRole;
+    opening: number } | null>(null);
+  const openSheet = (document: OperationDocumentResponse, role: OperationSignatureRole) => {
+    setSigning({ document, role });
+    setSheet(current => ({ document, role, opening: (current?.opening ?? 0) + 1 }));
+  };
   const [agentName, setAgentName] = useState('');
   const documents = snapshot?.documents[operationId];
   // A charter (ADR-0033) is the only flight with a Service Request; its forms are priced at Finance's base tariff.
@@ -166,15 +174,17 @@ export function DocumentsPanel({ operationId, editable, executionOpen, pushbackR
         <DocumentRow key={document.kind} document={document} queued={queued} editable={editable}
           executionOpen={executionOpen} flightDataWarning={flightDataWarningFor(document, flightData)}
           pushbackPending={pushbackRecorded === false}
-          onSign={role => setSigning({ document, role })} />
+          onSign={role => openSheet(document, role)} />
       ))}
-      {signing && (
-        <SignSheet document={signing.document} role={signing.role} defaultName={AVIAM_ROLES.has(signing.role) ? agentName : ''}
-          charterFlight={charterFlight} flightDataWarning={flightDataWarningFor(signing.document, flightData)}
+      {sheet && (
+        <SignSheet key={sheet.opening} visible={signing !== null} document={sheet.document} role={sheet.role}
+          defaultName={AVIAM_ROLES.has(sheet.role) ? agentName : ''}
+          charterFlight={charterFlight} flightDataWarning={flightDataWarningFor(sheet.document, flightData)}
           onClose={() => setSigning(null)}
           onSign={(name, strokes, identification) => {
-            void signDocument(operationId, signing.document.kind as OperationDocumentKind, signing.role, name,
-              signing.document.contentSha256, strokes, identification);
+            if (!signing) return;
+            void signDocument(operationId, sheet.document.kind as OperationDocumentKind, sheet.role, name,
+              sheet.document.contentSha256, strokes, identification);
             void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
             setSigning(null);
           }} />
@@ -265,13 +275,15 @@ function DocumentRow({ document, queued, editable, executionOpen, flightDataWarn
   );
 }
 
-function SignSheet({ document, role, defaultName, charterFlight, flightDataWarning, onClose, onSign }: {
+function SignSheet({ document, role, defaultName, charterFlight, flightDataWarning, onClose, onSign, visible }: {
   document: OperationDocumentResponse; role: OperationSignatureRole; defaultName: string;
   /** The flight is a charter (ADR-0033): no contract prices its forms. */
   charterFlight: boolean;
   /** S1: what the Service Order lacks of the flight data, said before anything else; FIRMAR is never held by it. */
   flightDataWarning: string | null;
   onClose: () => void; onSign: (name: string, strokes: Strokes, identification?: string) => void;
+  /** CN-78: false once closed; the sheet hides and stays mounted until the next FIRMAR replaces it. */
+  visible: boolean;
 }) {
   const [name, setName] = useState(defaultName);
   // The charter request is the flight's agreement: whoever signs it leaves an ID or passport (ADR-0033).
@@ -294,7 +306,7 @@ function SignSheet({ document, role, defaultName, charterFlight, flightDataWarni
   return (
     <SheetFrame eyebrow={ROLES[role]}
       title={`${TITLES[document.kind as OperationDocumentKind] ?? document.title} · ${document.number}`}
-      closeLabel="Cerrar sin firmar" onClose={onClose} scrollEnabled={!drawing}
+      closeLabel="Cerrar sin firmar" onClose={onClose} scrollEnabled={!drawing} visible={visible}
       footerNote={<Text style={styles.fingerprint}>{`Huella del documento ${fingerprint}`}</Text>}
       actions={(
         <>

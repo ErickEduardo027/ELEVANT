@@ -48,6 +48,7 @@ jest.mock('../src/utils/layout-class', () => ({ useLayoutClass: () => mockLayout
 const { DeviceEventEmitter, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } = require('react-native');
 const { DocumentsPanel } = require('../src/components/documents/operation-documents');
 const { SignaturePad } = require('../src/components/documents/signature-pad');
+const { SheetFrame } = require('../src/components/sheet-frame');
 const { colors } = require('../src/theme/colors');
 
 const OPERATION_ID = '70000000-0000-4000-8000-000000000001';
@@ -97,7 +98,10 @@ async function render(documents = [serviceOrder()], { editable = true, execution
 const press = async node => { await renderer.act(async () => { node.props.onPress(); }); };
 const textOf = node => [].concat(node.props.children)
   .filter(child => typeof child === 'string' || typeof child === 'number').join('');
-const modal = tree => tree.root.findAll(node => node.type === 'Modal')[0];
+/** The sheet on screen: CN-78 keeps a closed sheet mounted and hidden, which is not on screen. */
+const modal = tree => tree.root.findAll(node => node.type === 'Modal' && node.props.visible === true)[0];
+/** The sheets mounted, shown or hidden (the test renderer's Modal leaves a hidden one out of the host tree). */
+const mountedModals = tree => tree.root.findAll(node => node.type === SheetFrame);
 const scroll = tree => modal(tree).findAll(node => node.type === 'RCTScrollView')[0];
 const contains = (container, node) => container.findAll(candidate => candidate === node).length > 0;
 /** A PrimaryButton of the sheet, by its title. */
@@ -873,5 +877,40 @@ describe('stand display code and the coordinator signature (CN-51, CN-36)', () =
         state: 'pending', attempts: 0, createdAt: '2026-10-05T15:00:00.000Z', command: { kind: 'signature',
           operationId: OPERATION_ID, documentKind: 'FlightReport', role: 'Coordinator', signerName: 'Riley Ramp' } }] });
       expect(notRequiredIn(tree.root)).toHaveLength(0);
+    });
+});
+
+// CN-78: closing the signature sheet without signing (CANCELAR, «Cerrar sin firmar» or Android's back button) left
+// FIRMAR without a sheet until the agent changed tabs. The sheet no longer leaves the screen while shown: it hides,
+// stays mounted, and each FIRMAR opens a new one with its fields empty.
+describe('FIRMAR opens the sheet again after closing it without signing (CN-78)', () => {
+  const closings = [
+    ['CANCELAR', tree => press(sheetButton(tree, 'CANCELAR'))],
+    ['«Cerrar sin firmar»', tree => press(closeButton(tree))],
+    ['Android’s back button', tree => renderer.act(async () => { modal(tree).props.onRequestClose(); })],
+  ];
+
+  test.each(closings)('after %s the sheet hides without leaving the screen, and FIRMAR shows it again, empty',
+    async (_name, close) => {
+      const tree = await render();
+      await openSheet(tree);
+      await type(tree, 'Nombre de quien firma', 'Ana Pérez');
+      await close(tree);
+      expect(modal(tree)).toBeUndefined();
+      // Hidden, not taken off the screen while shown.
+      expect(mountedModals(tree)).toHaveLength(1);
+      expect(mountedModals(tree)[0].props.visible).toBe(false);
+
+      for (let round = 0; round < 2; round++) {
+        await openSheet(tree);
+        expect(modal(tree)).toBeDefined();
+        expect(mountedModals(tree)).toHaveLength(1);
+        const name = modal(tree).findAll(node => node.props.accessibilityLabel === 'Nombre de quien firma' &&
+          typeof node.props.onChangeText === 'function')[0];
+        expect(name.props.value).toBe('');
+        await close(tree);
+        expect(modal(tree)).toBeUndefined();
+      }
+      expect(mockSign).not.toHaveBeenCalled();
     });
 });
