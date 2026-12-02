@@ -864,6 +864,19 @@ mezclaba usted y tú y escribía «daño(s)».
   21/21 puntos del checklist · Sin daños».
 - La APK instalada conserva los textos anteriores hasta que se instale la nueva.
 
+**Total de la Orden con paquete.** 1 de diciembre de 2026 (CN-50 y CN-52, en
+la rama `fix/paquetes-orden-y-estimacion`, todavía sin desplegar en el VPS): la
+tablet no cambia, pero el contenido de la Orden de Servicio que recibe de la
+API sí. Bajo un paquete por escala o por vuelo, cada servicio cubierto llega
+con monto 0 y «· Incluido en el paquete», y se añaden una línea «Paquete
+{nombre}» con la base y, si hace falta, líneas «Excedente {nombre}» sin precio
+unitario. El total de la hoja de firma es entonces el de la factura (USD 380
+en el caso de Avianca, no USD 482). Esas líneas son hechos firmados. Una Orden
+ya firmada y todavía no aprobada de una operación abierta bajo esos paquetes
+pide firmar de nuevo («Los datos cambiaron después de la firma: hay que firmar
+de nuevo.»). La APK instalada lee esas líneas sin actualizarse, porque la
+respuesta no gana claves.
+
 ## Fase 3, bloque 5: recargos automáticos
 
 Desde el cierre OCC → Finanzas ([ADR-0034](../../docs/adr/0034-operational-close-occ-to-finance.md)), la [tarjeta de cargos](../../frontend/mobile-agent/src/components/ramp-operation-charges-card.tsx) muestra con su origen («automático» u «OCC») los recargos que marcó ELEVANT al entregar o que agregó OCC en la revisión.

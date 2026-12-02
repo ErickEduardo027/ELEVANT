@@ -255,6 +255,34 @@ distingue «nada coincide con los filtros» de «todo está facturado». El avis
 de la factura emitida muestra solo el e-NCF, sin el número interno `NF-…`
 ([pantalla](../../frontend/private-web/src/features/finance/invoicing/ToInvoicePage.jsx)).
 
+*Posterior al commit verificado de esta nota (hallazgos CN-34, CN-50 y CN-52
+de la corrida 3, 1 de diciembre de 2026; en la rama
+`fix/paquetes-orden-y-estimacion`, todavía sin desplegar en el VPS):* la
+estimación de «Por facturar» y de la confirmación valora los paquetes y el
+ITBIS como la factura. La confirmación de Avianca estimó USD 568.76 y la
+factura cobró USD 448.40. Una lectura que no escribe consumo
+([proyección](../../database/DevelopmentDB/Elevant.Persistence/Finance/FinancePackageProjection.cs))
+aplica las reglas de la emisión
+([valoración](../../database/DevelopmentDB/Elevant.Persistence/Finance/FinancePackageValuation.cs)).
+Las operaciones listas de cada moneda se proyectan juntas, en el orden de la
+factura. Un servicio cubierto cuenta 0 y no recibe mínimo, y el paquete añade
+su base una vez por ámbito y el excedente. Si el paquete no se puede valorar,
+su código va a los motivos de bloqueo de la operación, que se estima a precios
+unitarios. El neto estimado es la suma de las líneas del borrador, cada una
+redondeada a centavos, y el campo opcional nuevo `estimatedTax` suma el ITBIS
+de cada línea, como `ApplyItbis`. La estimación de un paquete por escala o por
+vuelo coincide con la factura. La de un paquete por período es aproximada,
+porque su base cae en la primera operación de la página y el importe final
+depende de qué operaciones entren en la factura. La misma proyección valora en
+la Orden de Servicio los paquetes por escala y por vuelo: los servicios
+cubiertos van a 0 con «· Incluido en el paquete», y se suman una línea
+«Paquete {nombre}» con la base y una línea «Excedente {nombre}» por cada
+servicio que supera lo incluido. Los paquetes por período y los charters
+conservan los precios unitarios en la Orden
+([ensamblador](../../database/DevelopmentDB/Elevant.Persistence/Operations/OperationDocumentAssembler.cs),
+[ADR-0032](../../docs/adr/0032-aviam-forms-signatures-and-walkaround.md),
+[ADR-0040](../../docs/adr/0040-billing-cycle-invoicing-from-operations-card-collections-credit-notes-and-payables.md)).
+
 ### Emisión
 
 - `POST finance/invoices/from-operations` (`IssueInvoiceFromOperations`, permiso `finance.invoicing.issue`) emite una factura para una operación o para varias de la misma aerolínea y moneda.

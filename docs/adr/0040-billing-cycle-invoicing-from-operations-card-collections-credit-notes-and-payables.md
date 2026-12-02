@@ -195,6 +195,17 @@ No necesitan migración:
 - **Unidad de los paquetes.** Sigue abierto el defecto de ADR-0037: la valoración compara la unidad como texto y puede bloquear con `package_unit_mismatch`.
 - **Fuera de alcance.** El e-CF y la pasarela son simulaciones: no hay proveedor fiscal, transmisión a la DGII ni RNC real del emisor (ADR-0035), ni una pasarela real, conciliación bancaria, tasas automáticas o libro mayor.
 
+## Actualización (1 de diciembre de 2026). Estimación con paquetes e ITBIS por línea
+
+Hallazgo CN-34 de la corrida 3: la confirmación de «Emitir factura» estimó USD 568.76 y la factura emitida fue de USD 448.40. Además, el ITBIS se calculaba sobre el neto sumado y no línea por línea (la diferencia de un centavo de Air Canada). El cambio está en la rama `fix/paquetes-orden-y-estimacion` y todavía no está desplegado en el VPS.
+
+- **Paquetes en la estimación.** `GET finance/invoicing/pending-operations` proyecta los paquetes con `FinancePackageProjection`, una lectura que no escribe consumo y que aplica las reglas de la emisión. Las operaciones listas de cada moneda se proyectan juntas, en el orden en que la factura las añade. Un servicio cubierto cuenta 0 y no recibe mínimo contractual. El paquete añade su base una vez por ámbito y el excedente de los bloques empezados.
+- **Paquetes por período: estimación aproximada.** Se cuenta el consumo ya facturado del período, y la base cae en la primera operación de la página. El importe final depende de qué operaciones entren en la factura. Los paquetes por escala y por vuelo dependen solo de su operación, así que su estimación coincide con la factura.
+- **Bloqueo del paquete.** Si el paquete no se puede valorar, la operación muestra el motivo en `blockingReasons` (por ejemplo `package_scope_has_unissued_preinvoice`) y se estima a precios unitarios.
+- **Neto e ITBIS por línea.** `estimatedNet` es la suma de las líneas que escribiría el borrador (servicio, mínimo, base y excedente del paquete, y cargos no excluidos), cada una redondeada a centavos. El campo nuevo, opcional y anulable `estimatedTax` suma `FinanceInvoicePolicy.Tax` de cada una de esas líneas, como `ApplyItbis` en la emisión. El límite de líneas (`lineEstimate`) sigue siendo una cota superior.
+- **Compatibilidad.** `estimatedTax` es una clave nueva de la respuesta. Solo la consume AVIAM Web, que calcula el total como el neto más la suma de `estimatedTax` de cada operación. Si una fila no lo trae, usa el 18 % redondeado de su neto. Ni la tablet ni el portal leen esta respuesta. La web desplegada antes del cambio rechaza la clave desconocida: entre el despliegue de la API y el de la web, «Por facturar» responde con error de contrato durante unos minutos. Por eso se despliegan juntas, primero la API y enseguida la web.
+- **Orden de Servicio.** La misma proyección valora los paquetes por escala y por vuelo en la Orden de Servicio. Ver la actualización del 1 de diciembre de 2026 en [ADR-0032](0032-aviam-forms-signatures-and-walkaround.md).
+
 ## Trazabilidad de huecos
 
 El código y las pruebas citan estos identificadores.

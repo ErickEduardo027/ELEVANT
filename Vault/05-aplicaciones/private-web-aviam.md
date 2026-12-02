@@ -837,6 +837,19 @@ y cuando Finanzas devuelve o aprueba un borrador. Fuentes:
 [bandeja de correos](../../frontend/private-web/src/features/governance/EmailOutboxPanel.jsx) y
 [adaptadores](../../frontend/private-web/src/services/README.md).
 
+**Finanzas: estimación con paquetes e ITBIS por línea.** 1 de diciembre de
+2026 (CN-34, en la rama `fix/paquetes-orden-y-estimacion`, todavía sin
+desplegar en el VPS): en «Por facturar», el resumen fijo («subtotal · ITBIS
+18 % · total») y la confirmación de la emisión toman el ITBIS de la suma del
+`estimatedTax` de cada operación. Si una fila no lo trae, usan el 18 %
+redondeado de su neto. Antes calculaban el 18 % del neto sumado. La
+confirmación muestra «Neto estimado», «ITBIS estimado» y «Total estimado», y
+conserva la nota «El importe final lo calcula la factura con paquetes, mínimos
+y cargos.». El servidor estima ahora los paquetes como la factura, así que el
+caso de Avianca da USD 380 + 68.40 en lugar de USD 568.76
+([estimación](../../frontend/private-web/src/features/finance/invoicing/useToInvoiceData.js),
+[pantalla](../../frontend/private-web/src/features/finance/invoicing/ToInvoicePage.jsx)).
+
 ## Pre-operación (fase 2)
 
 Posterior al commit verificado de esta nota: esta sección describe el código de
