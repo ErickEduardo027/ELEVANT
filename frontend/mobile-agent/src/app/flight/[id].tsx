@@ -70,7 +70,8 @@ import {
   type HandoffRequirement,
 } from '../../features/assigned-operations/handoff';
 import { operationTabProgress, type OperationTab } from '../../features/assigned-operations/operation-tabs';
-import { isPushbackRecorded, recordedMilestones } from '../../features/assigned-operations/pushback-recorded';
+import { boardTurnaround } from '../../features/assigned-operations/flight-status';
+import { boardMilestones, isPushbackRecorded, recordedMilestones } from '../../features/assigned-operations/pushback-recorded';
 import { getRampOperationChecklist } from '../../services/ramp-operation-checklist';
 import { countUnsentRampIncidents } from '../../services/ramp-incidents';
 import {
@@ -764,6 +765,11 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
     () => (operation ? projectRampOperation(operation, queueItems) : null),
     [operation, queueItems],
   );
+  // CN-68: the board reads the milestones still in the device's queue too, so the push-back moves it at once.
+  const heroOperation = useMemo(() => projection && {
+    ...projection.view,
+    milestones: boardMilestones(projection.view.milestones, queueItems, projection.view.operation.id),
+  }, [projection, queueItems]);
   const serviceQueues = useMemo(() => new Map((projection?.view.services ?? []).map(service => [
     service.id,
     projection?.servicesRefused.has(service.id)
@@ -797,7 +803,7 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
     tabsTopRef.current = y + height;
   }, []);
 
-  if (state !== 'ready' || !operation || !projection) {
+  if (state !== 'ready' || !operation || !projection || !heroOperation) {
     return <DetailStateScreen onRetry={() => void load()} state={state} />;
   }
 
@@ -875,7 +881,7 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
         connection={<ConnectionBadge />}
         displayStatus={displayStatus}
         now={now}
-        operation={shown}
+        operation={heroOperation}
         requirements={requirements}
         started={!notStarted}
       />
@@ -954,8 +960,9 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
         {turnaround.arrival && (
           <FlightLegCard kind="Llegada" leg={turnaround.arrival} timeZone={timeZone} />
         )}
+        {/* CN-68: with the push-back recorded, its time is the departure's ATD, as on the board. */}
         {turnaround.departure && (
-          <FlightLegCard kind="Salida" leg={turnaround.departure} timeZone={timeZone} />
+          <FlightLegCard kind="Salida" leg={boardTurnaround(heroOperation).departure ?? turnaround.departure} timeZone={timeZone} />
         )}
         {!turnaround.arrival && !turnaround.departure && (
           <Card style={styles.pendingCard}>

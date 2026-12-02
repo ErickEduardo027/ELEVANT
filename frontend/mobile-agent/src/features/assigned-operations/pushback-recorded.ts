@@ -42,3 +42,28 @@ export function recordedMilestones(input: RecordedMilestonesInput): readonly Rea
 export function isPushbackRecorded(input: RecordedMilestonesInput) {
   return recordedMilestones(input).some(item => item.code === PUSHBACK_MILESTONE);
 }
+
+type TimedMilestone = Readonly<{ code: string; actualAt: string }>;
+
+/**
+ * CN-68: the operation's milestones with their times, ELEVANT's and the ones still waiting in the device's queue (at
+ * the time the agent recorded them), so the board moves the moment the agent records the push-back, with or without
+ * signal. ELEVANT's time wins for a code it already has; a milestone ELEVANT refused is left out.
+ */
+export function boardMilestones(
+  milestones: readonly TimedMilestone[] | null | undefined,
+  items: readonly FlightReportOutboxItem[],
+  operationId: string,
+): TimedMilestone[] {
+  const known = [...(milestones ?? [])];
+  const codes = new Set(known.map(item => item.code));
+  const id = operationId.toLowerCase();
+  for (const item of items) {
+    const command = item.command;
+    if (item.state !== 'pending' || command.kind !== 'milestone' || command.operationId.toLowerCase() !== id) continue;
+    if (codes.has(command.code)) continue;
+    codes.add(command.code);
+    known.push({ code: command.code, actualAt: command.occurredAt });
+  }
+  return known;
+}

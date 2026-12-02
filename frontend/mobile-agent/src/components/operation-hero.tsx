@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { ChecklistStanding, HandoffRequirement } from '../features/assigned-operations/handoff';
 import {
   aircraftTypeLabel,
+  boardTurnaround,
   flightPhase,
   formatCount,
   formatDuration,
@@ -55,11 +56,13 @@ export const OperationHero = memo(function OperationHero({
   displayStatus?: OperationDisplayStatus;
 }) {
   const { turnaround, assignment } = operation;
+  // CN-68: with the push-back recorded, the departure shows its time as ATD and the ground time stops there.
+  const board = boardTurnaround(operation);
   const timeZone = turnaround.station.ianaTimeZone;
   const phase = flightPhase(operation);
   const shownStatus = displayStatus ?? operationDisplayStatus(operation);
   const next = nextEvent(operation, now);
-  const ground = groundTimeMinutes(turnaround);
+  const ground = groundTimeMinutes(board);
   const aircraft = aircraftTypeLabel(turnaround.aircraft);
   const services = serviceProgress(operation.services);
   const milestones = milestoneProgress(operation.milestones);
@@ -91,11 +94,11 @@ export const OperationHero = memo(function OperationHero({
 
         <RouteLine large onDark operation={operation} />
 
-        {(turnaround.arrival || turnaround.departure) ? (
+        {(board.arrival || board.departure) ? (
           <View style={styles.legs}>
-            {turnaround.arrival && <LegTimes kind="arrival" leg={turnaround.arrival} onDark timeZone={timeZone} />}
-            {turnaround.arrival && turnaround.departure && <View style={styles.legDivider} />}
-            {turnaround.departure && <LegTimes kind="departure" leg={turnaround.departure} onDark timeZone={timeZone} />}
+            {board.arrival && <LegTimes kind="arrival" leg={board.arrival} onDark timeZone={timeZone} />}
+            {board.arrival && board.departure && <View style={styles.legDivider} />}
+            {board.departure && <LegTimes kind="departure" leg={board.departure} onDark timeZone={timeZone} />}
           </View>
         ) : (
           <View style={styles.legs}>
@@ -115,7 +118,8 @@ export const OperationHero = memo(function OperationHero({
           <HeroFact icon="hourglass-outline" label="Tiempo en tierra"
             value={ground !== null ? formatDuration(ground) : '—'} />
           <HeroFact icon={next?.icon ?? 'checkmark-done-outline'} label="Próximo movimiento"
-            value={next?.text ?? (phase === 'departed' ? 'Vuelo despachado' : '—')}
+            value={next?.text ?? (phase === 'departed' ? 'Vuelo despachado'
+              : phase === 'pushback' ? 'Push-back registrado' : '—')}
             tone={next?.tone === 'danger' ? 'danger' : undefined} />
           <HeroFact icon="people-outline" label="Pasajeros (llegan / salen)"
             value={hasPassengers ? `${formatCount(passengersIn)} / ${formatCount(passengersOut)}` : 'Sin registrar'} />
