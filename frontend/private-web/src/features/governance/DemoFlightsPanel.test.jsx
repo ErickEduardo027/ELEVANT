@@ -171,7 +171,9 @@ describe('DemoFlightsPanel (ADR-0041)', () => {
     expect(within(form()).getByLabelText('Llega a la posición en (minutos)')).toHaveValue(8);
     expect(within(form()).getByLabelText('Tiempo en tierra (minutos)')).toHaveValue(60);
     expect(within(form()).getByRole('button', { name: '8 min' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(form()).getByText(/Solo aerolíneas con contrato vigente hoy en la estación/)).toBeInTheDocument();
+    expect(within(form()).getByText(/Solo aerolíneas con contrato vigente hoy en la estación/)).toHaveTextContent(
+      'El vuelo demo se opera, se revisa y se factura como un vuelo real de esa aerolínea (llega a su portal y a «Por facturar»); '
+      + 'Finanzas puede cerrarlo sin cargo.');
 
     await userEvent.click(within(form()).getByRole('button', { name: 'Disparar vuelo demo' }));
     expect(createDemoFlight).toHaveBeenCalledWith({ stationId: STATION, airlineId: AIRLINE, originIata: 'MIA',

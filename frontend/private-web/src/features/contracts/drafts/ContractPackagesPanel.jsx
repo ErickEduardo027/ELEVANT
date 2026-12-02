@@ -31,6 +31,17 @@ function eligiblePackages(catalog, draft) {
     (!item.validTo || (draft.validTo && item.validTo >= draft.validTo)));
 }
 
+// CN-42: Contracts cannot open Finance, so the empty state says who creates packages and what to ask for.
+function NoEligiblePackages({ catalog, draft }) {
+  const currency = draft.currencyCode;
+  const published = catalog.some(item => item.currencyCode === currency && ['Published', 'Superseded'].includes(item.status));
+  return <p className="text-xs text-text-secondary-light">
+    {published ? `No hay paquetes en ${currency} elegibles para la vigencia del contrato.`
+      : `Finanzas todavía no tiene paquetes publicados en ${currency}.`}
+    {' '}Finanzas crea y publica los paquetes en Configuración › Paquetes: pídele uno en {currency}
+    {draft.validFrom ? ` vigente desde el ${formatBusinessDate(draft.validFrom)}` : ''} y luego pulsa «Actualizar paquetes».</p>;
+}
+
 function PackageDefinition({ item }) {
   return <div className="min-w-0 text-xs">
     <strong className="block break-words text-sm">{item.code} · v{item.versionNumber} · {item.name}</strong>
@@ -118,7 +129,7 @@ export default function ContractPackagesPanel({ draft, canEdit = true, disabled 
               onChange={event => toggle(item.id, event.target.checked)} className="mt-1 shrink-0" />}
             <PackageDefinition item={item} />
           </div>)}
-          {editable && available.length === 0 && !state.catalogError && <p className="text-xs text-text-secondary-light">No hay paquetes en {draft.currencyCode} elegibles para la vigencia del contrato.</p>}
+          {editable && available.length === 0 && !state.catalogError && <NoEligiblePackages catalog={state.catalog} draft={draft} />}
           {editable && !state.catalogError && hasIneligible && <p role="alert" className="text-xs text-status-danger">Un paquete seleccionado ya no es elegible. Quita esa selección y elige una versión vigente en la moneda del contrato antes de guardar.</p>}
           {editable && disabled && <p className="text-xs text-text-secondary-light">Guarda primero los cambios del borrador para seleccionar paquetes.</p>}
           {editable && !draft.version && <p role="alert" className="text-xs text-status-danger">Actualiza el borrador para obtener su versión vigente.</p>}

@@ -168,6 +168,19 @@ describe('ContractPackagesPanel', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it.each([
+    [[], 'Finanzas todavía no tiene paquetes publicados en USD.'],
+    [[{ currencyCode: 'USD', validFrom: '2027-06-01' }], 'No hay paquetes en USD elegibles para la vigencia del contrato.'],
+    [[{ currencyCode: 'DOP' }], 'Finanzas todavía no tiene paquetes publicados en USD.'],
+  ])('says Finanzas creates the packages when none is eligible (CN-42) %#', async (patches, lead) => {
+    currentDraft = draft({ validFrom: '2027-01-01' });
+    catalog = patches.map(patch => packageVersion(patch));
+    mount();
+    expect(await screen.findByText(/Finanzas crea y publica los paquetes/)).toHaveTextContent(`${lead} Finanzas crea y publica `
+      + 'los paquetes en Configuración › Paquetes: pídele uno en USD vigente desde el 01/01/2027 y luego pulsa «Actualizar paquetes».');
+    expect(screen.queryByRole('link', { name: /Paquetes/ })).not.toBeInTheDocument();
+  });
+
   it('does not fall back to an older long-lived version when the effective replacement cannot cover the contract', async () => {
     currentDraft = draft({ validFrom: '2027-01-01', validTo: '2027-12-31' });
     catalog = [
