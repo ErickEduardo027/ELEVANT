@@ -68,6 +68,15 @@ describe('the 2D/3D choice', () => {
     const refusing = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
     expect(readMode3d(refusing, { webgl: true })).toBe(true);
     expect(() => writeMode3d(refusing, true)).not.toThrow();
+    // CN-64: a screen keeps its own choice (Mapa de posiciones), apart from the browser's, with its own fallback.
+    const screens = memoryStorage({ [MODE_3D_STORAGE_KEY]: '2d' });
+    expect(readMode3d(screens, { webgl: false, screen: 'posiciones', fallback: true })).toBe(true);
+    writeMode3d(screens, false, { screen: 'posiciones' });
+    expect(screens.values.get(`${MODE_3D_STORAGE_KEY}:posiciones`)).toBe('2d');
+    expect(readMode3d(screens, { webgl: true, screen: 'posiciones', fallback: true })).toBe(false);
+    writeMode3d(screens, true, { screen: 'posiciones' });
+    expect(screens.values.get(MODE_3D_STORAGE_KEY)).toBe('2d');
+    expect(readMode3d(screens, { webgl: false, screen: 'posiciones' })).toBe(true);
   });
 });
 

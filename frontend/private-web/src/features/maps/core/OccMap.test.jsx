@@ -42,6 +42,7 @@ import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situa
 import { createTrailStore, trailFeatures } from '../traffic/trailStore';
 import MapLegend from '../ui/MapLegend';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
+import { resetLayerChoicesForTests, setLayerChoice } from './layerChoice';
 import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 import { GOES_TILE_TEMPLATE } from '../../../services/satelliteService';
 import { AIRFIELD_ATTRIBUTION } from './attribution';
@@ -3568,7 +3569,7 @@ describe('OccMap weather (PR M8)', () => {
         <MapLegend />
       </OccMap>
     );
-    window.localStorage.setItem('elevant-occ-map-layers:v1', '{"weather.goes":false}');
+    window.localStorage.setItem('elevant-occ-map-layers:v2:mapa', '{"region":{"route":false}}');
     render(element({}));
     const map = fake.state.liveMaps().at(-1);
     loadStyle(map);
@@ -3607,7 +3608,7 @@ describe('OccMap weather (PR M8)', () => {
     await settle();
     expect(service.calls).toHaveLength(reads);
     // The browser's choices were not touched by the scene's.
-    expect(window.localStorage.getItem('elevant-occ-map-layers:v1')).toBe('{"weather.goes":false}');
+    expect(window.localStorage.getItem('elevant-occ-map-layers:v2:mapa')).toBe('{"region":{"route":false}}');
     window.localStorage.clear();
   });
 
@@ -3865,6 +3866,41 @@ describe('OccMap weather (PR M8)', () => {
     const other = fake.state.liveMaps().at(-1);
     expect(Object.keys(other.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
     resetWeatherChoicesForTests();
+  });
+
+  // CN-64 (1 December 2026): the choices of «Tráfico» and «Referencias» are the screen's, for the view on screen, and a
+  // map follows them as they change in this tab or another.
+  it('keeps the layer choices of its screen for the view on screen, and follows another tab', () => {
+    const element = screenId => <OccMap defaultView="region" weatherMemory={screenId} />;
+    const panorama = render(element(WEATHER_SCREENS.console));
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
+    // A choice in another view of the screen changes nothing here.
+    act(() => setLayerChoice(WEATHER_SCREENS.console, 'approach', 'rings', false));
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
+    act(() => setLayerChoice(WEATHER_SCREENS.console, 'region', 'rings', false));
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('none');
+    // Another tab turns them on again.
+    const key = 'elevant-occ-map-layers:v2:panorama';
+    act(() => {
+      window.localStorage.setItem(key, '{"region":{"rings":true},"approach":{"rings":false}}');
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    });
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
+    act(() => setLayerChoice(WEATHER_SCREENS.console, 'region', 'rings', false));
+    panorama.unmount();
+    // A map of the same screen opens with them; another screen keeps its own.
+    render(element(WEATHER_SCREENS.console));
+    const again = fake.state.liveMaps().at(-1);
+    loadStyle(again);
+    expect(layoutOf(again, 'occ-reference-rings-region')).toBe('none');
+    cleanup();
+    render(element(WEATHER_SCREENS.monitoring));
+    const other = fake.state.liveMaps().at(-1);
+    loadStyle(other);
+    expect(layoutOf(other, 'occ-reference-rings-region')).toBe('visible');
+    resetLayerChoicesForTests();
   });
 
   // CLIMA-OPCIONAL: the source list of the OCC frame names «Satélite» only while a satellite key is on.

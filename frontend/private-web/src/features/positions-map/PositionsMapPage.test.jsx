@@ -655,6 +655,24 @@ describe('PositionsMapPage in English', () => {
     expect(screen.queryByText('Leyenda')).not.toBeInTheDocument();
   });
 
+  it('remembers 2D or 3D in this browser, apart from the other maps (CN-64)', async () => {
+    window.localStorage.setItem('elevant-occ-map-3d:v1', '3d');
+    const first = renderEnglish();
+    await userEvent.click(screen.getByRole('button', { name: '3D view' }));
+    expect(screen.getByRole('button', { name: '3D view' })).toHaveAttribute('aria-pressed', 'false');
+    expect(window.localStorage.getItem('elevant-occ-map-3d:v1:posiciones')).toBe('2d');
+    // The other maps' choice is theirs.
+    expect(window.localStorage.getItem('elevant-occ-map-3d:v1')).toBe('3d');
+    first.unmount();
+    // Back on the screen, the map opens as the person left it; the D key of the map changes it too.
+    renderEnglish();
+    expect(screen.getByRole('button', { name: '3D view' })).toHaveAttribute('aria-pressed', 'false');
+    act(() => map.props.onViewModeChange('3d'));
+    expect(window.localStorage.getItem('elevant-occ-map-3d:v1:posiciones')).toBe('3d');
+    window.localStorage.removeItem('elevant-occ-map-3d:v1');
+    window.localStorage.removeItem('elevant-occ-map-3d:v1:posiciones');
+  });
+
   it('shows the side panel and the combined-configuration drawer in English', async () => {
     renderEnglish();
     await userEvent.click(screen.getByRole('button', { name: 'Stand list' }));

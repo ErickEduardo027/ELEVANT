@@ -93,8 +93,9 @@ import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } 
 import { createFrameMeter } from './frameMeter';
 import {
   WEATHER_LAYER_KEYS, availableLayerKeys, cleanOverrides, engineGroupsFor, layerKeyCeilings, reachableLayerKeys,
-  readLayerOverrides, resolveLayers, setLayerOverride, writeLayerOverrides,
+  resolveLayers, setLayerOverride,
 } from './layersMenu';
+import { DEFAULT_LAYER_SCREEN, layerChoicesForView, setLayerChoice, useLayerChoices } from './layerChoice';
 import { createMapEngine } from './mapEngine';
 import { skyFor, skyPhaseAt } from './mapSky';
 import { matchFlight, relatedEntities } from './mapSelection';
@@ -796,7 +797,9 @@ const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
  *   the satellite clouds and rain of NASA GIBS, read (useSatelliteImagery, through `satelliteService`, by default the
  *   browser's) only while the layers menu shows one and the map is in Región or Aproximación, and shown only once its
  *   tiles are pinned to the time GIBS reports. `layerOverrides` (read once, at start) replaces the choices kept in the
- *   browser, which then stay as they are: the scenes of the map lab open with their own layers.
+ *   browser, which then stay as they are: the scenes of the map lab open with their own layers. Without it, the choices
+ *   of «Tráfico» and «Referencias» are the screen's (CN-64, core/layerChoice.js: `weatherMemory`, else
+ *   DEFAULT_LAYER_SCREEN), kept per view and followed as they change in this tab or another.
  * - The regional weather (lane M7, core/regionalWeather.js): `regionWeather` (what features/weather/useRegionWeather.js
  *   answers), given at start with `weather`, adds the regional layers (traffic/weatherLayers.js: regionalOverlay): the
  *   GOES-East loop (its frames pinned to the latest time GIBS reports, run by opacity), the radar frames of the API, the
@@ -1018,22 +1021,21 @@ const OccMapView = forwardRef(function OccMapView({
   [referenceStands, layout, centreLng, centreLat]);
   const groupsKey = JSON.stringify(groups ?? NO_GROUPS);
 
-  // The layers menu (PR M5, core/layersMenu.js): the person's choices, read from the browser once, resolved for the
-  // view on screen. The groups they show join the page's own `groups`, which win for a group the page sets itself.
-  const [layerOverrides, setLayerOverrides] = useState(() => (layerOverridesProp === undefined
-    ? readLayerOverrides(layerStorage())
-    : cleanOverrides(layerOverridesProp)));
-  // Choices a page gives (the map lab's scenes, PR M8) are not the browser's: they are never written back.
+  // The layers menu (PR M5, core/layersMenu.js): the person's choices, resolved for the view on screen. The groups they
+  // show join the page's own `groups`, which win for a group the page sets itself. Choices a page gives (the map lab's
+  // scenes, PR M8) are not the browser's: they last until the page closes and are never written back.
+  const [pageOverrides, setPageOverrides] = useState(() => (layerOverridesProp === undefined
+    ? cleanOverrides(null) : cleanOverrides(layerOverridesProp)));
   const [keepsLayers] = useState(() => layerOverridesProp === undefined);
+  const rememberedScreen = typeof weatherMemory === 'string' && weatherMemory !== '' ? weatherMemory : null;
+  // CN-64 (core/layerChoice.js): the choices of «Tráfico» and «Referencias» are the screen's, per view, read as they
+  // change in this tab or another; the screen is read once.
+  const [layerScreen] = useState(() => (keepsLayers ? rememberedScreen ?? DEFAULT_LAYER_SCREEN : null));
+  const [screenLayers] = useLayerChoices(layerScreen);
   // The weather keys a person turned on for this screen (CLIMA-OPCIONAL, core/weatherChoice.js), read once with the
   // screen: they replace the weather keys of the choices above; a page that gives its own choices keeps them.
-  const [weatherScreen] = useState(() => (keepsLayers && typeof weatherMemory === 'string' && weatherMemory !== ''
-    ? weatherMemory : null));
+  const [weatherScreen] = useState(() => (keepsLayers ? rememberedScreen : null));
   const [weatherChoice] = useWeatherChoice(weatherScreen);
-  const chosenLayers = useMemo(() => (weatherScreen === null ? layerOverrides : Object.freeze({
-    ...Object.fromEntries(Object.entries(layerOverrides).filter(([key]) => !WEATHER_LAYER_KEYS.includes(key))),
-    ...weatherChoice,
-  })), [weatherScreen, layerOverrides, weatherChoice]);
   const [layersMenuOpen, setLayersMenuOpenState] = useState(false);
   const layersMenusRef = useRef(0);
   // The weather menu of the rail (CLIMA-OPCIONAL, ui/MapWeatherMenu.jsx) flies out where «Capas» does: opening one
@@ -1073,6 +1075,14 @@ const OccMapView = forwardRef(function OccMapView({
     first?.focus();
   }, []);
   const layerView = snapshot.activeView ?? defaultView;
+  const viewLayers = layerScreen === null ? null : layerChoicesForView(screenLayers, layerView);
+  const chosenLayers = useMemo(() => {
+    const kept = viewLayers === null ? pageOverrides : { ...pageOverrides, ...viewLayers };
+    return weatherScreen === null ? kept : Object.freeze({
+      ...Object.fromEntries(Object.entries(kept).filter(([key]) => !WEATHER_LAYER_KEYS.includes(key))),
+      ...weatherChoice,
+    });
+  }, [pageOverrides, viewLayers, weatherScreen, weatherChoice]);
   const resolvedLayers = useMemo(() => resolveLayers(layerView, chosenLayers), [layerView, chosenLayers]);
   const menuGroups = useMemo(() => engineGroupsFor(resolvedLayers), [resolvedLayers]);
   // Whether the weather overlay is in the map (CLIMA-OPCIONAL): while a weather key this map draws is on.
@@ -1167,22 +1177,21 @@ const OccMapView = forwardRef(function OccMapView({
     Object.assign(latest.current, { pitchModeProp, onPitchModeChange, aircraft3dOptions: aircraft3dOptions ?? null });
   });
 
-  // A choice of the layers menu: a difference from the defaults of the view on screen, kept in the browser.
-  // A weather key of a screen that remembers its weather is that screen's (CLIMA-OPCIONAL, core/weatherChoice.js).
+  // A choice of the layers menu. A weather key of a screen that remembers its weather is that screen's (CLIMA-OPCIONAL,
+  // core/weatherChoice.js); any other key the screen keeps for the view on screen (CN-64, core/layerChoice.js). The
+  // rest (a page's own layers, the weather of a map without a screen) lasts until the page closes.
   const setLayer = useCallback((key, on) => {
     if (weatherScreen !== null && WEATHER_LAYER_KEYS.includes(key)) {
       setWeatherKey(weatherScreen, key, on);
       return;
     }
     const view = store.get().activeView ?? latest.current?.defaultView ?? null;
-    setLayerOverrides(current => setLayerOverride(current, view, key, on));
-  }, [store, weatherScreen]);
-  const writtenLayersRef = useRef(layerOverrides);
-  useEffect(() => {
-    if (writtenLayersRef.current === layerOverrides) return;
-    writtenLayersRef.current = layerOverrides;
-    if (keepsLayers) writeLayerOverrides(layerStorage(), layerOverrides);
-  }, [layerOverrides, keepsLayers]);
+    if (layerScreen !== null && !WEATHER_LAYER_KEYS.includes(key)) {
+      setLayerChoice(layerScreen, view, key, on);
+      return;
+    }
+    setPageOverrides(current => setLayerOverride(current, view, key, on));
+  }, [store, weatherScreen, layerScreen]);
 
   // SEG-04 (QA-SEGUIR3D, 2026-11-29): follow mode in the URL. The URL takes a write a render or more later (the router), so
   // two writes in one turn (A's 3D ending, B's starting) answer to the last one written, not to the URL of this render.

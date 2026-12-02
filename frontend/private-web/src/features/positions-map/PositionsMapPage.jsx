@@ -25,6 +25,8 @@ import { useTranslation } from '../../i18n/LanguageScope';
 import { positionsMapMessages } from './positionsMapMessages';
 import { locateOccStand } from '../../services/occPositionsService';
 import { useMapSelection } from '../maps/core/useMapSelection';
+import { readMode3d, writeMode3d } from '../maps/core/aircraft3d';
+import { WEATHER_SCREENS } from '../maps/core/weatherChoice';
 import { useStageInsets } from '../maps/ui/useStageInsets';
 import MapSituationGate, { MapSituationOverlays, trafficSelectionOf } from '../maps/MapSituationGate';
 import { mapMessages } from '../maps/mapMessages';
@@ -56,6 +58,14 @@ export const POSITIONS_MAP_LEGEND_ID = 'pm-legend';
 export const POSITIONS_MAP_LEGEND_FOLDED_QUERY = '(max-width: 1440px)';
 const matches = query => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   && window.matchMedia(query).matches;
+// Where the 2D/3D of this map is kept (CN-64); a browser that refuses storage keeps nothing.
+function browserStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
 // The location saved for a stand, as «Ubicar en el mapa» always sent it: six decimals, about 10 cm.
 const toSixDecimals = value => Number(Number(value).toFixed(6));
 
@@ -154,8 +164,22 @@ function PositionsMapScreen({
   const selectedCode = selection?.kind === 'stand' ? selection.id : null;
   const trafficSelection = live ? trafficSelectionOf(selection) : null;
   const [drawerOpen, setDrawerOpen] = useState(() => selectedCode !== null);
-  // M9: the map opens in 3D, over the airfield.
-  const [viewMode, setViewMode] = useState('3d');
+  // M9: the map opens in 3D, over the airfield; CN-64: then as the person left it last in this browser (its own choice,
+  // apart from the other maps' 2D/3D), read once.
+  const [viewMode, setViewModeState] = useState(() => (readMode3d(browserStorage(),
+    { screen: WEATHER_SCREENS.positions, fallback: true }) ? '3d' : '2d'));
+  const setViewMode = useCallback(next => {
+    setViewModeState(mode => {
+      const value = typeof next === 'function' ? next(mode) : next;
+      return value === '2d' || value === '3d' ? value : mode;
+    });
+  }, []);
+  const viewModeWrittenRef = useRef(viewMode);
+  useEffect(() => {
+    if (viewModeWrittenRef.current === viewMode) return;
+    viewModeWrittenRef.current = viewMode;
+    writeMode3d(browserStorage(), viewMode === '3d', { screen: WEATHER_SCREENS.positions });
+  }, [viewMode]);
   const [sidePanelOpen, setSidePanelOpen] = useState(false);
   // The stand band starts folded (its header still counts the stands by state): the map keeps its height.
   const [bandOpen, setBandOpen] = useState(false);
