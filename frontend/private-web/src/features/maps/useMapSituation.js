@@ -13,7 +13,7 @@ import { useOptionalOccShellChannel } from '../admin-occ/shell/occShellContext';
 import { useLanguage } from '../../i18n/LanguageScope';
 import {
   arrivalAirborneKeysOf, departedAirborneKeysOf, departedGroundedKeysOf, departedMemory, departedOutOfSightKeysOf,
-  departedSeenKeysOf, departedSeenMemory, landedGroundedKeysOf, landedMemory, useDepartedAirborne,
+  departedSeenKeysOf, departedSeenMemory, landedGroundedKeysOf, landedMemory, landedStaleSinceOf, useDepartedAirborne,
 } from './core/airborneMemory';
 import { createRenderClock } from './core/frameLoop';
 import { MAP_PERMISSIONS } from './mapPermissions';
@@ -303,10 +303,14 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   // its estimated landing, once its aircraft parks out of the ADS-B coverage; one whose aircraft flies again is forgotten.
   const landedKey = landedGroundedKeysOf(situation.aircraft, situation.flights, nowMs).join(' ');
   const flyingKey = arrivalAirborneKeysOf(situation.aircraft, situation.flights).join(' ');
+  // Review of 2 December 2026: a page opened after the aircraft parked out of the coverage reads its stale fix on the
+  // ground at the field, from the instant of that fix (landedStaleSinceOf).
+  const staleLandedKey = JSON.stringify(landedStaleSinceOf(situation.aircraft, situation.flights, nowMs));
   useEffect(() => {
     if (flyingKey !== '') landedMemory.forget(flyingKey.split(' '));
     if (landedKey !== '') landedMemory.remember(landedKey.split(' '), nowMs);
-  }, [flyingKey, landedKey, nowMs]);
+    if (staleLandedKey !== '{}') landedMemory.rememberSince(JSON.parse(staleLandedKey), nowMs);
+  }, [flyingKey, landedKey, nowMs, staleLandedKey]);
   useEffect(() => {
     const due = situation.changesAt;
     if (due === null) return undefined;

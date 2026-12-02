@@ -4,6 +4,8 @@ import { createSimulatedOccMapAdapter } from '../../services/occMapService';
 import { administratorAccess, DepartmentAccessProvider } from '../access/DepartmentAccessContext';
 import { DepartmentPermissionCodes } from '../access/testAccess';
 import { createOccShellValue, OccShellTestProvider } from '../admin-occ/shell/testing/occShellFixtures';
+import { landedMemory } from './core/airborneMemory';
+import { PUJ_ARP } from './core/cameraPresets';
 import { sampleTrajectory } from './kinematics/estimator';
 import {
   createAirPicture, createMapFlights, createTrafficScenario, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_HEX as HEX,
@@ -52,6 +54,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  landedMemory.clear();
   delete document.visibilityState;
   vi.clearAllTimers();
   vi.useRealTimers();
@@ -473,5 +476,39 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     // Resumed, it draws the server's time again.
     act(() => renderClock.resume());
     expect(renderClock.now()).toBe(NOON + 30_000);
+  });
+});
+
+// CN-65 (2 de diciembre de 2026, DL1916 en PUJ): la página recuerda la llegada que vio en tierra en el campo, con el
+// instante en que la vio, para que el tablero, «Pendientes» y el bloque sigan diciendo «aterrizó» cuando el avión se
+// estaciona fuera de la cobertura; una página abierta después lee la última posición «sin actualizar» en tierra.
+describe('useMapSituation: landedMemory (CN-65)', () => {
+  // ZZ161 (estimate 15:10) with its aircraft on the ground at the field, its fix `secondsAgo` before noon.
+  const parkedPicture = secondsAgo => {
+    const base = createAirPicture();
+    const aircraft = base.aircraft.map(item => (item.hex !== HEX.arrival ? item : { ...item,
+      longitude: PUJ_ARP[0], latitude: PUJ_ARP[1], altitudeFeet: null, onGround: true, groundSpeedKnots: 0,
+      verticalRateFeetPerMinute: null, positionAt: new Date(NOON - secondsAgo * 1_000).toISOString(), trail: [] }));
+    return { ...base, aircraft };
+  };
+
+  it('remembers an arrival seen live on the ground at the field from the instant it saw it', async () => {
+    setup({}, { scenario: createTrafficScenario({ picture: parkedPicture(4) }) });
+    await flush();
+    expect(landedMemory.getEntries()).toEqual({ [KEY.arrival]: NOON });
+  });
+
+  it('forgets a remembered arrival whose aircraft flies again', async () => {
+    landedMemory.remember([KEY.arrival], NOON - 60_000);
+    setup();
+    await flush();
+    expect(landedMemory.has(KEY.arrival)).toBe(false);
+  });
+
+  it('a page opened after the aircraft parked out of the coverage reads its stale fix on the ground', async () => {
+    const { result } = setup({}, { scenario: createTrafficScenario({ picture: parkedPicture(120) }) });
+    await flush();
+    expect(result.current.situation.byId.get(`f:${KEY.arrival}`)).toMatchObject({ quality: 'stale', onGround: true });
+    expect(landedMemory.getEntries()).toEqual({ [KEY.arrival]: NOON - 120_000 });
   });
 });

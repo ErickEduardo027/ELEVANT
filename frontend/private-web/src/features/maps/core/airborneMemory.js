@@ -122,6 +122,28 @@ export function landedGroundedKeysOf(aircraft, flights, nowMs) {
 }
 
 /**
+ * CN-65, review of 2 December 2026: the arrivals among `flights` whose aircraft `aircraft` the screens no longer see
+ * live, but whose last fix is «Sin actualizar» (`stale`) on the ground within ON_FIELD_M of the field (a page opened or
+ * reloaded after the aircraft parked out of the ADS-B coverage), and that had landed by that fix (landedOnTheGround,
+ * from the fix's `positionAt`: its planned time at most EARLY_LANDING_MS after it, no runway time gone by). A frozen
+ * object of each flight key and the fix's `positionAt`, for landedMemory.rememberSince: the landing keeps the instant
+ * the aircraft was last seen there, never the reload. Pure.
+ */
+export function landedStaleSinceOf(aircraft, flights, nowMs) {
+  const byKey = arrivalsByKey(flights);
+  const since = {};
+  for (const item of Array.isArray(aircraft) ? aircraft : NO_KEYS) {
+    const flight = typeof item?.flightKey === 'string' ? byKey.get(item.flightKey) : undefined;
+    if (!flight || item.quality !== 'stale' || !finite(item.positionAt) || !finite(nowMs) || item.positionAt > nowMs) continue;
+    if (!onTheGroundAtStation({ ...item, quality: 'live', direction: 'Arrival' })) continue;
+    if (landedOnTheGround(flight, { nowMs, grounded: true, groundedSinceMs: item.positionAt })) {
+      since[flight.flightKey] = Math.min(since[flight.flightKey] ?? Infinity, item.positionAt);
+    }
+  }
+  return Object.freeze(since);
+}
+
+/**
  * The keys of the arrivals among `flights` whose aircraft `aircraft` shows live in the air (inTheAirForItsFlight): the
  * situation gives an arrival only the aircraft still flying it in (traffic/situationModel.js: claimFixes), so an arrival
  * the screens remembered on the ground that flies again was a wrong reading, and useMapSituation forgets it. Sorted.
@@ -137,7 +159,7 @@ export function arrivalAirborneKeysOf(aircraft, flights) {
 }
 
 /**
- * A memory of the departures seen in the air (and, CN-65, of the arrivals seen landed on the ground): `{ remember(keys, nowMs), forget(keys), has(key), getSnapshot(),
+ * A memory of the departures seen in the air (and, CN-65, of the arrivals seen landed on the ground): `{ remember(keys, nowMs), rememberSince(since, nowMs), forget(keys), has(key), getSnapshot(),
  * subscribe(listener), clear() }`. `remember` keeps each key from the first instant it was given and forgets it
  * `keepMs` after that; `forget` drops the keys given at once (departedGroundedKeysOf);
  * `getSnapshot` is a frozen sorted array, the same one until the keys change, for useSyncExternalStore, and
@@ -166,6 +188,24 @@ export function createDepartedMemory({ keepMs = DEPARTED_MEMORY_MS } = {}) {
       for (const key of keys ?? NO_KEYS) {
         if (typeof key !== 'string' || seen.has(key)) continue;
         seen.set(key, nowMs);
+        changed = true;
+      }
+      if (changed) publish();
+    },
+    // Like remember, but each key from its own instant (`since`: an object of key and milliseconds, landedStaleSinceOf),
+    // never later than `nowMs`; a key already remembered keeps its instant.
+    rememberSince(since, nowMs) {
+      if (!finite(nowMs)) return;
+      let changed = false;
+      for (const [key, at] of seen) {
+        if (nowMs - at > keepMs) {
+          seen.delete(key);
+          changed = true;
+        }
+      }
+      for (const [key, at] of Object.entries(since ?? NO_ENTRIES)) {
+        if (seen.has(key) || !finite(at) || nowMs - at > keepMs) continue;
+        seen.set(key, Math.min(at, nowMs));
         changed = true;
       }
       if (changed) publish();
