@@ -571,6 +571,22 @@ muestran las horas locales, y el rechazo de un conjunto mayor lleva su código
 [vista](../../frontend/private-web/src/features/human-resources/reports/CurrentReportsPage.jsx)
 y [servicio de sesión](../../frontend/private-web/src/services/humanResourcesVerifiedReportsService.js).
 
+*Posterior al commit verificado (CN-61, 1 de diciembre de 2026; sin desplegar
+en el VPS):* «Registrar empleado», «Editar expediente», «Trasladar» (cuando ya
+hay departamento destino) y «Registrar expediente» muestran «¿No está el
+puesto? Crear puesto» junto al selector de puesto, solo a cuentas con
+`human_resources.positions.create`. El modal pequeño crea un puesto activo en
+el departamento del formulario (fijo; en un agente de rampa, «Puesto de rampa»
+queda marcado) con el mismo comando de la pestaña Puestos; al guardar se
+releen las opciones, el puesto nuevo queda elegido y lo ya escrito en el
+formulario se conserva, sin enviarlo. La pestaña Puestos se abre por enlace
+con `?tab=positions` (y «Expedientes pendientes» con `?tab=pending`) solo si
+la cuenta tiene el permiso de esa pestaña; el menú no cambia y Puestos sigue
+fuera de él (ADR-0047). Fuentes:
+[formulario de puesto](../../frontend/private-web/src/features/employees/PositionFormModal.jsx),
+[formularios](../../frontend/private-web/src/features/employees/EmployeeForms.jsx) y
+[pestañas](../../frontend/private-web/src/features/employees/EmployeesPage.jsx).
+
 ### Contratos y Finanzas
 
 > [!NOTE] Finanzas en la fase 4
@@ -622,6 +638,29 @@ Lo que Finanzas tenía antes está en la
 [historia de Finanzas](#historia-finanzas-antes-de-la-fase-4-retirado-del-producto).
 
 En esta rama, **Contratos**, **Servicios pactados** y **Reportes contractuales** comparten `GET /api/v1/contracts/agreements`, que lee versiones aprobadas y reemplazadas, estaciones y tarifas desde SQL con permiso comercial interno. La tabla diferencia los precios históricos y muestra cuatro decimales; desde el PR D, **Reportes contractuales** ya no cuenta la página consultada: ver [Pantallas comunes de reportes](#pantallas-comunes-de-reportes-pr-d). Ya no se montan sus adaptadores `/api/contracts/*` ni botones de alta, edición y exportación auditada ficticia. La consulta no sustituye el flujo de borradores ni crea contratos; falta validación de navegador y promoción remota.
+
+*Posterior al commit verificado (1 de diciembre de 2026; sin desplegar en el
+VPS):*
+
+- **CN-60:** al emitir una nota de crédito o de débito desde el detalle de la
+  factura, cada línea lleva el nombre de la línea de la factura con el mismo
+  número: «Línea 1 · Limpieza de interior · PUJ-20261130-002 · importe», y las
+  líneas de paquete, exceso o mínimo dicen su tipo («Paquete», «Exceso»,
+  «Mínimo»). Una línea sin pareja en la factura sigue diciendo «Línea N»
+  ([notas](../../frontend/private-web/src/features/finance/treasury/AdjustmentNotesPanel.jsx)).
+- **CN-42:** un borrador sin paquetes elegibles explica si Finanzas no tiene
+  paquetes publicados en esa moneda o si ninguno cubre la vigencia del
+  contrato, y que Finanzas los crea y publica en Configuración › Paquetes;
+  luego se pulsa «Actualizar paquetes»
+  ([paquetes del borrador](../../frontend/private-web/src/features/contracts/drafts/ContractPackagesPanel.jsx)).
+- **CN-55:** una solicitud de una aerolínea que todavía tiene cuentas activas
+  en el portal (`airline_has_portal_account`) explica el camino: si su
+  contrato anterior terminó, Superadministración desactiva esas cuentas
+  (Usuarios › eliminar usuario) y luego se aprueba la solicitud; si sigue
+  vigente, se amplían los servicios con una enmienda o una renovación. La
+  regla del servidor no cambia
+  ([mensajes](../../frontend/private-web/src/services/commercialProblems.js),
+  [solicitudes](../../frontend/private-web/src/features/contracts/requests/CommercialIntakePage.jsx)).
 
 ## Personal listo: turnos de Gestión Humana y «¿Puede operar?»
 
@@ -946,6 +985,11 @@ pendiente. Fuentes:
 [servicio](../../frontend/private-web/src/services/demoFlightsService.js),
 [códigos de posición](../../frontend/private-web/src/services/standCodes.js) y
 [diálogo de importación](../../frontend/private-web/src/features/planning/components/ProviderFlightsDialog.jsx).
+
+*Posterior al commit verificado (CN-44, 1 de diciembre de 2026; sin desplegar
+en el VPS):* el panel explica que el vuelo demo se opera, se revisa y se
+factura como un vuelo real de esa aerolínea (llega a su portal y a «Por
+facturar») y que Finanzas puede cerrarlo sin cargo.
 
 ## Posiciones de Punta Cana y posición al azar (OCC a nivel NOC, PR A2)
 

@@ -318,6 +318,23 @@ verifica en «Permisos de aerolíneas». La línea de tiempo del contrato reúne
 todo el ciclo
 ([ADR-0024](../../docs/adr/0024-airline-permits-and-contract-lifecycle.md)).
 
+*Posterior al commit verificado (1 de diciembre de 2026; sin desplegar en el
+VPS):*
+
+- **Recontratar con cuentas del portal (CN-55).** La aprobación rechaza con
+  `airline_has_portal_account` a una aerolínea que todavía tiene cuentas
+  activas en el portal, también cuando su contrato anterior ya terminó; la
+  regla no cambia. La bandeja y el mensaje del error explican ahora el
+  camino: si el contrato anterior terminó, Superadministración desactiva esas
+  cuentas (Usuarios › eliminar usuario) y luego Contratos aprueba la
+  solicitud; si sigue vigente, se amplían los servicios con una enmienda o una
+  renovación, o se cancela la solicitud.
+- **Borrador sin paquetes (CN-42).** Si no hay paquetes elegibles, el panel de
+  paquetes del borrador dice si Finanzas no tiene ninguno publicado en esa
+  moneda o si ninguno cubre la vigencia, y que Finanzas los crea y publica en
+  Configuración › Paquetes, vigentes desde el inicio del contrato; después se
+  pulsa «Actualizar paquetes».
+
 ## Vigencia, firmas y ciclo de vida (fase 2)
 
 Desde la fase 2 del ciclo

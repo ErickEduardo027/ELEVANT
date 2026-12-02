@@ -91,6 +91,15 @@ ICAO si no tiene IATA): «AMERICAN AIRLINES (AA)». El servidor arma ese nombre
 en las opciones de Tesorería; el contrato HTTP no cambia
 ([lecturas](../../database/DevelopmentDB/Elevant.Persistence/Finance/FinanceTreasuryStore.Reads.cs)).
 
+*Posterior al commit verificado (CN-60, 1 de diciembre de 2026; sin desplegar
+en el VPS):* en el detalle de la factura, las líneas de una nota de crédito o
+de débito ya no se llaman «Línea 1…5»: cada una muestra el servicio, la
+operación y el importe de la línea de la factura con el mismo número, o su
+tipo («Paquete», «Exceso», «Mínimo») si es una línea de paquete; sin pareja,
+queda «Línea N». Es solo texto de Private Web: el contrato HTTP y el contenido
+de la nota no cambian
+([notas](../../frontend/private-web/src/features/finance/treasury/AdjustmentNotesPanel.jsx)).
+
 ## Portal de aerolínea
 
 La API publica lecturas bajo `/api/v1/airline/portal/treasury`
