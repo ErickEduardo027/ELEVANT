@@ -189,6 +189,9 @@ export default function PlanningPage({
       return;
     }
 
+    // CN-62: a coded refusal keeps the drawer open; the panel re-reads the options and names the agent's reasons.
+    if (outcome.reason === 'agent-not-eligible') return;
+
     if (outcome.refreshRequired) {
       setSelectedFlightId(null);
       setOptionsRetryToken(0);

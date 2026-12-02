@@ -310,6 +310,37 @@ describe('PlanningDrawer', () => {
     await waitFor(() => expect(shifts.read).toHaveBeenCalledWith(FLIGHT.turnaroundId, 'agent-2', expect.anything()));
   });
 
+  it('names the refused agent and its reasons, clears the choice and re-reads the options once (CN-62)', async () => {
+    const onAssign = vi.fn();
+    const { props, rerender } = renderDrawer({ onAssign });
+    const section = within(optionsSection());
+    await userEvent.click(section.getByRole('radio', { name: /Riley Ramp/ }));
+    await userEvent.click(section.getByRole('button', { name: 'Asignar operación' }));
+    expect(onAssign).toHaveBeenCalledWith('agent-1');
+
+    const error = Object.assign(new Error('El agente ya no es elegible para esta operación.'), {
+      code: 'agent-not-eligible', reasons: ['required_permit_missing', 'agent_inactive'], missingPermits: ['Carnet AILA'],
+    });
+    const refused = { status: 'error', data: null, error, reason: 'agent-not-eligible', refreshRequired: false };
+    rerender(<PlanningDrawer {...props} onAssign={onAssign} assignmentState={refused} />);
+
+    expect(section.getByRole('alert')).toHaveTextContent(
+      'Riley Ramp ya no es elegible: Agente inactivo, Le falta: Carnet AILA. Actualizamos las opciones: elija otro agente.');
+    expect(section.getByRole('radio', { name: /Riley Ramp/ })).not.toBeChecked();
+    expect(props.onRetryOptions).toHaveBeenCalledTimes(1);
+
+    rerender(<PlanningDrawer {...props} onAssign={onAssign} assignmentState={{ ...refused }} />);
+    expect(props.onRetryOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains a refusal without reasons with a generic text (CN-62)', () => {
+    const error = Object.assign(new Error('x'), { code: 'agent-not-eligible', reasons: [], missingPermits: [] });
+    renderDrawer({ assignmentState: { status: 'error', data: null, error, reason: 'agent-not-eligible', refreshRequired: false } });
+
+    expect(within(optionsSection()).getByRole('alert')).toHaveTextContent(
+      'El agente ya no es elegible para esta operación. Actualizamos las opciones: elija otro agente.');
+  });
+
   it('shows a loading state while authorized options are requested', () => {
     renderDrawer({
       optionsState: { status: 'loading', data: null, error: null, reason: null, recoverable: false },

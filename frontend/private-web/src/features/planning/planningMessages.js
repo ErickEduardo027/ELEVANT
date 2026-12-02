@@ -335,6 +335,10 @@ export const planningMessages = {
         hrAbsence: 'Gestión Humana tiene una ausencia aprobada para la fecha: si el agente trabajará, debe anularla.',
       },
       submitError: 'No fue posible confirmar la asignación.',
+      // CN-62: the coded 409 agent_not_eligible keeps the drawer open with the agent's reasons.
+      agentNotEligible: '{agent} ya no es elegible: {reasons}. Actualizamos las opciones: elija otro agente.',
+      agentNotEligibleGeneric: '{agent} ya no es elegible para esta operación. Actualizamos las opciones: elija otro agente.',
+      theAgent: 'El agente',
     },
     shift: {
       sessionEnded: 'La sesión terminó. Inicie sesión nuevamente.',
@@ -797,6 +801,9 @@ export const planningMessages = {
         hrAbsence: 'Human Resources has an approved absence for the date: if the agent will work, it must cancel it.',
       },
       submitError: 'The assignment could not be confirmed.',
+      agentNotEligible: '{agent} is no longer eligible: {reasons}. The options were refreshed: choose another agent.',
+      agentNotEligibleGeneric: '{agent} is no longer eligible for this operation. The options were refreshed: choose another agent.',
+      theAgent: 'The agent',
     },
     shift: {
       sessionEnded: 'Your session ended. Sign in again.',

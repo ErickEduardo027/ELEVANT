@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { billingUnitQuantity } from '../../../services/billingUnits';
 import { planningMessages } from '../planningMessages';
@@ -7,6 +7,7 @@ import { eligibilitySummary, ineligibleActions, orderedReasons, reasonTexts } fr
 
 const COVERAGE_PATH = '/admin-occ/position-coverage';
 const NO_ELIGIBLE_AGENTS = 'assignment.noEligibleAgents';
+const AGENT_NOT_ELIGIBLE = 'agent-not-eligible';
 
 function EmptyValue({ children }) {
   return <p className="text-sm text-text-secondary-light dark:text-text-secondary-dark">{children}</p>;
@@ -140,6 +141,28 @@ function IneligibleAgents({ agents, onScheduleShift }) {
   );
 }
 
+/** «Ana Pérez ya no es elegible: Turno no compatible, Le falta: Carnet AILA» (CN-62); generic without reasons. */
+function AssignmentError({ assignmentState, agentName }) {
+  const { t } = useTranslation(planningMessages);
+  const error = assignmentState.error;
+  let message = error?.message ?? t('assignment.submitError');
+  if (assignmentState.reason === AGENT_NOT_ELIGIBLE) {
+    const reasonLabels = t('assignment.reasons');
+    const reasons = reasonTexts(orderedReasons(error?.reasons ?? []), error?.missingPermits,
+      reason => reasonLabels[reason] ?? t('assignment.unknownReason'),
+      names => t('assignment.missingPermit', { names })).join(', ');
+    const agent = agentName ?? t('assignment.theAgent');
+    message = reasons ? t('assignment.agentNotEligible', { agent, reasons })
+      : t('assignment.agentNotEligibleGeneric', { agent });
+  }
+  return (
+    <p role="alert" data-testid="occ-assignment-error"
+      className="rounded-xl border border-status-danger/25 bg-status-danger/10 p-3 text-xs text-status-danger">
+      {message}
+    </p>
+  );
+}
+
 export default function OccAssignmentPanel({
   optionsState,
   assignmentState,
@@ -152,9 +175,23 @@ export default function OccAssignmentPanel({
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const optionVersion = `${optionsState.data?.turnaround?.id ?? ''}|${optionsState.etag ?? ''}`;
 
+  // The agent of the last submit, so a refusal names it even after the re-read drops it from the list (CN-62).
+  const [submittedAgentName, setSubmittedAgentName] = useState(null);
+  const handledErrorRef = useRef(null);
+  const assignmentError = assignmentState.error;
+  const refusedAsIneligible = assignmentState.status === 'error' && assignmentState.reason === AGENT_NOT_ELIGIBLE;
+
   useEffect(() => {
     setSelectedAgentId('');
   }, [optionVersion]);
+
+  // CN-62: once per refusal, the selection clears and the options are read again under the server's current rules.
+  useEffect(() => {
+    if (!refusedAsIneligible || !assignmentError || handledErrorRef.current === assignmentError) return;
+    handledErrorRef.current = assignmentError;
+    setSelectedAgentId('');
+    onRetryOptions?.();
+  }, [refusedAsIneligible, assignmentError, onRetryOptions]);
 
   if (!assignable) {
     return (
@@ -203,6 +240,7 @@ export default function OccAssignmentPanel({
   function submitAssignment(event) {
     event.preventDefault();
     if (!canSubmit) return;
+    setSubmittedAgentName(agents.find(agent => agent.id === selectedAgentId)?.displayName ?? null);
     onAssign(selectedAgentId);
   }
 
@@ -351,9 +389,7 @@ export default function OccAssignmentPanel({
       )}
 
       {assignmentState.status === 'error' && (
-        <p role="alert" className="rounded-xl border border-status-danger/25 bg-status-danger/10 p-3 text-xs text-status-danger">
-          {assignmentState.error?.message ?? t('assignment.submitError')}
-        </p>
+        <AssignmentError assignmentState={assignmentState} agentName={submittedAgentName} />
       )}
 
       <button

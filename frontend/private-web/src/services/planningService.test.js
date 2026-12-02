@@ -320,6 +320,35 @@ describe('planningService', () => {
     }
   );
 
+  it('keeps the drawer open on the coded 409 agent_not_eligible with its reasons and permits (CN-62)', async () => {
+    mocks.assignOccPlanningOperationWithMetadata.mockRejectedValue(new ElevantApiError({
+      kind: 'http', status: 409, code: 'agent_not_eligible', title: 'Sensitive detail',
+      reasons: ['shift_not_compatible', 'required_permit_missing'], missingPermits: ['Carnet AILA'],
+    }));
+
+    const error = await planningService
+      .assignPlanningOperation(turnaroundId, '30000000-0000-0000-0000-000000000001', '"planning-options-v1"')
+      .catch(reason => reason);
+
+    expect(error).toMatchObject({
+      status: 409, code: 'agent-not-eligible', problemCode: 'agent_not_eligible', refreshRequired: false,
+      reasons: ['shift_not_compatible', 'required_permit_missing'], missingPermits: ['Carnet AILA'],
+    });
+    expect(error.message).not.toContain('Sensitive detail');
+  });
+
+  it('keeps an agent_not_eligible refusal without reasons when the agent is no longer a candidate (CN-62)', async () => {
+    mocks.assignOccPlanningOperationWithMetadata.mockRejectedValue(new ElevantApiError({
+      kind: 'http', status: 409, code: 'agent_not_eligible',
+    }));
+
+    const error = await planningService
+      .assignPlanningOperation(turnaroundId, '30000000-0000-0000-0000-000000000001', '"planning-options-v1"')
+      .catch(reason => reason);
+
+    expect(error).toMatchObject({ code: 'agent-not-eligible', refreshRequired: false, reasons: [], missingPermits: [] });
+  });
+
   it('expires the session when an assignment returns HTTP 401', async () => {
     mocks.assignOccPlanningOperationWithMetadata.mockRejectedValue(
       new ElevantApiError({ kind: 'http', status: 401, title: 'Sensitive token detail' })
