@@ -46,6 +46,27 @@ async function openConsole(page, isolation, query = '', { demo = false, openAfte
   return { api, root, map: page.getByTestId('occ-map') };
 }
 
+// The words of the figures' labels drawn over two lines (round 3 of the QA of 2 December 2026, «cifras»): the line of
+// each letter is the top of its own range, so a word whose letters sit on more than one line was broken inside.
+function brokenWords(figures) {
+  return figures.locator('[data-occ-stat] dt span:not(.sr-only)').evaluateAll(labels => labels.flatMap(label => {
+    const text = label.firstChild;
+    if (!text || text.nodeType !== Node.TEXT_NODE) return [];
+    const range = document.createRange();
+    const tops = [...text.data].map((letter, at) => {
+      range.setStart(text, at);
+      range.setEnd(text, at + 1);
+      return Math.round(range.getBoundingClientRect().top);
+    });
+    const broken = [];
+    for (const match of text.data.matchAll(/\S+/g)) {
+      const lines = new Set(tops.slice(match.index, match.index + match[0].length));
+      if (lines.size > 1) broken.push(`${label.textContent}: ${match[0]}`);
+    }
+    return broken;
+  }));
+}
+
 // The console with its data on screen and its map still: the board answered, the band and the map drew everything.
 async function settled(page, map, { pause = false } = {}) {
   await expect(panel(page, 'Tablero').getByRole('tablist', { name: 'Vista del tablero' })).toBeVisible();
@@ -115,6 +136,9 @@ test.describe('the OCC console on the map engine', () => {
       await expect.poll(async () => Number.parseFloat(await map.evaluate(node =>
         node.style.getPropertyValue('--occ-map-inset-bottom')))).toBeGreaterThan(100);
       await expectConsoleFloats(page, map);
+      // Round 3 of the QA of 2 December 2026 (cifras): a label of the figures breaks between words only, never inside
+      // one («Completada» over «s» at 1366 px).
+      expect(await brokenWords(panel(page, 'Cifras de la jornada'))).toEqual([]);
       await shoot(page, testInfo, `u3-consola-abierta-${size.width}`);
     });
   }

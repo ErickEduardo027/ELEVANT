@@ -28,8 +28,13 @@ const FIGURES = Object.freeze([
 // «Sin recurs…» and «Completa…» at 1366 and 1440 px); OccStatTile's `compact` keeps the whole label in its title and
 // in the DOM, and the hint too. Below 1600 px the button says «Cifras» (OccFloatingPanel's `shortTitle`), so the
 // tiles get the width the long title took at 1440 px.
+// Round 3 of the QA of 2 December 2026 (cifras): at 1366 px «Completadas» still broke inside the word («Completada» over
+// «s»), as OccStatTile's compact label may break a word that does not fit. In the strip a label breaks between words
+// only: each tile is at least as wide as its longest word (min-content, without hyphens or a break inside a word), and
+// the six share what is left of the line.
 const STRIP_LIST = 'flex h-full flex-nowrap items-stretch divide-x divide-occ-line';
-const STRIP_TILE = 'min-w-0 flex-1 basis-0 px-1.5 py-1 min-[1600px]:px-3';
+const STRIP_TILE = '!min-w-min flex-1 basis-0 px-1.5 py-1 min-[1600px]:px-3 '
+  + '[&_dt_span]:hyphens-none [&_dt_span]:[overflow-wrap:normal]';
 
 /** The line a figure says of its count `figures[figure.detail]`, once it is above zero; `null` otherwise. */
 function detailOf(figure, figures, t) {
