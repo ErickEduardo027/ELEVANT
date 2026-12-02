@@ -835,3 +835,43 @@ describe('the push-back before the Service Order is signed (CN-24)', () => {
       }
     });
 });
+
+// CN-51: the sheet shows the stand as OCC's map does, «A1» and never «A01», whether the summary sends the stored code
+// or already the display one (the server sends the display code from lane L2 on). CN-36: an unsigned coordinator says
+// its signature is not required, and FIRMAR stays there, optional.
+describe('stand display code and the coordinator signature (CN-51, CN-36)', () => {
+  const positionIn = tree => {
+    const label = modal(tree).findAll(node => node.type === 'Text' && textOf(node) === 'Posición')[0];
+    return textOf(boxAbove(label).findAll(node => node.type === 'Text')[1]);
+  };
+  test.each([['A01', 'A1'], ['A1', 'A1'], ['BN06', 'BN6'], ['09A', '9A'], ['A11', 'A11'], [null, '—']])(
+    'the sheet shows the stored stand %p as %p', async (position, shown) => {
+      const tree = await render([serviceOrderWith({ position })]);
+      await openSheet(tree);
+      expect(positionIn(tree)).toBe(shown);
+    });
+
+  const NOT_REQUIRED = 'Sin firma del coordinador · no requerida';
+  const notRequiredIn = scope => scope.findAll(node => node.type === 'Text' && textOf(node) === NOT_REQUIRED);
+  test('an unsigned coordinator says it is not required and keeps its FIRMAR', async () => {
+    const tree = await render([serviceOrder(), flightReport()]);
+    const row = documentRow(tree, 'Reporte de Vuelo');
+    expect(notRequiredIn(row)).toHaveLength(1);
+    expect(signButtons(row).map(button => button.props.accessibilityLabel)).toEqual(['Firmar: Coordinador']);
+    expect(signButtons(row)[0].props.disabled).toBe(false);
+    expect(notRequiredIn(documentRow(tree, 'Orden de Servicio'))).toHaveLength(0);
+  });
+
+  test('the line also shows once the execution is closed, and goes when the coordinator signed or waits to send',
+    async () => {
+      let tree = await render([flightReport()], { executionOpen: false });
+      expect(notRequiredIn(documentRow(tree, 'Reporte de Vuelo'))).toHaveLength(1);
+      tree = await render([flightReport({ isFullySigned: true,
+        signatures: [{ role: 'Coordinator', signerName: 'Riley Ramp', signedAt: '2026-10-05T15:00:00Z' }] })]);
+      expect(notRequiredIn(tree.root)).toHaveLength(0);
+      tree = await render([flightReport()], { items: [{ idempotencyKey: '91000000-0000-4000-8000-000000000010',
+        state: 'pending', attempts: 0, createdAt: '2026-10-05T15:00:00.000Z', command: { kind: 'signature',
+          operationId: OPERATION_ID, documentKind: 'FlightReport', role: 'Coordinator', signerName: 'Riley Ramp' } }] });
+      expect(notRequiredIn(tree.root)).toHaveLength(0);
+    });
+});

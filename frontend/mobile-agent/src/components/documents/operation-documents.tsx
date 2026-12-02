@@ -34,6 +34,7 @@ import { billingUnitAbbreviation } from '../../utils/billing-units';
 import { missingFlightData, orderFlightDataWarning } from '../../utils/flight-data';
 import { PUSHBACK_BEFORE_SIGNING } from '../../features/assigned-operations/pushback-recorded';
 import { isValidSignerIdentification, normalizeSignerIdentification } from '../../utils/signer-identification';
+import { standDisplayCode } from '../../utils/stand-codes';
 
 const TITLES: Record<OperationDocumentKind, string> = {
   ServiceOrder: 'Orden de Servicio',
@@ -54,6 +55,8 @@ const AVIAM_ROLES = new Set<OperationSignatureRole>(['AviamAgent', 'Coordinator'
 
 /** N3 (D-N3): beside a form whose signatures the hand-off to OCC does not wait for. */
 const NOT_NEEDED_FOR_HANDOFF = 'No hace falta para entregar a OCC';
+/** CN-36: the coordinator's signature is never required; FIRMAR stays there, optional. */
+const COORDINATOR_NOT_REQUIRED = 'Sin firma del coordinador · no requerida';
 /** N4 (D-N4): under the Service Order's total, on the tablet only; the PDF keeps its own wording. */
 const SUBTOTAL_NOTE = 'Subtotal a precio de contrato, sin ITBIS. El importe final lo calcula Finanzas al facturar.';
 const SURCHARGES_NOTE = 'Los recargos listados se valoran al facturar.';
@@ -237,6 +240,8 @@ function DocumentRow({ document, queued, editable, executionOpen, flightDataWarn
                 <Text style={[styles.roleDetail, { color: colors.warning }]}>
                   Los datos cambiaron después de la firma: hay que firmar de nuevo.
                 </Text>)}
+              {!signature && !pending && !stale && role === 'Coordinator' && (
+                <Text style={styles.roleDetail}>{COORDINATOR_NOT_REQUIRED}</Text>)}
             </View>
             {tone ? (
               <View style={[styles.chip, { backgroundColor: tone.bg }]}>
@@ -316,7 +321,7 @@ function SignSheet({ document, role, defaultName, charterFlight, flightDataWarni
         <Fact label="Vuelos" value={[summary.flightIn, summary.flightOut].filter(Boolean).join(' / ') || '—'} />
         <Fact label="Matrícula" value={summary.registration ?? '—'} />
         <Fact label="Aeronave" value={summary.aircraftType ?? '—'} />
-        <Fact label="Posición" value={summary.position ?? '—'} />
+        <Fact label="Posición" value={summary.position ? standDisplayCode(summary.position) : '—'} />
         <Fact label="Pasajeros" value={`${summary.passengersIn ?? '—'} llegan · ${summary.passengersOut ?? '—'} salen`} />
         <Fact label="MTOW" value={summary.mtowKg ? `${summary.mtowKg.toLocaleString('es-DO')} kg` : '—'} />
       </View>
