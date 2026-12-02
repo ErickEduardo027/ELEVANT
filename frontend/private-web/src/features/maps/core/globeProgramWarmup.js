@@ -93,12 +93,12 @@ function iconIsSdf(map, layer) {
  * ProgramConfiguration class `Configuration` (constructor(layer, zoom, filterProperties)) as SymbolBucket builds its
  * text and icon sets: a text draws with symbolSDF (symbolTextAndIcon when its text carries images), an icon with
  * symbolSDF or symbolIcon after its image (both when the image is an expression). Answers [] when the map does not
- * say its layers.
+ * say its layers. `onGlobeOnly: false` (SEG-05, 1-dic) keeps the layers that start where the globe is Mercator again.
  */
-export function symbolProgramVariants(map, Configuration) {
+export function symbolProgramVariants(map, Configuration, { onGlobeOnly = true } = {}) {
   const ids = typeof map?.getLayersOrder === 'function' ? map.getLayersOrder() : [];
   const zoom = typeof map?.getZoom === 'function' ? map.getZoom() : 0;
-  const globeBelow = globeMaxZoom(map);
+  const globeBelow = onGlobeOnly ? globeMaxZoom(map) : Infinity;
   const variants = [];
   const add = (name, programConfiguration) => variants.push({
     name, programConfiguration, showOverdrawInspector: false, useTerrain: false, defines: [],
@@ -223,6 +223,104 @@ export function createGlobeProgramWarmup(map, {
     warmed.add(key);
     try {
       original.call(cache, { ...variant, projectionShaderVariant: globe });
+    } catch {
+      // A program that does not link is MapLibre's to report when it draws it; the warm-up drops it.
+    }
+    kick();
+  }
+
+  function kick() {
+    if (stopped || cancel !== null || retry !== null || pending.size === 0) return;
+    cancel = requestIdle(step);
+  }
+
+  return { kick, stop, pendingCount: () => pending.size, warmedCount: () => warmed.size };
+}
+
+/**
+ * SEG-05 (1-dic): the Mercator programs of the symbol layers, linked at rest before a zoom first draws them. The QA
+ * of 29-nov still measured one long task (128-158 ms) on the first «Seguir en 3D» of a new page: MapLibre linking, in
+ * that frame, the program of a symbol layer the map had not drawn yet (the ramp's words start at a closer zoom). The
+ * Mercator warm-up (programWarmup.js) draws no symbols (they need glyphs, images and placement), so this one plans the
+ * symbol programs of the visible layers with MapLibre's own ProgramConfiguration, as the globe's warm-up does, and links
+ * each one MapLibre has not linked yet with the Mercator variant, one per idle callback, only with the map at rest.
+ *
+ * - It wraps the painter's ProgramCache.getProgram (stacked on the globe's wrapper on Monitoreo): from the calls it
+ *   learns the ProgramConfiguration class and the Mercator variant, and which programs the map already drew.
+ * - Answers { kick, stop, pendingCount, warmedCount } as createGlobeProgramWarmup; nothing runs without a program
+ *   cache. `busy()` says a step of the Mercator warm-up is on the map: meanwhile nothing is linked.
+ */
+export function createMercatorSymbolWarmup(map, {
+  requestIdle = defaultRequestIdle, retryMs = GLOBE_WARMUP_RETRY_MS, busy = () => false,
+} = {}) {
+  const cache = map?.painter?.programCache;
+  if (!cache || typeof cache.getProgram !== 'function') return INERT;
+  const original = cache.getProgram;
+  // The warm-up links with the cache's own method (not the globe's wrapper, which would queue the globe variant of a
+  // ramp's words the globe never draws); a cache without one in its class (the tests' fakes) with what it has.
+  const own = Object.getPrototypeOf(cache)?.getProgram;
+  const link = typeof own === 'function' ? own : original;
+  const pending = new Map();
+  const warmed = new Set();
+  let mercator = null;
+  let planned = false;
+  let cancel = null;
+  let retry = null;
+  let stopped = false;
+
+  function wrapped(variant) {
+    const program = original.call(this, variant);
+    if (!stopped && variant?.projectionShaderVariant?.name === MERCATOR_SHADER_VARIANT) {
+      mercator = variant.projectionShaderVariant;
+      const key = variantKey(variant);
+      if (!warmed.has(key)) {
+        warmed.add(key);
+        pending.delete(key);
+      }
+      const Configuration = variant.programConfiguration?.constructor;
+      if (!planned && typeof Configuration === 'function' && typeof variant.programConfiguration.cacheKey === 'string') {
+        planned = true;
+        for (const symbol of symbolProgramVariants(map, Configuration, { onGlobeOnly: false })) {
+          const symbolKey = variantKey(symbol);
+          if (!warmed.has(symbolKey) && !pending.has(symbolKey)) pending.set(symbolKey, symbol);
+        }
+      }
+    }
+    return program;
+  }
+  cache.getProgram = wrapped;
+
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    cancel?.();
+    cancel = null;
+    if (retry !== null) clearTimeout(retry);
+    retry = null;
+    pending.clear();
+    if (cache.getProgram === wrapped) cache.getProgram = original;
+  }
+
+  function step() {
+    cancel = null;
+    if (stopped) return;
+    if (map.painter?.programCache !== cache) {
+      stop();
+      return;
+    }
+    if (mercator === null || pending.size === 0) return;
+    if (map.isMoving?.() || busy() === true) {
+      retry = setTimeout(() => {
+        retry = null;
+        kick();
+      }, retryMs);
+      return;
+    }
+    const [key, variant] = pending.entries().next().value;
+    pending.delete(key);
+    warmed.add(key);
+    try {
+      link.call(cache, { ...variant, projectionShaderVariant: mercator });
     } catch {
       // A program that does not link is MapLibre's to report when it draws it; the warm-up drops it.
     }

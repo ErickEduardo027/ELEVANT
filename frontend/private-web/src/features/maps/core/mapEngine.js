@@ -1,7 +1,7 @@
 import { BASEMAP_SOURCE_ID, SLOT_GROUP, nextSlot, slotMarkerId } from '../style/occStyle';
 import { collapseCompactAttribution } from './attribution';
 import { mercatorCameraForBounds } from './cameraPresets';
-import { createGlobeProgramWarmup } from './globeProgramWarmup';
+import { createGlobeProgramWarmup, createMercatorSymbolWarmup } from './globeProgramWarmup';
 import { occSky } from './mapSky';
 import { startProgramWarmup } from './programWarmup';
 import { ensureWorkerUrl } from './workerUrl';
@@ -235,6 +235,10 @@ export function createMapEngine({
   // linked at rest before «0 Mundo» needs it (core/globeProgramWarmup.js), and the program cache it wraps.
   let globeWarmup = null;
   let globeWarmupCache = null;
+  // SEG-05 (1-dic): the Mercator programs of the symbol layers, linked at rest (createMercatorSymbolWarmup), and the
+  // program cache it wraps.
+  let symbolWarmup = null;
+  let symbolWarmupCache = null;
   // SEG-05: the warm-up of MapLibre's programs running now (startProgramWarmup) and the first idle it waits for.
   let programWarmup = null;
   let warmupOnIdle = null;
@@ -476,6 +480,9 @@ export function createMapEngine({
     globeWarmup?.stop();
     globeWarmup = null;
     globeWarmupCache = null;
+    symbolWarmup?.stop();
+    symbolWarmup = null;
+    symbolWarmupCache = null;
     if (map === null) return;
     const removed = map;
     map = null;
@@ -1098,6 +1105,23 @@ export function createMapEngine({
           return;
         }
         globeWarmup.kick();
+      });
+    }
+    // SEG-05 (1-dic): at rest, the Mercator programs of the symbol layers not drawn yet (the ramp's words), one per idle
+    // callback, on every map that warms its programs and has a painter (MapLibre makes it in the constructor); after
+    // the globe's wrapper, on top of it, on Monitoreo.
+    if (warmPrograms && map.painter?.programCache) {
+      listen('idle', () => {
+        const cache = map.painter?.programCache ?? null;
+        if (cache === null) return;
+        if (symbolWarmupCache !== cache) {
+          symbolWarmup?.stop();
+          symbolWarmup = createMercatorSymbolWarmup(map, { busy: () => programWarmup?.drawing?.() === true });
+          symbolWarmupCache = cache;
+          map.triggerRepaint?.();
+          return;
+        }
+        symbolWarmup.kick();
       });
     }
     if (onIdle) listen('idle', () => onIdle());

@@ -1695,6 +1695,52 @@ describe('map engine', () => {
     expect(programCache.getProgram).toBe(own);
   });
 
+  it('a map with a painter links at rest the Mercator programs of its symbol layers not drawn yet (SEG-05, 1-dic)', () => {
+    const linked = [];
+    const programCache = {
+      programs: {},
+      getProgram(variant) {
+        const key = `${variant.name}${variant.programConfiguration?.cacheKey ?? ''}/${variant.projectionShaderVariant.name}`;
+        if (!this.programs[key]) linked.push(key);
+        this.programs[key] ||= { key };
+        return this.programs[key];
+      },
+    };
+    const own = programCache.getProgram;
+    const fake = createFakeMapLibre();
+    const Base = fake.module.Map;
+    fake.module.Map = class extends Base {
+      constructor(options) {
+        super(options);
+        this.painter = { programCache };
+      }
+    };
+    const context = ready(setup({ fake, style: buildOccStyle({ basemap: false }) }));
+    const { engine, map, state } = context;
+    class Configuration {
+      constructor(layer, zoom, filter) {
+        this.cacheKey = Object.keys(layer.paintSpec).filter(filter).map(key => `/u_${key}`).join('');
+      }
+    }
+    const stands = { type: 'symbol', id: 'stands', visibility: 'visible', minzoom: 15, paint: {},
+      paintSpec: { 'text-color': 1 }, layout: { get: () => null }, serialize: () => ({ layout: { 'text-field': 'x' } }) };
+    map.getLayersOrder = () => ['stands'];
+    const getLayer = map.getLayer.bind(map);
+    map.getLayer = id => (id === 'stands' ? stands : getLayer(id));
+    const idle = [];
+    vi.stubGlobal('requestIdleCallback', task => idle.push(task));
+    state.emit(map, 'idle');
+    expect(programCache.getProgram).not.toBe(own);
+    programCache.getProgram({ name: 'fill', programConfiguration: new Configuration({ paintSpec: {} }, 12, () => true),
+      projectionShaderVariant: { name: 'mercator' } });
+    state.emit(map, 'idle');
+    expect(idle.length).toBeGreaterThan(0);
+    while (idle.length > 0) idle.shift()();
+    expect(linked).toContain('symbolSDF/u_text-color/mercator');
+    engine.destroy();
+    expect(programCache.getProgram).toBe(own);
+  });
+
   it('a Mercator map wraps no program cache', () => {
     const context = ready(setup({ style: buildOccStyle({ basemap: false }) }));
     const programCache = { getProgram: () => ({}) };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  createGlobeProgramWarmup, GLOBE_ONLY_PROGRAMS, GLOBE_SHADER_VARIANT, globeMaxZoom, globeShaderVariant, symbolProgramVariants,
+  createGlobeProgramWarmup, createMercatorSymbolWarmup, GLOBE_ONLY_PROGRAMS, GLOBE_SHADER_VARIANT, globeMaxZoom, globeShaderVariant, symbolProgramVariants,
 } from './globeProgramWarmup';
 
 const MERCATOR = Object.freeze({ name: 'mercator', define: '#define MERCATOR', prelude: { vertexSource: 'm' } });
@@ -260,5 +260,113 @@ describe('the globe program warm-up (PERF-FLUIDEZ, 2026-11-29)', () => {
       .toEqual(['symbolSDF/u_text-color', 'symbolTextAndIcon/u_text-color', 'symbolSDF/u_icon-opacity',
         'symbolIcon/u_icon-opacity']);
     expect(symbolProgramVariants({}, Configuration)).toEqual([]);
+  });
+});
+
+describe('the Mercator symbol warm-up (SEG-05, 1-dic)', () => {
+  // MapLibre's ProgramConfiguration, in small: its cacheKey names the properties it binds of the filter.
+  class Configuration {
+    constructor(layer, zoom, filter) {
+      this.cacheKey = Object.keys(layer.paintSpec).filter(filter).map(key => `/u_${key}`).join('');
+    }
+  }
+  const symbol = (id, layout, paintSpec, extra = {}) => ({
+    type: 'symbol', id, visibility: 'visible', minzoom: undefined, paint: {}, paintSpec,
+    layout: { get: () => ({ value: { kind: 'constant', value: { name: layout['icon-image'] ?? '' } } }) },
+    serialize: () => ({ layout }), ...extra,
+  });
+
+  function mercatorMap({ moving = false } = {}) {
+    const { cache, linked } = fakeCache();
+    const layers = {
+      tags: symbol('tags', { 'text-field': ['get', 'cs'] }, { 'text-color': 1 }),
+      // The ramp's words: from zoom 15, where the globe is long gone; another configuration.
+      stands: symbol('stands', { 'text-field': ['get', 'code'] }, { 'text-color': 1, 'text-halo-width': 1 },
+        { minzoom: 15 }),
+    };
+    const map = {
+      painter: { programCache: cache },
+      style: { projection: { name: 'mercator' } },
+      isMoving: vi.fn(() => moving),
+      getLayersOrder: () => Object.keys(layers),
+      getLayer: id => layers[id],
+      getZoom: () => 12,
+      getProjection: () => ({ type: 'mercator' }),
+    };
+    return { map, cache, linked };
+  }
+  const drawWith = (cache, name, configuration) => cache.getProgram({
+    name, programConfiguration: configuration, projectionShaderVariant: MERCATOR, showOverdrawInspector: false,
+    useTerrain: false, defines: [],
+  });
+
+  it('links at rest, one per idle callback, the symbol programs the map has not drawn yet', () => {
+    const { map, cache, linked } = mercatorMap();
+    const idle = idleQueue();
+    const warmup = createMercatorSymbolWarmup(map, { requestIdle: idle.requestIdle });
+    // The first frame draws a fill and the tags: the warm-up learns the configuration and plans the symbols.
+    drawWith(cache, 'fill', new Configuration({ paintSpec: { 'fill-color': 1 } }, 12, () => true));
+    drawWith(cache, 'symbolSDF', new Configuration({ paintSpec: { 'text-color': 1 } }, 12, () => true));
+    expect(warmup.pendingCount()).toBe(1);
+    warmup.kick();
+    idle.runOne();
+    expect(linked.at(-1)).toBe('symbolSDF/u_text-color/u_text-halo-width/mercator');
+    expect(warmup.pendingCount()).toBe(0);
+    // «Seguir en 3D» reaches the ramp: its words draw from the cache, nothing is linked in that frame.
+    const before = linked.length;
+    drawWith(cache, 'symbolSDF', new Configuration({ paintSpec: { 'text-color': 1, 'text-halo-width': 1 } }, 15,
+      () => true));
+    expect(linked.length).toBe(before);
+    warmup.stop();
+  });
+
+  it('waits while the map moves or a step of the other warm-up is on the map', () => {
+    const { map, cache, linked } = mercatorMap({ moving: true });
+    const idle = idleQueue();
+    let busy = false;
+    const warmup = createMercatorSymbolWarmup(map, { requestIdle: idle.requestIdle, retryMs: 10, busy: () => busy });
+    drawWith(cache, 'fill', new Configuration({ paintSpec: {} }, 12, () => true));
+    const count = linked.length;
+    vi.useFakeTimers();
+    try {
+      warmup.kick();
+      idle.runOne();
+      expect(linked.length).toBe(count);
+      map.isMoving.mockReturnValue(false);
+      busy = true;
+      vi.advanceTimersByTime(10);
+      idle.runOne();
+      expect(linked.length).toBe(count);
+      busy = false;
+      vi.advanceTimersByTime(10);
+      idle.runOne();
+      expect(linked.length).toBe(count + 1);
+    } finally {
+      vi.useRealTimers();
+      warmup.stop();
+    }
+  });
+
+  it('puts the cache back on stop, and does nothing without a program cache', () => {
+    const { map, cache } = mercatorMap();
+    const original = cache.getProgram;
+    const warmup = createMercatorSymbolWarmup(map, { requestIdle: idleQueue().requestIdle });
+    expect(cache.getProgram).not.toBe(original);
+    warmup.stop();
+    expect(cache.getProgram).toBe(original);
+    expect(createMercatorSymbolWarmup({}).pendingCount()).toBe(0);
+  });
+
+  it('keeps, for the Mercator plan, the layers that start where the globe is Mercator again', () => {
+    const layers = { stands: symbol('stands', { 'text-field': 'x' }, { 'text-color': 1 }, { minzoom: 13 }) };
+    const map = {
+      getLayersOrder: () => Object.keys(layers),
+      getLayer: id => layers[id],
+      getZoom: () => 5,
+      getProjection: () => ({ type: ['interpolate', ['linear'], ['zoom'], 3.9, 'vertical-perspective', 5.85, 'mercator'] }),
+    };
+    expect(symbolProgramVariants(map, Configuration)).toEqual([]);
+    expect(symbolProgramVariants(map, Configuration, { onGlobeOnly: false }).map(variant => variant.name))
+      .toEqual(['symbolSDF']);
   });
 });
