@@ -50,7 +50,8 @@ const { ElevantApiError } = require('@elevant/api-client');
 const { enqueueFlightReportCommand, readFlightReportOutbox, pendingFor, isDiscardableWhileWaiting } =
   require('../src/synchronization/flight-report-outbox');
 const { recordMilestone, saveFlightData, markDamage, flushFlightReport, subscribeFlightReport, resetFlightReportForTests,
-  discardFlightReportItem, retryFlightReportItem, FLIGHT_REPORT_SCREEN_WAIT_MS, flightReportOutcomeKeysForTests } =
+  discardFlightReportItem, retryFlightReportItem, FLIGHT_REPORT_SCREEN_WAIT_MS, flightReportOutcomeKeysForTests,
+  sendFlightReportCommand } =
   require('../src/services/flight-report');
 const walkaroundPhotos = require('../src/storage/walkaround-photos');
 const { startAssignedRampOperation } = require('../src/services/ramp-operation-start');
@@ -611,6 +612,40 @@ describe('a screen waits 20 s at most for ELEVANT (CN-53)', () => {
     expect(mockApi.startRampOperation).toHaveBeenCalledWith(operationId, installationId, waiting.idempotencyKey,
       undefined, { startedAt: '2026-11-04T16:00:00.000Z' });
     expect(await readFlightReportOutbox(accountId)).toEqual([]);
+  });
+
+  test('a screen that gives up never takes the answer from a newer tap of the same key', async () => {
+    const answer = hanging();
+    mockApi.startRampOperation.mockReturnValueOnce(answer.promise);
+    const first = startAssignedRampOperation(operationId);
+    await jest.advanceTimersByTimeAsync(10_000);
+    // The agent left, came back and tapped again: the same start, with its key, waits a second time.
+    const again = startAssignedRampOperation(operationId);
+    await jest.advanceTimersByTimeAsync(10_000);
+    await expect(first).resolves.toMatchObject({ state: 'queued' });
+
+    await jest.advanceTimersByTimeAsync(5_000);
+    answer.resolve(started());
+    await expect(again).resolves.toMatchObject({ state: 'confirmed', response: { operation: { status: 'InProgress' } } });
+    expect(mockApi.startRampOperation).toHaveBeenCalledTimes(1);
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
+  });
+
+  test('a refusal that comes after one screen gave up still reaches the newer tap of the same key', async () => {
+    const answer = hanging();
+    mockApi.transitionRampOperationService.mockReturnValueOnce(answer.promise);
+    const first = transitionRampOperationService(operationId, serviceId, completedRequest, { serviceName: 'Equipaje' });
+    await jest.advanceTimersByTimeAsync(10_000);
+    const [waiting] = await readFlightReportOutbox(accountId);
+    const again = sendFlightReportCommand(waiting.command, { idempotencyKey: waiting.idempotencyKey, discardRefused: true });
+    again.catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(10_000);
+    await expect(first).resolves.toEqual({ state: 'queued' });
+
+    answer.reject(new ElevantApiError({ status: 409, code: 'time_outside_operation_window' }));
+    await expect(again).rejects.toMatchObject({ code: 'conflict' });
+    expect(await readFlightReportOutbox(accountId)).toEqual([]);
+    expect(flightReportOutcomeKeysForTests()).toEqual([]);
   });
 
   test('an answer that arrived within the 20 s is the screen’s, even while the queue goes on', async () => {

@@ -76,10 +76,12 @@ const MAXIMUM_OUTCOMES = 200;
  */
 export const FLIGHT_REPORT_SCREEN_WAIT_MS = 20_000;
 /**
- * CN-53: the commands whose screen stopped waiting. Their answer reaches the screens through the queue (the items and
- * the revisions), so it is not kept for anyone; a final answer also ends the mark.
+ * CN-53: how many screens wait for each command right now. Only their answers are kept: a command nobody waits for any
+ * more (every screen gave up after FLIGHT_REPORT_SCREEN_WAIT_MS, or got its answer) reaches the screens through the queue
+ * (the items and the revisions). Counted per waiter, so one screen giving up never takes the answer from another screen
+ * that sends the same key again.
  */
-const abandoned = new Set<string>();
+const waiters = new Map<string, number>();
 /** Accounts whose commands reserved by an older version were already moved into the queue. */
 const importedAccounts = new Set<string>();
 
@@ -91,21 +93,25 @@ function publish(change: Partial<FlightReportSnapshot>) {
 function remember(idempotencyKey: string, outcome: CommandOutcome) {
   const key = idempotencyKey.toLowerCase();
   outcomes.delete(key);
-  if (abandoned.has(key)) {
-    if (outcome.state !== 'waiting') abandoned.delete(key);
-    return;
-  }
+  if (!waiters.has(key)) return;
   outcomes.set(key, outcome);
   while (outcomes.size > MAXIMUM_OUTCOMES) outcomes.delete(outcomes.keys().next().value as string);
 }
 
-/** CN-53: nobody waits for this command any more; what the queue learns about it is not kept. */
-function abandon(idempotencyKey: string) {
-  const key = idempotencyKey.toLowerCase();
+/** CN-53: a screen starts waiting for this command. */
+function waitFor(key: string) {
+  waiters.set(key, (waiters.get(key) ?? 0) + 1);
+}
+
+/** CN-53: a screen stops waiting for this command; once nobody waits, what the queue learns about it is not kept. */
+function stopWaiting(key: string) {
+  const left = (waiters.get(key) ?? 1) - 1;
+  if (left > 0) {
+    waiters.set(key, left);
+    return;
+  }
+  waiters.delete(key);
   outcomes.delete(key);
-  abandoned.delete(key);
-  abandoned.add(key);
-  while (abandoned.size > MAXIMUM_OUTCOMES) abandoned.delete(abandoned.values().next().value as string);
 }
 
 /**
@@ -189,21 +195,25 @@ export async function sendFlightReportCommand(command: FlightReportCommand, opti
   const identity = await getMobileSessionIdentity();
   const accountId = identity.session.actor.accountId;
   const idempotencyKey = (options.idempotencyKey ?? Crypto.randomUUID()).toLowerCase();
-  publish({ items: await enqueueFlightReportCommand(accountId, command, idempotencyKey, serverNow(), options.replaces) });
-  outcomes.delete(idempotencyKey);
-  // The same key sent again: a screen waits for it once more.
-  abandoned.delete(idempotencyKey);
-  const finished = await flushedWithin(FLIGHT_REPORT_SCREEN_WAIT_MS);
-  const outcome = outcomes.get(idempotencyKey);
+  // The same key sent again: this screen waits for it as well, and an answer kept for nobody is not reused.
+  if (!waiters.has(idempotencyKey)) outcomes.delete(idempotencyKey);
+  waitFor(idempotencyKey);
+  let outcome: CommandOutcome | undefined;
+  let finished: boolean;
+  try {
+    publish({ items: await enqueueFlightReportCommand(accountId, command, idempotencyKey, serverNow(), options.replaces) });
+    finished = await flushedWithin(FLIGHT_REPORT_SCREEN_WAIT_MS);
+    outcome = outcomes.get(idempotencyKey);
+  } finally {
+    stopWaiting(idempotencyKey);
+  }
   if (!finished && outcome?.state !== 'sent' && outcome?.state !== 'blocked') {
     // CN-53: the queue is still on its way (a connection that hangs after airplane mode, a long run): the command is
     // on the device with its key and goes out on its own; the screen learns the answer from the queue.
-    abandon(idempotencyKey);
     const issue = outcome?.issue;
     if (issue && sessionFailure(issue)) throw issue;
     return { state: 'queued', idempotencyKey, ...(issue ? { issue } : {}) };
   }
-  outcomes.delete(idempotencyKey);
   if (outcome?.state === 'sent') return { state: 'sent', result: outcome.result, idempotencyKey };
   if (outcome?.state === 'blocked') {
     if (options.discardRefused) publish({ items: await updateFlightReportItem(accountId, idempotencyKey, 'remove') });
@@ -642,7 +652,6 @@ function transitionRank(entry: LegacyRampCommand) {
 
 /** The agent discards a command the server rejected, after reviewing it in «Sincronización». */
 export async function discardFlightReportItem(idempotencyKey: string) {
-  abandoned.delete(idempotencyKey.toLowerCase());
   const identity = await getMobileSessionIdentity();
   const discarded = snapshot.items.find(item => item.idempotencyKey === idempotencyKey);
   if (discarded?.command.kind === 'damagePhoto') forgetWalkaroundPhoto(discarded.command.fileUri);
@@ -672,7 +681,7 @@ export async function retryFlightReportItem(idempotencyKey: string) {
 export function resetFlightReportForTests() {
   snapshot = { items: [], syncing: false, confirmed: {}, documents: {}, charters: {}, revisions: {} };
   outcomes.clear();
-  abandoned.clear();
+  waiters.clear();
   importedAccounts.clear();
   lastStop = undefined;
 }
