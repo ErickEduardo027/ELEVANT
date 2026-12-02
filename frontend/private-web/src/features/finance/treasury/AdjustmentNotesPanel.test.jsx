@@ -65,3 +65,30 @@ it('names the issued note by its e-NCF in the notice (4-N17)', async () => {
         'Nota de crédito electrónica E340000000002 emitida. Los cobros y las devoluciones se gestionan por separado.');
     expect(screen.getByRole('button', { name: 'Descargar PDF de Nota de crédito electrónica E340000000002' })).toBeInTheDocument();
 });
+
+it('names each line of the note by its service, operation and amount instead of «Línea N» (CN-60)', async () => {
+    const second = { ...line, invoiceLineId: 'l-2', lineNumber: 2 };
+    const third = { ...line, invoiceLineId: 'l-3', lineNumber: 3 };
+    vi.mocked(api.getTreasuryAdjustments).mockResolvedValue({ ...adjustments([]), lines: [line, second, third] });
+    const invoiceLines = [
+        { lineNumber: 1, kind: 'Service', operationCode: 'PUJ-20261130-002', serviceCode: 'CLN', serviceName: 'Limpieza de interior', amount: 120 },
+        { lineNumber: 2, kind: 'Excess', operationCode: 'PUJ-20261130-003', serviceCode: 'GPU', serviceName: 'Planta eléctrica', amount: 45.5 },
+    ];
+    const user = userEvent.setup();
+    render(<DepartmentAccessProvider observe={false} initialAccess={administratorAccess('finance',
+        ['finance.adjustments.read', 'finance.adjustments.create'])}>
+        <AdjustmentNotesPanel invoiceId="i-1" invoiceNumber="E310000000001" currencyCode="USD" invoiceLines={invoiceLines} />
+    </DepartmentAccessProvider>);
+    await user.click(await screen.findByRole('button', { name: 'Emitir nota' }));
+    const dialog = screen.getByRole('dialog', { name: 'Emitir nota de ajuste' });
+    const money = (value) => api.formatTreasuryMoney(value, 'USD');
+    expect(within(dialog).getByRole('group', { name: `Línea 1 · Limpieza de interior · PUJ-20261130-002 · ${money(120)}` })).toBeInTheDocument();
+    // A package excess line says its kind.
+    expect(within(dialog).getByRole('group', { name: `Línea 2 · Exceso · Planta eléctrica · PUJ-20261130-003 · ${money(45.5)}` })).toBeInTheDocument();
+    // Without a matching invoice line it stays «Línea N».
+    expect(within(dialog).getByRole('group', { name: 'Línea 3' })).toBeInTheDocument();
+    // The inputs keep a specific accessible name.
+    expect(within(dialog).getByLabelText('Cantidad línea 1 · Limpieza de interior')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Importe línea 2 · Planta eléctrica (USD)')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Cantidad línea 3')).toBeInTheDocument();
+});

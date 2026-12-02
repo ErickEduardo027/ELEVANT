@@ -279,8 +279,8 @@ function DemoFlightForm({ data, standsLoadable, limitReached, maxActive, busy, e
               aria-describedby={`${id}-airline`} onChange={event => set('airlineId', event.target.value)}
               options={airlines.map(airline => ({ value: airline.id, label: airline.name }))} /></label>
           <p id={`${id}-airline`} className={`mt-1 text-xs ${muted}`}>
-            Solo aerolíneas con contrato vigente hoy en la estación. El vuelo se opera y se factura como cualquier otro: use
-            una aerolínea de prueba.</p>
+            Solo aerolíneas con contrato vigente hoy en la estación. El vuelo demo se opera, se revisa y se factura como un
+            vuelo real de esa aerolínea (llega a su portal y a «Por facturar»); Finanzas puede cerrarlo sin cargo.</p>
         </div>
         <label className="block text-xs font-semibold">Origen
           <TitledSelect className={fieldClass} value={originIata} disabled={busy || !airports.length}

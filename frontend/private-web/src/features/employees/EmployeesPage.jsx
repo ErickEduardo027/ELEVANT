@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Drawer from '../../components/Drawer';
 import EmptyState from '../../components/EmptyState';
 import FilterBar from '../../components/FilterBar';
@@ -7,6 +7,7 @@ import StackedTable from '../../components/StackedTable';
 import StatusBadge from '../../components/StatusBadge';
 import Tabs from '../../components/Tabs';
 import { useOptionalDepartmentAccess } from '../access/DepartmentAccessContext';
+import { useAppSearchParams } from '../../hooks/useAppSearchParams';
 import { UsersIcon } from '../shell/components/icons';
 import { createPrivateWebAccountChangeObserver } from '../../services/accountChangeObserver';
 import { DEPARTMENTS, DEPARTMENT_LABELS } from '../../services/departmentGovernanceService';
@@ -73,7 +74,15 @@ export default function EmployeesPage() {
   const canTerminate = Boolean(access?.can('human_resources.employees.delete'));
   // ADR-0047: Puestos is a tab of Empleados, not an entry of the menu.
   const canReadPositions = Boolean(access?.can('human_resources.positions.read'));
-  const [tab, setTab] = useState('employees');
+  // The tab lives in the address (?tab=positions), so a link can open Puestos without a menu entry (CN-61).
+  const [searchParams, setSearchParams] = useAppSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const tab = (requestedTab === 'positions' && canReadPositions) || (requestedTab === 'pending' && canCreate) ? requestedTab : 'employees';
+  const setTab = useCallback(id => setSearchParams(current => {
+    const next = new URLSearchParams(current);
+    if (id === 'employees') next.delete('tab'); else next.set('tab', id);
+    return next;
+  }, { replace: true, shallow: true }), [setSearchParams]);
   const [filters, setFilters] = useState({ department: '', status: 'Active', search: '' });
   const [page, setPage] = useState(null);
   const [options, setOptions] = useState(null);
@@ -95,7 +104,22 @@ export default function EmployeesPage() {
     }
   }, [filters]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { getEmployeeOptions().then(setOptions).catch(() => setOptions(null)); }, []);
+  // Only the latest read of the options applies: a slow first read never replaces a list reloaded after it.
+  const optionsRead = useRef(0);
+  useEffect(() => {
+    const read = ++optionsRead.current;
+    getEmployeeOptions().then(next => { if (read === optionsRead.current) setOptions(next); })
+      .catch(() => { if (read === optionsRead.current) setOptions(null); });
+  }, []);
+  // A position created from a form or from the Puestos tab is offered by every form at once (CN-61). The new options
+  // are returned so the form can choose the position only when it is offered.
+  const reloadOptions = useCallback(async () => {
+    const read = ++optionsRead.current;
+    const next = await getEmployeeOptions();
+    if (read === optionsRead.current) setOptions(next);
+    return next;
+  }, []);
+  const positionsChanged = useCallback(() => { reloadOptions().catch(() => {}); }, [reloadOptions]);
   useEffect(() => {
     if (tab !== 'pending' || !canCreate) return;
     listUnregisteredPersons().then(setUnregistered).catch(failure => {
@@ -180,7 +204,7 @@ export default function EmployeesPage() {
           )}
         </>
       ) : tab === 'positions' ? (
-        <PositionsPage />
+        <PositionsPage onChanged={positionsChanged} />
       ) : (
         <section className="space-y-3">
           <p className="text-sm text-text-secondary-light">Cuentas y agentes creados antes de los expedientes. Registra su documento real y su puesto.</p>
@@ -206,10 +230,10 @@ export default function EmployeesPage() {
           onEdit={() => setEditing({ employee: detail })} onTransfer={() => setTransfer(detail)} onTerminate={() => setTerminate(detail)} />}
       </Drawer>
       <EmployeeDrawer open={Boolean(editing)} employee={editing?.employee ?? null}
-        options={options} onClose={() => setEditing(null)} onSaved={done} />
-      <TransferModal employee={transfer} options={options} onClose={() => setTransfer(null)} onDone={done} />
+        options={options} onClose={() => setEditing(null)} onSaved={done} onPositionsChanged={reloadOptions} />
+      <TransferModal employee={transfer} options={options} onClose={() => setTransfer(null)} onDone={done} onPositionsChanged={reloadOptions} />
       <TerminateModal employee={terminate} onClose={() => setTerminate(null)} onDone={done} />
-      <RegisterDrawer person={registering} options={options} onClose={() => setRegistering(null)} onSaved={done} />
+      <RegisterDrawer person={registering} options={options} onClose={() => setRegistering(null)} onSaved={done} onPositionsChanged={reloadOptions} />
     </div>
   );
 }

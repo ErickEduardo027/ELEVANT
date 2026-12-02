@@ -11,6 +11,23 @@ const field = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3
 const primary = 'min-h-[40px] rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const secondary = 'min-h-[36px] rounded-lg border border-black/10 px-3 py-1 text-xs font-semibold disabled:opacity-50 dark:border-white/10';
 
+/** The kinds of an invoice line, as «Facturas» names them (CN-60 reuses them to name the lines of a note). */
+export const INVOICE_LINE_KIND_LABELS = Object.freeze({ Service: 'Servicio', Charge: 'Cargo', Adjustment: 'Ajuste', Package: 'Paquete', Excess: 'Exceso', Minimum: 'Mínimo' });
+
+/**
+ * CN-60: an adjustment line named by the invoice line it adjusts (matched by its number): kind (when it is not a plain
+ * service), service, operation and amount. Without a match it stays «Línea N».
+ */
+export function adjustmentLineLabel(line, invoiceLines, currencyCode) {
+  const source = (invoiceLines ?? []).find(item => item.lineNumber === line.lineNumber);
+  if (!source) return { title: `Línea ${line.lineNumber}`, service: '' };
+  const kind = source.kind && source.kind !== 'Service' ? INVOICE_LINE_KIND_LABELS[source.kind] ?? source.kind : '';
+  const service = source.serviceName || source.serviceCode || '';
+  const parts = [`Línea ${line.lineNumber}`, kind, service, source.operationCode,
+    source.amount === null || source.amount === undefined ? '' : money(source.amount, currencyCode)];
+  return { title: parts.filter(Boolean).join(' · '), service };
+}
+
 /** 4-N17: the note's PDF (its e-NCF, the frozen ITBIS of each line), with its own recoverable error. */
 function NotePdfButton({ note }) {
   const [state, setState] = useState({ busy: false, error: '' });
@@ -29,7 +46,7 @@ function NotePdfButton({ note }) {
   </div>;
 }
 
-export default function AdjustmentNotesPanel({ invoiceId, invoiceNumber, currencyCode, onChanged, onOpenInvoice }) {
+export default function AdjustmentNotesPanel({ invoiceId, invoiceNumber, currencyCode, invoiceLines, onChanged, onOpenInvoice }) {
   const { access } = useDepartmentAccess(); const canRead = Boolean(access?.can('finance.adjustments.read'));
   const [data, setData] = useState(null); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const [form, setForm] = useState(null); const [busy, setBusy] = useState(false);
@@ -96,9 +113,11 @@ export default function AdjustmentNotesPanel({ invoiceId, invoiceNumber, currenc
         <div className="max-h-72 space-y-3 overflow-y-auto">{form.source.lines.map(line => {
           const quantity = form.kind === 'Credit' ? line.creditQuantityRemaining : line.debitQuantityRemaining;
           const amount = form.kind === 'Credit' ? line.creditAmountRemaining : line.debitAmountRemaining;
-          return <fieldset key={line.invoiceLineId} className="rounded-lg border border-black/10 p-3 dark:border-white/10"><legend className="px-1 text-xs font-semibold">Línea {line.lineNumber}</legend><div className="grid grid-cols-2 gap-3">
-            <label className="text-xs">Cantidad línea {line.lineNumber}<input type="number" min={quantity === 0 ? 0 : '0.0001'} max={quantity} step="0.0001" value={form.values[line.invoiceLineId]?.quantity ?? ''} disabled={busy || amount <= 0} onChange={event => update(line.invoiceLineId, 'quantity', event.target.value)} className={field} /></label>
-            <label className="text-xs">Importe línea {line.lineNumber} ({currencyCode ?? 'moneda de factura'})<input type="number" min="0.0001" max={amount} step="0.0001" value={form.values[line.invoiceLineId]?.amount ?? ''} disabled={busy || amount <= 0} onChange={event => update(line.invoiceLineId, 'amount', event.target.value)} className={field} /></label>
+          const label = adjustmentLineLabel(line, invoiceLines, currencyCode);
+          const named = label.service ? <span className="sr-only"> · {label.service}</span> : null;
+          return <fieldset key={line.invoiceLineId} className="rounded-lg border border-black/10 p-3 dark:border-white/10"><legend className="px-1 text-xs font-semibold">{label.title}</legend><div className="grid grid-cols-2 gap-3">
+            <label className="text-xs">Cantidad línea {line.lineNumber}{named}<input type="number" min={quantity === 0 ? 0 : '0.0001'} max={quantity} step="0.0001" value={form.values[line.invoiceLineId]?.quantity ?? ''} disabled={busy || amount <= 0} onChange={event => update(line.invoiceLineId, 'quantity', event.target.value)} className={field} /></label>
+            <label className="text-xs">Importe línea {line.lineNumber}{named} ({currencyCode ?? 'moneda de factura'})<input type="number" min="0.0001" max={amount} step="0.0001" value={form.values[line.invoiceLineId]?.amount ?? ''} disabled={busy || amount <= 0} onChange={event => update(line.invoiceLineId, 'amount', event.target.value)} className={field} /></label>
           </div></fieldset>;
         })}</div>
         <label className="block text-xs font-semibold">Nota relacionada (opcional)<select value={form.relatedNoteId} disabled={busy} onChange={event => setForm(current => ({ ...current, relatedNoteId: event.target.value }))} className={field}><option value="">Sin referencia adicional</option>{form.source.notes.map(note => <option key={note.id} value={note.id}>{note.number}</option>)}</select></label>
