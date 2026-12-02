@@ -110,35 +110,41 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
                                   service.PublicId, service.ServiceDefinitionId, service.ContractServiceRateId,
                               }).ToArrayAsync(cancellationToken);
         var currency = services.Select(item => item.CurrencyCodeSnapshot).FirstOrDefault(code => code is not null);
-        // CN-50/52: a charter is prepaid at its agreed prices (ADR-0033) and a service OCC excluded is out of billing.
+        // CN-50/52: a charter is prepaid at its agreed prices (ADR-0033). Only what the issuance bills is valued through
+        // the packages (ServiceBillability: completed or in exception, with an executed quantity, not excluded by OCC),
+        // so a covered service not performed, still pending or at zero keeps its own line, as the invoice leaves it out.
         var packaged = charter is null && currency is not null
             ? await PackagesAsync(operationId, head.StationId, head.TurnaroundId, head.OperationDate, head.CurrentStatus,
-                currency, services.Where(item => item.BillingExcludedAt is null)
+                currency, services.Where(item => Elevant.Application.Finance.ServiceBillability.IsBillable(item.CurrentStatus,
+                        item.ExecutedQuantity, item.BillingExcludedAt is not null))
                     .Select(item => new ServiceToValue(item.Id, item.PublicId, item.ServiceDefinitionId,
                         item.ContractServiceRateId, item.ExecutedQuantity, item.BillingUnitSnapshot)).ToArray(),
                 cancellationToken)
             : new Dictionary<long, PackageScopedService>();
-        var serviceLines = services.Select(item =>
+        DocumentServiceLine[] LinesWith(IReadOnlyDictionary<long, PackageScopedService> covered)
         {
-            // A charter is agreed and prepaid before the work (ADR-0033): until a quantity is executed,
-            // its forms show what the carrier requested, the same total Finance confirms. A charter
-            // service not performed (removed by mistake or not served) is no longer requested (3-N24).
-            var quantity = charter is null ? item.ExecutedQuantity
-                : item.CurrentStatus == ServiceExecutionStatus.NotPerformed ? 0m
-                : item.ExecutedQuantity == 0 ? item.ContractedQuantity : item.ExecutedQuantity;
-            var amount = item.UnitPriceSnapshot is decimal price ? decimal.Round(price * quantity, 2) : (decimal?)null;
-            // 3-N11: a service in exception OCC excluded from billing prints at zero and out of the total.
-            if (item.BillingExcludedAt is not null)
-                return new DocumentServiceLine(item.LineNumber, item.Code, item.Name + ExcludedLineSuffix, quantity,
-                    item.BillingUnitSnapshot, item.UnitPriceSnapshot, 0m);
-            if (packaged.ContainsKey(item.Id))
-                return new DocumentServiceLine(item.LineNumber, item.Code, item.Name + PackageIncludedLineSuffix, quantity,
-                    item.BillingUnitSnapshot, 0m, 0m);
-            return new DocumentServiceLine(item.LineNumber, item.Code, item.Name, quantity, item.BillingUnitSnapshot,
-                item.UnitPriceSnapshot, amount);
-        }).ToArray();
-        var lines = serviceLines.Concat(PackageLines(packaged, services.Select(item => item.Id).ToArray(),
-            serviceLines.Select(line => line.Line).DefaultIfEmpty(0).Max())).ToArray();
+            var serviceLines = services.Select(item =>
+            {
+                // A charter is agreed and prepaid before the work (ADR-0033): until a quantity is executed,
+                // its forms show what the carrier requested, the same total Finance confirms. A charter
+                // service not performed (removed by mistake or not served) is no longer requested (3-N24).
+                var quantity = charter is null ? item.ExecutedQuantity
+                    : item.CurrentStatus == ServiceExecutionStatus.NotPerformed ? 0m
+                    : item.ExecutedQuantity == 0 ? item.ContractedQuantity : item.ExecutedQuantity;
+                var amount = item.UnitPriceSnapshot is decimal price ? decimal.Round(price * quantity, 2) : (decimal?)null;
+                // 3-N11: a service in exception OCC excluded from billing prints at zero and out of the total.
+                if (item.BillingExcludedAt is not null)
+                    return new DocumentServiceLine(item.LineNumber, item.Code, item.Name + ExcludedLineSuffix, quantity,
+                        item.BillingUnitSnapshot, item.UnitPriceSnapshot, 0m);
+                if (covered.ContainsKey(item.Id))
+                    return new DocumentServiceLine(item.LineNumber, item.Code, item.Name + PackageIncludedLineSuffix, quantity,
+                        item.BillingUnitSnapshot, 0m, 0m);
+                return new DocumentServiceLine(item.LineNumber, item.Code, item.Name, quantity, item.BillingUnitSnapshot,
+                    item.UnitPriceSnapshot, amount);
+            }).ToArray();
+            return serviceLines.Concat(PackageLines(covered, services.Select(item => item.Id).ToArray(),
+                serviceLines.Select(line => line.Line).DefaultIfEmpty(0).Max())).ToArray();
+        }
         var serviceCodes = services.ToDictionary(item => item.Id, item => item.Code);
         var excludedServices = services.Where(item => item.BillingExcludedAt is not null).Select(item => item.Id).ToHashSet();
         var marked = await ChargesAsync(operationId, head.CurrentStatus, cancellationToken);
@@ -152,7 +158,22 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
             .Select(item => new DocumentSurcharge(chargeNames[item.ChargeDefinitionId].Code,
                 chargeNames[item.ChargeDefinitionId].Name, serviceCodes[item.ServiceId]))
             .OrderBy(item => item.ServiceCode, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal).ToArray();
-        decimal? total = lines.Length > 0 && lines.All(line => line.Amount is not null) ? lines.Sum(line => line.Amount!.Value) : null;
+        var number = OperationDocumentRules.NumberFor(head.StationCode, head.Id);
+        OperationDocumentContent ServiceOrderWith(DocumentServiceLine[] orderLines) => new(OperationDocumentRules.SchemaVersion,
+            OperationDocumentKind.ServiceOrder, "F-RAM-AVL-MAG 04", "Rev. 02, 2023",
+            "Orden de Servicio en Rampa / Ramp Order Service", number, flight, orderLines, surcharges, currency,
+            TotalOf(orderLines), billingType, [], [], [], [], [], charter);
+        var lines = LinesWith(packaged);
+        if (packaged.Count > 0)
+        {
+            // An order signed at unit prices before CN-50/52 keeps its signed snapshot once handed off: re-pricing it
+            // would leave it stale, unapprovable and impossible to reopen. A reopened round is priced as the invoice.
+            var legacy = LinesWith(new Dictionary<long, PackageScopedService>());
+            if (await KeepsSignedUnitPricesAsync(operationId, head.CurrentStatus, ServiceOrderWith(lines),
+                    ServiceOrderWith(legacy), cancellationToken))
+                lines = legacy;
+        }
+        var total = TotalOf(lines);
 
         var checklist = await ChecklistAsync(operationId, cancellationToken);
         var delays = (await context.Set<Incident>().AsNoTracking()
@@ -165,13 +186,10 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
             .Select(item => new DamageMarkData(item.PublicId, item.PositionX, item.PositionY, item.Note, item.ReportedAt,
                 item.PhotoObjectKey != null)).ToArrayAsync(cancellationToken);
 
-        var number = OperationDocumentRules.NumberFor(head.StationCode, head.Id);
         var order = FlightReportMilestones.All.ToDictionary(item => item.Code, item => item);
         var documents = new List<OperationDocumentContent>
         {
-            new(OperationDocumentRules.SchemaVersion, OperationDocumentKind.ServiceOrder, "F-RAM-AVL-MAG 04", "Rev. 02, 2023",
-                "Orden de Servicio en Rampa / Ramp Order Service", number, flight, lines, surcharges, currency, total, billingType,
-                [], [], [], [], [], charter),
+            ServiceOrderWith(lines),
             new(OperationDocumentRules.SchemaVersion, OperationDocumentKind.FlightReport, "F-OCC-AVL-6.2.12/A9", "Rev. 2, Junio 2023",
                 "Reporte de Vuelo", number, flight, [], [], null, null, "Credit",
                 checklist.Where(item => item.ItemCode.StartsWith("ARR-", StringComparison.Ordinal) ||
@@ -196,6 +214,39 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
                 "Waiver of Liability and Indemnity", number, flight, lines, surcharges, currency, total, billingType,
                 [], [], [], [], [], charter));
         return new Assembled(documents, marks);
+    }
+
+    private static decimal? TotalOf(IReadOnlyList<DocumentServiceLine> lines) =>
+        lines.Count > 0 && lines.All(line => line.Amount is not null) ? lines.Sum(line => line.Amount!.Value) : null;
+
+    /// <summary>
+    /// Whether a handed-off Service Order keeps the unit prices it was signed with before CN-50/52: no stored version
+    /// attests the package-priced content, and the unit-price content stands on a fully signed version or on an OCC
+    /// correction of one. Only after the hand-off (pending review, in review, approved): a round still at the ramp is
+    /// signed again as the invoice prices it.
+    /// </summary>
+    private async Task<bool> KeepsSignedUnitPricesAsync(long operationId, GroundOperationStatus status,
+        OperationDocumentContent packaged, OperationDocumentContent legacy, CancellationToken cancellationToken)
+    {
+        if (status is GroundOperationStatus.InProgress or GroundOperationStatus.Returned or GroundOperationStatus.Planned
+            or GroundOperationStatus.Assigned) return false;
+        var stored = await SignedDocumentVersions.ReadAsync(context, operationId, OperationDocumentKind.ServiceOrder,
+            cancellationToken);
+        if (stored.Length == 0) return false;
+        IReadOnlyList<SignedDocumentVersions.Stored> Attesting(OperationDocumentContent content) =>
+            SignedDocumentVersions.SameFacts(content,
+                OperationDocumentRules.Sha256Of(OperationDocumentRules.CanonicalJson(content)), stored);
+        if (Attesting(packaged).Count > 0) return false;
+        var unitPriced = Attesting(legacy);
+        if (unitPriced.Count == 0) return false;
+        if (unitPriced.Any(item => item.CorrectsVersionId is not null)) return true;
+        var ids = unitPriced.Select(item => item.Id).ToArray();
+        var required = OperationDocumentRules.RolesFor(OperationDocumentKind.ServiceOrder);
+        var roles = await context.Set<OperationDocumentSignature>().AsNoTracking()
+            .Where(item => ids.Contains(item.OperationDocumentVersionId))
+            .Select(item => new { item.OperationDocumentVersionId, item.Role }).ToArrayAsync(cancellationToken);
+        return roles.GroupBy(item => item.OperationDocumentVersionId)
+            .Any(group => required.All(role => group.Any(item => item.Role == role)));
     }
 
     private sealed record ServiceToValue(long Id, Guid PublicId, long DefinitionId, long? RateId, decimal Quantity, string Unit);

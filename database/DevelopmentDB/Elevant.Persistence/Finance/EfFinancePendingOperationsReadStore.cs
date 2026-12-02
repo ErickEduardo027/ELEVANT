@@ -242,13 +242,21 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
                 foreach (var (serviceId, package) in together.Services) packages[serviceId] = package;
                 continue;
             }
+            var projectedAlone = new Dictionary<long, PackageProjection>();
             foreach (var row in group.Where(row => lines[row.Id].Any(line => line.Packages.Length > 0)))
             {
                 var alone = await FinancePackageProjection.ProjectAsync(context, stationId, group.Key, Packaged(row),
                     cancellationToken);
                 if (alone.BlockingReason is { } reason) packageBlocks[row.Id] = reason;
-                else foreach (var (serviceId, package) in alone.Services) packages[serviceId] = package;
+                else projectedAlone[row.Id] = alone;
             }
+            // The others are projected together again, so a scope they share still charges its base once; only when
+            // that blocks too does each keep what it is worth alone.
+            var rest = group.Where(row => !packageBlocks.ContainsKey(row.Id)).ToArray();
+            var again = await FinancePackageProjection.ProjectAsync(context, stationId, group.Key,
+                rest.SelectMany(Packaged).ToArray(), cancellationToken);
+            foreach (var projected in again.BlockingReason is null ? new[] { again } : projectedAlone.Values.ToArray())
+                foreach (var (serviceId, package) in projected.Services) packages[serviceId] = package;
         }
         // As the draft writes it, a service a package covers has no contractual minimum.
         decimal MinimumOf(long serviceId, decimal minimum) => packages.ContainsKey(serviceId) ? 0m : minimum;
