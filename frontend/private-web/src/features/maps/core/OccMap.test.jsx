@@ -1857,6 +1857,28 @@ describe('OccMap', () => {
     expect(eased[0]).toMatchObject({ method: 'easeTo', options: { center: b21, zoom: 18, padding: { right: 900 } } });
   });
 
+  // Review of 1 December 2026: the person chose B21, then dragged the map to another apron; a panel folded, a window
+  // resized or the inspector grown never pulls the camera back to B21.
+  it('a stand the person moved out of sight stays out of sight when the room changes', () => {
+    window.history.replaceState({}, '', PAGE);
+    const { map, rerender } = renderMap({ selection: { kind: 'stand', id: 'B21' }, insets: { right: 396 } });
+    loadStyle(map);
+    const b21 = DRAWN.find(stand => stand.id === 'B21').geometry.center;
+    act(() => map.jumpTo({ center: b21, zoom: 18 }));
+    // The drag to an apron far from B21.
+    const away = destinationPoint(b21, 270, 1_500);
+    act(() => {
+      fake.state.emit(map, 'dragstart', { originalEvent: new MouseEvent('mousedown') });
+      map.jumpTo({ center: away, zoom: 18 });
+      fake.state.emit(map, 'moveend');
+    });
+    const camera = map.getCenter().toArray();
+    const moves = map.cameraCalls.length;
+    for (const right of [0, 420, 396]) rerender({ selection: { kind: 'stand', id: 'B21' }, insets: { right } });
+    expect(map.cameraCalls.slice(moves).filter(call => call.method !== 'setPadding')).toEqual([]);
+    expect(map.getCenter().toArray()).toEqual(camera);
+  });
+
   // QA of 2026-11-29 (MON-RUEDA): a wheel or trackpad zoom ends with a moveend without a DOM event; it is the person's.
   it('a wheel zoom, a drag or a rotation is the person\'s move: a new room keeps their camera', () => {
     const { map, ref, rerender } = renderMap({ defaultView: 'region' });

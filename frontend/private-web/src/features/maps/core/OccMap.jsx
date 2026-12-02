@@ -2130,6 +2130,18 @@ const OccMapView = forwardRef(function OccMapView({
     return true;
   }, [moveCamera]);
 
+  // Whether the chosen stand is in sight in the room `inset` leaves: `true` without a chosen stand, a map or a box to
+  // tell (review of 1 December 2026: a new room keeps in sight only a stand that was in sight).
+  const chosenStandInSight = useCallback(inset => {
+    const engine = engineRef.current;
+    const { selection: chosen, attached: drawn } = latest.current ?? {};
+    const code = chosen?.kind === 'stand' ? mapStandCode(chosen.id) || null : null;
+    const geometry = code === null ? null : findStandByCode(drawn, code)?.geometry;
+    if (!engine?.map || !inset || !Array.isArray(geometry?.polygon)) return true;
+    const bounds = engine.getVisibleBounds(inset);
+    return bounds === null || !isOutsideSafeArea(boxOfPoints(geometry.polygon), bounds);
+  }, []);
+
   // QA of 2026-11-29 (POS-ENCUADRE, POS-LEYENDA): the chosen stand, when the room the insets leave (or less: `clear`,
   // `{ top, right, bottom, left }` in px from the map's edges, what a menu of the rail covers too) no longer has it in
   // sight, is eased into that room at the same zoom; the map's own padding stays the insets'. False when nothing moves.
@@ -2661,6 +2673,9 @@ const OccMapView = forwardRef(function OccMapView({
     const engine = engineRef.current;
     const applied = appliedRef.current;
     if (!engine || applied.padding === padding) return;
+    // Review of 1 December 2026: a stand the person moved out of sight (a drag to another apron) stays out of sight
+    // when a panel folds, the window resizes or the inspector grows; only one in sight in the old room is kept.
+    const wasInSight = chosenStandInSight(applied.padding);
     applied.padding = padding;
     // QA of 2026-11-29 (POS-ENCUADRE): a move of the code still on its way (a stand chosen in the search or the list,
     // whose inspector makes this new room) is stopped by the new padding; it flies on to the same place in the new
@@ -2672,13 +2687,13 @@ const OccMapView = forwardRef(function OccMapView({
     // new size first, and its resize refits (onResize); else the fits follow the new room here.
     if (!engine.syncSize()) refit();
     if (flying) moveCamera({ ...flying, padding });
-    else if (framedRef.current === null && !applied.follow?.on && !engine.isInteracting()) keepStandInSight();
+    else if (wasInSight && framedRef.current === null && !applied.follow?.on && !engine.isInteracting()) keepStandInSight();
     updateOnScreen();
     if (applied.follow?.on) {
       applied.follow.converged = false;
       applied.loop?.wake();
     }
-  }, [padding, refit, updateOnScreen, moveCamera, keepStandInSight]);
+  }, [padding, refit, updateOnScreen, moveCamera, keepStandInSight, chosenStandInSight]);
 
   // New stands may change what frames the views and what is on screen.
   useEffect(() => {
