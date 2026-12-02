@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 
 namespace Elevant.Application.Operations;
@@ -22,6 +23,24 @@ public static partial class StandCodes
         return match.Success ? string.Concat(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value) : text;
     }
 
+    /// <summary>
+    /// A stand code as the apps show it (CN-51; <c>standDisplayCode</c> in AVIAM Web and the tablet): a stored code of
+    /// capitals, a number and capitals loses the zero padding of its number, so «A01» is shown «A1», «BN06» «BN6» and
+    /// «09A» «9A». Any other code is shown exactly as it is («A10», «A0», «a-1», «E2E-XXXX-1»), and showing a shown code
+    /// again changes nothing. It only changes what a form prints: the signed content keeps the stored code.
+    /// </summary>
+    [return: NotNullIfNotNull(nameof(code))]
+    public static string? Display(string? code)
+    {
+        if (code is null) return null;
+        var match = StoredPadded().Match(code);
+        return match.Success ? string.Concat(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value) : code;
+    }
+
     [GeneratedRegex("^([A-Z]*)0*([0-9]+)([A-Z]*)$")]
     private static partial Regex Padded();
+
+    /// <summary>The JavaScript <c>STORED_PADDED</c>: ASCII capitals and digits only, and <c>\z</c> as JavaScript's <c>$</c>.</summary>
+    [GeneratedRegex(@"^([A-Z]*)0+([0-9]+)([A-Z]*)\z", RegexOptions.CultureInvariant)]
+    private static partial Regex StoredPadded();
 }

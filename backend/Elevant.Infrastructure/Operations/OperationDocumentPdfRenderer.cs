@@ -115,7 +115,7 @@ public sealed class OperationDocumentPdfRenderer(TimeProvider? timeProvider = nu
                 ("Destino / Destination", Flight.Destination),
                 ("Fecha y Hora de Salida / Date Departure Time", Time(Flight.DepartureAt)),
                 ("Tipo de Aeronave / Aircraft Type", Flight.AircraftType), ("Matrícula / Registration", Flight.Registration),
-                ("Posición / Position", Flight.Position),
+                ("Posición / Position", StandCodes.Display(Flight.Position)),
                 ("Cantidad de Pasajeros Llegados / Pax In", Flight.PassengersIn?.ToString(Spanish)),
                 ("Cantidad de Pasajeros Salientes / Pax Out", Flight.PassengersOut?.ToString(Spanish)),
                 ("Peso Despegue en Libras / MTOW", Mtow()),
@@ -181,7 +181,7 @@ public sealed class OperationDocumentPdfRenderer(TimeProvider? timeProvider = nu
             Band("INFORMACIÓN GENERAL");
             var at = content.Milestones.ToDictionary(item => item.Code, item => item.At);
             Grid([
-                ("Fecha", Flight.OperationDate.ToString("dd/MM/yyyy", Spanish)), ("Posición", Flight.Position),
+                ("Fecha", Flight.OperationDate.ToString("dd/MM/yyyy", Spanish)), ("Posición", StandCodes.Display(Flight.Position)),
                 ("Aerolínea", Airline()), ("Supervisor", NotRecorded),
                 ("Vuelo", Flights()), ("Encargado", Flight.AgentName),
                 ("Tipo de Aeronave", Flight.AircraftType), ("Inicio Inspección", Clock(at, "WALKAROUND_START")),
@@ -470,7 +470,7 @@ public sealed class OperationDocumentPdfRenderer(TimeProvider? timeProvider = nu
         public void BridgeChecklist(IReadOnlyList<OperationDocumentSignatureData> signatures)
         {
             Header($"Check-List Diario Puente Abordaje · {Flight.StationName}",
-                [("Puente No.", Flight.Position ?? "—"), ("No. de vuelo", Flights())]);
+                [("Puente No.", StandCodes.Display(Flight.Position) ?? "—"), ("No. de vuelo", Flights())]);
             Grid([
                 ("Línea Aérea", Airline()), ("Destino", Flight.Destination),
                 ("Fecha", Flight.OperationDate.ToString("dd/MM/yyyy", Spanish)), ("Llave recibida de", NotRecorded),

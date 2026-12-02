@@ -24,5 +24,24 @@
     ["1", "A1"],
     ["9A", "A9"],
     ["23A", "A23"]
+  ],
+  "display": [
+    { "input": "A01", "expected": "A1" },
+    { "input": "BN06", "expected": "BN6" },
+    { "input": "09A", "expected": "9A" },
+    { "input": "A010", "expected": "A10" },
+    { "input": "A00", "expected": "A0" },
+    { "input": "A1", "expected": "A1" },
+    { "input": "A10", "expected": "A10" },
+    { "input": "A0", "expected": "A0" },
+    { "input": "B20", "expected": "B20" },
+    { "input": "14", "expected": "14" },
+    { "input": "FBO", "expected": "FBO" },
+    { "input": "a-1", "expected": "a-1" },
+    { "input": "a01", "expected": "a01" },
+    { "input": "A 01", "expected": "A 01" },
+    { "input": "E2E-XXXX-1", "expected": "E2E-XXXX-1" },
+    { "input": "A1B02", "expected": "A1B02" },
+    { "input": "", "expected": "" }
   ]
 }

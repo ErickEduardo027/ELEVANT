@@ -234,6 +234,32 @@ public sealed class PrintableDocumentsTests
         }
     }
 
+    [Theory]
+    [InlineData(OperationDocumentKind.ServiceOrder)]
+    [InlineData(OperationDocumentKind.FlightReport)]
+    [InlineData(OperationDocumentKind.BridgeChecklist)]
+    public void TheOperationFormsPrintTheStandAsTheAppsShowItWithoutChangingTheSignedContent(OperationDocumentKind kind)
+    {
+        // CN-51: «Datos maestros» stores «BN06»; the map, AVIAM Web and the tablet show «BN6».
+        var sample = DocumentSamples.Operation(kind);
+        var content = sample with { Flight = sample.Flight with { Position = "BN06" } };
+        var canonical = OperationDocumentRules.CanonicalJson(content);
+        var sha256 = OperationDocumentRules.Sha256Of(canonical);
+
+        var text = Text(new OperationDocumentPdfRenderer(new FixedTime(DocumentSamples.IssuedAt)).Render(content, sha256,
+            DocumentSamples.Signatures(kind), new Dictionary<Guid, DamagePhoto>()));
+
+        Assert.Contains("BN6", text);
+        Assert.DoesNotContain("BN06", text);
+        // Display only: the content that is hashed and signed keeps the stored code, and drawing it changes nothing.
+        Assert.Equal("BN06", content.Flight.Position);
+        Assert.Contains("\"BN06\"", canonical);
+        Assert.Equal(canonical, OperationDocumentRules.CanonicalJson(content));
+        Assert.Equal(sha256, OperationDocumentRules.Sha256Of(OperationDocumentRules.CanonicalJson(content)));
+        Assert.NotEqual(sha256, OperationDocumentRules.Sha256Of(OperationDocumentRules.CanonicalJson(
+            content with { Flight = content.Flight with { Position = "BN6" } })));
+    }
+
     [Fact]
     public void DocumentFilesAreNamedTheSameEverywhere()
     {
