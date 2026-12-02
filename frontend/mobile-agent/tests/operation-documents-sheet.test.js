@@ -419,6 +419,18 @@ describe('guards', () => {
       [[0.1, 0.15, 0.2, 0.3]], undefined);
   });
 
+  test('CN-77(a): a non-breaking space or a tab between the words reaches ELEVANT as a plain space', async () => {
+    const tree = await render();
+    await openSheet(tree);
+    await drawStroke(tree, [[60, 30], [120, 60]]);
+    // ELEVANT splits the name only on plain spaces: «Ana Pérez» would reach it as one word and be refused.
+    await type(tree, 'Nombre de quien firma', ' Ana Pérez\tGómez ');
+    expect(sheetButton(tree, 'FIRMAR').props.disabled).toBe(false);
+    await press(sheetButton(tree, 'FIRMAR'));
+    expect(mockSign).toHaveBeenCalledWith(OPERATION_ID, 'ServiceOrder', 'AirlineRepresentative', 'Ana Pérez Gómez', SHA,
+      [[0.1, 0.15, 0.2, 0.3]], undefined);
+  });
+
   test('the charter request asks for the ID or passport and signs it normalized (ADR-0033)', async () => {
     const tree = await render([charterRequest()]);
     await openSheet(tree);

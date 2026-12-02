@@ -34,7 +34,7 @@ import { billingUnitAbbreviation } from '../../utils/billing-units';
 import { missingFlightData, orderFlightDataWarning } from '../../utils/flight-data';
 import { PUSHBACK_BEFORE_SIGNING } from '../../features/assigned-operations/pushback-recorded';
 import { isValidSignerIdentification, normalizeSignerIdentification } from '../../utils/signer-identification';
-import { isPlausibleSignerName, SIGNER_NAME_INVALID } from '../../utils/signer-name';
+import { isPlausibleSignerName, normalizeSignerName, SIGNER_NAME_INVALID } from '../../utils/signer-name';
 import { standDisplayCode } from '../../utils/stand-codes';
 
 const TITLES: Record<OperationDocumentKind, string> = {
@@ -302,7 +302,7 @@ function SignSheet({ document, role, defaultName, charterFlight, flightDataWarni
   const subtotalNote = document.kind === 'ServiceOrder' && !charterFlight && summary.totalAmount != null
     ? (summary.surcharges.length > 0 ? `${SUBTOTAL_NOTE} ${SURCHARGES_NOTE}` : SUBTOTAL_NOTE)
     : null;
-  const ready = name.trim().length >= 2 && nameValid && strokes.length > 0 && idValid;
+  const ready = normalizeSignerName(name).length >= 2 && nameValid && strokes.length > 0 && idValid;
   const fingerprint = `${document.contentSha256.slice(0, 12)}…${document.contentSha256.slice(-6)}`;
   // S2: FIRMAR and CANCELAR stay in the frame's fixed footer, within reach in landscape; only the body scrolls, and
   // not while a finger is on the pad.
@@ -315,7 +315,7 @@ function SignSheet({ document, role, defaultName, charterFlight, flightDataWarni
         <>
           <PrimaryButton secondary title="CANCELAR" onPress={onClose} />
           <PrimaryButton icon="checkmark" title="FIRMAR" disabled={!ready}
-            onPress={() => onSign(name.trim(), strokes, asksIdentification ? normalizedId : undefined)} />
+            onPress={() => onSign(normalizeSignerName(name), strokes, asksIdentification ? normalizedId : undefined)} />
         </>
       )}>
       {/* S1 (D-S1): the warning goes first, before the signer reads the data or signs. */}
