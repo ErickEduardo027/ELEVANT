@@ -33,7 +33,7 @@ const row = {
   rampProfileId: '50000000-0000-7000-8000-000000000001',
   agentName: 'Riley Ramp', employeeNumber: 'DEV-RA-001',
   equipmentTypeId: '20000000-0000-7000-8000-000000000007',
-  equipmentCode: 'GPU', equipmentName: 'Ground power unit', cycleNumber: 1,
+  equipmentCode: 'GPU', equipmentName: 'Unidad generadora de energía (GPU)', cycleNumber: 1,
   trainingDate: '2026-01-02', obtainedOn: '2026-01-03', expiresOn: '2099-12-31',
   certifyingEntity: 'Synthetic Training Center', instructorName: 'Development Instructor',
   notes: null, recordedAt: '2026-01-03T12:00:00Z', validity: 'Valid',
@@ -52,7 +52,7 @@ beforeEach(() => {
   useOptionalDepartmentAccess.mockReturnValue({ can: code => code.startsWith('human_resources.qualifications.') });
   getHumanResourcesQualificationSummary.mockResolvedValue(summary);
   getHumanResourcesQualificationEquipmentTypes.mockResolvedValue([
-    { id: '20000000-0000-7000-8000-000000000007', code: 'GPU', name: 'Ground power unit' }]);
+    { id: '20000000-0000-7000-8000-000000000007', code: 'GPU', name: 'Unidad generadora de energía (GPU)' }]);
 });
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -136,7 +136,7 @@ it('writes the dates of the list and of the history dd/mm/aaaa (N36)', async () 
   getHumanResourcesQualifications.mockResolvedValue({ page: 1, limit: 20, hasMore: false, qualifications: [row] });
   getHumanResourcesQualificationHistory.mockResolvedValue({ rampProfileId: row.rampProfileId,
     agentName: row.agentName, employeeNumber: row.employeeNumber, equipmentTypeId: row.equipmentTypeId,
-    equipmentCode: 'GPU', equipmentName: 'Ground power unit', cycles: [
+    equipmentCode: 'GPU', equipmentName: 'Unidad generadora de energía (GPU)', cycles: [
       { id: row.id, cycleNumber: 1, isCurrent: true, trainingDate: '2026-01-02', obtainedOn: '2026-01-03',
         expiresOn: '2099-12-31', certifyingEntity: 'Synthetic Training Center', instructorName: 'Instructor',
         notes: null, recordedAt: '2026-01-03T12:00:00Z', recordedByName: null }] });
@@ -168,7 +168,7 @@ it('filters by validity from the summary and by equipment, and shows the cycle h
   getHumanResourcesQualifications.mockResolvedValue({ page: 1, limit: 20, hasMore: false, qualifications: [row] });
   getHumanResourcesQualificationHistory.mockResolvedValue({ rampProfileId: row.rampProfileId,
     agentName: row.agentName, employeeNumber: row.employeeNumber, equipmentTypeId: row.equipmentTypeId,
-    equipmentCode: 'GPU', equipmentName: 'Ground power unit', cycles: [
+    equipmentCode: 'GPU', equipmentName: 'Unidad generadora de energía (GPU)', cycles: [
       { id: row.id, cycleNumber: 2, isCurrent: true, trainingDate: '2026-09-01', obtainedOn: '2026-09-02',
         expiresOn: '2099-12-31', certifyingEntity: 'Synthetic Training Center', instructorName: 'Instructor',
         notes: 'Renovación anual', recordedAt: '2026-09-02T12:00:00Z', recordedByName: 'Camila Development' },
@@ -183,7 +183,7 @@ it('filters by validity from the summary and by equipment, and shows the cycle h
   await user.click(within(kpis).getByRole('button', { name: /Vencida/ }));
   await waitFor(() => expect(getHumanResourcesQualifications).toHaveBeenLastCalledWith(
     expect.objectContaining({ page: 1, validity: 'Expired' }), expect.anything()));
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Equipo' }), 'GPU · Ground power unit');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Equipo' }), 'GPU · Unidad generadora de energía (GPU)');
   await waitFor(() => expect(getHumanResourcesQualifications).toHaveBeenLastCalledWith(
     expect.objectContaining({ validity: 'Expired', equipmentTypeId: row.equipmentTypeId }), expect.anything()));
   expect(getHumanResourcesQualificationSummary).toHaveBeenLastCalledWith(

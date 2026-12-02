@@ -190,6 +190,19 @@ La rama `fix/datos-demo-nombres` cambia los nombres de las personas demo del see
 
 **Efecto en las pruebas E2E del ciclo.** `frontend/public-web/tests/e2e-cycle` espera «Rubén Ramírez» como agente. Contra una base ya sembrada, sea el VPS o un volumen persistido de `elevant-vps16`, pasa sólo después de renombrar al agente con el paso 2 o al sembrar una base nueva.
 
+## Equipo de habilitación GPU en español (2 de diciembre de 2026)
+
+La rama `fix/c4-textos` cambia en la semilla Development el nombre del equipo de habilitación `GPU` de «Ground power unit» a «Unidad generadora de energía (GPU)» (CN-72). Al cierre de esta nota el cambio **no está desplegado** en el VPS.
+
+**Por qué la base del VPS conserva el nombre viejo.** El seeder busca el equipo por el código `GPU` y no lo renombra, así que sólo una base sembrada desde cero recibe el nombre nuevo.
+
+**Procedimiento del operador después del despliegue.** Se hace desde la aplicación con una cuenta de Gestión Humana. Nunca se usa SQL.
+
+1. Ve a Gestión Humana › Configuración › «Equipos de habilitación».
+2. En la fila `GPU` pulsa «Editar», escribe «Unidad generadora de energía (GPU)» y guarda (`UpdateHumanResourcesEquipmentType`). El código `GPU` no cambia: está en uso y la API rechaza cambiarlo (`code_in_use`), pero acepta el nombre nuevo.
+
+**Lo que se queda como está.** Los avisos de Gestión Humana que ya se enviaron («Habilitación Ground power unit · …») guardaron el asunto al crearse y no cambian. Los avisos nuevos y las pantallas que leen el equipo muestran el nombre nuevo después del paso 2.
+
 ## Límites y brechas
 
 - **Límite actual:** las aplicaciones no deben acoplarse a nombres de tabla ni entidades EF.
