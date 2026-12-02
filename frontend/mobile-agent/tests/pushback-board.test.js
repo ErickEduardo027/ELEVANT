@@ -94,6 +94,20 @@ describe('the board after the push-back', () => {
     // ELEVANT's time wins for a code it has; a refused milestone is left out.
     expect(milestones).toEqual([{ code: 'BLOCK_ON', actualAt: ATA }, { code: 'PUSHBACK', actualAt: PUSHBACK }]);
   });
+
+  test('a push-back ELEVANT confirmed keeps the board once it left the queue and before the next read', () => {
+    // The queue is empty and ELEVANT's last read has no push-back yet: only the confirmed answer carries it.
+    const confirmed = [{ code: 'BLOCK_ON', actualAt: ATA }, { code: 'PUSHBACK', actualAt: PUSHBACK }];
+    const milestones = boardMilestones([{ code: 'BLOCK_ON', actualAt: ATA }], [], OPERATION_ID, confirmed);
+    expect(milestones).toEqual([{ code: 'BLOCK_ON', actualAt: ATA }, { code: 'PUSHBACK', actualAt: PUSHBACK }]);
+    const recorded = operation({ milestones });
+    expect(nextEvent(recorded, NOW)).toBeNull();
+    expect(boardTurnaround(recorded).departure.actualAt).toBe(PUSHBACK);
+    // The confirmed time wins over the one of a queue entry still pending.
+    const queued = [{ state: 'pending', command: { kind: 'milestone', operationId: OPERATION_ID, code: 'PUSHBACK',
+      occurredAt: '2026-12-02T20:59:00.000Z' } }];
+    expect(boardMilestones([], queued, OPERATION_ID, confirmed)).toContainEqual({ code: 'PUSHBACK', actualAt: PUSHBACK });
+  });
 });
 
 describe('the hero', () => {

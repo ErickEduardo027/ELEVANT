@@ -144,8 +144,10 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   // 3-N06: the last forms read for this operation, so the hand-off waits for the signed Service Order.
   const [documents, setDocuments] = useState<OperationDocumentsResponse | undefined>(undefined);
   // CN-24: the milestones of ELEVANT's last answer the device kept, so the forms know whether the push-back is recorded.
-  const [confirmedMilestones, setConfirmedMilestones] = useState<readonly Readonly<{ code: string }>[] | undefined>(
-    undefined);
+  // CN-68: with their times, so the board keeps the push-back once it left the queue and before the next read.
+  const [confirmedMilestones, setConfirmedMilestones] = useState<
+    readonly Readonly<{ code: string; actualAt: string }>[] | undefined
+  >(undefined);
   const [pendingSubmission, setPendingSubmission] = useState<RampOperationPendingSubmission | null>(null);
   const [submissionNote, setSubmissionNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -765,11 +767,13 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
     () => (operation ? projectRampOperation(operation, queueItems) : null),
     [operation, queueItems],
   );
-  // CN-68: the board reads the milestones still in the device's queue too, so the push-back moves it at once.
+  // CN-68: the board reads the milestones ELEVANT just confirmed and the ones still in the device's queue too, so the
+  // push-back moves it at once and it does not fall back while the confirmation waits for the next read.
   const heroOperation = useMemo(() => projection && {
     ...projection.view,
-    milestones: boardMilestones(projection.view.milestones, queueItems, projection.view.operation.id),
-  }, [projection, queueItems]);
+    milestones: boardMilestones(projection.view.milestones, queueItems, projection.view.operation.id,
+      confirmedMilestones),
+  }, [confirmedMilestones, projection, queueItems]);
   const serviceQueues = useMemo(() => new Map((projection?.view.services ?? []).map(service => [
     service.id,
     projection?.servicesRefused.has(service.id)
