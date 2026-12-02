@@ -3478,6 +3478,13 @@ sobre R4-ESTADOS.
   ([memoria](../../frontend/private-web/src/features/maps/core/airborneMemory.js)).
   Al salir de la cobertura ADS-B la salida dice «En vuelo» o «Salió … est.» y
   no vuelve a «Debía salir».
+- **Revisión (1 de diciembre de 2026, sin desplegar).** Una llegada aterrizada
+  solo cede su avión en el aire si sube o se aleja fuera del área de
+  aproximación; la que todavía baja o se acerca sigue siendo la llegada aunque
+  su hora de pista haya pasado. La pestaña solo recuerda una salida con su
+  indicativo o con prueba de salida fuera del área de aproximación, y la olvida
+  si su avión vuelve a verse en tierra en el aeródromo (nota del 1 de diciembre
+  de [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md)).
 
 Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
 unitarias del emparejador de la API. No se revisó en un navegador ni en el VPS,
@@ -3492,10 +3499,12 @@ Las decisiones están en la actualización del 1 de diciembre de 2026 de
 
 - **«Seguir» no suelta al avión elegido.** Un vuelo «Sin actualizar desde…»
   se sigue y se encuadra donde se vio por última vez. Sin ninguna posición
-  conocida, «Seguir» se desactiva y lo explica. Orbitar arrastrando ya no elige
+  conocida, «Seguir» espera y explica el motivo también al teclado y al lector
+  de pantalla. Orbitar arrastrando ya no elige
   lo que hay donde se suelta, y el «Seguir» 2D deja libre el bloque de datos.
 - **Mapa de posiciones.** La posición elegida queda a la vista aunque su
-  inspector o la leyenda se abran mientras la cámara se mueve; la rueda y el
+  inspector o la leyenda se abran mientras la cámara se mueve, salvo que la
+  persona la haya sacado de la vista arrastrando el mapa; la rueda y el
   trackpad son gestos de la persona, que un panel plegado no deshace; el «sin
   resultados» de la búsqueda flota bajo la barra.
 - **«Seguir en 3D».** Plegado a 1366, su cabecera y el bloque de datos no se
@@ -3510,7 +3519,7 @@ Las decisiones están en la actualización del 1 de diciembre de 2026 de
   dominicanos y los de EE. UU. quepan.
 - **Panorama y Rampa.** «Posición por asignar» cede ante las etiquetas del
   tráfico (PAN-03). En Rampa el viento se escribe al norte de las posiciones,
-  lejos de la columna de controles (PAN-08). La leyenda del mapa explica cada
+  lejos de la columna de controles, y también cede ante esas etiquetas (PAN-08). La leyenda del mapa explica cada
   marca con las mismas palabras que «Leyenda» de la barra (POS-09,
   [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md)).
 - **Mejor esfuerzo.** En «Muy cerca» cada luz del avión se encoge según su
