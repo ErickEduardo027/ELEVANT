@@ -87,7 +87,7 @@ import {
 import {
   MAP_VIEWS, PUJ_ARP, VIEW_NAMES, WORLD_VIEW, boundsCenter, cameraAngles, fitZooms, isInBounds, tiltedFitZoom,
   isRetired, lngLatOf, presetForZoom, presetTargets, sameFits, stableGlobeBlend, standCodeOf, standsInView, targetCenter, targetFor, thresholdsFromFits,
-  centerForPadding, transitionFor, unionBounds, withFollowedZone,
+  centerForPadding, transitionFor, unionBounds, withFollowedZone, worldCameraZoom,
 } from './cameraPresets';
 import { createFrameLoop, createRenderClock, metresPerPixel, updateIntervalMs } from './frameLoop';
 import { createFrameMeter } from './frameMeter';
@@ -1320,7 +1320,10 @@ const OccMapView = forwardRef(function OccMapView({
     // The world (M8) is a camera of its own; every other view frames its box at the angles it is shown with.
     const angles = cameraAngles(view, latest.current.pitchMode, { wide: latest.current.regional3d });
     const camera = Number.isFinite(target?.zoom) && engineRef.current?.map
-      ? { center: targetCenter(target), zoom: target.zoom, padding: latest.current.padding }
+      ? { center: targetCenter(target), padding: latest.current.padding,
+        // At the zoom that keeps its centre in this room (QA of 29 November 2026: «0 Mundo» at 1920).
+        zoom: worldCameraZoom(target.zoom, { center: target.center, viewport: engineRef.current.getViewport?.(),
+          padding: latest.current.padding }) }
       : viewCamera(target?.bounds, angles);
     if (!camera) {
       if (target && engineRef.current?.map) pendingViewRef.current = { view, terminal };
@@ -1763,9 +1766,12 @@ const OccMapView = forwardRef(function OccMapView({
     const engine = engineRef.current;
     if (!engine?.map) return;
     const { padding: inset, targets: current } = latest.current;
+    // TRB (QA of 29 November 2026, «Map cannot fit within canvas»): a canvas not sized yet, or one the padding fills,
+    // has no room to fit a view in; the fits stay as they were until the resize that gives it room refits (onResize).
+    if (engine.canFit?.(inset) === false) return;
     const fits = fitZooms((bounds, options) => engine.cameraForBounds(bounds, {
       ...options, padding: inset, absolutePadding: true,
-    }), current, { world: latest.current.hasWorld === true });
+    }), current, { world: latest.current.hasWorld === true, viewport: engine.getViewport?.(), padding: inset });
     // The globe (M8) blends into Mercator against these fits (perf lane of 2026-11-28). The blend stays while it still
     // serves them (stableGlobeBlend): in MapLibre 6.16 a new expression projection rebuilds the projection and reloads
     // every source, so an inset (the inspector, the board) or a resize must not move it. A map re-created for the theme

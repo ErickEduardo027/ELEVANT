@@ -538,12 +538,17 @@ describe('OccMap', () => {
   it('frames its first view as soon as a map without a size gets one, unless a person moved it first', () => {
     // A collapsed container: MapLibre cannot fit anything yet.
     fake.state.size.width = 0;
+    // TRB (QA of 29 November 2026): MapLibre warns «Map cannot fit within canvas» on every fit asked of a canvas with
+    // no room, so none is asked for until the resize.
+    const fitted = vi.spyOn(fake.module.Map.prototype, 'cameraForBounds');
     let view = renderMap({ defaultView: 'airfield' });
     const airfield = targetsOf().airfield.bounds;
     // It waits over the airfield, not at MapLibre's [0, 0], and moves nothing.
     expect(view.map.options.center).toEqual(boundsCenter(airfield));
     expect(probe()).toMatchObject({ fits: null, thresholds: null, activeView: null });
     expect(view.map.cameraCalls.filter(call => call.method !== 'setPadding')).toEqual([]);
+    expect(fitted).not.toHaveBeenCalled();
+    fitted.mockRestore();
 
     act(() => fake.state.resize(view.map, { width: 1440 }));
     const { fits } = probe();

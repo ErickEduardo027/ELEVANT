@@ -660,6 +660,32 @@ describe('map engine', () => {
     expect(fit).toHaveBeenCalledTimes(3);
   });
 
+  // TRB (QA of 29 November 2026): MapLibre warned «Map cannot fit within canvas» on a fit asked for before the canvas
+  // had a size; without room the engine answers nothing and never asks MapLibre.
+  it('fits nothing while the canvas has no size or the padding fills it (canFit)', () => {
+    const { engine, map, state } = setup();
+    const fit = vi.spyOn(map, 'cameraForBounds');
+    const box = [[-72.1, 17.3], [-65.2, 20.1]];
+    expect(engine.canFit({ top: 0, right: 112, bottom: 0, left: 404 })).toBe(true);
+    expect(engine.canFit(12)).toBe(true);
+    // The padding takes the whole width (1440) or the whole height (900).
+    expect(engine.canFit({ top: 0, right: 1040, bottom: 0, left: 400 })).toBe(false);
+    expect(engine.canFit({ top: 500, right: 0, bottom: 400, left: 0 })).toBe(false);
+    expect(engine.cameraForBounds(box, { padding: { left: 1440 }, absolutePadding: true })).toBeNull();
+    expect(fit).not.toHaveBeenCalled();
+    // A canvas not laid out yet.
+    state.resize(map, { width: 0, height: 0 });
+    expect(engine.canFit({ top: 0, right: 0, bottom: 0, left: 0 })).toBe(false);
+    expect(engine.cameraForBounds(box, { padding: 0, absolutePadding: true })).toBeNull();
+    expect(fit).not.toHaveBeenCalled();
+    state.resize(map, { width: 1366, height: 768 });
+    expect(engine.canFit({ top: 0, right: 0, bottom: 0, left: 0 })).toBe(true);
+    expect(engine.cameraForBounds(box, { padding: 0, absolutePadding: true })).not.toBeNull();
+    expect(fit).toHaveBeenCalledTimes(1);
+    engine.destroy();
+    expect(engine.canFit(0)).toBe(false);
+  });
+
   it('setGroupVisibility toggles only the layers of that group', () => {
     const { engine, map } = ready(setup());
     const stands = groupLayerIds(STYLE, 'stands');

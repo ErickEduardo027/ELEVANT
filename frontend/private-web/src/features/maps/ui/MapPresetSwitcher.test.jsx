@@ -4,6 +4,7 @@ import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fa
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import OccMap from '../core/OccMap';
+import { worldCameraZoom } from '../core/cameraPresets';
 import { globeProjection } from '../style/occStyle';
 import { createMapStands } from '../testing/mapFixtures';
 import MapPresetSwitcher from './MapPresetSwitcher';
@@ -168,7 +169,11 @@ describe('MapPresetSwitcher', () => {
     const buttons = within(group()).getAllByRole('button');
     expect(buttons.map(wideText)).toEqual(['0Mundo', '1Región', '2Aproximación', '3Aeródromo', '4Rampa']);
     fireEvent.click(buttons[0]);
-    expect(globe.getZoom()).toBeCloseTo(1.7, 6);
+    // The world camera's 1.7, raised so that its centre stays in this canvas (QA of 29 November 2026: worldCameraZoom).
+    const canvas = globe.getCanvas();
+    expect(globe.getZoom()).toBeCloseTo(worldCameraZoom(1.7, {
+      viewport: { width: canvas.clientWidth, height: canvas.clientHeight }, padding: globe.padding,
+    }), 6);
     expect(pressed()).toEqual(['0Mundo']);
     // «0 Mundo» is all globe.
     expect(screen.getByTestId('occ-map')).toHaveAttribute('data-occ-projection', 'globe');

@@ -960,6 +960,20 @@ export function createMapEngine({
     return moved;
   }
 
+  // The room cameraForBounds fits in: the canvas's CSS size less the padding (plus the map's own padding unless the
+  // padding is absolute), as MapLibre's cameraForBoxAndBearing measures it; `true` while both sides keep some.
+  function roomFor(padding, absolute) {
+    const canvas = map?.getCanvas?.();
+    const width = canvas?.clientWidth;
+    const height = canvas?.clientHeight;
+    if (!(width > 0) || !(height > 0)) return false;
+    const pad = typeof padding === 'number'
+      ? Object.fromEntries(INSET_SIDES.map(side => [side, padding])) : (padding ?? {});
+    const own = absolute ? {} : (map.getPadding?.() ?? {});
+    const side = key => (Number.isFinite(pad[key]) ? pad[key] : 0) + (Number.isFinite(own[key]) ? own[key] : 0);
+    return width - side('left') - side('right') > 0 && height - side('top') - side('bottom') > 0;
+  }
+
   function listen(type, handler) {
     map.on(type, handler);
     listeners.push([type, handler]);
@@ -1472,6 +1486,8 @@ export function createMapEngine({
       const canvas = map.getCanvas?.();
       const width = canvas?.clientWidth;
       const height = canvas?.clientHeight;
+      // Without room (canFit) MapLibre answers nothing but a «Map cannot fit within canvas» warning (TRB, 29 November).
+      if (!roomFor(options?.padding, options?.absolutePadding === true)) return null;
       if (options?.absolutePadding && !options.bearing && width > 0 && height > 0 && globeRendering()) {
         const pad = typeof options.padding === 'number'
           ? Object.fromEntries(INSET_SIDES.map(side => [side, options.padding])) : options.padding;
@@ -1479,6 +1495,16 @@ export function createMapEngine({
           maxZoom: Number.isFinite(options.maxZoom) ? options.maxZoom : map.getMaxZoom?.() ?? ENGINE_MAX_ZOOM });
       }
       return map.cameraForBounds(bounds, options) ?? null;
+    },
+
+    /**
+     * Whether a box can be fitted in the map with `padding` (`{ top, right, bottom, left }` or a number, in px, the
+     * camera padding cameraForBounds is given with `absolutePadding`): `false` while the canvas has no size (a map
+     * created in a container not laid out yet) or the padding leaves no width or no height, the cases in which MapLibre
+     * warns «Map cannot fit within canvas» (TRB, QA of 29 November 2026). OccMap refits once a resize gives it room.
+     */
+    canFit(padding) {
+      return live() && roomFor(padding, true);
     },
 
     fitBounds(bounds, options) {
