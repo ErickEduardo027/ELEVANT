@@ -149,3 +149,20 @@ La fila `StandAssignment` **no** se cierra, así que todo lo que lee «la posici
 **Compatibilidad y despliegue.** Sin migración: `dotnet ef migrations has-pending-model-changes` sigue limpio. Los endpoints y la marca son aditivos. Un AVIAM Web anterior rechazaría la lista del feed mientras contenga un vuelo demo, porque su validador no conoce `isDemo`, y también las opciones desde el PR A2, que suman campos a cada posición y `layout`: la API, AVIAM Web, Public Web y el release de base de datos (sin cambio de esquema; la persistencia es entrada de ese release) se despliegan juntos. La app de la tablet no lee ninguna de estas respuestas, y la liberación con el push-back no cambia nada de lo que muestra. Producción no activa los vuelos demo: con el modo encendido allí, la API no arranca.
 
 **Queda fuera.** La imagen aérea y los vuelos para el mapa (PR A3, ADR-0042), el avión demo en los mapas y su cinemática (carril de mapas), la notificación de campana al disparar y una marca del vuelo demo en el portal y en Finanzas. Del PR A2: las coordenadas de las posiciones en la base (el mapa las dibuja por su código), la revisión del plano contra el aeropuerto (carril de mapas, decisión 20), las posiciones combinadas del aeropuerto (9A, 11A, 23A, 30A), que siguen siendo de OCC, y las equivalencias de códigos que no están en el catálogo.
+
+## Actualización (1 de diciembre de 2026). Código de posición en los formularios y aviso del reloj al agente
+
+En la rama `fix/avisos-y-api-operaciones`, sin desplegar ni verificar en el VPS:
+
+- **Código para mostrar (CN-51).** Los formularios impresos (Orden de Servicio, Reporte de
+  Vuelo y «Puente No.» del checklist del puente) y el resumen del documento muestran la
+  posición como la muestran las apps, con `StandCodes.Display`
+  (`backend/Elevant.Application/Operations/StandCodes.cs`), la misma regla que
+  `standDisplayCode`: `A01` se imprime `A1` y `BN06`, `BN6`; cualquier otro código queda tal
+  cual. El contenido firmado y su SHA-256 conservan el código guardado. Los casos compartidos
+  suman el arreglo `display` en `StandCodes.vectors.json`. Los contratos de la API, el OpenAPI
+  y la base no cambian.
+- **El reloj avisa al agente (CN-47/54).** El toque en tierra, el despegue y «Terminar demo»
+  anuncian `ramp_operations` al agente asignado, y el aterrizaje le deja un aviso
+  `flight_changed` una sola vez ([ADR-0029](0029-ramp-realtime-alerts-and-chat-read-state.md),
+  actualización del 1 de diciembre de 2026). Pruebas: `SqlServerMigrationTests.FlightChangeNotices.cs`.

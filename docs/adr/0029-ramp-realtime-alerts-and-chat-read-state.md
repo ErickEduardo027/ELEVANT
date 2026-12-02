@@ -123,3 +123,27 @@ y 3; este bloque todavía no los emite.
   vuelve a resolver en cada lectura.
 - **Fuera de alcance:** no hay entrega con la app cerrada (push de Android). La latencia en el
   VPS se mide tras desplegar.
+
+## Actualización (1 de diciembre de 2026). Avisos del vuelo al agente y avisos de entrega resueltos
+
+En la rama `fix/avisos-y-api-operaciones`, sin desplegar ni verificar en el VPS:
+
+- **Cambios del vuelo (CN-47/54).** La lectura del feed de vuelos y el reloj del vuelo demo
+  anuncian `ramp_operations` a los agentes con una asignación abierta cuando cambian la ETA o
+  la ATA del tramo (`FlightLegAgentNotices`). Cada agente recibe un aviso `flight_changed` al
+  aterrizar el vuelo y otro con el primer retraso de 15 minutos o más (estimada contra
+  programada, mientras no haya hora real). El origen del aviso es determinista por tramo y
+  evento, así que una lectura repetida no lo duplica. Sin tipos ni claves nuevas.
+- **Decisión de OCC (CN-48).** Aprobar o devolver una entrega marca como leídos, en la misma
+  transacción, los avisos `operation_submitted` sin leer de esa operación para todos sus
+  destinatarios y anuncia `notifications` a cada uno; la insignia de «Revisión» coincide con
+  «Por revisar».
+
+**Lista del operador para el VPS** (tras desplegar):
+
+1. `Realtime:AccountChangeDispatcherEnabled` tiene que valer `true` en el entorno efectivo de
+   la API (está apagado por defecto); sin él, los avisos llegan solo por el sondeo de respaldo.
+2. Los hubs (`/hubs/operations`, `/hubs/notifications`) negocian y suben a WebSocket detrás
+   del proxy; comprobarlo en el navegador y en la tablet.
+3. Los avisos de entrega que quedaron sin leer antes de este cambio siguen sin leer hasta que
+   alguien los marque: la decisión solo resuelve los de las operaciones que se decidan después.
