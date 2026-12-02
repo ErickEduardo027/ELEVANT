@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { checkIdentityDocument, DOMINICAN_PASSPORT_PREFIX, normalizePhone } from '@elevant/api-client';
 import Drawer from '../../components/Drawer';
 import Modal from '../../components/Modal';
@@ -14,8 +14,11 @@ import {
 import { addDays, businessToday } from '../../services/businessDay';
 import { createCommandKeyHolder } from '../../services/commandKeys';
 import { problemMessage } from '../../services/problemMessages';
+import { useOptionalDepartmentAccess } from '../access/DepartmentAccessContext';
+import { fieldClass } from './formStyles';
+import PositionFormModal, { newPositionDraft } from './PositionFormModal';
 
-export const fieldClass = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-surface-dark';
+export { fieldClass };
 // AVIAM's business day, never the UTC one: from 20:00 in the Dominican Republic it is already tomorrow (2-N31).
 const today = () => businessToday();
 // A transfer or a termination never shows the server's title: its rule, or a Spanish message by status.
@@ -101,6 +104,32 @@ function StationChecks({ stations, value, onChange, attempted = false }) {
   );
 }
 
+const keepOpen = () => {};
+
+/**
+ * «¿No está el puesto? Crear puesto» next to a form's Puesto selector (CN-61): shown only with
+ * human_resources.positions.create and when the page can reload the options. The form stays open with what was typed;
+ * after saving, the options are read again and the new position is chosen. While the small modal is open, the form
+ * around it ignores Escape, so one Escape closes only the modal.
+ */
+function usePositionShortcut(onPositionsChanged, choose) {
+  const access = useOptionalDepartmentAccess();
+  const allowed = Boolean(onPositionsChanged) && Boolean(access?.can('human_resources.positions.create'));
+  const [draft, setDraft] = useState(null);
+  const close = useCallback(() => setDraft(null), []);
+  async function saved({ id }) {
+    try { await onPositionsChanged(); } catch { /* The position exists; the selector shows it on the next read. */ }
+    setDraft(null);
+    if (id) choose(id);
+  }
+  const link = (department, { ramp = false } = {}) => allowed && department ? (
+    <button type="button" onClick={() => setDraft({ ...newPositionDraft(department, { isRampPosition: ramp }), ramp })}
+      className="mt-1 text-xs font-semibold text-accent-600 underline-offset-2 hover:underline">¿No está el puesto? Crear puesto</button>
+  ) : null;
+  const modal = <PositionFormModal draft={draft} fixed lockRamp={Boolean(draft?.ramp)} onClose={close} onSaved={saved} />;
+  return { link, modal, open: Boolean(draft) };
+}
+
 function ErrorLine({ text }) {
   return text ? <p role="alert" className="rounded-lg bg-status-danger/10 p-3 text-sm text-status-danger">{text}</p> : null;
 }
@@ -111,7 +140,7 @@ const blank = () => ({
 });
 
 /** Create or edit an employee record. Changing department is a transfer, so it is fixed when editing. */
-export function EmployeeDrawer({ open, employee, options, onClose, onSaved }) {
+export function EmployeeDrawer({ open, employee, options, onClose, onSaved, onPositionsChanged }) {
   const [form, setForm] = useState(blank);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -132,6 +161,7 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved }) {
     } : blank());
   }, [open, employee]);
   const set = patch => setForm(current => ({ ...current, ...patch }));
+  const shortcut = usePositionShortcut(onPositionsChanged, positionId => set({ positionId }));
   const positions = useMemo(() => (options?.positions ?? []).filter(position =>
     position.department === form.department && (position.isActive || position.id === form.positionId)), [options, form.department, form.positionId]);
   const emailLocked = Boolean(employee?.summary.account);
@@ -164,8 +194,8 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved }) {
     }
   }
 
-  return (
-    <Drawer open={open} onClose={onClose} title={employee ? 'Editar expediente' : 'Registrar empleado'} widthClassName="lg:w-[600px]"
+  return (<>
+    <Drawer open={open} onClose={shortcut.open ? keepOpen : onClose} title={employee ? 'Editar expediente' : 'Registrar empleado'} widthClassName="lg:w-[600px]"
       description="Datos del empleado en AVIAM. El acceso a ELEVANT lo solicita después su departamento."
       footer={<div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
         <button type="submit" form="employee-form" disabled={busy} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{busy ? 'Guardando…' : 'Guardar'}</button></div>}>
@@ -193,22 +223,25 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved }) {
             <label className="text-xs font-semibold">Departamento<select disabled={Boolean(employee)} value={form.department} onChange={event => set({ department: event.target.value, positionId: '' })} className={fieldClass}>
               {Object.values(DEPARTMENTS).map(key => <option key={key} value={key}>{DEPARTMENT_LABELS[key]}</option>)}</select></label>
           </div>
-          <label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => set({ positionId: event.target.value })} className={fieldClass}>
+          <div><label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => set({ positionId: event.target.value })} className={fieldClass}>
             <option value="">Selecciona…</option>{positions.map(position => <option key={position.id} value={position.id}>{position.name}{position.isRampPosition ? ' · rampa' : ''}</option>)}</select></label>
+            {shortcut.link(form.department)}</div>
           <StationChecks stations={options?.stations ?? []} value={form.stationIds} attempted={attempted} onChange={stationIds => set({ stationIds })} />
         </form>
       )}
     </Drawer>
-  );
+    {shortcut.modal}
+  </>);
 }
 
 /** Transfer to another department: the current access ends until the new department requests it. */
-export function TransferModal({ employee, options, onClose, onDone }) {
+export function TransferModal({ employee, options, onClose, onDone, onPositionsChanged }) {
   const [form, setForm] = useState({ department: '', positionId: '', stationIds: [], reason: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const intent = useRef(createCommandKeyHolder());
+  const shortcut = usePositionShortcut(onPositionsChanged, positionId => setForm(current => ({ ...current, positionId })));
   useEffect(() => {
     if (employee) setForm({ department: '', positionId: '', stationIds: employee.summary.stations.map(station => station.id), reason: '' });
     setError('');
@@ -233,8 +266,8 @@ export function TransferModal({ employee, options, onClose, onDone }) {
       setBusy(false);
     }
   }
-  return (
-    <Modal open onClose={onClose} title={`Trasladar a ${employee.summary.firstName} ${employee.summary.lastName}`}
+  return (<>
+    <Modal open onClose={shortcut.open ? keepOpen : onClose} title={`Trasladar a ${employee.summary.firstName} ${employee.summary.lastName}`}
       footer={<div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
         <button type="submit" form="transfer-form" disabled={busy} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Trasladar</button></div>}>
       <form id="transfer-form" onSubmit={submit} className="space-y-3">
@@ -247,13 +280,15 @@ export function TransferModal({ employee, options, onClose, onDone }) {
           la tablet.</p>}
         <label className="block text-xs font-semibold">Departamento de destino<select required value={form.department} onChange={event => setForm(current => ({ ...current, department: event.target.value, positionId: '' }))} className={fieldClass}>
           <option value="">Selecciona…</option>{Object.values(DEPARTMENTS).filter(key => key !== employee.summary.department).map(key => <option key={key} value={key}>{DEPARTMENT_LABELS[key]}</option>)}</select></label>
-        <label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => setForm(current => ({ ...current, positionId: event.target.value }))} className={fieldClass}>
+        <div><label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => setForm(current => ({ ...current, positionId: event.target.value }))} className={fieldClass}>
           <option value="">Selecciona…</option>{positions.map(position => <option key={position.id} value={position.id}>{position.name}</option>)}</select></label>
+          {shortcut.link(form.department)}</div>
         <StationChecks stations={options?.stations ?? []} value={form.stationIds} attempted={attempted} onChange={stationIds => setForm(current => ({ ...current, stationIds }))} />
         <label className="block text-xs font-semibold">Motivo<textarea required minLength={3} maxLength={500} rows={2} ref={withRule(reasonProblem(form.reason))} value={form.reason} onChange={event => setForm(current => ({ ...current, reason: event.target.value }))} className={fieldClass} /></label>
       </form>
     </Modal>
-  );
+    {shortcut.modal}
+  </>);
 }
 
 /** Termination: shows what it will revoke before confirming. */
@@ -308,11 +343,12 @@ export function TerminateModal({ employee, onClose, onDone }) {
 }
 
 /** Creates the record of an account or ramp agent that predates employees. */
-export function RegisterDrawer({ person, options, onClose, onSaved }) {
+export function RegisterDrawer({ person, options, onClose, onSaved, onPositionsChanged }) {
   const [form, setForm] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const shortcut = usePositionShortcut(onPositionsChanged, positionId => setForm(current => ({ ...current, positionId })));
   useEffect(() => {
     if (!person) return;
     setError('');
@@ -339,8 +375,8 @@ export function RegisterDrawer({ person, options, onClose, onSaved }) {
       setBusy(false);
     }
   }
-  return (
-    <Drawer open={Boolean(person)} onClose={onClose} title="Registrar expediente" widthClassName="lg:w-[560px]"
+  return (<>
+    <Drawer open={Boolean(person)} onClose={shortcut.open ? keepOpen : onClose} title="Registrar expediente" widthClassName="lg:w-[560px]"
       description={person ? `${person.firstName} ${person.lastName} · ${DEPARTMENT_LABELS[person.department] ?? 'Sin departamento'}` : ''}
       footer={<div className="flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
         <button type="submit" form="register-form" disabled={busy} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Registrar</button></div>}>
@@ -360,12 +396,14 @@ export function RegisterDrawer({ person, options, onClose, onSaved }) {
               data-error="Usa de 2 a 32 letras, dígitos o guiones, p. ej. QA-FIN-010." value={form.employeeNumber} onChange={event => setForm(current => ({ ...current, employeeNumber: event.target.value.toUpperCase() }))} className={fieldClass} /></label>
             <label className="text-xs font-semibold">Fecha de ingreso<HireDateInput value={form.hireDate} onChange={hireDate => setForm(current => ({ ...current, hireDate }))} /></label>
           </div>
-          <label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => setForm(current => ({ ...current, positionId: event.target.value }))} className={fieldClass}>
+          <div><label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => setForm(current => ({ ...current, positionId: event.target.value }))} className={fieldClass}>
             <option value="">Selecciona…</option>{positions.map(position => <option key={position.id} value={position.id}>{position.name}</option>)}</select></label>
+            {shortcut.link(person.department, { ramp: Boolean(person.rampAgentId) })}</div>
           <label className="block text-xs font-semibold">Teléfono<PhoneInput value={form.phoneNumber} onChange={phoneNumber => setForm(current => ({ ...current, phoneNumber }))} /></label>
           <StationChecks stations={options?.stations ?? []} value={form.stationIds ?? []} attempted={attempted} onChange={stationIds => setForm(current => ({ ...current, stationIds }))} />
         </form>
       )}
     </Drawer>
-  );
+    {shortcut.modal}
+  </>);
 }

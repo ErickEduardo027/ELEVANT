@@ -28,6 +28,8 @@ vi.mock('../../services/accountChangeObserver', () => ({
   createPrivateWebAccountChangeObserver: () => ({ start: vi.fn().mockResolvedValue(undefined), stop: vi.fn() }),
 }));
 
+// The Empleados tab lives in the address (?tab=…, CN-61): each test starts on a clean one.
+beforeEach(() => { window.history.replaceState({}, '', '/gestion-humana/employees'); });
 afterEach(() => { cleanup(); vi.clearAllMocks(); act(() => resetLanguageForTests('es')); });
 
 function renderWith(ui, codes = DepartmentPermissionCodes.humanResources) {
@@ -231,6 +233,102 @@ describe('EmployeesPage', () => {
     await userEvent.click(within(tabs).getByRole('tab', { name: 'Puestos' }));
     await screen.findByText(analyst.name, { selector: 'td, td *' });
     expect(screen.queryByRole('button', { name: 'Nuevo puesto' })).not.toBeInTheDocument();
+  });
+
+  it('opens Puestos from the address and keeps the chosen tab in it (CN-61)', async () => {
+    window.history.replaceState({}, '', '/gestion-humana/employees?tab=positions');
+    listEmployees.mockResolvedValue({ employees: [summary], total: 1 });
+    getEmployeeOptions.mockResolvedValue(options);
+    listPositions.mockResolvedValue([analyst]);
+    renderWith(<EmployeesPage />);
+    const tabs = await screen.findByRole('tablist');
+    expect(within(tabs).getByRole('tab', { name: 'Puestos' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText(analyst.name, { selector: 'td, td *' })).toBeInTheDocument();
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Empleados' }));
+    expect(window.location.search).toBe('');
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Puestos' }));
+    expect(window.location.search).toBe('?tab=positions');
+  });
+
+  it('ignores ?tab=positions for an account that cannot read positions (CN-61)', async () => {
+    window.history.replaceState({}, '', '/gestion-humana/employees?tab=positions');
+    listEmployees.mockResolvedValue({ employees: [summary], total: 1 });
+    getEmployeeOptions.mockResolvedValue(options);
+    renderWith(<EmployeesPage />, ['human_resources.employees.read']);
+    expect(await screen.findByRole('button', { name: 'Lucía Prueba' })).toBeInTheDocument();
+    expect(listPositions).not.toHaveBeenCalled();
+  });
+
+  it('reloads the form options after a position is created in the Puestos tab (CN-61)', async () => {
+    listEmployees.mockResolvedValue({ employees: [], total: 0 });
+    getEmployeeOptions.mockResolvedValue(options);
+    listPositions.mockResolvedValue([analyst]);
+    savePosition.mockResolvedValue({ id: 'pos-9' });
+    renderWith(<EmployeesPage />);
+    await userEvent.click(within(await screen.findByRole('tablist')).getByRole('tab', { name: 'Puestos' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo puesto' }));
+    const modal = screen.getByRole('dialog', { name: 'Nuevo puesto' });
+    await userEvent.type(within(modal).getByRole('textbox', { name: 'Nombre' }), 'Supervisor de rampa');
+    await userEvent.click(within(modal).getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Puesto creado.')).toBeInTheDocument();
+    expect(getEmployeeOptions).toHaveBeenCalledTimes(2);
+  });
+
+  it('creates a missing position from the employee form, keeps what was typed and chooses it (CN-61)', async () => {
+    const created = { ...analyst, id: 'pos-9', name: 'Auditor de tarifas', employees: 0 };
+    listEmployees.mockResolvedValue({ employees: [], total: 0 });
+    getEmployeeOptions.mockResolvedValueOnce(options).mockResolvedValue({ ...options, positions: [analyst, created] });
+    savePosition.mockResolvedValue({ id: 'pos-9' });
+    createEmployee.mockResolvedValue({ id: 'emp-2' });
+    renderWith(<EmployeesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar empleado' }));
+    const drawer = screen.getByRole('dialog', { name: 'Registrar empleado' });
+    await userEvent.type(within(drawer).getByRole('textbox', { name: 'Nombre' }), 'Valeria');
+    await userEvent.type(within(drawer).getByRole('textbox', { name: 'Apellido' }), 'Nueva');
+    await userEvent.selectOptions(within(drawer).getByRole('combobox', { name: 'Departamento' }), 'finance');
+    await userEvent.click(within(drawer).getByRole('button', { name: '¿No está el puesto? Crear puesto' }));
+    const modal = screen.getByRole('dialog', { name: 'Nuevo puesto' });
+    // The position belongs to the employee's department and is created active.
+    expect(within(modal).getByRole('combobox', { name: 'Departamento' })).toBeDisabled();
+    expect(within(modal).getByRole('combobox', { name: 'Departamento' })).toHaveValue('finance');
+    expect(within(modal).queryByRole('checkbox', { name: 'Activo' })).not.toBeInTheDocument();
+    await userEvent.type(within(modal).getByRole('textbox', { name: 'Nombre' }), 'Auditor de tarifas');
+    // Saving the position never submits the employee form around it.
+    await userEvent.click(within(modal).getByRole('button', { name: 'Guardar' }));
+    expect(savePosition).toHaveBeenCalledWith(undefined, expect.objectContaining({ department: 'finance', name: 'Auditor de tarifas',
+      isRampPosition: false, isActive: true }));
+    expect(createEmployee).not.toHaveBeenCalled();
+    await within(drawer).findByRole('option', { name: 'Auditor de tarifas' });
+    expect(screen.queryByRole('dialog', { name: 'Nuevo puesto' })).not.toBeInTheDocument();
+    expect(within(drawer).getByRole('combobox', { name: 'Puesto' })).toHaveValue('pos-9');
+    expect(within(drawer).getByRole('textbox', { name: 'Nombre' })).toHaveValue('Valeria');
+    expect(within(drawer).getByRole('textbox', { name: 'Apellido' })).toHaveValue('Nueva');
+    expect(within(drawer).getByRole('combobox', { name: 'Departamento' })).toHaveValue('finance');
+  });
+
+  it('closes only the small modal with Escape and keeps the employee form open (CN-61)', async () => {
+    listEmployees.mockResolvedValue({ employees: [], total: 0 });
+    getEmployeeOptions.mockResolvedValue(options);
+    renderWith(<EmployeesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar empleado' }));
+    const drawer = screen.getByRole('dialog', { name: 'Registrar empleado' });
+    await userEvent.type(within(drawer).getByRole('textbox', { name: 'Nombre' }), 'Valeria');
+    await userEvent.click(within(drawer).getByRole('button', { name: '¿No está el puesto? Crear puesto' }));
+    expect(screen.getByRole('dialog', { name: 'Nuevo puesto' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Nuevo puesto' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Registrar empleado' })).toBeInTheDocument();
+    expect(within(drawer).getByRole('textbox', { name: 'Nombre' })).toHaveValue('Valeria');
+  });
+
+  it('hides «Crear puesto» from an account that cannot create positions (CN-61)', async () => {
+    listEmployees.mockResolvedValue({ employees: [], total: 0 });
+    getEmployeeOptions.mockResolvedValue(options);
+    renderWith(<EmployeesPage />, ['human_resources.employees.read', 'human_resources.employees.create', 'human_resources.positions.read']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Registrar empleado' }));
+    const drawer = screen.getByRole('dialog', { name: 'Registrar empleado' });
+    expect(within(drawer).getByRole('combobox', { name: 'Puesto' })).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button', { name: /Crear puesto/ })).not.toBeInTheDocument();
   });
 });
 
