@@ -81,7 +81,23 @@ describe('layer choices per screen (CN-64)', () => {
     expect(() => migrateLegacyLayerChoices(refusing)).not.toThrow();
   });
 
-  it('carries the browser entry of before CN-64 over to every screen and view once, then removes it', () => {
+  it('a full storage that still reads: the refused choice applies over the stored entry until a write succeeds', () => {
+    const full = memoryStorage({ [keyOf('panorama')]: '{"region":{"route":true}}' });
+    full.setItem = () => { throw new DOMException('The quota was exceeded.', 'QuotaExceededError'); };
+    setLayerChoice('panorama', 'region', 'route', false, full);
+    expect(readLayerChoices('panorama', full)).toEqual({ region: { route: false } });
+    // The next choice starts from this page's, not from the stored entry.
+    setLayerChoice('panorama', 'region', 'rings', false, full);
+    expect(readLayerChoices('panorama', full)).toEqual({ region: { rings: false, route: false } });
+    expect(full.items.get(keyOf('panorama'))).toBe('{"region":{"route":true}}');
+    // Once the browser stores again, the stored entry is the choice.
+    full.setItem = (key, value) => { full.items.set(key, String(value)); };
+    setLayerChoice('panorama', 'region', 'route', true, full);
+    expect(readLayerChoices('panorama', full)).toEqual({ region: { rings: false, route: true } });
+    expect(JSON.parse(full.items.get(keyOf('panorama')))).toEqual({ region: { rings: false, route: true } });
+  });
+
+  it('carries the browser entry of before CN-64 over to every view of the screens with a menu once, then removes it', () => {
     const storage = memoryStorage({
       [LAYERS_V1_STORAGE_KEY]: '{"rings":false,"traffic.labels":true,"weather.goes":true,"traffic.aviam":false}',
       // A screen that already keeps its own choices keeps them.
@@ -89,15 +105,20 @@ describe('layer choices per screen (CN-64)', () => {
     });
     expect(readLayerChoices('monitoreo', storage).region).toEqual({ 'traffic.labels': true, rings: false });
     expect(storage.items.has(LAYERS_V1_STORAGE_KEY)).toBe(false);
-    for (const screenId of ['monitoreo', 'posiciones', 'planificacion', 'mapa']) {
+    for (const screenId of ['monitoreo', 'posiciones']) {
       const choices = JSON.parse(storage.items.get(keyOf(screenId)));
       expect(Object.keys(choices), screenId).toEqual(['world', 'region', 'approach', 'airfield', 'ramp']);
       expect(choices.approach, screenId).toEqual({ 'traffic.labels': true, rings: false });
     }
     expect(storage.items.get(keyOf('panorama'))).toBe('{"ramp":{"route":false}}');
+    // Planificación and «mapa» show no layers menu: a copy there could never be changed, so they keep the defaults.
+    for (const screenId of ['planificacion', 'mapa']) {
+      expect(storage.items.has(keyOf(screenId)), screenId).toBe(false);
+      expect(readLayerChoices(screenId, storage), screenId).toEqual({});
+    }
     // Once: a later choice is never overwritten by it.
-    setLayerChoice('mapa', 'region', 'rings', true, storage);
-    expect(readLayerChoices('mapa', storage).region.rings).toBe(true);
+    setLayerChoice('posiciones', 'region', 'rings', true, storage);
+    expect(readLayerChoices('posiciones', storage).region.rings).toBe(true);
     // An old entry with nothing to carry is only removed.
     const empty = memoryStorage({ [LAYERS_V1_STORAGE_KEY]: '{"weather.goes":true}' });
     migrateLegacyLayerChoices(empty);

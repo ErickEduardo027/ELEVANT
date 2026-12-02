@@ -19,7 +19,9 @@ import { WEATHER_SCREENS } from './weatherChoice';
 //   of this module (useSyncExternalStore).
 // - The single entry kept until then for the whole browser (LAYERS_V1_STORAGE_KEY: differences from the view on
 //   screen, which applied in every view) is carried over once: its choices become those of every view of each screen
-//   that has none yet, then the old entry is removed.
+//   with a layers menu (LEGACY_LAYER_SCREENS) that has none yet, then the old entry is removed. A screen without a menu
+//   (Planificación, «mapa») gets nothing: no control could ever change or clear a copy there, so it keeps following
+//   each view's defaults.
 // - The weather keys and «Vuelos de AVIAM» are never kept here: the weather is each screen's own choice
 //   (core/weatherChoice.js) and the AVIAM flights always show.
 // - This page keeps in memory the choices the browser refused to store, so they still apply until the page closes. No function
@@ -27,6 +29,11 @@ import { WEATHER_SCREENS } from './weatherChoice';
 
 /** The screen of a map that names none: the choices of the maps without a screen of their own. */
 export const DEFAULT_LAYER_SCREEN = WEATHER_SCREENS.map;
+
+/** The screens whose map shows the layers menu: the only ones the entry of before CN-64 is carried over to. */
+export const LEGACY_LAYER_SCREENS = Object.freeze([
+  WEATHER_SCREENS.console, WEATHER_SCREENS.monitoring, WEATHER_SCREENS.positions,
+]);
 
 const NONE = Object.freeze({});
 const listeners = new Set();
@@ -78,7 +85,7 @@ export function migrateLegacyLayerChoices(storage) {
     const legacy = Object.fromEntries(Object.entries(readLayerOverrides(store)).filter(([key]) => isKept(key)));
     if (Object.keys(legacy).length > 0) {
       const text = JSON.stringify(cleanLayerChoices(Object.fromEntries(MAP_VIEWS.map(view => [view, legacy]))));
-      for (const screen of new Set(Object.values(WEATHER_SCREENS))) {
+      for (const screen of LEGACY_LAYER_SCREENS) {
         if (store.getItem(storageKey(screen)) === null) store.setItem(storageKey(screen), text);
       }
     }
@@ -88,18 +95,23 @@ export function migrateLegacyLayerChoices(storage) {
   }
 }
 
-/** The choices `screen` keeps in `storage` (by default the browser's), or this page's when storage cannot be read. */
+/**
+ * The choices `screen` keeps in `storage` (by default the browser's). A choice of this page the browser refused to
+ * store (a private window, a full storage) comes first, even over an entry stored earlier, until a write succeeds.
+ */
 export function readLayerChoices(screen, storage) {
   if (!isScreen(screen)) return NONE;
   const store = localStore(storage);
   migrateLegacyLayerChoices(store);
+  const pending = pageChoices.get(screen);
+  if (pending) return pending;
   try {
     const text = store?.getItem(storageKey(screen));
     if (typeof text === 'string') return cleanLayerChoices(JSON.parse(text));
   } catch {
-    // Bad JSON or a storage that refuses to answer: this page's choices.
+    // Bad JSON or a storage that refuses to answer: nothing kept.
   }
-  return pageChoices.get(screen) ?? NONE;
+  return NONE;
 }
 
 /**
