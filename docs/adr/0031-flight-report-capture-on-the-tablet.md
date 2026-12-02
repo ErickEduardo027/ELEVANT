@@ -92,6 +92,8 @@ Los almacenes de checklist y de entrega aceptan cualquiera de los dos, así que 
 
 > **Actualización (8 de noviembre de 2026).** La misma cola lleva ahora el inicio, las transiciones de servicio, los cargos, el envío del checklist y el chat, en orden FIFO por operación. El inicio y los servicios viajan con la hora del toque (`startedAt` y `occurredAt`), corregida con el reloj de ELEVANT que la tablet toma de la cabecera `Date`. La cola se vacía también al abrir la app, al volver a primer plano y cada minuto. Un `401`, un `403` o el cierre de sesión ya no borran lo que ELEVANT no confirmó: queda en la tablet ligado a su cuenta. La entrega no sale mientras quede algo pendiente o rechazado de la operación, ni con la Orden de Servicio sin las dos firmas sobre su contenido actual. Ver [ADR-0039](0039-operation-planning-coverage-offline-tablet-occ-review-and-reports.md).
 
+> **Actualización (1 de diciembre de 2026).** En la rama `fix/arreglos-tablet`, aún sin APK desplegada: la pantalla espera la respuesta de ELEVANT a un comando 20 s como máximo (`FLIGHT_REPORT_SCREEN_WAIT_MS`). Después lo muestra como guardado en el dispositivo y el comando sigue en la cola con su misma clave idempotente; un rechazo que llega tarde queda por revisar en «Sincronización». Ver [Mobile Agent](../../Vault/05-aplicaciones/mobile-agent.md) (CN-53).
+
 **Pantalla de operación por fases**
 - Barra de progreso de cuatro fases.
 - Botones de hito de al menos 72 dp que se usan con guantes.

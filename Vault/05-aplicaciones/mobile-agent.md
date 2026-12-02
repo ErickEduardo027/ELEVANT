@@ -599,6 +599,67 @@ bloques A, B y C (`34e90aad`), que esa verificación no cubre
   `contract_not_in_force` y `charter_prepayment_confirmed`), y como código los
   estados de incidencia que OCC ahora asigna, hasta que se instale la APK nueva.
 
+## Corrida 3 en la tablet: devolución, espera y estados (1 de diciembre de 2026)
+
+Posterior al commit verificado de esta nota: esta sección describe el
+comportamiento de la rama `fix/arreglos-tablet` para los hallazgos de la corrida
+3 (CN-46, CN-47, CN-51, CN-53, CN-54, CN-56, CN-57 y CN-58, y la parte de la
+tablet de CN-36). No está desplegado: llega a las tablets reales solo con una
+APK nueva, y la APK instalada conserva el comportamiento anterior. Ninguna
+respuesta de la API gana claves y ningún documento firmado cambia.
+
+- **Corrección de una operación devuelta (CN-58, CN-57).** Una operación que OCC
+  devolvió ya no es un callejón sin salida. La tarjeta de inicio, «Servicios» y
+  «Cierre» muestran el mismo
+  [componente de corrección](../../frontend/mobile-agent/src/components/returned-correction.tsx):
+  «Devuelta por OCC · Revisión N», el motivo de OCC, que la corrección abre un
+  checklist nuevo y vacío y conserva lo enviado como historial, y el botón
+  «ABRIR CORRECCIÓN». Con la copia sin conexión, o mientras sale otro comando,
+  el botón se apaga y una línea dice por qué. Un toque abre la corrección una
+  sola vez aunque se confirme desde dos lugares. La pestaña «Cierre» muestra «!»
+  mientras falta abrirla, y «Resumen» muestra «Corrección en curso» con el
+  motivo una vez abierta.
+- **El motivo en el aviso (CN-56).** El aviso «OCC devolvió tu operación»
+  muestra «Motivo: …» tomado de la copia de la operación que guarda la tablet
+  ([regla](../../frontend/mobile-agent/src/features/assigned-operations/return-reasons.ts)).
+  Solo el aviso más reciente de cada operación lo muestra, y solo mientras esa
+  copia sigue «Devuelta»; los demás dicen «Abre la operación para ver el
+  motivo.». El aviso no tiene campo de motivo (ADR-0039), así que una copia
+  desactualizada muestra esa línea hasta que se relee.
+- **Botones que no se quedan ocupados y espera máxima (CN-53).** Al salir de la
+  operación se cancelan el inicio, la transición de servicio, la entrega y la
+  corrección en curso, y al volver sus botones responden de nuevo, también
+  después del modo avión. Una respuesta tardía no toca el estado de una petición
+  más nueva. La pantalla espera a ELEVANT 20 s como máximo
+  (`FLIGHT_REPORT_SCREEN_WAIT_MS` en
+  [flight-report](../../frontend/mobile-agent/src/services/flight-report.ts)):
+  después muestra el comando como guardado en el dispositivo, y este sale solo
+  con su misma clave. Un rechazo que llega tarde queda en «Sincronización».
+- **«Preparando» antes de los calzos (CN-46).** Una operación iniciada
+  (`InProgress`) con llegada dice «Preparando · por llegar», «Preparando · avión
+  en ruta» o «Preparando · esperando calzos» en la tarjeta de la lista, la
+  cabecera, la tarjeta de inicio y el aviso de inicio, hasta el «Bloqueo» u otro
+  hito del Flight Report; desde ahí dice «En atención». Una operación solo de
+  salida dice «En atención» desde el inicio. La pantalla principal muestra un mosaico
+  «Preparando» mientras haya alguna. Es solo presentación
+  ([`operationDisplayStatus`](../../frontend/mobile-agent/src/features/assigned-operations/presentation.ts)):
+  el estado en ELEVANT sigue siendo `InProgress`.
+- **Relectura y feed de cambios (CN-47, CN-54, parte de la tablet).** El inicio
+  y la operación abierta releen las operaciones asignadas cada 45 s, solo con la
+  app en primer plano y la pantalla visible
+  ([intervalo](../../frontend/mobile-agent/src/utils/foreground-interval.ts)).
+  Cuando el detalle se muestra junto a la lista, se relee con la lista. Al
+  iniciar sesión, la tablet conecta los hubs y lee el feed de cambios enseguida
+  ([feed](../../frontend/mobile-agent/src/services/mobile-change-feed.ts)). La
+  primera lectura de una sesión empieza en el presente (`from=latest`) y el
+  cursor se guarda también de las páginas vacías. La parte del servidor de estos
+  hallazgos va en otro PR; sin ella, la tablet ve un cambio perdido en 45 s como
+  mucho.
+- **Hoja de documentos (CN-51, CN-36).** La línea «Posición» muestra el puesto
+  como el mapa de OCC («A1», no «A01»), mande el servidor el código guardado o
+  el de pantalla. El coordinador sin firma dice «Sin firma del coordinador · no
+  requerida», y FIRMAR sigue disponible y opcional.
+
 ## Desarrollo local
 
 Desde `frontend/mobile-agent`:
