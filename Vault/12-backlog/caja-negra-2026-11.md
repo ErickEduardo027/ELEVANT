@@ -7,8 +7,8 @@ status: documented
 maturity: evolving
 evidence: operator-recorded
 owner: equipo-elevant
-last_verified: "2026-11-30"
-verified_commit: "35fdebdb2b2dbb5dff8415ae27415eacc4475c3d"
+last_verified: "2026-12-02"
+verified_commit: "c5a7f800f08dc6e850ea324f40bc36fd55fdaa45"
 sources:
   - docs/adr/0043-occ-maps-one-engine.md
   - docs/adr/0044-occ-noc-visual-system.md
@@ -155,6 +155,78 @@ precios → cuenta del portal con contraseña temporal → firma de la aerolíne
 Los hallazgos CN-33 a CN-52 están en [Arreglos pendientes al 30 de noviembre](arreglos-pendientes-2026-11-30.md), junto
 con lo que quedó abierto de la QA de mapas del NOC. Desde el 2-dic esa nota dice el estado y la PR de cada uno (todos
 fusionados en Development salvo CN-37, aplazado, y CN-39, que queda en el VPS).
+
+## Corrida 4: verificación en el VPS (2-dic)
+
+Esta corrida solo comprueba que los arreglos de CN-33 a CN-64 y de la QA de mapas (#252 a #261) se ven corregidos en el
+VPS de Development. La web interna sirve el build `173708ff` (fusión de #260; #261 solo cambia documentación). La
+tablet usa un APK de Development compilado desde `c5a7f800`.
+
+**Datos que se cambiaron en Development.** Se cambiaron desde la aplicación y son realistas:
+- **Nombres demo (CN-40).** Gestión Humana renombró a las ocho personas demo con el procedimiento de
+  [DevelopmentDB compartida](../05-aplicaciones/developmentdb-compartida.md). Los servicios (CN-35) ya estaban en
+  español.
+- **Avianca.** La cobertura de A11 fue para el agente de rampa del turno. Hubo un vuelo demo AV9001/AV9002 (contrato
+  por paquete), operado completo en la tablet y aprobado por OCC.
+- **Copa.** Un segundo vuelo demo, CM9001/CM9002 (contrato por servicio), se asignó antes del aterrizaje para
+  comprobar los avisos. Se operó completo y OCC lo aprobó; su Orden de Servicio suma USD 445.00 a precio por servicio.
+
+### Resultado por hallazgo
+
+| ID | Resultado en el VPS |
+| --- | --- |
+| CN-33 | Correcto: «Entrega aprobada y registrada» y «Por revisar» baja de 1 a 0 al instante |
+| CN-34 | Parcial: sin paquete, la estimación coincide con la factura (US$699.74 y US$525.10); el caso con paquete queda por ver en «Por facturar» |
+| CN-35 | Correcto en el catálogo y en las facturas nuevas. Las facturas antiguas conservan «Baggage handling» porque son hechos emitidos |
+| CN-36 | Correcto en OCC y en la tablet |
+| CN-37, CN-39 | Sin cambio, como estaba decidido |
+| CN-40 | Correcto: nombres nuevos en cabeceras y listas. Lo firmado antes conserva el nombre de entonces |
+| CN-41 | Correcto en un contrato firmado («Firmado: 2026-11-30»). No había contrato pendiente de firma para ver el otro caso |
+| CN-42, CN-44, CN-55, CN-60, CN-61 | Correctos |
+| CN-43 | Sin confirmar: no se capturó el aviso de éxito tras asignar una posición |
+| CN-45 | Correcto: el aviso sale sin cobertura y desaparece al asignarla |
+| CN-46 | Correcto: «Preparando · esperando calzos» al iniciar y «En atención» desde el bloqueo |
+| CN-47, CN-54 | Correctos: la operación asignada aparece sola en 27 s y el aterrizaje (ATA) en segundos, con el aviso «Cambió tu vuelo» |
+| CN-48 | Parcial: una decisión nueva marca leído su aviso, pero el número del menú solo baja al recargar. Los avisos de entregas aprobadas antes del arreglo siguen contando (ver CN-71) |
+| CN-49, CN-64 | Correctos |
+| CN-50, CN-52 | Correctos: la Orden de Servicio firmada de Avianca trae los seis servicios «Incluido en el paquete» a USD 0.00 y «Paquete Escala estándar A320 · PUJ» por USD 380.00, en la tablet y en el PDF. El portal muestra la operación aprobada |
+| CN-51 | Correcto: «A1» en los PDF regenerados |
+| CN-53 | No probado: no hubo pérdida de señal |
+| CN-56 a CN-58 | Comprobados el 1-dic en el emulador. La tablet muestra sola el paso a «Aprobada» |
+| CN-59 | Correcto a 1366 y 1920: un solo elemento activo, sin hueco entre grupos y foco en el contenido |
+| CN-62, CN-63 | Correctos: «3 elegibles · 35 no elegibles» con el resumen por motivo |
+| POS-09, MON-07, MON-13, PAN-03, PAN-08 | Correctos |
+| MON-05, PAN-02, SEG-05 | Parciales: quedan rótulos de países lejanos; la salida solo se corrige en una página nueva; 107 ms a 1920 (antes 128–158) |
+| SEG-12 | No probado: es un caso nocturno |
+| Ronda 3 | 11 de 16 correctas. Siguen parciales la rueda de una muesca (vuelve al encuadre), «Completadas» a 1366, la leyenda a 1366 y la clave del 3D. «Debía llegar» se acota en CN-65. No había un caso en vivo de un avión que despega como el vuelo siguiente |
+
+### Hallazgos nuevos
+
+| ID | Pantalla | Hallazgo | Gravedad |
+| --- | --- | --- | --- |
+| CN-65 | NOC · Panorama y Pendientes | Una llegada con su avión ya en tierra en PUJ dice «llega en N min» hasta su hora estimada y después «debía llegar», hasta la siguiente lectura del proveedor. El margen de aterrizaje anticipado del ADR-0042 no se aplica en ese caso | Mayor |
+| CN-66 | Tablet · cabecera | El aviso «La hora de esta tablet difiere N min de ELEVANT» se corta en Inicio y en el manifiesto queda en una columna estrecha, palabra por palabra | Baja |
+| CN-67 | Tablet · servicios | Un «Confirmar completado» (1 de 6) se perdió sin mensaje: el servicio volvió a «En ejecución». Al repetirlo funcionó | Baja |
+| CN-68 | Tablet · manifiesto | Tras registrar el push-back, «Próximo movimiento» sigue en «Sale en N min» y la cabecera no muestra la salida real hasta la entrega. En Copa, la ATD (17:00) no coincide con la hora del hito de push-back (16:55) | Baja |
+| CN-69 | Tablet · avisos | Al aterrizar, el aviso dice «Cambió tu vuelo: revisa posición y horario» y no que el vuelo aterrizó | Información |
+| CN-70 | OCC · Importar vuelos | «Importar escala» se puede pulsar antes de que carguen la posición y el avión sugeridos. La escala queda sin posición ni avión y nadie es elegible hasta corregirla con «Editar vuelo» | Media |
+| CN-71 | OCC · menú lateral | En una de las dos aprobaciones, «Revisión N» no bajó hasta recargar; en la otra bajó al instante. Los avisos «Operación entregada para revisión» de entregas decididas antes del arreglo de CN-48 siguen sin leer (14) | Baja |
+| CN-72 | Varias | Textos en inglés: la habilitación «Ground power unit» en los avisos de Gestión Humana; ciudades del origen del vuelo demo («Havana», «Mexico City», «New York»); la estación «Punta Cana International Airport» en OCC; la página 404 del sitio público | Baja |
+| CN-73 | NOC · Seguir en 3D | En la vista «Persecución» con el panel plegado desaparecen la escala de altitud, el botón «Leyenda» y el crédito de datos de aeronaves. Hay que confirmar que la atribución que exige el proveedor de tráfico se mantiene | Media |
+| CN-74 | NOC · Monitoreo | Al seguir en 2D un avión lejano «Sin actualizar», el avión queda bajo la clave de altitud | Baja |
+| CN-75 | Contratos · solicitudes | La nota dice «No admite una segunda afiliación», pero «Aprobar y crear borrador» sigue disponible (no se pulsó) | Información |
+| CN-76 | OCC · Revisión | La operación de Copa PUJ-20261130-004 está aprobada y su Orden de Servicio (PUJ000004945) no tiene ninguna firma: «Firma: pendiente» en los dos lados. Hay que confirmar si la revisión permite aprobar sin la Orden firmada | Alta |
+| CN-77 | Datos de Development | Las operaciones de Copa del 30-nov tienen datos poco realistas que verá un evaluador. PUJ-20261130-005 está firmada por la aerolínea como «erdgdfg». Las dos (-004 y -005) traen 100/100 pasajeros y un MTOW de 1,000 kg para un A320 | Media |
+| CN-78 | Tablet · Documentos | Tras cerrar el diálogo de firma sin firmar, FIRMAR deja de abrirlo, sin ningún aviso, hasta cambiar de pestaña y volver | Baja |
+
+El 2 de diciembre el responsable del producto aprobó corregir CN-65 a CN-78 y los restos parciales: MON-05, PAN-02,
+la rueda, «Completadas» a 1366, la leyenda a 1366 y la clave del 3D. Hay tres excepciones:
+- la estación de CN-72 se queda como está, igual que CN-39;
+- la limpieza de los datos existentes de CN-77 va con CN-37;
+- SEG-05 queda como límite documentado.
+
+También se autorizó marcar como leídos, desde la aplicación, los avisos antiguos de entregas ya decididas (CN-71).
+P-01 y P-02 siguen aplazados. Ninguno está corregido aún.
 
 ## Propuestas aplazadas
 

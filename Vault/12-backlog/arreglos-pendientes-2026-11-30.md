@@ -8,7 +8,7 @@ maturity: evolving
 evidence: operator-recorded
 owner: equipo-elevant
 last_verified: "2026-12-02"
-verified_commit: "173708ff0c16c4a9bae6bf5fc6b4634c1606d2a3"
+verified_commit: "c5a7f800f08dc6e850ea324f40bc36fd55fdaa45"
 sources:
   - Vault/12-backlog/caja-negra-2026-11.md
   - frontend/mobile-agent/src/components/flight-report/connection-badge.tsx
@@ -36,6 +36,10 @@ Todas las PR se fusionaron en Development con su CI en verde. «En Development»
 CI; el VPS de Development solo lo muestra cuando sus controladores de promoción lo promueven, y el 2-dic a las 11:10 UTC
 la web interna del VPS seguía con una versión anterior (la revisión OCC aún decía «Coordinador · Pendiente»). La tablet
 llega a los dispositivos solo con un APK nuevo, que no se generó.
+
+> **Verificación en el VPS (2 de diciembre, tarde).** El VPS ya sirve el build `173708ff`, y se compiló un APK de
+> Development desde `c5a7f800`. La [corrida 4](caja-negra-2026-11.md#corrida-4-verificación-en-el-vps-2-dic) comprobó
+> cada hallazgo en el VPS y anotó los nuevos (CN-65 a CN-78).
 
 | ID | Estado | PR |
 | --- | --- | --- |
