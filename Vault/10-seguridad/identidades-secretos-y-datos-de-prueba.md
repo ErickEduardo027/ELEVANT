@@ -58,6 +58,22 @@ La [guía de secretos](../../docs/security/secrets-management.md) contiene el pr
 - Las cuentas individuales identifican al principal, pero el [contrato actual](../../docs/security/database-access.md) **no instala historial DML durable** con valor anterior y posterior de cada fila. Hacerlo requiere decisión y rollout propios.
 - Al retirar a una persona, se retira su membresía de red y se deshabilita sólo su login SQL. No se necesita recrear SQL ni rotar cuentas ajenas por esa baja.
 
+### Nombres demo en una base ya sembrada (1 de diciembre de 2026)
+
+La rama `fix/datos-demo-nombres` todavía no está desplegada. Cambia a nombres en español a las personas demo del seed Development (CN-40). Por ejemplo, Alex Operations pasa a ser Alejandro Ortiz y Riley Ramp pasa a ser Rubén Ramírez. Los e-mails, los public ids y los códigos no cambian.
+
+El seeder sólo inserta, así que el VPS conserva los nombres viejos. Después del despliegue, el operador los renombra desde la aplicación y nunca con SQL:
+
+- **CN-35:** los servicios que sigan en inglés se renombran en Contratos › Catálogo AVIAM › «Editar».
+- **CN-40:** los empleados se renombran en Gestión Humana › «Editar expediente».
+- **Lo que se queda como está:**
+  - El contacto de aerolínea (Casey Airline) no tiene expediente de empleado.
+  - El rol «Ramp Agent».
+  - El aeropuerto (CN-39), porque ninguna API lo renombra.
+  - Las firmas, las facturas y los snapshots.
+
+El procedimiento, con la lista completa de nombres viejos y nuevos, está en [DevelopmentDB como dependencia compartida](../05-aplicaciones/developmentdb-compartida.md).
+
 ## Identidad en la API
 
 En el commit verificado de esta nota, el backend registraba infraestructura de autorización, pero todavía no autenticaba cuentas ni protegía casos de uso de negocio. *Posterior a ese commit (código de `39a85a46`):* la API autentica con JWT y refresh rotativo ([ADR-0021](../../docs/adr/0021-rotating-refresh-tokens.md)), confirma el inicio de sesión del portal con un código por correo ([ADR-0022](../../docs/adr/0022-portal-email-verification.md)) y deriva identidad, organización y estaciones en el servidor. Las cuentas del seed de Development son sintéticas y sus contraseñas llegan al seeder solo por variables de entorno. La privacidad de red de Development no sustituye esas fronteras, y cada caso de uso nuevo debe probar que niega los accesos cruzados; ver [fronteras de confianza](../04-arquitectura/sistema-y-fronteras-de-confianza.md).
