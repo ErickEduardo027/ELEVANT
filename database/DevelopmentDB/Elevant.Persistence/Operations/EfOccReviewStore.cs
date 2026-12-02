@@ -12,6 +12,7 @@ using Elevant.Infrastructure.Persistence;
 using Elevant.Persistence.Commercial;
 using Elevant.Persistence.Identity;
 using Elevant.Persistence.Finance;
+using Elevant.Persistence.Realtime;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -34,6 +35,8 @@ internal sealed class EfOccReviewStore(ElevantDbContext context, TimeProvider ti
     private const string ReopenAction = "occ.review.reopen";
     private const string DecidePermission = "operations.review.decide";
     private const string ReopenPermission = "operations.review.reopen";
+    /// <summary>The alert each OCC recipient gets for a hand-off (<see cref="EfRampOperationSubmissionStore"/>).</summary>
+    private const string HandOffNoticeKind = "operation_submitted";
 
     /// <summary>The note an approval leaves on the incidents OCC did not manage (ADR-0034).</summary>
     public const string ApprovalResolutionNote = "Cerrada al aprobar la revisión de OCC.";
@@ -615,6 +618,7 @@ internal sealed class EfOccReviewStore(ElevantDbContext context, TimeProvider ti
             operation.Id, reviewDecision.PublicId,
             outcome == ReviewOutcome.Approved ? "operation_approved" : "operation_returned",
             now, cancellationToken);
+        await ResolveHandOffNoticesAsync(operation.Id, now, cancellationToken);
         context.Set<GroundOperationStatusEvent>().Add(new GroundOperationStatusEvent
         {
             GroundOperationId = operation.Id,
@@ -662,6 +666,30 @@ internal sealed class EfOccReviewStore(ElevantDbContext context, TimeProvider ti
         }
         await context.SaveChangesAsync(cancellationToken);
         return ReviewStep.Done(reviewDecision.PublicId);
+    }
+
+    /// <summary>
+    /// CN-48: a decision answers every hand-off of the operation that still waits in an OCC inbox, so the «Revisión»
+    /// badge, which counts the unread hand-off alerts, agrees with «Por revisar». Each recipient's unread alert of the
+    /// operation is marked read with the decision, in its transaction, and announced on that account's
+    /// «notifications» stream so its open screens re-read the badge. An alert someone already marked read keeps its
+    /// time and is not announced again.
+    /// </summary>
+    private async Task ResolveHandOffNoticesAsync(long operationId, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var notices = await context.OperationalNotifications
+            .Where(item => item.GroundOperationId == operationId && item.Kind == HandOffNoticeKind &&
+                item.ReadAt == null)
+            .OrderBy(item => item.Id)
+            .ToArrayAsync(cancellationToken);
+        foreach (var notice in notices)
+        {
+            notice.ReadAt = now;
+            notice.UpdatedAt = now;
+            AccountChangeOutboxWriter.Add(context, notice.RecipientAccountId, notice.StationId, "notifications",
+                notice.PublicId, now);
+        }
     }
 
     /// <summary>
