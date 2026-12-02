@@ -2212,10 +2212,12 @@ const OccMapView = forwardRef(function OccMapView({
     // SEG-03, MON-01: the aircraft sits in the middle of the area the floating panels leave free, the open follow panel
     // included (ui/stageInsets.js: followPanelPadding); a fold or a panel that comes eases the room over a few frames.
     // MON-07: folded, the panel's header is room too, and so is the docked data block that comes back then
-    // (followBlockPadding), so the aircraft is framed under neither.
+    // (followBlockPadding), so the aircraft is framed under neither. Open, the panel alone takes room, as before MON-07:
+    // a block left over the map beside it (the map lab's) does not move the orbit.
     const viewport = engine.getViewport?.() ?? null;
     const panelRoom = followPanelPadding(latest.current?.padding, viewport, applied.follow3dPanel);
-    const room = applied.dataBlock ? followBlockPadding(panelRoom, viewport, applied.dataBlock) : panelRoom;
+    const room = applied.dataBlock && applied.follow3dPanel?.folded === true
+      ? followBlockPadding(panelRoom, viewport, applied.dataBlock) : panelRoom;
     f3.padding = easePadding(f3.padding, room, dtS, { reduced });
     applied.followMoving = true;
     applied.followFrameAt = tMs;
