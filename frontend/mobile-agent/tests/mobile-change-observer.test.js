@@ -179,3 +179,52 @@ test('kick connects the hubs and reads the feed at once after a sign-in, without
   await observer.kick();
   expect(getChanges).toHaveBeenCalledTimes(1);
 });
+
+// CN-47/54: from the present, the anchor skips what changed before it. When the first read failed (the tablet opened
+// without signal) or a hint arrived while it was on its way, the anchor announces every resource once so each screen
+// re-reads through REST; an anchor read at once announces nothing.
+describe('the anchor announces what it may have skipped (CN-47/54)', () => {
+  const { MOBILE_CHANGE_RESOURCES } = require('../src/services/mobile-change-observer');
+
+  test('a first read that failed: the anchor that follows announces every resource once', async () => {
+    const f = fixture();
+    f.getChanges.mockRejectedValueOnce(new Error('offline'));
+    await f.observer.start();
+    expect(f.onChanges).not.toHaveBeenCalled();
+    f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await f.observer.reconcile();
+    expect(f.onChanges).toHaveBeenCalledTimes(1);
+    expect(f.onChanges).toHaveBeenCalledWith(MOBILE_CHANGE_RESOURCES);
+    expect(MOBILE_CHANGE_RESOURCES).toEqual(expect.arrayContaining(['ramp_operations', 'notifications',
+      'operation_messages', 'ramp_schedule', 'attendance_draft']));
+
+    f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await f.observer.reconcile();
+    expect(f.onChanges).toHaveBeenCalledTimes(1);
+    expect(f.getChanges.mock.calls.map(call => call[1])).toEqual([{ from: 'latest' }, { from: 'latest' },
+      { after: 'head' }]);
+    await f.observer.stop();
+  });
+
+  test('a hint that arrives while the anchor is on its way is announced', async () => {
+    const f = fixture();
+    let answer;
+    f.getChanges.mockReturnValueOnce(new Promise(done => { answer = done; }));
+    const started = f.observer.start();
+    await Promise.resolve();
+    const hinted = f.observer.reconcile();
+    answer({ changes: [], nextCursor: 'head', hasMore: false });
+    await started;
+    await hinted;
+    expect(f.onChanges).toHaveBeenCalledWith(MOBILE_CHANGE_RESOURCES);
+    await f.observer.stop();
+  });
+
+  test('an anchor read at once announces nothing', async () => {
+    const f = fixture();
+    f.getChanges.mockResolvedValueOnce({ changes: [], nextCursor: 'head', hasMore: false });
+    await f.observer.start();
+    expect(f.onChanges).not.toHaveBeenCalled();
+    await f.observer.stop();
+  });
+});
