@@ -323,11 +323,18 @@ function turnedAround(fix, { flightOf, rows, nowMs, station }) {
   return Object.freeze({ ...fix, matchedFlightKey: next?.flightKey ?? null, matchedBy: next ? TURNAROUND_MATCH : null });
 }
 
+/** The instant of a pair of reads: the later of the picture's and the flights' server times, else `null`. */
+export function readsAt(picture, flights) {
+  const times = [picture?.serverTime, flights?.serverTime].filter(finite);
+  return times.length === 0 ? null : Math.max(...times);
+}
+
 /**
  * Which flight each fix of the air picture is (contracts 1.3): `{ fixes, claimed, flightOf }`. `fixes` are the
  * picture's aircraft with a position instant (none unless the picture is Live or Stale), an airborne one the server
  * gave to an arrival that has landed moved to the departure of its visit, else to other traffic (turnedAround, at
- * `nowMs`, else the time of the reads); `claimed` maps a flightKey to
+ * `nowMs`, else the time of the reads: readsAt, the one instant buildSituation and the motion store both judge at,
+ * review of 1 December 2026); `claimed` maps a flightKey to
  * the fix that is its aircraft, the newest when two name the same flight by either of its keys (one flight, one
  * aircraft); `flightOf(key)` finds the flight row of a key of the window, also the old «p:» key of a visit linked under
  * 3-N07 (linkedKeys). buildSituation and the motion store (traffic/motionStore.js) read the picture the same way.
@@ -338,7 +345,7 @@ export function claimFixes({ picture = null, flights = null, nowMs = null } = {}
   const linked = linkedKeys(rows, byKey);
   const flightOf = key => (key == null ? null : byKey.get(key) ?? linked.get(key) ?? null);
   const read = PICTURES_WITH_AIRCRAFT.has(picture?.status) ? picture.aircraft.filter(fix => finite(fix.positionAt)) : [];
-  const time = [nowMs, picture?.serverTime, flights?.serverTime].find(finite) ?? null;
+  const time = finite(nowMs) ? nowMs : readsAt(picture, flights);
   const station = finite(picture?.center?.lon) && finite(picture?.center?.lat)
     ? [picture.center.lon, picture.center.lat] : PUJ_ARP;
   const fixes = read.map(fix => turnedAround(fix, { flightOf, rows, nowMs: time, station }));
@@ -402,7 +409,9 @@ export function buildSituation({
   const time = finite(nowMs) ? nowMs : (picture?.serverTime ?? 0);
   const staleAfterMs = staleAfterSeconds(picture?.refreshAfterSeconds) * 1_000;
   // One flight, one aircraft: the newest position of each flight of the window, whichever of its keys names it.
-  const { fixes, claimed, flightOf } = claimFixes({ picture, flights, nowMs: time });
+  // Which flight a fix is, judged at the time of the reads as the motion store judges it (claimFixes: readsAt), never
+  // at the render's later instant: both give each fix the same flight until the next read.
+  const { fixes, claimed, flightOf } = claimFixes({ picture, flights });
   // A position the caller estimated, for a flight without a live aircraft: one per flight. A flight the read no longer
   // lists comes with its last row (a demo flight fading out, traffic/motionStore.js: leavingDemo) and joins the rows.
   const estimated = new Map();

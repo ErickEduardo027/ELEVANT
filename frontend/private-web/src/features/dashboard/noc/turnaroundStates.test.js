@@ -4,7 +4,8 @@ import { destinationPoint } from '../../maps/airport/geo';
 import { TURNAROUND_MATCH } from '../../maps/core/airborneDeparture';
 import { PUJ_ARP } from '../../maps/core/cameraPresets';
 import { mapMessages } from '../../maps/mapMessages';
-import { buildSituation, toFlightsModel, toPictureModel } from '../../maps/traffic/situationModel';
+import { departedAirborneKeysOf } from '../../maps/core/airborneMemory';
+import { buildSituation, claimFixes, fixIdentity, toFlightsModel, toPictureModel } from '../../maps/traffic/situationModel';
 import { flightFacts } from '../../maps/ui/followPanelModel';
 import { flightTimeLine } from '../../maps/ui/FlightDataBlock';
 import { buildBoard } from './boardModel';
@@ -129,6 +130,31 @@ describe('a turnaround never undoes a landing (QA round 3, TS286 → TS287)', ()
     const rolling = { ...approaching, altitudeFeet: 50, latitude: PUJ_ARP[1], longitude: PUJ_ARP[0],
       verticalRateFeetPerMinute: -200 };
     expect(situationOf([justDown, TS287], [rolling]).aircraft[0].id).toBe('f:p:ts286');
+  });
+
+  it('keeps a late arrival its aircraft when its stale runway time went by while it still flies in (1 December)', () => {
+    // The provider predicted a landing 6 min ago and the read judged it gone by; the aircraft is still 40 NM out,
+    // level at 8,000 ft and heading for PUJ. It stays the arrival, never «En vuelo» for TS287.
+    const late = { ...TS286, actualAt: at(-6), estimatedAt: at(-6) };
+    const holding = plane({ bearing: 74, nm: 40, callsign: 'TSC286', registration: 'C-GOIE', altitudeFeet: 8_000,
+      groundSpeedKnots: 220, trackDegrees: 254, verticalRateFeetPerMinute: 0, matchedFlightKey: 'p:ts286',
+      matchedBy: 'Registration' });
+    const situation = situationOf([late, TS287], [holding]);
+    expect(situation.aircraft[0]).toMatchObject({ id: 'f:p:ts286', matchedBy: 'Registration' });
+    expect(boardOf(situation).toImport.departures[0].status.key).not.toBe('airborne');
+    expect(departedAirborneKeysOf(situation.aircraft, situation.flights, NOW)).toEqual([]);
+  });
+
+  it('judges which flight a fix is at the time of the reads, as the motion store does, not at the render', () => {
+    // The runway time is 1 min after the reads: a prediction then. A render 2 min later still gives the climbing
+    // aircraft to the arrival, as claimFixes without a time (the motion store's ingest) does, until the next read.
+    const soon = { ...TS286, actualAt: at(1), estimatedAt: at(1) };
+    const picture = pictureOf([C_GOIE]);
+    const flights = flightsOf([soon, TS287]);
+    const owners = claimFixes({ picture, flights });
+    const later = buildSituation({ picture, flights, nowMs: NOW + 2 * MINUTE });
+    expect(fixIdentity(owners.fixes[0], owners).id).toBe('f:p:ts286');
+    expect(later.aircraft[0].id).toBe('f:p:ts286');
   });
 
   it('says no «llega en» of the aircraft that climbs away from Punta Cana', () => {

@@ -372,7 +372,8 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
     direction: flight?.direction ?? aircraft?.direction ?? null, matchedBy: aircraft?.matchedBy ?? null,
     vrateMs: Number.isFinite(telemetry.vrate) ? telemetry.vrate * FOOT_PER_MINUTE_MS : (aircraft?.vrateMs ?? null),
     gsMs: Number.isFinite(telemetry.gsKt) ? telemetry.gsKt * KNOT_MS : (aircraft?.gsMs ?? null),
-    altM: aircraft?.altM ?? null, lon: aircraft?.lon ?? null, lat: aircraft?.lat ?? null };
+    altM: aircraft?.altM ?? null, lon: aircraft?.lon ?? null, lat: aircraft?.lat ?? null,
+    trackDeg: Number.isFinite(telemetry.trackDeg) ? telemetry.trackDeg : (aircraft?.trackDeg ?? null) };
   const live = reading !== null && inTheAirForItsFlight(reading)
     && (flight?.direction !== 'Arrival' || arrivalStillInbound(flight, reading, { nowMs }));
   const airborne = live || (flight?.direction === 'Departure' && departedAirborne.includes(flight.flightKey));

@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { destinationPoint } from '../airport/geo';
 import {
-  arrivalStillInbound, EARLY_LANDING_MS, LANDING_GRACE_MS, landedOnTheGround, onTheGroundAtStation, outboundEvidence,
+  arrivalStillInbound, EARLY_LANDING_MS, landedOnTheGround, onTheGroundAtStation, outboundEvidence, surelyOutbound,
   TURNAROUND_MATCH,
 } from './airborneDeparture';
-import { createDepartedMemory, DEPARTED_MEMORY_MS, departedAirborneKeysOf } from './airborneMemory';
+import { createDepartedMemory, DEPARTED_MEMORY_MS, departedAirborneKeysOf, departedGroundedKeysOf } from './airborneMemory';
 import { PUJ_ARP } from './cameraPresets';
 
 // R4-ESTADOS, note of 29 November 2026: the QA of 28 November on the VPS (round 3). The flights, registrations and
@@ -26,8 +26,9 @@ describe('arrivalStillInbound (a turnaround never undoes a landing)', () => {
   it('lets C-GOIE climbing out as TSC287 never be the landed TS286 (1 h 47 min after its landing)', () => {
     const climbing = { vrateMs: 2_200 * FPM, altM: 18_486 * 0.3048, ...near(315, 30) };
     expect(arrivalStillInbound(ts286(), climbing, { nowMs: NOW })).toBe(false);
-    // Level, descending or inside the approach area: still not, so long after its runway time.
-    expect(arrivalStillInbound(ts286(), { vrateMs: -900 * FPM, altM: 900, ...near(250, 6) }, { nowMs: NOW })).toBe(false);
+    // Level and flying away from the field outside the approach area: the next leg.
+    expect(arrivalStillInbound(ts286(), { vrateMs: 0, altM: 11_000, trackDeg: 315, ...near(315, 80) }, { nowMs: NOW }))
+      .toBe(false);
     // TS498 landed at 19:53 AST, C-GOIO climbs through 8,550 ft as TSC499 at 21:21 AST.
     const ts498 = ts286({ flightKey: 'p:ts498', flightNumber: 'TS498', actualAt: at(-70) });
     expect(arrivalStillInbound(ts498, { vrateMs: 1_800 * FPM, altM: 8_550 * 0.3048, ...near(358, 15) },
@@ -40,14 +41,14 @@ describe('arrivalStillInbound (a turnaround never undoes a landing)', () => {
     expect(arrivalStillInbound(ts286({ phase: 'approaching', actualAt: null }), { vrateMs: 3 }, { nowMs: NOW })).toBe(true);
     // A runway time still ahead is the provider's prediction (PAN-01).
     expect(arrivalStillInbound(ts286({ actualAt: at(4) }), descending, { nowMs: NOW })).toBe(true);
-    // Within the ADS-B ground-flag lag, descending or inside the approach area: still that arrival.
-    expect(LANDING_GRACE_MS).toBe(5 * MINUTE);
+    // Just after its runway time, descending or inside the approach area: still that arrival.
     expect(arrivalStillInbound(ts286({ actualAt: at(-2) }), descending, { nowMs: NOW })).toBe(true);
     expect(arrivalStillInbound(ts286({ actualAt: at(-2) }), { vrateMs: 0, altM: 30, ...near(80, 1) }, { nowMs: NOW }))
       .toBe(true);
-    expect(arrivalStillInbound(ts286({ actualAt: at(-6) }), descending, { nowMs: NOW })).toBe(false);
-    // Climbing, or level far away, just after it: not.
+    // Climbing, or level far away and flying off or with no track, just after it: not.
     expect(arrivalStillInbound(ts286({ actualAt: at(-2) }), { vrateMs: 5, ...near(80, 2) }, { nowMs: NOW })).toBe(false);
+    expect(arrivalStillInbound(ts286({ actualAt: at(-2) }), { vrateMs: 0, altM: 9_000, trackDeg: 80, ...near(80, 40) },
+      { nowMs: NOW })).toBe(false);
     expect(arrivalStillInbound(ts286({ actualAt: at(-2) }), { vrateMs: 0, altM: 9_000, ...near(80, 40) }, { nowMs: NOW }))
       .toBe(false);
     // The provider's «Arrived» without a time: only while it descends or flies the approach.
@@ -59,6 +60,21 @@ describe('arrivalStillInbound (a turnaround never undoes a landing)', () => {
       milestones: [{ code: 'BLOCK_ON', actualAt: at(-1) }] }), descending, { nowMs: NOW })).toBe(false);
     // Not an arrival.
     expect(arrivalStillInbound({ direction: 'Departure' }, descending, { nowMs: NOW })).toBe(false);
+  });
+
+  it('keeps a late arrival whose stale runway time went by while it still flies in (review of 1 December 2026)', () => {
+    // AeroDataBox predicted 20:00, the 20:03 read judged it gone by; at 20:06 the aircraft is still 40 NM out.
+    const late = ts286({ actualAt: at(-6) });
+    const descending = { vrateMs: -800 * FPM, altM: 8_000 * 0.3048, trackDeg: 254, ...near(74, 40) };
+    expect(arrivalStillInbound(late, descending, { nowMs: NOW })).toBe(true);
+    // Level at 8,000 ft, 40 NM out, heading for the field: still that arrival, an hour later too.
+    const level = { ...descending, vrateMs: 0 };
+    expect(arrivalStillInbound(late, level, { nowMs: NOW })).toBe(true);
+    expect(arrivalStillInbound(late, level, { nowMs: NOW + 60 * MINUTE })).toBe(true);
+    // Inside the approach area, level and with no track, long after its runway time: still that arrival.
+    expect(arrivalStillInbound(ts286(), { vrateMs: 0, altM: 900, ...near(250, 6) }, { nowMs: NOW })).toBe(true);
+    // Level, the same 40 NM out, flying away: positive outbound evidence.
+    expect(arrivalStillInbound(late, { ...level, trackDeg: 74 }, { nowMs: NOW })).toBe(false);
   });
 
   it('takes the aircraft moved to the next leg as outbound evidence', () => {
@@ -99,13 +115,50 @@ describe('the departures seen in the air (PAN-02 out of ADS-B coverage)', () => 
 
   it('takes the departures whose aircraft is in the air for them', () => {
     const climbing = { flightKey: 'p:ts287', quality: 'live', onGround: false, direction: 'Departure',
-      matchedBy: TURNAROUND_MATCH, vrateMs: 0 };
+      matchedBy: TURNAROUND_MATCH, vrateMs: 0, altM: 18_486 * 0.3048, ...near(315, 30) };
     expect(departedAirborneKeysOf([climbing], [ts287], NOW)).toEqual(['p:ts287']);
     // The inbound still on its approach given to the departure by its registration: not outbound.
     expect(departedAirborneKeysOf([{ ...climbing, matchedBy: 'Registration', vrateMs: -4 }], [ts287], NOW)).toEqual([]);
     expect(departedAirborneKeysOf([{ ...climbing, onGround: true }], [ts287], NOW)).toEqual([]);
     expect(departedAirborneKeysOf([climbing], [{ ...ts287, scheduledAt: at(90) }], NOW)).toEqual([]);
     expect(departedAirborneKeysOf(null, null, NOW)).toEqual([]);
+  });
+
+  it('remembers only strong evidence: one climb reading of an inbound near the field is not (review of 1 December)', () => {
+    const inbound = { flightKey: 'p:ts287', quality: 'live', onGround: false, direction: 'Departure',
+      matchedBy: 'Registration', vrateMs: 300 * FPM, altM: 2_500 * 0.3048, ...near(254, 8) };
+    // Live, it reads as outbound for the moment (outboundEvidence), but the screens do not remember it.
+    expect(outboundEvidence(inbound)).toBe(true);
+    expect(surelyOutbound(inbound)).toBe(false);
+    expect(departedAirborneKeysOf([inbound], [ts287], NOW)).toEqual([]);
+    // Climbing outside the approach area, or broadcasting the departure's callsign: remembered.
+    expect(departedAirborneKeysOf([{ ...inbound, altM: 9_000 * 0.3048 }], [ts287], NOW)).toEqual(['p:ts287']);
+    expect(departedAirborneKeysOf([{ ...inbound, matchedBy: 'Callsign', vrateMs: 0 }], [ts287], NOW)).toEqual(['p:ts287']);
+    expect(surelyOutbound({ ...inbound, altM: 9_000, lon: null })).toBe(false);
+  });
+
+  it('forgets a remembered departure whose aircraft stands at the field again, unless it has a take-off time', () => {
+    const memory = createDepartedMemory();
+    const listener = vi.fn();
+    memory.subscribe(listener);
+    memory.remember(['p:ts287', 'p:ts499'], NOW);
+    // The go-around lands and parks: live, slow, on the ground at PUJ.
+    const parked = { flightKey: 'p:ts287', quality: 'live', onGround: true, gsMs: 0, direction: 'Departure',
+      ...near(120, 0.6) };
+    const grounded = departedGroundedKeysOf([parked], [ts287], NOW + 15 * MINUTE);
+    expect(grounded).toEqual(['p:ts287']);
+    memory.forget(grounded);
+    expect(memory.getSnapshot()).toEqual(['p:ts499']);
+    expect(listener).toHaveBeenCalledTimes(2);
+    memory.forget(['p:absent']);
+    expect(listener).toHaveBeenCalledTimes(2);
+    // A take-off time gone by says it left: nothing to forget. A future one is a prediction.
+    expect(departedGroundedKeysOf([parked], [{ ...ts287, actualAt: at(-5) }], NOW)).toEqual([]);
+    expect(departedGroundedKeysOf([parked], [{ ...ts287, actualAt: at(5) }], NOW)).toEqual(['p:ts287']);
+    // Airborne or estimated: not standing at the field.
+    expect(departedGroundedKeysOf([{ ...parked, onGround: false }], [ts287], NOW)).toEqual([]);
+    expect(departedGroundedKeysOf([{ ...parked, quality: 'estimated' }], [ts287], NOW)).toEqual([]);
+    expect(departedGroundedKeysOf(null, null, NOW)).toEqual([]);
   });
 
   it('remembers them for the operational day, telling its listeners only of a change', () => {

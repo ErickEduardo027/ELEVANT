@@ -1,4 +1,4 @@
-import { haversineM } from '../airport/geo';
+import { haversineM, initialBearing } from '../airport/geo';
 import { PUJ_ARP } from './cameraPresets';
 
 // A departure whose aircraft the air picture shows live and in the air has left (PAN-02, note of 28 November 2026): the
@@ -7,8 +7,8 @@ import { PUJ_ARP } from './cameraPresets';
 //
 // Note of 29 November 2026 (R4-ESTADOS, QA round 3): what the air picture says of an arrival is bounded by its landing.
 // An airborne aircraft is still an arrival only while it can still be flying in (arrivalStillInbound): before its
-// landing, or a few minutes after its runway time while it descends or flies the approach. After that the aircraft that
-// takes off again is the next leg of its turnaround (TS286 → TS287, C-GOIE), never a reason to read the landed arrival
+// landing, or after it while it descends, flies the approach or heads for the field (1 December 2026). The aircraft that
+// climbs or flies away again is the next leg of its turnaround (TS286 → TS287, C-GOIE), never a reason to read the landed arrival
 // as «Debía llegar … hace 1 h 47 min». And an arrival whose aircraft stands on the ground at the field after its time
 // has landed (landedOnTheGround), before the provider's next read says so.
 
@@ -24,12 +24,6 @@ export const DEPARTED_EARLY_MS = 30 * 60_000;
  * approach sinks or flies level.
  */
 export const CLIMBING_MS = 1;
-
-/**
- * How long after an arrival's runway time its aircraft may still show in the air (the lag of the ADS-B ground flag on
- * the landing roll) and still be that arrival.
- */
-export const LANDING_GRACE_MS = 5 * 60_000;
 
 /** The approach area: this far from the field and this low, an airborne aircraft is on its way in. */
 export const APPROACH_AREA_M = 15 * 1852;
@@ -104,13 +98,15 @@ const onBlockOf = flight => (flight.actualAt != null && flight.actualKind === 'O
   || (Array.isArray(flight.milestones) && flight.milestones.some(item => item?.code === 'BLOCK_ON' && item.actualAt != null));
 
 /**
- * Whether an airborne aircraft (`aircraft`: `vrateMs`, `lon`, `lat`, `altM`, a fix or a RenderAircraft) given to the
- * arrival `flight` can still be that arrival flying in at `nowMs` (note of 29 November 2026). Always while nothing says
- * that it landed (no runway time gone by, no «landed» nor «arrived»; a runway time still ahead is the provider's
- * prediction). Never once it is on its block (an on-block time, a BLOCK_ON), once its runway time is more than
- * LANDING_GRACE_MS behind, nor while the aircraft climbs. In between (the provider said it landed, or its runway time
- * has just gone by) only while it descends or flies inside the approach area (APPROACH_AREA_M around `station`, below
- * APPROACH_CEILING_M). `false` for a leg that is not an arrival.
+ * Whether an airborne aircraft (`aircraft`: `vrateMs`, `lon`, `lat`, `altM`, `trackDeg`, a fix or a RenderAircraft)
+ * given to the arrival `flight` can still be that arrival flying in at `nowMs` (note of 29 November 2026). Always while
+ * nothing says that it landed (no runway time gone by, no «landed» nor «arrived»; a runway time still ahead is the
+ * provider's prediction). Never once it is on its block (an on-block time, a BLOCK_ON). Once the provider says that it
+ * landed, only positive outbound evidence takes the aircraft from it (review of 1 December 2026), however long ago its
+ * runway time (a stale prediction that a later read judged as gone by): it climbs, or it flies outside the approach
+ * area (APPROACH_AREA_M around `station`, below APPROACH_CEILING_M) away from the field or with no track to tell. An
+ * aircraft that descends, flies the approach area or heads for the field stays the arrival. `false` for a leg that is
+ * not an arrival.
  */
 export function arrivalStillInbound(flight, aircraft, { nowMs, station = PUJ_ARP } = {}) {
   if (flight?.direction !== 'Arrival') return false;
@@ -118,13 +114,37 @@ export function arrivalStillInbound(flight, aircraft, { nowMs, station = PUJ_ARP
   if (landedAt !== null && finite(nowMs) && landedAt > nowMs && flight.actualKind !== 'OnBlock') return true;
   if (onBlockOf(flight)) return false;
   if (landedAt === null && !LANDED_PHASES.has(normalize(flight.phase))) return true;
-  if (landedAt !== null && (!finite(nowMs) || nowMs - landedAt > LANDING_GRACE_MS)) return false;
   const vrate = finite(aircraft?.vrateMs) ? aircraft.vrateMs : null;
   if (vrate !== null && vrate > CLIMBING_MS) return false;
   if (vrate !== null && vrate < -CLIMBING_MS) return true;
   const point = pointOf(aircraft);
   if (point === null || !Array.isArray(station)) return false;
-  return haversineM(point, station) <= APPROACH_AREA_M && (!finite(aircraft.altM) || aircraft.altM <= APPROACH_CEILING_M);
+  if (insideApproachArea(aircraft, point, station)) return true;
+  return finite(aircraft.trackDeg) && closingOnStation(point, aircraft.trackDeg, station);
+}
+
+// Inside the approach area: within APPROACH_AREA_M of `station` and below APPROACH_CEILING_M (or with no altitude).
+function insideApproachArea(aircraft, point, station) {
+  return haversineM(point, station) <= APPROACH_AREA_M && (!finite(aircraft?.altM) || aircraft.altM <= APPROACH_CEILING_M);
+}
+
+// Whether a track of `trackDeg` from `point` closes on `station`: less than 90° off the bearing to it.
+function closingOnStation(point, trackDeg, station) {
+  const off = Math.abs(((((trackDeg - initialBearing(point, station)) % 360) + 540) % 360) - 180);
+  return off < 90;
+}
+
+/**
+ * Whether a live airborne aircraft (a RenderAircraft) is surely outbound, enough for the screens to remember its
+ * departure as left for the day (core/airborneMemory.js, review of 1 December 2026): matched by its callsign, or
+ * outbound (outboundEvidence) outside the approach area (APPROACH_AREA_M around `station`, below APPROACH_CEILING_M).
+ * Inside it a single climb reading of a registration match can be an inbound levelling off or going around. Pure.
+ */
+export function surelyOutbound(aircraft, { station = PUJ_ARP } = {}) {
+  if (aircraft?.matchedBy === 'Callsign') return true;
+  if (!outboundEvidence(aircraft ?? {})) return false;
+  const point = pointOf(aircraft);
+  return point !== null && Array.isArray(station) && !insideApproachArea(aircraft, point, station);
 }
 
 /**
