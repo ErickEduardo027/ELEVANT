@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { localeFor } from '../../../i18n/languageStore';
 import { useOccMap } from '../core/OccMapContext';
@@ -53,32 +53,61 @@ export function altitudeTicks(locale = localeFor('es')) {
 // whole width of the area in sight (beside it, the key was a column of some 176 px).
 export const ALTITUDE_HEIGHT_PROPERTY = '--occ-map-altitude-height';
 
-// Writes the height of the scale on the map that holds it, and takes it away with the scale.
-function useAltitudeHeight() {
+/**
+ * Where the scale `node` sits on the map that holds it, `{ left, top, right, bottom }` in pixels from the map's top-left
+ * corner, or null outside a map or without size.
+ */
+export function keyRoomOf(node) {
+  const root = node?.closest?.('.occ-map') ?? null;
+  if (!root) return null;
+  const map = root.getBoundingClientRect();
+  const key = node.getBoundingClientRect();
+  if (!(map.width > 0 && map.height > 0 && key.width > 0 && key.height > 0)) return null;
+  return { left: key.left - map.left, top: key.top - map.top, right: key.right - map.left, bottom: key.bottom - map.top };
+}
+
+// Writes the height of the scale on the map that holds it, and takes it away with the scale. CN-74 (2 December 2026):
+// it also tells the map where the scale sits (`report`, the map's follow.setKey), again whenever the scale or the map
+// changes size and on every render (the insets move it without a change of size), and null when it goes, so the 2D
+// «Seguir» never frames the followed aircraft under the key (core/OccMap.jsx, ui/stageInsets.js: followKeyPadding).
+function useAltitudeHeight(report) {
   const release = useRef(null);
-  return useCallback(node => {
+  const node = useRef(null);
+  const reportRef = useRef(report);
+  useLayoutEffect(() => {
+    if (reportRef.current !== report) reportRef.current?.(null);
+    reportRef.current = report;
+    if (node.current) report?.(keyRoomOf(node.current));
+  });
+  useLayoutEffect(() => () => reportRef.current?.(null), []);
+  return useCallback(element => {
     release.current?.();
     release.current = null;
-    const root = node?.closest('.occ-map');
-    if (!node || !root) return;
-    const write = () => root.style.setProperty(ALTITUDE_HEIGHT_PROPERTY,
-      `${Math.ceil(node.getBoundingClientRect().height)}px`);
+    node.current = element ?? null;
+    const root = element?.closest('.occ-map');
+    if (!element || !root) return;
+    const write = () => {
+      root.style.setProperty(ALTITUDE_HEIGHT_PROPERTY, `${Math.ceil(element.getBoundingClientRect().height)}px`);
+      reportRef.current?.(keyRoomOf(element));
+    };
     write();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(write) : null;
-    observer?.observe(node);
+    observer?.observe(element);
+    observer?.observe(root);
     release.current = () => {
       observer?.disconnect();
       root.style.removeProperty(ALTITUDE_HEIGHT_PROPERTY);
+      reportRef.current?.(null);
     };
   }, []);
 }
 
 /** The altitude scale of an OccMap that draws traffic; nothing without traffic on screen or a map that cannot draw. */
 export default function AltitudeLegend({ theme = 'dark', defaultOpen = true }) {
-  const { trafficOnScreen, engineStatus } = useOccMap();
+  const { trafficOnScreen, engineStatus, follow } = useOccMap();
   const { t, locale } = useTranslation(mapMessages);
   const [open, setOpen] = useState(defaultOpen);
-  const heightRef = useAltitudeHeight();
+  const heightRef = useAltitudeHeight(typeof follow?.setKey === 'function' ? follow.setKey : null);
   if (engineStatus === 'unavailable' || !(trafficOnScreen?.kinds?.length > 0)) return null;
   const ticks = altitudeTicks(locale);
   const { ground } = mapColorsFor(theme).altitude;

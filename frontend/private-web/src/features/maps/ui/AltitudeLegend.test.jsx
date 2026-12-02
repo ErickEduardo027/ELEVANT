@@ -1,10 +1,10 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readSource } from '../../../styles/occSourceScan';
 import { OccMapContext } from '../core/OccMapContext';
 import { MAP_COLORS } from '../style/mapColors';
-import AltitudeLegend, { ALTITUDE_HEIGHT_PROPERTY, altitudeTicks } from './AltitudeLegend';
+import AltitudeLegend, { ALTITUDE_HEIGHT_PROPERTY, altitudeTicks, keyRoomOf } from './AltitudeLegend';
 
 afterEach(cleanup);
 
@@ -121,5 +121,33 @@ describe('AltitudeLegend', () => {
     expect(css).toMatch(/--occ-map-attrib-room:\s*3rem;/);
     expect(rule(`${open} > .occ-map-host .maplibregl-ctrl-bottom-right .maplibregl-ctrl-scale`))
       .toMatch(/margin-bottom:\s*calc\(10px \+ var\(--occ-map-altitude-height, 0px\)\)/);
+  });
+
+  it('tells the map where it sits, so the 2D «Seguir» frames the aircraft over it, and null when it goes (CN-74)', () => {
+    // VPS run of 2 December 2026 (noc/mon/f2-stale-P57027): the map at 248,48 of the window, the key at 664,790.
+    const root = document.createElement('div');
+    root.className = 'occ-map';
+    document.body.append(root);
+    const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height,
+      x: left, y: top, toJSON: () => ({}) });
+    const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      if (this === root) return box(248, 48, 1192, 852);
+      if (this.dataset?.testid === 'altitude-legend') return box(664, 790, 480, 66);
+      return box(0, 0, 0, 0);
+    });
+    const setKey = vi.fn();
+    try {
+      const view = render(<OccMapContext.Provider value={{ ...withTraffic, follow: { setKey } }}><AltitudeLegend />
+      </OccMapContext.Provider>, { container: root });
+      expect(setKey).toHaveBeenLastCalledWith({ left: 416, top: 742, right: 896, bottom: 808 });
+      expect(keyRoomOf(screen.getByTestId('altitude-legend'))).toEqual({ left: 416, top: 742, right: 896, bottom: 808 });
+      view.unmount();
+      expect(setKey).toHaveBeenLastCalledWith(null);
+    } finally {
+      rects.mockRestore();
+      root.remove();
+    }
+    // Outside a map, or without size, there is nothing to tell.
+    expect(keyRoomOf(document.createElement('div'))).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readSource } from '../../../styles/occSourceScan';
 import {
-  FOLLOW_PADDING_TAU_S, MIN_VISIBLE_MAP_PX, STAGE_INSET_GAP_PX, easePadding, followBlockPadding, followPanelPadding,
+  FOLLOW_PADDING_TAU_S, MIN_VISIBLE_MAP_PX, STAGE_INSET_GAP_PX, easePadding, followBlockPadding, followKeyPadding,
+  followPanelPadding,
   insetsFromPanels,
   sameInsets,
 } from './stageInsets';
@@ -277,5 +278,48 @@ describe('the folded follow panel and the docked block (MON-07)', () => {
     expect(inside(headerRect, x, y)).toBe(false);
     expect(padding.top).toBeGreaterThanOrEqual(70 + STAGE_INSET_GAP_PX);
     expect(viewport.width - padding.left - padding.right).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.width);
+  });
+});
+
+// CN-74 (VPS run of 2 December 2026, noc/mon/f2-stale-P57027): Monitoreo at 1440 × 900, the map 1192 × 852 beside the
+// sidebar, its board at the left (404 px) and the control column at the right (112 px). The 2D «Seguir» of P57027, a
+// far «Sin actualizar» aircraft south-west of PUJ, drew it at 633,782 of the map, under the altitude scale (the key at
+// the bottom left of the area in sight, [416-896] × [742-808], the credit under it).
+describe('followKeyPadding (CN-74, the 2D «Seguir» over the key)', () => {
+  const STAGE = Object.freeze({ top: 0, right: 112, bottom: 0, left: 404 });
+  const VIEWPORT = Object.freeze({ width: 1192, height: 852 });
+  const KEY = Object.freeze({ left: 416, top: 742, right: 896, bottom: 808 });
+  const AIRCRAFT = Object.freeze({ x: 633, y: 782 });
+
+  it('takes the room from the top of the key to the bottom of the map, so the aircraft is framed over it', () => {
+    const padding = followKeyPadding(STAGE, VIEWPORT, KEY);
+    expect(padding).toEqual({ ...STAGE, bottom: 852 - 742 + STAGE_INSET_GAP_PX });
+    // The stage insets alone left the aircraft's point inside the area in sight; with the key's room it is not.
+    expect(AIRCRAFT.y).toBeLessThan(VIEWPORT.height - STAGE.bottom);
+    expect(AIRCRAFT.y).toBeGreaterThan(VIEWPORT.height - padding.bottom);
+    // The key and the credit under it are out of the area in sight.
+    expect(KEY.top).toBeGreaterThanOrEqual(VIEWPORT.height - padding.bottom);
+  });
+
+  it('never takes less than the stage insets, and gives the room back when the key goes', () => {
+    expect(followKeyPadding({ ...STAGE, bottom: 200 }, VIEWPORT, KEY)).toEqual({ ...STAGE, bottom: 200 });
+    expect(followKeyPadding(STAGE, VIEWPORT, null)).toEqual(STAGE);
+    expect(followKeyPadding(STAGE, null, KEY)).toEqual(STAGE);
+    // A key under a panel of the stage (the board) is no room of its own.
+    expect(followKeyPadding(STAGE, VIEWPORT, { left: 12, top: 742, right: 392, bottom: 808 })).toEqual(STAGE);
+  });
+
+  it('with the docked block too: the block chooses its edge in the area the key leaves', () => {
+    const block = { left: 416, top: 12, right: 736, bottom: 320 };
+    const padding = followBlockPadding(followKeyPadding(STAGE, VIEWPORT, KEY), VIEWPORT, block);
+    expect(padding.bottom).toBe(852 - 742 + STAGE_INSET_GAP_PX);
+    expect(padding.top).toBe(320 + STAGE_INSET_GAP_PX);
+  });
+
+  it('never leaves less than MIN_VISIBLE_MAP_PX of the map in sight', () => {
+    const small = { width: 700, height: 300 };
+    const padding = followKeyPadding({ top: 120, right: 0, bottom: 0, left: 0 }, small,
+      { left: 12, top: 100, right: 400, bottom: 290 });
+    expect(small.height - padding.top - padding.bottom).toBeGreaterThanOrEqual(MIN_VISIBLE_MAP_PX.height);
   });
 });

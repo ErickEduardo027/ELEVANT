@@ -70,7 +70,7 @@ import {
   windTooltip, withPinnedImagery,
 } from '../traffic/weatherLayers';
 import { aircraftCard, flightRowOf } from '../ui/aircraftCard';
-import { easePadding, followBlockPadding, followPanelPadding } from '../ui/stageInsets';
+import { easePadding, followBlockPadding, followKeyPadding, followPanelPadding } from '../ui/stageInsets';
 import AltitudeLegend from '../ui/AltitudeLegend';
 import FrameMeter from '../ui/FrameMeter';
 import MapCreditsDialog from '../ui/MapCreditsDialog';
@@ -2270,12 +2270,18 @@ const OccMapView = forwardRef(function OccMapView({
     const { traffic: now, padding: stageInset, pitchMode: mode } = latest.current;
     // R4-SEGUIR: the docked data block of the followed aircraft is room the framing leaves too (followBlockPadding), so
     // the aircraft is never framed under it, whatever its bearing from PUJ.
+    // CN-74: so is the key of the map at the bottom left (the altitude scale over the credit, followKeyPadding), first,
+    // so the block chooses its edge in the area the key leaves.
     const block = applied.dataBlock ?? null;
-    const inset = block === null ? stageInset : followBlockPadding(stageInset, engine.getViewport?.() ?? null, block);
+    const key = applied.altitudeKey ?? null;
+    const viewport = block === null && key === null ? null : (engine.getViewport?.() ?? null);
+    const keyInset = key === null ? stageInset : followKeyPadding(stageInset, viewport, key);
+    const inset = block === null ? keyInset : followBlockPadding(keyInset, viewport, block);
     const targets = now?.motion?.followTargets?.(item.flightKey ?? null) ?? { airport: PUJ_ARP };
     const framing = followCamera({ aircraft: item, phase: item.phase ?? null, targets, mode3d: mode === '3d' });
     const target = framing === null ? null
-      : followTarget(engine, framing, current, inset, { mapPadding: block === null ? null : stageInset });
+      : followTarget(engine, framing, current, inset,
+        { mapPadding: block === null && key === null ? null : stageInset });
     if (target === null) return;
     if (state.zoomFrozen) target.zoom = current.zoom;
     if (state.pitchFrozen) target.pitch = current.pitch;
@@ -3094,18 +3100,22 @@ const OccMapView = forwardRef(function OccMapView({
   // R4-SEGUIR: where the docked data block of the chosen aircraft sits (ui/FlightDataBlock.jsx reports it, `{ left, top,
   // right, bottom }` in px from the map's top-left corner, or null hidden or gone); the 2D «Seguir» frames the aircraft
   // out from under it (followFrame: followBlockPadding).
-  const setDataBlock = useCallback(block => {
+  // CN-74 (2 December 2026): the same for the key of the map, the altitude scale (ui/AltitudeLegend.jsx reports it,
+  // null gone); the 2D «Seguir» frames the aircraft over it (followFrame: followKeyPadding).
+  const setRoomRect = useCallback((field, rect) => {
     const applied = appliedRef.current;
     const sides = ['left', 'top', 'right', 'bottom'];
-    const next = block && sides.every(side => Number.isFinite(block[side])) && block.right > block.left
-      && block.bottom > block.top ? Object.freeze(Object.fromEntries(sides.map(side => [side, Math.round(block[side])])))
+    const next = rect && sides.every(side => Number.isFinite(rect[side])) && rect.right > rect.left
+      && rect.bottom > rect.top ? Object.freeze(Object.fromEntries(sides.map(side => [side, Math.round(rect[side])])))
       : null;
-    const previous = applied.dataBlock ?? null;
+    const previous = applied[field] ?? null;
     if (next === previous || (next && previous && sides.every(side => next[side] === previous[side]))) return;
-    applied.dataBlock = next;
+    applied[field] = next;
     if (applied.follow?.on) applied.follow.converged = false;
     applied.loop?.wake();
   }, []);
+  const setDataBlock = useCallback(block => setRoomRect('dataBlock', block), [setRoomRect]);
+  const setAltitudeKey = useCallback(key => setRoomRect('altitudeKey', key), [setRoomRect]);
   const follow3d = useMemo(() => Object.freeze({
     on: follow3dUi !== null,
     view: follow3dUi?.view ?? null,
@@ -3139,8 +3149,8 @@ const OccMapView = forwardRef(function OccMapView({
     && (selection?.kind === 'flight' || selection?.kind === 'aircraft') ? 'noPosition' : null;
   const followInfo = useMemo(() => Object.freeze({
     available: followAvailable, following: followingNow, canFollow, blocked: followBlocked, toggle: toggleFollow,
-    three: follow3d, setBlock: setDataBlock,
-  }), [followAvailable, followingNow, canFollow, followBlocked, toggleFollow, follow3d, setDataBlock]);
+    three: follow3d, setBlock: setDataBlock, setKey: setAltitudeKey,
+  }), [followAvailable, followingNow, canFollow, followBlocked, toggleFollow, follow3d, setDataBlock, setAltitudeKey]);
   useLayoutEffect(() => {
     latest.current.followInfo = followInfo;
   });

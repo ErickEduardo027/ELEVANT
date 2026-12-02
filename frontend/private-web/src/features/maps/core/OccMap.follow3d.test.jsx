@@ -21,7 +21,7 @@ import MapFollowButton from '../ui/MapFollowButton';
 import MapLegend from '../ui/MapLegend';
 import MapSourceStatus from '../ui/MapSourceStatus';
 import MapPresetSwitcher from '../ui/MapPresetSwitcher';
-import { STAGE_INSET_GAP_PX, followBlockPadding } from '../ui/stageInsets';
+import { STAGE_INSET_GAP_PX, followBlockPadding, followKeyPadding } from '../ui/stageInsets';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
 import { createRenderClock } from './frameLoop';
 import { occSky } from './mapSky';
@@ -82,11 +82,13 @@ function Follow3dProbe() {
       <button type="button" onClick={() => follow.toggle()}>follow2d</button>
       <pre data-testid="follow-blocked">{follow.blocked ?? ''}</pre>
       <button type="button" onClick={() => follow.setBlock(probeBlock.rect)}>block</button>
+      {/* CN-74: the key of the map (the altitude scale) where the test puts it. */}
+      <button type="button" onClick={() => follow.setKey(probeBlock.key)}>key</button>
     </>
   );
 }
 
-const probeBlock = { rect: null };
+const probeBlock = { rect: null, key: null };
 
 // ANTICONGELAMIENTO-3D: how often the follow panel's readings change, and how often a reader of the map's context
 // renders, while it follows.
@@ -173,6 +175,7 @@ function renderFollow3d({ appearS = 200, selection: initial = { kind: 'flight', 
 
 beforeEach(() => {
   probeBlock.rect = null;
+  probeBlock.key = null;
   fake.state.reset();
   window.history.replaceState({}, '', PAGE);
 });
@@ -912,5 +915,32 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
     seconds(4);
     // (The aircraft flies on meanwhile: a few pixels at this zoom.)
     expect((withBlock.center[1] - lastJump().center[1]) * pxPerDegLat).toBeGreaterThan(padding.top / 2 - 40);
+  });
+
+  it('frames the 2D follow over the key of the map at the bottom left (CN-74), and gives the room back when it goes', () => {
+    const { map, seconds } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(4);
+    const lastJump = () => map.cameraCalls.filter(call => call.method === 'jumpTo').at(-1)?.options ?? null;
+    const without = lastJump();
+    expect(without).not.toBeNull();
+    // The altitude scale at the bottom left, the credit under it: the camera looks south of where it looked, by half
+    // the room the key takes at the bottom, so the aircraft is drawn over the key, never beneath it.
+    probeBlock.key = { left: 12, top: 790, right: 492, bottom: 856 };
+    act(() => { screen.getByRole('button', { name: 'key' }).click(); });
+    seconds(4);
+    const withKey = lastJump();
+    const padding = followKeyPadding({ top: 0, right: 0, bottom: 0, left: 0 }, { width: 1440, height: 900 },
+      probeBlock.key);
+    expect(padding.bottom).toBe(900 - 790 + STAGE_INSET_GAP_PX);
+    const pxPerDegLat = (512 * 2 ** withKey.zoom) / 360 / Math.cos((withKey.center[1] * Math.PI) / 180);
+    expect((without.center[1] - withKey.center[1]) * pxPerDegLat).toBeGreaterThan(padding.bottom / 2 - 40);
+    // The map's own padding stays the stage insets: the key's room is in the centre only.
+    expect(map.padding).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+    probeBlock.key = null;
+    act(() => { screen.getByRole('button', { name: 'key' }).click(); });
+    seconds(4);
+    // (The aircraft flies on meanwhile: a few pixels at this zoom.)
+    expect((lastJump().center[1] - withKey.center[1]) * pxPerDegLat).toBeGreaterThan(padding.bottom / 2 - 40);
   });
 });
