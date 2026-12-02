@@ -6,6 +6,7 @@ using Elevant.Domain.Entities.Reference;
 using Elevant.Domain.Entities.Workforce;
 using Elevant.Domain.Enumerations;
 using Elevant.Infrastructure.Persistence;
+using Elevant.Persistence.Finance;
 using Microsoft.EntityFrameworkCore;
 
 namespace Elevant.Persistence.Operations;
@@ -17,12 +18,16 @@ namespace Elevant.Persistence.Operations;
 /// hand-off (in progress, or returned for correction) the Service Order and the charter request also
 /// show the automatic surcharges the hand-off will mark (3-N02): what is signed is what is frozen.
 /// A service OCC excluded from billing (3-N11) and a charter service not performed (3-N24) print at
-/// zero, out of the total.
+/// zero, out of the total. A package by turnaround or by flight prices the services it covers through the package, as
+/// the invoice does (CN-50/52): those print at zero, followed by the package's base and excess lines.
 /// </summary>
 internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeProvider? timeProvider = null)
 {
     /// <summary>What a line OCC excluded from billing in the review says on the forms (3-N11).</summary>
     public const string ExcludedLineSuffix = OperationDocumentSignedFacts.ExcludedLineSuffix;
+
+    /// <summary>What a service a turnaround or flight package covers says on the forms (CN-50/52): its price is the package's.</summary>
+    public const string PackageIncludedLineSuffix = " · Incluido en el paquete";
 
     public sealed record Assembled(IReadOnlyList<OperationDocumentContent> Documents, IReadOnlyList<DamageMarkData> DamageMarks);
 
@@ -41,6 +46,7 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
                               operation.Id, operation.PassengersIn, operation.PassengersOut, operation.MtowKg,
                               operation.CurrentStatus,
                               TurnaroundId = turnaround.Id, turnaround.OperationCode, turnaround.OperationDate,
+                              StationId = station.Id,
                               turnaround.AircraftTypeId, turnaround.AircraftRegistration,
                               StationCode = station.Code, StationName = station.Name, StationTimeZone = station.IanaTimeZone,
                               AirlineName = airline.Name, AirlineIata = airline.IataCode, AirportIcao = airport.IcaoCode,
@@ -101,8 +107,18 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
                                   service.Id, service.LineNumber, definition.Code, definition.Name, service.ExecutedQuantity,
                                   service.ContractedQuantity, service.BillingUnitSnapshot, service.UnitPriceSnapshot,
                                   service.CurrencyCodeSnapshot, service.CurrentStatus, service.BillingExcludedAt,
+                                  service.PublicId, service.ServiceDefinitionId, service.ContractServiceRateId,
                               }).ToArrayAsync(cancellationToken);
-        var lines = services.Select(item =>
+        var currency = services.Select(item => item.CurrencyCodeSnapshot).FirstOrDefault(code => code is not null);
+        // CN-50/52: a charter is prepaid at its agreed prices (ADR-0033) and a service OCC excluded is out of billing.
+        var packaged = charter is null && currency is not null
+            ? await PackagesAsync(operationId, head.StationId, head.TurnaroundId, head.OperationDate, head.CurrentStatus,
+                currency, services.Where(item => item.BillingExcludedAt is null)
+                    .Select(item => new ServiceToValue(item.Id, item.PublicId, item.ServiceDefinitionId,
+                        item.ContractServiceRateId, item.ExecutedQuantity, item.BillingUnitSnapshot)).ToArray(),
+                cancellationToken)
+            : new Dictionary<long, PackageScopedService>();
+        var serviceLines = services.Select(item =>
         {
             // A charter is agreed and prepaid before the work (ADR-0033): until a quantity is executed,
             // its forms show what the carrier requested, the same total Finance confirms. A charter
@@ -115,9 +131,14 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
             if (item.BillingExcludedAt is not null)
                 return new DocumentServiceLine(item.LineNumber, item.Code, item.Name + ExcludedLineSuffix, quantity,
                     item.BillingUnitSnapshot, item.UnitPriceSnapshot, 0m);
+            if (packaged.ContainsKey(item.Id))
+                return new DocumentServiceLine(item.LineNumber, item.Code, item.Name + PackageIncludedLineSuffix, quantity,
+                    item.BillingUnitSnapshot, 0m, 0m);
             return new DocumentServiceLine(item.LineNumber, item.Code, item.Name, quantity, item.BillingUnitSnapshot,
                 item.UnitPriceSnapshot, amount);
         }).ToArray();
+        var lines = serviceLines.Concat(PackageLines(packaged, services.Select(item => item.Id).ToArray(),
+            serviceLines.Select(line => line.Line).DefaultIfEmpty(0).Max())).ToArray();
         var serviceCodes = services.ToDictionary(item => item.Id, item => item.Code);
         var excludedServices = services.Where(item => item.BillingExcludedAt is not null).Select(item => item.Id).ToHashSet();
         var marked = await ChargesAsync(operationId, head.CurrentStatus, cancellationToken);
@@ -131,7 +152,6 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
             .Select(item => new DocumentSurcharge(chargeNames[item.ChargeDefinitionId].Code,
                 chargeNames[item.ChargeDefinitionId].Name, serviceCodes[item.ServiceId]))
             .OrderBy(item => item.ServiceCode, StringComparer.Ordinal).ThenBy(item => item.Code, StringComparer.Ordinal).ToArray();
-        var currency = services.Select(item => item.CurrencyCodeSnapshot).FirstOrDefault(code => code is not null);
         decimal? total = lines.Length > 0 && lines.All(line => line.Amount is not null) ? lines.Sum(line => line.Amount!.Value) : null;
 
         var checklist = await ChecklistAsync(operationId, cancellationToken);
@@ -176,6 +196,84 @@ internal sealed class OperationDocumentAssembler(ElevantDbContext context, TimeP
                 "Waiver of Liability and Indemnity", number, flight, lines, surcharges, currency, total, billingType,
                 [], [], [], [], [], charter));
         return new Assembled(documents, marks);
+    }
+
+    private sealed record ServiceToValue(long Id, Guid PublicId, long DefinitionId, long? RateId, decimal Quantity, string Unit);
+
+    /// <summary>
+    /// CN-50/52: the services a package by turnaround or by flight covers, valued as the issuance would value them
+    /// (<see cref="FinancePackageProjection"/>, which reserves nothing). The inputs are the issuance's: the hand-off's time
+    /// and frozen timing once handed off; before it, the operation ends now, and in a correction round at the first
+    /// hand-off, as <see cref="ChargesAsync"/> measures it. A package by period keeps the contract's unit prices, as its
+    /// price depends on the other operations of the period. When the packages cannot be valued (the issuance would refuse
+    /// them too) nothing is projected and every service keeps its unit price.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<long, PackageScopedService>> PackagesAsync(long operationId, long stationId,
+        long turnaroundId, DateOnly operationDate, GroundOperationStatus status, string currency,
+        IReadOnlyList<ServiceToValue> services, CancellationToken cancellationToken)
+    {
+        if (services.Count == 0 || services.All(item => item.RateId is null)) return new Dictionary<long, PackageScopedService>();
+        long submissionId = 0;
+        DateTimeOffset submittedAt;
+        string? evidenceJson = null;
+        if (status is GroundOperationStatus.InProgress or GroundOperationStatus.Returned or GroundOperationStatus.Planned
+            or GroundOperationStatus.Assigned)
+        {
+            submittedAt = await RampEvidenceWindowReader.FirstSubmittedAtAsync(context, operationId, cancellationToken)
+                ?? (timeProvider ?? TimeProvider.System).GetUtcNow();
+        }
+        else
+        {
+            var latest = await (from submission in context.OperationSubmissions.AsNoTracking()
+                                where submission.GroundOperationId == operationId
+                                orderby submission.RevisionNumber descending
+                                select new
+                                {
+                                    submission.Id, submission.SubmittedAt, submission.EvidenceJson,
+                                    Approved = context.ReviewDecisions.AsNoTracking()
+                                        .Where(decision => decision.OperationSubmissionId == submission.Id)
+                                        .Select(decision => decision.ApprovedEvidenceJson).FirstOrDefault(),
+                                }).FirstOrDefaultAsync(cancellationToken);
+            if (latest is null) return new Dictionary<long, PackageScopedService>();
+            (submissionId, submittedAt, evidenceJson) = (latest.Id, latest.SubmittedAt, latest.Approved ?? latest.EvidenceJson);
+        }
+        OperationSubmissionEvidence? evidence = null;
+        try
+        {
+            if (evidenceJson is not null) evidence = OperationSubmissionEvidence.Parse(evidenceJson);
+        }
+        catch (System.Text.Json.JsonException) { }
+        catch (InvalidOperationException) { }
+        var projection = await FinancePackageProjection.ProjectAsync(context, stationId, currency,
+            services.Select(item => new PackageChargeableService(item.Id, item.DefinitionId, item.RateId, turnaroundId,
+                submissionId, submittedAt, operationDate, item.Quantity, item.Unit, evidence?.TimingOf(item.PublicId)))
+                .ToArray(), cancellationToken);
+        if (projection.BlockingReason is not null) return new Dictionary<long, PackageScopedService>();
+        return projection.Services.Values
+            .Where(item => item.Scope is PackageConsumptionScope.Turnaround or PackageConsumptionScope.Flight)
+            .ToDictionary(item => item.ServiceId);
+    }
+
+    /// <summary>
+    /// The package lines after the services (CN-50/52): per scope, in the order of its first covered service, the base
+    /// (package code, one <c>operation</c>, at the base price), then one excess line per covered service beyond what is
+    /// included, in the component's unit, charged by begun blocks as the invoice does.
+    /// </summary>
+    private static IEnumerable<DocumentServiceLine> PackageLines(IReadOnlyDictionary<long, PackageScopedService> packaged,
+        IReadOnlyList<long> serviceOrder, int lastLine)
+    {
+        var line = lastLine;
+        var covered = serviceOrder.Where(packaged.ContainsKey).Select(id => packaged[id]).ToArray();
+        foreach (var scope in covered.GroupBy(item => (item.ContractPackageId, item.ScopeKey)))
+        {
+            var first = scope.First();
+            var baseAmount = scope.Sum(item => item.Price.BaseAmount);
+            yield return new DocumentServiceLine(++line, first.Code, "Paquete " + first.Name, 1m, "operation", baseAmount,
+                baseAmount);
+            foreach (var excess in scope.Where(item => item.Price.ExcessQuantity > 0))
+                yield return new DocumentServiceLine(++line, excess.Code, "Excedente " + excess.Name,
+                    excess.Price.ExcessQuantity, excess.Unit, null, excess.Price.ExcessAmount);
+        }
     }
 
     /// <summary>
