@@ -7,6 +7,8 @@ import { useOccReviewChangeVersion } from '../admin-occ/useOccReviewQueue';
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { createCommandKeyHolder } from '../../services/commandKeys';
+import { useToast } from '../../hooks/useToast';
+import Toast from '../../components/Toast';
 import {
   decideOccReview, loadOccReviewDetail, loadOccReviewQueue,
   loadOccReviewSubmissionDetail, loadOccReviewSubmissionHistory,
@@ -245,6 +247,16 @@ function HistoricalSubmissions({ operationId, currentSubmissionId, timeZone }) {
 const isApprovableOrder = state => !state || state === 'Signed' || state === 'Corrected';
 
 /**
+ * CN-33: the queue as it is once OCC decided one hand-off, before the re-read answers: its row takes the outcome, so
+ * «Por revisar» drops at once. The re-read that follows replaces it with the server's state.
+ */
+function withDecidedRow(queue, operationId, outcome) {
+  if (!queue?.data?.operations) return queue;
+  return { ...queue, data: { ...queue.data, operations: queue.data.operations.map(row =>
+    (row.operationId === operationId ? { ...row, status: outcome } : row)) } };
+}
+
+/**
  * The review of one station, template C of the design («Mesa de trabajo»): the toolbar with the queue's filters, the
  * figures, the queue at the left and the detail of the chosen hand-off at the right. From 1280 px the page takes the
  * height of the screen and the queue and the detail scroll on their own, so the detail stays docked beside the queue;
@@ -261,6 +273,7 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
   const [filter, setFilter] = useState('all');
+  const { toasts, showToast, dismissToast } = useToast();
   const decisionInFlight = useRef(false);
   const decisionAbort = useRef(null);
   // 3-H: the decision's Idempotency-Key, kept while OCC retries the same intent after an answer that never arrived.
@@ -315,7 +328,8 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
 
   useEffect(() => {
     const controller = new AbortController();
-    setQueue({ status: 'loading', data: null, error: null });
+    // A re-read keeps the rows it already shows (and a decision's patched row) until its answer arrives (CN-33).
+    setQueue(previous => (previous.status === 'success' ? previous : { status: 'loading', data: null, error: null }));
     loadOccReviewQueue(stationId, { signal: controller.signal })
       .then(data => {
         if (!controller.signal.aborted) setQueue({ status: 'success', data, error: null });
@@ -369,9 +383,10 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
         key => decideOccReview(current.operationId, command, current.reviewVersion,
           { signal: controller.signal, idempotencyKey: key }));
       if (controller.signal.aborted) return;
-      setMessage({ kind: 'success', text: decision === 'Approved'
-        ? t('decision.approved') : t('decision.returned') });
-      onSelectOperation(null);
+      // CN-33: the row leaves «Por revisar» at once and a toast confirms the decision wherever the page is scrolled.
+      setQueue(previous => withDecidedRow(previous, current.operationId, decision));
+      showToast(decision === 'Approved' ? t('decision.approved') : t('decision.returned'), 'success');
+      onSelectOperation(null, { replace: true });
     } catch (error) {
       if (controller.signal.aborted) return;
       setMessage({ kind: 'error', text: error.message });
@@ -453,6 +468,7 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
 
   return (
     <>
+      <Toast toasts={toasts} onDismiss={dismissToast} />
       <OccToolbar title={t('title')}>
         <OccSegmented label={t('queue.filters.label')} value={filter} onChange={setFilter} options={[
           { id: 'all', label: t('queue.filters.all'), count: counted ? rows.length : undefined },
@@ -603,11 +619,12 @@ export default function CanonicalReviewRoute() {
     setStationId(stationScopes[0]?.stationId ?? '');
   }, [stationId, stationScopes]);
 
-  function selectOperation(id) {
+  // The selection only changes the query of this client page: a shallow write does not fetch the route again (CN-33).
+  function selectOperation(id, { replace = false } = {}) {
     const next = new URLSearchParams(searchParams);
     if (id) next.set('operationId', id);
     else next.delete('operationId');
-    setSearchParams(next);
+    setSearchParams(next, { replace, shallow: true });
   }
 
   // The station is in the status bar of the OCC frame: the page has no badge of its own, nor a line above or under its

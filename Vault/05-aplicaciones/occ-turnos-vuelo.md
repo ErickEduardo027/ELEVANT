@@ -18,6 +18,8 @@ sources:
   - frontend/private-web/src/features/planning/components/occShiftPresets.test.js
   - backend/Elevant.Application/Operations/OccShiftCoveragePolicy.cs
   - database/DevelopmentDB/Elevant.Persistence/Operations/EfOccShiftProgrammingStore.cs
+  - frontend/private-web/src/features/planning/components/OccAssignmentPanel.jsx
+  - frontend/private-web/src/features/planning/planningMappers.js
 tags:
   - aplicaciones
   - private-web
@@ -34,5 +36,22 @@ La interfaz no guarda plantillas globales ni crea un calendario OCC general. Sol
 *Posterior al commit verificado de esta nota: desde la fase 3 del ciclo ([ADR-0039](../../docs/adr/0039-operation-planning-coverage-offline-tablet-occ-review-and-reports.md)), programar un segundo turno el mismo día responde `409 shift_day_taken`. El panel lee entonces el turno que el agente ya tiene (`GET occ/planning/turnarounds/{id}/agents/{agentId}/shift`) y pasa a «Ajustar turno del día»: propone ampliarlo hasta cubrir el vuelo, pide motivo y lo ajusta con `PATCH human-resources/shifts/{id}`, el mismo comando de Gestión Humana, con la versión leída y una clave de intención. El servidor rechaza un horario que deje sin cubrir las coberturas u operaciones del agente (`shift_uncovers_work`). Si el turno de ese día es de otra estación, el panel no lo encuentra (`shift_not_found`) y no ofrece el ajuste.*
 
 *Posterior al commit verificado (hallazgo N24, 19 de noviembre de 2026): el turno compatible es el que cubre toda la escala, de la llegada a la salida, y no solo su inicio ([`OccShiftCoveragePolicy.CoversOperation`](../../backend/Elevant.Application/Operations/OccShiftCoveragePolicy.cs)). El panel aparece también para un agente cuyo turno termina antes de la salida: con un turno de 11:00 a 20:00 y una escala de 19:53 a 20:53, «Ajustar turno del día» propone de 11:00 a 20:53. Una asignación hecha después del inicio planificado solo exige lo que queda de la escala.*
+
+## Panel de asignación: solo agentes elegibles (CN-62 y CN-63, 1 de diciembre de 2026)
+
+*En la rama `fix/occ-asignacion-y-revision` (1 de diciembre de 2026, sin desplegar ni probar en el VPS).* El panel de asignación de Planificación, y el de la consola que reutiliza el mismo cajón, lista solo los agentes elegibles. Encima de la lista, una línea de resumen cuenta a cada agente no elegible una sola vez, bajo su primer motivo en el orden de la política del servidor; por ejemplo, «1 elegible · 6 no elegibles: 2 inactivos, 3 sin habilitación vigente, 1 sin turno compatible». Los motivos de habilitación, identificación aeroportuaria, licencia de rampa y carnets se cuentan juntos como «sin habilitación vigente».
+
+Debajo de la lista, la sección plegada «No elegibles (N)» muestra a cada agente no elegible con todos sus motivos en el orden de la política, los carnets que le faltan («Le falta: …») y lo que hace falta:
+
+- «Programar turno», solo cuando el turno es su **único** motivo: abre en el cajón el formulario de turno de esta nota con ese agente elegido. El servidor programa el turno solo si el agente queda elegible, por lo que no se ofrece a quien tiene otros motivos.
+- Sin mentor: enlace a Cobertura de posiciones (`/admin-occ/position-coverage`).
+- Tres operaciones simultáneas: esperar a que termine una o elegir otro agente.
+- Inactivo, cuenta o alcance, habilitación y ausencia aprobada: la instrucción para Gestión Humana («Gestión Humana debe …»).
+
+Si hay agentes pero ninguno es elegible, un mensaje de estado remite a «No elegibles» y «Asignar» sigue deshabilitado.
+
+**Rechazo con código.** Si al confirmar la API responde `409 agent_not_eligible` (con `reasons` y `missingPermits`, o con motivos vacíos cuando el agente ya no es candidato), el cajón no se cierra. El panel limpia la selección, relee las opciones una vez y explica el rechazo, por ejemplo «Riley Ramp ya no es elegible: Agente inactivo, Le falta: Carnet AILA. Actualizamos las opciones: elija otro agente.». Sin motivos, el texto dice que el agente ya no es elegible para esta operación. Los demás 409, el 412, el 404 y los resultados inciertos siguen cerrando el cajón y releyendo el tablero, como antes. En la consola, además del aviso del panel, aparece todavía el toast genérico de error.
+
+Fuentes: [panel de asignación](../../frontend/private-web/src/features/planning/components/OccAssignmentPanel.jsx), [reglas de resumen y acciones](../../frontend/private-web/src/features/planning/planningMappers.js), [cajón](../../frontend/private-web/src/features/planning/components/PlanningDrawer.jsx), [servicio](../../frontend/private-web/src/services/planningService.js) y [textos](../../frontend/private-web/src/features/planning/planningMessages.js).
 
 Esta nota verifica código del commit indicado, **no** una promoción ni una prueba de navegador en el VPS. El resto del diseño de turnos, asistencia compartida y documentación operativa continúa en la [especificación aprobada](../../docs/superpowers/specs/2026-10-04-human-resources-operational-interviews-design.md).

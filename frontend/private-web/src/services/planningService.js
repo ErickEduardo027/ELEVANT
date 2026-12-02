@@ -20,6 +20,9 @@ const ASSIGNMENT_CONFLICT_ERROR =
   'La operación o el agente cambiaron mientras preparaba la asignación. Revise las opciones actualizadas.';
 const ASSIGNMENT_STALE_ERROR =
   'Las opciones de asignación cambiaron. Revise la versión actual antes de confirmar nuevamente.';
+// CN-62: the API refused the agent with the coded 409 `agent_not_eligible`; the panel names the agent and its reasons.
+const AGENT_NOT_ELIGIBLE_ERROR =
+  'El agente ya no es elegible para esta operación. Revise las opciones actualizadas y elija otro agente.';
 const OPTIONS_CONFLICT_ERROR =
   'No fue posible preparar una versión asignable de esta operación. Actualice la planificación y revise su estado.';
 
@@ -32,6 +35,8 @@ class PlanningServiceError extends Error {
       recoverable = true,
       refreshRequired = false,
       problemCode = null,
+      reasons = [],
+      missingPermits = [],
     } = {}
   ) {
     super(message);
@@ -42,6 +47,9 @@ class PlanningServiceError extends Error {
     this.refreshRequired = refreshRequired;
     // The Problem Details code of the API, so a screen can explain the cause (`aircraft_type_unavailable`, 2-A).
     this.problemCode = problemCode;
+    // The rule codes and permit names of a coded refusal (`agent_not_eligible`, CN-62), already filtered by the client.
+    this.reasons = [...reasons];
+    this.missingPermits = [...missingPermits];
   }
 }
 
@@ -119,6 +127,18 @@ function safeAssignmentError(error) {
       status: 404,
       code: 'not-found',
       refreshRequired: true,
+    });
+  }
+
+  // CN-62: the agent stopped being eligible. The drawer stays open, re-reads the options and explains why; the reasons
+  // may be empty when the agent is no longer a candidate.
+  if (error instanceof ElevantApiError && error.status === 409 && error.code === 'agent_not_eligible') {
+    return new PlanningServiceError(AGENT_NOT_ELIGIBLE_ERROR, {
+      status: 409,
+      code: 'agent-not-eligible',
+      problemCode: 'agent_not_eligible',
+      reasons: error.reasons ?? [],
+      missingPermits: error.missingPermits ?? [],
     });
   }
 

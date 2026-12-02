@@ -300,6 +300,116 @@ export function reasonTexts(reasons, missingPermits, label, missingLabel) {
 }
 
 /**
+ * The order of the reasons in the server's eligibility policy (OccAgentEligibilityPolicy): an agent's main reason is the
+ * first of its reasons in this order (CN-62/63).
+ */
+export const ELIGIBILITY_POLICY_ORDER = Object.freeze([
+  'agent_inactive', 'mobile_account_unavailable', 'station_scope_missing', 'terminal_scope_missing',
+  'operational_position_unavailable', 'qualification_not_current', 'airport_id_not_current',
+  'ramp_driver_license_not_current', 'required_permit_missing', 'shift_not_compatible', 'approved_absence',
+  'mentor_required', 'assignment_conflict',
+]);
+
+// The summary's groups: the qualification, airport id, ramp licence and permit reasons read as «sin habilitación
+// vigente»; the account and scope reasons as one group. No new field from the API.
+const REASON_GROUPS = Object.freeze({
+  agent_inactive: 'inactive',
+  mobile_account_unavailable: 'scope',
+  station_scope_missing: 'scope',
+  terminal_scope_missing: 'scope',
+  operational_position_unavailable: 'scope',
+  qualification_not_current: 'qualification',
+  airport_id_not_current: 'qualification',
+  ramp_driver_license_not_current: 'qualification',
+  required_permit_missing: 'qualification',
+  shift_not_compatible: 'shift',
+  approved_absence: 'absence',
+  mentor_required: 'mentor',
+  assignment_conflict: 'conflict',
+});
+const GROUP_ORDER = Object.freeze(['inactive', 'scope', 'qualification', 'shift', 'absence', 'mentor', 'conflict',
+  'unknown']);
+
+const policyIndex = reason => {
+  const index = ELIGIBILITY_POLICY_ORDER.indexOf(reason);
+  return index === -1 ? ELIGIBILITY_POLICY_ORDER.length : index;
+};
+
+/** An agent's reasons in the policy's order; unknown reasons go last. */
+export function orderedReasons(reasons) {
+  return [...(reasons ?? [])].sort((left, right) => policyIndex(left) - policyIndex(right));
+}
+
+/** The summary group of an agent's main reason (its first reason in the policy's order), `unknown` without one. */
+export function primaryReasonGroup(reasons) {
+  const [first] = orderedReasons(reasons);
+  return REASON_GROUPS[first] ?? 'unknown';
+}
+
+/**
+ * «N elegibles · M no elegibles: …» (CN-62/63): each agent who is not eligible counts once, under the group of its main
+ * reason; the groups follow the policy's order.
+ *
+ * @returns {{ eligible: number, ineligible: number, groups: { group: string, count: number }[] }}
+ */
+export function eligibilitySummary(agents) {
+  const list = agents ?? [];
+  const counts = new Map();
+  let eligible = 0;
+  for (const agent of list) {
+    if (agent.eligible === true) { eligible += 1; continue; }
+    const group = primaryReasonGroup(agent.eligibilityReasons);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  const groups = GROUP_ORDER.filter(group => counts.has(group)).map(group => ({ group, count: counts.get(group) }));
+  return { eligible, ineligible: list.length - eligible, groups };
+}
+
+/**
+ * «Programar turno» suits an agent whose only reason is the shift: the server programs a shift only when it makes the
+ * agent eligible (ADR-0026), so an agent with another reason first needs that reason solved.
+ */
+export function isShiftCandidate(agent) {
+  return agent?.eligible === false && agent.eligibilityReasons?.length === 1 &&
+    agent.eligibilityReasons[0] === 'shift_not_compatible';
+}
+
+/** Whether the shift form can show for this flight: a planned operation at a stand with a terminal (ADR-0026). */
+export function isShiftPanelAvailable(flight, optionsState) {
+  return Boolean(flight && flight.operation?.status === 'Planned' && flight.stand?.terminal &&
+    optionsState?.status === 'success');
+}
+
+const HR_ACTIONS = Object.freeze({
+  agent_inactive: 'hrInactive',
+  mobile_account_unavailable: 'hrScope',
+  station_scope_missing: 'hrScope',
+  terminal_scope_missing: 'hrScope',
+  operational_position_unavailable: 'hrScope',
+  qualification_not_current: 'hrQualification',
+  airport_id_not_current: 'hrQualification',
+  ramp_driver_license_not_current: 'hrQualification',
+  required_permit_missing: 'hrQualification',
+  approved_absence: 'hrAbsence',
+});
+
+/**
+ * What OCC can do about an agent who is not eligible, in the policy's order and without repeats: `scheduleShift`
+ * («Programar turno»), `mentor` (Cobertura de posiciones), `conflict`, or a Gestión Humana instruction (`hr…`): OCC
+ * cannot open Gestión Humana.
+ */
+export function ineligibleActions(agent) {
+  if (isShiftCandidate(agent)) return ['scheduleShift'];
+  const actions = [];
+  for (const reason of orderedReasons(agent?.eligibilityReasons)) {
+    const action = HR_ACTIONS[reason] ?? (reason === 'mentor_required' ? 'mentor'
+      : reason === 'assignment_conflict' ? 'conflict' : null);
+    if (action && !actions.includes(action)) actions.push(action);
+  }
+  return actions;
+}
+
+/**
  * The flights with the planning board's marks (2-N25): each assigned agent whose assignment is unfit gets its
  * `unfitReasons`, and the flight counts them in `unfitAgentCount`. Fit flights keep their identity.
  */

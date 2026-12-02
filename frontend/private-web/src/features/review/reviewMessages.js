@@ -101,6 +101,8 @@ export const reviewMessages = {
       signed: '✓ {name}',
       signAgain: 'Firmar de nuevo',
       pending: 'Pendiente',
+      // CN-36: the coordinator's signature is optional; OCC's approval checks only the Service Order.
+      coordinatorOptional: 'Sin firma del coordinador · no requerida',
       fingerprint: 'Huella SHA-256 del contenido',
       generating: 'Generando PDF…',
       download: 'Descargar PDF',
@@ -277,6 +279,7 @@ export const reviewMessages = {
       signed: '✓ {name}',
       signAgain: 'Sign again',
       pending: 'Pending',
+      coordinatorOptional: 'No coordinator signature · not required',
       fingerprint: 'SHA-256 fingerprint of the content',
       generating: 'Generating PDF…',
       download: 'Download PDF',

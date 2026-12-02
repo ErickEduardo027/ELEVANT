@@ -101,6 +101,9 @@ export const coverageMessages = {
       reinforcement: 'Refuerzo (segundo agente en posiciones ya cubiertas, p. ej. sábados de 12:00 a 17:00)',
       submit: 'Asignar posiciones',
       saving: 'Guardando…',
+      // CN-43: what OCC sees once the coverage is recorded; the stands are their codes as the map draws them.
+      assigned: 'Posiciones {stands} asignadas a {agent}.',
+      assignedOne: 'Posición {stands} asignada a {agent}.',
       badges: {
         label: 'Condiciones del agente',
         junior: 'Menos de 3 meses: va con mentor',
@@ -252,6 +255,8 @@ export const coverageMessages = {
       reinforcement: 'Reinforcement (a second agent on stands already covered, e.g. Saturdays from 12:00 to 17:00)',
       submit: 'Assign stands',
       saving: 'Saving…',
+      assigned: 'Stands {stands} assigned to {agent}.',
+      assignedOne: 'Stand {stands} assigned to {agent}.',
       badges: {
         label: 'Agent conditions',
         junior: 'Under 3 months: works with a mentor',

@@ -121,6 +121,41 @@ describe('CanonicalReviewRoute', () => {
     expect(await screen.findByText('Entrega aprobada y registrada.')).toBeInTheDocument();
   });
 
+  it('confirms an approval with a toast and drops «Por revisar» before the re-read answers (CN-33)', async () => {
+    const user = userEvent.setup();
+    renderRoute();
+    await screen.findByText('DEV-TAT-001');
+    const pendingFigure = () => screen.getByText('Pendientes visibles').closest('[data-occ-stat]').querySelector('dd');
+    expect(pendingFigure()).toHaveTextContent('1');
+    // The re-read after the decision never answers here: what the page shows comes from the patched row.
+    mocks.queue.mockReturnValue(new Promise(() => {}));
+    await user.click(screen.getByRole('button', { name: 'Ver detalle' }));
+    const panel = await screen.findByRole('region', { name: 'Detalle de entrega' });
+    await within(panel).findByText(/Detalle visible/);
+    // From here on the query changes only through a shallow replace: no router navigation, no new history entry.
+    const routerPush = vi.spyOn(globalThis.__nextRouterMock, 'push');
+    const routerReplace = vi.spyOn(globalThis.__nextRouterMock, 'replace');
+    const nativePush = vi.spyOn(window.history, 'pushState');
+    const nativeReplace = vi.spyOn(window.history, 'replaceState');
+    onTestFinished(() => {
+      routerPush.mockRestore(); routerReplace.mockRestore(); nativePush.mockRestore(); nativeReplace.mockRestore();
+    });
+    await user.click(within(panel).getByRole('button', { name: 'Aprobar' }));
+    await user.click(within(panel).getByRole('button', { name: 'Confirmar decisión' }));
+    const toast = await screen.findByText('Entrega aprobada y registrada.');
+    expect(toast.closest('[role="status"]')).not.toBeNull();
+    await waitFor(() => expect(pendingFigure()).toHaveTextContent('0'));
+    expect(screen.getByText('DEV-TAT-001')).toBeInTheDocument();
+    // The detail closes with a shallow replace of the query and the queue is read again behind the patched rows.
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Detalle de entrega' })).not.toBeInTheDocument());
+    expect(window.location.search).not.toContain('operationId');
+    expect(routerPush).not.toHaveBeenCalled();
+    expect(routerReplace).not.toHaveBeenCalled();
+    expect(nativePush).not.toHaveBeenCalled();
+    expect(nativeReplace).toHaveBeenCalledWith(null, '', expect.not.stringContaining('operationId'));
+    expect(mocks.queue).toHaveBeenCalledTimes(2);
+  });
+
   it('shows every evidence code in Spanish, never as the raw enum (3-N22)', async () => {
     const user = userEvent.setup();
     renderRoute();

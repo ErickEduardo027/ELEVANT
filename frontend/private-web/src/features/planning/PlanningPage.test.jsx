@@ -338,6 +338,30 @@ describe('PlanningPage', () => {
     }
   );
 
+  it('keeps the drawer open after the coded agent_not_eligible refusal, without a toast or a board refresh (CN-62)', async () => {
+    const onRetry = vi.fn();
+    assignmentHook.assign.mockResolvedValue({
+      ok: false,
+      error: Object.assign(new Error('El agente ya no es elegible para esta operación.'), {
+        code: 'agent-not-eligible', reasons: ['agent_inactive'], missingPermits: [],
+      }),
+      reason: 'agent-not-eligible',
+      refreshRequired: false,
+    });
+    renderPage({ onRetry });
+
+    await userEvent.click(screen.getByText('DEV-TAT-0003'));
+    assignmentHook.reset.mockClear();
+    await userEvent.click(screen.getByRole('radio', { name: /Riley Ramp/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Asignar operación' }));
+
+    await waitFor(() => expect(assignmentHook.assign).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('planning-drawer')).toBeInTheDocument();
+    expect(assignmentHook.reset).not.toHaveBeenCalled();
+    expect(onRetry).not.toHaveBeenCalled();
+    expect(screen.queryByText('El agente ya no es elegible para esta operación.')).not.toBeInTheDocument();
+  });
+
   it('shows the day as a table and as the stand band, and each opens the drawer of a turnaround', async () => {
     renderPage();
     const cards = screen.getAllByTestId('flight-card').length;

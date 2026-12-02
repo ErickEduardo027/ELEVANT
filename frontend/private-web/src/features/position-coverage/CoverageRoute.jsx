@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import AppLink from '../../components/AppLink';
+import Toast from '../../components/Toast';
+import { useToast } from '../../hooks/useToast';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { useOptionalDepartmentAccess } from '../access/DepartmentAccessContext';
 import { createRefreshScheduler } from '../admin-occ/live/refreshScheduler';
@@ -200,8 +202,13 @@ function CoverageForm({ board, terminal, date, onDone, onStale }) {
     try {
       const result = await creation.current.run('create', command,
         key => createOccCoverage(command, { idempotencyKey: key }));
+      // CN-43: the notice names the agent and the stands as the form showed them, before the form is cleared.
+      const standCodes = stands.filter(stand => selected.includes(stand.standId))
+        .map(stand => standDisplayCode(stand.code)).join(', ');
+      const notice = t(selected.length === 1 ? 'form.assignedOne' : 'form.assigned',
+        { stands: standCodes, agent: agent?.name ?? '' });
       setSelected([]); setMentorId(''); setVehicle(''); setReinforcement(false); setAgentId('');
-      onDone(result);
+      onDone(result, notice);
     } catch (failure) {
       setError(failure);
       // CN-11: what stays chosen is a valid selection (`selected` is already within the terminal's rules).
@@ -676,6 +683,7 @@ export default function CoverageRoute() {
   const announced = useRef(() => {});
   const shown = useRef(null);
   const recentTimer = useRef(null);
+  const { toasts, showToast, dismissToast } = useToast();
   useEffect(() => () => clearTimeout(recentTimer.current), []);
 
   useEffect(() => {
@@ -730,7 +738,8 @@ export default function CoverageRoute() {
   const onStale = useCallback(() => { void live.current(); }, []);
   // G1: the coverages a creation added say «Recién asignada» for a few seconds, and the board is read again to tell
   // when and by whom they were assigned.
-  const onAssigned = useCallback(next => {
+  const onAssigned = useCallback((next, notice) => {
+    if (notice) showToast(notice, 'success');
     const before = new Set((shown.current?.coverages ?? []).map(item => item.id));
     const added = (next?.coverages ?? []).map(item => item.id).filter(id => !before.has(id));
     onChange(next);
@@ -740,7 +749,7 @@ export default function CoverageRoute() {
       recentTimer.current = setTimeout(() => setRecentIds(new Set()), RECENT_MS);
     }
     void live.current();
-  }, [onChange]);
+  }, [onChange, showToast]);
   // A released coverage joins the released ones of the day on the next read, when they are shown.
   const onReleased = useCallback(() => { if (showReleased) void live.current(); }, [showReleased]);
 
@@ -780,6 +789,7 @@ export default function CoverageRoute() {
   // The terminal and the view sit on the toolbar's line, after the date, so no line is left half empty.
   return (
     <section className="flex min-w-0 flex-col gap-3 text-occ-text">
+      <Toast toasts={toasts} onDismiss={dismissToast} />
       <OccToolbar title={t('title')}>
         <OccTextField type="date" label={t('date')} className="w-44" value={date} onChange={event => setDate(event.target.value)} />
         {station.stationId && board ? (

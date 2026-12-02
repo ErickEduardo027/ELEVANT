@@ -66,6 +66,9 @@ it('assigns stands to an agent and explains every broken rule in Spanish', async
   // G1: after the command the board is read again, with who assigned the new coverage and when.
   loadOccCoverage.mockResolvedValue(covered);
   fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+  // CN-43: a visible notice names the stands as the map draws them and the agent.
+  const notice = await screen.findByText('Posiciones A1, A2 asignadas a Riley Ramp.');
+  expect(notice.closest('[role="status"]')).not.toBeNull();
   const day = await screen.findByRole('region', { name: 'Coberturas del día' });
   expect(await within(day).findByText('Riley Ramp')).toBeInTheDocument();
   await waitFor(() => expect(loadOccCoverage).toHaveBeenCalledTimes(2));
@@ -98,6 +101,8 @@ it('retries an uncertain coverage with the same key and re-reads the board on a 
   fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
   await waitFor(() => expect(createOccCoverage).toHaveBeenCalledTimes(3));
   expect(createOccCoverage.mock.calls[2][1].idempotencyKey).not.toBe(first);
+  // CN-43: one stand reads in the singular; the refused attempts said nothing of the kind.
+  expect(await screen.findByText('Posición A1 asignada a Riley Ramp.')).toBeInTheDocument();
 });
 
 it('says when the account cannot see the coverage instead of offering a retry', async () => {

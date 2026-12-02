@@ -107,6 +107,23 @@ describe('usePlanningAssignment', () => {
     });
   });
 
+  it('keeps a coded agent_not_eligible refusal without asking for a refresh (CN-62)', async () => {
+    const serviceError = Object.assign(new Error('safe message'), {
+      status: 409, code: 'agent-not-eligible', refreshRequired: false, reasons: ['agent_inactive'], missingPermits: [],
+    });
+    vi.spyOn(planningService, 'assignPlanningOperation').mockRejectedValue(serviceError);
+    const { result } = renderHook(() => usePlanningAssignment());
+
+    let outcome;
+    await act(async () => {
+      outcome = await result.current.assign({ turnaroundId, agentId, etag });
+    });
+
+    expect(outcome).toEqual({ ok: false, error: serviceError, reason: 'agent-not-eligible', refreshRequired: false });
+    expect(result.current).toMatchObject({ status: 'error', error: serviceError, reason: 'agent-not-eligible',
+      refreshRequired: false });
+  });
+
   it('does not abort a dispatched write on unmount and marks its eventual result detached', async () => {
     let observedSignal;
     let resolveRequest;

@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { billingUnitQuantity } from '../../../services/billingUnits';
 import { planningMessages } from '../planningMessages';
-import { reasonTexts } from '../planningMappers';
+import AppLink from '../../../components/AppLink';
+import { eligibilitySummary, ineligibleActions, orderedReasons, reasonTexts } from '../planningMappers';
+
+const COVERAGE_PATH = '/admin-occ/position-coverage';
+const NO_ELIGIBLE_AGENTS = 'assignment.noEligibleAgents';
+const AGENT_NOT_ELIGIBLE = 'agent-not-eligible';
 
 function EmptyValue({ children }) {
   return <p className="text-sm text-text-secondary-light dark:text-text-secondary-dark">{children}</p>;
@@ -38,14 +43,124 @@ function OptionsFailure({ state, onRetry }) {
   );
 }
 
-function assignmentBlocker({ assignable, contract, services, eligibleAgents, etag, isCharter }) {
+function assignmentBlocker({ assignable, contract, services, agents, eligibleAgents, etag, isCharter }) {
   if (!assignable) return 'assignment.notAssignable';
   // A charter has no contract: the agent adds its services on the ramp (ADR-0033).
   if (!isCharter && !contract) return 'assignment.noContractBlocker';
   if (!isCharter && services.length === 0) return 'assignment.noServicesBlocker';
-  if (eligibleAgents.length === 0) return 'assignment.noEligibleBlocker';
+  // CN-62/63: with candidates but none eligible, the list itself says so and points at «No elegibles».
+  if (eligibleAgents.length === 0) return agents.length > 0 ? NO_ELIGIBLE_AGENTS : 'assignment.noEligibleBlocker';
   if (!etag) return 'assignment.noEtagBlocker';
   return null;
+}
+
+/** «N elegibles · M no elegibles: 3 sin habilitación vigente, 1 sin turno compatible» (CN-62/63). */
+function EligibilitySummary({ agents }) {
+  const { t } = useTranslation(planningMessages);
+  if (agents.length === 0) return null;
+  const summary = eligibilitySummary(agents);
+  const groupLabels = t('assignment.summaryGroups');
+  const groupOne = t('assignment.summaryGroupsOne');
+  const groups = summary.groups.map(({ group, count }) => t('assignment.summaryGroup', {
+    count, group: (count === 1 ? groupOne[group] : null) ?? groupLabels[group] ?? groupLabels.unknown,
+  })).join(', ');
+  const eligible = summary.eligible === 1 ? t('assignment.eligibleOne')
+    : t('assignment.eligibleMany', { count: summary.eligible });
+  const ineligible = summary.ineligible === 1 ? t('assignment.ineligibleOne')
+    : t('assignment.ineligibleMany', { count: summary.ineligible });
+  return (
+    <p data-testid="occ-eligibility-summary" className="text-xs text-text-secondary-light dark:text-text-secondary-dark">
+      <span className="font-semibold text-ink-900 dark:text-text-primary-dark">{eligible}</span>
+      {summary.ineligible > 0 && <> · {ineligible}: {groups}</>}
+    </p>
+  );
+}
+
+const ACTION_CLASS = 'inline-flex min-h-9 items-center rounded-lg border border-accent-600/40 px-3 text-[11px] ' +
+  'font-semibold text-accent-600 hover:bg-accent-600/10 focus:outline-none focus:ring-2 focus:ring-accent-600 ' +
+  'focus:ring-offset-2';
+
+function IneligibleAction({ action, agent, onScheduleShift }) {
+  const { t } = useTranslation(planningMessages);
+  const label = t(`assignment.actions.${action}`);
+  if (action === 'scheduleShift') {
+    if (!onScheduleShift) return null;
+    return (
+      <button type="button" onClick={() => onScheduleShift(agent.id)}
+        aria-label={`${label} · ${agent.displayName}`} className={ACTION_CLASS}>
+        {label}
+      </button>
+    );
+  }
+  if (action === 'mentor') return <AppLink href={COVERAGE_PATH} className={ACTION_CLASS}>{label}</AppLink>;
+  return <p className="text-[11px] leading-relaxed text-text-secondary-light dark:text-text-secondary-dark">{label}</p>;
+}
+
+/** The agents who cannot be assigned, collapsed: each with all its reasons and what OCC can do (CN-62/63). */
+function IneligibleAgents({ agents, onScheduleShift }) {
+  const { t } = useTranslation(planningMessages);
+  if (agents.length === 0) return null;
+  const reasonLabels = t('assignment.reasons');
+  return (
+    <details className="group rounded-xl border border-black/10 dark:border-white/10">
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 text-xs font-semibold text-ink-900 focus:outline-none focus:ring-2 focus:ring-accent-600 dark:text-text-primary-dark">
+        {t('assignment.ineligibleTitle', { count: agents.length })}
+        <span aria-hidden="true" className="text-text-secondary-light transition-transform group-open:rotate-180 dark:text-text-secondary-dark">▾</span>
+      </summary>
+      <div className="space-y-2 border-t border-black/5 px-3 pb-3 pt-2 dark:border-white/5">
+        <p className="text-[11px] text-text-secondary-light dark:text-text-secondary-dark">{t('assignment.ineligibleHint')}</p>
+        <ul className="space-y-2">
+          {agents.map(agent => {
+            const reasons = reasonTexts(orderedReasons(agent.eligibilityReasons), agent.missingPermits,
+              reason => reasonLabels[reason] ?? t('assignment.unknownReason'),
+              names => t('assignment.missingPermit', { names }));
+            const actions = ineligibleActions(agent);
+            return (
+              <li key={agent.id} data-testid="occ-ineligible-agent"
+                className="rounded-lg border border-black/5 bg-black/[0.025] p-2.5 dark:border-white/5 dark:bg-white/[0.025]">
+                <p className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-sm font-semibold">{agent.displayName}</span>
+                  <span className="font-mono text-[10px] text-text-secondary-light dark:text-text-secondary-dark">{agent.employeeNumber}</span>
+                </p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[11px] leading-relaxed text-status-warning">
+                  {(reasons.length ? reasons : [t('assignment.unknownReason')]).map(text => <li key={text}>{text}</li>)}
+                </ul>
+                {actions.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {actions.map(action => (
+                      <IneligibleAction key={action} action={action} agent={agent} onScheduleShift={onScheduleShift} />
+                    ))}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </details>
+  );
+}
+
+/** «Ana Pérez ya no es elegible: Turno no compatible, Le falta: Carnet AILA» (CN-62); generic without reasons. */
+function AssignmentError({ assignmentState, agentName }) {
+  const { t } = useTranslation(planningMessages);
+  const error = assignmentState.error;
+  let message = error?.message ?? t('assignment.submitError');
+  if (assignmentState.reason === AGENT_NOT_ELIGIBLE) {
+    const reasonLabels = t('assignment.reasons');
+    const reasons = reasonTexts(orderedReasons(error?.reasons ?? []), error?.missingPermits,
+      reason => reasonLabels[reason] ?? t('assignment.unknownReason'),
+      names => t('assignment.missingPermit', { names })).join(', ');
+    const agent = agentName ?? t('assignment.theAgent');
+    message = reasons ? t('assignment.agentNotEligible', { agent, reasons })
+      : t('assignment.agentNotEligibleGeneric', { agent });
+  }
+  return (
+    <p role="alert" data-testid="occ-assignment-error"
+      className="rounded-xl border border-status-danger/25 bg-status-danger/10 p-3 text-xs text-status-danger">
+      {message}
+    </p>
+  );
 }
 
 export default function OccAssignmentPanel({
@@ -54,14 +169,29 @@ export default function OccAssignmentPanel({
   assignable = true,
   onAssign,
   onRetryOptions,
+  onScheduleShift,
 }) {
   const { t, locale } = useTranslation(planningMessages);
   const [selectedAgentId, setSelectedAgentId] = useState('');
   const optionVersion = `${optionsState.data?.turnaround?.id ?? ''}|${optionsState.etag ?? ''}`;
 
+  // The agent of the last submit, so a refusal names it even after the re-read drops it from the list (CN-62).
+  const [submittedAgentName, setSubmittedAgentName] = useState(null);
+  const handledErrorRef = useRef(null);
+  const assignmentError = assignmentState.error;
+  const refusedAsIneligible = assignmentState.status === 'error' && assignmentState.reason === AGENT_NOT_ELIGIBLE;
+
   useEffect(() => {
     setSelectedAgentId('');
   }, [optionVersion]);
+
+  // CN-62: once per refusal, the selection clears and the options are read again under the server's current rules.
+  useEffect(() => {
+    if (!refusedAsIneligible || !assignmentError || handledErrorRef.current === assignmentError) return;
+    handledErrorRef.current = assignmentError;
+    setSelectedAgentId('');
+    onRetryOptions?.();
+  }, [refusedAsIneligible, assignmentError, onRetryOptions]);
 
   if (!assignable) {
     return (
@@ -94,21 +224,23 @@ export default function OccAssignmentPanel({
 
   const { contract = null, services = [], agents = [], isCharter = false } = optionsState.data ?? {};
   const eligibleAgents = agents.filter(agent => agent.eligible === true);
+  const ineligibleAgents = agents.filter(agent => agent.eligible !== true);
   const blocker = assignmentBlocker({
     assignable,
     contract,
     services,
+    agents,
     eligibleAgents,
     etag: optionsState.etag,
     isCharter,
   });
-  const reasonLabels = t('assignment.reasons');
   const isSubmitting = assignmentState.status === 'submitting';
   const canSubmit = !blocker && Boolean(selectedAgentId) && !isSubmitting;
 
   function submitAssignment(event) {
     event.preventDefault();
     if (!canSubmit) return;
+    setSubmittedAgentName(agents.find(agent => agent.id === selectedAgentId)?.displayName ?? null);
     onAssign(selectedAgentId);
   }
 
@@ -197,21 +329,25 @@ export default function OccAssignmentPanel({
         <legend className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-secondary-light dark:text-text-secondary-dark">
           {t('assignment.rampAgent')}
         </legend>
+        <EligibilitySummary agents={agents} />
         {agents.length === 0 ? (
           <EmptyValue>{t('assignment.noCandidates')}</EmptyValue>
+        ) : eligibleAgents.length === 0 ? (
+          <p role="status" className="rounded-xl border border-status-warning/25 bg-status-warning/10 p-3 text-xs text-status-warning">
+            {t(NO_ELIGIBLE_AGENTS)}
+          </p>
         ) : (
+          // CN-62/63: only the agents OCC can assign; the others wait in «No elegibles» with their reasons.
           <div className="space-y-2">
-            {agents.map(agent => {
+            {eligibleAgents.map(agent => {
               const isSelected = selectedAgentId === agent.id;
               return (
                 <label
                   key={agent.id}
                   className={`block rounded-xl border px-3 py-3 transition-colors ${
-                    agent.eligible
-                      ? isSelected
-                        ? 'border-accent-600 bg-accent-600/[0.06] ring-1 ring-accent-600'
-                        : 'cursor-pointer border-black/10 hover:border-accent-600/45 dark:border-white/10'
-                      : 'cursor-not-allowed border-black/5 bg-black/[0.025] opacity-70 dark:border-white/5 dark:bg-white/[0.025]'
+                    isSelected
+                      ? 'border-accent-600 bg-accent-600/[0.06] ring-1 ring-accent-600'
+                      : 'cursor-pointer border-black/10 hover:border-accent-600/45 dark:border-white/10'
                   }`}
                 >
                   <span className="flex items-start gap-3">
@@ -220,28 +356,20 @@ export default function OccAssignmentPanel({
                       name="occ-assignment-agent"
                       value={agent.id}
                       checked={isSelected}
-                      disabled={!agent.eligible || isSubmitting || Boolean(blocker)}
+                      disabled={isSubmitting || Boolean(blocker)}
                       onChange={() => setSelectedAgentId(agent.id)}
                       className="mt-0.5 h-4 w-4 accent-accent-600 focus:ring-2 focus:ring-accent-600 focus:ring-offset-2"
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-sm font-semibold">{agent.displayName}</span>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${agent.eligible ? 'bg-status-success/10 text-status-success' : 'bg-status-warning/10 text-status-warning'}`}>
-                          {agent.eligible ? t('assignment.eligible') : t('assignment.notEligible')}
+                        <span className="rounded-full bg-status-success/10 px-2 py-0.5 text-[10px] font-semibold text-status-success">
+                          {t('assignment.eligible')}
                         </span>
                       </span>
                       <span className="mt-0.5 block font-mono text-[10px] text-text-secondary-light dark:text-text-secondary-dark">
                         {agent.employeeNumber}
                       </span>
-                      {!agent.eligible && agent.eligibilityReasons.length > 0 && (
-                        <span className="mt-1.5 block text-[11px] leading-relaxed text-text-secondary-light dark:text-text-secondary-dark">
-                          {reasonTexts(agent.eligibilityReasons, agent.missingPermits,
-                            reason => reasonLabels[reason] ?? t('assignment.unknownReason'),
-                            names => t('assignment.missingPermit', { names }))
-                            .join(' · ')}
-                        </span>
-                      )}
                     </span>
                   </span>
                 </label>
@@ -251,16 +379,17 @@ export default function OccAssignmentPanel({
         )}
       </fieldset>
 
-      {blocker && (
+      {/* Outside the fieldset: its actions stay usable while no agent can be assigned. */}
+      <IneligibleAgents agents={ineligibleAgents} onScheduleShift={onScheduleShift} />
+
+      {blocker && blocker !== NO_ELIGIBLE_AGENTS && (
         <p role="status" className="rounded-xl border border-status-warning/25 bg-status-warning/10 p-3 text-xs text-status-warning">
           {t(blocker)}
         </p>
       )}
 
       {assignmentState.status === 'error' && (
-        <p role="alert" className="rounded-xl border border-status-danger/25 bg-status-danger/10 p-3 text-xs text-status-danger">
-          {assignmentState.error?.message ?? t('assignment.submitError')}
-        </p>
+        <AssignmentError assignmentState={assignmentState} agentName={submittedAgentName} />
       )}
 
       <button

@@ -23,6 +23,12 @@ vi.mock('../../incidents/OperationIncidentsPanel', () => ({
     <div data-testid="incidents-panel" data-operation={operationId} data-refresh={String(refreshToken)} />
   ),
 }));
+// CN-62/63: «Programar turno» reads the chosen agent's shift; here the agent has none that day.
+const shifts = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock('../../../services/planningService', async importOriginal => ({
+  ...(await importOriginal()),
+  getOccAgentShift: shifts.read,
+}));
 const agents = vi.hoisted(() => ({ release: vi.fn(), options: vi.fn(), handOver: vi.fn(), attendance: vi.fn() }));
 vi.mock('../../../services/occCoverageService', () => ({
   releaseOccOperationAgent: agents.release,
@@ -283,8 +289,56 @@ describe('PlanningDrawer', () => {
     // N21: the minimum says its unit in words, as «Asignar agente» of the console shows it too.
     expect(section.getByText('BAGGAGE').closest('li')).toHaveTextContent(/1 operación$/);
     expect(section.getByText('Elegible')).toBeInTheDocument();
-    expect(section.getByText('No elegible')).toBeInTheDocument();
+    // CN-62/63: the ineligible agent is not offered; it waits under «No elegibles» with its reasons.
+    expect(section.queryByRole('radio', { name: /Morgan Ramp/ })).not.toBeInTheDocument();
+    expect(section.getByText('No elegibles (1)')).toBeInTheDocument();
     expect(section.getByText('Turno no compatible')).toBeInTheDocument();
+  });
+
+  it('opens the shift form with the agent chosen from «No elegibles» › «Programar turno» (CN-62/63)', async () => {
+    shifts.read.mockReset();
+    shifts.read.mockRejectedValue(Object.assign(new Error('HTTP 404'), { status: 404, code: 'shift_not_found' }));
+    renderDrawer();
+    const section = within(optionsSection());
+
+    expect(section.getByLabelText('Agente para turno')).toHaveValue('');
+    await userEvent.click(section.getByText('No elegibles (1)'));
+    await userEvent.click(section.getByRole('button', { name: 'Programar turno · Morgan Ramp' }));
+
+    expect(section.getByLabelText('Agente para turno')).toHaveValue('agent-2');
+    expect(section.getByLabelText('Agente para turno')).toHaveFocus();
+    await waitFor(() => expect(shifts.read).toHaveBeenCalledWith(FLIGHT.turnaroundId, 'agent-2', expect.anything()));
+  });
+
+  it('names the refused agent and its reasons, clears the choice and re-reads the options once (CN-62)', async () => {
+    const onAssign = vi.fn();
+    const { props, rerender } = renderDrawer({ onAssign });
+    const section = within(optionsSection());
+    await userEvent.click(section.getByRole('radio', { name: /Riley Ramp/ }));
+    await userEvent.click(section.getByRole('button', { name: 'Asignar operación' }));
+    expect(onAssign).toHaveBeenCalledWith('agent-1');
+
+    const error = Object.assign(new Error('El agente ya no es elegible para esta operación.'), {
+      code: 'agent-not-eligible', reasons: ['required_permit_missing', 'agent_inactive'], missingPermits: ['Carnet AILA'],
+    });
+    const refused = { status: 'error', data: null, error, reason: 'agent-not-eligible', refreshRequired: false };
+    rerender(<PlanningDrawer {...props} onAssign={onAssign} assignmentState={refused} />);
+
+    expect(section.getByRole('alert')).toHaveTextContent(
+      'Riley Ramp ya no es elegible: Agente inactivo, Le falta: Carnet AILA. Actualizamos las opciones: elija otro agente.');
+    expect(section.getByRole('radio', { name: /Riley Ramp/ })).not.toBeChecked();
+    expect(props.onRetryOptions).toHaveBeenCalledTimes(1);
+
+    rerender(<PlanningDrawer {...props} onAssign={onAssign} assignmentState={{ ...refused }} />);
+    expect(props.onRetryOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it('explains a refusal without reasons with a generic text (CN-62)', () => {
+    const error = Object.assign(new Error('x'), { code: 'agent-not-eligible', reasons: [], missingPermits: [] });
+    renderDrawer({ assignmentState: { status: 'error', data: null, error, reason: 'agent-not-eligible', refreshRequired: false } });
+
+    expect(within(optionsSection()).getByRole('alert')).toHaveTextContent(
+      'El agente ya no es elegible para esta operación. Actualizamos las opciones: elija otro agente.');
   });
 
   it('shows a loading state while authorized options are requested', () => {
