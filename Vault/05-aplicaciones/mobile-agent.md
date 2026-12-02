@@ -670,6 +670,71 @@ respuesta de la API gana claves y ningún documento firmado cambia.
   el de pantalla. El coordinador sin firma dice «Sin firma del coordinador · no
   requerida», y FIRMAR sigue disponible y opcional.
 
+## Corrida 4 en la tablet: reloj, firma, cabecera, avisos y datos del vuelo (2 de diciembre de 2026)
+
+Posterior al commit verificado de esta nota: esta sección describe el
+comportamiento de la rama `fix/c4-tablet` para los hallazgos de la corrida 4
+(CN-66, CN-67, CN-68, CN-69, CN-77 parte (a) y CN-78). No está desplegado: llega
+a las tablets reales solo con una APK nueva, y la APK instalada conserva el
+comportamiento anterior hasta instalar la nueva. Ninguna respuesta de la API
+gana claves y ningún documento firmado cambia.
+
+- **Aviso de reloj desfasado a todo el ancho (CN-66).** El aviso ya no va dentro
+  de la píldora de conexión. Es su propio
+  [componente](../../frontend/mobile-agent/src/components/flight-report/clock-skew-notice.tsx),
+  que no muestra nada mientras el reloj está dentro de la tolerancia y, si no,
+  ocupa su propia línea a todo el ancho y con salto de línea: bajo la cabecera de
+  Inicio, bajo el tablero en la pantalla del vuelo y bajo la píldora en
+  «Sincronización». El texto no cambia.
+- **CONFIRMAR COMPLETADO no se pierde (CN-67).** La
+  [tarjeta del servicio](../../frontend/mobile-agent/src/components/ramp-service-execution-card.tsx)
+  cerraba el formulario de resultado abierto cada vez que la operación se
+  releía (relectura periódica, feed de cambios o la cola tras enviar un hito), y
+  el toque caía en un formulario ya cerrado sin enviar ni avisar nada. Ahora el
+  formulario solo se reinicia cuando cambia de verdad el servicio (estado,
+  cantidades, unidad) o el cambio que guarda la tablet. Lo que ya se envía sigue
+  igual: un comando en cola conserva su clave de idempotencia y sale solo, y uno
+  rechazado muestra «Servicio no actualizado».
+- **FIRMAR vuelve a abrir el diálogo (CN-78).** Al cerrar el diálogo de firma
+  sin firmar (CANCELAR, «Cerrar sin firmar» o atrás), la
+  [hoja de documentos](../../frontend/mobile-agent/src/components/documents/operation-documents.tsx)
+  lo oculta en vez de quitarlo de la pantalla aún visible, y cada FIRMAR abre uno
+  nuevo con los campos vacíos. La prueba de jest cubre el ocultar y el reabrir;
+  el comportamiento en Android solo se confirma en el dispositivo.
+- **Cabecera tras el push-back (CN-68).** En cuanto el agente registra el
+  push-back, también con el hito aún en la cola del dispositivo, la salida
+  muestra como ATD la hora del hito con su demora frente a la STD, «Próximo
+  movimiento» deja la cuenta atrás y dice «Push-back registrado», y el tiempo en
+  tierra se fija en el push-back
+  ([reglas](../../frontend/mobile-agent/src/features/assigned-operations/flight-status.ts)).
+  La tablet prefiere la hora del push-back (calzos fuera) aunque el tramo ya
+  tenga su hora real: en ELEVANT esa hora real es el despegue en pista, que en el
+  vuelo demo es el push-back más 5 min de rodaje (`DemoFlightTimeline.TaxiOut`).
+  Así coincide con la Orden de Servicio, que ya usa el push-back. Las vistas de
+  OCC y del portal que leen la hora real del tramo siguen mostrando el despegue.
+- **Aviso de aterrizaje (CN-69).** El aviso `flight_changed` de un aterrizaje se
+  titula «Tu vuelo aterrizó», con una segunda línea como «A11 · ATA 16:23». La
+  tablet lo reconoce sin campos nuevos: deriva de la llegada que guarda el mismo
+  `sourceId` que ELEVANT da al aviso (`FlightLegAgentNotices.SourceId`, SHA-256
+  de `flight-leg:{tramo}:landed`)
+  ([regla](../../frontend/mobile-agent/src/features/assigned-operations/flight-notices.ts)).
+  Los demás cambios del vuelo, y un aterrizaje cuya operación no está en la
+  copia del dispositivo, conservan «Cambió tu vuelo: revisa posición y horario».
+- **Datos del vuelo y firmante (CN-77, parte (a)).** El MTOW se acepta de
+  5,000 a 600,000 kg (antes 1,000 a 700,000), con «Debe ser de 5,000 a
+  600,000 kg.» junto al campo; la pista «¿Toneladas?» solo aparece si el valor
+  leído en toneladas cae en el rango. Los pasajeros siguen de 0 a 999. El
+  representante de la aerolínea firma con nombre y apellido (al menos dos
+  palabras de letras de 2 o más cada una); si no, el campo dice «Escribe nombre y
+  apellido de quien firma, como Ana Pérez.» y FIRMAR sigue apagado. Los roles de
+  AVIAM conservan la regla anterior. ELEVANT aplica las mismas reglas
+  (`RampExecutionPolicy` y `OperationDocumentRules.IsPlausibleSignerName`) y
+  responde con el 400 que ya existía. Lo ya guardado o firmado no se vuelve a
+  validar. Una vez desplegado el servidor, un comando en cola de la APK anterior
+  que no cumpla las reglas nuevas recibe 400 y queda bloqueado en el
+  dispositivo. La limpieza de los datos de Copa ya guardados es CN-37 y no va
+  aquí.
+
 ## Desarrollo local
 
 Desde `frontend/mobile-agent`:
