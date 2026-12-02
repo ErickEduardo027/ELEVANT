@@ -153,7 +153,8 @@ precios → cuenta del portal con contraseña temporal → firma de la aerolíne
 → revisión OCC → e-CF E310000000245 por US$448.40 (paquete más ITBIS) → cobro por transferencia → portal.
 
 Los hallazgos CN-33 a CN-52 están en [Arreglos pendientes al 30 de noviembre](arreglos-pendientes-2026-11-30.md), junto
-con lo que quedó abierto de la QA de mapas del NOC. Ninguno está corregido.
+con lo que quedó abierto de la QA de mapas del NOC. Desde el 2-dic esa nota dice el estado y la PR de cada uno (todos
+fusionados en Development salvo CN-37, aplazado, y CN-39, que queda en el VPS).
 
 ## Propuestas aplazadas
 
