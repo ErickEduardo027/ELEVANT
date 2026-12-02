@@ -7,8 +7,8 @@ status: documented
 maturity: evolving
 evidence: operator-recorded
 owner: equipo-elevant
-last_verified: "2026-11-30"
-verified_commit: "35fdebdb2b2dbb5dff8415ae27415eacc4475c3d"
+last_verified: "2026-12-02"
+verified_commit: "173708ff0c16c4a9bae6bf5fc6b4634c1606d2a3"
 sources:
   - Vault/12-backlog/caja-negra-2026-11.md
   - frontend/mobile-agent/src/components/flight-report/connection-badge.tsx
@@ -25,6 +25,52 @@ Lista única de lo que queda por corregir tras la [corrida 2 de la caja negra](c
 y la tercera ronda de QA de los mapas del NOC (29-nov), ambas sobre el build `35fdebdb` en Development. Nada de esta
 lista está corregido ni aprobado: el responsable del producto elige qué entra y en qué orden. Las marcadas «Erick» las
 pidió el responsable del producto durante la corrida.
+
+> **Actualización (2 de diciembre de 2026).** El responsable del producto aprobó el 1-dic implementar la lista completa
+> en diez carriles. Abajo, en «Estado al 2 de diciembre», cada hallazgo con su PR. Las tablas siguientes conservan el
+> texto original de la auditoría del 30-nov.
+
+## Estado al 2 de diciembre de 2026
+
+Todas las PR se fusionaron en Development con su CI en verde. «En Development» significa fusionado y publicado por el
+CI; el VPS de Development solo lo muestra cuando sus controladores de promoción lo promueven, y el 2-dic a las 11:10 UTC
+la web interna del VPS seguía con una versión anterior (la revisión OCC aún decía «Coordinador · Pendiente»). La tablet
+llega a los dispositivos solo con un APK nuevo, que no se generó.
+
+| ID | Estado | PR |
+| --- | --- | --- |
+| CN-33 | En Development: toast al aprobar y «Por revisar» baja al instante | #257 |
+| CN-34 | En Development: estimación con paquetes e ITBIS por línea (`estimatedTax` opcional) | #254 |
+| CN-35 | Semilla ya en español (45dc5526); en el VPS se renombra desde la app con el procedimiento de [DevelopmentDB compartida](../05-aplicaciones/developmentdb-compartida.md) | #258 |
+| CN-36 | En Development: «Sin firma del coordinador · no requerida» en OCC y en la tablet (APK) | #257, #253 |
+| CN-37 | No incluido: la limpieza de datos de prueba espera la lista que autorice el responsable | — |
+| CN-38 | Corregido antes del plan: «Sin señal» solo si la tablet no llega a ELEVANT | #251 |
+| CN-39 | Queda en el VPS: la API no puede renombrar aeropuertos; la semilla ya dice «Aeropuerto Internacional de Punta Cana» | #258 |
+| CN-40 | En Development: nombres reales en la semilla; en el VPS, renombrar desde la app (procedimiento citado) | #258 |
+| CN-41 | En Development: «Firmado» solo con fecha de firma | #255 |
+| CN-42 | En Development: el borrador explica que Finanzas crea y publica los paquetes | #256 |
+| CN-43 | En Development: aviso de éxito al asignar posiciones | #257 |
+| CN-44 | En Development: texto del vuelo demo acorde | #256 |
+| CN-45 | En Development: «Nadie cubre posiciones hoy · Asignar posiciones» en Pendientes del NOC | #260 |
+| CN-46 | Fusionado (APK): «Preparando · avión en ruta / esperando calzos» hasta el bloqueo | #253 |
+| CN-47 | En Development (servidor) y fusionado (tablet, APK): aviso al agente por ETA/ATA, aterrizaje y primer retraso, y relectura cada 45 s | #252, #253 |
+| CN-48 | En Development: decidir una entrega marca leídos sus avisos de entrega | #252 |
+| CN-49 | En Development: brújula con el norte rojo y el sur blanco | #260 |
+| CN-50 | En Development: la Orden de Servicio valora el paquete por escala o por vuelo | #254 |
+| CN-51 | En Development (PDF y resumen) y fusionado (hoja de la tablet, APK): «A1» en lugar de «A01» | #252, #253 |
+| CN-52 | En Development: mismo origen que CN-50 | #254 |
+| CN-53 | Fusionado (APK): los botones no se traban tras perder la señal; espera máxima de 20 s | #253 |
+| CN-54 | Igual que CN-47 | #252, #253 |
+| CN-55 | En Development: la pantalla explica cómo recontratar con cuentas del portal | #256 |
+| CN-56, CN-57, CN-58 | Fusionado (APK): corrección de la entrega devuelta en Inicio, Servicios y Cierre, con el motivo de OCC. PUJ-20261130-002 se corrigió desde el emulador y OCC la aprobó el 1-dic | #253 |
+| CN-59 | En Development: un solo elemento activo en el menú del portal | #255 |
+| CN-60 | En Development: las líneas de la nota dicen servicio, operación e importe | #256 |
+| CN-61 | En Development: «Crear puesto» desde el formulario del empleado y `?tab=positions` | #256 |
+| CN-62, CN-63 | En Development: solo agentes elegibles, resumen de motivos, «No elegibles» y rechazo `agent_not_eligible` | #252, #257 |
+| CN-64 | En Development: capas guardadas por pantalla y vista | #260 |
+| P-02 | Aplazado: no existe asignación automática | — |
+| NOC ronda 3 (todas las filas de abajo) | En Development, salvo TRB-05, que queda como límite documentado en el ADR-0043 (`docs/adr/0043-occ-maps-one-engine.md`) | #259 |
+| POS-09, MON-05, MON-07, MON-13, PAN-02, PAN-03, PAN-08, SEG-05, SEG-12 | En Development | #259 |
 
 ## Ciclo operativo (corrida 3)
 
