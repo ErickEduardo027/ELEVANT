@@ -1858,6 +1858,37 @@ describe('OccMap', () => {
     expect(eased[0]).toMatchObject({ method: 'easeTo', options: { center: b21, zoom: 18, padding: { right: 900 } } });
   });
 
+  // Restos B (2 December 2026, VPS evidence noc/pos/raw/c01-leyenda-A6-1366-light.json): at 1366 px, bearing -17° and
+  // pitch 40°, the legend opened beside the inspector covered A6 and the camera stayed. The box around the corners of
+  // the room in longitude and latitude reaches far past what a turned map draws there, so the stand counted as in sight.
+  it('on a turned map a stand drawn under the new room is eased into it, asked on screen and not by the box around it', () => {
+    window.history.replaceState({}, '', PAGE);
+    const { map, rerender } = renderMap({ selection: { kind: 'stand', id: 'B21' } });
+    loadStyle(map);
+    const b21 = DRAWN.find(stand => stand.id === 'B21').geometry.center;
+    act(() => map.jumpTo({ center: b21, zoom: 18, originalEvent: new MouseEvent('wheel') }));
+    // The fake ignores the bearing: the screen turns 45° round the middle of the 1440 x 900 viewport.
+    const [cx, cy, cos, sin] = [720, 450, Math.cos(Math.PI / 4), Math.sin(Math.PI / 4)];
+    const project = map.project.bind(map);
+    const unproject = map.unproject.bind(map);
+    vi.spyOn(map, 'project').mockImplementation(lngLat => {
+      const { x, y } = project(lngLat);
+      return { x: cx + (x - cx) * cos - (y - cy) * sin, y: cy + (x - cx) * sin + (y - cy) * cos };
+    });
+    vi.spyOn(map, 'unproject').mockImplementation(point => {
+      const [x, y] = Array.isArray(point) ? point : [point.x, point.y];
+      return unproject([cx + (x - cx) * cos + (y - cy) * sin, cy - (x - cx) * sin + (y - cy) * cos]);
+    });
+    // The stand is drawn in the middle, under a panel of 900 px at the right; the box around the room still holds it.
+    const drawn = DRAWN.find(stand => stand.id === 'B21').geometry.polygon.map(point => map.project(point));
+    expect(Math.min(...drawn.map(point => point.x))).toBeGreaterThan(1440 - 900);
+    const moves = map.cameraCalls.length;
+    rerender({ selection: { kind: 'stand', id: 'B21' }, insets: { right: 900 } });
+    const eased = map.cameraCalls.slice(moves).filter(call => call.method !== 'setPadding');
+    expect(eased).toHaveLength(1);
+    expect(eased[0]).toMatchObject({ method: 'easeTo', options: { center: b21, zoom: 18, padding: { right: 900 } } });
+  });
+
   // Review of 1 December 2026: the person chose B21, then dragged the map to another apron; a panel folded, a window
   // resized or the inspector grown never pulls the camera back to B21.
   it('a stand the person moved out of sight stays out of sight when the room changes', () => {

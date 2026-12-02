@@ -32,7 +32,7 @@ import {
   parkedAircraftIds, standSignalOf, standsDrawnIn,
 } from '../stands/standFeatures';
 import {
-  featureStatePlan, findStandByCode, isOutsideSafeArea, sameAgentMark, standFlags, standTooltip,
+  featureStatePlan, findStandByCode, isOutsideRoomOnScreen, isOutsideSafeArea, sameAgentMark, standFlags, standTooltip,
 } from '../stands/standInteractions';
 import {
   STAND_GHOST_SOURCE, STAND_LABEL_LAYER_IDS, STAND_SOURCE, STAND_SOURCES, standDisplayAt, standLabelFilter, standOverlay,
@@ -701,6 +701,19 @@ function findStand(stands, code) {
 
 // Where a stand is: the centre of the box the map draws for it, else its own location.
 const standPointOf = stand => stand?.geometry?.center ?? lngLatOf(stand);
+
+// Whether the stand drawn as `polygon` lies outside the safe part of the area `room` leaves in sight (restos B, 2 December
+// 2026): asked on screen, where the map draws it (stands/standInteractions.js: isOutsideRoomOnScreen), so a turned or
+// tilted map does not count a stand under the legend or a panel as in sight; in longitude and latitude
+// (isOutsideSafeArea) only when the screen cannot tell. `null` when neither can.
+function standOutOfRoom(engine, polygon, room) {
+  const viewport = engine.getViewport?.() ?? null;
+  const points = viewport === null || typeof engine.project !== 'function' ? [] : polygon.map(point => engine.project(point));
+  const onScreen = isOutsideRoomOnScreen(points, viewport, room);
+  if (onScreen !== null) return onScreen;
+  const bounds = engine.getVisibleBounds(room);
+  return bounds === null ? null : isOutsideSafeArea(boxOfPoints(polygon), bounds);
+}
 
 /**
  * Props:
@@ -2136,7 +2149,7 @@ const OccMapView = forwardRef(function OccMapView({
     const geometry = findStandByCode(drawn, code)?.geometry;
     const camera = engine?.getCamera();
     if (!camera || !Array.isArray(geometry?.polygon)) return false;
-    if (!isOutsideSafeArea(boxOfPoints(geometry.polygon), engine.getVisibleBounds(inset))) return false;
+    if (standOutOfRoom(engine, geometry.polygon, inset) !== true) return false;
     moveCamera({ center: geometry.center, zoom: camera.zoom, padding: inset });
     return true;
   }, [moveCamera]);
@@ -2149,8 +2162,7 @@ const OccMapView = forwardRef(function OccMapView({
     const code = chosen?.kind === 'stand' ? mapStandCode(chosen.id) || null : null;
     const geometry = code === null ? null : findStandByCode(drawn, code)?.geometry;
     if (!engine?.map || !inset || !Array.isArray(geometry?.polygon)) return true;
-    const bounds = engine.getVisibleBounds(inset);
-    return bounds === null || !isOutsideSafeArea(boxOfPoints(geometry.polygon), bounds);
+    return standOutOfRoom(engine, geometry.polygon, inset) !== true;
   }, []);
 
   // QA of 2026-11-29 (POS-ENCUADRE, POS-LEYENDA): the chosen stand, when the room the insets leave (or less: `clear`,
@@ -2165,8 +2177,7 @@ const OccMapView = forwardRef(function OccMapView({
     if (!camera || !Array.isArray(geometry?.polygon)) return false;
     const room = clear === null ? inset
       : Object.fromEntries(INSET_SIDES.map(side => [side, Math.max(inset[side], Math.max(0, Number(clear?.[side]) || 0))]));
-    const bounds = engine.getVisibleBounds(room);
-    if (bounds === null || !isOutsideSafeArea(boxOfPoints(geometry.polygon), bounds)) return false;
+    if (standOutOfRoom(engine, geometry.polygon, room) !== true) return false;
     // The centre of that room, from the centre of the insets' room.
     const offset = [(room.left - room.right - inset.left + inset.right) / 2, (room.top - room.bottom - inset.top + inset.bottom) / 2];
     moveCamera({ center: geometry.center, zoom: camera.zoom, padding: inset,

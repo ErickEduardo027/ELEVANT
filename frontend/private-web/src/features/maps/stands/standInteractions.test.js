@@ -8,7 +8,7 @@ import { layoutStandReferences } from '../airport/layoutIndex';
 import { mapMessages } from '../mapMessages';
 import { SCENARIO_AGENTS, boardStand, createRampScenario } from '../testing/mapFixtures';
 import {
-  SAFE_AREA_MARGIN, STAND_FLAG_KEYS, featureStatePlan, findStandByCode, isOutsideSafeArea, sameAgentMark, standFlags,
+  SAFE_AREA_MARGIN, STAND_FLAG_KEYS, featureStatePlan, findStandByCode, isOutsideRoomOnScreen, isOutsideSafeArea, sameAgentMark, standFlags,
   standTooltip,
 } from './standInteractions';
 import { attachStandGeometry, withStandDisplay } from './standModel';
@@ -207,5 +207,34 @@ describe('stand interactions', () => {
 
   it('never imports the dataset (source text guard)', () => {
     expect(readFileSync('src/features/maps/stands/standInteractions.js', 'utf8')).not.toMatch(/airportLayout|\.json['"]/);
+  });
+});
+
+// Restos B (2 December 2026): the stand's place asked on screen, as the VPS drew it at 1366 px (noc/pos/raw/
+// c01-leyenda-A6-1366-light.json, map at x 248 and y 48 of the page, 1118 x 720): A6 round x 561 of the page, the
+// legend opened beside the inspector from x 542.
+describe('isOutsideRoomOnScreen', () => {
+  const viewport = { width: 1118, height: 720 };
+  const a6 = [{ x: 561 - 248 - 30, y: 448 - 48 - 22 }, { x: 561 - 248 + 30, y: 448 - 48 + 22 }];
+
+  it('a stand drawn under the legend beside the inspector is outside the room they leave', () => {
+    const inspector = { right: 1366 - 870 };
+    expect(isOutsideRoomOnScreen(a6, viewport, inspector)).toBe(false);
+    const legend = { right: 1366 - 542 + 8 };
+    expect(isOutsideRoomOnScreen(a6, viewport, legend)).toBe(true);
+  });
+
+  it('keeps the safe margin of the room on every side', () => {
+    const room = { top: 0, right: 0, bottom: 0, left: 0 };
+    expect(isOutsideRoomOnScreen([{ x: 100, y: 100 }, { x: 200, y: 200 }], { width: 1000, height: 1000 }, room)).toBe(false);
+    expect(isOutsideRoomOnScreen([{ x: 20, y: 100 }, { x: 200, y: 200 }], { width: 1000, height: 1000 }, room)).toBe(true);
+    expect(isOutsideRoomOnScreen([{ x: 100, y: 100 }, { x: 200, y: 990 }], { width: 1000, height: 1000 }, room)).toBe(true);
+  });
+
+  it('cannot tell without a viewport, a room or points that project', () => {
+    expect(isOutsideRoomOnScreen([], viewport, {})).toBeNull();
+    expect(isOutsideRoomOnScreen(a6, null, {})).toBeNull();
+    expect(isOutsideRoomOnScreen(a6, viewport, { left: 600, right: 600 })).toBeNull();
+    expect(isOutsideRoomOnScreen([{ x: Number.NaN, y: 1 }], viewport, {})).toBeNull();
   });
 });
