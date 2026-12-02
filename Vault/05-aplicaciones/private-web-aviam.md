@@ -3483,6 +3483,46 @@ Se verificó con pruebas unitarias y de componentes de la web y con las pruebas
 unitarias del emparejador de la API. No se revisó en un navegador ni en el VPS,
 y nada de esto acredita un despliegue.
 
+### Ronda 4 de los mapas: «Seguir», Posiciones y la QA del 29 de noviembre (1 de diciembre de 2026)
+
+Rama `fix/occ-r4-mapas`, que reúne R4-ESTADOS, R4-SEGUIR, R4-POSICIONES y el
+pulido con los arreglos de mapas de la QA del 29 de noviembre. Sin desplegar.
+Las decisiones están en la actualización del 1 de diciembre de 2026 de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
+- **«Seguir» no suelta al avión elegido.** Un vuelo «Sin actualizar desde…»
+  se sigue y se encuadra donde se vio por última vez. Sin ninguna posición
+  conocida, «Seguir» se desactiva y lo explica. Orbitar arrastrando ya no elige
+  lo que hay donde se suelta, y el «Seguir» 2D deja libre el bloque de datos.
+- **Mapa de posiciones.** La posición elegida queda a la vista aunque su
+  inspector o la leyenda se abran mientras la cámara se mueve; la rueda y el
+  trackpad son gestos de la persona, que un panel plegado no deshace; el «sin
+  resultados» de la búsqueda flota bajo la barra.
+- **«Seguir en 3D».** Plegado a 1366, su cabecera y el bloque de datos no se
+  tapan y la órbita deja el avión fuera de ambos. Dice una sola llegada: la
+  estimada del vuelo («llegada est. 14:02», igual que «Est.» en los horarios) y,
+  solo sin ella, «llega en N min». Abierto, la clave inferior conserva al menos
+  10 rem en una línea.
+- **Monitoreo y el globo.** Sin espacio en el lienzo no se encuadra, así que
+  desaparece «Map cannot fit within canvas». «0 Mundo» conserva su centro a
+  1366, 1440 y 1920. «Noche» se escribe una vez por lado de la noche y, de
+  lejos, los aeropuertos llevan su código corto (SDQ, JFK, EWR) para que los
+  dominicanos y los de EE. UU. quepan.
+- **Panorama y Rampa.** «Posición por asignar» cede ante las etiquetas del
+  tráfico (PAN-03). En Rampa el viento se escribe al norte de las posiciones,
+  lejos de la columna de controles (PAN-08). La leyenda del mapa explica cada
+  marca con las mismas palabras que «Leyenda» de la barra (POS-09,
+  [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md)).
+- **Mejor esfuerzo.** En «Muy cerca» cada luz del avión se encoge según su
+  propia distancia (SEG-12) y, en reposo, el mapa prepara los rótulos de la
+  rampa antes del primer «Seguir en 3D» (SEG-05); ninguno de los dos se ha
+  medido en un navegador. TRB-05 queda como límite: el instante más nuevo de
+  GIBS puede faltar unos minutos y el bucle lo salta y lo reintenta cada 60 s.
+
+Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
+un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
+de esto acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
