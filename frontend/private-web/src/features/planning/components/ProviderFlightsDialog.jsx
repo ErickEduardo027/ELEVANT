@@ -206,6 +206,10 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
   const loneDepartures = view === 'Dismissed' ? proposals.filter(item => item.direction === 'Departure')
     : openDepartures.filter(item => !pairedDepartures.has(item.proposalId));
   const nextManual = current.data?.nextManualRefreshAt;
+  // CN-70: the suggested type and stand exist only once the catalogs are in; an import before that would leave the
+  // flight without its stand, so «Importar escala» waits for them. A catalog that failed does not block: its notice
+  // says OCC can import without them and assign them later.
+  const catalogLoading = catalog.status !== 'success' && catalog.status !== 'error';
 
   async function run(key, action, success) {
     setBusy(key);
@@ -304,7 +308,8 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
             </div>}
             {canImport && view !== 'Dismissed' && catalog.status === 'error' && <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-status-warning">
               No se pudieron cargar los tipos de avión y las posiciones: puedes importar sin ellos y asignarlos después.
-              <button type="button" className={buttonClass} onClick={() => setCatalogAttempt(value => value + 1)}>Reintentar</button></p>}
+              <button type="button" className={buttonClass}
+                onClick={() => { setCatalog({ status: 'loading' }); setCatalogAttempt(value => value + 1); }}>Reintentar</button></p>}
 
             {proposals.length === 0 ? <p role="status" className="rounded-xl bg-black/[0.03] p-4 dark:bg-white/5">{EMPTY_TEXT[view]}</p> : <>
               <h3 className="font-semibold">Llegadas ({arrivals.length})</h3>
@@ -352,9 +357,10 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
                             options={[{ value: '', label: 'Sin posición (asignar después)' },
                               ...stands.map(stand => ({ value: stand.id, label: standLabel(stand) }))]} /></label>
                       </>}
-                      <button type="button" className={primaryClass} disabled={Boolean(busy) || !choice.departureId}
+                      <button type="button" className={primaryClass} disabled={Boolean(busy) || catalogLoading || !choice.departureId}
                         onClick={() => void importArrival(arrival)}>
-                        {busy === `import-${arrival.proposalId}` ? 'Importando…' : view === 'Charter' ? 'Importar como charter' : 'Importar escala'}</button>
+                        {busy === `import-${arrival.proposalId}` ? 'Importando…' : catalogLoading ? 'Cargando posiciones…'
+                          : view === 'Charter' ? 'Importar como charter' : 'Importar escala'}</button>
                       <button type="button" className={buttonClass} disabled={Boolean(busy)}
                         onClick={() => void dismiss(arrival)}>Descartar</button>
                       {!arrival.counterpartKnown && <p className="text-xs text-status-warning">Aeropuerto de origen aún desconocido.</p>}
