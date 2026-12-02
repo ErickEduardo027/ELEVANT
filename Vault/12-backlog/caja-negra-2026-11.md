@@ -219,7 +219,14 @@ tablet usa un APK de Development compilado desde `c5a7f800`.
 | CN-77 | Datos de Development | Las operaciones de Copa del 30-nov tienen datos poco realistas que verá un evaluador. PUJ-20261130-005 está firmada por la aerolínea como «erdgdfg». Las dos (-004 y -005) traen 100/100 pasajeros y un MTOW de 1,000 kg para un A320 | Media |
 | CN-78 | Tablet · Documentos | Tras cerrar el diálogo de firma sin firmar, FIRMAR deja de abrirlo, sin ningún aviso, hasta cambiar de pestaña y volver | Baja |
 
-Ninguno de CN-65 a CN-78 está aprobado ni corregido.
+El 2 de diciembre el responsable del producto aprobó corregir CN-65 a CN-78 y los restos parciales: MON-05, PAN-02,
+la rueda, «Completadas» a 1366, la leyenda a 1366 y la clave del 3D. Hay tres excepciones:
+- la estación de CN-72 se queda como está, igual que CN-39;
+- la limpieza de los datos existentes de CN-77 va con CN-37;
+- SEG-05 queda como límite documentado.
+
+También se autorizó marcar como leídos, desde la aplicación, los avisos antiguos de entregas ya decididas (CN-71).
+P-01 y P-02 siguen aplazados. Ninguno está corregido aún.
 
 ## Propuestas aplazadas
 
