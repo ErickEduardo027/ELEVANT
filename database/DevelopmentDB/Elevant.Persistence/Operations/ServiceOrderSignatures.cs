@@ -72,10 +72,14 @@ internal static class ServiceOrderSignatures
     /// again, yet the content assembled now still reads live data: a runway time that the feed or the demo flight
     /// stamps on a flight leg after the approval (an order signed before the push-back prints the departure from the
     /// leg) makes it differ from what was signed, and the readers then showed the approved order «sin firmas». For an
-    /// approved operation whose current content no longer stands on a signed version, this answers the newest version
-    /// that could be approved (signed, or OCC's correction of a signed one): the snapshot the approval stood on, with
-    /// its own content and hash. Otherwise it is <see cref="EvaluateAsync"/>. Only readers use it: approving,
-    /// reopening and correcting keep judging the live content.
+    /// approved operation whose current content no longer stands on a signed version, this answers the version the
+    /// approval stood on: among the versions stored by the time of the current approval that could be approved
+    /// (signed, or OCC's correction of a signed one), the newest that attests the same facts as the live content apart
+    /// from the flight legs' arrival and departure times (<see cref="WithoutLegTimes"/>). Nothing records which version
+    /// an approval used; matching the live facts is what tells it apart from a newer signed or corrected version that
+    /// OCC or the ramp undid before the approval. When none matches (something else changed) it is
+    /// <see cref="EvaluateAsync"/>. Only readers use it: approving, reopening and correcting keep judging the live
+    /// content.
     /// </summary>
     public static async Task<Evaluation> EvaluateAsApprovedAsync(ElevantDbContext context, long operationId,
         TimeProvider? timeProvider, CancellationToken cancellationToken)
@@ -85,17 +89,59 @@ internal static class ServiceOrderSignatures
             !await context.GroundOperations.AsNoTracking().AnyAsync(item =>
                 item.Id == operationId && item.CurrentStatus == GroundOperationStatus.Approved, cancellationToken))
             return live;
+        var approvedAt = await (from decision in context.ReviewDecisions.AsNoTracking()
+                                join submission in context.OperationSubmissions.AsNoTracking()
+                                    on decision.OperationSubmissionId equals submission.Id
+                                where submission.GroundOperationId == operationId &&
+                                      decision.Outcome == ReviewOutcome.Approved
+                                orderby decision.DecidedAt descending
+                                select (DateTimeOffset?)decision.DecidedAt).FirstOrDefaultAsync(cancellationToken);
+        if (approvedAt is null) return live;
+        var existed = (await context.Set<OperationDocumentVersion>().AsNoTracking()
+                .Where(item => item.GroundOperationId == operationId &&
+                               item.Kind == OperationDocumentKind.ServiceOrder && item.CreatedAt <= approvedAt)
+                .Select(item => item.Id).ToArrayAsync(cancellationToken))
+            .ToHashSet();
         var stored = await SignedDocumentVersions.ReadAsync(context, operationId, OperationDocumentKind.ServiceOrder,
             cancellationToken);
         var versions = stored.Select(item => new VersionRow(item.Id, item.ContentSha256, item.CorrectsVersionId)).ToArray();
         var signed = FullySigned(await RolesAsync(context, versions, cancellationToken));
-        foreach (var version in stored.OrderByDescending(item => item.Id))
+        var liveFacts = WithoutLegTimes(live.Content);
+        foreach (var version in stored.Where(item => existed.Contains(item.Id)).OrderByDescending(item => item.Id))
         {
+            if (!SameFactsBesidesLegTimes(version.ContentJson, liveFacts)) continue;
             if (signed.Contains(version.Id)) return StoredEvaluation(ServiceOrderStates.FullySigned, version, version.Id);
             if (SignedAncestor(versions.Single(item => item.Id == version.Id), versions, signed) is long ancestor)
                 return StoredEvaluation(ServiceOrderStates.Corrected, version, ancestor);
         }
         return live;
+    }
+
+    /// <summary>
+    /// The attested facts (<see cref="OperationDocumentSignedFacts"/>) without the flight legs' arrival and departure
+    /// times, the only part of an approved order that the feed or the demo flight still change after the approval.
+    /// </summary>
+    private static string WithoutLegTimes(OperationDocumentContent content) =>
+        OperationDocumentSignedFacts.Facts(content with
+        {
+            Flight = content.Flight with { ArrivalAt = null, DepartureAt = null },
+        });
+
+    private static bool SameFactsBesidesLegTimes(string storedJson, string liveFacts)
+    {
+        try
+        {
+            return string.Equals(WithoutLegTimes(OperationDocumentRules.Parse(storedJson)), liveFacts,
+                StringComparison.Ordinal);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
     }
 
     private static Evaluation StoredEvaluation(string state, SignedDocumentVersions.Stored version, long? signedVersionId) =>
