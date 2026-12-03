@@ -52,10 +52,55 @@ public sealed class OperationDocumentEndpointsTests(ElevantApiFactory factory) :
             ("ServiceOrder/signatures/AirlineRepresentative", $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,1.5,0.2,0.2]]}"""),
             ("ServiceOrder/signatures/Coordinator", $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
             ("Invoice/signatures/AviamAgent", $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
+            // CN-77(a): the airline representative signs with a name and a surname.
+            ("ServiceOrder/signatures/AirlineRepresentative", $$"""{"signerName":"erdgdfg","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
         })
         {
             using var rejected = await client.SendAsync(Json(HttpMethod.Put,
                 $"/api/v1/ramp/operations/{OperationId:D}/documents/{path}", body), TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+        Assert.Null(state.Signature);
+    }
+
+    /// <summary>
+    /// CN-77(a): a signature ELEVANT already holds, signed before the name rule, sent again with its key and body (its
+    /// answer was lost) reaches the store, which replays its receipt; a new signature with that name is still a 400.
+    /// </summary>
+    [Fact]
+    public async Task Cn77ASignatureAcceptedBeforeTheNameRuleReplaysInsteadOfA400()
+    {
+        var state = new State
+        {
+            Documents =
+            [
+                new OperationDocumentData(FlightReport() with { Kind = OperationDocumentKind.ServiceOrder }, Sha,
+                    [OperationSignatureRole.AirlineRepresentative, OperationSignatureRole.Coordinator],
+                    [new OperationDocumentSignatureData(OperationSignatureRole.AirlineRepresentative, "Ana",
+                        new DateTimeOffset(2026, 12, 1, 20, 0, 0, TimeSpan.Zero), Sha, [[0.1m, 0.1m, 0.2m, 0.2m]])],
+                    []),
+            ],
+        };
+        await using var application = Create(state);
+        using var client = Authenticated(application);
+        const string Path = "ServiceOrder/signatures/AirlineRepresentative";
+        using var replay = await client.SendAsync(Json(HttpMethod.Put,
+            $"/api/v1/ramp/operations/{OperationId:D}/documents/{Path}",
+            $$"""{"signerName":"Ana","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}"""),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        Assert.Equal("Ana", state.Signature?.SignerName);
+
+        state.Signature = null;
+        foreach (var body in new[]
+        {
+            // Another name, or the same name on another content, is a new signature: the rule applies.
+            $$"""{"signerName":"Eva","documentSha256":"{{Sha}}","strokes":[[0.1,0.1,0.2,0.2]]}""",
+            $$"""{"signerName":"Ana","documentSha256":"{{new string('b', 64)}}","strokes":[[0.1,0.1,0.2,0.2]]}""",
+        })
+        {
+            using var rejected = await client.SendAsync(Json(HttpMethod.Put,
+                $"/api/v1/ramp/operations/{OperationId:D}/documents/{Path}", body), TestContext.Current.CancellationToken);
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         }
         Assert.Null(state.Signature);
@@ -208,7 +253,9 @@ public sealed class OperationDocumentEndpointsTests(ElevantApiFactory factory) :
             return Task.FromResult(operationId == OperationId ? AirlineFlightReport : null);
         }
 
-        private static OperationDocumentsView View => new(OperationId, [], []);
+        public IReadOnlyList<OperationDocumentData> Documents { get; set; } = [];
+
+        private OperationDocumentsView View => new(OperationId, Documents, []);
 
         public Task<ActorContext?> ResolveAsync(Guid accountId, CancellationToken cancellationToken = default) =>
             Task.FromResult<ActorContext?>(Actor ?? new ActorContext(AccountId, "ramp.agent@dev.elevant.test", "Riley Ramp",

@@ -8,6 +8,10 @@ const mockGetCached = jest.fn();
 const mockPush = jest.fn();
 
 jest.mock('@elevant/api-client', () => ({}));
+jest.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  digestStringAsync: async (_algorithm, data) => require('crypto').createHash('sha256').update(data, 'utf8').digest('hex'),
+}));
 jest.mock('expo-router', () => ({
   router: { push: (...args) => mockPush(...args), replace: jest.fn() },
   useFocusEffect: callback => require('react').useEffect(callback, [callback]),
@@ -117,4 +121,57 @@ test('an unreadable device copy still lists the notice, and ABRIR keeps opening 
     .find(node => node.findAll(child => child.props.children === 'ABRIR').length > 0);
   await renderer.act(async () => { open.props.onPress(); });
   expect(mockPush).toHaveBeenCalledWith({ pathname: '/flight/[id]', params: { id: RETURNED } });
+});
+
+// CN-69: the landing notice said «Cambió tu vuelo: revisa posición y horario». Its source is derived from the arrival leg
+// (FlightLegAgentNotices.SourceId), so the tablet recognises it from the arrival it keeps and says the flight landed.
+describe('CN-69 landing notice', () => {
+  const LANDED_OP = '70000000-0000-4000-8000-000000000069';
+  const ARRIVAL = '72000000-0000-7000-8000-000000000001';
+  // What .NET derives for ARRIVAL and «landed» (computed with System.Guid from the same SHA-256 bytes).
+  const LANDED_SOURCE = '199f03c5-95e3-e285-8ec6-e1fe3654167d';
+
+  function flightNotice(id, sourceId) {
+    return { ...notice(id, LANDED_OP, 'flight_changed', '2026-11-30T20:24:00Z'), sourceId };
+  }
+
+  function landedOperation(arrival) {
+    return { operation: { id: LANDED_OP, status: 'InProgress' }, review: null,
+      turnaround: { station: { ianaTimeZone: 'America/Santo_Domingo' }, stand: { code: 'A11' }, arrival } };
+  }
+
+  test('derives the same source as ELEVANT', () => {
+    const { flightNoticeSourceIdFromDigest } = require('../src/features/assigned-operations/flight-notices');
+    const digest = require('crypto').createHash('sha256').update(`flight-leg:${ARRIVAL}:landed`, 'utf8').digest('hex');
+    expect(flightNoticeSourceIdFromDigest(digest)).toBe(LANDED_SOURCE);
+  });
+
+  test('the landing says «Tu vuelo aterrizó» with the stand and the ATA; other flight changes keep their title', async () => {
+    mockGetNotifications.mockResolvedValue({ hasMore: false, notifications: [
+      flightNotice('80000000-0000-4000-8000-000000000041', LANDED_SOURCE.toUpperCase()),
+      flightNotice('80000000-0000-4000-8000-000000000042', '90000000-0000-4000-8000-000000000042'),
+    ] });
+    mockGetCached.mockResolvedValue({ source: 'cache', operations: [
+      landedOperation({ id: ARRIVAL, actualAt: '2026-11-30T20:23:00Z' }),
+    ] });
+
+    const tree = await render();
+    const [landing, moved] = cards(tree).map(cardText);
+
+    expect(landing).toContain('Tu vuelo aterrizó');
+    expect(landing).toContain('A11 · ATA 16:23');
+    expect(landing).not.toContain('Cambió tu vuelo');
+    expect(moved).toContain('Cambió tu vuelo: revisa posición y horario');
+    expect(moved).not.toContain('aterrizó');
+  });
+
+  test('without the operation on the device the landing keeps the general title', async () => {
+    mockGetNotifications.mockResolvedValue({ hasMore: false, notifications: [
+      flightNotice('80000000-0000-4000-8000-000000000051', LANDED_SOURCE),
+    ] });
+    mockGetCached.mockResolvedValue({ source: 'cache', operations: [] });
+
+    const tree = await render();
+    expect(cardText(cards(tree)[0])).toContain('Cambió tu vuelo: revisa posición y horario');
+  });
 });

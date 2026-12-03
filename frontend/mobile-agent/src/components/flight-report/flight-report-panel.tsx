@@ -337,7 +337,7 @@ export function FlightReportPanel({ operation, timeZone, editable }: { operation
   );
 }
 
-/** S1: what each field takes; a passenger count fits in 4 characters and the MTOW in 9 («700,000» with room to spare). */
+/** S1: what each field takes; a passenger count fits in 4 characters and the MTOW in 9 («600,000» with room to spare). */
 const FIELD_LENGTH: Readonly<Record<FlightDataField, number>> = {
   passengersIn: 4, passengersOut: 4, mtowKg: 9, aircraftRegistration: 10,
 };
@@ -409,7 +409,8 @@ export function FlightDataCard({ operation, editable }: { operation: Operation; 
   const [checked, setChecked] = useState(false);
   const [saveError, setSaveError] = useState('');
   const inputs = useRef<Partial<Record<FlightDataField, TextInput | null>>>({});
-  const { values, errors } = validateFlightDataDraft(draft);
+  // CN-77(a): an MTOW saved before today's range is taken unchanged; only a changed one is held to the range.
+  const { values, errors } = validateFlightDataDraft(draft, source.mtowKg);
   const refused = refusedFlightDataSummary(checked ? FLIGHT_DATA_FIELDS.filter(field => errors[field]) : []);
   const dirty = editable && (Object.keys(edits).length > 0 || picked !== undefined);
   const missingLine = missingFlightDataLine(missingFlightData(source) ?? []);

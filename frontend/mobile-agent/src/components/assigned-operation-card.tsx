@@ -15,6 +15,7 @@ import {
 } from '../features/assigned-operations/presentation';
 import {
   aircraftTypeLabel,
+  boardTurnaround,
   FLIGHT_PHASE_LABELS,
   FLIGHT_PHASE_TONES,
   flightPhase,
@@ -64,7 +65,8 @@ export const AssignedOperationCard = memo(function AssignedOperationCard({
   const phase = flightPhase(operation);
   const phaseTone = toneColors[FLIGHT_PHASE_TONES[phase]];
   const next = now === undefined ? null : nextEvent(operation, now);
-  const ground = groundTimeMinutes(turnaround);
+  const board = boardTurnaround(operation);
+  const ground = groundTimeMinutes(board);
   const aircraft = aircraftTypeLabel(turnaround.aircraft);
   const services = serviceProgress(operation.services);
   const milestones = milestoneProgress(operation.milestones);
@@ -73,7 +75,7 @@ export const AssignedOperationCard = memo(function AssignedOperationCard({
   const servicesLabel = `${operation.services.length} ${operation.services.length === 1 ? 'servicio' : 'servicios'}`;
   const legsSpoken = [
     turnaround.arrival ? legSpokenSummary('arrival', turnaround.arrival, timeZone) : null,
-    turnaround.departure ? legSpokenSummary('departure', turnaround.departure, timeZone) : null,
+    board.departure ? legSpokenSummary('departure', board.departure, timeZone) : null,
   ].filter(Boolean).join(', ');
   const extraServices = operation.services.length - SERVICE_CHIPS;
 
@@ -133,8 +135,8 @@ export const AssignedOperationCard = memo(function AssignedOperationCard({
 
         {(turnaround.arrival || turnaround.departure) && (
           <View style={styles.legs}>
-            {turnaround.arrival && <LegTimes grouped kind="arrival" leg={turnaround.arrival} timeZone={timeZone} />}
-            {turnaround.departure && <LegTimes grouped kind="departure" leg={turnaround.departure} timeZone={timeZone} />}
+            {board.arrival && <LegTimes grouped kind="arrival" leg={board.arrival} timeZone={timeZone} />}
+            {board.departure && <LegTimes grouped kind="departure" leg={board.departure} timeZone={timeZone} />}
           </View>
         )}
 

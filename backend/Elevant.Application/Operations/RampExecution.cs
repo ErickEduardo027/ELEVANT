@@ -83,10 +83,24 @@ public static partial class RampExecutionPolicy
 
     public static bool IsValidRegistration(string? value) => value is null || Registration().IsMatch(value);
 
+    /// <summary>
+    /// The MTOW ELEVANT takes, as the database and the tablet's answer check keep it. CN-77(a) narrows what the tablet
+    /// lets the agent type (5,000 to 600,000 kg, a new or changed MTOW only); ELEVANT keeps this range so a command it
+    /// accepted before is never refused when sent again with the same key (its answer was lost), and an MTOW saved before
+    /// travels unchanged with a passenger correction.
+    /// </summary>
+    public const int MtowMinKg = 1_000;
+
+    /// <inheritdoc cref="MtowMinKg"/>
+    public const int MtowMaxKg = 700_000;
+
+    /// <summary>Passengers in or out of one flight: none, up to more than any cabin holds (an A380 seats 853 at most).</summary>
+    public const int MaxPassengers = 999;
+
     public static bool HasValidFlightData(int? passengersIn, int? passengersOut, int? mtowKg, string? registration) =>
-        passengersIn is null or (>= 0 and <= 999) &&
-        passengersOut is null or (>= 0 and <= 999) &&
-        mtowKg is null or (>= 1_000 and <= 700_000) &&
+        passengersIn is null or (>= 0 and <= MaxPassengers) &&
+        passengersOut is null or (>= 0 and <= MaxPassengers) &&
+        mtowKg is null or (>= MtowMinKg and <= MtowMaxKg) &&
         IsValidRegistration(registration);
 
     /// <summary>

@@ -70,7 +70,8 @@ import {
   type HandoffRequirement,
 } from '../../features/assigned-operations/handoff';
 import { operationTabProgress, type OperationTab } from '../../features/assigned-operations/operation-tabs';
-import { isPushbackRecorded, recordedMilestones } from '../../features/assigned-operations/pushback-recorded';
+import { boardTurnaround } from '../../features/assigned-operations/flight-status';
+import { boardMilestones, isPushbackRecorded, recordedMilestones } from '../../features/assigned-operations/pushback-recorded';
 import { getRampOperationChecklist } from '../../services/ramp-operation-checklist';
 import { countUnsentRampIncidents } from '../../services/ramp-incidents';
 import {
@@ -85,6 +86,7 @@ import { colors } from '../../theme/colors';
 import { radius, space, type } from '../../theme/tokens';
 import { resetToLogin } from '../../utils/session-navigation';
 import { formatStationDateTime, stationTimeTitle } from '../../utils/date-format';
+import { ClockSkewNotice } from '../../components/flight-report/clock-skew-notice';
 import { ConnectionBadge } from '../../components/flight-report/connection-badge';
 import { OPERATIONS_RELOAD_MS, startForegroundInterval } from '../../utils/foreground-interval';
 import { DocumentsPanel, WalkaroundCard } from '../../components/documents/operation-documents';
@@ -142,8 +144,10 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   // 3-N06: the last forms read for this operation, so the hand-off waits for the signed Service Order.
   const [documents, setDocuments] = useState<OperationDocumentsResponse | undefined>(undefined);
   // CN-24: the milestones of ELEVANT's last answer the device kept, so the forms know whether the push-back is recorded.
-  const [confirmedMilestones, setConfirmedMilestones] = useState<readonly Readonly<{ code: string }>[] | undefined>(
-    undefined);
+  // CN-68: with their times, so the board keeps the push-back once it left the queue and before the next read.
+  const [confirmedMilestones, setConfirmedMilestones] = useState<
+    readonly Readonly<{ code: string; actualAt: string }>[] | undefined
+  >(undefined);
   const [pendingSubmission, setPendingSubmission] = useState<RampOperationPendingSubmission | null>(null);
   const [submissionNote, setSubmissionNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -763,6 +767,13 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
     () => (operation ? projectRampOperation(operation, queueItems) : null),
     [operation, queueItems],
   );
+  // CN-68: the board reads the milestones ELEVANT just confirmed and the ones still in the device's queue too, so the
+  // push-back moves it at once and it does not fall back while the confirmation waits for the next read.
+  const heroOperation = useMemo(() => projection && {
+    ...projection.view,
+    milestones: boardMilestones(projection.view.milestones, queueItems, projection.view.operation.id,
+      confirmedMilestones),
+  }, [confirmedMilestones, projection, queueItems]);
   const serviceQueues = useMemo(() => new Map((projection?.view.services ?? []).map(service => [
     service.id,
     projection?.servicesRefused.has(service.id)
@@ -796,7 +807,7 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
     tabsTopRef.current = y + height;
   }, []);
 
-  if (state !== 'ready' || !operation || !projection) {
+  if (state !== 'ready' || !operation || !projection || !heroOperation) {
     return <DetailStateScreen onRetry={() => void load()} state={state} />;
   }
 
@@ -866,16 +877,20 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   );
 
   // The flight board: everything the tablet knows about the flight and how far the operation is, with the sync state.
+  // CN-66: the clock notice goes on its own full-width line under the board, not in the pill's narrow column.
   const hero = (
-    <OperationHero
-      checklist={checklist}
-      connection={<ConnectionBadge />}
-      displayStatus={displayStatus}
-      now={now}
-      operation={shown}
-      requirements={requirements}
-      started={!notStarted}
-    />
+    <>
+      <OperationHero
+        checklist={checklist}
+        connection={<ConnectionBadge />}
+        displayStatus={displayStatus}
+        now={now}
+        operation={heroOperation}
+        requirements={requirements}
+        started={!notStarted}
+      />
+      <ClockSkewNotice />
+    </>
   );
 
   // CN-58/57: the correction's one block, wherever the agent looks; every place shares the one command and its state.
@@ -949,8 +964,9 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
         {turnaround.arrival && (
           <FlightLegCard kind="Llegada" leg={turnaround.arrival} timeZone={timeZone} />
         )}
+        {/* CN-68: with the push-back recorded, its time is the departure's ATD, as on the board. */}
         {turnaround.departure && (
-          <FlightLegCard kind="Salida" leg={turnaround.departure} timeZone={timeZone} />
+          <FlightLegCard kind="Salida" leg={boardTurnaround(heroOperation).departure ?? turnaround.departure} timeZone={timeZone} />
         )}
         {!turnaround.arrival && !turnaround.departure && (
           <Card style={styles.pendingCard}>

@@ -68,6 +68,28 @@ public sealed class OperationDocumentRulesTests
     public void SignerNamesAreTrimmed(string input, string? expected) =>
         Assert.Equal(expected, OperationDocumentRules.NormalizeSignerName(input));
 
+    [Theory]
+    [InlineData("Ana Pérez", true)]
+    [InlineData("José de la Cruz", true)]
+    [InlineData("María José Pérez-Gómez", true)]
+    [InlineData("Liam O'Neil", true)]
+    [InlineData("J. Pérez Gómez", true)]
+    // A non-breaking space or a tab between the words parts them as a space does, as on the tablet.
+    [InlineData("Ana Pérez", true)]
+    [InlineData("Ana	Pérez", true)]
+    [InlineData("erdgdfg", false)]
+    [InlineData("Ana", false)]
+    [InlineData("Ana P", false)]
+    [InlineData("Ana P.", false)]
+    [InlineData("A B", false)]
+    [InlineData("Ana 1234", false)]
+    [InlineData("asd123 qwe456", false)]
+    [InlineData("- -", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void TheAirlineSignerNameReadsAsANameAndASurname(string? name, bool expected) =>
+        Assert.Equal(expected, OperationDocumentRules.IsPlausibleSignerName(name));
+
     [Fact]
     public void OnlyJpegAndPngPhotosAreAccepted()
     {

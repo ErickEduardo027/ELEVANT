@@ -34,6 +34,7 @@ import {
 } from '../services/mobile-auth';
 import { colors, toneColors } from '../theme/colors';
 import { radius, space, touch } from '../theme/tokens';
+import { ClockSkewNotice } from '../components/flight-report/clock-skew-notice';
 import { ConnectionBadge } from '../components/flight-report/connection-badge';
 import { useMinuteClock } from '../hooks/use-minute-clock';
 import { exitApplication } from '../utils/app-exit';
@@ -246,6 +247,9 @@ export default function HomeScreen() {
             onPress={() => router.push('/my-schedule')} />
         </View>
       </View>
+
+      {/* CN-66: its own full-width line under the header, not squeezed into the row with the pill and the avatar. */}
+      <ClockSkewNotice style={styles.clockNotice} />
 
       {source === 'cache' && (
         <View accessibilityLiveRegion="polite" style={styles.offlineBanner}>
@@ -544,6 +548,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
   },
   quickActionText: { flexShrink: 1, color: colors.white, fontWeight: '800', fontSize: 14 },
+  clockNotice: { marginHorizontal: space.lg, marginTop: space.md },
   offlineBanner: {
     marginHorizontal: space.lg,
     marginTop: space.md,

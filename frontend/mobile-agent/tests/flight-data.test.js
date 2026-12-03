@@ -21,7 +21,7 @@ const draft = (overrides = {}) => ({ passengersIn: '', passengersOut: '', mtowKg
 
 describe('parseWholeNumber (S1)', () => {
   test('the limits are the ones ELEVANT validates', () => {
-    expect([PASSENGERS_MIN, PASSENGERS_MAX, MTOW_MIN_KG, MTOW_MAX_KG]).toEqual([0, 999, 1000, 700000]);
+    expect([PASSENGERS_MIN, PASSENGERS_MAX, MTOW_MIN_KG, MTOW_MAX_KG]).toEqual([0, 999, 5000, 600000]);
   });
 
   test.each([
@@ -97,22 +97,41 @@ describe('validateFlightDataDraft (S1)', () => {
   });
 
   test('the edges of the ranges', () => {
-    expect(validateFlightDataDraft(draft({ passengersIn: '0', passengersOut: '999', mtowKg: '1 000' }))).toEqual({
-      values: { passengersIn: 0, passengersOut: 999, mtowKg: 1000, aircraftRegistration: null }, errors: {} });
-    expect(validateFlightDataDraft(draft({ mtowKg: '700000' })).values.mtowKg).toBe(700000);
+    expect(validateFlightDataDraft(draft({ passengersIn: '0', passengersOut: '999', mtowKg: '5 000' }))).toEqual({
+      values: { passengersIn: 0, passengersOut: 999, mtowKg: 5000, aircraftRegistration: null }, errors: {} });
+    expect(validateFlightDataDraft(draft({ mtowKg: '600000' })).values.mtowKg).toBe(600000);
     expect(validateFlightDataDraft(draft({ passengersIn: '1000', passengersOut: '1 000' })).errors).toEqual({
       passengersIn: 'Debe ser de 0 a 999 pasajeros.', passengersOut: 'Debe ser de 0 a 999 pasajeros.' });
   });
 
   test.each([
-    ['1', '¿Toneladas? El MTOW va en kg: 1 t son 1,000 kg.'],
-    ['999', '¿Toneladas? El MTOW va en kg: 999 t son 999,000 kg.'],
-    ['0', 'Debe ser de 1,000 a 700,000 kg.'],
-    ['700001', 'Debe ser de 1,000 a 700,000 kg.'],
+    ['5', '¿Toneladas? El MTOW va en kg: 5 t son 5,000 kg.'],
+    ['600', '¿Toneladas? El MTOW va en kg: 600 t son 600,000 kg.'],
+    ['0', 'Debe ser de 5,000 a 600,000 kg.'],
+    // CN-77(a): 1,000 kg, as typed for an A320 in run 4, is no aircraft's MTOW; nor 1 t or 700 t.
+    ['1000', 'Debe ser de 5,000 a 600,000 kg.'],
+    ['4999', 'Debe ser de 5,000 a 600,000 kg.'],
+    ['1', 'Debe ser de 5,000 a 600,000 kg.'],
+    ['700', 'Debe ser de 5,000 a 600,000 kg.'],
+    ['600001', 'Debe ser de 5,000 a 600,000 kg.'],
+    ['700000', 'Debe ser de 5,000 a 600,000 kg.'],
     ['78.5', 'Escribe los kg con un número entero, sin puntos ni decimales.'],
     ['-78000', 'Escribe los kg con un número entero, sin puntos ni decimales.'],
   ])('an MTOW of «%s»: «%s»', (mtowKg, message) => {
     expect(validateFlightDataDraft(draft({ mtowKg })).errors).toEqual({ mtowKg: message });
+  });
+
+  test('CN-77(a): an MTOW saved before the range travels unchanged with a passenger correction', () => {
+    // Run 4 saved 1,000 kg for an A320; correcting the passengers sends it again, as ELEVANT already holds it.
+    expect(validateFlightDataDraft(draft({ passengersIn: '142', passengersOut: '138', mtowKg: '1,000' }), 1000))
+      .toEqual({ values: { passengersIn: 142, passengersOut: 138, mtowKg: 1000, aircraftRegistration: null },
+        errors: {} });
+    expect(validateFlightDataDraft(draft({ mtowKg: '650000' }), 650000).errors).toEqual({});
+    // An MTOW the agent changes is held to the range.
+    expect(validateFlightDataDraft(draft({ mtowKg: '1200' }), 1000).errors)
+      .toEqual({ mtowKg: 'Debe ser de 5,000 a 600,000 kg.' });
+    expect(validateFlightDataDraft(draft({ mtowKg: '1000' }), null).errors)
+      .toEqual({ mtowKg: 'Debe ser de 5,000 a 600,000 kg.' });
   });
 
   test.each(['-5', '1.5', 'abc'])('«%s» passengers are refused', passengersIn => {
@@ -125,7 +144,7 @@ describe('validateFlightDataDraft (S1)', () => {
     expect(FLIGHT_DATA_FIELDS.map(field => FLIGHT_DATA_LABELS[field])).toEqual([
       'Pasajeros que llegan', 'Pasajeros que salen', 'MTOW (kg)', 'Matrícula']);
     expect(FLIGHT_DATA_FIELDS.map(field => FLIGHT_DATA_PLACEHOLDERS[field])).toEqual([
-      '0 a 999', '0 a 999', '1,000 a 700,000 kg', 'Como HI1055']);
+      '0 a 999', '0 a 999', '5,000 a 600,000 kg', 'Como HI1055']);
   });
 });
 

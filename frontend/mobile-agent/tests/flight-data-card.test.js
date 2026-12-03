@@ -197,7 +197,7 @@ describe('one error per field and nothing typed is lost (S1)', () => {
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW, 'Matrícula'].map(label => input(tree, label).props.maxLength))
       .toEqual([4, 4, 9, 10]);
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW, 'Matrícula'].map(label => input(tree, label).props.placeholder))
-      .toEqual(['0 a 999', '0 a 999', '1,000 a 700,000 kg', 'Como HI1055']);
+      .toEqual(['0 a 999', '0 a 999', '5,000 a 600,000 kg', 'Como HI1055']);
     expect([PASSENGERS_IN, PASSENGERS_OUT, MTOW].map(label => input(tree, label).props.returnKeyType))
       .toEqual(['next', 'next', 'next']);
     await renderer.act(async () => { input(tree, PASSENGERS_OUT).props.onSubmitEditing(); });
@@ -221,6 +221,15 @@ describe('one error per field and nothing typed is lost (S1)', () => {
     await type(tree, MTOW, '');
     await save(tree);
     expect(mockSave).toHaveBeenCalledWith(OPERATION_ID, { passengersIn: 120, passengersOut: 118, mtowKg: null,
+      aircraftRegistration: null });
+  });
+
+  test('CN-77(a): an MTOW saved before the range does not hold a passenger correction', async () => {
+    const tree = await render({ operation: flight({ passengersIn: 120, passengersOut: 118, mtowKg: 1000 }), editable: true });
+    await type(tree, PASSENGERS_OUT, '140');
+    expect(errorOf(tree, MTOW)).toBeUndefined();
+    await save(tree);
+    expect(mockSave).toHaveBeenCalledWith(OPERATION_ID, { passengersIn: 120, passengersOut: 140, mtowKg: 1000,
       aircraftRegistration: null });
   });
 
