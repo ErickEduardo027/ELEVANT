@@ -92,6 +92,7 @@ export const reviewMessages = {
       cancel: 'Cancelar',
       done: 'Revisión reabierta como revisión {number}: vuelve a Pendiente de revisión.',
       unsigned: 'La Orden de Servicio de esta aprobación no está firmada: no se puede reabrir. Después de facturar, corrija con una nota de crédito.',
+      changedAfterApproval: 'La Orden de Servicio se aprobó firmada, pero la hora del vuelo cambió después de aprobar: no se puede reabrir. Después de facturar, corrija con una nota de crédito.',
     },
     // «Formularios AVIAM» (ADR-0032): the form titles and signer roles in Spanish are the ones of the documents service.
     documents: {
@@ -181,6 +182,7 @@ export const reviewMessages = {
       noSubmission: 'La operación sigue en curso; aún no hay entrega.',
       noSubmissionHint: 'Puede gestionar sus incidencias mientras el agente trabaja.',
       serviceOrder: 'Orden de Servicio',
+      serviceOrderChangedAfterApproval: 'Aprobada firmada; la hora del vuelo cambió después de aprobar',
       reopened: 'Revisión reabierta por OCC: {reason}',
       reopenedBy: '{by} · {date} · desde la revisión {number}',
       agent: 'Agente',
@@ -271,6 +273,7 @@ export const reviewMessages = {
       cancel: 'Cancel',
       done: 'Review reopened as revision {number}: it is pending review again.',
       unsigned: 'The Service Order of this approval is not signed: it cannot be reopened. After invoicing, correct it with a credit note.',
+      changedAfterApproval: 'The Service Order was approved signed, but the flight time changed after the approval: it cannot be reopened. After invoicing, correct it with a credit note.',
     },
     documents: {
       title: 'AVIAM forms',
@@ -369,6 +372,7 @@ export const reviewMessages = {
       noSubmission: 'The operation is still in progress; there is no hand-off yet.',
       noSubmissionHint: 'You can manage its incidents while the agent works.',
       serviceOrder: 'Service Order',
+      serviceOrderChangedAfterApproval: 'Approved signed; the flight time changed after the approval',
       reopened: 'Review reopened by OCC: {reason}',
       reopenedBy: '{by} · {date} · from revision {number}',
       agent: 'Agent',

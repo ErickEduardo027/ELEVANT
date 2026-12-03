@@ -5,6 +5,7 @@ import { MemoryRouter } from '../../../tests/MemoryRouter.jsx';
 import { LanguageScope } from '../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../i18n/languageStore';
 import { DepartmentAccessProvider } from '../access/DepartmentAccessContext';
+import { NOTIFICATIONS_REFRESH_EVENT } from '../notifications/useNotificationBadge';
 
 const mocks = vi.hoisted(() => ({
   useAuth: vi.fn(), queue: vi.fn(), detail: vi.fn(), decide: vi.fn(),
@@ -227,6 +228,49 @@ describe('CanonicalReviewRoute', () => {
   });
 });
 
+describe('CanonicalReviewRoute and the «Revisión» count of the OCC rail (CN-71)', () => {
+  // The OCC shell re-reads its notices on this event (OccShellProvider), and the rail counts the unread hand-offs.
+  function listenForNoticeRefresh() {
+    const heard = vi.fn();
+    window.addEventListener(NOTIFICATIONS_REFRESH_EVENT, heard);
+    onTestFinished(() => window.removeEventListener(NOTIFICATIONS_REFRESH_EVENT, heard));
+    return heard;
+  }
+
+  async function decide(user, button, reason) {
+    renderRoute();
+    await user.click(await screen.findByRole('button', { name: 'Ver detalle' }));
+    const panel = await screen.findByRole('region', { name: 'Detalle de entrega' });
+    await within(panel).findByText(/Detalle visible/);
+    await user.click(within(panel).getByRole('button', { name: button }));
+    if (reason) await user.type(within(panel).getByRole('textbox', { name: /Correcciones necesarias/ }), reason);
+    await user.click(within(panel).getByRole('button', { name: 'Confirmar decisión' }));
+  }
+
+  it('asks the shell to re-read its notices once an approval is recorded', async () => {
+    const heard = listenForNoticeRefresh();
+    await decide(userEvent.setup(), 'Aprobar');
+    expect(await screen.findByText('Entrega aprobada y registrada.')).toBeInTheDocument();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks the shell to re-read its notices once a return is recorded', async () => {
+    const heard = listenForNoticeRefresh();
+    mocks.decide.mockResolvedValue({ operationId, submissionId, status: 'Returned', outcome: 'Returned' });
+    await decide(userEvent.setup(), 'Devolver con correcciones', 'Falta evidencia');
+    await waitFor(() => expect(heard).toHaveBeenCalledTimes(1));
+    expect(mocks.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask for a re-read when the server refuses the decision', async () => {
+    const heard = listenForNoticeRefresh();
+    mocks.decide.mockRejectedValue(new Error('La entrega cambió. Actualiza el detalle antes de decidir.'));
+    await decide(userEvent.setup(), 'Aprobar');
+    expect(await screen.findByText(/La entrega cambió/)).toBeInTheDocument();
+    expect(heard).not.toHaveBeenCalled();
+  });
+});
+
 describe('CanonicalReviewRoute incidents, Service Order and reopening (phase 3, block D)', () => {
   const detailRoute = `/admin-occ/review?operationId=${operationId}`;
 
@@ -266,6 +310,15 @@ describe('CanonicalReviewRoute incidents, Service Order and reopening (phase 3, 
     expect(within(panel).getByText(/cambió después de la firma: devuélvala a rampa/)).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
     stale.unmount();
+
+    // CN-76: on an approved hand-off «Stale» is the flight's time changing after the approval, not a missing signature.
+    mocks.detail.mockResolvedValueOnce({ ...detail, status: 'Approved', serviceOrderState: 'Stale' });
+    const approvedStale = renderRoute(detailRoute);
+    panel = await screen.findByRole('region', { name: 'Detalle de entrega' });
+    expect(await within(panel).findByText('Aprobada firmada; la hora del vuelo cambió después de aprobar'))
+      .toBeInTheDocument();
+    expect(within(panel).queryByText('Firma desactualizada')).not.toBeInTheDocument();
+    approvedStale.unmount();
 
     mocks.detail.mockResolvedValueOnce({ ...detail, serviceOrderState: 'Corrected' });
     renderRoute(detailRoute);

@@ -145,6 +145,26 @@ it('warns that the airline already operates and keeps the approval closed', asyn
   expect(within(review).getByRole('button', { name: 'Aprobar y crear borrador' })).toBeDisabled();
 });
 
+it('says next to the closed approval why a second affiliation cannot be approved (CN-75)', async () => {
+  const review = await open({ ...base, status: 'InReview', existingCustomer: true, airlineVerified: true,
+    verificationSourceUrl: 'https://registry.example.test', authorityDeclared: true,
+    representativeConfirmation: { confirmedAt: '2026-11-05T13:00:00Z', confirmedBy: 'Carla', note: 'Llamada.' } });
+  await userEvent.click(within(review).getByRole('checkbox', { name: /PUJ/ }));
+  const approve = within(review).getByRole('button', { name: 'Aprobar y crear borrador' });
+  expect(approve).toBeDisabled();
+  expect(approve).toHaveAccessibleDescription('No se puede aprobar: la aerolínea ya tiene un contrato vigente o en curso, '
+    + 'o cuentas activas en el portal. Amplía sus servicios con una enmienda o una renovación de su contrato, o cancela '
+    + 'esta solicitud.');
+  await userEvent.click(approve);
+  expect(decideCommercialRequest).not.toHaveBeenCalled();
+  cleanup();
+
+  // Without a second affiliation the button carries no such reason.
+  const other = await open({ ...base, status: 'InReview', airlineVerified: true });
+  expect(within(other).getByRole('button', { name: 'Aprobar y crear borrador' })).not.toHaveAccessibleDescription();
+  expect(within(other).queryByText(/No se puede aprobar/)).not.toBeInTheDocument();
+});
+
 it('cancels with a reason only for those allowed to', async () => {
   cancelCommercialRequest.mockResolvedValue({ id: 'req-1' });
   const review = await open();

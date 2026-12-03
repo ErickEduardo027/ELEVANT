@@ -70,7 +70,7 @@ it('says the proposal joined the flight OCC had already planned instead of creat
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} onImported={onImported} />);
 
   const arrivals = await screen.findByRole('list', { name: 'Llegadas propuestas' });
-  fireEvent.click(within(arrivals).getByRole('button', { name: 'Importar escala' }));
+  fireEvent.click(await within(arrivals).findByRole('button', { name: 'Importar escala' }));
   expect(await screen.findByText('La propuesta se vinculó a la escala ya planificada (PUJ-20261103-001); no se creó otra.'))
     .toBeInTheDocument();
   expect(screen.queryByText(/^Escala importada/)).not.toBeInTheDocument();
@@ -108,7 +108,7 @@ it('imports a carrier without contract as a charter and refuses one whose contra
     .mockResolvedValueOnce({ turnaroundId: 't2', operationCode: 'EXT-2', replayed: false });
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
 
-  fireEvent.click(within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).getByRole('button', { name: 'Importar escala' }));
+  fireEvent.click(await within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).findByRole('button', { name: 'Importar escala' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/suspendido o vencido/);
 
   fireEvent.click(screen.getByRole('button', { name: 'Charter sin contrato' }));
@@ -330,6 +330,51 @@ it('names the source of each suggested type and stand while it is chosen (CN-28)
   await screen.findByText('Escala importada (EXT-1).');
   expect(importOccFlightProposals).toHaveBeenCalledWith(expect.objectContaining({ arrivalProposalId: 'history',
     aircraftTypeId: 't-b738', standId: 's-b21' }), expect.any(String));
+});
+
+it('waits for the catalogs before «Importar escala», so the suggested stand and type go with the import (CN-70)', async () => {
+  let answer;
+  getManualTurnaroundOptions.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { suggestedDepartureId: 'dep',
+    suggestedAircraftTypeId: 't-a320', suggestedAircraftTypeSource: 'ProviderModel', suggestedStandId: 's-a01',
+    suggestedStandSource: 'Gate' }), leg('dep', 'Departure', 'ZZ162')]));
+  importOccFlightProposals.mockResolvedValue({ turnaroundId: 't1', operationCode: 'EXT-1', replayed: false });
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
+
+  const arrivals = await screen.findByRole('list', { name: 'Llegadas propuestas' });
+  const waiting = within(arrivals).getByRole('button', { name: 'Cargando posiciones…' });
+  expect(waiting).toBeDisabled();
+  expect(within(arrivals).queryByRole('button', { name: 'Importar escala' })).not.toBeInTheDocument();
+  fireEvent.click(waiting);
+  expect(importOccFlightProposals).not.toHaveBeenCalled();
+
+  await act(async () => { answer(options); });
+  expect(await within(arrivals).findByLabelText('Posición (puerta del aeropuerto)')).toHaveValue('s-a01');
+  const ready = within(arrivals).getByRole('button', { name: 'Importar escala' });
+  expect(ready).toBeEnabled();
+  fireEvent.click(ready);
+  await screen.findByText('Escala importada (EXT-1).');
+  expect(importOccFlightProposals).toHaveBeenCalledWith(expect.objectContaining({ arrivalProposalId: 'arr',
+    aircraftTypeId: 't-a320', standId: 's-a01' }), expect.any(String));
+});
+
+it('lets OCC import without the catalogs when they failed, and waits again while «Reintentar» reads them (CN-70)', async () => {
+  let answer;
+  getManualTurnaroundOptions.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { suggestedDepartureId: 'dep',
+    suggestedStandId: 's-a01', suggestedStandSource: 'Gate' }), leg('dep', 'Departure', 'ZZ162')]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
+
+  const notice = await screen.findByText(/No se pudieron cargar los tipos de avión y las posiciones/);
+  const arrivals = screen.getByRole('list', { name: 'Llegadas propuestas' });
+  expect(within(arrivals).getByRole('button', { name: 'Importar escala' })).toBeEnabled();
+
+  fireEvent.click(within(notice).getByRole('button', { name: 'Reintentar' }));
+  expect(within(arrivals).getByRole('button', { name: 'Cargando posiciones…' })).toBeDisabled();
+  await act(async () => { answer(options); });
+  expect(await within(arrivals).findByLabelText('Posición (puerta del aeropuerto)')).toHaveValue('s-a01');
+  expect(within(arrivals).getByRole('button', { name: 'Importar escala' })).toBeEnabled();
 });
 
 describe('demo flights (ADR-0041)', () => {
