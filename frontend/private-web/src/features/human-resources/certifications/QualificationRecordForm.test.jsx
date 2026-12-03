@@ -18,13 +18,13 @@ const agentId = '50000000-0000-7000-8000-000000000001';
 const equipmentId = '20000000-0000-7000-8000-000000000007';
 const currentId = '50000000-0000-7000-8000-000000000002';
 const current = { id: currentId, rampProfileId: agentId, equipmentTypeId: equipmentId,
-  agentName: 'Riley Ramp', equipmentName: 'Ground power unit', cycleNumber: 1 };
+  agentName: 'Riley Ramp', equipmentName: 'Unidad generadora de energía (GPU)', cycleNumber: 1 };
 
 function catalogs() {
   getRampProfiles.mockResolvedValue({ profiles: [{ id: agentId, firstName: 'Riley',
     lastName: 'Ramp', employeeNumber: 'DEV-RA-001', isActive: true }], availableStations: [] });
   getHumanResourcesQualificationEquipmentTypes.mockResolvedValue([
-    { id: equipmentId, code: 'GPU', name: 'Ground power unit' },
+    { id: equipmentId, code: 'GPU', name: 'Unidad generadora de energía (GPU)' },
   ]);
 }
 

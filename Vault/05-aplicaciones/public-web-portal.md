@@ -236,6 +236,20 @@ del cliente compartido y del dominio del backend y también los usa AVIAM Web
 [avisos del pago con tarjeta](../../frontend/public-web/src/lib/billing-problems.ts)
 y [estados del portal](../../frontend/public-web/tests/unit/portal-route-states.test.tsx).
 
+## Página 404 en español (2 de diciembre de 2026)
+
+Antes de la rama `fix/c4-textos`, Public Web no tenía página `not-found` propia. Por eso una dirección inexistente mostraba la página 404 de Next en inglés (CN-72). La rama añade una página raíz `not-found` en español con el estilo oscuro del sitio, el logotipo, la etiqueta «Error 404 · Página no encontrada» y el título «No encontramos esta página.». La página trata al visitante de usted y ofrece dos botones: «Volver al inicio» (`/`) y «Acceso de aerolíneas» (`/login`). El título del navegador es «Página no encontrada · ELEVANT» y la página pide `noindex` a los buscadores
+([página](../../frontend/public-web/src/app/not-found.tsx),
+[estilos](../../frontend/public-web/src/app/not-found.module.css),
+[prueba unitaria](../../frontend/public-web/tests/unit/not-found-page.test.tsx)).
+La prueba Playwright de la ruta retirada `/dev-airline` en
+[auth.spec.ts](../../frontend/public-web/tests/e2e/auth.spec.ts) comprueba
+además el estado 404, el título en español y que no aparezca el texto en inglés
+de Next.
+
+Al cierre de esta nota el cambio **no está desplegado** en el VPS, que sigue
+mostrando la 404 en inglés hasta que se promueva la imagen con esta página.
+
 ## Layout responsive
 
 La escala de breakpoints es mobile-first en rem (40, 48, 64, 80 y 90 rem) y
