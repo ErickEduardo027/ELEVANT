@@ -1903,6 +1903,31 @@ describe('map engine', () => {
     map.moving = false;
   });
 
+  // Round 3 of the QA of 2 December 2026 (rueda, noc/mon/fm-1440.json): one notch of the wheel (deltaY 100) starts
+  // MapLibre's zoom from a 40 ms timer, whose zoomstart carries no DOM event; the scroll zoom handler is active then.
+  it('a single wheel notch is the zoom of a person though its zoomstart carries no DOM event; a move of the code is not', () => {
+    const onCamera = vi.fn();
+    const onUserGesture = vi.fn();
+    const { map, state } = ready(setup({ onCamera, onUserGesture, camera: { center: [-68.65, 18.7058], zoom: 6.11 } }));
+    let wheeling = false;
+    map.scrollZoom.isActive = () => wheeling;
+    // A move of the code (an easeTo of a view): no DOM event and the wheel idle.
+    state.emit(map, 'zoomstart');
+    state.emit(map, 'moveend');
+    expect(onUserGesture).not.toHaveBeenCalled();
+    expect(onCamera).toHaveBeenLastCalledWith(expect.any(Object), { byUser: false });
+    // The notch.
+    wheeling = true;
+    state.emit(map, 'zoomstart');
+    expect(onUserGesture).toHaveBeenCalledWith({ kind: 'zoom' });
+    state.emit(map, 'moveend');
+    expect(onCamera).toHaveBeenLastCalledWith(expect.any(Object), { byUser: true });
+    // A drag start without its DOM event is still not a gesture, wheel or not.
+    onUserGesture.mockClear();
+    state.emit(map, 'dragstart');
+    expect(onUserGesture).not.toHaveBeenCalled();
+  });
+
   it('getViewport is the size of the map on screen, or nothing without one', () => {
     const { engine, state, map } = ready(setup());
     expect(engine.getViewport()).toEqual({ width: 1440, height: 900 });

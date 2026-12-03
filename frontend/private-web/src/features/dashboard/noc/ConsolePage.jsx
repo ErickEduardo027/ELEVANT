@@ -31,7 +31,7 @@ import { useOptionalTheme } from '../../shell/useTheme';
 import { useMediaQuery } from '../../../hooks/useMediaQuery';
 import { notificationTargetPath } from '../../notifications/notificationKinds';
 import { inTheAirForItsFlight, onTheGroundAtStation } from '../../maps/core/airborneDeparture';
-import { useDepartedAirborne } from '../../maps/core/airborneMemory';
+import { useDepartedAirborne, useLandedOnTheGround } from '../../maps/core/airborneMemory';
 import { PUJ_ARP } from '../../maps/core/cameraPresets';
 import { panelStateOf } from '../../occ-ui/OccPanel';
 import ProviderFlightsDialog from '../../planning/components/ProviderFlightsDialog';
@@ -133,21 +133,35 @@ function boardStateOf(live, board) {
 // position (`estimated`) and those whose aircraft is live in the air (`airborne`, boardModel.js: airborneFlightKeys,
 // which never reads as landed, note of 28 November 2026; a departure's only when it is outbound, inTheAirForItsFlight)
 // and those whose aircraft stands live on the ground at the field (`grounded`, boardModel.js: groundedFlightKeys, an
-// arrival that landed before the provider's next read, note of 29 November 2026).
-function boardAircraftKeysOf(aircraft) {
-  if (!Array.isArray(aircraft)) return '';
-  const lines = aircraft.filter(item => typeof item?.flightKey === 'string').map(item => {
-    if (item.quality === 'estimated') return `estimated ${item.flightKey}`;
-    if (onTheGroundAtStation(item)) return `grounded ${item.flightKey}`;
-    return inTheAirForItsFlight(item) ? `airborne ${item.flightKey}` : null;
-  }).filter(Boolean);
+// arrival that landed before the provider's next read, note of 29 November 2026). CN-65 (2 December 2026): the
+// arrivals the screens remember landed on the ground (maps/core/airborneMemory.js: useLandedOnTheGround) stay grounded
+// since the instant they were first seen there (`landed <milliseconds> <flightKey>`), also once their aircraft parks
+// out of the ADS-B coverage.
+function boardAircraftKeysOf(aircraft, landed = EMPTY_LANDED) {
+  const lines = (Array.isArray(aircraft) ? aircraft : EMPTY).filter(item => typeof item?.flightKey === 'string')
+    .map(item => {
+      if (item.quality === 'estimated') return `estimated ${item.flightKey}`;
+      if (Object.hasOwn(landed, item.flightKey)) return null;
+      if (onTheGroundAtStation(item)) return `grounded ${item.flightKey}`;
+      return inTheAirForItsFlight(item) ? `airborne ${item.flightKey}` : null;
+    }).filter(Boolean);
+  for (const [flightKey, since] of Object.entries(landed ?? EMPTY_LANDED)) {
+    if (Number.isFinite(since)) lines.push(`landed ${since} ${flightKey}`);
+  }
   return [...new Set(lines)].sort().join('\n');
 }
+
+const EMPTY_LANDED = Object.freeze({});
+const ON_THE_FIELD = Object.freeze({ quality: 'live', onGround: true, gsMs: 0, lon: PUJ_ARP[0], lat: PUJ_ARP[1] });
 
 const BOARD_AIRCRAFT_OF = {
   estimated: flightKey => ({ quality: 'estimated', flightKey }),
   airborne: flightKey => ({ quality: 'live', onGround: false, flightKey }),
-  grounded: flightKey => ({ quality: 'live', onGround: true, gsMs: 0, lon: PUJ_ARP[0], lat: PUJ_ARP[1], flightKey }),
+  grounded: flightKey => ({ ...ON_THE_FIELD, flightKey }),
+  landed: rest => {
+    const space = rest.indexOf(' ');
+    return { ...ON_THE_FIELD, groundedSinceMs: Number(rest.slice(0, space)), flightKey: rest.slice(space + 1) };
+  },
 };
 
 // The first item of `items` for each key, as `Array.prototype.find` would return it.
@@ -231,7 +245,8 @@ export default function ConsolePage({ station, live, data, stands = EMPTY, weath
     [planning.data, readiness.data]);
   // The board reads of the aircraft only which flights are drawn at an estimated position and which are live in the air
   // (boardModel.js: buildBoard), so it is rebuilt when those lists change, not on every read of the air picture.
-  const aircraftKey = boardAircraftKeysOf(aircraft);
+  const landedOnTheGround = useLandedOnTheGround();
+  const aircraftKey = boardAircraftKeysOf(aircraft, landedOnTheGround);
   const boardAircraft = useMemo(() => (aircraftKey === '' ? EMPTY : aircraftKey.split('\n').map(line => {
     const space = line.indexOf(' ');
     return BOARD_AIRCRAFT_OF[line.slice(0, space)](line.slice(space + 1));

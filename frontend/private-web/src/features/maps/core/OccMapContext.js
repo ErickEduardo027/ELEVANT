@@ -51,6 +51,9 @@ import { VIEW_NAMES } from './cameraPresets';
 //   `parkedAt(code)` is the selection of the traffic aircraft parked on that stand, or null. SEG-03: `setPanel(room)`
 //   is how the open panel tells where it sits (ui/Follow3dPanel.jsx: panelRoomOf, null folded), so the orbit leaves it
 //   room.
+//   R4-SEGUIR: `follow.setBlock(rect)` is how the docked data block tells where it sits (ui/FlightDataBlock.jsx), and
+//   CN-74 (2 December 2026): `follow.setKey(rect)` how the altitude scale does (ui/AltitudeLegend.jsx: keyRoomOf), so
+//   the 2D «Seguir» frames the aircraft under neither (null when it goes).
 // - board filter (M8, OccMap's `flightEmphasis`): `boardFilter`, whether the filter of Monitoreo's board dims AVIAM
 //   aircraft on the map, for the legend.
 // - runway in use (2026-11-28): `runwayInUse`, the runway the map draws in use (`{ arrival, departure, source }`, from

@@ -4,6 +4,7 @@ import { sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { TAGS } from '../../occ-ui/statusVocabulary';
+import { landedMemory } from '../core/airborneMemory';
 import OccMap from '../core/OccMap';
 import { useOccMap } from '../core/OccMapContext';
 import {
@@ -55,6 +56,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  landedMemory.clear();
   act(() => resetLanguageForTests('es'));
   vi.clearAllTimers();
   vi.useRealTimers();
@@ -192,6 +194,26 @@ describe('FlightDataBlock', () => {
     renderBlock({ kind: 'flight', id: KEY.noFix }, { situation: changed(KEY.noFix,
       { phase: 'landed', actualAt: trafficInstant(-120), actualKind: 'Runway' }) });
     expect(block()).toHaveTextContent('Aterrizó 10:58 · hace 2 min');
+  });
+
+  it('an arrival the screens saw landed on the ground stays landed without a live reading (CN-65, 2 de diciembre de 2026)', () => {
+    const changed = (key, fields) => noonSituation(row => (row.flightKey === key ? { ...row, ...fields } : null));
+    // ZZ500, due at 10:58 with no fix: without the memory it is overdue.
+    const due = changed(KEY.noFix, { estimatedAt: trafficInstant(-120) });
+    renderBlock({ kind: 'flight', id: KEY.noFix }, { situation: due });
+    expect(block()).toHaveTextContent('Debía llegar 10:58 · hace 2 min');
+    cleanup();
+    // The screens saw its aircraft on the ground at the field at 10:56: landed then, an estimate.
+    act(() => landedMemory.remember([KEY.noFix], NOON - 4 * 60_000));
+    renderBlock({ kind: 'flight', id: KEY.noFix }, { situation: due });
+    expect(block()).toHaveTextContent('Aterrizó 10:56 · ADS-B est.');
+    expect(block()).not.toHaveTextContent('Debía llegar');
+    cleanup();
+    // An arrival whose aircraft flies live in is not landed by the memory.
+    act(() => landedMemory.remember([KEY.arrival], NOON - 60_000));
+    renderBlock({ kind: 'flight', id: KEY.arrival });
+    expect(block()).toHaveTextContent('Llega 11:10 · en 10 min');
+    expect(block()).not.toHaveTextContent('Aterrizó');
   });
 
   it('a departure whose aircraft flies live has left, within half an hour of its time (PAN-02, note of 28 November 2026)', () => {

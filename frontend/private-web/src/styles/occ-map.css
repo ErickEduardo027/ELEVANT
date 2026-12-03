@@ -48,6 +48,9 @@
   /* The room the key at the bottom left leaves for MapLibre's nautical scale in the bottom right corner: the scale is
      126 px wide in Rampa (PAN-13 and MON-15, 29 November 2026; 7rem, 112 px, let the altitude scale run under it). */
   --occ-map-scale-room: 9rem;
+  /* The room the credit leaves for the «i» of the base map's credits beside it (CN-73: while the open panel of
+     «Seguir en 3D» lifts the nautical scale over the key). */
+  --occ-map-attrib-room: 3rem;
   /* The height a legend flying out beside a panel at the right leaves for the key of the bottom corners
      (POS-LEYENDA, 2026-11-29): the credit, the altitude scale over it and their gaps. */
   --occ-map-flyout-key-room: 6rem;
@@ -490,16 +493,28 @@
      altitude scale) keeps a sane width, never less than 10 rem: the area in sight left of the panel can be narrower
      than that (Monitoreo at 1366 px, beside its board), where the credit wrapped word by word and the scale shrank to
      its 5 rem. The credit keeps one line and ends in «…»; what does not fit runs under the panel, which covers it
-     (z-index 20 over 10 and 9), and comes back whole when the panel folds or closes. */
+     (z-index 20 over 10 and 9), and comes back whole when the panel folds or closes.
+     CN-73 (2 December 2026): beside the open panel the key no longer leaves the nautical scale its room at the right
+     (--occ-map-scale-room): the altitude scale takes the whole width of the area in sight, the credit all of it but the
+     «i» of the base map's credits, and the nautical scale stands over the altitude scale (ui/AltitudeLegend.jsx writes
+     its height: --occ-map-altitude-height). At 1440 px in Monitoreo, beside its board, the key was a column of some
+     176 px with only «0» and «40,000+» and the credit cut to «Datos de aeronaves: adsb…». */
   .occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-credit {
     min-width: 10rem;
+    max-width: calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap)
+      - var(--occ-map-attrib-room));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .occ-map:has(.occ-map-follow-panel[data-open="true"]) .occ-map-altitude[data-open="true"] {
+    width: min(30rem, calc(100% - var(--occ-map-inset-left, 0px) - var(--occ-map-clear-right) - 2 * var(--occ-map-gap)));
     min-width: 10rem;
+  }
+
+  .occ-map:has(.occ-map-follow-panel[data-open="true"]) > .occ-map-host .maplibregl-ctrl-bottom-right .maplibregl-ctrl-scale {
+    margin-bottom: calc(10px + var(--occ-map-altitude-height, 0px));
   }
 
   /* MON-07 (1 December 2026): folded, the panel's header stays at the top of the right slot, 20 rem wide, and

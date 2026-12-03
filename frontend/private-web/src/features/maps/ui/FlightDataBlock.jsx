@@ -7,9 +7,10 @@ import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
 import OccPlate from '../../occ-ui/OccPlate';
 import OccStandSwatch from '../../occ-ui/OccStandSwatch';
-import { arrivalStillInbound, departedInTheAir, inTheAirForItsFlight, landedOnTheGround, onTheGroundAtStation }
-  from '../core/airborneDeparture';
-import { useDepartedAirborne } from '../core/airborneMemory';
+import {
+  arrivalStillInbound, departedInTheAir, inTheAirForItsFlight, landedGroundAt, landedOnTheGround, onTheGroundAtStation,
+} from '../core/airborneDeparture';
+import { useDepartedAirborne, useLandedOnTheGround } from '../core/airborneMemory';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
@@ -117,9 +118,11 @@ function milestoneAt(flight, code) {
  * its runway time has left (PAN-02, departedInTheAir: within half an hour of its planned time): «Salió 15:08 · ADS-B
  * est.», its planned time and no count, never «Debía salir». With `grounded` (its aircraft live on the ground at the
  * field, note of 29 November 2026) an arrival without a runway time gone by has landed after its time
- * (landedOnTheGround): «Aterrizó 20:57 · ADS-B est.», never «Debía llegar … hace 4 min».
+ * (landedOnTheGround): «Aterrizó 20:57 · ADS-B est.», never «Debía llegar … hace 4 min». CN-65 (2 December 2026): also
+ * before its estimate, at the instant its aircraft was first seen there (`groundedSinceMs`, else now; landedGroundAt),
+ * never «Llega 15:23 · en 9 min».
  */
-export function flightTimeLine(flight, nowMs, { t, locale, airborne = false, grounded = false }) {
+export function flightTimeLine(flight, nowMs, { t, locale, airborne = false, grounded = false, groundedSinceMs = null }) {
   if (!flight) return null;
   if (flight.isDemo === true && flight.demo?.state === 'Cancelled') return { words: t('dataBlock.cancelledDemo'), at: null, relative: null };
   if (flight.phase === 'cancelled') return { words: t('dataBlock.cancelled'), at: null, relative: null };
@@ -142,7 +145,9 @@ export function flightTimeLine(flight, nowMs, { t, locale, airborne = false, gro
     ?? parseInstant(flight.scheduledAt ?? null);
   if (planned === null) return null;
   if (!arrival && departedInTheAir(flight, { nowMs, airborne })) return line('dataBlock.departedAirborne', planned, null);
-  if (arrival && landedOnTheGround(flight, { nowMs, grounded })) return line('dataBlock.landedGround', planned, null);
+  if (arrival && landedOnTheGround(flight, { nowMs, grounded, groundedSinceMs })) {
+    return line('dataBlock.landedGround', landedGroundAt(flight, { nowMs, groundedSinceMs }) ?? planned, null);
+  }
   if (!ahead && !inTheAir && (arrival ? LANDED_PHASES.has(flight.phase) : hasLeft(flight))) {
     return line(arrival ? 'dataBlock.landedPlanned' : 'dataBlock.departedPlanned', planned, null);
   }
@@ -331,6 +336,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const turnaroundHintId = useId();
   const followHintId = useId();
   const departedAirborne = useDepartedAirborne();
+  const landedSince = useLandedOnTheGround();
   // R4-SEGUIR: over the map, the block reports where it sits, again whenever it or the map changes size (hidden, it
   // reports nothing), so the 2D «Seguir» frames the aircraft out from under it.
   const blockRef = useRef(null);
@@ -378,8 +384,11 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const live = reading !== null && inTheAirForItsFlight(reading)
     && (flight?.direction !== 'Arrival' || arrivalStillInbound(flight, reading, { nowMs }));
   const airborne = live || (flight?.direction === 'Departure' && departedAirborne.includes(flight.flightKey));
-  const grounded = reading !== null && onTheGroundAtStation(reading);
-  const time = flightTimeLine(flight, nowMs, { t, locale, airborne, grounded });
+  // CN-65: an arrival the screens saw landed on the ground stays landed once its aircraft parks out of coverage.
+  const groundedSinceMs = flight?.direction === 'Arrival' && typeof flight.flightKey === 'string'
+    && Object.hasOwn(landedSince, flight.flightKey) ? landedSince[flight.flightKey] : null;
+  const grounded = (reading !== null && onTheGroundAtStation(reading)) || (groundedSinceMs !== null && !live);
+  const time = flightTimeLine(flight, nowMs, { t, locale, airborne, grounded, groundedSinceMs });
   const source = sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;

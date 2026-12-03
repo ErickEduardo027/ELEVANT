@@ -171,3 +171,28 @@ export function isOutsideSafeArea(standBounds, visibleBounds, { margin = SAFE_AR
   return standBounds[0][0] < safe[0][0] || standBounds[1][0] > safe[1][0]
     || standBounds[0][1] < safe[0][1] || standBounds[1][1] > safe[1][1];
 }
+
+/**
+ * The same question asked on screen (restos B, 2 December 2026): whether a stand drawn at the screen `points` (`{ x, y }`
+ * in CSS px, its polygon projected) lies outside the safe part of the area that `room` (`{ top, right, bottom, left }`
+ * in px from the map's edges) leaves of a map of `viewport` (`{ width, height }`), that area less `margin` of its width
+ * and height on each side. On a map turned or tilted the box around the corners of that area in longitude and latitude
+ * (isOutsideSafeArea) reaches far past what is drawn there: at 1366 px a stand drawn under the legend opened beside the
+ * inspector (bearing -17°, pitch 40°) still fell inside it. `null` when it cannot tell (no viewport, no room left, a
+ * point that does not project).
+ */
+export function isOutsideRoomOnScreen(points, viewport, room, { margin = SAFE_AREA_MARGIN } = {}) {
+  const width = Number(viewport?.width);
+  const height = Number(viewport?.height);
+  if (!Array.isArray(points) || points.length === 0 || !(width > 0) || !(height > 0)) return null;
+  const side = key => Math.max(0, Number(room?.[key]) || 0);
+  const [left, top, right, bottom] = [side('left'), side('top'), width - side('right'), height - side('bottom')];
+  if (!(right > left) || !(bottom > top)) return null;
+  const xs = points.map(point => Number(point?.x));
+  const ys = points.map(point => Number(point?.y));
+  if (![...xs, ...ys].every(Number.isFinite)) return null;
+  const insetX = (right - left) * margin;
+  const insetY = (bottom - top) * margin;
+  return Math.min(...xs) < left + insetX || Math.max(...xs) > right - insetX
+    || Math.min(...ys) < top + insetY || Math.max(...ys) > bottom - insetY;
+}

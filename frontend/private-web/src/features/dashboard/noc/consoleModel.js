@@ -1,7 +1,9 @@
 import { isOpenAfterDeparture } from '../../operations/openAfterDeparture';
 import { isInOperation } from '../../occ-ui/statusVocabulary';
 import { awaitingDecision, classifyTurnarounds } from '../dashboardModel';
-import { airborneFlightKeys, filterVisits, flightPhaseAt, groundedFlightKeys, hasMilestone, shownTime } from './boardModel';
+import {
+  airborneFlightKeys, filterVisits, flightPhaseAt, groundedFlightKeys, groundedSinceOf, hasMilestone, shownTime,
+} from './boardModel';
 
 // The six figures of the day (contratos 2.5, design D.1): «Escalas», «En operación», «Llegan en 60 min», «Sin
 // recursos», «Por revisar» and «Completadas». Pure, and no thresholds of its own: they only group and count what the
@@ -18,12 +20,13 @@ const normalize = value => String(value ?? '').toLowerCase();
 // flightPhaseAt and shownTime with the server's time, note of 28 November 2026): a landing time still ahead is the
 // provider's prediction, so that arrival is still coming and counts; one whose aircraft is live in the air has not landed,
 // and one whose aircraft stands on the ground at the field after its time has (note of 29 November 2026).
-function arrivesWithin(flight, nowMs, airborneKeys, groundedKeys) {
+function arrivesWithin(flight, nowMs, airborneKeys, groundedKeys, groundedSince) {
   if (flight?.direction !== 'Arrival' || hasMilestone(flight, 'BLOCK_ON')) return false;
   const airborne = airborneKeys.has(flight.flightKey);
   const grounded = groundedKeys.has(flight.flightKey);
-  if (NOT_COMING.has(normalize(flightPhaseAt(flight, { nowMs, airborne, grounded })))) return false;
-  const time = shownTime(flight, { nowMs, airborne, grounded });
+  const groundedSinceMs = groundedSince.get(flight.flightKey) ?? null;
+  if (NOT_COMING.has(normalize(flightPhaseAt(flight, { nowMs, airborne, grounded, groundedSinceMs })))) return false;
+  const time = shownTime(flight, { nowMs, airborne, grounded, groundedSinceMs });
   return time !== null && time.kind !== 'actual' && time.at >= nowMs && time.at <= nowMs + ARRIVING_WINDOW_MS;
 }
 
@@ -65,6 +68,7 @@ export function buildFigures({ planning = null, reviewQueue = null, flights = nu
   const working = turnarounds === null ? null : turnarounds.filter(item => isInOperation(item));
   const airborne = airborneFlightKeys(aircraft);
   const grounded = groundedFlightKeys(aircraft);
+  const groundedSince = groundedSinceOf(aircraft);
   let openAfterDeparture = null;
   if (working !== null && Array.isArray(visits) && Number.isFinite(nowMs)) {
     const ids = new Set(working.map(item => item.id));
@@ -76,7 +80,7 @@ export function buildFigures({ planning = null, reviewQueue = null, flights = nu
     inOperation: working === null ? null : working.length,
     openAfterDeparture,
     arriving60: rows === null || !Number.isFinite(nowMs) ? null
-      : rows.filter(item => arrivesWithin(item, nowMs, airborne, grounded)).length,
+      : rows.filter(item => arrivesWithin(item, nowMs, airborne, grounded, groundedSince)).length,
     needsResources,
     toReview: operations === null ? null : awaitingDecision(operations).length,
     toReviewIsLowerBound: operations !== null && reviewQueue.hasMore === true,

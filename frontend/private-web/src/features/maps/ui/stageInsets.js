@@ -177,6 +177,37 @@ export function followBlockPadding(insets, viewport, block, gapPx = STAGE_INSET_
   return Object.freeze({ top: fittedTop, right: fittedRight, bottom: fittedBottom, left: fittedLeft });
 }
 
+/**
+ * The camera padding of the 2D «Seguir» over the key of the map (CN-74, 2 December 2026): the stage `insets` widened
+ * by the key at the bottom left of the area in sight (ui/AltitudeLegend.jsx: the altitude scale, with the credit of the
+ * aircraft data under it), so the followed aircraft is never framed under it. On the VPS at 1440 × 900 a far «Sin
+ * actualizar» aircraft south-west of PUJ (P57027) was framed at the bottom of the area in sight, under the scale.
+ * - `viewport` is the map's size `{ width, height }` in pixels;
+ * - `key` is where the altitude scale sits from the map's top-left corner, `{ left, top, right, bottom }` in pixels, or
+ *   null when it is gone;
+ * - the key hangs from the bottom edge with the credit under it: it takes the room from its top to the bottom of the
+ *   map, plus `gapPx`, never less than the stage insets already take there; the top gives back room in proportion so
+ *   MIN_VISIBLE_MAP_PX stays in sight.
+ * Without a key or a viewport, or with a key the stage insets already leave out of the area in sight, the answer is the
+ * stage insets as they are.
+ */
+export function followKeyPadding(insets, viewport, key, gapPx = STAGE_INSET_GAP_PX) {
+  const stage = Object.fromEntries(STAGE_PANEL_SIDES.map(side => [side, Math.max(0, Number(insets?.[side]) || 0)]));
+  const width = viewport?.width;
+  const height = viewport?.height;
+  if (!isRect(key) || !finite(width) || !finite(height) || width <= 0 || height <= 0) return Object.freeze(stage);
+  const left = Math.max(0, key.left);
+  const top = Math.max(0, key.top);
+  const right = Math.min(width, key.right);
+  const bottom = Math.min(height, key.bottom);
+  if (right <= left || bottom <= top || right <= stage.left || left >= width - stage.right
+    || bottom <= stage.top || top >= height - stage.bottom) return Object.freeze(stage);
+  const gap = finite(gapPx) && gapPx > 0 ? gapPx : 0;
+  const [fittedTop, fittedBottom] = fit(stage.top, Math.max(stage.bottom, Math.ceil(height - top + gap)), height,
+    MIN_VISIBLE_MAP_PX.height);
+  return Object.freeze({ ...stage, top: fittedTop, bottom: fittedBottom });
+}
+
 /** How fast the orbit's padding moves to a new one (a fold, a panel that came), in seconds to cover about 63 %. */
 export const FOLLOW_PADDING_TAU_S = 0.18;
 

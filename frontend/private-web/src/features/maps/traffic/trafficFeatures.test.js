@@ -265,6 +265,14 @@ describe('traffic features (design E3, contracts 2.4)', () => {
     const final = [[-68.66, 18.45], [-68.42, 18.62]];
     expect(trafficOnScreen(aircraft, final)).toEqual({ kinds: ['aviamArrival'], tags: ['demo', 'estimated'], trails: [],
       route: [] });
+    // CN-73: the aircraft «Seguir en 3D» follows counts as on screen though the ground under it is out of the bounds.
+    const overflight = aircraft.find(item => item.kind !== 'aviam' && item.onGround !== true
+      && !(item.lon >= final[0][0] && item.lon <= final[1][0] && item.lat >= final[0][1] && item.lat <= final[1][1]));
+    expect(trafficOnScreen(aircraft, final).kinds).not.toContain('other');
+    expect(trafficOnScreen(aircraft, final, { inSightId: overflight.id }).kinds).toContain('other');
+    const nowhere = [[0, 0], [0.001, 0.001]];
+    expect(trafficOnScreen(aircraft, nowhere).kinds).toEqual([]);
+    expect(trafficOnScreen(aircraft, nowhere, { inSightId: overflight.id }).kinds).toEqual(['other']);
     // Other traffic on the ground is drawn only from the airfield threshold up; a hidden group lists nothing.
     const thresholds = { airfield: 11.2 };
     expect(trafficOnScreen(aircraft, null, { zoom: 9, thresholds }).kinds).not.toContain('otherGround');

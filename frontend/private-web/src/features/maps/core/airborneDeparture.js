@@ -148,12 +148,30 @@ export function surelyOutbound(aircraft, { station = PUJ_ARP } = {}) {
 }
 
 /**
- * Whether a drawn aircraft (a RenderAircraft: `quality`, `onGround`, `gsMs`, `lon`, `lat`) stands live on the ground at
- * the field: within ON_FIELD_M of `station` and slower than TAXI_MS (taxiing or stopped, not on a take-off roll).
+ * Whether an airborne fix the screens no longer see live (a stale or estimated RenderAircraft: `vrateMs`, `lon`, `lat`,
+ * `altM`, `trackDeg`) looks like an aircraft leaving the field rather than one flying in (review of the corrida 4 lane,
+ * 2 December 2026): it does not descend (`vrateMs` not below -CLIMBING_MS), and it is outside the approach area
+ * (APPROACH_AREA_M around `station`, below APPROACH_CEILING_M), or inside it on a known track that does not close on the
+ * field. A departure seen once climbing near the field (departedSeenMemory) whose aircraft then goes stale on short
+ * final, descending or heading for the runway, was an inbound levelling off or going around, not the departure. Pure.
+ */
+export function leavingTheField(aircraft, { station = PUJ_ARP } = {}) {
+  if (finite(aircraft?.vrateMs) && aircraft.vrateMs < -CLIMBING_MS) return false;
+  const point = pointOf(aircraft);
+  if (point === null || !Array.isArray(station)) return false;
+  if (!insideApproachArea(aircraft, point, station)) return true;
+  return finite(aircraft.trackDeg) && !closingOnStation(point, aircraft.trackDeg, station);
+}
+
+/**
+ * Whether a drawn aircraft (a RenderAircraft: `quality`, `onGround`, `gsMs`, `lon`, `lat`, `direction`) stands live on
+ * the ground at the field: within ON_FIELD_M of `station` and slower than TAXI_MS (taxiing or stopped, not on a take-off
+ * roll). CN-65 (2 December 2026, B61078): the aircraft of an arrival is on the ground at the field at any speed, its
+ * landing roll included; only a departure's (or an unknown leg's) fast roll may be a take-off.
  */
 export function onTheGroundAtStation(aircraft, { station = PUJ_ARP } = {}) {
   if (aircraft?.quality !== 'live' || aircraft.onGround !== true) return false;
-  if (finite(aircraft.gsMs) && aircraft.gsMs >= TAXI_MS) return false;
+  if (aircraft.direction !== 'Arrival' && finite(aircraft.gsMs) && aircraft.gsMs >= TAXI_MS) return false;
   const point = pointOf(aircraft);
   return point !== null && Array.isArray(station) && haversineM(point, station) <= ON_FIELD_M;
 }
@@ -167,15 +185,32 @@ export function plannedAt(flight, nowMs = null) {
 
 /**
  * Whether the arrival `flight` has landed by what the air picture shows at `nowMs` (note of 29 November 2026, AC1798):
- * its aircraft stands on the ground at the field (`grounded`, as the caller read it: onTheGroundAtStation), it is
- * neither cancelled nor diverted, no runway time gone by says so already, and its planned time (plannedAt) is at most
- * EARLY_LANDING_MS ahead. Its time is that planned time, an estimate: «Aterrizó 20:57 · ADS-B est.».
+ * its aircraft stands on the ground at the field (`grounded`, as the caller read it: onTheGroundAtStation, or as the
+ * screens remember it since `groundedSinceMs`, core/airborneMemory.js: landedMemory, CN-65), it is neither cancelled
+ * nor diverted, no runway time gone by says so already, and its planned time (plannedAt) was at most EARLY_LANDING_MS
+ * ahead when its aircraft was first seen there (`groundedSinceMs`, else now). Its time is landedGroundAt, an estimate:
+ * «Aterrizó 20:57 · ADS-B est.».
  */
-export function landedOnTheGround(flight, { nowMs, grounded = false } = {}) {
+export function landedOnTheGround(flight, { nowMs, grounded = false, groundedSinceMs = null } = {}) {
   if (grounded !== true || flight?.direction !== 'Arrival' || !finite(nowMs)) return false;
   if (CLOSED_PHASES.has(normalize(flight.phase))) return false;
   const given = instant(flight.actualAt);
   if (given !== null && given <= nowMs) return false;
   const planned = plannedAt(flight, nowMs);
-  return planned !== null && planned - nowMs <= EARLY_LANDING_MS;
+  return planned !== null && planned - seenAt(groundedSinceMs, nowMs) <= EARLY_LANDING_MS;
+}
+
+// When an aircraft was first seen on the ground at the field: `groundedSinceMs` when it is not after now, else now.
+const seenAt = (groundedSinceMs, nowMs) => (finite(groundedSinceMs) && groundedSinceMs <= nowMs ? groundedSinceMs : nowMs);
+
+/**
+ * The time of the landing of an arrival that landedOnTheGround reads as landed (CN-65, 2 December 2026, DL1916): its
+ * planned time (plannedAt), never later than when its aircraft was first seen on the ground at the field
+ * (`groundedSinceMs`, else `nowMs`). An aircraft already on the ground before its estimate landed before it: «Aterrizó
+ * 15:14 · ADS-B est.» and «aterrizó hace 1 min», never «llega en 9 min». `null` without a planned time.
+ */
+export function landedGroundAt(flight, { nowMs, groundedSinceMs = null } = {}) {
+  const planned = plannedAt(flight, nowMs);
+  if (planned === null) return null;
+  return finite(nowMs) ? Math.min(planned, seenAt(groundedSinceMs, nowMs)) : planned;
 }

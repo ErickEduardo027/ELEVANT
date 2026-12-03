@@ -83,7 +83,11 @@ describe('FiguresPanel', () => {
     expect(strip.className).toContain('flex-nowrap');
     expect(strip.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
     for (const tile of panel.querySelectorAll('[data-occ-stat]')) {
-      expect(tile.className).toContain('min-w-0');
+      // Round 3 of the QA of 2 December 2026 (cifras): «Completadas» broke inside the word at 1366 px. A tile is at
+      // least as wide as its longest word, and its label breaks between words only, never inside one.
+      expect(tile.className.split(/\s+/)).toContain('!min-w-min');
+      expect(tile.className).toContain('[&_dt_span]:[overflow-wrap:normal]');
+      expect(tile.className).toContain('[&_dt_span]:hyphens-none');
       expect(tile.className).not.toContain('whitespace-nowrap');
       const label = tile.querySelector('dt span:not(.sr-only)');
       expect(label.className).not.toContain('truncate');

@@ -1,6 +1,6 @@
 import { parseInstant } from '../../../services/serverClock';
 import { normalizeStandCode } from '../../../services/standCodes';
-import { departedInTheAir, inTheAirForItsFlight, landedOnTheGround, onTheGroundAtStation, plannedAt }
+import { departedInTheAir, inTheAirForItsFlight, landedGroundAt, landedOnTheGround, onTheGroundAtStation }
   from '../../maps/core/airborneDeparture';
 import { endsItsVisit, matchFlight } from '../../maps/core/mapSelection';
 import { delayChipOf, delayMinutesOf } from '../../occ-ui/occDelay';
@@ -91,11 +91,13 @@ export function bestTime(leg, nowMs = null) {
  * position contradicts that landing (note of 28 November 2026). An on-block time OCC recorded stays. An arrival that
  * landed by what the air picture shows (`grounded`, groundedFlightKeys: its aircraft on the ground at the field,
  * maps/core/airborneDeparture.js: landedOnTheGround, note of 29 November 2026) shows its planned time as an estimate
- * that says so (`landed: true`): «Pendientes» reads «aterrizó hace 4 min» of it.
+ * that says so (`landed: true`): «Pendientes» reads «aterrizó hace 4 min» of it. CN-65 (2 December 2026): that time is
+ * never later than when its aircraft was first seen on the ground (`groundedSinceMs`, else now; landedGroundAt), so an
+ * arrival on the ground before its estimate never reads «llega en 9 min».
  */
-export function shownTime(flight, { nowMs, airborne = false, grounded = false } = {}) {
-  if (landedOnTheGround(flight, { nowMs, grounded })) {
-    const at = plannedAt(flight, nowMs);
+export function shownTime(flight, { nowMs, airborne = false, grounded = false, groundedSinceMs = null } = {}) {
+  if (landedOnTheGround(flight, { nowMs, grounded, groundedSinceMs })) {
+    const at = landedGroundAt(flight, { nowMs, groundedSinceMs });
     return at === null ? null : Object.freeze({ at, kind: 'estimated', landed: true });
   }
   if (airborne === true && flight?.direction === 'Arrival' && flight.actualKind !== 'OnBlock'
@@ -157,10 +159,10 @@ const arrivalPhaseKey = phase => ARRIVAL_PHASE_KEYS.get(phase) ?? 'unknown';
  * `airborne` is the caller's reading of the air picture, which never gives an arrival that landed the aircraft of its
  * next leg (traffic/situationModel.js: claimFixes, note of 29 November 2026). Any other phase is the server's.
  */
-export function flightPhaseAt(flight, { nowMs, airborne = false, grounded = false } = {}) {
+export function flightPhaseAt(flight, { nowMs, airborne = false, grounded = false, groundedSinceMs = null } = {}) {
   const phase = normalize(flight?.phase);
   const arrival = flight?.direction === 'Arrival';
-  if (landedOnTheGround(flight, { nowMs, grounded })) return 'landed';
+  if (landedOnTheGround(flight, { nowMs, grounded, groundedSinceMs })) return 'landed';
   if ((phase === 'landed' || phase === 'departed') && actualAhead(flight, nowMs)) {
     const word = normalize(flight.providerStatus);
     const said = word === '' ? 'scheduled' : (PROVIDER_WORD_PHASES.get(word) ?? 'unknown');
@@ -189,8 +191,8 @@ export function flightPhaseAt(flight, { nowMs, airborne = false, grounded = fals
  *   when it departed from its origin) or `scheduled`; a departure `scheduled`. Anything else is `unknown`.
  * Returns `{ key, signal }`, `signal` `null` or `attention`.
  */
-export function flightStatus(flight, { nowMs, onStand, airborne = false, grounded = false } = {}) {
-  const phase = flightPhaseAt(flight, { nowMs, airborne, grounded });
+export function flightStatus(flight, { nowMs, onStand, airborne = false, grounded = false, groundedSinceMs = null } = {}) {
+  const phase = flightPhaseAt(flight, { nowMs, airborne, grounded, groundedSinceMs });
   const arrival = flight?.direction === 'Arrival';
   if (phase === 'cancelled') return { key: 'cancelled', signal: 'attention' };
   if (phase === 'diverted') return { key: 'diverted', signal: 'attention' };
@@ -278,17 +280,18 @@ function strip(fields, status, t) {
  * One map flight as a strip of the board: the shape of OccFlightStrip plus the keys the console selects with. `facts`
  * are those of its visit (visitFactsOf), when it has one.
  */
-function mapStrip(flight, { nowMs, t, estimatedKeys, airborneKeys, groundedKeys }, facts) {
+function mapStrip(flight, { nowMs, t, estimatedKeys, airborneKeys, groundedKeys, groundedSince }, facts) {
   const airborne = airborneKeys.has(flight.flightKey);
   const grounded = groundedKeys.has(flight.flightKey);
+  const groundedSinceMs = groundedSince?.get(flight.flightKey) ?? null;
   return strip({
     id: flight.flightKey, flightKey: flight.flightKey, visitKey: flight.visitKey ?? null, legId: flight.legId ?? null,
     turnaroundId: flight.turnaroundId ?? null, proposalId: flight.proposalId ?? null,
     imported: flight.imported === true, direction: flight.direction, flightNumber: flight.flightNumber ?? '',
     counterpartIata: flight.counterpart?.iataCode ?? null,
-    time: shownTime(flight, { nowMs, airborne, grounded }), standCode: assignedStandCode(flight),
+    time: shownTime(flight, { nowMs, airborne, grounded, groundedSinceMs }), standCode: assignedStandCode(flight),
     demo: flight.isDemo === true, estimated: estimatedKeys.has(flight.flightKey), delayMinutes: delayMinutesOf(flight),
-  }, flightStatus(flight, { nowMs, onStand: facts?.onStand, airborne, grounded }), t);
+  }, flightStatus(flight, { nowMs, onStand: facts?.onStand, airborne, grounded, groundedSinceMs }), t);
 }
 
 /** A leg of a planning turnaround as a strip (`flightKey` null: the map does not hold it). */
@@ -473,6 +476,18 @@ export function groundedFlightKeys(aircraft) {
 }
 
 /**
+ * CN-65 (2 December 2026): when the screens first saw the aircraft of each grounded flight (groundedFlightKeys) on the
+ * ground at the field, by its `groundedSinceMs` (maps/core/airborneMemory.js: landedMemory), as a Map of flight key and
+ * milliseconds. An aircraft without it is first seen now.
+ */
+export function groundedSinceOf(aircraft) {
+  return new Map((Array.isArray(aircraft) ? aircraft : [])
+    .filter(item => typeof item?.flightKey === 'string' && Number.isFinite(item.groundedSinceMs)
+      && onTheGroundAtStation(item))
+    .map(item => [item.flightKey, item.groundedSinceMs]));
+}
+
+/**
  * The board of the console at `nowMs`:
  * - `arrivals` and `departures`: the map flights of the station (`flights`, contratos 1.3) whose best time is at most
  *   BOARD_HOURS_BACK before now (boardFlightsOf: the map reads further back, M3) as strips sorted by their
@@ -511,7 +526,8 @@ export function buildBoard({ flights = NO_ROWS, aircraft = NO_ROWS, planningTurn
     .filter(item => item?.quality === 'estimated' && typeof item.flightKey === 'string').map(item => item.flightKey));
   const airborneKeys = airborneFlightKeys(aircraft);
   for (const key of departedAirborne ?? NO_ROWS) if (typeof key === 'string') airborneKeys.add(key);
-  const context = { nowMs, t, estimatedKeys, airborneKeys, groundedKeys: groundedFlightKeys(aircraft) };
+  const context = { nowMs, t, estimatedKeys, airborneKeys, groundedKeys: groundedFlightKeys(aircraft),
+    groundedSince: groundedSinceOf(aircraft) };
   const plans = new Map((Array.isArray(planningTurnarounds) ? planningTurnarounds : [])
     .filter(item => isObject(item) && typeof item.id === 'string').map(item => [item.id, item]));
   // The legs of each turnaround, the two of a visit together. A pair still to import has no turnaround yet: it waits in
