@@ -3578,11 +3578,16 @@ actualizaciones del 2 de diciembre de 2026 de
   carrera de aterrizaje. Su hora es la menor entre la estimada y la primera vez
   que se vio en tierra, y la pestaña la recuerda aunque el avión se estacione
   fuera de la cobertura ADS-B. El tablero, «Pendientes» («aterrizó ahora») y el
-  bloque de datos ya no dicen «llega en N min» ni «debía llegar». La tira del
-  tablero todavía no antepone «aterrizó» a una hora estimada.
+  bloque de datos ya no dicen «llega en N min» ni «debía llegar». Una página
+  abierta o recargada después lee la última posición «sin actualizar» en tierra
+  en el aeródromo; sin ella, una recarga vuelve a «debía llegar» hasta la
+  lectura del proveedor. La tira del tablero todavía no antepone «aterrizó» a
+  una hora estimada.
 - **Salida en una página abierta (PAN-02).** Una salida que la página vio en el
-  aire sigue salida cuando su avión pasa a «sin actualizar» o «estimado»; en una
-  página nueva basta una posición vieja que ya pruebe la salida.
+  aire sigue salida cuando su avión pasa a «sin actualizar» o «estimado» y esa
+  posición se aleja del campo sin descender (una subida vista una vez cerca del
+  campo y luego en final corta no cuenta); en una página nueva basta una
+  posición vieja que ya pruebe la salida.
 - **La clave en «Seguir en 3D» (CN-73).** La escala de altitud, el crédito de
   adsb.fi y «Leyenda» se ven en todas las vistas, y con el panel abierto la
   escala y el crédito usan todo el ancho a la vista.
