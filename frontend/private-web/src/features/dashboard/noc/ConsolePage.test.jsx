@@ -17,6 +17,7 @@ import { DepartmentAccessProvider } from '../../access/DepartmentAccessContext';
 import { createOccShellValue, OccShellTestProvider } from '../../admin-occ/shell/testing/occShellFixtures';
 import { MDPC_LAYOUT } from '../../maps/airport/airportLayout';
 import { MODE_3D_STORAGE_KEY } from '../../maps/core/aircraft3d';
+import { landedMemory } from '../../maps/core/airborneMemory';
 import { WEATHER_SCREENS, resetWeatherChoicesForTests, setWeatherKey } from '../../maps/core/weatherChoice';
 import { createRegionWeatherScenario } from '../../maps/testing/weatherFixtures';
 import { attachStandGeometry } from '../../maps/stands/standModel';
@@ -296,6 +297,7 @@ afterEach(() => {
   resetPanelFoldsForTests();
   resetClosedArrivalsForTests();
   resetWeatherChoicesForTests();
+  landedMemory.clear();
   FakeResizeObserver.instances = [];
   laidOut?.mockRestore();
   laidOut = null;
@@ -503,6 +505,35 @@ describe('the OCC console', () => {
     expect(within(pending).getByRole('link', { name: 'Elegir posición para ZZ610' })).toHaveAttribute('href', '/admin-occ/positions-map');
     expect(within(pending).getByRole('button', { name: 'Asignar agente a ZZ500' })).toHaveTextContent(/^Asignar agente$/);
   });
+
+  it('an arrival the screens saw landed keeps «aterrizó hace» on the board and in «Pendientes» without its aircraft (CN-65)',
+    async () => {
+      // ZZ500 due 2 minutes ago, its aircraft nowhere in the air picture (parked out of the ADS-B coverage).
+      const due = ({ nowMs, stationId }) => {
+        const read = mapFlights({ now: nowMs, stationId });
+        return { ...read, flights: read.flights.map(row => (row.flightNumber !== 'ZZ500' ? row
+          : { ...row, estimatedAt: new Date(nowMs - 2 * 60_000).toISOString() })) };
+      };
+      const mapService = createSimulatedOccMapAdapter({ scenario: {
+        picture: ({ nowMs, stationId, trails }) => airPicture({ now: nowMs, stationId, trails }), flights: due,
+        tracks: { [CONSOLE_HEX.onFinal]: ({ nowMs }) => aircraftTrack({ now: nowMs, hex: CONSOLE_HEX.onFinal }) },
+      } });
+      const zz500 = due({ nowMs: Date.now(), stationId: STATION.stationId }).flights
+        .find(row => row.flightNumber === 'ZZ500' && row.direction === 'Arrival').flightKey;
+      renderConsole({ mapService });
+      await boardReady();
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente, debía llegar hace 2 min/))
+        .toBeInTheDocument());
+      cleanup();
+      // The page saw its aircraft on the ground at the field 5 minutes ago: landed then, on the board and in «Pendientes».
+      act(() => landedMemory.remember([zz500], Date.now() - 5 * 60_000));
+      renderConsole({ mapService });
+      await boardReady();
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente, aterrizó hace 5 min/))
+        .toBeInTheDocument());
+      expect(within(pendingRegion()).queryByText(/ZZ500 sin agente, debía llegar/)).not.toBeInTheDocument();
+      expect(board()).toHaveTextContent(/ZZ500MIAdesde MIAB30posición B30Aterrizóhace 5 min/);
+    });
 
   it('Importar vuelos opens the import dialog over the console', async () => {
     const services = consoleServices();
