@@ -37,9 +37,13 @@ export default function ReopenReviewSection({ detail, disabled, onReopened, onRe
   const signedOrder = !detail.serviceOrderState || detail.serviceOrderState === 'Signed' ||
     detail.serviceOrderState === 'Corrected';
   if (!signedOrder) {
+    // CN-76: an approval stood on a signed order, so «Stale» on an approved hand-off means the flight's times changed
+    // after the approval (the documents show the order as signed); the server still refuses reopening it.
     return (
       <section aria-label={t('reopen.title')} className="border-t border-occ-line pt-3">
-        <p role="note" className="text-sm text-occ-text">{t('reopen.unsigned')}</p>
+        <p role="note" className="text-sm text-occ-text">
+          {t(detail.serviceOrderState === 'Stale' ? 'reopen.changedAfterApproval' : 'reopen.unsigned')}
+        </p>
       </section>
     );
   }

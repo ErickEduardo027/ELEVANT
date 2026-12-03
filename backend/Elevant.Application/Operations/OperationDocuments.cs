@@ -231,6 +231,20 @@ public static class OperationDocumentRules
         return value.Length is >= 2 and <= 120 ? value : null;
     }
 
+    /// <summary>
+    /// CN-77(a): the airline representative's name reads as a name and a surname: at least two words of letters, of two
+    /// or more each («Ana Pérez», «José de la Cruz»); «erdgdfg», as one Service Order of run 4 was signed, is not one.
+    /// The words may join with a hyphen or an apostrophe («O'Neil», «Pérez-Gómez»); other words, such as an initial,
+    /// are allowed beside them. Words part on any white space, so a non-breaking space or a tab between them counts as
+    /// one. Only a new signature is checked: one already given stays as it was, and the same command sent again replays.
+    /// </summary>
+    public static bool IsPlausibleSignerName(string? name) =>
+        (name ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Count(IsNameWord) >= 2;
+
+    private static bool IsNameWord(string word) =>
+        word.Count(char.IsLetter) >= 2 && char.IsLetter(word[0]) && char.IsLetter(word[^1]) &&
+        word.All(character => char.IsLetter(character) || character is '-' or '\'' or '’');
+
     public static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(character => character is (>= '0' and <= '9') or (>= 'a' and <= 'f'));
 
@@ -281,9 +295,26 @@ public sealed class OperationDocumentHandler(IActorContextResolver actors, IOper
             return (null, RampOperationsFailure.InvalidRequest, null);
         var (stations, failure) = await RampStationsAsync(accountId, cancellationToken);
         if (failure is not null) return (null, failure, null);
+        // CN-77(a): the airline representative signs with a name and a surname. A signature ELEVANT already holds with
+        // this name, on this content, is the same command sent again (its answer was lost): it goes on to the store,
+        // which replays its receipt, instead of being refused by a rule newer than the signature.
+        if (role == OperationSignatureRole.AirlineRepresentative && !OperationDocumentRules.IsPlausibleSignerName(name) &&
+            !await AlreadySignedAsync(accountId, stations!, operationId, kind, role, name, documentSha256!,
+                cancellationToken))
+            return (null, RampOperationsFailure.InvalidRequest, null);
         return Map(await store.SignAsync(new OperationDocumentSignRequest(accountId, stations!, operationId, kind, role, name,
             documentSha256!, normalized, signedAt.ToUniversalTime(), installationId, idempotencyKey, requestId, identification),
             cancellationToken));
+    }
+
+    private async Task<bool> AlreadySignedAsync(Guid accountId, IReadOnlyCollection<Guid> stations, Guid operationId,
+        OperationDocumentKind kind, OperationSignatureRole role, string name, string documentSha256,
+        CancellationToken cancellationToken)
+    {
+        var view = await store.ReadForAgentAsync(accountId, stations, operationId, cancellationToken);
+        return view?.Documents.Any(document => document.Content.Kind == kind && document.Signatures.Any(signature =>
+            signature.Role == role && string.Equals(signature.SignerName, name, StringComparison.Ordinal) &&
+            string.Equals(signature.DocumentSha256, documentSha256, StringComparison.Ordinal))) == true;
     }
 
     public async Task<(OperationDocumentsView? Data, RampOperationsFailure? Failure, string? Code)> RecordDamageMarkAsync(

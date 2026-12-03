@@ -256,7 +256,7 @@ public sealed class DevelopmentDataSeeder(ElevantDbContext context)
             () => Stamp(new EquipmentType
             {
                 Code = "GPU",
-                Name = "Ground power unit",
+                Name = "Unidad generadora de energía (GPU)",
                 RequiresQualification = true,
                 IsActive = true,
             }, "20000000-0000-7000-8000-000000000007"),

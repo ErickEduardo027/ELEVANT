@@ -158,6 +158,24 @@ describe('DemoFlightsPanel (ADR-0041)', () => {
     expect(screen.queryByText('Vuelos demo de hoy')).not.toBeInTheDocument();
   });
 
+  it('names in Spanish the cities the flight feed stored in English, by their airport (CN-72)', async () => {
+    const airport = (iataCode, city) => ({ iataCode, icaoCode: `X${iataCode}`, name: `${city} Airport`, city,
+      countryCode: 'XX' });
+    loadDemoFlightOptions.mockResolvedValue(options({ airports: [airport('FRA', 'Frankfurt-am-Main'),
+      airport('HAV', 'Havana'), airport('MEX', 'Mexico City'), airport('MIA', 'Miami'), airport('YXU', 'London')] }));
+    renderPanel();
+    await screen.findByRole('form', { name: 'Disparar vuelo demo' });
+
+    const labels = field => within(within(form()).getByLabelText(field)).getAllByRole('option')
+      .map(option => option.textContent);
+    expect(labels('Origen')).toEqual(['FRA · Fráncfort del Meno', 'HAV · La Habana', 'MEX · Ciudad de México',
+      'MIA · Miami', 'YXU · London']);
+    expect(labels('Destino de la salida')).toEqual(['El mismo aeropuerto', 'FRA · Fráncfort del Meno',
+      'HAV · La Habana', 'MEX · Ciudad de México', 'MIA · Miami', 'YXU · London']);
+    // The code is still what the form sends.
+    expect(within(form()).getByLabelText('Origen')).toHaveValue('MIA');
+  });
+
   it('triggers a demo flight with the defaults and its Idempotency-Key and says when it parks', async () => {
     createDemoFlight.mockResolvedValue(flight());
     renderPanel();

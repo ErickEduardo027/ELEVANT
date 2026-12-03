@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ClockSkewNotice } from '../components/flight-report/clock-skew-notice';
 import { ConnectionBadge } from '../components/flight-report/connection-badge';
 import { PrimaryButton } from '../components/ui';
 import {
@@ -105,6 +106,7 @@ export default function SyncScreen() {
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <View style={styles.header}>
         <ConnectionBadge />
+        <ClockSkewNotice />
         <Text style={styles.summary}>
           {items.length === 0 ? 'Todo lo que registraste ya está confirmado en ELEVANT.'
             : `${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} de envío · ${items.length - pending} por revisar`}

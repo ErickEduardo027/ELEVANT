@@ -44,6 +44,14 @@ describe('ReopenReviewSection (3-H)', () => {
       'La Orden de Servicio de esta aprobación no está firmada: no se puede reabrir.');
   });
 
+  it('says an approved order whose flight time changed after the approval was signed, not unsigned (CN-76)', () => {
+    renderSection({ detail: { ...approved, serviceOrderState: 'Stale' } });
+    expect(screen.queryByRole('button', { name: 'Reabrir revisión' })).not.toBeInTheDocument();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('La Orden de Servicio se aprobó firmada, pero la hora del vuelo cambió después de aprobar');
+    expect(note).not.toHaveTextContent('no está firmada');
+  });
+
   it('reopens with a reason, the version OCC saw and the intent key', async () => {
     const user = userEvent.setup();
     mocks.reopen.mockResolvedValue({ operationId, submissionId: '70000000-0000-0000-0000-000000000021',

@@ -48,6 +48,7 @@ jest.mock('../src/utils/layout-class', () => ({ useLayoutClass: () => mockLayout
 const { DeviceEventEmitter, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet } = require('react-native');
 const { DocumentsPanel } = require('../src/components/documents/operation-documents');
 const { SignaturePad } = require('../src/components/documents/signature-pad');
+const { SheetFrame } = require('../src/components/sheet-frame');
 const { colors } = require('../src/theme/colors');
 
 const OPERATION_ID = '70000000-0000-4000-8000-000000000001';
@@ -97,7 +98,10 @@ async function render(documents = [serviceOrder()], { editable = true, execution
 const press = async node => { await renderer.act(async () => { node.props.onPress(); }); };
 const textOf = node => [].concat(node.props.children)
   .filter(child => typeof child === 'string' || typeof child === 'number').join('');
-const modal = tree => tree.root.findAll(node => node.type === 'Modal')[0];
+/** The sheet on screen: CN-78 keeps a closed sheet mounted and hidden, which is not on screen. */
+const modal = tree => tree.root.findAll(node => node.type === 'Modal' && node.props.visible === true)[0];
+/** The sheets mounted, shown or hidden (the test renderer's Modal leaves a hidden one out of the host tree). */
+const mountedModals = tree => tree.root.findAll(node => node.type === SheetFrame);
 const scroll = tree => modal(tree).findAll(node => node.type === 'RCTScrollView')[0];
 const contains = (container, node) => container.findAll(candidate => candidate === node).length > 0;
 /** A PrimaryButton of the sheet, by its title. */
@@ -395,6 +399,36 @@ describe('guards', () => {
     expect(mockSign).toHaveBeenCalledWith(OPERATION_ID, 'ServiceOrder', 'AirlineRepresentative', 'Ana Pérez', SHA,
       [[0.1, 0.15, 0.2, 0.3], [0.7, 0.3, 0.8, 0.45]], undefined);
     expect(modal(tree)).toBeUndefined();
+  });
+
+  test('CN-77(a): the airline representative signs with a name and a surname, said beside the field', async () => {
+    const tree = await render();
+    await openSheet(tree);
+    await drawStroke(tree, [[60, 30], [120, 60]]);
+    const texts = () => JSON.stringify(modal(tree).findAll(node => node.type === 'Text').map(textOf));
+    for (const name of ['erdgdfg', 'Ana', 'Ana P.', 'asd123 qwe456']) {
+      await type(tree, 'Nombre de quien firma', name);
+      expect(texts()).toContain('Escribe nombre y apellido de quien firma, como Ana Pérez.');
+      expect(sheetButton(tree, 'FIRMAR').props.disabled).toBe(true);
+    }
+    await type(tree, 'Nombre de quien firma', 'José de la Cruz');
+    expect(texts()).not.toContain('Escribe nombre y apellido de quien firma, como Ana Pérez.');
+    expect(sheetButton(tree, 'FIRMAR').props.disabled).toBe(false);
+    await press(sheetButton(tree, 'FIRMAR'));
+    expect(mockSign).toHaveBeenCalledWith(OPERATION_ID, 'ServiceOrder', 'AirlineRepresentative', 'José de la Cruz', SHA,
+      [[0.1, 0.15, 0.2, 0.3]], undefined);
+  });
+
+  test('CN-77(a): a non-breaking space or a tab between the words reaches ELEVANT as a plain space', async () => {
+    const tree = await render();
+    await openSheet(tree);
+    await drawStroke(tree, [[60, 30], [120, 60]]);
+    // ELEVANT splits the name only on plain spaces: «Ana Pérez» would reach it as one word and be refused.
+    await type(tree, 'Nombre de quien firma', ' Ana Pérez\tGómez ');
+    expect(sheetButton(tree, 'FIRMAR').props.disabled).toBe(false);
+    await press(sheetButton(tree, 'FIRMAR'));
+    expect(mockSign).toHaveBeenCalledWith(OPERATION_ID, 'ServiceOrder', 'AirlineRepresentative', 'Ana Pérez Gómez', SHA,
+      [[0.1, 0.15, 0.2, 0.3]], undefined);
   });
 
   test('the charter request asks for the ID or passport and signs it normalized (ADR-0033)', async () => {
@@ -873,5 +907,40 @@ describe('stand display code and the coordinator signature (CN-51, CN-36)', () =
         state: 'pending', attempts: 0, createdAt: '2026-10-05T15:00:00.000Z', command: { kind: 'signature',
           operationId: OPERATION_ID, documentKind: 'FlightReport', role: 'Coordinator', signerName: 'Riley Ramp' } }] });
       expect(notRequiredIn(tree.root)).toHaveLength(0);
+    });
+});
+
+// CN-78: closing the signature sheet without signing (CANCELAR, «Cerrar sin firmar» or Android's back button) left
+// FIRMAR without a sheet until the agent changed tabs. The sheet no longer leaves the screen while shown: it hides,
+// stays mounted, and each FIRMAR opens a new one with its fields empty.
+describe('FIRMAR opens the sheet again after closing it without signing (CN-78)', () => {
+  const closings = [
+    ['CANCELAR', tree => press(sheetButton(tree, 'CANCELAR'))],
+    ['«Cerrar sin firmar»', tree => press(closeButton(tree))],
+    ['Android’s back button', tree => renderer.act(async () => { modal(tree).props.onRequestClose(); })],
+  ];
+
+  test.each(closings)('after %s the sheet hides without leaving the screen, and FIRMAR shows it again, empty',
+    async (_name, close) => {
+      const tree = await render();
+      await openSheet(tree);
+      await type(tree, 'Nombre de quien firma', 'Ana Pérez');
+      await close(tree);
+      expect(modal(tree)).toBeUndefined();
+      // Hidden, not taken off the screen while shown.
+      expect(mountedModals(tree)).toHaveLength(1);
+      expect(mountedModals(tree)[0].props.visible).toBe(false);
+
+      for (let round = 0; round < 2; round++) {
+        await openSheet(tree);
+        expect(modal(tree)).toBeDefined();
+        expect(mountedModals(tree)).toHaveLength(1);
+        const name = modal(tree).findAll(node => node.props.accessibilityLabel === 'Nombre de quien firma' &&
+          typeof node.props.onChangeText === 'function')[0];
+        expect(name.props.value).toBe('');
+        await close(tree);
+        expect(modal(tree)).toBeUndefined();
+      }
+      expect(mockSign).not.toHaveBeenCalled();
     });
 });

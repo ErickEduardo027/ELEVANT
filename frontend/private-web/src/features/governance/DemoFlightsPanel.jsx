@@ -15,6 +15,7 @@ import {
   clockTime, countdownText, demoFlightAction, demoFlightPhase, isMoving, operationOpenAfterDeparture, operationStatusLabel,
   phaseLabel, serverClockOffset,
 } from './demoFlightStatus';
+import { airportCityName } from './airportCityNames';
 import { reasonsSentence, standReasonText } from './demoStandReasons';
 
 const card = 'rounded-xl border border-black/5 bg-white p-5 dark:border-white/5 dark:bg-surface-dark-card';
@@ -98,8 +99,12 @@ function defaultSizedWindow({ aircraftTypes, limits }) {
 /** A station as «Estación» offers it: «PUJ · Punta Cana». */
 const stationOption = station => ({ value: station.id, label: `${station.code} · ${station.name}` });
 
-/** An airport as «Origen» and «Destino de la salida» offer it: «MIA · Miami». */
-const airportOption = airport => ({ value: airport.iataCode, label: `${airport.iataCode} · ${airport.city}` });
+/**
+ * An airport as «Origen» and «Destino de la salida» offer it: «MIA · Miami», with the city in Spanish when the provider
+ * wrote it in English (CN-72): «HAV · La Habana».
+ */
+const airportOption = airport => ({ value: airport.iataCode,
+  label: `${airport.iataCode} · ${airportCityName(airport)}` });
 
 /** An aircraft type by its code first, as OCC's importer also names it (N37): «A320 · Airbus A320». */
 const aircraftTypeLabel = type => `${type.icaoCode} · ${type.manufacturer} ${type.model}`;

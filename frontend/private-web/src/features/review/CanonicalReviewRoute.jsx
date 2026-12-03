@@ -4,6 +4,7 @@ import { useAppSearchParams as useSearchParams } from '../../hooks/useAppSearchP
 import { useAuth } from '../auth/AuthContext';
 import { selectOccStationScopes } from '../admin-occ/useOccStation';
 import { useOccReviewChangeVersion } from '../admin-occ/useOccReviewQueue';
+import { requestNotificationsRefresh } from '../notifications/useNotificationBadge';
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { createCommandKeyHolder } from '../../services/commandKeys';
@@ -386,6 +387,10 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
       // CN-33: the row leaves «Por revisar» at once and a toast confirms the decision wherever the page is scrolled.
       setQueue(previous => withDecidedRow(previous, current.operationId, decision));
       showToast(decision === 'Approved' ? t('decision.approved') : t('decision.returned'), 'success');
+      // CN-71: the decision marks its «Operación entregada para revisión» notices read on the server, which announces
+      // each one on the recipient's «notifications» stream. This tab does not wait for that announcement: the OCC shell
+      // re-reads its notices now, so «Revisión N» in the rail drops here even if the cursor feed arrives late.
+      requestNotificationsRefresh();
       onSelectOperation(null, { replace: true });
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -541,7 +546,9 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
                   <p>{t('detail.plannedStart', { date: dateTime(current.plannedStartAt, current.ianaTimeZone, locale) })}<br />{t('detail.actualStart', { date: dateTime(current.actualStartAt, current.ianaTimeZone, locale) })}</p>
                   <p>{t('detail.plannedEnd', { date: dateTime(current.plannedEndAt, current.ianaTimeZone, locale) })}<br />{t('detail.actualEnd', { date: dateTime(current.actualEndAt, current.ianaTimeZone, locale) })}</p>
                 </div>
-                {current.serviceOrderState && <p className="text-sm">{t('detail.serviceOrder')}: <strong className="font-semibold">{serviceOrderStateLabel(current.serviceOrderState, language)}</strong></p>}
+                {/* CN-76: an approved hand-off stood on a signed order; «Stale» there is the flight's time changing after it. */}
+                {current.serviceOrderState && <p className="text-sm">{t('detail.serviceOrder')}: <strong className="font-semibold">{current.status === 'Approved' && current.serviceOrderState === 'Stale'
+                  ? t('detail.serviceOrderChangedAfterApproval') : serviceOrderStateLabel(current.serviceOrderState, language)}</strong></p>}
                 {current.reopening && <div role="note" className="flex items-start gap-2 rounded-md border border-occ-line bg-occ-warn-soft p-3 text-sm text-occ-text">
                   <OccGlyph name="attention" className="mt-0.5" />
                   <div className="min-w-0">

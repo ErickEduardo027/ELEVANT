@@ -6,9 +6,17 @@
  * missing MTOW holds neither the signature nor the hand-off, and the server has no rule for it.
  */
 export const PASSENGERS_MIN = 0;
+/** More than any cabin holds: an A380 seats 853 at most. */
 export const PASSENGERS_MAX = 999;
-export const MTOW_MIN_KG = 1_000;
-export const MTOW_MAX_KG = 700_000;
+/**
+ * CN-77(a): the MTOW any aircraft the ramp meets can have, without a catalog of MTOW by type: from a light business
+ * jet of a charter (a Phenom 300 takes off at about 8,150 kg) to the A380 (575,000 kg). 1,000 kg, as typed for an
+ * A320 in run 4, is not one. The tablet holds a new or changed MTOW to it; ELEVANT keeps its wider range (1,000 to
+ * 700,000 kg, `RampExecutionPolicy.HasValidFlightData`), so a command saved before is never refused when it is sent
+ * again.
+ */
+export const MTOW_MIN_KG = 5_000;
+export const MTOW_MAX_KG = 600_000;
 const REGISTRATION = /^[A-Z0-9-]{2,10}$/;
 
 /** The numbers of the flight data that the forms print; the registration is text. */
@@ -76,15 +84,20 @@ const PASSENGERS_OUT_OF_RANGE = `Debe ser de ${PASSENGERS_MIN} a ${PASSENGERS_MA
 const MTOW_NOT_WHOLE = 'Escribe los kg con un número entero, sin puntos ni decimales.';
 const MTOW_OUT_OF_RANGE = `Debe ser de ${kg(MTOW_MIN_KG)} a ${kg(MTOW_MAX_KG)} kg.`;
 const REGISTRATION_INVALID = 'Usa de 2 a 10 letras, números o guiones, como HI1055.';
-/** An MTOW from 1 to 999 is almost surely in tonnes: the message says what it would be in kg. */
+/** An MTOW that is in range once read in tonnes (5 to 600) is almost surely tonnes: the message says it in kg. */
 const inTonnes = (value: number) => `¿Toneladas? El MTOW va en kg: ${value} t son ${kg(value * 1_000)} kg.`;
 
 /**
  * Validates what the agent typed, field by field: `values` is what travels (null for a field that is empty or wrong)
  * and `errors` has one message per wrong field, with its range. Nothing is saved while `errors` has one.
+ *
+ * `savedMtowKg` is the MTOW ELEVANT already holds. Every save sends all the values, so an MTOW saved before CN-77(a)
+ * outside today's range (1,000 kg for an A320 in run 4) travels again, unchanged, with a passenger correction: it is
+ * taken as it is, as ELEVANT takes it, and only an MTOW the agent changes is held to the range.
  */
 export function validateFlightDataDraft(
   draft: FlightDataDraft,
+  savedMtowKg?: number | null,
 ): Readonly<{ values: FlightDataValues; errors: FlightDataErrors }> {
   const errors: Partial<Record<FlightDataField, string>> = {};
   const passengers = (field: 'passengersIn' | 'passengersOut') => {
@@ -105,7 +118,9 @@ export function validateFlightDataDraft(
   let mtowKg: number | null = null;
   const mtow = parseWholeNumber(draft.mtowKg);
   if (!mtow.ok) errors.mtowKg = MTOW_NOT_WHOLE;
-  else if (mtow.value !== null && mtow.value >= 1 && mtow.value < MTOW_MIN_KG) errors.mtowKg = inTonnes(mtow.value);
+  else if (mtow.value !== null && mtow.value === savedMtowKg) mtowKg = mtow.value;
+  else if (mtow.value !== null && mtow.value * 1_000 >= MTOW_MIN_KG && mtow.value * 1_000 <= MTOW_MAX_KG)
+    errors.mtowKg = inTonnes(mtow.value);
   else if (mtow.value !== null && (mtow.value < MTOW_MIN_KG || mtow.value > MTOW_MAX_KG)) errors.mtowKg = MTOW_OUT_OF_RANGE;
   else mtowKg = mtow.value;
 

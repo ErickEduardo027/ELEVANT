@@ -80,6 +80,10 @@ export const RampServiceExecutionCard = memo(function RampServiceExecutionCard({
   const shownNotice = notice && !(confirmation && (target !== null || dismissedNotice === notice)) ? notice : undefined;
   const dismissConfirmation = () => { if (confirmation) setDismissedNotice(notice ?? null); };
 
+  // CN-67: every re-read of the operation hands the card a new copy of the same service; only a service whose state
+  // changed (or a change kept on the tablet) resets the form, so a periodic re-read never closes it under the agent's
+  // tap on CONFIRMAR, which then sent nothing and said nothing.
+  const serviceState = `${service.id}|${service.status}|${service.executedQuantity}|${service.contractedQuantity}|${service.billingUnit}`;
   useEffect(() => {
     const pendingTarget = pending?.request.targetStatus;
     const nextTarget = pendingTarget && pendingTarget !== 'InProgress'
@@ -89,7 +93,8 @@ export const RampServiceExecutionCard = memo(function RampServiceExecutionCard({
     setQuantity(initialQuantity(service, nextTarget, pending));
     setNote(pending?.request.note ?? '');
     setValidationRequested(false);
-  }, [pending, service]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- CN-67: the service's state, not each copy of it.
+  }, [pending, serviceState]);
 
   // S5 (D-S5): the unit in Spanish, never its code; a unit that counts things takes whole numbers only, but the
   // contracted quantity the card proposes is accepted even when it is fractional.

@@ -27,7 +27,8 @@ const ORIENTATIONS: NonNullable<ModalProps['supportedOrientations']> = [
  * actions in one row; in compact it stacks them. The safe area keeps header and footer clear of the system bars,
  * which a modal draws under on Android (edge to edge). The keyboard lifts the footer and shortens the body.
  */
-export function SheetFrame({ eyebrow, title, closeLabel, onClose, scrollEnabled = true, footerNote, actions, children }: {
+export function SheetFrame({ eyebrow, title, closeLabel, onClose, scrollEnabled = true, footerNote, actions, children,
+  visible = true }: {
   /** A short line above the title, such as the role that signs. */
   eyebrow?: string;
   title: string;
@@ -42,10 +43,15 @@ export function SheetFrame({ eyebrow, title, closeLabel, onClose, scrollEnabled 
   /** The sheet's buttons, the main one last. */
   actions: ReactNode;
   children: ReactNode;
+  /**
+   * CN-78: false hides the sheet and keeps it mounted. Android drops a modal that is taken off the screen while still
+   * shown, and the next one may never appear; a sheet that reopens hides itself instead.
+   */
+  visible?: boolean;
 }) {
   const inRow = useLayoutClass() !== 'compact';
   return (
-    <Modal animationType="slide" visible onRequestClose={onClose} supportedOrientations={ORIENTATIONS}>
+    <Modal animationType="slide" visible={visible} onRequestClose={onClose} supportedOrientations={ORIENTATIONS}>
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} style={styles.safe} accessibilityViewIsModal
         onAccessibilityEscape={onClose}>
         {/* The modal's window does not shrink for the keyboard: with edgeToEdgeEnabled RN 0.81 draws it edge to edge,

@@ -119,6 +119,29 @@ export function flightPhase(
   return 'scheduled';
 }
 
+type MilestoneAt = Readonly<{ code: string; actualAt?: string | null }>;
+
+/** The time of the operation's recorded PUSHBACK milestone, or null while it is not recorded. */
+export function pushbackAt(milestones: readonly MilestoneAt[] | null | undefined) {
+  const recorded = (milestones ?? []).find(item => item.code === 'PUSHBACK' && instant(item.actualAt) !== null);
+  return recorded?.actualAt ?? null;
+}
+
+/**
+ * CN-68: the turnaround as the board reads it. Once the agent records the push-back, the departure's actual time (ATD)
+ * is the push-back's: the aircraft is off the block, as the Service Order prints it. The leg's own actual time from
+ * ELEVANT is the take-off on the runway (a few minutes later, after the taxi), so the push-back wins while it is
+ * recorded. Without a push-back the turnaround is ELEVANT's, untouched.
+ */
+export function boardTurnaround(
+  operation: Pick<RampAssignedOperationResponse, 'turnaround'> & { milestones?: readonly MilestoneAt[] | null },
+): RampAssignedOperationResponse['turnaround'] {
+  const { turnaround } = operation;
+  const offBlock = pushbackAt(operation.milestones);
+  if (!offBlock || !turnaround.departure || turnaround.departure.actualAt === offBlock) return turnaround;
+  return { ...turnaround, departure: { ...turnaround.departure, actualAt: offBlock } };
+}
+
 /** Where the phase sits on the strip: «Puertas cerradas» is still boarding's step. */
 export function flightPhaseStep(phase: FlightPhase) {
   if (phase === 'closed') return FLIGHT_PHASE_STEPS.indexOf('boarding');
@@ -150,7 +173,8 @@ export type NextEvent = Readonly<{ text: string; tone: Tone; icon: 'airplane' | 
 
 /**
  * The countdown to the next movement: «Llega en 25 min», «Sale en 1 h 5 min»; once its time passed without an
- * actual, «Llegada prevista hace 4 min». Null when nothing is pending (both legs happened or the flight is cancelled).
+ * actual, «Llegada prevista hace 4 min». Null when nothing is pending (both legs happened, the push-back is recorded
+ * or the flight is cancelled).
  */
 export function nextEvent(
   operation: Pick<RampAssignedOperationResponse, 'turnaround' | 'operation'> & { milestones?: readonly MilestoneLike[] | null },
@@ -158,7 +182,8 @@ export function nextEvent(
 ): NextEvent | null {
   const phase = flightPhase(operation);
   if (phase === 'cancelled' || phase === 'departed') return null;
-  const { arrival, departure } = operation.turnaround;
+  // CN-68: after the push-back the departure happened; no countdown is left to it.
+  const { arrival, departure } = boardTurnaround(operation);
   const arrived = Boolean(arrival?.actualAt) || phase !== 'scheduled' && phase !== 'enroute';
   const leg = arrival && !arrived ? arrival : departure && !departure.actualAt ? departure : null;
   if (!leg) return null;

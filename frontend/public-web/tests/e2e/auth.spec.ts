@@ -82,6 +82,12 @@ for (const step of ["code", "password"] as const) {
 test("retired /dev-airline route is not available", async ({ page }) => {
   const response = await page.goto("/dev-airline");
   expect(response?.status()).toBe(404);
+  // CN-72: la 404 del sitio público está en español y devuelve a inicio.
+  await expect(page.getByRole("heading", { level: 1, name: "No encontramos esta página." })).toBeVisible();
+  await expect(page).toHaveTitle("Página no encontrada · ELEVANT");
+  await expect(page.getByText(/could not be found/i)).toHaveCount(0);
+  await page.getByRole("link", { name: "Volver al inicio" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("legacy registration URL joins the real commercial intake", async ({ page }) => {

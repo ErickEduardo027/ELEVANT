@@ -104,6 +104,8 @@ public sealed partial class SqlServerMigrationTests
                 bridge.Version), Guid.NewGuid(), ct));
         Assert.Null(renamed.Failure);
         var gpu = Assert.Single(equipment.EquipmentTypes, item => item.Code == "GPU");
+        // CN-72: the seed names the qualification equipment in Spanish, as Gestión Humana reads it in its notices.
+        Assert.Equal("Unidad generadora de energía (GPU)", gpu.Name);
         Assert.True(gpu.InUse);
         Assert.Equal("code_in_use", (await Settings(store => store.UpdateEquipmentTypeAsync(HumanResourcesAccount, gpu.Id,
             new UpdateEquipmentTypeInput("GPU-2", gpu.Name, gpu.RequiresQualification, true, gpu.Version), Guid.NewGuid(),

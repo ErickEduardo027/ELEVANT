@@ -56,6 +56,14 @@ public sealed class FlightReportTests
     [InlineData(null, null, null, null, true)]
     [InlineData(1000, 0, null, null, false)]
     [InlineData(0, 0, 500, null, false)]
+    // CN-77(a): the tablet holds a new MTOW to 5,000–600,000 kg; ELEVANT keeps 1,000–700,000 so a command it accepted
+    // before replays and an MTOW saved before travels unchanged with a passenger correction.
+    [InlineData(100, 100, 1_000, null, true)]
+    [InlineData(0, 0, 999, null, false)]
+    [InlineData(0, 0, 700_000, null, true)]
+    [InlineData(0, 0, 700_001, null, false)]
+    [InlineData(-1, 0, null, null, false)]
+    [InlineData(999, 999, null, null, true)]
     [InlineData(0, 0, null, "hi 1055", false)]
     public void FlightDataHasPlausibleRanges(int? passengersIn, int? passengersOut, int? mtowKg, string? registration,
         bool expected) =>
