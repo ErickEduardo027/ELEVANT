@@ -3620,11 +3620,13 @@ en la actualización del 9 de diciembre de 2026 de
   vez por segundo.
 - **Etiqueta, anillos y placa con el avión.** Mientras la capa 3D no las
   dibuja, la etiqueta, el anillo de selección, el anillo de estimado y la placa
-  «Demo» del avión seguido se mueven cada fotograma con él; el resto del
-  tráfico conserva el ritmo de escritura de CN-18. Con «Seguir en 3D», una vez
-  que la capa dibujó al seguido completo, ya no devuelve esas marcas al GeoJSON
-  mientras compila una malla: se acaban la etiqueta doble y el anillo que
-  parpadeaba.
+  «Demo» del avión seguido se mueven con él entre escrituras, como mucho cada
+  100 ms y nunca cada fotograma (CN-18: cada escritura recoloca toda la fuente
+  del tráfico); el resto del tráfico conserva el ritmo de escritura de CN-18.
+  Con «Seguir en 3D», una vez que la capa dibujó al seguido completo, ya no
+  devuelve sus marcas al GeoJSON mientras compila una malla: se acaban la
+  etiqueta doble y el anillo que parpadeaba. Solo las del seguido: un avión
+  nuevo cuya malla aún compila conserva su icono GeoJSON (HOTFIX-3D).
 - **Diagnóstico.** El contenedor del mapa lleva `data-occ-traffic-animated` y
   `data-occ-traffic-write-ms`, sin texto visible en el OCC.
 - **Medición.** `tests/visual/lab/map-lab.follow-fluency.spec.mjs` mide la
