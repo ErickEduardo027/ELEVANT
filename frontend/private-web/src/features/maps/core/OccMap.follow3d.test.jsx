@@ -1019,9 +1019,10 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
   });
 
   // C4F step 2 (7-dic: a doubled «CM9007» tag, a blinking ring): with the layer not animating the traffic, the followed
-  // aircraft's GeoJSON point (its silhouette, tag, rings and «Demo» plate) moves where each frame draws it, between two
-  // writes too, and stays under the camera; the rest of the traffic keeps the writes' pace.
-  it('moves the followed aircraft\'s GeoJSON marks with the 3D camera every frame between two writes (C4F)', () => {
+  // aircraft's GeoJSON point (its silhouette, tag, rings and «Demo» plate) moves where the frame draws it between two
+  // writes too, as the chosen route does: at most every 100 ms (CN-18, review: never every frame, each write lays out
+  // the whole traffic source again); the rest of the traffic keeps the writes' pace.
+  it('moves the followed aircraft\'s GeoJSON marks with the 3D camera between two writes, never every frame (C4F)', () => {
     const { frames, server, aircraftAt, map } = renderFollow3d({ live: true });
     act(() => { screen.getByRole('button', { name: 'start' }).click(); });
     const frame = () => {
@@ -1041,8 +1042,15 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
     const between = samples.slice(1).map((sample, index) => ({ ...sample,
       moved: haversineM(sample.point, samples[index].point) })).filter(sample => !sample.written);
     expect(between.length).toBeGreaterThan(20);
+    const marks = between.filter(sample => sample.diffs.length > 0);
+    // About a second: the marks move between the writes several times, at most ten (every 100 ms), not every frame.
+    expect(marks.length).toBeGreaterThanOrEqual(4);
+    expect(marks.length).toBeLessThanOrEqual(11);
+    for (const sample of marks) expect(sample.moved).toBeGreaterThan(0.01);
+    // The whole second, the traffic source: the writes of CN-18 plus the followed marks' ten at most.
+    const written = samples.filter(sample => sample.written).length;
+    expect(samples.reduce((sum, sample) => sum + sample.diffs.length, 0)).toBeLessThanOrEqual(written + 11);
     for (const sample of between) {
-      expect(sample.moved).toBeGreaterThan(0.01);
       // One feature, the followed one: nothing else of the traffic is written between the writes.
       for (const diff of sample.diffs) {
         expect(diff.add).toEqual([]);
@@ -1052,8 +1060,42 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
     }
   });
 
-  it('keeps the followed aircraft\'s GeoJSON marks where the 2D «Seguir» frames it, every frame (C4F)', () => {
+  // C4F (review): under reduced motion, the layer not animating, the loop ticks once a second without interpolating: the
+  // 2D «Seguir» frames the aircraft where the last write drew it, and its GeoJSON marks are not moved between writes.
+  it('under reduced motion frames the followed aircraft where its write drew it and does not move its marks (C4F)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('matchMedia', media => ({ matches: media === '(prefers-reduced-motion: reduce)', addEventListener() {},
+      removeEventListener() {} }));
+    try {
+      const { server, frames, aircraftAt, map } = renderFollow3d();
+      act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+      frames.run();
+      const source = map.getSource('occ-traffic');
+      let framed = 0;
+      for (let count = 0; count < 6; count += 1) {
+        const plans = controllerOptions.plans;
+        const calls = source.updateDataCalls.length;
+        const before = followCameraSpy.fn.mock.calls.length;
+        server.at += 1_000;
+        act(() => { vi.advanceTimersByTime(1_000); });
+        // The traffic's own writes only (one diff each at most): the followed marks are not moved on top of them.
+        expect(source.updateDataCalls.length - calls).toBeLessThanOrEqual(controllerOptions.plans - plans);
+        const call = followCameraSpy.fn.mock.calls.slice(before).at(-1);
+        if (!call) continue;
+        framed += 1;
+        // The framing's aircraft is the GeoJSON point the write left, not one taken from the keyframes.
+        expect(haversineM([call[0].aircraft.lon, call[0].aircraft.lat], aircraftAt().geometry.coordinates))
+          .toBeLessThan(1e-6);
+      }
+      expect(framed).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the followed aircraft\'s GeoJSON marks near where the 2D «Seguir» frames it, never writing every frame (C4F)', () => {
     const { server, frames, aircraftAt, map } = renderFollow3d();
+    const source = map.getSource('occ-traffic');
     act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
     const frame = () => {
       server.at += 16;
@@ -1063,6 +1105,7 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
     const gaps = [];
     const points = new Set();
     const plans = controllerOptions.plans;
+    const calls = source.updateDataCalls.length;
     for (let count = 0; count < 62; count += 1) {
       const before = followCameraSpy.fn.mock.calls.length;
       frame();
@@ -1075,9 +1118,12 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
     const written = controllerOptions.plans - plans;
     expect(written).toBeGreaterThan(0);
     expect(gaps.length).toBeGreaterThan(50);
-    // The marks sit on the aircraft the camera frames (a quarter of a pixel at most), not where the last write left it.
-    for (const gap of gaps) expect(gap).toBeLessThan(0.26);
-    // At this zoom it moves a quarter of a pixel in a frame or two: many more points than writes of the traffic.
-    expect(points.size).toBeGreaterThan(written * 3);
+    // The marks stay near the aircraft the camera frames (what it moves in 100 ms, about a pixel at this zoom), not
+    // where the last write left it.
+    for (const gap of gaps) expect(gap).toBeLessThan(1.5);
+    // More points than writes of the traffic, but the source is not written every frame (CN-18, review): the writes
+    // plus the followed marks' ten a second at most.
+    expect(points.size).toBeGreaterThan(written);
+    expect(source.updateDataCalls.length - calls).toBeLessThanOrEqual(written + 11);
   });
 });

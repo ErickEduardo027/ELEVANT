@@ -624,6 +624,45 @@ describe('OccMap animated traffic (PR M2)', () => {
     expect(moves.every(move => move > 0)).toBe(true);
   });
 
+  // C4F (review): before the layer draws a whole animated frame (the fly-in, programs compiling) it does not draw the
+  // followed aircraft's marks, so they move between the writes; at most every 100 ms, never every frame (CN-18).
+  it('«Seguir en 3D» before the layer draws a whole frame writes the traffic at most a dozen times a second', async () => {
+    hoisted.createCanvas = fakeCanvas;
+    vi.stubGlobal('Path2D', class Path2D {});
+    const frames = controlledFrames();
+    const { server, traffic } = demoTraffic();
+    function Start() {
+      const { follow } = useOccMap();
+      return <button type="button" onClick={() => follow.three.start()}>start</button>;
+    }
+    render(<OccMap defaultView="airfield" traffic={traffic} selection={{ kind: 'flight', id: TRAFFIC_FLIGHT_KEY.demoArrival }}
+      mapOptions={{ fadeDuration: 0 }}><Start /></OccMap>);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    server.at += 16;
+    frames.run();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    await settle();
+    for (let frame = 0; frame < 125; frame += 1) {
+      server.at += 16;
+      frames.run();
+    }
+    const source = map.getSource('occ-traffic');
+    const writes = source.updateDataCalls.length;
+    const centers = [];
+    for (let frame = 0; frame < 62; frame += 1) {
+      server.at += 16;
+      frames.run();
+      centers.push(map.getCenter().toArray());
+    }
+    // About a second: twice a second the traffic, and the followed marks at most every 100 ms (it was every frame).
+    expect(source.updateDataCalls.length - writes).toBeLessThanOrEqual(3 + 11);
+    const moves = centers.slice(1).map((center, index) => Math.hypot(center[0] - centers[index][0],
+      center[1] - centers[index][1]));
+    expect(moves.every(move => move > 0)).toBe(true);
+  });
+
   it('follows in 2D and draws the chosen route from where each frame draws the aircraft, between the writes too', async () => {
     hoisted.createCanvas = fakeCanvas;
     vi.stubGlobal('Path2D', class Path2D {});

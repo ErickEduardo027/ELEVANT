@@ -279,9 +279,11 @@ const ANIMATED_TRAFFIC_WRITE_MS = 500;
 // ROUTE_FRAME_MS and ROUTE_MOVE_PX as before), in 2D and in «Seguir en 3D»: one small line, never every frame (CN-18).
 const ANIMATED_ROUTE_MS = 100;
 // C4F (2026-12-09): while an aircraft is followed and the layer does not draw its marks, its GeoJSON point (silhouette,
-// tag, rings and «Demo» plate) moves where each frame draws it once it moved this far on screen. One feature, the
-// followed one: the rest of the traffic keeps the pace of CN-18.
-const FOLLOWED_MARKS_PX = 0.25;
+// tag, rings and «Demo» plate) moves where the frame draws it between the writes too, as the chosen route does: at most
+// every FOLLOWED_MARKS_MS and once it moved FOLLOWED_MARKS_PX on screen. Never every frame (CN-18, review): each write
+// lays out the whole traffic source again, not only the followed feature.
+const FOLLOWED_MARKS_MS = ANIMATED_ROUTE_MS;
+const FOLLOWED_MARKS_PX = ROUTE_MOVE_PX;
 
 // Follow mode (PR M6, design A6, contracts 2.1 `follow=1`). A framing of two points keeps this much room inside the
 // insets; the notice «Dejaste de seguir…» shows this long; while the camera moves every frame what is on screen is read
@@ -517,12 +519,15 @@ function followedItemAt(applied, tMs, { reduced = false } = {}) {
  * C4F (2026-12-09): the followed aircraft's own GeoJSON point moved to where this frame draws it (followedItemAt), so its
  * silhouette, tag, selection ring, estimated ring and «Demo» plate go with the camera every frame instead of jumping at
  * each write (2 to 15 a second; 7-dic: a doubled «CM9007» tag and a blinking ring). Only while the 3D layer does not
- * draw them itself (`applied.animatedIds`, the write's), and once the point moved FOLLOWED_MARKS_PX on screen. What the
- * source holds (`applied.trafficById`) says so, so the next write's diff starts from there.
+ * draw them itself (`applied.animatedIds`, the write's), at most every FOLLOWED_MARKS_MS and once the point moved
+ * FOLLOWED_MARKS_PX on screen (CN-18: never every frame). What the source holds (`applied.trafficById`) says so, so the
+ * next write's diff starts from there.
  */
-function moveFollowedMarks(engine, applied, item) {
+function moveFollowedMarks(engine, applied, item, tMs) {
   if (!item || !applied.drawsTraffic || applied.animatedIds?.has?.(item.id) === true) return;
   if (!Number.isFinite(item.lon) || !Number.isFinite(item.lat)) return;
+  const last = applied.followedMarksAt;
+  if (Number.isFinite(tMs) && Number.isFinite(last) && tMs >= last && tMs - last < FOLLOWED_MARKS_MS) return;
   const feature = applied.trafficById?.get(item.id);
   const zoom = engine.getCamera?.()?.zoom;
   if (!feature || !Number.isFinite(zoom)) return;
@@ -538,6 +543,7 @@ function moveFollowedMarks(engine, applied, item) {
     change.addOrUpdateProperties = [{ key: 'trk', value: trk }];
   }
   applied.trafficById.set(item.id, { ...feature, properties, geometry });
+  applied.followedMarksAt = Number.isFinite(tMs) ? tMs : null;
   engine.updateData(TRAFFIC_SOURCE, { add: [], update: [change], remove: [] })
     .catch(error => console.error('The OCC map could not move the followed aircraft.', error));
 }
@@ -2323,7 +2329,7 @@ const OccMapView = forwardRef(function OccMapView({
     const item = followedItemAt(applied, tMs, { reduced });
     if (!engine?.map || !state?.on || !item) return;
     // C4F: its marks go where this frame draws it, also while a person zooms or tilts.
-    moveFollowedMarks(engine, applied, item);
+    moveFollowedMarks(engine, applied, item, tMs);
     if (engine.isInteracting()) return;
     releaseCamera();
     const current = engine.getCamera();
