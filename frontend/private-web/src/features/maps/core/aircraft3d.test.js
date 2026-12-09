@@ -802,6 +802,51 @@ describe('the animated traffic (PR M2)', () => {
     expect([...ids].sort()).toEqual(['f:k-1', 'h:abc123']);
   });
 
+  it('C4F: while an aircraft is followed, a frame not drawn whole after a whole one keeps its GeoJSON marks away', async () => {
+    const { controller, made, settle } = world({ animate: true, reports: true });
+    const aircraft = [aviam('f:k-1'), other('abc123')];
+    const { keyframes } = writeOf(aircraft);
+    const write = followedId => controller.plan({ aircraft, zoom: 9, minZoom: 15, followedId,
+      animation: { keyframes } });
+    write('f:k-1');
+    await settle();
+    // Until the layer drew a whole animated frame, the GeoJSON icons stay (HOTFIX-3D).
+    expect(write('f:k-1').size).toBe(0);
+    made[0].drawn = { detail: null, keys: new Set(), animated: true };
+    expect([...write('f:k-1')].sort()).toEqual(['f:k-1', 'h:abc123']);
+    // A level of the followed model or a new mesh compiling: the layer's answer flips for a frame or two. The ids hold,
+    // so the tag, the rings and the plate do not come back from the GeoJSON at this write and go at the next.
+    made[0].drawn = { detail: null, keys: new Set(), animated: false };
+    expect([...write('f:k-1')]).toEqual(['f:k-1']);
+    // Only the followed aircraft holds (review): another one whose mesh is still compiling keeps its GeoJSON icon.
+    expect(write('f:k-1').has('h:abc123')).toBe(false);
+    // Not following, the HOTFIX-3D answer is as before.
+    expect(write(null).size).toBe(0);
+    // Another aircraft followed: its own whole frame first.
+    expect(write('h:abc123').size).toBe(0);
+    // Followed again after another one (or none): the hold is not stale, it earns a whole frame again.
+    expect(write('f:k-1').size).toBe(0);
+  });
+
+  it('C4F review: a new aircraft entering while the followed one holds keeps its GeoJSON icon until the layer draws it whole', async () => {
+    const { controller, made, settle } = world({ animate: true, reports: true });
+    const first = [aviam('f:k-1')];
+    const write = aircraft => controller.plan({ aircraft, zoom: 9, minZoom: 15, followedId: 'f:k-1',
+      animation: { keyframes: writeOf(aircraft).keyframes } });
+    write(first);
+    await settle();
+    made[0].drawn = { detail: null, keys: new Set(), animated: true };
+    expect([...write(first)]).toEqual(['f:k-1']);
+    // An aircraft of a new type enters: its mesh compiles, so the frame is not whole. Neither 3D nor GeoJSON would
+    // draw it if its id were held.
+    made[0].drawn = { detail: null, keys: new Set(), animated: false };
+    const both = [aviam('f:k-1'), other('abc123')];
+    expect([...write(both)]).toEqual(['f:k-1']);
+    // Drawn whole again: every aircraft of the write.
+    made[0].drawn = { detail: null, keys: new Set(), animated: true };
+    expect([...write(both)].sort()).toEqual(['f:k-1', 'h:abc123']);
+  });
+
   it('in 2D loads the layer for the animation and draws every aircraft as a sprite where each frame puts it', async () => {
     const { controller, load, engine, made, settle, at } = world({ animate: true });
     const aircraft = [aviam('f:k-1'), other('abc123')];

@@ -534,13 +534,18 @@ describe('OccMap animated traffic (PR M2)', () => {
         if (options === null) answers.push(spriteXY(hoisted.layers.at(-1).options.getInstances().sprites, DEMO_ID));
       }
       const written = source.updateDataCalls.length - before;
+      // C4F (9-dic): the path the last write took, for a live report, on the map's container.
+      const root = screen.getByTestId('occ-map');
+      const diagnosis = { animated: root.getAttribute('data-occ-traffic-animated'),
+        writeMs: Number(root.getAttribute('data-occ-traffic-write-ms')) };
       view.unmount();
       vi.restoreAllMocks();
-      return { written, answers };
+      return { written, answers, diagnosis };
     };
     const animated = await writesIn2s(null);
     expect(animated.written).toBeGreaterThanOrEqual(3);
     expect(animated.written).toBeLessThanOrEqual(5);
+    expect(animated.diagnosis).toEqual({ animated: 'true', writeMs: 500 });
     // Between the writes every frame draws the aircraft further along (the keyframes of the last write).
     const steps = animated.answers.slice(1).map((xy, index) => Math.hypot(xy[0] - animated.answers[index][0],
       xy[1] - animated.answers[index][1]));
@@ -548,6 +553,10 @@ describe('OccMap animated traffic (PR M2)', () => {
     vi.stubGlobal('Path2D', class Path2D {});
     const icons = await writesIn2s({ animate: false });
     expect(icons.written).toBeGreaterThanOrEqual(20);
+    // Without the animation: the CN-18 pace (15 writes a second here), said as such.
+    expect(icons.diagnosis.animated).toBe('false');
+    expect(icons.diagnosis.writeMs).toBeGreaterThanOrEqual(66);
+    expect(icons.diagnosis.writeMs).toBeLessThan(150);
   });
 
   it('reads what the map draws when it settles at most once a second while the traffic moves, the last one after', async () => {
@@ -597,6 +606,9 @@ describe('OccMap animated traffic (PR M2)', () => {
     }
     const controller = hoisted.layers.at(-1);
     expect(controller).toBeDefined();
+    // C4F: the layer drew a whole animated frame, the followed aircraft's marks among it (HOTFIX-3D): its GeoJSON point
+    // is not moved between the writes.
+    await drawLayer();
     const source = map.getSource('occ-traffic');
     const writes = source.updateDataCalls.length;
     const centers = [];
@@ -607,6 +619,45 @@ describe('OccMap animated traffic (PR M2)', () => {
     }
     // About a second: twice a second the traffic is written (it was every frame), and the camera moves every frame.
     expect(source.updateDataCalls.length - writes).toBeLessThanOrEqual(3);
+    const moves = centers.slice(1).map((center, index) => Math.hypot(center[0] - centers[index][0],
+      center[1] - centers[index][1]));
+    expect(moves.every(move => move > 0)).toBe(true);
+  });
+
+  // C4F (review): before the layer draws a whole animated frame (the fly-in, programs compiling) it does not draw the
+  // followed aircraft's marks, so they move between the writes; at most every 100 ms, never every frame (CN-18).
+  it('«Seguir en 3D» before the layer draws a whole frame writes the traffic at most a dozen times a second', async () => {
+    hoisted.createCanvas = fakeCanvas;
+    vi.stubGlobal('Path2D', class Path2D {});
+    const frames = controlledFrames();
+    const { server, traffic } = demoTraffic();
+    function Start() {
+      const { follow } = useOccMap();
+      return <button type="button" onClick={() => follow.three.start()}>start</button>;
+    }
+    render(<OccMap defaultView="airfield" traffic={traffic} selection={{ kind: 'flight', id: TRAFFIC_FLIGHT_KEY.demoArrival }}
+      mapOptions={{ fadeDuration: 0 }}><Start /></OccMap>);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    server.at += 16;
+    frames.run();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    await settle();
+    for (let frame = 0; frame < 125; frame += 1) {
+      server.at += 16;
+      frames.run();
+    }
+    const source = map.getSource('occ-traffic');
+    const writes = source.updateDataCalls.length;
+    const centers = [];
+    for (let frame = 0; frame < 62; frame += 1) {
+      server.at += 16;
+      frames.run();
+      centers.push(map.getCenter().toArray());
+    }
+    // About a second: twice a second the traffic, and the followed marks at most every 100 ms (it was every frame).
+    expect(source.updateDataCalls.length - writes).toBeLessThanOrEqual(3 + 11);
     const moves = centers.slice(1).map((center, index) => Math.hypot(center[0] - centers[index][0],
       center[1] - centers[index][1]));
     expect(moves.every(move => move > 0)).toBe(true);
@@ -640,6 +691,8 @@ describe('OccMap animated traffic (PR M2)', () => {
       frames.run();
     }
     const { getInstances } = hoisted.layers.at(-1).options;
+    // C4F: the layer drew a whole animated frame (HOTFIX-3D), so it draws the followed aircraft's marks itself.
+    await drawLayer();
     const source = map.getSource('occ-traffic');
     const routeHead = () => map.getSource('occ-route').data.features[0]?.geometry.coordinates[0] ?? null;
     const framings = [];

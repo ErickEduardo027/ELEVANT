@@ -55,6 +55,13 @@ import {
   WEATHER_SCREENS, WEATHER_STORAGE_PREFIX, resetWeatherChoicesForTests, setWeatherKey,
 } from './weatherChoice';
 
+// C4F: the follow camera as it is, watched: the aircraft the 2D «Seguir» frames each frame (from its keyframes).
+const followCameraSpy = vi.hoisted(() => ({ fn: null }));
+vi.mock('../kinematics/followCamera', async original => {
+  const actual = await original();
+  followCameraSpy.fn = vi.fn(actual.followCamera);
+  return { ...actual, followCamera: (...args) => followCameraSpy.fn(...args) };
+});
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
 const fake = sharedFakeMapLibre();
@@ -2870,7 +2877,8 @@ describe('OccMap route and follow mode (PR M6)', () => {
     const before = routeAt.mock.calls.length;
     for (let frame = 0; frame < 10; frame += 1) frameFor(70);
     expect(routeAt.mock.calls.length - before).toBe(10);
-    expect(routeAt.mock.calls.at(-1)[1]).toEqual(aircraftAt());
+    // Where the frame draws it (C4F: its keyframes, carried on from the previous pair), on its GeoJSON at each write.
+    expect(haversineM(routeAt.mock.calls.at(-1)[1], aircraftAt())).toBeLessThan(0.01);
     // A frame in which it has not moved writes nothing.
     frameFor(0);
     expect(routeAt.mock.calls.length - before).toBe(10);
@@ -2898,10 +2906,14 @@ describe('OccMap route and follow mode (PR M6)', () => {
     expect(query().get('stationId')).toBe('s-1');
     expect(followProbe().following).toBe(true);
     server.at += 16;
+    const framings = followCameraSpy.fn.mock.calls.length;
     frames.run();
     // On the approach, more than 10 NM from the threshold of 08: one move of the map's own frames the aircraft and the
-    // threshold together in the room the panels leave (24 px inside the insets), at zoom 11.5 at most.
-    const here = aircraftAt();
+    // threshold together in the room the panels leave (24 px inside the insets), at zoom 11.5 at most. The aircraft
+    // where this frame draws it (C4F: from its keyframes, between two writes of its GeoJSON too).
+    const framed = followCameraSpy.fn.mock.calls.slice(framings).at(-1)[0].aircraft;
+    const here = [framed.lon, framed.lat];
+    expect(haversineM(here, aircraftAt())).toBeLessThan(100);
     expect(haversineM(here, THRESHOLD_08)).toBeGreaterThan(10 * 1_852);
     expect(cameraMoves(map)).toHaveLength(1);
     expect(fit).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ absolutePadding: true, maxZoom: 11.5,

@@ -673,6 +673,8 @@ export function createAircraft3dController({
   // SEG-05: the types the last write named for the layer to warm (warmTypesOf); the same array while they stay.
   let warm = Object.freeze([]);
   let drawnIds = NO_IDS;
+  // C4F: the followed aircraft for which the layer, since it was added, drew a whole animated frame (or null).
+  let followDrawnWhole = null;
   let lastFrameAt = null;
   // Whether the map drew the last frame while it animated continuously (PR M2: what the governor measures).
   let lastContinuous = false;
@@ -778,6 +780,7 @@ export function createAircraft3dController({
     if (!added || layer === null) return;
     added = false;
     layerFailed = false;
+    followDrawnWhole = null;
     engine?.removeCustomLayer(layer.id);
     restorePixelRatio();
   }
@@ -785,6 +788,7 @@ export function createAircraft3dController({
   function addLayer() {
     if (added || layer === null || disposed) return;
     added = true;
+    followDrawnWhole = null;
     engine?.addCustomLayer(layer, AIRCRAFT_3D_SLOT);
     applyLevel(governor.level);
   }
@@ -1117,6 +1121,8 @@ export function createAircraft3dController({
       }
       const followChanged = (followed ?? null) !== followedId;
       followedId = followed ?? null;
+      // C4F: a hold is for the aircraft it was earned for; another one, or none, earns its own whole frame again.
+      if (followDrawnWhole !== followedId) followDrawnWhole = null;
       lastPlanZoom = finite(zoom) ? zoom : null;
       lastSelectedId = selectedId ?? null;
       governor.setFollowing(followingCamera || followedId !== null);
@@ -1182,7 +1188,17 @@ export function createAircraft3dController({
         // Every aircraft of the write, as a model or a sprite, each frame (PR M2), once the layer drew a whole frame of
         // them (HOTFIX-3D: until its programs are ready the GeoJSON icons stay).
         const seen = layerDrawn();
-        drawnIds = seen === null || seen.animated ? animatedIdsOf(aircraft) : NO_IDS;
+        const whole = seen === null || seen.animated;
+        // C4F (7-dic, CM9007): while an aircraft is followed, once the layer drew a whole animated frame the answer
+        // for that aircraft holds. A mesh or a level of its model still compiling no longer brings its GeoJSON tag,
+        // rings and plate back at the next write and takes them away at the one after (a doubled tag, a blinking ring).
+        // Only the followed one (review): the rest of the traffic keeps HOTFIX-3D, so an aircraft whose mesh is still
+        // compiling keeps its GeoJSON icon instead of being drawn by neither.
+        if (whole && followedId !== null) followDrawnWhole = followedId;
+        const held = followedId !== null && followDrawnWhole === followedId;
+        if (whole) drawnIds = animatedIdsOf(aircraft);
+        else if (held && animatedIdsOf(aircraft).has(followedId)) drawnIds = new Set([followedId]);
+        else drawnIds = NO_IDS;
         if (followChanged) Promise.resolve().then(changed);
         engine.map.triggerRepaint?.();
         return drawnIds;

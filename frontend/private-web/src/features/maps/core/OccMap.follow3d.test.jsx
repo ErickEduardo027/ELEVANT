@@ -23,19 +23,33 @@ import MapSourceStatus from '../ui/MapSourceStatus';
 import MapPresetSwitcher from '../ui/MapPresetSwitcher';
 import { STAGE_INSET_GAP_PX, followBlockPadding, followKeyPadding } from '../ui/stageInsets';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
-import { createRenderClock } from './frameLoop';
+import { createRenderClock, metresPerPixel } from './frameLoop';
 import { occSky } from './mapSky';
 import OccMap from './OccMap';
 import { useOccMap } from './OccMapContext';
 
+// C4F: the follow camera as it is, watched: what the 2D «Seguir» frames each frame.
+const followCameraSpy = vi.hoisted(() => ({ fn: null }));
+vi.mock('../kinematics/followCamera', async original => {
+  const actual = await original();
+  followCameraSpy.fn = vi.fn(actual.followCamera);
+  return { ...actual, followCamera: (...args) => followCameraSpy.fn(...args) };
+});
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 // ANTICONGELAMIENTO-3D: the options the map gives its 3D controller (frameZone), the controller itself unchanged.
-const controllerOptions = vi.hoisted(() => ({ last: null }));
+// C4F: and how many writes of the traffic planned the 3D (one per write), to tell the frames between two writes.
+const controllerOptions = vi.hoisted(() => ({ last: null, plans: 0 }));
 vi.mock('./aircraft3d', async importOriginal => {
   const actual = await importOriginal();
   return { ...actual, createAircraft3dController: options => {
     controllerOptions.last = options;
-    return actual.createAircraft3dController(options);
+    const controller = actual.createAircraft3dController(options);
+    const { plan } = controller;
+    controller.plan = (...args) => {
+      controllerOptions.plans += 1;
+      return plan.apply(controller, args);
+    };
+    return controller;
   } };
 });
 
@@ -115,6 +129,13 @@ function ThemeButton() {
   return <button type="button" onClick={toggleTheme}>tema</button>;
 }
 const threeProbe = () => JSON.parse(screen.getByTestId('three-probe').textContent);
+// C4F: where the motion draws an aircraft at the render clock's instant, the frame's: the followed aircraft's camera
+// takes it from the keyframes every frame, ahead of the GeoJSON between two writes.
+function motionAt({ motion, situation }, id) {
+  const item = situation.aircraft.find(entry => entry.id === id) ?? null;
+  const at = motion.sampleOne(id, motion.clock.now(), item);
+  return [at.lon, at.lat];
+}
 
 // The demo flight on its approach, chosen, on a map whose frames and server time the test moves.
 // `live` draws the lab's whole air picture too (the overflight ZZZ804 among it), `switcher` the view selector, `themed`
@@ -505,7 +526,8 @@ describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => 
   });
 
   it('keeps moving the followed aircraft and the camera when the area in sight is a speck far from it', () => {
-    const { map, seconds, aircraftAt } = renderFollow3d({ appearS: 5 });
+    const follow = renderFollow3d({ appearS: 5 });
+    const { map, seconds, aircraftAt } = follow;
     act(() => { screen.getByRole('button', { name: 'start' }).click(); });
     seconds(2);
     // As MapLibre at cruise with the pivot 11.6 km up (QA of 2026-11-28): the ground in sight a speck under the camera,
@@ -523,7 +545,8 @@ describe('OccMap «Seguir en 3D» high above the field (SEG-01, SEG-02)', () => 
     // The approach at some 170 kt: well over 300 m in 6 s, the camera on it.
     expect(haversineM(before, after)).toBeGreaterThan(300);
     expect(haversineM(centre, map.getCenter().toArray())).toBeGreaterThan(300);
-    expect(haversineM(map.getCenter().toArray(), after)).toBeLessThan(0.5);
+    // C4F: on it where this frame draws it, between two writes of its GeoJSON too.
+    expect(haversineM(map.getCenter().toArray(), motionAt(follow, DEMO_ID))).toBeLessThan(3);
   });
 
   it('draws the traffic round the followed aircraft in every frame when the area in sight leaves it out', () => {
@@ -672,7 +695,8 @@ describe('OccMap double click on an aircraft (M4)', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     try {
-      const { map, seconds, rerender } = renderFollow3d({ live: true });
+      const follow = renderFollow3d({ live: true });
+      const { map, seconds, rerender } = follow;
       under(map, [demoUnder]);
       act(() => { fake.state.doubleClick(map, AT); });
       land();
@@ -690,10 +714,8 @@ describe('OccMap double click on an aircraft (M4)', () => {
       expect(query().get('follow')).toBe('1');
       const panel = screen.getByTestId('follow-3d-panel');
       expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('ZZZ804');
-      // The camera is on the overflight, not on its way back to the view from before.
-      const drawn = map.getSource('occ-traffic').data.features
-        .find(feature => feature.properties.id === `h:${OVERFLIGHT}`).geometry.coordinates;
-      expect(haversineM(map.getCenter().toArray(), drawn)).toBeLessThan(5);
+      // The camera is on the overflight, not on its way back to the view from before: where this frame draws it (C4F).
+      expect(haversineM(map.getCenter().toArray(), motionAt(follow, `h:${OVERFLIGHT}`))).toBeLessThan(5);
     } finally {
       router.replace = replace;
     }
@@ -942,5 +964,166 @@ describe('OccMap «Seguir» that always follows and never ends on its own (R4-SE
     seconds(4);
     // (The aircraft flies on meanwhile: a few pixels at this zoom.)
     expect((lastJump().center[1] - withKey.center[1]) * pxPerDegLat).toBeGreaterThan(padding.bottom / 2 - 40);
+  });
+
+  // C4F (7-dic, CM9007/CM9009 a saltos): with the 3D layer not animating the traffic (no WebGL here), the followed
+  // aircraft is still taken from the keyframes of the last write every frame, so the camera moves every frame and not
+  // only at the 2 to 15 writes a second.
+  it('moves the 3D camera with the followed aircraft in every frame between two writes, the layer not animating (C4F)', () => {
+    const { map, server, frames, aircraftAt } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    const frame = () => {
+      server.at += 16;
+      return frames.run();
+    };
+    for (let count = 0; count < 125; count += 1) frame();
+    const samples = [];
+    for (let count = 0; count < 62; count += 1) {
+      const plans = controllerOptions.plans;
+      expect(frame()).toBeGreaterThan(0);
+      samples.push({ written: controllerOptions.plans !== plans, center: map.getCenter().toArray() });
+    }
+    const between = samples.slice(1).map((sample, index) => ({ ...sample, moved: haversineM(sample.center,
+      samples[index].center) })).filter(sample => !sample.written).map(sample => sample.moved);
+    // Most frames fall between two writes of the traffic: the camera moved in each of them.
+    expect(between.length).toBeGreaterThan(20);
+    for (const moved of between) expect(moved).toBeGreaterThan(0.01);
+  });
+
+  it('frames the 2D «Seguir» on the followed aircraft where each frame draws it, between the writes too (C4F)', () => {
+    const { server, frames, aircraftAt } = renderFollow3d();
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    expect(threeProbe().following).toBe(true);
+    const frame = () => {
+      server.at += 16;
+      return frames.run();
+    };
+    for (let count = 0; count < 125; count += 1) frame();
+    const framings = [];
+    const plans = controllerOptions.plans;
+    for (let count = 0; count < 62; count += 1) {
+      const before = followCameraSpy.fn.mock.calls.length;
+      // The frames keep coming while the followed aircraft moves, converged or not.
+      expect(frame()).toBeGreaterThan(0);
+      const call = followCameraSpy.fn.mock.calls.slice(before).at(-1);
+      if (call) framings.push({ aircraft: [call[0].aircraft.lon, call[0].aircraft.lat] });
+    }
+    expect(framings.length).toBeGreaterThan(50);
+    const aimed = framings.map(({ aircraft }) => aircraft);
+    const distinct = new Set(aimed.map(point => point.join(','))).size;
+    const written = controllerOptions.plans - plans;
+    expect(written).toBeGreaterThan(0);
+    // The framing moves every frame, many more times than the GeoJSON is written.
+    expect(distinct).toBeGreaterThan(written * 2);
+    expect(distinct).toBeGreaterThan(50);
+  });
+
+  // C4F step 2 (7-dic: a doubled «CM9007» tag, a blinking ring): with the layer not animating the traffic, the followed
+  // aircraft's GeoJSON point (its silhouette, tag, rings and «Demo» plate) moves where the frame draws it between two
+  // writes too, as the chosen route does: at most every 100 ms (CN-18, review: never every frame, each write lays out
+  // the whole traffic source again); the rest of the traffic keeps the writes' pace.
+  it('moves the followed aircraft\'s GeoJSON marks with the 3D camera between two writes, never every frame (C4F)', () => {
+    const { frames, server, aircraftAt, map } = renderFollow3d({ live: true });
+    act(() => { screen.getByRole('button', { name: 'start' }).click(); });
+    const frame = () => {
+      server.at += 16;
+      return frames.run();
+    };
+    for (let count = 0; count < 125; count += 1) frame();
+    const source = map.getSource('occ-traffic');
+    const samples = [];
+    for (let count = 0; count < 62; count += 1) {
+      const plans = controllerOptions.plans;
+      const calls = source.updateDataCalls.length;
+      expect(frame()).toBeGreaterThan(0);
+      samples.push({ written: controllerOptions.plans !== plans, point: aircraftAt().geometry.coordinates,
+        diffs: source.updateDataCalls.slice(calls) });
+    }
+    const between = samples.slice(1).map((sample, index) => ({ ...sample,
+      moved: haversineM(sample.point, samples[index].point) })).filter(sample => !sample.written);
+    expect(between.length).toBeGreaterThan(20);
+    const marks = between.filter(sample => sample.diffs.length > 0);
+    // About a second: the marks move between the writes several times, at most ten (every 100 ms), not every frame.
+    expect(marks.length).toBeGreaterThanOrEqual(4);
+    expect(marks.length).toBeLessThanOrEqual(11);
+    for (const sample of marks) expect(sample.moved).toBeGreaterThan(0.01);
+    // The whole second, the traffic source: the writes of CN-18 plus the followed marks' ten at most.
+    const written = samples.filter(sample => sample.written).length;
+    expect(samples.reduce((sum, sample) => sum + sample.diffs.length, 0)).toBeLessThanOrEqual(written + 11);
+    for (const sample of between) {
+      // One feature, the followed one: nothing else of the traffic is written between the writes.
+      for (const diff of sample.diffs) {
+        expect(diff.add).toEqual([]);
+        expect(diff.remove).toEqual([]);
+        expect(diff.update.map(change => change.id)).toEqual([DEMO_ID]);
+      }
+    }
+  });
+
+  // C4F (review): under reduced motion, the layer not animating, the loop ticks once a second without interpolating: the
+  // 2D «Seguir» frames the aircraft where the last write drew it, and its GeoJSON marks are not moved between writes.
+  it('under reduced motion frames the followed aircraft where its write drew it and does not move its marks (C4F)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('matchMedia', media => ({ matches: media === '(prefers-reduced-motion: reduce)', addEventListener() {},
+      removeEventListener() {} }));
+    try {
+      const { server, frames, aircraftAt, map } = renderFollow3d();
+      act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+      frames.run();
+      const source = map.getSource('occ-traffic');
+      let framed = 0;
+      for (let count = 0; count < 6; count += 1) {
+        const plans = controllerOptions.plans;
+        const calls = source.updateDataCalls.length;
+        const before = followCameraSpy.fn.mock.calls.length;
+        server.at += 1_000;
+        act(() => { vi.advanceTimersByTime(1_000); });
+        // The traffic's own writes only (one diff each at most): the followed marks are not moved on top of them.
+        expect(source.updateDataCalls.length - calls).toBeLessThanOrEqual(controllerOptions.plans - plans);
+        const call = followCameraSpy.fn.mock.calls.slice(before).at(-1);
+        if (!call) continue;
+        framed += 1;
+        // The framing's aircraft is the GeoJSON point the write left, not one taken from the keyframes.
+        expect(haversineM([call[0].aircraft.lon, call[0].aircraft.lat], aircraftAt().geometry.coordinates))
+          .toBeLessThan(1e-6);
+      }
+      expect(framed).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the followed aircraft\'s GeoJSON marks near where the 2D «Seguir» frames it, never writing every frame (C4F)', () => {
+    const { server, frames, aircraftAt, map } = renderFollow3d();
+    const source = map.getSource('occ-traffic');
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    const frame = () => {
+      server.at += 16;
+      return frames.run();
+    };
+    for (let count = 0; count < 125; count += 1) frame();
+    const gaps = [];
+    const points = new Set();
+    const plans = controllerOptions.plans;
+    const calls = source.updateDataCalls.length;
+    for (let count = 0; count < 62; count += 1) {
+      const before = followCameraSpy.fn.mock.calls.length;
+      frame();
+      const call = followCameraSpy.fn.mock.calls.slice(before).at(-1);
+      const point = aircraftAt().geometry.coordinates;
+      points.add(point.join(','));
+      if (call) gaps.push(haversineM([call[0].aircraft.lon, call[0].aircraft.lat], point)
+        / metresPerPixel(map.getZoom(), point[1]));
+    }
+    const written = controllerOptions.plans - plans;
+    expect(written).toBeGreaterThan(0);
+    expect(gaps.length).toBeGreaterThan(50);
+    // The marks stay near the aircraft the camera frames (what it moves in 100 ms, about a pixel at this zoom), not
+    // where the last write left it.
+    for (const gap of gaps) expect(gap).toBeLessThan(1.5);
+    // More points than writes of the traffic, but the source is not written every frame (CN-18, review): the writes
+    // plus the followed marks' ten a second at most.
+    expect(points.size).toBeGreaterThan(written);
+    expect(source.updateDataCalls.length - calls).toBeLessThanOrEqual(written + 11);
   });
 });

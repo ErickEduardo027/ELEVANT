@@ -56,6 +56,8 @@ import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 // slow software GPU never lightens a picture; and the handle adds aircraft3d(), the 3D's state and the governor's pause.
 // HOTFIX-3D: `?pitch=2d` (or `3d`) opens a scene in that mode instead of its own, so the visual suite enters «Seguir en
 // 3D» from the 2D map, where the click itself adds the 3D layer (the path of Panorama).
+// C4F (9 December 2026): `?animate=off` opens a scene without the 3D layer's per-frame animation of the traffic (the
+// GeoJSON writes move it, as on a browser where the layer cannot animate), so the fluency spec measures both paths.
 // The perf runs on a real GPU (PR M2): the handle adds frameAt(id), where the last frame drew an aircraft, onRender, the
 // renderer and the frame meter's reading.
 
@@ -127,7 +129,7 @@ function useBasemapCut(cut) {
   }, [cut]);
 }
 
-function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null }) {
+function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, animated = true }) {
   const mapRef = useRef(null);
   const openedRef = useRef(false);
   const [stands, setStands] = useState(() => copyStands(scene.stands));
@@ -302,7 +304,7 @@ function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null }) 
     ...(frozenAt === null ? {} : { fadeDuration: 0 }),
     ...(basemap === 'cut' ? { transformRequest: cutBasemap } : {}),
   }));
-  const [aircraft3d] = useState(() => ({ governor: governed }));
+  const [aircraft3d] = useState(() => ({ governor: governed, ...(animated ? {} : { animate: false }) }));
 
   return (
     <>
@@ -410,13 +412,15 @@ export default function MapLab() {
   const { sceneId, scene, basemap, frozenAt } = readLabQuery(searchParams);
   const governed = searchParams?.get('governor') === 'on';
   const pitch = PITCH_MODES.has(searchParams?.get('pitch')) ? searchParams.get('pitch') : null;
-  const sceneKey = scene === null ? null : `${scene.id}|${basemap}|${frozenAt ?? ''}|${pitch ?? ''}`;
+  const animated = searchParams?.get('animate') !== 'off';
+  const sceneKey = scene === null ? null : `${scene.id}|${basemap}|${frozenAt ?? ''}|${pitch ?? ''}|${animated}`;
   // The review scene of the airport layout is a screen of its own; every other scene is the map with its stands.
   let screen = <SceneIndex unknownId={sceneId} />;
   if (scene?.kind === 'layout-qa') {
     screen = <LayoutQaScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} />;
   } else if (scene !== null) {
-    screen = <LabScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} governed={governed} pitch={pitch} />;
+    screen = <LabScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} governed={governed} pitch={pitch}
+      animated={animated} />;
   }
 
   // The OCC's theme (dark unless the account chose light): ThemeProvider sets it on the document, as in the OCC.

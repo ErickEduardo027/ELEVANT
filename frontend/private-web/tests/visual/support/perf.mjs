@@ -138,6 +138,84 @@ export function measureFrames(page, seconds, ids = {}) {
   }), { ms: seconds * 1_000, ids });
 }
 
+/**
+ * C4F (9 December 2026): while the map follows an aircraft, for `seconds`, the frames MapLibre draws and how the camera
+ * moved at each: `{ seconds, renderFps, writesPerS, cameraMovesPerS, betweenWrites, betweenWriteMoves,
+ * betweenWriteShare, medianStepM, maxStepM, maxStepPx }`. A write is a frame where the last traffic write drew the
+ * followed aircraft `id` elsewhere than at the frame before (lab.drawnAt); a frame between writes is any other; a camera
+ * move is a frame whose centre moved by more than a millimetre. A camera that moves only at the writes (the jumps of
+ * 7 December) has no moves between writes.
+ */
+export function measureFollowFrames(page, seconds, id) {
+  return page.evaluate(({ ms, id }) => new Promise(resolve => {
+    const lab = window.__occMapLab;
+    const metres = (a, b) => {
+      const rad = Math.PI / 180;
+      const x = (b[0] - a[0]) * rad * Math.cos(((a[1] + b[1]) / 2) * rad);
+      return Math.hypot(x, (b[1] - a[1]) * rad) * 6_371_008.8;
+    };
+    const same = (a, b) => a !== null && b !== null && a[0] === b[0] && a[1] === b[1];
+    let last = null;
+    let frames = 0;
+    let writes = 0;
+    let moves = 0;
+    let betweenWrites = 0;
+    let betweenWriteMoves = 0;
+    let maxStepPx = 0;
+    const steps = [];
+    let done = false;
+    const start = performance.now();
+    const stopRender = lab.onRender(() => {
+      if (done) return;
+      const camera = lab.getCamera();
+      const drawn = lab.drawnAt(id);
+      if (camera === null) return;
+      frames += 1;
+      if (last !== null) {
+        const wrote = !same(drawn, last.drawn);
+        const stepM = metres(last.center, camera.center);
+        const moved = stepM > 0.001;
+        if (wrote) writes += 1;
+        else betweenWrites += 1;
+        if (moved) {
+          moves += 1;
+          steps.push(stepM);
+          const before = lab.project(last.center);
+          const after = lab.project(camera.center);
+          if (before && after) maxStepPx = Math.max(maxStepPx, Math.hypot(after.x - before.x, after.y - before.y));
+          if (!wrote) betweenWriteMoves += 1;
+        }
+      }
+      last = { center: camera.center, drawn };
+    });
+    const frame = now => {
+      if (now - start < ms) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      done = true;
+      stopRender();
+      const elapsedS = (now - start) / 1_000;
+      const round = (value, digits = 1) => Math.round(value * 10 ** digits) / 10 ** digits;
+      const sorted = [...steps].sort((a, b) => a - b);
+      resolve({
+        seconds: round(elapsedS),
+        frames,
+        renderFps: round(frames / elapsedS),
+        writesPerS: round(writes / elapsedS),
+        cameraMovesPerS: round(moves / elapsedS),
+        betweenWrites,
+        betweenWriteMoves,
+        betweenWriteShare: betweenWrites === 0 ? 0 : round(betweenWriteMoves / betweenWrites, 3),
+        medianStepM: round(sorted[Math.floor(sorted.length / 2)] ?? 0, 3),
+        maxStepM: round(sorted.at(-1) ?? 0, 3),
+        maxStepPx: round(maxStepPx, 2),
+      });
+    };
+    requestAnimationFrame(frame);
+  }), { ms: seconds * 1_000, id });
+}
+
 /** The gates of a GPU run on a measurement: at least 30 drawn frames a second and a p95 frame time within 33 ms. */
 export function expectGpuGates(result, label) {
   expect(result.renderFps, `${label}: frames MapLibre draws per second`).toBeGreaterThanOrEqual(GPU_GATES.minFps);

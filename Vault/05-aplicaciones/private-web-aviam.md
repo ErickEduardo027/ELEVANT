@@ -3605,6 +3605,41 @@ Se verificó con pruebas unitarias y de componentes de la web. No se revisó en
 un navegador ni en el VPS, la pasada visual de Playwright está pendiente, y nada
 de esto acredita un despliegue.
 
+### El avión seguido avanza cada fotograma (C4F, 9 de diciembre de 2026)
+
+Rama `fix/estimado-fluido`. Sin desplegar. Las decisiones y la medición están
+en la actualización del 9 de diciembre de 2026 de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
+- **Sin saltos al seguir.** El 7 de diciembre, en «Seguir en 3D», los vuelos
+  demo o estimados (CM9007, CM9009) avanzaban a saltos cuando la capa 3D no
+  animaba el tráfico: la cámara y el avión seguido tomaban la posición de la
+  última escritura (unas 7 por segundo en rodaje). Ahora el avión seguido sale
+  de sus fotogramas clave en cada fotograma, y la cámara de «Seguir en 3D» y la
+  de «Seguir» en 2D avanzan con él. Con movimiento reducido sigue moviéndose una
+  vez por segundo.
+- **Etiqueta, anillos y placa con el avión.** Mientras la capa 3D no las
+  dibuja, la etiqueta, el anillo de selección, el anillo de estimado y la placa
+  «Demo» del avión seguido se mueven con él entre escrituras, como mucho cada
+  100 ms y nunca cada fotograma (CN-18: cada escritura recoloca toda la fuente
+  del tráfico); el resto del tráfico conserva el ritmo de escritura de CN-18.
+  Con «Seguir en 3D», una vez que la capa dibujó al seguido completo, ya no
+  devuelve sus marcas al GeoJSON mientras compila una malla: se acaban la
+  etiqueta doble y el anillo que parpadeaba. Solo las del seguido: un avión
+  nuevo cuya malla aún compila conserva su icono GeoJSON (HOTFIX-3D).
+- **Diagnóstico.** El contenedor del mapa lleva `data-occ-traffic-animated` y
+  `data-occ-traffic-write-ms`, sin texto visible en el OCC.
+- **Medición.** `tests/visual/lab/map-lab.follow-fluency.spec.mjs` mide la
+  cámara de «Seguir en 3D» en cada fotograma dibujado en `airfield-follow-taxi`
+  y `airfield-demo-taxiing`, con la capa animada y sin animar (interruptor del
+  laboratorio `?animate=off`). En SwiftShader, sin capa animada, la cámara se
+  movía en 0 de unos 45 fotogramas entre escrituras y luego saltaba unos 9 px;
+  ahora se mueve en todos, con pasos de 4,5 px como máximo.
+
+Se verificó con pruebas unitarias y de componentes de la web y con esa spec en
+el laboratorio. No se revisó en el VPS, faltan las suites visuales `occ` y `lab`
+completas en los dos temas, y nada de esto acredita un despliegue.
+
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 
 Rama `fix/c4-occ-revision`, con los arreglos CN-70, CN-71, CN-75 y CN-76 de la

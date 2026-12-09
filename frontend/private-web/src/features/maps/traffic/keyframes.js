@@ -196,13 +196,24 @@ export function interpolateOne(store, id, tMs) {
   return Object.freeze({ id, ...state, epoch: pair.epoch });
 }
 
+// Whether a pair moves its aircraft at `tMs`: an instant before its end, its two states different.
+function pairMoving(pair, tMs) {
+  if (!(tMs < pair.t1Ms)) return false;
+  const { k0, k1 } = pair;
+  return k0.lon !== k1.lon || k0.lat !== k1.lat || k0.altM !== k1.altM || k0.trackDeg !== k1.trackDeg
+    || k0.opacity !== k1.opacity;
+}
+
 /** Whether a frame at `tMs` still moves anything: an instant inside a pair whose states differ. */
 export function keyframesMoving(store, tMs) {
   for (const pair of store?.byId?.values?.() ?? []) {
-    if (!(tMs < pair.t1Ms)) continue;
-    const { k0, k1 } = pair;
-    if (k0.lon !== k1.lon || k0.lat !== k1.lat || k0.altM !== k1.altM || k0.trackDeg !== k1.trackDeg
-      || k0.opacity !== k1.opacity) return true;
+    if (pairMoving(pair, tMs)) return true;
   }
   return false;
+}
+
+/** C4F: whether a frame at `tMs` still moves the aircraft `id` (the followed one), as keyframesMoving for it alone. */
+export function keyframeMoving(store, id, tMs) {
+  const pair = store?.byId?.get(id);
+  return pair !== undefined && pairMoving(pair, tMs);
 }
