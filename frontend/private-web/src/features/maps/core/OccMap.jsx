@@ -55,7 +55,7 @@ import {
 } from '../style/routeLayers';
 import { worldBaseOverlay } from '../style/worldBaseLayers';
 import { FLIGHT_SOURCE, flightOverlay, flightsInView, toFlightFeatures } from '../traffic/flightLayers';
-import { createKeyframes, interpolateOne, writeKeyframes } from '../traffic/keyframes';
+import { createKeyframes, interpolateOne, keyframeMoving, writeKeyframes } from '../traffic/keyframes';
 import { nightShadeFeatures } from '../traffic/nightShade';
 import { counterpartCodes, mapRunwayInUse, referencesOnScreen as referencesOnScreenOf } from '../traffic/referenceFeatures';
 import { trailsBesideRoute } from '../traffic/routeFeatures';
@@ -491,13 +491,19 @@ function reducedMotionQuery() {
 }
 
 /**
- * «Seguir en 3D» (CN-30, PR M2): the followed aircraft where this frame draws it. While the layer animates the traffic,
- * the chosen aircraft of the last write moved to where its keyframes put it at `tMs` (the model is posed there, and the
- * camera pivots on it, every frame); otherwise where the last write drew it, as its 2D icon.
+ * «Seguir» and «Seguir en 3D» (CN-30, PR M2): the followed aircraft where this frame draws it. The chosen aircraft of
+ * the last write moved to where its keyframes put it at `tMs` (the model is posed there, and the camera pivots on it or
+ * frames it, every frame); where the write left it no pair, where that write drew it.
+ * C4F (2026-12-09): whether the 3D layer animates the traffic or not (under reduced motion only while it does). On
+ * 7-dic the camera of a demo or estimated aircraft (CM9007, CM9009) moved only at each write (2 to 15 a second) whenever
+ * the layer stopped animating.
  */
-function followedItemAt(applied, tMs) {
+function followedItemAt(applied, tMs, { reduced = false } = {}) {
   const item = applied.chosen;
-  if (!item || applied.aircraft3d?.animating?.() !== true) return item ?? null;
+  if (!item) return null;
+  // Under reduced motion the loop ticks once a second without interpolating: the aircraft where its write drew it,
+  // unless the layer animates it.
+  if (reduced && applied.aircraft3d?.animating?.() !== true) return item;
   const at = interpolateOne(applied.keyframes, item.id, tMs);
   if (at === null) return item;
   return { ...item, lon: at.lon, lat: at.lat, altM: at.altM, gsMs: at.gsMs, trackDeg: at.trackDeg, onGround: at.onGround };
@@ -2268,7 +2274,7 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const state = applied.follow;
     // Where this frame draws the aircraft (PR M2): from its keyframes while the layer animates the traffic, in 2D too.
-    const item = followedItemAt(applied, tMs);
+    const item = followedItemAt(applied, tMs, { reduced });
     if (!engine?.map || !state?.on || !item || engine.isInteracting()) return;
     releaseCamera();
     const current = engine.getCamera();
@@ -2337,12 +2343,15 @@ const OccMapView = forwardRef(function OccMapView({
   }, [follow3dFrame, releaseCamera]);
 
   // Whether follow mode still has the camera to move: while it engages or has not reached the aircraft's framing.
-  const followAnimating = useCallback(() => {
+  const followAnimating = useCallback(tMs => {
     const applied = appliedRef.current;
     const state = applied.follow;
     // In «Seguir en 3D» (CN-30) the camera moves with the aircraft every frame.
     if (state?.on === true && applied.chosen !== null && applied.follow3d?.on) return true;
-    return state?.on === true && applied.chosen !== null && (state.engage || state.transition || !state.converged);
+    if (state?.on !== true || applied.chosen === null) return false;
+    // C4F: the 2D camera eases after the aircraft where each frame draws it (followedItemAt) while it moves.
+    return state.engage || state.transition || !state.converged
+      || keyframeMoving(applied.keyframes, applied.chosen.id, tMs);
   }, []);
 
   // A person moves the map (core/mapEngine.js: onUserGesture). While following, a drag ends follow mode and says so; a

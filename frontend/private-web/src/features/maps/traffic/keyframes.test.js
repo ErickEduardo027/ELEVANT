@@ -5,7 +5,7 @@ import {
   createAirPicture, createDemoBlock, createDemoFlights, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_NOON,
 } from '../testing/trafficFixtures';
 import {
-  HOLD_AFTER_MS, createKeyframes, interpolate, interpolateOne, keyframesMoving, writeKeyframes,
+  HOLD_AFTER_MS, createKeyframes, interpolate, interpolateOne, keyframeMoving, keyframesMoving, writeKeyframes,
 } from './keyframes';
 import { createMotionStore } from './motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from './situationModel';
@@ -121,6 +121,19 @@ describe('traffic keyframes (PR M2)', () => {
     }
     expect(keyframesMoving(keyframes, 1_200)).toBe(true);
     expect(keyframesMoving(keyframes, 1_500)).toBe(false);
+  });
+
+  it('says whether one aircraft moves at a frame, the followed one (C4F)', () => {
+    const keyframes = createKeyframes();
+    const [lon, lat] = destinationPoint(PUJ, 90, 35);
+    const still = { ...state(...PUJ), id: 'b' };
+    writeKeyframes(keyframes, { t0Ms: 1_000, t1Ms: 1_500, from: [state(...PUJ), still],
+      ahead: [state(lon, lat), still] });
+    expect(keyframeMoving(keyframes, 'a', 1_200)).toBe(true);
+    expect(keyframeMoving(keyframes, 'a', 1_500)).toBe(false);
+    expect(keyframeMoving(keyframes, 'b', 1_200)).toBe(false);
+    expect(keyframeMoving(keyframes, 'z', 1_200)).toBe(false);
+    expect(keyframeMoving(null, 'a', 1_200)).toBe(false);
   });
 
   it('a steady straight path stays straight and on time across writes', () => {
