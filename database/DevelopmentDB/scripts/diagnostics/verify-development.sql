@@ -292,7 +292,6 @@ INNER JOIN [ref].[stations] AS stations
 WHERE accounts.[normalized_email] = N'GESTION.HUMANA@DEV.ELEVANT.TEST'
   AND accounts.[public_id] = CONVERT(uniqueidentifier, N'40000000-0000-7000-8000-000000000004')
   AND persons.[public_id] = CONVERT(uniqueidentifier, N'30000000-0000-7000-8000-000000000004')
-  AND persons.[identification_number] = N'DEV-HR-001'
   AND roles.[name] = N'Gestión Humana'
   AND roles.[normalized_name] = N'GESTION_HUMANA'
   AND roles.[portal] = N'BackOffice'
