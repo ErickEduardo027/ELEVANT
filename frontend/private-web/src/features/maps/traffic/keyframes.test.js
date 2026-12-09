@@ -91,6 +91,32 @@ describe('traffic keyframes (PR M2)', () => {
     expect(interpolateOne(null, 'a', 250)).toBeNull();
   });
 
+  // C4F guard: a write every ~133 ms (7.5 a second, a taxiing aircraft without the animated layer, as measured on
+  // 7-dic). interpolateOne carries the followed aircraft on in every 60 Hz frame of the pair, a little each time, and
+  // ends where the next write starts.
+  it('interpolateOne moves the aircraft in every frame of a ~133 ms pair, the write interval without the layer (C4F)', () => {
+    const keyframes = createKeyframes();
+    const spanMs = 133;
+    // Taxiing at 15 kt (7.7 m/s): about a metre over the pair.
+    const [lon, lat] = destinationPoint(PUJ, 90, 7.7 * (spanMs / 1000));
+    writeKeyframes(keyframes, { t0Ms: 10_000, t1Ms: 10_000 + spanMs,
+      from: [state(...PUJ, { onGround: true, altM: 0, gsMs: 7.7 })],
+      ahead: [state(lon, lat, { onGround: true, altM: 0, gsMs: 7.7 })] });
+    let previous = interpolateOne(keyframes, 'a', 10_000);
+    expect(point(previous)).toEqual(PUJ);
+    let frames = 0;
+    for (let t = 10_000 + FRAME_MS; t < 10_000 + spanMs; t += FRAME_MS) {
+      const drawn = interpolateOne(keyframes, 'a', t);
+      expect(haversineM(point(previous), point(drawn)), `${t - 10_000} ms`).toBeGreaterThan(0.01);
+      expect(keyframeMoving(keyframes, 'a', t)).toBe(true);
+      previous = drawn;
+      frames += 1;
+    }
+    // Seven or eight frames of the screen per write, each one a new position, not one jump per write.
+    expect(frames).toBeGreaterThanOrEqual(7);
+    expect(haversineM(point(interpolateOne(keyframes, 'a', 10_000 + spanMs)), [lon, lat])).toBeLessThan(0.01);
+  });
+
   it('turns the short way across north: 359° to 1° passes 0°', () => {
     const keyframes = createKeyframes();
     writeKeyframes(keyframes, { t0Ms: 0, t1Ms: 500, from: [state(...PUJ, { trackDeg: 359 })],

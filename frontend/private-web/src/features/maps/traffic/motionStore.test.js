@@ -187,6 +187,30 @@ describe('motion store (design F4, contracts 2.3)', () => {
     expect(store.isAnimating(at(0))).toBe(false);
   });
 
+  // C4F guard (7-dic, CM9007/CM9009 a saltos): a taxiing demo flight has its track `f:<flight>` and sampleAhead says
+  // where it will be at the next write, ahead of where sample draws it now, so the keyframes have a pair that moves.
+  it('sampleAhead of a taxiing demo flight answers a later position than sample, changing nothing (C4F)', () => {
+    const store = createMotionStore();
+    const flights = demoOnly(createDemoBlock({ appearAt: at(-400) }));
+    store.ingest({ picture: DISABLED, flights });
+    const item = situationOf(store, { picture: DISABLED, flights }).byId.get(`f:${KEY.demoArrival}`);
+    expect(item).toBeDefined();
+    const [sampled] = store.sample([item], at(0));
+    expect(sampled).toMatchObject({ id: `f:${KEY.demoArrival}`, onGround: true });
+    expect(sampled.gsMs).toBeGreaterThan(0);
+    for (const aheadMs of [133, 500]) {
+      const [ahead] = store.sampleAhead([sampled], at(0) + aheadMs);
+      expect(ahead.id).toBe(sampled.id);
+      const movedM = haversineM(point(ahead), point(sampled));
+      // Taxi speed over the interval, give or take: it moves, and not further than 26 kt would take it.
+      expect(movedM, `${aheadMs} ms`).toBeGreaterThan(0.05);
+      expect(movedM, `${aheadMs} ms`).toBeLessThan(ktToMs(26) * (aheadMs / 1000) + 0.5);
+    }
+    // Peeking changed nothing: sample at the same instant draws it where it did.
+    const [again] = store.sample([item], at(0));
+    expect(haversineM(point(again), point(sampled))).toBeLessThan(0.001);
+  });
+
   it('importing the demo continues from where it is drawn without a jump', { timeout: 30_000 }, () => {
     // Taxiing to terminal B's hold at noon (touchdown 136 s before), when OCC imports it with B21.
     const store = createMotionStore();

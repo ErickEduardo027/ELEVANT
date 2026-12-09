@@ -534,13 +534,18 @@ describe('OccMap animated traffic (PR M2)', () => {
         if (options === null) answers.push(spriteXY(hoisted.layers.at(-1).options.getInstances().sprites, DEMO_ID));
       }
       const written = source.updateDataCalls.length - before;
+      // C4F (9-dic): the path the last write took, for a live report, on the map's container.
+      const root = screen.getByTestId('occ-map');
+      const diagnosis = { animated: root.getAttribute('data-occ-traffic-animated'),
+        writeMs: Number(root.getAttribute('data-occ-traffic-write-ms')) };
       view.unmount();
       vi.restoreAllMocks();
-      return { written, answers };
+      return { written, answers, diagnosis };
     };
     const animated = await writesIn2s(null);
     expect(animated.written).toBeGreaterThanOrEqual(3);
     expect(animated.written).toBeLessThanOrEqual(5);
+    expect(animated.diagnosis).toEqual({ animated: 'true', writeMs: 500 });
     // Between the writes every frame draws the aircraft further along (the keyframes of the last write).
     const steps = animated.answers.slice(1).map((xy, index) => Math.hypot(xy[0] - animated.answers[index][0],
       xy[1] - animated.answers[index][1]));
@@ -548,6 +553,10 @@ describe('OccMap animated traffic (PR M2)', () => {
     vi.stubGlobal('Path2D', class Path2D {});
     const icons = await writesIn2s({ animate: false });
     expect(icons.written).toBeGreaterThanOrEqual(20);
+    // Without the animation: the CN-18 pace (15 writes a second here), said as such.
+    expect(icons.diagnosis.animated).toBe('false');
+    expect(icons.diagnosis.writeMs).toBeGreaterThanOrEqual(66);
+    expect(icons.diagnosis.writeMs).toBeLessThan(150);
   });
 
   it('reads what the map draws when it settles at most once a second while the traffic moves, the last one after', async () => {

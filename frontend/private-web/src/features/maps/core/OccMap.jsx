@@ -647,6 +647,17 @@ const markProjection = (root, zoom, blend) => {
   const value = blend ? projectionAt(zoom, blend) : null;
   if (value !== null && root?.getAttribute('data-occ-projection') !== value) root?.setAttribute('data-occ-projection', value);
 };
+// C4F (9-dic): which path the moving traffic took at its last write, straight to the DOM for a live report (no text
+// in OCC): `data-occ-traffic-animated` whether the 3D layer animated it ('true' / 'false') and
+// `data-occ-traffic-write-ms` the interval until the next write (ms). Written only when they change.
+const markTrafficWrite = (root, animated, intervalMs) => {
+  const flag = animated ? 'true' : 'false';
+  if (root?.getAttribute('data-occ-traffic-animated') !== flag) root?.setAttribute('data-occ-traffic-animated', flag);
+  const interval = Number.isFinite(intervalMs) ? String(Math.round(intervalMs)) : null;
+  if (interval !== null && root?.getAttribute('data-occ-traffic-write-ms') !== interval) {
+    root?.setAttribute('data-occ-traffic-write-ms', interval);
+  }
+};
 
 const requestFrame = callback => (typeof globalThis.requestAnimationFrame === 'function'
   ? globalThis.requestAnimationFrame(callback)
@@ -1612,8 +1623,9 @@ const OccMapView = forwardRef(function OccMapView({
       // traffic, twice a second (PR M2). «Seguir en 3D» (CN-30) is no exception any more: its camera and the followed
       // model take the followed aircraft from the keyframes every frame (followedItemAt).
       const interval = writeIntervalFor(engine, drawn, inset);
-      applied.trafficIntervalMs = applied.aircraft3d?.animating?.() === true
-        ? Math.max(ANIMATED_TRAFFIC_WRITE_MS, interval) : interval;
+      const layerAnimates = applied.aircraft3d?.animating?.() === true;
+      applied.trafficIntervalMs = layerAnimates ? Math.max(ANIMATED_TRAFFIC_WRITE_MS, interval) : interval;
+      markTrafficWrite(rootRef.current, layerAnimates, applied.trafficIntervalMs);
       // The keyframes of this write (PR M2, traffic/keyframes.js): each aircraft in or around the area in sight where it
       // is drawn now and where it will be at the next write, for the frames in between; the others hold.
       writeTrafficKeyframes(motion, drawn, t, engine, inset);
