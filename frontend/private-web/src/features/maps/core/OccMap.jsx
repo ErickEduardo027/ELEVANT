@@ -278,6 +278,10 @@ const ANIMATED_TRAFFIC_WRITE_MS = 500;
 // draws its aircraft (followedItemAt) and is rewritten between the writes too, at most every ANIMATED_ROUTE_MS (with
 // ROUTE_FRAME_MS and ROUTE_MOVE_PX as before), in 2D and in «Seguir en 3D»: one small line, never every frame (CN-18).
 const ANIMATED_ROUTE_MS = 100;
+// C4F (2026-12-09): while an aircraft is followed and the layer does not draw its marks, its GeoJSON point (silhouette,
+// tag, rings and «Demo» plate) moves where each frame draws it once it moved this far on screen. One feature, the
+// followed one: the rest of the traffic keeps the pace of CN-18.
+const FOLLOWED_MARKS_PX = 0.25;
 
 // Follow mode (PR M6, design A6, contracts 2.1 `follow=1`). A framing of two points keeps this much room inside the
 // insets; the notice «Dejaste de seguir…» shows this long; while the camera moves every frame what is on screen is read
@@ -507,6 +511,35 @@ function followedItemAt(applied, tMs, { reduced = false } = {}) {
   const at = interpolateOne(applied.keyframes, item.id, tMs);
   if (at === null) return item;
   return { ...item, lon: at.lon, lat: at.lat, altM: at.altM, gsMs: at.gsMs, trackDeg: at.trackDeg, onGround: at.onGround };
+}
+
+/**
+ * C4F (2026-12-09): the followed aircraft's own GeoJSON point moved to where this frame draws it (followedItemAt), so its
+ * silhouette, tag, selection ring, estimated ring and «Demo» plate go with the camera every frame instead of jumping at
+ * each write (2 to 15 a second; 7-dic: a doubled «CM9007» tag and a blinking ring). Only while the 3D layer does not
+ * draw them itself (`applied.animatedIds`, the write's), and once the point moved FOLLOWED_MARKS_PX on screen. What the
+ * source holds (`applied.trafficById`) says so, so the next write's diff starts from there.
+ */
+function moveFollowedMarks(engine, applied, item) {
+  if (!item || !applied.drawsTraffic || applied.animatedIds?.has?.(item.id) === true) return;
+  if (!Number.isFinite(item.lon) || !Number.isFinite(item.lat)) return;
+  const feature = applied.trafficById?.get(item.id);
+  const zoom = engine.getCamera?.()?.zoom;
+  if (!feature || !Number.isFinite(zoom)) return;
+  const point = [item.lon, item.lat];
+  const movedPx = haversineM(feature.geometry.coordinates, point) / metresPerPixel(zoom, item.lat);
+  if (!(movedPx >= FOLLOWED_MARKS_PX)) return;
+  const geometry = { type: 'Point', coordinates: point };
+  const change = { id: item.id, newGeometry: geometry };
+  let { properties } = feature;
+  const trk = Number.isFinite(item.trackDeg) ? Math.round(item.trackDeg * 10) / 10 : properties.trk;
+  if (trk !== properties.trk) {
+    properties = { ...properties, trk };
+    change.addOrUpdateProperties = [{ key: 'trk', value: trk }];
+  }
+  applied.trafficById.set(item.id, { ...feature, properties, geometry });
+  engine.updateData(TRAFFIC_SOURCE, { add: [], update: [change], remove: [] })
+    .catch(error => console.error('The OCC map could not move the followed aircraft.', error));
 }
 
 /**
@@ -1599,6 +1632,7 @@ const OccMapView = forwardRef(function OccMapView({
     const modelIds = plan3d(drawn, chosenId, { animated: Boolean(motion) });
     // PR M2: the aircraft the layer animates leave it their dashed ring and «Demo» plate too.
     const animatedIds = applied.aircraft3d?.animating?.() ? modelIds : null;
+    applied.animatedIds = animatedIds;
     const data = trafficFeatures(drawn, {
       selection: chosen, focusId: trafficFocusRef.current, labelsOn: shown?.['traffic.labels'] === true, language: words,
       parkedIds: applied.parkedIds, modelIds, animatedIds,
@@ -2275,7 +2309,10 @@ const OccMapView = forwardRef(function OccMapView({
     const state = applied.follow;
     // Where this frame draws the aircraft (PR M2): from its keyframes while the layer animates the traffic, in 2D too.
     const item = followedItemAt(applied, tMs, { reduced });
-    if (!engine?.map || !state?.on || !item || engine.isInteracting()) return;
+    if (!engine?.map || !state?.on || !item) return;
+    // C4F: its marks go where this frame draws it, also while a person zooms or tilts.
+    moveFollowedMarks(engine, applied, item);
+    if (engine.isInteracting()) return;
     releaseCamera();
     const current = engine.getCamera();
     if (!current) return;

@@ -597,6 +597,9 @@ describe('OccMap animated traffic (PR M2)', () => {
     }
     const controller = hoisted.layers.at(-1);
     expect(controller).toBeDefined();
+    // C4F: the layer drew a whole animated frame, the followed aircraft's marks among it (HOTFIX-3D): its GeoJSON point
+    // is not moved between the writes.
+    await drawLayer();
     const source = map.getSource('occ-traffic');
     const writes = source.updateDataCalls.length;
     const centers = [];
@@ -640,6 +643,8 @@ describe('OccMap animated traffic (PR M2)', () => {
       frames.run();
     }
     const { getInstances } = hoisted.layers.at(-1).options;
+    // C4F: the layer drew a whole animated frame (HOTFIX-3D), so it draws the followed aircraft's marks itself.
+    await drawLayer();
     const source = map.getSource('occ-traffic');
     const routeHead = () => map.getSource('occ-route').data.features[0]?.geometry.coordinates[0] ?? null;
     const framings = [];
