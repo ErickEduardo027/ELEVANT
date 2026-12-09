@@ -1121,6 +1121,8 @@ export function createAircraft3dController({
       }
       const followChanged = (followed ?? null) !== followedId;
       followedId = followed ?? null;
+      // C4F: a hold is for the aircraft it was earned for; another one, or none, earns its own whole frame again.
+      if (followDrawnWhole !== followedId) followDrawnWhole = null;
       lastPlanZoom = finite(zoom) ? zoom : null;
       lastSelectedId = selectedId ?? null;
       governor.setFollowing(followingCamera || followedId !== null);
@@ -1187,12 +1189,16 @@ export function createAircraft3dController({
         // them (HOTFIX-3D: until its programs are ready the GeoJSON icons stay).
         const seen = layerDrawn();
         const whole = seen === null || seen.animated;
-        // C4F (7-dic, CM9007): while an aircraft is followed, once the layer drew a whole animated frame its answer
-        // holds. A mesh or a level of the model still compiling no longer brings the GeoJSON tags, rings and plates
-        // back at the next write and takes them away at the one after (a doubled tag, a blinking ring).
+        // C4F (7-dic, CM9007): while an aircraft is followed, once the layer drew a whole animated frame the answer
+        // for that aircraft holds. A mesh or a level of its model still compiling no longer brings its GeoJSON tag,
+        // rings and plate back at the next write and takes them away at the one after (a doubled tag, a blinking ring).
+        // Only the followed one (review): the rest of the traffic keeps HOTFIX-3D, so an aircraft whose mesh is still
+        // compiling keeps its GeoJSON icon instead of being drawn by neither.
         if (whole && followedId !== null) followDrawnWhole = followedId;
         const held = followedId !== null && followDrawnWhole === followedId;
-        drawnIds = whole || held ? animatedIdsOf(aircraft) : NO_IDS;
+        if (whole) drawnIds = animatedIdsOf(aircraft);
+        else if (held && animatedIdsOf(aircraft).has(followedId)) drawnIds = new Set([followedId]);
+        else drawnIds = NO_IDS;
         if (followChanged) Promise.resolve().then(changed);
         engine.map.triggerRepaint?.();
         return drawnIds;
