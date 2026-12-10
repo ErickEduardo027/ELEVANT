@@ -1,42 +1,56 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { getOccAgentShift, programPlanningShift } from '../../../services/planningService';
 import { adjustHumanResourcesShift } from '../../../services/humanResourcesShiftsReadService';
 import { utcToStationLocalInput } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { problemMessage } from '../../../services/problemMessages';
+import { hasReason, reasonSentence } from '../../../components/reasonList';
+import OccButton from '../../occ-ui/OccButton';
+import { OccComboboxField, OccSelectField, OccTextareaField, OccTextField } from '../../occ-ui/OccField';
+import {
+  MAX_SHIFT_MINUTES, MINUTES_PER_DAY, clockMinutes, clockText, formatShiftDuration, shiftDurationMinutes,
+  shiftEndsNextDay, shiftHoursProblem, shiftWindowCoverage,
+} from '../../schedules/shiftRules';
 import { OCC_SHIFT_PRESETS, getOccShiftPreset } from './occShiftPresets';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { planningMessages, SHIFT_PROBLEM_MESSAGES } from '../planningMessages';
-import { isShiftCandidate, isShiftPanelAvailable } from '../planningMappers';
+import {
+  ineligibleActions, isShiftCandidate, isShiftPanelAvailable, orderedReasons, reasonTexts,
+} from '../planningMappers';
+import { formatPlanningDate } from '../planningTime';
 
-function localClock(instant, timeZone) {
-  if (!instant || !timeZone) return '';
-  try {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone, hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
-    }).formatToParts(new Date(instant));
-    const hour = parts.find(part => part.type === 'hour')?.value;
-    const minute = parts.find(part => part.type === 'minute')?.value;
-    return hour && minute ? `${hour}:${minute}` : '';
-  } catch {
-    return '';
-  }
+const MINUTE_MS = 60_000;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The station's local date and minute of the day of an instant, or null when it is unknown. `up` counts a time with
+ * seconds as the next minute (the end of the flight's operation): the server compares the seconds too, so a shift that
+ * ends at 14:30 does not cover an operation that ends at 14:30:30.
+ */
+function localMoment(instant, timeZone, up = false) {
+  const local = utcToStationLocalInput(instant ?? '', timeZone);
+  if (!local) return null;
+  const time = instant instanceof Date ? instant.getTime() : Date.parse(instant);
+  const extra = up && time % MINUTE_MS !== 0 ? 1 : 0;
+  return { date: local.slice(0, 10), minutes: clockMinutes(local.slice(11, 16)) + extra };
 }
 
-const MINUTES_PER_DAY = 1440;
-const MAX_SHIFT_MINUTES = 16 * 60;
-const minutesOf = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-const clockOf = minutes => {
-  const value = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-  return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
-};
+/** Minutes of a local moment from the start of `workDate` in the station's calendar, or null when it is unknown. */
+function minutesFrom(workDate, moment) {
+  if (!moment || !ISO_DATE.test(workDate ?? '')) return null;
+  const days = (Date.parse(`${moment.date}T00:00:00Z`) - Date.parse(`${workDate}T00:00:00Z`)) / 86_400_000;
+  return Number.isFinite(days) ? days * MINUTES_PER_DAY + moment.minutes : null;
+}
 
-/** Minutes of an instant from the start of `workDate` in the station's calendar, or null when it is unknown. */
-function minutesFrom(workDate, instant, timeZone) {
-  const local = utcToStationLocalInput(instant, timeZone);
-  if (!local || !/^\d{4}-\d{2}-\d{2}$/.test(workDate ?? '')) return null;
-  const days = (Date.parse(`${local.slice(0, 10)}T00:00:00Z`) - Date.parse(`${workDate}T00:00:00Z`)) / 86_400_000;
-  return Number.isFinite(days) ? days * MINUTES_PER_DAY + minutesOf(local.slice(11, 16)) : null;
+/**
+ * The flight's planned operation in minutes from the start of `workDate` (`{ from, until }`; past 1440 is the next
+ * day), the window a shift must cover (OccShiftCoveragePolicy.CoversInterval); null without a complete window.
+ */
+function flightWindow(flight, workDate) {
+  const timeZone = flight?.station?.ianaTimeZone;
+  const from = minutesFrom(workDate, localMoment(flight?.operation?.plannedStartAt, timeZone));
+  const until = minutesFrom(workDate, localMoment(flight?.operation?.plannedEndAt, timeZone, true));
+  return from === null || until === null || until <= from ? null : { from, until };
 }
 
 /**
@@ -45,18 +59,63 @@ function minutesFrom(workDate, instant, timeZone) {
  * the flight's window is unknown, it proposes the flight's window; the agent's shift otherwise.
  */
 function coveringHours(shift, flight) {
-  const timeZone = flight?.station?.ianaTimeZone;
-  const start = minutesOf(shift.startsAtLocal);
-  const end = minutesOf(shift.endsAtLocal) + (minutesOf(shift.endsAtLocal) <= start ? MINUTES_PER_DAY : 0);
-  const from = minutesFrom(shift.workDate, flight?.operation?.plannedStartAt, timeZone);
-  const until = minutesFrom(shift.workDate, flight?.operation?.plannedEndAt, timeZone);
-  if (from === null || until === null || until <= from) return { start: clockOf(start), end: clockOf(end) };
-  const wideStart = Math.min(start, from);
-  const wideEnd = Math.max(end, until);
+  const start = clockMinutes(shift.startsAtLocal) ?? 0;
+  const end = start + (shiftDurationMinutes(shift.startsAtLocal, shift.endsAtLocal) ?? 0);
+  const toCover = flightWindow(flight, shift.workDate);
+  if (!toCover) return { start: clockText(start), end: clockText(end) };
+  const wideStart = Math.min(start, toCover.from);
+  const wideEnd = Math.max(end, toCover.until);
   if (wideStart >= 0 && wideStart < MINUTES_PER_DAY && wideEnd - wideStart <= MAX_SHIFT_MINUTES)
-    return { start: clockOf(wideStart), end: clockOf(wideEnd) };
-  return { start: clockOf(from), end: clockOf(until) };
+    return { start: clockText(wideStart), end: clockText(wideEnd) };
+  return { start: clockText(toCover.from), end: clockText(toCover.until) };
 }
+
+/**
+ * Why the panel cannot give an agent a shift, with the words of «No elegibles» (CN-62/63): an eligible agent already
+ * has a shift that covers the flight; any other agent first needs what a shift does not give, and who provides it.
+ */
+function shiftRefusal(agent, t) {
+  if (agent.eligible === true) return [t('shift.alreadyCovered')];
+  const labels = t('assignment.reasons');
+  const others = orderedReasons(agent.eligibilityReasons).filter(reason => reason !== 'shift_not_compatible');
+  const texts = reasonTexts(others, agent.missingPermits, reason => labels[reason] ?? t('assignment.unknownReason'),
+    names => t('assignment.missingPermit', { names }));
+  if (!texts.length) return [t('assignment.unknownReason')];
+  return [...texts, ...ineligibleActions(agent).map(action => t(`assignment.actions.${action}`))];
+}
+
+/**
+ * Every agent of the flight's options, by name or employee number: first those a shift makes eligible, then the others,
+ * listed but not chosen, each with why (10-dic: the list says who is missing and why).
+ */
+function agentOptions(agents, t) {
+  const candidates = [];
+  const others = [];
+  for (const agent of agents) {
+    const option = { value: agent.id, label: agent.displayName, hint: agent.employeeNumber,
+      keywords: [agent.employeeNumber] };
+    if (isShiftCandidate(agent)) candidates.push({ ...option, group: t('shift.groupCandidates') });
+    else others.push({ ...option, group: t('shift.groupOthers'), disabled: true, reason: shiftRefusal(agent, t) });
+  }
+  return [...candidates, ...others];
+}
+
+/**
+ * What a failed «Programar turno» means. After the panel checked the hours against the flight on screen, a 409 without
+ * a code means the server saw another flight or agent; only an answer that never came is retried with the same data.
+ */
+function programFailure(failure, sent, t) {
+  const status = failure?.status;
+  if (status === 401) return t('shift.sessionEnded');
+  if (status === 403) return t('shift.forbidden');
+  if (status === 404) return t('shift.notFound');
+  if (status === 409) return t('shift.conflict', sent);
+  if (status === 400) return t('shift.invalid');
+  if (typeof status === 'number' && status >= 500) return t('shift.serverError');
+  return t('shift.error');
+}
+
+const validReason = text => text.length >= 5 && text.length <= 500;
 
 const IDLE_SHIFT = Object.freeze({ status: 'idle', shift: null });
 const LOADING_SHIFT = Object.freeze({ status: 'loading', shift: null });
@@ -67,9 +126,19 @@ const LOADING_SHIFT = Object.freeze({ status: 'loading', shift: null });
  * becomes «Ajustar turno del día», which widens that same shift with a reason, its version and the intent's key
  * (`adjustHumanResourcesShift`, shared with Gestión Humana). A conflict reads the agent's shift or the options again
  * before a new intent.
+ *
+ * 10-dic: each field says before sending what the server would refuse (features/schedules/shiftRules.js: equal times,
+ * more than 16 hours) and whether the shift covers the flight's planned operation, with the hours of both; a shift
+ * that crosses midnight says when it ends. The agent is chosen in a list that also names the agents a shift does not
+ * help, with why, and the button says what it waits for.
  */
 export default function OccShiftPanel({ flight, optionsState, requestedAgent = null, onProgrammed, onStale }) {
-  const { t } = useTranslation(planningMessages);
+  const { t, locale } = useTranslation(planningMessages);
+  const ids = useId();
+  const agentFieldId = `${ids}-agent`;
+  const hoursId = `${ids}-hours`;
+  const endNoteId = `${ids}-end`;
+  const windowId = `${ids}-window`;
   const [agentId, setAgentId] = useState('');
   const [startsAtLocal, setStartsAtLocal] = useState('');
   const [endsAtLocal, setEndsAtLocal] = useState('');
@@ -82,7 +151,6 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   const [readAttempt, setReadAttempt] = useState(0);
   const controllerRef = useRef(null);
   const formRef = useRef(null);
-  const agentSelectRef = useRef(null);
   const adjustment = useRef(createCommandKeyHolder());
   const turnaroundId = flight?.turnaroundId;
   const plannedStartAt = flight?.operation?.plannedStartAt;
@@ -93,9 +161,12 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   useEffect(() => { flightRef.current = flight; });
 
   useEffect(() => {
+    // The flight's operation, the end rounded up to the minute like the server compares it.
+    const start = localMoment(plannedStartAt, timeZone);
+    const end = localMoment(plannedEndAt, timeZone, true);
     setAgentId('');
-    setStartsAtLocal(localClock(plannedStartAt, timeZone));
-    setEndsAtLocal(localClock(plannedEndAt, timeZone));
+    setStartsAtLocal(start ? clockText(start.minutes) : '');
+    setEndsAtLocal(end ? clockText(end.minutes) : '');
     setPresetId('');
     setReason('');
     setStatus('idle');
@@ -105,14 +176,15 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnaroundId]);
 
+  const agents = optionsState?.data?.agents ?? [];
   // CN-62/63: «Programar turno» in «No elegibles» chooses its agent here and brings the form into view.
-  const candidateIds = (optionsState?.data?.agents ?? []).filter(isShiftCandidate).map(agent => agent.id).join('|');
+  const candidateIds = agents.filter(isShiftCandidate).map(agent => agent.id).join('|');
   useEffect(() => {
     if (!requestedAgent?.agentId || !candidateIds.split('|').includes(requestedAgent.agentId)) return;
     setAgentId(requestedAgent.agentId);
     setError('');
     formRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    agentSelectRef.current?.focus({ preventScroll: true });
+    formRef.current?.ownerDocument.getElementById(agentFieldId)?.focus({ preventScroll: true });
     // Only a new request moves the form; a new read of the options keeps what OCC chose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedAgent?.nonce]);
@@ -142,19 +214,72 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   const agentShift = !shiftRequest ? IDLE_SHIFT : shiftAnswer?.request === shiftRequest ? shiftAnswer : LOADING_SHIFT;
 
   if (!isShiftPanelAvailable(flight, optionsState)) return null;
-
-  const candidates = (optionsState.data?.agents ?? []).filter(isShiftCandidate);
-  if (!candidates.length) return null;
+  if (!candidateIds) return null;
 
   const shift = agentShift.status === 'found' ? agentShift.shift : null;
-  const otherTerminal = shift && flight.stand.terminal.code && shift.terminalCode !== flight.stand.terminal.code;
+  const flightTerminal = flight.stand.terminal.code;
+  const otherTerminal = Boolean(shift && flightTerminal && shift.terminalCode !== flightTerminal);
   const trimmedReason = reason.trim();
   const blocked = agentShift.status === 'error' || agentShift.status === 'forbidden' ||
     agentShift.status === 'unauthorized';
 
+  // The chosen agent after a new read of the options: one a shift no longer helps says why.
+  const chosen = agentId ? agents.find(agent => agent.id === agentId) ?? null : null;
+  let agentProblem = '';
+  if (agentId && !chosen) agentProblem = t('shift.agentGone');
+  else if (chosen && !isShiftCandidate(chosen)) {
+    agentProblem = t('shift.agentNotCandidate', { name: chosen.displayName,
+      reasons: reasonSentence(shiftRefusal(chosen, t)) });
+  }
+
+  // The hours against the rules of every shift and against the flight's operation on the shift's day.
+  const toCover = flightWindow(flight, shift?.workDate ?? flight.operationDate);
+  // The server programs a shift only on the turnaround's day, for an operation that starts that day.
+  const otherDay = Boolean(!shift && toCover && (toCover.from < 0 || toCover.from >= MINUTES_PER_DAY));
+  const hoursProblem = shiftHoursProblem(startsAtLocal, endsAtLocal);
+  const coverage = toCover && !otherDay
+    ? shiftWindowCoverage(startsAtLocal, endsAtLocal, toCover.from, toCover.until) : null;
+  const crossesMidnight = !hoursProblem && shiftEndsNextDay(startsAtLocal, endsAtLocal);
+  const duration = hoursProblem?.code === 'too_long' ? formatShiftDuration(hoursProblem.minutes) : '';
+  const hoursText = hoursProblem?.code === 'same_time' ? t('shift.sameTime')
+    : hoursProblem ? t('shift.tooLong', { duration }) : '';
+  // «09:30», or «07:30 del día siguiente» for a minute past the shift's day.
+  const when = minutes => {
+    const day = Math.floor(minutes / MINUTES_PER_DAY);
+    const clock = clockText(minutes);
+    if (day > 0) return t('shift.nextDay', { clock });
+    return day < 0 ? t('shift.previousDay', { clock }) : clock;
+  };
+  const startError = coverage?.startsLate ? t('shift.startsLate', { shift: when(coverage.start),
+    flight: when(toCover.from), clock: clockText(toCover.from) }) : '';
+  const endError = coverage?.endsEarly ? t('shift.endsEarly', { shift: when(coverage.end),
+    flight: when(toCover.until), clock: clockText(toCover.until) }) : '';
+  const operationDay = otherDay ? utcToStationLocalInput(plannedStartAt, timeZone).slice(0, 10) : '';
+
+  // Why the button waits: never a silent disabled button (10-dic). A flight the server programs no shift for says only
+  // that: no hours would help.
+  const noShiftForFlight = !shift && (!toCover || otherDay);
+  const missing = [
+    !agentId && t('shift.needAgent'),
+    agentProblem && t('shift.needOtherAgent'),
+    Boolean(agentId) && agentShift.status === 'loading' && t('shift.waitShift'),
+    !shift && !toCover && t('shift.noWindowReason'),
+    otherDay && t('shift.otherDayReason'),
+    ...(noShiftForFlight ? [] : [
+      (!startsAtLocal || !endsAtLocal) && t('shift.needHours'),
+      hoursProblem?.code === 'same_time' && t('shift.fixSameTime'),
+      hoursProblem?.code === 'too_long' && t('shift.fixTooLong', { duration }),
+      coverage && !coverage.covers && t('shift.fixCoverage'),
+    ]),
+    otherTerminal && t('shift.fixTerminal'),
+    Boolean(shift) && !validReason(trimmedReason) && t('shift.needReason'),
+  ];
+  const cannotSend = hasReason(missing);
+
   async function program() {
     const controller = new AbortController();
     controllerRef.current = controller;
+    const sent = { start: startsAtLocal, end: endsAtLocal };
     setStatus('submitting');
     setError('');
     try {
@@ -163,6 +288,8 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       }, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setStatus('success');
+      // The agent now has the shift: the options are read again and the list starts over.
+      setAgentId('');
       onProgrammed?.('programmed');
     } catch (failure) {
       if (controller.signal.aborted || failure?.name === 'AbortError') return;
@@ -173,12 +300,9 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
         setReadAttempt(value => value + 1);
         return;
       }
-      setError(t(failure?.status === 401 ? 'shift.sessionEnded' :
-        failure?.status === 403 ? 'shift.forbidden' :
-        failure?.status === 409 ? 'shift.conflict' :
-        'shift.error'));
-      // The flight, the agent or their scope changed: the options are read again before a new intent.
-      if (failure?.status === 409) onStale?.();
+      setError(programFailure(failure, sent, t));
+      // The flight, the agent or their scope changed, or the flight left the scope: read again before a new intent.
+      if (failure?.status === 409 || failure?.status === 404) onStale?.();
     }
   }
 
@@ -193,12 +317,15 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
         key => adjustHumanResourcesShift(shift.shiftId, command, key));
       setStatus('success');
       setReason('');
+      setAgentId('');
       onProgrammed?.('adjusted');
     } catch (failure) {
       if (failure?.name === 'AbortError') return;
       setStatus('error');
-      setError(failure instanceof TypeError ? SHIFT_PROBLEM_MESSAGES.invalid_shift
-        : problemMessage(failure, SHIFT_PROBLEM_MESSAGES, { forbidden: t('shift.forbidden'), fallback: t('shift.error') }));
+      // The fields already hold valid hours and reason, so an error without a status is an answer that never came
+      // (fetch rejects with a TypeError): it is retried with the same key, never read as wrong hours.
+      setError(problemMessage(failure, SHIFT_PROBLEM_MESSAGES, { forbidden: t('shift.forbidden'),
+        fallback: failure?.status >= 500 ? t('shift.serverError') : t('shift.error') }));
       // Another version of the shift, or no shift any more: it is read again; a broken rule keeps the form as it is.
       if (failure?.status === 404 || (failure?.status === 409 &&
           (failure.code === 'version_conflict' || failure.code === 'idempotency_conflict'))) {
@@ -209,18 +336,12 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
 
   function submit(event) {
     event.preventDefault();
-    if (!agentId || !startsAtLocal || !endsAtLocal || status === 'submitting' || blocked) return;
-    if (shift) {
-      if (otherTerminal || trimmedReason.length < 5 || trimmedReason.length > 500) return;
-      void adjust();
-    } else {
-      void program();
-    }
+    if (status === 'submitting' || blocked || cannotSend) return;
+    if (shift) void adjust();
+    else void program();
   }
 
-  const field = 'mt-1 w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-sm dark:border-white/15 dark:bg-surface-dark-card';
-  const canSubmit = Boolean(agentId && startsAtLocal && endsAtLocal) && status !== 'submitting' && !blocked &&
-    (!shift || (!otherTerminal && trimmedReason.length >= 5 && trimmedReason.length <= 500));
+  const describedBy = (...items) => items.filter(Boolean).join(' ') || undefined;
   return (
     <form ref={formRef} onSubmit={submit} aria-label={shift ? t('shift.adjustTitle') : t('shift.formLabel')} className="space-y-3 rounded-xl border border-accent-600/20 bg-accent-600/[0.04] p-3">
       <div>
@@ -230,13 +351,14 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
           {shift ? t('shift.adjustHint') : t('shift.hint')}
         </p>
       </div>
-      <label className="block text-xs font-medium">{t('shift.agent')}
-        <select ref={agentSelectRef} required value={agentId} onChange={event => { setAgentId(event.target.value); setError(''); }}
-          className={field}>
-          <option value="">{t('shift.selectAgent')}</option>
-          {candidates.map(agent => <option key={agent.id} value={agent.id}>{agent.displayName} · {agent.employeeNumber}</option>)}
-        </select>
-      </label>
+      <OccComboboxField id={agentFieldId} label={t('shift.agent')} value={agentId} required
+        options={agentOptions(agents, t)} placeholder={t('shift.agentPlaceholder')} error={agentProblem || undefined}
+        onChange={value => {
+          setAgentId(value);
+          setError('');
+          // Each choice reads the agent's shift again, also an agent chosen before: never an old version.
+          setReadAttempt(attempt => attempt + 1);
+        }} />
       {agentShift.status === 'loading' && <p role="status" className="text-xs">{t('shift.loadingShift')}</p>}
       {agentShift.status === 'error' && <div role="alert" className="flex flex-wrap items-center gap-2 text-xs">
         <span className="text-status-danger">{t('shift.shiftReadError')}</span>
@@ -250,48 +372,48 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       {otherTerminal && <p role="status" className="text-xs font-semibold text-status-warning">
         {t('shift.otherTerminal', { shift: shift.terminalCode, flight: flight.stand.terminal.code })}</p>}
       {!blocked && <>
-        {!shift && <label className="block text-xs font-medium">{t('shift.preset')}
-          <select value={presetId} onChange={event => {
-            const preset = getOccShiftPreset(event.target.value);
-            setPresetId(preset?.id ?? '');
-            if (preset) {
-              setStartsAtLocal(preset.startsAtLocal);
-              setEndsAtLocal(preset.endsAtLocal);
-            }
-          }} className={field}>
-            <option value="">{t('shift.custom')}</option>
-            {OCC_SHIFT_PRESETS.map(preset =>
-              <option key={preset.id} value={preset.id}>{preset.label}</option>)}
-          </select>
-        </label>}
+        {!shift && <OccSelectField label={t('shift.preset')} value={presetId} onChange={event => {
+          const preset = getOccShiftPreset(event.target.value);
+          setPresetId(preset?.id ?? '');
+          if (preset) {
+            setStartsAtLocal(preset.startsAtLocal);
+            setEndsAtLocal(preset.endsAtLocal);
+          }
+        }}>
+          <option value="">{t('shift.custom')}</option>
+          {OCC_SHIFT_PRESETS.map(preset =>
+            <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+        </OccSelectField>}
         <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-          <label className="block text-xs font-medium">{t('shift.start')}
-            <input required type="time" step="60" value={startsAtLocal}
-              onChange={event => { setStartsAtLocal(event.target.value); setPresetId(''); }}
-              className={field} />
-          </label>
-          <label className="block text-xs font-medium">{t('shift.end')}
-            <input required type="time" step="60" value={endsAtLocal}
-              onChange={event => { setEndsAtLocal(event.target.value); setPresetId(''); }}
-              className={field} />
-          </label>
+          <OccTextField type="time" step="60" required label={t('shift.start')} value={startsAtLocal}
+            error={startError || undefined} aria-invalid={hoursText ? true : undefined}
+            aria-describedby={describedBy(hoursText && hoursId, toCover && windowId)}
+            onChange={event => { setStartsAtLocal(event.target.value); setPresetId(''); }} />
+          <OccTextField type="time" step="60" required label={t('shift.end')} value={endsAtLocal}
+            error={endError || undefined} aria-invalid={hoursText ? true : undefined}
+            aria-describedby={describedBy(hoursText && hoursId, crossesMidnight && endNoteId, toCover && windowId)}
+            onChange={event => { setEndsAtLocal(event.target.value); setPresetId(''); }} />
         </div>
-        {startsAtLocal && endsAtLocal && startsAtLocal > endsAtLocal && <p className="text-xs text-text-secondary-light dark:text-text-secondary-dark">{t('shift.overnight')}</p>}
-        {shift && <>
-          <label className="block text-xs font-medium">{t('shift.reason')}
-            <textarea value={reason} maxLength={500} rows={2} onChange={event => setReason(event.target.value)}
-              className={`${field} py-2`} />
-          </label>
-          <p className="text-[11px] text-text-secondary-light dark:text-text-secondary-dark">{t('shift.reasonHint')}</p>
-        </>}
+        {hoursText && <p id={hoursId} role="alert" data-shift-hours-problem=""
+          className="text-xs font-medium text-occ-danger">{hoursText}</p>}
+        {crossesMidnight && <p id={endNoteId} className="text-xs text-occ-muted">
+          {t('shift.overnight', { end: clockText(clockMinutes(endsAtLocal)) })}</p>}
+        {toCover && <p id={windowId} className="text-xs text-occ-muted">
+          {t('shift.window', { start: when(toCover.from), end: when(toCover.until) })}</p>}
+        {!shift && !toCover && <p className="text-xs font-semibold text-status-warning">{t('shift.noWindow')}</p>}
+        {otherDay && <p className="text-xs font-semibold text-status-warning">{t('shift.otherDay', {
+          date: formatPlanningDate(operationDay, locale),
+          workDate: formatPlanningDate(flight.operationDate, locale) })}</p>}
+        {shift && <OccTextareaField label={t('shift.reason')} hint={t('shift.reasonHint')} value={reason}
+          maxLength={500} rows={2} onChange={event => setReason(event.target.value)} />}
       </>}
       {error && <p role="alert" className="text-xs text-status-danger">{error}</p>}
-      {!blocked && <button type="submit" disabled={!canSubmit}
-        className="rounded-lg bg-accent-600 px-3 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-        {shift
-          ? (status === 'submitting' ? t('shift.adjustSubmitting') : t('shift.adjustSubmit'))
-          : (status === 'submitting' ? t('shift.submitting') : t('shift.submit'))}
-      </button>}
+      {!blocked && <div className="flex flex-col items-start gap-1">
+        <OccButton type="submit" variant="primary" disabled={cannotSend} disabledReason={missing}
+          busy={status === 'submitting'} busyLabel={shift ? t('shift.adjustSubmitting') : t('shift.submitting')}>
+          {shift ? t('shift.adjustSubmit') : t('shift.submit')}
+        </OccButton>
+      </div>}
     </form>
   );
 }

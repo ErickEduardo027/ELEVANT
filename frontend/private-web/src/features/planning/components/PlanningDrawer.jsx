@@ -3,8 +3,11 @@ import { XIcon } from './icons';
 import StatusBadge from '../../../components/StatusBadge';
 import { getPlanningStatusMeta } from '../planningStatus';
 import {
-  isInitialAssignmentCandidate, isShiftPanelAvailable, isTurnaroundChangeCandidate, reasonTexts,
+  isInitialAssignmentCandidate, isShiftPanelAvailable, isTurnaroundChangeCandidate, orderedReasons, reasonTexts,
 } from '../planningMappers';
+import { hasReason } from '../../../components/reasonList';
+import OccButton from '../../occ-ui/OccButton';
+import { OccComboboxField, OccTextareaField } from '../../occ-ui/OccField';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
 import OccAssignmentPanel from './OccAssignmentPanel';
 import {
@@ -154,8 +157,21 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
   const data = options.data;
   const eligible = data?.agents.filter(agent => agent.eligible) ?? [];
   const ineligible = data?.agents.filter(agent => !agent.eligible) ?? [];
+  // 10-dic: the agents who cannot take it are listed too, never chosen, each with its reasons (hover or keyboard).
+  const agentOptions = [
+    ...eligible.map(agent => ({ value: agent.id, label: agent.displayName, hint: agent.employeeNumber,
+      keywords: [agent.employeeNumber], group: t('drawer.handoverGroupEligible') })),
+    ...ineligible.map(agent => ({ value: agent.id, label: agent.displayName, hint: agent.employeeNumber,
+      keywords: [agent.employeeNumber], group: t('drawer.handoverGroupIneligible'), disabled: true,
+      reason: reasonTexts(orderedReasons(agent.eligibilityReasons), agent.missingPermits,
+        item => reasonLabels[item] ?? t('assignment.unknownReason'), names => t('assignment.missingPermit', { names })) })),
+  ];
   const trimmed = reason.trim();
-  const canSubmit = Boolean(agentId) && trimmed.length >= 5 && trimmed.length <= 500 && submit.status !== 'submitting';
+  const missing = [
+    !agentId && t('drawer.handoverNeedAgent'),
+    (trimmed.length < 5 || trimmed.length > 500) && t('drawer.handoverNeedReason'),
+  ];
+  const canSubmit = !hasReason(missing) && submit.status !== 'submitting';
 
   const send = async event => {
     event.preventDefault();
@@ -184,7 +200,6 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
     }
   };
 
-  const field = 'mt-1 min-h-11 w-full rounded-lg border border-black/15 bg-white px-3 text-sm dark:border-white/15 dark:bg-surface-dark-card';
   return (
     <Section title={t('drawer.handover')}>
       <p className="text-xs text-text-secondary-light dark:text-text-secondary-dark">{t('drawer.handoverHint')}</p>
@@ -202,26 +217,21 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
           until: formatPlanningClock(data.remainingUntil, timeZone, locale) })}</p>
         {eligible.length === 0
           ? <p role="status" className="text-xs font-semibold">{t('drawer.handoverEmpty')}</p>
-          : <label className="block text-xs font-medium">{t('drawer.handoverAgent')}
-            <select value={agentId} onChange={event => setAgentId(event.target.value)} className={field}>
-              <option value="">{t('drawer.handoverSelect')}</option>
-              {eligible.map(agent => <option key={agent.id} value={agent.id}>{agent.displayName} · {agent.employeeNumber}</option>)}
-            </select>
-          </label>}
+          : <OccComboboxField label={t('drawer.handoverAgent')} value={agentId} options={agentOptions} required
+            placeholder={t('drawer.handoverSelect')} onChange={setAgentId} />}
         {ineligible.length > 0 && <p className="text-[11px] text-text-secondary-light dark:text-text-secondary-dark">
           {t('drawer.handoverIneligible', { list: ineligible.map(agent => `${agent.displayName} (${describe(agent)})`)
             .join('; ') })}</p>}
         {eligible.length > 0 && <>
-          <label className="block text-xs font-medium">{t('drawer.handoverReason')}
-            <textarea value={reason} maxLength={500} rows={2} onChange={event => setReason(event.target.value)}
-              className={`${field} py-2`} />
-          </label>
-          <p className="text-[11px] text-text-secondary-light dark:text-text-secondary-dark">{t('drawer.handoverReasonHint')}</p>
+          <OccTextareaField label={t('drawer.handoverReason')} hint={t('drawer.handoverReasonHint')} value={reason}
+            maxLength={500} rows={2} onChange={event => setReason(event.target.value)} />
           {submit.error && <p role="alert" className="text-xs text-status-danger">
             {agentProblem(submit.error, t('drawer.handoverError'))}</p>}
-          <button type="submit" disabled={!canSubmit}
-            className="min-h-11 rounded-lg bg-accent-600 px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-            {submit.status === 'submitting' ? t('drawer.handoverSubmitting') : t('drawer.handoverSubmit')}</button>
+          <div className="flex flex-col items-start gap-1">
+            <OccButton type="submit" variant="primary" disabled={hasReason(missing)} disabledReason={missing}
+              busy={submit.status === 'submitting'} busyLabel={t('drawer.handoverSubmitting')}>
+              {t('drawer.handoverSubmit')}</OccButton>
+          </div>
         </>}
       </form>}
     </Section>

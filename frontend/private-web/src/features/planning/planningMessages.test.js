@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { planningMessages } from './planningMessages';
+
+// Every leaf of a message tree as a dotted path, sorted.
+function leafPaths(node, prefix = '') {
+  return Object.entries(node).flatMap(([key, value]) => (value !== null && typeof value === 'object'
+    ? leafPaths(value, `${prefix}${key}.`)
+    : [`${prefix}${key}`])).sort();
+}
+
+const textAt = (messages, path) => path.split('.').reduce((node, key) => node[key], messages);
+const placeholdersOf = text => [...text.matchAll(/\{(\w+)\}/g)].map(([, name]) => name).sort();
+
+describe('planningMessages', () => {
+  it('es and en carry the same keys, the same placeholders and no empty text', () => {
+    const paths = leafPaths(planningMessages.es);
+    expect(leafPaths(planningMessages.en)).toEqual(paths);
+    for (const path of paths) {
+      for (const language of ['es', 'en']) {
+        const text = textAt(planningMessages[language], path);
+        expect(typeof text === 'string' && text.trim().length > 0, `${language}: ${path}`).toBe(true);
+      }
+      expect(placeholdersOf(textAt(planningMessages.en, path)), path)
+        .toEqual(placeholdersOf(textAt(planningMessages.es, path)));
+    }
+  });
+
+  it('never asks to retry «Programar turno» with the same data unless the answer never came (10-dic)', () => {
+    const shift = planningMessages.es.shift;
+    const retries = Object.entries(shift).filter(([, text]) => /mismos datos/.test(text)).map(([key]) => key).sort();
+    // Only an answer that never came, and a server failure, are retried as they were: the server keeps one shift.
+    expect(retries).toEqual(['error', 'serverError']);
+    expect(shift.conflict).toBe('No se programó el turno de {start} a {end}: el vuelo, el agente o su alcance '
+      + 'cambiaron mientras lo preparaba. Actualizamos las opciones: revise el horario del vuelo y el agente, e intente '
+      + 'de nuevo.');
+    expect(shift.serverError).toMatch(/no es su conexión/);
+  });
+
+  it('says what the hours of a shift break and whether they cover the flight, as usted', () => {
+    const shift = planningMessages.es.shift;
+    expect(shift.sameTime).toBe('El inicio y el fin no pueden coincidir.');
+    expect(shift.tooLong).toBe('El turno dura como máximo 16 horas; así duraría {duration}.');
+    expect(shift.overnight).toBe('Cruza la medianoche: termina al día siguiente a las {end}, hora local de la estación.');
+    expect(shift.endsEarly).toBe('El turno termina a las {shift} y la operación del vuelo, a las {flight}: extienda el '
+      + 'fin hasta las {clock} o más tarde.');
+    expect(shift.startsLate).toBe('El turno empieza a las {shift} y la operación del vuelo, a las {flight}: adelante el '
+      + 'inicio a las {clock} o antes.');
+  });
+});

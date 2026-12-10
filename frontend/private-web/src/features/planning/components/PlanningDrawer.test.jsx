@@ -68,6 +68,14 @@ const HANDOVER_OPTIONS = {
   ],
 };
 const conflict = code => Object.assign(new Error(`HTTP 409 ${code}`), { status: 409, code });
+const handoverField = form => within(form).getByRole('combobox', { name: 'Agente que recibe la operación' });
+/** Opens the list of «Relevar agente» and clicks the agent, as OCC does (10-dic: a combobox of exact choice). */
+async function chooseHandoverAgent(form, name) {
+  await userEvent.click(handoverField(form));
+  await userEvent.click(within(form).getByRole('option', { name: new RegExp(name) }));
+}
+/** The reasons written under a disabled button (OccButton `disabledReason`). */
+const reasonsOf = button => document.getElementById(button.getAttribute('aria-describedby'))?.textContent ?? '';
 // 3-F: Riley started the flight and OCC handed it to Ximena; the board lists Ximena's open assignment only.
 const XIMENA = { ...ASSIGNED_FLIGHT.assignedAgents[0], assignmentId: 'assignment-agent-2', agentId: 'agent-2',
   displayName: 'Ximena Ramp', employeeNumber: 'QA-RA-302' };
@@ -301,12 +309,13 @@ describe('PlanningDrawer', () => {
     renderDrawer();
     const section = within(optionsSection());
 
-    expect(section.getByLabelText('Agente para turno')).toHaveValue('');
+    const agentField = section.getByRole('combobox', { name: 'Agente para turno' });
+    expect(agentField).toHaveValue('');
     await userEvent.click(section.getByText('No elegibles (1)'));
     await userEvent.click(section.getByRole('button', { name: 'Programar turno · Morgan Ramp' }));
 
-    expect(section.getByLabelText('Agente para turno')).toHaveValue('agent-2');
-    expect(section.getByLabelText('Agente para turno')).toHaveFocus();
+    expect(agentField).toHaveValue('Morgan Ramp');
+    expect(agentField).toHaveFocus();
     await waitFor(() => expect(shifts.read).toHaveBeenCalledWith(FLIGHT.turnaroundId, 'agent-2', expect.anything()));
   });
 
@@ -512,12 +521,24 @@ describe('PlanningDrawer', () => {
     expect(within(form).getByText(/Agente actual: Riley Ramp/)).toHaveTextContent('Queda de 10:10 a 11:00 (hora local).');
     // The release before the start is not offered once the agent started.
     expect(screen.queryByRole('button', { name: 'Liberar agente' })).not.toBeInTheDocument();
-    expect(within(form).getByText(/No elegibles/)).toHaveTextContent(
+    expect(within(form).getByText(/No elegibles:/)).toHaveTextContent(
       'Mateo Ramp (Menos de 3 meses: necesita un mentor en su cobertura, Ya tiene 3 operaciones simultáneas)');
-    expect(within(form).queryByRole('option', { name: /Mateo Ramp/ })).not.toBeInTheDocument();
     const submit = within(form).getByRole('button', { name: 'Relevar agente' });
-    await userEvent.selectOptions(within(form).getByLabelText('Agente que recibe la operación'), 'agent-2');
     expect(submit).toBeDisabled();
+    expect(reasonsOf(submit)).toBe('Elija el agente que recibe la operación.Escriba el motivo del relevo (entre 5 y 500 '
+      + 'caracteres).');
+    // 10-dic: the list names the agent who cannot take it, with its reasons, and never chooses it.
+    await userEvent.click(handoverField(form));
+    const mateo = within(form).getByRole('option', { name: /Mateo Ramp/ });
+    expect(mateo).toHaveAttribute('aria-disabled', 'true');
+    expect(mateo).toHaveAccessibleName(expect.stringContaining('no se puede elegir: Menos de 3 meses: necesita un '
+      + 'mentor en su cobertura. Ya tiene 3 operaciones simultáneas.'));
+    await userEvent.click(mateo);
+    expect(handoverField(form)).toHaveValue('');
+    await userEvent.click(within(form).getByRole('option', { name: /Ximena Ramp/ }));
+    expect(handoverField(form)).toHaveValue('Ximena Ramp');
+    expect(submit).toBeDisabled();
+    expect(reasonsOf(submit)).toBe('Escriba el motivo del relevo (entre 5 y 500 caracteres).');
     await userEvent.type(within(form).getByLabelText('Motivo del relevo'), '  Riley terminó su turno.  ');
     await userEvent.click(submit);
 
@@ -539,7 +560,7 @@ describe('PlanningDrawer', () => {
     const onAgentHandedOver = vi.fn();
     renderDrawer({ flight: STARTED, onAgentHandedOver });
     const form = await screen.findByRole('form', { name: 'Relevar agente' });
-    await userEvent.selectOptions(within(form).getByLabelText('Agente que recibe la operación'), 'agent-2');
+    await chooseHandoverAgent(form, 'Ximena Ramp');
     await userEvent.type(within(form).getByLabelText('Motivo del relevo'), 'Riley terminó su turno.');
     await userEvent.click(within(form).getByRole('button', { name: 'Relevar agente' }));
 
@@ -548,8 +569,9 @@ describe('PlanningDrawer', () => {
     expect(agents.options).toHaveBeenCalledTimes(2);
     const refreshed = screen.getByRole('form', { name: 'Relevar agente' });
     // The agent who just took it is no longer offered; a second handover names the new assignment.
+    await userEvent.click(handoverField(refreshed));
     expect(within(refreshed).queryByRole('option', { name: /Ximena Ramp/ })).not.toBeInTheDocument();
-    await userEvent.selectOptions(within(refreshed).getByLabelText('Agente que recibe la operación'), 'agent-1');
+    await userEvent.click(within(refreshed).getByRole('option', { name: /Riley Ramp/ }));
     await userEvent.type(within(refreshed).getByLabelText('Motivo del relevo'), 'Riley retoma la operación.');
     await userEvent.click(within(refreshed).getByRole('button', { name: 'Relevar agente' }));
     await waitFor(() => expect(agents.handOver).toHaveBeenLastCalledWith(STARTED.turnaroundId, { agentId: 'agent-1',
@@ -562,7 +584,7 @@ describe('PlanningDrawer', () => {
     const onStale = vi.fn();
     renderDrawer({ flight: STARTED, onAgentHandedOver: vi.fn(), onStale });
     const form = await screen.findByRole('form', { name: 'Relevar agente' });
-    await userEvent.selectOptions(within(form).getByLabelText('Agente que recibe la operación'), 'agent-2');
+    await chooseHandoverAgent(form, 'Ximena Ramp');
     await userEvent.type(within(form).getByLabelText('Motivo del relevo'), 'Riley terminó su turno.');
     await userEvent.click(within(form).getByRole('button', { name: 'Relevar agente' }));
 
