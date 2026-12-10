@@ -88,7 +88,7 @@ function UsersTable({ users, catalog, canManage, onEdit, onReset, onToggle }) {
                       <button type="button" onClick={() => onEdit(user)} className="min-h-[32px] text-accent-600">{t('common.edit')}</button>
                       <button type="button" onClick={() => onReset(user)} disabled={!resettable}
                         aria-describedby={resettable ? undefined : resetReasonId}
-                        className="min-h-[32px] text-accent-600 disabled:cursor-not-allowed disabled:text-text-secondary-light disabled:opacity-70 dark:disabled:text-text-secondary-dark">{t('table.resetPassword')}</button>
+                        className={`min-h-[32px] ${resettable ? 'text-accent-600' : 'cursor-not-allowed text-text-secondary-light dark:text-text-secondary-dark'}`}>{t('table.resetPassword')}</button>
                       <button type="button" onClick={() => onToggle(user)} className={`min-h-[32px] ${user.status === 'Active' ? 'text-status-danger' : 'text-status-success'}`}>
                         {user.status === 'Active' ? t('common.deactivate') : t('common.reactivate')}
                       </button>
