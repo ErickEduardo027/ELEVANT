@@ -78,3 +78,118 @@ módulo y acción, con Gestión Humana como control de altas.
 - Cada cuenta interna pertenece a un solo departamento.
 - La migración `AddDepartmentGovernance` sólo crea esquema; las asignaciones
   sembradas de Development las añade el seeder, de forma insert-only.
+
+## Actualización (10 de diciembre de 2026). Restablecer la clave sin tokens de Identity
+
+En la rama `fix/restablecer-clave`, sin desplegar ni verificar en el VPS.
+
+**Contexto.** «Restablecer clave» de un usuario interno respondía siempre 500.
+La ruta del departamento
+(`POST governance/departments/{department}/users/{id}/password-reset`) y la
+anterior del superadministrador (`POST governance/users/{id}/password-reset`)
+pedían un token a Identity (`GeneratePasswordResetTokenAsync`). La API registra
+Identity con `AddIdentityCore` y sin proveedores de tokens, así que la llamada
+lanzaba `NotSupportedException` antes de mirar la contraseña. Ninguna prueba
+cubría esas rutas, y
+[ADR-0037](0037-commercial-cycle-requests-drafts-amendments-and-portal-accounts.md)
+y
+[ADR-0038](0038-preoperation-contract-lifecycle-permits-master-data-and-workforce-readiness.md)
+lo dejaron como pendiente. Además, ningún restablecimiento quitaba el bloqueo
+por intentos fallidos (cinco intentos, 15 minutos): hasta que vencía, la cuenta
+rechazaba la contraseña nueva y también el cambio obligatorio, que vuelve a
+comprobarla.
+
+**Decisión.**
+
+- **Sin proveedores de tokens.** Las cuatro rutas que asignan una contraseña a
+  una cuenta existente (las dos internas, la contraseña temporal de Clientes y
+  el enlace del correo, de activación o de recuperación) pasan por una rutina
+  común, `AccountPasswordReset`
+  (`database/DevelopmentDB/Elevant.Persistence/Identity/AccountPasswordReset.cs`):
+  - comprueba los `PasswordValidators` de Identity antes de cambiar nada; una
+    contraseña vacía o débil responde `password_policy` y no cambia nada;
+  - guarda el hash, fija si el siguiente ingreso debe cambiarla, rota el sello
+    de seguridad (dejan de servir los tokens de acceso y de refresco emitidos
+    antes) y el de concurrencia, y quita el bloqueo (`LockoutEnd` nulo y
+    `AccessFailedCount` a cero).
+- **Rutas internas.** Asignan la contraseña temporal en una transacción
+  serializable, dentro de la estrategia de reintentos, junto con su auditoría
+  (`governance.department_user.password_reset`, con el departamento, y
+  `governance.user.password_reset`). El siguiente ingreso exige cambiarla
+  (`password_change_required`), y una cuenta que cambió a la vez responde
+  `version_conflict`. La ruta del departamento anuncia además
+  `department_users`, así que quien administra el departamento relee la lista.
+- **Clientes y el enlace del correo.** Lo único nuevo es que quitan el bloqueo.
+  Clientes conserva su `Idempotency-Key`, su versión esperada y el cierre de la
+  invitación pendiente, y el enlace sigue sin exigir el cambio.
+- **Autorización y respuestas.** La autorización no cambia
+  (`AuthorizeTargetAsync`): el superadministrador, o el administrador del
+  departamento sobre sus miembros. La ruta del departamento responde:
+  - `200` con el `id`;
+  - `400 password_policy`;
+  - `403 forbidden` si quien llama no administra ese departamento o la cuenta
+    es de otro administrador;
+  - `409 protected_user` sobre la propia cuenta, como al editarla o
+    desactivarla;
+  - `404 not_found` si el departamento o la cuenta no existen, o si la cuenta
+    es de otro departamento;
+  - `409 version_conflict`.
+
+  Los rechazos son Problem Details con su `code`. La ruta anterior del
+  superadministrador responde `password_policy`, y no
+  `invalid_governance_data`, a una contraseña vacía o débil; ninguna pantalla
+  la llama.
+- **Política con clases ASCII.** La de Identity: 14 caracteres con mayúscula,
+  minúscula, dígito y símbolo. Identity solo toma como letras y dígitos `A-Z`,
+  `a-z` y `0-9`, así que la ñ, la Ñ y las letras con tilde cuentan como símbolo
+  y nunca como mayúscula o minúscula: «Mantequilla2026ñ» cumple y
+  «Ñandu-2026-seguro» no. Private Web conserva su patrón ASCII
+  (`[^A-Za-z0-9]` para el símbolo). El patrón Unicode (`\p{L}`) que se había
+  propuesto rechazaría en el navegador contraseñas que la API acepta.
+- **Private Web.** El diálogo «Restablecer clave» de «Usuarios del
+  departamento» dice dentro de él:
+  - qué pasará;
+  - el motivo de cada fallo por su código, nunca con el texto del servidor (un
+    5xx es un fallo del servidor y no de la conexión);
+  - al terminar, que la persona deberá cambiarla al entrar, que sus sesiones
+    se cerraron y que, si estaba bloqueada, quedó desbloqueada.
+
+  Mientras espera, el diálogo no se cierra y envía una sola vez. Una cuenta
+  inactiva ve la acción deshabilitada con su motivo. El campo de la contraseña
+  temporal, común a los formularios de gobernanza, escribe la política y dice
+  qué le falta.
+- **Sin cambio de contrato.** El OpenAPI y el cliente compartido no cambian.
+  Una prueba de arquitectura (`IdentityTokenUsageTests`) prohíbe que el
+  servidor llame a las API de tokens de `UserManager`.
+
+**Consecuencias.**
+
+- Cuando se despliegue la API, se cierra el pendiente de ADR-0037 y ADR-0038
+  sobre el restablecimiento de contraseña de los usuarios internos. Mientras
+  el VPS ejecute una API anterior, las dos rutas siguen respondiendo 500, y la
+  web nueva lo explica como un fallo del servidor.
+- Pruebas:
+  - SQL (`SqlServerMigrationTests.InternalPasswordReset`);
+  - de API (`DepartmentUserPasswordResetEndpointsTests`);
+  - de la política (`InternalPasswordResetPolicyTests`);
+  - de arquitectura;
+  - de componentes de Private Web;
+  - la spec Playwright `department-users` del proyecto `occ`.
+
+**Queda pendiente.**
+
+- La ruta del departamento no acepta `Idempotency-Key` ni versión esperada: un
+  reintento vuelve a asignar la contraseña, escribe otra auditoría y vuelve a
+  rotar el sello. Añadirlas cambia el contrato HTTP.
+- La auditoría no registra que el restablecimiento quitó un bloqueo. Hace falta
+  un campo nuevo en la lista de cambios que admite la auditoría
+  (`SafeAuditChanges`).
+- En el `PasswordField` de Private Web, el botón del ojo baja hasta el borde
+  inferior del campo cuando aparece debajo el mensaje de validación.
+- El mensaje de un 5xx no da el `traceId`: el cliente de gobernanza de Private
+  Web solo conserva el estado y el código.
+- El diseño pedía `403` al restablecer la propia cuenta. Se mantuvo
+  `409 protected_user`, como al editarla o desactivarla, y cambiarlo es una
+  decisión de producto.
+- La API todavía permite restablecer una cuenta inactiva; solo la pantalla lo
+  impide.
