@@ -236,6 +236,7 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('No se pudo restablecer la clave por un fallo del servidor, no de su conexión.');
     expect(alert).not.toHaveTextContent(/revise la conexión|no se sabe|Raw server title/i);
+    expect(alert).toHaveAttribute('data-tone', 'danger');
     // The reason is in the open dialog, not on the page behind its veil.
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(passwordOf(dialog)).toHaveValue(password);
@@ -250,18 +251,18 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
   });
 
   it.each([
-    ['a weak password', problem(400, 'password_policy'), 'La contraseña temporal no cumple la política', false],
-    ['another administrator', problem(403, 'forbidden'), 'la de un administrador solo la restablece el superadministrador', false],
-    ['the own account', problem(409, 'protected_user'), 'Esa cuenta está protegida: no puede modificarla desde aquí.', false],
-    ['an account that left', problem(404, 'not_found'), 'ya no pertenece a este departamento. Se actualizó la lista.', true],
-    ['a concurrent change', problem(409, 'version_conflict'), 'La cuenta cambió mientras restablecía la clave', true],
-    ['too many requests', problem(429), 'Espere un minuto e inténtelo de nuevo.', false],
+    ['a weak password', problem(400, 'password_policy'), 'La contraseña temporal no cumple la política', false, 'danger'],
+    ['another administrator', problem(403, 'forbidden'), 'la de un administrador solo la restablece el superadministrador', false, 'danger'],
+    ['the own account', problem(409, 'protected_user'), 'Esa cuenta está protegida: no puede modificarla desde aquí.', false, 'danger'],
+    ['an account that left', problem(404, 'not_found'), 'ya no pertenece a este departamento. Se actualizó la lista.', true, 'danger'],
+    ['a concurrent change', problem(409, 'version_conflict'), 'La cuenta cambió mientras restablecía la clave', true, 'danger'],
+    ['too many requests', problem(429), 'Espere un minuto e inténtelo de nuevo.', false, 'danger'],
     ['no answer', new Error('No hay conexión con ELEVANT. Intente de nuevo.'),
-      `No hubo respuesta del servidor (revise la conexión), así que no se sabe si la clave se restableció. ${unconfirmed}`, true],
-    ['a gateway that timed out', problem(504), `El servidor no confirmó el resultado, así que no se sabe si la clave se restableció. ${unconfirmed}`, true],
-    ['a gateway without the API', problem(502), 'El servidor no confirmó el resultado, así que no se sabe si la clave se restableció.', true],
-    ['an unavailable service', problem(503), 'El servidor no confirmó el resultado, así que no se sabe si la clave se restableció.', true],
-  ])('explains %s in its own words inside the dialog', async (_case, failure, text, rereads) => {
+      `No hubo respuesta del servidor (revise la conexión), así que no se sabe si la clave se restableció. ${unconfirmed}`, true, 'warning'],
+    ['a gateway that timed out', problem(504), `El servidor no confirmó el resultado, así que no se sabe si la clave se restableció. ${unconfirmed}`, true, 'warning'],
+    ['a gateway without the API', problem(502), 'El servidor no confirmó el resultado, así que no se sabe si la clave se restableció.', true, 'warning'],
+    ['an unavailable service', problem(503), 'El servidor no confirmó el resultado, así que no se sabe si la clave se restableció.', true, 'warning'],
+  ])('explains %s in its own words inside the dialog', async (_case, failure, text, rereads, tone) => {
     resetDepartmentUserPassword.mockRejectedValue(failure);
     const dialog = await openReset();
     await userEvent.type(passwordOf(dialog), password);
@@ -269,6 +270,8 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent(text);
     expect(alert).not.toHaveTextContent(/Raw server title|ELEVANT/);
+    // A result nobody can confirm, which may have been applied, is a warning, never a failure.
+    expect(alert).toHaveAttribute('data-tone', tone);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     // The typed password stays for the next attempt, identical when the result is unknown.
     expect(passwordOf(dialog)).toHaveValue(password);
@@ -365,6 +368,7 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
       expect(within(dialog).getByRole('alert')).toHaveTextContent(
         `El servidor no respondió en 45 segundos, así que no se sabe si la clave se restableció. ${unconfirmed}`);
+      expect(within(dialog).getByRole('alert')).toHaveAttribute('data-tone', 'warning');
       expect(onStale).toHaveBeenCalledTimes(1);
       expect(passwordOf(dialog)).toHaveValue(password);
       expect(passwordOf(dialog)).toHaveFocus();

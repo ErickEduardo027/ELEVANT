@@ -6,7 +6,11 @@ import { departmentUsersMessages } from './departmentUsersMessages';
 import GeneratePasswordField from './GeneratePasswordField';
 
 const fieldClass = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-surface-dark';
-const alertClass = 'rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-sm text-status-danger';
+// A refusal or a failure is written in danger; a result nobody can confirm, which may have been applied, in warning.
+const ALERT_CLASSES = Object.freeze({
+  danger: 'rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-sm text-status-danger',
+  warning: 'rounded-lg border border-status-warning/30 bg-status-warning/10 p-3 text-sm text-ink-900 dark:text-text-primary-dark',
+});
 const FORM_ID = 'department-reset-form';
 const FIELD_ID = 'department-reset-password';
 const ALERT_ID = 'department-reset-error';
@@ -83,7 +87,8 @@ export default function ResetPasswordDialog({ department, user, onClose, onReset
   const { t } = useTranslation(departmentUsersMessages);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // The last failure: what the dialog says, and whether it is a result nobody can confirm.
+  const [error, setError] = useState(null);
   const [failures, setFailures] = useState(0);
   const [done, setDone] = useState(false);
   const [copy, setCopy] = useState('idle');
@@ -102,7 +107,7 @@ export default function ResetPasswordDialog({ department, user, onClose, onReset
     if (running.current || done) return;
     running.current = true;
     setBusy(true);
-    setError('');
+    setError(null);
     const waiting = new AbortController();
     const timer = setTimeout(() => waiting.abort(), RESET_TIMEOUT_MS);
     try {
@@ -111,7 +116,7 @@ export default function ResetPasswordDialog({ department, user, onClose, onReset
       onReset?.(user);
     } catch (failure) {
       const timedOut = waiting.signal.aborted;
-      setError(resetFailureMessage(failure, t, { name, timedOut }));
+      setError({ text: resetFailureMessage(failure, t, { name, timedOut }), unconfirmed: resetIsUnconfirmed(failure, { timedOut }) });
       setFailures(count => count + 1);
       if (listIsStale(failure, timedOut)) onStale?.();
     } finally {
@@ -156,7 +161,10 @@ export default function ResetPasswordDialog({ department, user, onClose, onReset
       ) : (
         <form ref={form} id={FORM_ID} className="space-y-3" aria-busy={busy || undefined} onSubmit={submit}>
           <p>{t('reset.description', { name })}</p>
-          {error && <p id={ALERT_ID} role="alert" className={alertClass}>{error}</p>}
+          {error && (
+            <p id={ALERT_ID} role="alert" data-tone={error.unconfirmed ? 'warning' : 'danger'}
+              className={ALERT_CLASSES[error.unconfirmed ? 'warning' : 'danger']}>{error.text}</p>
+          )}
           <GeneratePasswordField fieldClassName="text-sm font-semibold" inputClassName={fieldClass} label={t('reset.newPassword')}
             id={FIELD_ID} value={password} onChange={setPassword} readOnly={busy} describedBy={error ? ALERT_ID : undefined} />
         </form>
