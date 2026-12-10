@@ -157,3 +157,24 @@ it('shows the zone a station keeps even when the list lacks it, and saves a row 
   await waitFor(() => expect(updateStation).toHaveBeenCalledWith('st-sdq', { name: 'AVIAM Santo Domingo',
     ianaTimeZone: 'America/New_York', isActive: true, expectedVersion: 'v-sdq' }, expect.any(String)));
 });
+
+it('finds a zone by its offset now, typed with the hyphen of a keyboard, and takes the one the arrows are on', async () => {
+  const user = userEvent.setup();
+  listStations.mockResolvedValue({ stations: [], availableAirports: [] });
+  render(<StationsPanel />);
+  const form = await screen.findByRole('form', { name: 'Nueva estación' });
+  const zone = zoneField(form, 'Zona horaria (IANA)');
+  await user.clear(zone);
+  // «utc-4» finds every zone whose offset today is UTC−4 (the list writes a minus sign), Santo Domingo first.
+  await user.type(zone, 'utc-4');
+  const found = within(screen.getByRole('listbox', { name: 'Zona horaria (IANA)' })).getAllByRole('option');
+  expect(found.length).toBeGreaterThan(1);
+  expect(found[0]).toHaveAccessibleName('America/Santo_Domingo UTC−4');
+  expect(found.every(option => option.textContent.endsWith('UTC−4'))).toBe(true);
+  // Several zones match: Enter takes none of them; the arrows choose one.
+  await user.keyboard('{Enter}');
+  expect(zone).toHaveAccessibleDescription(`${found.length} opciones coinciden con «utc-4»: elija una de la lista.`);
+  await user.keyboard('{ArrowDown}{Enter}');
+  expect(zone).toHaveValue('America/Santo_Domingo');
+  expect(zone).not.toHaveAttribute('aria-invalid');
+});
