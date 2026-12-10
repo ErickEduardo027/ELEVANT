@@ -655,3 +655,97 @@ describe('OCC request budget', () => {
     }
   });
 });
+
+// Capas en la cuenta (10 December 2026, maps/core/mapLayerPreferences.js): the layers of the maps are the account's,
+// read once when the first map of the tab mounts, then only on a focus after five minutes or an announcement of
+// account_preferences (the shell's observer, OccShellProvider): no poll, so the counted minute of a tab at rest reads
+// none, and a burst of clicks is one save. Imported here, inside the case, so the tables above stay as they are.
+describe('OCC request budget: the layers kept in the account (10 December 2026)', () => {
+  // The timers of the store on the replayed clock, with the answers' promises let through after each one.
+  function replayedClock() {
+    let now = 0;
+    let lastId = 0;
+    const due = new Map();
+    const drain = async () => {
+      for (let turn = 0; turn < 25; turn += 1) await Promise.resolve();
+    };
+    return {
+      now: () => now,
+      timers: {
+        setTimeout: (run, ms) => {
+          lastId += 1;
+          due.set(lastId, { at: now + Math.max(0, ms), run });
+          return lastId;
+        },
+        clearTimeout: id => { due.delete(id); },
+      },
+      async advance(ms) {
+        const end = now + ms;
+        await drain();
+        for (;;) {
+          const [id, timer] = [...due.entries()].filter(([, item]) => item.at <= end)
+            .sort((left, right) => left[1].at - right[1].at)[0] ?? [];
+          if (id === undefined) break;
+          due.delete(id);
+          now = timer.at;
+          timer.run();
+          await drain();
+        }
+        now = end;
+        await drain();
+      },
+    };
+  }
+
+  it('one read when the maps mount, none in the minute at rest, one save for a burst of clicks', async () => {
+    const { LAYER_PREFERENCES_TIMING, MAP_LAYER_PREFERENCE_RESOURCES, createMapLayerPreferencesStore } =
+      await import('../../maps/core/mapLayerPreferences');
+    const clock = replayedClock();
+    const requests = [];
+    const adapter = {
+      read: async () => {
+        requests.push({ kind: 'read', at: clock.now() });
+        return { version: null, updatedAt: null, doc: { general: {}, screens: {} } };
+      },
+      save: async ({ command }) => {
+        requests.push({ kind: 'save', at: clock.now() });
+        return { version: 'AAAAAAAAAAE=', updatedAt: '2026-12-10T12:00:00.000Z',
+          doc: { general: command.general, screens: command.screens } };
+      },
+    };
+    const events = Object.assign(new EventTarget(), { document: Object.assign(new EventTarget(),
+      { visibilityState: 'visible' }) });
+    const store = createMapLayerPreferencesStore({ adapter, storage: null, now: clock.now, timers: clock.timers, events,
+      readAccountId: () => '2b7c4e1a-9d3f-4c5b-8e6a-1f2d3c4b5a69' });
+    const reads = () => requests.filter(request => request.kind === 'read').length;
+    // Panorama's route (its weather) and its map, then the maps of the other screens a person opens.
+    const stops = ['panorama', 'panorama', 'monitoreo', 'posiciones', 'planificacion']
+      .map(screen => store.subscribe(screen, () => {}));
+    await clock.advance(0);
+    expect(requests).toEqual([{ kind: 'read', at: 0 }]);
+    await clock.advance(WARM_UP_MS);
+    const mounted = requests.length;
+    // The counted minute at rest: the person comes back to the tab twice, and nothing is read.
+    events.dispatchEvent(new Event('focus'));
+    await clock.advance(MINUTE_MS / 2);
+    events.document.dispatchEvent(new Event('visibilitychange'));
+    await clock.advance(MINUTE_MS / 2);
+    expect(requests.length - mounted).toBe(0);
+    // No poll: ten minutes later nothing more was read; a focus after five minutes reads once.
+    await clock.advance(10 * MINUTE_MS);
+    expect(requests).toHaveLength(1);
+    events.dispatchEvent(new Event('focus'));
+    await clock.advance(0);
+    expect(reads()).toBe(2);
+    // A burst of clicks is one save, after the last one; an announcement reads once.
+    for (const key of ['rings', 'navaids', 'route']) store.set('panorama', 'screen', key, false);
+    await clock.advance(LAYER_PREFERENCES_TIMING.debounceMs);
+    expect(requests.filter(request => request.kind === 'save')).toHaveLength(1);
+    expect(MAP_LAYER_PREFERENCE_RESOURCES).toEqual(['account_preferences']);
+    store.refresh();
+    await clock.advance(0);
+    expect(reads()).toBe(3);
+    stops.forEach(stop => stop());
+    store.dispose();
+  });
+});

@@ -7,9 +7,14 @@ import { routesOverlay } from '../style/routeLayers';
 import { weatherOverlay } from '../traffic/weatherLayers';
 import { VIEW_NAMES } from './cameraPresets';
 import {
-  LAYERS_STORAGE_PREFIX, LAYERS_V1_STORAGE_KEY, LAYER_DEFAULTS, LAYER_GROUPS, LAYER_KEYS, LOCKED_LAYERS,
-  availableLayerKeys, cleanOverrides, engineGroupsFor, layerKeyCeilings, reachableLayerKeys, readLayerOverrides,
-  resolveLayers, setLayerOverride,
+  OCC_MAP_LAYER_KEY_MAX_LENGTH, OCC_MAP_LAYER_MAX_PER_SCOPE, OCC_MAP_LAYER_SCREENS, isOccMapLayerKey,
+} from '@elevant/api-client';
+import {
+  ACCOUNT_LAYER_SCREENS, EMPTY_LAYER_DOCUMENT, LAYERS_STORAGE_PREFIX, LAYERS_V1_STORAGE_KEY, LAYER_DEFAULTS,
+  LAYER_GROUPS, LAYER_KEYS, LAYER_KEY_MAX_LENGTH, LEGACY_OPENING_VIEWS, LOCKED_LAYERS, MAP_LAYER_SCREENS,
+  WEATHER_V1_STORAGE_PREFIX, applyLayerOperation, availableLayerKeys, cleanLayerDocument, cleanOverrides,
+  engineGroupsFor, isChosenLayerKey, isLayerKey, layerChoicesOf, layerKeyCeilings, layerOriginsOf, legacyLayerDocument,
+  reachableLayerKeys, readLayerOverrides, resolveLayers, sameLayerDocument, setLayerOverride, withoutUnknownLayerKeys,
 } from './layersMenu';
 
 const TRAFFIC_KEYS = ['traffic.aviam', 'traffic.other', 'traffic.labels', 'traffic.trails', 'route', 'traffic.routes'];
@@ -175,7 +180,7 @@ describe('layers menu', () => {
       'traffic.routes': true, ...REFERENCE_DEFAULTS.region, 'reference.airports': false, ...WEATHER_DEFAULTS.region,
     });
 
-    // The browser's entry of before CN-64 reads as it was kept (core/layerChoice.js carries it over).
+    // The browser's entry of before CN-64 reads as it was kept (legacyLayerDocument carries it over).
     const storage = memoryStorage({ [LAYERS_V1_STORAGE_KEY]: '{"route":false,"traffic.labels":true}' });
     expect(readLayerOverrides(storage)).toEqual({ route: false, 'traffic.labels': true });
   });
@@ -259,5 +264,116 @@ describe('reachableLayerKeys (QA of 2026-11-28, POS-07)', () => {
     expect(reachableLayerKeys(keys, ceilings, { thresholds: null, minZoom: 13 })).toBe(keys);
     // A lowest zoom under every threshold keeps them all too, as the same list.
     expect(reachableLayerKeys(keys, ceilings, { thresholds: THRESHOLDS, minZoom: 3 })).toBe(keys);
+  });
+});
+
+// Capas en la cuenta (10 December 2026): the account's document and its pure rules (core/mapLayerPreferences.js keeps it).
+describe('the layers kept in the account', () => {
+  const set = (scope, key, on, screen) => ({ kind: 'set', scope, key, on, ...(scope === 'screen' ? { screen } : {}) });
+  const reset = (scope, screen) => ({ kind: 'reset', scope, ...(scope === 'screen' ? { screen } : {}) });
+  const apply = (...operations) => operations.reduce((doc, op) => applyLayerOperation(doc, op), EMPTY_LAYER_DOCUMENT);
+
+  it('follows the rules of the API client: the four screens, the keys and their limits', () => {
+    expect(ACCOUNT_LAYER_SCREENS).toEqual([...OCC_MAP_LAYER_SCREENS]);
+    expect(ACCOUNT_LAYER_SCREENS.every(screen => Object.values(MAP_LAYER_SCREENS).includes(screen))).toBe(true);
+    expect(MAP_LAYER_SCREENS.map).toBe('mapa');
+    expect(ACCOUNT_LAYER_SCREENS).not.toContain(MAP_LAYER_SCREENS.map);
+    expect(LAYER_KEY_MAX_LENGTH).toBe(OCC_MAP_LAYER_KEY_MAX_LENGTH);
+    // Every key of the menu fits in one scope, and the client and the API agree on each key.
+    expect(LAYER_KEYS.length).toBeLessThanOrEqual(OCC_MAP_LAYER_MAX_PER_SCOPE);
+    const samples = [...LAYER_KEYS, 'traffic.future', 'a.b.c.d', 'a1.b2', 'x'.repeat(40), 'x'.repeat(41), 'a.b.c.d.e',
+      'Weather.radar', 'weather..radar', '.route', 'route.', '1route', 'weather-radar', 'weather_radar', '', ' route',
+      'á', null, 42];
+    for (const sample of samples) expect(isLayerKey(sample), String(sample)).toBe(isOccMapLayerKey(sample));
+    for (const key of LAYER_KEYS) expect(isLayerKey(key), key).toBe(true);
+    // A person chooses every key of the menu but the locked one.
+    expect(LAYER_KEYS.filter(isChosenLayerKey)).toEqual(LAYER_KEYS.filter(key => !LOCKED_LAYERS.includes(key)));
+    expect(isChosenLayerKey('traffic.future')).toBe(false);
+  });
+
+  it('keeps one document as the API does: valid keys with a boolean, sorted, empty scopes left out', () => {
+    expect(cleanLayerDocument(null)).toBe(EMPTY_LAYER_DOCUMENT);
+    expect(cleanLayerDocument({ general: { rings: 'no' }, screens: { panorama: {} } })).toBe(EMPTY_LAYER_DOCUMENT);
+    const doc = cleanLayerDocument({
+      general: { route: false, rings: true, 'traffic.future': true, 'Bad Key': true },
+      screens: { posiciones: { navaids: false }, mapa: { rings: false }, panorama: { 'weather.radar': true }, monitoreo: [] },
+    });
+    // A key of a newer web is kept; a screen the account does not keep is dropped.
+    expect(doc).toEqual({ general: { rings: true, route: false, 'traffic.future': true },
+      screens: { panorama: { 'weather.radar': true }, posiciones: { navaids: false } } });
+    expect(Object.keys(doc.general)).toEqual(['rings', 'route', 'traffic.future']);
+    expect(Object.keys(doc.screens)).toEqual(['panorama', 'posiciones']);
+    expect(sameLayerDocument(doc, { screens: { posiciones: { navaids: false }, panorama: { 'weather.radar': true } },
+      general: { 'traffic.future': true, route: false, rings: true } })).toBe(true);
+    expect(withoutUnknownLayerKeys(doc)).toEqual({ general: { rings: true, route: false },
+      screens: { panorama: { 'weather.radar': true }, posiciones: { navaids: false } } });
+  });
+
+  it("applies the screen's own choice, else the general one, else the view's default, whatever the view", () => {
+    const doc = apply(set('general', 'rings', false), set('screen', 'rings', true, 'panorama'),
+      set('screen', 'route', true, 'panorama'), set('general', 'weather.radar', true));
+    expect(layerChoicesOf(doc, 'panorama')).toEqual({ route: true, rings: true, 'weather.radar': true });
+    expect(layerOriginsOf(doc, 'panorama')).toEqual({ route: 'screen', rings: 'screen', 'weather.radar': 'general' });
+    expect(layerChoicesOf(doc, 'monitoreo')).toEqual({ rings: false, 'weather.radar': true });
+    expect(layerOriginsOf(doc, 'monitoreo')).toEqual({ rings: 'general', 'weather.radar': 'general' });
+    // A choice equal to a view's default is kept as chosen (the route is on by default): no view ever undoes it.
+    expect(doc.screens.panorama).toEqual({ rings: true, route: true });
+    // The view gives only the defaults of the keys nobody chose: the rings stay off in every view of Monitoreo.
+    for (const view of ['world', 'region', 'approach', 'airfield', 'ramp', 'rd']) {
+      expect(resolveLayers(view, layerChoicesOf(doc, 'monitoreo')).rings, view).toBe(false);
+      expect(resolveLayers(view, layerChoicesOf(doc, 'monitoreo'))['traffic.aviam'], view).toBe(true);
+    }
+    // Keys a person cannot choose here are not applied (a newer web's, the locked one).
+    const kept = cleanLayerDocument({ general: { 'traffic.future': true, 'traffic.aviam': false }, screens: {} });
+    expect(layerChoicesOf(kept, 'panorama')).toEqual({});
+  });
+
+  it('a general choice clears the screens of that key; «Restablecer» empties a screen, or everything', () => {
+    let doc = apply(set('screen', 'rings', true, 'panorama'), set('screen', 'rings', false, 'monitoreo'),
+      set('screen', 'navaids', true, 'monitoreo'));
+    doc = applyLayerOperation(doc, set('general', 'rings', false));
+    expect(doc).toEqual({ general: { rings: false }, screens: { monitoreo: { navaids: true } } });
+    expect(layerChoicesOf(doc, 'panorama')).toEqual({ rings: false });
+    const screenReset = applyLayerOperation(doc, reset('screen', 'monitoreo'));
+    expect(screenReset).toEqual({ general: { rings: false }, screens: {} });
+    expect(applyLayerOperation(doc, reset('general'))).toBe(EMPTY_LAYER_DOCUMENT);
+    // A locked key, an unknown one, a screen the account does not keep or a malformed choice change nothing.
+    for (const op of [set('general', 'traffic.aviam', false), set('general', 'traffic.future', true),
+      set('screen', 'rings', true, 'mapa'), set('general', 'rings', 'yes'), { kind: 'flip', scope: 'general' }, null]) {
+      expect(applyLayerOperation(doc, op), JSON.stringify(op)).toEqual(doc);
+    }
+    // Another set of screens (a screen kept in memory only) takes its own choices.
+    expect(applyLayerOperation(EMPTY_LAYER_DOCUMENT, set('screen', 'rings', false, 'mapa'), ['mapa']))
+      .toEqual({ general: {}, screens: { mapa: { rings: false } } });
+  });
+
+  it("carries the browser's choices of before over: the opening view, else what every view agrees on, and the weather", () => {
+    expect(LEGACY_OPENING_VIEWS).toEqual({ panorama: 'region', monitoreo: null, posiciones: 'airfield',
+      planificacion: 'ramp' });
+    const doc = legacyLayerDocument({
+      hasViews: true,
+      views: {
+        // Panorama opened in Región: its value wins; the other views agree on the labels, not on the navaids.
+        panorama: { region: { rings: false }, approach: { rings: true, 'traffic.labels': true, navaids: true },
+          airfield: { 'traffic.labels': true, navaids: false, 'weather.radar': true, 'traffic.aviam': false } },
+        // Monitoreo kept nothing of its own framing; the views it kept agree on the route.
+        monitoreo: { region: { route: false }, world: { route: false }, moon: { route: true } },
+        posiciones: 'not an object',
+      },
+      weather: { panorama: ['weather.radar', 'route'], posiciones: { 'weather.wind': true, 'weather.goes': false } },
+      // Ignored: the screens already kept their own (the browser ran CN-64).
+      general: { centrelines: true },
+    });
+    expect(doc).toEqual({ general: {}, screens: {
+      monitoreo: { route: false },
+      panorama: { rings: false, 'traffic.labels': true, 'weather.radar': true },
+      posiciones: { 'weather.wind': true },
+    } });
+    // A browser that never ran CN-64: its single entry becomes the general set, without the weather keys.
+    expect(legacyLayerDocument({ general: { centrelines: true, 'weather.goes': true, 'traffic.aviam': false } }))
+      .toEqual({ general: { centrelines: true }, screens: {} });
+    expect(legacyLayerDocument()).toBe(EMPTY_LAYER_DOCUMENT);
+    expect(WEATHER_V1_STORAGE_PREFIX).toBe('elevant-occ-map-weather:v1:');
+    expect(LAYERS_STORAGE_PREFIX).toBe('elevant-occ-map-layers:v2:');
   });
 });

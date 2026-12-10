@@ -9,6 +9,7 @@ import { createPrivateWebAccountChangeObserver } from '../../../services/account
 import {
   loadOperationalNotifications, setOperationalNotificationRead,
 } from '../../../services/operationalCommunicationService';
+import { MAP_LAYER_PREFERENCE_RESOURCES, refreshMapLayerPreferences } from '../../maps/core/mapLayerPreferences';
 import { NOTIFICATIONS_REFRESH_EVENT } from '../../notifications/useNotificationBadge';
 import { LIVE_FRESH_MS, OCC_HINT_COALESCE_MS } from '../live/occCadence';
 import { liveSourceReports, reduceLive, startLive } from '../live/occLive';
@@ -134,6 +135,9 @@ function OccLiveLayer({ createObserver, observe, children }) {
   // A change to the account's users or access requests can change what it may do (DepartmentAccessProvider leaves
   // its own observer off in the OCC and listens here).
   useEffect(() => subscribe(ACCESS_RESOURCES, () => { void refreshAccess(); }), [refreshAccess, subscribe]);
+  // The layers of the OCC maps kept in the account (10 December 2026, maps/core/mapLayerPreferences.js): a change saved
+  // on another device or tab is read again, at once while a map shows them, else when one next does.
+  useEffect(() => subscribe(MAP_LAYER_PREFERENCE_RESOURCES, () => { refreshMapLayerPreferences(); }), [subscribe]);
 
   const channel = useMemo(() => ({ subscribe, sources: { report: store.report, remove: store.remove } }),
     [store, subscribe]);

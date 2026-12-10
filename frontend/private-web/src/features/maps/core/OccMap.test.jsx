@@ -42,7 +42,9 @@ import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situa
 import { createTrailStore, trailFeatures } from '../traffic/trailStore';
 import MapLegend from '../ui/MapLegend';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
-import { resetLayerChoicesForTests, setLayerChoice } from './layerChoice';
+import {
+  LAYER_CACHE_PREFIX, readMapLayerPreferences, resetMapLayerPreferencesForTests, setMapLayerPreference,
+} from './mapLayerPreferences';
 import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 import { GOES_TILE_TEMPLATE } from '../../../services/satelliteService';
 import { AIRFIELD_ATTRIBUTION } from './attribution';
@@ -51,9 +53,7 @@ import { createRenderClock, metresPerPixel } from './frameLoop';
 import { liveEngineCount } from './mapEngine';
 import OccMap from './OccMap';
 import { useOccMap } from './OccMapContext';
-import {
-  WEATHER_SCREENS, WEATHER_STORAGE_PREFIX, resetWeatherChoicesForTests, setWeatherKey,
-} from './weatherChoice';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests, setWeatherKey } from './weatherChoice';
 
 // C4F: the follow camera as it is, watched: the aircraft the 2D «Seguir» frames each frame (from its keyframes).
 const followCameraSpy = vi.hoisted(() => ({ fn: null }));
@@ -3991,8 +3991,8 @@ describe('OccMap weather (PR M8)', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  // CLIMA-OPCIONAL (29 November 2026): the weather opens off; a key a person turns on is that screen's, remembered in
-  // the browser, and only its layer shows and reads.
+  // CLIMA-OPCIONAL (29 November 2026): the weather opens off; a key a person turns on is that screen's, kept with the
+  // other layers of the screen (core/mapLayerPreferences.js since 10 December 2026), and only its layer shows and reads.
   it('adds only the weather a person turns on, without setStyle, and remembers it for the screen', async () => {
     const afternoon = Date.parse('2026-11-28T17:20:00Z');
     const service = createSimulatedSatelliteImagery({ goes: { time: '2026-11-28T16:50:00Z' },
@@ -4023,8 +4023,7 @@ describe('OccMap weather (PR M8)', () => {
     expect(shownWeather().length).toBeGreaterThan(0);
     expect(shownWeather().every(id => STATION_LAYER_IDS.includes(id))).toBe(true);
     expect(service.calls).toEqual([]);
-    expect(window.localStorage.getItem(`${WEATHER_STORAGE_PREFIX}${WEATHER_SCREENS.console}`))
-      .toBe('["weather.stations"]');
+    expect(readMapLayerPreferences(WEATHER_SCREENS.console).chosen).toEqual({ 'weather.stations': true });
 
     // Off again: out of the map.
     act(() => setWeatherKey(WEATHER_SCREENS.console, 'weather.stations', false));
@@ -4049,41 +4048,6 @@ describe('OccMap weather (PR M8)', () => {
     const other = fake.state.liveMaps().at(-1);
     expect(Object.keys(other.options.style.sources).filter(id => id.startsWith('occ-weather-'))).toEqual([]);
     resetWeatherChoicesForTests();
-  });
-
-  // CN-64 (1 December 2026): the choices of «Tráfico» and «Referencias» are the screen's, for the view on screen, and a
-  // map follows them as they change in this tab or another.
-  it('keeps the layer choices of its screen for the view on screen, and follows another tab', () => {
-    const element = screenId => <OccMap defaultView="region" weatherMemory={screenId} />;
-    const panorama = render(element(WEATHER_SCREENS.console));
-    const map = fake.state.liveMaps().at(-1);
-    loadStyle(map);
-    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
-    // A choice in another view of the screen changes nothing here.
-    act(() => setLayerChoice(WEATHER_SCREENS.console, 'approach', 'rings', false));
-    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
-    act(() => setLayerChoice(WEATHER_SCREENS.console, 'region', 'rings', false));
-    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('none');
-    // Another tab turns them on again.
-    const key = 'elevant-occ-map-layers:v2:panorama';
-    act(() => {
-      window.localStorage.setItem(key, '{"region":{"rings":true},"approach":{"rings":false}}');
-      window.dispatchEvent(new StorageEvent('storage', { key }));
-    });
-    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
-    act(() => setLayerChoice(WEATHER_SCREENS.console, 'region', 'rings', false));
-    panorama.unmount();
-    // A map of the same screen opens with them; another screen keeps its own.
-    render(element(WEATHER_SCREENS.console));
-    const again = fake.state.liveMaps().at(-1);
-    loadStyle(again);
-    expect(layoutOf(again, 'occ-reference-rings-region')).toBe('none');
-    cleanup();
-    render(element(WEATHER_SCREENS.monitoring));
-    const other = fake.state.liveMaps().at(-1);
-    loadStyle(other);
-    expect(layoutOf(other, 'occ-reference-rings-region')).toBe('visible');
-    resetLayerChoicesForTests();
   });
 
   // CLIMA-OPCIONAL: the source list of the OCC frame names «Satélite» only while a satellite key is on.
@@ -4111,6 +4075,145 @@ describe('OccMap weather (PR M8)', () => {
     await settle();
     expect(satellite()).toBeNull();
     resetWeatherChoicesForTests();
+  });
+});
+
+// Capas en la cuenta (Erick, 10 December 2026): the choices of the layers menus are the screen's, kept in the account
+// (core/mapLayerPreferences.js): its own, else the general ones, else the default of the view on screen. Until then they
+// were kept per view, so a zoom changed them, and a click on Monitoreo's own framing (`rd`, no view) was dropped.
+describe('OccMap layers kept in the account (10 December 2026)', () => {
+  const ACCOUNT = '2b7c4e1a-9d3f-4c5b-8e6a-1f2d3c4b5a69';
+  // What each map shares with its menus, by name, as of its last render.
+  const shared = {};
+  function LayersProbe({ name }) {
+    const value = useOccMap();
+    useEffect(() => { shared[name] = value; });
+    return null;
+  }
+  const keptOf = screenId => JSON.stringify(readMapLayerPreferences(screenId));
+
+  afterEach(() => {
+    cleanup();
+    resetMapLayerPreferencesForTests();
+  });
+
+  it("keeps a click made on Monitoreo's own framing, and no zoom changes what is kept", () => {
+    // Monitoreo opens on the framing of the whole country (`rd`), which is no view; while its panel has no room yet the
+    // map knows no view either.
+    fake.state.size.width = 0;
+    render(<OccMap defaultView="rd" weatherMemory={WEATHER_SCREENS.monitoring}><LayersProbe name="monitoreo" /></OccMap>);
+    const map = fake.state.liveMaps().at(-1);
+    expect(shared.monitoreo.activeView).toBeNull();
+    act(() => shared.monitoreo.setLayer('rings', false));
+    expect(readMapLayerPreferences(WEATHER_SCREENS.monitoring).chosen).toEqual({ rings: false });
+    expect(shared.monitoreo.layers.values.rings).toBe(false);
+    act(() => fake.state.resize(map, { width: 1440 }));
+    loadStyle(map);
+    expect(shared.monitoreo.activeView).not.toBeNull();
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('none');
+    act(() => shared.monitoreo.setLayer('navaids', true));
+    const kept = keptOf(WEATHER_SCREENS.monitoring);
+    const views = new Set();
+    for (const zoom of [4, 6, 8, 10, 12, 14, 16, 18]) {
+      act(() => map.jumpTo({ zoom }));
+      views.add(shared.monitoreo.activeView);
+      expect(shared.monitoreo.layers.values.rings, `zoom ${zoom}`).toBe(false);
+      expect(shared.monitoreo.layers.values.navaids, `zoom ${zoom}`).toBe(true);
+      expect(keptOf(WEATHER_SCREENS.monitoring), `zoom ${zoom}`).toBe(kept);
+    }
+    expect([...views].sort()).toEqual(['airfield', 'approach', 'ramp', 'region']);
+    // A key nobody chose still follows the view on screen.
+    act(() => map.jumpTo({ zoom: 6 }));
+    expect(shared.monitoreo.layers.values.daynight).toBe(true);
+    act(() => map.jumpTo({ zoom: 18 }));
+    expect(shared.monitoreo.layers.values.daynight).toBe(false);
+  });
+
+  it("applies the screen's own choice, else the general one, else the view's default; the field says where a click goes", () => {
+    render(
+      <>
+        <OccMap defaultView="region" weatherMemory={WEATHER_SCREENS.console}><LayersProbe name="panorama" /></OccMap>
+        <OccMap defaultView="region" weatherMemory={WEATHER_SCREENS.monitoring}><LayersProbe name="monitoreo" /></OccMap>
+        <OccMap defaultView="region"><LayersProbe name="mapa" /></OccMap>
+      </>,
+    );
+    const [panoramaMap, monitoreoMap] = fake.state.liveMaps().slice(-3);
+    loadStyle(panoramaMap);
+    loadStyle(monitoreoMap);
+    const rings = map => layoutOf(map, 'occ-reference-rings-region');
+    expect(shared.panorama.layers.saving).toMatchObject({ screen: 'panorama', scoped: true, scope: 'screen',
+      status: 'memory', account: false, origins: {} });
+    expect([rings(panoramaMap), rings(monitoreoMap)]).toEqual(['visible', 'visible']);
+
+    // «Todas las pantallas»: every screen shows it.
+    act(() => shared.panorama.layers.saving.setScope('general'));
+    expect(shared.panorama.layers.saving.scope).toBe('general');
+    expect(shared.monitoreo.layers.saving.scope).toBe('screen');
+    act(() => shared.panorama.setLayer('rings', false));
+    expect([rings(panoramaMap), rings(monitoreoMap)]).toEqual(['none', 'none']);
+    expect(shared.monitoreo.layers.saving.origins).toEqual({ rings: 'general' });
+
+    // «Solo esta pantalla» wins over the general choice, on that screen only.
+    act(() => shared.panorama.layers.saving.setScope('screen'));
+    act(() => shared.panorama.setLayer('rings', true));
+    expect([rings(panoramaMap), rings(monitoreoMap)]).toEqual(['visible', 'none']);
+    expect(shared.panorama.layers.saving.origins).toEqual({ rings: 'screen' });
+
+    // «Restablecer» the screen: the general choice again; every scope: the view's default.
+    act(() => shared.panorama.layers.saving.reset());
+    expect([rings(panoramaMap), rings(monitoreoMap)]).toEqual(['none', 'none']);
+    act(() => shared.monitoreo.layers.saving.reset('general'));
+    expect([rings(panoramaMap), rings(monitoreoMap)]).toEqual(['visible', 'visible']);
+    expect(readMapLayerPreferences(WEATHER_SCREENS.console).chosen).toEqual({});
+
+    // The map lab's screen keeps its own, in memory, whatever the field says; a map whose page gives its layers has none.
+    act(() => shared.mapa.layers.saving.setScope('general'));
+    expect(shared.mapa.layers.saving).toMatchObject({ screen: 'mapa', scoped: false, scope: 'screen' });
+    act(() => shared.mapa.setLayer('rings', false));
+    expect(readMapLayerPreferences('mapa').chosen).toEqual({ rings: false });
+    expect(readMapLayerPreferences(WEATHER_SCREENS.monitoring).chosen).toEqual({});
+    cleanup();
+    render(<OccMap defaultView="region" layerOverrides={{ rings: false }}><LayersProbe name="lab" /></OccMap>);
+    expect(shared.lab.layers.saving).toBeNull();
+    expect(shared.lab.layers.values.rings).toBe(false);
+  });
+
+  it('keeps the account copy of its screen, opens the next map with it and follows another tab', async () => {
+    const answer = { version: null, updatedAt: null, doc: { general: {}, screens: {} } };
+    const server = { read: vi.fn(async () => answer), save: vi.fn(() => new Promise(() => {})) };
+    resetMapLayerPreferencesForTests({ adapter: server, storage: window.localStorage, readAccountId: () => ACCOUNT,
+      events: window });
+    const element = screenId => <OccMap defaultView="region" weatherMemory={screenId} />;
+    const panorama = render(element(WEATHER_SCREENS.console));
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    await settle();
+    expect(server.read).toHaveBeenCalledTimes(1);
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
+    act(() => setMapLayerPreference(WEATHER_SCREENS.console, 'screen', 'rings', false));
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('none');
+    // Another tab turns them on again: its copy of the account comes with the storage event.
+    const key = `${LAYER_CACHE_PREFIX}${ACCOUNT}`;
+    act(() => {
+      const copy = JSON.parse(window.localStorage.getItem(key));
+      window.localStorage.setItem(key, JSON.stringify({ ...copy, ops: [...copy.ops, { id: 'other-tab', at: Date.now(),
+        kind: 'set', scope: 'screen', screen: 'panorama', key: 'rings', on: true }] }));
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    });
+    expect(layoutOf(map, 'occ-reference-rings-region')).toBe('visible');
+    act(() => setMapLayerPreference(WEATHER_SCREENS.console, 'screen', 'rings', false));
+    panorama.unmount();
+    // A map of the same screen opens with them, without reading again; another screen keeps its own.
+    render(element(WEATHER_SCREENS.console));
+    const again = fake.state.liveMaps().at(-1);
+    loadStyle(again);
+    expect(layoutOf(again, 'occ-reference-rings-region')).toBe('none');
+    cleanup();
+    render(element(WEATHER_SCREENS.monitoring));
+    const other = fake.state.liveMaps().at(-1);
+    loadStyle(other);
+    expect(layoutOf(other, 'occ-reference-rings-region')).toBe('visible');
+    expect(server.read).toHaveBeenCalledTimes(1);
   });
 });
 

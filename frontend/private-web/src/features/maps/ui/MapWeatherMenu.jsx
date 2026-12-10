@@ -12,7 +12,7 @@ import { RAIL_FLYOUT, RAIL_KEY, railToolClass } from './railClasses';
 // opening one closes the others. It lists, with a checkbox and a short hint each, the weather keys of «Capas» →
 // «Meteorología» the map can show, in the order a person looks for them: the satellite loop, the radar, the METAR
 // stations, the SIGMETs, the wind and the satellite images. Both menus read and write the same choice (OccMap's
-// `layers` and `setLayer`, kept per screen in core/weatherChoice.js), and the legend lists only what is drawn, so only
+// `layers` and `setLayer`, kept in the account: core/mapLayerPreferences.js), and the legend lists only what is drawn, so only
 // what is on. The weather opens off; a small mark on the button says when any of it is on. Esc inside the menu closes
 // it and gives the focus back to its button; on the map Esc closes it before it clears the selection (OccMap).
 

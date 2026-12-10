@@ -4,10 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
-import { LAYERS_STORAGE_PREFIX } from '../core/layersMenu';
+import { readMapLayerPreferences, resetMapLayerPreferencesForTests } from '../core/mapLayerPreferences';
 
-// A map without a screen of its own keeps its layers under «mapa» (CN-64, core/layerChoice.js).
-const LAYERS_STORAGE_KEY = `${LAYERS_STORAGE_PREFIX}mapa`;
+// A map without a screen of its own keeps its layers under «mapa», in memory until the page closes
+// (core/mapLayerPreferences.js): what it chose, on or off, whatever the view.
+const keptOnMapa = () => readMapLayerPreferences('mapa').chosen;
 import OccMap from '../core/OccMap';
 import { OCC_MAP_IDLE, OccMapContext } from '../core/OccMapContext';
 import {
@@ -67,6 +68,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   act(() => resetLanguageForTests('es'));
+  resetMapLayerPreferencesForTests();
   window.localStorage.clear();
   window.history.replaceState({}, '', '/');
 });
@@ -158,7 +160,7 @@ describe('MapLayersMenu', () => {
     // Vuelos de AVIAM cannot be turned off.
     await user.click(checkbox('Vuelos de AVIAM'));
     expect(checkbox('Vuelos de AVIAM')).toBeChecked();
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBeNull();
+    expect(keptOnMapa()).toEqual({});
 
     await user.click(checkbox('Otro tráfico'));
     expect(checkbox('Otro tráfico')).not.toBeChecked();
@@ -166,12 +168,12 @@ describe('MapLayersMenu', () => {
       expect(visibilityOf(first.map, id), id).toBe('none');
     }
     expect(visibilityOf(first.map, 'occ-traffic-aviam')).toBe('visible');
-    // The choice is kept for the view on screen, and the legend no longer lists what the map no longer shows.
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"region":{"traffic.other":false}}');
+    // The choice is the screen's, whatever the view, and the legend no longer lists what the map no longer shows.
+    expect(keptOnMapa()).toEqual({ 'traffic.other': false });
     expect(legendTraffic()).not.toContain('other');
     first.unmount();
 
-    // A new map in this browser starts with the choice: the box unchecked and the layers hidden from its first frame.
+    // A new map of this page starts with the choice: the box unchecked and the layers hidden from its first frame.
     const second = renderMap();
     expect(visibilityOf(second.map, 'occ-traffic-other')).toBe('none');
     await user.click(layersButton());
@@ -183,8 +185,7 @@ describe('MapLayersMenu', () => {
     expect(visibilityOf(second.map, 'occ-traffic-other')).toBe('visible');
     expect(visibilityOf(second.map, 'occ-traffic-tags-other')).toBe('visible');
     // Back to the default, the choice stays as chosen (CN-64): a later default never undoes it.
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY))
-      .toBe('{"region":{"traffic.other":true,"traffic.labels":true}}');
+    expect(keptOnMapa()).toEqual({ 'traffic.other': true, 'traffic.labels': true });
     // The route of the chosen flight hides with its key: its four layers (PR M6), observed, estimated, still to fly and
     // its marked points.
     await user.click(checkbox('Ruta del vuelo elegido'));
@@ -214,7 +215,7 @@ describe('MapLayersMenu', () => {
     }
     await user.click(within(references).getByRole('checkbox', { name: 'Ejes de pista' }));
     expect(visibilityOf(map, 'occ-reference-centrelines')).toBe('visible');
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBe('{"region":{"rings":false,"centrelines":true}}');
+    expect(keptOnMapa()).toEqual({ rings: false, centrelines: true });
     // The mark of PUJ is no key of the menu: it always shows.
     expect(visibilityOf(map, 'occ-reference-arp')).not.toBe('none');
     cleanup();
@@ -266,9 +267,10 @@ describe('MapLayersMenu', () => {
     await user.click(within(meteorology).getByRole('checkbox', { name: 'Viento en pista' }));
     expect(within(meteorology).getByRole('checkbox', { name: 'Viento en pista' }))
       .toHaveAccessibleDescription('No hay clima del aeródromo en este momento.');
-    // The weather keys are not the browser's choices of the layers menu (CLIMA-OPCIONAL, 29 November 2026): a map
-    // without a screen to remember them keeps them until the page closes.
-    expect(window.localStorage.getItem(LAYERS_STORAGE_KEY)).toBeNull();
+    // The weather keys are choices of the screen as any other (10 December 2026): the lab's «mapa» keeps them in
+    // memory until the page closes, and nothing goes to the browser's storage.
+    expect(keptOnMapa()).toEqual({ 'weather.goes': true, 'weather.imerg': true, 'weather.wind': true });
+    expect(window.localStorage.length).toBe(0);
     cleanup();
 
     // A map without weather offers no Meteorología group.

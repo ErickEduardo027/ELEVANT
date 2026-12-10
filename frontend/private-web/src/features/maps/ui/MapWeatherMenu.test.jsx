@@ -7,7 +7,8 @@ import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { toWeatherReading } from '../../../services/weatherService';
 import OccMap from '../core/OccMap';
 import { OCC_MAP_IDLE, OccMapContext } from '../core/OccMapContext';
-import { WEATHER_SCREENS, WEATHER_STORAGE_PREFIX, resetWeatherChoicesForTests } from '../core/weatherChoice';
+import { readMapLayerPreferences } from '../core/mapLayerPreferences';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests } from '../core/weatherChoice';
 import {
   createAerodromeWeather, createRadarFrames, createRegionWeather, createSigmets, WEATHER_NOON,
 } from '../testing/weatherFixtures';
@@ -73,7 +74,8 @@ const press = (target, key, init = {}) => {
   fireEvent(target, event);
   return event;
 };
-const stored = () => window.localStorage.getItem(`${WEATHER_STORAGE_PREFIX}${SCREEN}`);
+// What the screen keeps (core/mapLayerPreferences.js): its own choices, the weather keys among them.
+const kept = () => readMapLayerPreferences(SCREEN).chosen;
 const settle = () => act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
 // The wind as queryRenderedFeatures answers it while its layer is in the map.
 function drawWind(map) {
@@ -132,7 +134,8 @@ describe('MapWeatherMenu', () => {
     fireEvent.click(weatherButton());
     fireEvent.click(box('Radar de lluvia'));
     expect(box('Radar de lluvia')).toBeChecked();
-    expect(stored()).toBe('["weather.radar"]');
+    expect(kept()).toEqual({ 'weather.radar': true });
+    expect(readMapLayerPreferences(SCREEN).origins).toEqual({ 'weather.radar': 'screen' });
     // The mark: a small cyan dot, and the words for a screen reader.
     expect(weatherButton()).toHaveAccessibleName('Clima (con clima encendido)');
     expect(weatherButton().querySelector('[data-weather-on]')).toHaveClass('bg-occ-accent', 'rounded-full');
@@ -150,7 +153,8 @@ describe('MapWeatherMenu', () => {
     fireEvent.click(weatherButton());
     expect(layersButton()).toHaveAttribute('aria-expanded', 'false');
     expect(box('Radar de lluvia')).not.toBeChecked();
-    expect(stored()).toBeNull();
+    // Off as chosen: kept off, whatever the view.
+    expect(kept()).toEqual({ 'weather.radar': false });
     expect(weatherButton()).toHaveAccessibleName('Clima');
 
     // The choice is the screen's: a new map of the same screen opens with it.
