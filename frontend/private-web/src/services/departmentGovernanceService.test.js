@@ -41,6 +41,11 @@ describe('governance commands', () => {
     await resetDepartmentUserPassword('operations', 'acc-1', 'Synthetic-Reset!2026x');
     expect(call(0)).toEqual(['/governance/departments/operations/users/acc-1/password-reset',
       { method: 'POST', body: JSON.stringify({ temporaryPassword: 'Synthetic-Reset!2026x' }) }]);
+    // The dialog stops waiting through `signal`; the body stays the password alone.
+    const waiting = new AbortController();
+    await resetDepartmentUserPassword('operations', 'acc-1', 'Synthetic-Reset!2026x', { signal: waiting.signal });
+    expect(call(1)).toEqual(['/governance/departments/operations/users/acc-1/password-reset',
+      { method: 'POST', body: JSON.stringify({ temporaryPassword: 'Synthetic-Reset!2026x' }), signal: waiting.signal }]);
   });
 
   it('designates a portal role and converts a legacy role with the version on screen (2-N20, 2-N19)', async () => {

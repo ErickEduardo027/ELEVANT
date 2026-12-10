@@ -6,6 +6,7 @@ import { LanguageScope } from '../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../i18n/languageStore';
 import DepartmentUsersPage from './DepartmentUsersPage';
 import AccessValidationsPage from './AccessValidationsPage';
+import ResetPasswordDialog, { RESET_TIMEOUT_MS } from './ResetPasswordDialog';
 import { togglePermission } from './PermissionMatrix';
 import { departmentUsersMessages } from './departmentUsersMessages';
 import {
@@ -178,8 +179,8 @@ describe('DepartmentUsersPage', () => {
 });
 
 // L1, 10-dic: until then the reset always failed (the API's Identity had no token provider) and its error went to the
-// page behind the dialog's veil. Now the dialog says everything: what will happen, why a reset failed, and what happens
-// next; one request at a time.
+// page behind the dialog's veil. Now the dialog says everything: what will happen, why a reset failed, that the result
+// is unknown when no answer came, and what happens next; one request at a time, and the focus never drops to the page.
 describe('DepartmentUsersPage «Restablecer clave»', () => {
   const rosa = { id: 'acc-3', firstName: 'Rosa', lastName: 'Solicitudes', email: 'rosa@example.test', kind: 'Member',
     status: 'Active', accessProfileId: null, accessProfileName: null, permissions: ['contracts.requests.read'],
@@ -196,6 +197,11 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
 
   const rowOf = async email => (await screen.findByText(email)).closest('tr');
   const passwordOf = dialog => within(dialog).getByLabelText('Nueva contraseña temporal');
+  const waited = { signal: expect.any(AbortSignal) };
+  // Without an answer the reset may have been applied (the route takes no Idempotency-Key): the dialog says so.
+  const unconfirmed = 'Puede que ya esté asignada. Se actualizó la lista. Si aún no se la ha dado a Rosa Solicitudes, '
+    + 'reenvíela con la misma contraseña; si ya se la dio, pregúntele antes si pudo entrar, porque reenviarla reemplaza la '
+    + 'clave que haya elegido.';
   async function openReset(access = admin, title = 'Restablecer clave de Rosa Solicitudes', button = 'Restablecer clave',
     wrap = ui => ui) {
     renderWith(access, wrap(<DepartmentUsersPage department="contracts" />));
@@ -209,7 +215,7 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     expect(dialog).toHaveTextContent('Al restablecerla se cierran las sesiones abiertas de Rosa Solicitudes');
     await userEvent.type(passwordOf(dialog), password);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Restablecer' }));
-    expect(resetDepartmentUserPassword).toHaveBeenCalledWith('contracts', 'acc-3', password);
+    expect(resetDepartmentUserPassword).toHaveBeenCalledWith('contracts', 'acc-3', password, waited);
     const done = await within(dialog).findByRole('status');
     expect(done).toHaveTextContent('Contraseña temporal asignada a Rosa Solicitudes. Entréguela por un canal autorizado: '
       + 'deberá cambiarla al entrar. Sus sesiones abiertas se cerraron y, si la cuenta estaba bloqueada por intentos '
@@ -229,10 +235,14 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Restablecer' }));
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('No se pudo restablecer la clave por un fallo del servidor, no de su conexión.');
-    expect(alert).not.toHaveTextContent(/Revise la conexión|Raw server title/);
+    expect(alert).not.toHaveTextContent(/revise la conexión|no se sabe|Raw server title/i);
     // The reason is in the open dialog, not on the page behind its veil.
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(passwordOf(dialog)).toHaveValue(password);
+    // The focus left on «Restablecer» goes to the password, which now reads the reason before the policy.
+    expect(passwordOf(dialog)).toHaveFocus();
+    expect(passwordOf(dialog)).toHaveAccessibleDescription(/^No se pudo restablecer la clave por un fallo del servidor.*Al menos 14 caracteres/);
+    expect(listDepartmentUsers).toHaveBeenCalledTimes(1);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Restablecer' }));
     expect(await within(dialog).findByRole('status')).toHaveTextContent('deberá cambiarla al entrar');
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
@@ -246,7 +256,11 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     ['an account that left', problem(404, 'not_found'), 'ya no pertenece a este departamento. Se actualizó la lista.', true],
     ['a concurrent change', problem(409, 'version_conflict'), 'La cuenta cambió mientras restablecía la clave', true],
     ['too many requests', problem(429), 'Espere un minuto e inténtelo de nuevo.', false],
-    ['no answer', new Error('No hay conexión con ELEVANT. Intente de nuevo.'), 'Revise la conexión', false],
+    ['no answer', new Error('No hay conexión con ELEVANT. Intente de nuevo.'),
+      `No hubo respuesta del servidor (revise la conexión), así que no se sabe si la clave se restableció. ${unconfirmed}`, true],
+    ['a gateway that timed out', problem(504), `El servidor no confirmó el resultado, así que no se sabe si la clave se restableció. ${unconfirmed}`, true],
+    ['a gateway without the API', problem(502), 'El servidor no confirmó el resultado, así que no se sabe si la clave se restableció.', true],
+    ['an unavailable service', problem(503), 'El servidor no confirmó el resultado, así que no se sabe si la clave se restableció.', true],
   ])('explains %s in its own words inside the dialog', async (_case, failure, text, rereads) => {
     resetDepartmentUserPassword.mockRejectedValue(failure);
     const dialog = await openReset();
@@ -256,6 +270,8 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     expect(alert).toHaveTextContent(text);
     expect(alert).not.toHaveTextContent(/Raw server title|ELEVANT/);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // The typed password stays for the next attempt, identical when the result is unknown.
+    expect(passwordOf(dialog)).toHaveValue(password);
     if (rereads) await waitFor(() => expect(listDepartmentUsers).toHaveBeenCalledTimes(2));
     else expect(listDepartmentUsers).toHaveBeenCalledTimes(1);
   });
@@ -266,10 +282,19 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     const dialog = await openReset();
     await userEvent.type(passwordOf(dialog), password);
     await userEvent.dblClick(within(dialog).getByRole('button', { name: 'Restablecer' }));
-    expect(within(dialog).getByRole('button', { name: 'Restableciendo…' })).toBeDisabled();
+    // Held, not disabled: a disabled control would drop the keyboard's focus to the page behind the dialog.
+    const held = within(dialog).getByRole('button', { name: 'Restableciendo…' });
+    expect(held).toHaveAttribute('aria-disabled', 'true');
+    expect(held).not.toBeDisabled();
+    expect(held).toHaveFocus();
     expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
-    expect(passwordOf(dialog)).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Generar contraseña' })).toBeDisabled();
+    expect(passwordOf(dialog)).toHaveAttribute('readonly');
+    expect(passwordOf(dialog)).not.toBeDisabled();
     expect(dialog).toHaveAttribute('aria-busy', 'true');
+    // Enter or Space on the held button sends nothing either.
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard(' ');
     // Neither another submit nor Escape gets through while it runs.
     fireEvent.submit(dialog.querySelector('form'));
     await userEvent.keyboard('{Escape}');
@@ -298,7 +323,56 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
     await userEvent.type(input, 'Mantequilla2026ñ');
     expect(input.validity.valid).toBe(true);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Restablecer' }));
-    expect(resetDepartmentUserPassword).toHaveBeenCalledWith('contracts', 'acc-3', 'Mantequilla2026ñ');
+    expect(resetDepartmentUserPassword).toHaveBeenCalledWith('contracts', 'acc-3', 'Mantequilla2026ñ', waited);
+  });
+
+  it('keeps the focus in the field sent with Enter and names the reason there when the reset fails', async () => {
+    let fail;
+    resetDepartmentUserPassword.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
+    const dialog = await openReset();
+    const input = passwordOf(dialog);
+    await userEvent.type(input, `${password}{Enter}`);
+    expect(resetDepartmentUserPassword).toHaveBeenCalledTimes(1);
+    // While it runs the field is read-only, not disabled: the keyboard stays in it.
+    expect(input).toHaveAttribute('readonly');
+    expect(input).not.toBeDisabled();
+    expect(input).toHaveFocus();
+    await userEvent.type(input, 'x');
+    expect(input).toHaveValue(password);
+    await act(async () => { fail(problem(400, 'password_policy')); });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('La contraseña temporal no cumple la política');
+    expect(input).toHaveFocus();
+    expect(input).not.toHaveAttribute('readonly');
+    expect(input).toHaveAccessibleDescription(/^La contraseña temporal no cumple la política/);
+  });
+
+  it('stops waiting after 45 seconds: the result is unknown, the list is re-read and the password stays', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // The API never answers; the dialog's signal ends the wait, as it ends a real fetch.
+      resetDepartmentUserPassword.mockImplementationOnce((_department, _id, _password, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('No hay conexión con ELEVANT. Intente de nuevo.')));
+      }));
+      const onStale = vi.fn();
+      render(<ResetPasswordDialog department="contracts" user={rosa} onClose={vi.fn()} onReset={vi.fn()} onStale={onStale} />);
+      const dialog = screen.getByRole('dialog', { name: 'Restablecer clave de Rosa Solicitudes' });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.type(passwordOf(dialog), `${password}{Enter}`);
+      expect(resetDepartmentUserPassword).toHaveBeenCalledWith('contracts', 'acc-3', password, waited);
+      await act(async () => { await vi.advanceTimersByTimeAsync(RESET_TIMEOUT_MS - 1_000); });
+      expect(within(dialog).getByRole('button', { name: 'Restableciendo…' })).toHaveAttribute('aria-disabled', 'true');
+      expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        `El servidor no respondió en 45 segundos, así que no se sabe si la clave se restableció. ${unconfirmed}`);
+      expect(onStale).toHaveBeenCalledTimes(1);
+      expect(passwordOf(dialog)).toHaveValue(password);
+      expect(passwordOf(dialog)).toHaveFocus();
+      expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+      expect(within(dialog).getByRole('button', { name: 'Restablecer' })).not.toHaveAttribute('aria-disabled');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not offer it to an inactive account and says why', async () => {
@@ -314,12 +388,17 @@ describe('DepartmentUsersPage «Restablecer clave»', () => {
 
   it('speaks English inside a language scope', async () => {
     act(() => resetLanguageForTests('en'));
-    resetDepartmentUserPassword.mockRejectedValue(problem(503));
+    resetDepartmentUserPassword.mockRejectedValueOnce(problem(500)).mockRejectedValueOnce(problem(504));
     const dialog = await openReset(admin, 'Reset password for Rosa Solicitudes', 'Reset password', ui => <LanguageScope>{ui}</LanguageScope>);
     await userEvent.type(within(dialog).getByLabelText('New temporary password'), password);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'The password could not be reset because of a server failure, not your connection.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('The server did not confirm the result, so '
+      + 'it is not known whether the password was reset. It may already be set. The list was refreshed. If you have not '
+      + 'given it to Rosa Solicitudes yet, send it again with the same password; if you already did, first ask whether they '
+      + 'could sign in, because sending it again replaces the password they chose.'));
   });
 });
 

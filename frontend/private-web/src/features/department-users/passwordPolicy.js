@@ -2,8 +2,9 @@
 // options of database/DevelopmentDB/Elevant.Persistence/DependencyInjection.cs (at least 14 characters, an upper-case
 // letter, a lower-case letter, a digit and a symbol). Identity only knows A-Z, a-z and 0-9 as letters and digits, and
 // counts the length in UTF-16 code units like `String.length`: ñ, Ñ and the accented letters count as symbols, never as
-// upper or lower case (InternalPasswordResetPolicyTests pins it on the server, 10-dic). The browser's `pattern`
-// (PASSWORD_PATTERN) says the same; this module says what a password still needs.
+// upper or lower case (InternalPasswordResetPolicyTests pins it on the server, 10-dic). The browser checks the same:
+// the classes with `pattern` (PASSWORD_PATTERN) and the length with `minLength`, which also counts UTF-16 code units
+// (the pattern's v flag would count an emoji once). This module says what a password still needs.
 export const PASSWORD_MIN_LENGTH = 14;
 
 const RULES = Object.freeze([
