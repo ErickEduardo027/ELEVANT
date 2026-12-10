@@ -243,24 +243,23 @@ internal sealed partial class EfDepartmentGovernanceStore
         }, cancellationToken, receipt);
     }
 
+    /// <summary>
+    /// The temporary password the account must replace at its next sign-in. Without Identity reset tokens (10-dic): it
+    /// also clears the lockout of failed attempts and ends the account's sessions; the administrators re-read the list.
+    /// </summary>
     public async Task<GovernanceResult> ResetUserPasswordAsync(Guid actorId, string department, Guid userId,
         string temporaryPassword, CancellationToken cancellationToken = default)
     {
         var target = await AuthorizeTargetAsync(actorId, department, userId, cancellationToken);
         if (target.Failure is { } failure) return GovernanceResult.Failed(failure);
-        if (string.IsNullOrWhiteSpace(temporaryPassword))
-            return GovernanceResult.Failed(GovernanceFailure.Invalid, "password_policy");
-        var user = await context.Users.SingleAsync(item => item.Id == target.Row!.Id, cancellationToken);
-        var token = await userManager.GeneratePasswordResetTokenAsync(user);
-        var result = await userManager.ResetPasswordAsync(user, token, temporaryPassword);
-        if (!result.Succeeded) return GovernanceResult.Failed(GovernanceFailure.Invalid, "password_policy");
-        user.MustChangePassword = true;
-        await userManager.UpdateSecurityStampAsync(user);
         var now = timeProvider.GetUtcNow();
-        GovernanceSupport.AddAudit(context, target.Actor!.Id, "governance.department_user.password_reset",
-            "iam.accounts", user.PublicId, null, [], now, target.Department);
-        await context.SaveChangesAsync(cancellationToken);
-        return GovernanceResult.Success(user.PublicId);
+        return await AccountPasswordReset.SetTemporaryAsync(context, userManager, target.Row!.Id, temporaryPassword, now,
+            async user =>
+            {
+                GovernanceSupport.AddAudit(context, target.Actor!.Id, "governance.department_user.password_reset",
+                    "iam.accounts", user.PublicId, null, [], now, target.Department);
+                await NotifyDepartmentAsync(target.Department, "department_users", user.PublicId, now, cancellationToken);
+            }, cancellationToken);
     }
 
     private sealed record TargetAuthorization(Actor? Actor, Department Department, UserRow? Row,

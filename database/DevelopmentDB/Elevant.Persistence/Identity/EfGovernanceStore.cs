@@ -668,26 +668,21 @@ internal sealed class EfGovernanceStore(
         });
     }
 
+    /// <summary>
+    /// The superadministrator's earlier route: the same temporary password as the department's users (10-dic, without
+    /// Identity reset tokens), which also clears the lockout and ends the account's sessions.
+    /// </summary>
     private async Task<GovernanceResult> ResetPasswordCoreAsync(Guid actorId,
         Guid userId, string temporaryPassword, CancellationToken cancellationToken)
     {
         if (!await IsSuperAdminAsync(actorId, cancellationToken))
             return GovernanceResult.Failed(GovernanceFailure.Forbidden);
-        if (string.IsNullOrWhiteSpace(temporaryPassword))
-            return GovernanceResult.Failed(GovernanceFailure.Invalid);
-        var user = await context.Users.SingleOrDefaultAsync(item => item.PublicId == userId,
-            cancellationToken);
-        if (user is null) return GovernanceResult.Failed(GovernanceFailure.NotFound);
-        var token = await userManager.GeneratePasswordResetTokenAsync(user);
-        var result = await userManager.ResetPasswordAsync(user, token, temporaryPassword);
-        if (!result.Succeeded) return GovernanceResult.Failed(GovernanceFailure.Invalid);
-        user.MustChangePassword = true;
-        user.UpdatedAt = DateTimeOffset.UtcNow;
-        await userManager.UpdateSecurityStampAsync(user);
-        await AuditAsync(actorId, "governance.user.password_reset", "iam.accounts",
-            user.PublicId, null, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
-        return GovernanceResult.Success(user.PublicId);
+        var accountId = await context.Users.AsNoTracking().Where(item => item.PublicId == userId)
+            .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (accountId is null) return GovernanceResult.Failed(GovernanceFailure.NotFound);
+        return await AccountPasswordReset.SetTemporaryAsync(context, userManager, accountId.Value, temporaryPassword,
+            DateTimeOffset.UtcNow, user => AuditAsync(actorId, "governance.user.password_reset", "iam.accounts",
+                user.PublicId, null, cancellationToken), cancellationToken);
     }
 
     private async Task<bool> IsSuperAdminAsync(Guid actorId, CancellationToken cancellationToken)
