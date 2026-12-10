@@ -630,7 +630,13 @@ visual.
   mueve; un cuadro por cada cuadro del navegador mientras algo se mueve; la hora
   del reloj de render, nunca `Date.now()`; la pausa y la reanudación; el reloj
   congelado del laboratorio; la pestaña oculta; un tic por segundo con
-  movimiento reducido; y el ritmo de `updateData`.
+  movimiento reducido, opción que `OccMap` ya no usa desde «Siempre fluido»
+  (9 de diciembre de 2026); y el ritmo de `updateData`.
+  [`OccMap.test.jsx`](../../frontend/private-web/src/features/maps/core/OccMap.test.jsx)
+  comprueba desde esa fecha que, con movimiento reducido, el mapa pide cada
+  cuadro al navegador y la cámara de «Seguir» se acerca al avión en cada uno,
+  y que un avión que sale de una parada mantiene los cuadros desde la
+  escritura que lo encuentra parado.
   [`motionStore.test.js`](../../frontend/private-web/src/features/maps/traffic/motionStore.test.js)
   prueba la caché de trayectorias por sus entradas; el vuelo demo con los
   instantes del servidor en la 08, su espera sin importar, la importación sin
@@ -640,7 +646,8 @@ visual.
   decisión F-1; que una salida importada solo sale con `PUSHBACK` o con señal;
   que una señal parada en la posición no pone nada en marcha al envejecer; la
   ruta de un vuelo que no se dibuja; el relevo en vivo, sin señal y estimado; un
-  avión por visita; la escala de tiempo; `trackConfigFor`; y el próximo cambio.
+  avión por visita; la escala de tiempo; `trackConfigFor`; y el próximo
+  cambio, que incluye el final de una espera de la que el avión sigue.
   Las del relevo, la ruta, la cámara de seguimiento y los rodajes están junto a
   cada módulo de `kinematics/`.
 - **Las posiciones con los vuelos.**
@@ -703,6 +710,15 @@ fecha), que esa verificación no cubre.
   Informan los cuadros por segundo, el p50 y el p95 del tiempo de cuadro, la
   parte de cuadros de más de 33,3 ms, el hueco más largo y las tareas largas
   ([`perf.mjs`](../../frontend/private-web/tests/visual/support/perf.mjs)).
+- **Con y sin movimiento reducido.** La suite pide movimiento reducido por
+  defecto, y `map-lab.fluency.spec.mjs` pide lo contrario. Desde «Siempre
+  fluido» (9 de diciembre de 2026; ADR-0043),
+  [`map-lab.follow-fluency.spec.mjs`](../../frontend/private-web/tests/visual/lab/map-lab.follow-fluency.spec.mjs)
+  corre cada caso con y sin él, con las mismas puertas. Con «Seguir en 3D», la
+  cámara debe moverse en más del 80 % de los cuadros dibujados entre dos
+  escrituras del tráfico, sin pasos de 12 px o más. Sin seguir, el demo en
+  rodaje debe dibujarse en un sitio nuevo en más del 80 % de los cuadros
+  dibujados, sin pasos de 6 px o más.
 - **Dos modos.** Por defecto la suite dibuja con SwiftShader, y esas cifras
   solo sirven como comprobación de humo: más de 5 cuadros por segundo, sin
   saltos ni retrocesos y con el tiempo bloqueado acotado. Con

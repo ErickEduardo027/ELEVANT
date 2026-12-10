@@ -2341,9 +2341,10 @@ lecturas de M5: la API no cambia.
 
 - **Un bucle por mapa.**
   [`frameLoop.js`](../../frontend/private-web/src/features/maps/core/frameLoop.js)
-  pide cuadros solo mientras algo se mueve, dibuja a la hora del servidor, se
-  detiene con la pestaña oculta y, con movimiento reducido, mueve los aviones
-  una vez por segundo. Desde CN-18 (24 de noviembre de 2026) nunca escribe el
+  pide cuadros solo mientras algo se mueve, dibuja a la hora del servidor y se
+  detiene con la pestaña oculta. Hasta el 9 de diciembre de 2026, con
+  movimiento reducido, movía los aviones una vez por segundo; desde «Siempre
+  fluido» los mueve cada cuadro también con él. Desde CN-18 (24 de noviembre de 2026) nunca escribe el
   tráfico en cada cuadro: lo escribe cuando el avión más rápido a la vista
   avanzó dos píxeles, de 2 a 15 veces por segundo, y solo muestrea y anima lo que
   está a la vista o cerca de ella. React no renderiza por cuadro.
@@ -2629,8 +2630,9 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   nombra la aerolínea como el inspector. También desde el 29 de noviembre (sin
   desplegar; ADR-0043), mientras se sigue un avión en 3D, un vigilante baja la
   calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
-  dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atiende
-  a las tareas largas. El orden es: modelo L1 en vez del L2,
+  dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atendía
+  a las tareas largas, y desde «Siempre fluido» (9 de diciembre de 2026) oye
+  también los cuadros. El orden es: modelo L1 en vez del L2,
   sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
   calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
   3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
@@ -3616,8 +3618,8 @@ en la actualización del 9 de diciembre de 2026 de
   animaba el tráfico: la cámara y el avión seguido tomaban la posición de la
   última escritura (unas 7 por segundo en rodaje). Ahora el avión seguido sale
   de sus fotogramas clave en cada fotograma, y la cámara de «Seguir en 3D» y la
-  de «Seguir» en 2D avanzan con él. Con movimiento reducido sigue moviéndose una
-  vez por segundo.
+  de «Seguir» en 2D avanzan con él. Con movimiento reducido se movía una vez
+  por segundo; desde «Siempre fluido» (abajo), también cada fotograma.
 - **Etiqueta, anillos y placa con el avión.** Mientras la capa 3D no las
   dibuja, la etiqueta, el anillo de selección, el anillo de estimado y la placa
   «Demo» del avión seguido se mueven con él entre escrituras, como mucho cada
@@ -3639,6 +3641,42 @@ en la actualización del 9 de diciembre de 2026 de
 Se verificó con pruebas unitarias y de componentes de la web y con esa spec en
 el laboratorio. No se revisó en el VPS, faltan las suites visuales `occ` y `lab`
 completas en los dos temas, y nada de esto acredita un despliegue.
+
+### Siempre fluido: los aviones se mueven cada cuadro aunque Windows pida movimiento reducido (9 de diciembre de 2026)
+
+Rama `fix/movimiento-siempre-fluido`, por decisión de Erick del 9 de diciembre
+de 2026. Las decisiones y la medición están en la actualización de esa fecha
+de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
+- **Causa.** Con C4F ya en el VPS, los vuelos demo seguían viéndose congelados
+  en todas las vistas del OCC en el PC de Erick. Windows tenía apagados los
+  «Efectos de animación», así que Chrome pedía movimiento reducido y el mapa
+  daba un paso por segundo: 3,1 repintados por segundo frente a 60,1 en el
+  mismo PC y con la misma página. Para revisar otro equipo: en Windows,
+  Configuración › Accesibilidad › Efectos visuales › «Efectos de animación».
+- **Decisión.** Los aviones y las cámaras de «Seguir» y «Seguir en 3D» se
+  mueven cada cuadro aunque el sistema pida movimiento reducido. El ajuste
+  solo deja instantáneas las transiciones de un paso, como enganchar
+  «Seguir», cambiar entre 2D y 3D o entrar en «Seguir en 3D»; quieto el bucle
+  del clima; y sin animar lo decorativo, como fundidos, el parpadeo de una
+  alerta urgente y la pantalla de arranque.
+- **Un avión que sale de una parada.** Un avión que esperaba en medio de su
+  rodaje quedaba quieto al terminar la espera si nada más se movía a la vista,
+  hasta la siguiente lectura, y entonces saltaba. Por ejemplo, el demo de
+  30 minutos espera unos 30 s antes de entrar a su posición y quedaba quieto
+  hasta el calzo. Ahora el final de cada espera despierta el mapa, y el
+  tráfico mantiene los cuadros mientras sus fotogramas clave lo muevan.
+- **Medición.** `tests/visual/lab/map-lab.follow-fluency.spec.mjs` corre cada
+  caso con y sin movimiento reducido. Suma un caso sin seguir: el demo en
+  rodaje debe dibujarse en un sitio nuevo en casi todos los cuadros que el
+  mapa dibuja. Con el código anterior y movimiento reducido, la cámara de
+  «Seguir en 3D» avanzaba una vez por segundo, unos 10 m de golpe, y el demo
+  sin seguir cambiaba de sitio en la mitad de los cuadros; ahora, en el 99 %
+  o más.
+
+Se verificó con pruebas unitarias y de componentes de la web y con esa spec en
+el laboratorio. La comprobación en el VPS queda para después del despliegue, y
+nada de esto acredita un despliegue.
 
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 
