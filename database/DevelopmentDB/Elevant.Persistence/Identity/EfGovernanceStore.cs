@@ -673,7 +673,8 @@ internal sealed class EfGovernanceStore(
     /// Identity reset tokens), which also clears the lockout and ends the account's sessions. It reaches AVIAM's staff
     /// only (an active internal membership of the operator), as the departments' lists do: an airline client's account
     /// has its own route, which closes a pending invitation and takes an Idempotency-Key and a version, so here it is
-    /// not_found; the caller's own account and a superadministrator's are protected_user, as in every governance route.
+    /// not_found. The caller's own account is protected_user, as when deactivating it, and so is another
+    /// superadministrator's, which the departments' lists leave out: whoever sets a temporary password knows it.
     /// </summary>
     private async Task<GovernanceResult> ResetPasswordCoreAsync(Guid actorId,
         Guid userId, string temporaryPassword, CancellationToken cancellationToken)
