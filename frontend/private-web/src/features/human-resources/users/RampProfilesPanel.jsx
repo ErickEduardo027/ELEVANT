@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { useOptionalOccShellChannel } from '../../admin-occ/shell/occShellContext';
 import { getRampProfiles, saveRampProfile, uploadCommercialMedia } from '../../../services/commercialGovernanceApi';
+import Combobox from '../../../components/Combobox';
 import FileDropField from '../../../components/FileDropField';
 import PrivateMediaImage from '../../../components/PrivateMediaImage';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { rampProfilesPanelMessages } from './rampProfilesPanelMessages';
+import { NO_SUPERVISOR, supervisorChoiceMessages, supervisorOptions, supervisorProblem } from './supervisorChoice';
 import { businessToday } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 
 const blank = () => ({ firstName: '', lastName: '', employeeNumber: '', category: '',
   hireDate: '', isActive: true, stationIds: [], terminalIds: [],
-  supervisorProfileId: '', avatarMediaUrl: null, expectedVersion: null });
+  supervisorProfileId: NO_SUPERVISOR, avatarMediaUrl: null, expectedVersion: null });
 
 /** Message key of each refusal of a save by its Problem Details code; the server title is never shown. */
 const SAVE_ERRORS = Object.freeze({
@@ -62,6 +64,8 @@ function accountStatusKey(profile) {
  */
 export default function RampProfilesPanel({ canEdit = false, embedded = false, stationFilter = null, lead = null }) {
   const { t } = useTranslation(rampProfilesPanelMessages);
+  const { t: tSupervisor } = useTranslation(supervisorChoiceMessages);
+  const supervisorFieldId = useId();
   const [catalog, setCatalog] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(blank);
@@ -124,6 +128,13 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
     intent.current.reset();
   }, [catalog, editingId]);
 
+  // The supervisor field's options: who can supervise the agent being edited, and why each other agent cannot.
+  const directory = catalog?.profiles;
+  const persistedSupervisorId = directory?.find(profile => profile.id === editingId)?.supervisorProfileId;
+  const supervisorChoices = useMemo(() => supervisorOptions({ profiles: directory, editingId, persistedSupervisorId,
+    noSupervisorLabel: t('noSupervisor'), inactiveLinkedHint: t('inactiveSupervisor'), t: tSupervisor }),
+  [directory, editingId, persistedSupervisorId, t, tSupervisor]);
+
   function edit(profile) {
     setAvatar(null);
     uploaded.current = null;
@@ -134,7 +145,7 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
       hireDate: profile.hireDate, isActive: profile.isActive,
       stationIds: profile.stations.map(station => station.id),
       terminalIds: profile.terminals?.map(terminal => terminal.id) ?? [],
-      supervisorProfileId: profile.supervisorProfileId ?? '',
+      supervisorProfileId: profile.supervisorProfileId ?? NO_SUPERVISOR,
       avatarMediaUrl: profile.avatarMediaUrl ?? null,
       // The version the server compares: a save of a profile that changed meanwhile is refused.
       expectedVersion: profile.version ?? null });
@@ -157,9 +168,16 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
     if (form.isActive && catalog?.availableTerminals && !form.terminalIds.length) {
       setError('errors.noTerminal'); return;
     }
+    // A supervisor field whose text names nobody, or names someone who cannot supervise, says why next to it: the save
+    // waits there instead of clearing or sending it.
+    if (form.supervisorProfileId === '' || supervisorProblem(supervisorChoices, form.supervisorProfileId)) {
+      document.getElementById(supervisorFieldId)?.focus();
+      return;
+    }
     setBusy(true);
     try {
-      const values = { ...form, supervisor: { id: form.supervisorProfileId || null } };
+      const values = { ...form,
+        supervisor: { id: form.supervisorProfileId === NO_SUPERVISOR ? null : form.supervisorProfileId } };
       delete values.supervisorProfileId;
       if (!catalog?.availableTerminals) delete values.terminalIds;
       if (avatar) values.avatarMediaUrl = await uploadedAvatar(avatar);
@@ -181,9 +199,6 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
     }
     finally { setBusy(false); }
   }
-  const persistedSupervisorId = catalog?.profiles.find(profile => profile.id === editingId)?.supervisorProfileId;
-  const inactiveCurrentSupervisor = catalog?.profiles.find(profile =>
-    profile.id === persistedSupervisorId && profile.id === form.supervisorProfileId && !profile.isActive);
   const showForm = canEdit && editingId;
   return <div className={embedded ? 'space-y-5' : 'mx-auto max-w-[1440px] 3xl:max-w-[1760px] space-y-5'}>
     {!embedded && <header><p className="text-xs font-bold uppercase tracking-[.18em] text-signal-500">{t('eyebrow')}</p>
@@ -230,17 +245,11 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
           {form.stationIds.length > 0 && !catalog.availableTerminals.some(terminal =>
             form.stationIds.includes(terminal.stationId)) && <p className="mt-2 text-xs text-status-danger">{t('noTerminals')}</p>}
         </fieldset>}
-        <label className="mt-4 block text-xs font-semibold">{t('supervisor')}
-          <select value={form.supervisorProfileId} onChange={event => setForm(current => ({ ...current,
-            supervisorProfileId: event.target.value }))} className="mt-1 w-full rounded-lg border p-2 text-sm dark:bg-surface-dark">
-            <option value="">{t('noSupervisor')}</option>
-            {inactiveCurrentSupervisor && <option value={inactiveCurrentSupervisor.id}>
-              {inactiveCurrentSupervisor.firstName} {inactiveCurrentSupervisor.lastName} · {inactiveCurrentSupervisor.employeeNumber} · {t('inactiveSupervisor')}
-            </option>}
-            {catalog?.profiles.filter(profile => profile.isActive && profile.id !== editingId).map(profile =>
-              <option key={profile.id} value={profile.id}>{profile.firstName} {profile.lastName} · {profile.employeeNumber}</option>)}
-          </select>
-        </label>
+        {/* Only an option of the list (10-dic): who can supervise, and everyone else with the reason they cannot. */}
+        <Combobox id={supervisorFieldId} label={t('supervisor')} className="mt-4" value={form.supervisorProfileId}
+          options={supervisorChoices} allowOther={false} placeholder={tSupervisor('placeholder')}
+          error={supervisorProblem(supervisorChoices, form.supervisorProfileId) || undefined}
+          onChange={value => setForm(current => ({ ...current, supervisorProfileId: value }))} />
         {editingId && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isActive} onChange={event => setForm(current => ({ ...current, isActive: event.target.checked }))} />{t('profileActive')}</label>}
         <div className="mt-5 flex gap-2"><button disabled={busy || !catalog} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t('save')}</button><button type="button" onClick={close} className="rounded-lg border px-4 py-2 text-sm">{t('cancel')}</button></div>
       </form>}
