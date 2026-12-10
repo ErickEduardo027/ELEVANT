@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Combobox, { COMBOBOX_MESSAGES, OTHER_OPTION } from './Combobox';
 
@@ -431,6 +431,18 @@ describe('Combobox: groups and disabled options', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('«Pedro Gómez» no se puede elegir: No está disponible.');
     expect(input).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('tooltip')).toHaveTextContent('No está disponible.');
+
+    // Leaving the field on a text that only finds an option that cannot be chosen says why too.
+    await user.clear(input);
+    await user.type(input, 'pedr');
+    await user.tab();
+    expect(screen.getByRole('alert')).toHaveTextContent('«Pedro Gómez» no se puede elegir: No está disponible.');
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    // A text that finds several options, one of them unavailable, says how many match.
+    await user.clear(input);
+    await user.type(input, '06:00');
+    await user.tab();
+    expect(screen.getByRole('alert')).toHaveTextContent('2 opciones coinciden con «06:00»: elige una de la lista.');
   });
 });
 
@@ -508,6 +520,52 @@ describe('Combobox: the list and its parts', () => {
     } finally {
       window.removeEventListener('keydown', listener);
     }
+  });
+
+  it('with a footer, Tab still chooses the option the arrows are on, or the exact name, and moves on', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<>
+      <Harness id="agent" label="Agente" options={agents} allowOther={false} onChange={onChange}
+        footer={<button type="button">¿Falta alguien?</button>} />
+      <button type="button">Fuera</button>
+    </>);
+    const input = field('Agente');
+    input.focus();
+    await user.keyboard('{ArrowDown}{ArrowDown}');
+    await user.tab();
+    expect(onChange).toHaveBeenLastCalledWith('a3');
+    expect(screen.getByRole('button', { name: 'Fuera' })).toHaveFocus();
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+
+    await user.clear(input);
+    await user.type(input, 'ana ruiz');
+    await user.tab();
+    expect(onChange).toHaveBeenLastCalledWith('a1');
+    expect(screen.getByRole('button', { name: 'Fuera' })).toHaveFocus();
+
+    // On an option that cannot be chosen there is nothing to choose: Tab goes into the footer.
+    await user.click(input);
+    await user.keyboard('{End}');
+    expect(screen.getByRole('option', { name: /Pedro Gómez/ })).toHaveAttribute('data-active', 'true');
+    await user.tab();
+    expect(screen.getByRole('button', { name: '¿Falta alguien?' })).toHaveFocus();
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('puts data-testid on its text field, and leaves a key that composes a character alone', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness data-testid="service-field" onChange={onChange} allowOther={false} />);
+    const input = screen.getByTestId('service-field');
+    expect(input).toBe(field());
+    await user.type(input, 'remol');
+    // Enter that ends an IME composition writes the character: it chooses nothing.
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(input).toHaveAttribute('aria-expanded', 'true');
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledWith('RAMP-TOW');
   });
 
   it('a clearable field clears with its button or an emptied text; another one undoes the emptied text', async () => {

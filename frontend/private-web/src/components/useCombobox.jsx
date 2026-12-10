@@ -87,18 +87,19 @@ function UnavailableMark({ className }) {
 
 /**
  * The behaviour of a combobox whose value is always one of its options (WAI-ARIA 1.2 combobox with a listbox popup):
- * the core of Combobox (AVIAM Web) and OccComboboxField (OCC). It returns `{ problem, render }`:
+ * the core of Combobox (AVIAM Web) and OccComboboxField (OCC). It returns `{ problem, render, open }`:
  * - `render(field)` draws the control: the text field with its buttons, the floating list, the tooltip of a disabled
  *   option and, with `name`, a hidden input with the value. `field` is what OccField hands its control:
  *   `{ 'aria-describedby', 'aria-invalid' }`.
  * - `problem` is what is wrong with the text in the field («Elige una opción de la lista.»), or null: the wrapper shows
  *   it as the field's error, before its own `error`.
+ * - `open` says whether the list is open.
  *
  * Props: `id` (required: the wrappers resolve it), `value`, `onChange(value)` (a value, never an event), `options`,
  * `label` (the text that names the list and the buttons; the wrapper draws the label itself), `placeholder`,
  * `required`, `disabled`, `clearable`, `name`, `emptyText`, `footer`, `allowOther`/`otherLabel`/`otherHint`,
  * `messages` (COMBOBOX_MESSAGES.tu by default), `look` (the classes that paint it), `inputClassName`, `autoFocus`,
- * `aria-label`, `aria-labelledby`, `aria-describedby` and `data-testid`.
+ * `aria-label`, `aria-labelledby`, `aria-describedby` and `data-testid` (on the text field).
  *
  * Only an option of the list is ever chosen:
  * - Typing filters by every word, in the label, value, hint and keywords, without accents or case. A text that names
@@ -107,15 +108,17 @@ function UnavailableMark({ className }) {
  *   the first of several partial matches, which keep the list open and say how many match.
  * - Tab chooses the option the arrows are on, or the exact match. Leaving the field otherwise chooses only the exact
  *   match. Any other text stays in the field with `problem`, and the value becomes '' (nothing chosen), so a form never
- *   sends an option the field no longer shows. An emptied text clears a `clearable` field and is undone in another.
+ *   sends an option the field no longer shows; a text that names, or only finds, an option that cannot be chosen says
+ *   why. An emptied text clears a `clearable` field and is undone in another.
  * - Esc closes the list and undoes the typing, without reaching the dialog or drawer around the field.
  * A disabled option (`disabled`, with `reason`: a text or a list) is listed and reachable with the arrows, never
  * chosen: its reason is part of its accessible name, and a tooltip beside the list (never over it) shows it while the
  * pointer or the keyboard is on it, or after a tap. Options with a `group` are listed under its heading, in the order
  * the groups first appear. `footer` (for «¿Falta alguien?») sits under the list: a press there keeps the list open, and
- * Tab moves into its controls. A value that is not among the options shows an empty field: add it as an option
- * (Contratos lists a legacy billing unit as «heredada»). `required` is announced (`aria-required`); the form checks the
- * value itself, as a typed text is not a value.
+ * Tab moves into its controls when there is nothing to choose (Esc there comes back to the field). A value that is not
+ * among the options shows an empty field: add it as an option (Contratos lists a legacy billing unit as «heredada»).
+ * `required` is announced (`aria-required`); the form checks the value itself, as a typed text is not a value.
+ * `options` is prepared again whenever its array changes: memoize a long list.
  */
 export function useCombobox({
   id, value, options = EMPTY, onChange, label, placeholder, required = false, disabled = false, clearable = false,
@@ -244,11 +247,11 @@ export function useCombobox({
     const exact = exactOption(all, text);
     if (exact && !exact.disabled) return choose(exact) ? 'chosen' : 'none';
     const found = filterOptions(prepared, text);
-    let unavailable = exact;
-    if (!exact && trigger === 'enter' && found.length === 1) {
-      if (!found[0].disabled) return choose(found[0]) ? 'chosen' : 'none';
-      unavailable = found[0];
-    }
+    const single = found.length === 1 ? found[0] : null;
+    // Enter takes a single match; leaving the field takes only an exact one.
+    if (!exact && trigger === 'enter' && single && !single.disabled) return choose(single) ? 'chosen' : 'none';
+    // A text that points only at an option that cannot be chosen says why.
+    const unavailable = exact ?? (single?.disabled ? single : null);
     let message = words.notInList;
     if (unavailable) message = refusal(unavailable);
     else if (found.length > 1) message = fill(words.several, { count: found.length, query: text });
@@ -280,7 +283,16 @@ export function useCombobox({
   const footerHasControls = () => Boolean(popupRef.current?.querySelector('[data-combobox-footer]')
     ?.querySelector(FOCUSABLE));
 
+  // Whether Tab has an option to choose: the one the arrows are on, or the one the text names exactly.
+  function tabChooses() {
+    if (activeOption && active?.source === 'keyboard') return !activeOption.disabled;
+    const exact = query?.trim() ? exactOption(all, query) : null;
+    return Boolean(exact && !exact.disabled);
+  }
+
   function onKeyDown(event) {
+    // A key that composes a character (an IME) belongs to the composition.
+    if (event.nativeEvent?.isComposing) return;
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
@@ -321,8 +333,8 @@ export function useCombobox({
         return;
       case 'Tab':
         if (!open && !pendingRef.current) return;
-        // Into the footer's controls: the list stays open.
-        if (open && !event.shiftKey && footerHasControls()) return;
+        // With nothing to choose, Tab moves into the footer's controls and the list stays open.
+        if (open && !event.shiftKey && !tabChooses() && footerHasControls()) return;
         judge('tab');
         return;
       default:
@@ -422,10 +434,10 @@ export function useCombobox({
     const tooltipOpen = Boolean(activeOption?.disabled);
     const reasons = activeOption?.reasons ?? EMPTY;
     return (
-      <div ref={rootRef} data-combobox="" data-testid={testId} onBlur={onBlur} onKeyDown={onRootKeyDown}
-        className={cx('relative', look.root)}>
+      <div ref={rootRef} data-combobox="" onBlur={onBlur} onKeyDown={onRootKeyDown} className={cx('relative', look.root)}>
         <div ref={fieldRef} className="relative">
-          <input ref={inputRef} id={id} type="text" role="combobox" autoComplete="off" spellCheck={false} aria-expanded={open} aria-controls={listboxId} aria-autocomplete="list"
+          <input ref={inputRef} id={id} type="text" role="combobox" data-testid={testId} autoComplete="off"
+            spellCheck={false} aria-expanded={open} aria-controls={listboxId} aria-autocomplete="list"
             aria-activedescendant={activeIndex >= 0 ? optionId(activeIndex) : undefined}
             aria-required={required || undefined} aria-invalid={invalid || undefined} aria-label={ariaLabel}
             aria-labelledby={labelledBy} aria-describedby={joinIds(field['aria-describedby'], ownDescription)}
@@ -451,7 +463,8 @@ export function useCombobox({
         </div>
         <div ref={popupRef} hidden={!open} data-combobox-popup="" onMouseDown={keepFocusInList}
           className={cx('fixed left-0 top-0 z-overlay flex-col overflow-hidden', open && 'flex', look.popup)}>
-          {notice ? <p role="status" className={look.message}>{notice}</p> : null}
+          {/* Present while the list is open, so a screen reader hears each notice that appears in it. */}
+          {open ? <div role="status">{notice ? <p className={look.message}>{notice}</p> : null}</div> : null}
           <div id={listboxId} role="listbox" aria-label={labelledBy ? undefined : naming || undefined}
             aria-labelledby={labelledBy}
             onMouseLeave={() => { if (active?.source === 'pointer') setActive(null); }}
