@@ -86,8 +86,11 @@ export function newRequestId() {
     });
 }
 
+// The API's password policy (passwordPolicy.js). The classes stay ASCII on purpose: Identity's PasswordValidator only
+// takes A-Z, a-z and 0-9 for letters and digits, so ñ, Ñ and the accented letters are its symbols (10-dic). A Unicode
+// class such as \p{L} would refuse in the browser passwords the API accepts, like «Mantequilla2026ñ».
 export const PASSWORD_PATTERN = '(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{14,}';
-export const PASSWORD_HINT = 'Al menos 14 caracteres con mayúscula, minúscula, número y símbolo.';
+export const PASSWORD_HINT = 'Al menos 14 caracteres con mayúscula, minúscula, número y símbolo; la ñ y las letras con tilde cuentan como símbolo.';
 
 export const REQUEST_STATUS_TONES = {
   Pending: 'warning',

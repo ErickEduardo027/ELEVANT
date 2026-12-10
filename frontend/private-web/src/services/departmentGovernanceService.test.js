@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commercialApi } from './commercialGovernanceApi';
 import {
-  convertLegacyRole, createClientUser, createDepartmentAdministrator, deactivateAccessProfile, setClientUserPortalRole,
-  setClientUserStatus, setDepartmentUserStatus, updateDepartmentUser,
+  convertLegacyRole, createClientUser, createDepartmentAdministrator, deactivateAccessProfile, resetDepartmentUserPassword,
+  setClientUserPortalRole, setClientUserStatus, setDepartmentUserStatus, updateDepartmentUser,
 } from './departmentGovernanceService';
 import { governanceMessage } from './humanResourcesEmployeesService';
 
@@ -35,6 +35,12 @@ describe('governance commands', () => {
   it('keeps the request of an older client without a key', async () => {
     await setDepartmentUserStatus('contracts', 'acc-1', true, 'v1');
     expect(call(0)[1]).toEqual({ method: 'POST', body: JSON.stringify({ isActive: true, expectedVersion: 'v1' }) });
+  });
+
+  it('resets the password of a department user with the temporary password alone (L1, 10-dic)', async () => {
+    await resetDepartmentUserPassword('operations', 'acc-1', 'Synthetic-Reset!2026x');
+    expect(call(0)).toEqual(['/governance/departments/operations/users/acc-1/password-reset',
+      { method: 'POST', body: JSON.stringify({ temporaryPassword: 'Synthetic-Reset!2026x' }) }]);
   });
 
   it('designates a portal role and converts a legacy role with the version on screen (2-N20, 2-N19)', async () => {

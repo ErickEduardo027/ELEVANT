@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import EmptyState from '../../components/EmptyState';
 import FilterBar from '../../components/FilterBar';
-import Modal from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
 import StackedTable from '../../components/StackedTable';
 import StatusBadge from '../../components/StatusBadge';
@@ -14,7 +13,6 @@ import {
   cancelAccessRequest,
   DEPARTMENT_LABELS,
   DEPARTMENTS,
-  resetDepartmentUserPassword,
   setDepartmentUserStatus,
 } from '../../services/departmentGovernanceService';
 import AccessRequestCard from './AccessRequestCard';
@@ -22,7 +20,7 @@ import AccountFormDrawer from './AccountFormDrawer';
 import { departmentUsersMessages, enumLabel } from './departmentUsersMessages';
 import { permissionLabels } from './PermissionMatrix';
 import ProfilesPanel from './ProfilesPanel';
-import GeneratePasswordField from './GeneratePasswordField';
+import ResetPasswordDialog from './ResetPasswordDialog';
 import { DepartmentActivityPanel, DepartmentPositionsPanel } from './DepartmentStaffPanels';
 import RampProfilesPanel from '../human-resources/users/RampProfilesPanel';
 import { useDepartmentGovernance } from './useDepartmentGovernance';
@@ -68,6 +66,9 @@ function UsersTable({ users, catalog, canManage, onEdit, onReset, onToggle }) {
         <tbody>
           {users.map(user => {
             const manageable = canManage(user);
+            // Only an active account signs in: an inactive one is reactivated first, and the row says so (10-dic).
+            const resettable = user.status === 'Active';
+            const resetReasonId = `department-user-reset-reason-${user.id}`;
             const permissions = user.kind === 'Administrator' ? [t('table.allModules')]
               : user.kind === 'RampAgent' ? [t('table.rampApp')]
                 : user.accessProfileName ? [t('table.templatePrefix', { name: user.accessProfileName })] : permissionLabels(catalog, user.permissions);
@@ -85,10 +86,13 @@ function UsersTable({ users, catalog, canManage, onEdit, onReset, onToggle }) {
                   {manageable ? (
                     <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">
                       <button type="button" onClick={() => onEdit(user)} className="min-h-[32px] text-accent-600">{t('common.edit')}</button>
-                      <button type="button" onClick={() => onReset(user)} className="min-h-[32px] text-accent-600">{t('table.resetPassword')}</button>
+                      <button type="button" onClick={() => onReset(user)} disabled={!resettable}
+                        aria-describedby={resettable ? undefined : resetReasonId}
+                        className="min-h-[32px] text-accent-600 disabled:cursor-not-allowed disabled:text-text-secondary-light disabled:opacity-70 dark:disabled:text-text-secondary-dark">{t('table.resetPassword')}</button>
                       <button type="button" onClick={() => onToggle(user)} className={`min-h-[32px] ${user.status === 'Active' ? 'text-status-danger' : 'text-status-success'}`}>
                         {user.status === 'Active' ? t('common.deactivate') : t('common.reactivate')}
                       </button>
+                      {!resettable && <span id={resetReasonId} className="basis-full text-[11px] font-normal text-text-secondary-light dark:text-text-secondary-dark">{t('table.resetNeedsActive')}</span>}
                     </div>
                   ) : <span className="text-xs text-text-secondary-light">{t('table.managedBySuperadmin')}</span>}
                 </td>
@@ -120,7 +124,6 @@ export default function DepartmentUsersPage({ department }) {
   const data = useDepartmentGovernance(department, filters);
   const [drawer, setDrawer] = useState(null);
   const [resetting, setResetting] = useState(null);
-  const [password, setPassword] = useState('');
   const [toggling, setToggling] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -197,7 +200,7 @@ export default function DepartmentUsersPage({ department }) {
               </FilterBar>
               <UsersTable users={data.users.users} catalog={data.catalog} canManage={canManage}
                 onEdit={user => setDrawer({ mode: 'edit', user })}
-                onReset={user => { setResetting(user); setPassword(''); }}
+                onReset={setResetting}
                 onToggle={setToggling} />
               {data.users.hasMore && <p className="text-xs text-text-secondary-light">{t('filters.showing', { shown: data.users.users.length, total: data.users.total })}</p>}
             </section>
@@ -239,20 +242,12 @@ export default function DepartmentUsersPage({ department }) {
             : mode === 'edit' ? t('notices.userUpdated') : t('notices.accountCreated'));
           if (mode === 'request') setTab('requests');
         }} />
-      <Modal open={Boolean(resetting)} onClose={() => setResetting(null)} title={t('reset.title', { name: `${resetting?.firstName ?? ''} ${resetting?.lastName ?? ''}` })}
-        footer={<div className="flex justify-end gap-2">
-          <button type="button" onClick={() => setResetting(null)} className="rounded-lg border px-4 py-2 text-sm">{t('common.cancel')}</button>
-          <button type="submit" form="department-reset-form" className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white">{t('reset.submit')}</button>
-        </div>}>
-        <form id="department-reset-form" onSubmit={async event => {
-          event.preventDefault();
-          const user = resetting;
-          if (await act(() => resetDepartmentUserPassword(department, user.id, password), t('notices.passwordReset'))) setResetting(null);
-        }}>
-          <GeneratePasswordField fieldClassName="text-sm font-semibold" inputClassName={selectClass} label={t('reset.newPassword')}
-            id="department-reset-password" value={password} onChange={setPassword} />
-        </form>
-      </Modal>
+      {resetting && (
+        <ResetPasswordDialog key={resetting.id} department={department} user={resetting}
+          onClose={() => setResetting(null)}
+          onReset={user => done(t('notices.passwordReset', { name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() }))}
+          onStale={() => { void data.refresh(); }} />
+      )}
       <ConfirmDialog open={Boolean(toggling)} title={toggling?.status === 'Active' ? t('toggle.deactivateTitle') : t('toggle.reactivateTitle')}
         description={toggling?.status === 'Active'
           ? t('toggle.deactivateDescription', { name: toggling?.firstName ?? '' })
