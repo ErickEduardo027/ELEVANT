@@ -515,7 +515,10 @@ function ladderOf(track, tMs, config) {
   if (fix.onGround) {
     // A plan rebuilt from this fix (the store keeps only a stopped fix in its stand: parked there, or leaving it at its
     // recorded PUSHBACK) places it: still where it was reported until that milestone, then the estimate.
-    if (track.kind === 'aviam' && mode === 'estimate' && planIsCurrent(track)) {
+    // Played back (10 December 2026) the instant drawn can come before that plan begins (a PUSHBACK the flights brought
+    // less than D ago): until then the aircraft holds where it was reported, as it did before the plan came.
+    const notBegun = planIsCurrent(track) && tMs < planTrajectory(track).startMs;
+    if (track.kind === 'aviam' && mode === 'estimate' && planIsCurrent(track) && !notBegun) {
       const estimate = estimateOf(track, tMs, ageS, config);
       if (estimate === null) return null;
       const moving = finite(estimate.state.gsMs) && estimate.state.gsMs > 0;
@@ -579,6 +582,66 @@ function delayAt(delay, tMs) {
 export function drawnInstant(track, tMs, config = TRACK_CONFIG) {
   if (playbackOf(config) === null || !track || track.lastFix == null) return tMs;
   return tMs - delayAt(track.delay, tMs) * 1000;
+}
+
+// Bisection steps of clockInstantOf: a ramp of a few minutes at most, found to well under a millisecond.
+const CLOCK_SEARCH_STEPS = 40;
+
+/**
+ * The render-clock instant at which a track's aircraft is drawn at `tauMs` (the inverse of drawnInstant): `tauMs`
+ * itself without playback and for a track without a fix. τ = t − D(t) rises strictly (PLAYBACK.upRate below 1), so
+ * there is exactly one; the track store adds it to every limit it times (the end of live and of the coast, a rebuild).
+ */
+export function clockInstantOf(track, tauMs, config = TRACK_CONFIG) {
+  if (playbackOf(config) === null || !track || track.lastFix == null || !finite(tauMs)) return tauMs;
+  const delay = track.delay;
+  if (delay == null) return tauMs;
+  const { fromS, toS, startMs, durationMs } = delay;
+  if (!(durationMs > 0)) return tauMs + toS * 1000;
+  if (tauMs + fromS * 1000 <= startMs) return tauMs + fromS * 1000;
+  if (tauMs + toS * 1000 >= startMs + durationMs) return tauMs + toS * 1000;
+  let low = startMs;
+  let high = startMs + durationMs;
+  for (let step = 0; step < CLOCK_SEARCH_STEPS; step += 1) {
+    const middle = (low + high) / 2;
+    if (middle - delayAt(delay, middle) * 1000 < tauMs) low = middle;
+    else high = middle;
+  }
+  return high;
+}
+
+/**
+ * The render-clock instant after `tMs` at which a still aircraft sets off in its playback (10 December 2026): τ reaches
+ * the last still fix (PLAYBACK.stillKt) before a moving one, where the part from rest begins. `null` without playback,
+ * without such a fix ahead of τ, or once τ is past it (the aircraft is moving already).
+ */
+export function playbackStartAt(track, tMs, config = TRACK_CONFIG) {
+  const settings = playbackOf(config);
+  if (settings === null || !track || track.lastFix == null || !finite(tMs)) return null;
+  const fixes = track.fixes ?? NO_FIXES;
+  const tauMs = drawnInstant(track, tMs, config);
+  for (let index = Math.max(1, indexAtOrBefore(fixes, tauMs) + 1); index < fixes.length; index += 1) {
+    const from = fixes[index - 1];
+    if (from.positionAt > tauMs && isStill(from, settings) && !isStill(fixes[index], settings)) {
+      return clockInstantOf(track, from.positionAt, config);
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether a fix of a track's history still to be played back (after τ at `tMs`) lies more than `withinM` metres from
+ * `point` (`[lng, lat]`, where its aircraft is drawn): it will move there, so the map's frames keep going while it waits
+ * (a stopped aircraft about to set off). Never without playback.
+ */
+export function movesAhead(track, tMs, point, config = TRACK_CONFIG, withinM = 1) {
+  if (playbackOf(config) === null || !track || track.lastFix == null || !Array.isArray(point)) return false;
+  const fixes = track.fixes ?? NO_FIXES;
+  const tauMs = drawnInstant(track, tMs, config);
+  for (let index = fixes.length - 1; index >= 0 && fixes[index].positionAt > tauMs; index -= 1) {
+    if (haversineM(point, [fixes[index].lon, fixes[index].lat]) > withinM) return true;
+  }
+  return false;
 }
 
 /**

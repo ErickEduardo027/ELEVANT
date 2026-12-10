@@ -290,7 +290,11 @@ describe('ELEVANT aircraft on their stands (CN-31)', () => {
     const pictureAt = { ...moving, picture: { ...moving.picture, serverTime: NOON + 70_000,
       aircraft: moving.picture.aircraft.map(item => ({ ...item, positionAt: NOON + 70_000 })) } };
     store.ingest(pictureAt);
-    const pushed = drawnOf(store, pictureAt, NOON + 72_000, KEY.parkedDeparture);
+    // Played back (10 December 2026): compared where the instant drawn is 2 s past that fix, D later.
+    const { delayS } = drawnOf(store, pictureAt, NOON + 72_000, KEY.parkedDeparture);
+    expect(delayS).toBeGreaterThan(2.5);
+    const pushed = drawnOf(store, pictureAt, NOON + 72_000 + delayS * 1_000, KEY.parkedDeparture);
+    expect(pushed.drawnAt).toBeCloseTo(NOON + 72_000, 3);
     expect(pushed.parkedStand).toBeNull();
     expect(haversineM(point(pushed), behind)).toBeLessThan(5);
   });

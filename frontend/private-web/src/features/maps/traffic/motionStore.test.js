@@ -455,10 +455,13 @@ describe('motion store (design F4, contracts 2.3)', () => {
       store.ingest(read);
       const item = situationOf(store, read).byId.get(`f:${key}`);
       expect(item, label).toMatchObject({ quality: 'stale', hex: HEX.groundInOwnedStand });
+      // Played back D late (10 December 2026): its first fix came 8 s late, so it is drawn 8 + 10.6 s behind.
+      const delayMs = NOON - store.drawnInstantOfHex(HEX.groundInOwnedStand, NOON);
+      expect(delayMs, label).toBe(18_600);
       // CN-31: from the end of its 20 s on the ground it is held where it was reported, still, for as long as that fix
-      // stays: a real position carried on, never an estimate.
+      // stays: a real position carried on, never an estimate. Its ages are those of the instant drawn.
       for (const seconds of [30, 300, 1_200]) {
-        const drawn = store.sampleOne(item.id, fixAt + seconds * 1_000, item);
+        const drawn = store.sampleOne(item.id, fixAt + seconds * 1_000 + delayMs, item);
         expect(haversineM(point(drawn), standOf('A2').center), `${label}, ${seconds} s`).toBeLessThan(0.5);
         // The arrival has its BLOCK_ON on A2: that is the real state, said as such (CN-31).
         expect(drawn, `${label}, ${seconds} s`).toMatchObject({
@@ -466,8 +469,8 @@ describe('motion store (design F4, contracts 2.3)', () => {
           statusKey: 'noSignal', opacity: 1, parkedStand: 'A2', standMismatch: null,
         });
       }
-      store.sample([item], fixAt + 1_200_000);
-      expect(store.isAnimating(fixAt + 1_200_000), label).toBe(false);
+      store.sample([item], fixAt + 1_200_000 + delayMs);
+      expect(store.isAnimating(fixAt + 1_200_000 + delayMs), label).toBe(false);
       // Rebuilt from that fix once when it is stopped in its own stand (CN-31: a flight without a stand is never
       // rebuilt on the ground); it never taxis away.
       const rebuilt = flights === notImported ? [] : ['fix'];
@@ -505,7 +508,9 @@ describe('motion store (design F4, contracts 2.3)', () => {
     const parkedItem = situationOf(arrival, arrivalRead).byId.get(`f:${KEY.parkedArrival}`);
     expect(haversineM(point(arrival.sampleOne(parkedItem.id, at(30), parkedItem)), standOf('A2').center)).toBeLessThan(0.5);
     arrival.ingest({ picture: arrivalRead.picture, flights: pushed });
-    expect(arrival.sampleOne(parkedItem.id, at(306), parkedItem)).toBeNull();
+    // Once the instant drawn passes that PUSHBACK (D after it).
+    const arrivalDelayMs = NOON - arrival.drawnInstantOfHex(HEX.groundInOwnedStand, NOON);
+    expect(arrival.sampleOne(parkedItem.id, at(306) + arrivalDelayMs, parkedItem)).toBeNull();
   });
 
   it('trajectoryForRoute gives the planned trajectory, else one from the schedule for the route alone', () => {
@@ -553,11 +558,13 @@ describe('motion store (design F4, contracts 2.3)', () => {
     const read = { picture: LIVE, flights: flightsOf(createMapFlights()) };
     store.ingest(read);
     const item = situationOf(store, read).byId.get(`f:${KEY.arrival}`);
-    // ZZ161's fix is 4 s old at noon: live by dead reckoning, then coasting on its plan, saying it has no signal.
+    // ZZ161's fix is 4 s old at noon: live by dead reckoning, then coasting on its plan, saying it has no signal. Played
+    // back (10 December 2026) 4 + 3.6 s late: at 5 s it is drawn where the fix carries it 1.4 s on.
     const fix = LIVE.aircraft.find(aircraft => aircraft.hex === HEX.arrival);
     const live = store.sampleOne(item.id, at(5), item);
-    expect(live).toMatchObject({ mode: 'live', quality: 'live', statusKey: null, timeScale: 1, opacity: 1 });
-    expect(haversineM(point(live), destinationPoint(point(fix), fix.trackDeg, fix.gsMs * 9))).toBeLessThan(0.5);
+    expect(live).toMatchObject({ mode: 'live', quality: 'live', statusKey: null, timeScale: 1, opacity: 1, delayS: 7.6,
+      drawnAt: at(5) - 7_600, ahead: true });
+    expect(haversineM(point(live), destinationPoint(point(fix), fix.trackDeg, fix.gsMs * 1.4))).toBeLessThan(0.5);
     const coast = store.sampleOne(item.id, at(20), item);
     expect(coast).toMatchObject({ mode: 'coast', quality: 'live', statusKey: 'noSignal' });
     expect(calls.arrival.filter(kind => kind === 'fix')).toEqual([]);
@@ -585,8 +592,9 @@ describe('motion store (design F4, contracts 2.3)', () => {
     const item = situationOf(store, read).byId.get(`f:${KEY.arrival}`);
     expect(item).toMatchObject({ quality: 'live', hex: HEX.arrival });
     const live = store.sampleOne(item.id, at(5), item);
-    expect(live).toMatchObject({ mode: 'live', quality: 'live' });
-    expect(haversineM(point(live), destinationPoint(point(fix), fix.trackDeg, fix.gsMs * 9))).toBeLessThan(0.5);
+    expect(live).toMatchObject({ mode: 'live', quality: 'live', delayS: 7.6 });
+    expect(haversineM(point(live), destinationPoint(point(fix), fix.trackDeg, fix.gsMs * (live.drawnAt - fix.positionAt) / 1_000)))
+      .toBeLessThan(0.5);
     // The same fix again, with new flights, changes nothing.
     store.ingest({ picture: LIVE, flights: flightsOf(createMapFlights()) });
     expect(store.sampleOne(item.id, at(5), item)).toEqual(live);
@@ -598,16 +606,20 @@ describe('motion store (design F4, contracts 2.3)', () => {
     store.ingest(read);
     const item = situationOf(store, read).byId.get(`h:${HEX.overflight}`);
     const fix = LIVE.aircraft.find(aircraft => aircraft.hex === HEX.overflight);
-    // Its fix is 6 s old at noon: 54 s later it has coasted 60 s straight on along its track.
-    const coasted = store.sampleOne(item.id, at(54), item);
+    // Its fix is 6 s old at noon, so it is played back 9.6 s late (10 December 2026): its ages are those of the instant
+    // drawn, D after the render clock's. 54 s (+ D) later it has coasted 60 s straight on along its track.
+    const delayMs = NOON - store.drawnInstantOfHex(HEX.overflight, NOON);
+    expect(delayMs).toBe(9_600);
+    const coasted = store.sampleOne(item.id, at(54) + delayMs, item);
     expect(coasted).toMatchObject({ mode: 'coast', statusKey: 'noSignal', opacity: 1 });
+    expect(coasted.ageS).toBeCloseTo(60 + delayMs / 1_000, 9);
     expect(haversineM(point(coasted), destinationPoint(point(fix), fix.trackDeg, fix.gsMs * 60))).toBeLessThan(1);
     // Then it fades out, still going straight, and is gone 120 s after its fix.
-    const fading = store.sampleOne(item.id, at(84), item);
+    const fading = store.sampleOne(item.id, at(84) + delayMs, item);
     expect(fading.mode).toBe('estimate');
     expect(fading.opacity).toBeCloseTo(0.5, 6);
     expect(fading.quality).toBe('live');
-    expect(store.sampleOne(item.id, at(114), item)).toBeNull();
+    expect(store.sampleOne(item.id, at(114) + delayMs, item)).toBeNull();
     expect(store.sample([item], at(200))).toEqual([null]);
     // An aircraft the store does not know is drawn as the situation gave it.
     const stranger = { ...item, id: 'h:abcdef' };
@@ -653,14 +665,16 @@ describe('motion store (design F4, contracts 2.3)', () => {
     const read = { picture: slow, flights: flightsOf(createMapFlights()) };
     store.ingest(read);
     const item = situationOf(store, read).byId.get(`h:${HEX.overflight}`);
+    // Its ages are those of the instant drawn, D (9.6 s) behind the render clock's.
+    const delayMs = NOON - store.drawnInstantOfHex(HEX.overflight, NOON);
     // 40 s after its fix: still live with a 30 s feed (1.5 × 30 = 45 s), coasting with the usual 10 s one.
-    expect(store.sampleOne(item.id, at(34), item).mode).toBe('live');
+    expect(store.sampleOne(item.id, at(34) + delayMs, item).mode).toBe('live');
     const usual = createMotionStore();
     usual.ingest({ picture: LIVE, flights: read.flights });
-    expect(usual.sampleOne(item.id, at(34), item).mode).toBe('coast');
+    expect(usual.sampleOne(item.id, at(34) + delayMs, item).mode).toBe('coast');
     // It fades out from 90 s and is gone at 150 s.
-    expect(store.sampleOne(item.id, at(114), item).opacity).toBeCloseTo(0.5, 6);
-    expect(store.sampleOne(item.id, at(144), item)).toBeNull();
+    expect(store.sampleOne(item.id, at(114) + delayMs, item).opacity).toBeCloseTo(0.5, 6);
+    expect(store.sampleOne(item.id, at(144) + delayMs, item)).toBeNull();
   });
 
   it('nextChangeAt names the next touchdown, on-block or vanish', { timeout: 30_000 }, () => {
@@ -681,14 +695,23 @@ describe('motion store (design F4, contracts 2.3)', () => {
     const end = store.trajectoryOf(KEY.demoArrival).endMs;
     expect(store.nextChangeAt(instants[3])).toBe(end);
     expect(store.nextChangeAt(end)).toBeNull();
-    // An ELEVANT flight's live fix adds the instant it loses its signal (ZZ161's, 4 s old at noon), then its coast.
+    // An ELEVANT flight's live fix adds the instant it loses its signal (ZZ161's, 4 s old at noon), then its coast, at
+    // the instant drawn: played back 7.6 s late (10 December 2026), each comes D later.
     const [zz161] = createAirPicture().aircraft;
     const base = createMapFlights();
     const live = createMotionStore();
     live.ingest({ picture: toPictureModel(createAirPicture({ aircraft: [zz161] })),
       flights: flightsOf({ ...base, flights: base.flights.filter(row => row.flightKey === KEY.arrival) }) });
-    expect(live.nextChangeAt(NOON)).toBe(at(-4) + 15_000 + 1);
-    expect(live.nextChangeAt(at(-4) + 15_000 + 1)).toBe(at(-4) + 60_000 + 1);
+    const delayMs = NOON - live.drawnInstantOfHex(HEX.arrival, NOON);
+    expect(delayMs).toBe(7_600);
+    expect(live.nextChangeAt(NOON)).toBe(at(-4) + 15_000 + delayMs + 1);
+    expect(live.nextChangeAt(at(-4) + 15_000 + delayMs + 1)).toBe(at(-4) + 60_000 + delayMs + 1);
+    // Without playback, at the render clock's.
+    const legacy = createMotionStore({ playback: null });
+    legacy.ingest({ picture: toPictureModel(createAirPicture({ aircraft: [zz161] })),
+      flights: flightsOf({ ...base, flights: base.flights.filter(row => row.flightKey === KEY.arrival) }) });
+    expect(legacy.nextChangeAt(NOON)).toBe(at(-4) + 15_000 + 1);
+    expect(legacy.nextChangeAt(at(-4) + 15_000 + 1)).toBe(at(-4) + 60_000 + 1);
     // Other traffic adds none: its frames carry it on and fade it out without a new situation.
     const other = createMotionStore();
     other.ingest({ picture: toPictureModel(createAirPicture({ aircraft: [createAirPicture().aircraft[1]] })),
@@ -813,11 +836,17 @@ describe('smooth motion of the reads (CN-18)', () => {
   });
 
   it('with no render clock a read is handed over at the instant the server answered', () => {
-    const store = createMotionStore();
+    // Without playback: the fix carried on to that instant.
+    const store = createMotionStore({ playback: null });
     store.ingest({ picture: pictureAt(0, -6), flights: flightsOf(createMapFlights()) });
     const drawn = store.sampleOne(ID, at(0));
     expect(drawn.lon).toBeCloseTo(destinationPoint([overflight().longitude, overflight().latitude],
       overflight().trackDegrees, ktToMs(460) * 6)[0], 6);
+    expect(drawn).toMatchObject({ delayS: 0, drawnAt: at(0) });
+    // Played back: the fix came 6 s late at that instant, so D is 6 + 3.6 s.
+    const played = createMotionStore();
+    played.ingest({ picture: pictureAt(0, -6), flights: flightsOf(createMapFlights()) });
+    expect(played.sampleOne(ID, at(0))).toMatchObject({ delayS: 9.6, drawnAt: at(0) - 9_600 });
   });
 
   it('turns the heading a frame draws no faster than an aircraft does, and only in sample', () => {
@@ -858,6 +887,10 @@ describe('smooth motion of the reads (CN-18)', () => {
     expect(claimed).not.toBeNull();
     expect(haversineM(point(claimed), point(otherTrack))).toBeLessThan(1);
     expect(claimed.opacity).toBe(1);
+    // Played back (10 December 2026) it keeps the history and the delay other traffic had: the same instant drawn.
+    expect(claimed).toMatchObject({ delayS: otherTrack.delayS, drawnAt: otherTrack.drawnAt });
+    expect(claimed.delayS).toBeGreaterThan(0);
+    expect(store.drawnInstantOfHex(HEX.overflight, renderNow)).toBe(otherTrack.drawnAt);
   });
 
   it('with defer, a rebuild from an aged fix waits for it instead of running inside the sample', () => {
@@ -877,5 +910,112 @@ describe('smooth motion of the reads (CN-18)', () => {
     expect(calls.arrival.filter(kind => kind === 'fix')).toEqual(['fix']);
     expect(store.sampleOne(item.id, at(72), item)).toMatchObject({ mode: 'estimate', quality: 'estimated' });
     expect(queued).toHaveLength(0);
+  });
+});
+
+describe('playback of the real traffic in the store (10 December 2026)', () => {
+  // A ground aircraft of other traffic at `where` (`[lng, lat]`), its fix `fixS` after noon, `speedKt` on `trackDeg`.
+  const groundAircraft = (fixS, { hex = 'a0b001', where, speedKt = 0, trackDeg = 90 }) => ({
+    hex, callsign: `ZZZ${hex.slice(-3)}`, registration: null, typeIcaoCode: 'A320', category: 'A3', latitude: where[1],
+    longitude: where[0], altitudeFeet: null, onGround: true, groundSpeedKnots: speedKt, trackDegrees: trackDeg,
+    verticalRateFeetPerMinute: null, squawk: null, positionAt: trafficInstant(fixS), matchedFlightKey: null, matchedBy: null,
+    trail: [],
+  });
+  const pictureOf = (serverS, aircraft) => toPictureModel(createAirPicture({ serverTime: trafficInstant(serverS), aircraft }));
+  const TAXIWAY = [-68.3700, 18.5700];
+
+  it('a demo flight and a flight drawn from its plan stay in real time (D = 0)', { timeout: 30_000 }, () => {
+    const store = createMotionStore();
+    const flights = demoOnly(createDemoBlock({ appearAt: at(-400) }));
+    store.ingest({ picture: DISABLED, flights });
+    const item = situationOf(store, { picture: DISABLED, flights }).byId.get(`f:${KEY.demoArrival}`);
+    const [sampled] = store.sample([item], at(0));
+    expect(sampled).toMatchObject({ delayS: 0, drawnAt: at(0), ahead: false });
+    expect(haversineM(point(sampled), point(demoEstimate(store, at(0))))).toBeLessThan(0.01);
+    // An address the store does not know is drawn at the render clock's instant.
+    expect(store.drawnInstantOfHex('ffffff', at(0))).toBe(at(0));
+    expect(store.drawnInstantOfHex(null, at(0))).toBe(at(0));
+  });
+
+  it('without playback every aircraft is drawn at the render clock\'s instant', () => {
+    const store = createMotionStore({ playback: null });
+    const read = { picture: LIVE, flights: flightsOf(createMapFlights()) };
+    store.ingest(read);
+    const item = situationOf(store, read).byId.get(`f:${KEY.arrival}`);
+    expect(store.sampleOne(item.id, at(5), item)).toMatchObject({ delayS: 0, drawnAt: at(5), ahead: true });
+    expect(store.drawnInstantOfHex(HEX.arrival, at(5))).toBe(at(5));
+  });
+
+  it('a stopped aircraft about to set off keeps the frames going, and wakes the situation when it does', () => {
+    let renderNow = at(0);
+    const store = createMotionStore({ clock: { now: () => renderNow } });
+    const flights = noFlights(0);
+    const ID = 'h:a0b001';
+    // Still on the taxiway, a fix every 2 s reaching the map 2.5 s late: nothing moves.
+    for (const fixS of [0, 2, 4, 6]) {
+      renderNow = at(fixS + 2.5);
+      store.ingest({ picture: pictureOf(fixS + 2.5, [groundAircraft(fixS, { where: TAXIWAY })]), flights });
+    }
+    const item = { id: ID, kind: 'other' };
+    const [still] = store.sample([item], renderNow);
+    expect(still.gsMs).toBe(0);
+    expect(store.isAnimating(renderNow)).toBe(false);
+    expect(store.nextChangeAt(renderNow)).toBeNull();
+    // Then a fix 3 m on at 5 kt: the instant drawn is still on the stop, yet the frames go on (it is about to move).
+    renderNow = at(10.5);
+    store.ingest({ picture: pictureOf(10.5, [groundAircraft(8, { where: destinationPoint(TAXIWAY, 90, 3), speedKt: 5 })]),
+      flights });
+    const [waiting] = store.sample([item], renderNow);
+    expect(waiting.drawnAt).toBeLessThan(at(6));
+    expect(waiting.gsMs).toBe(0);
+    expect(haversineM(point(waiting), TAXIWAY)).toBeLessThan(0.01);
+    expect(store.isAnimating(renderNow)).toBe(true);
+    // The situation changes when the instant drawn leaves the last still fix (6 s after noon): it sets off then.
+    const startsAt = store.nextChangeAt(renderNow);
+    expect(store.drawnInstantOfHex('a0b001', startsAt)).toBeCloseTo(at(6), 0);
+    const [rolling] = store.sample([item], startsAt + 1_000);
+    expect(haversineM(point(rolling), TAXIWAY)).toBeGreaterThan(0.01);
+    expect(store.nextChangeAt(startsAt + 1_000)).toBeNull();
+  });
+
+  it('the aircraft read at the airfield\'s pace are drawn equally late (the class floor)', () => {
+    let renderNow = at(0);
+    const pair = createMotionStore({ clock: { now: () => renderNow } });
+    const alone = createMotionStore({ clock: { now: () => renderNow } });
+    const flights = noFlights(0);
+    const quick = (fixS, serverS) => groundAircraft(fixS, { hex: 'a0b001', speedKt: 10,
+      where: destinationPoint(TAXIWAY, 90, ktToMs(10) * (fixS + 40)) });
+    const slow = fixS => groundAircraft(fixS, { hex: 'a0b002', speedKt: 10,
+      where: destinationPoint(destinationPoint(TAXIWAY, 0, 300), 90, ktToMs(10) * (fixS + 40)) });
+    // A read every 2 s: one aircraft's fix 1.5 s old, the other's 4.5 s old.
+    for (let serverS = 2; serverS <= 60; serverS += 2) {
+      renderNow = at(serverS);
+      pair.ingest({ picture: pictureOf(serverS, [quick(serverS - 1.5), slow(serverS - 4.5)]), flights });
+      alone.ingest({ picture: pictureOf(serverS, [quick(serverS - 1.5)]), flights });
+    }
+    const delayOf = (store, hex) => (renderNow - store.drawnInstantOfHex(hex, renderNow)) / 1_000;
+    // Alone the quicker one asks 2 s + 1.5 s + the margin; beside the other it is drawn at the class floor, the 75th
+    // percentile of what both ask (4.1 s and 7.1 s), so the two keep the same pace on the airfield.
+    expect(delayOf(alone, 'a0b001')).toBeCloseTo(4.1, 6);
+    expect(delayOf(pair, 'a0b002')).toBeCloseTo(7.1, 6);
+    expect(delayOf(pair, 'a0b001')).toBeCloseTo(6.35, 6);
+  });
+
+  it('a rebuild from an aged fix waits for the instant drawn to leave the coast, and blends from where it was', () => {
+    const { build, calls } = spied();
+    const store = createMotionStore({ build });
+    const read = { picture: LIVE, flights: flightsOf(createMapFlights()) };
+    store.ingest(read);
+    const item = situationOf(store, read).byId.get(`f:${KEY.arrival}`);
+    // ZZ161's fix is 4 s old at noon and played back 7.6 s late: its coast ends at 56 s + 7.6 s.
+    const endMs = at(-4) + 60_000 + 7_600;
+    const coasting = store.sampleOne(item.id, endMs - 100, item);
+    expect(coasting).toMatchObject({ mode: 'coast' });
+    expect(calls.arrival.filter(kind => kind === 'fix')).toEqual([]);
+    const rebuilt = store.sampleOne(item.id, endMs + 100, item);
+    expect(calls.arrival.filter(kind => kind === 'fix')).toEqual(['fix']);
+    expect(rebuilt).toMatchObject({ mode: 'estimate', quality: 'estimated' });
+    // The blend to the new plan starts where the coast ended: 0.2 s on, never a jump.
+    expect(haversineM(point(rebuilt), point(coasting))).toBeLessThan(rebuilt.gsMs * 0.2 + 5);
   });
 });

@@ -10,7 +10,10 @@ import {
   buildArrivalTrajectory, buildDepartureTrajectory, departureAnchors, flightTimesFromRow, isInStand, isStoppedOnGround,
   shouldEstimate,
 } from '../kinematics/estimator';
-import { TRACK_CONFIG, createTrack, needsReplan, reduceTrack, renderTrack, trackConfigFor } from '../kinematics/handoff';
+import {
+  PLAYBACK, TRACK_CONFIG, clockInstantOf, createTrack, delayFloorS, drawnInstant, movesAhead, needsReplan,
+  playbackStartAt, reduceTrack, renderTrack, trackConfigFor,
+} from '../kinematics/handoff';
 import { perfFor } from '../kinematics/perfProfiles';
 import { HEADING_RATES, angleDiff, displayHeading } from '../kinematics/smoothing';
 import { apronHoldFor } from '../kinematics/taxiRoute';
@@ -52,6 +55,13 @@ import { claimFixes, fixIdentity } from './situationModel';
 //   idle) the rebuild runs after the frame, which draws the coast carried on meanwhile. A fix stopped on the ground starts nothing
 //   (estimator.js, Decision F-1): an aircraft parked at its stand, or a departure nothing recorded leaving, waits where
 //   the fix has it, and a departure with its PUSHBACK leaves its stand then.
+// - Playback (10 December 2026, «Reproducción exacta del tráfico real»): the tracks play their fixes back a few seconds
+//   late (handoff.js: PLAYBACK, unless the store is made with `playback: null`), each fix with the class floor of the
+//   aircraft read at the airfield's pace (delayFloorS). Every limit the store times comes D later (the end of live and
+//   of the coast, a rebuild from an aged fix), a stopped aircraft that is about to set off keeps the frames going and
+//   wakes the situation when it does, and the samples say the instant drawn (`drawnAt`) and how late it is (`delayS`).
+//   The trails and the route are cut at that instant (drawnInstantOfHex). Demo flights and flights drawn from their plan
+//   stay in real time (D = 0).
 
 /** Between two frames further apart than this the drawn heading starts again from the track (displayHeading). */
 const HEADING_GAP_MS = 5_000;
@@ -166,14 +176,19 @@ function cancelledRow(row, atMs) {
   return Object.freeze({ ...row, phase: 'cancelled', demo });
 }
 
-/** Where a sample of a track moves: it has a speed, a blend or a fade under way, or it is fading out. */
-function moves(track, render, tMs, config) {
+/**
+ * Whether a sample of a track moves: it has a speed, a blend or a fade under way, or it is fading out; with playback
+ * (10 December 2026) also while a fix still to be played back lies more than a metre from where it is drawn (`point`,
+ * else its render), so a stopped aircraft about to set off keeps the frames going (handoff.js: movesAhead).
+ */
+function moves(track, render, tMs, config, point = null) {
   if (render === null) return false;
   if (finite(render.gsMs) && render.gsMs > MOVING_MS) return true;
   if (render.opacity < 1) return true;
   const blend = track?.blend;
   if (blend && tMs < blend.startMs + blend.durationMs) return true;
-  return finite(track?.snapAtMs) && tMs < track.snapAtMs + config.snapFadeS * 1_000;
+  if (finite(track?.snapAtMs) && tMs < track.snapAtMs + config.snapFadeS * 1_000) return true;
+  return movesAhead(track, tMs, point ?? [render.lon, render.lat], config);
 }
 
 /**
@@ -201,8 +216,9 @@ function trajectoryInstants(trajectory) {
  * The motion of one map.
  * - `layout` (MDPC by default), `clock` (the render clock: core/frameLoop.js createRenderClock; the frame loop draws at
  *   its time, and a read is handed over at its `now()` when ingested), `perf` (perfFor), `build` (the trajectory
- *   builders, for the tests) and `defer` (a function that runs a callback later: a rebuild from an aged fix waits for
- *   it instead of running inside a frame; none by default).
+ *   builders, for the tests), `defer` (a function that runs a callback later: a rebuild from an aged fix waits for
+ *   it instead of running inside a frame; none by default) and `playback` (handoff.js: PLAYBACK by default, the fixes
+ *   played back D seconds late; `null` draws the newest fix carried on, as the map lab's frozen scenes do).
  * - `ingest({ picture, flights })`: the models of situationModel.js (toPictureModel, toFlightsModel), after every read;
  *   the same two again change nothing.
  * - `estimatesAt(tMs)`: the positions of the ELEVANT flights it estimates, for buildSituation's `estimates`. A demo
@@ -211,13 +227,18 @@ function trajectoryInstants(trajectory) {
  * - `sample(aircraft, tMs, { relevant })`: the aircraft of a situation where they are drawn at `tMs`, for the map's
  *   frames (their heading turns smoothly from frame to frame; `relevant(sampled)` says which count for isAnimating, all
  *   by default): each one the store knows takes
- *   its track's render (position, height, speed, heading, phase, mode, ageS, statusKey, opacity, timeScale and, where a
- *   plan places it, quality 'estimated'), `null` when its track draws nothing then; one it does not know is as given.
+ *   its track's render (position, height, speed, heading, phase, mode, ageS, statusKey, opacity, timeScale, the instant
+ *   drawn `drawnAt`, its delay `delayS`, `ahead` when it is carried on past its newest fix and, where a plan places it,
+ *   quality 'estimated'), `null` when its track draws nothing then; one it does not know is as given.
  *   `sampleOne(id, tMs, aircraft)` does it for one. `sampleAhead(sampled, tMs)` says where the aircraft of a sample
  *   are drawn at a later instant without changing anything (the traffic layer's keyframes, traffic/keyframes.js).
  * - `isAnimating(tMs)`: whether anything drawn moves; `nextChangeAt(tMs)`: the next instant after `tMs` when what it
  *   estimates changes (an appearance, a touchdown, an on-block, an off-block, the end of a wait it moves on from, a fade,
- *   an ELEVANT flight's fix losing its signal or its coast), or `null`.
+ *   an ELEVANT flight's fix losing its signal or its coast at the instant drawn, an aircraft played back setting off
+ *   from a stop), or `null`.
+ * - `drawnInstantOfHex(hex, tMs)`: the instant the aircraft of an ADS-B address is drawn at when the render clock reads
+ *   `tMs` (handoff.js: drawnInstant; `tMs` itself without playback, for an address it does not know and for one drawn
+ *   in real time): the trails and the route are cut there.
  * - `trajectoryOf(flightKey)` and `followTargets(flightKey)` (`{ airport, threshold, stand, apronHold }`, for
  *   kinematics/followCamera.js): of a flight it plans.
  * - `trajectoryForRoute(flight)` (PR M6, for the chosen flight's route, traffic/routeFeatures.js): the trajectory it
@@ -232,7 +253,7 @@ function trajectoryInstants(trajectory) {
  */
 export function createMotionStore({
   layout = MDPC_LAYOUT, clock = null, perf = perfFor,
-  build = { fitDemoTrajectory, buildArrivalTrajectory, buildDepartureTrajectory }, defer = null,
+  build = { fitDemoTrajectory, buildArrivalTrajectory, buildDepartureTrajectory }, defer = null, playback = PLAYBACK,
 } = {}) {
   const listeners = new Set();
   const tracks = new Map();
@@ -247,7 +268,11 @@ export function createMotionStore({
   let plans = new Map();
   let units = [];
   let flightsByKey = new Map();
-  let config = TRACK_CONFIG;
+  // The limits of the tracks: with the store's playback, widened for a slow feed at every read (trackConfigFor).
+  const baseConfig = playback === TRACK_CONFIG.playback ? TRACK_CONFIG : Object.freeze({ ...TRACK_CONFIG, playback });
+  let config = baseConfig;
+  // The track each ADS-B address went to with its last fix (`h:<hex>`, or the flight that claimed it): drawnInstantOfHex.
+  const hexIds = new Map();
   let lastPicture;
   let lastFlights;
   let runway = runwayInUse({ layout });
@@ -438,7 +463,7 @@ export function createMotionStore({
     const previousUnits = units;
     lastPicture = picture;
     lastFlights = flights;
-    config = trackConfigFor(picture?.refreshAfterSeconds);
+    config = trackConfigFor(picture?.refreshAfterSeconds, baseConfig);
     flightsByKey = flights?.byKey ?? new Map((flights?.flights ?? []).map(row => [row.flightKey, row]));
     dataAt = Math.max(picture?.serverTime ?? -Infinity, flights?.serverTime ?? -Infinity);
     if (!finite(dataAt)) dataAt = null;
@@ -452,11 +477,14 @@ export function createMotionStore({
     // read before the flights left the fix of an ELEVANT flight on other traffic's track, and the flight takes it now
     // (with the track other traffic had, when the flight's own draws nothing); a track that has the fix already keeps
     // it as it is (handoff.js: onFix).
+    // Playback: the class floor of D (handoff.js: delayFloorS), the same for every fix of this read.
+    const floorS = delayFloorS(tracks.values(), config);
     for (const fix of owners.fixes) {
       const { id, flight } = fixIdentity(fix, owners);
       current.add(id);
+      if (typeof fix.hex === 'string' && fix.hex !== '') hexIds.set(fix.hex.toLowerCase(), id);
       const fixAt = receivedAt ?? (finite(picture?.serverTime) ? picture.serverTime : fix.positionAt);
-      tracks.set(id, reduceTrack(claimedTrack(id, flight, fix, fixAt), { type: 'fix', fix, atMs: fixAt }, config));
+      tracks.set(id, reduceTrack(claimedTrack(id, flight, fix, fixAt), { type: 'fix', fix, atMs: fixAt, floorS }, config));
     }
 
     // The runway in use for real flights (FINAL_VOTE): the arrivals on final of the newest picture that had any, while
@@ -512,6 +540,7 @@ export function createMotionStore({
         seenAt.delete(id);
       }
     }
+    for (const [hex, id] of [...hexIds]) if (!tracks.has(id)) hexIds.delete(hex);
     lastSample = null;
     listeners.forEach(listener => listener());
   }
@@ -536,12 +565,13 @@ export function createMotionStore({
 
   // A track whose fix aged past its coast gets the trajectory rebuilt from that fix, once, at the instant the coast
   // ended (handoff.js: needsReplan), so every screen blends the same way. The builders keep Decision F-1 with a stopped
-  // fix (estimator.js): the row's times and stand say whether it waits or leaves its stand.
+  // fix (estimator.js): the row's times and stand say whether it waits or leaves its stand. With playback the coast ends
+  // when the instant drawn reaches it, D later (handoff.js: clockInstantOf).
   function replanFromFix(id, track, item) {
     const fix = track.lastFix;
     const row = flightsByKey.get(item?.flightKey) ?? null;
     const coastS = fix.onGround ? config.groundCoastMaxAgeS : config.coastMaxAgeS;
-    const atMs = Math.max(fix.positionAt + coastS * 1_000, track.plan?.atMs ?? -Infinity);
+    const atMs = Math.max(clockInstantOf(track, fix.positionAt + coastS * 1_000, config), track.plan?.atMs ?? -Infinity);
     let trajectory = null;
     // CN-31: a fix on the ground is rebuilt only when it has the aircraft stopped in its own stand (parked there, or
     // leaving it at its recorded PUSHBACK); anywhere else a real aircraft holds where it was reported and no taxi route
@@ -628,8 +658,12 @@ export function createMotionStore({
         timeScale: render.timeScale,
         runwayIdent: runwayIdentOf(track, item),
         runwaySource: runwaySourceOf(track, item),
+        // Playback (10 December 2026): the instant drawn, how late it is and whether it is carried on past its data.
+        drawnAt: render.drawnAt,
+        delayS: render.delayS,
+        ahead: render.ahead,
       }),
-      moving: moves(track, render, tMs, config) || parked?.easing === true,
+      moving: moves(track, render, tMs, config, [lon, lat]) || parked?.easing === true,
     };
   }
 
@@ -794,15 +828,24 @@ export function createMotionStore({
       trajectoryInstants(unit.plan?.trajectory).forEach(consider);
       consider(unit.plan?.offBlockAtMs);
     }
-    // An ELEVANT flight's fix losing its signal, then its coast; other traffic changes nothing the situation holds (its
-    // frames carry it on and fade it out), so its fixes add no instant.
+    // An ELEVANT flight's fix losing its signal, then its coast, at the instant drawn (with playback D later); other
+    // traffic changes nothing the situation holds (its frames carry it on and fade it out), so its ages add no instant.
+    // Playback: any aircraft standing still at the instant drawn that sets off later wakes the frames then.
     for (const track of tracks.values()) {
       const fix = track.lastFix;
-      if (!fix || track.kind !== 'aviam') continue;
-      consider(fix.positionAt + config.liveMaxAgeS * 1_000 + 1);
-      consider(fix.positionAt + (fix.onGround ? config.groundCoastMaxAgeS : config.coastMaxAgeS) * 1_000 + 1);
+      if (!fix) continue;
+      consider(playbackStartAt(track, tMs, config));
+      if (track.kind !== 'aviam') continue;
+      consider(clockInstantOf(track, fix.positionAt + config.liveMaxAgeS * 1_000, config) + 1);
+      consider(clockInstantOf(track, fix.positionAt
+        + (fix.onGround ? config.groundCoastMaxAgeS : config.coastMaxAgeS) * 1_000, config) + 1);
     }
     return next;
+  }
+
+  function drawnInstantOfHex(hex, tMs) {
+    const id = typeof hex === 'string' ? hexIds.get(hex.toLowerCase()) : undefined;
+    return drawnInstant(id === undefined ? null : tracks.get(id) ?? null, tMs, config);
   }
 
   function trajectoryOf(flightKey) {
@@ -876,6 +919,7 @@ export function createMotionStore({
     sampleOne,
     isAnimating,
     nextChangeAt,
+    drawnInstantOfHex,
     trajectoryOf,
     trajectoryForRoute,
     followTargets,
