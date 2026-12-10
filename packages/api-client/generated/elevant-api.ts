@@ -4924,6 +4924,48 @@ export interface OccMapFlightsResponse {
   flights: OccMapFlightResponse[];
 }
 
+export type OccMapLayerPreferencesResponseGeneral = {[key: string]: boolean};
+
+/**
+ * @nullable
+ */
+export type OccMapLayerScreensDtoPanorama = {[key: string]: boolean} | null;
+
+/**
+ * @nullable
+ */
+export type OccMapLayerScreensDtoMonitoreo = {[key: string]: boolean} | null;
+
+/**
+ * @nullable
+ */
+export type OccMapLayerScreensDtoPosiciones = {[key: string]: boolean} | null;
+
+/**
+ * @nullable
+ */
+export type OccMapLayerScreensDtoPlanificacion = {[key: string]: boolean} | null;
+
+export interface OccMapLayerScreensDto {
+  /** @nullable */
+  panorama?: OccMapLayerScreensDtoPanorama;
+  /** @nullable */
+  monitoreo?: OccMapLayerScreensDtoMonitoreo;
+  /** @nullable */
+  posiciones?: OccMapLayerScreensDtoPosiciones;
+  /** @nullable */
+  planificacion?: OccMapLayerScreensDtoPlanificacion;
+}
+
+export interface OccMapLayerPreferencesResponse {
+  general: OccMapLayerPreferencesResponseGeneral;
+  screens: OccMapLayerScreensDto;
+  /** @nullable */
+  version?: string | null;
+  /** @nullable */
+  updatedAt?: string | null;
+}
+
 export interface StandPermitOptionData {
   code: string;
   name: string;
@@ -6724,6 +6766,19 @@ export interface SaveJobPositionInput {
   expectedVersion?: string | null;
 }
 
+/**
+ * @nullable
+ */
+export type SaveOccMapLayerPreferencesRequestGeneral = {[key: string]: boolean} | null;
+
+export interface SaveOccMapLayerPreferencesRequest {
+  /** @nullable */
+  expectedVersion?: string | null;
+  /** @nullable */
+  general?: SaveOccMapLayerPreferencesRequestGeneral;
+  screens?: OccMapLayerScreensDto | null;
+}
+
 export interface SaveRampProfileInput {
   firstName: string;
   lastName: string;
@@ -8094,6 +8149,78 @@ export const getAccountChanges = async (params?: GetAccountChangesParams, option
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
 
   const data: AccountChangeListResponse = body ? JSON.parse(body) : {}
+  return data
+}
+
+
+
+export const getGetOccMapLayerPreferencesUrl = () => {
+
+
+
+
+  return `/api/v1/me/preferences/occ-map-layers`
+}
+
+/**
+ * @summary The layers the account keeps: the general set, each screen's, and the version of the next save (null, with
+empty scopes, while it has saved nothing).
+ */
+export const getOccMapLayerPreferences = async ( options?: RequestInit): Promise<OccMapLayerPreferencesResponse> => {
+
+  const res = await fetch(getGetOccMapLayerPreferencesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: OccMapLayerPreferencesResponse = body ? JSON.parse(body) : {}
+  return data
+}
+
+
+
+export const getSaveOccMapLayerPreferencesUrl = () => {
+
+
+
+
+  return `/api/v1/me/preferences/occ-map-layers`
+}
+
+/**
+ * @summary Replaces the layers the account keeps with the whole set sent and answers them as stored, with their new
+version. A repeated Idempotency-Key with the same body answers the first result; with another body,
+`idempotency_conflict`. A version other than the stored one is `version_conflict`. A document the rules
+refuse is `invalid_preferences` with its `reasons`.
+ */
+export const saveOccMapLayerPreferences = async (saveOccMapLayerPreferencesRequest: SaveOccMapLayerPreferencesRequest, options?: RequestInit): Promise<OccMapLayerPreferencesResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Array.isArray(h)) return Object.fromEntries(h);
+    return h;
+  };
+const res = await fetch(getSaveOccMapLayerPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(saveOccMapLayerPreferencesRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: OccMapLayerPreferencesResponse = body ? JSON.parse(body) : {}
   return data
 }
 
