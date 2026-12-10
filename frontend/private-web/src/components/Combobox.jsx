@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useLanguage } from '../i18n/LanguageScope';
 import { COMBOBOX_MESSAGES, OTHER_OPTION, useCombobox } from './useCombobox';
 
 // The «Otro» option's value: a caller replaces it with its own custom text before saving (Contratos, Servicios).
@@ -54,16 +55,19 @@ const LOOK = Object.freeze({
  * - `clearable`, `disabled`, `name` (a hidden input with the value), `placeholder`, `emptyText`, `footer` and
  *   `register` ('tu', the default, or 'usted' for the texts it writes itself) complete it. `id` is the input's; one is
  *   made when absent. `className` goes on the field.
+ * - The texts it writes itself follow the language of its LanguageScope, as every translated screen does: English on a
+ *   screen of the OCC frame whose account chose English (Agentes de rampa under /admin-occ/users), Spanish everywhere
+ *   else, where `register` applies.
  */
 export default function Combobox({
   id, label, hint, error, required = false, allowOther = true, register = 'tu', className = '', ...props
 }) {
   const generated = useId();
   const inputId = id ?? `combobox${generated}`;
-  const combobox = useCombobox({
-    ...props, id: inputId, label, required, allowOther, look: LOOK,
-    messages: register === 'usted' ? COMBOBOX_MESSAGES.usted : COMBOBOX_MESSAGES.tu,
-  });
+  const { language } = useLanguage();
+  let messages = register === 'usted' ? COMBOBOX_MESSAGES.usted : COMBOBOX_MESSAGES.tu;
+  if (language === 'en') messages = COMBOBOX_MESSAGES.en;
+  const combobox = useCombobox({ ...props, id: inputId, label, required, allowOther, look: LOOK, messages });
   const message = combobox.problem ?? error;
   const messageId = `${inputId}-message`;
   const described = Boolean(message || hint);

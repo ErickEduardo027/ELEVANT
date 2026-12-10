@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Combobox, { COMBOBOX_MESSAGES, OTHER_OPTION } from './Combobox';
+import { LanguageScope } from '../i18n/LanguageScope';
+import { resetLanguageForTests } from '../i18n/languageStore';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); act(() => resetLanguageForTests('es')); });
 
 const options = [
   { value: 'RAMP-AC', label: 'Aire acondicionado', hint: 'RAMP-AC' },
@@ -672,6 +674,35 @@ describe('Combobox: field', () => {
     await user.click(screen.getByRole('button', { name: 'Fuera' }));
     expect(screen.getByRole('alert')).toHaveTextContent(COMBOBOX_MESSAGES.usted.notInList);
     expect(COMBOBOX_MESSAGES.usted.notInList).toBe('Elija una opción de la lista.');
+  });
+
+  it('speaks the language of a translated screen, and Spanish outside one whatever the account chose', async () => {
+    const user = userEvent.setup();
+    act(() => resetLanguageForTests('en'));
+    // Agentes de rampa under /admin-occ/users: the OCC frame's LanguageScope, in the English the account chose.
+    render(<LanguageScope><Harness label="Supervisor" options={agents} allowOther={false} />
+      <button type="button">Outside</button></LanguageScope>);
+    expect(screen.getByRole('button', { name: 'Show the options of Supervisor' })).toBeInTheDocument();
+    await user.type(field('Supervisor'), 'zzz');
+    expect(screen.getByRole('status')).toHaveTextContent('No option matches “zzz”.');
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(COMBOBOX_MESSAGES.en.notInList);
+    expect(COMBOBOX_MESSAGES.en.notInList).toBe('Choose an option from the list.');
+    // English has no tú or usted: `register` only applies to the Spanish.
+    cleanup();
+    render(<LanguageScope><Harness label="Supervisor" options={agents} allowOther={false} register="usted" /></LanguageScope>);
+    await user.click(field('Supervisor'));
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('option', { name: /Juan Pérez/ })).toHaveAccessibleName(
+      'Juan Pérez 06:00–14:00, cannot be chosen: Le falta: licencia de conducir (más de 2 posiciones). Permiso X vencido el 08-dic.');
+
+    // Outside a LanguageScope (a screen not translated yet) it stays in Spanish.
+    cleanup();
+    render(<><Harness label="Supervisor" options={agents} allowOther={false} /><button type="button">Fuera</button></>);
+    expect(screen.getByRole('button', { name: 'Mostrar opciones de Supervisor' })).toBeInTheDocument();
+    await user.type(field('Supervisor'), 'zzz');
+    await user.click(screen.getByRole('button', { name: 'Fuera' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(COMBOBOX_MESSAGES.tu.notInList);
   });
 
   it('keeps the field when the window loses the focus', async () => {

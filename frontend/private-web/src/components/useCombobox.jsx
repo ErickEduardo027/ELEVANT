@@ -8,8 +8,9 @@ import { reasonSentence } from './reasonList';
 export const OTHER_OPTION = '__other__';
 
 /**
- * The texts a combobox writes itself, addressed as tú (AVIAM Web, D-N36) or as usted. `{name}` is filled in. The OCC
- * field takes them from occUiMessages (`combobox`), in Spanish or English.
+ * The texts a combobox writes itself, addressed as tú (AVIAM Web, D-N36) or as usted, and in English (`en`) for a
+ * screen translated into it (Combobox reads the language of its LanguageScope). `{name}` is filled in. The OCC field
+ * takes them from occUiMessages (`combobox`), whose Spanish is `tu` and whose English is `en`.
  */
 export const COMBOBOX_MESSAGES = Object.freeze({
   tu: Object.freeze({
@@ -41,6 +42,21 @@ export const COMBOBOX_MESSAGES = Object.freeze({
     toggleBare: 'Mostrar opciones',
     clear: 'Borrar la selección de {label}',
     clearBare: 'Borrar la selección',
+  }),
+  en: Object.freeze({
+    notInList: 'Choose an option from the list.',
+    several: '{count} options match “{query}”: choose one from the list.',
+    cannotChoose: '“{label}” cannot be chosen: {reason}',
+    noMatches: 'No option matches “{query}”.',
+    noMatchesOther: 'No option matches “{query}”. Choose “{other}” to type it.',
+    empty: 'There are no options to choose from.',
+    unavailable: 'Cannot be chosen',
+    unavailableNote: 'cannot be chosen: {reason}',
+    noReason: 'Not available.',
+    toggle: 'Show the options of {label}',
+    toggleBare: 'Show the options',
+    clear: 'Clear the selection of {label}',
+    clearBare: 'Clear the selection',
   }),
 });
 

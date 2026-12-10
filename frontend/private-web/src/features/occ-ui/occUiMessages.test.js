@@ -40,6 +40,11 @@ describe('occUiMessages', () => {
     // The OCC addresses the person as tú (D-N36): the same sentences as every converted screen's Combobox.
     expect(occUiMessages.es.combobox).toEqual(COMBOBOX_MESSAGES.tu);
     expect(Object.keys(occUiMessages.en.combobox).sort()).toEqual(Object.keys(COMBOBOX_MESSAGES.tu).sort());
+    // In English, the OCC field and an AVIAM Web Combobox on a translated screen (Agentes de rampa) say the same.
+    expect(occUiMessages.en.combobox).toEqual(COMBOBOX_MESSAGES.en);
+    for (const [key, text] of Object.entries(COMBOBOX_MESSAGES.tu)) {
+      expect(placeholdersOf(COMBOBOX_MESSAGES.en[key]), key).toEqual(placeholdersOf(text));
+    }
     // The usted texts of the other screens say the same with the same placeholders, and differ only in the verb.
     expect(Object.keys(COMBOBOX_MESSAGES.usted).sort()).toEqual(Object.keys(COMBOBOX_MESSAGES.tu).sort());
     for (const [key, text] of Object.entries(COMBOBOX_MESSAGES.tu)) {
