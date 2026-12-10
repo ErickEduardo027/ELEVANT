@@ -4,8 +4,9 @@
 // `alerts` belongs to OccAlertQueue, `drawer` to OccDrawer and `toasts` to OccToastStack; `panel` to OccPanel and its
 // OccRemoteView, `skeleton` to OccSkeleton, `stat` to OccStatTile, `time` to occTime.js, `flightStrip` to
 // OccFlightStrip, `timeline` to OccTimeline and occTimelineModel.js, `milestones` to OccMilestoneStrip and
-// milestonePhases.js, `table` to OccDataTable and `dialog` to OccDialog. The stale notice and the relative words are the
-// ones the dashboard and the maps' data block use.
+// milestonePhases.js, `table` to OccDataTable, `dialog` to OccDialog and `combobox` to OccComboboxField (OccField.jsx:
+// the texts the list writes itself, the same as src/components/useCombobox.jsx's in tú). The stale notice and the
+// relative words are the ones the dashboard and the maps' data block use.
 export const occUiMessages = {
   es: {
     legend: {
@@ -132,6 +133,22 @@ export const occUiMessages = {
     dialog: {
       close: 'Cerrar',
     },
+    // OccComboboxField (10 de diciembre de 2026): a list where only an option of the list is chosen.
+    combobox: {
+      notInList: 'Elige una opción de la lista.',
+      several: '{count} opciones coinciden con «{query}»: elige una de la lista.',
+      cannotChoose: '«{label}» no se puede elegir: {reason}',
+      noMatches: 'Sin coincidencias con «{query}».',
+      noMatchesOther: 'Sin coincidencias con «{query}». Elige «{other}» para escribirlo.',
+      empty: 'No hay opciones para elegir.',
+      unavailable: 'No se puede elegir',
+      unavailableNote: 'no se puede elegir: {reason}',
+      noReason: 'No está disponible.',
+      toggle: 'Mostrar opciones de {label}',
+      toggleBare: 'Mostrar opciones',
+      clear: 'Borrar la selección de {label}',
+      clearBare: 'Borrar la selección',
+    },
   },
   en: {
     legend: {
@@ -254,6 +271,21 @@ export const occUiMessages = {
     },
     dialog: {
       close: 'Close',
+    },
+    combobox: {
+      notInList: 'Choose an option from the list.',
+      several: '{count} options match “{query}”: choose one from the list.',
+      cannotChoose: '“{label}” cannot be chosen: {reason}',
+      noMatches: 'No option matches “{query}”.',
+      noMatchesOther: 'No option matches “{query}”. Choose “{other}” to type it.',
+      empty: 'There are no options to choose from.',
+      unavailable: 'Cannot be chosen',
+      unavailableNote: 'cannot be chosen: {reason}',
+      noReason: 'Not available.',
+      toggle: 'Show the options of {label}',
+      toggleBare: 'Show the options',
+      clear: 'Clear the selection of {label}',
+      clearBare: 'Clear the selection',
     },
   },
 };

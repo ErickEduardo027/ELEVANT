@@ -127,6 +127,77 @@ describe('OccButton', () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it('a disabled button says why right after it, in secondary text that describes it, and only while it cannot act', () => {
+    const { rerender } = render(<div>
+      <OccButton variant="primary" disabled disabledReason="Elige un agente." aria-describedby="external-note">
+        Asignar
+      </OccButton>
+      <p id="external-note">Turno de mañana.</p>
+    </div>);
+    const button = screen.getByRole('button', { name: 'Asignar' });
+    expect(button).toBeDisabled();
+    // The caller's own description stays first.
+    expect(button).toHaveAccessibleDescription('Turno de mañana. Elige un agente.');
+    const reason = button.nextElementSibling;
+    expect(reason.tagName).toBe('P');
+    expect(reason).toHaveAttribute('data-occ-disabled-reason');
+    expect(reason).toHaveTextContent(/^Elige un agente\.$/);
+    // Secondary text, legible on every surface, never the red of an error: the button waits for something.
+    expect(classesOf(reason)).toEqual(['text-xs', 'text-occ-muted']);
+
+    // Several reasons are a list; empty items are left out, so a screen writes its checks inline.
+    const agentId = '';
+    const stands = [];
+    rerender(<div>
+      <OccButton variant="primary" disabled reasonClassName="basis-full" disabledReason={[
+        !agentId && 'Elige un agente.', stands.length === 0 && 'Elige al menos una posición.', null, '',
+      ]}>Asignar</OccButton>
+    </div>);
+    // The same button, never mounted again.
+    expect(screen.getByRole('button', { name: 'Asignar' })).toBe(button);
+    const list = button.nextElementSibling;
+    expect(list.tagName).toBe('UL');
+    expect(list).toHaveAttribute('data-occ-disabled-reason');
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Elige un agente.', 'Elige al menos una posición.',
+    ]);
+    expect(classesOf(list).at(-1)).toBe('basis-full');
+    expect(button).toHaveAccessibleDescription('Elige un agente. Elige al menos una posición.');
+    for (const element of [reason, list]) {
+      expect(findLegacyColourClasses(element.className)).toEqual([]);
+      expect(classesOf(element).filter(name => /shadow|uppercase|tracking/.test(name))).toEqual([]);
+    }
+
+    // Able to act, it says nothing more.
+    rerender(<div><OccButton variant="primary" disabledReason="Elige un agente.">Asignar</OccButton></div>);
+    expect(screen.getByRole('button', { name: 'Asignar' })).toBe(button);
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-describedby');
+    expect(document.querySelector('[data-occ-disabled-reason]')).toBeNull();
+
+    // Busy, it is on its way: the busy label speaks, not the reason.
+    rerender(<div>
+      <OccButton variant="primary" busy busyLabel="Asignando…" disabled disabledReason="Elige un agente.">Asignar</OccButton>
+    </div>);
+    expect(screen.getByRole('button', { name: 'Asignando…' })).not.toHaveAttribute('aria-describedby');
+    expect(document.querySelector('[data-occ-disabled-reason]')).toBeNull();
+
+    // Without a reason, a disabled button keeps the caller's description only.
+    rerender(<div><OccButton disabled disabledReason={['', null]} aria-describedby="external-note">Asignar</OccButton>
+      <p id="external-note">Turno de mañana.</p></div>);
+    expect(screen.getByRole('button', { name: 'Asignar' })).toHaveAccessibleDescription('Turno de mañana.');
+    expect(document.querySelector('[data-occ-disabled-reason]')).toBeNull();
+  });
+
+  it('two disabled buttons never share the id of their reasons', () => {
+    render(<>
+      <OccButton disabled disabledReason="Falta el vuelo.">Asignar</OccButton>
+      <OccButton disabled disabledReason="Falta la posición.">Mover</OccButton>
+    </>);
+    expect(screen.getByRole('button', { name: 'Asignar' })).toHaveAccessibleDescription('Falta el vuelo.');
+    expect(screen.getByRole('button', { name: 'Mover' })).toHaveAccessibleDescription('Falta la posición.');
+  });
+
   it('occButtonClass gives a link the same look', () => {
     render(<>
       <OccButton variant="primary">Planificar</OccButton>

@@ -3,12 +3,17 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { installFormValidation } from '../../components/formValidation';
+import { LanguageScope } from '../../i18n/LanguageScope';
+import { resetLanguageForTests } from '../../i18n/languageStore';
 import { findLegacyColourClasses } from '../../styles/occLegacyBridge';
 import OccField, {
-  OCC_CONTROL_KINDS, OccSelectField, OccTextField, OccTextareaField, occControlClass,
+  OCC_CONTROL_KINDS, OccComboboxField, OccSelectField, OccTextField, OccTextareaField, occControlClass,
 } from './OccField';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  resetLanguageForTests();
+});
 
 const classesOf = element => element.className.split(/\s+/).filter(Boolean);
 const describedBy = element => (element.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
@@ -168,5 +173,121 @@ describe('OccField', () => {
       expect(findLegacyColourClasses(classes.join(' ')), kind).toEqual([]);
     }
     expect(() => occControlClass({ kind: 'checkbox' })).toThrow(RangeError);
+  });
+});
+
+describe('OccComboboxField', () => {
+  const agents = [
+    { value: 'a1', label: 'Ana Ruiz', hint: '06:00–14:00', keywords: ['A-1023'], group: 'Disponibles' },
+    { value: 'a3', label: 'Lucía Núñez', hint: '14:00–22:00', group: 'Disponibles' },
+    { value: 'a2', label: 'Juan Pérez', hint: '06:00–14:00', group: 'No disponibles', disabled: true,
+      reason: 'Permiso X vencido el 08-dic.' },
+  ];
+
+  function AgentField({ onChange = () => {}, ...props }) {
+    const [value, setValue] = useState('');
+    return <>
+      <OccComboboxField label="Agente" hint="Solo los agentes con turno en la terminal." value={value} options={agents}
+        onChange={next => { setValue(next); onChange(next); }} placeholder="Nombre o número" {...props} />
+      <button type="button">Fuera</button>
+    </>;
+  }
+
+  it('is named by its exact label, described by its hint, drawn in the well of the OCC, and chooses from the list', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AgentField onChange={onChange} className="w-64" required />);
+    const input = screen.getByRole('combobox', { name: 'Agente' });
+    expect(screen.getByText('Agente').tagName).toBe('LABEL');
+    expect(screen.getByText('Agente').textContent).toBe('Agente');
+    expect(input).toHaveAccessibleDescription('Solo los agentes con turno en la terminal.');
+    expect(input).toHaveAttribute('aria-required', 'true');
+    expect(input).toHaveAttribute('placeholder', 'Nombre o número');
+    expect(classesOf(input)).toEqual(expect.arrayContaining([...occControlClass().split(' '), 'w-full']));
+    expect(classesOf(input.closest('[data-occ-field]')).at(-1)).toBe('w-64');
+    expect(screen.getByRole('button', { name: 'Mostrar opciones de Agente' })).toBeInTheDocument();
+
+    await user.type(input, 'a-1023{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith('a1');
+    expect(input).toHaveValue('Ana Ruiz');
+    // No «Otro» unless the screen asks for it.
+    await user.click(input);
+    expect(screen.getAllByRole('option').map(option => option.dataset.value)).toEqual(['a1', 'a3', 'a2']);
+  });
+
+  it('a text that names no option is the error of the field, an alert, until the person types again', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AgentField onChange={onChange} />);
+    const input = screen.getByRole('combobox', { name: 'Agente' });
+    await user.type(input, 'marta');
+    await user.click(screen.getByRole('button', { name: 'Fuera' }));
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Elige una opción de la lista.');
+    expect(alert).toHaveAttribute('data-occ-field-error');
+    expect(alert).not.toHaveClass('form-validation-message');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('Solo los agentes con turno en la terminal. Elige una opción de la lista.');
+    expect(input).toHaveValue('marta');
+    expect(onChange).not.toHaveBeenCalled();
+
+    await user.type(input, 'a');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('the screen\'s own error shows while the text in the field is fine, and gives way to the field\'s', async () => {
+    const user = userEvent.setup();
+    render(<AgentField error="Elige un agente para la posición C1." />);
+    const input = screen.getByRole('combobox', { name: 'Agente' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Elige un agente para la posición C1.');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    await user.type(input, 'juan perez');
+    await user.click(screen.getByRole('button', { name: 'Fuera' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('«Juan Pérez» no se puede elegir: Permiso X vencido el 08-dic.');
+  });
+
+  it('paints the field, its list and the tooltip of an option that cannot be chosen with occ tokens only', async () => {
+    const user = userEvent.setup();
+    render(<AgentField clearable footer={<p>¿Falta alguien? 1 sin turno</p>} />);
+    const input = screen.getByRole('combobox', { name: 'Agente' });
+    await user.click(input);
+    await user.keyboard('{ArrowDown}');
+    const juan = screen.getByRole('option', { name: /Juan Pérez/ });
+    expect(juan).toHaveAccessibleName('Juan Pérez 06:00–14:00, no se puede elegir: Permiso X vencido el 08-dic.');
+    await user.hover(juan);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('No se puede elegirPermiso X vencido el 08-dic.');
+
+    const popup = screen.getByRole('listbox').closest('[data-combobox-popup]');
+    expect(classesOf(popup)).toEqual(expect.arrayContaining(['bg-occ-panel-raised', 'border-occ-line-strong']));
+    expect(classesOf(tooltip)).toEqual(expect.arrayContaining(['bg-occ-panel-float', 'text-occ-text']));
+    expect(classesOf(juan)).toEqual(expect.arrayContaining(['text-occ-muted', 'bg-occ-accent-soft']));
+    const classes = [input.closest('[data-occ-field]'), popup, tooltip]
+      .flatMap(root => [root, ...root.querySelectorAll('*')])
+      .flatMap(element => (element.getAttribute('class') ?? '').split(/\s+/).filter(Boolean));
+    expect(classes.length).toBeGreaterThan(20);
+    expect(findLegacyColourClasses(classes.join(' '))).toEqual([]);
+    expect(classes.filter(name => /shadow|uppercase|tracking|text-\[|#/.test(name))).toEqual([]);
+  });
+
+  it('speaks the language of its screen, and Spanish outside a translated one', async () => {
+    const user = userEvent.setup();
+    resetLanguageForTests('en');
+    render(<LanguageScope><AgentField /></LanguageScope>);
+    const input = screen.getByRole('combobox', { name: 'Agente' });
+    expect(screen.getByRole('button', { name: 'Show the options of Agente' })).toBeInTheDocument();
+    await user.type(input, 'zzz');
+    expect(screen.getByRole('status')).toHaveTextContent('No option matches “zzz”.');
+    await user.click(screen.getByRole('button', { name: 'Fuera' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose an option from the list.');
+    await user.clear(input);
+    await user.click(input);
+    expect(screen.getByRole('option', { name: /Juan Pérez/ }))
+      .toHaveAccessibleName('Juan Pérez 06:00–14:00, cannot be chosen: Permiso X vencido el 08-dic.');
+
+    cleanup();
+    render(<AgentField />);
+    expect(screen.getByRole('button', { name: 'Mostrar opciones de Agente' })).toBeInTheDocument();
   });
 });
