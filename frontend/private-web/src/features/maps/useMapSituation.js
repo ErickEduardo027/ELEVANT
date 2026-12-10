@@ -1,7 +1,7 @@
 'use client';
 
 import { OCC_AIR_PICTURE_LIMITS } from '@elevant/api-client';
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { occMapService } from '../../services/occMapService';
 import { serverClock, syncServerClock } from '../../services/serverClock';
@@ -347,14 +347,22 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   // CN-29: while a flight or an aircraft is chosen the other trails are dimmed (the layers hide the other ELEVANT ones), so
   // only the chosen one's route and trail read as a line.
   const selectionActive = target !== null;
+  // Playback (10 December 2026): each trail is cut where its aircraft is drawn at the situation's instant (the motion
+  // store plays the real traffic back a few seconds late), so no trail runs ahead of its aircraft; the map closes the
+  // gap to the aircraft between two reads (core/OccMap.jsx: the tips of the trails). While «Pausar movimiento» holds
+  // the render clock, at the instant it holds.
+  const pausedAt = useSyncExternalStore(renderClock.subscribe, renderClock.pausedAt, renderClock.pausedAt);
+  const trailsAt = Number.isFinite(pausedAt) ? Math.min(nowMs, pausedAt) : nowMs;
   const trails = useMemo(() => trailFeatures(trailSnapshot, { includeOther: allTrails, selectedHex: chosenHex, aviamHexes,
-    nowMs, selectionActive }), [allTrails, aviamHexes, chosenHex, nowMs, trailSnapshot, selectionActive]);
+    nowMs, selectionActive, drawnAtOf: address => motion.drawnInstantOfHex(address, trailsAt) }),
+  [allTrails, aviamHexes, chosenHex, motion, nowMs, trailSnapshot, trailsAt, selectionActive]);
 
   // The chosen flight's route (PR M6, traffic/routeFeatures.js): what it flew observed (its aircraft's trail, the
   // server's track in it once read), estimated and still to fly, along the trajectory the motion store plans for it (or
   // builds from its schedule for the route alone), in the screen's language. `route` is where the situation has it now,
   // for the legend; `routeAt(tMs, [lng, lat])` is the same route where the map draws the aircraft on a frame
-  // (core/OccMap.jsx), so the split between flown and still to fly follows it.
+  // (core/OccMap.jsx), so the split between flown and still to fly follows it, cut at the instant that frame draws it
+  // (10 December 2026: a real aircraft played back a few seconds late; nothing is drawn ahead of it).
   const { language } = useLanguage();
   const routeHex = typeof target?.aircraft?.hex === 'string' ? target.aircraft.hex.toLowerCase() : null;
   const routeTrail = routeHex === null ? null : trailSnapshot.entries.get(routeHex)?.points ?? null;
@@ -369,7 +377,8 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   const route = useMemo(() => (routeInputs === null ? buildRoute() : buildRoute({ ...routeInputs, nowMs })),
     [nowMs, routeInputs]);
   const routeAt = useCallback((tMs, aircraft, state = null) => (routeInputs === null ? buildRoute()
-    : buildRoute({ ...routeInputs, nowMs: tMs, aircraft, state })), [routeInputs]);
+    : buildRoute({ ...routeInputs, nowMs: tMs, aircraft, state,
+      drawnAt: routeHex === null ? null : motion.drawnInstantOfHex(routeHex, tMs) })), [motion, routeHex, routeInputs]);
 
   // The telemetry the data block reads, outside React: every new situation goes in, and it ticks while it is watched,
   // reading each aircraft where the map draws it on the render clock.

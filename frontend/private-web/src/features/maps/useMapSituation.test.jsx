@@ -4,6 +4,7 @@ import { createSimulatedOccMapAdapter } from '../../services/occMapService';
 import { administratorAccess, DepartmentAccessProvider } from '../access/DepartmentAccessContext';
 import { DepartmentPermissionCodes } from '../access/testAccess';
 import { createOccShellValue, OccShellTestProvider } from '../admin-occ/shell/testing/occShellFixtures';
+import { haversineM } from './airport/geo';
 import { landedMemory } from './core/airborneMemory';
 import { PUJ_ARP } from './core/cameraPresets';
 import { sampleTrajectory } from './kinematics/estimator';
@@ -385,10 +386,12 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     expect(ahead.features.find(feature => feature.properties.part === 'remaining').geometry.coordinates[0])
       .toEqual([-68.45, 18.55]);
     expect(result.current.traffic.routeAt).toBe(result.current.routeAt);
-    // The telemetry store holds the situation's aircraft for the data block, where the map draws it (PR M6): the fix is
-    // 4 s old at noon, so 768 ft/min down from 2 600 ft it reads 2 549 ft.
-    expect(result.current.telemetry.telemetryOf(`f:${KEY.arrival}`)).toMatchObject({ altFt: 2_549, gsKt: 150, quality: 'live',
-      mode: 'live' });
+    // The telemetry store holds the situation's aircraft for the data block, where the map draws it (PR M6). Played back
+    // (10 December 2026): the fix is 4 s old at noon and the aircraft is drawn 7.6 s late (its lateness plus 3.6 s), so
+    // 3.6 s before that fix, 768 ft/min down from 2 600 ft, it reads 2 646 ft, and what it shows is 7 s old.
+    expect(result.current.motion.drawnInstantOfHex(HEX.arrival, NOON)).toBeCloseTo(NOON - 7_600, 0);
+    expect(result.current.telemetry.telemetryOf(`f:${KEY.arrival}`)).toMatchObject({ altFt: 2_646, gsKt: 150, quality: 'live',
+      mode: 'live', ageS: 7, delayS: 7 });
     await flush(30_000);
     expect(countOf(adapter, 'aircraftTrack')).toBe(1);
 
@@ -476,6 +479,29 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     // Resumed, it draws the server's time again.
     act(() => renderClock.resume());
     expect(renderClock.now()).toBe(NOON + 30_000);
+  });
+
+  it('cuts each trail where its aircraft is drawn, never ahead of it, also while the motion is paused', async () => {
+    const { result } = setup();
+    await flush();
+    const trailEnd = () => result.current.trails.features.find(feature => feature.properties.hex === HEX.arrival)
+      .geometry.coordinates.at(-1);
+    const fix = result.current.picture.aircraft.find(item => item.hex === HEX.arrival);
+    // Played back (10 December 2026) 7.6 s late, ZZ161 is drawn 3.6 s before its fix, some 280 m short of it at 150 kt:
+    // its trail ends where it is drawn, between its short trail and that fix, which is not drawn yet.
+    const end = trailEnd();
+    const drawn = result.current.motion.sampleOne(`f:${KEY.arrival}`, NOON);
+    expect(haversineM(end, [fix.lon, fix.lat])).toBeGreaterThan(250);
+    expect(haversineM(end, [drawn.lon, drawn.lat])).toBeLessThan(5);
+    // «Pausar movimiento» holds the map at noon: a later read cuts the trail where the paused map still draws it.
+    act(() => result.current.renderClock.pause());
+    await flush(10_000);
+    expect(result.current.picture.serverTime).toBe(NOON + 10_000);
+    expect(trailEnd()).toEqual(end);
+    // Resumed, the next read cuts it at the instant drawn then, past that fix.
+    act(() => result.current.renderClock.resume());
+    await flush(10_000);
+    expect(haversineM(trailEnd(), end)).toBeGreaterThan(250);
   });
 });
 

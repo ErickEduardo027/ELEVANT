@@ -513,7 +513,8 @@ export function labTraffic(scenario, { nowMs = null, selection = null, allTrails
   const time = Number.isFinite(nowMs) ? nowMs : parseInstant(scenario.at);
   const picture = toPictureModel(scenario.picture);
   const flights = toFlightsModel(scenario.flights);
-  const moving = motion ?? createMotionStore({ clock: createRenderClock({ frozenAt: time }) });
+  // A frozen scene draws every aircraft at its own instant (10 December 2026: no playback), so its captures hold still.
+  const moving = motion ?? createMotionStore({ clock: createRenderClock({ frozenAt: time }), playback: null });
   moving.ingest({ picture, flights });
   const situation = buildSituation({ picture, flights, nowMs: time, estimates: moving.estimatesAt(time),
     estimatesChangeAt: moving.nextChangeAt(time) });
@@ -524,8 +525,9 @@ export function labTraffic(scenario, { nowMs = null, selection = null, allTrails
   const tracks = new Map(Object.values(scenario.tracks ?? {}).map(track => [track.hex, toTrackModel(track)]));
   for (const model of tracks.values()) store.ingestTrack(model.hex, model.points);
   const aviamHexes = new Set(situation.aircraft.filter(item => item.kind === 'aviam' && item.hex).map(item => item.hex));
+  // Cut where each aircraft is drawn, as useMapSituation does (the instant itself without playback).
   const observed = trailFeatures(store.getSnapshot(), { aviamHexes, includeOther: allTrails, selectedHex: chosenHex,
-    nowMs: time, selectionActive: target !== null });
+    nowMs: time, selectionActive: target !== null, drawnAtOf: hex => moving.drawnInstantOfHex(hex, time) });
   const trails = { type: 'FeatureCollection', features: observed.features };
   const snapshot = store.getSnapshot();
   const chosenTrail = chosenHex === null ? null : snapshot.entries.get(chosenHex)?.points ?? null;
@@ -535,7 +537,8 @@ export function labTraffic(scenario, { nowMs = null, selection = null, allTrails
   };
   const route = routeInputs === null ? null : buildRoute({ ...routeInputs, nowMs: time });
   const routeAt = routeInputs === null ? undefined
-    : (tMs, aircraft, state = null) => buildRoute({ ...routeInputs, nowMs: tMs, aircraft, state });
+    : (tMs, aircraft, state = null) => buildRoute({ ...routeInputs, nowMs: tMs, aircraft, state,
+      drawnAt: chosenHex === null ? null : moving.drawnInstantOfHex(chosenHex, tMs) });
   return {
     map: { aircraft: situation.aircraft, trails, route, routeAt, source: situation.source, motion: moving },
     picture,

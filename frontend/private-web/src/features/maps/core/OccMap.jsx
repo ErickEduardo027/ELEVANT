@@ -64,6 +64,7 @@ import {
   selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen as trafficOnScreenOf, withChosenHeld,
 } from '../traffic/trafficFeatures';
 import { WORLD_TRAFFIC_ZOOM, trafficOverlay } from '../traffic/trafficLayers';
+import { sameTrailTips, trailTips, withTrailTips } from '../traffic/trailStore';
 import {
   SATELLITE_KEYS, SATELLITE_SOURCES, SIGMET_LAYER_IDS, STATION_LAYER_IDS, WIND_FEATURE_ID, WIND_LAYER_IDS, WIND_SOURCE,
   loopBandAt, loopPinnedOf, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
@@ -1603,6 +1604,19 @@ const OccMapView = forwardRef(function OccMapView({
     writeKeyframes(applied.keyframes, { t0Ms: t, t1Ms: t1, from: drawn, ahead });
   }, []);
 
+  // The tips of the trails (10 December 2026, traffic/trailStore.js: trailTips): a trail is cut once per read where its
+  // aircraft was drawn then, and each write of the traffic cuts it again where it draws the aircraft now, so it runs
+  // through every point the aircraft passed and never ahead of it. One setData of the trails when a tip moved.
+  const writeTrailTips = useCallback((engine, drawn) => {
+    const applied = appliedRef.current;
+    if (!Array.isArray(applied.trails)) return;
+    const trails = { type: 'FeatureCollection', features: applied.trails };
+    const tips = trailTips(trails, drawn);
+    if (sameTrailTips(tips, applied.trailTips)) return;
+    applied.trailTips = tips;
+    engine.setData(TRAILS_SOURCE, withTrailTips(trails, tips));
+  }, []);
+
   // The traffic's features from the newest props: one updateData with what changed since the last write. With motion
   // (PR M6) the aircraft are those of the situation where they are drawn at `tMs` (the frame's instant, else the render
   // clock's now), and the write says how long until the next one is due.
@@ -1638,6 +1652,7 @@ const OccMapView = forwardRef(function OccMapView({
       // keyframes move before the next write. 9 December 2026: an aircraft that sets off from a stop (a push-back, the
       // end of a wait) is still too slow to count as moving at that write, and the frames stopped until the next read.
       applied.trafficMoving = motion.isAnimating?.(t) === true || keyframesMoving(applied.keyframes, t);
+      writeTrailTips(engine, drawn);
     }
     applied.sampledAircraft = motion ? drawn : null;
     // The chosen aircraft where this write draws it (PR M6): its route and follow mode go with it.
@@ -1660,7 +1675,7 @@ const OccMapView = forwardRef(function OccMapView({
     if (isEmptyDiff(diff)) return;
     applied.trafficById = featuresById(data);
     engine.updateData(TRAFFIC_SOURCE, diff).catch(error => console.error('The OCC map could not update its traffic.', error));
-  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes]);
+  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes, writeTrailTips]);
 
   // A camera or a fit that takes the zoom across the polygons threshold shows or hides the stands and the aircraft on
   // them (PR M6): the parked aircraft's symbols go or come back with them, in one write.
@@ -2464,7 +2479,7 @@ const OccMapView = forwardRef(function OccMapView({
     };
     // The traffic of this engine: what its source holds, and the trails and route written.
     Object.assign(appliedRef.current, { drawsTraffic: props.drawsTraffic, trafficById: new Map(), trails: null,
-      route: null });
+      trailTips: null, route: null });
     // The ELEVANT aircraft the stands draw instead (PR M6), and whether the stands were drawn at the last write.
     Object.assign(appliedRef.current, { parkedIds: NO_IDS, standsShown: null });
     // Its motion (PR M6): one frame loop for the life of the engine, on the render clock of the motion it was given.
@@ -2956,8 +2971,18 @@ const OccMapView = forwardRef(function OccMapView({
       const collection = data ?? EMPTY_COLLECTION;
       // PR M2: compared feature by feature, never by a JSON string of every trail on each read.
       const features = collection.features ?? EMPTY;
-      if (applied[slot] !== null && sameData(applied[slot], features)) continue;
+      if (applied[slot] !== null && sameData(applied[slot], features)) {
+        // 10 December 2026: the same trails, with the newest points of their parts for the next tips (writeTrailTips).
+        if (slot === 'trails') applied.trails = features;
+        continue;
+      }
       applied[slot] = features;
+      if (slot === 'trails') {
+        // 10 December 2026: cut again where the last write drew each aircraft (writeTrailTips), never ahead of it.
+        applied.trailTips = trailTips(collection, applied.sampledAircraft ?? EMPTY);
+        engine.setData(sourceId, withTrailTips(collection, applied.trailTips));
+        continue;
+      }
       engine.setData(sourceId, collection);
       if (slot === 'route') applied.routeFrame = null;
     }

@@ -8,6 +8,13 @@ import { staleAfterSeconds } from './situationModel';
 //
 // Points are `{ at, lon, lat, altM, onGround }` (the map model's units, situationModel.js). The store publishes a new
 // frozen snapshot on every change, for useSyncExternalStore; trailFeatures() draws one.
+//
+// Playback (10 December 2026, «Reproducción exacta del tráfico real»): a real aircraft is drawn a few seconds behind
+// its newest fix (kinematics/handoff.js), so its trail is cut at the instant it is drawn (`drawnAtOf`), never ahead of
+// it: the points after that instant go, and the trail ends where the aircraft was then, between its two fixes. The
+// trails are drawn once per read; every write of the traffic in between cuts the newest part of each trail again at
+// the instant it draws the aircraft and ends it there (trailTips, withTrailTips: core/OccMap.jsx), so the trail runs
+// through every point the aircraft has passed and never ahead of it.
 
 const MIN_BREAK_MS = 60_000;
 
@@ -60,6 +67,41 @@ function splitParts(points, breakMs) {
 
 const EMPTY_HEXES = new Set();
 
+/** How many of a part's points (in time order) were observed at or before `untilMs`. */
+function countUntil(points, untilMs) {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (points[middle].at <= untilMs) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * A part of a trail cut at `untilMs` (playback: the instant its aircraft is drawn), as `[lng, lat]` pairs: the points
+ * observed until then, ending at the point between the last of them and the next one at `untilMs`, where the aircraft
+ * was then (a part is never joined across a break, so the next point is always the same part's). The whole part when
+ * none is later.
+ */
+function cutPart(part, untilMs) {
+  const count = countUntil(part, untilMs);
+  const coordinates = part.slice(0, count).map(point => [point.lon, point.lat]);
+  const last = part[count - 1];
+  const next = part[count];
+  if (last !== undefined && next !== undefined && untilMs > last.at) {
+    const w = (untilMs - last.at) / (next.at - last.at);
+    coordinates.push([last.lon + (next.lon - last.lon) * w, last.lat + (next.lat - last.lat) * w]);
+  }
+  return coordinates;
+}
+
+// The observed points of the newest part each trail draws (trailFeatures), by its feature, the points after the instant
+// it was cut at included (`points`, and `coordinates` as `[lng, lat]`, made once per read): a write of the traffic cuts
+// that part again where it draws the aircraft (trailTips).
+const NEWEST_PARTS = new WeakMap();
+
 /**
  * The trails a map draws, from a store snapshot: one LineString per part of two or more points, with `{ id, hex, kind,
  * quality, selected, dimmed }`. The ELEVANT flights' trails (`aviamHexes`) and the chosen aircraft's (`selectedHex`) are drawn
@@ -67,10 +109,13 @@ const EMPTY_HEXES = new Set();
  * `stale` when the aircraft's newest point is older than the picture's stale limit at `nowMs`, else `live` (every point
  * here was observed; estimated parts come with PR M6). `dimmed` (CN-29) marks every trail but the chosen aircraft's
  * while something is chosen (`selectionActive`, or a `selectedHex`): the layers hide the other ELEVANT trails and draw
- * the other traffic's, shown only when the layers menu asks for them, fainter.
+ * the other traffic's, shown only when the layers menu asks for them, fainter. Playback (10 December 2026):
+ * `drawnAtOf(hex)` is the instant each aircraft is drawn at `nowMs` (motionStore.js: drawnInstantOfHex); its trail is
+ * cut there (cutPart: a part that begins later is not drawn yet) and its stale limit is taken then. The newest part
+ * each trail draws keeps its observed points for the tips of the trails (trailTips).
  */
 export function trailFeatures(snapshot, { includeOther = false, selectedHex = null, aviamHexes = EMPTY_HEXES,
-  nowMs, selectionActive = false } = {}) {
+  nowMs, selectionActive = false, drawnAtOf = null } = {}) {
   const now = finite(nowMs) ? nowMs : (snapshot.lastIngestAt ?? 0);
   const aviam = aviamHexes instanceof Set ? aviamHexes : new Set(aviamHexes ?? []);
   const selected = selectedHex == null ? null : String(selectedHex).toLowerCase();
@@ -81,20 +126,103 @@ export function trailFeatures(snapshot, { includeOther = false, selectedHex = nu
     if (!isAviam && !isSelected && !includeOther) continue;
     const newest = entry.points[entry.points.length - 1];
     if (!newest) continue;
+    const drawnAt = typeof drawnAtOf === 'function' ? drawnAtOf(entry.hex) : null;
+    const cut = finite(drawnAt);
     const points = isAviam || isSelected
       ? entry.points : entry.points.filter(point => point.at >= now - snapshot.otherWindowMs);
-    const quality = now - newest.at > snapshot.staleMs ? 'stale' : 'live';
+    const quality = (cut ? drawnAt : now) - newest.at > snapshot.staleMs ? 'stale' : 'live';
+    let drawnPart = null;
     for (const part of splitParts(points, snapshot.breakMs)) {
-      if (part.length < 2) continue;
-      features.push({
+      // A part that begins after the instant drawn is ahead of the aircraft: neither it nor any later one is drawn.
+      if (cut && part[0].at > drawnAt) break;
+      const coordinates = cut ? cutPart(part, drawnAt) : part.map(point => [point.lon, point.lat]);
+      if (coordinates.length < 2) continue;
+      const feature = {
         type: 'Feature',
         properties: { id: `${entry.hex}:${part[0].at}`, hex: entry.hex, kind: isAviam ? 'aviam' : 'other', quality,
           selected: isSelected, dimmed: (selectionActive === true || selected !== null) && !isSelected },
-        geometry: { type: 'LineString', coordinates: part.map(point => [point.lon, point.lat]) },
-      });
+        geometry: { type: 'LineString', coordinates },
+      };
+      features.push(feature);
+      drawnPart = { feature, part };
+    }
+    if (drawnPart !== null) {
+      NEWEST_PARTS.set(drawnPart.feature, Object.freeze({ hex: entry.hex, points: drawnPart.part,
+        coordinates: drawnPart.part.map(point => [point.lon, point.lat]) }));
     }
   }
   return { type: 'FeatureCollection', features };
+}
+
+const NO_TIPS = new Map();
+
+/**
+ * The tips of the trails (10 December 2026). A trail is cut once per read, at the instant its aircraft was drawn then
+ * (trailFeatures: `drawnAtOf`), and the aircraft rolls on until the next read: each write of the traffic (2 to 15 a
+ * second, core/OccMap.jsx) cuts the newest part of the trail again at the instant it draws the aircraft. `aircraft` is
+ * that write's sample (motionStore.js: `hex`, `drawnAt`, `ahead`, where it is drawn). An aircraft played back between
+ * two points of that part (`ahead` false) ends its trail where it is drawn, after every point it has passed, never ahead
+ * of it: later than the read's cut, or earlier (a write that draws it before the instant the read was cut at). Past the
+ * part's last point the trail ends at that point: carried on past its newest fix (`ahead`), what it flew since is not
+ * observed; in a gap before a newer part, no line joins the gap (a part is never joined across a break). None for an
+ * aircraft a plan places (quality 'estimated') or one drawn before the part begins. `hex` → `{ count, point }`: how many
+ * points of the part the trail keeps, and where it ends after them (`[lng, lat]`, or `null`).
+ */
+export function trailTips(trails, aircraft) {
+  const features = trails?.features;
+  if (!Array.isArray(features) || features.length === 0 || !Array.isArray(aircraft)) return NO_TIPS;
+  const newest = new Map();
+  for (const feature of features) {
+    const drawn = feature !== null && typeof feature === 'object' ? NEWEST_PARTS.get(feature) : undefined;
+    if (drawn !== undefined) newest.set(drawn.hex.toLowerCase(), drawn);
+  }
+  if (newest.size === 0) return NO_TIPS;
+  const tips = new Map();
+  for (const item of aircraft) {
+    if (item == null || typeof item.hex !== 'string' || item.quality === 'estimated' || !finite(item.drawnAt)) continue;
+    const drawn = newest.get(item.hex.toLowerCase());
+    if (drawn === undefined) continue;
+    const count = countUntil(drawn.points, item.drawnAt);
+    if (count === 0) continue;
+    const between = count < drawn.points.length && item.ahead !== true;
+    const point = between && finite(item.lon) && finite(item.lat) ? [item.lon, item.lat] : null;
+    tips.set(drawn.hex, Object.freeze({ count, point }));
+  }
+  return tips.size === 0 ? NO_TIPS : tips;
+}
+
+/** Whether two sets of tips (trailTips) end the trails the same way; none and an empty set are the same. */
+export function sameTrailTips(first, second) {
+  if (first === second) return true;
+  const one = first instanceof Map ? first : NO_TIPS;
+  const other = second instanceof Map ? second : NO_TIPS;
+  if (one.size !== other.size) return false;
+  for (const [hex, tip] of one) {
+    const twin = other.get(hex);
+    if (!twin || twin.count !== tip.count || (twin.point === null) !== (tip.point === null)) return false;
+    if (tip.point !== null && (twin.point[0] !== tip.point[0] || twin.point[1] !== tip.point[1])) return false;
+  }
+  return true;
+}
+
+/**
+ * The trails with their tips (trailTips): the newest part of each aircraft's trail runs through the points it keeps
+ * and ends at its tip. Only the parts that change are new objects; without a tip, the same collection.
+ */
+export function withTrailTips(trails, tips) {
+  if (!(tips instanceof Map) || tips.size === 0 || !Array.isArray(trails?.features)) return trails;
+  let changed = false;
+  const features = trails.features.map(feature => {
+    const drawn = feature !== null && typeof feature === 'object' ? NEWEST_PARTS.get(feature) : undefined;
+    const tip = drawn === undefined ? undefined : tips.get(drawn.hex);
+    if (tip === undefined) return feature;
+    const coordinates = drawn.coordinates.slice(0, tip.count);
+    if (tip.point !== null) coordinates.push([tip.point[0], tip.point[1]]);
+    if (coordinates.length < 2) return feature;
+    changed = true;
+    return { ...feature, geometry: { ...feature.geometry, coordinates } };
+  });
+  return changed ? { ...trails, features } : trails;
 }
 
 /**

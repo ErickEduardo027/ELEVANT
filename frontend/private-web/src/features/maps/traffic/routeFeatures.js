@@ -131,29 +131,33 @@ function stateOf(item) {
  * - `state`: the drawn aircraft's `{ trackDeg, gsMs, onGround }` (CN-29; OccMap passes it with `aircraft`), else the
  *   target's: an arrival in the air off its plan flies its own approach (kinematics/flightRoute.js).
  * - `language`: the words of the marks' labels (`label`: «Posición por asignar» at an apron hold).
+ * - `drawnAt` (10 December 2026), with `aircraft`: the instant the map draws the aircraft at (traffic/motionStore.js:
+ *   drawnInstantOfHex, a real aircraft played back a few seconds behind `nowMs`): the trail is cut and the route split
+ *   there, so nothing is drawn ahead of the aircraft (kinematics/flightRoute.js). Without it, `nowMs`.
  * Each feature carries `{ id, flightKey, part, hex, … }` (`hex` the aircraft's ADS-B address, '' without one, so the
  * trails drawn beside the route can give way to its observed part), ids stable between calls; a mark its `mark` and,
  * when it has words, `label`. No target, nothing to fly and nothing flown: no route.
  */
 export function buildRoute({
   target = null, segments = [], track = null, trajectory = null, nowMs = null, breakMs = null, aircraft = null,
-  state = null, language = 'es',
+  state = null, language = 'es', drawnAt = null,
 } = {}) {
   const flight = target?.flight ?? null;
   const drawn = target?.aircraft ?? null;
   const key = flight?.flightKey ?? drawn?.id ?? null;
   if (key === null) return EMPTY;
-  const drawnAt = isPoint(aircraft) ? [aircraft[0], aircraft[1]]
+  const drawnPoint = isPoint(aircraft) ? [aircraft[0], aircraft[1]]
     : (drawn && finite(drawn.lon) && finite(drawn.lat) ? [drawn.lon, drawn.lat] : null);
   const trail = observedTrail(segments, track);
   const departure = flight?.direction === 'Departure';
   let tMs = finite(nowMs) ? nowMs : null;
-  if (flight !== null && drawnAt === null) tMs = journeyOver(flight) ? Number.MAX_SAFE_INTEGER : null;
+  if (flight !== null && drawnPoint === null) tMs = journeyOver(flight) ? Number.MAX_SAFE_INTEGER : null;
   const planned = flight !== null && !goesNowhere(flight) ? trajectory : null;
   const route = buildFlightRoute({ flightKey: key, direction: flight?.direction ?? null }, planned, trail, tMs, {
     origin: departure ? null : pointOfAirport(flight?.counterpart),
     destination: departure ? pointOfAirport(flight?.counterpart) : null,
-    aircraft: drawnAt,
+    aircraft: drawnPoint,
+    drawnAt: isPoint(aircraft) && finite(drawnAt) ? drawnAt : null,
     breakMs,
     // CN-29: the drawn aircraft's track, speed and whether it is on the ground, so an arrival off its plan flies its own
     // approach; where the map passes no state, the target's own.

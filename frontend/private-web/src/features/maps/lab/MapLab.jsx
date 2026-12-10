@@ -12,6 +12,7 @@ import { useOccMap } from '../core/OccMapContext';
 import { useMapSelection } from '../core/useMapSelection';
 import { useStandDisplay } from '../stands/useStandDisplay';
 import { OPENFREEMAP_TILEJSON } from '../style/occStyle';
+import { PLAYBACK } from '../kinematics/handoff';
 import { createMotionStore } from '../traffic/motionStore';
 import { createTelemetryStore } from '../traffic/telemetryStore';
 import { windPoint } from '../traffic/weatherLayers';
@@ -60,6 +61,10 @@ import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 // GeoJSON writes move it, as on a browser where the layer cannot animate), so the fluency spec measures both paths.
 // The perf runs on a real GPU (PR M2): the handle adds frameAt(id), where the last frame drew an aircraft, onRender, the
 // renderer and the frame meter's reading.
+// Playback (10 December 2026, «Reproducción exacta del tráfico real»): the real traffic of a running scene is drawn a few
+// seconds behind its newest fix, as in the app (kinematics/handoff.js: PLAYBACK); a scene frozen at `?t=` draws every
+// aircraft at that instant (no playback: its pictures hold still), and `?playback=off` opens a running scene without
+// it, so the same scene can be compared both ways.
 
 /** On the root of the lab only: scripts/verify-map-chunks.mjs fails a production build whose chunks carry it. */
 export const MAP_LAB_MARKER = 'data-occ-map-lab';
@@ -129,7 +134,7 @@ function useBasemapCut(cut) {
   }, [cut]);
 }
 
-function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, animated = true }) {
+function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, animated = true, playback = true }) {
   const mapRef = useRef(null);
   const openedRef = useRef(false);
   const [stands, setStands] = useState(() => copyStands(scene.stands));
@@ -154,7 +159,8 @@ function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, an
     }
     return createRenderClock({ clock: { now: () => sceneAt + (Date.now() - openedAt) } });
   });
-  const [motion] = useState(() => createMotionStore({ clock: renderClock }));
+  const [motion] = useState(() => createMotionStore({ clock: renderClock,
+    playback: frozenAt === null && playback ? PLAYBACK : null }));
   // A feed scene's reads (CN-18): every `periodMs` the server answers at its time, and the answer reaches the map
   // `lateMs` later, moving the clock's offset by the next of `offsetsMs`.
   const [feedAt, setFeedAt] = useState(null);
@@ -413,14 +419,16 @@ export default function MapLab() {
   const governed = searchParams?.get('governor') === 'on';
   const pitch = PITCH_MODES.has(searchParams?.get('pitch')) ? searchParams.get('pitch') : null;
   const animated = searchParams?.get('animate') !== 'off';
-  const sceneKey = scene === null ? null : `${scene.id}|${basemap}|${frozenAt ?? ''}|${pitch ?? ''}|${animated}`;
+  const playback = searchParams?.get('playback') !== 'off';
+  const sceneKey = scene === null ? null
+    : `${scene.id}|${basemap}|${frozenAt ?? ''}|${pitch ?? ''}|${animated}|${playback}`;
   // The review scene of the airport layout is a screen of its own; every other scene is the map with its stands.
   let screen = <SceneIndex unknownId={sceneId} />;
   if (scene?.kind === 'layout-qa') {
     screen = <LayoutQaScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} />;
   } else if (scene !== null) {
     screen = <LabScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} governed={governed} pitch={pitch}
-      animated={animated} />;
+      animated={animated} playback={playback} />;
   }
 
   // The OCC's theme (dark unless the account chose light): ThemeProvider sets it on the document, as in the OCC.

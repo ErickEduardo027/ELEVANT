@@ -188,6 +188,40 @@ describe('route of the chosen flight', () => {
     expect(last(rebuilt[0])).toEqual(coords[0]);
   });
 
+  // Playback (10 December 2026, «Reproducción exacta del tráfico real»): a real aircraft drawn a few seconds behind its
+  // newest fix.
+  it('played back, nothing observed is drawn ahead of the aircraft and what it flew between two fixes is observed', () => {
+    const trajectory = arrival(standOf('S1'));
+    const tMs = touchdownOf(trajectory) - 120_000;
+    // Seen every 4 s up to its fix now, and drawn 6 s late, between its fixes of 8 and 4 s ago.
+    const trail = trailOf(trajectory, tMs, [-20, -16, -12, -8, -4, 0]);
+    const coords = trail.map(lonLat);
+    const drawnAt = tMs - 6_000;
+    const drawn = at(sampleTrajectory(trajectory, drawnAt));
+    const route = buildFlightRoute(ARRIVAL, trajectory, trail, tMs, { aircraft: drawn, drawnAt, origin: ORIGIN, breakMs: 60_000 });
+    // The observed part runs through the fixes it passed and on to it; the later ones are not drawn yet.
+    const [observed] = partsOf(route, 'flownObserved');
+    expect(coordsOf(observed)).toEqual([...coords.slice(0, 4), drawn]);
+    const lines = route.features.filter(feature => feature.properties.part !== 'remaining' && feature.geometry.type === 'LineString');
+    for (const later of coords.slice(4)) {
+      expect(lines.some(feature => coordsOf(feature).some(point => haversineM(point, later) < 0.01))).toBe(false);
+    }
+    // Nothing estimated since its last fix (it is between two), and what is still to fly starts where it is drawn.
+    expect(partsOf(route, 'flownEstimated').map(feature => feature.properties.id)).toEqual([`${ARRIVAL.flightKey}:flownEstimated:0`]);
+    expect(first(partsOf(route, 'remaining')[0])).toEqual(drawn);
+    // Carried on past its newest fix, the observed part ends at that fix and the part since is estimated.
+    const carried = at(sampleTrajectory(trajectory, tMs + 3_000));
+    const ahead = buildFlightRoute(ARRIVAL, trajectory, trail, tMs + 9_000, { aircraft: carried, drawnAt: tMs + 3_000,
+      origin: ORIGIN, breakMs: 60_000 });
+    expect(coordsOf(partsOf(ahead, 'flownObserved')[0])).toEqual(coords);
+    const since = partsOf(ahead, 'flownEstimated')[1];
+    expect(first(since)).toEqual(coords[5]);
+    expect(haversineM(last(since), carried)).toBeLessThan(0.5);
+    // Without the instant drawn the trail is cut at `tMs`, which keeps every point the server has sent.
+    expect(coordsOf(partsOf(buildFlightRoute(ARRIVAL, trajectory, trail, tMs, { aircraft: coords[5] }), 'flownObserved')[0]))
+      .toEqual(coords);
+  });
+
   it('the split follows the aircraft: later the remaining part is shorter', () => {
     const trajectory = arrival(standOf('S4'));
     const touchdown = touchdownOf(trajectory);
