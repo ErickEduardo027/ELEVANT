@@ -17,8 +17,9 @@ export const DEPARTMENT_USERS_PATHS = Object.freeze({
   requests: '/api/v1/governance/access-requests',
   catalog: '/api/v1/governance/catalog',
 });
-// POST governance/departments/operations/users/{id}/password-reset.
-const RESET = new RegExp(`^${BASE}/users/([0-9a-f-]{36})/password-reset$`);
+// POST governance/departments/operations/users/{id}/password-reset; a spec matches it to cut the answer off.
+export const DEPARTMENT_USER_RESET = new RegExp(`^${BASE}/users/([0-9a-f-]{36})/password-reset$`);
+const RESET = DEPARTMENT_USER_RESET;
 
 /** The OCC administrator of the screens, who also manages the department's users (`administratorsOnly` modules). */
 export const DEPARTMENT_USERS_ACCESS = Object.freeze({ ...SCREENS_ACCESS, canManageDepartmentUsers: true });
@@ -92,11 +93,13 @@ export const RESET_SERVER_ERROR = Object.freeze({
 /**
  * The API handler for support/isolate.mjs: the access of DEPARTMENT_USERS_ACCESS and the reads of the page. Its
  * password reset answers 200 with the account id (`reset: 'ok'`, and the account's next read asks for the change of
- * password) or RESET_SERVER_ERROR (`reset: 'server-error'`). With `hold`, every reset waits for `releaseReset()`
- * before it answers, so a spec sees the dialog while it runs. `resets` lists the resets sent: the account and the body.
+ * password), RESET_SERVER_ERROR (`reset: 'server-error'`) or, as the proxy in front of the API does when the API does
+ * not answer in time, a 504 without Problem Details (`reset: 'gateway-timeout'`). With `hold`, every reset waits for
+ * `releaseReset()` before it answers, so a spec sees the dialog while it runs. `resets` lists the resets that reached
+ * the API: the account and the body.
  */
 export function createDepartmentUsersApi({ reset = 'ok', hold = false } = {}) {
-  if (!['ok', 'server-error'].includes(reset)) throw new RangeError(`Unknown reset answer: ${reset}`);
+  if (!['ok', 'server-error', 'gateway-timeout'].includes(reset)) throw new RangeError(`Unknown reset answer: ${reset}`);
   const screens = createScreensApi('data');
   const resetIds = new Set();
   const held = [];
@@ -113,6 +116,7 @@ export function createDepartmentUsersApi({ reset = 'ok', hold = false } = {}) {
       api.resets.push({ id: target, body: request.postDataJSON() });
       if (hold) await new Promise(release => { held.push(release); });
       if (reset === 'server-error') return { status: 500, json: { ...RESET_SERVER_ERROR, instance: url.pathname } };
+      if (reset === 'gateway-timeout') return { status: 504 };
       resetIds.add(target);
       return { status: 200, json: { id: target } };
     }

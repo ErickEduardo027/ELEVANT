@@ -1,4 +1,6 @@
-import { DEPARTMENT_USER_IDS, createDepartmentUsersApi } from './fixtures/departmentUsersApi.mjs';
+import {
+  DEPARTMENT_USERS_PATHS, DEPARTMENT_USER_IDS, DEPARTMENT_USER_RESET, createDepartmentUsersApi,
+} from './fixtures/departmentUsersApi.mjs';
 import { occRgb, openOccScreen } from './occScreen.mjs';
 import { shoot } from '../support/map.mjs';
 import { expect, test } from '../support/test.mjs';
@@ -12,6 +14,10 @@ import { expect, test } from '../support/test.mjs';
 const PAGE = '/admin-occ/users';
 const VIEWPORT = Object.freeze({ width: 1440, height: 900 });
 const PASSWORD = 'Synthetic-Reset!2026x';
+// What the dialog adds when no answer says whether the reset was applied (the route takes no Idempotency-Key yet).
+const UNCONFIRMED = 'Puede que ya esté asignada. Se actualizó la lista. Si aún no se la ha dado a Rosa Prueba, reenvíela '
+  + 'con la misma contraseña; si ya se la dio, pregúntele antes si pudo entrar, porque reenviarla reemplaza la clave que '
+  + 'haya elegido.';
 // An action the row offers is written in the accent; one it cannot offer, in the muted text.
 const ACCENT = occRgb('--occ-accent');
 const MUTED = occRgb('--occ-muted');
@@ -94,15 +100,21 @@ test.describe('Usuarios del departamento: «Restablecer clave»', () => {
     const generated = await field.inputValue();
     expect(generated).toMatch(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{16}$/);
 
-    // A double click sends one reset; while it runs nothing in the dialog answers, Escape included.
+    // A double click sends one reset; while it runs nothing in the dialog answers, Escape and Enter included.
     await dialog.getByRole('button', { name: 'Restablecer', exact: true }).dblclick();
     const busy = dialog.getByRole('button', { name: 'Restableciendo…', exact: true });
     await expect(busy).toBeDisabled();
+    // Held (aria-disabled), not disabled: Chrome would move the focus of a disabled control to the page behind.
+    await expect(busy).toBeFocused();
     await expect(dialog.getByRole('button', { name: 'Cancelar', exact: true })).toBeDisabled();
-    await expect(field).toBeDisabled();
+    await expect(dialog.getByRole('button', { name: 'Generar contraseña', exact: true })).toBeDisabled();
+    await expect(field).toHaveAttribute('readonly', '');
+    await expect(field).toBeEnabled();
     await expect(dialog).toHaveAttribute('aria-busy', 'true');
     await page.keyboard.press('Escape');
+    await page.keyboard.press('Enter');
     await expect(dialog).toBeVisible();
+    await expect(busy).toBeFocused();
     await shoot(page, testInfo, 'usuarios-departamento-clave-ocupado');
     await expect.poll(() => api.resets.length).toBe(1);
 
@@ -110,16 +122,59 @@ test.describe('Usuarios del departamento: «Restablecer clave»', () => {
     const alert = dialog.getByRole('alert');
     await expect(alert).toHaveText('No se pudo restablecer la clave por un fallo del servidor, no de su conexión. Inténtelo '
       + 'de nuevo en unos minutos; si se repite, avise a soporte.');
-    // In the dialog, above its veil: the page behind writes no alert of its own, nor the server's title.
+    // In the dialog, above its veil, as a failure: the page behind writes no alert of its own, nor the server's title.
+    await expect(alert).toHaveAttribute('data-tone', 'danger');
     expect(await onTop(alert)).toBe(true);
     await expect(main.getByRole('alert')).toHaveCount(1);
     await expect(page.getByText('An unexpected error occurred.')).toHaveCount(0);
-    await expect(page.getByText(/Revise la conexión/)).toHaveCount(0);
-    // The password stays for the next attempt, and the dialog answers again.
+    await expect(page.getByText(/revise la conexión|no se sabe/i)).toHaveCount(0);
+    // The focus goes to the password, which reads the reason first; it stays for the next attempt.
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleDescription(/^No se pudo restablecer la clave por un fallo del servidor/);
     await expect(field).toHaveValue(generated);
     await expect(dialog.getByRole('button', { name: 'Restablecer', exact: true })).toBeEnabled();
     await expect(dialog).not.toHaveAttribute('aria-busy', 'true');
     await shoot(page, testInfo, 'usuarios-departamento-clave-error-servidor');
     expect(api.resets).toEqual([{ id: DEPARTMENT_USER_IDS.rampAgent, body: { temporaryPassword: generated } }]);
+  });
+
+  test('says when the result is unknown, re-reads the list and keeps the password to send again', async ({ page, isolation }, testInfo) => {
+    const { api, main } = await openUsers(page, isolation, { reset: 'gateway-timeout' });
+    // The first reset gets no answer at all: the connection drops once the request has left. The next ones reach the
+    // stub, which answers as the proxy in front of the API does when the API is late (504).
+    const dropped = [];
+    await page.route(url => DEPARTMENT_USER_RESET.test(url.pathname), route => {
+      if (route.request().method() !== 'POST' || dropped.length > 0) return route.fallback();
+      dropped.push(route.request().postDataJSON());
+      return route.abort('connectionreset');
+    });
+    await rowOf(main, 'rosa.prueba@elevant.test').getByRole('button', { name: 'Restablecer clave' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Restablecer clave de Rosa Prueba' });
+    const field = dialog.getByLabel('Nueva contraseña temporal', { exact: true });
+    await field.fill(PASSWORD);
+    const reads = api.readsOf(DEPARTMENT_USERS_PATHS.users);
+    await field.press('Enter');
+
+    // The reset may have been applied: the dialog says it cannot know, re-reads the list and keeps the password.
+    const alert = dialog.getByRole('alert');
+    await expect(alert).toHaveText('No hubo respuesta del servidor (revise la conexión), así que no se sabe si la clave se '
+      + `restableció. ${UNCONFIRMED}`);
+    // A warning, not a failure: the password may already be set.
+    await expect(alert).toHaveAttribute('data-tone', 'warning');
+    expect(await onTop(alert)).toBe(true);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(PASSWORD);
+    await expect(dialog.getByRole('button', { name: 'Cancelar', exact: true })).toBeEnabled();
+    await expect.poll(() => api.readsOf(DEPARTMENT_USERS_PATHS.users)).toBeGreaterThan(reads);
+    expect(dropped).toEqual([{ temporaryPassword: PASSWORD }]);
+    await shoot(page, testInfo, 'usuarios-departamento-clave-sin-respuesta');
+
+    // Sent again with the same password, the proxy answers 504 for the API: still unknown, never «falló».
+    await field.press('Enter');
+    await expect(alert).toHaveText(`El servidor no confirmó el resultado, así que no se sabe si la clave se restableció. ${UNCONFIRMED}`);
+    await expect(alert).toHaveAttribute('data-tone', 'warning');
+    await expect(field).toBeFocused();
+    await expect(page.getByText(/No se pudo restablecer la clave/)).toHaveCount(0);
+    expect(api.resets).toEqual([{ id: DEPARTMENT_USER_IDS.member, body: { temporaryPassword: PASSWORD } }]);
   });
 });
