@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Combobox from '../../../components/Combobox';
 import { businessToday } from '../../../services/businessDay';
 import { getRampProfiles } from '../../../services/commercialGovernanceApi';
 import { getHumanResourcesPermits, recordHumanResourcesPermit } from
   '../../../services/humanResourcesPermitsReadService';
 import usePermitTypeCatalog from './usePermitTypeCatalog';
 import { trimmedLengthProblem, withRule } from '../../../components/formValidation';
+import { AGENT_PLACEHOLDER, NO_ACTIVE_AGENTS, rampAgentOptions, rampAgentProblem } from '../rampAgentOptions';
 
 const day = iso => iso.split('-').reverse().join('/');
 
@@ -45,8 +47,8 @@ export default function PermitRecordForm({ initialPermit, onRecorded, onClose, o
     let active = true;
     getRampProfiles()
       .then(result => {
-        if (active) setCatalog({ status: 'ready',
-          profiles: result.profiles.filter(profile => profile.isActive) });
+        // Every profile: the agent field lists the active ones, and a renewal's inactive agent as one it cannot take.
+        if (active) setCatalog({ status: 'ready', profiles: result.profiles });
       })
       .catch(failure => {
         if (!active) return;
@@ -134,9 +136,12 @@ export default function PermitRecordForm({ initialPermit, onRecorded, onClose, o
     }
   }
 
+  const agentOptions = useMemo(() => rampAgentOptions(catalog.profiles, initialPermit?.rampProfileId
+    ? { id: initialPermit.rampProfileId, name: initialPermit.agentName } : null), [catalog.profiles, initialPermit]);
+  const agentProblem = rampAgentProblem(agentOptions, rampProfileId);
   const canSubmit = catalog.status === 'ready' && lookup.status === 'ready' &&
     lookup.rampProfileId === rampProfileId && lookup.documentType === documentType &&
-    !!rampProfileId && !!documentType && !busy;
+    !!rampProfileId && !agentProblem && !!documentType && !busy;
   return <section className="rounded-2xl border border-accent-600/20 bg-white p-5 shadow-sm dark:bg-surface-dark-card">
     <div className="flex items-center justify-between gap-3">
       <h2 className="text-lg font-bold">Registrar carnet o permiso</h2>
@@ -149,16 +154,10 @@ export default function PermitRecordForm({ initialPermit, onRecorded, onClose, o
     </p>}
     {catalog.status === 'ready' && <form className="mt-4 grid gap-4 md:grid-cols-2"
       onSubmit={event => { event.preventDefault(); void submitRecord(); }}>
-      <label className="text-sm font-semibold">Agente de rampa
-        <select required value={rampProfileId}
-          onChange={event => changeSelection('agent', event.target.value)}
-          className="mt-1 w-full rounded-lg border p-2 dark:bg-surface-dark">
-          <option value="">Selecciona un agente</option>
-          {catalog.profiles.map(profile => <option key={profile.id} value={profile.id}>
-            {profile.employeeNumber} · {profile.firstName} {profile.lastName}
-          </option>)}
-        </select>
-      </label>
+      {/* Only an agent of the list: found by name or number (10-dic); '' while none is chosen, so «Registrar» waits. */}
+      <Combobox label="Agente de rampa" className="text-sm" value={rampProfileId} options={agentOptions}
+        allowOther={false} placeholder={AGENT_PLACEHOLDER} emptyText={NO_ACTIVE_AGENTS} error={agentProblem || undefined}
+        onChange={value => changeSelection('agent', value)} />
       <label className="text-sm font-semibold">Tipo de documento
         <select required value={documentType}
           onChange={event => changeSelection('documentType', event.target.value)}

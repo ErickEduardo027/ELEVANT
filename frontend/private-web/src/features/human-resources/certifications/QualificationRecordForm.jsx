@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Combobox from '../../../components/Combobox';
 import { businessToday } from '../../../services/businessDay';
 import { getRampProfiles } from '../../../services/commercialGovernanceApi';
 import { getHumanResourcesQualificationEquipmentTypes, getHumanResourcesQualifications,
   recordHumanResourcesQualification } from '../../../services/humanResourcesQualificationsReadService';
 import { withRule } from '../../../components/formValidation';
+import { AGENT_PLACEHOLDER, NO_ACTIVE_AGENTS, rampAgentOptions, rampAgentProblem } from '../rampAgentOptions';
 
 const day = iso => iso.split('-').reverse().join('/');
 
@@ -46,8 +48,8 @@ export default function QualificationRecordForm({ initialQualification, onRecord
     Promise.all([getRampProfiles(), getHumanResourcesQualificationEquipmentTypes()])
       .then(([profiles, equipment]) => {
         if (!active) return;
-        setCatalog({ status: 'ready', profiles: profiles.profiles.filter(profile => profile.isActive),
-          equipment });
+        // Every profile: the agent field lists the active ones, and a renewal's inactive agent as one it cannot take.
+        setCatalog({ status: 'ready', profiles: profiles.profiles, equipment });
       })
       .catch(failure => {
         if (!active) return;
@@ -134,9 +136,13 @@ export default function QualificationRecordForm({ initialQualification, onRecord
   }
 
   const dateProblems = qualificationDateProblems(fields);
+  const agentOptions = useMemo(() => rampAgentOptions(catalog.profiles, initialQualification?.rampProfileId
+    ? { id: initialQualification.rampProfileId, name: initialQualification.agentName } : null),
+  [catalog.profiles, initialQualification]);
+  const agentProblem = rampAgentProblem(agentOptions, rampProfileId);
   const canSubmit = catalog.status === 'ready' && lookup.status === 'ready' &&
     lookup.rampProfileId === rampProfileId && lookup.equipmentTypeId === equipmentTypeId &&
-    !!rampProfileId && !!equipmentTypeId && !busy;
+    !!rampProfileId && !agentProblem && !!equipmentTypeId && !busy;
   return <section className="rounded-2xl border border-accent-600/20 bg-white p-5 shadow-sm dark:bg-surface-dark-card">
     <div className="flex items-center justify-between gap-3">
       <h2 className="text-lg font-bold">Registrar habilitación de equipo</h2>
@@ -149,15 +155,10 @@ export default function QualificationRecordForm({ initialQualification, onRecord
     </p>}
     {catalog.status === 'ready' && <form className="mt-4 grid gap-4 md:grid-cols-2"
       onSubmit={event => { event.preventDefault(); void submitRecord(); }}>
-      <label className="text-sm font-semibold">Agente de rampa
-        <select required value={rampProfileId} onChange={event => updateSelection('agent', event.target.value)}
-          className="mt-1 w-full rounded-lg border p-2 dark:bg-surface-dark">
-          <option value="">Selecciona un agente</option>
-          {catalog.profiles.map(profile => <option key={profile.id} value={profile.id}>
-            {profile.employeeNumber} · {profile.firstName} {profile.lastName}
-          </option>)}
-        </select>
-      </label>
+      {/* Only an agent of the list: found by name or number (10-dic); '' while none is chosen, so «Registrar» waits. */}
+      <Combobox label="Agente de rampa" className="text-sm" value={rampProfileId} options={agentOptions}
+        allowOther={false} placeholder={AGENT_PLACEHOLDER} emptyText={NO_ACTIVE_AGENTS} error={agentProblem || undefined}
+        onChange={value => updateSelection('agent', value)} />
       <label className="text-sm font-semibold">Equipo
         <select required value={equipmentTypeId} onChange={event => updateSelection('equipment', event.target.value)}
           className="mt-1 w-full rounded-lg border p-2 dark:bg-surface-dark">

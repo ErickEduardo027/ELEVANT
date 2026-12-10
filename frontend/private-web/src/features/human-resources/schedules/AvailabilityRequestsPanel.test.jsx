@@ -66,7 +66,7 @@ it('records and decides a request, then re-reads the authoritative page', async 
   render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
   await screen.findByText(/No hay solicitudes en esta semana/);
   await user.click(screen.getByRole('button', { name: 'Nueva solicitud' }));
-  await user.selectOptions(await screen.findByLabelText('Agente'), agentId);
+  await user.type(await screen.findByRole('combobox', { name: 'Agente' }), 'Riley Ramp{Enter}');
   await user.type(screen.getByLabelText('Motivo'), 'Synthetic planned leave');
   await user.click(screen.getByRole('button', { name: 'Registrar solicitud' }));
   await waitFor(() => expect(recordHumanResourcesAvailabilityRequest)
@@ -102,7 +102,7 @@ it('bounds «Hasta» by «Desde» and 31 dates, and explains each refusal by its
     render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
     await screen.findByText(/No hay solicitudes en esta semana/);
     await user.click(screen.getByRole('button', { name: 'Nueva solicitud' }));
-    await user.selectOptions(await screen.findByLabelText('Agente'), agentId);
+    await user.type(await screen.findByRole('combobox', { name: 'Agente' }), 'Riley Ramp{Enter}');
     const until = screen.getByLabelText('Hasta');
     expect(until).toHaveAttribute('min', from);
     expect(until).toHaveAttribute('max', addDays(from, 30));
@@ -149,7 +149,7 @@ it('retries an uncertain record with the same UUID and locked intention', async 
   render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
   await screen.findByText(/No hay solicitudes en esta semana/);
   await user.click(screen.getByRole('button', { name: 'Nueva solicitud' }));
-  await user.selectOptions(await screen.findByLabelText('Agente'), agentId);
+  await user.type(await screen.findByRole('combobox', { name: 'Agente' }), 'Riley Ramp{Enter}');
   await user.type(screen.getByLabelText('Motivo'), 'Synthetic planned leave');
   await user.click(screen.getByRole('button', { name: 'Registrar solicitud' }));
   expect(await screen.findByText(/No pudimos confirmar el resultado/)).toBeInTheDocument();
@@ -172,7 +172,7 @@ it('keeps an uncertain UUID through a live revalidation before retry', async () 
   const { rerender } = render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
   await screen.findByText(/No hay solicitudes en esta semana/);
   await user.click(screen.getByRole('button', { name: 'Nueva solicitud' }));
-  await user.selectOptions(await screen.findByLabelText('Agente'), agentId);
+  await user.type(await screen.findByRole('combobox', { name: 'Agente' }), 'Riley Ramp{Enter}');
   await user.type(screen.getByLabelText('Motivo'), 'Synthetic planned leave');
   await user.click(screen.getByRole('button', { name: 'Registrar solicitud' }));
   expect(await screen.findByRole('button', { name: 'Reintentar la misma solicitud' }))

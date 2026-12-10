@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Combobox from '../../../components/Combobox';
 import { getRampProfiles } from '../../../services/commercialGovernanceApi';
 import { recordHumanResourcesAvailabilityRequest } from
   '../../../services/humanResourcesAvailabilityService';
@@ -6,6 +7,7 @@ import { addDays } from '../../../services/businessDay';
 import { HUMAN_RESOURCES_PROBLEMS } from '../../../services/humanResourcesProblems';
 import { problemMessage } from '../../../services/problemMessages';
 import { withRule } from '../../../components/formValidation';
+import { AGENT_PLACEHOLDER, NO_ACTIVE_AGENTS, rampAgentOptions } from '../rampAgentOptions';
 
 /** Longest interval the server takes: «Hasta» at most 30 days after «Desde» (31 dates). */
 export const MAX_AVAILABILITY_SPAN_DAYS = 30;
@@ -86,6 +88,8 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
     return () => { active = false; };
   }, []);
 
+  const agentOptions = useMemo(() => rampAgentOptions(catalog.profiles), [catalog.profiles]);
+
   function change(setter, value) {
     setter(value);
     setPending(null);
@@ -147,16 +151,10 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
     </p>}
     {catalog.status === 'ready' && <form className="mt-4 grid gap-4 md:grid-cols-2"
       onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <label className="text-sm font-semibold">Agente
-        <select required value={rampProfileId} disabled={busy || !!pending}
-          onChange={event => change(setRampProfileId, event.target.value)}
-          className="mt-1 w-full rounded-lg border p-2 dark:bg-surface-dark">
-          <option value="">Selecciona un agente</option>
-          {catalog.profiles.map(profile => <option key={profile.id} value={profile.id}>
-            {profile.employeeNumber} · {profile.firstName} {profile.lastName}
-          </option>)}
-        </select>
-      </label>
+      {/* Only an agent of the list: found by name or number (10-dic); '' while none is chosen, so «Registrar» waits. */}
+      <Combobox label="Agente" className="text-sm" value={rampProfileId} options={agentOptions} allowOther={false}
+        placeholder={AGENT_PLACEHOLDER} emptyText={NO_ACTIVE_AGENTS} disabled={busy || !!pending}
+        onChange={value => change(setRampProfileId, value)} />
       <label className="text-sm font-semibold">Tipo
         <select value={type} disabled={busy || !!pending}
           onChange={event => change(setType, event.target.value)}
