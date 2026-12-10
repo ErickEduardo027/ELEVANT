@@ -33,6 +33,9 @@ public static class DependencyInjection
         services.AddScoped<CreateSessionHandler>();
         services.AddScoped<Elevant.Application.Identity.RefreshSession.RefreshSessionHandler>();
         services.AddScoped<Elevant.Application.Identity.ChangePassword.ChangePasswordHandler>();
+        // 10 December 2026 (ADR-0043): the layers of the OCC maps kept in the caller's own account.
+        services.AddScoped<Elevant.Application.Identity.Preferences.GetOccMapLayerPreferencesHandler>();
+        services.AddScoped<Elevant.Application.Identity.Preferences.SaveOccMapLayerPreferencesHandler>();
         services.AddScoped<GetAirlinePortalBootstrapHandler>();
         services.AddScoped<GetAirlinePortalStandingHandler>();
         services.AddScoped<GetAirlineContractsHandler>();

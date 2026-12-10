@@ -33,6 +33,8 @@ public sealed class ElevantDbContext(DbContextOptions<ElevantDbContext> options)
 
     public DbSet<AccountStationScope> AccountStationScopes => Set<AccountStationScope>();
 
+    public DbSet<AccountPreference> AccountPreferences => Set<AccountPreference>();
+
     public DbSet<AccessProfile> AccessProfiles => Set<AccessProfile>();
 
     public DbSet<AccessProfileGrant> AccessProfileGrants => Set<AccessProfileGrant>();

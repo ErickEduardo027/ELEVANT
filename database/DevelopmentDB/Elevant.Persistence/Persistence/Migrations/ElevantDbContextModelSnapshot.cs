@@ -6906,6 +6906,81 @@ namespace Elevant.Infrastructure.Persistence.Migrations
                     b.ToTable("account_permission_grants", "iam");
                 });
 
+            modelBuilder.Entity("Elevant.Domain.Entities.Identity.AccountPreference", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AccountId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.Property<string>("DocumentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)")
+                        .HasColumnName("document_json");
+
+                    b.Property<string>("PreferenceKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("preference_key");
+
+                    b.Property<Guid>("PublicId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier")
+                        .HasColumnName("public_id")
+                        .HasDefaultValueSql("NEWSEQUENTIALID()");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion")
+                        .HasColumnName("row_version");
+
+                    b.Property<short>("SchemaVersion")
+                        .HasColumnType("smallint")
+                        .HasColumnName("schema_version");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(3)
+                        .HasColumnType("datetimeoffset(3)")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("SYSUTCDATETIME()");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PublicId")
+                        .IsUnique();
+
+                    b.HasIndex("AccountId", "PreferenceKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_account_preferences_account_key");
+
+                    b.ToTable("account_preferences", "iam", t =>
+                        {
+                            t.HasCheckConstraint("ck_account_preferences_document", "ISJSON([document_json]) = 1 AND LEN([document_json]) <= 12000");
+
+                            t.HasCheckConstraint("ck_account_preferences_key", "[preference_key] = 'occ-map-layers'");
+
+                            t.HasCheckConstraint("ck_account_preferences_schema_version", "[schema_version] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Elevant.Domain.Entities.Identity.AccountStationScope", b =>
                 {
                     b.Property<long>("Id")
@@ -15494,6 +15569,15 @@ namespace Elevant.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Elevant.Domain.Entities.Identity.AccountPermissionGrant", b =>
+                {
+                    b.HasOne("Elevant.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Elevant.Domain.Entities.Identity.AccountPreference", b =>
                 {
                     b.HasOne("Elevant.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()

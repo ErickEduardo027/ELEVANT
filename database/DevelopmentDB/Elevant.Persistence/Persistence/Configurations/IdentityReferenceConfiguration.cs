@@ -12,7 +12,37 @@ internal static class IdentityReferenceConfiguration
     {
         ConfigureIdentity(modelBuilder);
         ConfigureOrganizations(modelBuilder);
+        ConfigureAccountPreferences(modelBuilder);
         ConfigureReferenceCatalogs(modelBuilder);
+    }
+
+    /// <summary>
+    /// The personal preferences of an account (10 December 2026, ADR-0043): one row per account and key with its
+    /// canonical JSON document; the checks bound what any writer can store (a known key, a JSON of at most 12,000
+    /// characters).
+    /// </summary>
+    private static void ConfigureAccountPreferences(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AccountPreference>(builder =>
+        {
+            builder.ToTable("account_preferences", "iam", table =>
+            {
+                table.HasCheckConstraint("ck_account_preferences_key", "[preference_key] = 'occ-map-layers'");
+                table.HasCheckConstraint("ck_account_preferences_schema_version", "[schema_version] >= 1");
+                table.HasCheckConstraint("ck_account_preferences_document",
+                    "ISJSON([document_json]) = 1 AND LEN([document_json]) <= 12000");
+            });
+            builder.Property(preference => preference.Id).UseIdentityColumn();
+            builder.Property(preference => preference.PreferenceKey).HasMaxLength(64).IsUnicode(false).IsRequired();
+            builder.Property(preference => preference.DocumentJson).IsRequired();
+            builder.HasIndex(preference => new { preference.AccountId, preference.PreferenceKey })
+                .HasDatabaseName("ux_account_preferences_account_key")
+                .IsUnique();
+            builder.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(preference => preference.AccountId)
+                .OnDelete(DeleteBehavior.NoAction);
+        });
     }
 
     private static void ConfigureIdentity(ModelBuilder modelBuilder)

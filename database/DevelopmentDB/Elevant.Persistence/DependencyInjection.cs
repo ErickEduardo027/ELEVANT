@@ -73,6 +73,8 @@ public static class DependencyInjection
         services.AddScoped<IAccountEmailStore, EfAccountEmailStore>();
         services.AddScoped<Elevant.Application.Abstractions.Messaging.IEmailOutboxStore, EfEmailOutboxStore>();
         services.AddScoped<IPasswordChangeStore, EfPasswordChangeStore>();
+        // 10 December 2026 (ADR-0043): the personal preferences of an account (the layers of the OCC maps).
+        services.AddScoped<IAccountPreferencesStore, EfAccountPreferencesStore>();
         services.AddScoped<IActorContextResolver, EfActorContextResolver>();
         services.AddScoped<IGovernanceStore, EfGovernanceStore>();
         services.AddScoped<EfDepartmentGovernanceStore>();
