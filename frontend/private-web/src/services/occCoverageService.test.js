@@ -23,15 +23,15 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe('the coverage board read (G1)', () => {
-  it('always asks who assigned each coverage, and the released ones only when the screen shows them', async () => {
+describe('the coverage board read (G1, 10-dic)', () => {
+  it('always asks who assigned each coverage and what the form needs to explain each choice, and the released ones only when the screen shows them', async () => {
     api.getOccCoverage.mockResolvedValue({ stationId: 's' });
     const signal = new AbortController().signal;
     await loadOccCoverage('s', '2026-11-20', { signal });
     await loadOccCoverage('s', '2026-11-20', { signal, includeReleased: true });
     expect(api.getOccCoverage.mock.calls).toEqual([
-      ['s', '2026-11-20', { signal, includeAssignment: true, includeReleased: false }],
-      ['s', '2026-11-20', { signal, includeAssignment: true, includeReleased: true }],
+      ['s', '2026-11-20', { signal, includeAssignment: true, includeReleased: false, includeEligibility: true }],
+      ['s', '2026-11-20', { signal, includeAssignment: true, includeReleased: true, includeEligibility: true }],
     ]);
   });
 });

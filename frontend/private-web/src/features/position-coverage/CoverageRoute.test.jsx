@@ -43,13 +43,29 @@ function InFrame({ children }) {
 }
 const render = ui => renderView(ui, { wrapper: InFrame });
 
+// Chooses, in the combobox named `label` of `scope`, the option named `name` as a person does: types it and presses
+// Enter. The field takes only an option of its list (10-dic).
+function choose(scope, label, name) {
+  const input = within(scope).getByRole('combobox', { name: label });
+  fireEvent.change(input, { target: { value: name } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  return input;
+}
+
+// The options of a combobox, its list opened as with the down arrow.
+function optionsOf(scope, label) {
+  const input = within(scope).getByRole('combobox', { name: label });
+  if (input.getAttribute('aria-expanded') !== 'true') fireEvent.keyDown(input, { key: 'ArrowDown' });
+  return within(document.getElementById(input.getAttribute('aria-controls'))).getAllByRole('option');
+}
+
 it('assigns stands to an agent and explains every broken rule in Spanish', async () => {
   loadOccCoverage.mockResolvedValueOnce(board);
   createOccCoverage.mockRejectedValueOnce(Object.assign(new Error('La cobertura no cumple las reglas de asignación.'),
     { status: 422, reasons: ['mentor_required'] }));
   render(<CoverageRoute />);
   const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-  fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-1' } });
+  choose(form, 'Agente', 'Riley Ramp');
   expect(within(form).getByText('Menos de 3 meses: va con mentor')).toBeInTheDocument();
   fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
   fireEvent.click(within(form).getByRole('button', { name: 'A2' }));
@@ -87,7 +103,7 @@ it('retries an uncertain coverage with the same key and re-reads the board on a 
     .mockResolvedValueOnce(board);
   render(<CoverageRoute />);
   const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-  fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-1' } });
+  choose(form, 'Agente', 'Riley Ramp');
   fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
   fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
   expect(await screen.findByText('No fue posible completar la acción. Intenta de nuevo.')).toBeInTheDocument();
@@ -195,12 +211,19 @@ it('marks absent or permitless mentors and explains the mentor rules of 2-N23', 
     { status: 422, reasons: ['mentor_absent', 'mentor_permit_required'] }));
   render(<CoverageRoute />);
   const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-  fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-1' } });
-  const mentor = within(form).getByLabelText('Mentor');
-  expect(within(mentor).getByRole('option', { name: 'Mateo Ramp · ausencia aprobada' })).toBeDisabled();
-  expect(within(mentor).getByRole('option', { name: 'Lucía Ramp · carnet vencido' })).toBeDisabled();
-  expect(within(mentor).getByRole('option', { name: 'Pedro Ramp' })).not.toBeDisabled();
-  fireEvent.change(mentor, { target: { value: 'ag-4' } });
+  choose(form, 'Agente', 'Riley Ramp');
+  // 10-dic: who may accompany the trainee comes first; each of the others says why not, and where it is put right.
+  const mentors = optionsOf(form, 'Mentor');
+  expect(mentors.map(option => [option.dataset.value, option.getAttribute('aria-disabled')]))
+    .toEqual([['ag-4', null], ['ag-2', 'true'], ['ag-3', 'true']]);
+  expect(mentors[1]).toHaveAccessibleName(/^Mateo Ramp .*, no se puede elegir: Tiene una ausencia aprobada ese día\. Si va a trabajar, Gestión Humana anula la ausencia/);
+  expect(mentors[2]).toHaveAccessibleName(/^Lucía Ramp .*, no se puede elegir: Le falta: carnet aeroportuario\. Gestión Humana los registra en «Carnets y permisos aeroportuarios»\.$/);
+  expect(within(form).getByRole('group', { name: 'Pueden acompañarlo' })).toHaveTextContent('Pedro Ramp');
+  expect(within(form).getByRole('group', { name: 'No pueden ser mentor' })).toHaveTextContent('Mateo Ramp');
+  // A mentor that cannot be chosen is not chosen by its name either.
+  choose(form, 'Mentor', 'Mateo Ramp');
+  expect(within(form).getByRole('combobox', { name: 'Mentor' })).toHaveAccessibleDescription(/«Mateo Ramp» no se puede elegir/);
+  choose(form, 'Mentor', 'Pedro Ramp');
   fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
   fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
   // The server still decides: a mentor who became absent meanwhile is explained in Spanish.
@@ -318,14 +341,38 @@ it('shows the board as a table and the day coverages as a list', async () => {
   fireEvent.click(bridgeStand);
   expect(bridgeStand).toHaveAttribute('aria-pressed', 'true');
   expect(within(form).getByText('Posiciones (1/3)')).toBeInTheDocument();
-  fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-2' } });
-  const conditions = within(form).getByRole('list', { name: 'Condiciones del agente' });
+  // 10-dic: Riley already covers A1 and A3 for the whole shift and has no bridge qualification for A4, and Mateo is
+  // absent and without a current airport permit: neither can be chosen, and each option says why and where it is put
+  // right.
+  const [riley, mateo] = optionsOf(form, 'Agente');
+  expect(riley).toHaveAccessibleName('Riley Ramp 06:00–14:00 · menos de 3 meses, no se puede elegir: Le falta: '
+    + 'habilitación de puente (puente en A4). Ya cubre A1, A3 (06:00–14:00). Gestión Humana la registra en '
+    + '«Habilitaciones y certificaciones». Para sumarle posiciones, libera esa cobertura en «Coberturas del día» y '
+    + 'asígnaselas todas juntas.');
+  expect(mateo).toHaveAccessibleName(/^Mateo Ramp .*, no se puede elegir: Le falta: carnet aeroportuario\. Tiene una ausencia aprobada ese día\./);
+  choose(form, 'Agente', 'Mateo Ramp');
+  expect(within(form).queryByRole('list', { name: 'Condiciones del agente' })).toBeNull();
+  expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toBeDisabled();
+  expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toHaveAccessibleDescription('Elige un agente.');
+});
+
+it('shows the conditions of the chosen agent, what blocks a coverage asking for attention, never urgency', async () => {
+  const senior = { ...agent, agentId: 'ag-2', name: 'Mateo Ramp', isJunior: false, hasDriverLicense: true,
+    hasBridgeQualification: true };
+  loadOccCoverage.mockResolvedValue({ ...board, agents: [agent, senior] });
+  render(<CoverageRoute />);
+  const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+  choose(form, 'Agente', 'Mateo Ramp');
+  let conditions = within(form).getByRole('list', { name: 'Condiciones del agente' });
   const toneOf = text => within(conditions).getByText(text).closest('[data-occ-status]').dataset.tone;
-  expect(toneOf('Carnet aeroportuario vencido')).toBe('attention');
-  expect(toneOf('Ausencia aprobada')).toBe('attention');
   expect(toneOf('Licencia de conducir')).toBe('active');
   expect(toneOf('Habilitado en puente')).toBe('active');
+  choose(form, 'Agente', 'Riley Ramp');
+  conditions = within(form).getByRole('list', { name: 'Condiciones del agente' });
+  expect(toneOf('Menos de 3 meses: va con mentor')).toBe('attention');
+  expect(toneOf('Sin licencia de conducir')).toBe('neutral');
   expect(conditions.querySelector('[data-tone="urgent"]')).toBeNull();
+  fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
   expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toBeEnabled();
 });
 
@@ -422,15 +469,49 @@ describe('CoverageRoute in English', () => {
     expect(within(day).getByRole('list', { name: 'Coverage type' })).toHaveTextContent('Reinforcement');
     expect(within(day).getByText('No agents are assigned in this terminal yet.')).toBeInTheDocument();
     const form = screen.getByRole('form', { name: 'Assign stands' });
-    expect(within(form).getByText('Up to 3 per agent. The window is the agent’s whole shift.')).toBeInTheDocument();
-    fireEvent.change(within(form).getByLabelText('Agent'), { target: { value: 'ag-1' } });
-    expect(within(form).getByRole('option', { name: 'Riley Ramp · 06:00–14:00 · under 3 months' })).toBeInTheDocument();
+    expect(within(form).getByText('Up to 3 per agent.')).toBeInTheDocument();
+    expect(within(form).getByRole('group', { name: 'Hours' })).toHaveTextContent(
+      'Optional, within the agent’s shift. Without hours, the coverage lasts their whole shift.');
+    expect(within(form).getByRole('button', { name: 'Assign stands' })).toHaveAccessibleDescription(
+      'Choose an agent. Choose at least one stand.');
+    choose(form, 'Agent', 'Riley Ramp');
+    expect(optionsOf(form, 'Agent')[0]).toHaveAccessibleName('Riley Ramp 06:00–14:00 · under 3 months');
+    expect(within(form).getByRole('group', { name: 'Available' })).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Someone missing?' })).toBeInTheDocument();
     expect(within(form).getByText('Under 3 months: works with a mentor')).toBeInTheDocument();
+    expect(within(form).getByText('Without hours, it covers their whole shift: 06:00–14:00.')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Assign stands' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Assign stands' })).toHaveAccessibleDescription('Choose at least one stand.');
     fireEvent.click(within(nav).getByRole('button', { name: 'Configuration' }));
     expect(screen.getByRole('region', { name: 'Stand attributes' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save rules' })).toBeInTheDocument();
     expect(screen.queryByText('Cobertura de posiciones')).toBeNull();
+  });
+
+  it('explains the hours, the agents that cannot be chosen and who is missing in English (10-dic)', async () => {
+    act(() => resetLanguageForTests('en'));
+    const unscoped = { ...agent, agentId: 'ag-4', name: 'Pedro Ramp', employeeNumber: 'DEV-RA-004', isJunior: false,
+      terminalIds: ['t-b'], permits: [] };
+    loadOccCoverage.mockResolvedValue({ ...board, agents: [{ ...agent, terminalIds: ['t-a'], permits: [] }, unscoped],
+      stands: board.stands.map(item => ({ ...item, requiredPermits: [] })),
+      unavailableAgents: [{ agentId: 'ag-9', name: 'Sam Ramp', employeeNumber: 'DEV-RA-009', reason: 'no_shift' }] });
+    render(<LanguageScope><CoverageRoute /></LanguageScope>);
+    const form = await screen.findByRole('form', { name: 'Assign stands' });
+    const options = optionsOf(form, 'Agent');
+    expect(options[1]).toHaveAccessibleName('Pedro Ramp 06:00–14:00, cannot be chosen: No scope in Terminal A. Human '
+      + 'Resources grants it in «Ramp agents» (authorized terminals).');
+    const toggle = within(form).getByRole('button', { name: 'Someone missing? 1 without a shift that day' });
+    fireEvent.click(toggle);
+    expect(within(within(form).getByRole('list', { name: 'Agents not listed' })).getByRole('listitem'))
+      .toHaveTextContent('Sam Ramp · DEV-RA-009: No shift that day.');
+    choose(form, 'Agent', 'Riley Ramp');
+    const hours = within(form).getByRole('group', { name: 'Hours' });
+    fireEvent.change(within(hours).getByLabelText('From'), { target: { value: '12:00' } });
+    fireEvent.change(within(hours).getByLabelText('Until'), { target: { value: '16:00' } });
+    expect(within(hours).getByRole('alert')).toHaveTextContent('Outside the shift of Riley Ramp (06:00–14:00). Type '
+      + 'hours within their shift or leave «From» and «Until» empty.');
+    expect(within(form).getByRole('button', { name: 'Assign stands' })).toHaveAccessibleDescription(
+      'Choose at least one stand. Fix the hours («From» and «Until»).');
   });
 });
 
@@ -507,7 +588,7 @@ describe('when each coverage was assigned and what it covers (G1)', () => {
     createOccCoverage.mockResolvedValueOnce(fresh);
     render(<CoverageRoute />);
     const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-    fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-1' } });
+    choose(form, 'Agente', 'Riley Ramp');
     fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
     fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
 
@@ -577,7 +658,7 @@ it('shows every stand by the code the map draws, without its zero padding, and s
       stand('B01', 't-b')],
     constraints: [{ id: 'c-1', standId: 's-A01', standCode: 'A01', affectedStandId: 's-A02', affectedStandCode: 'A02',
       kind: 'Cancels' }],
-    coverages: [{ id: 'cv-1', agentId: 'ag-1', agentName: 'Riley Ramp', terminalId: 't-a', terminalCode: 'A',
+    coverages: [{ id: 'cv-1', agentId: 'ag-9', agentName: 'Sam Ramp', terminalId: 't-a', terminalCode: 'A',
       stands: [{ standId: 's-A01', code: 'A01' }, { standId: 's-A02', code: 'A02' }], startsAt: '2026-08-19T10:00:00Z',
       endsAt: '2026-08-19T18:00:00Z', mentorAgentId: null, mentorName: null, vehicleCode: null, isReinforcement: false }] };
   loadOccCoverage.mockResolvedValue(padded);
@@ -593,10 +674,10 @@ it('shows every stand by the code the map draws, without its zero padding, and s
   expect(within(form).getByRole('button', { name: 'E2E-XXXX-1' })).toBeInTheDocument();
   expect(within(form).queryByRole('button', { name: /^A0/ })).toBeNull();
   // The command names the stands by their ids, never by the code on screen.
-  fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-1' } });
+  choose(form, 'Agente', 'Riley Ramp');
   fireEvent.click(within(form).getByRole('button', { name: 'A2' }));
   fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
-  await waitFor(() => expect(within(form).getByLabelText('Agente')).toHaveValue(''));
+  await waitFor(() => expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue(''));
   expect(createOccCoverage).toHaveBeenCalledWith(expect.objectContaining({ standIds: ['s-A02'] }),
     { idempotencyKey: expect.any(String) });
 
@@ -621,7 +702,7 @@ describe('the form follows the assignment rules before it is sent (CN-11)', () =
     loadOccCoverage.mockResolvedValue(four);
     render(<CoverageRoute />);
     const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-    fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-2' } });
+    choose(form, 'Agente', 'Mateo Ramp');
     fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
     fireEvent.click(within(form).getByRole('button', { name: 'A2' }));
     expect(within(form).queryByLabelText('Vehículo asignado')).toBeNull();
@@ -645,14 +726,14 @@ describe('the form follows the assignment rules before it is sent (CN-11)', () =
     loadOccCoverage.mockResolvedValue(four);
     render(<CoverageRoute />);
     const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-    fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-1' } });
-    fireEvent.change(within(form).getByLabelText('Mentor'), { target: { value: 'ag-2' } });
+    choose(form, 'Agente', 'Riley Ramp');
+    choose(form, 'Mentor', 'Mateo Ramp');
     fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
     fireEvent.click(within(form).getByRole('button', { name: 'A2' }));
-    fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-2' } });
+    choose(form, 'Agente', 'Mateo Ramp');
     expect(within(form).getByText('Posiciones (0/3)')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'A1' })).toHaveAttribute('aria-pressed', 'false');
-    expect(within(form).queryByLabelText('Mentor')).toBeNull();
+    expect(within(form).queryByRole('combobox', { name: 'Mentor' })).toBeNull();
   });
 
   it('keeps a valid selection after a refused assignment', async () => {
@@ -661,12 +742,243 @@ describe('the form follows the assignment rules before it is sent (CN-11)', () =
       { status: 422, reasons: ['vehicle_required'] }));
     render(<CoverageRoute />);
     const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
-    fireEvent.change(within(form).getByLabelText('Agente'), { target: { value: 'ag-2' } });
+    choose(form, 'Agente', 'Mateo Ramp');
     for (const code of ['A1', 'A2', 'A3']) fireEvent.click(within(form).getByRole('button', { name: code }));
     fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
     await waitFor(() => expect(createOccCoverage).toHaveBeenCalled());
     await waitFor(() => expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toBeEnabled());
     expect(within(form).getByText('Posiciones (3/3)')).toBeInTheDocument();
     expect(within(form).getAllByRole('button', { pressed: true })).toHaveLength(3);
+  });
+});
+
+describe('who can take the coverage, for the hours typed (10-dic)', () => {
+  // A read with includeEligibility: each agent's terminal scope and permits, the permits each stand requires and who
+  // has no shift. Santo Domingo is UTC−4: Riley works 06:00–14:00, Mateo 14:00–22:00, Lucía 06:00–14:00 in terminal B
+  // (with scope in A too) and Pedro 06:00–14:00 without scope in A.
+  const withEligibility = (extra = {}) => ({ ...agent, isJunior: false, terminalIds: ['t-a'], permits: [], ...extra });
+  const people = [
+    withEligibility(),
+    withEligibility({ agentId: 'ag-2', name: 'Mateo Ramp', employeeNumber: 'DEV-RA-002',
+      shiftStartsAt: '2026-08-19T18:00:00Z', shiftEndsAt: '2026-08-20T02:00:00Z' }),
+    withEligibility({ agentId: 'ag-3', name: 'Lucía Ramp', employeeNumber: 'DEV-RA-003', terminalId: 't-b',
+      terminalCode: 'B', terminalIds: ['t-a', 't-b'] }),
+    withEligibility({ agentId: 'ag-4', name: 'Pedro Ramp', employeeNumber: 'DEV-RA-004', terminalIds: ['t-b'] }),
+  ];
+  const unavailableAgents = [
+    { agentId: 'ag-9', name: 'Sam Ramp', employeeNumber: 'DEV-RA-009', reason: 'no_shift' },
+    { agentId: 'ag-10', name: 'Noa Ramp', employeeNumber: 'DEV-RA-010', reason: 'previous_day_shift',
+      shiftStartsAt: '2026-08-19T02:00:00Z', shiftEndsAt: '2026-08-19T10:00:00Z', terminalCode: 'A' },
+  ];
+  const read = { ...board, agents: people, stands: board.stands.map(item => ({ ...item, requiredPermits: [] })),
+    unavailableAgents };
+  const valuesOf = options => options.map(option => [option.dataset.value, option.getAttribute('aria-disabled')]);
+  const missingToggle = form => within(form).getByRole('button', { name: /^¿Falta alguien\?/ });
+  const missingList = form => within(within(form).getByRole('list', { name: 'Agentes que no aparecen' }))
+    .getAllByRole('listitem').map(item => item.textContent);
+  const hoursOf = form => {
+    const hours = within(form).getByRole('group', { name: 'Horario' });
+    return { hours, from: within(hours).getByLabelText('Desde'), until: within(hours).getByLabelText('Hasta') };
+  };
+  const type = (field, value) => fireEvent.change(field, { target: { value } });
+
+  it('lists first who is available for the hours typed and says who is missing and why', async () => {
+    const access = administratorAccess('operations', DepartmentPermissionCodes.operations);
+    loadOccCoverage.mockResolvedValue(read);
+    createOccCoverage.mockResolvedValueOnce(read);
+    render(<DepartmentAccessProvider initialAccess={access} observe={false}><CoverageRoute /></DepartmentAccessProvider>);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    // Without hours, everyone on shift that day: Lucía's shift is in B, with scope in A; Pedro has no scope in A.
+    const options = optionsOf(form, 'Agente');
+    expect(valuesOf(options)).toEqual([['ag-1', null], ['ag-2', null], ['ag-3', null], ['ag-4', 'true']]);
+    expect(options[2]).toHaveAccessibleName('Lucía Ramp 06:00–14:00 · Terminal B');
+    expect(options[3]).toHaveAccessibleName('Pedro Ramp 06:00–14:00, no se puede elegir: No tiene alcance en la '
+      + 'Terminal A. Gestión Humana se lo da en «Agentes de rampa» (terminales autorizadas).');
+    expect(within(form).getByRole('group', { name: 'Disponibles' })).toHaveTextContent('Lucía Ramp');
+    expect(within(form).getByRole('group', { name: 'Con turno, les falta algo' })).toHaveTextContent('Pedro Ramp');
+
+    // «¿Falta alguien?» says how many are not in the list and, unfolded, why each one is not.
+    const toggle = missingToggle(form);
+    expect(toggle).toHaveTextContent('¿Falta alguien? 2 sin turno ese día');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(form).queryByRole('list', { name: 'Agentes que no aparecen' })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(missingList(form)).toEqual(['Sam Ramp · DEV-RA-009: Sin turno ese día.', 'Noa Ramp · DEV-RA-010: Su turno de '
+      + 'noche empezó el día anterior (22:00–06:00 (+1), Terminal A): se cubre en la fecha 18/08/2026.']);
+    expect(within(form).getByText(/^Los turnos los programa Gestión Humana en «Horarios y disponibilidad»/))
+      .toBeInTheDocument();
+    expect(within(form).getByRole('link', { name: 'Abrir Planificación' }))
+      .toHaveAttribute('href', '/admin-occ/planning?date=2026-08-19');
+
+    // With hours, only those whose shift holds them; the others join the missing, with their shift.
+    const { from, until } = hoursOf(form);
+    type(from, '15:00');
+    type(until, '18:00');
+    expect(valuesOf(optionsOf(form, 'Agente'))).toEqual([['ag-2', null]]);
+    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 5 sin turno en ese horario');
+    expect(missingList(form).slice(0, 3)).toEqual(['Riley Ramp · DEV-RA-001: Turno 06:00–14:00: no cubre 15:00–18:00.',
+      'Lucía Ramp · DEV-RA-003: Turno 06:00–14:00: no cubre 15:00–18:00.',
+      'Pedro Ramp · DEV-RA-004: Turno 06:00–14:00: no cubre 15:00–18:00.']);
+    // Hours nobody's shift holds: the list says so.
+    type(from, '23:00');
+    type(until, '23:30');
+    expect(within(form).getByText('Nadie tiene turno en ese horario.')).toBeInTheDocument();
+    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 6 sin turno en ese horario');
+
+    // The hours typed are the coverage's window, sent as instants.
+    type(from, '15:00');
+    type(until, '18:00');
+    choose(form, 'Agente', 'Mateo Ramp');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+    await waitFor(() => expect(createOccCoverage).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'ag-2',
+      date: '2026-08-19', standIds: ['s-A01'], startsAt: '2026-08-19T19:00:00.000Z', endsAt: '2026-08-19T22:00:00.000Z' }),
+    { idempotencyKey: expect.any(String) }));
+  });
+
+  it('sends no hours without them: the coverage is the agent’s whole shift', async () => {
+    loadOccCoverage.mockResolvedValue(read);
+    createOccCoverage.mockResolvedValueOnce(read);
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const { hours } = hoursOf(form);
+    expect(hours).toHaveTextContent('Opcional, dentro del turno del agente. Sin horas, la cobertura dura todo su turno.');
+    choose(form, 'Agente', 'Riley Ramp');
+    expect(hours).toHaveTextContent('Sin horas, cubre todo su turno: 06:00–14:00.');
+    expect(within(form).getByLabelText(/^Refuerzo \(segundo agente en posiciones ya cubiertas; si es solo por unas horas/))
+      .not.toBeChecked();
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+    await waitFor(() => expect(createOccCoverage).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'ag-1',
+      startsAt: null, endsAt: null }), { idempotencyKey: expect.any(String) }));
+  });
+
+  it('warns about the hours in the field before anything is sent', async () => {
+    loadOccCoverage.mockResolvedValue(read);
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const { hours, from, until } = hoursOf(form);
+    const submit = within(form).getByRole('button', { name: 'Asignar posiciones' });
+    choose(form, 'Agente', 'Riley Ramp');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    expect(submit).toBeEnabled();
+    // One of the two: the API takes both or neither.
+    type(from, '08:00');
+    expect(within(hours).getByRole('status')).toHaveTextContent('Escribe también la hora de fin («Hasta»).');
+    expect(submit).toBeDisabled();
+    expect(submit).toHaveAccessibleDescription('Corrige el horario («Desde» y «Hasta»).');
+    // Outside the chosen agent's shift, which it names; the field that leaves it is the one marked.
+    type(until, '16:00');
+    expect(within(hours).getByRole('alert')).toHaveTextContent('Fuera del turno de Riley Ramp (06:00–14:00). Escribe '
+      + 'horas dentro de su turno o deja vacíos «Desde» y «Hasta».');
+    expect(until).toHaveAttribute('aria-invalid', 'true');
+    expect(from).not.toHaveAttribute('aria-invalid');
+    expect(until).toHaveAccessibleDescription(/Fuera del turno de Riley Ramp/);
+    // The kept agent says it too, in the list.
+    expect(optionsOf(form, 'Agente')[0]).toHaveAccessibleName(/Su turno, 06:00–14:00, no cubre 08:00–16:00\.$/);
+    // The same time, an end earlier on the clock past 16 h, more than 16 h.
+    type(until, '08:00');
+    expect(within(hours).getByRole('alert')).toHaveTextContent('«Hasta» debe ser posterior a «Desde».');
+    type(until, '07:00');
+    expect(within(hours).getByRole('alert')).toHaveTextContent('«Hasta» es anterior a «Desde»: si termina al día '
+      + 'siguiente duraría 23 h, y el máximo es 16 h.');
+    type(from, '05:00');
+    type(until, '23:00');
+    expect(within(hours).getByRole('alert')).toHaveTextContent('Dura 18 h y el máximo es 16 h.');
+    expect(submit).toBeDisabled();
+    // Inside the shift: nothing to say, and the button can be pressed.
+    type(from, '08:00');
+    type(until, '12:00');
+    expect(within(hours).queryByRole('alert')).toBeNull();
+    expect(within(hours).getByRole('status')).toBeEmptyDOMElement();
+    expect(from).not.toHaveAttribute('aria-invalid');
+    expect(until).not.toHaveAttribute('aria-invalid');
+    expect(submit).toBeEnabled();
+    expect(createOccCoverage).not.toHaveBeenCalled();
+  });
+
+  it('says when the hours end the next day, inside a night shift', async () => {
+    const night = withEligibility({ agentId: 'ag-5', name: 'Nora Ramp', employeeNumber: 'DEV-RA-005',
+      shiftStartsAt: '2026-08-20T02:00:00Z', shiftEndsAt: '2026-08-20T10:00:00Z' });
+    loadOccCoverage.mockResolvedValue({ ...read, agents: [night] });
+    createOccCoverage.mockResolvedValueOnce({ ...read, agents: [night] });
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const { hours, from, until } = hoursOf(form);
+    choose(form, 'Agente', 'Nora Ramp');
+    expect(hours).toHaveTextContent('Sin horas, cubre todo su turno: 22:00–06:00 (+1).');
+    type(from, '23:00');
+    type(until, '03:00');
+    expect(within(hours).getByRole('status')).toHaveTextContent('Termina al día siguiente (+1).');
+    // A time after midnight is the next day's, within the night shift.
+    type(from, '01:00');
+    expect(within(hours).getByRole('status')).toHaveTextContent('Es del día siguiente (+1), dentro de su turno de noche.');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+    await waitFor(() => expect(createOccCoverage).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'ag-5',
+      startsAt: '2026-08-20T05:00:00.000Z', endsAt: '2026-08-20T07:00:00.000Z' }), { idempotencyKey: expect.any(String) }));
+  });
+
+  it('lists the agents of the other terminal too, their scope left to the server on an API before 10-dic', async () => {
+    // No terminalIds, unavailableAgents or requiredPermits: what the API answered before 10-dic.
+    const bridged = { ...agent, agentId: 'ag-2', name: 'Mateo Ramp', employeeNumber: 'DEV-RA-002', isJunior: false,
+      hasBridgeQualification: true };
+    const inB = { ...agent, agentId: 'ag-3', name: 'Lucía Ramp', employeeNumber: 'DEV-RA-003', isJunior: false,
+      terminalId: 't-b', terminalCode: 'B', hasBridgeQualification: true };
+    loadOccCoverage.mockResolvedValue({ ...board, agents: [agent, bridged, inB] });
+    render(<CoverageRoute />);
+    let form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    expect(valuesOf(optionsOf(form, 'Agente'))).toEqual([['ag-1', null], ['ag-2', null], ['ag-3', null]]);
+    expect(within(form).getByRole('group', { name: 'Turno en otra terminal (su alcance se comprueba al asignar)' }))
+      .toHaveTextContent('Lucía Ramp');
+    // Without the board saying who has no shift, the general rule.
+    fireEvent.click(missingToggle(form));
+    expect(missingToggle(form)).toHaveTextContent(/^¿Falta alguien\?$/);
+    expect(within(form).getByText('La lista solo trae a los agentes de rampa activos con turno ese día en una terminal '
+      + 'activa de la estación.')).toBeInTheDocument();
+    expect(within(form).queryByRole('list', { name: 'Agentes que no aparecen' })).toBeNull();
+    // Without access to Planificación, no link to it.
+    expect(within(form).queryByRole('link', { name: 'Abrir Planificación' })).toBeNull();
+
+    // Terminal B no longer lists everyone as it did: it requires the bridge qualification, which Riley lacks.
+    fireEvent.click(screen.getByRole('button', { name: 'Terminal B' }));
+    form = screen.getByRole('form', { name: 'Asignar posiciones' });
+    const options = optionsOf(form, 'Agente');
+    expect(valuesOf(options)).toEqual([['ag-3', null], ['ag-2', null], ['ag-1', 'true']]);
+    expect(options[1]).toHaveAccessibleName('Mateo Ramp 06:00–14:00 · Terminal A');
+    expect(options[2]).toHaveAccessibleName('Riley Ramp 06:00–14:00 · menos de 3 meses · Terminal A, no se puede '
+      + 'elegir: Le falta: habilitación de puente (la exige la Terminal B). Gestión Humana la registra en «Habilitaciones '
+      + 'y certificaciones».');
+  });
+
+  it('keeps what the last read said of each agent after a command, until the board is read again', async () => {
+    const plain = item => {
+      const copy = { ...item };
+      delete copy.terminalIds;
+      delete copy.permits;
+      return copy;
+    };
+    // The board a command answers: without the keys of a read with includeEligibility.
+    const answered = { ...board, agents: people.map(plain),
+      stands: [stand('A01', 't-a', { coveredBy: ['Riley Ramp'] }), ...board.stands.slice(1)],
+      coverages: [{ id: 'cv-1', agentId: 'ag-1', agentName: 'Riley Ramp', terminalId: 't-a', terminalCode: 'A',
+        stands: [{ standId: 's-A01', code: 'A01' }], startsAt: '2026-08-19T10:00:00Z', endsAt: '2026-08-19T18:00:00Z',
+        mentorAgentId: null, mentorName: null, vehicleCode: null, isReinforcement: false }] };
+    // The read after the command does not answer in this case.
+    loadOccCoverage.mockResolvedValueOnce(read).mockReturnValueOnce(new Promise(() => {}));
+    createOccCoverage.mockResolvedValueOnce(answered);
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    choose(form, 'Agente', 'Riley Ramp');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+    expect(await screen.findByText('Posición A1 asignada a Riley Ramp.')).toBeInTheDocument();
+    await waitFor(() => expect(loadOccCoverage).toHaveBeenCalledTimes(2));
+    const options = optionsOf(form, 'Agente');
+    expect(valuesOf(options)).toEqual([['ag-2', null], ['ag-3', null], ['ag-1', 'true'], ['ag-4', 'true']]);
+    expect(options[2]).toHaveAccessibleName(/Ya cubre A1 \(06:00–14:00\)\./);
+    expect(options[3]).toHaveAccessibleName(/No tiene alcance en la Terminal A\./);
+    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 2 sin turno ese día');
   });
 });

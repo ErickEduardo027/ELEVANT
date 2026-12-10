@@ -11,7 +11,7 @@ import { OCC_CLASSES } from '../occ-ui/classes';
 import OccButton from '../occ-ui/OccButton';
 import OccDataTable from '../occ-ui/OccDataTable';
 import OccEmptyState from '../occ-ui/OccEmptyState';
-import { OccSelectField, OccTextField, occControlClass } from '../occ-ui/OccField';
+import { OccComboboxField, OccSelectField, OccTextField, occControlClass } from '../occ-ui/OccField';
 import OccGlyph from '../occ-ui/OccGlyph';
 import OccPanel, { OccRemoteView } from '../occ-ui/OccPanel';
 import OccPlate from '../occ-ui/OccPlate';
@@ -29,6 +29,8 @@ import {
   addOccStandConstraint, createOccCoverage, describeReasons, loadOccCoverage, releaseOccCoverage,
   removeOccStandConstraint, updateOccStandAttributes, updateOccTerminalRules,
 } from '../../services/occCoverageService';
+import { CoverageWindowFields, MissingAgents, useCoverageChoices } from './CoverageChoices';
+import { STANDS_WITHOUT_VEHICLE } from './coverageEligibility';
 import { coverageMessages } from './coverageMessages';
 import { orderCoverageBoard } from './coverageOrder';
 
@@ -40,8 +42,6 @@ const STATE_SLAB = 'rounded-md border border-occ-line bg-occ-panel text-occ-text
 // A check box on its label: the box in cyan once ticked (it is chosen), 32 px high with a mouse and 44 px on touch.
 const CHECK = 'inline-flex min-h-8 items-start gap-2 py-1.5 text-sm text-occ-text [@media(pointer:coarse)]:min-h-11';
 const CHECKBOX = 'mt-0.5 h-4 w-4 shrink-0 accent-occ-accent';
-// PositionCoveragePolicy.StandsWithoutVehicle: more stands than this need a driver licence and a vehicle.
-const STANDS_WITHOUT_VEHICLE = 2;
 // The same box inside a table row, beside its short word.
 const FLAG = 'inline-flex items-center gap-1.5 text-sm text-occ-text [@media(pointer:coarse)]:min-h-11';
 const FLAG_BOX = 'h-4 w-4 shrink-0 accent-occ-accent';
@@ -116,6 +116,38 @@ function withKnownAssignments(next, previous) {
   };
 }
 
+// What a read with includeEligibility adds to the board (10-dic), by agent, by stand and for the board.
+const AGENT_ELIGIBILITY_KEYS = Object.freeze(['permits', 'airportPermitValidUntil', 'driverLicenseValidUntil',
+  'bridgeQualificationValidUntil', 'terminalIds']);
+
+/**
+ * Nor does it say what the form needs to explain each choice (10-dic): the permits and scopes of each agent, the
+ * permits each stand requires and who has no shift. A coverage command changes none of them, so the board keeps what
+ * the last read of the same station and date said, until the next read. Only a key the last read had is carried: an
+ * agent without an expiry had no such document.
+ */
+function withKnownEligibility(next, previous) {
+  if (!next || !previous || next.stationId !== previous.stationId || next.date !== previous.date) return next;
+  if (!Array.isArray(previous.unavailableAgents) || Array.isArray(next.unavailableAgents)) return next;
+  const agents = new Map((previous.agents ?? []).map(item => [item.agentId, item]));
+  const stands = new Map((previous.stands ?? []).map(item => [item.standId, item]));
+  return {
+    ...next,
+    agents: (next.agents ?? []).map(item => {
+      const before = agents.get(item.agentId);
+      if (!before) return item;
+      const carried = Object.fromEntries(AGENT_ELIGIBILITY_KEYS.filter(key => before[key] !== undefined)
+        .map(key => [key, before[key]]));
+      return { ...carried, ...item };
+    }),
+    stands: (next.stands ?? []).map(item => {
+      const before = stands.get(item.standId);
+      return item.requiredPermits || !before?.requiredPermits ? item : { ...item, requiredPermits: before.requiredPermits };
+    }),
+    unavailableAgents: previous.unavailableAgents,
+  };
+}
+
 /** What a refused command breaks: the amber slab with its triangle, the service's sentence and each broken rule. */
 function Reasons({ error }) {
   if (!error) return null;
@@ -151,40 +183,53 @@ function AgentConditions({ agent }) {
 }
 
 /**
- * Form to hand an agent their stands for the shift; the server applies Pillier's rules. One intent keeps its
- * Idempotency-Key while OCC retries the same coverage after an uncertain answer (3-J), so a lost answer never turns
- * into «El agente ya cubre posiciones en ese horario».
+ * Form to hand an agent their stands for the shift, or for some hours of it («Desde», «Hasta», 10-dic); the server
+ * applies Pillier's rules. The form already applies them with the board (coverageEligibility.js): «Agente» lists first
+ * who is available for those hours, explains on each of the others what they lack, and «¿Falta alguien?» says who is
+ * not in the list and why. One intent keeps its Idempotency-Key while OCC retries the same coverage after an uncertain
+ * answer (3-J), so a lost answer never turns into «El agente ya cubre posiciones en ese horario».
  */
-function CoverageForm({ board, terminal, date, onDone, onStale }) {
-  const { t, locale } = useTranslation(coverageMessages);
+function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
+  const { t } = useTranslation(coverageMessages);
+  // The shifts, coverages and hours of the form are those of the board's date: what it sends is what it shows, even
+  // while the board of a date just picked is on its way.
+  const date = board.date ?? shownDate;
   const bridgeMarkId = useId();
   const limitId = useId();
-  const agents = board.agents.filter(agent => agent.terminalId === terminal.terminalId || terminal.code === 'B');
   const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId && stand.isActive);
   const [agentId, setAgentId] = useState('');
   const [picked, setSelected] = useState([]);
   const [mentorId, setMentorId] = useState('');
   const [vehicle, setVehicle] = useState('');
   const [reinforcement, setReinforcement] = useState(false);
+  const [from, setFrom] = useState('');
+  const [until, setUntil] = useState('');
+  const [missingOpen, setMissingOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const creation = useRef(createCommandKeyHolder());
-  const agent = board.agents.find(item => item.agentId === agentId);
-  const mentors = board.agents.filter(item => !item.isJunior && item.agentId !== agentId);
+  // An agent or a mentor a re-read no longer lists is no longer chosen: the form never sends what it does not show.
+  const agent = board.agents.find(item => item.agentId === agentId) ?? null;
+  const chosenAgentId = agent ? agentId : '';
+  const chosenMentorId = board.agents.some(item => item.agentId === mentorId && item.agentId !== chosenAgentId)
+    ? mentorId : '';
   const max = terminal.maxStandsPerAgent;
   // CN-11: never more stands than the terminal allows, and only stands still active here (a re-read can change both).
   const selected = picked.filter(id => stands.some(stand => stand.standId === id)).slice(0, max);
   const atLimit = selected.length >= max;
   // The server's rule (vehicle_required): more than STANDS_WITHOUT_VEHICLE stands need a licence and a vehicle.
   const needsVehicle = selected.length > STANDS_WITHOUT_VEHICLE;
+  const { span, agentOptions, missing, knowsUnavailable, readsHours, mentorOptions } = useCoverageChoices({ board,
+    terminal, date, from, until, standIds: selected, agentId: chosenAgentId });
+  const windowBlocks = span.typed && span.problem !== null;
   const toggle = id => setSelected(() => {
     if (selected.includes(id)) return selected.filter(item => item !== id);
     return selected.length >= max ? selected : [...selected, id];
   });
   // Another agent starts over: their stands and mentor are chosen for them, never carried from the previous agent.
-  // The first choice of an agent keeps the stands already ticked.
+  // The first choice of an agent keeps the stands already ticked, and the hours stay: they chose the list.
   const chooseAgent = id => {
-    if (agentId && id !== agentId) {
+    if (chosenAgentId && id !== chosenAgentId) {
       setSelected([]);
       setMentorId('');
       setVehicle('');
@@ -195,10 +240,13 @@ function CoverageForm({ board, terminal, date, onDone, onStale }) {
 
   const submit = async event => {
     event.preventDefault();
+    if (!chosenAgentId || selected.length === 0 || windowBlocks) return;
     setBusy(true);
     setError(null);
-    const command = { stationId: board.stationId, date, agentId, terminalId: terminal.terminalId, standIds: selected,
-      mentorAgentId: mentorId || null, vehicleCode: vehicle.trim() || null, isReinforcement: reinforcement };
+    // Typed hours are the window; without them the server takes the agent's whole shift.
+    const command = { stationId: board.stationId, date, agentId: chosenAgentId, terminalId: terminal.terminalId,
+      standIds: selected, startsAt: span.typed ? span.startsAt : null, endsAt: span.typed ? span.endsAt : null,
+      mentorAgentId: chosenMentorId || null, vehicleCode: vehicle.trim() || null, isReinforcement: reinforcement };
     try {
       const result = await creation.current.run('create', command,
         key => createOccCoverage(command, { idempotencyKey: key }));
@@ -219,21 +267,19 @@ function CoverageForm({ board, terminal, date, onDone, onStale }) {
   };
 
   const rules = terminal.requiresBridgeQualification ? 'form.rulesWithBridge' : 'form.rules';
+  const footer = (
+    <MissingAgents missing={missing} knowsUnavailable={knowsUnavailable} typed={readsHours} date={date}
+      open={missingOpen} onToggle={() => setMissingOpen(value => !value)} />
+  );
   return (
     <OccPanel title={t('form.label')} meta={t('terminal', { code: terminal.code })}>
       <form onSubmit={submit} aria-label={t('form.label')} className="flex flex-col gap-3 p-3">
         <p className="text-xs text-occ-muted">{t(rules, { max: terminal.maxStandsPerAgent })}</p>
-        <OccSelectField label={t('form.agent')} value={agentId} onChange={event => chooseAgent(event.target.value)} required>
-          <option value="">{t('form.chooseAgent')}</option>
-          {agents.map(item => (
-            <option key={item.agentId} value={item.agentId}>
-              {t(item.isJunior ? 'form.juniorAgentOption' : 'form.agentOption', {
-                name: item.name, start: formatClock(item.shiftStartsAt, locale, BUSINESS_TIME_ZONE),
-                end: formatClock(item.shiftEndsAt, locale, BUSINESS_TIME_ZONE),
-              })}
-            </option>
-          ))}
-        </OccSelectField>
+        <CoverageWindowFields from={from} until={until} onFromChange={setFrom} onUntilChange={setUntil} span={span}
+          agent={agent} date={date} />
+        <OccComboboxField label={t('form.agent')} value={chosenAgentId} onChange={chooseAgent} options={agentOptions}
+          placeholder={t('form.agentPlaceholder')} required footer={footer}
+          emptyText={t(board.agents.length > 0 ? 'form.agentEmptyWindow' : 'form.agentEmpty')} />
         {agent && <AgentConditions agent={agent} />}
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium text-occ-muted">
@@ -265,16 +311,11 @@ function CoverageForm({ board, terminal, date, onDone, onStale }) {
             <p className="text-xs text-occ-muted"><span aria-hidden="true">⌁ </span><span id={bridgeMarkId}>{t('form.bridgeMark')}</span></p>
           )}
         </fieldset>
-        {(agent?.isJunior || mentorId) && (
-          <OccSelectField label={t('form.mentor')} value={mentorId} onChange={event => setMentorId(event.target.value)}>
-            <option value="">{t('form.noMentor')}</option>
-            {/* 2-N23: a mentor who is absent or without a current airport permit cannot accompany anyone. */}
-            {mentors.map(item => (
-              <option key={item.agentId} value={item.agentId} disabled={item.isAbsent || !item.hasAirportPermit}>
-                {item.name}{item.isAbsent ? t('form.mentorAbsent') : ''}{!item.hasAirportPermit ? t('form.mentorWithoutPermit') : ''}
-              </option>
-            ))}
-          </OccSelectField>
+        {/* 2-N23: a mentor who is junior, absent, without a current airport permit or without a shift that holds the
+            window cannot accompany anyone: each says why. */}
+        {(agent?.isJunior || chosenMentorId) && (
+          <OccComboboxField label={t('form.mentor')} value={chosenMentorId} onChange={setMentorId} options={mentorOptions}
+            placeholder={t('form.mentorPlaceholder')} clearable />
         )}
         {needsVehicle && (
           <OccTextField label={t('form.vehicle')} value={vehicle} maxLength={32} onChange={event => setVehicle(event.target.value)}
@@ -285,10 +326,14 @@ function CoverageForm({ board, terminal, date, onDone, onStale }) {
           {t('form.reinforcement')}
         </label>
         <Reasons error={error} />
-        <OccButton type="submit" variant="primary" className="self-start" busy={busy} busyLabel={t('form.saving')}
-          disabled={!agentId || selected.length === 0}>
-          {t('form.submit')}
-        </OccButton>
+        <div className="flex flex-col items-start gap-1">
+          <OccButton type="submit" variant="primary" busy={busy} busyLabel={t('form.saving')}
+            disabled={!chosenAgentId || selected.length === 0 || windowBlocks}
+            disabledReason={[!chosenAgentId && t('form.missing.agent'), selected.length === 0 && t('form.missing.stands'),
+              windowBlocks && t('form.missing.window')]}>
+            {t('form.submit')}
+          </OccButton>
+        </div>
       </form>
     </OccPanel>
   );
@@ -731,9 +776,10 @@ export default function CoverageRoute() {
   useEffect(() => { shown.current = board; }, [board]);
   const terminal = useMemo(() => board?.terminals.find(item => item.code === terminalCode) ?? board?.terminals[0],
     [board, terminalCode]);
-  // A command answers the board without who assigned each coverage (G1): what the last read said is kept.
+  // A command answers the board without who assigned each coverage (G1) and without what explains each choice of the
+  // form (10-dic): what the last read said is kept.
   const onChange = useCallback(next => setState(value => ({ status: 'success',
-    board: orderCoverageBoard(withKnownAssignments(next, value.board)) })), []);
+    board: orderCoverageBoard(withKnownEligibility(withKnownAssignments(next, value.board), value.board)) })), []);
   // A refused change because the data moved meanwhile reads the board again before a new attempt.
   const onStale = useCallback(() => { void live.current(); }, []);
   // G1: the coverages a creation added say «Recién asignada» for a few seconds, and the board is read again to tell

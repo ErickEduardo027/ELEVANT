@@ -108,11 +108,14 @@ async function guarded(request) {
 
 /**
  * The coverage board of a station and date. G1: it always asks when and by whom OCC assigned each coverage, which the
- * screen shows beside «Cubierta por»; `includeReleased` also asks for the coverages of the date OCC released.
+ * screen shows beside «Cubierta por»; `includeReleased` also asks for the coverages of the date OCC released. 10-dic:
+ * it always asks what the form needs to explain each choice before sending it (`includeEligibility`: the permits each
+ * stand requires, each agent's permits, expiries and terminal scopes, and the agents the board does not list, with
+ * why). An API before that answers without those keys, and the screen falls back to the board's has-flags.
  */
 export const loadOccCoverage = (stationId, date, { signal, includeReleased = false } = {}) =>
   guarded(() => client().getOccCoverage(stationId, date, { signal, includeAssignment: true,
-    includeReleased: includeReleased === true }));
+    includeReleased: includeReleased === true, includeEligibility: true }));
 
 /** Hands an agent their stands; the intent's key replays a creation whose answer was lost (3-J). */
 export const createOccCoverage = (command, { idempotencyKey } = {}) =>
