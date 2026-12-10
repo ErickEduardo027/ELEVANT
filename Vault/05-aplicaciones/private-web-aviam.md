@@ -3779,15 +3779,16 @@ el snapshot de OpenAPI ni el cliente generado.
     pasar el ratón, al llegar con las flechas o al tocarla. Hay grupos con
     encabezado y un pie opcional. La lista flota con `position: fixed` junto a
     su campo, así que un panel no la recorta.
-  - Los textos propios del campo siguen el trato de la pantalla y, dentro de
-    un `LanguageScope` en inglés (Usuarios del OCC), el inglés.
+  - Los textos propios del campo siguen el trato de la pantalla, y van en
+    inglés en una pantalla del marco del OCC cuya cuenta eligió inglés (los
+    perfiles operativos de `/admin-occ/users`).
   - `OccButton` acepta `disabledReason`, y
     [`DisabledReason`](../../frontend/private-web/src/components/DisabledReason.jsx)
     hace lo mismo para otros botones: mientras el botón está deshabilitado, el
     motivo se lee junto a él y es su descripción accesible.
   - Contratos («Nombre del servicio») conserva «Otro»; un texto libre ya no se
     revierte en silencio, se queda con su error.
-- **Listas convertidas fuera del OCC.**
+- **Listas convertidas.**
   - Gestión Humana: el agente de «Registrar carnet o permiso», «Registrar
     habilitación de equipo» y «Registrar solicitud» se busca por nombre o por
     número de empleado (antes la etiqueta empezaba por el número y escribir el
@@ -3795,13 +3796,16 @@ el snapshot de OpenAPI ni el cliente generado.
     de un registro que se renueva se ve como opción que no se puede elegir, con
     su motivo, y el registro espera a que se elija otro
     ([opciones](../../frontend/private-web/src/features/human-resources/rampAgentOptions.js)).
-  - «Perfiles operativos» de los usuarios del Centro de Operaciones (en el
-    OCC, `/admin-occ/users`): el supervisor lista «Sin supervisor», quién puede supervisar y, con su motivo, quién no:
-    el agente que se edita, un perfil inactivo o uno que depende de él en la
-    cadena de supervisión. Son las reglas que aplica el servidor al guardar
-    (`supervisor_invalid`, `supervisor_cycle`). «Sin supervisor» es una opción y
-    ya no el valor vacío: un nombre mal escrito no borra el supervisor, y
-    «Guardar perfil» vuelve al campo sin enviar
+  - Supervisor de un agente de rampa, en «Agentes de rampa» de Gestión Humana
+    y en la pestaña «Perfiles operativos» de los usuarios del Centro de
+    Operaciones (`/admin-occ/users`): la lista ofrece «Sin supervisor» y quién
+    puede supervisar, y muestra con su motivo a quien no: el agente que se
+    edita, un perfil inactivo (salvo el supervisor inactivo que ya tenía, que el
+    servidor conserva) o uno que depende de él en la cadena de supervisión. Son
+    las reglas que aplica el servidor al guardar (`supervisor_invalid`,
+    `supervisor_cycle`). «Sin supervisor» es una opción y ya no el valor vacío:
+    un nombre mal escrito no borra el supervisor, y «Guardar perfil» vuelve al
+    campo sin enviar
     ([opciones](../../frontend/private-web/src/features/human-resources/users/supervisorChoice.js)).
   - «Estaciones» de Superadministración: la zona horaria se elige entre las
     zonas IANA que conoce el navegador (`Intl.supportedValuesOf('timeZone')`),
@@ -3821,8 +3825,8 @@ el snapshot de OpenAPI ni el cliente generado.
   ([colocación](../../frontend/private-web/src/components/floatingPlacement.js)).
 
 Se verificó con pruebas de componentes de cada lista y de cada formulario
-(búsqueda por nombre y por número, elección exacta, valor heredado visible y
-envío bloqueado mientras falta) y con la spec visual
+(búsqueda por nombre y por número, elección exacta, valor heredado visible
+donde lo hay y envío bloqueado mientras falta) y con la spec visual
 [`listas-exactas.spec.mjs`](../../frontend/private-web/tests/visual/occ/listas-exactas.spec.mjs)
 del proyecto `occ`, en tema oscuro y claro, sobre el supervisor de
 `/admin-occ/users` con sesión sintética y API simulada. Los formularios de
