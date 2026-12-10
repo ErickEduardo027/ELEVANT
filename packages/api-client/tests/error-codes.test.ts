@@ -192,4 +192,17 @@ describe("Problem Details codes", () => {
       "protected_user"])
       expect(ELEVANT_API_ERROR_CODES).toContain(code);
   });
+
+  it("knows invalid_preferences of the OCC map layers kept in the account (10 December 2026)", () => {
+    // A set the rules refuse; a version other than the stored one, a reused key and an inactive account keep the common
+    // codes.
+    for (const code of ["invalid_preferences", "version_conflict", "idempotency_conflict", "idempotency_key_required",
+      "forbidden"]) expect(ELEVANT_API_ERROR_CODES).toContain(code);
+    expect(ELEVANT_API_ERROR_CODES.filter(code => code === "invalid_preferences")).toHaveLength(1);
+    // Each reason the API gives for it reaches the screens.
+    for (const reason of ["missing_scope", "unknown_screen", "invalid_layer_key", "too_many_layers",
+      "invalid_expected_version", "document_too_large"]) expect(ELEVANT_RULE_REASONS).toContain(reason);
+    expect(new Set(ELEVANT_RULE_REASONS).size).toBe(ELEVANT_RULE_REASONS.length);
+    expect(new Set(ELEVANT_API_ERROR_CODES).size).toBe(ELEVANT_API_ERROR_CODES.length);
+  });
 });

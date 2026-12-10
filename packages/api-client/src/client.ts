@@ -287,7 +287,15 @@ import {
   type VerifyCommercialRequestAirlineCommand,
 } from "./commercialRequests";
 import {
+  isOccMapLayerPreferences,
+  normalizedOccMapLayerPreferencesSave,
+  type SaveOccMapLayerPreferencesCommand,
+} from "./mapPreferences";
+import {
   getGetAccountChangesUrl,
+  getGetOccMapLayerPreferencesUrl,
+  getSaveOccMapLayerPreferencesUrl,
+  type OccMapLayerPreferencesResponse,
   getGetAirlineContractsUrl,
   getGetAirlineOperationsUrl,
   getGetAirlineOperationUrl,
@@ -1049,6 +1057,17 @@ export interface ElevantApiClient {
     parameters?: GetAccountChangesParams,
     options?: GetAccountChangesOptions,
   ): Promise<AccountChangeListResponse>;
+  /**
+   * «Capas» of the OCC maps the session's own account keeps (10 December 2026, ADR-0043): the general set, each screen's
+   * and the version of the next save (null, with no choice, while nothing is saved). An older API answers 404.
+   */
+  getOccMapLayerPreferences(options?: GetHumanResourcesReportOptions): Promise<OccMapLayerPreferencesResponse>;
+  /**
+   * Replaces the whole saved set and answers it as stored, with its new version. A retry sends the same key and the
+   * same command; `version_conflict` (409) means read again and rebase, and `invalid_preferences` names its `reasons`.
+   */
+  saveOccMapLayerPreferences(command: SaveOccMapLayerPreferencesCommand, idempotencyKey: string,
+    options?: GetHumanResourcesReportOptions): Promise<OccMapLayerPreferencesResponse>;
   createSession(
     request: CreateSessionRequest,
     options?: CreateSessionOptions,
@@ -6253,6 +6272,18 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
       if (!isAccountChangeListResponse(result.data, after, limit, fromLatest))
         throw malformedResponse(result.status);
       return result.data;
+    },
+    async getOccMapLayerPreferences(options?: GetHumanResourcesReportOptions) {
+      const result = await execute(getGetOccMapLayerPreferencesUrl(), { ...options, method: "GET" }, true);
+      if (result.status !== 200 || !isOccMapLayerPreferences(result.data)) throw malformedResponse(result.status);
+      return result.data;
+    },
+    async saveOccMapLayerPreferences(command: SaveOccMapLayerPreferencesCommand, idempotencyKey: string,
+      options?: GetHumanResourcesReportOptions) {
+      // A save always leaves the set stored, so its answer carries the version and the date of the next one.
+      return masterDataCommand("PUT", getSaveOccMapLayerPreferencesUrl(), normalizedOccMapLayerPreferencesSave(command),
+        idempotencyKey, options, (value): value is OccMapLayerPreferencesResponse =>
+          isOccMapLayerPreferences(value) && value.version != null && value.updatedAt != null);
     },
     async createSession(request: CreateSessionRequest, options?: CreateSessionOptions) {
       const credentials = validatedSessionRequest(request);
