@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import ReasonField, { validReason } from '../../../components/ReasonField';
+import { hasReason } from '../../../components/reasonList';
 import {
   adjustHumanResourcesShift, getAllHumanResourcesShifts, getHumanResourcesShiftAssignmentOptions,
   listRampAgentReadiness, recordHumanResourcesShift, removeHumanResourcesShift,
@@ -10,17 +12,28 @@ import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { HUMAN_RESOURCES_PROBLEMS } from '../../../services/humanResourcesProblems';
 import { problemMessage } from '../../../services/problemMessages';
 import { OCC_SHIFT_PRESETS } from '../../planning/components/occShiftPresets';
+import {
+  formatShiftDuration, shiftDayLabel, shiftDurationProblem, shiftEndNote, shiftHoursProblem, shiftOverlapProblem,
+  shiftOverlaps,
+} from '../../schedules/shiftRules';
 import { addDays, toDateKey } from './mappers';
+
+// The hour rules live in features/schedules/shiftRules.js since 10 de diciembre de 2026; this path keeps them for the
+// imports written before the move.
+export { MAX_SHIFT_MINUTES, shiftDurationMinutes, shiftDurationProblem } from '../../schedules/shiftRules';
 
 const DAY = new Intl.DateTimeFormat('es-DO', { weekday: 'short', day: 'numeric', month: 'short' });
 const BLOCK = { Morning: 'Mañana', Afternoon: 'Tarde', Night: 'Noche' };
 const time = value => value.slice(0, 5);
 // The API takes local times with seconds (HH:mm:ss); the OCC presets are HH:mm.
 const withSeconds = value => (value.length === 5 ? `${value}:00` : value);
+// While a command runs every change of the week waits, and the screen says what it is waiting for.
+const WAIT = 'Espera a que termine para hacer otro cambio.';
 
 function problem(error) {
   if (error instanceof TypeError) return 'Revisa los datos del turno.';
   return problemMessage(error, HUMAN_RESOURCES_PROBLEMS, {
+    register: 'tu',
     forbidden: 'Tu acceso no permite programar turnos en esa estación.',
     fallback: 'No fue posible guardar el turno. Intenta de nuevo.',
   });
@@ -39,6 +52,7 @@ function adjustmentProblem(error) {
     return 'Revisa las horas y el motivo: el turno dura como máximo 16 horas y el motivo tiene de 5 a 500 caracteres.';
   }
   return problemMessage(error, ADJUSTMENT_PROBLEMS, {
+    register: 'tu',
     forbidden: 'Tu acceso no permite ajustar turnos en esa estación.',
     fallback: 'No fue posible ajustar el turno. Intenta de nuevo: el mismo envío no lo ajusta dos veces.',
   });
@@ -50,6 +64,13 @@ function absenceOn(absences, rampProfileId, date) {
     ?? null;
 }
 
+/** The shifts of one agent among those read around the week. */
+const shiftsOf = (shifts, rampProfileId) => (shifts ?? []).filter(item => item.rampProfileId === rampProfileId);
+
+/** What to do about an overlap: a shift of today or later can be adjusted from its cell, a past one cannot. */
+const overlapFix = (overlap, today, change) =>
+  `${shiftOverlapProblem(overlap)} ${overlap.shift.workDate >= today ? `${change} o ajusta ese turno.` : `${change}.`}`;
+
 /**
  * Weekly shift editor for Gestión Humana (ADR-0026): one row per ramp agent, one cell per day.
  * A cell takes a template (the same presets OCC uses) at a station and terminal of the agent,
@@ -58,31 +79,41 @@ function absenceOn(absences, rampProfileId, date) {
  * AVIAM's business day, never the UTC one (2-N31). «Ajustar horario» changes the hours of a shift of
  * today or later with a reason, its version and the intent's key, as OCC does from planning (3-E):
  * it keeps covering the agent's coverages and operations, and a validated attendance freezes it.
+ * Both forms say in the field what the server would refuse (shiftRules.js) and that a shift would overlap the agent's
+ * shift of the day before or after, and the save button says why it waits (10 de diciembre de 2026).
  */
 export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }) {
   const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
   const from = toDateKey(days[0]);
   const to = toDateKey(days[6]);
+  // One day more on each side: the Sunday night shift before the week runs into Monday, and a Sunday night shift of
+  // the week meets the next Monday's.
+  const dayBefore = toDateKey(addDays(days[0], -1));
+  const dayAfter = toDateKey(addDays(days[6], 1));
   const today = businessToday();
   const [state, setState] = useState({ status: 'loading' });
   const [localRevision, setLocalRevision] = useState(0);
   const [cell, setCell] = useState(null);
-  const [busy, setBusy] = useState(false);
+  // What the command in flight is doing ('' when none): every change of the week waits for it.
+  const [working, setWorking] = useState('');
+  const busy = working !== '';
   const [notice, setNotice] = useState('');
   const removal = useRef(createCommandKeyHolder());
   const [adjusting, setAdjusting] = useState(null);
   const adjustment = useRef(createCommandKeyHolder());
 
   const load = useCallback(async signal => {
-    const [agents, shifts, absences] = await Promise.all([listRampAgentReadiness(),
-      getAllHumanResourcesShifts(from, to, { signal }),
+    const [agents, nearby, absences] = await Promise.all([listRampAgentReadiness(),
+      getAllHumanResourcesShifts(dayBefore, dayAfter, { signal }),
       // Without access to the requests the editor still works: the server refuses a shift on an absence anyway.
       getApprovedAbsences(from, to, { signal }).catch(error => {
         if (error?.name === 'AbortError') throw error;
         return null;
       })]);
-    return { agents, shifts, absences };
-  }, [from, to]);
+    // The grid shows the week; the day on each side only counts for the overlaps.
+    const shifts = nearby.filter(item => from <= item.workDate && item.workDate <= to);
+    return { agents, shifts, nearby, absences };
+  }, [from, to, dayBefore, dayAfter]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,16 +137,18 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       const options = await getHumanResourcesShiftAssignmentOptions({ rampProfileId: agent.rampProfileId, workDate: date });
       const station = options.stations[0];
       setCell({ agent, date, status: 'ready', stations: options.stations, stationId: station?.id ?? '',
-        terminalId: station?.terminals[0]?.id ?? '', presetId: OCC_SHIFT_PRESETS[0].id });
+        terminalId: station?.terminals[0]?.id ?? '', presetId: OCC_SHIFT_PRESETS[0].id,
+        hasShift: options.hasShift === true });
+      // Someone programmed that day meanwhile (the server would answer shift_day_taken): the week is read again.
+      if (options.hasShift === true) setLocalRevision(value => value + 1);
     } catch (error) {
       setCell({ agent, date, status: 'error', message: problem(error) });
     }
   }
 
-  async function saveCell(event) {
-    event.preventDefault();
+  async function saveCell() {
     const preset = OCC_SHIFT_PRESETS.find(item => item.id === cell.presetId);
-    setBusy(true);
+    setWorking('Asignando el turno…');
     try {
       await recordHumanResourcesShift(crypto.randomUUID(), { rampProfileId: cell.agent.rampProfileId,
         stationId: cell.stationId, terminalId: cell.terminalId, workDate: cell.date,
@@ -127,12 +160,12 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       setCell(current => ({ ...current, message: problem(error) }));
       if (error?.status === 409) setLocalRevision(value => value + 1);
     } finally {
-      setBusy(false);
+      setWorking('');
     }
   }
 
   async function remove(shift) {
-    setBusy(true);
+    setWorking('Quitando el turno…');
     setNotice('');
     try {
       // One intent per shift and version: an uncertain answer repeats the same key (2-N11).
@@ -145,7 +178,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       // The shift changed, is past or is still worked: the week is read again.
       if (error?.status === 409 || error?.status === 404) setLocalRevision(value => value + 1);
     } finally {
-      setBusy(false);
+      setWorking('');
     }
   }
 
@@ -156,12 +189,11 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       message: '' });
   }
 
-  async function saveAdjustment(event) {
-    event.preventDefault();
+  async function saveAdjustment() {
     const { shift, startsAtLocal, endsAtLocal } = adjusting;
     const command = { startsAtLocal: withSeconds(startsAtLocal), endsAtLocal: withSeconds(endsAtLocal),
       reason: adjusting.reason.trim(), expectedVersion: shift.version };
-    setBusy(true);
+    setWorking('Guardando el horario…');
     try {
       // One intent per shift and body: an uncertain answer repeats the same key, so the shift is adjusted once.
       await adjustment.current.run('adjust', [shift.id, command], key =>
@@ -180,40 +212,48 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
         setAdjusting(current => current && { ...current, message: adjustmentProblem(error) });
       }
     } finally {
-      setBusy(false);
+      setWorking('');
     }
   }
 
   async function copyPreviousWeek() {
-    setBusy(true);
+    setWorking('Copiando la semana anterior…');
     setNotice('');
     try {
       const previous = await getAllHumanResourcesShifts(toDateKey(addDays(days[0], -7)), toDateKey(addDays(days[0], -1)));
       const taken = new Set(state.shifts.map(item => `${item.rampProfileId}|${item.workDate}`));
       // An agent who left the ramp gets no new shift: skipped without asking the server.
       const activeAgents = new Set(state.agents.map(agent => agent.rampProfileId));
+      // The agents' shifts around the week plus the copies made so far: a copy never overlaps any of them.
+      const placed = [...state.nearby];
       let created = 0;
       let absent = 0;
       let occupied = 0;
+      let overlapping = 0;
       let other = 0;
       for (const shift of previous) {
         const date = toDateKey(addDays(new Date(`${shift.workDate}T12:00:00`), 7));
         if (date < today || taken.has(`${shift.rampProfileId}|${date}`)) { occupied++; continue; }
         if (absenceOn(state.absences, shift.rampProfileId, date)) { absent++; continue; }
         if (!activeAgents.has(shift.rampProfileId)) { other++; continue; }
+        const copy = { rampProfileId: shift.rampProfileId, workDate: date, startsAtLocal: shift.startsAtLocal,
+          endsAtLocal: shift.endsAtLocal };
+        if (shiftOverlaps(copy, shiftsOf(placed, shift.rampProfileId)).length) { overlapping++; continue; }
         try {
           await recordHumanResourcesShift(crypto.randomUUID(), { rampProfileId: shift.rampProfileId, stationId: shift.stationId,
             terminalId: shift.terminalId, workDate: date, startsAtLocal: withSeconds(shift.startsAtLocal),
             endsAtLocal: withSeconds(shift.endsAtLocal), notes: null });
           created++;
+          placed.push(copy);
         } catch (error) {
           if (error?.code === 'shift_on_approved_absence') absent++;
           else if (error?.code === 'shift_day_taken') occupied++;
           else other++;
         }
       }
-      const skipped = absent + occupied + other;
+      const skipped = absent + occupied + overlapping + other;
       const details = [absent && `${absent} por ausencia aprobada`, occupied && `${occupied} por día ocupado o pasado`,
+        overlapping && `${overlapping} por solaparse con otro turno del agente`,
         other && `${other} sin acceso, sin alcance o agente inactivo`].filter(Boolean).join(', ');
       setNotice(previous.length === 0 ? 'La semana anterior no tiene turnos.'
         : `Semana copiada: ${created} turnos creados${skipped ? `, ${skipped} omitidos (${details})` : ''}.`);
@@ -221,7 +261,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
     } catch (error) {
       setNotice(problem(error));
     } finally {
-      setBusy(false);
+      setWorking('');
     }
   }
 
@@ -240,7 +280,6 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
     .map(item => [item.rampProfileId, { rampProfileId: item.rampProfileId, agentName: item.agentName, inactive: true }]))
     .values()];
   const rows = [...state.agents, ...former];
-  const selected = cell?.stations?.find(item => item.id === cell.stationId);
 
   return (
     <section aria-label="Editor semanal de turnos" className="space-y-3 rounded-2xl border border-black/5 bg-white/70 p-4 shadow-sm dark:border-white/5 dark:bg-surface-dark-card">
@@ -253,6 +292,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
           className="rounded-lg border border-accent-600 px-3 py-2 text-sm font-semibold text-accent-600 disabled:opacity-50">
           Copiar semana anterior</button>
       </div>
+      {working && <p role="status" className="text-sm text-text-secondary-light">{working} {WAIT}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       {state.absences === null && <p className="text-xs text-text-secondary-light">
         No pudimos leer las ausencias aprobadas de la semana; ELEVANT igual impide programar un turno sobre ellas.</p>}
@@ -298,107 +338,180 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
           </table>
         </div>
       )}
-      {adjusting && <ShiftAdjustmentForm adjusting={adjusting} busy={busy} onSubmit={saveAdjustment}
+      {adjusting && <ShiftAdjustmentForm adjusting={adjusting} agentShifts={shiftsOf(state.nearby, adjusting.shift.rampProfileId)}
+        today={today} working={working} onSave={saveAdjustment}
         onChange={changes => setAdjusting(current => ({ ...current, ...changes, message: '' }))}
         onCancel={() => setAdjusting(null)} />}
-      {cell && (
-        <form onSubmit={saveCell} aria-label="Asignar turno" className="grid gap-2 rounded-xl border border-accent-600/30 p-3 sm:grid-cols-4">
-          <p className="sm:col-span-4 font-semibold">{cell.agent.agentName} · {cell.date}</p>
-          {cell.status === 'loading' && <p role="status" className="sm:col-span-4 text-sm">Cargando estaciones del agente…</p>}
-          {cell.status === 'error' && <p role="alert" className="sm:col-span-4 text-sm text-status-danger">{cell.message}</p>}
-          {cell.status === 'ready' && (cell.stations.length === 0
-            ? <p role="alert" className="sm:col-span-4 text-sm text-status-danger">El agente no tiene estación ni terminal vigente ese día.</p>
-            : <>
-              <label className="grid gap-1 text-sm">Plantilla
-                <select value={cell.presetId} onChange={event => setCell(current => ({ ...current, presetId: event.target.value }))}
-                  className="rounded-lg border px-2 py-2">{OCC_SHIFT_PRESETS.map(preset =>
-                    <option key={preset.id} value={preset.id}>{preset.label}</option>)}</select></label>
-              <label className="grid gap-1 text-sm">Estación
-                <select value={cell.stationId} onChange={event => {
-                  const station = cell.stations.find(item => item.id === event.target.value);
-                  setCell(current => ({ ...current, stationId: event.target.value, terminalId: station?.terminals[0]?.id ?? '' }));
-                }} className="rounded-lg border px-2 py-2">{cell.stations.map(station =>
-                  <option key={station.id} value={station.id}>{station.code}</option>)}</select></label>
-              <label className="grid gap-1 text-sm">Terminal
-                <select value={cell.terminalId} onChange={event => setCell(current => ({ ...current, terminalId: event.target.value }))}
-                  className="rounded-lg border px-2 py-2">{(selected?.terminals ?? []).map(terminal =>
-                    <option key={terminal.id} value={terminal.id}>{terminal.code}</option>)}</select></label>
-              <div className="flex items-end gap-2">
-                <button type="submit" disabled={busy || !cell.terminalId}
-                  className="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Asignar turno</button>
-                <button type="button" onClick={() => setCell(null)} className="rounded-lg border px-3 py-2 text-sm">Cancelar</button>
-              </div>
-              {cell.message && <p role="alert" className="sm:col-span-4 text-sm text-status-danger">{cell.message}</p>}
-            </>)}
-        </form>
-      )}
+      {cell && <ShiftCellForm cell={cell} agentShifts={shiftsOf(state.nearby, cell.agent.rampProfileId)} today={today}
+        working={working} onSave={saveCell}
+        onChange={changes => setCell(current => ({ ...current, ...changes, message: '' }))}
+        onCancel={() => setCell(null)} />}
     </section>
   );
 }
 
-/** Longest shift the server takes (ShiftAdjustmentRules.MaxDuration), in minutes. */
-export const MAX_SHIFT_MINUTES = 16 * 60;
+/**
+ * «Asignar turno» of one free cell: a template at a station and terminal of the agent. Before sending it says what the
+ * server would refuse (the template's hours, a station without terminal, a shift the agent already has that day) and
+ * that the template would overlap the agent's shift of the day before or after; each template that would says so in
+ * the list. The button says why it waits.
+ */
+function ShiftCellForm({ cell, agentShifts, today, working, onSave, onChange, onCancel }) {
+  const ids = useId();
+  const presetHelp = `${ids}-preset`;
+  const reasonId = `${ids}-reason`;
+  const selected = cell.stations?.find(item => item.id === cell.stationId);
+  const preset = OCC_SHIFT_PRESETS.find(item => item.id === cell.presetId) ?? null;
+  const overlapsOf = item => shiftOverlaps({ workDate: cell.date, startsAtLocal: item.startsAtLocal,
+    endsAtLocal: item.endsAtLocal }, agentShifts);
+  const hoursProblem = preset ? shiftDurationProblem(preset.startsAtLocal, preset.endsAtLocal) : '';
+  const overlaps = preset && !hoursProblem ? overlapsOf(preset) : [];
+  const endNote = preset ? shiftEndNote(preset.startsAtLocal, preset.endsAtLocal) : '';
+  const ready = cell.status === 'ready' && cell.stations.length > 0;
+  const reasons = ready ? [
+    working && `${working} ${WAIT}`,
+    cell.hasShift && `${cell.agent.agentName} ya tiene un turno ese día.`,
+    !preset && 'Elige una plantilla.',
+    hoursProblem && 'Elige otra plantilla: sus horas no son válidas.',
+    ...overlaps.map(overlap => `Elige otra plantilla: se solapa con el turno del ${shiftDayLabel(overlap.shift.workDate)}.`),
+    !cell.stationId && 'Elige una estación.',
+    cell.stationId && !cell.terminalId && 'Elige una terminal de la estación.',
+  ] : [];
+  const blocked = hasReason(reasons);
+  const presetInvalid = Boolean(hoursProblem) || overlaps.length > 0;
+  const presetDescribers = [(hoursProblem || endNote) && presetHelp,
+    ...overlaps.map((_, index) => `${ids}-overlap-${index}`)].filter(Boolean).join(' ');
 
-const toMinutes = value => {
-  const match = /^(\d{2}):(\d{2})/.exec(value ?? '');
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-};
+  function submit(event) {
+    event.preventDefault();
+    if (!blocked) void onSave();
+  }
 
-/** Minutes from the local start to the end; an end at or before the start finishes the next day. Null if incomplete. */
-export function shiftDurationMinutes(startsAtLocal, endsAtLocal) {
-  const start = toMinutes(startsAtLocal);
-  const end = toMinutes(endsAtLocal);
-  if (start === null || end === null) return null;
-  return end > start ? end - start : end - start + 24 * 60;
+  return (
+    <form onSubmit={submit} aria-label="Asignar turno" className="grid gap-2 rounded-xl border border-accent-600/30 p-3 sm:grid-cols-3">
+      <p className="sm:col-span-3 font-semibold">{cell.agent.agentName} · {cell.date}</p>
+      {cell.status === 'loading' && <p role="status" className="sm:col-span-3 text-sm">Cargando estaciones del agente…</p>}
+      {cell.status === 'error' && <p role="alert" className="sm:col-span-3 text-sm text-status-danger">{cell.message}</p>}
+      {cell.status === 'ready' && (cell.stations.length === 0
+        ? <p role="alert" className="sm:col-span-3 text-sm text-status-danger">El agente no tiene estación ni terminal vigente ese día.</p>
+        : <>
+          <label className="grid gap-1 text-sm">Plantilla
+            <select value={cell.presetId} onChange={event => onChange({ presetId: event.target.value })}
+              aria-invalid={presetInvalid ? true : undefined} aria-describedby={presetDescribers || undefined}
+              className="rounded-lg border px-2 py-2">{OCC_SHIFT_PRESETS.map(item => {
+                const clash = overlapsOf(item)[0];
+                return <option key={item.id} value={item.id}>{clash
+                  ? `${item.label} · se solapa con el turno del ${shiftDayLabel(clash.shift.workDate)}` : item.label}</option>;
+              })}</select></label>
+          <label className="grid gap-1 text-sm">Estación
+            <select value={cell.stationId} onChange={event => {
+              const station = cell.stations.find(item => item.id === event.target.value);
+              onChange({ stationId: event.target.value, terminalId: station?.terminals[0]?.id ?? '' });
+            }} className="rounded-lg border px-2 py-2">{cell.stations.map(station =>
+              <option key={station.id} value={station.id}>{station.code}</option>)}</select></label>
+          <label className="grid gap-1 text-sm">Terminal
+            <select value={cell.terminalId} onChange={event => onChange({ terminalId: event.target.value })}
+              className="rounded-lg border px-2 py-2">{(selected?.terminals ?? []).map(terminal =>
+                <option key={terminal.id} value={terminal.id}>{terminal.code}</option>)}</select></label>
+          {hoursProblem
+            ? <p id={presetHelp} role="alert" className="sm:col-span-3 text-xs font-medium text-status-danger">
+              {hoursProblem} Elige otra plantilla.</p>
+            : endNote && <p id={presetHelp} className="sm:col-span-3 text-xs text-text-secondary-light">{endNote}</p>}
+          {overlaps.map((overlap, index) => <p key={overlap.shift.id ?? index} id={`${ids}-overlap-${index}`} role="alert"
+            className="sm:col-span-3 text-xs font-medium text-status-danger">
+            {overlapFix(overlap, today, 'Elige otra plantilla')}</p>)}
+          {cell.hasShift && <p role="alert" className="sm:col-span-3 text-xs font-medium text-status-danger">
+            {cell.agent.agentName} ya tiene un turno el {shiftDayLabel(cell.date)}: se programó después de cargar la
+            semana. La actualizamos para mostrarlo; ajústalo desde su celda.</p>}
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
+            <button type="submit" disabled={blocked} aria-describedby={blocked ? reasonId : undefined}
+              className="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Asignar turno</button>
+            <button type="button" onClick={onCancel} className="rounded-lg border px-3 py-2 text-sm">Cancelar</button>
+          </div>
+          <DisabledReason id={reasonId} reason={blocked ? reasons : null} className="sm:col-span-3" />
+          {cell.message && <p role="alert" className="sm:col-span-3 text-sm text-status-danger">{cell.message}</p>}
+        </>)}
+    </form>
+  );
 }
 
-/** Why the new hours are refused like the server would (equal times, more than 16 hours), or ''. */
-export function shiftDurationProblem(startsAtLocal, endsAtLocal) {
-  const minutes = shiftDurationMinutes(startsAtLocal, endsAtLocal);
-  if (minutes === null) return '';
-  if (minutes === 24 * 60) return 'El inicio y el fin no pueden coincidir.';
-  if (minutes <= MAX_SHIFT_MINUTES) return '';
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  return `El turno dura como máximo 16 horas; así duraría ${hours} h${rest ? ` ${rest} min` : ''}.`;
+/** The short reason of a broken hours rule, for the save button (the field says the long one). */
+function hoursReason(startsAtLocal, endsAtLocal) {
+  const broken = shiftHoursProblem(startsAtLocal, endsAtLocal);
+  if (!broken) return '';
+  return broken.code === 'same_time' ? 'Corrige las horas: el inicio y el fin coinciden.'
+    : `Corrige las horas: el turno duraría ${formatShiftDuration(broken.minutes)} y el máximo es 16 h.`;
 }
 
 /**
  * «Ajustar horario» of one shift (3-E): the new local start and end (an end before the start finishes the next day)
- * and the reason the audit keeps.
+ * and the reason the audit keeps. Each field says what the server would refuse (equal times, more than 16 hours) and
+ * which neighbouring shift of the agent the new hours would overlap: the start for the shift of the day before, the end
+ * for the next day's. The button says why it waits, also when the hours are the ones the shift already has.
  */
-function ShiftAdjustmentForm({ adjusting, busy, onSubmit, onChange, onCancel }) {
+function ShiftAdjustmentForm({ adjusting, agentShifts, today, working, onSave, onChange, onCancel }) {
   const { shift, startsAtLocal, endsAtLocal } = adjusting;
-  const durationId = useId();
-  const minutes = shiftDurationMinutes(startsAtLocal, endsAtLocal);
+  const ids = useId();
+  const hoursId = `${ids}-hours`;
+  const endNoteId = `${ids}-end`;
+  const reasonId = `${ids}-reason`;
+  const overlapId = index => `${ids}-overlap-${index}`;
   const durationProblem = shiftDurationProblem(startsAtLocal, endsAtLocal);
-  const valid = Boolean(startsAtLocal && endsAtLocal) && !durationProblem && validReason(adjusting.reason);
+  const endNote = shiftEndNote(startsAtLocal, endsAtLocal);
+  const overlaps = durationProblem ? [] : shiftOverlaps({ id: shift.id, workDate: shift.workDate, startsAtLocal,
+    endsAtLocal }, agentShifts);
+  const unchanged = startsAtLocal === time(shift.startsAtLocal) && endsAtLocal === time(shift.endsAtLocal);
+  const reasons = [
+    working && `${working} ${WAIT}`,
+    !startsAtLocal && 'Escribe la hora de inicio.',
+    !endsAtLocal && 'Escribe la hora de fin.',
+    hoursReason(startsAtLocal, endsAtLocal),
+    ...overlaps.map(overlap => `Corrige las horas: se solapan con el turno del ${shiftDayLabel(overlap.shift.workDate)}.`),
+    unchanged && 'Cambia el inicio o el fin: ese ya es el horario del turno.',
+    !validReason(adjusting.reason) && 'Escribe el motivo del ajuste (de 5 a 500 caracteres).',
+  ];
+  const blocked = hasReason(reasons);
+  const describers = (field, own) => [durationProblem && hoursId, ...own,
+    ...overlaps.map((overlap, index) => (overlap.before === (field === 'start') ? overlapId(index) : null))]
+    .filter(Boolean).join(' ') || undefined;
+  const startInvalid = Boolean(durationProblem) || overlaps.some(overlap => overlap.before);
+  const endInvalid = Boolean(durationProblem) || overlaps.some(overlap => !overlap.before);
+
+  function submit(event) {
+    event.preventDefault();
+    if (!blocked) void onSave();
+  }
+
   return (
-    <form onSubmit={onSubmit} aria-label="Ajustar horario"
+    <form onSubmit={submit} aria-label="Ajustar horario"
       className="grid gap-2 rounded-xl border border-accent-600/30 p-3 sm:grid-cols-4">
       <p className="sm:col-span-4 font-semibold">{shift.agentName} · {shift.workDate} · Turno actual
         {' '}{time(shift.startsAtLocal)}–{time(shift.endsAtLocal)} · {shift.stationCode} {shift.terminalCode}</p>
       <label className="grid gap-1 text-sm">Inicio
-        <input type="time" step="60" required value={startsAtLocal}
+        <input type="time" step="60" required value={startsAtLocal} aria-invalid={startInvalid ? true : undefined}
+          aria-describedby={describers('start', [])}
           onChange={event => onChange({ startsAtLocal: event.target.value })} className="rounded-lg border px-2 py-2" /></label>
       <label className="grid gap-1 text-sm">Fin
-        <input type="time" step="60" required value={endsAtLocal} aria-invalid={durationProblem ? true : undefined}
-          aria-describedby={durationProblem ? durationId : undefined}
+        <input type="time" step="60" required value={endsAtLocal} aria-invalid={endInvalid ? true : undefined}
+          aria-describedby={describers('end', [endNote && endNoteId])}
           onChange={event => onChange({ endsAtLocal: event.target.value })} className="rounded-lg border px-2 py-2" /></label>
       <div className="sm:col-span-2">
         <ReasonField label="Motivo del ajuste" value={adjusting.reason} onChange={reason => onChange({ reason })}
           hint="Queda en la auditoría." />
       </div>
-      {durationProblem && <p id={durationId} role="alert" className="sm:col-span-4 text-xs font-medium text-status-danger">{durationProblem}</p>}
-      {!durationProblem && minutes !== null && startsAtLocal > endsAtLocal &&
-        <p className="sm:col-span-4 text-xs text-text-secondary-light">Termina al día siguiente, hora local de la estación.</p>}
+      {durationProblem && <p id={hoursId} role="alert" className="sm:col-span-4 text-xs font-medium text-status-danger">{durationProblem}</p>}
+      {endNote && <p id={endNoteId} className="sm:col-span-4 text-xs text-text-secondary-light">{endNote}</p>}
+      {overlaps.map((overlap, index) => <p key={overlap.shift.id ?? index} id={overlapId(index)} role="alert"
+        className="sm:col-span-4 text-xs font-medium text-status-danger">
+        {overlapFix(overlap, today, 'Cambia las horas')}</p>)}
       <p className="sm:col-span-4 text-xs text-text-secondary-light">El nuevo horario debe seguir cubriendo las posiciones
         y operaciones del agente y dura como máximo 16 horas.</p>
-      <div className="flex items-end gap-2 sm:col-span-4">
-        <button type="submit" disabled={busy || !valid}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
+        <button type="submit" disabled={blocked} aria-describedby={blocked ? reasonId : undefined}
           className="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Guardar horario</button>
         <button type="button" onClick={onCancel} className="rounded-lg border px-3 py-2 text-sm">Cancelar</button>
       </div>
+      <DisabledReason id={reasonId} reason={blocked ? reasons : null} className="sm:col-span-4" />
       {adjusting.message && <p role="alert" className="sm:col-span-4 text-sm text-status-danger">{adjusting.message}</p>}
     </form>
   );
