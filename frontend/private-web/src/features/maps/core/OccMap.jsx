@@ -19,7 +19,7 @@ import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { haversineM } from '../airport/geo';
 import { WORLD_AIRPORTS } from '../airport/worldAirports';
 import { resolveAircraftType } from '../aircraft/types';
-import { followCamera, needsReframe, stepCamera } from '../kinematics/followCamera';
+import { followCamera, stepCamera } from '../kinematics/followCamera';
 import {
   CLOSE_UP_ZOOM, ORBIT, ORBIT_VIEWS, airPitchFloor, angleDiffDeg, closeChaseZoom, closestOrbitZoom, createOrbit,
   orbitAdvance, orbitAuto, orbitDrag, orbitLift, orbitRotate, orbitTarget, orbitTilt, orbitWheel, orbitZoom,
@@ -55,7 +55,7 @@ import {
 } from '../style/routeLayers';
 import { worldBaseOverlay } from '../style/worldBaseLayers';
 import { FLIGHT_SOURCE, flightOverlay, flightsInView, toFlightFeatures } from '../traffic/flightLayers';
-import { createKeyframes, interpolateOne, keyframeMoving, writeKeyframes } from '../traffic/keyframes';
+import { createKeyframes, interpolateOne, keyframeMoving, keyframesMoving, writeKeyframes } from '../traffic/keyframes';
 import { nightShadeFeatures } from '../traffic/nightShade';
 import { counterpartCodes, mapRunwayInUse, referencesOnScreen as referencesOnScreenOf } from '../traffic/referenceFeatures';
 import { trailsBesideRoute } from '../traffic/routeFeatures';
@@ -491,7 +491,9 @@ function settledAt(camera, target) {
     && Math.abs((camera.pitch ?? 0) - (target.pitch ?? 0)) < FOLLOW_SETTLED.pitch;
 }
 
-// Whether the browser asks for reduced motion; false where it cannot say (jsdom has no matchMedia).
+// Whether the system asks for reduced motion (prefers-reduced-motion), as a MediaQueryList whose `matches` follows the
+// setting; null where it cannot say (jsdom has no matchMedia). Since 9 December 2026 it makes the one-off moves instant
+// and holds the weather loop, never the aircraft or the cameras that follow them («Siempre fluido»).
 function reducedMotionQuery() {
   return typeof globalThis.matchMedia === 'function' ? globalThis.matchMedia('(prefers-reduced-motion: reduce)') : null;
 }
@@ -500,16 +502,12 @@ function reducedMotionQuery() {
  * «Seguir» and «Seguir en 3D» (CN-30, PR M2): the followed aircraft where this frame draws it. The chosen aircraft of
  * the last write moved to where its keyframes put it at `tMs` (the model is posed there, and the camera pivots on it or
  * frames it, every frame); where the write left it no pair, where that write drew it.
- * C4F (2026-12-09): whether the 3D layer animates the traffic or not (under reduced motion only while it does). On
- * 7-dic the camera of a demo or estimated aircraft (CM9007, CM9009) moved only at each write (2 to 15 a second) whenever
- * the layer stopped animating.
+ * C4F (2026-12-09): whether the 3D layer animates the traffic or not. On 7-dic the camera of a demo or estimated
+ * aircraft (CM9007, CM9009) moved only at each write (2 to 15 a second) whenever the layer stopped animating.
  */
-function followedItemAt(applied, tMs, { reduced = false } = {}) {
+function followedItemAt(applied, tMs) {
   const item = applied.chosen;
   if (!item) return null;
-  // Under reduced motion the loop ticks once a second without interpolating: the aircraft where its write drew it,
-  // unless the layer animates it.
-  if (reduced && applied.aircraft3d?.animating?.() !== true) return item;
   const at = interpolateOne(applied.keyframes, item.id, tMs);
   if (at === null) return item;
   return { ...item, lon: at.lon, lat: at.lat, altM: at.altM, gsMs: at.gsMs, trackDeg: at.trackDeg, onGround: at.onGround };
@@ -887,8 +885,9 @@ function standOutOfRoom(engine, polygon, room) {
  *   what changed: never every frame, at half the fastest one's pixels per second (2 to 15 Hz, CN-18), and twice a second
  *   while the 3D layer animates the traffic from the keyframes of each write (PR M2), «Seguir en 3D» included.
  *   The loop asks for frames only while something moves, wakes for a new situation, a selection, the groups, the
- *   language or a camera move, stops in a hidden tab and ticks once a second under reduced motion; React renders
- *   nothing per frame. OccMapContext's `motion` offers «Pausar movimiento» (ui/MapMotionControl.jsx). Without
+ *   language or a camera move, and stops in a hidden tab; it draws every frame whatever the system asks
+ *   (prefers-reduced-motion, «Siempre fluido» of 9 December 2026). React renders nothing per frame. OccMapContext's
+ *   `motion` offers «Pausar movimiento» (ui/MapMotionControl.jsx). Without
  *   `traffic.motion` the traffic is drawn where the situation puts it, as in PR M5.
  * - The chosen flight's route (PR M6, design E5): `traffic.route` is drawn as it comes (its parts are listed for the
  *   legend); with motion, `traffic.routeAt(tMs, [lng, lat])` rebuilds it where the frame draws the chosen aircraft, so
@@ -901,8 +900,8 @@ function standOutOfRoom(engine, polygon, room) {
  *   3-N07 link (its old key resolves through its proposalId), and a selection that names nothing or a stand ends it. It
  *   engages with one move of the map to the aircraft and its next objective, then each frame eases the camera there
  *   (kinematics/followCamera.js: followCamera, stepCamera; a 'bounds' framing fitted with cameraForBounds inside the
- *   insets and its zoom capped). Under reduced motion it jumps there only when the framing's centre leaves the middle of
- *   the area in sight or the aircraft nears its edge (needsReframe). A person's drag ends it with «Dejaste de seguir a
+ *   insets and its zoom capped). When the system asks for reduced motion it engages with one jump, and the frames ease
+ *   the camera after the aircraft all the same (9 December 2026). A person's drag ends it with «Dejaste de seguir a
  *   … Pulsa Seguir para volver.», as does a view asked for; a person's zoom or tilt keeps following with that zoom or
  *   tilt; a change of `pitchMode` engages it again with the new tilt; nothing moves the camera while a person moves the
  *   map.
@@ -1177,7 +1176,7 @@ const OccMapView = forwardRef(function OccMapView({
   const shownGroups = useMemo(() => ({ ...JSON.parse(menuGroupsKey), ...JSON.parse(groupsKey) }),
     [menuGroupsKey, groupsKey]);
   // What the traffic draws depends on its own groups only: the references and the weather (PR M8), whose defaults follow
-  // the view, never rewrite it (nor wake the frame loop, whose reduced-motion ticks would then wait for a frame).
+  // the view, never rewrite it (nor wake the frame loop).
   const trafficGroupsKey = JSON.stringify(Object.entries(shownGroups).filter(([group]) => !group.startsWith('reference.')
     && !group.startsWith('weather.') && !NON_TRAFFIC_GROUPS.has(group)));
   // The trails and the chosen flight's route (PR M5): while the route shows, the chosen aircraft's trail gives way to
@@ -1635,8 +1634,10 @@ const OccMapView = forwardRef(function OccMapView({
       // The keyframes of this write (PR M2, traffic/keyframes.js): each aircraft in or around the area in sight where it
       // is drawn now and where it will be at the next write, for the frames in between; the others hold.
       writeTrafficKeyframes(motion, drawn, t, engine, inset);
-      // Only what moves in or around the area in sight keeps the frames going (CN-18).
-      applied.trafficMoving = motion.isAnimating?.(t) === true;
+      // Only what moves in or around the area in sight keeps the frames going (CN-18): what moves now, or what its
+      // keyframes move before the next write. 9 December 2026: an aircraft that sets off from a stop (a push-back, the
+      // end of a wait) is still too slow to count as moving at that write, and the frames stopped until the next read.
+      applied.trafficMoving = motion.isAnimating?.(t) === true || keyframesMoving(applied.keyframes, t);
     }
     applied.sampledAircraft = motion ? drawn : null;
     // The chosen aircraft where this write draws it (PR M6): its route and follow mode go with it.
@@ -2246,16 +2247,16 @@ const OccMapView = forwardRef(function OccMapView({
   // «Seguir en 3D», one frame (CN-30, kinematics/orbitCamera.js): what the person holds and the automatic turn move the
   // orbit by the frame's time; the camera flies in from where it was, then eases every frame onto the orbit round the
   // aircraft where this frame draws it (followedItemAt: the pivot, at its height above the field), so it never jitters or jumps;
-  // under reduced motion it is put there at once and nothing turns by itself. The panel reads the aircraft twice a
-  // second.
-  const follow3dFrame = useCallback((tMs, { dtMs = 0, reduced = false, item }) => {
+  // when the system asks for reduced motion (`instant`) the fly-in and the room of the panels are instant, and the orbit
+  // eases after the aircraft every frame all the same (9 December 2026). The panel reads the aircraft twice a second.
+  const follow3dFrame = useCallback((tMs, { dtMs = 0, instant = false, item }) => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
     const f3 = applied.follow3d;
     const dtS = Math.max(0, dtMs) / 1_000;
     // SEG-01: a tilt held from under the floor of the air starts where the camera is.
-    if (!reduced && f3.hold?.tilt) f3.orbit = liftedToFloor(f3);
-    if (!reduced) f3.orbit = orbitAdvance(f3.orbit, dtS, f3.hold);
+    if (f3.hold?.tilt) f3.orbit = liftedToFloor(f3);
+    f3.orbit = orbitAdvance(f3.orbit, dtS, f3.hold);
     // M4: past zoom 19.5 the camera would end inside a long fuselage; the orbit stops where the type's length allows.
     const closest = closestZoomOf(f3, item, engine);
     if (f3.orbit.zoom > closest) f3.orbit = orbitZoom(f3.orbit, closest - f3.orbit.zoom);
@@ -2271,14 +2272,14 @@ const OccMapView = forwardRef(function OccMapView({
     // The lift the air adds to the tilt (QA-CAMARA-CRUCERO): the next tilt of the person is clamped to what they see.
     f3.orbit = orbitLift(f3.orbit, target.liftDeg);
     let next;
-    if (f3.entry !== null && !reduced) {
+    if (f3.entry !== null && !instant) {
       if (!Number.isFinite(f3.entry.startMs)) f3.entry.startMs = tMs;
       const u = (tMs - f3.entry.startMs) / FOLLOW_3D_ENTRY_MS;
       next = entryCamera(f3.entry.from, target, u);
       if (u >= 1) f3.entry = null;
     } else {
       f3.entry = null;
-      next = reduced || f3.camera === null ? target : stepOrbitCamera(f3.camera, target, dtS);
+      next = f3.camera === null ? target : stepOrbitCamera(f3.camera, target, dtS);
     }
     // SEG-01 (kinematics/orbitCamera.js: airPitchFloor): with the pivot in the air the camera never tilts down to where
     // MapLibre would cover the ground far below at the aircraft's zoom, in the fly-in too.
@@ -2298,7 +2299,7 @@ const OccMapView = forwardRef(function OccMapView({
     const panelRoom = followPanelPadding(latest.current?.padding, viewport, applied.follow3dPanel);
     const room = applied.dataBlock && applied.follow3dPanel?.folded === true
       ? followBlockPadding(panelRoom, viewport, applied.dataBlock) : panelRoom;
-    f3.padding = easePadding(f3.padding, room, dtS, { reduced });
+    f3.padding = easePadding(f3.padding, room, dtS, { reduced: instant });
     applied.followMoving = true;
     applied.followFrameAt = tMs;
     try {
@@ -2317,16 +2318,19 @@ const OccMapView = forwardRef(function OccMapView({
 
   // Follow mode, one frame (PR M6, design A6): the camera framing the chosen aircraft where this frame draws it
   // and its next objective (kinematics/followCamera.js, the targets of the motion store), the zoom or tilt a person set
-  // kept. Engaging is one move of the map's own (instant under reduced motion), whose end gives the camera to the frames;
-  // then each frame eases it there by the time since the last one (a frame without time jumps: the clock is paused or
-  // frozen); under reduced motion it jumps there only when the framing's centre leaves the middle of the area in sight
-  // or the aircraft nears its edge. Nothing moves while a person moves the map, and nothing without a drawn aircraft.
-  const followFrame = useCallback((tMs, { dtMs = 0, reduced = false } = {}) => {
+  // kept. Engaging is one move of the map's own, whose end gives the camera to the frames, or one jump when the system
+  // asks for reduced motion; then each frame eases it there by the time since the last one (a frame without time jumps:
+  // the clock is paused or frozen), whatever the system asks («Siempre fluido», 9 December 2026: under reduced motion
+  // the camera had stayed put until the aircraft neared the edge of the area in sight, then jumped). Nothing moves while
+  // a person moves the map, and nothing without a drawn aircraft.
+  const followFrame = useCallback((tMs, { dtMs = 0 } = {}) => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
     const state = applied.follow;
+    // What the system asks makes the one-off moves instant: engaging, a new tilt, the fly-in of «Seguir en 3D».
+    const instant = applied.reducedMotion?.matches === true;
     // Where this frame draws the aircraft (PR M2): from its keyframes while the layer animates the traffic, in 2D too.
-    const item = followedItemAt(applied, tMs, { reduced });
+    const item = followedItemAt(applied, tMs);
     if (!engine?.map || !state?.on || !item) return;
     // C4F: its marks go where this frame draws it, also while a person zooms or tilts.
     moveFollowedMarks(engine, applied, item, tMs);
@@ -2336,7 +2340,7 @@ const OccMapView = forwardRef(function OccMapView({
     if (!current) return;
     // «Seguir en 3D» (CN-30): the orbit round the aircraft instead of the framing.
     if (applied.follow3d?.on) {
-      follow3dFrame(tMs, { dtMs, reduced, item });
+      follow3dFrame(tMs, { dtMs, instant, item });
       return;
     }
     const { traffic: now, padding: stageInset, pitchMode: mode } = latest.current;
@@ -2368,7 +2372,7 @@ const OccMapView = forwardRef(function OccMapView({
     };
     if (state.engage) {
       state.engage = false;
-      if (reduced) {
+      if (instant) {
         jump(target);
         state.converged = true;
         return;
@@ -2380,18 +2384,6 @@ const OccMapView = forwardRef(function OccMapView({
       return;
     }
     if (state.transition) return;
-    // Under reduced motion the camera stays put until the point the framing centres on (the aircraft, or the middle
-    // between it and its objective) leaves the central 60 % of the area in sight, or until the aircraft itself nears the
-    // edge of that area (needsReframe): then one jump frames it again. The middle of two points moves at half the speed
-    // of an aircraft flying away from its objective, a departure climbing out, which would otherwise leave the screen.
-    if (reduced) {
-      if (needsReframe({ centerPx: engine.project(target.center), aircraftPx: engine.project([item.lon, item.lat]),
-        viewport: engine.getViewport(), insets: inset })) {
-        jump(target);
-      }
-      state.converged = true;
-      return;
-    }
     const next = dtMs > 0 ? stepCamera(current, target, dtMs / 1_000) : target;
     jump(next);
     state.converged = settledAt(next, target);
@@ -2476,10 +2468,14 @@ const OccMapView = forwardRef(function OccMapView({
     // The ELEVANT aircraft the stands draw instead (PR M6), and whether the stands were drawn at the last write.
     Object.assign(appliedRef.current, { parkedIds: NO_IDS, standsShown: null });
     // Its motion (PR M6): one frame loop for the life of the engine, on the render clock of the motion it was given.
+    // «Siempre fluido» (9 December 2026): the loop draws every frame whatever the system asks. With the animation effects
+    // of Windows off, Chrome asks for reduced motion, and the loop ticked once a second: 3 repaints a second against 60
+    // on the same machine, so every aircraft and both follow cameras looked frozen. What the system asks, read live
+    // (`reducedMotion`), still makes the one-off moves instant (followFrame) and holds the weather loop.
     const motionClock = props.drawsTraffic && props.traffic?.motion ? props.traffic.motion.clock ?? createRenderClock() : null;
-    const reduced = motionClock ? reducedMotionQuery() : null;
-    const loop = motionClock ? createFrameLoop({ clock: motionClock, reducedMotion: reduced?.matches === true }) : null;
-    Object.assign(appliedRef.current, { loop, sampledAircraft: null, trafficWrittenAt: null, trafficIntervalMs: 0,
+    const loop = motionClock ? createFrameLoop({ clock: motionClock }) : null;
+    Object.assign(appliedRef.current, { loop, reducedMotion: reducedMotionQuery(), sampledAircraft: null,
+      trafficWrittenAt: null, trafficIntervalMs: 0,
       trafficOnScreenAt: null, trafficMoving: false, sampledById: null, sampledFrom: null, trafficViewKey: '',
       fullSampleAt: null, keyframes: createKeyframes() });
     // The chosen aircraft as the last write drew it, its route as the frames last wrote it, and follow mode (PR M6).
@@ -2539,8 +2535,6 @@ const OccMapView = forwardRef(function OccMapView({
       }
       idleTimer ??= setTimeout(readIdleOnScreen, waitMs);
     };
-    const onReducedMotion = () => loop.setReducedMotion(reduced.matches === true);
-    reduced?.addEventListener?.('change', onReducedMotion);
     const stopClock = motionClock?.subscribe?.(() => store.set({ motion: motionState() }));
     // The weather of this engine (PR M8): the wind written, the tiles each satellite image is pinned to, and the credit
     // shown (the key of the attribution it starts with), and the words it was given (TRA-09); and whether its overlay
@@ -2663,6 +2657,10 @@ const OccMapView = forwardRef(function OccMapView({
       // PR M2: the traffic animated by the layer at the loop's instant, for what is in or around the area in sight.
       animate: loop !== null && props.aircraft3dOptions?.animate !== false,
       frameTime: () => loop?.now() ?? sunClock.now(),
+      // «Siempre fluido» (9 December 2026): the loop draws every frame whatever the system asks, so the watchdog of
+      // «Seguir en 3D» hears the frames under reduced motion too (it heard the long tasks alone while the loop ticked
+      // once a second).
+      reducedMotion: () => false,
       // ANTICONGELAMIENTO-3D (2026-11-29): while «Seguir en 3D» orbits at 72°, the area in sight MapLibre answers left
       // out every other aircraft, so the frames drew only the followed one; the traffic round it counts as in sight
       // here too, as it does for the samples and the keyframes (SEG-02: trafficZone).
@@ -2721,7 +2719,6 @@ const OccMapView = forwardRef(function OccMapView({
         setFollow3dUi(null);
       }
       stopClock?.();
-      reduced?.removeEventListener?.('change', onReducedMotion);
       loop?.dispose();
       if (appliedRef.current.loop === loop) appliedRef.current.loop = null;
       // Read before teardown: a map re-created for another theme opens where this one was.
@@ -3436,8 +3433,8 @@ const OccMapView = forwardRef(function OccMapView({
     applied.pitchMode = pitchMode;
     syncSky(engine, applied, latest.current?.theme);
     // While following, the tilt of 2D or 3D is follow mode's to set (PR M6): the change a person asked for engages it
-    // again, one move of the map's own to the aircraft's framing with the new tilt (one jump under reduced motion, whose
-    // frames would otherwise wait for the aircraft to near the edge). A tilt the person set gives way; their zoom stays.
+    // again, one move of the map's own to the aircraft's framing with the new tilt (one jump when the system asks for
+    // reduced motion). A tilt the person set gives way; their zoom stays.
     if (applied.follow?.on) {
       Object.assign(applied.follow, { engage: true, converged: false, pitchFrozen: false });
       applied.loop?.wake();

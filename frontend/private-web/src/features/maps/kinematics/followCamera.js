@@ -10,9 +10,8 @@ import { NM, ktToMs } from './units.js';
 // it waits) it shows the stand up close, tilted in 3D. A departure is the same, the other way round. The map resolves a
 // framing with its own cameraForBounds (the floating panels as padding, the zoom capped at `maxZoom`) and eases there
 // with stepCamera every frame; a user pan ends follow mode and a user zoom freezes the automatic zoom (run in OccMap).
-// Under reduced motion the camera does not glide: it jumps to the framing only when the point that framing centres on
-// leaves the central 60 % of the area in sight, or when the aircraft itself nears that area's edge (needsReframe).
-// Pure: nothing here reads a clock, the viewport or the map (the map passes what it measures). Zoom levels are
+// It eases every frame under reduced motion too («Siempre fluido», 9 December 2026): the jumps to the framing near the
+// edge of the area in sight (needsReframe) are gone with the once-a-second frames they served. Pure: nothing here reads a clock, the viewport or the map (the map passes what it measures). Zoom levels are
 // MapLibre's; distances in metres, speeds in m/s, `[lng, lat]`; pixels from the map's top-left corner; explicit '.js'
 // imports, no JSON.
 
@@ -51,12 +50,6 @@ export const FOLLOW_RANGES = Object.freeze({
 
 /** How fast stepCamera closes in on its target: the time constant of its exponential smoothing, in seconds. */
 export const FOLLOW_TAU_S = 0.8;
-
-/** Under reduced motion the camera stays put while the framing's centre is inside this share of the area in sight. */
-export const RECENTRE_SHARE = 0.6;
-
-/** …and while the aircraft itself is inside this share of it: past it the aircraft nears the edge. */
-export const RECENTRE_EDGE_SHARE = 0.9;
 
 // The trajectory phases on the ground (estimator.js), for an aircraft that does not say whether it is.
 const GROUND_PHASES = new Set(['landing', 'taxiIn', 'holding', 'parked', 'pushback', 'taxiOut', 'takeoff']);
@@ -191,41 +184,4 @@ export function stepCamera(current, target, dtS, tauS = FOLLOW_TAU_S) {
     camera.bearing = bearing;
   }
   return Object.freeze(camera);
-}
-
-const sideOf = (insets, side) => (finite(insets?.[side]) ? Math.max(0, insets[side]) : 0);
-
-/**
- * Whether follow mode re-centres under reduced motion (design A6 and H): true when the aircraft's pixel `pointPx`
- * (`{ x, y }`, from the map's top-left corner) lies outside the central `share` of the area that `insets` (`{ top,
- * right, bottom, left }` in px, the floating panels) leave of `viewport` (`{ width, height }` in px), or when that
- * cannot be told (no pixel, no viewport, no room left); false inside it, its edge included. `share` is clamped to
- * 0–1 (0.6 by default: the camera stays put while the aircraft is in the middle 60 % of the area in sight).
- */
-export function needsRecentre({ pointPx = null, viewport = null, insets = null, share = RECENTRE_SHARE } = {}) {
-  const x = pointPx?.x;
-  const y = pointPx?.y;
-  if (!finite(x) || !finite(y) || !finite(viewport?.width) || !finite(viewport?.height)) return true;
-  const left = sideOf(insets, 'left');
-  const top = sideOf(insets, 'top');
-  const right = viewport.width - sideOf(insets, 'right');
-  const bottom = viewport.height - sideOf(insets, 'bottom');
-  if (!(right > left) || !(bottom > top)) return true;
-  const kept = Math.min(1, Math.max(0, finite(share) ? share : RECENTRE_SHARE));
-  const marginX = ((right - left) * (1 - kept)) / 2;
-  const marginY = ((bottom - top) * (1 - kept)) / 2;
-  return x < left + marginX || x > right - marginX || y < top + marginY || y > bottom - marginY;
-}
-
-/**
- * Whether follow mode jumps to its framing under reduced motion (design A6 and H): when the point the framing centres
- * on (`centerPx`: the aircraft, or the middle between it and its objective) leaves the central 60 % of the area in
- * sight, or when the aircraft itself (`aircraftPx`) leaves the central 90 % and so nears that area's edge. The middle
- * of a framing of two points moves at half the speed of an aircraft flying away from its objective (a departure
- * climbing out): watched alone, it would let the aircraft off the screen first. Pixels, viewport and insets as
- * needsRecentre takes them; what cannot be told jumps.
- */
-export function needsReframe({ centerPx = null, aircraftPx = null, viewport = null, insets = null } = {}) {
-  return needsRecentre({ pointPx: centerPx, viewport, insets })
-    || needsRecentre({ pointPx: aircraftPx, viewport, insets, share: RECENTRE_EDGE_SHARE });
 }

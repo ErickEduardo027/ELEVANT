@@ -2739,6 +2739,67 @@ describe('OccMap motion (PR M6)', () => {
     expect(runFor(35)).toBe(3);
   });
 
+  // «Siempre fluido» (9 December 2026): with the animation effects of Windows off, Chrome asks for reduced motion, and the
+  // loop ticked once a second (3 repaints a second against 60 on the same machine): every aircraft looked frozen.
+  it('under reduced motion asks the browser for every frame and writes the traffic at its own pace, as without it', () => {
+    reduceMotion();
+    const frames = controlledFrames();
+    const NOON = Date.parse(TRAFFIC_NOON);
+    // The demo flight on final at noon, alone: about a pixel a second, so a write is due every 500 ms (CN-18).
+    const { server, read } = motionTraffic({ flights: demoPairOnly(createDemoBlock({ appearAt: NOON - 240_000 })) });
+    render(<OccMap defaultView="approach" traffic={read()} />);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    const source = map.getSource('occ-traffic');
+    const writes = geometryUpdates(source, DEMO_ID).length;
+    // Two seconds of the browser's frames, 16 ms apart: each one asks for the next, never a tick a second later; a
+    // write every 500 ms.
+    for (let frame = 0; frame < 125; frame += 1) {
+      server.at += 16;
+      expect(frames.run(), `frame ${frame}`).toBe(1);
+    }
+    expect(geometryUpdates(source, DEMO_ID).length - writes).toBe(3);
+    expect(frames.pending()).toBe(1);
+  });
+
+  // 9 December 2026: half an hour to A6, the demo stops where the lead-in begins, then taxis on to the stand. At the end
+  // of the wait the situation's timer draws it again (motionStore.nextChangeAt), and that write finds it still, too slow
+  // to count as moving; with nothing else moving in sight and the GeoJSON alone (no animated layer), the frames stopped
+  // there until the next read. Its keyframes move it before the next write: the frames go on.
+  it('an aircraft that sets off from a stop keeps the frames going from the write that finds it still', () => {
+    const frames = controlledFrames();
+    const block = createDemoBlock({ minutes: 30, imported: true, offBlockAfterMin: 20,
+      appearAt: Date.parse(TRAFFIC_NOON) - 60_000 });
+    const { server, motion, read } = motionTraffic({ flights: demoPairOnly(block, { imported: true, standCode: 'A6' }) });
+    read();
+    const wait = motion.trajectoryOf(TRAFFIC_FLIGHT_KEY.demoArrival).legs
+      .find(leg => leg.kind === 'wait' && leg.phase === 'taxiIn');
+    expect(wait.durationMs).toBeGreaterThan(20_000);
+    server.at = wait.t0Ms + 2_000;
+    const view = render(<OccMap defaultView="airfield" traffic={read()} />);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    // Waiting: nothing moves, and the frames rest before the wait is over.
+    for (let frame = 0; frame < 500 && frames.pending() > 0; frame += 1) {
+      server.at += 16;
+      frames.run();
+    }
+    expect(frames.pending()).toBe(0);
+    expect(server.at).toBeLessThan(wait.t1Ms);
+    // The end of the wait: drawn again, still where it waited.
+    server.at = wait.t1Ms;
+    view.rerender(<OccMap defaultView="airfield" traffic={read()} />);
+    const source = map.getSource('occ-traffic');
+    const demo = () => source.data.features.find(feature => feature.properties.id === DEMO_ID)?.geometry.coordinates;
+    const still = demo();
+    // Four seconds of frames, each asking for the next: it taxis on towards the stand.
+    for (let frame = 0; frame < 250; frame += 1) {
+      server.at += 16;
+      expect(frames.run(), `frame ${frame}`).toBe(1);
+    }
+    expect(haversineM(demo(), still)).toBeGreaterThan(1);
+  });
+
   it('pause freezes the aircraft while data keeps arriving', () => {
     const frames = controlledFrames();
     const NOON = Date.parse(TRAFFIC_NOON);
@@ -2792,9 +2853,9 @@ const DEMO_TAKEOFF_S = (8 + 60 + 5) * 60;
 const midpointOf = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
 const cameraMoves = map => map.cameraCalls.filter(call => call.method === 'flyTo' || call.method === 'easeTo');
 const cameraJumps = map => map.cameraCalls.filter(call => call.method === 'jumpTo').length;
-// Reduced motion asked for (jsdom has no matchMedia): the loop then ticks once a second, on a timer the test runs.
+// Reduced motion asked for (jsdom has no matchMedia). Since 9 December 2026 («Siempre fluido») the loop draws every
+// frame all the same: only the one-off moves (engaging follow mode, a new tilt) are instant.
 function reduceMotion() {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('matchMedia', media => ({ matches: media === '(prefers-reduced-motion: reduce)', addEventListener() {},
     removeEventListener() {} }));
 }
@@ -2837,11 +2898,6 @@ function renderFollow({
         scene.server.at += 1_000;
         frames.run();
       }
-    },
-    // Under reduced motion (reduceMotion): the server's time a second on, and the loop's tick at it.
-    tick: () => {
-      scene.server.at += 1_000;
-      act(() => { vi.advanceTimersByTime(1_000); });
     },
   };
 }
@@ -2995,40 +3051,34 @@ describe('OccMap route and follow mode (PR M6)', () => {
     expect(query().get('follow')).toBe('1');
   });
 
-  it('under reduced motion it re-centres only near the edge', () => {
+  // «Siempre fluido» (9 December 2026): with the animation effects of Windows off, Chrome asks for reduced motion, and the
+  // loop ticked once a second: the camera stayed put until the aircraft neared the edge, then jumped. Now only engaging
+  // is instant; the frames ease the camera after the aircraft as they do without reduced motion.
+  it('under reduced motion it engages with one jump, then every frame eases the camera after the aircraft', () => {
     reduceMotion();
-    // Taxiing to A6 a minute and a half after its touchdown: framed on itself.
-    const { map, root, aircraftAt, frames, tick } = renderFollow({ appearS: 354, insets: NO_INSETS });
+    // Taxiing to A6 a minute and a half after its touchdown: framed on itself. The loop asks the browser for its next
+    // frame, as without reduced motion.
+    const { map, root, aircraftAt, frames, seconds } = renderFollow({ appearS: 354, insets: NO_INSETS });
+    expect(frames.pending()).toBe(1);
     press(root, 's');
     // The frame of the key: one jump, no animation.
     frames.run();
     expect(cameraMoves(map)).toEqual([]);
-    const jumps = () => cameraJumps(map);
-    const framed = jumps();
     expect(haversineM(map.getCenter().toArray(), aircraftAt())).toBeLessThan(1);
-    // Once a second it moves on, in the middle of the map: the camera stays where it is.
-    tick();
-    tick();
-    expect(jumps()).toBe(framed);
-    expect(haversineM(map.getCenter().toArray(), aircraftAt())).toBeGreaterThan(5);
-    // Moved off by code so that the aircraft sits 600 px from the middle, past the central 60 %: the frame that move
-    // asks for frames it again, with one jump.
-    const [lng, lat] = aircraftAt();
-    act(() => { map.jumpTo({ center: map.unproject([720 - 600, 450]).toArray() }); });
-    const offset = map.project([lng, lat]);
-    expect(offset.x).toBeGreaterThan(1440 * 0.8);
-    frames.run();
-    expect(jumps()).toBe(framed + 2);
-    expect(haversineM(map.getCenter().toArray(), aircraftAt())).toBeLessThan(1);
-    // Back in the middle, the ticks leave it alone again.
-    tick();
-    expect(jumps()).toBe(framed + 2);
+    // Then each frame moves the camera on with the aircraft, in the middle of the map too.
+    for (let second = 1; second <= 3; second += 1) {
+      const jumps = cameraJumps(map);
+      seconds(1);
+      expect(cameraJumps(map), `${second} s after the key`).toBeGreaterThan(jumps);
+      expect(haversineM(map.getCenter().toArray(), aircraftAt()), `${second} s after the key`).toBeLessThan(15);
+    }
+    expect(cameraMoves(map)).toEqual([]);
   });
 
-  it('under reduced motion it re-centres before a departure flying away from its threshold leaves the view', () => {
+  it('under reduced motion every frame keeps a departure flying away from its threshold on the map', () => {
     reduceMotion();
     // ZZ9002 climbing out of 08 ten seconds after its lift-off, followed: the camera frames it with the threshold.
-    const { map, root, aircraftAt, frames, tick } = renderFollow({ appearS: DEMO_TAKEOFF_S + 10, offBlockAfterMin: 60,
+    const { map, root, aircraftAt, frames, seconds } = renderFollow({ appearS: DEMO_TAKEOFF_S + 10, offBlockAfterMin: 60,
       selection: DEPARTURE_SELECTION, insets: NO_INSETS });
     const fit = vi.spyOn(map, 'cameraForBounds');
     press(root, 's');
@@ -3041,20 +3091,16 @@ describe('OccMap route and follow mode (PR M6)', () => {
     expect(options).toMatchObject({ absolutePadding: true, padding: { top: 24, right: 24, bottom: 24, left: 24 } });
     expect(options.maxZoom).toBeGreaterThan(FOLLOW_ZOOM.finalFrom);
     expect(options.maxZoom).toBeLessThan(FOLLOW_ZOOM.finalTo);
-    // Each second it climbs on and turns north. The middle of the two moves at half its speed: watched alone it would
-    // leave the aircraft off the map for many seconds. The camera stays put until the aircraft itself nears the edge,
-    // then one jump frames it again: a few jumps in 75 s, never a glide, and the aircraft always on the map.
+    // Each second it climbs on and turns north: each frame eases the camera after the framing of the two, so the
+    // aircraft never leaves the map, without a move of the map's own.
     const onMap = ({ x, y }) => x >= 0 && x <= 1440 && y >= 0 && y <= 900;
-    let jumps = 0;
     for (let second = 1; second <= 75; second += 1) {
       const before = cameraJumps(map);
-      tick();
-      jumps += cameraJumps(map) - before;
+      seconds(1);
+      expect(cameraJumps(map), `${second} s after the key`).toBeGreaterThan(before);
       expect(onMap(map.project(aircraftAt(DEMO_DEPARTURE_ID))), `${second} s after the key`).toBe(true);
     }
     expect(haversineM(aircraftAt(DEMO_DEPARTURE_ID), THRESHOLD_08)).toBeGreaterThan(6_500);
-    expect(jumps).toBeGreaterThanOrEqual(2);
-    expect(jumps).toBeLessThanOrEqual(5);
     expect(cameraMoves(map)).toEqual([]);
   });
 
@@ -3088,29 +3134,30 @@ describe('OccMap route and follow mode (PR M6)', () => {
     expect(map.getPitch()).toBe(0);
   });
 
-  it('under reduced motion 2D or 3D while following jumps to the new tilt at once', () => {
+  it('under reduced motion 2D or 3D while following jumps to the new tilt at once, then the frames follow on at it', () => {
     reduceMotion();
-    // Taxiing to A6, followed in 2D: framed on itself, in the middle of the map, far from any edge.
-    const { map, root, aircraftAt, frames, tick, rerender } = renderFollow({ appearS: 354, insets: NO_INSETS });
+    // Taxiing to A6, followed in 2D: framed on itself.
+    const { map, root, aircraftAt, frames, seconds, rerender } = renderFollow({ appearS: 354, insets: NO_INSETS });
     press(root, 's');
     frames.run();
     const framed = cameraJumps(map);
     expect(map.getPitch()).toBe(0);
-    // The page turns 3D on: one jump to the ground's tilt, without animation and without waiting for the aircraft to
-    // near the edge.
+    // The page turns 3D on: one jump to the ground's tilt, without animation.
     rerender({ pitchMode: '3d' });
     frames.run();
     expect(cameraJumps(map)).toBe(framed + 1);
     expect(map.getPitch()).toBe(FOLLOW_ZOOM.ground3dPitch);
     expect(haversineM(map.getCenter().toArray(), aircraftAt())).toBeLessThan(1);
-    // The ticks leave it there, tilted, as before.
-    tick();
-    expect(cameraJumps(map)).toBe(framed + 1);
+    // The frames follow the aircraft on at that tilt.
+    seconds(2);
+    expect(cameraJumps(map)).toBeGreaterThan(framed + 1);
     expect(map.getPitch()).toBe(FOLLOW_ZOOM.ground3dPitch);
+    expect(haversineM(map.getCenter().toArray(), aircraftAt())).toBeLessThan(15);
     // Back to 2D: flat again at once.
+    const tilted = cameraJumps(map);
     rerender({ pitchMode: '2d' });
     frames.run();
-    expect(cameraJumps(map)).toBe(framed + 2);
+    expect(cameraJumps(map)).toBe(tilted + 1);
     expect(map.getPitch()).toBe(0);
     expect(cameraMoves(map)).toEqual([]);
   });

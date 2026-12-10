@@ -176,12 +176,21 @@ function moves(track, render, tMs, config) {
   return finite(track?.snapAtMs) && tMs < track.snapAtMs + config.snapFadeS * 1_000;
 }
 
-/** The instants of a trajectory at which what the situation draws changes: it appears, lands, parks, leaves, fades, ends. */
+/**
+ * The instants of a trajectory at which what the situation draws changes: it appears, lands, parks, leaves, fades, ends,
+ * and moves on after a wait. 9 December 2026: nothing else woke the map's frames at the end of a wait in the middle of a
+ * part (before the lead-in of a stand, at a holding point), so with nothing else moving in sight the aircraft stood
+ * there until the next read, then jumped.
+ */
 function trajectoryInstants(trajectory) {
   if (!trajectory) return [];
   const instants = [trajectory.startMs];
   const first = phases => trajectory.legs.find(leg => phases.includes(leg.phase))?.t0Ms;
   instants.push(first(['landing']), first(['parked', 'holding']), first(['pushback', 'taxiOut']));
+  trajectory.legs.forEach((leg, index) => {
+    const next = trajectory.legs[index + 1];
+    if (leg.kind === 'wait' && leg.durationMs > 0 && next !== undefined && next.kind !== 'wait') instants.push(leg.t1Ms);
+  });
   const fade = trajectory.meta?.fade;
   if (fade) instants.push(fade.startMs);
   instants.push(trajectory.endMs);
@@ -207,8 +216,8 @@ function trajectoryInstants(trajectory) {
  *   `sampleOne(id, tMs, aircraft)` does it for one. `sampleAhead(sampled, tMs)` says where the aircraft of a sample
  *   are drawn at a later instant without changing anything (the traffic layer's keyframes, traffic/keyframes.js).
  * - `isAnimating(tMs)`: whether anything drawn moves; `nextChangeAt(tMs)`: the next instant after `tMs` when what it
- *   estimates changes (an appearance, a touchdown, an on-block, an off-block, a fade, an ELEVANT flight's fix losing its
- *   signal or its coast), or `null`.
+ *   estimates changes (an appearance, a touchdown, an on-block, an off-block, the end of a wait it moves on from, a fade,
+ *   an ELEVANT flight's fix losing its signal or its coast), or `null`.
  * - `trajectoryOf(flightKey)` and `followTargets(flightKey)` (`{ airport, threshold, stand, apronHold }`, for
  *   kinematics/followCamera.js): of a flight it plans.
  * - `trajectoryForRoute(flight)` (PR M6, for the chosen flight's route, traffic/routeFeatures.js): the trajectory it

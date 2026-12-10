@@ -696,6 +696,27 @@ describe('motion store (design F4, contracts 2.3)', () => {
     expect(other.nextChangeAt(NOON)).toBeNull();
   });
 
+  // 9 December 2026: half an hour to its stand, the demo stops where the lead-in begins, then taxis on to the stand.
+  // Nothing else woke the map's frames when it moved on, so with nothing else moving in sight it stood there until the
+  // next read (the on-block, half a minute later), then jumped onto the stand.
+  it('nextChangeAt names the end of a wait the aircraft moves on from', { timeout: 30_000 }, () => {
+    const block = createDemoBlock({ minutes: 30, imported: true, offBlockAfterMin: 20, appearAt: at(-60) });
+    const store = createMotionStore();
+    store.ingest({ picture: DISABLED, flights: demoOnly(block, { imported: true }) });
+    const { legs } = store.trajectoryOf(KEY.demoArrival);
+    const index = legs.findIndex(leg => leg.kind === 'wait' && leg.phase === 'taxiIn');
+    const wait = legs[index];
+    expect(wait.durationMs).toBeGreaterThan(20_000);
+    expect(legs[index + 1].kind).toBe('move');
+    expect(wait.t1Ms).toBeLessThan(parseInstant(block.onBlockAt) - 20_000);
+    // Waiting, the next change is the moment it moves on, not its on-block.
+    expect(store.nextChangeAt(wait.t0Ms + 1_000)).toBe(wait.t1Ms);
+    expect(store.nextChangeAt(wait.t1Ms)).toBe(parseInstant(block.onBlockAt));
+    // Parked until the off-block, its push-back is the change it already was.
+    const parked = legs.find(leg => leg.phase === 'parked');
+    expect(store.nextChangeAt(parked.t0Ms + 1_000)).toBe(parseInstant(block.offBlockAt));
+  });
+
   it('landed flights without a stand the map knows are not piled up at the apron hold for good', { timeout: 30_000 }, () => {
     // 2026-11-23 at PUJ: WN782, TS398, WS3006 and DA3852, «est.» and «GND», all drawn on one spot between A7/A8 and AN5
     // (terminal A's apron hold, ah-a). Each landed hours before with a runway time and has no stand the layout knows:
