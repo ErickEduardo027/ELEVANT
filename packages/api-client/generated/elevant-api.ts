@@ -4568,6 +4568,13 @@ export interface OccContractOptionResponse {
   currencyCode: string;
 }
 
+export interface OccCoverageAgentPermitResponse {
+  code: string;
+  name: string;
+  validFrom: string;
+  validUntil: string;
+}
+
 export interface OccCoverageAgentResponse {
   agentId: string;
   name: string;
@@ -4581,6 +4588,16 @@ export interface OccCoverageAgentResponse {
   hasDriverLicense: boolean;
   hasBridgeQualification: boolean;
   isAbsent: boolean;
+  /** @nullable */
+  permits?: OccCoverageAgentPermitResponse[] | null;
+  /** @nullable */
+  airportPermitValidUntil?: string | null;
+  /** @nullable */
+  driverLicenseValidUntil?: string | null;
+  /** @nullable */
+  bridgeQualificationValidUntil?: string | null;
+  /** @nullable */
+  terminalIds?: string[] | null;
 }
 
 export interface OccCoverageTerminalResponse {
@@ -4600,6 +4617,11 @@ export interface OccCoverageStandAssignmentResponse {
   isReinforcement: boolean;
 }
 
+export interface OccCoverageRequiredPermitResponse {
+  code: string;
+  name: string;
+}
+
 export interface OccCoverageStandResponse {
   standId: string;
   code: string;
@@ -4614,6 +4636,8 @@ export interface OccCoverageStandResponse {
   version: string;
   /** @nullable */
   coverages?: OccCoverageStandAssignmentResponse[] | null;
+  /** @nullable */
+  requiredPermits?: OccCoverageRequiredPermitResponse[] | null;
 }
 
 export interface OccStandConstraintResponse {
@@ -4656,6 +4680,21 @@ export interface OccCoverageResponse {
   releasedByName?: string | null;
 }
 
+export interface OccCoverageUnavailableAgentResponse {
+  agentId: string;
+  name: string;
+  employeeNumber: string;
+  reason: string;
+  /** @nullable */
+  shiftStartsAt?: string | null;
+  /** @nullable */
+  shiftEndsAt?: string | null;
+  /** @nullable */
+  stationCode?: string | null;
+  /** @nullable */
+  terminalCode?: string | null;
+}
+
 export interface OccCoverageBoardResponse {
   stationId: string;
   stationCode: string;
@@ -4669,6 +4708,8 @@ export interface OccCoverageBoardResponse {
   canConfigure: boolean;
   /** @nullable */
   releasedCoverages?: OccCoverageResponse[] | null;
+  /** @nullable */
+  unavailableAgents?: OccCoverageUnavailableAgentResponse[] | null;
 }
 
 export interface OccFlightFeedBudgetResponse {
@@ -7943,6 +7984,7 @@ stationId: string;
 date: string;
 includeAssignment?: boolean;
 includeReleased?: boolean;
+includeEligibility?: boolean;
 };
 
 export type ReleaseOccCoverageParams = {
@@ -18668,9 +18710,13 @@ export const getGetOccCoverageUrl = (params: GetOccCoverageParams,) => {
  * @summary The coverage board of a station and date. G1: with `includeAssignment=true` every coverage also carries when
 and by whom OCC assigned it (`assignedAt`, `assignedByName`) and every stand its open coverages
 (`coverages`: agent, window, assignment); `includeReleased=true` does the same and adds the coverages of
-the date OCC released (`releasedCoverages`, with `releasedAt` and `releasedByName`). Without them,
-and in the board the commands answer, the keys are not written: a client deployed before them validates the
-board's keys and keeps accepting it (expand).
+the date OCC released (`releasedCoverages`, with `releasedAt` and `releasedByName`). 10-dic: with
+`includeEligibility=true` every stand also carries the permits it requires (`requiredPermits`), every
+agent their permits, document expiries and terminal scopes (`permits`, `airportPermitValidUntil`,
+`driverLicenseValidUntil`, `bridgeQualificationValidUntil`, `terminalIds`) and the board the agents
+of the station it does not list, with why (`unavailableAgents`). Without them, and in the board the commands
+answer, the keys are not written: a client deployed before them validates the board's keys and keeps accepting it
+(expand).
  */
 export const getOccCoverage = async (params: GetOccCoverageParams, options?: RequestInit): Promise<OccCoverageBoardResponse> => {
 
