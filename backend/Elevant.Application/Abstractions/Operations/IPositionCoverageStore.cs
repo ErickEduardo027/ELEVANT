@@ -20,6 +20,13 @@ public sealed record CoverageStandData(Guid StandId, string Code, Guid? Terminal
     /// by whom OCC assigned it (G1).
     /// </summary>
     public IReadOnlyList<CoverageStandAssignmentData> Coverages { get; init; } = [];
+
+    /// <summary>
+    /// The permits the stand requires (ADR-0045, the rule of <see cref="RequiredPermitRules"/>), by code; empty when it
+    /// requires none. Only a read that asks for the eligibility fills it (<see cref="CoverageReadOptions"/>); null
+    /// otherwise.
+    /// </summary>
+    public IReadOnlyList<RequiredPermitFact>? RequiredPermits { get; init; }
 }
 
 /// <summary>One coverage of a stand: the agent, the window it covers, and when and by whom OCC assigned it (G1).</summary>
@@ -32,7 +39,69 @@ public sealed record StandConstraintData(Guid Id, Guid StandId, string StandCode
 /// <summary>An agent with a shift on the board's date, with the facts the rules use.</summary>
 public sealed record CoverageAgentData(Guid AgentId, string Name, string EmployeeNumber, Guid TerminalId, string TerminalCode,
     DateTimeOffset ShiftStartsAt, DateTimeOffset ShiftEndsAt, bool IsJunior, bool HasAirportPermit, bool HasDriverLicense,
-    bool HasBridgeQualification, bool IsAbsent);
+    bool HasBridgeQualification, bool IsAbsent)
+{
+    /// <summary>
+    /// What the screen needs to judge a window before sending it (10-dic); only a read that asks for the eligibility
+    /// fills it (<see cref="CoverageReadOptions"/>), null otherwise.
+    /// </summary>
+    public CoverageAgentEligibilityData? Eligibility { get; init; }
+}
+
+/// <summary>
+/// The latest cycle of one permit type an agent holds (ADR-0045), current or not: valid from <paramref name="ValidFrom"/>
+/// to <paramref name="ValidUntil"/>, both included, in the station's calendar.
+/// </summary>
+public sealed record CoverageAgentPermitData(string Code, string Name, DateOnly ValidFrom, DateOnly ValidUntil);
+
+/// <summary>
+/// What the coverage rules ask of an agent beyond the board's date (10-dic): a coverage needs its documents current from
+/// its date to the local day it ends (3-N05) and a scope in its terminal on its date.
+/// </summary>
+/// <param name="Permits">The latest cycle of each permit type, system or custom, by code: what a stand may require.</param>
+/// <param name="AirportPermitValidUntil">The expiry of the latest airport permit; null without one.</param>
+/// <param name="DriverLicenseValidUntil">The expiry of the latest ramp driving licence; null without one.</param>
+/// <param name="BridgeQualificationValidUntil">The expiry of the latest boarding-bridge qualification; null without one.</param>
+/// <param name="TerminalIds">The active terminals of the station the agent has a scope in on the board's date, by code.</param>
+public sealed record CoverageAgentEligibilityData(IReadOnlyList<CoverageAgentPermitData> Permits,
+    DateOnly? AirportPermitValidUntil, DateOnly? DriverLicenseValidUntil, DateOnly? BridgeQualificationValidUntil,
+    IReadOnlyList<Guid> TerminalIds);
+
+/// <summary>Why an active ramp agent of the station is not among the board's agents (10-dic).</summary>
+public static class CoverageUnavailableReasons
+{
+    /// <summary>No shift on the board's date.</summary>
+    public const string NoShift = "no_shift";
+
+    /// <summary>An approved day off or restriction on the board's date (it takes no shift).</summary>
+    public const string Absent = "absent";
+
+    /// <summary>No shift on the date, but a night shift of the day before at the station runs into it.</summary>
+    public const string PreviousDayShift = "previous_day_shift";
+
+    /// <summary>The shift of the date is at another station.</summary>
+    public const string OtherStation = "other_station";
+
+    /// <summary>The shift of the date is at a terminal of the station that is no longer active.</summary>
+    public const string TerminalInactive = "terminal_inactive";
+}
+
+/// <summary>
+/// An active ramp agent of the station (a scope in it on the date, or a shift there that day) whom the board does not list
+/// among its agents, with the reason (<see cref="CoverageUnavailableReasons"/>) and the shift that explains it, when there
+/// is one: its window, its terminal and, at another station, that station.
+/// </summary>
+public sealed record CoverageUnavailableAgentData(Guid AgentId, string Name, string EmployeeNumber, string Reason,
+    DateTimeOffset? ShiftStartsAt = null, DateTimeOffset? ShiftEndsAt = null, string? StationCode = null,
+    string? TerminalCode = null);
+
+/// <summary>What a board read adds to the plain board.</summary>
+/// <param name="IncludeReleased">The coverages of the date OCC released (G1).</param>
+/// <param name="IncludeEligibility">
+/// What the screen needs to explain each choice before sending (10-dic): the permits each stand requires, each agent's
+/// permits, document expiries and terminal scopes, and the agents of the station the board does not list, with why.
+/// </param>
+public sealed record CoverageReadOptions(bool IncludeReleased = false, bool IncludeEligibility = false);
 
 public sealed record CoverageData(Guid Id, Guid AgentId, string AgentName, Guid TerminalId, string TerminalCode,
     IReadOnlyList<CoverageStandRefData> Stands, DateTimeOffset StartsAt, DateTimeOffset EndsAt, Guid? MentorAgentId,
@@ -60,6 +129,12 @@ public sealed record CoverageBoardData(Guid StationId, string StationCode, DateO
     /// The coverages of the date OCC released, the latest release first; only a read that asks for them fills it (G1).
     /// </summary>
     public IReadOnlyList<CoverageData> ReleasedCoverages { get; init; } = [];
+
+    /// <summary>
+    /// The active ramp agents of the station the board does not list, by name, each with why (10-dic); only a read that
+    /// asks for the eligibility fills it (<see cref="CoverageReadOptions"/>), null otherwise.
+    /// </summary>
+    public IReadOnlyList<CoverageUnavailableAgentData>? UnavailableAgents { get; init; }
 }
 
 /// <param name="StartsAt">Null takes the start of the agent's shift that day.</param>
@@ -146,6 +221,16 @@ public interface IPositionCoverageStore
     /// </summary>
     Task<CoverageResult> ReadAsync(Guid actorId, Guid stationId, DateOnly date, bool includeReleased = false,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The board of <see cref="ReadAsync(Guid, Guid, DateOnly, bool, CancellationToken)"/>. With
+    /// <see cref="CoverageReadOptions.IncludeEligibility"/> it also says what the screen needs to explain each choice
+    /// before sending (10-dic): the permits each stand requires, each agent's permits, expiries and terminal scopes, and
+    /// the agents of the station it does not list with why. A store that does not know them answers the plain board.
+    /// </summary>
+    Task<CoverageResult> ReadAsync(Guid actorId, Guid stationId, DateOnly date, CoverageReadOptions options,
+        CancellationToken cancellationToken = default) =>
+        ReadAsync(actorId, stationId, date, options?.IncludeReleased == true, cancellationToken);
 
     /// <summary>
     /// Creates a coverage (ADR-0030). With an Idempotency-Key (optional while older clients exist, 3-J) the same key and

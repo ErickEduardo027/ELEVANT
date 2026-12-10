@@ -26,9 +26,13 @@ public sealed class OccCoverageController(IPositionCoverageStore store) : Contro
     /// The coverage board of a station and date. G1: with <c>includeAssignment=true</c> every coverage also carries when
     /// and by whom OCC assigned it (<c>assignedAt</c>, <c>assignedByName</c>) and every stand its open coverages
     /// (<c>coverages</c>: agent, window, assignment); <c>includeReleased=true</c> does the same and adds the coverages of
-    /// the date OCC released (<c>releasedCoverages</c>, with <c>releasedAt</c> and <c>releasedByName</c>). Without them,
-    /// and in the board the commands answer, the keys are not written: a client deployed before them validates the
-    /// board's keys and keeps accepting it (expand).
+    /// the date OCC released (<c>releasedCoverages</c>, with <c>releasedAt</c> and <c>releasedByName</c>). 10-dic: with
+    /// <c>includeEligibility=true</c> every stand also carries the permits it requires (<c>requiredPermits</c>), every
+    /// agent their permits, document expiries and terminal scopes (<c>permits</c>, <c>airportPermitValidUntil</c>,
+    /// <c>driverLicenseValidUntil</c>, <c>bridgeQualificationValidUntil</c>, <c>terminalIds</c>) and the board the agents
+    /// of the station it does not list, with why (<c>unavailableAgents</c>). Without them, and in the board the commands
+    /// answer, the keys are not written: a client deployed before them validates the board's keys and keeps accepting it
+    /// (expand).
     /// </summary>
     [HttpGet("occ/coverage", Name = "GetOccCoverage")]
     [ProducesResponseType<OccCoverageBoardResponse>(200, "application/json")]
@@ -38,12 +42,14 @@ public sealed class OccCoverageController(IPositionCoverageStore store) : Contro
     [ProducesResponseType<ProblemDetails>(404, "application/problem+json")]
     public async Task<ActionResult<OccCoverageBoardResponse>> Get([FromQuery, BindRequired] Guid stationId,
         [FromQuery(Name = "date"), BindRequired] DateOnly date, [FromQuery] bool includeAssignment = false,
-        [FromQuery] bool includeReleased = false, CancellationToken cancellationToken = default)
+        [FromQuery] bool includeReleased = false, [FromQuery] bool includeEligibility = false,
+        CancellationToken cancellationToken = default)
     {
         if (!TryAccount(out var actorId)) return Unauthorized<OccCoverageBoardResponse>();
         if (stationId == Guid.Empty) return Problem<OccCoverageBoardResponse>(400, "The station is required.");
-        return Map(await store.ReadAsync(actorId, stationId, date, includeReleased, cancellationToken),
-            includeAssignment || includeReleased, includeReleased);
+        return Map(await store.ReadAsync(actorId, stationId, date,
+                new CoverageReadOptions(includeReleased, includeEligibility), cancellationToken),
+            includeAssignment || includeReleased, includeReleased, includeEligibility);
     }
 
     /// <summary>
@@ -258,9 +264,10 @@ public sealed class OccCoverageController(IPositionCoverageStore store) : Contro
     // A failure with a stable code carries it (version_conflict, idempotency_conflict, expected_version_required…);
     // otherwise it carries the default code of its status (3-J). A refused permission stays a bare 403 unless coded.
     // G1: `assignment` says the read asked for who assigned each coverage and when, `released` for the released
-    // coverages of the date; a command's board has neither.
+    // coverages of the date; 10-dic: `eligibility` for what the screen needs to explain each choice. A command's board has
+    // none of them.
     private ActionResult<OccCoverageBoardResponse> Map(CoverageResult result, bool assignment = false,
-        bool released = false) => result.Failure switch
+        bool released = false, bool eligibility = false) => result.Failure switch
     {
         PositionCoverageFailure.Forbidden => Problem<OccCoverageBoardResponse>(403, "Position coverage access is forbidden.",
             result.Code),
@@ -271,7 +278,7 @@ public sealed class OccCoverageController(IPositionCoverageStore store) : Contro
         PositionCoverageFailure.Conflict => Coded<OccCoverageBoardResponse>(409, "The data changed; read the board again.",
             result.Code ?? "version_conflict"),
         PositionCoverageFailure.Rejected => Rejected(result.Reasons, result.Code, result.MissingPermits),
-        _ => Ok(Board(result.Board!, assignment, released)),
+        _ => Ok(Board(result.Board!, assignment, released, eligibility)),
     };
 
     private ActionResult<OccCoverageBoardResponse> Rejected(IReadOnlyList<string> reasons, string? code,
@@ -312,9 +319,12 @@ public sealed class OccCoverageController(IPositionCoverageStore store) : Contro
     /// <summary>
     /// The board as the API writes it. G1: with <paramref name="assignment"/> each coverage carries who assigned it and
     /// when, and each stand its open coverages; with <paramref name="released"/> the released coverages of the date are
-    /// written too. Without them the keys are not written (expand).
+    /// written too. 10-dic: with <paramref name="eligibility"/> the permits each stand requires, each agent's permits,
+    /// expiries and terminal scopes and the agents the board does not list, as far as the store knows them. Without them
+    /// the keys are not written (expand).
     /// </summary>
-    private static OccCoverageBoardResponse Board(CoverageBoardData board, bool assignment, bool released) => new(
+    private static OccCoverageBoardResponse Board(CoverageBoardData board, bool assignment, bool released,
+        bool eligibility) => new(
         board.StationId, board.StationCode, board.Date,
         board.Terminals.Select(item => new OccCoverageTerminalResponse(item.TerminalId, item.Code, item.Name,
             item.MaxStandsPerAgent, item.RequiresBridgeQualification)).ToArray(),
@@ -323,15 +333,30 @@ public sealed class OccCoverageController(IPositionCoverageStore store) : Contro
             assignment
                 ? item.Coverages.Select(window => new OccCoverageStandAssignmentResponse(window.AgentName, window.StartsAt,
                     window.EndsAt, window.AssignedAt, window.AssignedByName, window.IsReinforcement)).ToArray()
+                : null,
+            eligibility && item.RequiredPermits is { } required
+                ? required.Select(permit => new OccCoverageRequiredPermitResponse(permit.Code, permit.Name)).ToArray()
                 : null)).ToArray(),
         board.Constraints.Select(item => new OccStandConstraintResponse(item.Id, item.StandId, item.StandCode,
             item.AffectedStandId, item.AffectedStandCode, item.Kind)).ToArray(),
-        board.Agents.Select(item => new OccCoverageAgentResponse(item.AgentId, item.Name, item.EmployeeNumber, item.TerminalId,
-            item.TerminalCode, item.ShiftStartsAt, item.ShiftEndsAt, item.IsJunior, item.HasAirportPermit,
-            item.HasDriverLicense, item.HasBridgeQualification, item.IsAbsent)).ToArray(),
+        board.Agents.Select(item => Agent(item, eligibility ? item.Eligibility : null)).ToArray(),
         board.Coverages.Select(item => Coverage(item, assignment)).ToArray(),
         board.CanAssign, board.CanConfigure,
-        released ? board.ReleasedCoverages.Select(item => Coverage(item, true)).ToArray() : null);
+        released ? board.ReleasedCoverages.Select(item => Coverage(item, true)).ToArray() : null,
+        eligibility && board.UnavailableAgents is { } unavailable
+            ? unavailable.Select(item => new OccCoverageUnavailableAgentResponse(item.AgentId, item.Name, item.EmployeeNumber,
+                item.Reason, item.ShiftStartsAt, item.ShiftEndsAt, item.StationCode, item.TerminalCode)).ToArray()
+            : null);
+
+    /// <summary>An agent of the board; with <paramref name="eligibility"/> what a coverage asks beyond its date (10-dic).</summary>
+    private static OccCoverageAgentResponse Agent(CoverageAgentData item, CoverageAgentEligibilityData? eligibility) => new(
+        item.AgentId, item.Name, item.EmployeeNumber, item.TerminalId, item.TerminalCode, item.ShiftStartsAt,
+        item.ShiftEndsAt, item.IsJunior, item.HasAirportPermit, item.HasDriverLicense, item.HasBridgeQualification,
+        item.IsAbsent,
+        eligibility?.Permits.Select(permit => new OccCoverageAgentPermitResponse(permit.Code, permit.Name, permit.ValidFrom,
+            permit.ValidUntil)).ToArray(),
+        eligibility?.AirportPermitValidUntil, eligibility?.DriverLicenseValidUntil,
+        eligibility?.BridgeQualificationValidUntil, eligibility?.TerminalIds.ToArray());
 
     private static OccCoverageResponse Coverage(CoverageData item, bool assignment) => new(item.Id, item.AgentId,
         item.AgentName, item.TerminalId, item.TerminalCode,

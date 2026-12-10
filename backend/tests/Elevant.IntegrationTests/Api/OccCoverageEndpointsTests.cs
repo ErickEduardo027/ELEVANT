@@ -27,6 +27,7 @@ public sealed class OccCoverageEndpointsTests(ElevantApiFactory factory) : IClas
     private static readonly Guid NewAssignmentId = Guid.Parse("71000000-0000-7000-8000-000000000002");
     private static readonly Guid Riley = Guid.Parse("33000000-0000-7000-8000-000000000001");
     private static readonly Guid Ximena = Guid.Parse("33000000-0000-7000-8000-000000000002");
+    private static readonly Guid TerminalA = Guid.Parse("21000000-0000-7000-8000-000000000001");
 
     [Fact]
     public async Task HandoverForwardsTheKeyAndTheAssignmentAndNamesEveryRefusal()
@@ -268,6 +269,106 @@ public sealed class OccCoverageEndpointsTests(ElevantApiFactory factory) : IClas
             AssertPlain(json.RootElement);
     }
 
+    /// <summary>
+    /// 10-dic: the permits each stand requires, each agent's permits, expiries and terminal scopes and the agents of the
+    /// station the board does not list, with why, are written only to a read that asks (<c>includeEligibility</c>). Without
+    /// it, and in a command's board, the keys are not written: an AVIAM Web deployed before validates the board's keys and
+    /// keeps accepting it (expand). An expiry the agent does not have is not written either.
+    /// </summary>
+    [Fact]
+    public async Task CoverageEligibilityIsWrittenOnlyToAReadThatAsksForIt()
+    {
+        var stub = new Stub();
+        await using var application = Application(stub);
+        using var client = Authenticated(application);
+        var route = $"/api/v1/occ/coverage?stationId={StationId:D}&date=2026-11-20";
+        string[] Keys(JsonElement element) => element.EnumerateObject().Select(property => property.Name).ToArray();
+        string[] boardKeys = ["stationId", "stationCode", "date", "terminals", "stands", "constraints", "agents", "coverages",
+            "canAssign", "canConfigure"];
+        string[] standKeys = ["standId", "code", "terminalId", "isActive", "hasBoardingBridge", "isRemote", "maxAircraftSize",
+            "coveredBy", "version"];
+        string[] agentKeys = ["agentId", "name", "employeeNumber", "terminalId", "terminalCode", "shiftStartsAt", "shiftEndsAt",
+            "isJunior", "hasAirportPermit", "hasDriverLicense", "hasBridgeQualification", "isAbsent"];
+        string[] unavailableKeys = ["agentId", "name", "employeeNumber", "reason"];
+        void AssertPlain(JsonElement board)
+        {
+            Assert.Equal(boardKeys, Keys(board));
+            Assert.Equal(standKeys, Keys(board.GetProperty("stands")[0]));
+            Assert.Equal(agentKeys, Keys(board.GetProperty("agents")[0]));
+        }
+
+        using (var plain = await client.GetAsync(route, TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
+            using var json = await JsonAsync(plain);
+            AssertPlain(json.RootElement);
+        }
+        Assert.False(stub.LastIncludeEligibility);
+
+        using (var eligibility = await client.GetAsync($"{route}&includeEligibility=true",
+                   TestContext.Current.CancellationToken))
+        {
+            Assert.Equal(HttpStatusCode.OK, eligibility.StatusCode);
+            using var json = await JsonAsync(eligibility);
+            var board = json.RootElement;
+            Assert.Equal([.. boardKeys, "unavailableAgents"], Keys(board));
+            var stand = board.GetProperty("stands")[0];
+            Assert.Equal([.. standKeys, "requiredPermits"], Keys(stand));
+            var required = Assert.Single(stand.GetProperty("requiredPermits").EnumerateArray());
+            Assert.Equal(["code", "name"], Keys(required));
+            Assert.Equal(("ZONA-RESTRINGIDA", "Carnet de zona restringida"),
+                (required.GetProperty("code").GetString(), required.GetProperty("name").GetString()));
+            // A stand that requires nothing says so with an empty list.
+            Assert.Empty(board.GetProperty("stands")[1].GetProperty("requiredPermits").EnumerateArray());
+
+            // Riley has no bridge qualification: its expiry is not written.
+            var agent = board.GetProperty("agents")[0];
+            Assert.Equal([.. agentKeys, "permits", "airportPermitValidUntil", "driverLicenseValidUntil", "terminalIds"],
+                Keys(agent));
+            var permits = agent.GetProperty("permits").EnumerateArray().ToArray();
+            Assert.Equal(["code", "name", "validFrom", "validUntil"], Keys(permits[0]));
+            Assert.Equal(["AirportId", "ZONA-RESTRINGIDA"], permits.Select(item => item.GetProperty("code").GetString()));
+            Assert.Equal("2026-11-18", permits[1].GetProperty("validUntil").GetString());
+            Assert.Equal("2027-03-31", agent.GetProperty("airportPermitValidUntil").GetString());
+            Assert.Equal("2026-12-31", agent.GetProperty("driverLicenseValidUntil").GetString());
+            Assert.Equal([TerminalA], agent.GetProperty("terminalIds").EnumerateArray().Select(item => item.GetGuid()));
+            // The second agent has every expiry.
+            Assert.Equal("2026-11-30",
+                board.GetProperty("agents")[1].GetProperty("bridgeQualificationValidUntil").GetString());
+
+            var unavailable = board.GetProperty("unavailableAgents").EnumerateArray().ToArray();
+            Assert.Equal(["no_shift", "previous_day_shift", "other_station", "terminal_inactive"],
+                unavailable.Select(item => item.GetProperty("reason").GetString()));
+            Assert.Equal(unavailableKeys, Keys(unavailable[0]));
+            Assert.Equal([.. unavailableKeys, "shiftStartsAt", "shiftEndsAt", "terminalCode"], Keys(unavailable[1]));
+            Assert.Equal(new DateTimeOffset(2026, 11, 20, 2, 0, 0, TimeSpan.Zero),
+                unavailable[1].GetProperty("shiftStartsAt").GetDateTimeOffset());
+            Assert.Equal([.. unavailableKeys, "stationCode"], Keys(unavailable[2]));
+            Assert.Equal("SDQ", unavailable[2].GetProperty("stationCode").GetString());
+            Assert.Equal([.. unavailableKeys, "shiftStartsAt", "shiftEndsAt", "terminalCode"], Keys(unavailable[3]));
+        }
+        Assert.True(stub.LastIncludeEligibility);
+        Assert.False(stub.LastIncludeReleased);
+
+        // With the assignment too, each stand carries both: its coverages and the permits it requires.
+        using (var both = await client.GetAsync($"{route}&includeAssignment=true&includeEligibility=true",
+                   TestContext.Current.CancellationToken))
+        {
+            using var json = await JsonAsync(both);
+            Assert.Equal([.. standKeys, "coverages", "requiredPermits"], Keys(json.RootElement.GetProperty("stands")[0]));
+        }
+
+        // The board a command answers keeps the keys of before, whatever the store knows.
+        using var created = await SendAsync(client, HttpMethod.Post, "/api/v1/occ/coverage", $$"""
+            {"stationId":"{{StationId:D}}","date":"2026-11-20","agentId":"{{Riley:D}}","terminalId":"{{TerminalA:D}}",
+             "standIds":["{{Guid.NewGuid():D}}"],"startsAt":null,"endsAt":null,"mentorAgentId":null,"vehicleCode":null,
+             "isReinforcement":false}
+            """, Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        using (var json = await JsonAsync(created))
+            AssertPlain(json.RootElement);
+    }
+
     private WebApplicationFactory<Program> Application(Stub stub) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
@@ -342,13 +443,16 @@ public sealed class OccCoverageEndpointsTests(ElevantApiFactory factory) : IClas
 
         public bool? LastIncludeReleased { get; private set; }
 
+        public bool? LastIncludeEligibility { get; private set; }
+
         /// <summary>
-        /// G1: a stand Riley covers, the open coverage and a released one, with who assigned and released them; the
-        /// controller decides which of it to write.
+        /// G1: a stand Riley covers, the open coverage and a released one, with who assigned and released them. 10-dic:
+        /// what the store knows of the eligibility (the permits A01 requires, Riley's and Ximena's permits, expiries and
+        /// scopes, and four agents it does not list). The controller decides which of it to write.
         /// </summary>
         private static CoverageBoardData Board(DateOnly date)
         {
-            var terminal = Guid.Parse("21000000-0000-7000-8000-000000000001");
+            var terminal = TerminalA;
             var stand = new CoverageStandRefData(Guid.Parse("22000000-0000-7000-8000-000000000001"), "A01");
             var starts = new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero);
             var assigned = new DateTimeOffset(2026, 11, 20, 13, 41, 0, TimeSpan.Zero);
@@ -358,14 +462,52 @@ public sealed class OccCoverageEndpointsTests(ElevantApiFactory factory) : IClas
                 AssignedAt = assigned, AssignedByName = "Alex Operations", ReleasedAt = released,
                 ReleasedByName = released is null ? null : "Alex Operations",
             };
-            return new CoverageBoardData(StationId, "PUJ", date, [], [new CoverageStandData(stand.StandId, "A01", terminal,
-                    true, false, false, null, ["Riley Ramp"], "AAAAAAAAB9F=")
+            CoverageAgentData Agent(Guid id, string name, string number, CoverageAgentEligibilityData eligibility) =>
+                new(id, name, number, terminal, "A", starts, starts.AddHours(8), false, true, true, false, false)
                 {
-                    Coverages = [new CoverageStandAssignmentData("Riley Ramp", starts, starts.AddHours(8), assigned,
-                        "Alex Operations", false)],
-                }], [], [], [Coverage(AssignmentId, null)], CanAssign: true, CanConfigure: false)
+                    Eligibility = eligibility,
+                };
+            return new CoverageBoardData(StationId, "PUJ", date, [],
+                [
+                    new CoverageStandData(stand.StandId, "A01", terminal, true, false, false, null, ["Riley Ramp"],
+                        "AAAAAAAAB9F=")
+                    {
+                        Coverages = [new CoverageStandAssignmentData("Riley Ramp", starts, starts.AddHours(8), assigned,
+                            "Alex Operations", false)],
+                        RequiredPermits = [new RequiredPermitFact("ZONA-RESTRINGIDA", "Carnet de zona restringida")],
+                    },
+                    new CoverageStandData(Guid.Parse("22000000-0000-7000-8000-000000000002"), "A02", terminal, true, false,
+                        false, null, [], "AAAAAAAAB9G=")
+                    {
+                        RequiredPermits = [],
+                    },
+                ], [],
+                [
+                    Agent(Riley, "Riley Ramp", "DEV-RA-001", new CoverageAgentEligibilityData(
+                        [
+                            new CoverageAgentPermitData("AirportId", "Carnet aeroportuario", new DateOnly(2026, 1, 1),
+                                new DateOnly(2027, 3, 31)),
+                            new CoverageAgentPermitData("ZONA-RESTRINGIDA", "Carnet de zona restringida",
+                                new DateOnly(2025, 1, 1), new DateOnly(2026, 11, 18)),
+                        ], new DateOnly(2027, 3, 31), new DateOnly(2026, 12, 31), null, [terminal])),
+                    Agent(Ximena, "Ximena Ramp", "QA-RA-302", new CoverageAgentEligibilityData([], new DateOnly(2027, 1, 1),
+                        new DateOnly(2027, 1, 1), new DateOnly(2026, 11, 30), [terminal])),
+                ],
+                [Coverage(AssignmentId, null)], CanAssign: true, CanConfigure: false)
             {
                 ReleasedCoverages = [Coverage(NewAssignmentId, assigned.AddMinutes(20))],
+                UnavailableAgents =
+                [
+                    new CoverageUnavailableAgentData(Guid.NewGuid(), "Ana Sinturno", "QA-RA-401",
+                        CoverageUnavailableReasons.NoShift),
+                    new CoverageUnavailableAgentData(Guid.NewGuid(), "Bea Nocturna", "QA-RA-402",
+                        CoverageUnavailableReasons.PreviousDayShift, new DateTimeOffset(2026, 11, 20, 2, 0, 0, TimeSpan.Zero),
+                        new DateTimeOffset(2026, 11, 20, 10, 0, 0, TimeSpan.Zero), TerminalCode: "A"),
+                    new CoverageUnavailableAgentData(Guid.NewGuid(), "Ciro Viajero", "QA-RA-403",
+                        CoverageUnavailableReasons.OtherStation, StationCode: "SDQ"),
+                    new CoverageUnavailableAgentData(Guid.NewGuid(), "Dora Cerrada", "QA-RA-404",
+                        CoverageUnavailableReasons.TerminalInactive, starts, starts.AddHours(8), TerminalCode: "C"),
+                ],
             };
         }
 
@@ -373,6 +515,13 @@ public sealed class OccCoverageEndpointsTests(ElevantApiFactory factory) : IClas
             CancellationToken cancellationToken = default)
         {
             LastIncludeReleased = includeReleased;
+            return Task.FromResult(new CoverageResult(Board(date), null, []));
+        }
+
+        public Task<CoverageResult> ReadAsync(Guid actorId, Guid stationId, DateOnly date, CoverageReadOptions options,
+            CancellationToken cancellationToken = default)
+        {
+            (LastIncludeReleased, LastIncludeEligibility) = (options.IncludeReleased, options.IncludeEligibility);
             return Task.FromResult(new CoverageResult(Board(date), null, []));
         }
 

@@ -67,12 +67,18 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
     private sealed record Scope(ActorContext Actor, long AccountId, long StationId, Guid StationPublicId, string StationCode,
         string TimeZone);
 
-    public async Task<CoverageResult> ReadAsync(Guid actorId, Guid stationId, DateOnly date, bool includeReleased = false,
+    public Task<CoverageResult> ReadAsync(Guid actorId, Guid stationId, DateOnly date, bool includeReleased = false,
+        CancellationToken cancellationToken = default) =>
+        ReadAsync(actorId, stationId, date, new CoverageReadOptions(includeReleased), cancellationToken);
+
+    public async Task<CoverageResult> ReadAsync(Guid actorId, Guid stationId, DateOnly date, CoverageReadOptions options,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(options);
         var (scope, failure) = await ScopeAsync(actorId, stationId, ReadPermission, cancellationToken);
         return scope is null ? CoverageResult.Fail(failure!.Value)
-            : new(await BoardAsync(scope, date, cancellationToken, includeReleased), null, []);
+            : new(await BoardAsync(scope, date, cancellationToken, options.IncludeReleased, options.IncludeEligibility), null,
+                []);
     }
 
     public async Task<CoverageResult> CreateAsync(Guid actorId, Guid stationId, CreateCoverageInput input,
@@ -719,10 +725,13 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
     /// <summary>
     /// The board of the date. Every coverage says when and by whom OCC assigned it, and every stand lists its open
     /// coverages with their windows (G1). With <paramref name="includeReleased"/> the coverages of the date OCC released
-    /// are listed apart, the latest release first; a released coverage never covers a stand.
+    /// are listed apart, the latest release first; a released coverage never covers a stand. With
+    /// <paramref name="includeEligibility"/> (10-dic) every stand says the permits it requires, every agent their permits,
+    /// expiries and terminal scopes, and the board the agents of the station it does not list, with why: a fixed number of
+    /// reads, whatever the number of agents and stands.
     /// </summary>
     private async Task<CoverageBoardData> BoardAsync(Scope scope, DateOnly date, CancellationToken cancellationToken,
-        bool includeReleased = false)
+        bool includeReleased = false, bool includeEligibility = false)
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById(scope.TimeZone);
         var dayStart = LocalToUtc(date.ToDateTime(TimeOnly.MinValue), zone);
@@ -783,13 +792,30 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
                 Window: new CoverageStandAssignmentData(names.GetValueOrDefault(item.RampAgentId) ?? "—", item.StartsAt,
                     item.EndsAt, item.CreatedAt, Account(item.AssignedByAccountId), item.IsReinforcement))))
             .ToLookup(pair => pair.standId, pair => pair.Window);
-        var agents = shifts.Where(item => terminalById.ContainsKey(item.TerminalId)).Select(item =>
+        var listed = shifts.Where(item => terminalById.ContainsKey(item.TerminalId)).ToArray();
+        // 10-dic: what a coverage asks beyond the board's date, for the screen to judge a window before sending it.
+        var listedIds = listed.Select(item => item.Id).Distinct().ToArray();
+        var eligibility = includeEligibility
+            ? await AgentEligibilityAsync(listedIds, date,
+                terminals.Select(item => (item.Id, item.PublicId)).ToArray(), cancellationToken)
+            : null;
+        var requiredPermits = includeEligibility
+            ? await EfOccPlanningReadStore.RequiredPermitsAsync(context, stands.Select(item => item.Id).ToArray(),
+                cancellationToken)
+            : null;
+        var unavailable = includeEligibility
+            ? await UnavailableAgentsAsync(scope, date, zone, listedIds, cancellationToken)
+            : null;
+        var agents = listed.Select(item =>
         {
             var (starts, ends) = ShiftUtc(item.WorkDate, item.StartsAtLocal, item.EndsAtLocal, zone);
             var terminal = terminalById[item.TerminalId];
             return new CoverageAgentData(item.PublicId, item.Name, item.EmployeeNumber, terminal.PublicId, terminal.Code,
                 starts, ends, PositionCoveragePolicy.IsJunior(item.HireDate, date), facts.AirportPermit.Contains(item.Id),
-                facts.DriverLicense.Contains(item.Id), facts.BridgeQualified.Contains(item.Id), facts.Absent.Contains(item.Id));
+                facts.DriverLicense.Contains(item.Id), facts.BridgeQualified.Contains(item.Id), facts.Absent.Contains(item.Id))
+            {
+                Eligibility = eligibility?.GetValueOrDefault(item.Id),
+            };
         }).ToArray();
 
         var access = scope.Actor;
@@ -802,6 +828,7 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
                 coveredBy[item.Id].Distinct().ToArray(), MasterDataCommand.Version(item.RowVersion))
             {
                 Coverages = standCoverages[item.Id].ToArray(),
+                RequiredPermits = requiredPermits is null ? null : requiredPermits.GetValueOrDefault(item.Id) ?? [],
             }).ToArray(),
             constraints.Where(item => standById.ContainsKey(item.StandId) && standById.ContainsKey(item.AffectedStandId))
                 .Select(item => new StandConstraintData(item.PublicId, standById[item.StandId].PublicId,
@@ -814,6 +841,7 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
             ReleasedCoverages = rows.Where(item => item.ReleasedAt != null && terminalById.ContainsKey(item.TerminalId))
                 .OrderByDescending(item => item.ReleasedAt).ThenByDescending(item => item.Id)
                 .Select(Coverage).ToArray(),
+            UnavailableAgents = unavailable,
         };
 
         CoverageData Coverage(CoverageRow item)
@@ -873,6 +901,121 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
             permits.Where(item => item.DocumentType == PermitDocumentTypes.AirportId).Select(item => item.RampAgentId).ToHashSet(),
             permits.Where(item => item.DocumentType == PermitDocumentTypes.RampDriverLicense).Select(item => item.RampAgentId).ToHashSet(),
             bridge.ToHashSet(), absent.ToHashSet(), permits.ToLookup(item => item.RampAgentId, item => item.DocumentType));
+    }
+
+    /// <summary>
+    /// What the coverage rules ask of the board's agents beyond its date (10-dic), in three reads whatever their number:
+    /// the latest cycle of each permit type, current or not, with its validity (a coverage needs it from its date to the
+    /// local day it ends, 3-N05); the expiries of the airport permit, the ramp driving licence and the boarding-bridge
+    /// qualification; and the active terminals of the station, by code, each agent has a scope in on the date.
+    /// </summary>
+    private async Task<Dictionary<long, CoverageAgentEligibilityData>> AgentEligibilityAsync(long[] agentIds, DateOnly date,
+        (long Id, Guid PublicId)[] terminals, CancellationToken cancellationToken)
+    {
+        if (agentIds.Length == 0) return [];
+        var cycles = await context.AirportPermitCycles.AsNoTracking()
+            .Where(cycle => agentIds.Contains(cycle.RampAgentId) && cycle.IsCurrent)
+            .Select(cycle => new { cycle.RampAgentId, cycle.DocumentType, cycle.IssuedOn, cycle.ExpiresOn })
+            .ToArrayAsync(cancellationToken);
+        var names = cycles.Length == 0 ? new Dictionary<string, string>()
+            : await PermitTypeNames.LoadAsync(context, cancellationToken);
+        var bridges = (await (from cycle in context.QualificationCycles.AsNoTracking()
+                              join type in context.EquipmentTypes.AsNoTracking() on cycle.EquipmentTypeId equals type.Id
+                              where agentIds.Contains(cycle.RampAgentId) && type.Code == BridgeEquipmentTypeCode &&
+                                    cycle.IsCurrent
+                              select new { cycle.RampAgentId, cycle.ExpiresOn }).ToArrayAsync(cancellationToken))
+            .GroupBy(item => item.RampAgentId).ToDictionary(group => group.Key, group => group.Max(item => item.ExpiresOn));
+        var terminalIds = terminals.Select(item => item.Id).ToArray();
+        var scopes = (await context.Set<RampAgentTerminalScope>().AsNoTracking()
+                .Where(item => agentIds.Contains(item.RampAgentId) && terminalIds.Contains(item.TerminalId) &&
+                               item.ValidFrom <= date && (item.ValidTo == null || item.ValidTo >= date))
+                .Select(item => new { item.RampAgentId, item.TerminalId }).ToArrayAsync(cancellationToken))
+            .ToLookup(item => item.RampAgentId, item => item.TerminalId);
+        var permits = cycles.ToLookup(item => item.RampAgentId);
+        return agentIds.ToDictionary(id => id, id =>
+        {
+            // One current cycle per type (a unique index); the latest expiry would win otherwise.
+            var latest = permits[id].GroupBy(item => item.DocumentType, StringComparer.Ordinal)
+                .Select(group => group.MaxBy(item => item.ExpiresOn)!)
+                .OrderBy(item => item.DocumentType, StringComparer.Ordinal).ToArray();
+            DateOnly? Expiry(string code) => latest.FirstOrDefault(item => item.DocumentType == code)?.ExpiresOn;
+            var scoped = scopes[id].ToHashSet();
+            return new CoverageAgentEligibilityData(
+                latest.Select(item => new CoverageAgentPermitData(item.DocumentType,
+                    PermitTypeNames.Name(names, item.DocumentType), item.IssuedOn, item.ExpiresOn)).ToArray(),
+                Expiry(PermitDocumentTypes.AirportId), Expiry(PermitDocumentTypes.RampDriverLicense),
+                bridges.TryGetValue(id, out var bridge) ? bridge : (DateOnly?)null,
+                terminals.Where(item => scoped.Contains(item.Id)).Select(item => item.PublicId).ToArray());
+        });
+    }
+
+    /// <summary>
+    /// The active ramp agents of the station the board does not list (10-dic): those with a scope in the station on the
+    /// date or a shift there that day, by name, each with why. Three reads whatever their number: the agents, their
+    /// shifts of the date and of the day before (a night shift runs into the date) and their approved absences of the
+    /// date. Another station is named only when the actor has a scope in it.
+    /// </summary>
+    private async Task<CoverageUnavailableAgentData[]> UnavailableAgentsAsync(Scope scope, DateOnly date, TimeZoneInfo zone,
+        long[] listedAgentIds, CancellationToken cancellationToken)
+    {
+        var stationId = scope.StationId;
+        var agents = await (from agent in context.RampAgents.AsNoTracking()
+                            join person in context.Persons.AsNoTracking() on agent.PersonId equals person.Id
+                            where agent.IsActive && !listedAgentIds.Contains(agent.Id) &&
+                                  (context.Set<RampAgentStationScope>().Any(item => item.RampAgentId == agent.Id &&
+                                       item.StationId == stationId && item.ValidFrom <= date &&
+                                       (item.ValidTo == null || item.ValidTo >= date)) ||
+                                   context.ShiftAssignments.Any(shift => shift.RampAgentId == agent.Id &&
+                                       shift.StationId == stationId && shift.WorkDate == date))
+                            orderby person.FirstName, person.LastName, agent.PublicId
+                            select new { agent.Id, agent.PublicId, agent.EmployeeNumber,
+                                Name = (person.FirstName + " " + person.LastName).Trim() })
+            .ToArrayAsync(cancellationToken);
+        if (agents.Length == 0) return [];
+        var ids = agents.Select(item => item.Id).ToArray();
+        var previous = date.AddDays(-1);
+        var shifts = (await (from shift in context.ShiftAssignments.AsNoTracking()
+                             join station in context.Stations.AsNoTracking() on shift.StationId equals station.Id
+                             join terminal in context.Terminals.AsNoTracking() on shift.TerminalId equals terminal.Id
+                             where ids.Contains(shift.RampAgentId) && (shift.WorkDate == date || shift.WorkDate == previous)
+                             select new { shift.RampAgentId, shift.WorkDate, shift.StartsAtLocal, shift.EndsAtLocal,
+                                 shift.StationId, StationPublicId = station.PublicId, StationCode = station.Code,
+                                 TerminalCode = terminal.Code })
+                .ToArrayAsync(cancellationToken))
+            .ToLookup(item => item.RampAgentId);
+        var absent = (await context.AvailabilityRequests.AsNoTracking()
+                .Where(request => ids.Contains(request.RampAgentId) &&
+                                  request.Status == AvailabilityRequestStatus.Approved &&
+                                  (request.Type == AvailabilityRequestType.DayOff ||
+                                   request.Type == AvailabilityRequestType.Restriction) &&
+                                  request.StartsOn <= date && request.EndsOn >= date)
+                .Select(request => request.RampAgentId).Distinct().ToArrayAsync(cancellationToken))
+            .ToHashSet();
+        return agents.Select(agent =>
+        {
+            CoverageUnavailableAgentData Unavailable(string reason, DateTimeOffset? starts = null, DateTimeOffset? ends = null,
+                string? station = null, string? terminal = null) =>
+                new(agent.PublicId, agent.Name, agent.EmployeeNumber, reason, starts, ends, station, terminal);
+            // One shift per agent and date (a unique index).
+            if (shifts[agent.Id].FirstOrDefault(item => item.WorkDate == date) is { } today)
+            {
+                if (today.StationId != stationId)
+                    return Unavailable(CoverageUnavailableReasons.OtherStation, station:
+                        scope.Actor.StationScopes.Any(item => item.StationId == today.StationPublicId) ? today.StationCode : null);
+                // Here that day and not on the board: its terminal is no longer active.
+                var (starts, ends) = ShiftUtc(today.WorkDate, today.StartsAtLocal, today.EndsAtLocal, zone);
+                return Unavailable(CoverageUnavailableReasons.TerminalInactive, starts, ends, terminal: today.TerminalCode);
+            }
+            if (absent.Contains(agent.Id)) return Unavailable(CoverageUnavailableReasons.Absent);
+            // A night shift of the day before here runs into the date: it is covered on its own date (ADR-0030).
+            if (shifts[agent.Id].FirstOrDefault(item => item.WorkDate == previous && item.StationId == stationId &&
+                    item.EndsAtLocal <= item.StartsAtLocal) is { } night)
+            {
+                var (starts, ends) = ShiftUtc(night.WorkDate, night.StartsAtLocal, night.EndsAtLocal, zone);
+                return Unavailable(CoverageUnavailableReasons.PreviousDayShift, starts, ends, terminal: night.TerminalCode);
+            }
+            return Unavailable(CoverageUnavailableReasons.NoShift);
+        }).ToArray();
     }
 
     private sealed record Window(DateTimeOffset StartsAt, DateTimeOffset EndsAt);
