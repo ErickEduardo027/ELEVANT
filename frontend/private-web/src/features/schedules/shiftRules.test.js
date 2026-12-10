@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_SHIFT_MINUTES, clockMinutes, clockText, formatShiftDuration, shiftDayLabel, shiftDurationMinutes,
   shiftDurationProblem, shiftEndNote, shiftEndsNextDay, shiftHoursProblem, shiftHoursText, shiftOverlapProblem,
-  shiftOverlaps, shiftSpan, spanMoment,
+  shiftOverlaps, shiftSpan, shiftWindowCoverage, spanMoment,
 } from './shiftRules';
 
 const shift = (workDate, startsAtLocal, endsAtLocal, extra = {}) => ({ workDate, startsAtLocal, endsAtLocal, ...extra });
@@ -79,6 +79,45 @@ describe('the hours of one shift, like Valid and ShiftAdjustmentRules', () => {
     expect(shiftEndNote('07:00', '16:00')).toBe('');
     expect(shiftEndNote('20:00', '13:00')).toBe('');
     expect(shiftEndNote('08:00', '08:00')).toBe('');
+  });
+});
+
+describe('a shift that must cover a flight, like OccShiftCoveragePolicy.CoversInterval', () => {
+  // The flight's operation in minutes from the start of the shift's work date: 12:15 to 14:30.
+  const DAY = [735, 870];
+
+  it('covers when it starts at or before the operation and ends at or after it', () => {
+    expect(shiftWindowCoverage('08:00', '14:30', ...DAY)).toEqual({ covers: true, startsLate: false,
+      endsEarly: false, start: 480, end: 870 });
+    expect(shiftWindowCoverage('12:15:00', '14:30:00', ...DAY)?.covers).toBe(true);
+  });
+
+  it('says which end falls short: «el turno termina 13:00; la operación, 14:30»', () => {
+    expect(shiftWindowCoverage('07:00', '13:00', ...DAY)).toEqual({ covers: false, startsLate: false,
+      endsEarly: true, start: 420, end: 780 });
+    expect(shiftWindowCoverage('13:00', '20:00', ...DAY)).toEqual({ covers: false, startsLate: true,
+      endsEarly: false, start: 780, end: 1200 });
+    expect(shiftWindowCoverage('13:00', '14:00', ...DAY)).toMatchObject({ startsLate: true, endsEarly: true });
+  });
+
+  it('places a night shift and a night operation on the next day', () => {
+    // 23:15 to 07:30 the next day.
+    const night = [1395, 1890];
+    expect(shiftWindowCoverage('23:00', '08:00', ...night)).toMatchObject({ covers: true, start: 1380, end: 1920 });
+    expect(shiftWindowCoverage('23:00', '07:00', ...night)).toMatchObject({ covers: false, endsEarly: true, end: 1860 });
+    // A morning shift of the work date never reaches a night operation.
+    expect(shiftWindowCoverage('07:00', '15:00', ...night)).toMatchObject({ covers: false, endsEarly: true });
+    // An end at midnight finishes the next day at 00:00.
+    expect(shiftWindowCoverage('15:00', '00:00', 1320, 1440)).toMatchObject({ covers: true, end: 1440 });
+  });
+
+  it('judges nothing without complete hours, a window, or with hours the server refuses', () => {
+    expect(shiftWindowCoverage('', '14:30', ...DAY)).toBeNull();
+    expect(shiftWindowCoverage('08:00', '14:30', null, 870)).toBeNull();
+    expect(shiftWindowCoverage('08:00', '14:30', 735, undefined)).toBeNull();
+    expect(shiftWindowCoverage('08:00', '14:30', 870, 735)).toBeNull();
+    expect(shiftWindowCoverage('08:00', '08:00', ...DAY)).toBeNull();
+    expect(shiftWindowCoverage('06:00', '22:30', ...DAY)).toBeNull();
   });
 });
 

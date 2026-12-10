@@ -58,6 +58,25 @@ export function shiftHoursProblem(startsAtLocal, endsAtLocal) {
   return minutes > MAX_SHIFT_MINUTES ? { code: 'too_long', minutes } : null;
 }
 
+/**
+ * How a shift's local hours cover a window of local minutes counted from the start of the shift's work date (a
+ * flight's planned operation, `from` to `until`; past 1440 is the next day), as OccShiftCoveragePolicy.CoversInterval
+ * decides it: the shift starts at or before `from` and ends at or after `until`. Null when the hours or the window are
+ * incomplete, the window is empty, or the hours break a rule (shiftHoursProblem says which). Otherwise
+ * `{ covers, startsLate, endsEarly, start, end }`, with the shift's own minutes from the start of its work date (an end
+ * on the next day is past 1440).
+ */
+export function shiftWindowCoverage(startsAtLocal, endsAtLocal, from, until) {
+  if (!Number.isFinite(from) || !Number.isFinite(until) || until <= from) return null;
+  const start = clockMinutes(startsAtLocal);
+  const minutes = shiftDurationMinutes(startsAtLocal, endsAtLocal);
+  if (start === null || minutes === null || shiftHoursProblem(startsAtLocal, endsAtLocal)) return null;
+  const end = start + minutes;
+  const startsLate = start > from;
+  const endsEarly = end < until;
+  return { covers: !startsLate && !endsEarly, startsLate, endsEarly, start, end };
+}
+
 /** «17 h», «16 h 30 min» or «45 min». */
 export function formatShiftDuration(minutes) {
   const hours = Math.floor(minutes / 60);
