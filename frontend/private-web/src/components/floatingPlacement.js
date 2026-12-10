@@ -55,8 +55,12 @@ export function viewportSize(view = window) {
 // Where (0, 0) of a fixed box lands: the screen's corner, or the corner of an ancestor that contains fixed boxes (a
 // transformed one, such as the legacy Drawer's panel). The box is put there first and measured, so the final position
 // is written relative to whatever contains it.
+// The box never transitions its placement (`transition-property: none`): the OCC's reduced-motion rule
+// (src/styles/occ.css) gives every element of its scope a 0.01 ms transition of every property, and a transition
+// started by the move to (0, 0) made the measure read the old place, so the box was written back at the screen's corner
+// (10 de diciembre de 2026: the list of «Supervisor» at the top left of /admin-occ/users with Windows animations off).
 function measureAtOrigin(node, style) {
-  Object.assign(node.style, { left: '0px', top: '0px', ...style });
+  Object.assign(node.style, { transitionProperty: 'none', left: '0px', top: '0px', ...style });
   return node.getBoundingClientRect();
 }
 

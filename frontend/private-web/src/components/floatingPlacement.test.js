@@ -127,6 +127,35 @@ describe('followField and followAnchor', () => {
     expect(tooltip.style.visibility).toBe('hidden');
   });
 
+  it('measures with no transition, so a rule that animates every property never brings back the old place', () => {
+    const field = element(rect(500, 100, 320, 36));
+    const list = document.createElement('div');
+    document.body.append(list);
+    // As Chrome under the OCC's reduced-motion rule (a 0.01 ms transition of every property, 10-dic): while a
+    // transition may run, a box moved to (0, 0) is still measured where it was drawn.
+    let drawn = rect(0, 0, 320, 200);
+    vi.spyOn(list, 'getBoundingClientRect').mockImplementation(() => (list.style.transitionProperty === 'none'
+      ? rect(Number.parseFloat(list.style.left) || 0, Number.parseFloat(list.style.top) || 0, 320, 200) : drawn));
+    followField(list, field);
+    expect(list.style.left).toBe('500px');
+    // Placed again (a render, a scroll) where it now is: it stays under its field, never back at the screen's corner.
+    drawn = rect(500, 136 + LIST_GAP, 320, 200);
+    followField(list, field);
+    expect(list.style.left).toBe('500px');
+    expect(list.style.top).toBe(`${136 + LIST_GAP}px`);
+    expect(list.style.transitionProperty).toBe('none');
+
+    const tooltip = document.createElement('div');
+    document.body.append(tooltip);
+    vi.spyOn(tooltip, 'getBoundingClientRect').mockImplementation(() => (tooltip.style.transitionProperty === 'none'
+      ? rect(Number.parseFloat(tooltip.style.left) || 0, Number.parseFloat(tooltip.style.top) || 0, 200, 60)
+      : rect(620 + TOOLTIP_GAP, 200, 200, 60)));
+    followAnchor(tooltip, element(rect(300, 200, 320, 36)), element(rect(300, 140, 320, 200)));
+    expect(tooltip.style.left).toBe(`${620 + TOOLTIP_GAP}px`);
+    expect(tooltip.style.top).toBe('200px');
+    expect(tooltip.style.transitionProperty).toBe('none');
+  });
+
   it('viewportSize leaves the scrollbars out and falls back to the window', () => {
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1263);
     vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(0);
