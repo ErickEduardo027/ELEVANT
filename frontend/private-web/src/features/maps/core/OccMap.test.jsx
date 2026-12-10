@@ -2762,6 +2762,44 @@ describe('OccMap motion (PR M6)', () => {
     expect(frames.pending()).toBe(1);
   });
 
+  // 9 December 2026: half an hour to A6, the demo stops where the lead-in begins, then taxis on to the stand. At the end
+  // of the wait the situation's timer draws it again (motionStore.nextChangeAt), and that write finds it still, too slow
+  // to count as moving; with nothing else moving in sight and the GeoJSON alone (no animated layer), the frames stopped
+  // there until the next read. Its keyframes move it before the next write: the frames go on.
+  it('an aircraft that sets off from a stop keeps the frames going from the write that finds it still', () => {
+    const frames = controlledFrames();
+    const block = createDemoBlock({ minutes: 30, imported: true, offBlockAfterMin: 20,
+      appearAt: Date.parse(TRAFFIC_NOON) - 60_000 });
+    const { server, motion, read } = motionTraffic({ flights: demoPairOnly(block, { imported: true, standCode: 'A6' }) });
+    read();
+    const wait = motion.trajectoryOf(TRAFFIC_FLIGHT_KEY.demoArrival).legs
+      .find(leg => leg.kind === 'wait' && leg.phase === 'taxiIn');
+    expect(wait.durationMs).toBeGreaterThan(20_000);
+    server.at = wait.t0Ms + 2_000;
+    const view = render(<OccMap defaultView="airfield" traffic={read()} />);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    // Waiting: nothing moves, and the frames rest before the wait is over.
+    for (let frame = 0; frame < 500 && frames.pending() > 0; frame += 1) {
+      server.at += 16;
+      frames.run();
+    }
+    expect(frames.pending()).toBe(0);
+    expect(server.at).toBeLessThan(wait.t1Ms);
+    // The end of the wait: drawn again, still where it waited.
+    server.at = wait.t1Ms;
+    view.rerender(<OccMap defaultView="airfield" traffic={read()} />);
+    const source = map.getSource('occ-traffic');
+    const demo = () => source.data.features.find(feature => feature.properties.id === DEMO_ID)?.geometry.coordinates;
+    const still = demo();
+    // Four seconds of frames, each asking for the next: it taxis on towards the stand.
+    for (let frame = 0; frame < 250; frame += 1) {
+      server.at += 16;
+      expect(frames.run(), `frame ${frame}`).toBe(1);
+    }
+    expect(haversineM(demo(), still)).toBeGreaterThan(1);
+  });
+
   it('pause freezes the aircraft while data keeps arriving', () => {
     const frames = controlledFrames();
     const NOON = Date.parse(TRAFFIC_NOON);

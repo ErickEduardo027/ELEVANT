@@ -55,7 +55,7 @@ import {
 } from '../style/routeLayers';
 import { worldBaseOverlay } from '../style/worldBaseLayers';
 import { FLIGHT_SOURCE, flightOverlay, flightsInView, toFlightFeatures } from '../traffic/flightLayers';
-import { createKeyframes, interpolateOne, keyframeMoving, writeKeyframes } from '../traffic/keyframes';
+import { createKeyframes, interpolateOne, keyframeMoving, keyframesMoving, writeKeyframes } from '../traffic/keyframes';
 import { nightShadeFeatures } from '../traffic/nightShade';
 import { counterpartCodes, mapRunwayInUse, referencesOnScreen as referencesOnScreenOf } from '../traffic/referenceFeatures';
 import { trailsBesideRoute } from '../traffic/routeFeatures';
@@ -1634,8 +1634,10 @@ const OccMapView = forwardRef(function OccMapView({
       // The keyframes of this write (PR M2, traffic/keyframes.js): each aircraft in or around the area in sight where it
       // is drawn now and where it will be at the next write, for the frames in between; the others hold.
       writeTrafficKeyframes(motion, drawn, t, engine, inset);
-      // Only what moves in or around the area in sight keeps the frames going (CN-18).
-      applied.trafficMoving = motion.isAnimating?.(t) === true;
+      // Only what moves in or around the area in sight keeps the frames going (CN-18): what moves now, or what its
+      // keyframes move before the next write. 9 December 2026: an aircraft that sets off from a stop (a push-back, the
+      // end of a wait) is still too slow to count as moving at that write, and the frames stopped until the next read.
+      applied.trafficMoving = motion.isAnimating?.(t) === true || keyframesMoving(applied.keyframes, t);
     }
     applied.sampledAircraft = motion ? drawn : null;
     // The chosen aircraft where this write draws it (PR M6): its route and follow mode go with it.
