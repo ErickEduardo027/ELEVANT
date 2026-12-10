@@ -140,7 +140,8 @@ describe('real aircraft where they really are (CN-31)', () => {
     for (const [gapS, reckonS] of [[1, 3], [2, 3], [3, 4.5], [4, 6], [5, 6], [10, 6]]) {
       expect(carriedS(gapS), `fixes ${gapS} s apart`).toBeCloseTo(reckonS, 2);
     }
-    // Read every 5 s (the airfield pace), a taxiing aircraft rolls on until its next fix: never still between two.
+    // Read every 5 s (the airfield pace until 10 December 2026), a taxiing aircraft rolls on until its next fix: never
+    // still between two.
     const fixes = taxiFixes(5, 20);
     const track = withFixes(createTrack({ kind: 'other' }), fixes.slice(0, 2));
     const stepM = ms => haversineM(drawnAt(track, ms), drawnAt(track, ms + 500));

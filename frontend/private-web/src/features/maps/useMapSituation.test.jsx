@@ -8,11 +8,12 @@ import { haversineM } from './airport/geo';
 import { landedMemory } from './core/airborneMemory';
 import { PUJ_ARP } from './core/cameraPresets';
 import { sampleTrajectory } from './kinematics/estimator';
+import { createAirfieldPictures } from './testing/airfieldPictures';
 import {
   createAirPicture, createMapFlights, createTrafficScenario, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_HEX as HEX,
   TRAFFIC_NOON, TRAFFIC_STATION_ID,
 } from './testing/trafficFixtures';
-import { MAP_PERMISSIONS, PING_MIN_INTERVAL_MS, useMapSituation } from './useMapSituation';
+import { airPictureDelayMs, MAP_PERMISSIONS, PING_MIN_INTERVAL_MS, useMapSituation } from './useMapSituation';
 
 const NOON = Date.parse(TRAFFIC_NOON);
 const ACCESS = administratorAccess('operations', DepartmentPermissionCodes.operations);
@@ -114,6 +115,35 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     // The flights answered all along: the map keeps them, and only the source says that the traffic is offline.
     expect(down.result.current).toMatchObject({ status: 'success', picture: null, sourceState: 'offline' });
     expect(down.result.current.situation.flights).toHaveLength(8);
+  });
+
+  it('asks every 2 s while the server reads the airfield, also right after a read of the whole circle, and every 10 s from 20 s after the last airfield read (CN-31, 10 December 2026)', async () => {
+    // The server reads the whole circle at −5 s, 5 s, 15 s… and the airfield from 3 s after each of those reads, until
+    // the airfield reads stop at 30 s.
+    const pictures = createAirfieldPictures({ airfieldUntil: NOON + 30_000 });
+    // The picture right after a read of the whole circle carries no airfield read: alone it would wait 10 s.
+    expect(airPictureDelayMs(pictures({ nowMs: NOON + 6_000 }))).toBe(10_000);
+    expect(airPictureDelayMs(pictures({ nowMs: NOON + 8_000 }))).toBe(2_000);
+    const { adapter, result } = setup({}, { scenario: createTrafficScenario({ picture: pictures }) });
+    await flush(75_000);
+    // Every 2 s up to 50 s, held after the reads of the whole circle (6 s, 16 s, 26 s) by the airfield read seen before;
+    // the last one came at 28 s, so the read at 50 s, 22 s later, waits 10 s, as the next one.
+    expect(readsOf(adapter, 'airPicture').map(call => call.at - NOON))
+      .toEqual([...Array.from({ length: 26 }, (_, index) => index * 2_000), 60_000, 70_000]);
+    expect(result.current.status).toBe('success');
+  });
+
+  it('a new station starts the airfield pace again: its first picture without an airfield read waits 10 s', async () => {
+    const { adapter, rerender } = setup({}, { scenario: createTrafficScenario({ picture: createAirfieldPictures() }) });
+    await flush(5_500);
+    expect(readsOf(adapter, 'airPicture').map(call => call.at - NOON)).toEqual([0, 2_000, 4_000]);
+    // The other station's first picture comes half a second after a read of the whole circle (at 5 s), with no airfield
+    // read yet; the one the first station saw at 4 s does not hold its pace.
+    const other = '5a000000-0000-4000-8000-000000000002';
+    rerender({ stationId: other, service: adapter });
+    await flush(11_000);
+    expect(readsOf(adapter, 'airPicture').filter(call => call.stationId === other).map(call => call.at - NOON))
+      .toEqual([5_500, 15_500]);
   });
 
   it('pauses both reads while the tab is hidden and reads once when it shows again', async () => {

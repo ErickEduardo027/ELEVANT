@@ -6,8 +6,17 @@ import {
 // with the same refresh scheduler the shell uses and fails above the budget. The API allows 600 requests a minute per
 // address in Development and 100 elsewhere; the console, Superadmin and the tablet share one address in a presentation.
 
-/** Requests a minute for one OCC tab, at rest and during a demo minute alike (CN-18/19). */
-export const OCC_REQUEST_BUDGET = Object.freeze({ rest: 40, demo: 40 });
+/**
+ * Requests a minute for one OCC tab, at rest and during a demo minute (CN-18/19). 10 December 2026: 45 at rest and 55
+ * in the demo minute (it was 40 for both). The map reads the air picture every 2 s while the server's airfield reads
+ * come (maps/useMapSituation.js: AIRFIELD_PICTURE_POLL_MS), 27 reads a minute instead of 12 at the 5 s pace. As
+ * occRequestBudget.test.js replays them, the console's minute goes from 22 to 37 requests at rest and from 37 to 52 in
+ * the demo minute, and Monitoreo's and the positions map's from 19 to 34 and from 40 to 55: the most of any screen, as
+ * they were at 5 s (40, the old budget). The API's limit does not change: outside Development it allows 100 requests a
+ * minute per address, which two map tabs behind one address pass in a demo minute at this pace (2 × 55; ADR-0043,
+ * addendum of 10 December 2026).
+ */
+export const OCC_REQUEST_BUDGET = Object.freeze({ rest: 45, demo: 55 });
 
 /**
  * One minute of a demo flight, in seconds (contracts 2.7), as the VPS showed it during a live demo (CN-18/19): the
@@ -64,7 +73,9 @@ export const OCC_REQUEST_PLAN = Object.freeze({
   // console's own four (dashboard/noc/consoleReads.js, CONSOLE_READS); its alerts panel reads the frame's notices.
   console: Object.freeze([
     Object.freeze({ key: 'airPicture', read: 'getOccAirPicture', resources: Object.freeze([]), pollMs: 10_000,
-      coalesceMs: OCC_COALESCE_MS, note: 'refreshAfterSeconds (10 s), paused while the tab is hidden',
+      coalesceMs: OCC_COALESCE_MS,
+      note: 'refreshAfterSeconds (10 s), every 2 s while the airfield reads come (up to 20 s after the last one), '
+        + 'paused while the tab is hidden',
       owner: 'src/features/maps/useMapSituation.js' }),
     Object.freeze({ key: 'mapFlights', read: 'getOccMapFlights', resources: Object.freeze(['occ_planning']),
       pollMs: OCC_SAFETY_POLL_MS, coalesceMs: OCC_COALESCE_MS, owner: 'src/features/maps/useMapSituation.js' }),
