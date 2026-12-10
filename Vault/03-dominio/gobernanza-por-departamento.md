@@ -102,12 +102,14 @@ diciembre de 2026 de
   sello de seguridad (se cierran las sesiones de la cuenta y dejan de servir
   sus tokens de refresco), quita el bloqueo por intentos fallidos y escribe la
   auditoría de la ruta.
-- **Desbloqueo en todo restablecimiento.** Cinco intentos fallidos bloquean la
-  cuenta 15 minutos. Antes ningún restablecimiento quitaba el bloqueo: hasta
-  que vencía, la cuenta rechazaba la contraseña nueva y también el cambio
-  obligatorio, que vuelve a comprobarla. Ahora lo quitan las dos rutas
-  internas, la contraseña temporal de Clientes y el enlace del correo
-  (activación y recuperación). En esas dos últimas es lo único que cambia.
+- **Desbloqueo en los cuatro restablecimientos.** Cinco intentos fallidos
+  bloquean la cuenta 15 minutos. Antes ningún restablecimiento quitaba el
+  bloqueo: hasta que vencía, la cuenta rechazaba la contraseña nueva y también
+  el cambio obligatorio, que vuelve a comprobarla. Ahora lo quitan las dos
+  rutas internas, la contraseña temporal de Clientes y el enlace del correo
+  (activación y recuperación). En esas dos últimas es lo único que cambia. La
+  reemisión de una cuenta que no está activa, al dar acceso a un empleado,
+  todavía no lo quita (ver «Queda pendiente»).
 - **Respuestas de la ruta del departamento.** Los rechazos llegan como
   Problem Details con su `code`, y la contraseña nunca vuelve en la respuesta:
   - `200` con el `id`;
@@ -122,9 +124,15 @@ diciembre de 2026 de
     es de otro departamento;
   - `409 version_conflict` si la cuenta cambió a la vez.
 
-  La ruta anterior del superadministrador responde ahora `password_policy`, y
-  no `invalid_governance_data`, a una contraseña vacía o débil. Ninguna
-  pantalla la llama.
+  La ruta anterior del superadministrador
+  (`POST governance/users/{id}/password-reset`) no la llama ninguna pantalla.
+  Responde `password_policy`, y no `invalid_governance_data`, a una contraseña
+  vacía o débil, y solo alcanza al personal de AVIAM:
+  - la propia cuenta y la de otro superadministrador, que las listas de los
+    departamentos no muestran, responden `409 protected_user`;
+  - la de un cliente responde `404 not_found`, aunque sea una invitada sin
+    activar, que con la clave nueva seguiría sin poder entrar. Su ruta es la
+    de Clientes, que cierra la invitación.
 - **Aviso.** La ruta del departamento anuncia `department_users` por el feed
   de cambios de cuenta. Quien administra el departamento y tiene la lista
   abierta la relee, y la cuenta aparece «Pendiente de primer acceso».
@@ -135,17 +143,27 @@ diciembre de 2026 de
   La web conserva a propósito su patrón ASCII, porque uno Unicode rechazaría
   en el navegador contraseñas que la API acepta
   ([prueba de la política](../../backend/tests/Elevant.IntegrationTests/Persistence/InternalPasswordResetPolicyTests.cs)).
+  La longitud la comprueba `minLength`, que cuenta como Identity (un emoji
+  vale dos), y no el patrón, que contaría un emoji una vez.
 - **Pantalla.** En «Usuarios del departamento», el diálogo
   [«Restablecer clave»](../../frontend/private-web/src/features/department-users/ResetPasswordDialog.jsx)
   dice todo dentro de él:
   - antes de enviar, que se cerrarán las sesiones de la persona y que, si la
     cuenta está bloqueada por intentos fallidos, se desbloqueará;
   - mientras envía, «Restableciendo…»: no se puede cerrar y envía una sola vez
-    aunque se haga doble clic;
+    aunque se haga doble clic. Espera como mucho 45 segundos. El botón queda
+    retenido y el campo de solo lectura, sin deshabilitarse, así que el foco
+    del teclado no cae a la página de detrás;
   - cada fallo, con sus palabras y nunca con el texto del servidor, sin borrar
-    la contraseña escrita. Un 5xx es un fallo del servidor, no de la conexión;
-    solo una petición sin respuesta pide revisar la conexión. Tras
+    la contraseña escrita, y con el foco de vuelta en el campo, que lee el
+    motivo. Un 500 de la API es un fallo del servidor, no de la conexión. Tras
     `not_found` o `version_conflict`, la lista se relee;
+  - cuando no se puede saber si se aplicó, lo dice como advertencia y no como
+    fallo. Pasa si no llega respuesta, si vence la espera o si responde una
+    pasarela (502, 503 o 504). Dice que la clave puede estar ya asignada,
+    relee la lista y conserva la contraseña. Si aún no se dio a la persona, se
+    reenvía la misma. Si ya se le dio, hay que preguntarle antes si pudo
+    entrar, porque reenviarla reemplaza la que haya elegido;
   - al terminar, que deberá cambiarla al entrar, que sus sesiones se cerraron
     y que, si estaba bloqueada, quedó desbloqueada, con «Copiar contraseña» y
     «Cerrar».
@@ -179,7 +197,16 @@ diciembre de 2026 de
 - **Queda pendiente.**
   - La ruta del departamento no acepta `Idempotency-Key` ni versión esperada:
     un reintento vuelve a asignar la contraseña, audita otra vez y vuelve a
-    rotar el sello. Añadirlas cambia el contrato HTTP.
+    rotar el sello, y la web no puede saber si se aplicó un restablecimiento
+    sin respuesta (solo lo advierte). Añadirlas cambia el contrato HTTP.
+  - La reemisión de una cuenta que existe pero no está activa, por ejemplo una
+    desactivada
+    ([`EfDepartmentGovernanceStore.EmployeeAccess.cs`](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfDepartmentGovernanceStore.EmployeeAccess.cs)),
+    aún usa `RemovePasswordAsync` y `AddPasswordAsync` de Identity y conserva
+    el bloqueo y los intentos fallidos. Ocurre cuando Gestión Humana valida una
+    solicitud de acceso, o el superadministrador nombra un administrador, para
+    un empleado que ya tenía esa cuenta. Con fallos de ingreso anteriores, un
+    solo error con la contraseña temporal puede bloquearla 15 minutos.
   - La auditoría no registra que el restablecimiento quitó un bloqueo.
   - En el campo de contraseña
     ([`PasswordField`](../../frontend/private-web/src/components/PasswordField.jsx)),

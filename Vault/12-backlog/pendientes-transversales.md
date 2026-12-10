@@ -138,8 +138,10 @@ prueba de cierre: las dos rutas
 `POST governance/users/{id}/password-reset`) asignan la contraseña temporal
 sin tokens de Identity, el siguiente ingreso exige cambiarla y las pruebas de
 integración `SqlServerMigrationTests.InternalPasswordReset` cubren ambas.
-Además, todo restablecimiento quita el bloqueo por intentos fallidos. El
-resultado y lo que queda pendiente están en
+Además, los cuatro restablecimientos (las dos rutas internas, la contraseña
+temporal de Clientes y el enlace del correo) quitan el bloqueo por intentos
+fallidos. La reemisión de una cuenta que no está activa, al dar acceso a un
+empleado, todavía no lo quita. El resultado y lo que queda pendiente están en
 [Gobernanza por departamento](../03-dominio/gobernanza-por-departamento.md) y
 en la actualización de esa fecha de
 [ADR-0015](../../docs/adr/0015-department-user-governance.md). Mientras el VPS

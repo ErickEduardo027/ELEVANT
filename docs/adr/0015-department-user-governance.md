@@ -101,11 +101,13 @@ comprobarla.
 
 **Decisión.**
 
-- **Sin proveedores de tokens.** Las cuatro rutas que asignan una contraseña a
-  una cuenta existente (las dos internas, la contraseña temporal de Clientes y
-  el enlace del correo, de activación o de recuperación) pasan por una rutina
-  común, `AccountPasswordReset`
-  (`database/DevelopmentDB/Elevant.Persistence/Identity/AccountPasswordReset.cs`):
+- **Sin proveedores de tokens.** Las cuatro rutas de restablecimiento (las dos
+  internas, la contraseña temporal de Clientes y el enlace del correo, de
+  activación o de recuperación) pasan por una rutina común,
+  `AccountPasswordReset`
+  (`database/DevelopmentDB/Elevant.Persistence/Identity/AccountPasswordReset.cs`).
+  La reemisión de una cuenta que no está activa, al dar acceso a un empleado,
+  no pasa por ella (ver «Queda pendiente»):
   - comprueba los `PasswordValidators` de Identity antes de cambiar nada; una
     contraseña vacía o débil responde `password_policy` y no cambia nada;
   - guarda el hash, fija si el siguiente ingreso debe cambiarla, rota el sello
@@ -135,29 +137,53 @@ comprobarla.
     es de otro departamento;
   - `409 version_conflict`.
 
-  Los rechazos son Problem Details con su `code`. La ruta anterior del
-  superadministrador responde `password_policy`, y no
-  `invalid_governance_data`, a una contraseña vacía o débil; ninguna pantalla
-  la llama.
+  Los rechazos son Problem Details con su `code`.
+- **Ruta anterior del superadministrador.** Ninguna pantalla la llama.
+  - Responde `password_policy`, y no `invalid_governance_data`, a una
+    contraseña vacía o débil.
+  - Solo alcanza al personal de AVIAM, es decir, a una cuenta con membresía
+    interna activa del operador, como las listas de los departamentos.
+  - Sobre la propia cuenta responde `409 protected_user`, como al
+    desactivarla. También sobre la de otro superadministrador, que las listas
+    de los departamentos no muestran, porque quien asigna una clave temporal
+    la conoce.
+  - Sobre la cuenta de un cliente responde `404 not_found`, también si es una
+    invitada que aún no se activó, que con la clave nueva seguiría sin poder
+    entrar. Su ruta es la de Clientes, que cierra la invitación y lleva
+    `Idempotency-Key` y versión.
+  - Como la del departamento, todavía restablece una cuenta inactiva.
 - **Política con clases ASCII.** La de Identity: 14 caracteres con mayúscula,
   minúscula, dígito y símbolo. Identity solo toma como letras y dígitos `A-Z`,
   `a-z` y `0-9`, así que la ñ, la Ñ y las letras con tilde cuentan como símbolo
   y nunca como mayúscula o minúscula: «Mantequilla2026ñ» cumple y
   «Ñandu-2026-seguro» no. Private Web conserva su patrón ASCII
   (`[^A-Za-z0-9]` para el símbolo). El patrón Unicode (`\p{L}`) que se había
-  propuesto rechazaría en el navegador contraseñas que la API acepta.
+  propuesto rechazaría en el navegador contraseñas que la API acepta. La
+  longitud no está en el patrón sino en `minLength`. El navegador compila el
+  patrón con la bandera `v` y cuenta un emoji como un carácter, mientras que
+  Identity y `minLength` cuentan unidades UTF-16.
 - **Private Web.** El diálogo «Restablecer clave» de «Usuarios del
   departamento» dice dentro de él:
   - qué pasará;
   - el motivo de cada fallo por su código, nunca con el texto del servidor (un
-    5xx es un fallo del servidor y no de la conexión);
+    500 de la API es un fallo del servidor y no de la conexión);
+  - cuando no se puede saber el resultado, que no se sabe si la clave se
+    restableció y que puede estar ya asignada. Pasa si no llega respuesta, si
+    vence la espera de 45 segundos o si responde una pasarela (502, 503
+    o 504). Entonces relee la lista, conserva la contraseña y lo dice como
+    advertencia, no como fallo. Si aún no se dio a la persona, se reenvía la
+    misma. Si ya se le dio, hay que preguntarle antes si pudo entrar, porque
+    reenviarla reemplaza la que haya elegido;
   - al terminar, que la persona deberá cambiarla al entrar, que sus sesiones
     se cerraron y que, si estaba bloqueada, quedó desbloqueada.
 
-  Mientras espera, el diálogo no se cierra y envía una sola vez. Una cuenta
-  inactiva ve la acción deshabilitada con su motivo. El campo de la contraseña
-  temporal, común a los formularios de gobernanza, escribe la política y dice
-  qué le falta.
+  Mientras espera, el diálogo no se cierra y envía una sola vez. «Restablecer»
+  queda retenido (`aria-disabled`) y el campo, de solo lectura. Ninguno se
+  deshabilita, porque un control deshabilitado deja caer el foco a la página.
+  Tras un fallo, el foco vuelve al campo, que lee el motivo antes de la
+  política. Una cuenta inactiva ve la acción deshabilitada con su motivo. El
+  campo de la contraseña temporal, común a los formularios de gobernanza,
+  escribe la política y dice qué le falta.
 - **Sin cambio de contrato.** El OpenAPI y el cliente compartido no cambian.
   Una prueba de arquitectura (`IdentityTokenUsageTests`) prohíbe que el
   servidor llame a las API de tokens de `UserManager`.
@@ -180,7 +206,20 @@ comprobarla.
 
 - La ruta del departamento no acepta `Idempotency-Key` ni versión esperada: un
   reintento vuelve a asignar la contraseña, escribe otra auditoría y vuelve a
-  rotar el sello. Añadirlas cambia el contrato HTTP.
+  rotar el sello. Por eso la web no puede saber si se aplicó un
+  restablecimiento que quedó sin respuesta, y solo lo advierte. Añadirlas, de
+  forma aditiva, cambia el contrato HTTP: con ellas, reenviar la misma
+  petición devolvería el primer resultado o `version_conflict`.
+- La reemisión de una cuenta que existe pero no está activa, por ejemplo una
+  desactivada (`ProvisionEmployeeAccountAsync`, en
+  `EfDepartmentGovernanceStore.EmployeeAccess.cs`), aún usa
+  `RemovePasswordAsync` y `AddPasswordAsync` de Identity y conserva
+  `LockoutEnd` y `AccessFailedCount`. Ocurre cuando Gestión Humana valida una
+  solicitud de acceso, o el superadministrador nombra un administrador, para un
+  empleado que ya tenía esa cuenta. Con fallos de ingreso anteriores, un solo
+  error con la contraseña temporal puede bloquear la cuenta 15 minutos, y con
+  un bloqueo aún vigente la temporal se rechaza hasta que vence. Se corrige
+  con `AccountPasswordReset.Apply` en ese paso, fuera de esta rama.
 - La auditoría no registra que el restablecimiento quitó un bloqueo. Hace falta
   un campo nuevo en la lista de cambios que admite la auditoría
   (`SafeAuditChanges`).
