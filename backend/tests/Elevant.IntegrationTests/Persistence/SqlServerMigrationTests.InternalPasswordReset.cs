@@ -9,6 +9,7 @@ using Elevant.Domain.Entities.Infrastructure;
 using Elevant.Domain.Enumerations;
 using Elevant.Infrastructure.Identity;
 using Elevant.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -145,6 +146,38 @@ public sealed partial class SqlServerMigrationTests
             GovernanceHumanResources, InternalResetTemporary, ct)).Failure);
         Assert.Equal(GovernanceFailure.NotFound, (await legacy.ResetPasswordAsync(GovernanceSuperAdmin,
             Guid.CreateVersion7(), InternalResetTemporary, ct)).Failure);
+
+        // AVIAM's staff only. The caller's own account and another superadministrator's are protected; an airline
+        // client's, even one invited that has not activated yet, belongs to the client route (which closes the
+        // invitation) and is not found here. None of them changes, and nothing is audited.
+        var superAdministrator = await InternalResetAccountAsync(context, GovernanceSuperAdmin, ct);
+        Assert.Equal(GovernanceFailure.Protected, (await legacy.ResetPasswordAsync(GovernanceSuperAdmin,
+            GovernanceSuperAdmin, InternalResetTemporary, ct)).Failure);
+        await InternalResetAssertUnchangedAsync(context, superAdministrator, ct);
+        await context.Users.Where(user => user.PublicId == PortalAirlineAccount).ExecuteUpdateAsync(update => update
+            .SetProperty(user => user.InvitationStatus, InvitationStatus.Sent)
+            .SetProperty(user => user.EmailConfirmed, false), ct);
+        var invited = await InternalResetAccountAsync(context, PortalAirlineAccount, ct);
+        Assert.Equal(GovernanceFailure.NotFound, (await legacy.ResetPasswordAsync(GovernanceSuperAdmin,
+            PortalAirlineAccount, InternalResetTemporary, ct)).Failure);
+        await InternalResetAssertUnchangedAsync(context, invited, ct);
+        var stillInvited = await InternalResetAccountAsync(context, PortalAirlineAccount, ct);
+        Assert.Equal(InvitationStatus.Sent, stillInvited.InvitationStatus);
+        Assert.False(stillInvited.EmailConfirmed);
+        var contracts = await InternalResetAccountAsync(context, GovernanceContracts, ct);
+        context.Set<IdentityUserRole<long>>().Add(new IdentityUserRole<long>
+        {
+            UserId = contracts.Id,
+            RoleId = await context.Roles.Where(role => role.NormalizedName == "SUPERADMIN").Select(role => role.Id)
+                .SingleAsync(ct),
+        });
+        await context.SaveChangesAsync(ct);
+        Assert.Equal(GovernanceFailure.Protected, (await legacy.ResetPasswordAsync(GovernanceSuperAdmin,
+            GovernanceContracts, InternalResetTemporary, ct)).Failure);
+        await InternalResetAssertUnchangedAsync(context, contracts, ct);
+        Assert.Equal(0, await context.AuditEntries.AsNoTracking().CountAsync(entry =>
+            entry.Action == "governance.user.password_reset", ct));
+
         foreach (var weak in InternalResetWeakPasswords)
         {
             var refused = await legacy.ResetPasswordAsync(GovernanceSuperAdmin, GovernanceHumanResources, weak, ct);

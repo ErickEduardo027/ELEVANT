@@ -670,17 +670,34 @@ internal sealed class EfGovernanceStore(
 
     /// <summary>
     /// The superadministrator's earlier route: the same temporary password as the department's users (10-dic, without
-    /// Identity reset tokens), which also clears the lockout and ends the account's sessions.
+    /// Identity reset tokens), which also clears the lockout and ends the account's sessions. It reaches AVIAM's staff
+    /// only (an active internal membership of the operator), as the departments' lists do: an airline client's account
+    /// has its own route, which closes a pending invitation and takes an Idempotency-Key and a version, so here it is
+    /// not_found; the caller's own account and a superadministrator's are protected_user, as in every governance route.
     /// </summary>
     private async Task<GovernanceResult> ResetPasswordCoreAsync(Guid actorId,
         Guid userId, string temporaryPassword, CancellationToken cancellationToken)
     {
         if (!await IsSuperAdminAsync(actorId, cancellationToken))
             return GovernanceResult.Failed(GovernanceFailure.Forbidden);
+        if (actorId == userId) return GovernanceResult.Failed(GovernanceFailure.Protected);
         var accountId = await context.Users.AsNoTracking().Where(item => item.PublicId == userId)
             .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken);
-        if (accountId is null) return GovernanceResult.Failed(GovernanceFailure.NotFound);
-        return await AccountPasswordReset.SetTemporaryAsync(context, userManager, accountId.Value, temporaryPassword,
+        if (accountId is not long id) return GovernanceResult.Failed(GovernanceFailure.NotFound);
+        var aviamStaff = await (from membership in context.OrganizationMemberships.AsNoTracking()
+                                join organization in context.Organizations.AsNoTracking()
+                                    on membership.OrganizationId equals organization.Id
+                                where membership.AccountId == id && membership.Kind == MembershipKind.InternalStaff &&
+                                    membership.Status == MembershipStatus.Active &&
+                                    organization.Type == OrganizationType.AviamOperator
+                                select membership.Id).AnyAsync(cancellationToken);
+        if (!aviamStaff) return GovernanceResult.Failed(GovernanceFailure.NotFound);
+        var superAdministrator = await (from link in context.Set<IdentityUserRole<long>>().AsNoTracking()
+                                        join role in context.Roles.AsNoTracking() on link.RoleId equals role.Id
+                                        where link.UserId == id && role.NormalizedName == "SUPERADMIN"
+                                        select link.UserId).AnyAsync(cancellationToken);
+        if (superAdministrator) return GovernanceResult.Failed(GovernanceFailure.Protected);
+        return await AccountPasswordReset.SetTemporaryAsync(context, userManager, id, temporaryPassword,
             DateTimeOffset.UtcNow, user => AuditAsync(actorId, "governance.user.password_reset", "iam.accounts",
                 user.PublicId, null, cancellationToken), cancellationToken);
     }
