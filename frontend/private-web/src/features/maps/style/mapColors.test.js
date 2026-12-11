@@ -87,6 +87,13 @@ describe('map colours (owner request of 2026-11-15)', () => {
     }
   });
 
+  it('paints the airports as before PAN-05: international green, regional blue (Erick, 2026-12-10)', () => {
+    expect(MAP_COLORS.dark.airports).toEqual({ home: '#3fdcf2', international: '#3ecf6e', regional: '#4a9bf0',
+      other: '#f2f5f7', label: '#f5d547', halo: '#07111f' });
+    expect(MAP_COLORS.light.airports).toEqual({ home: '#0a7fa8', international: '#16893f', regional: '#2a62c8',
+      other: '#3a4650', label: '#6e5200', halo: '#fdfefe' });
+  });
+
   it('one fill per stand state, each its own colour', () => {
     for (const theme of ['dark', 'light']) {
       const { stands } = MAP_COLORS[theme];
