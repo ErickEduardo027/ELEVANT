@@ -5,7 +5,7 @@ import { useDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { decidePayable, getPayable, listPayables, savePayable } from '../../../services/financePayablesService';
 import { usePayablesMutation, usePayablesWorkspace } from './usePayablesWorkspace';
 import { ApplyPaymentForm, PaymentForm, SupplierPaymentsPanel } from './PayablePaymentsPanel';
-import { buttonClass, DecisionForm, DocumentDetails, DocumentEditor, DocumentStatus, EmptyState, formatMoney, normalizedDepartment, panelClass, primaryClass, PrivateAttachments, StackedTable, WorkspaceFrame } from './PayablesUi';
+import { buttonClass, createReasonFor, DecisionForm, DocumentDetails, DocumentEditor, DocumentStatus, EmptyState, formatMoney, normalizedDepartment, panelClass, primaryClass, PrivateAttachments, StackedTable, WorkspaceFrame } from './PayablesUi';
 
 /** 4-N03: the corrections of a supplier invoice, with the title and confirmation of their reason form. */
 const DECISIONS = {
@@ -23,6 +23,7 @@ export default function PayablesPage() {
   const w = usePayablesWorkspace('payables', listPayables, getPayable, canRead); const mutation = usePayablesMutation(w.refresh);
   const [editing, setEditing] = useState(false); const [decision, setDecision] = useState(null); const [paymentMode, setPaymentMode] = useState(null);
   const actionsReasonId = useId();
+  const createReasonId = useId();
   const d = w.detail;
   // 4-N14: who created or submitted the invoice does not approve it and who approved it does not pay it; the server
   // decides by person and tells each reader whether its approval is blocked (the creator of a draft another person sent too).
@@ -39,8 +40,11 @@ export default function PayablesPage() {
   // not a reason). The same rules as their `disabled`.
   const editingWaits = !mutation.busy && editing && d?.status === 'Draft' && canManage;
   const noBalance = !mutation.busy && d?.status === 'Approved' && canPay && !approvedByMe && d.remaining <= 0;
-  return <WorkspaceFrame title="Cuentas por pagar" description="Facturas de proveedores, aprobación de gastos operativos y aplicación de pagos." workspace={w} mutation={mutation} actions={canCreate && <button className={primaryClass} type="button" disabled={!w.options || mutation.busy}
-    title={!mutation.busy && !w.options ? (w.loading ? 'Espere a que carguen los proveedores.' : 'Los datos no se pudieron cargar: pulse «Reintentar carga».') : undefined} onClick={() => { w.setDetail(null); setEditing(true); setDecision(null); setPaymentMode(null); }}>Nueva factura de proveedor</button>} statuses={['Draft', 'Submitted', 'Approved', 'Rejected', 'Voided'].map((value, i) => ({ value, label: ['Borrador', 'En revisión', 'Aprobado', 'Rechazado', 'Anulada'][i] }))}>
+  // What «Nueva factura de proveedor» waits for, written next to it (never only in a title).
+  const createWaits = createReasonFor(w, mutation, 'Espere a que carguen los proveedores.');
+  return <WorkspaceFrame title="Cuentas por pagar" description="Facturas de proveedores, aprobación de gastos operativos y aplicación de pagos." workspace={w} mutation={mutation} actions={canCreate && <><button className={primaryClass} type="button" disabled={!w.options || mutation.busy}
+    aria-describedby={createWaits ? createReasonId : undefined} onClick={() => { w.setDetail(null); setEditing(true); setDecision(null); setPaymentMode(null); }}>Nueva factura de proveedor</button>
+    <DisabledReason id={createReasonId} reason={createWaits} className="basis-full sm:text-right" /></>} statuses={['Draft', 'Submitted', 'Approved', 'Rejected', 'Voided'].map((value, i) => ({ value, label: ['Borrador', 'En revisión', 'Aprobado', 'Rechazado', 'Anulada'][i] }))}>
     {w.rows.length === 0 ? <EmptyState title="Sin facturas de proveedor para estos filtros." /> : <div className={panelClass}><StackedTable><table className="table-stack w-full text-left text-sm"><thead><tr>{['Documento / proveedor', 'Estado', 'Vencimiento', 'Saldo'].map(t => <th className="p-2 text-xs" key={t}>{t}</th>)}</tr></thead><tbody>{w.rows.map(row => <tr key={row.id} className="border-t border-black/5 dark:border-white/5"><td className="p-2"><button className="text-left font-semibold text-accent-600 hover:underline" type="button" onClick={() => select(row.id)}>{row.documentReference} · {row.supplierName}</button></td><td className="p-2"><DocumentStatus status={row.status} /></td><td className="p-2">{row.dueDate}</td><td className="p-2 tabular-nums">{formatMoney(row.remaining, row.fx.currency)}</td></tr>)}</tbody></table></StackedTable></div>}
     {w.detailLoading && <p role="status">Cargando factura…</p>}
     {d && <section aria-label="Detalle de cuenta por pagar" className={panelClass + ' space-y-4'}><DocumentDetails options={w.options} detail={d} />

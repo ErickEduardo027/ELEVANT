@@ -39,6 +39,16 @@ export function MutationNotice({ mutation }) {
   return <><div aria-live="polite">{mutation.success && <p role="status" className="rounded-lg border border-status-success/30 p-3 text-sm">{mutation.success}</p>}</div>
     {mutation.error && <div role="alert" className="rounded-lg border border-status-danger/40 p-3 text-sm"><p>{mutation.error}</p>{mutation.retry && <button className={buttonClass + ' mt-2'} type="button" disabled={mutation.busy} onClick={mutation.retry}>Reintentar acción</button>}</div>}</>;
 }
+/**
+ * What the «Nuevo…» button of a workspace waits for, written next to it (10-dic: never only in a title), or null when it
+ * can act. A command on its way is not a reason. `waiting` names what is still loading (its options).
+ */
+export function createReasonFor(w, mutation, waiting) {
+  if (mutation.busy || w.options) return null;
+  if (w.error) return 'Los datos no se pudieron cargar: pulse «Reintentar carga».';
+  if (w.session && !w.scope) return 'No tiene estaciones asignadas.';
+  return waiting;
+}
 export function WorkspaceFrame({ title, description, workspace: w, mutation, actions, statuses: choices = [], dateFilters = true, children }) {
   return <div className="space-y-4 text-ink-900 dark:text-text-primary-dark">
     <PageHeader eyebrow="Finanzas · operaciones de rampa" title={title} description={description} actions={actions} />
