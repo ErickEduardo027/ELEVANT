@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { BREAKPOINTS } from '../../config/breakpoints';
 import { useAppSearchParams as useSearchParams } from '../../hooks/useAppSearchParams';
 import { useAuth } from '../auth/AuthContext';
@@ -222,6 +222,7 @@ function HistoricalSubmissions({ operationId, currentSubmissionId, timeZone }) {
           {history.data.hasMore && <p role="status" className="text-occ-muted">{t('history.hasMore')}</p>}
           <div className="flex flex-wrap gap-2">{history.data.submissions.map(item =>
             <OccButton key={item.submissionId} size="sm" disabled={item.submissionId === currentSubmissionId}
+              title={item.submissionId === currentSubmissionId ? t('history.currentShown') : undefined}
               onClick={() => setSelectedId(item.submissionId === selectedId ? null : item.submissionId)}
               aria-pressed={selectedId === item.submissionId}
               className="aria-pressed:border-occ-accent aria-pressed:bg-occ-accent-soft aria-pressed:text-occ-accent">
@@ -281,6 +282,8 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
   const decisionKeys = useRef(createCommandKeyHolder());
   const detailRef = useRef(null);
   const reasonRef = useRef(null);
+  // 10-dic: «Aprobar» names the note that says why it waits (the Service Order).
+  const approveNoteId = useId();
   const liveVersion = useOccReviewChangeVersion();
   const shownVersion = useRef(null);
   const preparedDecision = useRef(null);
@@ -574,11 +577,12 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
             {deciding && <div data-review-decision="" className="sticky bottom-0 z-[1] space-y-2 border-t border-occ-line bg-occ-panel px-3 py-3">
               <p className="text-xs text-occ-muted">{t('decision.intro')}</p>
               {/* 3-N02: OCC approves only the Service Order the airline and AVIAM signed, or its recorded correction. */}
-              {!approvable && <p role="note" className={NOTE}><OccGlyph name="attention" className="mt-0.5" /><span className="min-w-0">{current.serviceOrderState === 'Stale' ? t('decision.stale') : t('decision.unsigned')}</span></p>}
+              {!approvable && <p id={approveNoteId} role="note" className={NOTE}><OccGlyph name="attention" className="mt-0.5" /><span className="min-w-0">{current.serviceOrderState === 'Stale' ? t('decision.stale') : t('decision.unsigned')}</span></p>}
               {/* 3-H: a reopened revision has nobody on the ramp to correct it: OCC corrects it here and approves it. */}
               {current.reopening && <p role="note" className={NOTE}><OccGlyph name="attention" className="mt-0.5" /><span className="min-w-0">{t('decision.reopenedNoReturn')}</span></p>}
               <div className="flex flex-wrap gap-2">
-                <OccButton variant="primary" disabled={busy || !approvable} onClick={() => setDecision('Approved')}>{t('decision.approve')}</OccButton>
+                <OccButton variant="primary" disabled={busy || !approvable} aria-describedby={!approvable ? approveNoteId : undefined}
+                  onClick={() => setDecision('Approved')}>{t('decision.approve')}</OccButton>
                 {!current.reopening && <OccButton disabled={busy} onClick={() => setDecision('Returned')}>{t('decision.return')}</OccButton>}
               </div>
             </div>}
@@ -587,7 +591,9 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
               footer={(
                 <>
                   <OccButton variant="primary" busy={busy} busyLabel={t('decision.confirming')}
-                    disabled={decision === 'Returned' && !validCorrection} onClick={() => void confirmDecision()}>
+                    disabled={decision === 'Returned' && !validCorrection} onClick={() => void confirmDecision()}
+                    disabledReason={decision === 'Returned' && !validCorrection ? t('decision.correctionsMissing') : null}
+                    reasonClassName="order-last basis-full text-right">
                     {t('decision.confirm')}
                   </OccButton>
                   <OccButton data-occ-dialog-cancel="" disabled={busy} onClick={closeDecision}>{t('decision.cancel')}</OccButton>

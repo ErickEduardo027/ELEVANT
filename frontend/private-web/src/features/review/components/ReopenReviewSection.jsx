@@ -89,7 +89,8 @@ export default function ReopenReviewSection({ detail, disabled, onReopened, onRe
         footer={(
           <>
             <OccButton type="submit" form={formId} variant="primary" busy={busy} busyLabel={t('reopen.confirming')}
-              disabled={disabled || !valid}>
+              disabled={disabled || !valid} disabledReason={!disabled && !valid ? t('reopen.missingReason') : null}
+              reasonClassName="order-last basis-full text-right">
               {t('reopen.confirm')}
             </OccButton>
             <OccButton data-occ-dialog-cancel="" disabled={busy} onClick={close}>{t('reopen.cancel')}</OccButton>

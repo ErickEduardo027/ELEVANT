@@ -60,7 +60,10 @@ describe('ReopenReviewSection (3-H)', () => {
     await user.click(screen.getByRole('button', { name: 'Reabrir revisión' }));
     const confirm = screen.getByRole('button', { name: 'Confirmar reapertura' });
     expect(confirm).toBeDisabled();
+    // 10-dic: the disabled confirmation says what it waits for, and stops saying it once the reason is written.
+    expect(confirm).toHaveAccessibleDescription('Escriba el motivo de la reapertura (8 a 2000 caracteres).');
     await user.type(screen.getByLabelText('Motivo de la reapertura (8 a 2000 caracteres)'), ' La aerolínea disputó el GPU ');
+    expect(screen.queryByText('Escriba el motivo de la reapertura (8 a 2000 caracteres).')).not.toBeInTheDocument();
     await user.click(confirm);
     await waitFor(() => expect(mocks.reopen).toHaveBeenCalledWith(operationId,
       { submissionId, reason: 'La aerolínea disputó el GPU' }, '"approved-token"', expect.stringMatching(UUID)));
