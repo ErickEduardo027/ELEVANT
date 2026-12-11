@@ -785,7 +785,7 @@ describe('MapLegend', () => {
     expect(panel).toHaveClass('occ-map-flyout', 'overflow-y-auto', 'bg-occ-panel-float');
     expect(panel.style.maxHeight).toBe('');
     // The legend places nothing itself, so its panel measures against the rail, as the layers menu's.
-    expect(screen.getByTestId('map-legend').className).not.toMatch(/relative/);
+    expect(screen.getByTestId('map-legend').className).not.toMatch(/\brelative\b/);
   });
 
   it('steps aside while the map follows an aircraft and comes back when it stops (CN-32)', () => {
