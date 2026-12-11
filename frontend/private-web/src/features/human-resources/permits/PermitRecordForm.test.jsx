@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PermitRecordForm, { permitFailureMessage } from './PermitRecordForm';
 import { installFormValidation } from '../../../components/formValidation';
@@ -17,9 +17,21 @@ const currentId = '50000000-0000-7000-8000-000000000003';
 const current = { id: currentId, rampProfileId: agentId, documentType: 'AirportId',
   agentName: 'Riley Ramp', cycleNumber: 1 };
 
-function catalog() {
+function catalog(extra = []) {
   getRampProfiles.mockResolvedValue({ profiles: [{ id: agentId, firstName: 'Riley',
-    lastName: 'Ramp', employeeNumber: 'DEV-RA-001', isActive: true }] });
+    lastName: 'Ramp', employeeNumber: 'DEV-RA-001', isActive: true }, ...extra] });
+}
+
+// The agent field (10-dic): an exact Combobox found by name or by employee number.
+const agentField = () => screen.findByRole('combobox', { name: 'Agente de rampa' });
+const agentOptions = () => within(screen.getByRole('listbox', { name: 'Agente de rampa' })).getAllByRole('option')
+  .map(option => option.textContent);
+// What a disabled button says it waits for (DisabledReason, linked with aria-describedby): one line or a list.
+function reasonsOf(button) {
+  const id = button.getAttribute('aria-describedby');
+  const element = id ? document.getElementById(id) : null;
+  if (!element) return [];
+  return element.tagName === 'UL' ? [...element.querySelectorAll('li')].map(item => item.textContent) : [element.textContent];
 }
 
 async function fillPermit(user) {
@@ -37,7 +49,8 @@ it('records a first permit only after the exact agent and type lookup is empty',
   const user = userEvent.setup();
   const onRecorded = vi.fn();
   render(<PermitRecordForm onRecorded={onRecorded} onClose={vi.fn()} onDenied={vi.fn()} />);
-  await user.selectOptions(await screen.findByLabelText('Agente de rampa'), agentId);
+  await user.type(await agentField(), 'Riley');
+  await user.keyboard('{Enter}');
   await user.selectOptions(screen.getByLabelText('Tipo de documento'), 'AirportId');
   expect(await screen.findByText(/Primer ciclo para este agente y documento/)).toBeInTheDocument();
   await fillPermit(user);
@@ -136,4 +149,102 @@ it('closes access on a denied exact lookup without sending a write', async () =>
   await waitFor(() => expect(onDenied).toHaveBeenCalledWith(403));
   expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Registrar permiso' })).toBeDisabled();
+});
+it('finds the agent by name or by employee number and takes only an agent of the list', async () => {
+  catalog([{ id: '50000000-0000-7000-8000-000000000009', firstName: 'Ana', lastName: 'Núñez',
+    employeeNumber: 'DEV-RA-002', isActive: true }]);
+  getHumanResourcesPermits.mockResolvedValue({ page: 1, limit: 1, hasMore: false, permits: [] });
+  const user = userEvent.setup();
+  render(<PermitRecordForm onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />);
+  const field = await agentField();
+  expect(field).toHaveAttribute('placeholder', 'Busca por nombre o número de empleado');
+  await user.selectOptions(screen.getByLabelText('Tipo de documento'), 'AirportId');
+  // The name finds the agent, without accents; the number too. The old select began with the number only.
+  await user.type(field, 'nunez');
+  expect(agentOptions()).toEqual(['Ana Núñez DEV-RA-002']);
+  await user.clear(field);
+  await user.type(field, 'dev-ra-001');
+  expect(agentOptions()).toEqual(['Riley Ramp DEV-RA-001']);
+  await user.keyboard('{Enter}');
+  expect(field).toHaveValue('Riley Ramp');
+  expect(await screen.findByText(/Primer ciclo para este agente y documento/)).toBeInTheDocument();
+  await fillPermit(user);
+  expect(screen.getByRole('button', { name: 'Registrar permiso' })).toBeEnabled();
+
+  // A text that names no agent is no agent: the field says so, and nothing can be registered.
+  await user.clear(field);
+  await user.type(field, 'Riley Rampa');
+  await user.tab();
+  expect(field).toHaveAccessibleDescription('Elige una opción de la lista.');
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.queryByText(/Primer ciclo/)).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Registrar permiso' })).toBeDisabled();
+  await user.click(screen.getByLabelText('Número de documento'));
+  await user.keyboard('{Enter}');
+  expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
+});
+
+it('says next to «Registrar permiso» what it waits for, also once an escaped text left the agent field blank', async () => {
+  catalog();
+  let answer;
+  getHumanResourcesPermits.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+  const user = userEvent.setup();
+  render(<PermitRecordForm onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />);
+  const field = await agentField();
+  // Required, as the select it replaced was: a screen reader says so, with no asterisk that its neighbours lack.
+  expect(field).toHaveAttribute('aria-required', 'true');
+  expect(screen.queryByText('*')).not.toBeInTheDocument();
+  const submit = screen.getByRole('button', { name: 'Registrar permiso' });
+  expect(submit).toBeDisabled();
+  expect(reasonsOf(submit)).toEqual(['Elige un agente de la lista.', 'Elige el tipo de documento.']);
+  await user.selectOptions(screen.getByLabelText('Tipo de documento'), 'AirportId');
+  expect(reasonsOf(submit)).toEqual(['Elige un agente de la lista.']);
+
+  // A name that is nobody's, left with Tab; then the list opened again and closed with Esc. The field is blank and
+  // says nothing more, and the button still says what is missing.
+  await user.type(field, 'Riley Rampa');
+  await user.tab();
+  expect(field).toHaveAccessibleDescription('Elige una opción de la lista.');
+  await user.click(field);
+  await user.keyboard('{Escape}');
+  expect(field).toHaveValue('');
+  expect(field).not.toHaveAttribute('aria-invalid');
+  expect(submit).toBeDisabled();
+  expect(submit).toHaveAccessibleDescription('Elige un agente de la lista.');
+
+  // With the agent chosen it waits for the current cycle, and says so; then nothing is missing.
+  await user.type(field, 'Riley Ramp');
+  await user.tab();
+  expect(reasonsOf(submit)).toEqual(['Consultando el ciclo actual…']);
+  answer({ page: 1, limit: 1, hasMore: false, permits: [] });
+  expect(await screen.findByText(/Primer ciclo para este agente y documento/)).toBeInTheDocument();
+  expect(submit).toBeEnabled();
+  expect(submit).not.toHaveAttribute('aria-describedby');
+  expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
+});
+
+it('shows the inactive agent of a renewed permit, explains why it cannot be chosen, and waits for another', async () => {
+  const inactiveId = '50000000-0000-7000-8000-000000000077';
+  catalog([{ id: inactiveId, firstName: 'Inés', lastName: 'Baja', employeeNumber: 'DEV-RA-077', isActive: false }]);
+  getHumanResourcesPermits.mockResolvedValue({ page: 1, limit: 1, hasMore: false,
+    permits: [{ ...current, id: '50000000-0000-7000-8000-000000000078', rampProfileId: inactiveId, agentName: 'Inés Baja' }] });
+  const user = userEvent.setup();
+  render(<PermitRecordForm initialPermit={{ ...current, rampProfileId: inactiveId, agentName: 'Inés Baja' }}
+    onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />);
+  const field = await agentField();
+  // The field shows who the record is of, never an empty field, and says what to do before the server refuses it.
+  expect(field).toHaveValue('Inés Baja');
+  expect(field).toHaveAccessibleDescription('El perfil de rampa de Inés Baja está inactivo: elige otro agente.');
+  expect(await screen.findByText(/Renovará el ciclo 1/)).toBeInTheDocument();
+  await fillPermit(user);
+  expect(screen.getByRole('button', { name: 'Guardar renovación' })).toBeDisabled();
+  await user.click(field);
+  const listbox = screen.getByRole('listbox', { name: 'Agente de rampa' });
+  expect(within(listbox).getByRole('option', { name: /Inés Baja/ })).toHaveAccessibleName(
+    'Inés Baja DEV-RA-077, no se puede elegir: Su perfil de rampa está inactivo: no admite registros nuevos.');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Su perfil de rampa está inactivo: no admite registros nuevos.');
+  await user.click(within(listbox).getByRole('option', { name: /Riley Ramp/ }));
+  expect(field).toHaveValue('Riley Ramp');
+  expect(field).not.toHaveAccessibleDescription(/ya no está activo/);
+  expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
 });

@@ -183,6 +183,75 @@ it('creates a new service with «Otro» as its name and a unit maintained by Fin
   })));
 });
 
+it('keeps what was typed for «Otro» when a search in «Nombre del servicio» names no service, and waits on the field', async () => {
+  const user = userEvent.setup();
+  getManagedServices.mockResolvedValue([makeService(1)]);
+  createManagedService.mockResolvedValue({ id: 'service-2' });
+
+  render(<CommercialCatalogPage />);
+  await screen.findByText('Servicio 1');
+  await openCreateForm(user);
+  await pick(user, /Nombre del servicio/, /^Otro/);
+  await fill(user, screen.getByLabelText(/Nombre personalizado/), 'Limpieza profunda');
+  await fill(user, screen.getByLabelText(/Código del nuevo servicio/), 'limp-prof');
+  // Back in «Nombre del servicio», a search that names no service, then a click elsewhere: the text stays with its
+  // message (it is no longer turned back into «Otro» in silence), nothing is chosen, and the custom fields go with «Otro».
+  const service = screen.getByRole('combobox', { name: /Nombre del servicio/ });
+  await user.clear(service);
+  await user.type(service, 'limpieza');
+  await user.click(screen.getByLabelText(/Descripción/));
+  expect(service).toHaveValue('limpieza');
+  expect(service).toHaveAccessibleDescription('Elige una opción de la lista.');
+  expect(screen.queryByLabelText(/Nombre personalizado/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText(/^Código/)).toHaveValue('');
+  // Saving waits on that field, which says why.
+  await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+  expect(createManagedService).not.toHaveBeenCalled();
+  expect(service).toHaveFocus();
+  expect(service).toHaveAttribute('aria-invalid', 'true');
+  // Closing asks first: what was typed for «Otro» is still held.
+  await user.click(screen.getByRole('button', { name: 'Volver atrás' }));
+  const discard = screen.getByRole('alertdialog', { name: 'Descartar cambios' });
+  await user.click(within(discard).getByRole('button', { name: 'Cancelar' }));
+
+  // «Otro» chosen again brings back the name and the code typed for it, and they are saved.
+  await pick(user, /Nombre del servicio/, /^Otro/);
+  expect(screen.getByLabelText(/Nombre personalizado/)).toHaveValue('Limpieza profunda');
+  expect(screen.getByLabelText(/Código del nuevo servicio/)).toHaveValue('LIMP-PROF');
+  await pick(user, /Unidad de cobro/, /Por hora/);
+  await fill(user, screen.getByLabelText(/Descripción/), 'Limpieza a fondo de la cabina');
+  await user.click(screen.getByRole('checkbox', { name: 'Visible al público' }));
+  await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+  await waitFor(() => expect(createManagedService).toHaveBeenCalledWith(expect.objectContaining({
+    code: 'LIMP-PROF', name: 'Limpieza profunda', billingUnit: 'hour',
+  })));
+});
+
+it('keeps a text that names no billing unit with its message, and saving waits on «Unidad de cobro»', async () => {
+  const user = userEvent.setup();
+  getManagedServices.mockResolvedValue([makeService(1)]);
+
+  render(<CommercialCatalogPage />);
+  await screen.findByText('Servicio 1');
+  await openCreateForm(user);
+  await pick(user, /Nombre del servicio/, /^Otro/);
+  await fill(user, screen.getByLabelText(/Nombre personalizado/), 'Asistencia especial');
+  await fill(user, screen.getByLabelText(/Código del nuevo servicio/), 'sa');
+  await pick(user, /Unidad de cobro/, /Por hora/);
+  // A unit Finance does not keep, typed and left with Tab: the text stays with its message and no unit is chosen.
+  const unit = screen.getByRole('combobox', { name: /Unidad de cobro/ });
+  await user.clear(unit);
+  await user.type(unit, 'semanal');
+  await user.tab();
+  expect(unit).toHaveValue('semanal');
+  expect(unit).toHaveAccessibleDescription('Elige una opción de la lista.');
+  await fill(user, screen.getByLabelText(/Descripción/), 'Acompañamiento');
+  await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+  expect(createManagedService).not.toHaveBeenCalled();
+  expect(unit).toHaveFocus();
+  expect(unit).toHaveAttribute('aria-invalid', 'true');
+});
+
 it('offers services created earlier with their own code and billing unit', async () => {
   const user = userEvent.setup();
   const created = { ...makeService(2), name: 'Asistencia especial', code: 'SA', billingUnit: 'turno', displayOrder: 2 };

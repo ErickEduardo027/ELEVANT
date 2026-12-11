@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RampProfilesPanel from './RampProfilesPanel';
 import { rampProfilesPanelMessages } from './rampProfilesPanelMessages';
@@ -121,10 +121,13 @@ it('loads persisted terminal and supervisor and clears both on deactivation', as
   await screen.findByText('Lucia Ramos');
   await userEvent.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
   expect(screen.getByRole('checkbox', { name: /Terminal A/ })).toBeChecked();
-  expect(screen.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('supervisor-1');
+  // The supervisor field (10-dic) shows the supervisor's name; «Sin supervisor» is an option of its list.
+  expect(screen.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('Ana Pérez');
   await userEvent.click(screen.getByRole('checkbox', { name: 'Perfil activo' }));
   await userEvent.click(screen.getByRole('checkbox', { name: /Terminal A/ }));
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Supervisor' }), '');
+  await userEvent.click(screen.getByRole('combobox', { name: 'Supervisor' }));
+  await userEvent.click(screen.getByRole('option', { name: 'Sin supervisor' }));
+  expect(screen.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('Sin supervisor');
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
   await waitFor(() => expect(saveRampProfile).toHaveBeenCalledWith('agent-1',
     expect.objectContaining({ isActive: false, terminalIds: [], supervisor: { id: null } }), expect.stringMatching(/^[0-9a-f-]{36}$/)));
@@ -146,14 +149,120 @@ it('shows an inactive linked supervisor and keeps that relationship on an unrela
   await screen.findByText('Lucia Ramos');
   await userEvent.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
   const supervisor = screen.getByRole('combobox', { name: 'Supervisor' });
-  expect(supervisor).toHaveValue('supervisor-1');
-  expect(screen.getByRole('option', { name: /Ana Pérez.*inactiva/i })).toBeInTheDocument();
+  // The linked supervisor is shown, never an empty field, and stays a choice the server keeps.
+  expect(supervisor).toHaveValue('Ana Pérez');
+  await userEvent.click(supervisor);
+  expect(screen.getByRole('option', { name: /Ana Pérez.*inactiva/i })).toHaveAccessibleName(
+    'Ana Pérez RA-1 · Inactiva (relación existente)');
+  expect(screen.getByRole('option', { name: /Ana Pérez/ })).not.toHaveAttribute('aria-disabled');
+  await userEvent.keyboard('{Escape}');
   // Identity comes from the HR employee record; the operational edit is the active flag.
   expect(screen.getByRole('textbox', { name: 'Categoría' })).toHaveAttribute('readonly');
   await userEvent.click(screen.getByRole('checkbox', { name: 'Perfil activo' }));
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
   await waitFor(() => expect(saveRampProfile).toHaveBeenCalledWith('agent-1',
     expect.objectContaining({ category: 'Agente', isActive: false, supervisor: { id: 'supervisor-1' } }), expect.stringMatching(/^[0-9a-f-]{36}$/)));
+});
+
+// The directory of the supervisor tests: Lucia is edited, Marco reports to her, Inés is inactive.
+const supervisorDirectory = () => ({ profiles: [
+  { ...agent, id: 'supervisor-1', firstName: 'Ana', lastName: 'Pérez', employeeNumber: 'RA-1', category: 'Supervisora' },
+  agent,
+  { ...agent, id: 'agent-4', firstName: 'Marco', lastName: 'Díaz', employeeNumber: 'RA-4', supervisorProfileId: 'agent-1' },
+  { ...agent, id: 'agent-9', firstName: 'Inés', lastName: 'Baja', employeeNumber: 'RA-9', isActive: false },
+], availableStations: [{ id: 'station-1', code: 'PUJ', name: 'Punta Cana' }] });
+
+it('finds a supervisor by name or number, says why each other agent cannot supervise, and saves the one chosen', async () => {
+  getRampProfiles.mockResolvedValue(supervisorDirectory());
+  saveRampProfile.mockResolvedValue({ id: 'agent-1' });
+  const user = userEvent.setup();
+  render(<RampProfilesPanel canEdit />);
+  await screen.findByText('Lucia Ramos');
+  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  const field = screen.getByRole('combobox', { name: 'Supervisor' });
+  expect(field).toHaveValue('Sin supervisor');
+  expect(field).toHaveAttribute('placeholder', 'Busca por nombre o número de empleado');
+  await user.click(field);
+  const listbox = screen.getByRole('listbox', { name: 'Supervisor' });
+  expect(within(listbox).getAllByRole('group').map(group => group.getAttribute('aria-labelledby'))
+    .map(id => document.getElementById(id).textContent)).toEqual(['Pueden supervisar', 'No se pueden elegir']);
+  // «Sin supervisor» first, then who can supervise, then everyone else (✕) with the reason they cannot.
+  expect(within(listbox).getAllByRole('option').map(option => `${option.dataset.value}${option.getAttribute('aria-disabled')
+    ? ' ✕' : ''}`)).toEqual(['none', 'supervisor-1', 'agent-9 ✕', 'agent-1 ✕', 'agent-4 ✕']);
+  expect(within(listbox).getByRole('option', { name: /Inés Baja/ })).toHaveAccessibleName(
+    'Inés Baja RA-9, no se puede elegir: Su perfil está inactivo: solo un agente activo puede supervisar.');
+  expect(within(listbox).getByRole('option', { name: /Lucia Ramos/ })).toHaveAccessibleName(
+    'Lucia Ramos RA-2, no se puede elegir: Es el agente que editas: nadie se supervisa a sí mismo.');
+  await user.keyboard('{Escape}');
+
+  // Marco reports to Lucia: found by his number, he is listed with the reason, and Enter does not take him.
+  await user.clear(field);
+  await user.type(field, 'ra-4');
+  expect(screen.getByRole('tooltip')).toHaveTextContent(
+    'Depende de este agente en la cadena de supervisión: elegirlo cerraría un ciclo.');
+  await user.keyboard('{Enter}');
+  expect(field).toHaveAccessibleDescription('«Marco Díaz» no se puede elegir: Depende de este agente en la cadena de '
+    + 'supervisión: elegirlo cerraría un ciclo.');
+  // Ana, by her name without accent, is.
+  await user.clear(field);
+  await user.type(field, 'ana perez');
+  await user.keyboard('{Enter}');
+  expect(field).toHaveValue('Ana Pérez');
+  await user.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  await waitFor(() => expect(saveRampProfile).toHaveBeenCalledWith('agent-1',
+    expect.objectContaining({ supervisor: { id: 'supervisor-1' } }), expect.stringMatching(/^[0-9a-f-]{36}$/)));
+});
+
+it('never saves a supervisor text that names nobody: the field says so and takes the focus', async () => {
+  getRampProfiles.mockResolvedValue(supervisorDirectory());
+  const user = userEvent.setup();
+  render(<RampProfilesPanel canEdit />);
+  await screen.findByText('Lucia Ramos');
+  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  const field = screen.getByRole('combobox', { name: 'Supervisor' });
+  await user.clear(field);
+  await user.type(field, 'Pedro');
+  await user.tab();
+  expect(field).toHaveValue('Pedro');
+  expect(field).toHaveAccessibleDescription('Elige una opción de la lista.');
+  // Before 10-dic «Sin supervisor» was the empty value: a mistyped name would have cleared the supervisor.
+  await user.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  expect(saveRampProfile).not.toHaveBeenCalled();
+  expect(field).toHaveFocus();
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+});
+
+it('still says why «Guardar perfil» waits once Esc or an emptied text took the rejected text away', async () => {
+  getRampProfiles.mockResolvedValue(supervisorDirectory());
+  const user = userEvent.setup();
+  render(<><RampProfilesPanel canEdit /><button type="button">Fuera</button></>);
+  await screen.findByText('Lucia Ramos');
+  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  const field = screen.getByRole('combobox', { name: 'Supervisor' });
+  await user.clear(field);
+  await user.type(field, 'Pedro');
+  await user.tab();
+  // The list opened again on the text and closed with Esc: the text and the field's own message go, and nothing is
+  // chosen. The field still says what to do, and the save waits on it.
+  await user.click(field);
+  await user.keyboard('{Escape}');
+  expect(field).toHaveValue('');
+  expect(field).toHaveAccessibleDescription('Elige «Sin supervisor» o un agente de la lista.');
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  await user.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  expect(saveRampProfile).not.toHaveBeenCalled();
+  expect(field).toHaveFocus();
+  // An emptied text left on the field ends the same way.
+  await user.type(field, 'Pedro');
+  await user.click(screen.getByRole('button', { name: 'Fuera' }));
+  await user.clear(field);
+  await user.click(screen.getByRole('button', { name: 'Fuera' }));
+  expect(field).toHaveValue('');
+  expect(field).toHaveAccessibleDescription('Elige «Sin supervisor» o un agente de la lista.');
+  // «Sin supervisor» is a choice like any other: the field takes it and has nothing more to say.
+  await user.click(field);
+  await user.click(screen.getByRole('option', { name: 'Sin supervisor' }));
+  expect(field).not.toHaveAttribute('aria-invalid');
 });
 
 it('hides a previously visible profile after an authorized revalidation fails', async () => {
@@ -345,6 +454,15 @@ it('follows the English choice inside a language scope', async () => {
   expect(screen.getByText(/Access account active; mobile access according to permissions/)).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Edit operational profile' }));
   expect(screen.getByRole('textbox', { name: 'Category' })).toHaveAttribute('title', 'Edited in the Human Resources employee record');
+  // The supervisor field speaks English too: its own texts and the combobox's.
+  const supervisor = screen.getByRole('combobox', { name: 'Supervisor' });
+  expect(supervisor).toHaveValue('No supervisor');
+  expect(supervisor).toHaveAttribute('placeholder', 'Search by name or employee number');
+  expect(screen.getByRole('button', { name: 'Show the options of Supervisor' })).toBeInTheDocument();
+  await userEvent.click(supervisor);
+  expect(screen.getByRole('option', { name: /Lucia Ramos/ })).toHaveAccessibleName(
+    'Lucia Ramos RA-2, cannot be chosen: This is the agent you are editing: nobody supervises themselves.');
+  await userEvent.keyboard('{Escape}');
   expect(screen.getByText('There are no active terminals for the selected station.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Save profile' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Select at least one terminal from the authorized stations.');

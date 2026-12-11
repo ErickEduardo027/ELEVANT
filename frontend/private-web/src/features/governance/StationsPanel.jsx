@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Combobox from '../../components/Combobox';
 import { createCommandKeyHolder } from '../../services/commandKeys';
 import { isConflict, isForbidden } from '../../services/problemMessages';
-import { COMMON_TIME_ZONES, createStation, listStations, stationMessage, updateStation } from '../../services/stationCatalogService';
+import { createStation, listStations, stationMessage, updateStation } from '../../services/stationCatalogService';
+import { timeZoneOptions } from './timeZoneOptions';
 
 const fieldClass = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-white/10 dark:bg-surface-dark';
 const card = 'rounded-xl border border-black/5 bg-white p-6 dark:border-white/5 dark:bg-surface-dark-card';
@@ -35,13 +37,26 @@ function useCommand(onDone, onConflict, onRefused) {
   return { busy, error, run };
 }
 
-function ZoneInput({ id, value, disabled, onChange, label = 'Zona horaria (IANA)' }) {
-  return <label className="block text-xs font-semibold">{label}
-    <input className={fieldClass} list={`${id}-zones`} required value={value} disabled={disabled} maxLength={64}
-      placeholder="America/Santo_Domingo" onChange={event => onChange(event.target.value)} />
-    <datalist id={`${id}-zones`}>{COMMON_TIME_ZONES.map(zone => <option key={zone} value={zone} />)}</datalist>
-  </label>;
+// What the zone field says while it holds no zone, and the save waits on it.
+const ZONE_MISSING = 'Elija una zona horaria de la lista.';
+
+/**
+ * The time zone of a station (10-dic): only an IANA zone of the list (timeZoneOptions.js), found by its name, its city or
+ * its offset; never free text, which the API refuses. `saved` is the zone the station keeps, always offered. Its value
+ * is '' while the text names no zone: the form then waits on this field (`focusZone`) instead of sending it, and the
+ * field says why (ZONE_MISSING) even once the Combobox drops its own problem (Esc, an emptied text). It is required, as
+ * the input it replaced was, without the asterisk that the panel's other fields lack.
+ */
+function ZoneField({ id, value, saved = '', disabled, hint, onChange, label = 'Zona horaria (IANA)' }) {
+  const options = useMemo(() => timeZoneOptions(saved), [saved]);
+  return <Combobox id={id} label={label} value={value} options={options} allowOther={false} register="usted" required
+    requiredMark={false} disabled={disabled} hint={hint} error={value === '' ? ZONE_MISSING : undefined}
+    placeholder="Busque por zona o ciudad, p. ej. Santo Domingo" inputClassName="px-3" onChange={onChange} />;
 }
+
+const focusZone = id => document.getElementById(id)?.focus();
+
+const NEW_ZONE_ID = 'new-station-zone';
 
 /** A new station: the IATA code of its airport. A known airport is reused; a new one needs its data. */
 function StationForm({ airports, onDone, onConflict }) {
@@ -54,6 +69,7 @@ function StationForm({ airports, onDone, onConflict }) {
   const known = airports.find(airport => airport.iataCode === code);
   const submit = async event => {
     event.preventDefault();
+    if (!draft.ianaTimeZone) { focusZone(NEW_ZONE_ID); return; }
     const body = { code, name: draft.name.trim(), ianaTimeZone: draft.ianaTimeZone.trim(),
       ...(known ? {} : { airportIcaoCode: draft.airportIcaoCode.trim().toUpperCase(), airportName: draft.airportName.trim(),
         airportCity: draft.airportCity.trim(), airportCountryCode: draft.airportCountryCode.trim().toUpperCase() }) };
@@ -70,7 +86,7 @@ function StationForm({ airports, onDone, onConflict }) {
       <label className="block text-xs font-semibold">Nombre
         <input className={fieldClass} required maxLength={120} value={draft.name} placeholder="AVIAM Santo Domingo"
           onChange={event => set('name', event.target.value)} /></label>
-      <ZoneInput id="new-station" value={draft.ianaTimeZone} onChange={value => set('ianaTimeZone', value)} />
+      <ZoneField id={NEW_ZONE_ID} value={draft.ianaTimeZone} onChange={value => set('ianaTimeZone', value)} />
     </div>
     {code.length === 3 && (known
       ? <p role="status" className="text-sm">Aeropuerto registrado: {known.name} ({known.icaoCode}), {known.city}, {known.countryCode}.</p>
@@ -102,7 +118,9 @@ function StationRow({ station, onDone, onConflict }) {
   const command = useCommand(onDone, onConflict, () => setDraft(initial));
   const dirty = Object.keys(initial).some(key => draft[key] !== initial[key]);
   const set = (key, value) => setDraft(current => ({ ...current, [key]: value }));
+  const zoneId = `station-${station.id}-zone`;
   const save = () => {
+    if (!draft.ianaTimeZone) { focusZone(zoneId); return undefined; }
     const body = { name: draft.name.trim(), ianaTimeZone: draft.ianaTimeZone.trim(), isActive: draft.isActive,
       expectedVersion: station.version };
     return command.run('station.update', { id: station.id, ...body }, key => updateStation(station.id, body, key),
@@ -115,11 +133,9 @@ function StationRow({ station, onDone, onConflict }) {
     <label className="block text-xs font-semibold">Nombre
       <input className={fieldClass} aria-label={`Nombre de la estación ${station.code}`} maxLength={120} value={draft.name}
         onChange={event => set('name', event.target.value)} /></label>
-    <div>
-      <ZoneInput id={`station-${station.id}`} label={`Zona horaria de ${station.code}`} value={draft.ianaTimeZone}
-        disabled={station.hasHistory} onChange={value => set('ianaTimeZone', value)} />
-      {station.hasHistory && <p className={`mt-1 text-xs ${muted}`}>Con historial: la zona horaria no cambia.</p>}
-    </div>
+    <ZoneField id={zoneId} label={`Zona horaria de ${station.code}`} value={draft.ianaTimeZone} saved={station.ianaTimeZone}
+      disabled={station.hasHistory} hint={station.hasHistory ? 'Con historial: la zona horaria no cambia.' : undefined}
+      onChange={value => set('ianaTimeZone', value)} />
     <div className="flex flex-wrap items-center gap-3">
       <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={draft.isActive}
         aria-label={`Estación ${station.code} activa`} onChange={event => set('isActive', event.target.checked)} />Activa</label>

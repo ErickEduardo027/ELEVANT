@@ -383,7 +383,12 @@ test("hueco 2-A · Superadmin crea una estación y OCC sus terminales, posicione
     const form = page.getByRole("form", { name: "Nueva estación" });
     await form.getByLabel("Código IATA").fill(code);
     await form.getByLabel("Nombre", { exact: true }).fill(`Estación E2E ${run.runId}`);
-    await form.getByLabel("Zona horaria (IANA)").fill("America/Santo_Domingo");
+    // The time zone is an exact list (10-dic): its list and the button that opens it carry its name too, so the text
+    // field is found by its role. Enter chooses the zone the text names exactly, and the field then shows it.
+    const zone = form.getByRole("combobox", { name: "Zona horaria (IANA)" });
+    await zone.fill("America/Santo_Domingo");
+    await zone.press("Enter");
+    await expect(zone).toHaveValue("America/Santo_Domingo");
     // A new airport needs its data; a known one is reused without typing it again.
     if (await form.getByLabel("Código OACI").isVisible()) {
       await form.getByLabel("Código OACI").fill(`Q${runLetters(run.runId, 3)}`);

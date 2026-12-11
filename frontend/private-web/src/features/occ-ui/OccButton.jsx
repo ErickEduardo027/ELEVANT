@@ -1,3 +1,6 @@
+import { useId } from 'react';
+import { reasonList } from '../../components/reasonList';
+
 /** The four kinds of button of the OCC (design F) and their two sizes. */
 export const OCC_BUTTON_VARIANTS = Object.freeze(['primary', 'secondary', 'ghost', 'danger']);
 export const OCC_BUTTON_SIZES = Object.freeze(['md', 'sm']);
@@ -34,6 +37,9 @@ function check(variant, size) {
   if (!OCC_BUTTON_SIZES.includes(size)) throw new RangeError(`Unknown OCC button size: ${String(size)}`);
 }
 
+// Why a disabled button cannot act: secondary text, legible on every surface (12 px, the muted token).
+const REASON = 'text-xs text-occ-muted';
+
 // A busy button cancels its own press: the caller's handler does not run and a submit button sends no form, also when
 // Enter in a field of that form presses it.
 const holdPress = event => { event.preventDefault(); };
@@ -56,21 +62,44 @@ export function occButtonClass({ variant = 'secondary', size = 'md' } = {}) {
  *   browser moves the focus off a control that gets disabled, to the page, so the keyboard would lose its place, and
  *   in an OccDialog its Esc and its Tab. A held button is `aria-disabled`, stays focused, and ignores a press, Enter
  *   and Space. Busy wins over `disabled`, so a button that is both is held too.
+ * - `disabledReason` (a text or a list) says why a disabled button cannot act now, so it is never silent (10 de
+ *   diciembre de 2026): while the button is disabled and not busy, the reason is written right after it, in secondary
+ *   text (`data-occ-disabled-reason`; one reason a line, several a list), and the button names it with
+ *   `aria-describedby`. The container lays the two out: in a column the reason sits under the button, in a row
+ *   beside it. `reasonClassName` goes on the reason (`basis-full` gives it a line of its own in a wrapping row).
+ *   Empty items are left out (reasonList.js), so `[!agentId && 'Elige un agente.']` works.
  * Every other prop (`onClick`, `aria-*`, `data-*`, `form`) reaches the `button`; `className` goes last.
  */
 export default function OccButton({
-  variant = 'secondary', size = 'md', busy = false, busyLabel, type = 'button', disabled = false, className = '',
-  onClick, children, ...rest
+  variant = 'secondary', size = 'md', busy = false, busyLabel, type = 'button', disabled = false, disabledReason,
+  reasonClassName = '', className = '', onClick, children, ...rest
 }) {
   check(variant, size);
+  const reasonId = useId();
+  const reasons = reasonList(disabledReason);
+  const explained = disabled && !busy && reasons.length > 0;
   let look = `${LOOK[variant].rest} ${LOOK[variant].hover}`;
   if (busy) look = `${LOOK[variant].rest} cursor-wait`;
   else if (disabled) look = DISABLED_LOOK[variant];
-  return (
+  const button = (
     <button type={type} {...rest} disabled={!busy && disabled} aria-disabled={busy ? 'true' : rest['aria-disabled']}
       aria-busy={busy || undefined} onClick={busy ? holdPress : onClick}
+      aria-describedby={[rest['aria-describedby'], explained ? reasonId : null].filter(Boolean).join(' ') || undefined}
       className={`${BASE} ${SIZE[size]} ${look} ${className}`}>
       {busy && busyLabel ? busyLabel : children}
     </button>
+  );
+  if (!explained) return button;
+  return (
+    <>
+      {button}
+      {reasons.length === 1 ? (
+        <p id={reasonId} data-occ-disabled-reason="" className={`${REASON} ${reasonClassName}`}>{reasons[0]}</p>
+      ) : (
+        <ul id={reasonId} data-occ-disabled-reason="" className={`${REASON} list-disc space-y-0.5 pl-4 ${reasonClassName}`}>
+          {reasons.map(text => <li key={text}>{text}</li>)}
+        </ul>
+      )}
+    </>
   );
 }

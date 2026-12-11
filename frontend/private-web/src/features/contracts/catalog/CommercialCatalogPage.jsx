@@ -70,12 +70,16 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
   const [notice, setNotice] = useState('');
   const [section, setSection] = useState('catalog');
   const [units, setUnits] = useState(null);
-  // The intent the user is sending; a retry after an uncertain answer keeps its Idempotency-Key.
+  // The name and code typed for «Otro», held while another choice is made: a text that names no service (the field
+  // then holds no choice, '') or a service of the catalog does not wipe them, and «Otro» chosen again brings them back
+  // (10 de diciembre de 2026: the exact Combobox no longer reverts such a text to «Otro» in silence).
+  const [customDraft, setCustomDraft] = useState({ name: '', code: '' });
   const commands = useRef(createCommandKeyHolder());
   // The photo and video already uploaded for the open form, by file: a retry sends the same URL, so its body and
   // Idempotency-Key stay the same, and only a file the user changed is uploaded again.
   const uploads = useRef({});
-  const dirty = image !== null || video !== null || JSON.stringify(form) !== JSON.stringify(initial);
+  const dirty = image !== null || video !== null || JSON.stringify(form) !== JSON.stringify(initial)
+    || Boolean(customDraft.name || customDraft.code);
 
   const reload = useCallback(async (focusId = null) => {
     try {
@@ -125,6 +129,7 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
       : { ...empty, displayOrder: nextDisplayOrder(services) };
     setEditing(service?.id ?? null);
     setForm(values); setInitial(values); setImage(null); setVideo(null); uploads.current = {};
+    setCustomDraft({ name: '', code: '' });
     setErrors({}); setError(''); setDrawerOpen(true); setNotice('');
   }
   function close() {
@@ -216,9 +221,14 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
   }
   const change = (key, value) => update({ [key]: value }, key);
   function chooseService(value) {
+    // Leaving «Otro» holds what was typed for it; '' (a text that names no service) keeps no name or code of its own.
+    const held = form.serviceChoice === OTHER_OPTION ? { name: form.name, code: form.code } : customDraft;
+    if (held !== customDraft) setCustomDraft(held);
     const entry = catalog.find(item => item.code === value);
-    update(entry ? { serviceChoice: value, name: entry.name, code: entry.code } : { serviceChoice: value, name: '', code: '' },
-      'serviceChoice', 'customName', 'customCode');
+    let values = { serviceChoice: value, name: '', code: '' };
+    if (entry) values = { serviceChoice: value, name: entry.name, code: entry.code };
+    else if (value === OTHER_OPTION) values = { serviceChoice: value, ...held };
+    update(values, 'serviceChoice', 'customName', 'customCode');
   }
   function chooseUnit(value) {
     update({ unitChoice: value }, 'unitChoice');

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import QualificationRecordForm, { qualificationFailureMessage } from './QualificationRecordForm';
 import { installFormValidation } from '../../../components/formValidation';
@@ -20,9 +20,9 @@ const currentId = '50000000-0000-7000-8000-000000000002';
 const current = { id: currentId, rampProfileId: agentId, equipmentTypeId: equipmentId,
   agentName: 'Riley Ramp', equipmentName: 'Unidad generadora de energía (GPU)', cycleNumber: 1 };
 
-function catalogs() {
+function catalogs(extra = []) {
   getRampProfiles.mockResolvedValue({ profiles: [{ id: agentId, firstName: 'Riley',
-    lastName: 'Ramp', employeeNumber: 'DEV-RA-001', isActive: true }], availableStations: [] });
+    lastName: 'Ramp', employeeNumber: 'DEV-RA-001', isActive: true }, ...extra], availableStations: [] });
   getHumanResourcesQualificationEquipmentTypes.mockResolvedValue([
     { id: equipmentId, code: 'GPU', name: 'Unidad generadora de energía (GPU)' },
   ]);
@@ -38,6 +38,9 @@ async function fillDatesAndIssuer(user) {
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
+// The agent field (10-dic): an exact Combobox found by name or by employee number.
+const agentField = () => screen.findByRole('combobox', { name: 'Agente de rampa' });
+
 it('records the first real cycle only after an exact empty lookup', async () => {
   catalogs();
   getHumanResourcesQualifications.mockResolvedValue({ page: 1, limit: 1,
@@ -46,7 +49,10 @@ it('records the first real cycle only after an exact empty lookup', async () => 
   const onRecorded = vi.fn();
   const user = userEvent.setup();
   render(<QualificationRecordForm onRecorded={onRecorded} onClose={vi.fn()} onDenied={vi.fn()} />);
-  await user.selectOptions(await screen.findByLabelText('Agente de rampa'), agentId);
+  // The employee number finds the agent; Enter takes the only match.
+  await user.type(await agentField(), 'DEV-RA-001');
+  await user.keyboard('{Enter}');
+  expect(await agentField()).toHaveValue('Riley Ramp');
   await user.selectOptions(screen.getByLabelText('Equipo'), equipmentId);
   expect(await screen.findByText(/Primer ciclo para este agente y equipo/)).toBeInTheDocument();
   await fillDatesAndIssuer(user);
@@ -114,4 +120,59 @@ it('renews the observed cycle and reuses its UUID after an uncertain response', 
     .toBe(recordHumanResourcesQualification.mock.calls[0][0]);
   expect(recordHumanResourcesQualification.mock.calls[1][1])
     .toMatchObject({ expectedCurrentId: currentId });
+});
+it('takes only an agent of the list, by name, and registers nothing while none is chosen', async () => {
+  catalogs();
+  getHumanResourcesQualifications.mockResolvedValue({ page: 1, limit: 1, hasMore: false, qualifications: [] });
+  const user = userEvent.setup();
+  render(<><QualificationRecordForm onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />
+    <button type="button">Fuera</button></>);
+  const field = await agentField();
+  // Required, as the select it replaced was, with no asterisk that its neighbours lack; the button says what it waits for.
+  expect(field).toHaveAttribute('aria-required', 'true');
+  expect(screen.queryByText('*')).not.toBeInTheDocument();
+  const submit = screen.getByRole('button', { name: 'Registrar habilitación' });
+  expect(submit).toHaveAccessibleDescription(/Elige un agente de la lista\.\s*Elige el equipo\./);
+  await user.selectOptions(screen.getByLabelText('Equipo'), equipmentId);
+  await fillDatesAndIssuer(user);
+  // A name that is no agent's stays in the field with its problem: no agent is chosen and nothing can be registered.
+  await user.type(field, 'Riley Rampa');
+  await user.click(screen.getByRole('button', { name: 'Fuera' }));
+  expect(field).toHaveValue('Riley Rampa');
+  expect(field).toHaveAccessibleDescription('Elige una opción de la lista.');
+  expect(submit).toBeDisabled();
+  expect(submit).toHaveAccessibleDescription('Elige un agente de la lista.');
+  expect(getHumanResourcesQualifications).not.toHaveBeenCalled();
+  // The exact name, typed and left with Tab, is the agent.
+  await user.clear(field);
+  await user.type(field, 'riley ramp');
+  await user.tab();
+  expect(field).toHaveValue('Riley Ramp');
+  expect(await screen.findByText(/Primer ciclo para este agente y equipo/)).toBeInTheDocument();
+  expect(submit).toBeEnabled();
+  expect(submit).not.toHaveAttribute('aria-describedby');
+  expect(recordHumanResourcesQualification).not.toHaveBeenCalled();
+});
+
+it('shows the inactive agent of a renewed qualification as one it cannot take, with the reason', async () => {
+  const inactiveId = '50000000-0000-7000-8000-000000000077';
+  catalogs([{ id: inactiveId, firstName: 'Inés', lastName: 'Baja', employeeNumber: 'DEV-RA-077', isActive: false }]);
+  getHumanResourcesQualifications.mockResolvedValue({ page: 1, limit: 1, hasMore: false,
+    qualifications: [{ ...current, rampProfileId: inactiveId, agentName: 'Inés Baja' }] });
+  const user = userEvent.setup();
+  render(<QualificationRecordForm initialQualification={{ ...current, rampProfileId: inactiveId, agentName: 'Inés Baja' }}
+    onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />);
+  const field = await agentField();
+  expect(field).toHaveValue('Inés Baja');
+  expect(field).toHaveAccessibleDescription('El perfil de rampa de Inés Baja está inactivo: elige otro agente.');
+  expect(await screen.findByText(/Renovará el ciclo 1/)).toBeInTheDocument();
+  await fillDatesAndIssuer(user);
+  expect(screen.getByRole('button', { name: 'Guardar renovación' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Guardar renovación' }))
+    .toHaveAccessibleDescription('Elige un agente activo de la lista.');
+  await user.click(field);
+  expect(within(screen.getByRole('listbox', { name: 'Agente de rampa' })).getByRole('option', { name: /Inés Baja/ }))
+    .toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByRole('tooltip')).toHaveTextContent('Su perfil de rampa está inactivo: no admite registros nuevos.');
+  expect(recordHumanResourcesQualification).not.toHaveBeenCalled();
 });

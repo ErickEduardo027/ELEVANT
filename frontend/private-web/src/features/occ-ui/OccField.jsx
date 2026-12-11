@@ -1,6 +1,9 @@
 'use client';
 
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
+import { useCombobox } from '../../components/useCombobox';
+import { useTranslation } from '../../i18n/LanguageScope';
+import { occUiMessages } from './occUiMessages';
 
 /** The controls a field can hold: a one-line input, a list to choose from, or a text of several lines. */
 export const OCC_CONTROL_KINDS = Object.freeze(['input', 'select', 'textarea']);
@@ -103,6 +106,65 @@ export function OccTextareaField({ id, label, hint, error, className, rows = 3, 
   return (
     <OccField id={id} label={label} hint={hint} error={error} className={className}>
       {field => <textarea rows={rows} {...controlProps(field, props, 'textarea')} />}
+    </OccField>
+  );
+}
+
+// The texts OccComboboxField writes itself (occUiMessages `combobox`), in the screen's language.
+const COMBOBOX_TEXTS = Object.freeze(Object.keys(occUiMessages.es.combobox));
+
+// How an OCC combobox looks (design F, 10 de diciembre de 2026), on occ tokens only: the well of OccTextField, its two
+// buttons in the muted ink, and a list on the raised slab with a strong joint and the overlay radius, flat as
+// OccPopover's panel. The active option takes the cyan tint of a selection; one that cannot be chosen keeps the
+// secondary ink, legible, with its barred mark. The tooltip that explains it is the floating slab of the OCC.
+const OCC_COMBOBOX_LOOK = Object.freeze({
+  input: `${occControlClass({ kind: 'input' })} w-full`,
+  button: 'text-occ-muted hover:text-occ-text disabled:cursor-not-allowed disabled:text-occ-faint',
+  popup: 'rounded-[var(--occ-radius-overlay)] border border-occ-line-strong bg-occ-panel-raised text-occ-text',
+  list: 'py-1',
+  message: 'px-2 py-1.5 text-xs text-occ-muted',
+  groupLabel: 'px-2 pb-1 pt-2 text-xs font-medium text-occ-muted',
+  option: 'px-2 py-1.5 text-sm text-occ-text',
+  optionActive: 'bg-occ-accent-soft',
+  optionSelected: 'font-semibold',
+  optionDisabled: 'text-occ-muted',
+  optionHint: 'text-xs text-occ-muted',
+  optionMark: 'text-occ-muted',
+  other: 'border-t border-occ-line',
+  footer: 'border-t border-occ-line px-2 py-1.5 text-xs text-occ-muted',
+  tooltip: 'space-y-1 rounded-[var(--occ-radius-overlay)] border border-occ-line-strong bg-occ-panel-float px-2 py-1.5 '
+    + 'text-xs text-occ-text',
+  tooltipTitle: 'font-semibold',
+});
+
+/**
+ * A field to choose one option of a list by typing or browsing it (10 de diciembre de 2026): OccField's label, hint
+ * and error around the combobox of src/components/useCombobox.jsx, painted with occ tokens and speaking the screen's
+ * language. Where a select would offer a long list, or one with options that cannot be chosen, this says why.
+ *
+ *   <OccComboboxField label="Agente" value={agentId} onChange={setAgentId} placeholder="Nombre o número"
+ *     options={agents} footer={<MissingAgents />} clearable />
+ *
+ * - `options`: `{ value, label, hint?, group?, disabled?, reason? (a text or a list), keywords? }`. A disabled option
+ *   stays listed and reachable with the arrows, and is never chosen: its reason is in its accessible name and in a
+ *   tooltip beside the list while the pointer or the keyboard is on it. `group` lists it under that heading
+ *   («Disponibles», «No disponibles»), in the order the groups first appear.
+ * - `onChange(value)` receives a value, never an event: '' when cleared, or when the text left in the field names no
+ *   option, which then shows «Elige una opción de la lista.» as the field's error (before `error`).
+ * - `label`, `hint`, `error`, `id` and `className` are OccField's (the label is the control's exact name). Every
+ *   other prop reaches the combobox: `placeholder`, `required`, `disabled`, `clearable`, `name`, `emptyText`,
+ *   `footer` (under the list; Tab reaches its controls), `allowOther`, `inputClassName`, `autoFocus` and
+ *   `data-testid`. Only an option of the list is ever chosen (useCombobox.jsx describes Enter, Tab and Esc).
+ */
+export function OccComboboxField({ id, label, hint, error, className, ...props }) {
+  const generated = useId();
+  const controlId = id ?? `occ-field${generated}`;
+  const { t } = useTranslation(occUiMessages);
+  const messages = useMemo(() => Object.fromEntries(COMBOBOX_TEXTS.map(key => [key, t(`combobox.${key}`)])), [t]);
+  const combobox = useCombobox({ ...props, id: controlId, label, messages, look: OCC_COMBOBOX_LOOK });
+  return (
+    <OccField id={controlId} label={label} hint={hint} error={combobox.problem ?? error} className={className}>
+      {field => combobox.render(field)}
     </OccField>
   );
 }

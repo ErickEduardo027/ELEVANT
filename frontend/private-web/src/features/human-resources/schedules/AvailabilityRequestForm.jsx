@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import Combobox from '../../../components/Combobox';
+import DisabledReason from '../../../components/DisabledReason';
+import { hasReason } from '../../../components/reasonList';
 import { getRampProfiles } from '../../../services/commercialGovernanceApi';
 import { recordHumanResourcesAvailabilityRequest } from
   '../../../services/humanResourcesAvailabilityService';
@@ -6,6 +9,7 @@ import { addDays } from '../../../services/businessDay';
 import { HUMAN_RESOURCES_PROBLEMS } from '../../../services/humanResourcesProblems';
 import { problemMessage } from '../../../services/problemMessages';
 import { withRule } from '../../../components/formValidation';
+import { AGENT_PLACEHOLDER, CHOOSE_AGENT, NO_ACTIVE_AGENTS, rampAgentOptions } from '../rampAgentOptions';
 
 /** Longest interval the server takes: «Hasta» at most 30 days after «Desde» (31 dates). */
 export const MAX_AVAILABILITY_SPAN_DAYS = 30;
@@ -63,6 +67,7 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
   const [error, setError] = useState('');
   const mounted = useRef(true);
   const denied = useRef(false);
+  const reasonId = useId();
   const onDeniedRef = useRef(onDenied);
   onDeniedRef.current = onDenied;
 
@@ -85,6 +90,13 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
     });
     return () => { active = false; };
   }, []);
+
+  const agentOptions = useMemo(() => rampAgentOptions(catalog.profiles), [catalog.profiles]);
+  // Why «Registrar solicitud» waits, next to it (10-dic): a disabled button never stays silent. While it saves, its own
+  // text says so; `canWrite` is off while the panel reads its list again.
+  const waitingFor = busy ? [] : [!canWrite && 'Cargando las solicitudes…', !rampProfileId && CHOOSE_AGENT,
+    !reason.trim() && 'Escribe el motivo.'];
+  const blocked = !busy && hasReason(waitingFor);
 
   function change(setter, value) {
     setter(value);
@@ -147,16 +159,10 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
     </p>}
     {catalog.status === 'ready' && <form className="mt-4 grid gap-4 md:grid-cols-2"
       onSubmit={event => { event.preventDefault(); void submit(); }}>
-      <label className="text-sm font-semibold">Agente
-        <select required value={rampProfileId} disabled={busy || !!pending}
-          onChange={event => change(setRampProfileId, event.target.value)}
-          className="mt-1 w-full rounded-lg border p-2 dark:bg-surface-dark">
-          <option value="">Selecciona un agente</option>
-          {catalog.profiles.map(profile => <option key={profile.id} value={profile.id}>
-            {profile.employeeNumber} · {profile.firstName} {profile.lastName}
-          </option>)}
-        </select>
-      </label>
+      {/* Only an agent of the list: found by name or number (10-dic); '' while none is chosen, so «Registrar» waits. */}
+      <Combobox label="Agente" className="text-sm" value={rampProfileId} options={agentOptions} allowOther={false}
+        required requiredMark={false} placeholder={AGENT_PLACEHOLDER} emptyText={NO_ACTIVE_AGENTS}
+        disabled={busy || !!pending} onChange={value => change(setRampProfileId, value)} />
       <label className="text-sm font-semibold">Tipo
         <select value={type} disabled={busy || !!pending}
           onChange={event => change(setType, event.target.value)}
@@ -185,7 +191,7 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
       </label>
       {error && <p role="alert" className="md:col-span-2 text-sm text-status-danger">{error}</p>}
       <div className="md:col-span-2 flex flex-wrap gap-3">
-        <button type="submit" disabled={busy || !canWrite || !rampProfileId || !reason.trim()}
+        <button type="submit" disabled={busy || blocked} aria-describedby={blocked ? reasonId : undefined}
           className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
           {busy ? 'Guardando…' : 'Registrar solicitud'}
         </button>
@@ -194,6 +200,7 @@ export default function AvailabilityRequestForm({ initialDate, canWrite = true,
           className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-40">
           Reintentar la misma solicitud</button>}
       </div>
+      {blocked && <DisabledReason id={reasonId} reason={waitingFor} className="md:col-span-2" />}
     </form>}
   </section>;
 }

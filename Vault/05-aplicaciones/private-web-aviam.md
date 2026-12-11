@@ -3754,6 +3754,139 @@ despegue. También cubren un Reporte de Vuelo que cambió después de su firma y
 una exclusión de OCC deshecha antes de aprobar. No se revisó en un navegador ni
 en el VPS, y nada de esto acredita un despliegue.
 
+## Listas de elección exacta y motivos de lo deshabilitado (10 de diciembre de 2026)
+
+Rama `feat/listas-exactas` (carril L2 de los arreglos del 10 de diciembre de
+2026). Sin desplegar: nada de esto se ha comprobado en el VPS. No cambia la API,
+el snapshot de OpenAPI ni el cliente generado.
+
+- **Componentes compartidos.**
+  - [`Combobox`](../../frontend/private-web/src/components/Combobox.jsx) (AVIAM
+    Web) y `OccComboboxField`
+    ([campos del OCC](../../frontend/private-web/src/features/occ-ui/OccField.jsx))
+    comparten el núcleo
+    [`useCombobox`](../../frontend/private-web/src/components/useCombobox.jsx):
+    solo vale una opción de la lista. Se busca por cada palabra en la etiqueta,
+    la pista y las palabras clave, sin tildes ni mayúsculas. El valor de la
+    opción solo cuenta escrito entero: los identificadores UUID v7 de los
+    perfiles de rampa comparten el comienzo y el «7» de la versión, y un trozo
+    como «01» o «7» encontraba agentes por su identificador oculto. Enter
+    elige la opción de las flechas, la exacta o la única que coincide, nunca la
+    primera de varias. Tab elige la de las flechas o la exacta, y salir del
+    campo de otro modo, solo la exacta. Un texto que no nombra ninguna se queda
+    en el campo con «Elige una opción de la lista.»
+    («Elija…» en las pantallas que tratan de usted), marcado como inválido, y el
+    valor queda vacío: el formulario no envía lo que el campo ya no muestra.
+  - El valor vacío es el del campo sin elección, así que ninguna opción puede
+    tenerlo: en desarrollo, la consola lo avisa una vez por etiqueta. Se usa un
+    centinela, como el `none` de «Sin supervisor».
+  - Una opción que no se puede elegir sigue en la lista con su motivo, en su
+    nombre accesible y en un tooltip al lado de la lista (nunca encima) al
+    pasar el ratón, al llegar con las flechas o al tocarla. Hay grupos con
+    encabezado y un pie opcional. La lista flota con `position: fixed` junto a
+    su campo, así que un panel no la recorta.
+  - Una lista que se abre justo sobre una opción que no se puede elegir (al
+    escribir su nombre completo) muestra el motivo junto a esa opción desde la
+    primera vez. Antes el tooltip se colocaba antes que la lista, que seguía en
+    la esquina superior izquierda de la ventana, y el motivo se quedaba allí.
+  - Los avisos de la lista («Sin coincidencias con «…».», el texto de una
+    lista vacía) se dicen desde una región `aria-live="polite"` presente desde
+    el principio, fuera de la lista. Antes eran un `role="status"` que entraba
+    en la página con la lista y ya con su texto, y un lector de pantalla no
+    solía anunciarlo. No es `role="status"`: el estado propio de cada pantalla
+    sigue siendo el único. La copia visible dentro de la lista es `aria-hidden`.
+  - `Combobox` acepta `requiredMark={false}`: el campo se anuncia obligatorio
+    (`aria-required`) sin el asterisco, para las pantallas cuyos demás campos
+    obligatorios no lo llevan.
+  - Los textos propios del campo siguen el trato de la pantalla, y van en
+    inglés en una pantalla del marco del OCC cuya cuenta eligió inglés (los
+    perfiles operativos de `/admin-occ/users`).
+  - `OccButton` acepta `disabledReason`, y
+    [`DisabledReason`](../../frontend/private-web/src/components/DisabledReason.jsx)
+    hace lo mismo para otros botones: mientras el botón está deshabilitado, el
+    motivo se lee junto a él y es su descripción accesible. Lo usan los tres
+    formularios de Gestión Humana (abajo).
+  - Contratos («Nombre del servicio») conserva «Otro»; un texto libre ya no se
+    revierte en silencio, se queda con su error y guardar espera en el campo,
+    como en «Unidad de cobro». El nombre y el código escritos para «Otro» ya no
+    se pierden cuando una búsqueda en «Nombre del servicio» no nombra ningún
+    servicio (el campo queda sin elección) ni cuando se elige otro servicio:
+    «Otro» elegido de nuevo los trae de vuelta, y cerrar el formulario pregunta
+    antes de descartarlos
+    ([catálogo](../../frontend/private-web/src/features/contracts/catalog/CommercialCatalogPage.jsx)).
+- **Listas convertidas.**
+  - Gestión Humana: el agente de «Registrar carnet o permiso», «Registrar
+    habilitación de equipo» y «Registrar solicitud» se busca por nombre o por
+    número de empleado (antes la etiqueta empezaba por el número y escribir el
+    nombre no encontraba nada). Solo vale un agente activo. El agente inactivo
+    de un registro que se renueva se ve como opción que no se puede elegir, con
+    su motivo, y el registro espera a que se elija otro
+    ([opciones](../../frontend/private-web/src/features/human-resources/rampAgentOptions.js)).
+    El mensaje bajo el campo ya no dice «… ya no está activo en rampa.» (en
+    masculino, y también de un agente que solo faltaba en el directorio): dice
+    «El perfil de rampa de … está inactivo: elige otro agente.» o «… ya no
+    figura entre los agentes de rampa: elige otro agente.». El agente se
+    anuncia obligatorio, como el
+    `select` que reemplazó, sin asterisco. Mientras «Registrar permiso» (o
+    «Guardar renovación»), «Registrar habilitación» o «Registrar solicitud»
+    está deshabilitado, dice debajo qué falta: «Elige un agente de la lista.»,
+    «Elige un agente activo de la lista.», el tipo de documento o el equipo, la
+    consulta del ciclo actual o el motivo.
+  - Supervisor de un agente de rampa, solo en la pestaña «Perfiles operativos»
+    de los usuarios del Centro de Operaciones (`/admin-occ/users`; solo el
+    departamento de Operaciones tiene esa pestaña). «Agentes de rampa» de
+    Gestión Humana solo lista los perfiles, sin editarlos. La lista ofrece «Sin
+    supervisor» y quién puede supervisar, y muestra con su motivo a quien no: el
+    agente que se edita, un perfil inactivo (salvo el supervisor inactivo que ya
+    tenía, que el servidor conserva) o uno que depende de él en la cadena de
+    supervisión. Son las reglas que aplica el servidor al guardar
+    (`supervisor_invalid`, `supervisor_cycle`). «Sin supervisor» es una opción y
+    ya no el valor vacío: un nombre mal escrito no borra el supervisor, y
+    «Guardar perfil» vuelve al campo sin enviar. Si después Esc o un texto
+    vaciado quitan ese texto, el campo queda sin elección y lo dice: «Elige
+    «Sin supervisor» o un agente de la lista.» (en inglés si la cuenta eligió
+    inglés), y «Guardar perfil» sigue volviendo a él
+    ([opciones](../../frontend/private-web/src/features/human-resources/users/supervisorChoice.js)).
+  - «Estaciones» de Superadministración: la zona horaria se elige entre las
+    zonas IANA que conoce el navegador (`Intl.supportedValuesOf('timeZone')`),
+    con las habituales de AVIAM primero, o solo entre las habituales si el
+    navegador no da la lista. Se busca por nombre, por ciudad o por el desfase
+    de hoy («utc-4»), y la zona guardada de una estación siempre aparece. Antes
+    un `datalist` aceptaba cualquier texto y la API lo rechazaba con
+    `invalid_time_zone`
+    ([zonas](../../frontend/private-web/src/features/governance/timeZoneOptions.js)).
+    La zona se anuncia obligatoria, como el `input` que reemplazó, sin
+    asterisco. Mientras el campo no tiene zona (un texto rechazado que Esc o un
+    texto vaciado quitaron), dice «Elija una zona horaria de la lista.», y
+    «Crear estación» y el «Guardar» de una estación vuelven a él sin enviar.
+  - El paso de la zona horaria en la fase 2 del ciclo E2E de public-web
+    ([`fase2-preoperacion.spec.ts`](../../frontend/public-web/tests/e2e-cycle/fase2-preoperacion.spec.ts))
+    elige la zona en el combobox por su rol: la escribe, pulsa Enter y espera a
+    verla en el campo. Con `getByLabel`, Playwright también encontraba el botón
+    «Mostrar opciones de Zona horaria (IANA)» y la lista, y la fase fallaba en
+    modo estricto.
+- **Lista en la esquina con movimiento reducido.** En la suite visual (Chrome
+  con movimiento reducido, como un Windows con los efectos de animación
+  apagados), la lista del supervisor se dibujaba en la esquina superior
+  izquierda de la ventana. La regla de movimiento reducido del OCC da a cada
+  elemento una transición de 0,01 ms de todas sus propiedades, y la medida de
+  la caja leía su sitio anterior. La lista y el tooltip ya no animan su
+  posición
+  ([colocación](../../frontend/private-web/src/components/floatingPlacement.js)).
+
+Se verificó con pruebas de componentes de cada lista y de cada formulario
+(búsqueda por nombre y por número, elección exacta, valor heredado visible
+donde lo hay, envío bloqueado mientras falta y el campo sin elección tras Esc o
+un texto vaciado) y con la spec visual
+[`listas-exactas.spec.mjs`](../../frontend/private-web/tests/visual/occ/listas-exactas.spec.mjs)
+del proyecto `occ`, en tema oscuro y claro, sobre el supervisor de
+`/admin-occ/users` con sesión sintética y API simulada. La spec cubre también
+la lista abierta justo sobre una opción que no se puede elegir, la región de
+avisos y el supervisor sin elección tras Esc. Los formularios de Gestión
+Humana, «Estaciones» y Contratos necesitan otras sesiones y solo los cubren sus
+pruebas de componentes. El paso de la fase 2 necesita la pila completa y solo
+se revisó leyéndolo. Nada de esto se ha comprobado en el VPS.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
