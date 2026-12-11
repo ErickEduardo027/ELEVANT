@@ -30,7 +30,7 @@ import {
 import CoverageConfiguration from './CoverageConfiguration';
 import { CoverageWindowFields, MissingAgents, useCoverageChoices } from './CoverageChoices';
 import { CHECK, CHECKBOX, CoverageConfirm, CoverageProblem, MASTER_DETAIL, problemOf } from './CoverageParts';
-import { STANDS_WITHOUT_VEHICLE } from './coverageEligibility';
+import { STANDS_WITHOUT_VEHICLE, workingAgentIds } from './coverageEligibility';
 import { dayWindowText, unavailableReason } from './coverageExplanations';
 import { readCoverageLink } from './coverageLink';
 import { coverageMessages } from './coverageMessages';
@@ -38,11 +38,14 @@ import { orderCoverageBoard } from './coverageOrder';
 import {
   coverageCandidate, coverageProblems, precheckProblems, refusedHeadline, standCoverage,
 } from './coverageProblems';
+import { useFocusFallback } from './useFocusFallback';
 
 // Template C of the design («Mesa de trabajo»): the toolbar with the page title and the date, the terminal and the view
 // as segmented controls, then the board at the left and the form docked at the right from 1280 px (MASTER_DETAIL).
 // The states of the page without a board (loading, refused, failed, without terminals) sit on one panel slab.
 const STATE_SLAB = 'rounded-md border border-occ-line bg-occ-panel text-occ-text';
+// The lists whose refresh failed stay on screen, dimmed as OccRemoteView does (design D26).
+const STALE = 'opacity-70';
 // A stand to hand to the agent: a toggle with its code in the identifiers' face, chosen = cyan on its soft slab.
 const STAND_TOGGLE = 'inline-flex h-8 min-w-12 items-center justify-center gap-1 rounded border px-2 font-mono text-sm '
   + 'font-semibold [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11';
@@ -239,11 +242,12 @@ function LinkedAgentNote({ board, agentId, date }) {
  * not in the list and why. «Asignar posiciones» says everything the coverage still lacks, by name (coverageProblems.js),
  * the stands someone already covers are marked with who and until when, and a refusal names the stands, the agent and
  * the hours. One intent keeps its Idempotency-Key while OCC retries the same coverage after an uncertain answer (3-J),
- * so a lost answer never turns into «El agente ya cubre posiciones en ese horario». `initialAgentId` is the agent a
- * link opened the screen with (`?agent=`, 10-dic): chosen from the start, or explained while the board does not list
- * them.
+ * so a lost answer never turns into «El agente ya cubre posiciones en ese horario»: the board read meanwhile may
+ * already show that very coverage, so until it is answered the server decides, not the form's check. `initialAgentId`
+ * is the agent a link opened the screen with (`?agent=`, 10-dic): chosen from the start, or explained while the board
+ * does not list them; `onLinkUsed` says when OCC chose someone or assigned a coverage, and the link asks for no one.
  */
-function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', onDone, onStale }) {
+function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', onLinkUsed, onDone, onStale }) {
   const { t, locale } = useTranslation(coverageMessages);
   // The shifts, coverages and hours of the form are those of the board's date: what it sends is what it shows.
   const date = board.date ?? shownDate;
@@ -252,6 +256,8 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   const coveredId = useId();
   const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId && stand.isActive);
   const [agentId, setAgentId] = useState(initialAgentId);
+  // Whose stands, mentor and vehicle are on the form while «Agente» is left empty (chooseAgent).
+  const [draftAgentId, setDraftAgentId] = useState('');
   const [picked, setSelected] = useState([]);
   const [mentorId, setMentorId] = useState('');
   const [vehicle, setVehicle] = useState('');
@@ -263,6 +269,11 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   // The last refused attempt: `{ failure, command, before }`, said with the board on screen (refusalOf).
   const [refusal, setRefusal] = useState(null);
   const creation = useRef(createCommandKeyHolder());
+  // The last command sent, while its answer is unknown: what `creation` keeps its key for.
+  const [unanswered, setUnanswered] = useState(null);
+  // «Asignar posiciones» has nothing to send after a success: the keyboard goes on from the top of the form.
+  const topRef = useRef(null);
+  useFocusFallback(busy, topRef);
   // An agent or a mentor a re-read no longer lists is no longer chosen: the form never sends what it does not show.
   const agent = board.agents.find(item => item.agentId === agentId) ?? null;
   const chosenAgentId = agent ? agentId : '';
@@ -284,9 +295,11 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
     mentorAgentId: chosenMentorId || null, vehicleCode: needsVehicle ? vehicle.trim() || null : null,
     isReinforcement: reinforcement };
   const candidate = coverageCandidate({ board, terminal, command });
+  const intent = JSON.stringify(command);
   // PositionCoveragePolicy with the board, once an agent and valid hours are chosen: each thing still missing, by name.
-  const problems = chosenAgentId && !windowBlocks ? precheckProblems(t, locale, { candidate, coverages: board.coverages })
-    : [];
+  // Not for a command that may already be recorded: its own coverage would stop the retry that confirms it (3-J).
+  const problems = chosenAgentId && !windowBlocks && unanswered !== intent
+    ? precheckProblems(t, locale, { candidate, coverages: board.coverages, workingAgents: workingAgentIds(board) }) : [];
   const blocked = !chosenAgentId || selected.length === 0 || windowBlocks || problems.length > 0;
   // The stands someone covers in the hours typed or the chosen agent's shift; with neither, that day.
   const looked = !windowBlocks && span.startsAt ? { startsAt: span.startsAt, endsAt: span.endsAt } : null;
@@ -298,15 +311,19 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
     return selected.length >= max ? selected : [...selected, id];
   });
   // Another agent starts over: their stands and mentor are chosen for them, never carried from the previous agent.
-  // The first choice of an agent keeps the stands already ticked, and the hours stay: they chose the list.
+  // The first choice of an agent keeps the stands already ticked, and the hours stay: they chose the list. An empty
+  // field (a text typed to look someone up that names no one) is no other agent: the same one again finds it all there.
   const chooseAgent = id => {
-    if (chosenAgentId && id !== chosenAgentId) {
+    const previous = chosenAgentId || draftAgentId;
+    setDraftAgentId(id ? '' : previous);
+    if (id && previous && id !== previous) {
       setSelected([]);
       setMentorId('');
       setVehicle('');
       setRefusal(null);
     }
     setAgentId(id);
+    onLinkUsed?.();
   };
 
   const submit = async event => {
@@ -314,16 +331,23 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
     if (blocked) return;
     setBusy(true);
     setRefusal(null);
+    setUnanswered(intent);
     try {
       const result = await creation.current.run('create', command,
         key => createOccCoverage(command, { idempotencyKey: key }));
       // CN-43: the notice names the agent and the stands as the form showed them, before the form is cleared.
       const notice = t(selected.length === 1 ? 'form.assignedOne' : 'form.assigned',
         { stands: standCodes(candidate.stands), agent: agent?.name ?? '' });
+      // The next coverage starts from nothing, its hours included: some hours of reinforcement never carry over to an
+      // agent who takes the whole shift.
       setSelected([]); setMentorId(''); setVehicle(''); setReinforcement(false); setAgentId('');
+      setFrom(''); setUntil(''); setUnanswered(null);
+      onLinkUsed?.();
       onDone(result, notice);
     } catch (failure) {
       setRefusal({ failure, command, before: candidate });
+      // A 4xx settles it (createCommandKeyHolder); no answer or a 5xx does not.
+      if (failure?.status >= 400 && failure.status < 500) setUnanswered(null);
       // CN-11: what stays chosen is a valid selection (`selected` is already within the terminal's rules).
       setSelected(selected);
       // The board said yes and the server no, or something moved meanwhile: the board is read again before a new
@@ -348,7 +372,7 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   return (
     <OccPanel title={t('form.label')} meta={t('terminal', { code: terminal.code })}>
       <form onSubmit={submit} aria-label={t('form.label')} className="flex flex-col gap-3 p-3">
-        <p className="text-xs text-occ-muted">{t(rules, { max: terminal.maxStandsPerAgent })}</p>
+        <p ref={topRef} tabIndex={-1} className="text-xs text-occ-muted">{t(rules, { max: terminal.maxStandsPerAgent })}</p>
         <CoverageWindowFields from={from} until={until} onFromChange={setFrom} onUntilChange={setUntil} span={span}
           agent={agent} date={date} />
         <OccComboboxField label={t('form.agent')} value={chosenAgentId} onChange={chooseAgent} options={agentOptions}
@@ -405,7 +429,7 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
         </fieldset>
         {/* 2-N23: a mentor who is junior, absent, without a current airport permit or without a shift that holds the
             window cannot accompany anyone: each says why. */}
-        {(agent?.isJunior || chosenMentorId) && (
+        {agent && (agent.isJunior || chosenMentorId) && (
           <OccComboboxField label={t('form.mentor')} value={chosenMentorId} onChange={setMentorId} options={mentorOptions}
             placeholder={t('form.mentorPlaceholder')} clearable />
         )}
@@ -442,14 +466,17 @@ function Lines({ items, render }) {
  * coverages of the day with their «Liberar». `order` is «Posición» (`stand`) or «Asignación más reciente» (`recent`);
  * `recentIds` are the coverages OCC has just assigned; with `showReleased` the released coverages of the day follow.
  * 10-dic: «Liberar» asks first and says what changes, waits for the answer and confirms it (`notify`); a coverage that
- * crosses midnight says on which day it ends, «23:00 → 08:00 (+1)».
+ * crosses midnight says on which day it ends, «23:00 → 08:00 (+1)». `stale` dims the two lists, and only them: the last
+ * refresh failed.
  */
-function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds, showReleased, onShowReleasedChange,
+function CoverageBoard({ board, terminal, date, stale, order, onOrderChange, recentIds, showReleased, onShowReleasedChange,
   onChange, onReleased, onStale, notify }) {
   const { t, locale } = useTranslation(coverageMessages);
   // The coverage «Liberar» asks about: `{ item, busy, problem }`.
   const [releasing, setReleasing] = useState(null);
   const releases = useRef(createCommandKeyHolder());
+  // What stays after a release takes its row away, for the keyboard to go on from.
+  const listRef = useRef(null);
   const isRecent = coverage => recentIds.has(coverage.id);
   const rankOf = coverage => ({ recent: isRecent(coverage) ? 1 : 0, at: instantOrNone(coverage.assignedAt) });
   // The open coverages behind each stand, by start (the board's order): the same ones as «Cubierta por».
@@ -621,19 +648,23 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
           {t('view.showReleased')}
         </label>
       </div>
-      <OccPanel title={t('board.title')} meta={meta} actions={standLegend}>
-        <OccDataTable caption={t('board.title')} columns={standColumns} rows={stands} getRowId={stand => stand.standId} />
-      </OccPanel>
-      <OccPanel title={t('coverages.title')} meta={meta} actions={coverageLegend}>
-        <OccDataTable as="list" caption={t('coverages.title')} columns={coverageColumns} rows={coverages}
-          emptyState={<OccEmptyState title={t('coverages.empty')} description={t('coverages.about')} />} />
-      </OccPanel>
+      <div data-stale={stale ? '' : undefined} className={`flex min-w-0 flex-col gap-3 ${stale ? STALE : ''}`}>
+        <OccPanel title={t('board.title')} meta={meta} actions={standLegend}>
+          <OccDataTable caption={t('board.title')} columns={standColumns} rows={stands} getRowId={stand => stand.standId} />
+        </OccPanel>
+        <OccPanel title={t('coverages.title')} meta={meta} actions={coverageLegend}>
+          <div ref={listRef} tabIndex={-1} role="group" aria-label={t('coverages.title')}>
+            <OccDataTable as="list" caption={t('coverages.title')} columns={coverageColumns} rows={coverages}
+              emptyState={<OccEmptyState title={t('coverages.empty')} description={t('coverages.about')} />} />
+          </div>
+        </OccPanel>
+      </div>
       {/* Outside the list: the dialog is fixed to the screen, and the list's container would hold it. */}
       <CoverageConfirm open={releasing !== null} busy={releasing?.busy === true} problem={releasing?.problem}
         title={releasing ? t('coverages.releaseDialog.title', { agent: releasing.item.agentName }) : ''}
         body={releasing ? t('coverages.releaseDialog.body', describe(releasing.item)) : ''}
         confirmLabel={t('coverages.releaseDialog.confirm')} busyLabel={t('coverages.releaseDialog.busy')}
-        onConfirm={() => void release()} onClose={closeRelease} />
+        onConfirm={() => void release()} onClose={closeRelease} fallbackRef={listRef} />
     </div>
   );
 }
@@ -642,7 +673,7 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
  * «Cobertura de posiciones» (ADR-0030): which agent covers which stands during their shift, with
  * the rules OCC applies today (Pillier) checked by the API, and the stand configuration of PUJ.
  * 10-dic: the board on screen is always the one of the station and date chosen (another date's never stands in for
- * it, also when its read fails); a refresh that fails keeps it, dimmed, with the time it was read (staleSince); the
+ * it, also when its read fails); a refresh that fails keeps it, its lists dimmed, with the time it was read; the
  * screen's notices go to the OCC's toast stack, at the bottom of the work area. A link opens the screen on its date,
  * terminal and agent (`?date=&terminal=&agent=`, coverageLink.js); without them, today at the station and terminal A.
  */
@@ -660,8 +691,9 @@ export default function CoverageRoute() {
   // it was for.
   const [state, setState] = useState({ key: null, status: 'loading' });
   const [terminalCode, setTerminalCode] = useState(() => link.terminal || 'A');
-  // The agent the link asks for, given to the form when it starts (`generation` starts it again for a new link); a
-  // terminal OCC chooses afterwards starts its form with nobody chosen, as before.
+  // The agent the link asks for, given to the form when it starts (`generation` starts it again for a new link), until
+  // it is used (forgetLinkedAgent): OCC chose someone, assigned a coverage, or went to another terminal or date. The
+  // form that starts after that has nobody chosen, as before.
   const [linked, setLinked] = useState(() => ({ key: linkKey, agentId: link.agentId, generation: 0 }));
   if (linked.key !== linkKey) {
     // Another link to this page while it is open (back or forward): its date, terminal and agent.
@@ -669,6 +701,7 @@ export default function CoverageRoute() {
     if (link.date) setDate(link.date);
     if (link.terminal) setTerminalCode(link.terminal);
   }
+  const forgetLinkedAgent = useCallback(() => setLinked(value => (value.agentId ? { ...value, agentId: '' } : value)), []);
   const [tab, setTab] = useState('coverage');
   const [attempt, setAttempt] = useState(0);
   // G1: the order of the lists, the released coverages of the day and the coverages OCC has just assigned.
@@ -778,6 +811,7 @@ export default function CoverageRoute() {
 
   // The commands carry the date of the board they act on.
   const day = board?.date ?? date;
+  const staleSince = current?.refreshFailed ? current.fetchedAt : null;
   let body = null;
   if (view === 'success' && tab === 'configuration') {
     // Keyed by the terminal only: saving its rules no longer starts the drafts of the other panels again (10-dic).
@@ -786,11 +820,12 @@ export default function CoverageRoute() {
   } else if (view === 'success') {
     body = (
       <div className={MASTER_DETAIL}>
-        <CoverageBoard board={board} terminal={terminal} date={day} order={order} onOrderChange={setOrder}
+        <CoverageBoard board={board} terminal={terminal} date={day} stale={staleSince !== null} order={order} onOrderChange={setOrder}
           recentIds={recentIds} showReleased={showReleased} onShowReleasedChange={setShowReleased} onChange={onChange}
           onReleased={onReleased} onStale={onStale} notify={notify} />
         {board.canAssign ? <CoverageForm key={`${terminal.terminalId}|${linked.generation}`} board={board}
-          terminal={terminal} date={day} initialAgentId={linked.agentId} onDone={onAssigned} onStale={onStale} />
+          terminal={terminal} date={day} initialAgentId={linked.agentId} onLinkUsed={forgetLinkedAgent} onDone={onAssigned}
+          onStale={onStale} />
           : <p className={OCC_CLASSES.card}>{t('states.readOnly')}</p>}
       </div>
     );
@@ -808,12 +843,19 @@ export default function CoverageRoute() {
   if (!station.stationId) content = <p role="alert" className={OCC_CLASSES.card}>{t('states.noStation')}</p>;
   else if (!date) content = <p className={OCC_CLASSES.card}>{t('states.noDate')}</p>;
   else {
+    const retry = () => setAttempt(value => value + 1);
+    // The note of a failed refresh is a view of its own, above the body: OccRemoteView dims all it holds, and the
+    // form, its lists and the dialogs must stay plain and above the OCC frame (an opacity would hold them under it).
     content = (
-      <OccRemoteView status={view} labels={labels} onRetry={() => setAttempt(value => value + 1)}
-        staleSince={current?.refreshFailed ? current.fetchedAt : null} timeZone={BUSINESS_TIME_ZONE}
-        className={view === 'success' ? 'min-w-0' : STATE_SLAB}>
-        {body}
-      </OccRemoteView>
+      <>
+        {staleSince !== null ? (
+          <OccRemoteView status="success" labels={labels} onRetry={retry} staleSince={staleSince}
+            timeZone={BUSINESS_TIME_ZONE} className="min-w-0" />
+        ) : null}
+        <OccRemoteView status={view} labels={labels} onRetry={retry} className={view === 'success' ? 'min-w-0' : STATE_SLAB}>
+          {body}
+        </OccRemoteView>
+      </>
     );
   }
 
@@ -822,13 +864,14 @@ export default function CoverageRoute() {
   return (
     <section className="flex min-w-0 flex-col gap-3 text-occ-text">
       <OccToolbar title={t('title')}>
-        <OccTextField type="date" label={t('date')} className="w-44" value={date} onChange={event => setDate(event.target.value)} />
+        <OccTextField type="date" label={t('date')} className="w-44" value={date}
+          onChange={event => { forgetLinkedAgent(); setDate(event.target.value); }} />
         {station.stationId && navBoard ? (
           <nav aria-label={t('nav.label')} className="flex flex-wrap items-end gap-x-4 gap-y-2">
             {navBoard.terminals.length > 0 && (
               <OccSegmented label={t('nav.terminal')} value={navTerminal?.terminalId}
                 onChange={id => {
-                  setLinked(value => ({ ...value, agentId: '' }));
+                  forgetLinkedAgent();
                   setTerminalCode(navBoard.terminals.find(item => item.terminalId === id)?.code ?? terminalCode);
                 }}
                 options={navBoard.terminals.map(item => ({ id: item.terminalId, label: t('terminal', { code: item.code }) }))} />

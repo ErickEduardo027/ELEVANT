@@ -78,8 +78,21 @@ describe('agentReasons', () => {
       'Gestión Humana se lo da en «Agentes de rampa» (terminales autorizadas).',
       'Gestión Humana los registra en «Carnets y permisos aeroportuarios».',
       'Si va a trabajar, Gestión Humana anula la ausencia en «Horarios y disponibilidad».',
+      // That coverage ends at 10:00: the rest of the shift is free.
+      'Para otras horas no hace falta liberar nada: escríbelas en «Desde» y «Hasta».',
       'Para sumarle posiciones, libera esa cobertura en «Coberturas del día» y asígnaselas todas juntas.',
     ]);
+  });
+
+  it('offers other hours only when the coverages leave some of them free', () => {
+    const free = /Para otras horas no hace falta liberar nada/;
+    const reasons = (...windows) => reasonsOf(boardWith([agent('ag-1', 'Riley Ramp')],
+      { coverages: windows.map(([from, until]) => coverage('ag-1', ['A01'], `2026-08-19T${from}:00Z`, `2026-08-19T${until}:00Z`)) }))
+      .join(' ');
+    expect(reasons(['16:00', '18:00'])).toMatch(free);
+    expect(reasons(['10:00', '13:00'], ['14:00', '18:00'])).toMatch(free);
+    expect(reasons(['10:00', '18:00'])).not.toMatch(free);
+    expect(reasons(['10:00', '14:00'], ['14:00', '18:00'])).not.toMatch(free);
   });
 
   it('asks for the licence from the third stand, the bridge the stands or the terminal need and each permit a stand requires', () => {

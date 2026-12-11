@@ -5,6 +5,7 @@ import OccButton from '../occ-ui/OccButton';
 import OccDialog from '../occ-ui/OccDialog';
 import OccGlyph from '../occ-ui/OccGlyph';
 import { coverageMessages } from './coverageMessages';
+import { useFocusFallback } from './useFocusFallback';
 
 // What «Cobertura» and «Configuración» share (10 de diciembre de 2026): the classes of their layout and of a check
 // box, the slab that says why a command did not go through, and the dialog that asks before one that removes something.
@@ -43,11 +44,14 @@ export const problemOf = (failure, message = failure?.message) => (failure
 /**
  * Asks before a command that removes something (10-dic: «Liberar», «Quitar regla»): an alertdialog that starts on
  * «Cancelar», says in `body` what changes, and shows the command's `problem` in it when it fails. While `busy` the
- * confirmation says so (`busyLabel`) and the dialog waits for the answer; «Cancelar» says why it waits.
+ * confirmation says so (`busyLabel`) and the dialog waits for the answer; «Cancelar» says why it waits. On closing,
+ * the focus goes back to the button that opened it or, when what it removed took that button away, to `fallbackRef`.
  */
-export function CoverageConfirm({ open, title, body, confirmLabel, busyLabel, busy = false, problem, onConfirm, onClose }) {
+export function CoverageConfirm({ open, title, body, confirmLabel, busyLabel, busy = false, problem, onConfirm, onClose,
+  fallbackRef }) {
   const { t } = useTranslation(coverageMessages);
   const bodyId = useId();
+  useFocusFallback(open, fallbackRef);
   return (
     <OccDialog open={open} onClose={onClose} tone="danger" title={title} busy={busy} descriptionId={bodyId}
       footer={(

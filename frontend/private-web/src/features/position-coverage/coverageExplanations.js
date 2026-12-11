@@ -6,7 +6,7 @@ import { BUSINESS_TIME_ZONE, addDays, formatBusinessDate } from '../../services/
 import { standDisplayCode } from '../../services/standCodes';
 import { formatClock } from '../occ-ui/occTime';
 import {
-  STANDS_WITHOUT_VEHICLE, airportPermitOf, bridgeQualificationOf, driverLicenseOf, stationDayOf,
+  STANDS_WITHOUT_VEHICLE, airportPermitOf, bridgeQualificationOf, driverLicenseOf, leavesFreeHours, stationDayOf,
 } from './coverageEligibility';
 
 const DAY_MS = 86_400_000;
@@ -125,6 +125,8 @@ export function agentReasons(t, locale, { entry, terminal, stands, date }) {
         lines.push(t('eligibility.reasons.overlap', { stands: codes(coverage.stands.map(stand => stand.code)),
           window: windowText(locale, coverage, date) }));
       }
+      // Free for some of those hours: typing others is enough, nothing has to be released.
+      if (leavesFreeHours(evaluation.overlapping, span)) fixes.add('overlapHours');
       fixes.add('overlap');
     }
   }

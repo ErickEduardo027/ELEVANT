@@ -16,6 +16,7 @@ import OccPanel from '../occ-ui/OccPanel';
 import OccPlate from '../occ-ui/OccPlate';
 import { CHECK, CHECKBOX, CoverageConfirm, CoverageProblem, LINK, MASTER_DETAIL, problemOf } from './CoverageParts';
 import { coverageMessages } from './coverageMessages';
+import { useFocusFallback } from './useFocusFallback';
 
 // «Configuración» of «Cobertura de posiciones» (2-A): the attributes of the terminal's stands, the terminal's rules and
 // the combined stands. 10 de diciembre de 2026: every command says what it still needs before it is sent, shows its
@@ -46,6 +47,9 @@ function StandAttributes({ stands, date, onChange, onStale, notify }) {
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState({});
   const intents = useRef(new Map());
+  // A saved row loses its «Guardar»: the keyboard stays in the table.
+  const tableRef = useRef(null);
+  useFocusFallback(Object.values(saving).some(Boolean), tableRef);
   const draftOf = stand => drafts[standSignature(stand)] ?? stand;
   const edit = (stand, change) => {
     const signature = standSignature(stand);
@@ -130,7 +134,11 @@ function StandAttributes({ stands, date, onChange, onStale, notify }) {
       },
     },
   ];
-  return <OccDataTable caption={t('configuration.attributes.title')} columns={columns} rows={stands} getRowId={stand => stand.standId} />;
+  return (
+    <div ref={tableRef} tabIndex={-1} role="group" aria-label={t('configuration.attributes.title')}>
+      <OccDataTable caption={t('configuration.attributes.title')} columns={columns} rows={stands} getRowId={stand => stand.standId} />
+    </div>
+  );
 }
 
 /**
@@ -146,6 +154,9 @@ function TerminalRules({ terminal, date, onChange, onStale, notify }) {
   const [base, setBase] = useState({ max: terminal.maxStandsPerAgent, bridge: terminal.requiresBridgeQualification });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
+  // «Guardar reglas» has nothing to save after a save: the keyboard goes on from the panel's field.
+  const maxRef = useRef(null);
+  useFocusFallback(busy, maxRef);
   // Adjusted while rendering: no effect and no render in between.
   if (base.max !== terminal.maxStandsPerAgent || base.bridge !== terminal.requiresBridgeQualification) {
     if (max === String(base.max)) setMax(String(terminal.maxStandsPerAgent));
@@ -175,7 +186,7 @@ function TerminalRules({ terminal, date, onChange, onStale, notify }) {
       <div className="flex flex-col gap-3 p-3">
         <div className="flex flex-wrap items-start gap-3">
           <OccTextField type="number" label={t('configuration.rules.max')} className="w-56" min={1} max={6} step={1} required
-            value={max} error={valid ? undefined : t('configuration.rules.maxInvalid')}
+            ref={maxRef} value={max} error={valid ? undefined : t('configuration.rules.maxInvalid')}
             onChange={event => setMax(event.target.value)} />
           <label className={`${CHECK} self-end`}>
             <input type="checkbox" className={CHECKBOX} checked={bridge} onChange={event => setBridge(event.target.checked)} />
@@ -207,6 +218,9 @@ function CombinedStands({ board, date, onChange, onStale, notify }) {
   const [problem, setProblem] = useState(null);
   // The rule «Quitar» asks about: `{ item, busy, problem }`.
   const [removing, setRemoving] = useState(null);
+  // What stays in the panel after a rule is added or removed, for the keyboard to go on from.
+  const hintRef = useRef(null);
+  useFocusFallback(busy, hintRef);
   const kinds = t('kinds');
   const codeOf = standId => standDisplayCode(board.stands.find(stand => stand.standId === standId)?.code ?? '');
   const ruleText = ({ stand, affected, kind }) => t('configuration.combined.rule', { stand, affected,
@@ -258,7 +272,7 @@ function CombinedStands({ board, date, onChange, onStale, notify }) {
     <>
       <OccPanel title={t('configuration.combined.title')}>
         <div className="flex flex-col gap-3 p-3">
-          <p className="text-xs text-occ-muted">{t('configuration.combined.hint')}</p>
+          <p ref={hintRef} tabIndex={-1} className="text-xs text-occ-muted">{t('configuration.combined.hint')}</p>
           {board.constraints.length > 0 && (
             <ul className="divide-y divide-occ-line">
               {board.constraints.map(item => (
@@ -303,7 +317,7 @@ function CombinedStands({ board, date, onChange, onStale, notify }) {
         body={removing ? t('configuration.combined.removeDialog.body', { rule: textOf(removing.item),
           stand: standDisplayCode(removing.item.standCode), affected: standDisplayCode(removing.item.affectedStandCode) }) : ''}
         confirmLabel={t('configuration.combined.removeDialog.confirm')} busyLabel={t('configuration.combined.removeDialog.busy')}
-        onConfirm={() => void remove()} onClose={closeRemoval} />
+        onConfirm={() => void remove()} onClose={closeRemoval} fallbackRef={hintRef} />
     </>
   );
 }

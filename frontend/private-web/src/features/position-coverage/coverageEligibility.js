@@ -2,8 +2,10 @@
 // form says what a coverage lacks before it is sent (10 de diciembre de 2026). Pure: no React, no DOM, no texts. The
 // server stays the authority; what the board cannot show the server still checks:
 // - agent_overlap sees the coverages of this station on the board's day, not those of another station or of the next
-//   day a night window runs into; stand_taken likewise, and it cannot tell a coverage held by an agent who no longer
-//   works the ramp (the server ignores those);
+//   day a night window runs into; stand_taken likewise;
+// - a coverage left open by an agent who no longer works the ramp takes no stand for the server. The board lists it
+//   like any other, so stand_taken leaves the coverages of an agent the board does not know (workingAgentIds) to the
+//   server;
 // - agent_inactive: the board lists active agents only (an `isActive: false` is still honoured);
 // - the terminal scope and the permits a stand requires are checked only when the board brings them (a read with
 //   includeEligibility, 10-dic). Without them (an API before that) a document counts by its has-flag on the board's date.
@@ -174,6 +176,24 @@ export function missingPermitsOf(agent, stands, date, lastDay) {
   });
 }
 
+/**
+ * The active agents the board knows of: those it lists and those it says it does not list (`unavailableAgents`). null
+ * when it does not say the latter (an API before 10-dic): a holder it does not list may then simply have no shift.
+ */
+export const workingAgentIds = board => (Array.isArray(board.unavailableAgents)
+  ? new Set([...board.agents, ...board.unavailableAgents].map(item => item.agentId)) : null);
+
+/** Whether some of `window` is left free by `coverages` taken together: other hours would avoid them. */
+export function leavesFreeHours(coverages, window) {
+  let free = toMs(window?.startsAt);
+  const end = toMs(window?.endsAt);
+  for (const item of [...coverages].sort((left, right) => toMs(left.startsAt) - toMs(right.startsAt))) {
+    if (toMs(item.startsAt) > free) return true;
+    free = Math.max(free, toMs(item.endsAt));
+  }
+  return free < end;
+}
+
 const overlaps = (coverage, start, end) => toMs(coverage.startsAt) < end && start < toMs(coverage.endsAt);
 const shiftHolds = (agent, start, end) => toMs(agent.shiftStartsAt) <= start && end <= toMs(agent.shiftEndsAt);
 
@@ -182,13 +202,15 @@ const shiftHolds = (agent, start, end) => toMs(agent.shiftStartsAt) <= start && 
  * - `date` (the board's, `yyyy-mm-dd`), `startsAt`/`endsAt` (the window's instants) and `timeZone` (the station's);
  * - `terminal` and `stands` (the board's, the chosen ones), `agent` and `mentor` (agents of the board, or null),
  *   `vehicleCode` and `isReinforcement`;
- * - `coverages`, the board's open coverages.
+ * - `coverages`, the board's open coverages, and `workingAgents` (workingAgentIds), the holders whose coverages take a
+ *   stand: the coverage of anyone else is left to the server. null counts them all.
  * Returns `{ reasons, missingPermits, lastDay, overlapping, taken }`: the broken rules as the server's codes in its
  * order, the permits the stands require that the agent lacks (missingPermitsOf), the day the documents must last
  * until, the agent's own coverages in the window (agent_overlap) and the stands someone else covers (stand_taken).
  */
 export function evaluateCoverage({ date, startsAt, endsAt, terminal, stands = [], agent, mentor = null,
-  vehicleCode = null, isReinforcement = false, coverages = [], timeZone = BUSINESS_TIME_ZONE }) {
+  vehicleCode = null, isReinforcement = false, coverages = [], workingAgents = null,
+  timeZone = BUSINESS_TIME_ZONE }) {
   const reasons = [];
   const add = code => { if (!reasons.includes(code)) reasons.push(code); };
   const start = toMs(startsAt);
@@ -230,6 +252,7 @@ export function evaluateCoverage({ date, startsAt, endsAt, terminal, stands = []
   // A stand already covered by someone else is only shared by a trainee with their mentor, or as a reinforcement.
   const chosen = new Set(stands.map(stand => stand.standId));
   const taken = coverages.filter(item => item.agentId !== agent.agentId && overlaps(item, start, end)
+    && (workingAgents === null || workingAgents.has(item.agentId))
     && item.stands.some(stand => chosen.has(stand.standId))
     && !(mentor && item.agentId === mentor.agentId) && item.mentorAgentId !== agent.agentId);
   if (!isReinforcement && taken.length > 0) add('stand_taken');

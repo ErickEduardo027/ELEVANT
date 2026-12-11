@@ -134,6 +134,43 @@ it('retries an uncertain coverage with the same key and re-reads the board on a 
   expect(await screen.findByText('Posición A1 asignada a Riley Ramp.')).toBeInTheDocument();
 });
 
+it('retries with the same key a coverage the board already shows, after an answer that was lost (3-J)', async () => {
+  const saved = { ...seniorBoard, coverages: [{ id: 'cv-1', agentId: 'ag-1', agentName: 'Riley Ramp', terminalId: 't-a',
+    terminalCode: 'A', stands: [{ standId: 's-A01', code: 'A01' }], startsAt: '2026-08-19T10:00:00Z',
+    endsAt: '2026-08-19T18:00:00Z', mentorAgentId: null, mentorName: null, vehicleCode: null, isReinforcement: false }] };
+  // The server recorded it and announced it; its answer never came.
+  loadOccCoverage.mockResolvedValueOnce(seniorBoard).mockResolvedValue(saved);
+  createOccCoverage
+    .mockRejectedValueOnce(Object.assign(new Error('No fue posible completar la acción. Intenta de nuevo.'), { status: null }))
+    .mockResolvedValueOnce(saved);
+  render(<CoverageRoute />);
+  const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+  const submit = within(form).getByRole('button', { name: 'Asignar posiciones' });
+  choose(form, 'Agente', 'Riley Ramp');
+  fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+  fireEvent.click(submit);
+  await screen.findByText('No fue posible completar la acción. Intenta de nuevo.');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar liberadas' }));
+  await within(screen.getByRole('region', { name: 'Coberturas del día' })).findByText('Riley Ramp');
+  // Its own coverage does not stop the retry «Intenta de nuevo» asks for; any other command is checked as always.
+  expect(submit).toBeEnabled();
+  fireEvent.click(within(form).getByRole('button', { name: 'A2' }));
+  expect(submit).toBeDisabled();
+  expect(submit).toHaveAccessibleDescription(/Ya cubre A1 \(06:00–14:00\)\./);
+  fireEvent.click(within(form).getByRole('button', { name: 'A2' }));
+  submit.focus();
+  fireEvent.click(submit);
+  expect(await screen.findByText('Posición A1 asignada a Riley Ramp.')).toBeInTheDocument();
+  const [first, second] = createOccCoverage.mock.calls;
+  expect(second[0]).toEqual(first[0]);
+  expect(second[1].idempotencyKey).toBe(first[1].idempotencyKey);
+  expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue('');
+  // The cleared form has nothing to send: the keyboard goes on from its top, not from the top of the page.
+  expect(submit).toBeDisabled();
+  expect(form).toContainElement(document.activeElement);
+  expect(submit).not.toHaveFocus();
+});
+
 it('says when the account cannot see the coverage instead of offering a retry', async () => {
   loadOccCoverage.mockRejectedValue(Object.assign(new Error('Tu acceso no permite gestionar la cobertura de posiciones.'),
     { status: 403 }));
@@ -523,7 +560,7 @@ describe('CoverageRoute in English', () => {
     const options = optionsOf(form, 'Agent');
     expect(options[1]).toHaveAccessibleName('Pedro Ramp 06:00–14:00, cannot be chosen: No scope in Terminal A. Human '
       + 'Resources grants it in «Ramp agents» (authorized terminals).');
-    const toggle = within(form).getByRole('button', { name: 'Someone missing? 1 without a shift that day' });
+    const toggle = within(form).getByRole('button', { name: 'Someone missing? 1 not in the list' });
     fireEvent.click(toggle);
     expect(within(within(form).getByRole('list', { name: 'Agents not listed' })).getByRole('listitem'))
       .toHaveTextContent('Sam Ramp · DEV-RA-009: No shift that day.');
@@ -762,6 +799,35 @@ describe('the form follows the assignment rules before it is sent (CN-11)', () =
     expect(within(form).queryByRole('combobox', { name: 'Mentor' })).toBeNull();
   });
 
+  it('keeps what was chosen while «Agente» is left empty, until another agent is chosen', async () => {
+    const three = { ...four, agents: [...four.agents, { ...four.agents[1], agentId: 'ag-3', name: 'Lucía Ramp' }] };
+    loadOccCoverage.mockResolvedValue(three);
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const field = choose(form, 'Agente', 'Riley Ramp');
+    choose(form, 'Mentor', 'Mateo Ramp');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    // A name typed to look someone up, and the field left without choosing: nobody is chosen, nothing else is lost.
+    const lookUp = () => {
+      act(() => field.focus());
+      fireEvent.change(field, { target: { value: 'Nadie así' } });
+      act(() => field.blur());
+      expect(within(form).getByText('Elige una opción de la lista.')).toBeInTheDocument();
+      expect(within(form).queryByRole('list', { name: 'Condiciones del agente' })).toBeNull();
+    };
+    lookUp();
+    expect(within(form).getByText('Posiciones (1/3)')).toBeInTheDocument();
+    choose(form, 'Agente', 'Riley Ramp');
+    expect(within(form).getByText('Posiciones (1/3)')).toBeInTheDocument();
+    expect(within(form).getByRole('combobox', { name: 'Mentor' })).toHaveValue('Mateo Ramp');
+    expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toBeEnabled();
+    // Someone else, also through an empty field, starts over.
+    lookUp();
+    choose(form, 'Agente', 'Lucía Ramp');
+    expect(within(form).getByText('Posiciones (0/3)')).toBeInTheDocument();
+    expect(within(form).queryByRole('combobox', { name: 'Mentor' })).toBeNull();
+  });
+
   it('keeps a valid selection after a refused assignment', async () => {
     // Mateo drives: with a vehicle, three stands are his to take.
     const licensed = { ...four, agents: [agent, { ...four.agents[1], hasDriverLicense: true }] };
@@ -837,7 +903,7 @@ describe('who can take the coverage, for the hours typed (10-dic)', () => {
 
     // «¿Falta alguien?» says how many are not in the list and, unfolded, why each one is not.
     const toggle = missingToggle(form);
-    expect(toggle).toHaveTextContent('¿Falta alguien? 2 sin turno ese día');
+    expect(toggle).toHaveTextContent('¿Falta alguien? 2 fuera de la lista');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(within(form).queryByRole('list', { name: 'Agentes que no aparecen' })).toBeNull();
     fireEvent.click(toggle);
@@ -854,7 +920,7 @@ describe('who can take the coverage, for the hours typed (10-dic)', () => {
     type(from, '15:00');
     type(until, '18:00');
     expect(valuesOf(optionsOf(form, 'Agente'))).toEqual([['ag-2', null]]);
-    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 5 sin turno en ese horario');
+    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 5 fuera de la lista para ese horario');
     expect(missingList(form).slice(0, 3)).toEqual(['Riley Ramp · DEV-RA-001: Turno 06:00–14:00: no cubre 15:00–18:00.',
       'Lucía Ramp · DEV-RA-003: Turno 06:00–14:00: no cubre 15:00–18:00.',
       'Pedro Ramp · DEV-RA-004: Turno 06:00–14:00: no cubre 15:00–18:00.']);
@@ -863,7 +929,7 @@ describe('who can take the coverage, for the hours typed (10-dic)', () => {
     type(until, '23:30');
     expect(within(form).getAllByText('Nadie tiene turno en ese horario.')
       .some(text => text.closest('[data-combobox-popup]'))).toBe(true);
-    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 6 sin turno en ese horario');
+    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 6 fuera de la lista para ese horario');
 
     // The hours typed are the coverage's window, sent as instants.
     type(from, '15:00');
@@ -874,6 +940,33 @@ describe('who can take the coverage, for the hours typed (10-dic)', () => {
     await waitFor(() => expect(createOccCoverage).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'ag-2',
       date: '2026-08-19', standIds: ['s-A01'], startsAt: '2026-08-19T19:00:00.000Z', endsAt: '2026-08-19T22:00:00.000Z' }),
     { idempotencyKey: expect.any(String) }));
+    // They were that coverage's: the next one starts without hours.
+    await screen.findByText('Posición A1 asignada a Mateo Ramp.');
+    expect(from).toHaveValue('');
+    expect(until).toHaveValue('');
+  });
+
+  it('leaves to the server a stand still covered by someone who no longer works the ramp', async () => {
+    const coveredBy = agentId => ({ ...read, coverages: [{ id: 'cv-9', agentId, agentName: 'Gus Ramp', terminalId: 't-a',
+      terminalCode: 'A', stands: [{ standId: 's-A01', code: 'A01' }], startsAt: '2026-08-19T10:00:00Z',
+      endsAt: '2026-08-19T18:00:00Z', mentorAgentId: null, mentorName: null, vehicleCode: null, isReinforcement: false }] });
+    const takeA1 = async () => {
+      render(<CoverageRoute />);
+      const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+      choose(form, 'Agente', 'Riley Ramp');
+      fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+      return within(form).getByRole('button', { name: 'Asignar posiciones' });
+    };
+    // Neither on the list nor among those the board says are not on it: the server takes no account of him.
+    loadOccCoverage.mockResolvedValue(coveredBy('ag-gone'));
+    const submit = await takeA1();
+    expect(submit).toBeEnabled();
+    // Who covers it is still said.
+    expect(screen.getByText('Cubierta por Gus Ramp hasta 14:00')).toBeInTheDocument();
+    cleanup();
+    // Sam, whom the board knows (no shift that day), does take the stand.
+    loadOccCoverage.mockResolvedValue(coveredBy('ag-9'));
+    expect(await takeA1()).toBeDisabled();
   });
 
   it('sends no hours without them: the coverage is the agent’s whole shift', async () => {
@@ -1018,7 +1111,7 @@ describe('who can take the coverage, for the hours typed (10-dic)', () => {
     expect(valuesOf(options)).toEqual([['ag-2', null], ['ag-3', null], ['ag-1', 'true'], ['ag-4', 'true']]);
     expect(options[2]).toHaveAccessibleName(/Ya cubre A1 \(06:00–14:00\)\./);
     expect(options[3]).toHaveAccessibleName(/No tiene alcance en la Terminal A\./);
-    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 2 sin turno ese día');
+    expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 2 fuera de la lista');
   });
 });
 
@@ -1061,8 +1154,8 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     expect(submit).toHaveAccessibleDescription('Riley Ramp no puede tomar esta cobertura. Le falta: licencia de conducir '
       + '(más de 2 posiciones). Gestión Humana los registra en «Carnets y permisos aeroportuarios». Escribe el vehículo '
       + 'asignado: con más de 2 posiciones lo necesita. Elige un mentor: Riley Ramp tiene menos de 3 meses. A3 ya está '
-      + 'cubierta por Lucía Ramp hasta 10:00. Si es intencional, marca «Refuerzo»; si no, elige otras posiciones o libera '
-      + 'esa cobertura en «Coberturas del día».');
+      + 'cubierta por Lucía Ramp hasta 10:00. Si es intencional, marca «Refuerzo»; si no, escribe en «Desde» y «Hasta» otras '
+      + 'horas, elige otras posiciones o libera esa cobertura en «Coberturas del día».');
     const vehicle = within(form).getByLabelText('Vehículo asignado');
     expect(vehicle).toBeRequired();
     fireEvent.change(vehicle, { target: { value: 'VH-07' } });
@@ -1097,7 +1190,8 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     const headline = await within(form).findByText('No se asignó la posición A1 a Riley Ramp (08:00–12:00).');
     const refusal = headline.closest('[role="alert"]');
     await waitFor(() => expect(refusal).toHaveTextContent('A1 ya está cubierta por Lucía Ramp hasta 11:00. Si es '
-      + 'intencional, marca «Refuerzo»; si no, elige otras posiciones o libera esa cobertura en «Coberturas del día».'));
+      + 'intencional, marca «Refuerzo»; si no, escribe en «Desde» y «Hasta» otras horas, elige otras posiciones o libera '
+      + 'esa cobertura en «Coberturas del día».'));
     expect(loadOccCoverage).toHaveBeenCalledTimes(2);
     expect(refusal).not.toHaveTextContent('Otra persona ya cubre alguna de esas posiciones. Márcalo como refuerzo');
   });
@@ -1146,7 +1240,9 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       .mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
     render(<CoverageRoute />);
     const day = await screen.findByRole('region', { name: 'Coberturas del día' });
-    fireEvent.click(within(day).getByRole('button', { name: 'Liberar' }));
+    const opener = within(day).getByRole('button', { name: 'Liberar' });
+    opener.focus();
+    fireEvent.click(opener);
     // Nothing is released until OCC confirms what changes; the dialog starts on «Cancelar».
     let dialog = screen.getByRole('alertdialog', { name: 'Liberar la cobertura de Riley Ramp' });
     expect(dialog).toHaveAccessibleDescription('Riley Ramp deja de cubrir A1, A2 (06:00–14:00). Las operaciones que ya '
@@ -1156,6 +1252,7 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     expect(dialog.closest('[data-occ-row]')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(opener).toHaveFocus();
     expect(releaseOccCoverage).not.toHaveBeenCalled();
 
     // Released meanwhile: the dialog says so and the board is read again.
@@ -1179,6 +1276,8 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     const notice = await screen.findByText('Cobertura de Riley Ramp liberada: A1, A2 (06:00–14:00).');
     expect(notice.closest('[data-occ-toasts]')).toHaveAttribute('data-placement', 'workArea');
     expect(within(day).queryByRole('button', { name: 'Liberar' })).toBeNull();
+    // The button that asked is gone with its row: the keyboard goes on from the list, not from the top of the page.
+    expect(within(day).getByRole('group', { name: 'Coberturas del día' })).toHaveFocus();
   });
 
   it('says on which day a coverage of the day ends when it crosses midnight', async () => {
@@ -1194,10 +1293,11 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
   });
 
   it('keeps the board on screen when a refresh fails, saying when it was read, until a retry reads it', async () => {
-    loadOccCoverage.mockResolvedValueOnce(board)
+    const covered = { ...board, coverages: [lucia(['A01'], '2026-08-19T10:00:00Z', '2026-08-19T18:00:00Z')] };
+    loadOccCoverage.mockResolvedValueOnce(covered)
       .mockRejectedValueOnce(Object.assign(new Error('No se pudo cargar la cobertura de posiciones. Revisa la conexión e '
         + 'inténtalo de nuevo.'), { status: null, reasons: [] }))
-      .mockResolvedValue(board);
+      .mockResolvedValue(covered);
     render(<CoverageRoute />);
     await screen.findByRole('table', { name: 'Posiciones de la terminal' });
     // «Mostrar liberadas» reads the board again: that read fails.
@@ -1205,6 +1305,12 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     const note = await screen.findByText(/^La última actualización falló; se muestran los datos consultados a las \d{2}:\d{2}\.$/);
     expect(note).toHaveAttribute('role', 'status');
     expect(screen.getByRole('table', { name: 'Posiciones de la terminal' }).closest('[data-stale]')).not.toBeNull();
+    // Only the lists are dimmed: under an opacity the form's floating list and the dialogs would lose theirs, and
+    // their place above the frame.
+    expect(screen.getByRole('form', { name: 'Asignar posiciones' }).closest('[data-stale]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar' }));
+    expect(screen.getByRole('alertdialog').closest('[data-stale]')).toBeNull();
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     await waitFor(() => expect(screen.queryByText(/La última actualización falló/)).toBeNull());
     expect(screen.getByRole('table', { name: 'Posiciones de la terminal' }).closest('[data-stale]')).toBeNull();
@@ -1280,6 +1386,7 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       // Its failure shows in its own panel, and the board is read again.
       expect(await within(rules).findByRole('alert')).toHaveTextContent('Los datos cambiaron mientras trabajabas.');
       await waitFor(() => expect(loadOccCoverage).toHaveBeenCalledTimes(2));
+      save.focus();
       fireEvent.click(save);
       expect(await screen.findByText('Reglas de la Terminal A guardadas: máximo 4 posiciones por agente.')).toBeInTheDocument();
       expect(updateOccTerminalRules).toHaveBeenLastCalledWith('t-a',
@@ -1287,6 +1394,8 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       expect(updateOccTerminalRules).toHaveBeenCalledTimes(2);
       expect(max).toHaveValue(4);
       expect(save).toHaveAccessibleDescription('No hay cambios que guardar.');
+      // «Guardar reglas», disabled now, held the focus: it goes on from the panel's field.
+      expect(max).toHaveFocus();
     });
 
     it('keeps the drafts of the other panels when the terminal rules change', async () => {
@@ -1352,6 +1461,8 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       expect(await screen.findByText('Regla quitada: si se ocupa A1, A2 queda anulada.')).toBeInTheDocument();
       expect(removeOccStandConstraint).toHaveBeenCalledWith('c-1', '2026-08-19');
       expect(screen.queryByRole('alertdialog')).toBeNull();
+      // «Quitar» left with its rule: the keyboard stays in the panel.
+      expect(combined).toContainElement(document.activeElement);
     });
 
     it('says when a rule could not be added because an identical one appeared meanwhile', async () => {
@@ -1400,6 +1511,47 @@ describe('a link opens the screen on its date, terminal and agent (10-dic)', () 
       .toHaveValue('');
     // Choosing a terminal reads nothing again.
     expect(loadOccCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the agent of the link only until it is used', async () => {
+    const mateo = { ...senior, agentId: 'ag-2', name: 'Mateo Ramp', employeeNumber: 'DEV-RA-002' };
+    const two = { ...seniorBoard, agents: [senior, mateo] };
+    const agentField = async () => within(await screen.findByRole('form', { name: 'Asignar posiciones' }))
+      .getByRole('combobox', { name: 'Agente' });
+    const view = name => fireEvent.click(screen.getByRole('button', { name }));
+    loadOccCoverage.mockImplementation((_, date) => Promise.resolve({ ...two, date }));
+    createOccCoverage.mockResolvedValue({ ...two, date: '2026-08-19' });
+    const start = async () => {
+      open('?date=2026-08-19&agent=ag-1');
+      render(<CoverageRoute />);
+      expect(await agentField()).toHaveValue('Riley Ramp');
+    };
+    // Not used yet: a visit to «Configuración» keeps it.
+    await start();
+    view('Configuración');
+    view('Cobertura');
+    expect(await agentField()).toHaveValue('Riley Ramp');
+    // Assigned: neither the form that starts again nor another date asks for Riley again.
+    const form = screen.getByRole('form', { name: 'Asignar posiciones' });
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+    await screen.findByText('Posición A1 asignada a Riley Ramp.');
+    view('Configuración');
+    view('Cobertura');
+    expect(await agentField()).toHaveValue('');
+    cleanup();
+    // OCC chose someone else.
+    await start();
+    choose(screen.getByRole('form', { name: 'Asignar posiciones' }), 'Agente', 'Mateo Ramp');
+    view('Configuración');
+    view('Cobertura');
+    expect(await agentField()).toHaveValue('');
+    cleanup();
+    // OCC went to another date.
+    await start();
+    fireEvent.change(toolbarDate(), { target: { value: '2026-08-20' } });
+    await waitFor(() => expect(loadOccCoverage).toHaveBeenLastCalledWith(stationId, '2026-08-20', expect.anything()));
+    expect(await agentField()).toHaveValue('');
   });
 
   it('says why the agent of a link is not in the list, until another one is chosen', async () => {

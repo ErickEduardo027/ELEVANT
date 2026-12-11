@@ -92,8 +92,8 @@ describe('what a coverage lacks before it is sent', () => {
         + 'trabajar, Gestión Humana anula la ausencia en «Horarios y disponibilidad».',
       'Escribe el vehículo asignado: con más de 2 posiciones lo necesita.',
       'Elige un mentor: Riley Ramp tiene menos de 3 meses.',
-      'A3 ya está cubierta por Lucía Ramp hasta 10:00. Si es intencional, marca «Refuerzo»; si no, elige otras '
-        + 'posiciones o libera esa cobertura en «Coberturas del día».',
+      'A3 ya está cubierta por Lucía Ramp hasta 10:00. Si es intencional, marca «Refuerzo»; si no, escribe en '
+        + '«Desde» y «Hasta» otras horas, elige otras posiciones o libera esa cobertura en «Coberturas del día».',
     ]);
     // A reinforcement shares the stand on purpose: the rest is still said.
     const reinforcement = precheckProblems(t, locale, { candidate: { ...candidate, isReinforcement: true },
@@ -109,6 +109,38 @@ describe('what a coverage lacks before it is sent', () => {
       'Riley Ramp no puede tomar esta cobertura. Ya cubre A2 (06:00–14:00). Para sumarle posiciones, libera esa '
         + 'cobertura en «Coberturas del día» y asígnaselas todas juntas.',
     ]);
+    // One that leaves part of the shift free: other hours are enough, and nothing has to be released.
+    const part = board({ coverages: [{ ...own, startsAt: '2026-08-19T16:00:00Z' }] });
+    expect(precheckProblems(t, locale, { candidate: candidateOf(part), coverages: part.coverages })).toEqual([
+      'Riley Ramp no puede tomar esta cobertura. Ya cubre A2 (12:00–14:00). Para otras horas no hace falta liberar '
+        + 'nada: escríbelas en «Desde» y «Hasta». Para sumarle posiciones, libera esa cobertura en «Coberturas del día» '
+        + 'y asígnaselas todas juntas.',
+    ]);
+  });
+
+  it('offers other hours for a taken stand only when it is free for some of them', () => {
+    const said = (from, until) => {
+      const value = board({ coverages: [coverage('cv-7', 'Lucía Ramp', ['A01'], from, until)] });
+      return precheckProblems(t, locale, { candidate: candidateOf(value), coverages: value.coverages });
+    };
+    expect(said('2026-08-19T10:00:00Z', '2026-08-19T14:00:00Z')).toEqual(['A1 ya está cubierta por Lucía Ramp hasta '
+      + '10:00. Si es intencional, marca «Refuerzo»; si no, escribe en «Desde» y «Hasta» otras horas, elige otras '
+      + 'posiciones o libera esa cobertura en «Coberturas del día».']);
+    expect(said('2026-08-19T10:00:00Z', '2026-08-19T18:00:00Z')).toEqual(['A1 ya está cubierta por Lucía Ramp hasta '
+      + '14:00. Si es intencional, marca «Refuerzo»; si no, elige otras posiciones o libera esa cobertura en '
+      + '«Coberturas del día».']);
+  });
+
+  it('leaves the coverage of an agent the board does not know to the server, and still explains its refusal', () => {
+    const left = coverage('gone', 'Sam Ramp', ['A01'], '2026-08-19T10:00:00Z', '2026-08-19T18:00:00Z');
+    const value = board({ coverages: [left] });
+    const candidate = candidateOf(value);
+    expect(precheckProblems(t, locale, { candidate, coverages: value.coverages,
+      workingAgents: new Set(['ag-1']) })).toEqual([]);
+    expect(precheckProblems(t, locale, { candidate, coverages: value.coverages,
+      workingAgents: new Set(['ag-1', 'ag-gone']) })).toHaveLength(1);
+    expect(coverageProblems(t, locale, { codes: ['stand_taken'], candidate, coverages: value.coverages })[0])
+      .toMatch(/^A1 ya está cubierta por Sam Ramp hasta 14:00\./);
   });
 });
 

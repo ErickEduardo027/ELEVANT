@@ -6,7 +6,8 @@
 import { BUSINESS_TIME_ZONE } from '../../services/businessDay';
 import { standDisplayCode } from '../../services/standCodes';
 import {
-  STANDS_WITHOUT_VEHICLE, airportPermitOf, bridgeQualificationOf, driverLicenseOf, evaluateCoverage, stationDayOf,
+  STANDS_WITHOUT_VEHICLE, airportPermitOf, bridgeQualificationOf, driverLicenseOf, evaluateCoverage, leavesFreeHours,
+  stationDayOf,
 } from './coverageEligibility';
 import { clockText, documentSentence, shiftText, windowText } from './coverageExplanations';
 
@@ -51,12 +52,16 @@ export function coverageCandidate({ board, terminal, command, before = null }) {
   };
 }
 
-/** PositionCoveragePolicy with the board (evaluateCoverage), for a candidate with an agent and hours; null without. */
-export function checkCandidate(candidate, coverages, timeZone = BUSINESS_TIME_ZONE) {
+/**
+ * PositionCoveragePolicy with the board (evaluateCoverage), for a candidate with an agent and hours; null without.
+ * `workingAgents` (workingAgentIds) leaves the coverages of anyone else to the server.
+ */
+export function checkCandidate(candidate, coverages, { workingAgents = null, timeZone = BUSINESS_TIME_ZONE } = {}) {
   if (!candidate.agent || !candidate.window) return null;
   return evaluateCoverage({ date: candidate.date, startsAt: candidate.window.startsAt, endsAt: candidate.window.endsAt,
     terminal: candidate.terminal, stands: candidate.stands, agent: candidate.agent, mentor: candidate.mentor,
-    vehicleCode: candidate.vehicleCode, isReinforcement: candidate.isReinforcement, coverages, timeZone });
+    vehicleCode: candidate.vehicleCode, isReinforcement: candidate.isReinforcement, coverages, workingAgents,
+    timeZone });
 }
 
 /**
@@ -143,6 +148,7 @@ function agentLines(t, locale, code, { candidate, evaluation, missingPermits, fi
       const known = evaluation?.overlapping ?? [];
       if (known.length > 0) {
         // Only a coverage of this board is released in «Coberturas del día».
+        if (leavesFreeHours(known, window)) fixes.add('overlapHours');
         fixes.add('overlap');
         return known.map(item => t('eligibility.reasons.overlap', { stands: codes(item.stands),
           window: windowText(locale, item, date) }));
@@ -191,7 +197,9 @@ function takenLines(t, locale, { candidate, evaluation }) {
       name: item.agentName, when: coveredWhen(t, locale, item, candidate.window, candidate.date) });
   });
   if (lines.length === 0) lines.push(t('problems.takenElsewhere', { stands: codes(candidate.stands) }));
-  return [...lines, t('problems.takenFix')];
+  // Free for some of those hours: other hours are one more way out.
+  return [...lines, t(known.length > 0 && leavesFreeHours(known, candidate.window) ? 'problems.takenFixHours'
+    : 'problems.takenFix')];
 }
 
 /**
@@ -254,10 +262,11 @@ export function coverageProblems(t, locale, { codes: reasons = [], missingPermit
 /**
  * What «Asignar posiciones» says before anything is sent (10-dic): PositionCoveragePolicy with the board, as
  * coverageProblems words it, for a candidate with an agent and hours (none without). «Elige al menos una posición» is
- * the form's own reason, so `no_stands` is left to it.
+ * the form's own reason, so `no_stands` is left to it. `workingAgents`, as for checkCandidate: a coverage the server
+ * may ignore never stops one it would accept.
  */
-export function precheckProblems(t, locale, { candidate, coverages = [] }) {
-  const evaluation = checkCandidate(candidate, coverages);
+export function precheckProblems(t, locale, { candidate, coverages = [], workingAgents = null }) {
+  const evaluation = checkCandidate(candidate, coverages, { workingAgents });
   if (!evaluation) return [];
   return coverageProblems(t, locale, { codes: evaluation.reasons.filter(code => code !== 'no_stands'), candidate,
     coverages, evaluation });

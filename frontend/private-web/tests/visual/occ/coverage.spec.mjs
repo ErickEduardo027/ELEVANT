@@ -143,7 +143,7 @@ for (const viewport of SCREEN_VIEWPORTS) {
       await expect(optionsOf(form, 'Disponibles')).toHaveCount(1);
       await expect(optionsOf(form, 'Disponibles').first()).toContainText(SIETE);
       await expect(optionsOf(form, 'Con turno, les falta algo')).toHaveCount(6);
-      await expect(footerOf(form).getByRole('button', { name: '¿Falta alguien? 3 sin turno ese día' })).toBeVisible();
+      await expect(footerOf(form).getByRole('button', { name: '¿Falta alguien? 3 fuera de la lista' })).toBeVisible();
       await agents.press('Escape');
 
       // 06:00–11:00: Seis is free until his reinforcement at 12:00, and Cinco's shift (14:00–19:00) does not hold it.
@@ -155,7 +155,7 @@ for (const viewport of SCREEN_VIEWPORTS) {
       await expect(optionsOf(form, 'Disponibles').nth(1)).toContainText(SIETE);
       await expect(optionNamed(form, 'Agente de prueba Cinco')).toHaveCount(0);
       const footer = footerOf(form);
-      const missing = footer.getByRole('button', { name: '¿Falta alguien? 4 sin turno en ese horario' });
+      const missing = footer.getByRole('button', { name: '¿Falta alguien? 4 fuera de la lista para ese horario' });
       await missing.click();
       await expect(missing).toHaveAttribute('aria-expanded', 'true');
       await expect(footer.getByRole('list', { name: 'Agentes que no aparecen' }).getByRole('listitem')).toHaveText([
@@ -224,8 +224,8 @@ for (const viewport of SCREEN_VIEWPORTS) {
       const refusal = form.getByRole('alert');
       await expect(refusal).toContainText(`No se asignaron las posiciones A4, A7 a ${SIETE} (06:00–14:00).`);
       await expect(refusal.getByRole('listitem')).toHaveText([
-        'A4 ya está cubierta por Agente de prueba Seis hasta 11:00. Si es intencional, marca «Refuerzo»; si no, elige '
-          + 'otras posiciones o libera esa cobertura en «Coberturas del día».',
+        'A4 ya está cubierta por Agente de prueba Seis hasta 11:00. Si es intencional, marca «Refuerzo»; si no, escribe '
+          + 'en «Desde» y «Hasta» otras horas, elige otras posiciones o libera esa cobertura en «Coberturas del día».',
       ]);
       await expect(main.getByText('Unprocessable Entity')).toHaveCount(0);
       // The board read after the refusal: A4 is Seis's, the button says so too, and nothing more was sent.
@@ -338,7 +338,7 @@ test.describe('Cobertura de posiciones with an API before 10-dic', () => {
     await agents.click();
     await expect(optionsOf(form, 'Disponibles')).toHaveCount(1);
     await expect(optionsOf(form, 'Disponibles').first()).toContainText('Agente de prueba Seis');
-    await expect(footerOf(form).getByRole('button', { name: '¿Falta alguien? 1 sin turno en ese horario' }))
+    await expect(footerOf(form).getByRole('button', { name: '¿Falta alguien? 1 fuera de la lista para ese horario' }))
       .toBeVisible();
   });
 });
