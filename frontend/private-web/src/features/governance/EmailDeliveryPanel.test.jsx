@@ -109,7 +109,7 @@ it('keeps a recoverable error and the unauthorized state apart', async () => {
     .mockResolvedValue(page([]));
   render(<EmailDeliveryPanel />);
   const failure = await screen.findByRole('alert');
-  expect(failure).toHaveTextContent('No se pudo cargar la bandeja de correos.');
+  expect(failure).toHaveTextContent('Falló el servidor; no es su conexión.');
   await userEvent.click(within(failure).getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByText('Todavía no hay correos.')).toBeInTheDocument();
   cleanup();

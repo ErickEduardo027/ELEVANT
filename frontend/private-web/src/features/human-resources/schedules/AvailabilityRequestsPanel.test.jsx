@@ -233,6 +233,12 @@ it('reconciles an uncertain decision when a later read confirms approval', async
   await userEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
   expect(await screen.findByRole('button', { name: 'Reintentar misma decisión' }))
     .toBeInTheDocument();
+  // 10-dic: the decisions that wait for the unconfirmed one say why.
+  for (const name of ['Aprobar', 'Rechazar', 'Cancelar solicitud']) {
+    expect(screen.getByRole('button', { name })).toBeDisabled();
+    expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('Hay una decisión sin confirmar: pulsa '
+      + '«Reintentar misma decisión» en su solicitud antes de decidir otra.');
+  }
   rerender(<AvailabilityRequestsPanel from={from} to={to} revision={1} />);
   expect(await screen.findByText('Aprobada')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Reintentar misma decisión' }))
@@ -328,6 +334,45 @@ describe('approved absences (2-N22)', () => {
     // A 4xx settled the first intent: the second attempt is a new one.
     expect(amendHumanResourcesAvailabilityRequest.mock.calls[1][2]).not.toBe(amendHumanResourcesAvailabilityRequest.mock.calls[0][2]);
     expect(await screen.findByText(/Ausencia acortada/)).toBeInTheDocument();
+  });
+
+  it('says as tú what it could not confirm, and repeats the same intent after a server failure (10-dic)', async () => {
+    const future = approved(3, 5);
+    getHumanResourcesAvailabilityRequests.mockResolvedValue(page([future]));
+    amendHumanResourcesAvailabilityRequest.mockRejectedValueOnce({ status: 503 })
+      // fetch rejects with a TypeError when no answer comes: not a wrong reason nor a wrong day.
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce({ status: 409 });
+    const user = userEvent.setup();
+    render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
+    await user.click(await screen.findByRole('button', { name: 'Cancelar ausencia' }));
+    const form = screen.getByRole('form', { name: 'Cancelar la ausencia de Riley Ramp' });
+    await user.type(within(form).getByRole('textbox', { name: 'Motivo del cambio' }), 'Se pospone a enero');
+    await user.click(within(form).getByRole('button', { name: 'Confirmar cancelación de la ausencia' }));
+    expect(await screen.findByText('No pudimos confirmar el resultado. Reintenta la misma acción.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Confirmar cancelación de la ausencia' }));
+    await waitFor(() => expect(amendHumanResourcesAvailabilityRequest).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('No pudimos confirmar el resultado. Reintenta la misma acción.')).toBeInTheDocument();
+    expect(screen.queryByText(/Revisa el motivo/)).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Confirmar cancelación de la ausencia' }));
+    // A conflict without a code of its own: the shared message, as tú too.
+    expect(await screen.findByText('El registro cambió; actualiza e intenta de nuevo.')).toBeInTheDocument();
+    const keys = amendHumanResourcesAvailabilityRequest.mock.calls.map(([, , key]) => key);
+    expect(keys).toEqual([keys[0], keys[0], keys[0]]);
+  });
+
+  it.each(['ok   ', '     '])('explains a reason too short without its spaces (%j) and sends nothing (10-dic)', async reason => {
+    getHumanResourcesAvailabilityRequests.mockResolvedValue(page([approved(-2, 4)]));
+    const user = userEvent.setup();
+    render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
+    await user.click(await screen.findByRole('button', { name: 'Acortar ausencia' }));
+    const form = screen.getByRole('form', { name: 'Acortar la ausencia de Riley Ramp' });
+    await user.type(within(form).getByRole('textbox', { name: 'Motivo del cambio' }), reason);
+    await user.click(within(form).getByRole('button', { name: 'Confirmar nuevo último día' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Revisa el motivo: de 5 a 1000 caracteres, sin contar los espacios del principio y del final.');
+    expect(screen.queryByText(/No pudimos confirmar/)).not.toBeInTheDocument();
+    expect(amendHumanResourcesAvailabilityRequest).not.toHaveBeenCalled();
   });
 
   it('offers nothing on an absence that ended, on a shift change or without the decide permission', async () => {

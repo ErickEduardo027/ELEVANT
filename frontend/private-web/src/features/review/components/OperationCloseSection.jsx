@@ -237,7 +237,9 @@ export default function OperationCloseSection({ detail, disabled, onChanged }) {
         footer={(
           <>
             <OccButton type="submit" form={formId} variant="primary" busy={busy} busyLabel={t('close.saving')}
-              disabled={!validReason || (adding && (!serviceId || !chargeId))}>
+              disabled={!validReason || (adding && (!serviceId || !chargeId))}
+              disabledReason={[adding && !serviceId && t('close.missingService'), adding && !chargeId && t('close.missingCharge'),
+                !validReason && t('close.missingReason')]} reasonClassName="order-last basis-full text-right">
               {confirmLabel}
             </OccButton>
             <OccButton data-occ-dialog-cancel="" disabled={busy} onClick={reset}>{t('close.cancel')}</OccButton>

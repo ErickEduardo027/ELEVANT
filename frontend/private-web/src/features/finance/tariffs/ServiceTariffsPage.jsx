@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ConfirmDialog from '../../../components/ConfirmDialog';
+import DisabledReason from '../../../components/DisabledReason';
 import EmptyState from '../../../components/EmptyState';
 import PageHeader from '../../../components/PageHeader';
 import StackedTable from '../../../components/StackedTable';
@@ -90,6 +91,7 @@ function BaseTariff() {
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [rates, setRates] = useState([]);
+  const publishReasonId = useId();
   const [meta, setMeta] = useState({ validFrom: '', validTo: '', note: '' });
   const [services, setServices] = useState([]);
   const [units, setUnits] = useState([]);
@@ -279,7 +281,11 @@ function BaseTariff() {
                 <div className="flex flex-wrap justify-end gap-2">
                   {perms.delete && <button type="button" disabled={busy} onClick={() => setConfirm('delete')} className="rounded-lg border border-status-danger/40 px-4 py-2 text-sm font-semibold text-status-danger">Descartar borrador</button>}
                   {perms.update && <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg border border-accent-600 px-4 py-2 text-sm font-semibold text-accent-600">Guardar</button>}
-                  {perms.publish && <button type="button" disabled={busy || rates.length === 0} onClick={() => setConfirm('publish')} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Publicar</button>}
+                  {perms.publish && <button type="button" disabled={busy || rates.length === 0} onClick={() => setConfirm('publish')}
+                    aria-describedby={!busy && rates.length === 0 ? publishReasonId : undefined} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Publicar</button>}
+                  {/* 10-dic: the disabled «Publicar» says what it waits for. */}
+                  {perms.publish && <DisabledReason id={publishReasonId} className="basis-full text-right"
+                    reason={!busy && rates.length === 0 ? 'Añade al menos un servicio en «Añadir servicio».' : null} />}
                 </div>
               )}
             </section>

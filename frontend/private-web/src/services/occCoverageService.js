@@ -1,6 +1,7 @@
 import { normalizedStandAttributes } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { agentHandoverRefusal, agentReleaseRefusal } from './agentCommandChecks';
 import { problemMessage } from './problemMessages';
 
 function client() {
@@ -203,7 +204,8 @@ export function translateCoverageError(error, messages = COVERAGE_PROBLEM_MESSAG
   const explained = code !== undefined && code !== 'coverage_rejected'
     && Object.prototype.hasOwnProperty.call(messages, code);
   const message = reasons.length && !explained ? messages.coverage_rejected
-    : problemMessage({ status, code: code ?? STATUS_CODES[status] }, messages, {
+    : problemMessage({ status, code: code ?? STATUS_CODES[status], traceId: error?.traceId }, messages, {
+      register: 'tu',
       forbidden: 'Tu acceso no permite gestionar la cobertura de posiciones.',
       fallback: UNCERTAIN_MESSAGE,
     });
@@ -279,16 +281,17 @@ export async function removeOccStandConstraint(constraintId, date) {
 }
 
 /**
- * A command on an operation's agent (3-J, 3-F) keeps the ElevantApiError as it came (status, code): the drawer explains
- * it by its Problem Details code. A body the client refuses is explained as invalid data, never as a network failure.
+ * A command on an operation's agent (3-J, 3-F) keeps its failure as it came: the ElevantApiError with its status and
+ * code, which the drawer explains by its Problem Details code, or the TypeError of an answer that never came, without a
+ * status, so the intent keeps its Idempotency-Key (10-dic). `refusal` is the code of a body the client would refuse
+ * (agentCommandChecks.js), null when it takes it: then nothing is sent and it is explained as invalid data (400).
  */
-async function agentCommand(request, invalidCode) {
+async function agentCommand(request, refusal = null) {
+  if (refusal) throw Object.assign(new Error(refusal), { status: 400, code: refusal });
   try {
     return await request();
   } catch (error) {
-    if (error?.name === 'AbortError') throw error;
     if (error?.status === 401) handleUnauthorizedResponse({ status: 401 });
-    if (error instanceof TypeError) throw Object.assign(new Error(invalidCode), { status: 400, code: invalidCode });
     throw error;
   }
 }
@@ -299,19 +302,19 @@ async function agentCommand(request, invalidCode) {
  */
 export const releaseOccOperationAgent = (turnaroundId, { expectedAssignmentId, idempotencyKey } = {}) =>
   agentCommand(() => client().releaseOccOperationAgent(turnaroundId, { expectedAssignmentId, idempotencyKey }),
-    'expected_version_required');
+    agentReleaseRefusal({ expectedAssignmentId, idempotencyKey }));
 
 /** «Relevar agente» (3-F): who works the started operation and the agents that may take what is left of it. */
 export const loadOccHandoverOptions = (turnaroundId, { signal } = {}) =>
-  agentCommand(() => client().getOccHandoverOptions(turnaroundId, { signal }), 'invalid_handover');
+  agentCommand(() => client().getOccHandoverOptions(turnaroundId, { signal }));
 
 /** «Relevar agente» (3-F): the agent, the assignment OCC saw and the reason, with the intent's key. */
 export const handOverOccOperation = (turnaroundId, command, idempotencyKey) =>
-  agentCommand(() => client().handOverOccOperation(turnaroundId, command, idempotencyKey), 'invalid_handover');
+  agentCommand(() => client().handOverOccOperation(turnaroundId, command, idempotencyKey), agentHandoverRefusal(command));
 
 /**
  * 3-F: the assignments whose attendance OCC records, the current ones and the ones a handover released after the start
  * (`releasedAt`), which the board no longer lists. A refusal keeps its status and Problem Details code for the drawer.
  */
 export const loadOccAttendanceAssignments = (turnaroundId, { signal } = {}) =>
-  agentCommand(() => client().getOccAttendanceAssignments(turnaroundId, { signal }), 'not_found');
+  agentCommand(() => client().getOccAttendanceAssignments(turnaroundId, { signal }));

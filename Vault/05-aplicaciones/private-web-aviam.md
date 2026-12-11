@@ -4056,6 +4056,118 @@ Humana, «Estaciones» y Contratos necesitan otras sesiones y solo los cubren su
 pruebas de componentes. El paso de la fase 2 necesita la pila completa y solo
 se revisó leyéndolo. Nada de esto se ha comprobado en el VPS.
 
+## Horarios, fallos del servidor y botones con motivo (10 de diciembre de 2026)
+
+Rama `fix/horarios-y-validaciones`, carril L4 de los arreglos aprobados el 10 de
+diciembre de 2026. Sin desplegar: nada de esto se ha comprobado en el VPS.
+
+**Un fallo del servidor ya no se lee como un fallo de conexión** en las pantallas
+que redactan sus errores con el módulo compartido
+[`problemMessages.js`](../../frontend/private-web/src/services/problemMessages.js):
+
+- Un `5xx` sin código del área dice «Falló el servidor; no es su conexión.
+  Intente de nuevo y, si sigue, avise a soporte.». Si la Problem Details trae un
+  `traceId` con forma de identificador, añade «con la referencia …», también en
+  los servicios que rehacen el error: Revisión, cobertura, incidencias y los
+  chárteres de Finanzas.
+- Lo dicen en tú (`register: 'tu'`), como el resto de su pantalla: Revisión,
+  dispositivos, datos maestros, posiciones, vuelos del proveedor, reportes de
+  OCC, cobertura, y la configuración y los reportes verificados de Gestión
+  Humana.
+- Tras un `5xx` no se sabe si una escritura quedó guardada, y el aviso lo dice
+  con lo que hay que comprobar o lo que protege el reintento
+  (`uncertainServerError`). Así lo hacen decidir, ajustar o reabrir en Revisión;
+  confirmar, corregir o reabrir un prepago de chárter; emitir una factura o
+  cerrar sin cargo en «Por facturar»; reportar o mover una incidencia; guardar un
+  tipo de permiso o de equipo de Gestión Humana; el horario semanal, y las altas
+  y bajas de turnos. También la llegada, la asignación, la liberación y la
+  ubicación en el mapa de posiciones; liberar o revocar una tablet; los datos
+  maestros; importar, descartar o restaurar un vuelo del proveedor, y las reglas
+  de cierre de Finanzas. Solo el comando que lleva su `Idempotency-Key` dice que
+  el mismo envío no se aplica dos veces: la ubicación y las reglas de cierre no
+  la llevan. Planificación lo dice con sus propios textos. Una lectura fallida
+  solo dice que falló el servidor. Cobertura de posiciones todavía no lo dice
+  (brechas conocidas).
+- «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
+  un fallo de red, un error sin estado o un `408`.
+- Un fallo de red ya no se lee como datos mal escritos en Planificación, en la
+  liberación y el relevo del agente, en el mapa de posiciones ni en las reglas de
+  cierre de Finanzas. El servicio comprueba el cuerpo con las reglas del cliente
+  compartido antes de enviarlo; lo que el cliente rechaza sigue siendo un dato
+  inválido. Si la respuesta se pierde, el error llega sin estado y el reintento
+  con los mismos datos conserva su `Idempotency-Key` donde el comando la lleva.
+- El `412` se explica como un registro que cambió; el `422`, como datos que
+  revisar; el `428` pide actualizar el registro antes de guardar, y el `429`,
+  esperar un momento. Un `4xx` sin mensaje propio dice que el servidor no
+  aceptó la solicitud.
+
+Planificación redacta sus propios avisos en español e inglés
+([Opciones OCC de turno por vuelo](occ-turnos-vuelo.md)).
+
+**Los botones deshabilitados dicen qué falta y dónde se arregla** en
+Planificación, Revisión, Gestión Humana, Contratos y Finanzas. El motivo se
+escribe junto al botón, con
+[`DisabledReason`](../../frontend/private-web/src/components/DisabledReason.jsx)
+o con `disabledReason` de `OccButton`, y el botón lo nombra con
+`aria-describedby`. El barrido solo explica: las condiciones que habilitan cada
+botón no cambiaron. Ejemplos:
+
+- «Nuevo vuelo»: la planificación del día no se pudo leer.
+- «Validar asistencia»: qué aporte falta y dónde se registra.
+- «Aprobar y crear borrador»: verificar la aerolínea, confirmar al representante
+  o elegir una estación.
+- «Enviar a Finanzas»: lo pendiente en «Antes de enviar a Finanzas».
+- «Verificar» un permiso vencido: se rechaza para que la aerolínea envíe uno
+  vigente.
+- «Confirmar aplicaciones» de un pago: los importes que corregir.
+
+No llevan motivo el botón cuyo propio comando está en curso ni el de página
+anterior o siguiente cuando no hay más páginas. «Nuevo paquete», «Nueva factura
+de proveedor» y «Nuevo proveedor» lo llevan solo en el título, porque mientras
+esperan sus datos la página ya muestra la carga o el error.
+
+**Los horarios se validan en el campo antes de enviar.** El horario semanal de
+Gestión Humana avisa del solape con el turno del día anterior o del siguiente,
+del cruce de la medianoche y de más de 16 horas. Al ajustar un turno, solo
+bloquea el solape que el cambio crea o alarga: el que ya existía se avisa y se
+puede guardar, porque el servidor no tiene esa regla y un turno pasado no se
+puede corregir. Un fallo de red en el horario semanal o en las ausencias ya no
+se lee como datos mal escritos; un motivo de menos de 5 caracteres sin contar
+los espacios se avisa sin enviar el cambio de la ausencia. «Copiar semana
+anterior» se detiene en el primer `429` y cuenta aparte los turnos que faltan
+por copiar, con la espera que piden. Si la lectura que sigue a un cambio falla, la
+semana, ese aviso y el formulario abierto siguen en pantalla, y «Actualizar la
+semana» la vuelve a pedir. Planificación avisa en el turno del día y en las
+horas del vuelo. Las reglas compartidas viven en
+[`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
+
+**Brechas conocidas.**
+
+- Revisión mezcla el trato: sus avisos de fallo y la decisión hablan en tú; sus
+  mensajes por `code`, el de permiso, los recargos y la reapertura, en usted.
+- El panel de la cola de Revisión no muestra la referencia para soporte cuando
+  falla su lectura; el detalle y el historial, sí.
+- Todavía explican un fallo de red como un dato mal escrito los contratos del día
+  que consulta OCC
+  ([`occReadyContractsService.js`](../../frontend/private-web/src/services/occReadyContractsService.js)),
+  la vigencia de un contrato, los catálogos de Contratos y Cobertura de
+  posiciones: `translateCoverageError` en
+  [`occCoverageService.js`](../../frontend/private-web/src/services/occCoverageService.js)
+  lo hace al leer el tablero, al crear o liberar una cobertura y al guardar las
+  reglas de una terminal o de posiciones combinadas, y el reintento pierde su
+  `Idempotency-Key`. La rama `fix/cobertura-sin-dudas` (carril L3) lo corrige en
+  Cobertura.
+- Cobertura de posiciones no dice, tras un `5xx`, que el resultado de crear o
+  liberar una cobertura o de guardar una regla quedó sin confirmar: solo que
+  falló el servidor.
+- Estas pantallas tienen su propio aviso y todavía mandan a comprobar la
+  conexión cuando falla el servidor: el resumen de Gestión Humana, los perfiles
+  de rampa, los reportes de Contratos, el chat y las notificaciones operativas,
+  y la clausura comercial en inglés.
+
+Se verificó con pruebas de componentes. No se revisó en el VPS, y nada de esto
+acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |

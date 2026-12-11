@@ -266,6 +266,21 @@ describe('OccAssignmentPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Las opciones de asignación cambiaron');
   });
 
+  it('gives the reference support looks up after a server failure, and never a text that is not one (10-dic)', () => {
+    const failed = traceId => Object.assign(new Error('No fue posible confirmar la asignación.'), { status: 500, traceId });
+    const { props, rerender } = renderPanel({
+      assignmentState: { ...IDLE_ASSIGNMENT, status: 'error', reason: 'unknown-outcome', error: failed('00-4bf92f35-01') },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('No fue posible confirmar la asignación. Referencia para soporte: '
+      + '00-4bf92f35-01.');
+    rerender(<OccAssignmentPanel {...props}
+      assignmentState={{ ...IDLE_ASSIGNMENT, status: 'error', reason: 'unknown-outcome', error: failed('at Elevant.Api <b>') }} />);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Referencia');
+    rerender(<OccAssignmentPanel {...props} assignmentState={IDLE_ASSIGNMENT} optionsState={{ status: 'error', data: null,
+      etag: null, error: failed('00-4bf92f35-02'), reason: 'request-failed', recoverable: true }} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Referencia para soporte: 00-4bf92f35-02.');
+  });
+
   it('renders option loading and recoverable failure states', async () => {
     const { props, rerender } = renderPanel({
       optionsState: {

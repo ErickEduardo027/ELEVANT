@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { billingUnitQuantity } from '../../../services/billingUnits';
-import { planningMessages } from '../planningMessages';
+import { planningMessages, supportReference } from '../planningMessages';
 import AppLink from '../../../components/AppLink';
 import { coverageHref } from '../../position-coverage/coverageLink';
 import { eligibilitySummary, ineligibleActions, orderedReasons, reasonTexts } from '../planningMappers';
@@ -32,7 +32,7 @@ function OptionsFailure({ state, onRetry }) {
       <p className="text-xs font-semibold text-status-warning">
         {state.reason === 'options-conflict'
           ? t('assignment.optionsConflict')
-          : t('assignment.optionsError')}
+          : [t('assignment.optionsError'), supportReference(t, state.error)].filter(Boolean).join(' ')}
       </p>
       {state.recoverable && (
         <button
@@ -152,7 +152,7 @@ function IneligibleAgents({ agents, turnaround, onScheduleShift }) {
 function AssignmentError({ assignmentState, agentName }) {
   const { t } = useTranslation(planningMessages);
   const error = assignmentState.error;
-  let message = error?.message ?? t('assignment.submitError');
+  let message = [error?.message ?? t('assignment.submitError'), supportReference(t, error)].filter(Boolean).join(' ');
   if (assignmentState.reason === AGENT_NOT_ELIGIBLE) {
     const reasonLabels = t('assignment.reasons');
     const reasons = reasonTexts(orderedReasons(error?.reasons ?? []), error?.missingPermits,

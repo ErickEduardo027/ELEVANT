@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { usePrivateMediaUrl } from '../../../hooks/usePrivateMediaUrl';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { useOptionalOccShellChannel } from '../../admin-occ/shell/occShellContext';
@@ -134,8 +135,12 @@ export default function ServiceClosurePanel({ mode = 'occ', canRequest = mode ==
         <div className="space-y-2 p-4"><h3 className="font-bold">{service.name}</h3><p className="min-h-14 text-sm text-text-secondary-light">{service.description}</p>
           {service.videoUrl && <ServiceVideo url={service.videoUrl} name={service.name} />}
           {canRequest && <button type="button" disabled={pendingServiceIds.has(service.id)} onClick={() => open('request', service)}
+            aria-describedby={pendingServiceIds.has(service.id) ? `closure-pending-${service.id}` : undefined}
             className="min-h-11 w-full rounded-lg border border-accent-600 px-3 text-sm font-semibold text-accent-600 disabled:opacity-50">
-            {pendingServiceIds.has(service.id) ? t('closurePending') : t('notifyClosure')}</button>}</div>
+            {pendingServiceIds.has(service.id) ? t('closurePending') : t('notifyClosure')}</button>}
+          {/* 10-dic: a pending report says what it waits for (never a silent disabled button). */}
+          {canRequest && <DisabledReason id={`closure-pending-${service.id}`}
+            reason={pendingServiceIds.has(service.id) ? t('closurePendingHint') : null} />}</div>
       </article>)}
       {catalog.length === 0 && <p className="rounded-xl bg-white p-5">{t('noPublished')}</p>}
     </div>}

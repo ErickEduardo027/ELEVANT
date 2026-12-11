@@ -195,10 +195,13 @@ describe('CanonicalReviewRoute', () => {
     await user.click(within(panel).getByRole('button', { name: 'Devolver con correcciones' }));
     const confirm = within(panel).getByRole('button', { name: 'Confirmar decisión' });
     expect(confirm).toBeDisabled();
+    // 10-dic: the disabled confirmation says what it waits for.
+    expect(confirm).toHaveAccessibleDescription('Escribe las correcciones para rampa (entre 8 y 2000 caracteres).');
     await user.type(within(panel).getByRole('textbox', { name: /Correcciones necesarias/ }), 'Falta');
     expect(confirm).toBeDisabled();
     await user.type(within(panel).getByRole('textbox', { name: /Correcciones necesarias/ }), ' evidencia');
     expect(confirm).toBeEnabled();
+    expect(within(panel).queryByText(/Escribe las correcciones para rampa/)).not.toBeInTheDocument();
     await user.click(confirm);
     await waitFor(() => expect(mocks.decide).toHaveBeenCalledWith(operationId,
       { submissionId, outcome: 'Returned', reason: 'Falta evidencia' }, detail.reviewVersion,
@@ -300,6 +303,9 @@ describe('CanonicalReviewRoute incidents, Service Order and reopening (phase 3, 
     expect(within(panel).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
     expect(within(panel).getByText('La Orden de Servicio debe estar firmada: devuélvala a rampa para firmar de nuevo.'))
       .toBeInTheDocument();
+    // 10-dic: «Aprobar» names the note that says why it waits.
+    expect(within(panel).getByRole('button', { name: 'Aprobar' }))
+      .toHaveAccessibleDescription('La Orden de Servicio debe estar firmada: devuélvala a rampa para firmar de nuevo.');
     expect(within(panel).getByRole('button', { name: 'Devolver con correcciones' })).toBeEnabled();
     view.unmount();
 

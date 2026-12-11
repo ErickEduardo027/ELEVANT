@@ -146,7 +146,7 @@ describe('GovernanceShell', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Puede vincularla a esta solicitud sin cambiar su contraseña.');
     const link = screen.getByRole('button', { name: 'Vincular cuenta existente' });
     await userEvent.click(link);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Revise la conexión');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     await userEvent.click(screen.getByRole('button', { name: 'Vincular cuenta existente' }));
     expect(await screen.findByText(/La cuenta existente de ana@demo-air.test quedó vinculada a Demo Air/)).toBeInTheDocument();
     const [first, second] = linkProvisioningAccount.mock.calls;
@@ -176,7 +176,7 @@ describe('GovernanceShell', () => {
   it('offers a retry when governance cannot be loaded', async () => {
     getGovernance.mockRejectedValueOnce(Object.assign(new Error('Internal'), { status: 503 }));
     renderShell();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar la gobernanza.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(getGovernance).toHaveBeenCalledTimes(2);
   });

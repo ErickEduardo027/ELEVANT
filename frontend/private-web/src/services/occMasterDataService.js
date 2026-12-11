@@ -4,6 +4,7 @@ import {
 } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { asWrite, KEYED_WRITE_UNCONFIRMED, unconfirmedWrite } from './failedWrites';
 import { problemMessage } from './problemMessages';
 
 function client() {
@@ -40,11 +41,13 @@ export const MASTER_DATA_MESSAGES = Object.freeze({
 
 /**
  * The message of a failed master-data call, from its code; never the server title. Without a status (no answer, a
- * network failure) it is the connection fallback: the intent keeps its key for the retry.
+ * network failure) a read asks to check the connection; a command says that its result is not confirmed, after a 5xx too
+ * (10-dic): the intent keeps its key for the retry.
  */
 export function masterDataMessage(error) {
-  return problemMessage(error, MASTER_DATA_MESSAGES, { forbidden: MASTER_DATA_MESSAGES.forbidden,
-    fallback: 'No fue posible completar la acción. Revisa la conexión e intenta de nuevo.' });
+  return problemMessage(error, MASTER_DATA_MESSAGES, { register: 'tu', forbidden: MASTER_DATA_MESSAGES.forbidden,
+    fallback: 'No fue posible completar la acción. Revisa la conexión e intenta de nuevo.',
+    ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED) });
 }
 
 /**
@@ -64,48 +67,51 @@ async function guarded(request) {
   }
 }
 
+/** A command, always with its key: the result of a failed one is not confirmed (masterDataMessage, 10-dic). */
+const sent = request => asWrite(() => guarded(request));
+
 /** Terminals, stands and aircraft types of the station, active or not (`operations.master_data.read`). */
 export const loadOccMasterData = (stationId, { signal } = {}) =>
   guarded(() => client().getOccMasterData(stationId, { signal }));
 
 export const createOccTerminal = async (input, idempotencyKey) => {
   validated(normalizedTerminalCreate, input, 'invalid_terminal');
-  return guarded(() => client().createOccTerminal(input, idempotencyKey));
+  return sent(() => client().createOccTerminal(input, idempotencyKey));
 };
 
 export const updateOccTerminal = async (terminalId, input, idempotencyKey) => {
   validated(normalizedTerminalUpdate, input, 'invalid_terminal');
-  return guarded(() => client().updateOccTerminal(terminalId, input, idempotencyKey));
+  return sent(() => client().updateOccTerminal(terminalId, input, idempotencyKey));
 };
 
 export const createOccStand = async (input, idempotencyKey) => {
   validated(normalizedStandCreate, input, 'invalid_stand');
-  return guarded(() => client().createOccStand(input, idempotencyKey));
+  return sent(() => client().createOccStand(input, idempotencyKey));
 };
 
 export const updateOccStand = async (standId, input, idempotencyKey) => {
   validated(normalizedStandUpdate, input, 'invalid_stand');
-  return guarded(() => client().updateOccStand(standId, input, idempotencyKey));
+  return sent(() => client().updateOccStand(standId, input, idempotencyKey));
 };
 
 export const createOccAircraftType = async (input, idempotencyKey) => {
   validated(normalizedAircraftTypeCreate, input, 'invalid_aircraft_type');
-  return guarded(() => client().createOccAircraftType(input, idempotencyKey));
+  return sent(() => client().createOccAircraftType(input, idempotencyKey));
 };
 
 export const updateOccAircraftType = async (aircraftTypeId, input, idempotencyKey) => {
   validated(normalizedAircraftTypeUpdate, input, 'invalid_aircraft_type');
-  return guarded(() => client().updateOccAircraftType(aircraftTypeId, input, idempotencyKey));
+  return sent(() => client().updateOccAircraftType(aircraftTypeId, input, idempotencyKey));
 };
 
 /** The exact permits a stand requires (ADR-0045), with the stand's version on screen. */
 export const setOccStandRequiredPermits = async (standId, input, idempotencyKey) => {
   validated(normalizedStandRequiredPermits, input, 'invalid_required_permits');
-  return guarded(() => client().setOccStandRequiredPermits(standId, input, idempotencyKey));
+  return sent(() => client().setOccStandRequiredPermits(standId, input, idempotencyKey));
 };
 
 /** «Aplicar a varias posiciones» (ADR-0045): every chosen stand requires exactly these permits afterwards. */
 export const applyOccStandRequiredPermits = async (input, idempotencyKey) => {
   validated(normalizedStandRequiredPermitsBatch, input, 'invalid_required_permits');
-  return guarded(() => client().applyOccStandRequiredPermits(input, idempotencyKey));
+  return sent(() => client().applyOccStandRequiredPermits(input, idempotencyKey));
 };

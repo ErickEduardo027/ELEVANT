@@ -1,6 +1,7 @@
 import { normalizedRevokeOccMobileDevice, normalizedUnbindOccMobileDevice } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { asWrite } from './failedWrites';
 
 /** Who holds each shared tablet (2-N02). */
 export const DEVICE_STATUSES = Object.freeze({
@@ -20,6 +21,9 @@ async function guarded(request) {
   }
 }
 
+/** A command: deviceProblemMessage says that the result of a failed one is not confirmed (10-dic). */
+const sent = request => asWrite(() => guarded(request));
+
 /**
  * Checks the body with the shared client's rules before sending it, so an invalid reason is explained as invalid
  * data (400 with the server's code) and never confused with a network failure.
@@ -37,7 +41,7 @@ export const loadOccDevices = (stationId, { signal } = {}) =>
 /** Frees a tablet with the binding token on screen and the intent's Idempotency-Key. */
 export const unbindOccDevice = async (deviceId, command, idempotencyKey) => {
   validated(normalizedUnbindOccMobileDevice, command, 'reason_required');
-  return guarded(() => client().unbindOccMobileDevice(deviceId, command, idempotencyKey));
+  return sent(() => client().unbindOccMobileDevice(deviceId, command, idempotencyKey));
 };
 
 /**
@@ -46,5 +50,5 @@ export const unbindOccDevice = async (deviceId, command, idempotencyKey) => {
  */
 export const revokeOccDevice = async (deviceId, command, idempotencyKey) => {
   validated(normalizedRevokeOccMobileDevice, command, 'reason_required');
-  return guarded(() => client().revokeOccMobileDevice(deviceId, command, idempotencyKey));
+  return sent(() => client().revokeOccMobileDevice(deviceId, command, idempotencyKey));
 };

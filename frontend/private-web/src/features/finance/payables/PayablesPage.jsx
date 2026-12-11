@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { useDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { decidePayable, getPayable, listPayables, savePayable } from '../../../services/financePayablesService';
 import { usePayablesMutation, usePayablesWorkspace } from './usePayablesWorkspace';
@@ -21,6 +22,7 @@ export default function PayablesPage() {
   const canReverse = finance && access?.can('finance.payables.reverse');
   const w = usePayablesWorkspace('payables', listPayables, getPayable, canRead); const mutation = usePayablesMutation(w.refresh);
   const [editing, setEditing] = useState(false); const [decision, setDecision] = useState(null); const [paymentMode, setPaymentMode] = useState(null);
+  const actionsReasonId = useId();
   const d = w.detail;
   // 4-N14: who created or submitted the invoice does not approve it and who approved it does not pay it; the server
   // decides by person and tells each reader whether its approval is blocked (the creator of a draft another person sent too).
@@ -33,15 +35,22 @@ export default function PayablesPage() {
   function decide(value) { setPaymentMode(null); setDecision(value); }
   if (!canRead) return <EmptyState title="No tiene permiso para consultar cuentas por pagar." />;
   const text = decision ? DECISIONS[decision] : null;
-  return <WorkspaceFrame title="Cuentas por pagar" description="Facturas de proveedores, aprobación de gastos operativos y aplicación de pagos." workspace={w} mutation={mutation} actions={canCreate && <button className={primaryClass} type="button" disabled={!w.options || mutation.busy} onClick={() => { w.setDetail(null); setEditing(true); setDecision(null); setPaymentMode(null); }}>Nueva factura de proveedor</button>} statuses={['Draft', 'Submitted', 'Approved', 'Rejected', 'Voided'].map((value, i) => ({ value, label: ['Borrador', 'En revisión', 'Aprobado', 'Rechazado', 'Anulada'][i] }))}>
+  // 10-dic: what a disabled command of the invoice waits for (never a silent disabled button; a command on its way is
+  // not a reason). The same rules as their `disabled`.
+  const editingWaits = !mutation.busy && editing && d?.status === 'Draft' && canManage;
+  const noBalance = !mutation.busy && d?.status === 'Approved' && canPay && !approvedByMe && d.remaining <= 0;
+  return <WorkspaceFrame title="Cuentas por pagar" description="Facturas de proveedores, aprobación de gastos operativos y aplicación de pagos." workspace={w} mutation={mutation} actions={canCreate && <button className={primaryClass} type="button" disabled={!w.options || mutation.busy}
+    title={!mutation.busy && !w.options ? (w.loading ? 'Espere a que carguen los proveedores.' : 'Los datos no se pudieron cargar: pulse «Reintentar carga».') : undefined} onClick={() => { w.setDetail(null); setEditing(true); setDecision(null); setPaymentMode(null); }}>Nueva factura de proveedor</button>} statuses={['Draft', 'Submitted', 'Approved', 'Rejected', 'Voided'].map((value, i) => ({ value, label: ['Borrador', 'En revisión', 'Aprobado', 'Rechazado', 'Anulada'][i] }))}>
     {w.rows.length === 0 ? <EmptyState title="Sin facturas de proveedor para estos filtros." /> : <div className={panelClass}><StackedTable><table className="table-stack w-full text-left text-sm"><thead><tr>{['Documento / proveedor', 'Estado', 'Vencimiento', 'Saldo'].map(t => <th className="p-2 text-xs" key={t}>{t}</th>)}</tr></thead><tbody>{w.rows.map(row => <tr key={row.id} className="border-t border-black/5 dark:border-white/5"><td className="p-2"><button className="text-left font-semibold text-accent-600 hover:underline" type="button" onClick={() => select(row.id)}>{row.documentReference} · {row.supplierName}</button></td><td className="p-2"><DocumentStatus status={row.status} /></td><td className="p-2">{row.dueDate}</td><td className="p-2 tabular-nums">{formatMoney(row.remaining, row.fx.currency)}</td></tr>)}</tbody></table></StackedTable></div>}
     {w.detailLoading && <p role="status">Cargando factura…</p>}
     {d && <section aria-label="Detalle de cuenta por pagar" className={panelClass + ' space-y-4'}><DocumentDetails options={w.options} detail={d} />
-      <div className="flex flex-wrap gap-2">{d.status === 'Draft' && canManage && <>{supplierActive && <><button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => setEditing(true)}>Editar borrador</button><button className={primaryClass} type="button" disabled={mutation.busy || editing} onClick={() => decide('Submitted')}>Enviar a revisión</button></>}<button className={buttonClass} type="button" disabled={mutation.busy || editing} onClick={() => decide('Voided')}>Anular borrador</button></>}
+      <div className="flex flex-wrap gap-2">{d.status === 'Draft' && canManage && <>{supplierActive && <><button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => setEditing(true)}>Editar borrador</button><button className={primaryClass} type="button" disabled={mutation.busy || editing} aria-describedby={editingWaits ? actionsReasonId : undefined} onClick={() => decide('Submitted')}>Enviar a revisión</button></>}<button className={buttonClass} type="button" disabled={mutation.busy || editing} aria-describedby={editingWaits ? actionsReasonId : undefined} onClick={() => decide('Voided')}>Anular borrador</button></>}
         {d.status === 'Submitted' && canApprove && supplierActive && <>{!approvalBlocked && <button className={primaryClass} type="button" disabled={mutation.busy} onClick={() => decide('Approved')}>Aprobar factura</button>}<button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => decide('Rejected')}>Rechazar factura</button></>}
         {d.status === 'Rejected' && canManage && <>{supplierActive && <button className={primaryClass} type="button" disabled={mutation.busy} onClick={() => decide('Draft')}>Corregir factura</button>}<button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => decide('Voided')}>Anular factura</button></>}
-        {d.status === 'Approved' && canPay && !approvedByMe && <>{supplierActive && <button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => setPaymentMode('record')}>Registrar pago</button>}<button className={primaryClass} type="button" disabled={mutation.busy || d.remaining <= 0} onClick={() => setPaymentMode('apply')}>Aplicar pago existente</button></>}
+        {d.status === 'Approved' && canPay && !approvedByMe && <>{supplierActive && <button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => setPaymentMode('record')}>Registrar pago</button>}<button className={primaryClass} type="button" disabled={mutation.busy || d.remaining <= 0} aria-describedby={noBalance ? actionsReasonId : undefined} onClick={() => setPaymentMode('apply')}>Aplicar pago existente</button></>}
         {d.status === 'Approved' && canReverse && Number(d.paid) === 0 && <button className={buttonClass} type="button" disabled={mutation.busy} onClick={() => decide('Voided')}>Anular factura</button>}
+        <DisabledReason id={actionsReasonId} className="basis-full" reason={[editingWaits && 'Guarde o cancele primero la edición del borrador.',
+          noBalance && 'La factura no tiene saldo pendiente por aplicar.']} />
       </div>
       {!supplierActive && ['Draft', 'Submitted', 'Rejected', 'Approved'].includes(d.status) && <p role="note" className="rounded-lg border border-status-warning/40 p-3 text-sm">Proveedor retirado: reactívelo en Proveedores para continuar.</p>}
       {d.status === 'Submitted' && canApprove && supplierActive && approvalBlocked && <p role="note" className="text-sm">Otra persona de Finanzas debe aprobar esta factura.</p>}

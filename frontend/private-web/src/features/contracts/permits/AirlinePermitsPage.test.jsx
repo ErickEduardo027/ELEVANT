@@ -72,6 +72,16 @@ it('never promises an activation the server did not make', () => {
   expect(decisionNotice(decision({ review: 'Rejected' }), 'reject')).not.toMatch(/enviamos|se envió/);
 });
 
+it('says why an expired permit cannot be verified, and still lets it be rejected (10-dic)', async () => {
+  getAirlinePermitsForContracts.mockResolvedValue([{ ...permit, validity: 'Expired' }]);
+  render(<AirlinePermitsPage canVerify />);
+  const verify = await screen.findByRole('button', { name: 'Verificar' });
+  expect(verify).toBeDisabled();
+  expect(verify).toHaveAccessibleDescription(
+    'Un permiso vencido no se puede verificar: recházalo para que la aerolínea envíe uno vigente desde su portal.');
+  expect(screen.getByRole('button', { name: 'Rechazar' })).toBeEnabled();
+});
+
 it('requires a reason to reject and hides the actions without the verify permission', async () => {
   reviewAirlinePermit.mockResolvedValue(decision({ review: 'Rejected', reviewNote: 'El número no coincide' }));
   const { unmount } = render(<AirlinePermitsPage canVerify />);
@@ -79,7 +89,10 @@ it('requires a reason to reject and hides the actions without the verify permiss
   const dialog = screen.getByRole('dialog', { name: 'Rechazar permiso JAC-2026-002' });
   const confirm = within(dialog).getByRole('button', { name: 'Rechazar' });
   expect(confirm).toBeDisabled();
+  // 10-dic: the disabled confirmation says what it waits for.
+  expect(confirm).toHaveAccessibleDescription('Escribe el motivo (al menos 5 caracteres).');
   await userEvent.type(within(dialog).getByLabelText(/Motivo del rechazo/), 'El número no coincide');
+  expect(within(dialog).queryByText('Escribe el motivo (al menos 5 caracteres).')).not.toBeInTheDocument();
   await userEvent.click(confirm);
   expect(reviewAirlinePermit).toHaveBeenCalledWith('p-1',
     { verified: false, note: 'El número no coincide', expectedVersion: 'v1' }, expect.stringMatching(UUID));

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { useOptionalDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { amendHumanResourcesAvailabilityRequest, getHumanResourcesAvailabilityRequests,
   resolveHumanResourcesAvailabilityRequest } from
@@ -21,10 +22,10 @@ const ABSENCE_TYPES = new Set(['DayOff', 'Restriction']);
 // The answer does not say what was released, and OCC is only notified of each released operation (2-N06).
 const RELEASE_NOTICE = ' Si el agente tenía coberturas, operaciones sin iniciar o turnos en esos días, se liberaron; OCC recibe un aviso por cada operación liberada.';
 const AMENDMENT_NOTICES = {
-  Cancel: 'Ausencia cancelada. Lo que su aprobación liberó no vuelve: programe de nuevo lo que haga falta.',
-  Shorten: 'Ausencia acortada. Lo que su aprobación liberó no vuelve: programe de nuevo lo que haga falta.',
+  Cancel: 'Ausencia cancelada. Lo que su aprobación liberó no vuelve: programa de nuevo lo que haga falta.',
+  Shorten: 'Ausencia acortada. Lo que su aprobación liberó no vuelve: programa de nuevo lo que haga falta.',
 };
-const UNCERTAIN = 'No pudimos confirmar el resultado. Reintente la misma acción.';
+const UNCERTAIN = 'No pudimos confirmar el resultado. Reintenta la misma acción.';
 
 /** The days a shortening admits: from the first day (never before yesterday) to the day before the current end. */
 function shorteningRange(item, today) {
@@ -34,7 +35,18 @@ function shorteningRange(item, today) {
   return min <= max ? { min, max } : null;
 }
 
-const failureMessage = failure => problemMessage(failure, HUMAN_RESOURCES_PROBLEMS, { fallback: UNCERTAIN });
+/**
+ * What the shared client would refuse of an amendment, checked before sending it (10-dic): the fields only check it in
+ * part, because `minLength` also counts the spaces around the reason, and the client refuses with a TypeError, like an
+ * answer that never came. '' when it can be sent.
+ */
+function amendmentProblem({ action, endsOn, reason }) {
+  if (action === 'Shorten' && !endsOn) return 'Elige el nuevo último día.';
+  return reason.length < 5 || reason.length > 1000
+    ? 'Revisa el motivo: de 5 a 1000 caracteres, sin contar los espacios del principio y del final.' : '';
+}
+
+const failureMessage = failure => problemMessage(failure, HUMAN_RESOURCES_PROBLEMS, { register: 'tu', fallback: UNCERTAIN });
 
 export default function AvailabilityRequestsPanel({ from, to, revision = 0,
   onDenied = () => {}, onChanged = () => {} }) {
@@ -52,6 +64,7 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [pendingResolution, setPendingResolution] = useState(null);
+  const pendingReasonId = useId();
   const requestVersion = useRef(0);
   const mounted = useRef(true);
   const decisions = useRef(createCommandKeyHolder());
@@ -109,6 +122,10 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
     setLocalRevision(value => value + 1);
   }
 
+  const pendingWaits = pendingResolution && !busyId
+    ? 'Hay una decisión sin confirmar: pulsa «Reintentar misma decisión» en su solicitud antes de decidir otra.'
+    : null;
+
   async function decide(item, decision, note = null) {
     const { id } = item;
     if (busyId || state.status !== 'success') return;
@@ -156,6 +173,11 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
     if (busyId || !amending || amending.id !== item.id) return;
     const command = { action: amending.action, endsOn: amending.action === 'Shorten' ? amending.endsOn : null,
       reason: amending.reason.trim(), expectedVersion: item.version };
+    const refused = amendmentProblem(command);
+    if (refused) {
+      setActionError(refused);
+      return;
+    }
     setBusyId(item.id);
     setActionError('');
     try {
@@ -171,12 +193,12 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
       if (failure?.status === 401 || failure?.status === 403) {
         setAmending(null);
         deny(failure.status);
-      } else if (failure instanceof TypeError) {
-        setActionError('Revise el motivo (al menos 5 caracteres) y el nuevo último día.');
       } else if (failure?.status >= 400 && failure?.status < 500) {
         setActionError(failureMessage(failure));
         if (failure.status === 409 || failure.status === 404) { setAmending(null); refresh(); }
       } else {
+        // amendmentProblem checked the reason and the day before sending: an error without a status is an answer that
+        // never came (fetch rejects with a TypeError), never wrong data.
         setActionError(UNCERTAIN);
       }
     } finally {
@@ -237,6 +259,8 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
       <p className="text-xs text-text-secondary-light">{from} – {to} · página {page} · hasta 20 registros por página</p>
       {actionError && <p role="alert" className="rounded-xl border border-status-danger/30 p-3 text-sm text-status-danger">
         {actionError}</p>}
+      {/* 10-dic: the decisions that wait for an unconfirmed one say why (never a silent disabled button). */}
+      <DisabledReason id={pendingReasonId} reason={pendingWaits} />
       {state.data.requests.length ? <div className="space-y-3">
         {state.data.requests.map(item => <article key={item.id}
           className="rounded-2xl border border-black/5 bg-white/70 p-5 shadow-sm dark:border-white/5 dark:bg-surface-dark-card">
@@ -253,14 +277,17 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
             Resolución: {item.resolutionNote}</p>}
           {item.status === 'Pending' && canDecide && <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" disabled={!!busyId || !!pendingResolution}
+              aria-describedby={pendingWaits ? pendingReasonId : undefined}
               onClick={() => void decide(item, 'Approve')}
               className="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">
               Aprobar</button>
             <button type="button" disabled={!!busyId || !!pendingResolution}
+              aria-describedby={pendingWaits ? pendingReasonId : undefined}
               onClick={() => void decide(item, 'Reject')}
               className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-40">
               Rechazar</button>
             <button type="button" disabled={!!busyId || !!pendingResolution}
+              aria-describedby={pendingWaits ? pendingReasonId : undefined}
               onClick={() => setCancelling({ id: item.id, note: '' })}
               className="rounded-lg border border-status-danger/40 px-3 py-2 text-sm font-semibold text-status-danger disabled:opacity-40">
               Cancelar solicitud</button>

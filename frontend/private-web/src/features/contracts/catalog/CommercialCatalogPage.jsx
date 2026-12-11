@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import Drawer from '../../../components/Drawer';
 import ConfirmDialog from '../../../components/ConfirmDialog';
+import DisabledReason from '../../../components/DisabledReason';
 import Modal from '../../../components/Modal';
 import FileDropField from '../../../components/FileDropField';
 import Combobox, { OTHER_OPTION } from '../../../components/Combobox';
@@ -346,7 +347,8 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
         {actionError.code === 'service_in_active_contract' && canEdit && acting?.isPublic &&
           <button type="button" disabled={actionBusy} onClick={() => startAction('hide', acting)} className="rounded-lg border border-accent-600 px-4 py-2 text-sm font-semibold text-accent-600">Ocultar del catálogo</button>}
         <ActionButtons busy={actionBusy} onCancel={closeAction} onConfirm={() => { void runAction(); }} confirmLabel="Dar de baja"
-          busyLabel="Dando de baja…" disabled={!reasonValid} danger />
+          busyLabel="Dando de baja…" disabled={!reasonValid} danger
+          disabledReason={`Escriba el motivo de la baja (entre ${REASON_MIN} y ${REASON_MAX} caracteres).`} />
       </>}>
       <div className="space-y-3 text-sm">
         <p>El servicio sale del catálogo público y ya no podrá agregarse a contratos nuevos ni planificarse en la operación. La baja queda registrada con su motivo.</p>
@@ -362,10 +364,14 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
   </div>;
 }
 
-function ActionButtons({ busy, onCancel, onConfirm, confirmLabel, busyLabel, disabled = false, danger = false }) {
+// 10-dic: `disabledReason` says what a disabled confirmation waits for, on its own line under the buttons.
+function ActionButtons({ busy, onCancel, onConfirm, confirmLabel, busyLabel, disabled = false, disabledReason = null, danger = false }) {
+  const reasonId = useId();
+  const explained = !busy && disabled && Boolean(disabledReason);
   return <>
     <button type="button" disabled={busy} onClick={onCancel} className="rounded-lg border border-black/15 px-4 py-2 text-sm font-semibold dark:border-white/15">Cancelar</button>
-    <button type="button" disabled={busy || disabled} onClick={onConfirm} className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${danger ? 'bg-status-danger' : 'bg-accent-600'}`}>{busy ? busyLabel : confirmLabel}</button>
+    <button type="button" disabled={busy || disabled} onClick={onConfirm} aria-describedby={explained ? reasonId : undefined} className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${danger ? 'bg-status-danger' : 'bg-accent-600'}`}>{busy ? busyLabel : confirmLabel}</button>
+    <DisabledReason id={reasonId} reason={explained ? disabledReason : null} className="basis-full text-right" />
   </>;
 }
 

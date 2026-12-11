@@ -61,7 +61,7 @@ it('tells a refusal (403) apart from a missing station and from a recoverable er
   vi.mocked(getFinanceHomeSnapshot).mockRejectedValueOnce(failure(500));
   act(() => result.current.refresh());
   await waitFor(() => expect(result.current.status).toBe('error'));
-  expect(result.current.error).toMatch(/Revise la conexión/);
+  expect(result.current.error).toMatch(/^Falló el servidor; no es su conexión/);
   expect(result.current.error).not.toMatch(/Server title/);
 
   act(() => result.current.refresh());
@@ -95,7 +95,7 @@ it('keeps the visible indicators while it revalidates and when the revalidation 
 
   vi.mocked(getFinanceHomeSnapshot).mockRejectedValueOnce(failure(503));
   act(() => result.current.refresh());
-  await waitFor(() => expect(result.current.error).toMatch(/Revise la conexión/));
+  await waitFor(() => expect(result.current.error).toMatch(/^Falló el servidor; no es su conexión/));
   expect(result.current).toMatchObject({ status: 'success', refreshing: false });
   expect(result.current.data.toInvoice.operations).toBe(4);
 });

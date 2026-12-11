@@ -90,6 +90,7 @@ describe('usePlanningTurnaround (3-A)', () => {
       .mockResolvedValueOnce(detail('v1'))
       .mockResolvedValueOnce(detail('v2'));
     const send = vi.spyOn(planningService, 'rescheduleTurnaround')
+      // fetch rejects with a TypeError when the answer never comes.
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockRejectedValueOnce(Object.assign(new Error('stale'), { status: 412, code: 'version_conflict' }))
       .mockResolvedValueOnce(detail('v3'));
@@ -99,6 +100,7 @@ describe('usePlanningTurnaround (3-A)', () => {
     let outcome;
     await act(async () => { outcome = await result.current.submit('reschedule', reschedule); });
     expect(outcome).toMatchObject({ ok: false, refreshed: false });
+    expect(outcome.error.status).toBeUndefined();
     await act(async () => { outcome = await result.current.submit('reschedule', reschedule); });
     expect(outcome).toMatchObject({ ok: false, refreshed: true });
     expect(send.mock.calls[1][2]).toEqual(send.mock.calls[0][2]);

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { useAttendanceDraft } from '../attendance/useAttendanceDraft';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { planningMessages } from '../planningMessages';
@@ -30,6 +31,7 @@ export default function OccAttendancePanel({ operationId, assignmentId, displayN
   const [editingConflict, setEditingConflict] = useState(false);
   const loadedRevision = useRef(null);
   const dirtyRef = useRef(false);
+  const saveReasonId = useId();
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || t('attendance.deviceZone');
   const notRecorded = t('attendance.notRecorded');
   const recorded = instant => formatRecorded(instant, locale, notRecorded);
@@ -102,6 +104,12 @@ export default function OccAttendancePanel({ operationId, assignmentId, displayN
     </div>;
   }
 
+  // 10-dic: why «Guardar observación OCC» waits (not while it saves, nor for «Reintentar misma intención»).
+  const saveWaits = saving || pending ? null
+    : !snapshot ? t('attendance.waitRead')
+      : status !== 'ready' ? t('attendance.readAgain')
+        : conflict && !conflictReady ? t('attendance.refreshFirst') : null;
+
   return (
     <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/40">
       <div>
@@ -155,10 +163,12 @@ export default function OccAttendancePanel({ operationId, assignmentId, displayN
           {pending ? <button type="button" onClick={() => void retryPending()} disabled={saving}
             className="min-h-11 rounded-lg bg-accent-600 px-3 text-xs font-semibold text-white focus-visible:ring-2">
             {t('attendance.retryPending')}</button> : <button type="submit" disabled={saving || !snapshot || status !== 'ready' || (conflict && !conflictReady)}
+            aria-describedby={saveWaits ? saveReasonId : undefined}
             className="min-h-11 rounded-lg bg-accent-600 px-3 text-xs font-semibold text-white focus-visible:ring-2 disabled:opacity-50">
             {conflict || editingConflict ? t('attendance.saveCurrent') : t('attendance.save')}</button>}
           <button type="button" onClick={() => void reload()} className="min-h-11 rounded-lg border border-slate-300 px-3 text-xs focus-visible:ring-2">{t('attendance.refresh')}</button>
         </div>
+        <DisabledReason id={saveReasonId} reason={saveWaits} />
       </form>
     </div>
   );

@@ -57,6 +57,8 @@ beforeEach(() => {
 });
 
 const STARTED = createPlanningFlight({ operationStatus: 'InProgress' });
+const RELEASE_AFTER_503 = 'No se pudo confirmar la liberación. Reintente: el mismo envío no libera dos veces. Falló el '
+  + 'servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte. Referencia para soporte: 00-4bf92f35-01.';
 const HANDOVER_OPTIONS = {
   turnaroundId: STARTED.turnaroundId, operationId: 'operation-1', operationStatus: 'InProgress',
   currentAssignmentId: 'assignment-agent-1', currentAgentId: 'agent-1', currentAgentName: 'Riley Ramp',
@@ -68,6 +70,14 @@ const HANDOVER_OPTIONS = {
   ],
 };
 const conflict = code => Object.assign(new Error(`HTTP 409 ${code}`), { status: 409, code });
+const handoverField = form => within(form).getByRole('combobox', { name: 'Agente que recibe la operación' });
+/** Opens the list of «Relevar agente» and clicks the agent, as OCC does (10-dic: a combobox of exact choice). */
+async function chooseHandoverAgent(form, name) {
+  await userEvent.click(handoverField(form));
+  await userEvent.click(within(form).getByRole('option', { name: new RegExp(name) }));
+}
+/** The reasons written under a disabled button (OccButton `disabledReason`). */
+const reasonsOf = button => document.getElementById(button.getAttribute('aria-describedby'))?.textContent ?? '';
 // 3-F: Riley started the flight and OCC handed it to Ximena; the board lists Ximena's open assignment only.
 const XIMENA = { ...ASSIGNED_FLIGHT.assignedAgents[0], assignmentId: 'assignment-agent-2', agentId: 'agent-2',
   displayName: 'Ximena Ramp', employeeNumber: 'QA-RA-302' };
@@ -202,7 +212,8 @@ describe('PlanningDrawer', () => {
     agents.attendance.mockRejectedValueOnce(Object.assign(new Error('network'), { status: 503 }))
       .mockResolvedValueOnce(attendanceAssignments(RELIEVED_RILEY));
     const failing = renderDrawer({ flight: HANDED_OVER });
-    expect(await screen.findByText('No fue posible consultar los agentes relevados.')).toBeInTheDocument();
+    // A 5xx says what failed and that it was the server, never the connection (10-dic).
+    expect(await screen.findByText('No fue posible consultar los agentes relevados. Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('option', { name: 'Riley Ramp (relevado) · DEV-RA-001' })).toBeInTheDocument();
     expect(screen.queryByText('No fue posible consultar los agentes relevados.')).not.toBeInTheDocument();
@@ -301,12 +312,13 @@ describe('PlanningDrawer', () => {
     renderDrawer();
     const section = within(optionsSection());
 
-    expect(section.getByLabelText('Agente para turno')).toHaveValue('');
+    const agentField = section.getByRole('combobox', { name: 'Agente para turno' });
+    expect(agentField).toHaveValue('');
     await userEvent.click(section.getByText('No elegibles (1)'));
     await userEvent.click(section.getByRole('button', { name: 'Programar turno · Morgan Ramp' }));
 
-    expect(section.getByLabelText('Agente para turno')).toHaveValue('agent-2');
-    expect(section.getByLabelText('Agente para turno')).toHaveFocus();
+    expect(agentField).toHaveValue('Morgan Ramp');
+    expect(agentField).toHaveFocus();
     await waitFor(() => expect(shifts.read).toHaveBeenCalledWith(FLIGHT.turnaroundId, 'agent-2', expect.anything()));
   });
 
@@ -479,7 +491,9 @@ describe('PlanningDrawer', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const onAgentReleased = vi.fn();
     const onStale = vi.fn();
-    agents.release.mockRejectedValueOnce(Object.assign(new Error('network'), { status: undefined }))
+    // fetch rejects with a TypeError when the answer never comes.
+    agents.release.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { status: 503, traceId: '00-4bf92f35-01' }))
       .mockRejectedValueOnce(conflict('assignment_changed'))
       .mockResolvedValueOnce(undefined);
     renderDrawer({ flight: createPlanningFlight({ operationStatus: 'Assigned' }), onAgentReleased, onStale });
@@ -488,16 +502,20 @@ describe('PlanningDrawer', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la liberación');
     // The same intent after an answer that never came keeps its key, so the server replays it.
     await userEvent.click(screen.getByRole('button', { name: 'Liberar agente' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Otro usuario cambió el agente de la operación');
-    const [first, second] = agents.release.mock.calls;
+    // After a 5xx the release is as uncertain, and the message keeps saying so (10-dic).
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(RELEASE_AFTER_503));
+    await userEvent.click(screen.getByRole('button', { name: 'Liberar agente' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Otro usuario cambió el agente de la operación'));
+    const [first, second, third] = agents.release.mock.calls;
     expect(first).toEqual([STARTED.turnaroundId, { expectedAssignmentId: 'assignment-agent-1',
       idempotencyKey: expect.any(String) }]);
     expect(second[1].idempotencyKey).toBe(first[1].idempotencyKey);
+    expect(third[1].idempotencyKey).toBe(first[1].idempotencyKey);
     expect(onStale).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole('button', { name: 'Liberar agente' }));
     await waitFor(() => expect(onAgentReleased).toHaveBeenCalledTimes(1));
-    expect(agents.release.mock.calls[2][1].idempotencyKey).not.toBe(first[1].idempotencyKey);
+    expect(agents.release.mock.calls[3][1].idempotencyKey).not.toBe(first[1].idempotencyKey);
     confirm.mockRestore();
   });
 
@@ -512,12 +530,24 @@ describe('PlanningDrawer', () => {
     expect(within(form).getByText(/Agente actual: Riley Ramp/)).toHaveTextContent('Queda de 10:10 a 11:00 (hora local).');
     // The release before the start is not offered once the agent started.
     expect(screen.queryByRole('button', { name: 'Liberar agente' })).not.toBeInTheDocument();
-    expect(within(form).getByText(/No elegibles/)).toHaveTextContent(
+    expect(within(form).getByText(/No elegibles:/)).toHaveTextContent(
       'Mateo Ramp (Menos de 3 meses: necesita un mentor en su cobertura, Ya tiene 3 operaciones simultáneas)');
-    expect(within(form).queryByRole('option', { name: /Mateo Ramp/ })).not.toBeInTheDocument();
     const submit = within(form).getByRole('button', { name: 'Relevar agente' });
-    await userEvent.selectOptions(within(form).getByLabelText('Agente que recibe la operación'), 'agent-2');
     expect(submit).toBeDisabled();
+    expect(reasonsOf(submit)).toBe('Elija el agente que recibe la operación.Escriba el motivo del relevo (entre 5 y 500 '
+      + 'caracteres).');
+    // 10-dic: the list names the agent who cannot take it, with its reasons, and never chooses it.
+    await userEvent.click(handoverField(form));
+    const mateo = within(form).getByRole('option', { name: /Mateo Ramp/ });
+    expect(mateo).toHaveAttribute('aria-disabled', 'true');
+    expect(mateo).toHaveAccessibleName(expect.stringContaining('no se puede elegir: Menos de 3 meses: necesita un '
+      + 'mentor en su cobertura. Ya tiene 3 operaciones simultáneas.'));
+    await userEvent.click(mateo);
+    expect(handoverField(form)).toHaveValue('');
+    await userEvent.click(within(form).getByRole('option', { name: /Ximena Ramp/ }));
+    expect(handoverField(form)).toHaveValue('Ximena Ramp');
+    expect(submit).toBeDisabled();
+    expect(reasonsOf(submit)).toBe('Escriba el motivo del relevo (entre 5 y 500 caracteres).');
     await userEvent.type(within(form).getByLabelText('Motivo del relevo'), '  Riley terminó su turno.  ');
     await userEvent.click(submit);
 
@@ -539,7 +569,7 @@ describe('PlanningDrawer', () => {
     const onAgentHandedOver = vi.fn();
     renderDrawer({ flight: STARTED, onAgentHandedOver });
     const form = await screen.findByRole('form', { name: 'Relevar agente' });
-    await userEvent.selectOptions(within(form).getByLabelText('Agente que recibe la operación'), 'agent-2');
+    await chooseHandoverAgent(form, 'Ximena Ramp');
     await userEvent.type(within(form).getByLabelText('Motivo del relevo'), 'Riley terminó su turno.');
     await userEvent.click(within(form).getByRole('button', { name: 'Relevar agente' }));
 
@@ -548,8 +578,9 @@ describe('PlanningDrawer', () => {
     expect(agents.options).toHaveBeenCalledTimes(2);
     const refreshed = screen.getByRole('form', { name: 'Relevar agente' });
     // The agent who just took it is no longer offered; a second handover names the new assignment.
+    await userEvent.click(handoverField(refreshed));
     expect(within(refreshed).queryByRole('option', { name: /Ximena Ramp/ })).not.toBeInTheDocument();
-    await userEvent.selectOptions(within(refreshed).getByLabelText('Agente que recibe la operación'), 'agent-1');
+    await userEvent.click(within(refreshed).getByRole('option', { name: /Riley Ramp/ }));
     await userEvent.type(within(refreshed).getByLabelText('Motivo del relevo'), 'Riley retoma la operación.');
     await userEvent.click(within(refreshed).getByRole('button', { name: 'Relevar agente' }));
     await waitFor(() => expect(agents.handOver).toHaveBeenLastCalledWith(STARTED.turnaroundId, { agentId: 'agent-1',
@@ -562,13 +593,37 @@ describe('PlanningDrawer', () => {
     const onStale = vi.fn();
     renderDrawer({ flight: STARTED, onAgentHandedOver: vi.fn(), onStale });
     const form = await screen.findByRole('form', { name: 'Relevar agente' });
-    await userEvent.selectOptions(within(form).getByLabelText('Agente que recibe la operación'), 'agent-2');
+    await chooseHandoverAgent(form, 'Ximena Ramp');
     await userEvent.type(within(form).getByLabelText('Motivo del relevo'), 'Riley terminó su turno.');
     await userEvent.click(within(form).getByRole('button', { name: 'Relevar agente' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('El agente ya no es elegible para lo que queda de la operación');
     await waitFor(() => expect(agents.options).toHaveBeenCalledTimes(2));
     expect(onStale).toHaveBeenCalledTimes(1);
+  });
+
+  it('repeats a handover whose answer was lost with the same key, and never calls it wrong data (10-dic)', async () => {
+    agents.options.mockResolvedValue(HANDOVER_OPTIONS);
+    agents.handOver
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { status: 503 }))
+      .mockResolvedValueOnce({ agentId: 'agent-2' });
+    const onAgentHandedOver = vi.fn();
+    renderDrawer({ flight: STARTED, onAgentHandedOver });
+    const form = await screen.findByRole('form', { name: 'Relevar agente' });
+    await chooseHandoverAgent(form, 'Ximena Ramp');
+    await userEvent.type(within(form).getByLabelText('Motivo del relevo'), 'Riley terminó su turno.');
+    const submit = within(form).getByRole('button', { name: 'Relevar agente' });
+    const uncertain = 'No se pudo confirmar el relevo. Reintente con los mismos datos para comprobar el resultado.';
+    await userEvent.click(submit);
+    expect((await within(form).findByRole('alert')).textContent).toBe(uncertain);
+    // After a 5xx the result is as uncertain, and the message keeps saying so.
+    await userEvent.click(submit);
+    await waitFor(() => expect(within(form).getByRole('alert')).toHaveTextContent(`${uncertain} Falló el servidor; no es su `
+      + 'conexión.'));
+    await userEvent.click(submit);
+    await waitFor(() => expect(onAgentHandedOver).toHaveBeenCalledTimes(1));
+    expect(new Set(agents.handOver.mock.calls.map(([, , key]) => key)).size).toBe(1);
   });
 
   it('shows the empty, recoverable-error and unauthorized states of the handover (3-F)', async () => {
@@ -581,7 +636,7 @@ describe('PlanningDrawer', () => {
     agents.options.mockRejectedValueOnce(Object.assign(new Error('network'), { status: 503 }))
       .mockResolvedValueOnce(HANDOVER_OPTIONS);
     const failing = renderDrawer({ flight: STARTED, onAgentHandedOver: vi.fn() });
-    expect(await screen.findByText('No fue posible consultar los agentes para el relevo.')).toBeInTheDocument();
+    expect(await screen.findByText('No fue posible consultar los agentes para el relevo. Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('form', { name: 'Relevar agente' })).toBeInTheDocument();
     failing.unmount();

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getPlanningSnapshot } from '../../services/planningService';
+import { problemReference } from '../../services/problemMessages';
 import { mapOccPlanningSnapshot } from './planningMappers';
 import { abortForEffectCleanup } from '../../lib/abort';
 
@@ -18,6 +19,9 @@ function safeViewError(message, error) {
   safeError.name = 'PlanningViewError';
   safeError.status = typeof error?.status === 'number' ? error.status : null;
   safeError.code = typeof error?.code === 'string' ? error.code : 'request-failed';
+  // The reference support looks up, when it came (10-dic): the panel shows it after a server failure.
+  const traceId = problemReference(error);
+  if (traceId) safeError.traceId = traceId;
   return safeError;
 }
 

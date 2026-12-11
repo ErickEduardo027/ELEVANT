@@ -1,6 +1,7 @@
 import { normalizedFlightImport } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { asWrite, KEYED_WRITE_UNCONFIRMED, unconfirmedWrite } from './failedWrites';
 import { describeReasons } from './occCoverageService';
 import { problemMessage } from './problemMessages';
 
@@ -47,11 +48,13 @@ const PLACEMENT_REASON_MESSAGES = Object.freeze({
 
 /**
  * The message of a failed flight feed call, from its code; never the server title. Without a status (no answer, a
- * network failure) it is the retry fallback: the intent keeps its key.
+ * network failure) it is the retry fallback; an import, a dismissal or a restoration says that its result is not
+ * confirmed, after a 5xx too (10-dic): the intent keeps its key.
  */
 export function flightFeedMessage(error) {
-  return problemMessage(error, FLIGHT_FEED_MESSAGES, { forbidden: FLIGHT_FEED_MESSAGES.forbidden,
-    fallback: 'No fue posible completar la acción. Intenta nuevamente.' });
+  return problemMessage(error, FLIGHT_FEED_MESSAGES, { register: 'tu', forbidden: FLIGHT_FEED_MESSAGES.forbidden,
+    fallback: 'No fue posible completar la acción. Intenta nuevamente.',
+    ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED) });
 }
 
 /** The stand rules a refused import breaks, in Spanish (`stand_unavailable`). */
@@ -82,6 +85,9 @@ async function guarded(request) {
   }
 }
 
+/** A command with its key: the result of a failed one is not confirmed (flightFeedMessage, 10-dic). */
+const sent = request => asWrite(() => guarded(request));
+
 /** Proposed flights of one view and the unit budget (ADR-0028); never calls the provider. */
 export const loadOccFlightFeed = (stationId, date, { signal, view } = {}) =>
   guarded(() => client().getOccFlightFeed(stationId, date, view ? { signal, view } : { signal }));
@@ -98,7 +104,7 @@ export const importOccFlightProposals = async (command, idempotencyKey) => {
   try { normalizedFlightImport(command); } catch {
     throw Object.assign(new Error('invalid_flight_import'), { status: 400, code: 'invalid_flight_import' });
   }
-  return guarded(() => client().importOccFlightProposals(command, idempotencyKey));
+  return sent(() => client().importOccFlightProposals(command, idempotencyKey));
 };
 
 /**
@@ -106,11 +112,11 @@ export const importOccFlightProposals = async (command, idempotencyKey) => {
  * first result, so it never dismisses again a proposal someone restored meanwhile; a stale version is `version_conflict`.
  */
 export const dismissOccFlightProposal = (proposalId, expectedVersion, idempotencyKey) =>
-  guarded(() => client().dismissOccFlightProposal(proposalId, expectedVersion, idempotencyKey));
+  sent(() => client().dismissOccFlightProposal(proposalId, expectedVersion, idempotencyKey));
 
 /** Brings a dismissed proposal back while its flight has not passed (2-N36). */
 export const restoreOccFlightProposal = (proposalId, expectedVersion, idempotencyKey) =>
-  guarded(() => client().restoreOccFlightProposal(proposalId, expectedVersion, idempotencyKey));
+  sent(() => client().restoreOccFlightProposal(proposalId, expectedVersion, idempotencyKey));
 
 export const REFRESH_MESSAGES = {
   Refreshed: 'Lista actualizada con el proveedor.',

@@ -42,6 +42,16 @@ it('lets OCC submit a motivated request while showing the published service', as
   expect(decideServiceClosure).not.toHaveBeenCalled();
 });
 
+it('says why a service with a pending report cannot be reported again (10-dic)', async () => {
+  getPublishedCommercialServices.mockResolvedValue({ services: [service] });
+  getServiceClosures.mockResolvedValue({ items: [request], pendingCount: 1, pendingServiceIds: [service.id], hasMore: false });
+  render(<ServiceClosurePanel mode="occ" />);
+  const pending = await screen.findByRole('button', { name: 'Clausura pendiente' });
+  expect(pending).toBeDisabled();
+  expect(pending).toHaveAccessibleDescription(
+    'Contratos aún no decide el aviso de este servicio; su respuesta queda en el historial compartido.');
+});
+
 it('lets Contracts approve and reopen with the row versions and an Idempotency-Key', async () => {
   getServiceClosures.mockResolvedValueOnce({ items: [request], pendingCount: 1, hasMore: false })
     .mockResolvedValue({ items: [approved], pendingCount: 0, hasMore: false });
@@ -114,7 +124,7 @@ it('shows the unauthorized and recoverable-error states of the history', async (
   expect(screen.queryByText('Todavía no hay solicitudes de clausura.')).not.toBeInTheDocument();
   unmount();
   render(<ServiceClosurePanel mode="contracts" />);
-  expect(await screen.findByText('No se pudo completar la acción. Revise la conexión e intente de nuevo.')).toBeInTheDocument();
+  expect(await screen.findByText('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
   expect(screen.queryByText('Todavía no hay solicitudes de clausura.')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByText('Todavía no hay solicitudes de clausura.')).toBeInTheDocument();

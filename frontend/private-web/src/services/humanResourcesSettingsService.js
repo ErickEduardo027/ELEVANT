@@ -1,5 +1,6 @@
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { asWrite, unconfirmedWrite } from './failedWrites';
 import { problemMessage } from './problemMessages';
 
 /**
@@ -16,6 +17,9 @@ async function guarded(request) {
     throw error;
   }
 }
+
+/** A save: after a 5xx its result is not confirmed, unlike a read's (settingsMessage, 10-dic). */
+const saving = request => asWrite(() => guarded(request));
 
 /** The names of the system permit types, for screens that could not read the catalog. */
 export const SYSTEM_PERMIT_TYPE_NAMES = Object.freeze({
@@ -42,21 +46,26 @@ export const SETTINGS_PROBLEM_MESSAGES = Object.freeze({
   not_found: 'El registro ya no existe.',
 });
 
+/**
+ * The message of a failed call in Spanish. `fallback` says what could not be read or confirmed when no answer came; a save
+ * the server failed (5xx) keeps saying it too, because nobody knows whether it was saved.
+ */
 export const settingsMessage = (error, fallback) => problemMessage(error, SETTINGS_PROBLEM_MESSAGES, {
-  fallback, forbidden: 'Tu acceso no permite gestionar la configuración de Gestión Humana.',
+  register: 'tu', fallback, forbidden: 'Tu acceso no permite gestionar la configuración de Gestión Humana.',
+  ...unconfirmedWrite(error, fallback),
 });
 
 export const listPermitTypes = options => guarded(() => client().listHumanResourcesPermitTypes(options));
 
 /** Creates a custom permit type (`permitTypeId` null) or updates one with its version. */
-export const savePermitType = (permitTypeId, values, idempotencyKey) => guarded(() => (permitTypeId
+export const savePermitType = (permitTypeId, values, idempotencyKey) => saving(() => (permitTypeId
   ? client().updateHumanResourcesPermitType(permitTypeId, values, idempotencyKey)
   : client().createHumanResourcesPermitType({ code: values.code, name: values.name, description: values.description },
     idempotencyKey)));
 
 export const listEquipmentTypes = options => guarded(() => client().listHumanResourcesEquipmentTypes(options));
 
-export const saveEquipmentType = (equipmentTypeId, values, idempotencyKey) => guarded(() => (equipmentTypeId
+export const saveEquipmentType = (equipmentTypeId, values, idempotencyKey) => saving(() => (equipmentTypeId
   ? client().updateHumanResourcesEquipmentType(equipmentTypeId, values, idempotencyKey)
   : client().createHumanResourcesEquipmentType({ code: values.code, name: values.name,
     requiresQualification: values.requiresQualification }, idempotencyKey)));

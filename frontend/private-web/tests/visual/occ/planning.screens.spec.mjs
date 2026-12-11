@@ -1,4 +1,5 @@
 import { createMonitoringApi } from './fixtures/monitoringApi.mjs';
+import { createPlanningFailureApi, PLANNING_FAILURE_TRACE } from './fixtures/planningFailureApi.mjs';
 import { SCREEN_VIEWPORTS, openOccScreen } from './occScreen.mjs';
 import { mapReady, shoot } from '../support/map.mjs';
 import { expect, test } from '../support/test.mjs';
@@ -8,6 +9,8 @@ import { expect, test } from '../support/test.mjs';
 // synthetic OCC session and the day of fixtures/monitoringApi.mjs (a planning snapshot built from the map flights).
 // Photographed at 1920 × 1080 and 1440 × 900: each view, the drawer of a turnaround and «Importar vuelos» (whose
 // provider proposals the stub does not serve: the dialog shows its recoverable error, never a provider read).
+// A day the server fails to read (fixtures/planningFailureApi.mjs, 10 de diciembre de 2026) leaves «Nuevo vuelo» off,
+// and the toolbar says why on its own line instead of a silent disabled button.
 
 const PAGE = '/admin-occ/planning';
 const views = page => page.getByRole('group', { name: 'Vistas de planificación' });
@@ -54,6 +57,29 @@ test.describe('Planificación as a work table', () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText('Cargando vuelos propuestos…')).toBeHidden();
       await shoot(page, testInfo, `u5-planificacion-importar-${viewport.width}`);
+    });
+
+    test(`a day the server fails to read says why «Nuevo vuelo» waits at ${size}`, async ({ page, isolation }, testInfo) => {
+      const api = createPlanningFailureApi();
+      await openOccScreen(page, isolation, { path: PAGE, api, viewport });
+      await expect(page.getByRole('heading', { level: 1, name: 'Planificación Operativa' })).toBeVisible();
+      // The server failed, so the panel of the day never sends OCC to check the connection.
+      const failed = page.getByRole('alert').filter({ hasText: 'No se pudo cargar la planificación operativa.' });
+      await expect(failed).toContainText('Intente de nuevo; si sigue, avise a soporte. Referencia para soporte: '
+        + `${PLANNING_FAILURE_TRACE}.`);
+      await expect(failed).not.toContainText('conexión');
+      const reason = 'La planificación del día no se pudo leer: pulse «Actualizar».';
+      const create = page.getByRole('button', { name: 'Nuevo vuelo' });
+      await expect(create).toBeDisabled();
+      await expect(create).toHaveAccessibleDescription(reason);
+      await expect(page.getByText(reason, { exact: true })).toBeVisible();
+      // The station's today comes with that read, so «Importar vuelos» waits for the same thing: one reason for both,
+      // and never a request to choose the station that is already chosen.
+      const importFlights = page.getByRole('button', { name: 'Importar vuelos' });
+      await expect(importFlights).toBeDisabled();
+      await expect(importFlights).toHaveAccessibleDescription(reason);
+      expect(api.planningReads).toBeGreaterThan(0);
+      await shoot(page, testInfo, `l4-planificacion-lectura-fallida-${viewport.width}`);
     });
   }
 });

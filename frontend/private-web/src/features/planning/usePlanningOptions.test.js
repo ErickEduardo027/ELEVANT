@@ -222,4 +222,14 @@ describe('usePlanningOptions', () => {
     expect(result.current.data.turnaround.id).toBe(secondTurnaroundId);
     expect(result.current.etag).toBe('"planning-options-v2"');
   });
+
+  it('keeps the reference support looks up, and only when it looks like one (10-dic)', async () => {
+    for (const [traceId, kept] of [['00-4bf92f35-01', '00-4bf92f35-01'], ['stack trace at Elevant.Api', undefined]]) {
+      vi.spyOn(planningService, 'getPlanningOptions').mockRejectedValue(Object.assign(new Error('private'), { status: 500, traceId }));
+      const { result, unmount } = renderHook(() => usePlanningOptions({ turnaroundId: firstTurnaroundId }));
+      await waitFor(() => expect(result.current.status).toBe('error'));
+      expect(result.current.error.traceId).toBe(kept);
+      unmount();
+    }
+  });
 });

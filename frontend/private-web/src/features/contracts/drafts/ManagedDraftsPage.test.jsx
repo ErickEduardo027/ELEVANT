@@ -60,6 +60,9 @@ it('requires explicit tariff confirmation before a draft can be activated', asyn
   expect(screen.getByRole('button', { name: 'Enviar a Finanzas' })).toBeDisabled();
   await userEvent.click(screen.getByRole('checkbox', { name: /Confirmar tarifa/i }));
   expect(screen.getByText('Guarda los cambios del borrador antes de enviarlo a Finanzas.')).toBeInTheDocument();
+  // 10-dic: the unsaved draft's note is what the disabled «Enviar a Finanzas» names.
+  expect(screen.getByRole('button', { name: 'Enviar a Finanzas' }).getAttribute('aria-describedby'))
+    .toContain(screen.getByText('Guarda los cambios del borrador antes de enviarlo a Finanzas.').id);
   await userEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
   await waitFor(() => expect(updateManagedDraft).toHaveBeenCalledWith('draft-1', expect.objectContaining({
     expectedVersion: 'v1', rates: [expect.objectContaining({ isConfirmed: true, unitPrice: 0 })] }), expect.any(String)));
@@ -76,6 +79,9 @@ it('lists every readiness cause and submits only what the server reports ready',
   expect(within(checks).getByText(/RAMP-CARGO · Carga y descarga/)).toBeInTheDocument();
   expect(screen.getByText(/Sin cuenta del portal: Superadministración debe crearla/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Enviar a Finanzas' })).toBeDisabled();
+  // 10-dic: the disabled «Enviar a Finanzas» points to what is missing.
+  expect(screen.getByRole('button', { name: 'Enviar a Finanzas' }))
+    .toHaveAccessibleDescription('Resuelve lo que falta en «Antes de enviar a Finanzas».');
 
   getContractDraftReadiness.mockResolvedValue(readiness());
   await userEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
@@ -216,6 +222,7 @@ it('marks a retired service and sets the scope with the version on screen', asyn
   expect(within(scopeSection).getByText('Retirado')).toBeInTheDocument();
   const save = within(scopeSection).getByRole('button', { name: 'Guardar alcance' });
   expect(save).toBeDisabled();
+  expect(save).toHaveAccessibleDescription('Marca o quita un servicio o una estación: el alcance no cambió.');
   await userEvent.click(within(scopeSection).getByRole('checkbox', { name: /RAMP · Rampa/ }));
   await userEvent.click(within(scopeSection).getByRole('checkbox', { name: /RAMP-TOW · Remolque/ }));
   await userEvent.click(within(scopeSection).getByRole('checkbox', { name: /SDQ · Santo Domingo/ }));

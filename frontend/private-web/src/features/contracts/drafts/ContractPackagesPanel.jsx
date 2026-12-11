@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { useOptionalDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { billingUnitLabel } from '../../../services/billingUnits';
 import { formatBusinessDate } from '../../../services/businessDay';
@@ -99,6 +100,19 @@ export default function ContractPackagesPanel({ draft, canEdit = true, disabled 
   const dirty = selectedIds.length !== state.bound.length || selectedIds.some(id => !state.bound.some(item => item.id === id));
   const hasIneligible = selectedIds.some(id => !available.some(item => item.id === id));
   const locked = disabled || busy || awaitingVersion || !draft.version;
+  const refreshReasonId = useId();
+  const saveReasonId = useId();
+  // 10-dic: what «Actualizar paquetes» and «Guardar paquetes» wait for (never a silent disabled button; a command on
+  // its way is not a reason). The same rules as their `disabled`.
+  const waitsForDraft = disabled ? 'Guarda primero los cambios del borrador.'
+    : awaitingVersion ? 'Espera la versión nueva del borrador; si no llega, actualiza el borrador.'
+      : !draft.version ? 'Actualiza el borrador para obtener su versión vigente.' : null;
+  const refreshWaits = busy ? null : (disabled || awaitingVersion ? waitsForDraft : null);
+  const saveBlockers = [waitsForDraft,
+    state.catalogError ? 'Los paquetes no se pudieron leer: pulsa «Actualizar paquetes».'
+      : hasIneligible ? 'Quita el paquete que ya no es elegible.' : null].filter(Boolean);
+  const saveWaits = busy || !(locked || !dirty || hasIneligible || state.catalogError) ? []
+    : saveBlockers.length ? saveBlockers : ['Marca o quita un paquete: la selección no cambió.'];
 
   function toggle(id, checked) {
     const next = checked ? [...selectedIds, id] : selectedIds.filter(value => value !== id);
@@ -124,7 +138,9 @@ export default function ContractPackagesPanel({ draft, canEdit = true, disabled 
   return <section aria-label="Paquetes del contrato" className="mt-5 space-y-3 border-t border-black/10 pt-4 dark:border-white/10">
     <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-bold">Paquetes del contrato</h3>
       <p className="mt-1 text-xs text-text-secondary-light">Definidos por Finanzas en {draft.currencyCode}. Precio y cobertura se conservan por versión.</p></div>
-      <button type="button" disabled={busy || disabled || awaitingVersion} onClick={() => setReload(value => value + 1)} className={buttonClass}>Actualizar paquetes</button></div>
+      <button type="button" disabled={busy || disabled || awaitingVersion} onClick={() => setReload(value => value + 1)}
+        aria-describedby={refreshWaits ? refreshReasonId : undefined} className={buttonClass}>Actualizar paquetes</button>
+      <DisabledReason id={refreshReasonId} reason={refreshWaits} className="basis-full text-right" /></div>
     {state.status === 'loading' ? <p role="status" className="text-xs">Cargando paquetes del contrato…</p>
       : state.status === 'error' ? <p role="alert" className="text-xs text-status-danger">{state.error}</p>
         : <>
@@ -141,7 +157,9 @@ export default function ContractPackagesPanel({ draft, canEdit = true, disabled 
           {editable && !state.catalogError && hasIneligible && <p role="alert" className="text-xs text-status-danger">Un paquete seleccionado ya no es elegible. Quita esa selección y elige una versión vigente en la moneda del contrato antes de guardar.</p>}
           {editable && disabled && <p className="text-xs text-text-secondary-light">Guarda primero los cambios del borrador para seleccionar paquetes.</p>}
           {editable && !draft.version && <p role="alert" className="text-xs text-status-danger">Actualiza el borrador para obtener su versión vigente.</p>}
-          {editable && <button type="button" disabled={locked || !dirty || hasIneligible || Boolean(state.catalogError)} onClick={() => void save()} className={`${buttonClass} border-accent-600 text-accent-600`}>Guardar paquetes</button>}
+          {editable && <button type="button" disabled={locked || !dirty || hasIneligible || Boolean(state.catalogError)} onClick={() => void save()}
+            aria-describedby={saveWaits.length ? saveReasonId : undefined} className={`${buttonClass} border-accent-600 text-accent-600`}>Guardar paquetes</button>}
+          {editable && <DisabledReason id={saveReasonId} reason={saveWaits} />}
         </>}
     {notice && <p role="status" className="text-xs text-status-success">{notice}</p>}
     {error && <p role="alert" className="text-xs text-status-danger">{error}</p>}

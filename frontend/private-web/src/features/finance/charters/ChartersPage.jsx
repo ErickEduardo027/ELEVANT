@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import EmptyState from '../../../components/EmptyState';
 import PageHeader from '../../../components/PageHeader';
 import StackedTable from '../../../components/StackedTable';
@@ -196,9 +197,13 @@ export default function ChartersPage() {
                             className="mt-1 block w-full rounded-lg border border-black/15 px-2 py-1.5 text-sm dark:border-white/15 dark:bg-surface-dark-card" /></label>
                         <div className="flex flex-wrap gap-2">
                           <button type="submit" disabled={busy || !validCorrection(reason)}
+                            aria-describedby={!busy && !validCorrection(reason) ? `charter-correct-${item.id}` : undefined}
                             className="min-h-10 rounded-lg bg-accent-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Corregir</button>
                           <button type="button" disabled={busy} onClick={() => setCorrecting(null)}
                             className="min-h-10 rounded-lg border border-black/15 px-3 py-2 text-xs dark:border-white/15">Cancelar</button>
+                          {/* 10-dic: the disabled command says what it waits for. */}
+                          <DisabledReason id={`charter-correct-${item.id}`} className="basis-full" reason={!busy && !validCorrection(reason)
+                            ? 'Indique el motivo de la corrección (5 a 500 caracteres).' : null} />
                         </div>
                       </form>
                     ) : reopening === item.id ? (
@@ -212,9 +217,12 @@ export default function ChartersPage() {
                             className="mt-1 block w-full rounded-lg border border-black/15 px-2 py-1.5 text-sm dark:border-white/15 dark:bg-surface-dark-card" /></label>
                         <div className="flex flex-wrap gap-2">
                           <button type="submit" disabled={busy || !validReason(reason)}
+                            aria-describedby={!busy && !validReason(reason) ? `charter-reopen-${item.id}` : undefined}
                             className="min-h-10 rounded-lg bg-accent-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Reabrir</button>
                           <button type="button" disabled={busy} onClick={() => setReopening(null)}
                             className="min-h-10 rounded-lg border border-black/15 px-3 py-2 text-xs dark:border-white/15">Cancelar</button>
+                          <DisabledReason id={`charter-reopen-${item.id}`} className="basis-full" reason={!busy && !validReason(reason)
+                            ? 'Indique el motivo de la reapertura (8 a 500 caracteres).' : null} />
                         </div>
                       </form>
                     ) : (

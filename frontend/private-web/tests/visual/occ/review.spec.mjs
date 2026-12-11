@@ -106,11 +106,17 @@ for (const viewport of SCREEN_VIEWPORTS) {
       const returning = detail.getByRole('dialog', { name: 'Confirmar decisión' });
       const correction = returning.getByRole('textbox', { name: /Correcciones necesarias/ });
       await expect(correction).toBeFocused();
-      // Disabled until the correction has 8 characters; then the light key.
+      // Disabled until the correction has 8 characters, and it says so on its own line under the buttons (10-dic);
+      // then the light key.
       const confirmReturn = returning.getByRole('button', { name: 'Confirmar decisión' });
       await expect(confirmReturn).toBeDisabled();
+      await expect(confirmReturn)
+        .toHaveAccessibleDescription('Escribe las correcciones para rampa (entre 8 y 2000 caracteres).');
+      await expect(returning.locator('[data-occ-disabled-reason]')).toBeVisible();
+      await shoot(page, testInfo, `revision-devolver-motivo-${viewport.width}`);
       await correction.fill('Falta la foto de la puerta de carga trasera.');
       await expect(confirmReturn).toBeEnabled();
+      await expect(returning.locator('[data-occ-disabled-reason]')).toHaveCount(0);
       await expect(confirmReturn).toHaveCSS('background-color', PRIMARY_KEY);
       await shoot(page, testInfo, `revision-devolver-${viewport.width}`);
       await page.keyboard.press('Escape');
@@ -179,6 +185,9 @@ for (const viewport of SCREEN_VIEWPORTS) {
       const history = detail.getByRole('region', { name: 'Historial de entregas' });
       await history.scrollIntoViewIfNeeded();
       await expect(history.getByRole('button', { name: 'Revisión 3 · Pendiente (actual)' })).toBeDisabled();
+      // 10-dic: the disabled current revision says why in its title.
+      await expect(history.getByRole('button', { name: 'Revisión 3 · Pendiente (actual)' }))
+        .toHaveAttribute('title', 'Es la revisión que se muestra arriba.');
       await expect(history.getByRole('button', { name: 'Revisión 2 · Aprobada' })).toBeEnabled();
       await expect(approve).toBeInViewport();
       // Nothing was decided.

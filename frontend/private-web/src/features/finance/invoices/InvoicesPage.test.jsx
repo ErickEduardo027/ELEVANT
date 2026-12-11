@@ -137,7 +137,7 @@ describe('InvoicesPage (4-N21)', () => {
     renderPage();
     await screen.findByRole('button', { name: 'E310000000001' });
     await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Pending');
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar las facturas.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     expect(screen.queryByRole('button', { name: 'E310000000001' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('button', { name: 'E310000000004' })).toBeInTheDocument();

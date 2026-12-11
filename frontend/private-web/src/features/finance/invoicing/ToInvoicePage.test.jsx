@@ -304,9 +304,14 @@ describe('ToInvoicePage', () => {
     const dialog = screen.getByRole('dialog', { name: 'Cerrar sin cargo' });
     const confirm = within(dialog).getByRole('button', { name: 'Confirmar cierre' });
     expect(confirm).toBeDisabled();
+    // 10-dic: the disabled confirmation says what it waits for.
+    expect(confirm).toHaveAccessibleDescription('Indique el motivo del cierre sin cargo (entre 5 y 500 caracteres).');
     fireEvent.change(within(dialog).getByLabelText('Motivo del cierre sin cargo'), { target: { value: 'Servicios sin tarifa' } });
+    expect(confirm).not.toHaveAccessibleDescription();
     fireEvent.click(confirm);
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo confirmar el cierre');
+    // 10-dic: after a 5xx nobody knows whether it was closed, so the message says it and that the retry keeps the key.
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. No se pudo '
+      + 'confirmar el cierre. Puede reintentar: el mismo motivo conserva su clave y no repite el cierre. Si sigue, avise a soporte.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar cierre' }));
     expect(await screen.findByText('1 operación cerrada sin cargo.')).toBeInTheDocument();
     const [[firstCommand, firstKey], [secondCommand, secondKey]] = vi.mocked(closeOperationsWithoutCharge).mock.calls;

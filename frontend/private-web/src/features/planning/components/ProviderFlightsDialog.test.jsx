@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import ProviderFlightsDialog from './ProviderFlightsDialog';
+import { asWrite, KEYED_WRITE_UNCONFIRMED } from '../../../services/failedWrites';
 import {
   dismissOccFlightProposal, importOccFlightProposals, loadOccFlightFeed, refreshOccFlightFeed, restoreOccFlightProposal,
 } from '../../../services/occFlightFeedService';
@@ -33,6 +34,22 @@ const problem = (status, code, reasons = []) => Object.assign(new Error('The pro
   { status, code, reasons, title: 'The proposed flights cannot be imported together.' });
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+it('says «Importar escala» waits for the departure until one is chosen (10-dic)', async () => {
+  getManualTurnaroundOptions.mockResolvedValue(options);
+  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161'), leg('dep', 'Departure', 'ZZ162')]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
+
+  const arrivals = await screen.findByRole('list', { name: 'Llegadas propuestas' });
+  const button = await within(arrivals).findByRole('button', { name: 'Importar escala' });
+  expect(button).toBeDisabled();
+  expect(document.getElementById(button.getAttribute('aria-describedby')))
+    .toHaveTextContent('Elige en «Sale como» la salida con la que el avión deja la estación.');
+  fireEvent.change(within(arrivals).getByLabelText('Sale como'), { target: { value: 'dep' } });
+  expect(button).toBeEnabled();
+  expect(button).not.toHaveAttribute('aria-describedby');
+  expect(within(arrivals).queryByText(/la salida con la que el avión deja la estación/)).not.toBeInTheDocument();
+});
 
 it('imports an arrival with its suggested departure, type and a stand, with the versions and a key', async () => {
   getManualTurnaroundOptions.mockResolvedValue(options);
@@ -156,11 +173,12 @@ it('refreshes through the server, explains its answer and dismisses a leg', asyn
 it('retries an uncertain dismissal with the same key and reads the list again when the proposal changed (2-N36)', async () => {
   getManualTurnaroundOptions.mockResolvedValue(options);
   loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161')]));
-  dismissOccFlightProposal.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  // The service sends it through asWrite: without an answer nobody knows whether it was dismissed (10-dic).
+  dismissOccFlightProposal.mockImplementationOnce(() => asWrite(() => Promise.reject(new TypeError('Failed to fetch'))))
     .mockRejectedValueOnce(problem(409, 'version_conflict'));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible completar la acción. Intenta nuevamente.');
+  expect(await screen.findByRole('alert')).toHaveTextContent(KEYED_WRITE_UNCONFIRMED);
   fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
   expect(await screen.findByText(/El vuelo propuesto cambió mientras lo revisabas/)).toBeInTheDocument();
   const [first, second] = dismissOccFlightProposal.mock.calls;
@@ -528,7 +546,8 @@ it('says when the provider is not configured and shows the empty, unauthorized a
   loadOccFlightFeed.mockRejectedValueOnce(Object.assign(new Error('Internal'), { status: 503 }))
     .mockResolvedValueOnce(feed([]));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible completar la acción');
+  // A 5xx is the server, never the connection (10-dic).
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Falló el servidor; no es (su|tu) conexión/);
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByText(/No hay vuelos propuestos para esta fecha/)).toBeInTheDocument();
 });

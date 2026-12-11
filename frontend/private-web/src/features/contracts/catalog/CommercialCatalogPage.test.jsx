@@ -462,7 +462,10 @@ it('retires a service with a reason and offers to hide it when a contract still 
   const dialog = screen.getByRole('alertdialog', { name: 'Dar de baja Puente de abordaje' });
   const confirm = within(dialog).getByRole('button', { name: 'Dar de baja' });
   expect(confirm).toBeDisabled();
+  // 10-dic: the disabled confirmation says what it waits for.
+  expect(confirm).toHaveAccessibleDescription('Escriba el motivo de la baja (entre 10 y 1000 caracteres).');
   await fill(user, within(dialog).getByLabelText('Motivo de la baja'), '  AVIAM deja de operar el puente.  ');
+  expect(confirm).not.toHaveAccessibleDescription();
   await user.click(confirm);
 
   await waitFor(() => expect(retireManagedService).toHaveBeenCalledWith(service.id,
@@ -584,7 +587,7 @@ it('retries an uncertain save with the media it already uploaded and the same ke
   fireEvent.change(screen.getByLabelText('Video del servicio (opcional)'), { target: { files: [video] } });
   await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
   // The PUT may have been applied while its answer was lost.
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Revise la conexión e intente de nuevo.');
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
   await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
 
   expect(await screen.findByText('Servicio actualizado. El catálogo público se refrescará.')).toBeInTheDocument();
@@ -612,7 +615,7 @@ it('uploads a photo again only for another file or one the API can no longer lin
   const second = new File(['other image'], 'cargo-2.png', { type: 'image/png' });
   fireEvent.change(screen.getByLabelText('Foto del servicio'), { target: { files: [first] } });
   await save();
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Revise la conexión e intente de nuevo.');
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
   // Another photo is another upload and another intent.
   fireEvent.change(screen.getByLabelText('Foto del servicio'), { target: { files: [second] } });
   await save();
@@ -675,7 +678,7 @@ it('shows the unauthorized and recoverable-error states of the catalog', async (
   unmount();
 
   render(<CommercialCatalogPage />);
-  expect(await screen.findByText('No se pudo completar la acción. Revise la conexión e intente de nuevo.')).toBeInTheDocument();
+  expect(await screen.findByText('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
   expect(screen.queryByText(/reload and retry/)).not.toBeInTheDocument();
   expect(screen.queryByText('No hay servicios en el catálogo.')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Reintentar' }));

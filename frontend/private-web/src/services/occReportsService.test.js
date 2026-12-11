@@ -62,7 +62,7 @@ describe('occReportsService', () => {
   it('ends the session on a 401 and passes an aborted request through', async () => {
     mocks.getOccReport.mockRejectedValueOnce(problem(401));
     expect((await getOccReport('operations', query).catch(failure => failure)).message)
-      .toBe('La sesión expiró. Vuelva a iniciar sesión.');
+      .toBe('La sesión expiró. Vuelve a iniciar sesión.');
     expect(mocks.handleUnauthorizedResponse).toHaveBeenCalledWith({ status: 401 });
     const aborted = Object.assign(new Error('aborted'), { name: 'AbortError' });
     mocks.getOccReport.mockRejectedValueOnce(aborted);

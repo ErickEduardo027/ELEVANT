@@ -28,7 +28,7 @@ import { useAssignmentReadiness } from './useAssignmentReadiness';
 import { useToast } from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 import { useTranslation } from '../../i18n/LanguageScope';
-import { planningMessages } from './planningMessages';
+import { planningMessages, supportReference } from './planningMessages';
 
 const EMPTY_OPTIONS_STATE = {
   status: 'idle',
@@ -39,7 +39,7 @@ const EMPTY_OPTIONS_STATE = {
   recoverable: false,
 };
 
-function StatePanel({ kind, onRetry }) {
+function StatePanel({ kind, error = null, onRetry }) {
   const { t } = useTranslation(planningMessages);
   const unauthorized = kind === 'unauthorized';
   const forbidden = kind === 'forbidden';
@@ -58,7 +58,7 @@ function StatePanel({ kind, onRetry }) {
           ? t('states.unauthorizedHint')
           : forbidden
             ? t('states.forbiddenHint')
-            : t('states.errorHint')}
+            : [t('states.errorHint'), supportReference(t, error)].filter(Boolean).join(' ')}
       </p>
       {!unauthorized && !forbidden && (
         <OccButton onClick={onRetry}>{t('states.retry')}</OccButton>
@@ -85,7 +85,7 @@ const CHANGE_TOASTS = { reschedule: 'change.rescheduled', cancel: 'change.cancel
 export default function PlanningPage({
   status,
   data,
-  error: _error,
+  error,
   onRetry,
   stationScopes = [],
   selectedStationId = '',
@@ -141,6 +141,13 @@ export default function PlanningPage({
 
   const canCreate = hasStationScope && Boolean(selectedStationId) &&
     ['success', 'empty'].includes(status) && forceState === 'default';
+  const canImport = hasStationScope && Boolean(selectedStationId) && Boolean(data?.date ?? selectedDate);
+  // 10-dic: why «Nuevo vuelo» waits once the station is in scope, never a silent disabled button. «Importar vuelos»
+  // waits for the same thing while the date is unknown: the station's today comes with that read.
+  const createReason = !hasStationScope || !selectedStationId ? null
+    : isLoading ? t('header.waitPlanning')
+      : isUnauthorized || isForbidden ? t('header.noAccess')
+        : isError ? t('header.planningFailed') : null;
   let todayAtStation;
   try {
     todayAtStation = new Intl.DateTimeFormat('sv-SE', {
@@ -200,14 +207,14 @@ export default function PlanningPage({
     }
 
     if (outcome.error?.message) {
-      showToast(outcome.error.message, 'danger', 6500);
+      showToast([outcome.error.message, supportReference(t, outcome.error)].filter(Boolean).join(' '), 'danger', 6500);
     }
   }
 
   return (
     <div data-occ-planning="" className="flex min-h-0 flex-col gap-3">
       <PlanningHeader onRefresh={onRetry} onCreate={() => setShowCreate(true)} canCreate={canCreate}
-        onImport={() => setShowImport(true)} canImport={hasStationScope && Boolean(selectedStationId) && Boolean(data?.date ?? selectedDate)}
+        createReason={createReason} importReason={createReason} onImport={() => setShowImport(true)} canImport={canImport}
         count={hasStationScope && !isLoading && ['success', 'empty'].includes(status) ? flights.length : null} />
 
       {!hasStationScope ? (
@@ -217,7 +224,7 @@ export default function PlanningPage({
       ) : isForbidden ? (
         <StatePanel kind="forbidden" />
       ) : isError ? (
-        <StatePanel kind="error" onRetry={onRetry} />
+        <StatePanel kind="error" error={error} onRetry={onRetry} />
       ) : (
         <>
           <PlanningFilters

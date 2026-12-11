@@ -173,7 +173,7 @@ describe('Superadministrador Clientes', () => {
     expect(screen.queryByText('Sin aerolíneas')).not.toBeInTheDocument();
     unmount();
     render(<ClientsPanel />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar las aerolíneas.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('button', { name: /Demo Air/ })).toBeInTheDocument();
   });

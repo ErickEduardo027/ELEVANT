@@ -128,6 +128,31 @@ describe('PlanningPage', () => {
     expect(screen.getByLabelText('Fecha operativa')).toBeEnabled();
   });
 
+  // The station's today comes with the day's read: until it answers the date is unknown, and «Importar vuelos» waits for
+  // the same thing as «Nuevo vuelo». The bar never asks for a station that is already chosen.
+  it.each([
+    ['loading', 'Espere a que cargue la planificación del día.'],
+    ['error', 'La planificación del día no se pudo leer: pulse «Actualizar».'],
+    ['forbidden', 'Su acceso no permite planificar en esta estación.'],
+  ])('gives one reason for «Nuevo vuelo» and «Importar vuelos» while the day is %s (10-dic)', (status, reason) => {
+    renderPage({ status, data: null, selectedDate: '' });
+
+    for (const name of ['Nuevo vuelo', 'Importar vuelos']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(reason);
+    }
+    expect(screen.queryByText(/Elija una estación y una fecha/)).not.toBeInTheDocument();
+  });
+
+  it('keeps «Importar vuelos» on for a chosen date the server failed to read (10-dic)', () => {
+    renderPage({ status: 'error', data: null });
+
+    expect(screen.getByRole('button', { name: 'Importar vuelos' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Nuevo vuelo' }))
+      .toHaveAccessibleDescription('La planificación del día no se pudo leer: pulse «Actualizar».');
+  });
+
   it('renders the server-backed empty state', () => {
     renderPage({ status: 'empty', data: createPlanningSnapshot([]) });
 
@@ -183,9 +208,18 @@ describe('PlanningPage', () => {
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar la planificación operativa.');
+    // 10-dic: the same hint for a server failure and an answer that never came, so it never blames the connection.
+    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte.');
     expect(screen.queryByText('private upstream failure')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives support the reference of a server failure of the day (10-dic)', () => {
+    renderPage({ status: 'error', data: null,
+      error: Object.assign(new Error('No fue posible cargar la planificación operativa.'), { status: 500, traceId: '00-4bf92f35-01' }) });
+    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte. Referencia para soporte: '
+      + '00-4bf92f35-01.');
   });
 
   it('renders an unauthorized state without a retry action', () => {
@@ -313,11 +347,13 @@ describe('PlanningPage', () => {
     ['conflict', 'La operación o el agente cambiaron mientras preparaba la asignación.'],
     ['stale', 'Las opciones de asignación cambiaron.'],
     ['unknown-outcome', 'No fue posible confirmar la asignación.'],
+    ['unknown-outcome', 'No fue posible confirmar la asignación. Referencia para soporte: 00-4bf92f35-01.',
+      { status: 500, traceId: '00-4bf92f35-01' }],
   ])(
     'closes and refreshes after %s without resubmitting the command',
-    async (reason, message) => {
+    async (reason, message, detail = {}) => {
       const onRetry = vi.fn();
-      const safeError = new Error(message);
+      const safeError = Object.assign(new Error(message.replace(/ Referencia.*/, '')), detail);
       assignmentHook.assign.mockResolvedValue({
         ok: false,
         error: safeError,

@@ -110,9 +110,13 @@ describe('OccAttendancePanel', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar observación OCC' }));
     const choice = await screen.findByRole('button', { name: 'Guardar con versión actual' });
     expect(choice).toBeDisabled();
+    // 10-dic: the disabled button says what it waits for and where that is fixed.
+    const reason = document.getElementById(choice.getAttribute('aria-describedby'));
+    expect(reason).toHaveTextContent('Los aportes no se pudieron leer: pulsa «Actualizar aportes».');
     expect(mocks.save).toHaveBeenCalledOnce();
     await user.click(screen.getByRole('button', { name: 'Actualizar aportes' }));
     await waitFor(() => expect(choice).toBeEnabled());
+    expect(choice).not.toHaveAttribute('aria-describedby');
     await user.click(choice);
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
     expect(mocks.save.mock.calls[1][2].expectedRevision).toBe(2);

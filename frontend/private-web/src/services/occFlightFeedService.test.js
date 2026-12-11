@@ -17,7 +17,7 @@ describe('flight feed messages', () => {
     expect(flightFeedMessage(failure(409, 'charter_required'))).toMatch(/charter sin contrato/);
     expect(flightFeedMessage(failure(409, 'flight_proposal_passed'))).toBe('Ese vuelo ya pasó: no se puede restaurar.');
     expect(flightFeedMessage(failure(403))).toBe(FLIGHT_FEED_MESSAGES.forbidden);
-    expect(flightFeedMessage(failure(409))).toBe('El registro cambió; actualice e intente de nuevo.');
+    expect(flightFeedMessage(failure(409))).toBe('El registro cambió; actualiza e intenta de nuevo.');
     // No answer at all is a retry, not invalid data.
     expect(flightFeedMessage(new TypeError('Failed to fetch'))).toBe('No fue posible completar la acción. Intenta nuevamente.');
     for (const code of Object.keys(FLIGHT_FEED_MESSAGES))

@@ -163,9 +163,16 @@ describe('OperationCloseSection (ADR-0034)', () => {
     mocks.add.mockRejectedValue(new Error('No fue posible ajustar el recargo.'));
     render(<OperationCloseSection detail={detail} onChanged={() => {}} />);
     await userEvent.click(screen.getByRole('button', { name: 'Agregar recargo' }));
+    // 10-dic: the disabled «Agregar» lists what is missing, and drops each item once it is given.
+    const missing = () => [...document.querySelectorAll('[data-occ-disabled-reason] li')].map(item => item.textContent);
+    expect(screen.getByRole('button', { name: 'Agregar' })).toBeDisabled();
+    expect(missing()).toEqual(['Elija el servicio.', 'Elija el recargo.', 'Escriba el motivo (8 a 500 caracteres).']);
     await userEvent.selectOptions(screen.getByLabelText('Servicio'), serviceId);
     await userEvent.selectOptions(screen.getByLabelText('Recargo'), chargeId);
+    expect(screen.getByRole('button', { name: 'Agregar' }))
+      .toHaveAccessibleDescription('Escriba el motivo (8 a 500 caracteres).');
     await userEvent.type(screen.getByLabelText('Motivo (8 a 500 caracteres)'), 'Llegó con 40 minutos de demora');
+    expect(document.querySelector('[data-occ-disabled-reason]')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     expect((await screen.findByRole('alert')).textContent).toBe('No fue posible ajustar el recargo.');
   });

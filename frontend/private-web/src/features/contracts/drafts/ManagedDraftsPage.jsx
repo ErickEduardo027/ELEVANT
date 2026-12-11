@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { useCommercialRevalidation } from '../../../hooks/useCommercialRevalidation';
 import ConfirmDialog from '../../../components/ConfirmDialog';
+import DisabledReason from '../../../components/DisabledReason';
+import { reasonList } from '../../../components/reasonList';
 import Modal from '../../../components/Modal';
 import ReasonField, { validReason } from '../../../components/ReasonField';
 import ContractPackagesPanel from './ContractPackagesPanel';
@@ -174,6 +176,9 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
   const [packagesBusy, setPackagesBusy] = useState(false);
   const [packagesDirty, setPackagesDirty] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const saveReasonId = useId();
+  const submitReasonId = useId();
+  const dirtyNoteId = useId();
   const saveKeys = useRef(createCommandKeyHolder());
   const submitKeys = useRef(createCommandKeyHolder());
   const scopeKeys = useRef(createCommandKeyHolder());
@@ -256,6 +261,13 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
   const locked = Boolean(busy) || packagesBusy || packagesDirty;
   const ready = readiness.data?.version === draft.version && readiness.data.ready && !readiness.loading;
   const canSubmit = ready && !dirty && !locked;
+  // 10-dic: what the draft's commands wait for and where it is fixed, never a silent disabled button (a command on
+  // its way is not a reason). The unsaved draft is said by its own note above «Enviar a Finanzas».
+  const settling = Boolean(busy) || packagesBusy;
+  const packagesFirst = !settling && packagesDirty ? 'Guarda primero la selección de paquetes con «Guardar paquetes».' : null;
+  const submitWaits = settling || canSubmit ? [] : [packagesFirst, !ready && readinessWait(readiness, draft.version)];
+  const submitDescribedBy = settling || canSubmit ? undefined
+    : [dirty && dirtyNoteId, reasonList(submitWaits).length > 0 && submitReasonId].filter(Boolean).join(' ') || undefined;
   const currencyChanged = form.currencyCode !== draft.currencyCode;
   const repriced = currencyChanged ? form.charges.filter(repricedByCurrency).map(charge => charge.code) : [];
   const code = contractCodeLabel(draft.contractCode);
@@ -304,17 +316,27 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
             {charge.mode === 'negotiated' ? <label>Importe<input aria-label={`Importe de ${charge.code}`} type="number" min="0" step="0.01" required value={charge.value ?? ''} onChange={event => updateCharge(charge.chargeId, { value: event.target.value })} className={fieldClass} /></label> : <span />}
           </div>)}</div>}
       </fieldset>
-      {editable && <button disabled={locked} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Guardar borrador</button>}
+      {editable && <div><button disabled={locked} aria-describedby={packagesFirst ? saveReasonId : undefined}
+        className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Guardar borrador</button>
+        <DisabledReason id={saveReasonId} reason={packagesFirst} className="mt-1" /></div>}
     </form>}
     {draft.version ? <ContractPackagesPanel draft={draft} canEdit={canEdit} disabled={Boolean(busy) || dirty} onSaved={async () => { if (!await onChanged()) throw new Error('No se pudo actualizar el borrador.'); }} onBusyChange={setPackagesBusy} onDirtyChange={setPackagesDirty} /> : <p className="mt-5 text-xs text-text-secondary-light">Actualiza el borrador para consultar sus paquetes y obtener su versión vigente.</p>}
     {canActivate && !pending && <div className="mt-6 border-t border-black/10 pt-4 dark:border-white/10">
       <Readiness readiness={readiness} onRetry={() => setRefresh(value => value + 1)} />
-      {dirty && <p className="mt-2 text-xs text-status-warning">Guarda los cambios del borrador antes de enviarlo a Finanzas.</p>}
-      <button type="button" disabled={!canSubmit} onClick={() => setConfirmSubmit(true)} className="mt-3 rounded-lg border border-status-success px-4 py-2 text-sm font-semibold text-status-success disabled:opacity-50">Enviar a Finanzas</button></div>}
+      {dirty && <p id={dirtyNoteId} className="mt-2 text-xs text-status-warning">Guarda los cambios del borrador antes de enviarlo a Finanzas.</p>}
+      <button type="button" disabled={!canSubmit} onClick={() => setConfirmSubmit(true)} aria-describedby={submitDescribedBy} className="mt-3 rounded-lg border border-status-success px-4 py-2 text-sm font-semibold text-status-success disabled:opacity-50">Enviar a Finanzas</button>
+      <DisabledReason id={submitReasonId} reason={submitWaits} className="mt-1" /></div>}
     {pending && <p className="mt-6 rounded-lg bg-status-warning/10 p-3 text-sm">En revisión por Finanzas. Si lo devuelve, podrás editarlo de nuevo.</p>}
-    {canDiscard && <DiscardSection draft={draft} busy={busy === 'discard'} locked={locked} onDiscard={discard} />}
+    {canDiscard && <DiscardSection draft={draft} busy={busy === 'discard'} locked={locked} lockedReason={packagesFirst} onDiscard={discard} />}
     <ConfirmDialog open={confirmSubmit} title="Enviar a Finanzas" description={`¿Enviar ${draftPhrase(code)} a Finanzas para aprobar los precios? ${afterFinance}`} confirmLabel="Enviar" onClose={() => setConfirmSubmit(false)} onConfirm={submitToFinance} busy={busy === 'submit'} />
   </div>;
+}
+
+/** Why «Enviar a Finanzas» waits on the check «Antes de enviar a Finanzas» (10-dic), the same rules as `ready`. */
+function readinessWait(readiness, version) {
+  if (readiness.error) return 'No se pudo comprobar si el borrador está listo: pulsa «Reintentar».';
+  if (readiness.loading || !readiness.data || readiness.data.version !== version) return 'Espera a que se compruebe si el borrador está listo.';
+  return 'Resuelve lo que falta en «Antes de enviar a Finanzas».';
 }
 
 /** «Listo para Finanzas»: the server's causes, the same codes the submission answers (1-D, 1-N14). */
@@ -353,6 +375,14 @@ function ScopeEditor({ scope, editable, locked, busy, onSave, onRetry }) {
   const toggle = (field, id, checked) => setSelection(current => ({ ...current,
     [field]: checked ? [...current[field], id] : current[field].filter(value => value !== id) }));
   const disabled = !editable || locked || busy;
+  const lockedNoteId = useId();
+  const scopeReasonId = useId();
+  // 10-dic: what «Guardar alcance» waits for (the locked scope is said by its own note).
+  const scopeWaits = disabled ? [] : [
+    !changed && 'Marca o quita un servicio o una estación: el alcance no cambió.',
+    selection.services.length === 0 && 'Marca al menos un servicio.',
+    selection.stations.length === 0 && 'Marca al menos una estación.',
+  ];
   return <section aria-label="Alcance del contrato" className="mt-5 rounded-lg border border-black/10 p-4 dark:border-white/10"><h3 className="text-sm font-bold">Servicios y estaciones</h3>
     {!data ? scope.error
       ? <p role="alert" className="mt-2 text-xs text-status-danger">{draftProblemMessage(scope.error, { fallback: 'No se pudo cargar el alcance del borrador. Revisa la conexión e intenta de nuevo.', forbidden: 'No tienes permiso para ver el alcance del borrador.' })} <button type="button" onClick={onRetry} className="font-semibold underline">Reintentar</button></p>
@@ -366,8 +396,10 @@ function ScopeEditor({ scope, editable, locked, busy, onSave, onRetry }) {
         <fieldset disabled={disabled} className="mt-3"><legend className="text-xs font-semibold">Estaciones</legend>
           {data.stations.map(station => <label key={station.stationId} className="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" checked={selection.stations.includes(station.stationId)} onChange={event => toggle('stations', station.stationId, event.target.checked)} />{station.code} · {station.name}{!station.isActive && <span className="text-status-danger"> (inactiva)</span>}</label>)}
         </fieldset>
-        {editable && locked && <p className="mt-2 text-xs text-text-secondary-light">Para cambiar el alcance, guarda antes los cambios del borrador y de los paquetes.</p>}
-        {editable && <button type="button" disabled={disabled || !changed || selection.services.length === 0 || selection.stations.length === 0} onClick={() => { void onSave({ expectedVersion: data.version, serviceIds: selection.services, stationIds: selection.stations }); }} className={`${buttonClass} mt-3 border-accent-600 text-accent-600`}>{busy ? 'Guardando…' : 'Guardar alcance'}</button>}
+        {editable && locked && <p id={lockedNoteId} className="mt-2 text-xs text-text-secondary-light">Para cambiar el alcance, guarda antes los cambios del borrador y de los paquetes.</p>}
+        {editable && <button type="button" disabled={disabled || !changed || selection.services.length === 0 || selection.stations.length === 0}
+          aria-describedby={locked && !busy ? lockedNoteId : reasonList(scopeWaits).length > 0 ? scopeReasonId : undefined} onClick={() => { void onSave({ expectedVersion: data.version, serviceIds: selection.services, stationIds: selection.stations }); }} className={`${buttonClass} mt-3 border-accent-600 text-accent-600`}>{busy ? 'Guardando…' : 'Guardar alcance'}</button>}
+        {editable && <DisabledReason id={scopeReasonId} reason={scopeWaits} className="mt-1" />}
       </>}
   </section>;
 }
@@ -375,13 +407,16 @@ function ScopeEditor({ scope, editable, locked, busy, onSave, onRetry }) {
 /** The airline's observations and Contratos' answers, also while Finance reviews the draft (1-N15). */
 function Observations({ draft, canReply, busy, onReply }) {
   const [body, setBody] = useState('');
+  const replyReasonId = useId();
+  const replyWaits = !busy && !body.trim() ? 'Escribe la respuesta.' : null;
   async function submit(event) {
     event.preventDefault();
     if ((await onReply(body.trim())).ok) setBody('');
   }
   return <section aria-label="Observaciones" className="mt-5 rounded-lg bg-black/[.03] p-4 dark:bg-white/[.04]"><h3 className="text-sm font-bold">Observaciones de la aerolínea</h3>
     {draft.comments.length ? <ul className="mt-3 space-y-2">{draft.comments.map(comment => <li key={comment.id} className="border-b border-black/5 pb-2 text-sm"><strong>{comment.author}</strong>{!comment.isAirline && <span className="text-xs text-text-secondary-light"> · Respuesta de Contratos</span>}<p>{comment.body}</p><time className="text-xs text-text-secondary-light">{new Date(comment.at).toLocaleString('es-DO')}</time></li>)}</ul> : <p className="mt-2 text-xs text-text-secondary-light">Aún no hay comentarios.</p>}
-    {canReply && <form onSubmit={submit} className="mt-3"><label className="block text-xs font-semibold">Responder a la aerolínea<textarea maxLength={2000} rows={2} value={body} onChange={event => setBody(event.target.value)} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label><button disabled={busy || !body.trim()} className={`${buttonClass} mt-2`}>{busy ? 'Enviando…' : 'Enviar respuesta'}</button></form>}
+    {canReply && <form onSubmit={submit} className="mt-3"><label className="block text-xs font-semibold">Responder a la aerolínea<textarea maxLength={2000} rows={2} value={body} onChange={event => setBody(event.target.value)} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label><button disabled={busy || !body.trim()} aria-describedby={replyWaits ? replyReasonId : undefined} className={`${buttonClass} mt-2`}>{busy ? 'Enviando…' : 'Enviar respuesta'}</button>
+      <DisabledReason id={replyReasonId} reason={replyWaits} className="mt-1" /></form>}
   </section>;
 }
 
@@ -389,9 +424,12 @@ function Observations({ draft, canReply, busy, onReply }) {
  * Discard with a reason (1-B): the version is kept, closed; a never-active contract closes with it. A refusal
  * shows inside the dialog, where the user is looking; a draft that left the list closes it (the page explains).
  */
-function DiscardSection({ draft, busy, locked, onDiscard }) {
+function DiscardSection({ draft, busy, locked, lockedReason = null, onDiscard }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const lockedReasonId = useId();
+  const confirmReasonId = useId();
+  const confirmWaits = !busy && !validReason(reason) ? 'Escribe el motivo (entre 5 y 500 caracteres).' : null;
   const [error, setError] = useState('');
   const close = () => { setOpen(false); setError(''); };
   async function confirm() {
@@ -402,10 +440,12 @@ function DiscardSection({ draft, busy, locked, onDiscard }) {
     else setError(result.message);
   }
   return <div className="mt-6 border-t border-black/10 pt-4 dark:border-white/10">
-    <button type="button" disabled={locked} onClick={() => { setError(''); setOpen(true); }} className="rounded-lg border border-status-danger px-4 py-2 text-sm font-semibold text-status-danger disabled:opacity-50">Descartar borrador</button>
+    <button type="button" disabled={locked} onClick={() => { setError(''); setOpen(true); }} aria-describedby={lockedReason ? lockedReasonId : undefined} className="rounded-lg border border-status-danger px-4 py-2 text-sm font-semibold text-status-danger disabled:opacity-50">Descartar borrador</button>
+    <DisabledReason id={lockedReasonId} reason={lockedReason} className="mt-1" />
     <Modal open={open} onClose={() => { if (!busy) close(); }} tone="danger" title={`Descartar ${draftPhrase(contractCodeLabel(draft.contractCode))}`}
       footer={<><button type="button" disabled={busy} onClick={close} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
-        <button type="button" disabled={busy || !validReason(reason)} onClick={() => { void confirm(); }} className="rounded-lg bg-status-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Descartando…' : 'Descartar'}</button></>}>
+        <button type="button" disabled={busy || !validReason(reason)} onClick={() => { void confirm(); }} aria-describedby={confirmWaits ? confirmReasonId : undefined} className="rounded-lg bg-status-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Descartando…' : 'Descartar'}</button>
+        <DisabledReason id={confirmReasonId} reason={confirmWaits} className="basis-full text-right" /></>}>
       <div className="space-y-3 text-sm">
         {error && <p role="alert" className="rounded-lg bg-status-danger/10 p-3 text-status-danger">{error}</p>}
         <p>La versión queda descartada: sale de Borradores{draft.versionStatus === 'PendingFinanceApproval' ? ' y de la bandeja de Finanzas' : ''} y la aerolínea deja de verla. Nada se borra: queda en el historial del contrato.</p>

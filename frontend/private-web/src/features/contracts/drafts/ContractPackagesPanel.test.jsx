@@ -121,8 +121,12 @@ describe('ContractPackagesPanel', () => {
     expect(within(group).getByText(/incluye 60 \(unidad: minuto\); excedente de 15 por USD 20.00/)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Seleccionar GPU v2' })).not.toBeInTheDocument();
+    // 10-dic: the disabled «Guardar paquetes» says what it waits for.
+    expect(screen.getByRole('button', { name: 'Guardar paquetes' }))
+      .toHaveAccessibleDescription('Marca o quita un paquete: la selección no cambió.');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Seleccionar BAGS v2' }));
     expect(screen.getByRole('button', { name: 'Guardar paquetes' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Guardar paquetes' })).not.toHaveAccessibleDescription();
     await userEvent.click(screen.getByRole('button', { name: 'Guardar paquetes' }));
     await screen.findByText('Paquetes guardados.');
     expect(lastBody().packageVersionIds).toEqual(['bags', 'gpu-v1']);
@@ -314,7 +318,7 @@ describe('ContractPackagesPanel', () => {
 
   it('recovers from a bound-list error and displays the empty state', async () => {
     commercialApi.mockRejectedValueOnce(failure(500)); mount();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es tu conexión.');
     await userEvent.click(screen.getByRole('button', { name: 'Actualizar paquetes' }));
     await screen.findByText('Este contrato no tiene paquetes seleccionados.');
   });

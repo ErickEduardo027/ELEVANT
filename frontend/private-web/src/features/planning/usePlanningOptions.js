@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getPlanningOptions } from '../../services/planningService';
+import { problemReference } from '../../services/problemMessages';
 
 const IDLE_STATE = {
   status: 'idle',
@@ -24,6 +25,9 @@ function safeViewError(message, error, code = 'request-failed') {
   safeError.name = 'PlanningOptionsViewError';
   safeError.status = typeof error?.status === 'number' ? error.status : null;
   safeError.code = code;
+  // The reference support looks up, when it came (10-dic): the panel shows it after a server failure.
+  const traceId = problemReference(error);
+  if (traceId) safeError.traceId = traceId;
   safeError.recoverable = code !== 'unauthorized' && code !== 'forbidden';
   return safeError;
 }
