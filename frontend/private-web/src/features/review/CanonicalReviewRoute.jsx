@@ -461,8 +461,11 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
     },
   ];
 
+  // A failed read says why after its title, as the detail and the history do: the service's own words (a failed server
+  // with its support reference, or the connection), never the server's text (occReviewService.safeError).
+  const queueFailure = queue.status === 'error' && typeof queue.error?.message === 'string' ? queue.error.message.trim() : '';
   const queueLabels = {
-    loading: t('queue.loading'), error: t('queue.error'), retry: t('retry'),
+    loading: t('queue.loading'), error: queueFailure ? `${t('queue.error')} ${queueFailure}` : t('queue.error'), retry: t('retry'),
     empty: rows.length === 0 ? t('queue.empty') : t('queue.filters.empty'),
   };
   // A queue the API cut at 100 says so under the list, outside the table: the note stays when the filter leaves no

@@ -657,15 +657,17 @@ describe('CanonicalReviewRoute as a workbench (template C, U6)', () => {
     },
   );
 
-  it('explains a failed queue read in its own words and reads the queue again with «Reintentar»', async () => {
+  it('explains a failed queue read with the service\'s words and the support reference, and reads it again with «Reintentar»', async () => {
     const user = userEvent.setup();
+    // What occReviewService makes of a 500 with its traceId (B12): the detail and the history show it the same way.
     mocks.queue.mockRejectedValueOnce(Object.assign(
-      new Error('No fue posible cargar la revisión. Comprueba la conexión e intenta nuevamente.'),
+      new Error('Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35a1-01.'),
       { status: 500, code: 'request-failed' }));
     renderRoute();
     const panel = screen.getByRole('region', { name: 'Entregas' });
-    expect(await within(panel).findByRole('alert')).toHaveTextContent(/^No se pudo cargar la cola de revisión\.$/);
-    expect(screen.queryByText(/No fue posible cargar la revisión/)).not.toBeInTheDocument();
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('No se pudo cargar la cola de revisión. Falló el servidor; '
+      + 'no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35a1-01.');
+    expect(within(panel).getByRole('alert')).not.toHaveTextContent(/Internal Server Error|Comprueba la conexión/);
     expect(document.querySelector('[data-occ-stats]')).toBeNull();
 
     await user.click(within(panel).getByRole('button', { name: 'Reintentar' }));

@@ -207,18 +207,21 @@ for (const viewport of SCREEN_VIEWPORTS) {
       await shoot(page, testInfo, `revision-vacia-${viewport.width}`);
     });
 
+    // The queue's title and the service's words for a failed server (B12): never the server's own title.
+    const QUEUE_SERVER_FAILURE = 'No se pudo cargar la cola de revisión. Falló el servidor; no es tu conexión. '
+      + 'Intenta de nuevo y, si sigue, avisa a soporte.';
     test('queue error', async ({ page, isolation }, testInfo) => {
       const api = createScreensApi('error');
       const main = await openOccScreen(page, isolation, { path: PAGE, api, viewport });
       const queue = main.getByRole('region', { name: 'Entregas', exact: true });
-      await expect(queue.getByRole('alert')).toHaveText('No se pudo cargar la cola de revisión.');
+      await expect(queue.getByRole('alert')).toHaveText(QUEUE_SERVER_FAILURE);
       // The server's title never reaches the screen, and no figure is drawn for a queue that did not load.
       await expect(main.getByText('Internal Server Error')).toHaveCount(0);
       await expect(main.getByText('Pendientes visibles')).toHaveCount(0);
       await shoot(page, testInfo, `revision-error-${viewport.width}`);
       await queue.getByRole('button', { name: 'Reintentar' }).click();
       await expect.poll(() => api.readsOf(API_PATHS.reviewQueue)).toBe(2);
-      await expect(queue.getByRole('alert')).toHaveText('No se pudo cargar la cola de revisión.');
+      await expect(queue.getByRole('alert')).toHaveText(QUEUE_SERVER_FAILURE);
     });
   });
 }
