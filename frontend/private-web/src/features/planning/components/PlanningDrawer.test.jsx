@@ -57,6 +57,8 @@ beforeEach(() => {
 });
 
 const STARTED = createPlanningFlight({ operationStatus: 'InProgress' });
+const RELEASE_AFTER_503 = 'No se pudo confirmar la liberación. Reintente: el mismo envío no libera dos veces. Falló el '
+  + 'servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte. Referencia para soporte: 00-4bf92f35-01.';
 const HANDOVER_OPTIONS = {
   turnaroundId: STARTED.turnaroundId, operationId: 'operation-1', operationStatus: 'InProgress',
   currentAssignmentId: 'assignment-agent-1', currentAgentId: 'agent-1', currentAgentName: 'Riley Ramp',
@@ -491,6 +493,7 @@ describe('PlanningDrawer', () => {
     const onStale = vi.fn();
     // fetch rejects with a TypeError when the answer never comes.
     agents.release.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { status: 503, traceId: '00-4bf92f35-01' }))
       .mockRejectedValueOnce(conflict('assignment_changed'))
       .mockResolvedValueOnce(undefined);
     renderDrawer({ flight: createPlanningFlight({ operationStatus: 'Assigned' }), onAgentReleased, onStale });
@@ -499,16 +502,20 @@ describe('PlanningDrawer', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo confirmar la liberación');
     // The same intent after an answer that never came keeps its key, so the server replays it.
     await userEvent.click(screen.getByRole('button', { name: 'Liberar agente' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Otro usuario cambió el agente de la operación');
-    const [first, second] = agents.release.mock.calls;
+    // After a 5xx the release is as uncertain, and the message keeps saying so (10-dic).
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(RELEASE_AFTER_503));
+    await userEvent.click(screen.getByRole('button', { name: 'Liberar agente' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Otro usuario cambió el agente de la operación'));
+    const [first, second, third] = agents.release.mock.calls;
     expect(first).toEqual([STARTED.turnaroundId, { expectedAssignmentId: 'assignment-agent-1',
       idempotencyKey: expect.any(String) }]);
     expect(second[1].idempotencyKey).toBe(first[1].idempotencyKey);
+    expect(third[1].idempotencyKey).toBe(first[1].idempotencyKey);
     expect(onStale).toHaveBeenCalledTimes(1);
 
     await userEvent.click(screen.getByRole('button', { name: 'Liberar agente' }));
     await waitFor(() => expect(onAgentReleased).toHaveBeenCalledTimes(1));
-    expect(agents.release.mock.calls[2][1].idempotencyKey).not.toBe(first[1].idempotencyKey);
+    expect(agents.release.mock.calls[3][1].idempotencyKey).not.toBe(first[1].idempotencyKey);
     confirm.mockRestore();
   });
 
