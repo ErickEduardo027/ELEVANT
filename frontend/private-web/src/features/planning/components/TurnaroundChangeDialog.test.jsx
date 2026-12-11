@@ -371,7 +371,10 @@ describe('TurnaroundChangeDialog (3-A, 3-N19)', () => {
     vi.mocked(changeTurnaroundStatus)
       .mockRejectedValueOnce(Object.assign(problem(500, undefined), { traceId: trace }))
       .mockRejectedValueOnce(problem(503, undefined))
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      // What planningService.js makes of the TypeError of fetch when no answer comes.
+      .mockRejectedValueOnce(Object.assign(new Error('invalid_turnaround_change'), { status: 400,
+        code: 'invalid_turnaround_change' }))
+      .mockRejectedValueOnce(Object.assign(problem(400, 'invalid_turnaround_change'), { message: 'HTTP 400' }));
     renderDialog('divert');
     await userEvent.type(await screen.findByLabelText('Motivo'), 'El vuelo se desvió a Santo Domingo.');
     const confirm = () => screen.getByRole('button', { name: 'Confirmar desvío' });
@@ -386,7 +389,13 @@ describe('TurnaroundChangeDialog (3-A, 3-N19)', () => {
     // Only a call that got no answer asks to check the connection.
     await waitFor(() => expect(confirm()).toBeEnabled());
     await userEvent.click(confirm());
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Revise la conexión'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No se pudo confirmar el cambio: no llegó la '
+      + 'respuesta del servidor. Revise la conexión y reintente con los mismos datos para comprobar si quedó guardado.'));
+    // The refusal of the server still speaks of the data, and the whole intent used one key.
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    await userEvent.click(confirm());
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Revise los números de vuelo'));
+    expect(new Set(changeTurnaroundStatus.mock.calls.map(([, , headers]) => headers.idempotencyKey)).size).toBe(1);
   });
 
   it('writes the server failure in English inside a translated scope', async () => {

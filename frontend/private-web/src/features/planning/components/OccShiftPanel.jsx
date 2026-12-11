@@ -5,6 +5,7 @@ import { utcToStationLocalInput } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { problemMessage } from '../../../services/problemMessages';
 import { hasReason, reasonSentence } from '../../../components/reasonList';
+import { useMinuteClock } from '../../maps/core/useMinuteClock';
 import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccSelectField, OccTextareaField, OccTextField } from '../../occ-ui/OccField';
 import {
@@ -43,31 +44,42 @@ function minutesFrom(workDate, moment) {
 }
 
 /**
- * The flight's planned operation in minutes from the start of `workDate` (`{ from, until }`; past 1440 is the next
- * day), the window a shift must cover (OccShiftCoveragePolicy.CoversInterval); null without a complete window.
+ * The flight's planned operation in minutes from the start of `workDate` (`{ from, until, remaining }`; past 1440 is
+ * the next day), the window a shift must cover (OccShiftCoveragePolicy.CoversInterval); null without a complete window.
+ * With `now` (milliseconds), once the planned start has passed and until the planned end, it is what is left of the
+ * operation from now (`remaining`), as the server judges whether a shift the agent already has lets them work it
+ * (OccShiftCoveragePolicy.WindowToCover). To program a shift the server requires the whole operation: no `now`.
  */
-function flightWindow(flight, workDate) {
+function flightWindow(flight, workDate, now = null) {
   const timeZone = flight?.station?.ianaTimeZone;
-  const from = minutesFrom(workDate, localMoment(flight?.operation?.plannedStartAt, timeZone));
-  const until = minutesFrom(workDate, localMoment(flight?.operation?.plannedEndAt, timeZone, true));
-  return from === null || until === null || until <= from ? null : { from, until };
+  const { plannedStartAt, plannedEndAt } = flight?.operation ?? {};
+  const remaining = now !== null && Date.parse(plannedStartAt) < now && now < Date.parse(plannedEndAt);
+  const from = minutesFrom(workDate, localMoment(remaining ? new Date(now).toISOString() : plannedStartAt, timeZone));
+  const until = minutesFrom(workDate, localMoment(plannedEndAt, timeZone, true));
+  return from === null || until === null || until <= from ? null : { from, until, remaining };
 }
+
+/** No shift covers the window: it lasts more than the 16 hours the server takes. */
+const exceedsShift = window => Boolean(window) && window.until - window.from > MAX_SHIFT_MINUTES;
 
 /**
  * The hours «Ajustar turno del día» proposes (3-E): the agent's shift widened to cover the flight, so it keeps covering
- * what the shift already holds (the server checks it: `shift_uncovers_work`). When that would exceed sixteen hours, or
- * the flight's window is unknown, it proposes the flight's window; the agent's shift otherwise.
+ * what the shift already holds (the server checks it: `shift_uncovers_work`). When that would exceed sixteen hours it
+ * proposes the flight's window, and the agent's shift as it is when no shift of that day covers the window or it is
+ * unknown. Of an operation already late it covers what is left (`now`).
  */
-function coveringHours(shift, flight) {
+function coveringHours(shift, flight, now) {
   const start = clockMinutes(shift.startsAtLocal) ?? 0;
   const end = start + (shiftDurationMinutes(shift.startsAtLocal, shift.endsAtLocal) ?? 0);
-  const toCover = flightWindow(flight, shift.workDate);
-  if (!toCover) return { start: clockText(start), end: clockText(end) };
+  const toCover = flightWindow(flight, shift.workDate, now);
+  if (!toCover || exceedsShift(toCover)) return { start: clockText(start), end: clockText(end) };
   const wideStart = Math.min(start, toCover.from);
   const wideEnd = Math.max(end, toCover.until);
   if (wideStart >= 0 && wideStart < MINUTES_PER_DAY && wideEnd - wideStart <= MAX_SHIFT_MINUTES)
     return { start: clockText(wideStart), end: clockText(wideEnd) };
-  return { start: clockText(toCover.from), end: clockText(toCover.until) };
+  const ownDay = toCover.from >= 0 && toCover.from < MINUTES_PER_DAY;
+  return ownDay ? { start: clockText(toCover.from), end: clockText(toCover.until) }
+    : { start: clockText(start), end: clockText(end) };
 }
 
 /**
@@ -102,7 +114,7 @@ function agentOptions(agents, t) {
 
 /**
  * What a failed «Programar turno» means. After the panel checked the hours against the flight on screen, a 409 without
- * a code means the server saw another flight or agent; only an answer that never came is retried with the same data.
+ * a code means the server saw another flight or agent; only an answer that never came (no status, or a 408) says so.
  */
 function programFailure(failure, sent, t) {
   const status = failure?.status;
@@ -111,7 +123,9 @@ function programFailure(failure, sent, t) {
   if (status === 404) return t('shift.notFound');
   if (status === 409) return t('shift.conflict', sent);
   if (status === 400) return t('shift.invalid');
+  if (status === 429) return t('shift.tooManyRequests');
   if (typeof status === 'number' && status >= 500) return t('shift.serverError');
+  if (typeof status === 'number' && status >= 400 && status !== 408) return t('shift.rejected');
   return t('shift.error');
 }
 
@@ -130,7 +144,9 @@ const LOADING_SHIFT = Object.freeze({ status: 'loading', shift: null });
  * 10-dic: each field says before sending what the server would refuse (features/schedules/shiftRules.js: equal times,
  * more than 16 hours) and whether the shift covers the flight's planned operation, with the hours of both; a shift
  * that crosses midnight says when it ends. The agent is chosen in a list that also names the agents a shift does not
- * help, with why, and the button says what it waits for.
+ * help, with why, and the button says what it waits for. Hours that do not cover the flight stop a shift being
+ * programmed, as the server does; adjusting only warns, because the server takes them (ShiftAdjustmentRules.Check) and
+ * judges the agent against what is left of a late operation. An operation over 16 hours says that no shift covers it.
  */
 export default function OccShiftPanel({ flight, optionsState, requestedAgent = null, onProgrammed, onStale }) {
   const { t, locale } = useTranslation(planningMessages);
@@ -139,6 +155,8 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   const hoursId = `${ids}-hours`;
   const endNoteId = `${ids}-end`;
   const windowId = `${ids}-window`;
+  const startWarningId = `${ids}-start-warning`;
+  const endWarningId = `${ids}-end-warning`;
   const [agentId, setAgentId] = useState('');
   const [startsAtLocal, setStartsAtLocal] = useState('');
   const [endsAtLocal, setEndsAtLocal] = useState('');
@@ -156,6 +174,7 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   const plannedStartAt = flight?.operation?.plannedStartAt;
   const plannedEndAt = flight?.operation?.plannedEndAt;
   const timeZone = flight?.station?.ianaTimeZone;
+  const now = useMinuteClock();
   // The latest flight, for the hours proposed when a shift read in flight arrives.
   const flightRef = useRef(flight);
   useEffect(() => { flightRef.current = flight; });
@@ -198,7 +217,7 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       .then(shift => {
         if (controller.signal.aborted) return;
         setShiftAnswer({ request: shiftRequest, status: 'found', shift });
-        const proposed = coveringHours(shift, flightRef.current);
+        const proposed = coveringHours(shift, flightRef.current, Date.now());
         setStartsAtLocal(proposed.start);
         setEndsAtLocal(proposed.end);
         setPresetId('');
@@ -232,16 +251,22 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       reasons: reasonSentence(shiftRefusal(chosen, t)) });
   }
 
-  // The hours against the rules of every shift and against the flight's operation on the shift's day.
-  const toCover = flightWindow(flight, shift?.workDate ?? flight.operationDate);
+  // The hours against the rules of every shift and against the flight's operation on the shift's day: the whole
+  // operation to program a shift, what is left of it to adjust one.
+  const toCover = flightWindow(flight, shift?.workDate ?? flight.operationDate, shift ? now : null);
   // The server programs a shift only on the turnaround's day, for an operation that starts that day.
   const otherDay = Boolean(!shift && toCover && (toCover.from < 0 || toCover.from >= MINUTES_PER_DAY));
+  // More than 16 hours: no hours cover it, so neither field asks to widen the shift.
+  const longOperation = !otherDay && exceedsShift(toCover);
+  const operationDuration = longOperation ? formatShiftDuration(toCover.until - toCover.from) : '';
+  // A flight the server programs no shift for says only that: no hours would help.
+  const noShiftForFlight = !shift && (!toCover || otherDay || longOperation);
   const hoursProblem = shiftHoursProblem(startsAtLocal, endsAtLocal);
-  const coverage = toCover && !otherDay
+  const coverage = toCover && !otherDay && !longOperation
     ? shiftWindowCoverage(startsAtLocal, endsAtLocal, toCover.from, toCover.until) : null;
   const crossesMidnight = !hoursProblem && shiftEndsNextDay(startsAtLocal, endsAtLocal);
   const duration = hoursProblem?.code === 'too_long' ? formatShiftDuration(hoursProblem.minutes) : '';
-  const hoursText = hoursProblem?.code === 'same_time' ? t('shift.sameTime')
+  const hoursText = !shift && longOperation ? '' : hoursProblem?.code === 'same_time' ? t('shift.sameTime')
     : hoursProblem ? t('shift.tooLong', { duration }) : '';
   // «09:30», or «07:30 del día siguiente» for a minute past the shift's day.
   const when = minutes => {
@@ -250,26 +275,30 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
     if (day > 0) return t('shift.nextDay', { clock });
     return day < 0 ? t('shift.previousDay', { clock }) : clock;
   };
-  const startError = coverage?.startsLate ? t('shift.startsLate', { shift: when(coverage.start),
-    flight: when(toCover.from), clock: clockText(toCover.from) }) : '';
-  const endError = coverage?.endsEarly ? t('shift.endsEarly', { shift: when(coverage.end),
+  const startText = coverage?.startsLate ? t(toCover.remaining ? 'shift.startsLateRemaining' : 'shift.startsLate', {
+    shift: when(coverage.start), flight: when(toCover.from), clock: clockText(toCover.from) }) : '';
+  const endText = coverage?.endsEarly ? t('shift.endsEarly', { shift: when(coverage.end),
     flight: when(toCover.until), clock: clockText(toCover.until) }) : '';
+  // Programming, the field holds an error; adjusting, a warning that stops nothing.
+  const startError = shift ? '' : startText;
+  const endError = shift ? '' : endText;
+  const startWarning = shift ? startText : '';
+  const endWarning = shift ? endText : '';
   const operationDay = otherDay ? utcToStationLocalInput(plannedStartAt, timeZone).slice(0, 10) : '';
 
-  // Why the button waits: never a silent disabled button (10-dic). A flight the server programs no shift for says only
-  // that: no hours would help.
-  const noShiftForFlight = !shift && (!toCover || otherDay);
+  // Why the button waits: never a silent disabled button (10-dic).
   const missing = [
     !agentId && t('shift.needAgent'),
     agentProblem && t('shift.needOtherAgent'),
     Boolean(agentId) && agentShift.status === 'loading' && t('shift.waitShift'),
     !shift && !toCover && t('shift.noWindowReason'),
     otherDay && t('shift.otherDayReason'),
+    !shift && longOperation && t('shift.longOperationReason', { duration: operationDuration }),
     ...(noShiftForFlight ? [] : [
       (!startsAtLocal || !endsAtLocal) && t('shift.needHours'),
       hoursProblem?.code === 'same_time' && t('shift.fixSameTime'),
       hoursProblem?.code === 'too_long' && t('shift.fixTooLong', { duration }),
-      coverage && !coverage.covers && t('shift.fixCoverage'),
+      !shift && coverage && !coverage.covers && t('shift.fixCoverage'),
     ]),
     otherTerminal && t('shift.fixTerminal'),
     Boolean(shift) && !validReason(trimmedReason) && t('shift.needReason'),
@@ -341,6 +370,7 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
     else void program();
   }
 
+  const showsWindow = Boolean(toCover) && !longOperation;
   const describedBy = (...items) => items.filter(Boolean).join(' ') || undefined;
   return (
     <form ref={formRef} onSubmit={submit} aria-label={shift ? t('shift.adjustTitle') : t('shift.formLabel')} className="space-y-3 rounded-xl border border-accent-600/20 bg-accent-600/[0.04] p-3">
@@ -387,19 +417,29 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
         <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
           <OccTextField type="time" step="60" required label={t('shift.start')} value={startsAtLocal}
             error={startError || undefined} aria-invalid={hoursText ? true : undefined}
-            aria-describedby={describedBy(hoursText && hoursId, toCover && windowId)}
+            aria-describedby={describedBy(hoursText && hoursId, startWarning && startWarningId, showsWindow && windowId)}
             onChange={event => { setStartsAtLocal(event.target.value); setPresetId(''); }} />
           <OccTextField type="time" step="60" required label={t('shift.end')} value={endsAtLocal}
             error={endError || undefined} aria-invalid={hoursText ? true : undefined}
-            aria-describedby={describedBy(hoursText && hoursId, crossesMidnight && endNoteId, toCover && windowId)}
+            aria-describedby={describedBy(hoursText && hoursId, endWarning && endWarningId, crossesMidnight && endNoteId,
+              showsWindow && windowId)}
             onChange={event => { setEndsAtLocal(event.target.value); setPresetId(''); }} />
         </div>
         {hoursText && <p id={hoursId} role="alert" data-shift-hours-problem=""
           className="text-xs font-medium text-occ-danger">{hoursText}</p>}
+        {(startWarning || endWarning) && <div role="status" data-shift-coverage-warning=""
+          className="space-y-1 text-xs font-semibold text-status-warning">
+          {startWarning && <p id={startWarningId}>{startWarning}</p>}
+          {endWarning && <p id={endWarningId}>{endWarning}</p>}
+          <p>{t('shift.adjustUncovered')}</p>
+        </div>}
         {crossesMidnight && <p id={endNoteId} className="text-xs text-occ-muted">
           {t('shift.overnight', { end: clockText(clockMinutes(endsAtLocal)) })}</p>}
-        {toCover && <p id={windowId} className="text-xs text-occ-muted">
-          {t('shift.window', { start: when(toCover.from), end: when(toCover.until) })}</p>}
+        {showsWindow && <p id={windowId} className="text-xs text-occ-muted">
+          {t(toCover.remaining ? 'shift.windowRemaining' : 'shift.window',
+            { start: when(toCover.from), end: when(toCover.until) })}</p>}
+        {longOperation && <p role="status" className="text-xs font-semibold text-status-warning">
+          {t(shift ? 'shift.longOperationAdjust' : 'shift.longOperation', { duration: operationDuration })}</p>}
         {!shift && !toCover && <p className="text-xs font-semibold text-status-warning">{t('shift.noWindow')}</p>}
         {otherDay && <p className="text-xs font-semibold text-status-warning">{t('shift.otherDay', {
           date: formatPlanningDate(operationDay, locale),

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import OccShiftPanel from './OccShiftPanel';
@@ -187,6 +187,12 @@ describe('OccShiftPanel', () => {
       + 'a soporte.', 0],
     [{ status: null, code: 'request-failed' }, 'No se pudo confirmar el turno: no llegó la respuesta del servidor. '
       + 'Reintente con los mismos datos para comprobar si quedó guardado.', 0],
+    [{ status: 408 }, 'No se pudo confirmar el turno: no llegó la respuesta del servidor. Reintente con los mismos datos '
+      + 'para comprobar si quedó guardado.', 0],
+    // The server answered: neither says the answer never came.
+    [{ status: 429 }, 'El servidor recibió demasiadas solicitudes. Espere unos segundos e intente de nuevo.', 0],
+    [{ status: 422 }, 'El servidor no aceptó la solicitud. Actualice la planificación e intente de nuevo; si sigue, '
+      + 'avise a soporte.', 0],
     [{ status: 403 }, 'Ya no tiene permiso para programar turnos.', 0],
   ])('says what a failed «Programar turno» means (%o)', async (failure, message, reads) => {
     vi.mocked(programPlanningShift).mockRejectedValue(failure);
@@ -194,7 +200,7 @@ describe('OccShiftPanel', () => {
     render(<OccShiftPanel flight={flight} optionsState={shiftOnlyOptions} onStale={onStale} />);
     await chooseAgent();
     await userEvent.click(screen.getByRole('button', { name: 'Programar turno' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(onStale).toHaveBeenCalledTimes(reads);
   });
 });
@@ -285,6 +291,23 @@ describe('OccShiftPanel checks the hours before sending (10-dic)', () => {
       + 'cubra.')).toBeInTheDocument();
     expect(reasonsOf(screen.getByRole('button', { name: 'Programar turno' })))
       .toBe('El vuelo no tiene horario de operación planificado.');
+  });
+
+  it('says that no shift covers an operation over 16 hours, instead of asking for hours that cannot be', async () => {
+    const overnight = withOperation('2026-08-19T16:00:00-04:00', '2026-08-20T10:00:00-04:00');
+    render(<OccShiftPanel flight={overnight} optionsState={shiftOnlyOptions} />);
+    await chooseAgent();
+    const submit = screen.getByRole('button', { name: 'Programar turno' });
+    const only = () => {
+      expect(screen.getByText('La operación del vuelo dura 18 h y un turno, como máximo 16 horas: ningún turno la cubre '
+        + 'completa, así que aquí no se puede programar. Revise las horas del vuelo.')).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(reasonsOf(submit)).toBe('La operación del vuelo dura 18 h: ningún turno la cubre (máximo 16 h).');
+    };
+    only();
+    await typeHours('16:00', '08:00');
+    only();
+    expect(screen.queryByText(/extienda el fin/)).not.toBeInTheDocument();
   });
 
   it('says what the button waits for: the agent, the read of their shift and the hours', async () => {
@@ -379,7 +402,7 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
       expectedVersion: 'AAAAAAAAB9I=' }, expect.any(String)));
   });
 
-  it('warns when the new hours no longer cover the flight, and does not send them', async () => {
+  it('warns when the new hours do not cover the flight, and still sends them: the server takes them', async () => {
     vi.mocked(getOccAgentShift).mockResolvedValue(SHIFT);
     render(<OccShiftPanel flight={flight} optionsState={shiftOnlyOptions} />);
     await chooseAgent();
@@ -388,13 +411,36 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     await userEvent.clear(endField(within(form)));
     await userEvent.type(endField(within(form)), '13:00');
 
-    expect(within(form).getByRole('alert')).toHaveTextContent('El turno termina a las 13:00 y la operación del vuelo, a '
-      + 'las 14:30: extienda el fin hasta las 14:30 o más tarde.');
+    expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
+    const warning = within(within(form).getByRole('status'));
+    expect(warning.getByText('El turno termina a las 13:00 y la operación del vuelo, a las 14:30: extienda el fin hasta las '
+      + '14:30 o más tarde.')).toBeInTheDocument();
+    expect(warning.getByText('Puede ajustar el turno así, pero el agente no podrá recibir este vuelo.')).toBeInTheDocument();
+    expect(endField(within(form))).not.toHaveAttribute('aria-invalid');
+    expect(endField(within(form))).toHaveAccessibleDescription(expect.stringContaining('extienda el fin hasta las 14:30'));
     const submit = within(form).getByRole('button', { name: 'Ajustar turno' });
-    expect(submit).toBeDisabled();
-    expect(reasonsOf(submit)).toBe('Corrija las horas: el turno no cubre toda la operación del vuelo.');
+    expect(submit).toBeEnabled();
+    vi.mocked(adjustHumanResourcesShift).mockResolvedValue({ id: 'shift-1' });
     await userEvent.click(submit);
-    expect(adjustHumanResourcesShift).not.toHaveBeenCalled();
+    await waitFor(() => expect(adjustHumanResourcesShift).toHaveBeenCalledWith('shift-1', {
+      startsAtLocal: '08:00:00', endsAtLocal: '13:00:00', reason: 'Cubre el vuelo de la tarde',
+      expectedVersion: SHIFT.version }, expect.any(String)));
+  });
+
+  it('adjusts a shift that cannot cover an operation over 16 hours, saying so', async () => {
+    vi.mocked(getOccAgentShift).mockResolvedValue({ ...SHIFT, startsAtLocal: '14:00:00', endsAtLocal: '22:00:00' });
+    render(<OccShiftPanel flight={withOperation('2026-08-19T16:00:00-04:00', '2026-08-20T10:00:00-04:00')}
+      optionsState={shiftOnlyOptions} />);
+    await chooseAgent();
+    const form = await screen.findByRole('form', { name: 'Ajustar turno del día' });
+    // The shift stays as it is: no hours would cover the flight.
+    expect(startField(within(form))).toHaveValue('14:00');
+    expect(endField(within(form))).toHaveValue('22:00');
+    expect(within(form).getByText(/Cubrir la operación del vuelo pide 18 h y un turno dura como máximo 16 horas/))
+      .toBeInTheDocument();
+    expect(within(form).queryByText(/extienda el fin/)).not.toBeInTheDocument();
+    await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Cubre otro vuelo');
+    expect(within(form).getByRole('button', { name: 'Ajustar turno' })).toBeEnabled();
   });
 
   it('turns «Programar turno» into the adjustment when the agent already has a shift that day', async () => {
@@ -494,5 +540,46 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     await chooseAgent();
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya no tiene permiso para programar turnos.');
     expect(screen.queryByRole('button', { name: /Programar turno|Ajustar turno/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('OccShiftPanel adjusts a shift for an operation already late (OccShiftCoveragePolicy.WindowToCover)', () => {
+  // 15:00 local of 19 August: the operation was planned from 06:00 to 23:00 and has not started.
+  beforeEach(() => { vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-08-19T15:00:30-04:00')); });
+  afterEach(() => { vi.restoreAllMocks(); });
+  const late = withOperation('2026-08-19T06:00:00-04:00', '2026-08-19T23:00:00-04:00');
+
+  it('proposes and asks only for what is left of it', async () => {
+    vi.mocked(getOccAgentShift).mockResolvedValue({ ...SHIFT, startsAtLocal: '14:00:00', endsAtLocal: '22:00:00' });
+    vi.mocked(adjustHumanResourcesShift).mockResolvedValue({ id: 'shift-1' });
+    render(<OccShiftPanel flight={late} optionsState={shiftOnlyOptions} />);
+    await chooseAgent();
+    const form = await screen.findByRole('form', { name: 'Ajustar turno del día' });
+    expect(startField(within(form))).toHaveValue('14:00');
+    expect(endField(within(form))).toHaveValue('23:00');
+    expect(within(form).getByText('La operación ya debió empezar. Para recibir el vuelo, el turno debe cubrir lo que queda: '
+      + 'de 15:00 a 23:00, hora local de la estación.')).toBeInTheDocument();
+    expect(within(form).queryByText(/Puede ajustar el turno así/)).not.toBeInTheDocument();
+
+    await userEvent.clear(startField(within(form)));
+    await userEvent.type(startField(within(form)), '16:00');
+    expect(within(form).getByText('El turno empieza a las 16:00 y la operación del vuelo ya debió empezar: para cubrir lo '
+      + 'que queda, adelante el inicio a las 15:00 o antes.')).toBeInTheDocument();
+    await userEvent.clear(startField(within(form)));
+    await userEvent.type(startField(within(form)), '14:00');
+    await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'El vuelo sigue en tierra');
+    await userEvent.click(within(form).getByRole('button', { name: 'Ajustar turno' }));
+    await waitFor(() => expect(adjustHumanResourcesShift).toHaveBeenCalledWith('shift-1', {
+      startsAtLocal: '14:00:00', endsAtLocal: '23:00:00', reason: 'El vuelo sigue en tierra',
+      expectedVersion: SHIFT.version }, expect.any(String)));
+  });
+
+  it('still asks for the whole operation to program a new shift, as the server does', async () => {
+    render(<OccShiftPanel flight={withOperation('2026-08-19T14:00:00-04:00', '2026-08-19T18:00:00-04:00')}
+      optionsState={shiftOnlyOptions} />);
+    await chooseAgent();
+    await typeHours('15:00', '23:00');
+    expect(screen.getByRole('alert')).toHaveTextContent('adelante el inicio a las 14:00 o antes.');
+    expect(screen.getByRole('button', { name: 'Programar turno' })).toBeDisabled();
   });
 });

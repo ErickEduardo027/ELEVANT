@@ -9,6 +9,7 @@ import { hasReason } from '../../../components/reasonList';
 import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccTextareaField } from '../../occ-ui/OccField';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
+import { unansweredCall } from '../unansweredCall';
 import OccAssignmentPanel from './OccAssignmentPanel';
 import {
   handOverOccOperation, loadOccAttendanceAssignments, loadOccHandoverOptions, releaseOccOperationAgent,
@@ -95,8 +96,8 @@ function ReleaseAgent({ flight, onReleased, onStale }) {
     const expectedAssignmentId = flight.assignedAgents[0].assignmentId ?? null;
     try {
       await release.current.run('release', [flight.turnaroundId, expectedAssignmentId], key =>
-        releaseOccOperationAgent(flight.turnaroundId,
-          expectedAssignmentId ? { expectedAssignmentId, idempotencyKey: key } : {}));
+        unansweredCall(() => releaseOccOperationAgent(flight.turnaroundId,
+          expectedAssignmentId ? { expectedAssignmentId, idempotencyKey: key } : {})));
       setState({ status: 'idle', error: null });
       onReleased();
     } catch (error) {
@@ -111,7 +112,8 @@ function ReleaseAgent({ flight, onReleased, onStale }) {
         className="min-h-11 rounded-lg border border-status-danger/40 px-3 text-xs font-semibold text-status-danger disabled:opacity-50">
         {state.status === 'submitting' ? t('drawer.releasing') : t('drawer.releaseAgent')}</button>
       {state.error && <p role="alert" className="text-xs text-status-danger">
-        {agentProblem(state.error, t('drawer.releaseError'), planningServerError(t))}</p>}
+        {agentProblem(state.error, t('drawer.releaseError'),
+          planningServerError(t, { context: t('drawer.releaseError') }))}</p>}
     </div>
   );
 }
@@ -142,7 +144,7 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
   useEffect(() => {
     if (!visible) return undefined;
     const controller = new AbortController();
-    loadOccHandoverOptions(flight.turnaroundId, { signal: controller.signal })
+    unansweredCall(() => loadOccHandoverOptions(flight.turnaroundId, { signal: controller.signal }))
       .then(data => { if (!controller.signal.aborted) setAnswer({ request, status: 'success', data, error: null }); })
       .catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
@@ -184,7 +186,7 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
     setSubmit({ status: 'submitting', error: null });
     try {
       const result = await handover.current.run('handover', [flight.turnaroundId, command],
-        key => handOverOccOperation(flight.turnaroundId, command, key));
+        key => unansweredCall(() => handOverOccOperation(flight.turnaroundId, command, key)));
       const name = eligible.find(agent => agent.id === result.agentId)?.displayName ?? '';
       setSubmit({ status: 'idle', error: null });
       setAgentId('');
@@ -231,7 +233,8 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
           <OccTextareaField label={t('drawer.handoverReason')} hint={t('drawer.handoverReasonHint')} value={reason}
             maxLength={500} rows={2} onChange={event => setReason(event.target.value)} />
           {submit.error && <p role="alert" className="text-xs text-status-danger">
-            {agentProblem(submit.error, t('drawer.handoverError'), planningServerError(t))}</p>}
+            {agentProblem(submit.error, t('drawer.handoverError'),
+              planningServerError(t, { context: t('drawer.handoverError') }))}</p>}
           <div className="flex flex-col items-start gap-1">
             <OccButton type="submit" variant="primary" disabled={hasReason(missing)} disabledReason={missing}
               busy={submit.status === 'submitting'} busyLabel={t('drawer.handoverSubmitting')}>

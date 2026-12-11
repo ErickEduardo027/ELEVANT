@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { normalizedCharterAirline } from '@elevant/api-client';
 import { createCharterAirline, createManualTurnaround, getManualTurnaroundOptions } from '../../../services/planningService';
 import { BUSINESS_TIME_ZONE } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
@@ -10,6 +11,7 @@ import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccTextField } from '../../occ-ui/OccField';
 import { planningMessages, planningServerError, TURNAROUND_PROBLEM_MESSAGES } from '../planningMessages';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
+import { unansweredCall } from '../unansweredCall';
 import {
   airportOptions, arrivalTimeError, departureTimeError, flightNumberError, flightRuleReasons, missingReason,
 } from './flightFormFields';
@@ -53,7 +55,8 @@ function CharterAirlineForm({ onCreated, onExisting, onCancel }) {
     setError('');
     try {
       const created = await keys.current.run('create-charter-airline', command,
-        idempotencyKey => createCharterAirline(command, idempotencyKey));
+        idempotencyKey => unansweredCall(() => createCharterAirline(command, idempotencyKey),
+          () => normalizedCharterAirline(command)));
       setStatus('idle');
       onCreated(created);
     } catch (failure) {
@@ -62,7 +65,8 @@ function CharterAirlineForm({ onCreated, onExisting, onCancel }) {
         setError(onExisting(command) ?? '');
         return;
       }
-      setError(problemMessage(failure, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t) }));
+      setError(problemMessage(failure, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t),
+        fallback: t('manual.charterAirlineError') }));
     }
   }
 
@@ -129,6 +133,8 @@ function failureOf(error, sent) {
   if (status === 400) return { key: 'manual.invalidRequest' };
   if (status === 429) return { key: 'manual.tooManyRequests' };
   if (status !== null && status >= 500) return { key: 'manual.serverError' };
+  // Any other refusal was an answer; a 408 is the server tired of waiting for the request, like no answer at all.
+  if (status !== null && status >= 400 && status !== 408) return { key: 'manual.rejected' };
   return { key: 'manual.error' };
 }
 

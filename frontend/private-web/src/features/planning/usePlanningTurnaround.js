@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { normalizedTurnaroundReschedule, normalizedTurnaroundStatusChange } from '@elevant/api-client';
 import { createCommandKeyHolder } from '../../services/commandKeys';
 import { changeTurnaroundStatus, getTurnaround, rescheduleTurnaround } from '../../services/planningService';
+import { unansweredCall } from './unansweredCall';
 
 const OUTCOMES = Object.freeze({ cancel: 'Cancelled', divert: 'Diverted' });
 
@@ -65,8 +67,10 @@ export function usePlanningTurnaround(turnaroundId) {
     setSubmitting(true);
     try {
       const result = await keys.current.run(action, command, (idempotencyKey, ifMatch) => action === 'reschedule'
-        ? rescheduleTurnaround(turnaroundId, command, { ifMatch, idempotencyKey })
-        : changeTurnaroundStatus(turnaroundId, command, { ifMatch, idempotencyKey }),
+        ? unansweredCall(() => rescheduleTurnaround(turnaroundId, command, { ifMatch, idempotencyKey }),
+          () => normalizedTurnaroundReschedule(command))
+        : unansweredCall(() => changeTurnaroundStatus(turnaroundId, command, { ifMatch, idempotencyKey }),
+          () => normalizedTurnaroundStatusChange(command)),
       // The ETag is taken at the first attempt of the intent: a retry sends the same headers with the same body.
       () => etagRef.current);
       if (mounted.current) {

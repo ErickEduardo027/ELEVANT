@@ -489,7 +489,9 @@ describe('PlanningDrawer', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const onAgentReleased = vi.fn();
     const onStale = vi.fn();
-    agents.release.mockRejectedValueOnce(Object.assign(new Error('network'), { status: undefined }))
+    // What occCoverageService.js makes of the TypeError of fetch when no answer comes.
+    agents.release.mockRejectedValueOnce(Object.assign(new Error('expected_version_required'), { status: 400,
+      code: 'expected_version_required' }))
       .mockRejectedValueOnce(conflict('assignment_changed'))
       .mockResolvedValueOnce(undefined);
     renderDrawer({ flight: createPlanningFlight({ operationStatus: 'Assigned' }), onAgentReleased, onStale });
@@ -592,6 +594,30 @@ describe('PlanningDrawer', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('El agente ya no es elegible para lo que queda de la operación');
     await waitFor(() => expect(agents.options).toHaveBeenCalledTimes(2));
     expect(onStale).toHaveBeenCalledTimes(1);
+  });
+
+  it('repeats a handover whose answer was lost with the same key, and never calls it wrong data (10-dic)', async () => {
+    agents.options.mockResolvedValue(HANDOVER_OPTIONS);
+    agents.handOver
+      .mockRejectedValueOnce(Object.assign(new Error('invalid_handover'), { status: 400, code: 'invalid_handover' }))
+      .mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { status: 503 }))
+      .mockResolvedValueOnce({ agentId: 'agent-2' });
+    const onAgentHandedOver = vi.fn();
+    renderDrawer({ flight: STARTED, onAgentHandedOver });
+    const form = await screen.findByRole('form', { name: 'Relevar agente' });
+    await chooseHandoverAgent(form, 'Ximena Ramp');
+    await userEvent.type(within(form).getByLabelText('Motivo del relevo'), 'Riley terminó su turno.');
+    const submit = within(form).getByRole('button', { name: 'Relevar agente' });
+    const uncertain = 'No se pudo confirmar el relevo. Reintente con los mismos datos para comprobar el resultado.';
+    await userEvent.click(submit);
+    expect((await within(form).findByRole('alert')).textContent).toBe(uncertain);
+    // After a 5xx the result is as uncertain, and the message keeps saying so.
+    await userEvent.click(submit);
+    await waitFor(() => expect(within(form).getByRole('alert')).toHaveTextContent(`${uncertain} Falló el servidor; no es su `
+      + 'conexión.'));
+    await userEvent.click(submit);
+    await waitFor(() => expect(onAgentHandedOver).toHaveBeenCalledTimes(1));
+    expect(new Set(agents.handOver.mock.calls.map(([, , key]) => key)).size).toBe(1);
   });
 
   it('shows the empty, recoverable-error and unauthorized states of the handover (3-F)', async () => {

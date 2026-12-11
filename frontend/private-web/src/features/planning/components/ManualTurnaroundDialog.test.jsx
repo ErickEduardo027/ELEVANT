@@ -309,6 +309,7 @@ describe('ManualTurnaroundDialog', () => {
       [failure(400), 'El servidor no aceptó los datos del vuelo. Revise los números de vuelo, los aeropuertos y las horas e intente de nuevo.'],
       [failure(429), 'El servidor recibió demasiadas solicitudes. Espere unos segundos e intente de nuevo con los mismos datos.'],
       [failure(503), 'Falló el servidor; no es su conexión. Intente de nuevo con los mismos datos y, si sigue, avise a soporte.'],
+      [failure(422), 'El servidor no aceptó la solicitud. Cierre y abra de nuevo «Nuevo vuelo» e intente otra vez; si sigue, avise a soporte.'],
       [failure(401), 'La sesión terminó. Inicie sesión nuevamente.'],
       [failure(403), 'Ya no tiene permiso para crear vuelos en esta estación.'],
       [new Error('network unavailable'), 'No se pudo confirmar el vuelo: no llegó la respuesta del servidor. Reintente con '
@@ -385,6 +386,33 @@ describe('ManualTurnaroundDialog', () => {
 
     expect(await within(form).findByRole('alert')).toHaveTextContent('el código OACI de 3 letras');
     expect(createManualTurnaround).not.toHaveBeenCalled();
+  });
+
+  it('reads a lost answer of the charter carrier as no answer, not as wrong data, and keeps its key', async () => {
+    vi.mocked(getManualTurnaroundOptions).mockResolvedValue({ ...options, charterAirlines: [] });
+    // What planningService.js makes of a TypeError of fetch, and of a body the client refuses.
+    vi.mocked(createCharterAirline).mockImplementation(() => Promise.reject(
+      Object.assign(new Error('invalid_charter_airline'), { status: 400, code: 'invalid_charter_airline' })));
+    renderDialog();
+    await loaded();
+    await userEvent.click(screen.getByLabelText('Vuelo charter (aerolínea sin contrato)'));
+    await userEvent.click(screen.getByRole('button', { name: '¿No está la aerolínea? Darla de alta' }));
+    const form = screen.getByRole('group', { name: 'Alta mínima de aerolínea charter' });
+    const register = within(form).getByRole('button', { name: 'Dar de alta' });
+    await userEvent.type(within(form).getByLabelText('Nombre de la aerolínea'), 'Sky High Charter');
+    await userEvent.type(within(form).getByLabelText('Código OACI (3 letras)'), 'SH');
+    await userEvent.click(register);
+    expect(await within(form).findByRole('alert')).toHaveTextContent('el código OACI de 3 letras');
+
+    await userEvent.type(within(form).getByLabelText('Código OACI (3 letras)'), 'C');
+    await userEvent.click(register);
+    expect(await within(form).findByRole('alert')).toHaveTextContent('No se pudo confirmar el alta: no llegó la respuesta '
+      + 'del servidor.');
+    await userEvent.click(register);
+    await waitFor(() => expect(createCharterAirline).toHaveBeenCalledTimes(3));
+    const keys = vi.mocked(createCharterAirline).mock.calls.map(([, key]) => key);
+    expect(keys[2]).toBe(keys[1]);
+    expect(keys[1]).not.toBe(keys[0]);
   });
 
   it('retries an uncertain write with the same UUID and changes it after an edit', async () => {

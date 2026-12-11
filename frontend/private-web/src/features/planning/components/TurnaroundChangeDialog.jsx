@@ -41,10 +41,12 @@ function formFrom(detail) {
 
 /**
  * Why the server refused the change, in Spanish: the code, then the rules it breaks (stand, agent). A 5xx says the
- * server failed, in the screen's language and with the reference for support (10-dic), never «Revise la conexión».
+ * server failed, in the screen's language and with the reference for support (10-dic), and an answer that never came
+ * says so (usePlanningTurnaround keeps the key, so the same data is sent as the same intent).
  */
 function failureMessage(error, t) {
-  const message = problemMessage(error, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t) });
+  const message = problemMessage(error, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t),
+    fallback: t('change.unanswered') });
   const reasons = error?.code === 'stand_unavailable'
     ? placementReasons(error)
     : error?.code === 'assigned_agent_unavailable'
