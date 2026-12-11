@@ -845,9 +845,18 @@ export type GetOccPositionsOptions = GetHumanResourcesReportOptions & { includeC
 /**
  * A coverage board read (G1). `includeAssignment` also asks when and by whom OCC assigned each coverage
  * (`assignedAt`, `assignedByName`) and each stand's open coverages (`coverages`); `includeReleased` does the same and adds
- * the released coverages of the date (`releasedCoverages`). Without them the parameters stay out of the URL.
+ * the released coverages of the date (`releasedCoverages`). 10-dic: `includeEligibility` asks what the screen needs to
+ * explain each choice before sending: the permits each stand requires (`requiredPermits`), each agent's permits,
+ * expiries and terminal scopes (`permits`, `airportPermitValidUntil`, `driverLicenseValidUntil`,
+ * `bridgeQualificationValidUntil`, `terminalIds`) and the agents of the station the board does not list, with why
+ * (`unavailableAgents`); an API that does not know them answers without the keys. Without them the parameters stay out
+ * of the URL.
  */
-export type GetOccCoverageOptions = GetHumanResourcesReportOptions & { includeAssignment?: boolean; includeReleased?: boolean };
+export type GetOccCoverageOptions = GetHumanResourcesReportOptions & {
+  includeAssignment?: boolean;
+  includeReleased?: boolean;
+  includeEligibility?: boolean;
+};
 
 /** A stand coverage OCC hands an agent (ADR-0030); both times null take the agent's shift. */
 export interface OccCoverageCommand {
@@ -1643,7 +1652,8 @@ export interface ElevantApiClient {
   getRampAircraftTypes(options?: GetHumanResourcesReportOptions): Promise<RampAircraftTypesResponse>;
   /**
    * Position coverage per shift (ADR-0030). A rejected coverage throws 422 with `reasons`. G1: `options.includeAssignment`
-   * and `options.includeReleased` ask for who assigned each coverage and when, and for the released ones; only a read that
+   * and `options.includeReleased` ask for who assigned each coverage and when, and for the released ones; 10-dic:
+   * `options.includeEligibility` asks for what the screen needs to explain each choice before sending. Only a read that
    * asked accepts them, and an API that ignores the parameters answers without.
    */
   getOccCoverage(stationId: string, date: string, options?: GetOccCoverageOptions): Promise<OccCoverageBoardResponse>;
@@ -3735,19 +3745,87 @@ function isOccCoverage(item: unknown, assignment: boolean, released = false): bo
         (item.assignedAt === undefined) === (item.assignedByName === undefined));
 }
 
+/** A permit a stand requires (ADR-0045, 10-dic): its type code and the name the screens show. */
+function isOccCoverageRequiredPermit(value: unknown): boolean {
+  return isRecord(value) && hasOnlyKeys(value, ["code", "name"]) && isNonEmptyString(value.code) &&
+    isNonEmptyString(value.name);
+}
+
+/**
+ * The latest cycle of one permit type an agent holds, current or not (10-dic): valid from `validFrom` to `validUntil`,
+ * both included, in the station's calendar.
+ */
+function isOccCoverageAgentPermit(value: unknown): boolean {
+  return isRecord(value) && hasOnlyKeys(value, ["code", "name", "validFrom", "validUntil"]) &&
+    isNonEmptyString(value.code) && isNonEmptyString(value.name) && isDateOnly(value.validFrom) &&
+    isDateOnly(value.validUntil);
+}
+
+const OCC_COVERAGE_AGENT_KEYS = ["agentId", "name", "employeeNumber", "terminalId", "terminalCode", "shiftStartsAt",
+  "shiftEndsAt", "isJunior", "hasAirportPermit", "hasDriverLicense", "hasBridgeQualification", "isAbsent"];
+const OCC_COVERAGE_AGENT_EXPIRY_KEYS = ["airportPermitValidUntil", "driverLicenseValidUntil",
+  "bridgeQualificationValidUntil"];
+
+/**
+ * An agent of the board. With `eligibility` (10-dic) it may also carry its permits, the expiries of the documents it has
+ * (a key per document, written only when it has one) and its terminal scopes; an API that does not know them answers
+ * without, and the agent stays valid.
+ */
+function isOccCoverageAgent(item: unknown, eligibility: boolean): boolean {
+  return isRecord(item) &&
+    hasOnlyKeys(item, eligibility
+      ? [...OCC_COVERAGE_AGENT_KEYS, "permits", ...OCC_COVERAGE_AGENT_EXPIRY_KEYS, "terminalIds"]
+      : OCC_COVERAGE_AGENT_KEYS) &&
+    isUuid(item.agentId) && isNonEmptyString(item.name) && isNonEmptyString(item.employeeNumber) && isUuid(item.terminalId) &&
+    isNonEmptyString(item.terminalCode) && isDateTimeOffset(item.shiftStartsAt) && isDateTimeOffset(item.shiftEndsAt) &&
+    ["isJunior", "hasAirportPermit", "hasDriverLicense", "hasBridgeQualification", "isAbsent"]
+      .every(key => typeof item[key] === "boolean") &&
+    (item.permits === undefined || (Array.isArray(item.permits) && item.permits.length <= 100 &&
+      item.permits.every(isOccCoverageAgentPermit))) &&
+    OCC_COVERAGE_AGENT_EXPIRY_KEYS.every(key => item[key] === undefined || isDateOnly(item[key])) &&
+    (item.terminalIds === undefined || (Array.isArray(item.terminalIds) && item.terminalIds.length <= 100 &&
+      item.terminalIds.every(isUuid)));
+}
+
+/**
+ * An active ramp agent of the station the board does not list, with why (10-dic): `no_shift`, `absent`,
+ * `previous_day_shift`, `other_station`, `terminal_inactive` or a reason a newer API adds. The shift that explains it,
+ * when there is one, comes whole (its start before its end) with its terminal and, at another station OCC may see, its
+ * station.
+ */
+function isOccCoverageUnavailableAgent(value: unknown): boolean {
+  return isRecord(value) &&
+    hasOnlyKeys(value, ["agentId", "name", "employeeNumber", "reason", "shiftStartsAt", "shiftEndsAt", "stationCode",
+      "terminalCode"]) &&
+    isUuid(value.agentId) && isNonEmptyString(value.name) && isNonEmptyString(value.employeeNumber) &&
+    isNonEmptyString(value.reason) && value.reason.length <= 64 &&
+    (value.shiftStartsAt === undefined) === (value.shiftEndsAt === undefined) &&
+    (value.shiftStartsAt === undefined || (isDateTimeOffset(value.shiftStartsAt) && isDateTimeOffset(value.shiftEndsAt) &&
+      Date.parse(value.shiftStartsAt) < Date.parse(value.shiftEndsAt))) &&
+    (value.stationCode === undefined || isNonEmptyString(value.stationCode)) &&
+    (value.terminalCode === undefined || isNonEmptyString(value.terminalCode));
+}
+
 /**
  * The coverage board. G1: `detail.assignment` and `detail.released` say what the read asked for; only then may the board
- * carry who assigned each coverage, each stand's open coverages and the released coverages of the date. A board that did
- * not ask, or a command's, never carries them, and an API that ignores the parameters answers without.
+ * carry who assigned each coverage, each stand's open coverages and the released coverages of the date. 10-dic:
+ * `detail.eligibility` likewise for the permits each stand requires, each agent's permits, expiries and terminal scopes,
+ * and the agents the board does not list. A board that did not ask, or a command's, never carries them, and an API that
+ * ignores the parameters answers without.
  */
 function isOccCoverageBoard(value: unknown, stationId?: string,
-  detail: { assignment?: boolean | undefined; released?: boolean | undefined } = {}): value is OccCoverageBoardResponse {
+  detail: { assignment?: boolean | undefined; released?: boolean | undefined; eligibility?: boolean | undefined } = {},
+): value is OccCoverageBoardResponse {
   const released = detail.released === true;
   const assignment = released || detail.assignment === true;
+  const eligibility = detail.eligibility === true;
   return isRecord(value) && hasOnlyKeys(value, ["stationId", "stationCode", "date", "terminals", "stands", "constraints",
-      "agents", "coverages", "canAssign", "canConfigure", ...(released ? ["releasedCoverages"] : [])]) &&
+      "agents", "coverages", "canAssign", "canConfigure", ...(released ? ["releasedCoverages"] : []),
+      ...(eligibility ? ["unavailableAgents"] : [])]) &&
     (value.releasedCoverages === undefined || (Array.isArray(value.releasedCoverages) &&
       value.releasedCoverages.length <= 500 && value.releasedCoverages.every(item => isOccCoverage(item, true, true)))) &&
+    (value.unavailableAgents === undefined || (Array.isArray(value.unavailableAgents) &&
+      value.unavailableAgents.every(isOccCoverageUnavailableAgent))) &&
     isUuid(value.stationId) && (stationId === undefined || value.stationId.toLowerCase() === stationId) &&
     isNonEmptyString(value.stationCode) && isDateOnly(value.date) &&
     typeof value.canAssign === "boolean" && typeof value.canConfigure === "boolean" &&
@@ -3757,9 +3835,11 @@ function isOccCoverageBoard(value: unknown, stationId?: string,
       Number.isInteger(item.maxStandsPerAgent) && typeof item.requiresBridgeQualification === "boolean") &&
     Array.isArray(value.stands) && value.stands.every(item => isRecord(item) &&
       hasOnlyKeys(item, ["standId", "code", "terminalId", "isActive", "hasBoardingBridge", "isRemote", "maxAircraftSize", "coveredBy",
-        "version", ...(assignment ? ["coverages"] : [])]) &&
+        "version", ...(assignment ? ["coverages"] : []), ...(eligibility ? ["requiredPermits"] : [])]) &&
       (item.coverages === undefined || (Array.isArray(item.coverages) && item.coverages.length <= 100 &&
         item.coverages.every(isOccCoverageStandAssignment))) &&
+      (item.requiredPermits === undefined || (Array.isArray(item.requiredPermits) && item.requiredPermits.length <= 100 &&
+        item.requiredPermits.every(isOccCoverageRequiredPermit))) &&
       isUuid(item.standId) && isNonEmptyString(item.code) && isOptionalNullable(item.terminalId, isUuid) &&
       typeof item.isActive === "boolean" && typeof item.hasBoardingBridge === "boolean" && typeof item.isRemote === "boolean" &&
       (item.maxAircraftSize == null || AIRCRAFT_SIZES.has(item.maxAircraftSize as string)) && isStringList(item.coveredBy) &&
@@ -3769,13 +3849,7 @@ function isOccCoverageBoard(value: unknown, stationId?: string,
       hasOnlyKeys(item, ["id", "standId", "standCode", "affectedStandId", "affectedStandCode", "kind"]) &&
       isUuid(item.id) && isUuid(item.standId) && isNonEmptyString(item.standCode) && isUuid(item.affectedStandId) &&
       isNonEmptyString(item.affectedStandCode) && STAND_CONSTRAINT_KINDS.has(item.kind as string)) &&
-    Array.isArray(value.agents) && value.agents.every(item => isRecord(item) &&
-      hasOnlyKeys(item, ["agentId", "name", "employeeNumber", "terminalId", "terminalCode", "shiftStartsAt", "shiftEndsAt",
-        "isJunior", "hasAirportPermit", "hasDriverLicense", "hasBridgeQualification", "isAbsent"]) &&
-      isUuid(item.agentId) && isNonEmptyString(item.name) && isNonEmptyString(item.employeeNumber) && isUuid(item.terminalId) &&
-      isNonEmptyString(item.terminalCode) && isDateTimeOffset(item.shiftStartsAt) && isDateTimeOffset(item.shiftEndsAt) &&
-      ["isJunior", "hasAirportPermit", "hasDriverLicense", "hasBridgeQualification", "isAbsent"]
-        .every(key => typeof item[key] === "boolean")) &&
+    Array.isArray(value.agents) && value.agents.every(item => isOccCoverageAgent(item, eligibility)) &&
     Array.isArray(value.coverages) && value.coverages.every(item => isOccCoverage(item, assignment));
 }
 
@@ -8171,15 +8245,16 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
     async getOccCoverage(stationId: string, date: string, options?: GetOccCoverageOptions) {
       const station = validatedUuid(stationId, "stationId");
       if (!isDateOnly(date)) throw new TypeError("date must be an ISO date.");
-      const { includeAssignment, includeReleased, ...init } = options ?? {};
-      if ((includeAssignment !== undefined && typeof includeAssignment !== "boolean") ||
-          (includeReleased !== undefined && typeof includeReleased !== "boolean"))
-        throw new TypeError("includeAssignment and includeReleased must be booleans.");
-      // Without them the parameters stay out of the URL, as older clients send it (G1).
+      const { includeAssignment, includeReleased, includeEligibility, ...init } = options ?? {};
+      if ([includeAssignment, includeReleased, includeEligibility]
+        .some(flag => flag !== undefined && typeof flag !== "boolean"))
+        throw new TypeError("includeAssignment, includeReleased and includeEligibility must be booleans.");
+      // Without them the parameters stay out of the URL, as older clients send it (G1, 10-dic).
       const query = { stationId: station, date, ...(includeAssignment && { includeAssignment: true }),
-        ...(includeReleased && { includeReleased: true }) };
+        ...(includeReleased && { includeReleased: true }), ...(includeEligibility && { includeEligibility: true }) };
       const result = await execute(getGetOccCoverageUrl(query), { ...init, method: "GET" }, true);
-      if (!isOccCoverageBoard(result.data, station, { assignment: includeAssignment, released: includeReleased }))
+      if (!isOccCoverageBoard(result.data, station,
+        { assignment: includeAssignment, released: includeReleased, eligibility: includeEligibility }))
         throw malformedResponse(result.status);
       return result.data;
     },

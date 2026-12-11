@@ -24853,7 +24853,7 @@
         "tags": [
           "OccCoverage"
         ],
-        "summary": "The coverage board of a station and date. G1: with `includeAssignment=true` every coverage also carries when\nand by whom OCC assigned it (`assignedAt`, `assignedByName`) and every stand its open coverages\n(`coverages`: agent, window, assignment); `includeReleased=true` does the same and adds the coverages of\nthe date OCC released (`releasedCoverages`, with `releasedAt` and `releasedByName`). Without them,\nand in the board the commands answer, the keys are not written: a client deployed before them validates the\nboard's keys and keeps accepting it (expand).",
+        "summary": "The coverage board of a station and date. G1: with `includeAssignment=true` every coverage also carries when\nand by whom OCC assigned it (`assignedAt`, `assignedByName`) and every stand its open coverages\n(`coverages`: agent, window, assignment); `includeReleased=true` does the same and adds the coverages of\nthe date OCC released (`releasedCoverages`, with `releasedAt` and `releasedByName`). 10-dic: with\n`includeEligibility=true` every stand also carries the permits it requires (`requiredPermits`), every\nagent their permits, document expiries and terminal scopes (`permits`, `airportPermitValidUntil`,\n`driverLicenseValidUntil`, `bridgeQualificationValidUntil`, `terminalIds`) and the board the agents\nof the station it does not list, with why (`unavailableAgents`). Without them, and in the board the commands\nanswer, the keys are not written: a client deployed before them validates the board's keys and keeps accepting it\n(expand).",
         "operationId": "GetOccCoverage",
         "parameters": [
           {
@@ -24884,6 +24884,14 @@
           },
           {
             "name": "includeReleased",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "includeEligibility",
             "in": "query",
             "schema": {
               "type": "boolean",
@@ -52958,6 +52966,32 @@
         },
         "additionalProperties": false
       },
+      "OccCoverageAgentPermitResponse": {
+        "required": [
+          "code",
+          "name",
+          "validFrom",
+          "validUntil"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "validUntil": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
       "OccCoverageAgentResponse": {
         "required": [
           "agentId",
@@ -53014,6 +53048,36 @@
           },
           "isAbsent": {
             "type": "boolean"
+          },
+          "permits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OccCoverageAgentPermitResponse"
+            },
+            "nullable": true
+          },
+          "airportPermitValidUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "driverLicenseValidUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "bridgeQualificationValidUntil": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "terminalIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -53086,6 +53150,29 @@
               "$ref": "#/components/schemas/OccCoverageResponse"
             },
             "nullable": true
+          },
+          "unavailableAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OccCoverageUnavailableAgentResponse"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OccCoverageRequiredPermitResponse": {
+        "required": [
+          "code",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -53277,6 +53364,13 @@
               "$ref": "#/components/schemas/OccCoverageStandAssignmentResponse"
             },
             "nullable": true
+          },
+          "requiredPermits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OccCoverageRequiredPermitResponse"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -53307,6 +53401,49 @@
           },
           "requiresBridgeQualification": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OccCoverageUnavailableAgentResponse": {
+        "required": [
+          "agentId",
+          "employeeNumber",
+          "name",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "employeeNumber": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "shiftStartsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "shiftEndsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "stationCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "terminalCode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

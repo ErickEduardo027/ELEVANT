@@ -12,24 +12,64 @@ public sealed record OccCoverageTerminalResponse(Guid TerminalId, string Code, s
 public sealed record OccCoverageStandAssignmentResponse(string AgentName, DateTimeOffset StartsAt, DateTimeOffset EndsAt,
     DateTimeOffset AssignedAt, string AssignedByName, bool IsReinforcement);
 
+/// <summary>A permit a stand requires (ADR-0045): its type code and the name the screens show («Le falta: …»).</summary>
+public sealed record OccCoverageRequiredPermitResponse(string Code, string Name);
+
 /// <summary>
 /// A stand of the board. <paramref name="Version"/> is its rowversion in base64, the same one «Datos maestros» shows:
 /// the expected version of the next change of its attributes (2-A). <paramref name="Coverages"/> are the open coverages
 /// behind <paramref name="CoveredBy"/>, by start (G1): the key is written only to a read with
 /// <c>includeAssignment=true</c> (or <c>includeReleased=true</c>), empty when nobody covers the stand, so a client
-/// deployed before it keeps validating the board (expand).
+/// deployed before it keeps validating the board (expand). <paramref name="RequiredPermits"/> are the permits the stand
+/// requires (ADR-0045), by code: the key is written only to a read with <c>includeEligibility=true</c> (10-dic), empty
+/// when the stand requires none.
 /// </summary>
 public sealed record OccCoverageStandResponse(Guid StandId, string Code, Guid? TerminalId, bool IsActive, bool HasBoardingBridge,
     bool IsRemote, string? MaxAircraftSize, IReadOnlyList<string> CoveredBy, string Version,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<OccCoverageStandAssignmentResponse>? Coverages = null);
+    IReadOnlyList<OccCoverageStandAssignmentResponse>? Coverages = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OccCoverageRequiredPermitResponse>? RequiredPermits = null);
 
 public sealed record OccStandConstraintResponse(Guid Id, Guid StandId, string StandCode, Guid AffectedStandId,
     string AffectedStandCode, string Kind);
 
+/// <summary>
+/// The latest cycle of one permit type an agent holds (ADR-0045), current or not: valid from <paramref name="ValidFrom"/>
+/// to <paramref name="ValidUntil"/>, both included, in the station's calendar.
+/// </summary>
+public sealed record OccCoverageAgentPermitResponse(string Code, string Name, DateOnly ValidFrom, DateOnly ValidUntil);
+
+/// <summary>
+/// An agent with a shift on the board's date; the has-flags say what is current on that date. 10-dic: a read with
+/// <c>includeEligibility=true</c> also writes what a coverage asks beyond it, so the screen judges a window before sending
+/// it: <paramref name="Permits"/> (the latest cycle of each permit type, by code), the expiries of the airport permit, the
+/// ramp driving licence and the boarding-bridge qualification (each written only when the agent has one) and
+/// <paramref name="TerminalIds"/>, the active terminals of the station the agent has a scope in on the date. Without it
+/// the keys are not written (expand).
+/// </summary>
 public sealed record OccCoverageAgentResponse(Guid AgentId, string Name, string EmployeeNumber, Guid TerminalId,
     string TerminalCode, DateTimeOffset ShiftStartsAt, DateTimeOffset ShiftEndsAt, bool IsJunior, bool HasAirportPermit,
-    bool HasDriverLicense, bool HasBridgeQualification, bool IsAbsent);
+    bool HasDriverLicense, bool HasBridgeQualification, bool IsAbsent,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OccCoverageAgentPermitResponse>? Permits = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? AirportPermitValidUntil = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? DriverLicenseValidUntil = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? BridgeQualificationValidUntil = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? TerminalIds = null);
+
+/// <summary>
+/// An active ramp agent of the station (a scope in it on the date, or a shift there that day) whom the board does not list
+/// among its agents (10-dic). <paramref name="Reason"/>: <c>no_shift</c>, <c>absent</c> (an approved day off or
+/// restriction), <c>previous_day_shift</c> (a night shift of the day before runs into the date; it is covered on that
+/// day), <c>other_station</c> or <c>terminal_inactive</c>. The shift that explains it, when there is one: its window, its
+/// terminal and, at another station, that station.
+/// </summary>
+public sealed record OccCoverageUnavailableAgentResponse(Guid AgentId, string Name, string EmployeeNumber, string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ShiftStartsAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ShiftEndsAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? StationCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TerminalCode = null);
 
 public sealed record OccCoverageStandRefResponse(Guid StandId, string Code);
 
@@ -50,14 +90,18 @@ public sealed record OccCoverageResponse(Guid Id, Guid AgentId, string AgentName
 /// <summary>
 /// Position coverage per shift of one station and date (ADR-0030). <paramref name="ReleasedCoverages"/> are the coverages
 /// of the date OCC released, the latest release first (G1): the key is written only to a read with
-/// <c>includeReleased=true</c>; a command's board never has it.
+/// <c>includeReleased=true</c>; a command's board never has it. <paramref name="UnavailableAgents"/> are the active ramp
+/// agents of the station the board does not list, by name, each with why (10-dic): the key is written only to a read with
+/// <c>includeEligibility=true</c>; a command's board never has it.
 /// </summary>
 public sealed record OccCoverageBoardResponse(Guid StationId, string StationCode, DateOnly Date,
     IReadOnlyList<OccCoverageTerminalResponse> Terminals, IReadOnlyList<OccCoverageStandResponse> Stands,
     IReadOnlyList<OccStandConstraintResponse> Constraints, IReadOnlyList<OccCoverageAgentResponse> Agents,
     IReadOnlyList<OccCoverageResponse> Coverages, bool CanAssign, bool CanConfigure,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<OccCoverageResponse>? ReleasedCoverages = null);
+    IReadOnlyList<OccCoverageResponse>? ReleasedCoverages = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OccCoverageUnavailableAgentResponse>? UnavailableAgents = null);
 
 /// <summary>Both times null take the agent's shift that day.</summary>
 public sealed record CreateOccCoverageRequest(Guid StationId, DateOnly Date, Guid AgentId, Guid TerminalId,

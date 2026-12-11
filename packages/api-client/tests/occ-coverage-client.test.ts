@@ -112,6 +112,87 @@ describe("OCC position coverage client (ADR-0030)", () => {
       .rejects.toThrow(TypeError);
   });
 
+  it("asks for what each choice needs only when told to, and a board without it stays valid (10-dic)", async () => {
+    const permit = { code: "ZONA-RESTRINGIDA", name: "Carnet de zona restringida" };
+    const held = { ...permit, validFrom: "2025-01-01", validUntil: "2026-08-18" };
+    // Riley has no bridge qualification: its expiry is not written.
+    const agent = { ...board.agents[0]!, permits: [held], airportPermitValidUntil: "2027-03-31",
+      driverLicenseValidUntil: "2026-12-31", terminalIds: [terminalId] };
+    const noShift = { agentId: "33000000-0000-7000-8000-000000000011", name: "Ana Sinturno", employeeNumber: "QA-RA-401",
+      reason: "no_shift" };
+    const night = { agentId: "33000000-0000-7000-8000-000000000012", name: "Bea Nocturna", employeeNumber: "QA-RA-402",
+      reason: "previous_day_shift", shiftStartsAt: "2026-08-19T02:00:00.000Z", shiftEndsAt: "2026-08-19T10:00:00.000Z",
+      terminalCode: "A" };
+    const away = { agentId: "33000000-0000-7000-8000-000000000013", name: "Ciro Viajero", employeeNumber: "QA-RA-403",
+      reason: "other_station", stationCode: "SDQ" };
+    const eligibility = { ...board, stands: [{ ...board.stands[0], requiredPermits: [permit] }], agents: [agent],
+      unavailableAgents: [noShift, night, away] };
+    const urls: string[] = [];
+    const reading = (answer: unknown) => createElevantApiClient({ baseUrl: "https://api.example.test", fetch: async input => {
+      urls.push(String(input).replace("https://api.example.test", ""));
+      return Response.json(answer);
+    } });
+    const plain = `/api/v1/occ/coverage?stationId=${stationId}&date=2026-08-19`;
+
+    await expect(reading(eligibility).getOccCoverage(stationId, "2026-08-19", { includeEligibility: true }))
+      .resolves.toEqual(eligibility);
+    // An older API that ignores the parameter answers the plain board, which stays valid; so do empty lists, a reason a
+    // newer API adds and an agent without any of the new keys.
+    await expect(reading(board).getOccCoverage(stationId, "2026-08-19", { includeEligibility: true }))
+      .resolves.toEqual(board);
+    await expect(reading({ ...eligibility, stands: [{ ...board.stands[0], requiredPermits: [] }],
+      agents: [board.agents[0], { ...agent, agentId: noShift.agentId, permits: [], terminalIds: [] }],
+      unavailableAgents: [{ ...noShift, reason: "on_training" }] })
+      .getOccCoverage(stationId, "2026-08-19", { includeEligibility: true })).resolves.toMatchObject({ stationCode: "PUJ" });
+    // With the assignment too, each stand may carry both.
+    await expect(reading({ ...eligibility, stands: [{ ...eligibility.stands[0], coverages: [] }] })
+      .getOccCoverage(stationId, "2026-08-19", { includeAssignment: true, includeEligibility: true }))
+      .resolves.toMatchObject({ stands: [{ coverages: [], requiredPermits: [permit] }] });
+    await reading(board).getOccCoverage(stationId, "2026-08-19", { includeEligibility: false });
+    expect(urls).toEqual([`${plain}&includeEligibility=true`, `${plain}&includeEligibility=true`,
+      `${plain}&includeEligibility=true`, `${plain}&includeAssignment=true&includeEligibility=true`, plain]);
+
+    // Each permit, expiry, scope and unlisted agent is complete and well formed.
+    for (const malformed of [
+      { ...eligibility, unavailableAgents: null },
+      { ...eligibility, unavailableAgents: [{ ...noShift, reason: "" }] },
+      { ...eligibility, unavailableAgents: [{ ...noShift, reason: "x".repeat(65) }] },
+      { ...eligibility, unavailableAgents: [{ ...noShift, agentId: "ana" }] },
+      { ...eligibility, unavailableAgents: [{ ...noShift, name: " " }] },
+      { ...eligibility, unavailableAgents: [{ ...noShift, shiftStartsAt: night.shiftStartsAt }] },
+      { ...eligibility, unavailableAgents: [{ ...night, shiftEndsAt: night.shiftStartsAt }] },
+      { ...eligibility, unavailableAgents: [{ ...night, shiftStartsAt: "02:00" }] },
+      { ...eligibility, unavailableAgents: [{ ...away, stationCode: null }] },
+      { ...eligibility, unavailableAgents: [{ ...noShift, shift: "08:00-16:00" }] },
+      { ...eligibility, stands: [{ ...board.stands[0], requiredPermits: null }] },
+      { ...eligibility, stands: [{ ...board.stands[0], requiredPermits: [{ code: permit.code }] }] },
+      { ...eligibility, stands: [{ ...board.stands[0], requiredPermits: [{ ...permit, validUntil: "2026-08-18" }] }] },
+      { ...eligibility, agents: [{ ...agent, permits: null }] },
+      { ...eligibility, agents: [{ ...agent, permits: [{ ...held, validUntil: "18-08-2026" }] }] },
+      { ...eligibility, agents: [{ ...agent, permits: [{ ...held, validFrom: undefined }] }] },
+      { ...eligibility, agents: [{ ...agent, airportPermitValidUntil: null }] },
+      { ...eligibility, agents: [{ ...agent, bridgeQualificationValidUntil: "2026-02-30" }] },
+      { ...eligibility, agents: [{ ...agent, terminalIds: ["A"] }] },
+      { ...eligibility, agents: [{ ...agent, terminalIds: null }] },
+      { ...eligibility, agents: [{ ...agent, scopes: [terminalId] }] },
+    ]) {
+      await expect(reading(malformed).getOccCoverage(stationId, "2026-08-19", { includeEligibility: true }),
+        JSON.stringify(malformed)).rejects.toMatchObject({ kind: "malformed-response" });
+    }
+    // Only a read that asked receives them: an unasked board, or a command's, that carries any of them is malformed.
+    for (const unasked of [{ ...board, unavailableAgents: [] },
+      { ...board, stands: [{ ...board.stands[0], requiredPermits: [] }] },
+      { ...board, agents: [{ ...board.agents[0], terminalIds: [terminalId] }] },
+      { ...board, agents: [{ ...board.agents[0], driverLicenseValidUntil: "2026-12-31" }] }]) {
+      await expect(reading(unasked).getOccCoverage(stationId, "2026-08-19", { includeAssignment: true, includeReleased: true }),
+        JSON.stringify(unasked)).rejects.toMatchObject({ kind: "malformed-response" });
+      await expect(reading(unasked).releaseOccCoverage(coverageId, "2026-08-19"), JSON.stringify(unasked))
+        .rejects.toMatchObject({ kind: "malformed-response" });
+    }
+    await expect(reading(board).getOccCoverage(stationId, "2026-08-19", { includeEligibility: "yes" as unknown as boolean }))
+      .rejects.toThrow(TypeError);
+  });
+
   it("needs every stand's version on the board, and the version and the key of a stand change (2-A)", async () => {
     let calls = 0;
     const { version: _version, ...withoutVersion } = board.stands[0]!;

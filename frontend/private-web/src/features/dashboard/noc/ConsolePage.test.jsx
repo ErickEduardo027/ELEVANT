@@ -1165,8 +1165,10 @@ describe('honesty of the console states', () => {
       const item = (await within(pendingRegion()).findByText('Nadie cubre posiciones hoy')).closest('li');
       expect(item).toHaveAttribute('data-pending', 'noCoverage');
       expect(within(pendingRegion()).getAllByRole('listitem')[0]).toBe(item);
+      // 10-dic: it opens «Cobertura de posiciones» on the day of the positions board it comes from.
+      const [, positionsDay] = services.loadOccPositions.mock.calls[0];
       expect(within(item).getByRole('link', { name: 'Asignar posiciones' }))
-        .toHaveAttribute('href', '/admin-occ/position-coverage');
+        .toHaveAttribute('href', `/admin-occ/position-coverage?date=${positionsDay}`);
       // The console's own positions read, no request of its own (CN-19).
       expect(services.loadOccPositions).toHaveBeenCalledTimes(1);
       cleanup();

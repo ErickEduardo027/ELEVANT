@@ -3,7 +3,10 @@
 import Link from 'next/link';
 import { useId } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
+import { BUSINESS_TIME_ZONE, businessToday } from '../../../services/businessDay';
+import { serverClock } from '../../../services/serverClock';
 import { useOptionalDepartmentAccess } from '../../access/DepartmentAccessContext';
+import { coverageHref } from '../../position-coverage/coverageLink';
 import OccAlertQueue from '../../occ-ui/OccAlertQueue';
 import OccEmptyState from '../../occ-ui/OccEmptyState';
 import OccFloatingPanel from '../../occ-ui/OccFloatingPanel';
@@ -26,8 +29,9 @@ import { pendingCoverage } from './pendingModel';
 
 const POSITIONS_PATH = '/admin-occ/positions-map';
 // CN-45: «Asignar posiciones» opens «Cobertura de posiciones» (admin-occ/navigation.js), offered only to an account
-// that may read it: the positions board the item comes from is another permission.
-const COVERAGE_PATH = '/admin-occ/position-coverage';
+// that may read it: the positions board the item comes from is another permission. 10-dic: it opens on the day the
+// item speaks of, the station's day on the server's clock, as the console reads that board (useConsoleData.js).
+const coverageOfToday = () => coverageHref({ date: businessToday(new Date(serverClock.now()), BUSINESS_TIME_ZONE) });
 const COVERAGE_PERMISSION = 'operations.coverage.read';
 const reviewPath = operationId => `/admin-occ/review?operationId=${encodeURIComponent(operationId)}`;
 
@@ -43,7 +47,7 @@ function PendingAction({ action, t, onAssign, onImport }) {
   }
   if (action.kind === 'coverPositions') {
     if (access && !access.can(COVERAGE_PERMISSION)) return null;
-    return <Link href={COVERAGE_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
+    return <Link href={coverageOfToday()} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;
   }
   if (action.kind === 'chooseStand') {
     return <Link href={POSITIONS_PATH} aria-label={name} className={CONSOLE_ACTION}>{label}</Link>;

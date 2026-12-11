@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import PlanningRoute from './PlanningRoute';
 import { usePlanningData } from './usePlanningData';
@@ -186,5 +186,42 @@ describe('PlanningRoute', () => {
     render(<PlanningRoute />);
 
     expect(pageCapture.props.forceState).toBe('planningEmpty');
+  });
+});
+
+describe('PlanningRoute with a link (10-dic)', () => {
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('opens the day of the link, the «Abrir Planificación» of Cobertura de posiciones', () => {
+    window.history.replaceState({}, '', '/admin-occ/planning?date=2026-08-21');
+    render(<PlanningRoute />);
+
+    expect(vi.mocked(usePlanningData)).toHaveBeenLastCalledWith(expect.objectContaining({
+      stationId: STATION_ID,
+      date: '2026-08-21',
+    }));
+    expect(pageCapture.props.selectedDate).toBe('2026-08-21');
+    expect(pageCapture.props.filterScopeKey).toBe(`${STATION_ID}|2026-08-21`);
+    // The day stays the page's to change.
+    act(() => pageCapture.props.onDateChange('2026-08-22'));
+    expect(vi.mocked(usePlanningData)).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-08-22' }));
+  });
+
+  it('lets the API choose the day when the link says something that is not one', () => {
+    window.history.replaceState({}, '', '/admin-occ/planning?date=2026-02-30');
+    render(<PlanningRoute />);
+
+    expect(vi.mocked(usePlanningData)).toHaveBeenLastCalledWith(expect.objectContaining({ date: undefined }));
+    expect(pageCapture.props.selectedDate).toBe('2026-08-19');
+  });
+
+  it('follows a new link to the page while it is open', () => {
+    render(<PlanningRoute />);
+    expect(vi.mocked(usePlanningData)).toHaveBeenLastCalledWith(expect.objectContaining({ date: undefined }));
+
+    // Back or forward to another link of this page (Next's own history shape).
+    act(() => window.history.pushState(null, '', '/admin-occ/planning?date=2026-08-23'));
+    expect(vi.mocked(usePlanningData)).toHaveBeenLastCalledWith(expect.objectContaining({ date: '2026-08-23' }));
+    expect(pageCapture.props.selectedDate).toBe('2026-08-23');
   });
 });
