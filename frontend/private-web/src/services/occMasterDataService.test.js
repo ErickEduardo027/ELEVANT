@@ -18,7 +18,7 @@ describe('OCC master data service (2-A)', () => {
     expect(masterDataMessage(failure(409, 'stand_code_locked'))).toMatch(/su código y su terminal no cambian/);
     expect(masterDataMessage(failure(409, 'aircraft_type_in_use'))).toMatch(/vuelos sin terminar/);
     expect(masterDataMessage(failure(403))).toBe(MASTER_DATA_MESSAGES.forbidden);
-    expect(masterDataMessage(failure(409))).toBe('El registro cambió; actualice e intente de nuevo.');
+    expect(masterDataMessage(failure(409))).toBe('El registro cambió; actualiza e intenta de nuevo.');
     expect(masterDataMessage(new TypeError('Failed to fetch'))).toMatch(/Revisa la conexión/);
     for (const code of Object.keys(MASTER_DATA_MESSAGES)) expect(masterDataMessage(failure(409, code))).not.toMatch(/The terminal/);
   });

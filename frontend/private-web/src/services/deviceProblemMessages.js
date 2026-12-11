@@ -20,6 +20,6 @@ export const DEVICE_PROBLEM_MESSAGES = Object.freeze({
  * failure) it is the connection fallback: the intent keeps its key for the retry.
  */
 export function deviceProblemMessage(error) {
-  return problemMessage(error, DEVICE_PROBLEM_MESSAGES, { forbidden: DEVICE_PROBLEM_MESSAGES.forbidden,
+  return problemMessage(error, DEVICE_PROBLEM_MESSAGES, { register: 'tu', forbidden: DEVICE_PROBLEM_MESSAGES.forbidden,
     fallback: 'No fue posible completar la acción. Revisa la conexión e intenta de nuevo.' });
 }

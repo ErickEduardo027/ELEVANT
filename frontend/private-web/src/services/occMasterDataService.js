@@ -43,7 +43,7 @@ export const MASTER_DATA_MESSAGES = Object.freeze({
  * network failure) it is the connection fallback: the intent keeps its key for the retry.
  */
 export function masterDataMessage(error) {
-  return problemMessage(error, MASTER_DATA_MESSAGES, { forbidden: MASTER_DATA_MESSAGES.forbidden,
+  return problemMessage(error, MASTER_DATA_MESSAGES, { register: 'tu', forbidden: MASTER_DATA_MESSAGES.forbidden,
     fallback: 'No fue posible completar la acción. Revisa la conexión e intenta de nuevo.' });
 }
 

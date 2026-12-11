@@ -142,7 +142,7 @@ it('shows the empty, unauthorized, read-only and retry states', async () => {
   loadOccDevices.mockRejectedValueOnce(failure(503)).mockResolvedValueOnce(data());
   render(<DevicesRoute />);
   // A 5xx is the server, never the connection (10-dic).
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Falló el servidor; no es (su|tu) conexión/);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es tu conexión.');
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByRole('region', { name: 'Tablets de la estación' })).toBeInTheDocument();
 });

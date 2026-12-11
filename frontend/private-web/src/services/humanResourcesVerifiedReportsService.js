@@ -22,6 +22,7 @@ function translate(error, token) {
   const status = Number.isInteger(error?.status) ? error.status : null;
   const code = typeof error?.code === 'string' ? error.code : undefined;
   const message = problemMessage(error, HUMAN_RESOURCES_REPORT_PROBLEMS, {
+    register: 'tu',
     forbidden: 'No tienes acceso a este reporte o estación.', fallback: 'No se pudo consultar el reporte.',
   });
   return Object.assign(new Error(message), { status, ...(code && { code }) });

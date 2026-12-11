@@ -50,7 +50,7 @@ const PLACEMENT_REASON_MESSAGES = Object.freeze({
  * network failure) it is the retry fallback: the intent keeps its key.
  */
 export function flightFeedMessage(error) {
-  return problemMessage(error, FLIGHT_FEED_MESSAGES, { forbidden: FLIGHT_FEED_MESSAGES.forbidden,
+  return problemMessage(error, FLIGHT_FEED_MESSAGES, { register: 'tu', forbidden: FLIGHT_FEED_MESSAGES.forbidden,
     fallback: 'No fue posible completar la acción. Intenta nuevamente.' });
 }
 

@@ -17,7 +17,7 @@ const TURNAROUND = `${API_PATHS.reports}/turnaround-times`;
 const REPORT = 'Tiempos de turnaround';
 const IDLE = 'Elige el reporte, el período y los filtros, y pulsa «Generar».';
 // A 5xx is the server, never the connection (10-dic): the alert says so and asks to tell support if it persists.
-const SERVER_FAILED = /^Falló el servidor; no es (su|tu) conexión\. .+ soporte\.$/;
+const SERVER_FAILED = 'Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.';
 
 async function openReports(page, isolation, viewport, scenario = 'data') {
   const api = createScreensApi(scenario);

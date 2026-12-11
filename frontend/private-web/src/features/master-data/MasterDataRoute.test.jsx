@@ -154,7 +154,7 @@ it('shows the empty, read-only, unauthorized, error and no-station states', asyn
   loadOccMasterData.mockRejectedValueOnce(Object.assign(new Error('Gateway'), { status: 503 })).mockResolvedValueOnce(data());
   render(<MasterDataRoute />);
   // A 5xx is the server, never the connection (10-dic).
-  expect(await screen.findByRole('alert')).toHaveTextContent(/Falló el servidor; no es (su|tu) conexión/);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es tu conexión.');
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByRole('region', { name: 'Terminales' })).toBeInTheDocument();
 });

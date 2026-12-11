@@ -17,6 +17,7 @@ function translate(error) {
   const status = Number.isInteger(error?.status) ? error.status : null;
   const code = typeof error?.code === 'string' ? error.code : undefined;
   const message = problemMessage(error, OCC_REPORT_PROBLEMS, {
+    register: 'tu',
     forbidden: 'Tu acceso no incluye los reportes de esta estación.',
     fallback: 'No se pudo generar el reporte. Intenta nuevamente.',
   });
