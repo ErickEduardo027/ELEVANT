@@ -1,4 +1,5 @@
 import { createMonitoringApi } from './fixtures/monitoringApi.mjs';
+import { createPlanningFailureApi } from './fixtures/planningFailureApi.mjs';
 import { SCREEN_VIEWPORTS, openOccScreen } from './occScreen.mjs';
 import { mapReady, shoot } from '../support/map.mjs';
 import { expect, test } from '../support/test.mjs';
@@ -8,6 +9,8 @@ import { expect, test } from '../support/test.mjs';
 // synthetic OCC session and the day of fixtures/monitoringApi.mjs (a planning snapshot built from the map flights).
 // Photographed at 1920 × 1080 and 1440 × 900: each view, the drawer of a turnaround and «Importar vuelos» (whose
 // provider proposals the stub does not serve: the dialog shows its recoverable error, never a provider read).
+// A day the server fails to read (fixtures/planningFailureApi.mjs, 10 de diciembre de 2026) leaves «Nuevo vuelo» off,
+// and the toolbar says why on its own line instead of a silent disabled button.
 
 const PAGE = '/admin-occ/planning';
 const views = page => page.getByRole('group', { name: 'Vistas de planificación' });
@@ -54,6 +57,21 @@ test.describe('Planificación as a work table', () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.getByText('Cargando vuelos propuestos…')).toBeHidden();
       await shoot(page, testInfo, `u5-planificacion-importar-${viewport.width}`);
+    });
+
+    test(`a day the server fails to read says why «Nuevo vuelo» waits at ${size}`, async ({ page, isolation }, testInfo) => {
+      const api = createPlanningFailureApi();
+      await openOccScreen(page, isolation, { path: PAGE, api, viewport });
+      await expect(page.getByRole('heading', { level: 1, name: 'Planificación Operativa' })).toBeVisible();
+      const reason = 'La planificación del día no se pudo leer: pulse «Actualizar».';
+      const create = page.getByRole('button', { name: 'Nuevo vuelo' });
+      await expect(create).toBeDisabled();
+      await expect(create).toHaveAccessibleDescription(reason);
+      await expect(page.getByText(reason, { exact: true })).toBeVisible();
+      // «Importar vuelos» only needs the station and the date, so it stays on and says nothing.
+      await expect(page.getByRole('button', { name: 'Importar vuelos' })).toBeEnabled();
+      expect(api.planningReads).toBeGreaterThan(0);
+      await shoot(page, testInfo, `l4-planificacion-lectura-fallida-${viewport.width}`);
     });
   }
 });
