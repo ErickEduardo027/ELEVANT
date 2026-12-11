@@ -3813,8 +3813,10 @@ con esta reproducción aparecieron tres defectos. Esta rama los corrige:
 
 - **Un avión que cambia de vuelo** sigue su movimiento con el nombre nuevo,
   sin volver a empezar, y el vuelo que era deja de dibujarse quieto donde lo
-  perdió. Si el avión sigue en tierra en el puesto de ese vuelo, el vuelo lo
-  sigue dibujando allí.
+  perdió, ni la salida de su escala por su plan. Si el avión sigue en tierra
+  en el puesto de ese vuelo, el vuelo lo sigue dibujando allí, sin parpadear.
+  Si el vuelo aún no ocurrió, se sigue dibujando. Un vuelo seleccionado que
+  deja de dibujarse así todavía deja de seguirse sin aviso.
 - **Una carrera de despegue cuyos puntos no traen rumbo** ya no se lee como un
   salto.
 - **Un avión cuya señal vuelve lejos** aparece de golpe en el sitio nuevo, en
