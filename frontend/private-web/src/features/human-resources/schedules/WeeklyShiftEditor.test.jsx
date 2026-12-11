@@ -430,6 +430,18 @@ it('counts the copies it could not confirm apart from those without access (10-d
     + 'respondió: copia la semana otra vez, 1 sin acceso, sin alcance o agente inactivo).')).toBeInTheDocument();
 });
 
+it('stops copying at the first 429 and says to wait, never that the access is missing; a 408 is unconfirmed (10-dic)', async () => {
+  getAllHumanResourcesShifts.mockResolvedValueOnce([existing]).mockResolvedValueOnce(['2098-12-29', '2098-12-31', '2099-01-01',
+    '2099-01-02'].map((workDate, index) => ({ ...existing, id: `old-${index}`, workDate })));
+  recordHumanResourcesShift.mockRejectedValueOnce({ status: 408 }).mockRejectedValueOnce({ status: 429 });
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
+  expect(await screen.findByText('Semana copiada: 0 turnos creados, 4 omitidos (1 sin confirmar porque el servidor falló o no '
+    + 'respondió: copia la semana otra vez, 3 sin copiar por demasiadas solicitudes seguidas: espera un minuto y copia la semana '
+    + 'otra vez).')).toBeInTheDocument();
+  expect(recordHumanResourcesShift).toHaveBeenCalledTimes(2);
+});
+
 it('lists on the save button what «Ajustar horario» still needs, also hours that change nothing (10-dic)', async () => {
   render(<WeeklyShiftEditor weekStart={weekStart} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));

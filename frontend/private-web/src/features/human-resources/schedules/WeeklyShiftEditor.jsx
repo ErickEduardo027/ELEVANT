@@ -235,6 +235,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       let occupied = 0;
       let overlapping = 0;
       let unconfirmed = 0;
+      let throttled = 0;
       let other = 0;
       for (const shift of previous) {
         const date = toDateKey(addDays(new Date(`${shift.workDate}T12:00:00`), 7));
@@ -244,6 +245,8 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
         const copy = { rampProfileId: shift.rampProfileId, workDate: date, startsAtLocal: shift.startsAtLocal,
           endsAtLocal: shift.endsAtLocal };
         if (shiftOverlaps(copy, shiftsOf(placed, shift.rampProfileId)).length) { overlapping++; continue; }
+        // After the first 429 the rest of the week would only be refused too: it is counted without sending it.
+        if (throttled) { throttled++; continue; }
         try {
           await recordHumanResourcesShift(crypto.randomUUID(), { rampProfileId: shift.rampProfileId, stationId: shift.stationId,
             terminalId: shift.terminalId, workDate: date, startsAtLocal: withSeconds(shift.startsAtLocal),
@@ -253,15 +256,18 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
         } catch (error) {
           if (error?.code === 'shift_on_approved_absence') absent++;
           else if (error?.code === 'shift_day_taken') occupied++;
-          // No answer, or a server failure: the shift may be saved or not; copying again only fills the free days.
-          else if (typeof error?.status !== 'number' || isServerFailure(error)) unconfirmed++;
+          // No answer (a 408 neither), or a server failure: the shift may be saved or not; copying again only fills the
+          // free days.
+          else if (typeof error?.status !== 'number' || error.status === 408 || isServerFailure(error)) unconfirmed++;
+          else if (error.status === 429) throttled++;
           else other++;
         }
       }
-      const skipped = absent + occupied + overlapping + unconfirmed + other;
+      const skipped = absent + occupied + overlapping + unconfirmed + throttled + other;
       const details = [absent && `${absent} por ausencia aprobada`, occupied && `${occupied} por día ocupado o pasado`,
         overlapping && `${overlapping} por solaparse con otro turno del agente`,
         unconfirmed && `${unconfirmed} sin confirmar porque el servidor falló o no respondió: copia la semana otra vez`,
+        throttled && `${throttled} sin copiar por demasiadas solicitudes seguidas: espera un minuto y copia la semana otra vez`,
         other && `${other} sin acceso, sin alcance o agente inactivo`].filter(Boolean).join(', ');
       setNotice(previous.length === 0 ? 'La semana anterior no tiene turnos.'
         : `Semana copiada: ${created} turnos creados${skipped ? `, ${skipped} omitidos (${details})` : ''}.`);
