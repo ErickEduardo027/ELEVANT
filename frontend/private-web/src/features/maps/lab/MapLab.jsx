@@ -28,8 +28,9 @@ import MapPresetSwitcher from '../ui/MapPresetSwitcher';
 import MapSourceStatus from '../ui/MapSourceStatus';
 import { LAB_PATH, LabPlate, frozenLabel, useFrozenMapClock } from './labChrome';
 import LayoutQaScene from './LayoutQaScene';
-import { SCENES, labWeather, readLabQuery } from './scenes';
-import { feedScenarioAt, labTraffic } from './trafficScenes';
+import { LAB_SCENES, findLabScene } from './playbackScenes';
+import { labWeather, readLabQuery } from './scenes';
+import { feedScenarioAt, labTrailStore, labTraffic } from './trafficScenes';
 import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 
 // The map lab (app/map-lab, development only): the OCC map with the fixed scenes of scenes.js, without a session or
@@ -64,7 +65,11 @@ import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 // Playback (10 December 2026, «Reproducción exacta del tráfico real»): the real traffic of a running scene is drawn a few
 // seconds behind its newest fix, as in the app (kinematics/handoff.js: PLAYBACK); a scene frozen at `?t=` draws every
 // aircraft at that instant (no playback: its pictures hold still), and `?playback=off` opens a running scene without
-// it, so the same scene can be compared both ways.
+// it, so the same scene can be compared both ways. The lab's playback scene (airfield-playback, lab/playbackScenes.js)
+// follows the scenes of scenes.js in the list, and the handle adds now() (the scene's clock), truthAt(id, atMs) (where
+// one of its real aircraft was then) and trailEndOf(hex) (where the map ends an aircraft's trail). After it,
+// airfield-playback-busy: the trails of 70 real aircraft, kept across its reads as the app keeps them; `?allTrails=off`
+// leaves the other traffic's trails out of the map's data, as a screen without the layers menu.
 
 /** On the root of the lab only: scripts/verify-map-chunks.mjs fails a production build whose chunks carry it. */
 export const MAP_LAB_MARKER = 'data-occ-map-lab';
@@ -134,7 +139,9 @@ function useBasemapCut(cut) {
   }, [cut]);
 }
 
-function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, animated = true, playback = true }) {
+function LabScene({
+  scene, basemap, frozenAt, governed = false, pitch = null, animated = true, playback = true, allTrails = true,
+}) {
   const mapRef = useRef(null);
   const openedRef = useRef(false);
   const [stands, setStands] = useState(() => copyStands(scene.stands));
@@ -184,19 +191,23 @@ function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, an
       timers.forEach(clearTimeout);
     };
   }, [feed, feedOffset, renderClock]);
-  // A replayed visit (CN-31) frozen with `?t=` reads its fixes of that instant.
+  // A replayed visit (CN-31) or the playback scene (10 December 2026) frozen with `?t=` reads its fixes of that instant.
   const scenario = useMemo(() => {
     if (!scene.traffic) return scene.traffic;
-    if (feedAt === null) return scene.traffic.replay === true && frozenAt !== null
-      ? feedScenarioAt(scene.traffic, frozenAt) : scene.traffic;
+    const readsAtAnyInstant = scene.traffic.replay === true || scene.traffic.playbackScene === true;
+    if (feedAt === null) return readsAtAnyInstant && frozenAt !== null ? feedScenarioAt(scene.traffic, frozenAt) : scene.traffic;
     return feedScenarioAt(scene.traffic, feedAt);
   }, [feedAt, frozenAt, scene.traffic]);
+  // A scene that keeps its trails across its reads (10 December 2026, airfield-playback-busy) has one trail store for its
+  // whole life, with its reads of the two minutes before, as useMapSituation keeps one; any other builds them at each.
+  const [trailStore] = useState(() => labTrailStore(scene.traffic, frozenAt ?? parseInstant(scene.traffic?.at ?? null)));
   // The traffic of a traffic scene (PR M5, lab/trafficScenes.js), built at the frozen clock for the URL's selection:
   // the lab never polls (a feed scene reads its synthetic feed). Every trail is there; the map shows the other
-  // traffic's only when the layers menu asks.
+  // traffic's only when the layers menu asks. `?allTrails=off` (10 December 2026) leaves them out of the map's data, as
+  // a screen without the layers menu builds them (useMapSituation: allTrails).
   const traffic = useMemo(() => (scenario
-    ? labTraffic(scenario, { nowMs: frozenAt, selection, allTrails: true, motion })
-    : null), [scenario, frozenAt, selection, motion]);
+    ? labTraffic(scenario, { nowMs: frozenAt, selection, allTrails, motion, trailStore })
+    : null), [scenario, frozenAt, selection, allTrails, motion, trailStore]);
   // What the map draws of it, with the map flights whose counterparts the references emphasise (PR M8).
   const mapTraffic = useMemo(() => (traffic ? { ...traffic.map, flights: traffic.situation.flights } : undefined), [traffic]);
   // The weather of a reference scene (PR M8), read once as useMdpcWeather would answer it: the lab never polls. A scene
@@ -270,6 +281,18 @@ function LabScene({ scene, basemap, frozenAt, governed = false, pitch = null, an
         const drawn = item ? motion.sampleOne(item.id, renderClock.now(), item) : null;
         return drawn ? [drawn.lon, drawn.lat] : null;
       },
+      // The scene's clock now (the render clock, server time): the playback spec's warm-up counts from the scene's own
+      // instant (10 December 2026).
+      now: () => renderClock.now(),
+      // Where a real aircraft of the playback scene was at `atMs` (lab/trafficScenes.js: playbackTruthAt), or null.
+      truthAt: (id, atMs) => {
+        const truth = scene.traffic?.truthAt?.(id, atMs) ?? null;
+        return truth ? { ...truth } : null;
+      },
+      // Where the map ends the path an aircraft (its address) flew as it last wrote it, `[lng, lat]`, or null: its trail,
+      // or the chosen aircraft's route's flown part, which its trail gives way to; it never runs ahead of the aircraft
+      // (10 December 2026, OccMap: trailEnd).
+      trailEndOf: hex => mapRef.current?.trailEnd?.(hex) ?? null,
       // What the motion draws of an aircraft now (CN-31: on the ground, parked on its stand), or null.
       sampleAt: id => {
         const item = traffic?.map.aircraft.find(entry => entry.id === id);
@@ -396,7 +419,7 @@ function SceneIndex({ unknownId }) {
           </p>
         )}
         <ul aria-label="Escenas" className="mt-6 border-t border-occ-line">
-          {SCENES.map(scene => (
+          {LAB_SCENES.map(scene => (
             <li key={scene.id} className="border-b border-occ-line">
               <Link href={`${LAB_PATH}?scene=${scene.id}`} className="flex items-baseline gap-4 px-2 py-3 hover:bg-occ-panel">
                 <span className="min-w-0 flex-1">
@@ -415,20 +438,23 @@ function SceneIndex({ unknownId }) {
 
 export default function MapLab() {
   const searchParams = useSearchParams();
-  const { sceneId, scene, basemap, frozenAt } = readLabQuery(searchParams);
+  const { sceneId, scene: listed, basemap, frozenAt } = readLabQuery(searchParams);
+  // The playback scene (10 December 2026) is the lab's own, listed after those of scenes.js (lab/playbackScenes.js).
+  const scene = listed ?? findLabScene(sceneId);
   const governed = searchParams?.get('governor') === 'on';
   const pitch = PITCH_MODES.has(searchParams?.get('pitch')) ? searchParams.get('pitch') : null;
   const animated = searchParams?.get('animate') !== 'off';
   const playback = searchParams?.get('playback') !== 'off';
+  const allTrails = searchParams?.get('allTrails') !== 'off';
   const sceneKey = scene === null ? null
-    : `${scene.id}|${basemap}|${frozenAt ?? ''}|${pitch ?? ''}|${animated}|${playback}`;
+    : `${scene.id}|${basemap}|${frozenAt ?? ''}|${pitch ?? ''}|${animated}|${playback}|${allTrails}`;
   // The review scene of the airport layout is a screen of its own; every other scene is the map with its stands.
   let screen = <SceneIndex unknownId={sceneId} />;
   if (scene?.kind === 'layout-qa') {
     screen = <LayoutQaScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} />;
   } else if (scene !== null) {
     screen = <LabScene key={sceneKey} scene={scene} basemap={basemap} frozenAt={frozenAt} governed={governed} pitch={pitch}
-      animated={animated} playback={playback} />;
+      animated={animated} playback={playback} allTrails={allTrails} />;
   }
 
   // The OCC's theme (dark unless the account chose light): ThemeProvider sets it on the document, as in the OCC.

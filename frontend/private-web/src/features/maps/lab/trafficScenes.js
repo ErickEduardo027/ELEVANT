@@ -40,7 +40,11 @@ import { offPlanScenario, replayScenarioAt } from './replayScenes';
 // - PR M6, the route of the chosen flight and follow mode: the demo arrival a minute after it appeared, imported onto A6
 //   (approach-demo-route: estimated from New York, still to fly down to A6), its departure taxiing from A6 to 08 for New
 //   York (airfield-departure-route), and the demo flight followed on final (approach-follow-final) and on the taxiway
-//   (airfield-follow-taxi).
+//   (airfield-follow-taxi);
+// - 10 December 2026 («Reproducción exacta del tráfico real»), the feed of airfield-playback (playbackScenarioAt): real
+//   traffic read every 2 s whose truth is known at every instant (playbackTruthAt), played back a few seconds late; and
+//   of airfield-playback-busy (playbackBusyScenarioAt): 70 real aircraft whose trails the scene keeps across its reads
+//   (labTrailStore), for the cost of the trails of all the traffic.
 
 const ARP = Object.freeze([-68.3634, 18.5674]);
 const THRESHOLD_08 = Object.freeze([-68.383055, 18.57031]);
@@ -411,8 +415,11 @@ function feedPictureAt(base, readAtMs) {
 
 // FOLLOW-ALTITUD (2026-11-28): an aircraft at cruise to follow in 3D, as AA752 was on the VPS (a B738 at FL309-342 and
 // 420-460 kt over the sea north-west of PUJ): ZZZ752 at FL340 and 450 kt, 30 NM north-west of PUJ, crossing the coast
-// of the lab's invented island out to sea, read every 5 s as the app polls; and the same aircraft parked on B24, the
-// reference of what the base map asks for when the followed aircraft is on the ground. Invented, no provider.
+// of the lab's invented island out to sea, read every 5 s (the app's pace when these scenes were made; since 10
+// December 2026 the app reads every 2 s while the server reads the airfield, and an aircraft 30 NM out comes with the
+// server's read of the whole circle, every 10 s: the scenes keep 5 s so their measurements stay comparable); and the
+// same aircraft parked on B24, the reference of what the base map asks for when the followed aircraft is on the
+// ground. Invented, no provider.
 export const CRUISE_HEX = 'f0e752';
 export const CRUISE_FEED = Object.freeze({ periodMs: 5_000, lateMs: 500, offsetsMs: Object.freeze([0]) });
 const CRUISE = Object.freeze({ start: Object.freeze(destinationPoint(ARP, 320, 30 * METRES_PER_NM)), altitude: 34_000,
@@ -443,10 +450,307 @@ function cruiseScenarioAt(parked, readAtMs) {
     flights: { ...createMapFlights(), serverTime: new Date(readAtMs).toISOString() }, tracks: {} };
 }
 
+// 10 December 2026 («Reproducción exacta del tráfico real», L6): the acceptance scene of the playback of real traffic
+// (airfield-playback, tests/visual/lab/map-lab.playback.spec.mjs), on a running clock read every 2 s, the app's pace
+// while the server reads the airfield (PLAYBACK_FEED):
+// - ZZZ631 (B738, another airline's) taxiing at 14 kt round a loop north of the apron: 150 m straight, then a 90° turn
+//   of 45 m radius to the left, four times (122.6 s). Each read brings its newest fix, as late on reaching the map as the
+//   next of PLAYBACK_TAXI.lagsS (2.3 to 4.4 s): one fix a read, 2 s apart on average, and the fixes of the eight reads
+//   before as its trail (the most a picture carries, OCC_AIR_PICTURE_LIMITS.maxTrailPoints: the app's trail store keeps
+//   more across its reads, the lab's starts again at each);
+// - ZZZ250 (A20N) holding 30 NM north-west of PUJ at 9 000 ft and 250 kt in a standard-rate turn (3°/s to the right, a
+//   whole circle in 2 minutes), whose fixes come with the server's read of the whole circle: one every 10 s, 4.5 to 10 s
+//   late on reaching the map;
+// - the demo flight taxiing to A6 (as in airfield-demo-taxiing), drawn in real time.
+// Where both real aircraft were at any instant is a function of the time alone (playbackTruthAt), so the visual suite
+// compares where the map draws them with where they were at the instant drawn. Invented hex codes and callsigns.
+
+const RAD = Math.PI / 180;
+const modulo = (value, size) => ((value % size) + size) % size;
+const isoOf = ms => new Date(ms).toISOString();
+
+/** The ADS-B addresses of airfield-playback's real aircraft. */
+export const PLAYBACK_HEX = Object.freeze({ taxi: 'f0f631', air: 'f0f250' });
+/** The ids the map draws airfield-playback's aircraft as: the taxiing one, the holding one and the demo flight. */
+export const PLAYBACK_IDS = Object.freeze({
+  taxi: `h:${PLAYBACK_HEX.taxi}`,
+  air: `h:${PLAYBACK_HEX.air}`,
+  demo: `f:${KEY.demoArrival}`,
+});
+/** The reads of airfield-playback: every 2 s, each answer 0.3 s on its way to the map, on a server clock that holds. */
+export const PLAYBACK_FEED = Object.freeze({ periodMs: 2_000, lateMs: 300, offsetsMs: Object.freeze([0]) });
+/**
+ * The taxiing aircraft of airfield-playback: its speed (kt), the loop's straights (m) and turn radius (m), where the
+ * loop starts (its first straight, southbound, begins there at the lab's noon) and how late the fix of each read
+ * reaches the map (s), read after read.
+ */
+export const PLAYBACK_TAXI = Object.freeze({
+  speedKt: 14,
+  straightM: 150,
+  radiusM: 45,
+  start: Object.freeze([-68.3636, 18.5686]),
+  lagsS: Object.freeze([2.3, 3.1, 4.4, 2.8, 3.6]),
+});
+/**
+ * The holding aircraft of airfield-playback: its speed (kt), its rate of turn (°/s, to the right), its height (ft), its
+ * heading at the lab's noon, the centre of its circle, a fix every `fixEveryS` and how late each one is in the server's
+ * picture (s), fix after fix: the reads every 2 s add up to 2 s more on reaching the map.
+ */
+export const PLAYBACK_AIR = Object.freeze({
+  speedKt: 250,
+  turnDegS: 3,
+  altitudeFeet: 9_000,
+  headingAtNoon: 40,
+  centre: Object.freeze(destinationPoint(ARP, 320, 30 * METRES_PER_NM)),
+  fixEveryS: 10,
+  lagsS: Object.freeze([4.5, 6.5, 8, 5.5, 7.5]),
+});
+// The fixes the trails carry, at most the eight of the API (OCC_AIR_PICTURE_LIMITS.maxTrailPoints): the taxiing
+// aircraft's eight reads before (16 s) and the holding aircraft's last minute.
+const PLAYBACK_TAXI_TRAIL = 8;
+const PLAYBACK_AIR_TRAIL = 6;
+
+const TAXI_MS = PLAYBACK_TAXI.speedKt * KNOT_MS;
+const TAXI_TURN_M = (PLAYBACK_TAXI.radiusM * Math.PI) / 2;
+const TAXI_SIDE_M = PLAYBACK_TAXI.straightM + TAXI_TURN_M;
+const TAXI_LOOP_M = 4 * TAXI_SIDE_M;
+const unitOf = deg => [Math.sin(deg * RAD), Math.cos(deg * RAD)];
+
+// The loop's four sides in metres east and north of its start, southbound, eastbound, northbound and westbound: where
+// each begins, its heading and the centre of the left turn at its end.
+const TAXI_SIDES = (() => {
+  const { straightM, radiusM } = PLAYBACK_TAXI;
+  const sides = [];
+  let start = [0, 0];
+  for (let side = 0; side < 4; side += 1) {
+    const heading = modulo(180 - 90 * side, 360);
+    const [east, north] = unitOf(heading);
+    const [leftEast, leftNorth] = unitOf(heading - 90);
+    const centre = [start[0] + east * straightM + leftEast * radiusM, start[1] + north * straightM + leftNorth * radiusM];
+    sides.push(Object.freeze({ heading, start: Object.freeze(start), centre: Object.freeze(centre) }));
+    start = [centre[0] + east * radiusM, centre[1] + north * radiusM];
+  }
+  return Object.freeze(sides);
+})();
+
+// The point `east` and `north` metres from `from`, on the sphere.
+function offsetPoint(from, east, north) {
+  const distance = Math.hypot(east, north);
+  if (distance === 0) return [from[0], from[1]];
+  return destinationPoint(from, modulo(Math.atan2(east, north) / RAD, 360), distance);
+}
+
+// Where an aircraft taxiing round the loop is at `ms`: along a straight, or round the turn at its end, at its steady
+// speed; its loop starts at `start` (ZZZ631's by default) and it is `phaseS` seconds along it at the lab's noon.
+function loopTruthAt(ms, start = PLAYBACK_TAXI.start, phaseS = 0) {
+  const along = modulo(TAXI_MS * ((ms - NOON_MS) / 1_000 + phaseS), TAXI_LOOP_M);
+  const index = Math.min(3, Math.floor(along / TAXI_SIDE_M));
+  const side = TAXI_SIDES[index];
+  const into = along - index * TAXI_SIDE_M;
+  let heading = side.heading;
+  let east;
+  let north;
+  if (into <= PLAYBACK_TAXI.straightM) {
+    const [ue, un] = unitOf(heading);
+    [east, north] = [side.start[0] + ue * into, side.start[1] + un * into];
+  } else {
+    heading = side.heading - (into - PLAYBACK_TAXI.straightM) / PLAYBACK_TAXI.radiusM / RAD;
+    const [le, ln] = unitOf(heading - 90);
+    [east, north] = [side.centre[0] - le * PLAYBACK_TAXI.radiusM, side.centre[1] - ln * PLAYBACK_TAXI.radiusM];
+  }
+  const [lon, lat] = offsetPoint(start, east, north);
+  return Object.freeze({ lon, lat, trackDeg: modulo(heading, 360), speedKt: PLAYBACK_TAXI.speedKt, onGround: true,
+    altitudeFeet: null, segment: into <= PLAYBACK_TAXI.straightM ? 'straight' : 'turn' });
+}
+const taxiTruthAt = ms => loopTruthAt(ms);
+
+// Where an aircraft turning round a circle (`{ centre, speedKt, turnDegS, headingAtNoon, altitudeFeet }`, PLAYBACK_AIR's
+// shape) is at `ms`: the centre on its right.
+function circleTruthAt(ms, circle) {
+  const heading = modulo(circle.headingAtNoon + circle.turnDegS * ((ms - NOON_MS) / 1_000), 360);
+  const radiusM = (circle.speedKt * KNOT_MS) / (circle.turnDegS * RAD);
+  const [lon, lat] = destinationPoint(circle.centre, modulo(heading - 90, 360), radiusM);
+  return Object.freeze({ lon, lat, trackDeg: heading, speedKt: circle.speedKt, onGround: false,
+    altitudeFeet: circle.altitudeFeet, segment: 'air' });
+}
+const airTruthAt = ms => circleTruthAt(ms, PLAYBACK_AIR);
+
+/**
+ * Where a real aircraft of airfield-playback was at `ms` (its map id, PLAYBACK_IDS): `{ lon, lat, trackDeg, speedKt,
+ * onGround, altitudeFeet, segment }`, `segment` being 'straight' or 'turn' on the ground and 'air' in the air; null for
+ * any other aircraft (the demo flight is the motion store's own).
+ */
+export function playbackTruthAt(id, ms) {
+  if (!Number.isFinite(ms)) return null;
+  if (id === PLAYBACK_IDS.taxi) return taxiTruthAt(ms);
+  if (id === PLAYBACK_IDS.air) return airTruthAt(ms);
+  return null;
+}
+
+// The index of the read answered at `readAtMs` (one every PLAYBACK_FEED.periodMs from the lab's noon), and the instant
+// of the taxiing aircraft's fix that read brings: its lag before the answer reaches the map.
+const taxiReadIndex = readAtMs => Math.round((readAtMs - NOON_MS) / PLAYBACK_FEED.periodMs);
+const taxiFixAt = (index, readAtMs) => Math.round(readAtMs + PLAYBACK_FEED.lateMs
+  - PLAYBACK_TAXI.lagsS[modulo(index, PLAYBACK_TAXI.lagsS.length)] * 1_000);
+
+// The index of the holding aircraft's newest fix on the map with the read answered at `readAtMs`: the newest whose lag
+// has passed when the answer reaches the map (its instants every PLAYBACK_AIR.fixEveryS from the lab's noon).
+function airFixIndex(readAtMs) {
+  const everyMs = PLAYBACK_AIR.fixEveryS * 1_000;
+  const arrivesAt = readAtMs + PLAYBACK_FEED.lateMs;
+  let index = Math.floor((arrivesAt - NOON_MS) / everyMs);
+  while (NOON_MS + index * everyMs + PLAYBACK_AIR.lagsS[modulo(index, PLAYBACK_AIR.lagsS.length)] * 1_000 > arrivesAt) {
+    index -= 1;
+  }
+  return index;
+}
+
+const playbackTrailPoint = (truth, ms) => ({ at: isoOf(ms), latitude: round6(truth.lat), longitude: round6(truth.lon),
+  altitudeFeet: truth.altitudeFeet, onGround: truth.onGround });
+
+// A fix of a real aircraft of the scene at `ms`, in the shape of the air picture, with its trail.
+function playbackFix(identity, truth, ms, trail) {
+  return {
+    ...identity, latitude: round6(truth.lat), longitude: round6(truth.lon), altitudeFeet: truth.altitudeFeet,
+    onGround: truth.onGround, groundSpeedKnots: truth.speedKt, trackDegrees: modulo(Math.round(truth.trackDeg * 10) / 10, 360),
+    verticalRateFeetPerMinute: truth.onGround ? null : 0, positionAt: isoOf(ms), matchedFlightKey: null, matchedBy: null,
+    trail,
+  };
+}
+
+// The air picture of airfield-playback answered at `readAtMs`: the taxiing aircraft's fix of that read and the holding
+// aircraft's newest, each with its trail; Live at the usual pace, as the server answers (refreshAfterSeconds 10, the
+// instant of its read of the whole circle as `observedAt`: the taxiing aircraft's newer fix is one of its airfield
+// reads, useMapSituation.js: carriesAirfieldReads). The lab reads it every 2 s, the app's pace while it carries them.
+function playbackPictureAt(readAtMs) {
+  const index = taxiReadIndex(readAtMs);
+  const taxiAt = taxiFixAt(index, readAtMs);
+  const taxiTrail = [];
+  for (let back = PLAYBACK_TAXI_TRAIL; back >= 1; back -= 1) {
+    const at = taxiFixAt(index - back, readAtMs - back * PLAYBACK_FEED.periodMs);
+    taxiTrail.push(playbackTrailPoint(taxiTruthAt(at), at));
+  }
+  const airEveryMs = PLAYBACK_AIR.fixEveryS * 1_000;
+  const airAt = NOON_MS + airFixIndex(readAtMs) * airEveryMs;
+  const airTrail = [];
+  for (let back = PLAYBACK_AIR_TRAIL; back >= 1; back -= 1) {
+    const at = airAt - back * airEveryMs;
+    airTrail.push(playbackTrailPoint(airTruthAt(at), at));
+  }
+  const taxi = playbackFix({ hex: PLAYBACK_HEX.taxi, callsign: 'ZZZ631', registration: 'ZZ-TRP1', typeIcaoCode: 'B738',
+    category: 'A3', squawk: '1200' }, taxiTruthAt(taxiAt), taxiAt, taxiTrail);
+  const air = playbackFix({ hex: PLAYBACK_HEX.air, callsign: 'ZZZ250', registration: 'ZZ-TRP2', typeIcaoCode: 'A20N',
+    category: 'A3', squawk: '4250' }, airTruthAt(airAt), airAt, airTrail);
+  return { ...createAirPicture(), serverTime: isoOf(readAtMs), observedAt: isoOf(airAt),
+    ageSeconds: Math.round((readAtMs - airAt) / 1_000), refreshAfterSeconds: 10, aircraft: [taxi, air] };
+}
+
+// The demo pair taxiing to A6 (airfield-demo-taxiing), alone: the scene's flights.
+const PLAYBACK_FLIGHTS = (() => {
+  const flights = demoScenario(demoBlockAt({ appearS: 264 + 90, imported: true }), { imported: true }).flights;
+  const demo = new Set([KEY.demoArrival, KEY.demoDeparture]);
+  return { ...flights, flights: flights.flights.filter(row => demo.has(row.flightKey)) };
+})();
+
+/** airfield-playback as the read answered at `readAtMs` brings it (feedScenarioAt), with its truth (playbackTruthAt). */
+export function playbackScenarioAt(readAtMs) {
+  return {
+    at: isoOf(readAtMs), picture: playbackPictureAt(readAtMs),
+    flights: { ...PLAYBACK_FLIGHTS, serverTime: isoOf(readAtMs) }, tracks: {},
+    playbackScene: true, feed: PLAYBACK_FEED, truthAt: playbackTruthAt,
+  };
+}
+
+// 10 December 2026 (L6, the open question of its step 2): airfield-playback-busy, what the trails of all the traffic
+// cost when each traffic write moves their tips (core/OccMap.jsx: writeTrailTips, one setData of the whole trails
+// source). PLAYBACK_BUSY.taxiing aircraft taxi round loops like ZZZ631's, on a grid over the airfield, and
+// PLAYBACK_BUSY.airborne circle over it at 160 kt: 70 real aircraft read every 2 s as the airfield's, each fix as late
+// as one of ZZZ631's lags, with the demo flight. The scene keeps their trails across its reads as the app does
+// (`keepsTrails`: up to 60 points of their last 2 minutes, traffic/trailStore.js), and opens with «Estelas de todo el
+// tráfico» on. Invented hex codes (f0f700 to f0f745) and callsigns.
+
+/** The busy scene's traffic: how many taxi and fly, its grid, and the circles over the airfield. */
+export const PLAYBACK_BUSY = Object.freeze({
+  taxiing: 56, airborne: 14, columns: 8, gridM: 260, airSpeedKt: 160, airTurnDegS: 4, airAltitudeFeet: 2_000,
+  airCentreM: 2_000,
+});
+
+// Each aircraft of the busy scene: who it is and where it was at any instant.
+const BUSY_AIRCRAFT = (() => {
+  const { taxiing, airborne, columns, gridM } = PLAYBACK_BUSY;
+  const rows = Math.ceil(taxiing / columns);
+  const origin = offsetPoint(ARP, (-(columns - 1) * gridM) / 2, ((rows - 1) * gridM) / 2);
+  return Object.freeze(Array.from({ length: taxiing + airborne }, (_, index) => {
+    const identity = Object.freeze({ hex: `f0f7${index.toString(16).padStart(2, '0')}`, callsign: `ZZZ${700 + index}`,
+      registration: `ZZ-TQ${String(index).padStart(2, '0')}`, typeIcaoCode: index % 2 === 0 ? 'B738' : 'A20N',
+      category: 'A3', squawk: null });
+    if (index < taxiing) {
+      const start = offsetPoint(origin, (index % columns) * gridM, -Math.floor(index / columns) * gridM);
+      return Object.freeze({ identity, truthAt: ms => loopTruthAt(ms, start, index * 7.3) });
+    }
+    const angle = ((index - taxiing) * 2 * Math.PI) / airborne;
+    const circle = Object.freeze({ speedKt: PLAYBACK_BUSY.airSpeedKt, turnDegS: PLAYBACK_BUSY.airTurnDegS,
+      altitudeFeet: PLAYBACK_BUSY.airAltitudeFeet, headingAtNoon: (index * 47) % 360,
+      centre: Object.freeze(offsetPoint(ARP, PLAYBACK_BUSY.airCentreM * Math.sin(angle),
+        PLAYBACK_BUSY.airCentreM * Math.cos(angle))) });
+    return Object.freeze({ identity, truthAt: ms => circleTruthAt(ms, circle) });
+  }));
+})();
+
+// The air picture of airfield-playback-busy answered at `readAtMs`: each aircraft's fix of that read (the lag of the
+// cycle, shifted by its place) with the eight before as its trail; Live at the usual pace, its read of the whole circle
+// at least 4.5 s before the answer.
+function busyPictureAt(readAtMs) {
+  const index = taxiReadIndex(readAtMs);
+  const aircraft = BUSY_AIRCRAFT.map((item, place) => {
+    const fixAt = taxiFixAt(index + place, readAtMs);
+    const trail = [];
+    for (let back = PLAYBACK_TAXI_TRAIL; back >= 1; back -= 1) {
+      const at = taxiFixAt(index + place - back, readAtMs - back * PLAYBACK_FEED.periodMs);
+      trail.push(playbackTrailPoint(item.truthAt(at), at));
+    }
+    return playbackFix(item.identity, item.truthAt(fixAt), fixAt, trail);
+  });
+  const circleAt = NOON_MS + Math.floor((readAtMs - 4_500 - NOON_MS) / 10_000) * 10_000;
+  return { ...createAirPicture(), serverTime: isoOf(readAtMs), observedAt: isoOf(circleAt),
+    ageSeconds: Math.round((readAtMs - circleAt) / 1_000), refreshAfterSeconds: 10, aircraft };
+}
+
+/** airfield-playback-busy as the read answered at `readAtMs` brings it (feedScenarioAt). */
+export function playbackBusyScenarioAt(readAtMs) {
+  return {
+    at: isoOf(readAtMs), picture: busyPictureAt(readAtMs),
+    flights: { ...PLAYBACK_FLIGHTS, serverTime: isoOf(readAtMs) }, tracks: {},
+    playbackScene: true, busy: true, keepsTrails: true, feed: PLAYBACK_FEED,
+  };
+}
+
+// How far back the trails of the other traffic go (traffic/trailStore.js: createTrailStore's `otherWindowMs`).
+const OTHER_TRAILS_MS = 120_000;
+
+/**
+ * The trail store of a scene that keeps its trails across its reads (`keepsTrails`, 10 December 2026:
+ * airfield-playback-busy), holding what the app's holds after two minutes on screen: the scene's reads of the two
+ * minutes before `atMs`. Null for any other scene (labTraffic makes one of its own at each read).
+ */
+export function labTrailStore(scenario, atMs) {
+  if (scenario?.keepsTrails !== true || !Number.isFinite(atMs)) return null;
+  const store = createTrailStore();
+  const periodMs = scenario.feed?.periodMs ?? PLAYBACK_FEED.periodMs;
+  for (let readAt = atMs - OTHER_TRAILS_MS; readAt < atMs; readAt += periodMs) {
+    store.ingestPicture(toPictureModel(feedScenarioAt(scenario, readAt).picture));
+  }
+  return store;
+}
+
 /** A feed scenario as the read answered at `readAtMs` brings it: its picture and its map flights of that instant. */
 export function feedScenarioAt(scenario, readAtMs) {
   // The replay of a real visit (CN-31, lab/replayScenes.js) answers with its own fixes at that instant.
   if (scenario.replay === true) return replayScenarioAt(readAtMs);
+  // The playback scenes (10 December 2026) too.
+  if (scenario.playbackScene === true) {
+    return scenario.busy === true ? playbackBusyScenarioAt(readAtMs) : playbackScenarioAt(readAtMs);
+  }
   if (scenario.cruise === 'air' || scenario.cruise === 'parked') return cruiseScenarioAt(scenario.cruise === 'parked', readAtMs);
   const base = scenario.feedBase ?? scenario;
   return {
@@ -471,6 +775,10 @@ export const FEED_SCENARIOS = Object.freeze({
   // FOLLOW-ALTITUD: ZZZ752 at cruise, and parked on B24 (the reference).
   'cruise-follow-air': cruiseScenarioAt(false, NOON_MS),
   'cruise-follow-ground': cruiseScenarioAt(true, NOON_MS),
+  // 10 December 2026: the playback of real traffic, a taxiing aircraft, a holding one and the demo flight (L6), and the
+  // trails of 70 real aircraft played back.
+  'airfield-playback': playbackScenarioAt(NOON_MS),
+  'airfield-playback-busy': playbackBusyScenarioAt(NOON_MS),
 });
 
 /** The traffic scenarios of the lab by scene id: `{ at, picture, flights, tracks, estimates, estimatedTrails }`. */
@@ -504,12 +812,13 @@ export const TRAFFIC_SCENARIOS = Object.freeze({
  * `map` prop of OccMap (`{ aircraft, trails, route, source, motion }`), the air picture model for MapSourceStatus, the
  * instant used, the situation, what the selection names (`target`, for the data block), the station's airport and the
  * motion store. The trails are those of the picture and the tracks; with `allTrails` also those of the other traffic,
- * which the map shows only while «Estelas de todo el tráfico» is on. The route is the chosen flight's
+ * which the map shows only while «Estelas de todo el tráfico» is on; a scene that keeps its trails across its reads
+ * (10 December 2026: `keepsTrails`, as the app keeps them) passes its own `trailStore`. The route is the chosen flight's
  * (traffic/routeFeatures.js), from its aircraft's trail (with its track) and the trajectory the motion store has for it,
  * as useMapSituation builds it, and `map.routeAt(tMs, [lng, lat])` the same with the aircraft where a frame draws it.
  */
 export function labTraffic(scenario, { nowMs = null, selection = null, allTrails = false, motion = null,
-  language = 'es' } = {}) {
+  language = 'es', trailStore = null } = {}) {
   const time = Number.isFinite(nowMs) ? nowMs : parseInstant(scenario.at);
   const picture = toPictureModel(scenario.picture);
   const flights = toFlightsModel(scenario.flights);
@@ -520,7 +829,7 @@ export function labTraffic(scenario, { nowMs = null, selection = null, allTrails
     estimatesChangeAt: moving.nextChangeAt(time) });
   const target = selectionTarget(selection, situation);
   const chosenHex = target?.aircraft?.hex ?? null;
-  const store = createTrailStore();
+  const store = trailStore ?? createTrailStore();
   store.ingestPicture(picture);
   const tracks = new Map(Object.values(scenario.tracks ?? {}).map(track => [track.hex, toTrackModel(track)]));
   for (const model of tracks.values()) store.ingestTrack(model.hex, model.points);

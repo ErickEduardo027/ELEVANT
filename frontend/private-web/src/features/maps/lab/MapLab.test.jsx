@@ -5,6 +5,7 @@ import { sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { STAND_STATE_KEYS } from '../../occ-ui/statusVocabulary';
 import { standPoint } from '../testing/mapFixtures';
 import MapLab, { MAP_LAB_MARKER } from './MapLab';
+import { LAB_SCENES } from './playbackScenes';
 import { SCENES, findScene } from './scenes';
 
 // The seven states a board gives: «Ocupado · obs.» (POS-01) needs a live aircraft parked on a free stand.
@@ -46,14 +47,17 @@ describe('MapLab', () => {
     expect(root).not.toHaveClass('dark');
     expect(screen.getByRole('heading', { level: 1, name: 'Laboratorio de mapas' })).toBeInTheDocument();
     const links = within(screen.getByRole('list', { name: 'Escenas' })).getAllByRole('link');
-    expect(links.map(link => link.getAttribute('href'))).toEqual(SCENES.map(scene => `/map-lab?scene=${scene.id}`));
+    // The scenes of scenes.js, then the lab's playback scenes (10 December 2026, lab/playbackScenes.js).
+    expect(links.map(link => link.getAttribute('href'))).toEqual(LAB_SCENES.map(scene => `/map-lab?scene=${scene.id}`));
+    expect(links.slice(-2).map(link => link.getAttribute('href')))
+      .toEqual(['/map-lab?scene=airfield-playback', '/map-lab?scene=airfield-playback-busy']);
     expect(links[0]).toHaveTextContent(SCENES[0].title);
     expect(fake.state.maps).toEqual([]);
     cleanup();
 
     open('?scene=nope');
     expect(screen.getByRole('status')).toHaveTextContent('No existe la escena «nope». Elige una de la lista.');
-    expect(screen.getAllByRole('link').length).toBeGreaterThanOrEqual(SCENES.length);
+    expect(screen.getAllByRole('link').length).toBeGreaterThanOrEqual(LAB_SCENES.length);
   });
 
   it('mounts the map with the scene, its title and the test-data notice, and freezes the map clock with t=', () => {
