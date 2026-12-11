@@ -11,7 +11,9 @@ import { useCommercialRevalidation } from '../../../hooks/useCommercialRevalidat
 import { createManagedService, getManagedServices, retireManagedService, updateManagedService,
   uploadCommercialMedia } from '../../../services/commercialGovernanceApi';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
+import { KEYED_WRITE_UNCONFIRMED_USTED } from '../../../services/failedWrites';
 import { listBillingUnits } from '../../../services/financeBookService';
+import { uncertainServerError } from '../../../services/problemMessages';
 import { serviceImageFallback } from './serviceImages';
 import ServiceClosurePanel from './ServiceClosurePanel';
 import { catalogProblemMessage, serviceProblemMessage } from './catalogErrorMessages';
@@ -41,12 +43,23 @@ const payloadOf = service => ({ code: service.code, name: service.name, descript
   billingUnit: service.billingUnit, imageUrl: service.imageUrl ?? null, videoUrl: service.videoUrl ?? null,
   displayOrder: service.displayOrder, isPublic: service.isPublic, isActive: service.isActive, version: service.version });
 
+// «Crear servicio» carries no Idempotency-Key: before sending it again, the catalog says whether it exists.
+const CREATE_UNCONFIRMED = 'No se pudo confirmar si el servicio se creó. Búsquelo en el catálogo antes de guardarlo de nuevo.';
+
 /**
- * A command the browser refused to send (incomplete service data) is explained without a request; a refusal of the
- * API is explained for the service as it was sent (a hidden one is not asked to be hidden).
+ * A refusal of the API is explained for the service as it was sent (a hidden one is not asked to be hidden), and a quick
+ * action whose service has incomplete data points to «Editar». After a 5xx or without an answer nobody knows whether the
+ * command was applied: the message says so and how to go on (10-dic).
  */
-const actionMessage = (failure, service) => (failure instanceof TypeError
-  ? 'Revise los datos del servicio en «Editar» e intente de nuevo.' : serviceProblemMessage(failure, service));
+const actionMessage = (failure, service, outcome = KEYED_WRITE_UNCONFIRMED_USTED) => (
+  service && failure?.code === 'invalid_service' ? 'Revise los datos del servicio en «Editar» e intente de nuevo.'
+    : serviceProblemMessage(failure, service, { fallback: outcome, serverError: uncertainServerError(outcome) }));
+
+/** The photo or the video was not uploaded, so nothing of the service was sent. */
+const uploadMessage = failure => (failure?.code === 'media_rejected'
+  ? 'No se pudo cargar el archivo. Verifique el formato y el tamaño.'
+  : catalogProblemMessage(failure, { fallback: 'No se pudo cargar el archivo: no llegó la respuesta del servidor. Revise la '
+    + 'conexión e intente de nuevo.' }));
 
 export default function CommercialCatalogPage({ canCreate = true, canEdit = true,
   canRetire = true, canSeeClosures = true }) {
@@ -161,11 +174,13 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
       return;
     }
     setBusy(true);
+    // A retired service is never published by the form (1-N03); a legacy row may still say «visible».
+    const values = buildServicePayload(editedRetired ? { ...form, isPublic: false } : form);
     try {
-      // A retired service is never published by the form (1-N03); a legacy row may still say «visible».
-      const values = buildServicePayload(editedRetired ? { ...form, isPublic: false } : form);
       if (image) values.imageUrl = await uploadedUrl('service-image', image);
       if (video) values.videoUrl = await uploadedUrl('service-video', video);
+    } catch (failure) { setError(uploadMessage(failure)); setBusy(false); return; }
+    try {
       const saved = editing
         ? await commands.current.run(`update:${editing}`, values, key => updateManagedService(editing, values, key))
         : await createManagedService(values);
@@ -175,7 +190,7 @@ export default function CommercialCatalogPage({ canCreate = true, canEdit = true
       setDrawerOpen(false); setImage(null); setVideo(null); uploads.current = {};
       await reload(saved?.id ?? editing);
     } catch (failure) {
-      setError(actionMessage(failure));
+      setError(editing ? actionMessage(failure) : actionMessage(failure, null, CREATE_UNCONFIRMED));
       // The API can no longer link an uploaded file: the next attempt uploads it again.
       if (failure?.code === 'media_invalid') uploads.current = {};
       // The service changed while it was edited: the catalog is re-read before a new attempt.

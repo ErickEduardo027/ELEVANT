@@ -45,7 +45,8 @@ const HIDDEN_SERVICE_PROBLEM_MESSAGES = Object.freeze({
  * is {@link catalogProblemMessage}.
  *
  * @param {unknown} error @param {{ isPublic?: boolean } | null} [service]
+ * @param {{ fallback?: string, serverError?: string | ((reference: string | null) => string) }} [options]
  */
-export const serviceProblemMessage = (error, service) => problemMessage(error,
+export const serviceProblemMessage = (error, service, options) => problemMessage(error,
   service?.isPublic === false ? HIDDEN_SERVICE_PROBLEM_MESSAGES : CATALOG_PROBLEM_MESSAGES,
-  { forbidden: CATALOG_FORBIDDEN_MESSAGE });
+  { forbidden: CATALOG_FORBIDDEN_MESSAGE, ...options });

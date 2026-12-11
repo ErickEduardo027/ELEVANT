@@ -25,13 +25,17 @@ export const KEYED_WRITE_UNCONFIRMED =
 export const KEYED_WRITE_UNCONFIRMED_USTED =
   'No se pudo confirmar el cambio. Reintente con los mismos datos: el mismo envío no se aplica dos veces.';
 
+/** The same for the screens read in English. */
+export const KEYED_WRITE_UNCONFIRMED_EN =
+  'The change could not be confirmed. Retry with the same data: the same submission is never applied twice.';
+
 /**
  * What a write says when its result is unknown: `outcome` when no answer came, and the same next to the server's failure
  * after a 5xx. Nothing for a read.
  *
  * @param {unknown} error
  * @param {string} outcome complete sentences: what could not be confirmed and how to go on.
- * @param {{ register?: 'usted' | 'tu' }} [options]
+ * @param {{ register?: 'usted' | 'tu', language?: 'es' | 'en' }} [options]
  */
-export const unconfirmedWrite = (error, outcome, { register = 'tu' } = {}) => (isFailedWrite(error)
-  ? { fallback: outcome, serverError: uncertainServerError(outcome, { register }) } : {});
+export const unconfirmedWrite = (error, outcome, { register = 'tu', language = 'es' } = {}) => (isFailedWrite(error)
+  ? { fallback: outcome, serverError: uncertainServerError(outcome, { register, language }) } : {});

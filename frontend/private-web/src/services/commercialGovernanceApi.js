@@ -1,4 +1,4 @@
-import { normalizedAirlineVerification } from '@elevant/api-client';
+import { normalizedAirlineVerification, normalizedManagedServiceUpdate, normalizedServiceRetirement } from '@elevant/api-client';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { downloadFile } from '../utils/downloadFile';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
@@ -120,7 +120,15 @@ export async function uploadCommercialMedia(purpose, file) {
     method: 'POST', headers: { Authorization: `Bearer ${token}` }, body,
   });
   handleUnauthorizedResponse(response);
-  if (!response.ok) throw new Error('No se pudo cargar el archivo. Verifique el formato y tamaño.');
+  if (!response.ok) {
+    const error = new Error('No se pudo cargar el archivo. Verifique el formato y tamaño.');
+    // 10-dic: only a refused file (400, 413, 415) is about its format or size; any other answer keeps its status, and a
+    // failure of the server its reference.
+    if ([400, 413, 415].includes(response.status)) throw Object.assign(error, { code: 'media_rejected' });
+    const problem = await response.json().catch(() => ({}));
+    throw Object.assign(error, { status: response.status,
+      traceId: typeof problem?.traceId === 'string' ? problem.traceId : undefined });
+  }
   return response.json();
 }
 export const commercialMediaUrl = path => path?.startsWith('/api/v1/media/') ? `${origin}${path}` : path;
@@ -128,14 +136,27 @@ export const createManagedService = values => commercialApi('/contracts/catalog/
   method: 'POST', body: JSON.stringify(values),
 });
 /**
+ * A body the api-client refuses never reaches the server: it fails with the server's `invalid_service`. Checking first
+ * tells it apart from a request without an answer, which is a TypeError too (10-dic).
+ */
+function validatedService(normalize, command) {
+  try { normalize(command); } catch {
+    throw Object.assign(new Error('invalid_service'), { status: 400, code: 'invalid_service' });
+  }
+}
+/**
  * The edit form of a service (1-N03): hides it from the public catalog, shows it or reactivates it, with its
  * Idempotency-Key and the version on screen. It never retires a service.
  */
-export const updateManagedService = (id, values, idempotencyKey) =>
-  contractCall(() => contractClient().updateManagedService(id, values, idempotencyKey));
+export const updateManagedService = async (id, values, idempotencyKey) => {
+  validatedService(normalizedManagedServiceUpdate, values);
+  return contractCall(() => contractClient().updateManagedService(id, values, idempotencyKey));
+};
 /** «Dar de baja» with a reason: `{ expectedVersion, reason }`; refused while a contract in force uses the service. */
-export const retireManagedService = (id, command, idempotencyKey) =>
-  contractCall(() => contractClient().retireManagedService(id, command, idempotencyKey));
+export const retireManagedService = async (id, command, idempotencyKey) => {
+  validatedService(normalizedServiceRetirement, command);
+  return contractCall(() => contractClient().retireManagedService(id, command, idempotencyKey));
+};
 export const getManagedDrafts = () => commercialApi('/contracts/drafts');
 export const getManagedDraftOverview = () => commercialApi('/contracts/drafts/overview');
 

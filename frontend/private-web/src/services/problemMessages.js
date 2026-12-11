@@ -9,7 +9,8 @@
  * 10 de diciembre de 2026: only a call that got no answer (a network failure, no status) asks to check the
  * connection. A 5xx says the server failed and that it is not the connection, with the reference support looks up
  * (the Problem Details `traceId`) when it came; a 429 asks to wait, and any other refusal says the server did not
- * accept the request. None of them is the screen's `fallback` any more.
+ * accept the request. None of them is the screen's `fallback` any more. The screens that can be read in English (the OCC
+ * space) ask for the shared messages with `language: 'en'`.
  */
 
 export const SESSION_EXPIRED_MESSAGE = 'La sesión expiró. Vuelva a iniciar sesión.';
@@ -40,8 +41,9 @@ export const COMMON_PROBLEM_MESSAGES = Object.freeze({
 
 /** « con la referencia X» when the server sent a reference support can look up. */
 const withReference = reference => (reference ? ` con la referencia ${reference}` : '');
+const withEnglishReference = reference => (reference ? ` with the reference ${reference}` : '');
 
-/** The shared messages, addressed as usted (the default) or as tú (D-N36). */
+/** The shared messages, addressed as usted (the default) or as tú (D-N36), and in English. */
 const SHARED_MESSAGES = Object.freeze({
   usted: Object.freeze({
     sessionExpired: SESSION_EXPIRED_MESSAGE, forbidden: FORBIDDEN_MESSAGE, fallback: DEFAULT_FALLBACK_MESSAGE,
@@ -77,23 +79,56 @@ const SHARED_MESSAGES = Object.freeze({
     rejected: reference => 'El servidor no aceptó la solicitud. Actualiza la página e intenta de nuevo; si sigue, avisa a '
       + `soporte${withReference(reference)}.`,
   }),
+  en: Object.freeze({
+    sessionExpired: 'Your session expired. Sign in again.',
+    forbidden: 'You are not allowed to do this.',
+    fallback: 'The action could not be completed. Check the connection and try again.',
+    status: Object.freeze({
+      404: 'The record no longer exists.',
+      409: 'The record changed; refresh and try again.',
+      412: 'The record changed; refresh and try again.',
+      400: 'Check the data and try again.',
+      422: 'Check the data and try again.',
+      428: 'Refresh the record before saving the changes.',
+      429: 'There were too many requests in a row. Wait a moment and try again.',
+    }),
+    common: Object.freeze({
+      version_conflict: 'The record changed while you were reviewing it; refresh and try again.',
+      idempotency_conflict: 'That submission was already used with other data; refresh and try again.',
+      idempotency_key_required: 'The submission could not be identified; try again.',
+      expected_version_required: 'Refresh the record before saving the changes.',
+      reason_required: 'Enter the reason (5 to 1000 characters).',
+      not_found: 'The record no longer exists.',
+    }),
+    serverError: reference => 'The server failed; it is not your connection. Try again and, if it persists, tell support'
+      + `${withEnglishReference(reference)}.`,
+    rejected: reference => 'The server did not accept the request. Refresh the page and try again; if it persists, tell '
+      + `support${withEnglishReference(reference)}.`,
+  }),
 });
 
-/** Any register other than 'tu' keeps usted. */
-const sharedMessages = register => (register === 'tu' ? SHARED_MESSAGES.tu : SHARED_MESSAGES.usted);
+/** English has one register; in Spanish, any other than 'tu' keeps usted. */
+const sharedMessages = (register, language) => {
+  if (language === 'en') return SHARED_MESSAGES.en;
+  return register === 'tu' ? SHARED_MESSAGES.tu : SHARED_MESSAGES.usted;
+};
 
 /**
  * The `serverError` of problemMessage for a write: after a 5xx nobody knows whether it was saved, so the message keeps
  * what the screen says about it (`outcome`, usually its `fallback`: what could not be confirmed and how to go on) between
  * «it is not your connection» and the support line. Without it a 5xx only asks to try again.
  *
- * @param {string} outcome complete sentences, in the register of the screen.
- * @param {{ register?: 'usted' | 'tu' }} [options]
+ * @param {string} outcome complete sentences, in the register (and the language) of the screen.
+ * @param {{ register?: 'usted' | 'tu', language?: 'es' | 'en' }} [options]
  * @returns {(reference: string | null) => string}
  */
-export const uncertainServerError = (outcome, { register = 'usted' } = {}) => reference => (register === 'tu'
-  ? `Falló el servidor; no es tu conexión. ${outcome} Si sigue, avisa a soporte${withReference(reference)}.`
-  : `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte${withReference(reference)}.`);
+export const uncertainServerError = (outcome, { register = 'usted', language = 'es' } = {}) => reference => {
+  if (language === 'en')
+    return `The server failed; it is not your connection. ${outcome} If it persists, tell support${withEnglishReference(reference)}.`;
+  return register === 'tu'
+    ? `Falló el servidor; no es tu conexión. ${outcome} Si sigue, avisa a soporte${withReference(reference)}.`
+    : `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte${withReference(reference)}.`;
+};
 
 const own = (messages, code) => typeof code === 'string' && Object.prototype.hasOwnProperty.call(messages, code);
 
@@ -117,21 +152,21 @@ export function problemReference(error) {
  * then in the shared ones; permission (403); missing record (404); conflict or stale version (409, 412);
  * invalid data (400, 422); missing version (428); too many requests (429); a server failure (5xx, with
  * the reference when it came); any other refusal (4xx); and only then `fallback`, for a call that got
- * no answer (network failure, no status, 408). `register: 'tu'` writes the shared messages as tú; the
- * area's messages are its own. `serverError` replaces the 5xx message: a text, or a function that
+ * no answer (network failure, no status, 408). `register: 'tu'` writes the shared messages as tú and `language: 'en'`
+ * in English; the area's messages are its own. `serverError` replaces the 5xx message: a text, or a function that
  * receives the reference (or `null`), for the screens with their own texts (es/en) and for the writes that must say
  * their result is uncertain (`uncertainServerError`).
  *
  * @param {unknown} error ElevantApiError or the error of a private-web adapter (`status`, `code`, `traceId`).
  * @param {Record<string, string>} [codeMessages]
- * @param {{ fallback?: string, forbidden?: string, register?: 'usted' | 'tu',
+ * @param {{ fallback?: string, forbidden?: string, register?: 'usted' | 'tu', language?: 'es' | 'en',
  *   serverError?: string | ((reference: string | null) => string) }} [options]
  * @returns {string}
  */
-export function problemMessage(error, codeMessages = {}, { register = 'usted',
-  fallback = sharedMessages(register).fallback, forbidden = sharedMessages(register).forbidden,
-  serverError = sharedMessages(register).serverError } = {}) {
-  const shared = sharedMessages(register);
+export function problemMessage(error, codeMessages = {}, { register = 'usted', language = 'es',
+  fallback = sharedMessages(register, language).fallback, forbidden = sharedMessages(register, language).forbidden,
+  serverError = sharedMessages(register, language).serverError } = {}) {
+  const shared = sharedMessages(register, language);
   const status = typeof error?.status === 'number' ? error.status : undefined;
   const code = typeof error?.code === 'string' ? error.code : undefined;
   if (status === 401) return shared.sessionExpired;

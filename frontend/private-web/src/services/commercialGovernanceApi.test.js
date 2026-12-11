@@ -96,3 +96,31 @@ it('reports an airline identity the api-client refuses as invalid_airline withou
   expect(new Headers(init.headers).get('idempotency-key')).toBe(key);
   expect(JSON.parse(init.body)).toMatchObject({ expectedVersion: 'AAAAAAAAB9EAAAAAAAAH0g==', iataCode: null });
 });
+
+// 10 de diciembre de 2026 (B10): the api-client refuses a body with a TypeError, as fetch does without an answer.
+it('reports a service command the api-client refuses as invalid_service without calling the API', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const { retireManagedService, updateManagedService } = await import('./commercialGovernanceApi');
+  const id = '50000000-0000-7000-8000-000000000001';
+  const key = 'a0000000-0000-7000-8000-000000000009';
+  await expect(updateManagedService(id, { code: 'RAMP-TOW', name: 'Remolque', description: 'Remolque de aeronaves',
+    billingUnit: 'x'.repeat(40), displayOrder: 1, isPublic: false, isActive: true, version: 'AAAAAAAAB9E=' }, key))
+    .rejects.toMatchObject({ status: 400, code: 'invalid_service' });
+  await expect(retireManagedService(id, { expectedVersion: 'AAAAAAAAB9E=', reason: 'corto' }, key))
+    .rejects.toMatchObject({ status: 400, code: 'invalid_service' });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps the reference of a 5xx and tells a refused file apart from a failed upload', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Boom', traceId: '00-4bf92f35-01' }), { status: 500 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Media type, size or permission is invalid.' }), { status: 400 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Boom', traceId: '00-4bf92f35-02' }), { status: 503 }));
+  vi.stubGlobal('fetch', fetch);
+  const { getRampProfiles, uploadCommercialMedia } = await import('./commercialGovernanceApi');
+  await expect(getRampProfiles()).rejects.toMatchObject({ status: 500, traceId: '00-4bf92f35-01' });
+  const file = new File(['x'], 'photo.png', { type: 'image/png' });
+  await expect(uploadCommercialMedia('avatar', file)).rejects.toMatchObject({ code: 'media_rejected' });
+  await expect(uploadCommercialMedia('avatar', file)).rejects.toMatchObject({ status: 503, traceId: '00-4bf92f35-02' });
+});

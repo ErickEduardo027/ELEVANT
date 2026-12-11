@@ -153,11 +153,31 @@ it('explains a refused validity by its code, keeps the key of an uncertain retry
   render(<ContractDetailDrawer versionId="v-1" canSetValidity onClose={vi.fn()} />);
   const form = await screen.findByRole('form', { name: 'Vigencia y renovación' });
   await userEvent.click(within(form).getByRole('button', { name: 'Confirmar vigencia' }));
-  expect(await within(form).findByRole('alert')).toHaveTextContent('No fue posible guardar la vigencia');
+  // 10-dic: without an answer nobody knows whether it was saved; it is never «revisa los datos».
+  expect(await within(form).findByRole('alert')).toHaveTextContent(/^No se pudo confirmar el cambio\. Reintenta con los mismos datos/);
   await userEvent.click(within(form).getByRole('button', { name: 'Confirmar vigencia' }));
   expect(await within(form).findByText(/debe empezar después del inicio de la versión vigente/)).toBeInTheDocument();
   const [first, second] = setContractValidity.mock.calls;
   expect(second[2]).toBe(first[2]);
+});
+
+it('says what the validity lacks before sending it and that a 5xx left the result unconfirmed (10-dic)', async () => {
+  getContractDocument.mockResolvedValue({ ...document, contractCode: 'DRAFT-1', validity: null, signatures: [], signableBy: null });
+  setContractValidity.mockRejectedValueOnce(Object.assign(new Error('Server title'), { status: 503, traceId: '00-4bf92f35-01' }));
+  render(<ContractDetailDrawer versionId="v-1" canSetValidity onClose={vi.fn()} />);
+  const form = await screen.findByRole('form', { name: 'Vigencia y renovación' });
+  const notice = within(form).getByLabelText('Aviso de renovación (días antes)');
+  await userEvent.clear(notice);
+  await userEvent.type(notice, '200');
+  await userEvent.click(within(form).getByRole('button', { name: 'Confirmar vigencia' }));
+  expect(await within(form).findByRole('alert')).toHaveTextContent('El aviso de renovación va de 0 a 180 días');
+  expect(setContractValidity).not.toHaveBeenCalled();
+  await userEvent.clear(notice);
+  await userEvent.type(notice, '30');
+  await userEvent.click(within(form).getByRole('button', { name: 'Confirmar vigencia' }));
+  expect(await within(form).findByRole('alert')).toHaveTextContent('Falló el servidor; no es tu conexión. No se pudo confirmar el '
+    + 'cambio. Reintenta con los mismos datos: el mismo envío no se aplica dos veces. Si sigue, avisa a soporte con la referencia '
+    + '00-4bf92f35-01.');
 });
 
 it('withdraws an approved version only one party signed, with a reason and the hash on screen (2-N10)', async () => {
