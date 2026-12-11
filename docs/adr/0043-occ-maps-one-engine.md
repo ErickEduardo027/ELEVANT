@@ -2021,7 +2021,8 @@ Rama `perf/aviones-reales-fluidos`, carril L6 del plan del 10 de diciembre. Sin 
 **2. El retraso D, por avión.**
 - *Requisito.* Con cada señal se mide cuánto tardó en llegar respecto de la posición anterior: es el retraso que habría hecho falta para no quedarse sin datos. D es el mayor de los seis últimos requisitos, redondeado hacia arriba al cuarto de segundo, más 0,6 s, entre 2,5 y 24 s.
 - *Cambios suaves.* D sube en cuanto hace falta y solo baja tras tres señales seguidas que piden menos. Cambia en una rampa de al menos 4 s, así que el avión se reproduce entre 0,8 y 1,1 veces la velocidad real y τ nunca retrocede.
-- *Piso de clase en el aeródromo.* Un avión leído al ritmo del aeródromo usa como mínimo el percentil 75 de los retrasos de los demás de su clase. Así, dos aviones vecinos se ven casi en el mismo instante.
+- *Piso de clase en el aeródromo.* Un avión leído al ritmo del aeródromo usa como mínimo el percentil 75 de los retrasos de los demás de su clase. Así, dos aviones vecinos se ven casi en el mismo instante. Solo cuentan los aviones que trae la lectura y con una señal de hace 15 s como mucho: uno que se fue o que calló no retrasa a nadie.
+- *Con «Pausar movimiento».* Las lecturas siguen llegando, pero el reloj del mapa está quieto y no dice cuánto tardó una señal: no se mide el requisito y D queda como estaba. Un avión que aparece durante la pausa toma su atraso de la hora de respuesta del servidor. Del historial quedan el tramo dibujado y las 16 señales más nuevas, dure lo que dure la pausa.
 - *Tope de 12 s en el aire.* El tráfico del círculo completo llega cada 10 s y con 4,5 a 10 s de atraso; pediría unos 20 s. En el aire se queda en 12 s, y el tramo que falta lo cubre la estimación de siempre, que ahí ya es suave. En tierra no hay tope propio.
 - *Valores medidos en las pruebas.* Con señales cada 2 s y el atraso del laboratorio (2,3 a 4,4 s), D queda entre 6,1 y 7,4 s; con señales cada 3 s, en unos 8,1 s; cada 5 s, en unos 10,1 s. De ahí el ritmo del punto 6.
 - *Tiempo real.* Sin ninguna señal (demo y vuelos de plan), D = 0. Cuando un vuelo de plan recibe su primera señal, D sube desde 0 por la rampa, sin que el avión retroceda.
@@ -2030,15 +2031,17 @@ Rama `perf/aviones-reales-fluidos`, carril L6 del plan del 10 de diciembre. Sin 
 
 **4. Señales tardías, cortes y huecos.**
 - *Señal tardía.* Si llega cuando τ ya pasó la anterior, el avión se funde en 1,5 s desde donde se dibujaba, como antes, y D sube para que no se repita.
-- *Corte.* Un salto (más de 150 m en tierra o de 2 NM en el aire respecto de lo esperado) se juzga entre dos señales consecutivas y actúa cuando τ lo cruza: empieza otra parte de la estela, con un fundido de 1 s. Comparar lo dibujado con la señal más nueva, como antes, daría con este retraso un salto falso en cada despegue.
+- *Corte.* Un salto (más de 150 m en tierra o de 2 NM en el aire respecto de lo esperado, con la velocidad de la señal vieja y también con la media de las dos, para que una carrera de despegue o de aterrizaje leída cada 10 a 15 s no lo parezca) se juzga entre dos señales consecutivas y actúa cuando τ lo cruza: empieza otra parte de la estela, con un fundido de 1 s. Comparar lo dibujado con la señal más nueva, como antes, daría con este retraso un salto falso en cada despegue.
 - *Hueco.* Con más de 15 s entre dos señales en tierra, o 25 s en el aire, no se traza la curva: se prolonga la vieja y se funde hacia el camino de la nueva. Ese hueco no cuenta para D.
 
 **5. Todo lo del avión va en τ.**
 - *Estela.* Se corta en τ, y cada escritura del tráfico lleva su punta hasta el avión dibujado. Nunca va por delante de él.
 - *Ruta y cámaras.* El tramo volado de la ruta elegida termina en el avión, y «Seguir» y «Seguir en 3D» siguen al avión dibujado.
 - *Altitud, velocidad, régimen y rumbo.* El bloque de datos da los del instante dibujado.
+- *Nariz en un push-back.* El avión apunta hacia donde avanza por la curva, salvo en tierra cuando las dos señales del tramo traen un rumbo a más de 100° de ese movimiento. Entonces va hacia atrás y se dibuja con el rumbo reportado: sin `track`, la API da el de la nariz (`true_heading`).
 - *Rótulos.* «En vivo · hace N s» cuenta desde τ: es la edad de lo que se ve, de 6 a 7 s en el aeródromo. Cuando el avión ya pasó su última señal, y en «Sin señal desde hace N s», cuenta desde esa última señal.
 - *Límite: fase y calzos, en tiempo real.* La fase del vuelo, el BLOCK_ON y el push-back de la tablet, y el aterrizaje del tablero no se retrasan. Durante unos segundos el tablero puede decir «aterrizó» o «calzos» con el avión aún llegando en el mapa. Es deliberado: la operación lee los hechos cuando ocurren.
+- *Límite: «Ocupado · obs.», en tiempo real.* El estado observado de una posición (`standObservations.js`) sale de la última señal, no del avión dibujado. La posición se lee ocupada D menos el atraso de esa señal antes de que el avión llegue en el mapa: unos 3 o 4 s al ritmo del aeródromo, y más si el avión solo se lee cada 10 s. Se acepta por la misma razón: la posición ya está ocupada.
 - *Sin mostrar.* La telemetría expone `delayS`, pero ninguna pantalla muestra todavía el retraso como dato aparte.
 
 **6. Lecturas cada 2 s y presupuesto nuevo.**
@@ -2064,7 +2067,7 @@ Con la capa animando, las tareas largas no empeoran con las estelas. Sin animar 
 
 **8. Verificación.**
 - *Unitarias.* `handoff.playback.test.js` comprueba la curva (menos de 0,5 m de error en un giro de 45 m de radio), τ siempre creciente, el piso y el tope, las señales tardías, los cortes y los huecos. `realMotion.test.js` conserva los casos de CN-31/M3 con `playback: null`, el camino de respaldo. También cambian las de `motionStore`, estelas, ruta, telemetría, lecturas y presupuesto.
-- *Laboratorio.* `map-lab.playback.spec.mjs` corre la escena `airfield-playback`, que conoce la posición verdadera de cada avión en cada instante. En el tema oscuro con SwiftShader pasa en todas sus variantes, con y sin movimiento reducido:
+- *Laboratorio.* `map-lab.playback.spec.mjs` corre la escena `airfield-playback`, que conoce la posición verdadera de cada avión en cada instante. Con SwiftShader pasa en todas sus variantes, con y sin movimiento reducido, en los dos temas (en el claro, el 11 de diciembre, commit `25b2f018`, con las specs de seguir, movimiento y tráfico: 25 de 25). Los números son del tema oscuro:
 
 | | Puerta | Medido |
 | --- | --- | --- |
@@ -2078,6 +2081,6 @@ Con la capa animando, las tareas largas no empeoran con las estelas. Sin animar 
 | «Seguir» y «Seguir en 3D»: cuadros entre dos escrituras en que la cámara se mueve | 90 % o más | 100 % |
 
 - *Lo que falla.* Del resto del proyecto `lab` en oscuro falla solo `perf-airfield-feed`, por un retroceso del vuelo demo. Es una falla intermitente que ya estaba en `Development`, y el vuelo demo no usa esta reproducción.
-- *Lo que falta.* El tema claro, las pruebas `occ` de los mapas y la comprobación en el VPS con tráfico real, después de desplegar. Tampoco hay una medición de esta escena en GPU real.
+- *Lo que falta.* Las pruebas `occ` de los mapas y la comprobación en el VPS con tráfico real, después de desplegar. Tampoco hay una medición de esta escena en GPU real.
 
 **Escenas congeladas.** Las escenas del laboratorio con `?t=` y las de tráfico fijo no reproducen (`playback: null`), para que sus capturas no se muevan. `?playback=off` abre una escena en marcha con la conducta anterior, para comparar.

@@ -437,7 +437,9 @@ con la versión 1, ADR-0047)
 conservan el suyo. La
 [prueba de presupuesto](../../frontend/private-web/src/features/admin-occ/live/occRequestBudget.test.js)
 repite un minuto en reposo y otro de vuelo demo, y falla si el plan de
-peticiones de una pestaña pasa de 40 o de 70 por minuto. También falla si un
+peticiones de una pestaña pasa de 40 o de 70 por minuto (desde el 10 de
+diciembre de 2026, sin desplegar, 45 en reposo y 55 en el minuto demo: ver
+[Reproducción exacta del tráfico real](../05-aplicaciones/private-web-aviam.md#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026)). También falla si un
 archivo montado bajo `/admin-occ` abre un observador que su inventario no
 registra.
 
@@ -544,7 +546,10 @@ Mapa de posiciones, otro temporizador de 30 segundos en su servicio.
   [prueba de presupuesto](../../frontend/private-web/src/features/admin-occ/live/occRequestBudget.test.js)
   exige 40 por minuto, en reposo y en ese minuto, en cada pantalla del OCC; en
   el modelo, Panorama queda en 31, Monitoreo y Mapa de posiciones en 34 (con el
-  mapa) y Planificación en 30.
+  mapa) y Planificación en 30. Desde el 10 de diciembre de 2026 (sin desplegar)
+  exige 45 en reposo y 55 en ese minuto, porque el mapa lee la imagen aérea cada
+  2 s: ver
+  [Reproducción exacta del tráfico real](../05-aplicaciones/private-web-aviam.md#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026).
 
 Esto es un modelo con relojes falsos; no demuestra cifras ni latencias en el
 VPS.

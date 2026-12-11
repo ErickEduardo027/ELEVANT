@@ -812,8 +812,10 @@ del CI y solo con `next dev`.
   exigen desde esta rama 45 peticiones por minuto en reposo y 55 en el minuto
   demo, en vez de 40.
 
-En el tema oscuro, con SwiftShader, la spec de aceptación pasa en todas sus
-variantes. El tema claro, la GPU real y el tráfico real están sin medir.
+Con SwiftShader, la spec de aceptación pasa en todas sus variantes en los dos
+temas. En el claro se corrió el 11 de diciembre de 2026 (commit `25b2f018`) junto
+con `map-lab.follow-fluency`, `map-lab.motion` y `map-lab.traffic`: 25 de 25. Las
+specs `occ` de los mapas, la GPU real y el tráfico real están sin medir.
 
 ## La consola del OCC (PR U3)
 

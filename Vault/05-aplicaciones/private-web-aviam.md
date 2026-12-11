@@ -1214,7 +1214,9 @@ que la rehace (U3, U5 y U6).
   falla si el plan de peticiones de una pestaña pasa de 40 por minuto en reposo
   o de 70 durante un minuto de vuelo demo (desde CN-18/19, 40 también en un
   minuto demo más denso; ver
-  [Peticiones y renders del OCC](#peticiones-y-renders-del-occ-cn-1819)), y exige que el
+  [Peticiones y renders del OCC](#peticiones-y-renders-del-occ-cn-1819); desde el
+  10 de diciembre de 2026, sin desplegar, 45 en reposo y 55 en el minuto demo: ver
+  [Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026)), y exige que el
   [inventario](../../frontend/private-web/src/features/admin-occ/live/occRequestPlan.js)
   nombre cada observador que queda bajo `/admin-occ`, con el PR que lo mueve.
 - **Barra de estado.** La
@@ -3221,7 +3223,9 @@ noviembre de 2026 «Seguimiento ampliado (M3)» de
 que [CN-29 a CN-31](#ruta-prevista-seguir-en-3d-y-posiciones-reales-cn-29-a-cn-31)
 describe sin cambiarlo: no hay endpoints nuevos, el contrato no cambia y las
 pantallas siguen preguntando por la imagen aérea cada 5 s mientras ven
-posiciones más nuevas que ella.
+posiciones más nuevas que ella. Desde el 10 de diciembre de 2026 (sin desplegar)
+preguntan cada 2 s: ver
+[Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026).
 
 - **Lo que lee el servidor.** En Development la API lee el aeródromo y la
   aproximación, 25 NM alrededor de Punta Cana, cada 2 s, y el círculo completo
@@ -3709,9 +3713,16 @@ que el servidor lee de adsb.fi.
   ve, y la altitud, la velocidad y el rumbo son los de ese instante. «Sin señal
   desde hace N s» cuenta desde la última señal. La estela y el tramo volado de
   la ruta terminan en el avión, nunca por delante.
-- **Fase y calzos, en tiempo real.** La fase del vuelo, los calzos y el
-  push-back de la tablet no se retrasan. Durante unos segundos el tablero puede
-  decir «aterrizó» con el avión aún llegando en el mapa.
+- **Fase, calzos y «Ocupado · obs.», en tiempo real.** La fase del vuelo, los
+  calzos y el push-back de la tablet no se retrasan, y la lectura de una
+  posición ocupada por un avión observado sale de su última señal. Durante unos
+  segundos el tablero puede decir «aterrizó» con el avión aún llegando en el
+  mapa, y una posición puede decir «Ocupado · obs.» unos 3 o 4 s antes de que el
+  avión se dibuje en ella (más si se lee cada 10 s).
+- **Push-back.** Un avión empujado hacia atrás conserva el rumbo de su nariz si
+  la señal lo trae, en vez de girarse hacia donde se mueve.
+- **«Pausar movimiento».** La pausa no cambia el retraso de ningún avión: al
+  reanudar, se dibuja tan tarde como antes.
 - **Lecturas.** La web pide la imagen aérea cada 2 s mientras traiga lecturas
   del aeródromo, y conserva ese ritmo 20 s desde la última
   ([`useMapSituation.js`](../../frontend/private-web/src/features/maps/useMapSituation.js)).
@@ -3729,8 +3740,9 @@ que el servidor lee de adsb.fi.
   [Reproducción del tráfico real en el laboratorio](../06-desarrollo/pruebas-calidad-y-frontera-ci.md#reproducción-del-tráfico-real-en-el-laboratorio).
 
 Se verificó con pruebas unitarias y de componentes de la web y con la spec del
-laboratorio en el tema oscuro, con dibujo por software. No se revisó en el VPS
-ni con tráfico real, y nada de esto acredita un despliegue.
+laboratorio en los temas oscuro y claro, con dibujo por software. No se revisó en
+el VPS, en una GPU real ni con tráfico real, y nada de esto acredita un
+despliegue.
 
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 
