@@ -25,7 +25,7 @@ const AMENDMENT_NOTICES = {
   Cancel: 'Ausencia cancelada. Lo que su aprobación liberó no vuelve: programe de nuevo lo que haga falta.',
   Shorten: 'Ausencia acortada. Lo que su aprobación liberó no vuelve: programe de nuevo lo que haga falta.',
 };
-const UNCERTAIN = 'No pudimos confirmar el resultado. Reintente la misma acción.';
+const UNCERTAIN = 'No pudimos confirmar el resultado. Reintenta la misma acción.';
 
 /** The days a shortening admits: from the first day (never before yesterday) to the day before the current end. */
 function shorteningRange(item, today) {
@@ -35,7 +35,7 @@ function shorteningRange(item, today) {
   return min <= max ? { min, max } : null;
 }
 
-const failureMessage = failure => problemMessage(failure, HUMAN_RESOURCES_PROBLEMS, { fallback: UNCERTAIN });
+const failureMessage = failure => problemMessage(failure, HUMAN_RESOURCES_PROBLEMS, { register: 'tu', fallback: UNCERTAIN });
 
 export default function AvailabilityRequestsPanel({ from, to, revision = 0,
   onDenied = () => {}, onChanged = () => {} }) {
@@ -178,7 +178,7 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
         setAmending(null);
         deny(failure.status);
       } else if (failure instanceof TypeError) {
-        setActionError('Revise el motivo (al menos 5 caracteres) y el nuevo último día.');
+        setActionError('Revisa el motivo (al menos 5 caracteres) y el nuevo último día.');
       } else if (failure?.status >= 400 && failure?.status < 500) {
         setActionError(failureMessage(failure));
         if (failure.status === 409 || failure.status === 404) { setAmending(null); refresh(); }

@@ -336,6 +336,25 @@ describe('approved absences (2-N22)', () => {
     expect(await screen.findByText(/Ausencia acortada/)).toBeInTheDocument();
   });
 
+  it('says as tú what it could not confirm, and repeats the same intent after a server failure (10-dic)', async () => {
+    const future = approved(3, 5);
+    getHumanResourcesAvailabilityRequests.mockResolvedValue(page([future]));
+    amendHumanResourcesAvailabilityRequest.mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status: 409 });
+    const user = userEvent.setup();
+    render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
+    await user.click(await screen.findByRole('button', { name: 'Cancelar ausencia' }));
+    const form = screen.getByRole('form', { name: 'Cancelar la ausencia de Riley Ramp' });
+    await user.type(within(form).getByRole('textbox', { name: 'Motivo del cambio' }), 'Se pospone a enero');
+    await user.click(within(form).getByRole('button', { name: 'Confirmar cancelación de la ausencia' }));
+    expect(await screen.findByText('No pudimos confirmar el resultado. Reintenta la misma acción.')).toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Confirmar cancelación de la ausencia' }));
+    // A conflict without a code of its own: the shared message, as tú too.
+    expect(await screen.findByText('El registro cambió; actualiza e intenta de nuevo.')).toBeInTheDocument();
+    const [first, second] = amendHumanResourcesAvailabilityRequest.mock.calls;
+    expect(second[2]).toBe(first[2]);
+  });
+
   it('offers nothing on an absence that ended, on a shift change or without the decide permission', async () => {
     getHumanResourcesAvailabilityRequests.mockResolvedValueOnce(page([approved(-5, -1),
       { ...approved(3, 4, 'ShiftChange'), id: '50000000-0000-7000-8000-000000000082' }]));
