@@ -399,9 +399,15 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     const again = await screen.findByRole('form', { name: 'Ajustar turno del día' });
     expect(within(again).getByText('Turno actual: 08:00–14:30 · Terminal A')).toBeInTheDocument();
     await userEvent.type(within(again).getByLabelText('Motivo del ajuste'), 'Confirma el turno de la tarde');
+    // The shift already has the proposed hours: the server would answer without writing anything (10-dic).
+    const repeated = within(again).getByRole('button', { name: 'Ajustar turno' });
+    expect(repeated).toBeDisabled();
+    expect(reasonsOf(repeated)).toBe('Cambie el inicio o el fin: ese ya es el horario del turno.');
+    await userEvent.clear(endField(within(again)));
+    await userEvent.type(endField(within(again)), '15:00');
     await userEvent.click(within(again).getByRole('button', { name: 'Ajustar turno' }));
     await waitFor(() => expect(adjustHumanResourcesShift).toHaveBeenLastCalledWith('shift-1', {
-      startsAtLocal: '08:00:00', endsAtLocal: '14:30:00', reason: 'Confirma el turno de la tarde',
+      startsAtLocal: '08:00:00', endsAtLocal: '15:00:00', reason: 'Confirma el turno de la tarde',
       expectedVersion: 'AAAAAAAAB9I=' }, expect.any(String)));
   });
 
@@ -415,7 +421,10 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     await userEvent.type(endField(within(form)), '13:00');
 
     expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
-    const warning = within(within(form).getByRole('status'));
+    const warning = within(form.querySelector('[data-shift-coverage-warning]'));
+    // Only the stable sentence is announced; the fields name the hours (aria-describedby).
+    expect(within(form).getByRole('status').textContent).toBe(
+      'Puede ajustar el turno así, pero el agente no podrá recibir este vuelo.');
     expect(warning.getByText('El turno termina a las 13:00 y la operación del vuelo, a las 14:30: extienda el fin hasta las '
       + '14:30 o más tarde.')).toBeInTheDocument();
     expect(warning.getByText('Puede ajustar el turno así, pero el agente no podrá recibir este vuelo.')).toBeInTheDocument();
@@ -442,8 +451,15 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     expect(within(form).getByText(/Cubrir la operación del vuelo pide 18 h y un turno dura como máximo 16 horas/))
       .toBeInTheDocument();
     expect(within(form).queryByText(/extienda el fin/)).not.toBeInTheDocument();
+    expect(endField(within(form))).toHaveAccessibleDescription(expect.stringContaining('pide 18 h'));
     await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Cubre otro vuelo');
-    expect(within(form).getByRole('button', { name: 'Ajustar turno' })).toBeEnabled();
+    // Those are the shift's own hours: nothing would change, so the button waits for other ones.
+    const submit = within(form).getByRole('button', { name: 'Ajustar turno' });
+    expect(submit).toBeDisabled();
+    expect(reasonsOf(submit)).toBe('Cambie el inicio o el fin: ese ya es el horario del turno.');
+    await userEvent.clear(endField(within(form)));
+    await userEvent.type(endField(within(form)), '23:00');
+    expect(submit).toBeEnabled();
   });
 
   it('turns «Programar turno» into the adjustment when the agent already has a shift that day', async () => {
@@ -569,6 +585,8 @@ describe('OccShiftPanel adjusts a shift for an operation already late (OccShiftC
     await userEvent.type(startField(within(form)), '16:00');
     expect(within(form).getByText('El turno empieza a las 16:00 y la operación del vuelo ya debió empezar: para cubrir lo '
       + 'que queda, adelante el inicio a las 15:00 o antes.')).toBeInTheDocument();
+    // That hour moves every minute, so it stays out of the live region (10-dic).
+    for (const region of within(form).getAllByRole('status')) expect(region).not.toHaveTextContent('15:00');
     await userEvent.clear(startField(within(form)));
     await userEvent.type(startField(within(form)), '14:00');
     await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'El vuelo sigue en tierra');

@@ -158,6 +158,7 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   const windowId = `${ids}-window`;
   const startWarningId = `${ids}-start-warning`;
   const endWarningId = `${ids}-end-warning`;
+  const longOperationId = `${ids}-long-operation`;
   const [agentId, setAgentId] = useState('');
   const [startsAtLocal, setStartsAtLocal] = useState('');
   const [endsAtLocal, setEndsAtLocal] = useState('');
@@ -285,6 +286,9 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
   const endError = shift ? '' : endText;
   const startWarning = shift ? startText : '';
   const endWarning = shift ? endText : '';
+  // The server answers an adjustment to the same hours without writing anything: it would not be an adjustment.
+  const unchanged = Boolean(shift) && startsAtLocal === shift.startsAtLocal.slice(0, 5)
+    && endsAtLocal === shift.endsAtLocal.slice(0, 5);
   const operationDay = otherDay ? utcToStationLocalInput(plannedStartAt, timeZone).slice(0, 10) : '';
 
   // Why the button waits: never a silent disabled button (10-dic).
@@ -302,6 +306,8 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       !shift && coverage && !coverage.covers && t('shift.fixCoverage'),
     ]),
     otherTerminal && t('shift.fixTerminal'),
+    // In another terminal no hours would help, so nothing asks to change them.
+    unchanged && !otherTerminal && t('shift.needChange'),
     Boolean(shift) && !validReason(trimmedReason) && t('shift.needReason'),
   ];
   const cannotSend = hasReason(missing);
@@ -418,28 +424,32 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
         <div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
           <OccTextField type="time" step="60" required label={t('shift.start')} value={startsAtLocal}
             error={startError || undefined} aria-invalid={hoursText ? true : undefined}
-            aria-describedby={describedBy(hoursText && hoursId, startWarning && startWarningId, showsWindow && windowId)}
+            aria-describedby={describedBy(hoursText && hoursId, startWarning && startWarningId, longOperation && longOperationId,
+              showsWindow && windowId)}
             onChange={event => { setStartsAtLocal(event.target.value); setPresetId(''); }} />
           <OccTextField type="time" step="60" required label={t('shift.end')} value={endsAtLocal}
             error={endError || undefined} aria-invalid={hoursText ? true : undefined}
-            aria-describedby={describedBy(hoursText && hoursId, endWarning && endWarningId, crossesMidnight && endNoteId,
-              showsWindow && windowId)}
+            aria-describedby={describedBy(hoursText && hoursId, endWarning && endWarningId, longOperation && longOperationId,
+              crossesMidnight && endNoteId, showsWindow && windowId)}
             onChange={event => { setEndsAtLocal(event.target.value); setPresetId(''); }} />
         </div>
         {hoursText && <p id={hoursId} role="alert" data-shift-hours-problem=""
           className="text-xs font-medium text-occ-danger">{hoursText}</p>}
-        {(startWarning || endWarning) && <div role="status" data-shift-coverage-warning=""
+        {/* Only the stable sentence is announced: what is left of a late operation changes every minute. The fields name
+            the rest (aria-describedby). */}
+        {(startWarning || endWarning) && <div data-shift-coverage-warning=""
           className="space-y-1 text-xs font-semibold text-status-warning">
           {startWarning && <p id={startWarningId}>{startWarning}</p>}
           {endWarning && <p id={endWarningId}>{endWarning}</p>}
-          <p>{t('shift.adjustUncovered')}</p>
+          <p role="status">{t('shift.adjustUncovered')}</p>
         </div>}
         {crossesMidnight && <p id={endNoteId} className="text-xs text-occ-muted">
           {t('shift.overnight', { end: clockText(clockMinutes(endsAtLocal)) })}</p>}
         {showsWindow && <p id={windowId} className="text-xs text-occ-muted">
           {t(toCover.remaining ? 'shift.windowRemaining' : 'shift.window',
             { start: when(toCover.from), end: when(toCover.until) })}</p>}
-        {longOperation && <p role="status" className="text-xs font-semibold text-status-warning">
+        {longOperation && <p id={longOperationId} role={toCover.remaining ? undefined : 'status'}
+          className="text-xs font-semibold text-status-warning">
           {t(shift ? 'shift.longOperationAdjust' : 'shift.longOperation', { duration: operationDuration })}</p>}
         {!shift && !toCover && <p className="text-xs font-semibold text-status-warning">{t('shift.noWindow')}</p>}
         {otherDay && <p className="text-xs font-semibold text-status-warning">{t('shift.otherDay', {
