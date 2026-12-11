@@ -21,6 +21,10 @@ export const isFailedWrite = error => failed.has(error);
 export const KEYED_WRITE_UNCONFIRMED =
   'No se pudo confirmar el cambio. Reintenta con los mismos datos: el mismo envío no se aplica dos veces.';
 
+/** The same for the screens that still address their users as usted. */
+export const KEYED_WRITE_UNCONFIRMED_USTED =
+  'No se pudo confirmar el cambio. Reintente con los mismos datos: el mismo envío no se aplica dos veces.';
+
 /**
  * What a write says when its result is unknown: `outcome` when no answer came, and the same next to the server's failure
  * after a 5xx. Nothing for a read.

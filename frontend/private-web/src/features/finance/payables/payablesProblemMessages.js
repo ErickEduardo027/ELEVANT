@@ -1,3 +1,4 @@
+import { KEYED_WRITE_UNCONFIRMED_USTED, unconfirmedWrite } from '../../../services/failedWrites';
 import { problemMessage } from '../../../services/problemMessages';
 
 /**
@@ -33,11 +34,16 @@ export const PAYABLES_PROBLEM_MESSAGES = Object.freeze({
 /** Codes after which the screen re-reads the document before a new attempt: it changed or moved to another status. */
 export const PAYABLES_RELOAD_CODES = Object.freeze(['version_conflict', 'invalid_state', 'already_reversed']);
 
-/** Spanish message of a failed payables call, by its code; a network failure gets the module's own fallback. */
+/**
+ * Spanish message of a failed payables call, by its code; a network failure gets the module's own fallback. A command
+ * (usePayablesMutation) says that its result is not confirmed after a 5xx or without an answer (10-dic): «Reintentar»
+ * repeats it with its `requestId`.
+ */
 export function payablesError(error) {
   return problemMessage(error, PAYABLES_PROBLEM_MESSAGES, {
     forbidden: PAYABLES_PROBLEM_MESSAGES.forbidden,
     fallback: 'No se pudo conectar o completar la operación. Intente de nuevo.',
+    ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED_USTED, { register: 'usted' }),
   });
 }
 

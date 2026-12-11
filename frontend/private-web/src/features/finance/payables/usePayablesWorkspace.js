@@ -4,6 +4,7 @@ import { readSession } from '../../auth/authService';
 import { payablesOptions } from '../../../services/financePayablesService';
 import { newRequestId } from '../../../services/financeBookService';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
+import { asWrite } from '../../../services/failedWrites';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { isUncertain, needsReload, payablesError } from './payablesProblemMessages';
 
@@ -59,7 +60,7 @@ export function usePayablesMutation(refresh) {
     const body = structuredClone(values);
     try {
       // A retry sends the original command, then reconciles the station and filters now on screen.
-      await keys.current.run(operation, body, requestId => send({ ...body, requestId }));
+      await keys.current.run(operation, body, requestId => asWrite(() => send({ ...body, requestId })));
       setSuccess('Operación guardada.'); await currentRefresh.current(); return true;
     } catch (e) {
       setError(payablesError(e));

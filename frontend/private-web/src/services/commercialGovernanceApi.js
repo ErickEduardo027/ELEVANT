@@ -30,6 +30,8 @@ export async function commercialApi(path, options = {}) {
     throw Object.assign(new Error(title), {
       status: response.status,
       code: typeof problem.code === 'string' ? problem.code : undefined,
+      // The reference support looks up after a 5xx (10-dic): problemMessage checks its form before showing it.
+      traceId: typeof problem.traceId === 'string' ? problem.traceId : undefined,
     });
   }
   if (response.status === 204) return null;

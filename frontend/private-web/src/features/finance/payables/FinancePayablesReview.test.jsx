@@ -202,6 +202,8 @@ describe('AP source-review regressions', () => {
     await userEvent.type(screen.getByLabelText('Nombre del proveedor'), 'Original station A command');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar proveedor' }));
     await screen.findByRole('button', { name: 'Reintentar acción' });
+    // 10-dic: without an answer nobody knows whether it was saved.
+    expect(screen.getByText(/^No se pudo confirmar el cambio\. Reintente con los mismos datos/)).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText('Estación'), 'st2');
     await screen.findByRole('button', { name: 'Proveedor B' });
     await userEvent.type(screen.getByLabelText('Buscar'), 'B');

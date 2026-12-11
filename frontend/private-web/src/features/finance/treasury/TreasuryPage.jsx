@@ -10,7 +10,7 @@ import { readSession } from '../../auth/authService';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { applyTreasuryReceipt, downloadTreasuryReceiptDocument, formatTreasuryMoney as money, getTreasuryOptions, getTreasuryReceipt,
   getTreasuryStatement, listTreasuryReceipts, parseTreasuryAmount, recordTreasuryReceipt, refundTreasuryReceipt,
-  reverseTreasuryReceipt, treasuryError, treasuryIntent, treasuryToday } from '../../../services/financeTreasuryService';
+  reverseTreasuryReceipt, treasuryError, TreasuryInputError, treasuryIntent, treasuryToday } from '../../../services/financeTreasuryService';
 import { invoiceLabel } from '../financeLabels';
 
 const field = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-surface-dark';
@@ -73,18 +73,18 @@ function ReceiptDetail({ receiptId, revision, onChanged, onOpenInvoice, preferre
     try {
       const base = { expectedVersion: action.receipt.version, effectiveOn: form.effectiveOn, reason: form.reason.trim() };
       let payload = base;
-      if (base.reason.length < 3) throw new Error('Escriba un motivo de al menos tres caracteres.');
+      if (base.reason.length < 3) throw new TreasuryInputError('Escriba un motivo de al menos tres caracteres.');
       if (action.kind === 'apply') {
         const applications = (candidates ?? []).filter(i => String(form.amounts[i.id] ?? '').trim() !== '').map(i => ({
           invoiceId: i.id, expectedInvoiceVersion: i.version, receiptAmount: parseTreasuryAmount(form.amounts[i.id]),
         }));
-        if (!applications.length) throw new Error('Indique el importe para al menos una factura.');
+        if (!applications.length) throw new TreasuryInputError('Indique el importe para al menos una factura.');
         if (applications.reduce((sum, a) => sum + Math.round(a.receiptAmount * 10000), 0) > Math.round(action.receipt.available * 10000))
-          throw new Error('La aplicación supera el remanente disponible del cobro.');
+          throw new TreasuryInputError('La aplicación supera el remanente disponible del cobro.');
         payload = { ...base, applications };
       } else if (action.kind === 'refund') {
         const amount = parseTreasuryAmount(form.amount);
-        if (amount > action.receipt.available) throw new Error('La devolución supera el remanente disponible.');
+        if (amount > action.receipt.available) throw new TreasuryInputError('La devolución supera el remanente disponible.');
         payload = { ...base, amount, reference: form.reference.trim() };
       } else payload = { ...base, applicationId: action.movement?.id ?? null };
       intent.current = treasuryIntent(intent.current, payload);
@@ -184,7 +184,7 @@ export default function TreasuryPage({ initialStationId, initialAirlineId = '', 
     event.preventDefault(); if (submitting.current) return; submitting.current = true; setBusy(true); setError('');
     try {
       const payload = { ...form, amount: parseTreasuryAmount(form.amount), reference: form.reference.trim(), reason: form.reason.trim() };
-      if (!payload.airlineId || !payload.stationId || payload.reason.length < 3) throw new Error('Seleccione aerolínea, estación y un motivo válido.');
+      if (!payload.airlineId || !payload.stationId || payload.reason.length < 3) throw new TreasuryInputError('Seleccione aerolínea, estación y un motivo válido.');
       intent.current = treasuryIntent(intent.current, payload);
       await recordTreasuryReceipt(intent.current.body); setCreate(false); setNotice('Cobro registrado y disponible para aplicar.'); await load();
     } catch (failure) { setError(treasuryError(failure)); }

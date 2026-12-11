@@ -1,6 +1,7 @@
 import { normalizedStationCreate, normalizedStationUpdate } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { asWrite, KEYED_WRITE_UNCONFIRMED_USTED, unconfirmedWrite } from './failedWrites';
 import { problemMessage } from './problemMessages';
 
 function client() {
@@ -31,11 +32,13 @@ export const STATION_MESSAGES = Object.freeze({
 
 /**
  * The message of a failed station call, from its code; never the server title. Without a status (no answer, a network
- * failure) it is the connection fallback: the intent keeps its key for the retry.
+ * failure) the list asks to check the connection; a save says that its result is not confirmed, after a 5xx too (10-dic):
+ * the intent keeps its key for the retry.
  */
 export function stationMessage(error) {
   return problemMessage(error, STATION_MESSAGES, { forbidden: STATION_MESSAGES.forbidden,
-    fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.' });
+    fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.',
+    ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED_USTED, { register: 'usted' }) });
 }
 
 /** A value the server would refuse is explained as invalid data (400 with its code), never as a network failure. */
@@ -52,17 +55,20 @@ async function guarded(request) {
   }
 }
 
+/** A save, always with its key (stationMessage, 10-dic). */
+const sent = request => asWrite(() => guarded(request));
+
 /** Every station, active or not, and the known airports without one (superadministrator only). */
 export const listStations = ({ signal } = {}) => guarded(() => client().listGovernanceStations({ signal, cache: 'no-store' }));
 
 /** A new station with the IATA code of its airport; an unknown airport needs its ICAO code, name, city and country. */
 export const createStation = async (input, idempotencyKey) => {
   validated(normalizedStationCreate, input);
-  return guarded(() => client().createGovernanceStation(input, idempotencyKey));
+  return sent(() => client().createGovernanceStation(input, idempotencyKey));
 };
 
 /** Renames, changes the time zone while it has no history, deactivates or reactivates a station. */
 export const updateStation = async (stationId, input, idempotencyKey) => {
   validated(normalizedStationUpdate, input);
-  return guarded(() => client().updateGovernanceStation(stationId, input, idempotencyKey));
+  return sent(() => client().updateGovernanceStation(stationId, input, idempotencyKey));
 };

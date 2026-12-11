@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { commercialApi } from './commercialGovernanceApi';
 import { adjustmentNoteTitle, applyTreasuryReceipt, downloadAdjustmentNoteDocument, getTreasuryReceipt, getTreasuryStatement,
     isFiscalNoteNumber, issueTreasuryAdjustment, listTreasuryReceipts, noteDocumentError, parseTreasuryAmount, recordTreasuryReceipt,
-    refundTreasuryReceipt, reverseTreasuryReceipt, treasuryError, treasuryIntent, treasuryToday } from './financeTreasuryService';
+    refundTreasuryReceipt, reverseTreasuryReceipt, treasuryError, TreasuryInputError, treasuryIntent, treasuryToday } from './financeTreasuryService';
 vi.mock('./commercialGovernanceApi', () => ({ commercialApi: vi.fn() }));
 const noteApi = vi.hoisted(() => ({ getFinanceAdjustmentNoteDocument: vi.fn(), getFinanceTreasuryReceiptDocument: vi.fn(),
     exportFinanceStatement: vi.fn(), unauthorized: vi.fn() }));
@@ -51,6 +51,12 @@ it('dates by the business day of Santo Domingo and explains the dates the server
     expect(treasuryError(problem(401, 'effective_before_invoice'))).toBe('La sesión expiró. Vuelva a iniciar sesión.');
     // A failure without an answer is explained in Spanish, never with the text of the exception.
     expect(treasuryError(new TypeError('Failed to fetch'))).toBe('No se pudo completar la acción. Revise la conexión e intente de nuevo.');
+});
+it('shows the text of what a form refuses before sending it, never as a lost connection (10-dic)', () => {
+    let refusal; try { parseTreasuryAmount('10,50'); } catch (error) { refusal = error; }
+    expect(treasuryError(refusal)).toBe('Escriba un importe válido con hasta cuatro decimales.');
+    expect(treasuryError(new TreasuryInputError('La devolución supera el remanente disponible.')))
+        .toBe('La devolución supera el remanente disponible.');
 });
 it('keeps a request id for the exact payload across retries and replaces it when the payload changes', () => {
     const payload = { expectedVersion: 'v1', amount: 300, reason: 'Partial payment' };
