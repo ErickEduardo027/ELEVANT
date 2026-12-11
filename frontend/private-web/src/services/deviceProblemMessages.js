@@ -1,3 +1,4 @@
+import { KEYED_WRITE_UNCONFIRMED, unconfirmedWrite } from './failedWrites';
 import { problemMessage } from './problemMessages';
 
 /**
@@ -17,9 +18,11 @@ export const DEVICE_PROBLEM_MESSAGES = Object.freeze({
 
 /**
  * The message of a failed tablet call, from its code; never the server title. Without a status (no answer, a network
- * failure) it is the connection fallback: the intent keeps its key for the retry.
+ * failure) a read asks to check the connection; a command (occDevicesService.js) says that its result is not confirmed,
+ * after a 5xx too (10-dic): the intent keeps its key for the retry.
  */
 export function deviceProblemMessage(error) {
   return problemMessage(error, DEVICE_PROBLEM_MESSAGES, { register: 'tu', forbidden: DEVICE_PROBLEM_MESSAGES.forbidden,
-    fallback: 'No fue posible completar la acción. Revisa la conexión e intenta de nuevo.' });
+    fallback: 'No fue posible completar la acción. Revisa la conexión e intenta de nuevo.',
+    ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED) });
 }

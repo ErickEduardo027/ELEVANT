@@ -1,6 +1,7 @@
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
-import { problemMessage, uncertainServerError } from './problemMessages';
+import { asWrite, unconfirmedWrite } from './failedWrites';
+import { problemMessage } from './problemMessages';
 
 /**
  * Gestión Humana › Configuración (ADR-0045): the custom permit types next to the two system ones and the equipment
@@ -17,15 +18,8 @@ async function guarded(request) {
   }
 }
 
-/** The failed saves: after a 5xx their result is not confirmed, unlike a read's (settingsMessage, 10-dic). */
-const failedSaves = new WeakSet();
-
-async function saving(request) {
-  try { return await guarded(request); } catch (error) {
-    if (error !== null && typeof error === 'object') failedSaves.add(error);
-    throw error;
-  }
-}
+/** A save: after a 5xx its result is not confirmed, unlike a read's (settingsMessage, 10-dic). */
+const saving = request => asWrite(() => guarded(request));
 
 /** The names of the system permit types, for screens that could not read the catalog. */
 export const SYSTEM_PERMIT_TYPE_NAMES = Object.freeze({
@@ -58,7 +52,7 @@ export const SETTINGS_PROBLEM_MESSAGES = Object.freeze({
  */
 export const settingsMessage = (error, fallback) => problemMessage(error, SETTINGS_PROBLEM_MESSAGES, {
   register: 'tu', fallback, forbidden: 'Tu acceso no permite gestionar la configuración de Gestión Humana.',
-  ...(failedSaves.has(error) && { serverError: uncertainServerError(fallback, { register: 'tu' }) }),
+  ...unconfirmedWrite(error, fallback),
 });
 
 export const listPermitTypes = options => guarded(() => client().listHumanResourcesPermitTypes(options));

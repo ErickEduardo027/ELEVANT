@@ -1,8 +1,9 @@
 import { normalizedTurnaroundReason } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { KEYED_WRITE_UNCONFIRMED } from './failedWrites';
 import { placementReasons } from './occFlightFeedService';
-import { isServerFailure, problemMessage } from './problemMessages';
+import { isServerFailure, problemMessage, uncertainServerError } from './problemMessages';
 
 function client() {
   return createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
@@ -30,7 +31,8 @@ export const POSITION_PROBLEM_MESSAGES = Object.freeze({
 const FORBIDDEN = 'Tu acceso no permite registrar llegadas ni asignar posiciones.';
 const READ_FALLBACK = 'No se pudieron leer las posiciones. Revisa la conexión e intenta de nuevo.';
 const INVALID_LOCATION = 'La ubicación no es válida: elige un punto dentro del mapa.';
-const FALLBACK = 'No fue posible actualizar la posición. Revisa la conexión e intenta de nuevo.';
+// No key travels with a location: placing the stand again at the same point leaves it as the first time would.
+const LOCATION_UNCONFIRMED = 'No se pudo confirmar el cambio de la ubicación. Puedes repetirlo: el resultado es el mismo.';
 const VERSION_FORBIDDEN = 'Tu acceso no permite consultar este vuelo: no puedes registrar su llegada ni cambiar su posición.';
 const VERSION_FALLBACK = 'No se pudo consultar la versión del vuelo. Revisa la conexión e intenta de nuevo.';
 
@@ -84,9 +86,10 @@ function checkedLocation({ latitude, longitude }) {
 /**
  * The error a positions screen shows: its Spanish message by code, keeping the status, the code and the rules of the
  * ElevantApiError so the screen decides whether to re-read (409, 412, 428) before a new intent. An answer that never
- * came has no status and says `fallback`.
+ * came has no status and says `fallback`. A `command` the server failed (5xx) says it too, because nobody knows whether
+ * it was saved, with the reference for support (10-dic).
  */
-export function translatePositionError(error, fallback = FALLBACK) {
+export function translatePositionError(error, fallback = READ_FALLBACK, { command = false } = {}) {
   if (error?.name === 'AbortError') return error;
   if (error?.status === 401) handleUnauthorizedResponse({ status: 401 });
   const status = Number.isInteger(error?.status) ? error.status : null;
@@ -95,16 +98,20 @@ export function translatePositionError(error, fallback = FALLBACK) {
   // A combined-stand rule (ADR-0030) explains itself: 9A anula la 10, solo fuselaje estrecho, etc.
   const rules = code === 'stand_unavailable' || (!code && status === 409) ? placementReasons(error) : [];
   const message = rules.length ? rules.join(' ')
-    : problemMessage(error, POSITION_PROBLEM_MESSAGES, { register: 'tu', forbidden: FORBIDDEN, fallback });
+    : problemMessage(error, POSITION_PROBLEM_MESSAGES, { register: 'tu', forbidden: FORBIDDEN, fallback,
+      ...(command && { serverError: uncertainServerError(fallback, { register: 'tu' }) }) });
   return Object.assign(new Error(message), { status, code, reasons });
 }
 
 /** The server says the flight moved: the screen re-reads it before a new intent. */
 export const isStalePosition = error => error?.status === 409 || error?.status === 412 || error?.status === 428;
 
-async function guarded(request, fallback) {
-  try { return await request(); } catch (error) { throw translatePositionError(error, fallback); }
+async function guarded(request, fallback, options) {
+  try { return await request(); } catch (error) { throw translatePositionError(error, fallback, options); }
 }
+
+/** An arrival or a stand command, always with its key (commandHeaders): a retry of the same intent is not applied twice. */
+const sent = request => guarded(request, KEYED_WRITE_UNCONFIRMED, { command: true });
 
 /**
  * The headers of a positions command (3-N10): the intent's Idempotency-Key and the ETag of the flight's version on
@@ -133,26 +140,26 @@ export const loadOccPositions = (stationId, date, { signal } = {}) =>
  */
 export const recordOccArrival = (turnaroundId, { aircraftRegistration, arrivedAt = null, aircraftTypeId = null,
   reason = null }, headers) =>
-  guarded(() => {
+  sent(() => {
     const command = { aircraftRegistration, arrivedAt, aircraftTypeId, reason };
-    const sent = commandHeaders(headers);
+    const intent = commandHeaders(headers);
     checkedArrival(command);
-    return client().recordOccArrival(turnaroundId, command, sent);
+    return client().recordOccArrival(turnaroundId, command, intent);
   });
 
 export const assignOccStand = (turnaroundId, standId, reason = null, headers) =>
-  guarded(() => {
-    const sent = commandHeaders(headers);
+  sent(() => {
+    const intent = commandHeaders(headers);
     checkedStand({ standId, reason });
-    return client().assignOccStand(turnaroundId, { standId, reason }, sent);
+    return client().assignOccStand(turnaroundId, { standId, reason }, intent);
   });
 
 export const releaseOccStand = (turnaroundId, headers) =>
-  guarded(() => client().releaseOccStand(turnaroundId, commandHeaders(headers)));
+  sent(() => client().releaseOccStand(turnaroundId, commandHeaders(headers)));
 
 async function located(request) {
   try { return await request(); } catch (error) {
-    const translated = translatePositionError(error);
+    const translated = translatePositionError(error, LOCATION_UNCONFIRMED, { command: true });
     if (translated.status === 403) translated.message = 'Tu acceso no permite ubicar posiciones en el mapa.';
     if (translated.status === 400) translated.message = INVALID_LOCATION;
     throw translated;

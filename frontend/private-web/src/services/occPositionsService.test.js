@@ -20,6 +20,9 @@ const {
 const turnaroundId = '70000000-0000-7000-8000-000000000012';
 const standId = '20000000-0000-7000-8000-000000000005';
 const key = '90000000-0000-4000-8000-000000000001';
+const UNCONFIRMED = 'No se pudo confirmar el cambio. Reintenta con los mismos datos: el mismo envío no se aplica dos veces.';
+// A location carries no key, so its text promises none.
+const LOCATION_UNCONFIRMED = 'No se pudo confirmar el cambio de la ubicación. Puedes repetirlo: el resultado es el mismo.';
 const problem = (status, code, reasons = []) => new ElevantApiError({ kind: 'http', status,
   title: 'The stand is not available for this turnaround.', code, reasons });
 
@@ -125,13 +128,27 @@ describe('positions map adapter (3-N08, 3-N10, 3-B)', () => {
   it('reads a lost answer as no answer: no status, so the intent keeps its key (10-dic)', async () => {
     const headers = { ifMatch: '"AAAAAAAAB+E="', idempotencyKey: key };
     for (const method of Object.values(client)) method.mockRejectedValue(new TypeError('Failed to fetch'));
-    const lost = { status: null, code: null, message: 'No fue posible actualizar la posición. Revisa la conexión e intenta de nuevo.' };
+    const lost = { status: null, code: null, message: UNCONFIRMED };
     await expect(recordOccArrival(turnaroundId, { aircraftRegistration: 'HI1055' }, headers)).rejects.toMatchObject(lost);
     await expect(assignOccStand(turnaroundId, standId, null, headers)).rejects.toMatchObject(lost);
     await expect(releaseOccStand(turnaroundId, headers)).rejects.toMatchObject(lost);
-    await expect(locateOccStand(standId, 18.5, -68.3, '2026-11-16')).rejects.toMatchObject(lost);
+    await expect(locateOccStand(standId, 18.5, -68.3, '2026-11-16')).rejects.toMatchObject({ ...lost, message: LOCATION_UNCONFIRMED });
     await expect(loadOccPositions(standId, '2026-11-16')).rejects.toMatchObject({ status: null,
       message: 'No se pudieron leer las posiciones. Revisa la conexión e intenta de nuevo.' });
+  });
+
+  it('says a command the server failed is not confirmed, unlike a read, with the reference for support (10-dic)', async () => {
+    const headers = { ifMatch: '"AAAAAAAAB+E="', idempotencyKey: key };
+    const trace = '00-4bf92f35-01';
+    for (const method of Object.values(client)) method.mockRejectedValue(Object.assign(problem(504), { traceId: trace }));
+    const uncertain = text => ({ status: 504,
+      message: `Falló el servidor; no es tu conexión. ${text} Si sigue, avisa a soporte con la referencia ${trace}.` });
+    await expect(recordOccArrival(turnaroundId, { aircraftRegistration: 'HI1055' }, headers)).rejects.toMatchObject(uncertain(UNCONFIRMED));
+    await expect(assignOccStand(turnaroundId, standId, null, headers)).rejects.toMatchObject(uncertain(UNCONFIRMED));
+    await expect(releaseOccStand(turnaroundId, headers)).rejects.toMatchObject(uncertain(UNCONFIRMED));
+    await expect(locateOccStand(standId, null, null, '2026-11-16')).rejects.toMatchObject(uncertain(LOCATION_UNCONFIRMED));
+    await expect(loadOccPositions(standId, '2026-11-16')).rejects.toMatchObject({ message: 'Falló el servidor; no es tu conexión. '
+      + `Intenta de nuevo y, si sigue, avisa a soporte con la referencia ${trace}.` });
   });
 
   it('asks the screen to read the flight again after a stale version, a missing one or a conflict', () => {
