@@ -3979,8 +3979,14 @@ que redactan sus errores con el módulo compartido
   confirmar, corregir o reabrir un prepago de chárter; emitir una factura o
   cerrar sin cargo en «Por facturar»; reportar o mover una incidencia; guardar un
   tipo de permiso o de equipo de Gestión Humana; el horario semanal, y las altas
-  y bajas de turnos. Planificación lo dice con sus propios textos. Una lectura
-  fallida solo dice que falló el servidor.
+  y bajas de turnos. También la llegada, la asignación, la liberación y la
+  ubicación en el mapa de posiciones; liberar o revocar una tablet; los datos
+  maestros; importar, descartar o restaurar un vuelo del proveedor, y las reglas
+  de cierre de Finanzas. Solo el comando que lleva su `Idempotency-Key` dice que
+  el mismo envío no se aplica dos veces: la ubicación y las reglas de cierre no
+  la llevan. Planificación lo dice con sus propios textos. Una lectura fallida
+  solo dice que falló el servidor. Cobertura de posiciones todavía no lo dice
+  (brechas conocidas).
 - «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
   un fallo de red, un error sin estado o un `408`.
 - Un fallo de red ya no se lee como datos mal escritos en Planificación, en la
@@ -4025,7 +4031,10 @@ del cruce de la medianoche y de más de 16 horas. Al ajustar un turno, solo
 bloquea el solape que el cambio crea o alarga: el que ya existía se avisa y se
 puede guardar, porque el servidor no tiene esa regla y un turno pasado no se
 puede corregir. Un fallo de red en el horario semanal o en las ausencias ya no
-se lee como datos mal escritos. Planificación avisa en el turno
+se lee como datos mal escritos; un motivo de menos de 5 caracteres sin contar
+los espacios se avisa sin enviar el cambio de la ausencia. «Copiar semana
+anterior» se detiene en el primer `429` y cuenta aparte los turnos que faltan
+por copiar, con la espera que piden. Planificación avisa en el turno
 del día y en las horas del vuelo. Las reglas compartidas viven en
 [`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
 
@@ -4035,10 +4044,19 @@ del día y en las horas del vuelo. Las reglas compartidas viven en
   mensajes por `code`, el de permiso, los recargos y la reapertura, en usted.
 - El panel de la cola de Revisión no muestra la referencia para soporte cuando
   falla su lectura; el detalle y el historial, sí.
-- Tres lecturas o formularios todavía explican un fallo de red como un dato mal
-  escrito: los contratos del día que consulta OCC
+- Todavía explican un fallo de red como un dato mal escrito los contratos del día
+  que consulta OCC
   ([`occReadyContractsService.js`](../../frontend/private-web/src/services/occReadyContractsService.js)),
-  la vigencia de un contrato y los catálogos de Contratos.
+  la vigencia de un contrato, los catálogos de Contratos y Cobertura de
+  posiciones: `translateCoverageError` en
+  [`occCoverageService.js`](../../frontend/private-web/src/services/occCoverageService.js)
+  lo hace al leer el tablero, al crear o liberar una cobertura y al guardar las
+  reglas de una terminal o de posiciones combinadas, y el reintento pierde su
+  `Idempotency-Key`. La rama `fix/cobertura-sin-dudas` (carril L3) lo corrige en
+  Cobertura.
+- Cobertura de posiciones no dice, tras un `5xx`, que el resultado de crear o
+  liberar una cobertura o de guardar una regla quedó sin confirmar: solo que
+  falló el servidor.
 - Estas pantallas tienen su propio aviso y todavía mandan a comprobar la
   conexión cuando falla el servidor: el resumen de Gestión Humana, los perfiles
   de rampa, los reportes de Contratos, el chat y las notificaciones operativas,
