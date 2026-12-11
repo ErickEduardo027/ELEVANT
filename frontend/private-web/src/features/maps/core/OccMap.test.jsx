@@ -2994,6 +2994,32 @@ describe('OccMap route and follow mode (PR M6)', () => {
     expect(routeAt).toHaveBeenCalledTimes(hidden);
   });
 
+  // 10 December 2026 («Reproducción exacta del tráfico real»): the route a read brings is split where the situation has
+  // the aircraft, a real aircraft's newest fix, which the map, playing it back a few seconds late, has not reached (the
+  // lab measured its trail 34 m ahead of it for a frame at every read). While the frames write the route, a new one
+  // from the props is written at once where the last write drew the aircraft (without them, as it comes: above).
+  it('writes a new route from the props where the last write drew the chosen aircraft, never with the read\'s split', () => {
+    const routeAt = vi.fn((tMs, point) => ({ type: 'FeatureCollection', features: [{ type: 'Feature',
+      properties: { id: 'route:flownObserved:0', part: 'flownObserved', hex: '' },
+      geometry: { type: 'LineString', coordinates: [standPoint('A5'), point] } }] }));
+    const { map, rerender, aircraftAt, frames, server, read } = renderFollow({ appearS: 144, routeAt });
+    expect(routeAt).toHaveBeenCalledTimes(1);
+    // A frame between two writes, then a read with a route of its own, its flown part some 40 m past the aircraft.
+    server.at += 30;
+    frames.run();
+    const ahead = [aircraftAt()[0] + 0.0004, aircraftAt()[1]];
+    const readRoute = { type: 'FeatureCollection', features: [{ type: 'Feature',
+      properties: { id: 'route:flownObserved:0', part: 'flownObserved', hex: '' },
+      geometry: { type: 'LineString', coordinates: [standPoint('A5'), ahead] } }] };
+    const calls = routeAt.mock.calls.length;
+    rerender({ traffic: { ...read(), route: readRoute } });
+    // At once, where the last write drew the aircraft, at that write's instant: the read's split never reaches the map.
+    expect(routeAt.mock.calls.length).toBe(calls + 1);
+    expect(haversineM(routeAt.mock.calls.at(-1)[1], aircraftAt())).toBeLessThan(0.01);
+    expect(haversineM(map.getSource('occ-route').data.features[0].geometry.coordinates.at(-1), aircraftAt())).toBeLessThan(0.01);
+    expect(map.getSource('occ-route').setDataCalls).not.toContain(readRoute);
+  });
+
   it('S follows the chosen aircraft and frames it with its next objective inside the insets', () => {
     const { map, root, aircraftAt, seconds, server, frames } = renderFollow({ appearS: 10 });
     expect(followProbe()).toEqual({ available: true, following: false, canFollow: true });

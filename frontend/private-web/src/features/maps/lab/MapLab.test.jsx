@@ -266,9 +266,11 @@ describe('MapLab', () => {
     expect(query().get('flightId')).toMatch(/^p:/);
     const block = screen.getByRole('dialog', { name: 'Vuelo ZZ161' });
     expect(block.querySelector('[data-source-line]')).toHaveTextContent('En vivo · hace 4 s');
-    // Its route (PR M6): observed, estimated from Miami, still to fly to A5 with its three marks.
-    expect(map.getSource('occ-route').data.features.map(feature => feature.properties.part))
-      .toEqual(['flownObserved', 'flownEstimated', 'remaining', 'mark', 'mark', 'mark']);
+    // Its route (PR M6): observed, estimated from Miami, still to fly to A5 with its three marks; written where the map
+    // draws ZZ161 (10 December 2026: the frames' route, at once), so also estimated from its fix, 4 s old, to there.
+    expect(map.getSource('occ-route').data.features.map(feature => feature.properties.id.split(':').slice(-2).join(':')))
+      .toEqual(['flownObserved:0', 'flownEstimated:0', 'flownEstimated:1', 'remaining:0', 'mark:touchdown',
+        'mark:runwayExit', 'mark:stand']);
     // «Seguir» in the block and in the dock: one switch, off.
     expect(within(block).getByRole('button', { name: 'Seguir' })).toHaveAttribute('aria-pressed', 'false');
     expect(within(screen.getByTestId('map-preset-switcher').parentElement).getByRole('button', { name: 'Seguir' }))
