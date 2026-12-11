@@ -15,6 +15,14 @@ export const MISSING_AGENT_REASON = 'Ya no figura entre los agentes de rampa.';
 /** The field's placeholder and what it says when there is nobody to choose. */
 export const AGENT_PLACEHOLDER = 'Busca por nombre o número de empleado';
 export const NO_ACTIVE_AGENTS = 'No hay agentes de rampa activos.';
+/**
+ * What a form's submit button says (DisabledReason) while no agent of the list is chosen, or while the chosen one
+ * cannot be (the field says why).
+ */
+export const CHOOSE_AGENT = 'Elige un agente de la lista.';
+export const CHOOSE_ACTIVE_AGENT = 'Elige un agente activo de la lista.';
+// The label of an agent the directory no longer lists and whose record carries no name.
+const UNNAMED_AGENT = 'Agente sin perfil de rampa';
 
 const optionOf = profile => ({
   value: profile.id, label: agentName(profile), hint: profile.employeeNumber, keywords: [profile.employeeNumber],
@@ -33,15 +41,19 @@ export function rampAgentOptions(profiles, current = null) {
   const profile = list.find(item => item.id === current.id);
   const legacy = profile
     ? { ...optionOf(profile), disabled: true, reason: INACTIVE_AGENT_REASON }
-    : { value: current.id, label: current.name || 'Agente sin perfil de rampa', disabled: true, reason: MISSING_AGENT_REASON };
+    : { value: current.id, label: current.name || UNNAMED_AGENT, disabled: true, reason: MISSING_AGENT_REASON };
   return [legacy, ...options];
 }
 
 /**
- * The problem of the chosen agent, next to its field: one the field lists but cannot take («Riley Ramp ya no está
- * activo en rampa. Elige otro agente.», as the server would refuse it), or ''.
+ * The problem of the chosen agent, next to its field: one the field lists but cannot take, as the server would refuse
+ * it, or ''. It says what the option's own reason says, in words that fit any agent: «El perfil de rampa de Inés Baja
+ * está inactivo: elige otro agente.», or «Pedro Ido ya no figura entre los agentes de rampa: elige otro agente.».
  */
 export function rampAgentProblem(options, value) {
   const chosen = value ? options.find(option => option.value === value) : null;
-  return chosen?.disabled ? `${chosen.label} ya no está activo en rampa. Elige otro agente.` : '';
+  if (!chosen?.disabled) return '';
+  if (chosen.reason !== MISSING_AGENT_REASON) return `El perfil de rampa de ${chosen.label} está inactivo: elige otro agente.`;
+  const who = chosen.label === UNNAMED_AGENT ? 'El agente de este registro' : chosen.label;
+  return `${who} ya no figura entre los agentes de rampa: elige otro agente.`;
 }

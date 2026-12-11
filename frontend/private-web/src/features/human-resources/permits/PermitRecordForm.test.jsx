@@ -26,6 +26,13 @@ function catalog(extra = []) {
 const agentField = () => screen.findByRole('combobox', { name: 'Agente de rampa' });
 const agentOptions = () => within(screen.getByRole('listbox', { name: 'Agente de rampa' })).getAllByRole('option')
   .map(option => option.textContent);
+// What a disabled button says it waits for (DisabledReason, linked with aria-describedby): one line or a list.
+function reasonsOf(button) {
+  const id = button.getAttribute('aria-describedby');
+  const element = id ? document.getElementById(id) : null;
+  if (!element) return [];
+  return element.tagName === 'UL' ? [...element.querySelectorAll('li')].map(item => item.textContent) : [element.textContent];
+}
 
 async function fillPermit(user) {
   await user.type(screen.getByLabelText('Número de documento'), 'DEV-AIRPORT-NEW');
@@ -177,6 +184,45 @@ it('finds the agent by name or by employee number and takes only an agent of the
   expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
 });
 
+it('says next to «Registrar permiso» what it waits for, also once an escaped text left the agent field blank', async () => {
+  catalog();
+  let answer;
+  getHumanResourcesPermits.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+  const user = userEvent.setup();
+  render(<PermitRecordForm onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />);
+  const field = await agentField();
+  // Required, as the select it replaced was: a screen reader says so, with no asterisk that its neighbours lack.
+  expect(field).toHaveAttribute('aria-required', 'true');
+  expect(screen.queryByText('*')).not.toBeInTheDocument();
+  const submit = screen.getByRole('button', { name: 'Registrar permiso' });
+  expect(submit).toBeDisabled();
+  expect(reasonsOf(submit)).toEqual(['Elige un agente de la lista.', 'Elige el tipo de documento.']);
+  await user.selectOptions(screen.getByLabelText('Tipo de documento'), 'AirportId');
+  expect(reasonsOf(submit)).toEqual(['Elige un agente de la lista.']);
+
+  // A name that is nobody's, left with Tab; then the list opened again and closed with Esc. The field is blank and
+  // says nothing more, and the button still says what is missing.
+  await user.type(field, 'Riley Rampa');
+  await user.tab();
+  expect(field).toHaveAccessibleDescription('Elige una opción de la lista.');
+  await user.click(field);
+  await user.keyboard('{Escape}');
+  expect(field).toHaveValue('');
+  expect(field).not.toHaveAttribute('aria-invalid');
+  expect(submit).toBeDisabled();
+  expect(submit).toHaveAccessibleDescription('Elige un agente de la lista.');
+
+  // With the agent chosen it waits for the current cycle, and says so; then nothing is missing.
+  await user.type(field, 'Riley Ramp');
+  await user.tab();
+  expect(reasonsOf(submit)).toEqual(['Consultando el ciclo actual…']);
+  answer({ page: 1, limit: 1, hasMore: false, permits: [] });
+  expect(await screen.findByText(/Primer ciclo para este agente y documento/)).toBeInTheDocument();
+  expect(submit).toBeEnabled();
+  expect(submit).not.toHaveAttribute('aria-describedby');
+  expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
+});
+
 it('shows the inactive agent of a renewed permit, explains why it cannot be chosen, and waits for another', async () => {
   const inactiveId = '50000000-0000-7000-8000-000000000077';
   catalog([{ id: inactiveId, firstName: 'Inés', lastName: 'Baja', employeeNumber: 'DEV-RA-077', isActive: false }]);
@@ -188,7 +234,7 @@ it('shows the inactive agent of a renewed permit, explains why it cannot be chos
   const field = await agentField();
   // The field shows who the record is of, never an empty field, and says what to do before the server refuses it.
   expect(field).toHaveValue('Inés Baja');
-  expect(field).toHaveAccessibleDescription('Inés Baja ya no está activo en rampa. Elige otro agente.');
+  expect(field).toHaveAccessibleDescription('El perfil de rampa de Inés Baja está inactivo: elige otro agente.');
   expect(await screen.findByText(/Renovará el ciclo 1/)).toBeInTheDocument();
   await fillPermit(user);
   expect(screen.getByRole('button', { name: 'Guardar renovación' })).toBeDisabled();

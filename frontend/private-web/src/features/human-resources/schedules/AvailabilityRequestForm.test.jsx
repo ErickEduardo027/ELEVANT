@@ -53,9 +53,14 @@ it('registers nothing while no agent of the list is chosen, and sends the chosen
   const user = userEvent.setup();
   const { onRecorded } = renderForm();
   const field = await screen.findByRole('combobox', { name: 'Agente' });
-  await user.type(screen.getByLabelText('Motivo'), 'Cita médica');
+  // Required, as the select it replaced was, with no asterisk that its neighbours lack; the button says what it waits for.
+  expect(field).toHaveAttribute('aria-required', 'true');
+  expect(screen.queryByText('*')).not.toBeInTheDocument();
   const submit = screen.getByRole('button', { name: 'Registrar solicitud' });
+  expect(submit).toHaveAccessibleDescription(/Elige un agente de la lista\.\s*Escribe el motivo\./);
+  await user.type(screen.getByLabelText('Motivo'), 'Cita médica');
   expect(submit).toBeDisabled();
+  expect(submit).toHaveAccessibleDescription('Elige un agente de la lista.');
   // Several agents match a partial name: Enter takes none of them and says how many match.
   await user.type(field, 'a');
   await user.keyboard('{Enter}');
@@ -73,6 +78,7 @@ it('registers nothing while no agent of the list is chosen, and sends the chosen
   await user.tab();
   expect(field).toHaveValue('Riley Ramp');
   expect(submit).toBeEnabled();
+  expect(submit).not.toHaveAttribute('aria-describedby');
   await user.click(submit);
   await waitFor(() => expect(recordHumanResourcesAvailabilityRequest).toHaveBeenCalledWith(expect.any(String),
     { rampProfileId: riley.id, startsOn: '2026-10-05', endsOn: '2026-10-05', type: 'DayOff', reason: 'Cita médica' }));

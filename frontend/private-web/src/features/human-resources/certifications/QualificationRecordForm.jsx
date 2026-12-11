@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import Combobox from '../../../components/Combobox';
+import DisabledReason from '../../../components/DisabledReason';
+import { hasReason } from '../../../components/reasonList';
 import { businessToday } from '../../../services/businessDay';
 import { getRampProfiles } from '../../../services/commercialGovernanceApi';
 import { getHumanResourcesQualificationEquipmentTypes, getHumanResourcesQualifications,
   recordHumanResourcesQualification } from '../../../services/humanResourcesQualificationsReadService';
 import { withRule } from '../../../components/formValidation';
-import { AGENT_PLACEHOLDER, NO_ACTIVE_AGENTS, rampAgentOptions, rampAgentProblem } from '../rampAgentOptions';
+import { AGENT_PLACEHOLDER, CHOOSE_ACTIVE_AGENT, CHOOSE_AGENT, NO_ACTIVE_AGENTS, rampAgentOptions, rampAgentProblem }
+  from '../rampAgentOptions';
 
 const day = iso => iso.split('-').reverse().join('/');
 
@@ -40,6 +43,7 @@ export default function QualificationRecordForm({ initialQualification, onRecord
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const reasonId = useId();
   // AVIAM's business day, like the server validates it (2-N31).
   const today = businessToday();
 
@@ -140,9 +144,17 @@ export default function QualificationRecordForm({ initialQualification, onRecord
     ? { id: initialQualification.rampProfileId, name: initialQualification.agentName } : null),
   [catalog.profiles, initialQualification]);
   const agentProblem = rampAgentProblem(agentOptions, rampProfileId);
-  const canSubmit = catalog.status === 'ready' && lookup.status === 'ready' &&
-    lookup.rampProfileId === rampProfileId && lookup.equipmentTypeId === equipmentTypeId &&
-    !!rampProfileId && !agentProblem && !!equipmentTypeId && !busy;
+  const lookupFresh = lookup.status === 'ready' && lookup.rampProfileId === rampProfileId &&
+    lookup.equipmentTypeId === equipmentTypeId;
+  const canSubmit = catalog.status === 'ready' && lookupFresh && !!rampProfileId && !agentProblem &&
+    !!equipmentTypeId && !busy;
+  // Why «Registrar habilitación» waits, next to it (10-dic): a disabled button never stays silent. While it saves, its
+  // own text says so.
+  const waitingFor = busy ? [] : [!rampProfileId && CHOOSE_AGENT, !!agentProblem && CHOOSE_ACTIVE_AGENT,
+    !equipmentTypeId && 'Elige el equipo.',
+    !!rampProfileId && !!equipmentTypeId && !lookupFresh && (lookup.status === 'error'
+      ? 'No se pudo consultar el ciclo actual: reintenta la consulta.' : 'Consultando el ciclo actual…')];
+  const blocked = !canSubmit && hasReason(waitingFor);
   return <section className="rounded-2xl border border-accent-600/20 bg-white p-5 shadow-sm dark:bg-surface-dark-card">
     <div className="flex items-center justify-between gap-3">
       <h2 className="text-lg font-bold">Registrar habilitación de equipo</h2>
@@ -156,8 +168,9 @@ export default function QualificationRecordForm({ initialQualification, onRecord
     {catalog.status === 'ready' && <form className="mt-4 grid gap-4 md:grid-cols-2"
       onSubmit={event => { event.preventDefault(); void submitRecord(); }}>
       {/* Only an agent of the list: found by name or number (10-dic); '' while none is chosen, so «Registrar» waits. */}
-      <Combobox label="Agente de rampa" className="text-sm" value={rampProfileId} options={agentOptions}
-        allowOther={false} placeholder={AGENT_PLACEHOLDER} emptyText={NO_ACTIVE_AGENTS} error={agentProblem || undefined}
+      <Combobox label="Agente de rampa" className="text-sm" value={rampProfileId} options={agentOptions} required
+        requiredMark={false} allowOther={false} placeholder={AGENT_PLACEHOLDER} emptyText={NO_ACTIVE_AGENTS}
+        error={agentProblem || undefined}
         onChange={value => updateSelection('agent', value)} />
       <label className="text-sm font-semibold">Equipo
         <select required value={equipmentTypeId} onChange={event => updateSelection('equipment', event.target.value)}
@@ -200,7 +213,7 @@ export default function QualificationRecordForm({ initialQualification, onRecord
       </label>
       {error && <p role="alert" className="md:col-span-2 text-sm text-status-danger">{error}</p>}
       <div className="md:col-span-2 flex gap-3">
-        <button type="submit" disabled={!canSubmit}
+        <button type="submit" disabled={!canSubmit} aria-describedby={blocked ? reasonId : undefined}
           className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
           {busy ? 'Guardando…' : lookup.current ? 'Guardar renovación' : 'Registrar habilitación'}
         </button>
@@ -209,6 +222,7 @@ export default function QualificationRecordForm({ initialQualification, onRecord
           className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-40">
           Reintentar el mismo registro</button>}
       </div>
+      {blocked && <DisabledReason id={reasonId} reason={waitingFor} className="md:col-span-2" />}
     </form>}
   </section>;
 }

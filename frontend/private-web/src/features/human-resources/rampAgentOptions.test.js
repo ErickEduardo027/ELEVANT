@@ -33,10 +33,17 @@ describe('rampAgentOptions', () => {
       disabled: true, reason: MISSING_AGENT_REASON });
   });
 
-  it('names the problem of a chosen agent that cannot be chosen, and nothing otherwise', () => {
+  it('names the problem of a chosen agent that cannot be chosen as its reason says, for any agent, and nothing otherwise', () => {
     const options = rampAgentOptions(profiles, { id: 'a9', name: 'Inés Baja' });
-    expect(rampAgentProblem(options, 'a9')).toBe('Inés Baja ya no está activo en rampa. Elige otro agente.');
+    // Her profile is inactive: no «activo» that only fits a man.
+    expect(rampAgentProblem(options, 'a9')).toBe('El perfil de rampa de Inés Baja está inactivo: elige otro agente.');
     expect(rampAgentProblem(options, 'a1')).toBe('');
     expect(rampAgentProblem(options, '')).toBe('');
+    // One the directory no longer lists is not called inactive: the field says what its option says.
+    const gone = rampAgentOptions(profiles, { id: 'gone', name: 'Pedro Ido' });
+    expect(rampAgentProblem(gone, 'gone')).toBe('Pedro Ido ya no figura entre los agentes de rampa: elige otro agente.');
+    const unnamed = rampAgentOptions(profiles, { id: 'gone', name: '' });
+    expect(rampAgentProblem(unnamed, 'gone'))
+      .toBe('El agente de este registro ya no figura entre los agentes de rampa: elige otro agente.');
   });
 });

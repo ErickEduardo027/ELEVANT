@@ -128,6 +128,11 @@ it('takes only an agent of the list, by name, and registers nothing while none i
   render(<><QualificationRecordForm onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />
     <button type="button">Fuera</button></>);
   const field = await agentField();
+  // Required, as the select it replaced was, with no asterisk that its neighbours lack; the button says what it waits for.
+  expect(field).toHaveAttribute('aria-required', 'true');
+  expect(screen.queryByText('*')).not.toBeInTheDocument();
+  const submit = screen.getByRole('button', { name: 'Registrar habilitación' });
+  expect(submit).toHaveAccessibleDescription(/Elige un agente de la lista\.\s*Elige el equipo\./);
   await user.selectOptions(screen.getByLabelText('Equipo'), equipmentId);
   await fillDatesAndIssuer(user);
   // A name that is no agent's stays in the field with its problem: no agent is chosen and nothing can be registered.
@@ -135,7 +140,8 @@ it('takes only an agent of the list, by name, and registers nothing while none i
   await user.click(screen.getByRole('button', { name: 'Fuera' }));
   expect(field).toHaveValue('Riley Rampa');
   expect(field).toHaveAccessibleDescription('Elige una opción de la lista.');
-  expect(screen.getByRole('button', { name: 'Registrar habilitación' })).toBeDisabled();
+  expect(submit).toBeDisabled();
+  expect(submit).toHaveAccessibleDescription('Elige un agente de la lista.');
   expect(getHumanResourcesQualifications).not.toHaveBeenCalled();
   // The exact name, typed and left with Tab, is the agent.
   await user.clear(field);
@@ -143,7 +149,8 @@ it('takes only an agent of the list, by name, and registers nothing while none i
   await user.tab();
   expect(field).toHaveValue('Riley Ramp');
   expect(await screen.findByText(/Primer ciclo para este agente y equipo/)).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Registrar habilitación' })).toBeEnabled();
+  expect(submit).toBeEnabled();
+  expect(submit).not.toHaveAttribute('aria-describedby');
   expect(recordHumanResourcesQualification).not.toHaveBeenCalled();
 });
 
@@ -157,10 +164,12 @@ it('shows the inactive agent of a renewed qualification as one it cannot take, w
     onRecorded={vi.fn()} onClose={vi.fn()} onDenied={vi.fn()} />);
   const field = await agentField();
   expect(field).toHaveValue('Inés Baja');
-  expect(field).toHaveAccessibleDescription('Inés Baja ya no está activo en rampa. Elige otro agente.');
+  expect(field).toHaveAccessibleDescription('El perfil de rampa de Inés Baja está inactivo: elige otro agente.');
   expect(await screen.findByText(/Renovará el ciclo 1/)).toBeInTheDocument();
   await fillDatesAndIssuer(user);
   expect(screen.getByRole('button', { name: 'Guardar renovación' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Guardar renovación' }))
+    .toHaveAccessibleDescription('Elige un agente activo de la lista.');
   await user.click(field);
   expect(within(screen.getByRole('listbox', { name: 'Agente de rampa' })).getByRole('option', { name: /Inés Baja/ }))
     .toHaveAttribute('aria-disabled', 'true');
