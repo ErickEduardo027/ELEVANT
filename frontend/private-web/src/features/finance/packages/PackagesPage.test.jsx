@@ -143,6 +143,8 @@ describe('PackagesPage through the real package and catalog adapters', () => {
     expect(screen.getByLabelText('Código')).toBeDisabled(); expect(screen.getByLabelText('Moneda')).toBeDisabled();
     await userEvent.clear(screen.getByLabelText('Precio base')); await userEvent.type(screen.getByLabelText('Precio base'), '540');
     expect(screen.getByRole('button', { name: 'Publicar' })).toBeDisabled();
+    // 10-dic: the disabled «Publicar» says what it waits for.
+    expect(screen.getByRole('button', { name: 'Publicar' })).toHaveAccessibleDescription('Guarde primero el borrador.');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
     await screen.findByText('Borrador de paquete guardado.');
     expect(lastBody()).toMatchObject({ expectedVersion: 'rv-1', basePrice: 540 });

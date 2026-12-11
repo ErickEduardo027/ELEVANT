@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { listPayablePayments, listPayables, recordPayablePayment, applyPayablePayment, reimburseEmployeeExpense, reversePayablePayment } from '../../../services/financePayablesService';
 import { payablesError } from './usePayablesWorkspace';
 import { buttonClass, Choice, DecisionForm, emptyFx, Field, fieldClass, formatMoney, FxFields, fxBody, panelClass, primaryClass, today } from './PayablesUi';
@@ -57,8 +58,9 @@ export function SupplierPaymentsPanel({ detail, scope, canReverse, mutation, onO
           <span>· {formatMoney(application.paymentAmount, payment.fx.currency)} · {application.reversedAt ? 'Revertida: ' + application.reversalReason : 'Activa'}</span>
           {canReverse && !application.reversedAt && !payment.voidedAt && <button type="button" className={buttonClass} disabled={mutation.busy} onClick={() => setReversing({ payment, application })}>Revertir aplicación</button>}
         </li>)}</ul>}
-        {canReverse && !payment.voidedAt && <div className="mt-2"><button type="button" className={buttonClass} disabled={mutation.busy || active.length > 0} onClick={() => setReversing({ payment, application: null })}>Anular pago</button>
-          {active.length > 0 && <p className="mt-1 text-xs text-text-secondary-light dark:text-text-secondary-dark">Revierta sus aplicaciones activas antes de anular el pago.</p>}</div>}
+        {canReverse && !payment.voidedAt && <div className="mt-2"><button type="button" className={buttonClass} disabled={mutation.busy || active.length > 0} onClick={() => setReversing({ payment, application: null })}
+          aria-describedby={!mutation.busy && active.length > 0 ? `void-payment-${payment.id}` : undefined}>Anular pago</button>
+          {active.length > 0 && <p id={`void-payment-${payment.id}`} className="mt-1 text-xs text-text-secondary-light dark:text-text-secondary-dark">Revierta sus aplicaciones activas antes de anular el pago.</p>}</div>}
       </li>;
     })}</ul>
     {hasMore && <button type="button" className={buttonClass} disabled={loading} onClick={() => void more()}>Ver más</button>}
@@ -105,6 +107,10 @@ export function PaymentForm({ detail, scope, expense = false, mutation, onClose 
   const rate = conversionRate(fx, detail.fx);
   const applied = appliedUnits(amount, rate);
   const validExpenseAmount = fitsDocument(amount, rate, detail.remaining);
+  const payReasonId = useId();
+  // 10-dic: what «Confirmar pago» waits for (never a silent disabled button).
+  const payWaits = expense && !validExpenseAmount
+    ? 'El importe a reembolsar debe ser mayor que cero y no superar el saldo: revise el importe y la tasa.' : null;
   return <form className={panelClass + ' space-y-4'} aria-label={expense ? 'Registrar reembolso' : 'Registrar pago a proveedor'} onSubmit={async e => {
     e.preventDefault(); if (expense && !validExpenseAmount) return;
     const body = { paidOn, reference: reference.trim(), fx: fxBody(fx), amount: Number(amount), ...(expense ? { expectedVersion: detail.version, rateToExpense: rate } : { supplierId: detail.supplierId, scopeStationId: scope }) };
@@ -112,7 +118,8 @@ export function PaymentForm({ detail, scope, expense = false, mutation, onClose 
   }}><h3 className="font-bold">{expense ? 'Reembolsar gasto aprobado' : 'Registrar pago al proveedor'}</h3><fieldset disabled={mutation.busy} className="space-y-4"><div className="grid gap-3 sm:grid-cols-3"><Field label="Fecha del pago"><input className={fieldClass} type="date" required value={paidOn} onChange={e => setPaidOn(e.target.value)} /></Field><Field label="Referencia del pago"><input className={fieldClass} required maxLength={100} value={reference} onChange={e => setReference(e.target.value)} /></Field><Field label="Importe del pago"><input className={fieldClass} type="number" required min="0.0001" step="0.0001" value={amount} onChange={e => setAmount(e.target.value)} /></Field></div>
     <FxFields value={fx} onChange={setFx} maxDate={paidOn} />
     {expense ? <p className="text-sm">Tasa al gasto: {Number.isFinite(rate) ? rate : 'Indique la tasa'} · A reembolsar: {applied !== null ? formatMoney(Number(applied) / 1e4, detail.fx.currency) : '—'} · Saldo {formatMoney(detail.remaining, detail.fx.currency)}</p> : <p className="text-sm text-text-secondary-light dark:text-text-secondary-dark">El pago queda disponible como remanente. Aplíquelo después a una o varias facturas aprobadas.</p>}
-    <div className="flex gap-2"><button className={primaryClass} type="submit" disabled={expense && !validExpenseAmount}>Confirmar pago</button><button className={buttonClass} type="button" onClick={onClose}>Cancelar pago</button></div>
+    <div className="flex gap-2"><button className={primaryClass} type="submit" disabled={expense && !validExpenseAmount} aria-describedby={payWaits ? payReasonId : undefined}>Confirmar pago</button><button className={buttonClass} type="button" onClick={onClose}>Cancelar pago</button></div>
+    <DisabledReason id={payReasonId} reason={payWaits} />
   </fieldset></form>;
 }
 export function ApplyPaymentForm({ detail, scope, mutation, onClose, onOpenInvoice }) {
@@ -125,6 +132,14 @@ export function ApplyPaymentForm({ detail, scope, mutation, onClose, onOpenInvoi
   const usedUnits = selected.reduce((sum, i) => sum + (decimalUnits(amounts[i.id], 4) ?? 0n), 0n);
   const used = Number(usedUnits) / 1e4; const exceedsPayment = usedUnits > (decimalUnits(payment?.remaining, 4) ?? 0n);
   const invalidApplications = selected.some(i => !fitsDocument(amounts[i.id], rateFor(i), i.remaining));
+  const applyReasonId = useId();
+  // 10-dic: what «Confirmar aplicaciones» waits for, the same rules as its `disabled`.
+  const applyWaits = [!payment && 'Elija el pago registrado.',
+    payment && selected.length === 0 && 'Indique el importe a aplicar en al menos una factura.',
+    selected.length > 100 && 'Aplique el pago a 100 facturas como máximo.',
+    invalidApplications && 'Corrija los importes señalados: cada uno debe ser mayor que cero y no superar el saldo de su factura.',
+    exceedsPayment && 'Reduzca los importes hasta el remanente del pago.'];
+  const applyBlocked = !payment || selected.length === 0 || selected.length > 100 || invalidApplications || exceedsPayment;
   async function submit(e) { e.preventDefault(); if (!payment || selected.length === 0 || selected.length > 100 || invalidApplications || exceedsPayment) return; const values = { expectedVersion: payment.version, applications: selected.map(i => ({ invoiceId: i.id, expectedVersion: i.version, paymentAmount: Number(amounts[i.id]), rateToInvoice: rateFor(i) })) };
     if (await mutation.run('payable:apply:' + payment.id, values, body => applyPayablePayment(payment.id, body))) onClose(); }
   return <form className={panelClass + ' space-y-4'} onSubmit={submit} aria-label="Aplicaciones de pago"><h3 className="font-bold">Aplicar pago existente</h3>{loading && <p role="status">Cargando saldos…</p>}{error && <div role="alert"><p>{error}</p><button type="button" className={buttonClass} onClick={() => { setLoading(true); setError(''); setRevision(n => n + 1); }}>Reintentar saldos</button></div>}
@@ -132,7 +147,9 @@ export function ApplyPaymentForm({ detail, scope, mutation, onClose, onOpenInvoi
       {payment && <><p className="text-sm">Disponible {formatMoney(payment.remaining, payment.fx.currency)} · Por aplicar {formatMoney(used, payment.fx.currency)}</p><div className="space-y-3">{invoices.map(i => <div key={i.id} className="grid items-end gap-3 border-t border-black/10 pt-3 dark:border-white/10 sm:grid-cols-2"><div><strong className="text-sm">{i.documentReference}</strong><p className="text-xs">Saldo {formatMoney(i.remaining, i.fx.currency)} · Tasa al documento {rateFor(i)}</p></div><Field label={'Importe a aplicar de ' + i.documentReference}><input className={fieldClass} type="number" step="0.0001" min="0" max={payment.remaining} value={amounts[i.id] ?? ''} onChange={e => setAmounts(a => ({ ...a, [i.id]: e.target.value }))} />{Number(amounts[i.id]) > 0 && !fitsDocument(amounts[i.id], rateFor(i), i.remaining) && <span role="alert" className="mt-1 block text-status-danger">El importe convertido debe ser mayor que cero y no superar el saldo de la factura.</span>}</Field></div>)}</div>{payment.applications?.length > 0 && <details><summary>Aplicaciones anteriores</summary><ul className="space-y-2 text-xs">{payment.applications.map(a => <li key={a.id}><button className="underline" type="button" onClick={() => onOpenInvoice(a.invoiceId)}>Abrir factura aplicada</button> · {formatMoney(a.paymentAmount, payment.fx.currency)}{a.reversedAt && ' · Revertida'}</li>)}</ul></details>}</>}
       {invoices.length === 0 && !loading && <p className="text-sm">No hay facturas aprobadas con saldo para este proveedor.</p>}
       {payments.length === 0 && !loading && <p className="text-sm">No hay pagos registrados para este proveedor.</p>}
-      {exceedsPayment && <p role="alert">La suma supera el remanente del pago.</p>}<div className="flex gap-2"><button className={primaryClass} type="submit" disabled={!payment || selected.length === 0 || selected.length > 100 || invalidApplications || exceedsPayment}>Confirmar aplicaciones</button><button className={buttonClass} type="button" onClick={onClose}>Cancelar aplicación</button></div>
+      {exceedsPayment && <p role="alert">La suma supera el remanente del pago.</p>}<div className="flex gap-2"><button className={primaryClass} type="submit" disabled={!payment || selected.length === 0 || selected.length > 100 || invalidApplications || exceedsPayment}
+        aria-describedby={applyBlocked && !loading ? applyReasonId : undefined}>Confirmar aplicaciones</button><button className={buttonClass} type="button" onClick={onClose}>Cancelar aplicación</button></div>
+      <DisabledReason id={applyReasonId} reason={applyBlocked && !loading ? applyWaits : null} />
     </fieldset>
   </form>;
 }

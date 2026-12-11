@@ -304,7 +304,10 @@ describe('ToInvoicePage', () => {
     const dialog = screen.getByRole('dialog', { name: 'Cerrar sin cargo' });
     const confirm = within(dialog).getByRole('button', { name: 'Confirmar cierre' });
     expect(confirm).toBeDisabled();
+    // 10-dic: the disabled confirmation says what it waits for.
+    expect(confirm).toHaveAccessibleDescription('Indique el motivo del cierre sin cargo (entre 5 y 500 caracteres).');
     fireEvent.change(within(dialog).getByLabelText('Motivo del cierre sin cargo'), { target: { value: 'Servicios sin tarifa' } });
+    expect(confirm).not.toHaveAccessibleDescription();
     fireEvent.click(confirm);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar cierre' }));

@@ -77,6 +77,9 @@ describe('AP source-review regressions', () => {
     payablesHttp([invoice], { ...payment, amount: 1000, remaining: 1000 }); await openApplications();
     await userEvent.type(screen.getByLabelText('Importe a aplicar de SUP-1'), '600.0029');
     expect(screen.getByRole('button', { name: 'Confirmar aplicaciones' })).toBeDisabled();
+    // 10-dic: the disabled confirmation says what it waits for.
+    expect(screen.getByRole('button', { name: 'Confirmar aplicaciones' }))
+      .toHaveAccessibleDescription('Corrija los importes señalados: cada uno debe ser mayor que cero y no superar el saldo de su factura.');
     expect(writes()).toHaveLength(0);
   });
 

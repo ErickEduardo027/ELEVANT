@@ -64,6 +64,8 @@ describe('ChartersPage confirmation and correction of a prepayment (4-N22)', () 
     expect(within(form).getByLabelText('Referencia corregida')).toHaveValue('TRF-001');
     const submit = within(form).getByRole('button', { name: 'Corregir' });
     expect(submit).toBeDisabled();
+    // 10-dic: the disabled command says what it waits for.
+    expect(submit).toHaveAccessibleDescription('Indique el motivo de la corrección (5 a 500 caracteres).');
     await user.clear(amount);
     await user.type(amount, '18');
     await user.type(within(form).getByLabelText('Motivo de la corrección (5 a 500 caracteres)'), ' Se capturó 180 ');
@@ -108,7 +110,9 @@ describe('ChartersPage reopening of a confirmed prepayment (3-N24)', () => {
     expect(form).toHaveTextContent(/Prepago anterior: .*180.* · TRF-001/);
     const submit = within(form).getByRole('button', { name: 'Reabrir' });
     expect(submit).toBeDisabled();
+    expect(submit).toHaveAccessibleDescription('Indique el motivo de la reapertura (8 a 500 caracteres).');
     await user.type(within(form).getByLabelText('Motivo de la reapertura (8 a 500 caracteres)'), '  Pidió otro remolque ');
+    expect(submit).not.toHaveAccessibleDescription();
     await user.click(submit);
     await waitFor(() => expect(mocks.reopen).toHaveBeenCalledWith(CONFIRMED.id,
       { reason: 'Pidió otro remolque', version: CONFIRMED.version }, expect.stringMatching(UUID)));

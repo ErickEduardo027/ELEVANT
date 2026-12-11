@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import ConfirmDialog from '../../../components/ConfirmDialog';
+import DisabledReason from '../../../components/DisabledReason';
 import Modal from '../../../components/Modal';
 import PageHeader from '../../../components/PageHeader';
 import StatusBadge from '../../../components/StatusBadge';
@@ -84,7 +85,8 @@ export default function PackagesPage() {
     <PageHeader eyebrow="Finanzas" title="Paquetes de servicios"
       description="Defina coberturas, cantidades incluidas y bloques de excedente. Cada publicación conserva su historial."
       actions={<><button type="button" disabled={busy || data.status === 'loading'} onClick={() => void load(selection?.item?.id)} className={buttonClass}>Actualizar</button>
-        {canCreate && <button type="button" disabled={busy || data.status !== 'ready'} onClick={() => { setNotice({ tone: '', text: '' }); setSelection({ item: newPackage() }); }} className={`${buttonClass} bg-accent-600 text-white`}>Nuevo paquete</button>}</>} />
+        {canCreate && <button type="button" disabled={busy || data.status !== 'ready'}
+          title={!busy && data.status === 'error' ? 'Los paquetes no se pudieron leer: pulse «Actualizar».' : undefined} onClick={() => { setNotice({ tone: '', text: '' }); setSelection({ item: newPackage() }); }} className={`${buttonClass} bg-accent-600 text-white`}>Nuevo paquete</button>}</>} />
     {notice.text && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${notice.tone === 'error' ? 'bg-status-danger/10 text-status-danger' : 'bg-status-success/10'}`}>{notice.text}</p>}
     {data.status === 'loading' ? <p role="status" className="text-sm">Cargando paquetes…</p>
       : data.status === 'error' ? <LoadFailure failure={data.error} onRetry={() => void load(selection?.item?.id)} />
@@ -117,6 +119,13 @@ function PackageEditor({ item, copy, canManage, canCreate = canManage, canPublis
   const [closing, setClosing] = useState(null);
   const [command] = useState(createPackageCommand);
   const editable = canManage && item.status === 'Draft';
+  const saveReasonId = useId();
+  const publishReasonId = useId();
+  // 10-dic: what «Guardar borrador» and «Publicar» wait for (never a silent disabled button), the same rules as theirs.
+  const saveWaits = !busy && !dirty ? 'Sin cambios por guardar.' : null;
+  const publishWaits = busy ? [] : [dirty && 'Guarde primero el borrador.',
+    !item.version && 'Actualice la lista para obtener la versión vigente del paquete.',
+    !values.components.length && 'Añada al menos un servicio al paquete.'];
   const patch = changes => { setValues(current => ({ ...current, ...changes })); setDirty(true); };
   const updateComponent = (id, changes) => patch({ components: values.components.map(component => component.serviceId === id ? { ...component, ...changes } : component) });
   const missingServices = services.filter(service => !values.components.some(component => component.serviceId === service.id));
@@ -193,8 +202,13 @@ function PackageEditor({ item, copy, canManage, canCreate = canManage, canPublis
           }} className={fieldClass}><option value="">Seleccione…</option>{missingServices.map(service => <option key={service.id} value={service.id}>{service.code} · {service.name}</option>)}</select></label>}
         </div>
       </fieldset>
-      {editable && <div className="flex flex-wrap justify-end gap-2"><button type="submit" disabled={busy || !dirty} className={buttonClass}>Guardar borrador</button>
-        {item.id && canPublish && <button type="button" disabled={busy || dirty || !item.version || !values.components.length} onClick={() => setConfirm(true)} className={`${buttonClass} bg-accent-600 text-white`}>Publicar</button>}</div>}
+      {editable && <div className="flex flex-wrap justify-end gap-2"><button type="submit" disabled={busy || !dirty}
+        aria-describedby={saveWaits ? saveReasonId : undefined} className={buttonClass}>Guardar borrador</button>
+        {item.id && canPublish && <button type="button" disabled={busy || dirty || !item.version || !values.components.length} onClick={() => setConfirm(true)}
+          aria-describedby={!busy && (dirty || !item.version || !values.components.length) ? publishReasonId : undefined}
+          className={`${buttonClass} bg-accent-600 text-white`}>Publicar</button>}
+        <DisabledReason id={saveReasonId} reason={saveWaits} className="basis-full text-right" />
+        {item.id && canPublish && <DisabledReason id={publishReasonId} reason={publishWaits} className="basis-full text-right" />}</div>}
     </form>
     <ConfirmDialog open={confirm} title="Publicar paquete" description="La definición quedará inmutable y disponible para Contratos. La publicación anterior se conservará como reemplazada."
       confirmLabel="Publicar" busy={busy} onClose={() => setConfirm(false)} onConfirm={() => {

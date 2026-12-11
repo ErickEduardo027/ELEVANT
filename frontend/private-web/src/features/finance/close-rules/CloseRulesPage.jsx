@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import PageHeader from '../../../components/PageHeader';
 import { useDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { addHoliday, loadCloseRules, removeHoliday, saveGroundTime } from '../../../services/financeCloseRulesService';
@@ -29,6 +30,7 @@ export default function CloseRulesPage() {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const [minutes, setMinutes] = useState({});
   const [holiday, setHoliday] = useState({ date: '', name: '' });
+  const holidayReasonId = useId();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ tone: '', text: '' });
 
@@ -87,6 +89,9 @@ export default function CloseRulesPage() {
               const value = minutes[category.id] ?? '';
               const parsed = Number(value);
               const valid = Number.isInteger(parsed) && parsed >= 15 && parsed <= 720;
+              // 10-dic: what «Guardar» waits for (never a silent disabled button).
+              const waits = busy ? null : !valid ? 'Indique un número entero de 15 a 720 minutos.'
+                : String(current?.allowedMinutes ?? '') === value ? 'Son los minutos vigentes: cámbielos para guardar.' : null;
               return (
                 <form key={category.id} onSubmit={event => {
                   event.preventDefault();
@@ -99,7 +104,9 @@ export default function CloseRulesPage() {
                   </label>
                   <p className="mt-1 text-xs text-text-secondary-light">{current ? `Vigente: ${current.allowedMinutes} min.` : 'Sin configurar: no se marca paquete excedido.'} {category.hint}</p>
                   {canEdit && <button type="submit" disabled={busy || !valid || String(current?.allowedMinutes ?? '') === value}
+                    aria-describedby={waits ? `close-rule-${category.id}` : undefined}
                     className="mt-2 min-h-10 rounded-lg bg-accent-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Guardar</button>}
+                  {canEdit && <DisabledReason id={`close-rule-${category.id}`} reason={waits} className="mt-1" />}
                 </form>
               );
             })}
@@ -123,7 +130,10 @@ export default function CloseRulesPage() {
                   onChange={event => setHoliday(previous => ({ ...previous, name: event.target.value }))} className={inputClass} />
               </label>
               <button type="submit" disabled={busy || !holiday.date || holiday.name.trim().length < 2}
+                aria-describedby={!busy && (!holiday.date || holiday.name.trim().length < 2) ? holidayReasonId : undefined}
                 className="min-h-10 rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">Agregar festivo</button>
+              <DisabledReason id={holidayReasonId} className="basis-full" reason={busy ? null
+                : [!holiday.date && 'Elija la fecha del festivo.', holiday.name.trim().length < 2 && 'Escriba su nombre (al menos 2 caracteres).']} />
             </form>
           )}
           {state.data.holidays.length === 0 ? <p className="text-sm">Sin festivos registrados.</p> : (

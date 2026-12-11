@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import Modal from '../../../components/Modal';
 import ReasonField, { validReason } from '../../../components/ReasonField';
 import { useDepartmentAccess } from '../../access/DepartmentAccessContext';
@@ -104,6 +105,9 @@ function IssuedInvoice({ issue, onDismiss, emailPollMs }) {
 function NoChargeDialog({ data, open, onClose }) {
   const [reason, setReason] = useState('');
   const closing = data.closure.status === 'closing';
+  const reasonId = useId();
+  // 10-dic: the disabled confirmation says what it waits for.
+  const waits = !closing && !validReason(reason) ? 'Indique el motivo del cierre sin cargo (entre 5 y 500 caracteres).' : null;
   const operations = data.issue.operations ?? [];
   async function confirm() {
     if (await data.closeWithoutCharge(reason)) { setReason(''); onClose(); }
@@ -111,9 +115,11 @@ function NoChargeDialog({ data, open, onClose }) {
   return <Modal open={open} onClose={closing ? () => {} : onClose} title="Cerrar sin cargo" busy={closing}
     footer={<>
       <button type="button" className={chip} onClick={onClose} disabled={closing}>Cancelar</button>
-      <button type="button" className={primary} onClick={confirm} disabled={closing || !validReason(reason)}>
+      <button type="button" className={primary} onClick={confirm} disabled={closing || !validReason(reason)}
+        aria-describedby={waits ? reasonId : undefined}>
         {closing ? 'Cerrando…' : 'Confirmar cierre'}
       </button>
+      <DisabledReason id={reasonId} reason={waits} className="basis-full text-right" />
     </>}>
     <p>Estas operaciones salen de «Por facturar» sin factura ni e-NCF. El cierre no se revierte.</p>
     <p className="mt-2 font-mono text-xs">{operations.map(item => item.operationCode).join(' · ')}</p>
@@ -129,6 +135,8 @@ function NoChargeDialog({ data, open, onClose }) {
 function IssueConfirmDialog({ data, open, onClose }) {
   const issuing = data.issue.status === 'issuing';
   const { summary } = data;
+  const reasonId = useId();
+  const waits = !issuing && summary.count === 0 ? 'No quedan operaciones elegidas: cancele y elija al menos una en la lista.' : null;
   async function confirm() {
     await data.issueInvoice();
     onClose();
@@ -136,9 +144,11 @@ function IssueConfirmDialog({ data, open, onClose }) {
   return <Modal open={open} onClose={issuing ? () => {} : onClose} title="Emitir factura" busy={issuing}
     footer={<>
       <button type="button" className={chip} onClick={onClose} disabled={issuing}>Cancelar</button>
-      <button type="button" className={primary} onClick={confirm} disabled={issuing || summary.count === 0}>
+      <button type="button" className={primary} onClick={confirm} disabled={issuing || summary.count === 0}
+        aria-describedby={waits ? reasonId : undefined}>
         {issuing ? 'Emitiendo factura…' : 'Confirmar emisión'}
       </button>
+      <DisabledReason id={reasonId} reason={waits} className="basis-full text-right" />
     </>}>
     <p>Se emitirá una factura con e-NCF para estas operaciones. Una factura emitida no se borra: solo se corrige con notas.</p>
     <dl aria-label="Factura por emitir" className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
