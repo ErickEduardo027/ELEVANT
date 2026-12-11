@@ -3769,8 +3769,9 @@ Rama `feat/capas-en-la-cuenta`, por decisiones de Erick del 10 de diciembre de
   ofrece «Solo esta pantalla» o «Todas las pantallas»; cada casilla dice si su
   valor es de «Esta pantalla», «General» o «Por omisión»; y «Restablecer»
   pregunta antes de borrar. Debajo del campo, una línea dice cómo van:
-  «Guardado en tu cuenta», «Guardando…», «Sin conexión: se guardará al volver»
-  o «Solo en este navegador» con su motivo
+  «Guardado en tu cuenta», «Guardando…», «Sin conexión: se guardará al volver»,
+  «Renovando tu sesión: se volverá a intentar» o «Solo en este navegador» con
+  su motivo
   ([campo](../../frontend/private-web/src/features/maps/ui/LayerScopeField.jsx)).
   Planificación no tiene menú de capas, pero aplica el juego general.
 - **Con una API anterior** las capas se quedan en el navegador y el menú lo
