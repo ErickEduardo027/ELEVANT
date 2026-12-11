@@ -4151,17 +4151,76 @@ horas del vuelo. Las reglas compartidas viven en
   mensajes por `code`, el de permiso, los recargos y la reapertura, en usted.
 - El panel de la cola de Revisión no muestra la referencia para soporte cuando
   falla su lectura; el detalle y el historial, sí.
-- Todavía explican un fallo de red como un dato mal escrito los contratos del día
-  que consulta OCC
-  ([`occReadyContractsService.js`](../../frontend/private-web/src/services/occReadyContractsService.js)),
-  la vigencia de un contrato y los catálogos de Contratos.
-- Estas pantallas tienen su propio aviso y todavía mandan a comprobar la
-  conexión cuando falla el servidor: el resumen de Gestión Humana, los perfiles
-  de rampa, los reportes de Contratos, el chat y las notificaciones operativas,
-  y la clausura comercial en inglés.
+- Los contratos del día que consulta OCC, la vigencia de un contrato, el catálogo
+  de Contratos, el resumen de Gestión Humana, los perfiles de rampa, los reportes
+  de Contratos, la clausura comercial en inglés y las notificaciones operativas
+  ya distinguen la red del servidor y de los datos: ver
+  [Remates de mensajes](#remates-de-mensajes-10-de-diciembre-de-2026). El chat
+  nunca mandó a comprobar la conexión: sus avisos viven en
+  [`chatMessages.js`](../../frontend/private-web/src/features/chat/chatMessages.js).
 
 Se verificó con pruebas de componentes. No se revisó en el VPS, y nada de esto
 acredita un despliegue.
+
+## Remates de mensajes (10 de diciembre de 2026)
+
+Rama `fix/remates-10dic`, carril L8 de los arreglos aprobados el 10 de diciembre
+de 2026. Sin desplegar: nada de esto se ha comprobado en el VPS.
+
+**Escrituras sin confirmar.** Tras un `5xx` o sin respuesta, estas escrituras
+dicen que el cambio quedó sin confirmar y cómo seguir; una lectura solo dice que
+falló el servidor. Se marcan con `asWrite` de
+[`failedWrites.js`](../../frontend/private-web/src/services/failedWrites.js),
+que ahora también tiene el texto en usted y en inglés:
+
+- disparar, cancelar o terminar un vuelo demo y cargar las posiciones de Punta
+  Cana; crear o guardar una estación;
+- guardar, publicar, descartar o retirar un paquete de Finanzas, y los paquetes
+  de un borrador de contrato;
+- registrar, aplicar, revertir o devolver un cobro, y emitir una nota de ajuste.
+  Tesorería pide reintentar con los mismos datos sin cerrar el formulario, porque
+  el formulario guarda su `requestId` mientras sigue abierto;
+- los comandos de Cuentas por pagar, que repiten su `requestId` con
+  «Reintentar acción»;
+- la vigencia de un contrato, ocultar, reactivar, editar o dar de baja un
+  servicio del catálogo, y notificar, decidir o republicar una clausura.
+
+Todas llevan una clave que el reintento con los mismos datos repite, salvo
+«Crear servicio». Ese aviso pide buscar el servicio en el catálogo antes de
+guardarlo de nuevo. `commercialApi` entrega ahora el `traceId` de la Problem
+Details, así que esas pantallas añaden la referencia para soporte.
+
+**Red, servidor y datos.** Antes, un fallo de red se leía como un dato mal
+escrito. Ahora los datos que el cliente compartido rechazaría se comprueban antes
+de enviarlos, y lo que queda sin respuesta habla de la conexión o del resultado
+sin confirmar:
+
+- la fecha de los contratos listos del OCC;
+- los plazos de la vigencia de un contrato
+  ([`ContractValidityForm.jsx`](../../frontend/private-web/src/features/contracts/agreements/ContractValidityForm.jsx));
+- el servicio de una acción rápida del catálogo, que responde `invalid_service`.
+
+Una foto o un video que no se cargó dice que el servicio no se envió, y su
+formato solo se menciona si el servidor rechazó el archivo (`media_rejected`).
+Lo mismo vale para la foto de un perfil de rampa. Los formularios de Tesorería
+muestran su propio motivo, por ejemplo «Indique el importe para al menos una
+factura.», en lugar de «Revise la conexión».
+
+**Fallos del servidor.** Estas pantallas ya no mandan a comprobar la conexión
+cuando falla el servidor: dicen que falló el servidor, con la referencia cuando
+llega:
+
+- el resumen de Gestión Humana y los perfiles de rampa, en español y en inglés;
+- los indicadores de los reportes de Contratos;
+- la clausura de servicios en inglés;
+- marcar una notificación del OCC como leída.
+
+`problemMessage` escribe sus mensajes compartidos en inglés con
+`language: 'en'`.
+
+Se verificó con pruebas de componentes. La spec occ de Planificación que lee el
+día con un `500` se actualizó con el texto nuevo y falta correrla. No se revisó
+en el VPS.
 
 ## Estado de integración
 
