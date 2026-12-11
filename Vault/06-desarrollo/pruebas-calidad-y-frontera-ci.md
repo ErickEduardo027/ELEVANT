@@ -751,6 +751,78 @@ fecha), que esa verificación no cubre.
   de desarrollo (Intel UHD y RTX 3060), están en la ADR. No hay medición
   contra un build de producción, porque allí no existe el laboratorio.
 
+## Reproducción del tráfico real en el laboratorio
+
+Posterior al commit verificado de esta nota: describe el código de la rama
+`perf/aviones-reales-fluidos`, del 10 de diciembre de 2026, sin desplegar
+([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), actualización de esa
+fecha «Reproducción exacta del tráfico real»). Las dos specs son del proyecto
+`lab` de la [suite visual](#suite-visual-de-los-mapas-del-occ): corren fuera
+del CI y solo con `next dev`.
+
+- **La escena.** `airfield-playback` lleva el reloj en marcha y datos
+  inventados que saben dónde estaba cada avión en cada instante: uno que rueda
+  a 14 kt en un circuito de rectas de 150 m y giros de 45 m de radio, leído
+  cada 2 s con 2,3 a 4,4 s de atraso; otro en espera a 30 NM, leído cada 10 s;
+  y el vuelo demo.
+- **Spec de aceptación.**
+  [`map-lab.playback.spec.mjs`](../../frontend/private-web/tests/visual/lab/map-lab.playback.spec.mjs)
+  espera 20 s y mide cada cuadro durante 15 s (`OCC_PLAYBACK_SECONDS`), con la
+  capa 3D animando el tráfico y sin ella (`?animate=off`), y con movimiento
+  reducido y sin él. Sus puertas:
+
+| Qué | Puerta |
+| --- | --- |
+| Avión en rodaje, capa animando | En un sitio nuevo en el 95 % de los cuadros o más; 100 ms como mucho en el mismo sitio |
+| Avión en rodaje, sin la capa | En el mismo sitio, como mucho 1,25 veces el intervalo entre escrituras |
+| Su paso en un cuadro | 3 px como mucho |
+| Retrocesos, saltos y cuadros por delante de su última señal | Ninguno |
+| Distancia a donde estaba en el instante dibujado | 3 m en la recta, 5 m en el giro |
+| Punta de la estela por delante del avión, en rodaje y en el aire | 1 m como mucho |
+| Velocidad de su bloque de datos | A 1 kt de la que tenía en ese instante |
+| Retraso en el aeródromo | De 4 a 9 s |
+| Avión en el aire | A 30 m de donde estaba y con 12 s de retraso, el tope |
+| Vuelo demo | Sin retraso |
+| «Seguir» y «Seguir en 3D», 8 s (`OCC_FOLLOW_FLUENCY_SECONDS`) | La cámara se mueve en el 90 % o más de los cuadros entre dos escrituras, con pasos de menos de 8 px |
+| Cuadros por segundo | Más de 5 con SwiftShader; en GPU real, 30 o más dibujados y, al seguir, 30 movimientos de cámara por segundo |
+
+- **Coste de las estelas.**
+  [`map-lab.trails-cost.spec.mjs`](../../frontend/private-web/tests/visual/lab/map-lab.trails-cost.spec.mjs)
+  es un informe, sin puerta de velocidad. En `airfield-playback-busy`, con 70
+  aviones reales, mide 12 s (`OCC_TRAILS_COST_SECONDS`) con «Estelas de todo el
+  tráfico» y sin ellas (`?allTrails=off`), con la capa animando y sin animar:
+  cuadros, tareas largas y lo que cuesta cada escritura de la fuente de
+  estelas. Solo exige que la escena mida lo que dice: la fuente entera
+  reescrita al menos una vez por segundo, con las 70 estelas o más y 2 800
+  puntos o más por escritura; sin ellas, 3 estelas como mucho.
+  `OCC_AUDIT_PROFILE=1` suma un perfil de CPU.
+- **Cómo se corren.** Desde `frontend/private-web`:
+  `npx playwright test --config playwright.occ.config.mjs --project=lab map-lab.playback map-lab.trails-cost`.
+  `OCC_FLUENCY_REPORT_ONLY=1` mide la reproducción sin aplicar las puertas, y
+  `OCC_PERF_OUT` guarda los resultados fuera del repositorio.
+- **Las demás escenas.** Las que se abren congeladas con `?t=` no reproducen el
+  tráfico, para que sus capturas no se muevan; `?playback=off` hace lo mismo en
+  una escena en marcha. La spec que captura todas las escenas tiene ahora
+  tiempo para las 48: 60 s más 8 s por escena.
+- **Presupuesto de peticiones.** Las pruebas que lo repiten
+  ([`occRequestBudget.test.js`](../../frontend/private-web/src/features/admin-occ/live/occRequestBudget.test.js),
+  [`useMapSituation.budget.test.jsx`](../../frontend/private-web/src/features/maps/useMapSituation.budget.test.jsx)
+  y
+  [`useConsoleData.budget.test.jsx`](../../frontend/private-web/src/features/dashboard/noc/useConsoleData.budget.test.jsx))
+  exigen desde esta rama 45 peticiones por minuto en reposo y 55 en el minuto
+  demo, en vez de 40.
+
+Con SwiftShader, la spec de aceptación pasa en todas sus variantes en los dos
+temas. El 11 de diciembre de 2026 corrió en cada uno junto con
+`map-lab.follow-fluency`, `map-lab.motion` y `map-lab.traffic`: 25 de 25. Las
+specs `occ` de los mapas pasan también en los dos. La GPU real y el tráfico real
+están sin medir.
+
+La prueba «a stand chosen through the URL» de `positions-map.screens` fallaba
+cerca de la mitad de las veces: medía el panel de la posición antes de que
+supiera el alto de la banda inferior. Desde esta rama espera a que quede
+colocado.
+
 ## La consola del OCC (PR U3)
 
 Posterior al commit verificado de esta nota: esta sección describe el código del

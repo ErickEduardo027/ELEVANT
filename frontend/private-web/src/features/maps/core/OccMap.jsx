@@ -64,6 +64,7 @@ import {
   selectedAircraftId, trafficDiff, trafficFeatures, trafficOnScreen as trafficOnScreenOf, withChosenHeld,
 } from '../traffic/trafficFeatures';
 import { WORLD_TRAFFIC_ZOOM, trafficOverlay } from '../traffic/trafficLayers';
+import { sameTrailTips, trailTips, withTrailTips } from '../traffic/trailStore';
 import {
   SATELLITE_KEYS, SATELLITE_SOURCES, SIGMET_LAYER_IDS, STATION_LAYER_IDS, WIND_FEATURE_ID, WIND_LAYER_IDS, WIND_SOURCE,
   loopBandAt, loopPinnedOf, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
@@ -511,6 +512,28 @@ function followedItemAt(applied, tMs) {
   const at = interpolateOne(applied.keyframes, item.id, tMs);
   if (at === null) return item;
   return { ...item, lon: at.lon, lat: at.lat, altM: at.altM, gsMs: at.gsMs, trackDeg: at.trackDeg, onGround: at.onGround };
+}
+
+/**
+ * 10 December 2026 («Reproducción exacta del tráfico real»): where a route (the route source's data, kinematics/
+ * flightRoute.js) ends what the aircraft `hex` flew, `[lng, lat]`, or null: its estimated part from the last observed
+ * point to the aircraft ('flownEstimated' n = 1), else its last observed part, else its estimated part from the origin
+ * (no trail). The map lab's playback measurement (trailEnd).
+ */
+function routeFlownEnd(route, hex) {
+  let observed = null;
+  let since = null;
+  let fromOrigin = null;
+  for (const feature of route?.features ?? EMPTY) {
+    const { part, hex: owner, id } = feature?.properties ?? {};
+    const coordinates = feature?.geometry?.type === 'LineString' ? feature.geometry.coordinates : null;
+    if (owner !== hex || !Array.isArray(coordinates) || coordinates.length === 0) continue;
+    const end = coordinates[coordinates.length - 1];
+    if (part === 'flownObserved') observed = end;
+    else if (part === 'flownEstimated' && String(id).endsWith(':1')) since = end;
+    else if (part === 'flownEstimated') fromOrigin = end;
+  }
+  return since ?? observed ?? fromOrigin;
 }
 
 /**
@@ -1506,6 +1529,23 @@ const OccMapView = forwardRef(function OccMapView({
     const item = drawn.find(entry => entry?.id === id);
     return item && Number.isFinite(item.lon) && Number.isFinite(item.lat) ? [item.lon, item.lat] : null;
   }, []);
+  // 10 December 2026 («Reproducción exacta del tráfico real»): where the map ends the path an aircraft (its address)
+  // flew as it last wrote it, as `[lng, lat]`, or null: the end of the newest part of its trail, tips included
+  // (writeTrailTips), or, for the chosen aircraft, whose trail gives way to its route (trailsBesideRoute), where the
+  // route's flown part ends (routeFlownEnd). The map lab's playback measurement reads that it never runs ahead of the
+  // aircraft.
+  const trailEnd = useCallback(hex => {
+    const applied = appliedRef.current;
+    const address = typeof hex === 'string' ? hex.toLowerCase() : null;
+    if (address === null || address === '') return null;
+    let end = null;
+    for (const feature of applied?.trailsWritten?.features ?? EMPTY) {
+      const coordinates = feature?.properties?.hex === address ? feature.geometry?.coordinates : null;
+      if (Array.isArray(coordinates) && coordinates.length > 0) end = coordinates[coordinates.length - 1];
+    }
+    end ??= routeFlownEnd(applied?.routeWritten, address);
+    return end === null ? null : [end[0], end[1]];
+  }, []);
 
   // The traffic (PR M5). The aircraft of other traffic under the pointer, whose tag shows while it is there.
   const trafficFocusRef = useRef(null);
@@ -1603,6 +1643,20 @@ const OccMapView = forwardRef(function OccMapView({
     writeKeyframes(applied.keyframes, { t0Ms: t, t1Ms: t1, from: drawn, ahead });
   }, []);
 
+  // The tips of the trails (10 December 2026, traffic/trailStore.js: trailTips): a trail is cut once per read where its
+  // aircraft was drawn then, and each write of the traffic cuts it again where it draws the aircraft now, so it runs
+  // through every point the aircraft passed and never ahead of it. One setData of the trails when a tip moved.
+  const writeTrailTips = useCallback((engine, drawn) => {
+    const applied = appliedRef.current;
+    if (!Array.isArray(applied.trails)) return;
+    const trails = { type: 'FeatureCollection', features: applied.trails };
+    const tips = trailTips(trails, drawn);
+    if (sameTrailTips(tips, applied.trailTips)) return;
+    applied.trailTips = tips;
+    applied.trailsWritten = withTrailTips(trails, tips);
+    engine.setData(TRAILS_SOURCE, applied.trailsWritten);
+  }, []);
+
   // The traffic's features from the newest props: one updateData with what changed since the last write. With motion
   // (PR M6) the aircraft are those of the situation where they are drawn at `tMs` (the frame's instant, else the render
   // clock's now), and the write says how long until the next one is due.
@@ -1638,6 +1692,7 @@ const OccMapView = forwardRef(function OccMapView({
       // keyframes move before the next write. 9 December 2026: an aircraft that sets off from a stop (a push-back, the
       // end of a wait) is still too slow to count as moving at that write, and the frames stopped until the next read.
       applied.trafficMoving = motion.isAnimating?.(t) === true || keyframesMoving(applied.keyframes, t);
+      writeTrailTips(engine, drawn);
     }
     applied.sampledAircraft = motion ? drawn : null;
     // The chosen aircraft where this write draws it (PR M6): its route and follow mode go with it.
@@ -1660,7 +1715,7 @@ const OccMapView = forwardRef(function OccMapView({
     if (isEmptyDiff(diff)) return;
     applied.trafficById = featuresById(data);
     engine.updateData(TRAFFIC_SOURCE, diff).catch(error => console.error('The OCC map could not update its traffic.', error));
-  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes]);
+  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes, writeTrailTips]);
 
   // A camera or a fit that takes the zoom across the polygons threshold shows or hides the stands and the aircraft on
   // them (PR M6): the parked aircraft's symbols go or come back with them, in one write.
@@ -1685,33 +1740,37 @@ const OccMapView = forwardRef(function OccMapView({
 
   // The chosen flight's route where the last write drew its aircraft (PR M6, design E5): `traffic.routeAt` rebuilds it
   // so the split follows the aircraft, at most once a second below the airfield threshold and from it every frame the
-  // aircraft moved half a pixel on screen. One setData; the route the props bring is written by its own effect. While
-  // the layer animates the traffic (PR M2), where this frame draws the aircraft (followedItemAt), between the writes
-  // too, at most every ANIMATED_ROUTE_MS.
+  // aircraft moved half a pixel on screen. One setData; the route the props bring is written by its own effect, here
+  // when the frames can write it (10 December 2026). While the layer animates the traffic (PR M2), where this frame draws
+  // the aircraft (followedItemAt), between the writes too, at most every ANIMATED_ROUTE_MS. Answers whether it wrote.
   const writeFrameRoute = useCallback(tMs => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
     const { traffic: current, groups: shown } = latest.current ?? {};
     const item = followedItemAt(applied, tMs);
-    if (!engine?.map || !applied.drawsTraffic || typeof current?.routeAt !== 'function' || !item || shown?.route === false) return;
+    if (!engine?.map || !applied.drawsTraffic || typeof current?.routeAt !== 'function' || !item || shown?.route === false) {
+      return false;
+    }
     const zoom = engine.getCamera()?.zoom;
-    if (!Number.isFinite(zoom)) return;
+    if (!Number.isFinite(zoom)) return false;
     const point = [item.lon, item.lat];
     const last = applied.routeFrame;
     if (last !== null && last.id === item.id) {
       const movedPx = haversineM(last.point, point) / metresPerPixel(zoom, item.lat);
-      if (movedPx < ROUTE_MOVE_PX) return;
+      if (movedPx < ROUTE_MOVE_PX) return false;
       const airfield = store.get().thresholds?.airfield;
       const everyFrame = Number.isFinite(airfield) && zoom >= airfield;
-      if (!everyFrame && tMs - last.at < ROUTE_FRAME_MS) return;
-      if (applied.aircraft3d?.animating?.() === true && tMs - last.at < ANIMATED_ROUTE_MS) return;
+      if (!everyFrame && tMs - last.at < ROUTE_FRAME_MS) return false;
+      if (applied.aircraft3d?.animating?.() === true && tMs - last.at < ANIMATED_ROUTE_MS) return false;
     }
     applied.routeFrame = { id: item.id, at: tMs, point };
     // What the source holds is no longer what the props brought: their next route is written again.
     applied.route = null;
     // CN-29: with its track, speed and ground flag, so an arrival off its plan flies its own approach.
     const state = { trackDeg: item.trackDeg ?? null, gsMs: item.gsMs ?? null, onGround: item.onGround === true };
-    engine.setData(ROUTE_SOURCE, current.routeAt(tMs, point, state) ?? EMPTY_COLLECTION);
+    applied.routeWritten = current.routeAt(tMs, point, state) ?? EMPTY_COLLECTION;
+    engine.setData(ROUTE_SOURCE, applied.routeWritten);
+    return true;
   }, [store]);
 
   // The traffic drawn in `bounds` (the area the insets leave in sight), for the legend and the credit: where the last
@@ -2464,7 +2523,7 @@ const OccMapView = forwardRef(function OccMapView({
     };
     // The traffic of this engine: what its source holds, and the trails and route written.
     Object.assign(appliedRef.current, { drawsTraffic: props.drawsTraffic, trafficById: new Map(), trails: null,
-      route: null });
+      trailTips: null, trailsWritten: null, route: null, routeWritten: null });
     // The ELEVANT aircraft the stands draw instead (PR M6), and whether the stands were drawn at the last write.
     Object.assign(appliedRef.current, { parkedIds: NO_IDS, standsShown: null });
     // Its motion (PR M6): one frame loop for the life of the engine, on the render clock of the motion it was given.
@@ -2947,7 +3006,8 @@ const OccMapView = forwardRef(function OccMapView({
   }, [attached, writeTraffic]);
 
   // The trails and the chosen flight's route: one setData when what they draw changes. A new route from the props is
-  // the frames' to follow from their next frame on (PR M6).
+  // the frames' to follow from their next frame on (PR M6), and written where the last write drew the aircraft when they
+  // can (10 December 2026).
   useEffect(() => {
     const engine = engineRef.current;
     const applied = appliedRef.current;
@@ -2956,13 +3016,33 @@ const OccMapView = forwardRef(function OccMapView({
       const collection = data ?? EMPTY_COLLECTION;
       // PR M2: compared feature by feature, never by a JSON string of every trail on each read.
       const features = collection.features ?? EMPTY;
-      if (applied[slot] !== null && sameData(applied[slot], features)) continue;
+      if (applied[slot] !== null && sameData(applied[slot], features)) {
+        // 10 December 2026: the same trails, with the newest points of their parts for the next tips (writeTrailTips).
+        if (slot === 'trails') applied.trails = features;
+        continue;
+      }
       applied[slot] = features;
+      if (slot === 'trails') {
+        // 10 December 2026: cut again where the last write drew each aircraft (writeTrailTips), never ahead of it.
+        applied.trailTips = trailTips(collection, applied.sampledAircraft ?? EMPTY);
+        applied.trailsWritten = withTrailTips(collection, applied.trailTips);
+        engine.setData(sourceId, applied.trailsWritten);
+        continue;
+      }
+      if (slot === 'route') {
+        applied.routeFrame = null;
+        // 10 December 2026 («Reproducción exacta del tráfico real»): while the frames write the chosen flight's route
+        // where they draw its aircraft (writeFrameRoute), a new route from the props is written at once where the last
+        // write drew it, never with the read's own split: that is where the situation has the aircraft, its newest fix,
+        // which a real aircraft played back a few seconds late has not reached (the lab measured its trail some 34 m
+        // ahead of it for a frame at every read, map-lab.playback.spec.mjs).
+        if (Number.isFinite(applied.trafficWrittenAt) && writeFrameRoute(applied.trafficWrittenAt)) continue;
+        applied.routeWritten = collection;
+      }
       engine.setData(sourceId, collection);
-      if (slot === 'route') applied.routeFrame = null;
     }
     updateOnScreen();
-  }, [shownTrails, trafficRoute, updateOnScreen]);
+  }, [shownTrails, trafficRoute, updateOnScreen, writeFrameRoute]);
 
   // Follow mode (PR M6) engages when the URL asks for it on a map that can follow, again for each new selection, and
   // ends when the URL lets it go. The selection's key is what is followed: a flight imported or linked under 3-N07 keeps
@@ -3629,9 +3709,10 @@ const OccMapView = forwardRef(function OccMapView({
   useImperativeHandle(ref, () => ({
     flyToPreset, flyToStand, flyToFlight, flyToBounds, flyToAll, flyToPuj, resetNorth, getCamera, jumpTo, project, whenIdle,
     aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, frameMeter: readFrameMeter,
-    projectionBlend,
+    projectionBlend, trailEnd,
   }), [flyToPreset, flyToStand, flyToFlight, flyToBounds, flyToAll, flyToPuj, resetNorth, getCamera, jumpTo, project, whenIdle,
-    aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, readFrameMeter, projectionBlend]);
+    aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, readFrameMeter, projectionBlend,
+    trailEnd]);
 
   // The overlays read only these: the tooltip, which changes with the pointer, renders here and re-renders none of them.
   const {

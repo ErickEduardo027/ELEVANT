@@ -9,15 +9,19 @@ import {
 import { createRefreshScheduler } from '../admin-occ/live/refreshScheduler';
 import { createScreenRefresh } from '../admin-occ/live/useOccScreenRefresh';
 import { createOccShellValue, OccShellTestProvider } from '../admin-occ/shell/testing/occShellFixtures';
-import { createTrafficScenario, TRAFFIC_NOON, TRAFFIC_STATION_ID } from './testing/trafficFixtures';
-import { MAP_SITUATION_READS, useMapSituation } from './useMapSituation';
+import { createAirfieldPictures } from './testing/airfieldPictures';
+import {
+  createCirclePicture, createTrafficScenario, TRAFFIC_NOON, TRAFFIC_STATION_ID,
+} from './testing/trafficFixtures';
+import { AIRFIELD_PICTURE_POLL_MS, MAP_SITUATION_READS, useMapSituation } from './useMapSituation';
 
 // The request budget of a map (contracts 2.7): one scripted demo minute (OCC_DEMO_MINUTE) replayed against the real hook
 // and the simulated adapter, counting what it asks from the moment it mounts, then added to Monitoreo de vuelos as it is
 // today (the frame, the route's re-reads on useOccScreenRefresh), replayed on the same fake clock with the rules of
 // occRequestBudget.test.js: the shell's observer groups the hints (`hintCoalesceMs`) and delivers what changed, to the
 // map too, once its cursor read answers. Every answer takes 200 ms, enough to join reads that arrive while one is in
-// flight.
+// flight. 10 December 2026: Monitoreo is replayed too with the server's airfield reads (testing/airfieldPictures.js),
+// whose pace of 2 s the map holds between them.
 
 const MINUTE_MS = 60_000;
 const READ_LATENCY_MS = 200;
@@ -26,8 +30,8 @@ const ACCESS = administratorAccess('operations', DepartmentPermissionCodes.opera
 
 const flush = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-function mountMap(shell) {
-  const adapter = createSimulatedOccMapAdapter({ scenario: createTrafficScenario(), latencyMs: READ_LATENCY_MS });
+function mountMap(shell, scenario = createTrafficScenario()) {
+  const adapter = createSimulatedOccMapAdapter({ scenario, latencyMs: READ_LATENCY_MS });
   const wrapper = ({ children }) => (
     <DepartmentAccessProvider initialAccess={ACCESS} load={vi.fn().mockResolvedValue(ACCESS)} observe={false}>
       <OccShellTestProvider value={shell}>{children}</OccShellTestProvider>
@@ -143,6 +147,26 @@ async function replayDemoMinute(announce) {
 
 const tally = keys => keys.reduce((counts, key) => ({ ...counts, [key]: (counts[key] ?? 0) + 1 }), {});
 
+// Monitoreo de vuelos as it is today with the live map over `scenario`, through the demo minute from the mount: what the
+// map asked (`map`, the adapter's reads), what the rest of the screen sent (`rest`) and their sum.
+async function replayMonitoring(scenario) {
+  const today = [];
+  const record = key => today.push({ key, at: Date.now() - start });
+  const listeners = startMonitoringToday(record);
+  const shell = createOccShellValue();
+  const adapter = mountMap(shell, scenario);
+  const hint = startShellObserver(record, resources => {
+    for (const listener of listeners) {
+      if (listener.resources.some(resource => resources.includes(resource))) listener.onChange();
+    }
+    shell.announce(resources);
+  });
+  await replayDemoMinute(hint);
+  const map = adapter.calls.filter(call => call.at - start < MINUTE_MS).map(call => call.read);
+  const rest = today.filter(request => request.at < MINUTE_MS).map(request => request.key);
+  return { adapter, map, rest, total: map.length + rest.length, byKey: tally([...map, ...rest]) };
+}
+
 let start;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
@@ -161,7 +185,7 @@ describe('the map within the OCC request budget (contracts 2.7)', () => {
     expect(MAP_SITUATION_READS.mapFlights.resources).toEqual(['occ_planning']);
     expect(MAP_SITUATION_READS.airPicture.resources).toEqual([]);
     const shell = createOccShellValue();
-    const adapter = mountMap(shell);
+    const adapter = mountMap(shell, createTrafficScenario({ picture: createCirclePicture() }));
     const hint = startShellObserver(() => {}, resources => shell.announce(resources));
     await replayDemoMinute(hint);
 
@@ -175,27 +199,28 @@ describe('the map within the OCC request budget (contracts 2.7)', () => {
     pictures.slice(1).forEach((at, index) => expect(at - pictures[index]).toBeGreaterThanOrEqual(10_000));
   });
 
-  it('Monitoreo de vuelos with the live map stays within 40 requests in a demo minute', async () => {
-    const today = [];
-    const record = key => today.push({ key, at: Date.now() - start });
-    const listeners = startMonitoringToday(record);
-    const shell = createOccShellValue();
-    const adapter = mountMap(shell);
-    const hint = startShellObserver(record, resources => {
-      for (const listener of listeners) {
-        if (listener.resources.some(resource => resources.includes(resource))) listener.onChange();
-      }
-      shell.announce(resources);
-    });
-    await replayDemoMinute(hint);
-
-    const map = adapter.calls.filter(call => call.at - start < MINUTE_MS).map(call => call.read);
-    const rest = today.filter(request => request.at < MINUTE_MS).map(request => request.key);
-    const byKey = tally([...map, ...rest]);
-    const total = map.length + rest.length;
+  it('Monitoreo de vuelos with the live map stays within the budget in a demo minute', async () => {
+    const { map, rest, total, byKey } = await replayMonitoring(createTrafficScenario({ picture: createCirclePicture() }));
     expect(total, `${total} requests: ${JSON.stringify(byKey)}`).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
     // The map adds its own reads only: the screen as it is today keeps every request it sends.
     expect(map.length).toBeLessThanOrEqual(16);
+    expect(rest.length).toBeGreaterThan(0);
+  });
+
+  it('at the airfield pace (every 2 s, also right after each read of the whole circle) Monitoreo stays within the budget in a demo minute (10 December 2026)', async () => {
+    const { adapter, map, rest, total, byKey } = await replayMonitoring(
+      createTrafficScenario({ picture: createAirfieldPictures() }));
+    expect(total, `${total} requests: ${JSON.stringify(byKey)}`).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
+    // A picture 2 s after each answer (200 ms), whatever is announced: 28 in the minute from the mount, 22 more than at
+    // the server's pace of 10 s. The map's other reads are those of that pace: at most nine flight reads, one ping.
+    const pictures = adapter.calls.filter(call => call.read === 'airPicture' && call.at - start < MINUTE_MS)
+      .map(call => call.at - start);
+    expect(pictures).toHaveLength(28);
+    pictures.slice(1).forEach((at, index) => expect(at - pictures[index]).toBe(AIRFIELD_PICTURE_POLL_MS + READ_LATENCY_MS));
+    const flightReads = map.filter(read => read === 'mapFlights').length;
+    expect(flightReads).toBeLessThanOrEqual(9);
+    expect(map.filter(read => read === 'ping')).toHaveLength(1);
+    expect(map).toHaveLength(pictures.length + flightReads + 1);
     expect(rest.length).toBeGreaterThan(0);
   });
 });

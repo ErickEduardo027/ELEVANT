@@ -151,23 +151,28 @@ function markFeature(flightKey, { mark, point, extra }) {
 
 const epochOf = point => (finite(point.trailEpoch) ? point.trailEpoch : null);
 
+/** Whether `point` starts a new part after `previous`: a break mark, another trail epoch, or a gap over `breakMs`. */
+const breaksBetween = (previous, point, breakMs) => point.breakBefore === true || epochOf(point) !== epochOf(previous)
+  || (finite(breakMs) && point.at - previous.at > breakMs);
+
 /**
  * The observed parts of a trail (`[{ at, lon, lat, onGround?, breakBefore?, trailEpoch? }]`, traffic/trailStore.js) in
  * time order, as `[[lng, lat], …]`: a new part at each break mark, at each change of trail epoch (a hand-off snap) and
- * after a gap longer than `breakMs`. `{ parts, first, last, lastOnGround }`, the first and last observed points as
- * `[lng, lat]` and whether the last one was seen on the ground.
+ * after a gap longer than `breakMs`. `{ parts, first, last, lastOnGround, between }`, the first and last observed
+ * points as `[lng, lat]` and whether the last one was seen on the ground. Playback (10 December 2026): only the points
+ * up to `untilMs` (the instant the aircraft is drawn, never ahead of it); `between` says a later point of the same
+ * part was cut, so the aircraft is drawn between two observed points (played back, not carried on).
  */
-function observedParts(trail, breakMs) {
-  const points = (Array.isArray(trail) ? trail : [])
+function observedParts(trail, breakMs, untilMs = null) {
+  const sorted = (Array.isArray(trail) ? trail : [])
     .filter(point => point && finite(point.lon) && finite(point.lat) && finite(point.at))
     .sort((a, b) => a.at - b.at);
+  const points = finite(untilMs) ? sorted.filter(point => point.at <= untilMs) : sorted;
   const parts = [];
   let part = [];
   let previous = null;
   for (const point of points) {
-    const breaks = previous !== null && (point.breakBefore === true || epochOf(point) !== epochOf(previous)
-      || (finite(breakMs) && point.at - previous.at > breakMs));
-    if (breaks) {
+    if (previous !== null && breaksBetween(previous, point, breakMs)) {
       parts.push(part);
       part = [];
     }
@@ -177,7 +182,19 @@ function observedParts(trail, breakMs) {
   if (part.length > 0) parts.push(part);
   const corner = point => (point ? [point.lon, point.lat] : null);
   const lastPoint = points[points.length - 1];
-  return { parts, first: corner(points[0]), last: corner(lastPoint), lastOnGround: lastPoint?.onGround === true };
+  const next = sorted[points.length];
+  const between = lastPoint !== undefined && next !== undefined && !breaksBetween(lastPoint, next, breakMs);
+  return { parts, first: corner(points[0]), last: corner(lastPoint), lastOnGround: lastPoint?.onGround === true, between };
+}
+
+/**
+ * The observed parts ending at the aircraft (`[lng, lat]`) when it is drawn between two observed points (`between`):
+ * what it flew there was observed, so the solid trail runs on to it.
+ */
+function untilAircraft(observed, aircraft) {
+  if (!observed.between || aircraft === null || observed.parts.length === 0) return observed;
+  const parts = [...observed.parts.slice(0, -1), [...observed.parts[observed.parts.length - 1], aircraft]];
+  return { ...observed, parts, last: aircraft };
 }
 
 /**
@@ -253,19 +270,24 @@ function waitingMarks(trajectory) {
  * - The aircraft is where the trajectory has it at `tMs` (alongAt), or at `aircraft` (`[lng, lat]`, where the map
  *   draws it: a live or coasting position) projected on its stretch. `breakMs` also breaks the trail where two points
  *   are further apart in time. Without a trajectory only the observed parts are drawn. Ids are stable between calls.
+ * - Playback (10 December 2026): `drawnAt` is the instant the aircraft is drawn at (traffic/motionStore.js: a real
+ *   aircraft a few seconds behind `tMs`), else `tMs`. The trail is cut there and the trajectory split there: nothing
+ *   observed or estimated is drawn ahead of the aircraft. Drawn between two observed points, the observed part runs
+ *   on to `aircraft`.
  * - CN-29: `state` (`{ trackDeg, gsMs, onGround }`, the drawn aircraft's) lets an arrival in the air drawn more than
  *   25 m off its plan fly its own approach (pathBuilder.js: interceptPath, smooth from its position and track onto
  *   the final of the plan's runway), then the plan from the touchdown on; an observed trail that starts more than
  *   25 m off the plan is reached from the origin by the great circle, never by a jog along the plan.
  */
 export function buildFlightRoute(flight, trajectory, trail, tMs, { origin = null, destination = null, aircraft = null,
-  breakMs = null, state = null } = {}) {
+  breakMs = null, state = null, drawnAt = null } = {}) {
   const flightKey = String(flight?.flightKey ?? '');
   const features = [];
   const push = feature => {
     if (feature !== null) features.push(feature);
   };
-  const observed = observedParts(trail, breakMs);
+  const untilMs = finite(drawnAt) ? drawnAt : tMs;
+  const observed = untilAircraft(observedParts(trail, breakMs, untilMs), pointOf(aircraft));
   let observedCount = 0;
   for (const part of observed.parts) {
     const feature = lineFeature(flightKey, 'flownObserved', observedCount, part);
@@ -284,11 +306,11 @@ export function buildFlightRoute(flight, trajectory, trail, tMs, { origin = null
       for (const mark of waitingMarks(trajectory)) features.push(markFeature(flightKey, mark));
       return deepFreeze({ type: 'FeatureCollection', features });
     }
-    const drawnAt = pointOf(aircraft);
-    const drawn = drawnAt !== null ? projectInWindow(line, drawnAt, window) : null;
+    const drawnPoint = pointOf(aircraft);
+    const drawn = drawnPoint !== null ? projectInWindow(line, drawnPoint, window) : null;
     const split = drawn !== null ? drawn.alongM
-      : clamp(alongAt(trajectory, finite(tMs) ? tMs : Number.NaN), window.fromM, window.toM);
-    const here = drawnAt ?? [...pointAlong(line, split).p];
+      : clamp(alongAt(trajectory, finite(untilMs) ? untilMs : Number.NaN), window.fromM, window.toM);
+    const here = drawnPoint ?? [...pointAlong(line, split).p];
     // The aircraft is on its trajectory when it is drawn where the line passes: always where the trajectory has it.
     const onLine = drawn === null || drawn.distanceM <= JOIN_M;
     const sliceTo = (fromM, toM) => (toM > fromM ? [...slicePolyline(line, fromM, toM)] : []);

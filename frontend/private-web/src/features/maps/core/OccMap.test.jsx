@@ -2836,6 +2836,52 @@ describe('OccMap motion (PR M6)', () => {
     expect(geometryUpdates(source, DEMO_ID).length).toBeGreaterThan(held);
     expect(frames.pending()).toBe(1);
   });
+
+  // 10 December 2026 («Reproducción exacta del tráfico real»): ZZ161 is played back 7.6 s late, between its short trail
+  // (a point 10 s before its fix) and that fix, 4 s old at noon. Its trail is cut once per read where it was drawn then;
+  // every write of the traffic cuts it again where it draws the aircraft, so it never runs ahead of it.
+  it('each write of the traffic ends a trail where it draws the aircraft, through the points it passed, never ahead', () => {
+    const frames = controlledFrames();
+    const NOON = Date.parse(TRAFFIC_NOON);
+    const picture = createAirPicture();
+    const { server, motion, read } = motionTraffic({ picture });
+    const traffic = read();
+    const pictureModel = toPictureModel(picture);
+    const fix = pictureModel.aircraft.find(item => item.hex === TRAFFIC_HEX.arrival);
+    const store = createTrailStore();
+    store.ingestPicture(pictureModel);
+    // The read's cut a second later than the instant the map draws (a render clock still behind the server's).
+    const trails = trailFeatures(store.getSnapshot(), { aviamHexes: new Set([TRAFFIC_HEX.arrival]), nowMs: NOON + 1_000,
+      drawnAtOf: hex => motion.drawnInstantOfHex(hex, NOON + 1_000) });
+    const readEnd = trails.features[0].geometry.coordinates.at(-1);
+    render(<OccMap defaultView="approach" traffic={{ ...traffic, trails }} />);
+    const map = fake.state.liveMaps().at(-1);
+    loadStyle(map);
+    const trail = () => map.getSource('occ-trails').data.features
+      .find(feature => feature.properties.hex === TRAFFIC_HEX.arrival).geometry.coordinates;
+    const drawn = () => map.getSource('occ-traffic').data.features
+      .find(feature => feature.properties.id === `f:${TRAFFIC_FLIGHT_KEY.arrival}`).geometry.coordinates;
+    // Drawn at noon, the aircraft is short of the read's cut: its trail ends where it is, never ahead of it.
+    const start = drawn();
+    expect(haversineM(trail().at(-1), start)).toBeLessThan(0.01);
+    expect(haversineM(readEnd, start)).toBeGreaterThan(50);
+    expect(trail().some(point => haversineM(point, [fix.lon, fix.lat]) < 1)).toBe(false);
+    // Two seconds of frames: each write takes the end of the trail on with the aircraft, still short of its fix.
+    for (let frame = 0; frame < 125; frame += 1) {
+      server.at += 16;
+      frames.run();
+    }
+    expect(haversineM(trail().at(-1), drawn())).toBeLessThan(0.01);
+    expect(haversineM(trail().at(-1), start)).toBeGreaterThan(100);
+    expect(trail().some(point => haversineM(point, [fix.lon, fix.lat]) < 1)).toBe(false);
+    // Past its fix at the instant drawn it is carried on beyond its data: the trail runs through the fix and ends there.
+    for (let frame = 0; frame < 250; frame += 1) {
+      server.at += 16;
+      frames.run();
+    }
+    expect(haversineM(trail().at(-1), [fix.lon, fix.lat])).toBeLessThan(0.01);
+    expect(haversineM(drawn(), [fix.lon, fix.lat])).toBeGreaterThan(50);
+  });
 });
 
 // The chosen flight's route and follow mode (PR M6): the demo flight `appearS` seconds after it appeared for its stand
@@ -2946,6 +2992,32 @@ describe('OccMap route and follow mode (PR M6)', () => {
     rerender({ groups: {}, selection: null });
     seconds(2);
     expect(routeAt).toHaveBeenCalledTimes(hidden);
+  });
+
+  // 10 December 2026 («Reproducción exacta del tráfico real»): the route a read brings is split where the situation has
+  // the aircraft, a real aircraft's newest fix, which the map, playing it back a few seconds late, has not reached (the
+  // lab measured its trail 34 m ahead of it for a frame at every read). While the frames write the route, a new one
+  // from the props is written at once where the last write drew the aircraft (without them, as it comes: above).
+  it('writes a new route from the props where the last write drew the chosen aircraft, never with the read\'s split', () => {
+    const routeAt = vi.fn((tMs, point) => ({ type: 'FeatureCollection', features: [{ type: 'Feature',
+      properties: { id: 'route:flownObserved:0', part: 'flownObserved', hex: '' },
+      geometry: { type: 'LineString', coordinates: [standPoint('A5'), point] } }] }));
+    const { map, rerender, aircraftAt, frames, server, read } = renderFollow({ appearS: 144, routeAt });
+    expect(routeAt).toHaveBeenCalledTimes(1);
+    // A frame between two writes, then a read with a route of its own, its flown part some 40 m past the aircraft.
+    server.at += 30;
+    frames.run();
+    const ahead = [aircraftAt()[0] + 0.0004, aircraftAt()[1]];
+    const readRoute = { type: 'FeatureCollection', features: [{ type: 'Feature',
+      properties: { id: 'route:flownObserved:0', part: 'flownObserved', hex: '' },
+      geometry: { type: 'LineString', coordinates: [standPoint('A5'), ahead] } }] };
+    const calls = routeAt.mock.calls.length;
+    rerender({ traffic: { ...read(), route: readRoute } });
+    // At once, where the last write drew the aircraft, at that write's instant: the read's split never reaches the map.
+    expect(routeAt.mock.calls.length).toBe(calls + 1);
+    expect(haversineM(routeAt.mock.calls.at(-1)[1], aircraftAt())).toBeLessThan(0.01);
+    expect(haversineM(map.getSource('occ-route').data.features[0].geometry.coordinates.at(-1), aircraftAt())).toBeLessThan(0.01);
+    expect(map.getSource('occ-route').setDataCalls).not.toContain(readRoute);
   });
 
   it('S follows the chosen aircraft and frames it with its next objective inside the insets', () => {

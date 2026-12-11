@@ -1,7 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CONSOLE_READS } from '../../dashboard/noc/consoleReads';
-import { AIRFIELD_PICTURE_POLL_MS, airPictureDelayMs, MAP_SITUATION_READS } from '../../maps/useMapSituation';
+import {
+  AIRFIELD_LOOK_AGE_MS, AIRFIELD_PACE_HOLD_MS, AIRFIELD_PICTURE_POLL_MS, airfieldSeenAtOf, airPictureDelayMs,
+  MAP_SITUATION_READS,
+} from '../../maps/useMapSituation';
 import { occMountedFiles, readSource } from '../../../styles/occSourceScan';
 import { REGION_WEATHER_READS, regionWeatherDelayMs, regionWeatherPollMs } from '../../weather/useRegionWeather';
 import { ADMIN_OCC_NAVIGATION } from '../navigation';
@@ -373,7 +376,15 @@ describe('OCC request budget', () => {
     expect(before.byKey['shell:cursor']).toBe(22);
   });
 
-  it('the planned console stays within 40 requests a minute at rest', () => {
+  it('the budget of a tab: 45 requests a minute at rest and 55 in the demo minute (10 December 2026)', () => {
+    // It was 40 for both until the air picture read every 2 s at the airfield pace (maps/useMapSituation.js): the map
+    // screens replayed at that pace in the demo minute below send 55.
+    expect(OCC_REQUEST_BUDGET).toEqual({ rest: 45, demo: 55 });
+    expect(AIRFIELD_PICTURE_POLL_MS).toBe(2_000);
+    expect(AIRFIELD_PACE_HOLD_MS).toBe(20_000);
+  });
+
+  it('the planned console stays within the budget at rest: 16 requests at the pace of 10 s', () => {
     const rest = plannedConsole([]);
     expect(rest.total, breakdown(rest)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.rest);
     // What the minute holds: two cursor polls, the air picture every 10 s, every 60 s read once, the presence lease.
@@ -382,10 +393,10 @@ describe('OCC request budget', () => {
     expect(rest.total).toBe(16);
   });
 
-  it('the airfield pace of the air picture (CN-31) keeps the console within 40 requests, at rest and in the demo minute', () => {
+  it('the airfield pace of the air picture (CN-31, every 2 s since 10 December 2026) keeps the console within the budget, at rest and in the demo minute', () => {
     const live = { status: 'Live', refreshAfterSeconds: 10, observedAt: '2026-11-24T15:00:00.000Z',
       aircraft: [{ positionAt: '2026-11-24T14:59:58.000Z' }] };
-    // Only a live picture with an aircraft placed after its instant (the server's airfield read) asks every 5 s.
+    // Only a live picture with an aircraft placed after its instant (the server's airfield read) asks every 2 s.
     expect(airPictureDelayMs(live)).toBe(10_000);
     const merged = { ...live, aircraft: [...live.aircraft, { positionAt: '2026-11-24T15:00:03.000Z' }] };
     expect(airPictureDelayMs(merged)).toBe(AIRFIELD_PICTURE_POLL_MS);
@@ -395,34 +406,87 @@ describe('OCC request budget', () => {
     const fast = (script) => simulate({
       shellReads: [...OCC_REQUEST_PLAN.frame, ...OCC_REQUEST_PLAN.console.map(entry => (entry.key === 'airPicture'
         ? { ...entry, pollMs: AIRFIELD_PICTURE_POLL_MS } : entry))], script });
+    // 27 reads of the air picture a minute (one every 2 s after each answer of 200 ms) instead of 6 at its pace of 10 s.
     const rest = fast([]);
-    expect(rest.byKey.airPicture).toBe(12);
-    expect(rest.total, breakdown(rest)).toBe(22);
+    expect(rest.byKey.airPicture).toBe(27);
+    expect(rest.total, breakdown(rest)).toBe(37);
+    expect(rest.total, breakdown(rest)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.rest);
     const demo = fast(OCC_DEMO_MINUTE);
     expect(demo.total, breakdown(demo)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
-    expect(demo.total - plannedConsole(OCC_DEMO_MINUTE).total).toBe(6);
+    expect(demo.total, breakdown(demo)).toBe(52);
+    expect(demo.total - plannedConsole(OCC_DEMO_MINUTE).total).toBe(21);
   });
 
-  it('M3: with the 25 NM approach read the airfield pace is on almost always, and every map screen keeps within 40', () => {
-    // The approach read places most aircraft after the picture's instant, so the pace of 5 s (CN-31) is the usual one
-    // while adsb.fi answers (27-11-2026): Monitoreo and the positions map, which mount the air picture, are replayed at
-    // it, as the console is above.
+  it('the airfield pace holds 20 s after the last picture that carried an airfield read (10 December 2026)', () => {
+    // The server keeps the instant of its read of the whole circle as the picture's: the picture that follows that read
+    // places no aircraft after it until the next airfield read, a few seconds later.
+    const at = seconds => new Date(Date.parse('2026-12-10T15:00:00.000Z') + seconds * 1_000).toISOString();
+    const picture = (serverSeconds, observedSeconds, positionSeconds) => ({ status: 'Live', refreshAfterSeconds: 10,
+      serverTime: at(serverSeconds), observedAt: at(observedSeconds), aircraft: [{ positionAt: at(positionSeconds) }] });
+    const airfield = picture(4, -5, 3.5);
+    const seenAt = airfieldSeenAtOf(airfield);
+    expect(seenAt).toBe(Date.parse(at(4)));
+    // A picture without an airfield read keeps the instant seen before it, or none.
+    const circle = picture(6, 5, 4.5);
+    expect(airfieldSeenAtOf(circle)).toBeNull();
+    expect(airfieldSeenAtOf(circle, seenAt)).toBe(seenAt);
+    expect(airfieldSeenAtOf(picture(8, 5, 7.5), seenAt)).toBe(Date.parse(at(8)));
+    // Alone that picture cannot tell whether the server reads the airfield: it asks again when its read of the whole
+    // circle is 6 s old (the next case); after an airfield read seen up to 20 s before it, in 2 s.
+    expect(airPictureDelayMs(circle)).toBe(5_000);
+    expect(airPictureDelayMs(circle, 0, seenAt)).toBe(AIRFIELD_PICTURE_POLL_MS);
+    expect(airPictureDelayMs(picture(24, 15, 14.5), 0, seenAt)).toBe(AIRFIELD_PICTURE_POLL_MS);
+    expect(airPictureDelayMs(picture(24.5, 15, 14.5), 0, seenAt)).toBe(10_000);
+    // It never holds a picture that is not live at the usual pace, nor a failed read's wait, nor a server instant
+    // earlier than the one it saw.
+    expect(airPictureDelayMs({ ...circle, status: 'Stale' }, 0, seenAt)).toBe(10_000);
+    expect(airPictureDelayMs({ ...circle, refreshAfterSeconds: 30 }, 0, seenAt)).toBe(30_000);
+    expect(airPictureDelayMs(circle, 1, seenAt)).toBe(20_000);
+    expect(airPictureDelayMs(picture(3, -5, -5.5), 0, seenAt)).toBe(10_000);
+    expect(airPictureDelayMs(null, 0, seenAt)).toBe(10_000);
+  });
+
+  it('a picture too young to tell whether the server reads the airfield is asked again when it can (11 December 2026)', () => {
+    expect(AIRFIELD_LOOK_AGE_MS).toBe(6_000);
+    const aged = (ageMs, fields = {}) => ({ status: 'Live', refreshAfterSeconds: 10, observedAt: '2026-12-11T15:00:00.000Z',
+      serverTime: new Date(Date.parse('2026-12-11T15:00:00.000Z') + ageMs).toISOString(),
+      aircraft: [{ positionAt: '2026-12-11T14:59:59.000Z' }], ...fields });
+    // When its read of the whole circle is 6 s old, and never sooner than the airfield pace.
+    expect([0, 1_000, 3_500, 4_500, 5_999].map(ageMs => airPictureDelayMs(aged(ageMs)))).toEqual([6_000, 5_000, 2_500, 2_000, 2_000]);
+    // From then on no airfield read came: the server's pace.
+    expect([6_000, 9_500, 40_000].map(ageMs => airPictureDelayMs(aged(ageMs)))).toEqual([10_000, 10_000, 10_000]);
+    // Without aircraft it cannot tell either; with an airfield read it already did.
+    expect(airPictureDelayMs(aged(1_000, { aircraft: [] }))).toBe(5_000);
+    expect(airPictureDelayMs(aged(1_000, { aircraft: [{ positionAt: '2026-12-11T15:00:00.500Z' }] }))).toBe(AIRFIELD_PICTURE_POLL_MS);
+    // Only a live picture at the usual pace; a failed read keeps its own wait, and a clock set back waits 10 s.
+    expect(airPictureDelayMs(aged(1_000, { status: 'Stale' }))).toBe(10_000);
+    expect(airPictureDelayMs(aged(1_000, { refreshAfterSeconds: 30 }))).toBe(30_000);
+    expect(airPictureDelayMs(aged(1_000), 1)).toBe(20_000);
+    expect(airPictureDelayMs(aged(-1_000))).toBe(10_000);
+  });
+
+  it('M3: with the 25 NM approach read the airfield pace is on almost always, and every map screen keeps within the budget', () => {
+    // The approach read places most aircraft after the picture's instant, so the airfield pace (CN-31; 2 s since 10
+    // December 2026, held between the airfield reads) is the usual one while adsb.fi answers (27-11-2026): Monitoreo and
+    // the positions map, which mount the air picture, are replayed at it, as the console is above.
     const mapScreens = REFRESHED.filter(([, site]) => site.map.includes('airPicture')).map(([, site]) => site.screen);
     expect(mapScreens).toEqual(['flight-monitoring', 'positions-map']);
     for (const screen of mapScreens) {
       const slow = screenToday(screen, []);
-      for (const [minute, script] of [['rest', []], ['demo', OCC_DEMO_MINUTE]]) {
+      // 34 requests at rest and 55 in the demo minute: the most of any screen, the budget of the demo minute.
+      for (const [minute, script, total] of [['rest', [], 34], ['demo', OCC_DEMO_MINUTE, 55]]) {
         const fast = screenToday(screen, script, { airPicturePollMs: AIRFIELD_PICTURE_POLL_MS });
-        expect(fast.byKey.airPicture, `${screen} (${minute})`).toBe(12);
+        expect(fast.byKey.airPicture, `${screen} (${minute})`).toBe(27);
         expect(fast.total, `${screen} (${minute}): ${breakdown(fast)}`).toBeLessThanOrEqual(OCC_REQUEST_BUDGET[minute]);
+        expect(fast.total, `${screen} (${minute}): ${breakdown(fast)}`).toBe(total);
       }
-      // Six more reads of the air picture than at its pace of 10 s, nothing else.
+      // 21 more reads of the air picture than at its pace of 10 s, nothing else.
       const fastRest = screenToday(screen, [], { airPicturePollMs: AIRFIELD_PICTURE_POLL_MS });
-      expect(fastRest.total - slow.total, screen).toBe(6);
+      expect(fastRest.total - slow.total, screen).toBe(21);
     }
   });
 
-  it('the planned console stays within 40 requests during the demo minute', () => {
+  it('the planned console stays within the budget during the demo minute', () => {
     const demo = plannedConsole(OCC_DEMO_MINUTE);
     expect(demo.total, breakdown(demo)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
     // The twenty hints share a cursor read every 10 s at most, and the flights follow those reads.
@@ -560,7 +624,7 @@ describe('OCC request budget', () => {
     for (const read of Object.values(CONSOLE_READS)) expect(read.resources).not.toContain('occ_planning');
   });
 
-  describe('every OCC screen as it is today stays within 40 requests a minute, at rest and in the demo minute', () => {
+  describe('every OCC screen as it is today stays within the budget, at rest and in the demo minute', () => {
     // Replayed while the cases are collected, so each name carries its total.
     const cases = SCREEN_IDS.flatMap(screen => ['rest', 'demo'].map(minute => {
       const result = screenToday(screen, minute === 'demo' ? OCC_DEMO_MINUTE : []);

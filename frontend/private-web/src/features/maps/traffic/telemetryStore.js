@@ -9,6 +9,12 @@ import { serverClock } from '../../../services/serverClock';
 // while someone watches it and the tab is visible; between ticks nothing runs. With a sampler (PR M6: the motion
 // store's sampleOne) each tick reads the aircraft where the map draws it at the clock's time, which is the render
 // clock: «Pausar movimiento» freezes the telemetry with the map.
+//
+// Playback (10 December 2026, «Reproducción exacta del tráfico real»): a real aircraft is drawn a few seconds behind its
+// newest fix (kinematics/handoff.js), so the values are those of the instant drawn and the age the data block says is
+// the age of what the map shows: «En vivo · hace N s» with N = t − τ while it is played back within its fixes; carried
+// on past its newest fix, and «Sin señal desde hace N s», the age of that fix. The phase and the BLOCK_ON texts stay in
+// real time.
 
 /** How often the store ticks while it is watched and the tab shows: 4 Hz. */
 export const TELEMETRY_INTERVAL_MS = 250;
@@ -20,26 +26,41 @@ const finite = value => typeof value === 'number' && Number.isFinite(value);
 const round = (value, unit) => (finite(value) ? Math.round(value / unit) : null);
 
 /**
+ * The instant whose age the data block says (10 December 2026): the one the aircraft is drawn at (`drawnAt`, the motion
+ * store's) while it is played back within its fixes, else its position's (`positionAt`, its newest fix's): carried on
+ * past that fix, drawn in real time, without a signal. `null` without a position.
+ */
+function shownSince(aircraft) {
+  if (!finite(aircraft.positionAt)) return null;
+  return finite(aircraft.drawnAt) ? Math.min(aircraft.drawnAt, aircraft.positionAt) : aircraft.positionAt;
+}
+
+/**
  * What the data block shows of `aircraft` (a RenderAircraft of traffic/situationModel.js, or one the motion store
  * sampled) at `nowMs`, the server's time, in the units of the screen: `{ altFt, gsKt, trackDeg, vrate, ageS,
- * positionAt, quality, onGround, mode, statusKey, timeScale, opacity, runwayIdent, runwaySource }`, with feet, knots,
- * whole degrees, feet per minute, whole seconds since its position (never below 0) and the instant of that position in
- * milliseconds (a stale position says its time: traffic/stationTime.js); a value it does not know is `null`. From the
- * motion (PR M6): its hand-off mode ('live', 'coast', 'estimate' or `null`), the status of its plan (a demo's
+ * positionAt, quality, onGround, mode, statusKey, timeScale, opacity, runwayIdent, runwaySource, delayS }`, with feet,
+ * knots, whole degrees, feet per minute, whole seconds since what is shown (never below 0) and the instant of its
+ * position in milliseconds (a stale position says its time: traffic/stationTime.js); a value it does not know is `null`.
+ * From the motion (PR M6): its hand-off mode ('live', 'coast', 'estimate' or `null`), the status of its plan (a demo's
  * «Esperando posición»), the time scale of the part it is in (1 in real time), its opacity (1 unless it fades out) and
  * the runway its plan uses with where that choice comes from, the stand it stands parked on and a mismatch with its
- * assigned stand (CN-31). No aircraft, `null`.
+ * assigned stand (CN-31). Playback (10 December 2026): `ageS` counts from the instant drawn while the aircraft is played
+ * back within its fixes (t − τ), else from its newest position (carried on past it, or without a signal: «Sin señal
+ * desde hace N s»), and `delayS` is how late the map draws it, in whole seconds (0 in real time, `null` unknown). No
+ * aircraft, `null`.
  */
 export function telemetryAt(aircraft, nowMs) {
   if (aircraft == null) return null;
   const track = round(aircraft.trackDeg, 1);
+  const since = shownSince(aircraft);
   return Object.freeze({
     altFt: round(aircraft.altM, FOOT_M),
     gsKt: round(aircraft.gsMs, KNOT_MS),
     trackDeg: track === null ? null : ((track % 360) + 360) % 360,
     vrate: round(aircraft.vrateMs, FOOT_PER_MINUTE_MS),
-    ageS: finite(aircraft.positionAt) && finite(nowMs) ? Math.max(0, Math.floor((nowMs - aircraft.positionAt) / 1_000)) : null,
+    ageS: since !== null && finite(nowMs) ? Math.max(0, Math.floor((nowMs - since) / 1_000)) : null,
     positionAt: finite(aircraft.positionAt) ? aircraft.positionAt : null,
+    delayS: finite(aircraft.delayS) ? Math.max(0, Math.floor(aircraft.delayS)) : null,
     quality: aircraft.quality ?? null,
     onGround: aircraft.onGround === true,
     mode: aircraft.mode ?? null,
@@ -55,8 +76,8 @@ export function telemetryAt(aircraft, nowMs) {
 }
 
 const TELEMETRY_FIELDS = Object.freeze([
-  'altFt', 'gsKt', 'trackDeg', 'vrate', 'ageS', 'positionAt', 'quality', 'onGround', 'mode', 'statusKey', 'timeScale',
-  'opacity', 'runwayIdent', 'runwaySource', 'parkedStand', 'standMismatch',
+  'altFt', 'gsKt', 'trackDeg', 'vrate', 'ageS', 'positionAt', 'delayS', 'quality', 'onGround', 'mode', 'statusKey',
+  'timeScale', 'opacity', 'runwayIdent', 'runwaySource', 'parkedStand', 'standMismatch',
 ]);
 const sameTelemetry = (first, second) => first === second
   || (first != null && second != null && TELEMETRY_FIELDS.every(field => Object.is(first[field], second[field])));

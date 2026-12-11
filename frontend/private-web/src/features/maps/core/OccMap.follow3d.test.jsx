@@ -716,6 +716,10 @@ describe('OccMap double click on an aircraft (M4)', () => {
       expect(within(panel).getByRole('heading', { level: 2 })).toHaveTextContent('ZZZ804');
       // The camera is on the overflight, not on its way back to the view from before: where this frame draws it (C4F).
       expect(haversineM(map.getCenter().toArray(), motionAt(follow, `h:${OVERFLIGHT}`))).toBeLessThan(5);
+      // 10 December 2026: a real aircraft, played back a few seconds behind the clock, and followed there.
+      const drawnAt = follow.motion.sampleOne(`h:${OVERFLIGHT}`, follow.server.at).drawnAt;
+      expect(drawnAt).toBe(follow.motion.drawnInstantOfHex(OVERFLIGHT, follow.server.at));
+      expect(follow.server.at - drawnAt).toBeGreaterThanOrEqual(2_500);
     } finally {
       router.replace = replace;
     }

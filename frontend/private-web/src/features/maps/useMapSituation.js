@@ -1,7 +1,7 @@
 'use client';
 
 import { OCC_AIR_PICTURE_LIMITS } from '@elevant/api-client';
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { occMapService } from '../../services/occMapService';
 import { serverClock, syncServerClock } from '../../services/serverClock';
@@ -67,11 +67,34 @@ function createIngestedReads(motion) {
 
 /**
  * CN-31: the pace of the air picture while the server reads the airfield every few seconds between its reads of the
- * whole circle. Within the CN-19 budget: the console's minute goes from 16 to 22 requests at rest.
+ * whole circle. 10 December 2026: every 2 s (it was 5 s), so the motion store plays each aircraft at the airfield back
+ * from a fix every 2 s or so, a few seconds late (kinematics/handoff.js: PLAYBACK). The air picture is then read 27
+ * times a minute (12 at 5 s, 6 at the server's 10 s), within the request budget of 10 December 2026
+ * (admin-occ/live/occRequestPlan.js: OCC_REQUEST_BUDGET).
  */
-export const AIRFIELD_PICTURE_POLL_MS = 5_000;
+export const AIRFIELD_PICTURE_POLL_MS = 2_000;
+
+/**
+ * How long the airfield pace holds after the last picture that carried the server's airfield reads (10 December 2026),
+ * in server time. The server keeps the instant of its read of the whole circle as the picture's (AirPictureService.cs:
+ * IntegrateAirfield), so the picture that follows each read of the whole circle carries no airfield read until the next
+ * one, a few seconds later; without this the pace fell to 10 s there, once every 10 s.
+ */
+export const AIRFIELD_PACE_HOLD_MS = 20_000;
+
+/**
+ * How old the server's read of the whole circle has to be, in server time, for a picture without airfield reads to mean
+ * that none come (11 December 2026). The first airfield read goes out 2 s after it and its aircraft arrive a few seconds
+ * late, so a younger picture cannot tell yet: the map asks again when that read is this old. It waited 10 s, almost the
+ * length of the server's own cycle, so a map opened in that moment kept landing in it, at 10 s for a minute or two.
+ */
+export const AIRFIELD_LOOK_AGE_MS = 6_000;
 
 const instantMs = value => (typeof value === 'number' ? value : (typeof value === 'string' ? Date.parse(value) : Number.NaN));
+
+// A live picture at the usual pace: the only one the airfield pace applies to.
+const atUsualPace = picture => picture?.status === 'Live'
+  && picture.refreshAfterSeconds === OCC_AIR_PICTURE_LIMITS.minRefreshSeconds;
 
 /**
  * Whether a live picture at the usual pace carries airfield reads (CN-31): an aircraft placed after the instant the
@@ -79,28 +102,61 @@ const instantMs = value => (typeof value === 'number' ? value : (typeof value ==
  * airfield read, merged between two of them, does; the contract does not change.
  */
 function carriesAirfieldReads(picture) {
-  if (picture?.status !== 'Live' || picture.refreshAfterSeconds !== OCC_AIR_PICTURE_LIMITS.minRefreshSeconds) return false;
+  if (!atUsualPace(picture)) return false;
   const observedAt = instantMs(picture.observedAt);
   if (!Number.isFinite(observedAt) || !Array.isArray(picture.aircraft)) return false;
   return picture.aircraft.some(item => instantMs(item?.positionAt) > observedAt);
 }
 
 /**
- * The pace of the air picture: the `refreshAfterSeconds` of its last answer, never faster (10 s before the first one);
- * every 5 s while a live picture at the usual pace carries the server's airfield reads (CN-31); after failed reads,
- * twice as long for each failure, up to a minute.
+ * The server instant (`serverTime`) of the newest picture that carried the server's airfield reads (10 December 2026):
+ * `picture`'s when it carries them, else `previous` (null before the first). useMapSituation keeps it for
+ * airPictureDelayMs, which holds the airfield pace AIRFIELD_PACE_HOLD_MS after it.
  */
-export function airPictureDelayMs(picture, failures = 0) {
+export function airfieldSeenAtOf(picture, previous = null) {
+  if (!carriesAirfieldReads(picture)) return previous;
+  const at = instantMs(picture.serverTime);
+  return Number.isFinite(at) ? at : previous;
+}
+
+// The airfield pace: the picture carries airfield reads, or a live picture at the usual pace comes at most
+// AIRFIELD_PACE_HOLD_MS after the last one that did (a server instant earlier than that one holds nothing).
+function airfieldPace(picture, airfieldSeenAt) {
+  if (carriesAirfieldReads(picture)) return true;
+  if (!atUsualPace(picture)) return false;
+  const elapsed = instantMs(picture.serverTime) - instantMs(airfieldSeenAt);
+  return elapsed >= 0 && elapsed <= AIRFIELD_PACE_HOLD_MS;
+}
+
+// What is left until a picture at the usual pace can tell whether the server reads the airfield (AIRFIELD_LOOK_AGE_MS);
+// 0 when it already can. A picture that came in the first moments after a read of the whole circle cannot.
+function airfieldLookMs(picture) {
+  if (!atUsualPace(picture)) return 0;
+  const age = instantMs(picture.serverTime) - instantMs(picture.observedAt);
+  return age >= 0 && age < AIRFIELD_LOOK_AGE_MS ? Math.max(AIRFIELD_PICTURE_POLL_MS, AIRFIELD_LOOK_AGE_MS - age) : 0;
+}
+
+/**
+ * The pace of the air picture: the `refreshAfterSeconds` of its last answer, never faster (10 s before the first one);
+ * every 2 s while a live picture at the usual pace carries the server's airfield reads (CN-31) and, from 10 December
+ * 2026, while one comes at most AIRFIELD_PACE_HOLD_MS after `airfieldSeenAt` (the server instant of the last picture
+ * that carried them: airfieldSeenAtOf); one too young to tell whether they come is asked again as soon as it can
+ * (AIRFIELD_LOOK_AGE_MS); after failed reads, twice as long for each failure, up to a minute.
+ */
+export function airPictureDelayMs(picture, failures = 0, airfieldSeenAt = null) {
   const asked = picture?.refreshAfterSeconds;
   const base = (Number.isFinite(asked) && asked > 0 ? asked : OCC_AIR_PICTURE_LIMITS.minRefreshSeconds) * 1_000;
-  if (!(failures > 0)) return carriesAirfieldReads(picture) ? Math.min(base, AIRFIELD_PICTURE_POLL_MS) : base;
+  if (!(failures > 0)) {
+    if (airfieldPace(picture, airfieldSeenAt)) return Math.min(base, AIRFIELD_PICTURE_POLL_MS);
+    return Math.min(base, airfieldLookMs(picture) || base);
+  }
   return Math.max(base, Math.min(base * 2 ** failures, OCC_AIR_PICTURE_LIMITS.maxRefreshSeconds * 1_000));
 }
 
 /**
  * The two reads of the map and their cadence (contracts 2.7), one table for this hook and the request-budget test.
- * `pollMs` counts from the last finished read; the air picture's is a function of its last answer and of the failed
- * reads since.
+ * `pollMs` counts from the last finished read; the air picture's is a function of its last answer, of the failed reads
+ * since and of the server instant of the last answer that carried the server's airfield reads.
  */
 export const MAP_SITUATION_READS = Object.freeze({
   airPicture: Object.freeze({ key: 'occMap.airPicture', read: 'getOccAirPicture', resources: Object.freeze([]),
@@ -154,7 +210,8 @@ function situationStatus({ reading, access, granted, picture, flights, situation
  *   them only while that layer is on).
  *
  * Reads only when the account holds any of MAP_PERMISSIONS (otherwise `unauthorized`, with no request). The air picture
- * asks `trails=short` until it has one of the station, then `none`, every `refreshAfterSeconds`; its state (Live,
+ * asks `trails=short` until it has one of the station, then `none`, every `refreshAfterSeconds` (every 2 s while the
+ * server's airfield reads come, up to 20 s after the last one: airPictureDelayMs); its state (Live,
  * Stale, Warming, Unavailable, Disabled) is data, never an error, and a failed or refused read of it leaves the map
  * with its flights (situationStatus). The flights re-read on `occ_planning` (at most one every 3 s) and every 60 s.
  * The server clock is asked once on start and when the tab shows again. The air traffic's state goes to the shell's
@@ -191,12 +248,16 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   const failuresRef = useRef(0);
   // The station whose short trail arrived: from then on the picture asks for none.
   const shortTrailRef = useRef(null);
+  // The server instant of the last picture that carried the server's airfield reads (10 December 2026: the airfield pace
+  // holds AIRFIELD_PACE_HOLD_MS after it, between a read of the whole circle and the next airfield read).
+  const airfieldSeenRef = useRef(null);
 
   // A new station starts its trails, its pace and its short trail again (before its first read starts below).
   useEffect(() => {
     trailStore.clear();
     failuresRef.current = 0;
     shortTrailRef.current = null;
+    airfieldSeenRef.current = null;
   }, [scopeKey, trailStore]);
 
   const loadPicture = useCallback(async ({ signal }) => {
@@ -207,6 +268,7 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
       if (signal?.aborted) throw signal.reason ?? new DOMException('The read was cancelled.', 'AbortError');
       failuresRef.current = 0;
       shortTrailRef.current = stationId;
+      airfieldSeenRef.current = airfieldSeenAtOf(picture, airfieldSeenRef.current);
       trailStore.ingestPicture(picture);
       return picture;
     } catch (error) {
@@ -218,8 +280,9 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   const loadFlights = useCallback(async ({ signal }) =>
     toFlightsModel(await service.getMapFlights({ stationId, signal })), [service, stationId]);
 
-  // Read when the poll is armed, after the read that changed the failure count.
-  const pollPicture = useCallback(picture => MAP_SITUATION_READS.airPicture.pollMs(picture, failuresRef.current), []);
+  // Read when the poll is armed, after the read that changed the failure count and the last airfield read seen.
+  const pollPicture = useCallback(picture => MAP_SITUATION_READS.airPicture.pollMs(picture, failuresRef.current,
+    airfieldSeenRef.current), []);
 
   const permission = granted ?? MAP_PERMISSIONS[0];
   const pictureRead = useOccResource({
@@ -347,14 +410,22 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   // CN-29: while a flight or an aircraft is chosen the other trails are dimmed (the layers hide the other ELEVANT ones), so
   // only the chosen one's route and trail read as a line.
   const selectionActive = target !== null;
+  // Playback (10 December 2026): each trail is cut where its aircraft is drawn at the situation's instant (the motion
+  // store plays the real traffic back a few seconds late), so no trail runs ahead of its aircraft; the map closes the
+  // gap to the aircraft between two reads (core/OccMap.jsx: the tips of the trails). While «Pausar movimiento» holds
+  // the render clock, at the instant it holds.
+  const pausedAt = useSyncExternalStore(renderClock.subscribe, renderClock.pausedAt, renderClock.pausedAt);
+  const trailsAt = Number.isFinite(pausedAt) ? Math.min(nowMs, pausedAt) : nowMs;
   const trails = useMemo(() => trailFeatures(trailSnapshot, { includeOther: allTrails, selectedHex: chosenHex, aviamHexes,
-    nowMs, selectionActive }), [allTrails, aviamHexes, chosenHex, nowMs, trailSnapshot, selectionActive]);
+    nowMs, selectionActive, drawnAtOf: address => motion.drawnInstantOfHex(address, trailsAt) }),
+  [allTrails, aviamHexes, chosenHex, motion, nowMs, trailSnapshot, trailsAt, selectionActive]);
 
   // The chosen flight's route (PR M6, traffic/routeFeatures.js): what it flew observed (its aircraft's trail, the
   // server's track in it once read), estimated and still to fly, along the trajectory the motion store plans for it (or
   // builds from its schedule for the route alone), in the screen's language. `route` is where the situation has it now,
   // for the legend; `routeAt(tMs, [lng, lat])` is the same route where the map draws the aircraft on a frame
-  // (core/OccMap.jsx), so the split between flown and still to fly follows it.
+  // (core/OccMap.jsx), so the split between flown and still to fly follows it, cut at the instant that frame draws it
+  // (10 December 2026: a real aircraft played back a few seconds late; nothing is drawn ahead of it).
   const { language } = useLanguage();
   const routeHex = typeof target?.aircraft?.hex === 'string' ? target.aircraft.hex.toLowerCase() : null;
   const routeTrail = routeHex === null ? null : trailSnapshot.entries.get(routeHex)?.points ?? null;
@@ -369,7 +440,8 @@ export function useMapSituation({ stationId = null, enabled = true, service = oc
   const route = useMemo(() => (routeInputs === null ? buildRoute() : buildRoute({ ...routeInputs, nowMs })),
     [nowMs, routeInputs]);
   const routeAt = useCallback((tMs, aircraft, state = null) => (routeInputs === null ? buildRoute()
-    : buildRoute({ ...routeInputs, nowMs: tMs, aircraft, state })), [routeInputs]);
+    : buildRoute({ ...routeInputs, nowMs: tMs, aircraft, state,
+      drawnAt: routeHex === null ? null : motion.drawnInstantOfHex(routeHex, tMs) })), [motion, routeHex, routeInputs]);
 
   // The telemetry the data block reads, outside React: every new situation goes in, and it ticks while it is watched,
   // reading each aircraft where the map draws it on the render clock.

@@ -30,13 +30,16 @@ async function expectDockFits(map) {
 }
 
 // The inspector floats over the map, left of its control column, and apart from the bar and the band.
-// M1: the map fills the screen, every panel floats 12 px from its edges and clear of its control column.
+// M1: the map fills the screen, every panel floats 12 px from its edges and clear of its control column. The inspector
+// ends above the band once the band's height is measured (--occ-map-inset-bottom), a frame or two after it opens: the
+// layout is read until then (11 December 2026; read once, it failed about half the runs).
 async function expectInspectorFloats(page, map) {
-  const { boxes } = await expectFloatingLayout(page, map, { inspector: inspector(page),
-    bar: page.locator('[data-occ-positions-toolbar]'), band: page.locator('[data-occ-positions-band-slot]') });
-  expect(apart(boxes.inspector, boxes.bar), 'the inspector under the bar').toBe(true);
-  expect(apart(boxes.inspector, boxes.band), 'the inspector over the band').toBe(true);
-  return boxes;
+  await expect(async () => {
+    const { boxes } = await expectFloatingLayout(page, map, { inspector: inspector(page),
+      bar: page.locator('[data-occ-positions-toolbar]'), band: page.locator('[data-occ-positions-band-slot]') });
+    expect(apart(boxes.inspector, boxes.bar), 'the inspector under the bar').toBe(true);
+    expect(apart(boxes.inspector, boxes.band), 'the inspector over the band').toBe(true);
+  }).toPass({ timeout: 10_000 });
 }
 
 // Two boxes on screen share no pixel.

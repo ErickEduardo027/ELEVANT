@@ -15,7 +15,9 @@ import { angleDiff } from './smoothing.js';
 import { ftToM, ktToMs, normalizeDeg } from './units.js';
 
 // The hand-off on the synthetic aerodrome (kinematicsFixtures.js): fixes in the map's units (traffic/situationModel.js)
-// and plans built with the real estimator, all on an explicit clock.
+// and plans built with the real estimator, all on an explicit clock. Without playback (TRACK_CONFIG.playback is null,
+// the default; the track store turns it on): each fix drawn from the instant it arrives, the fallback that keeps CN-31,
+// M3 and CN-18. The playback of the fixes D seconds behind (10 December 2026) is handoff.playback.test.js.
 const T0 = Date.parse('2026-11-14T15:00:00Z');
 const s = seconds => T0 + seconds * 1000;
 const at = state => [state.lon, state.lat];
@@ -80,8 +82,10 @@ function longestStep(track, fromMs, toMs, stepMs, { earlier = track, changedAtMs
 
 describe('hand-off between live positions and estimates', () => {
   it('live up to 15 s by dead reckoning from the fix', () => {
+    expect(TRACK_CONFIG.playback).toBeNull();
     expect(createTrack()).toEqual({
-      id: null, kind: 'other', lastFix: null, plan: null, blend: null, trailEpoch: 0, snapAtMs: null, dropped: false,
+      id: null, kind: 'other', lastFix: null, fixes: [], delay: null, lags: [], plan: null, blend: null, trailEpoch: 0,
+      snapAtMs: null, dropped: false,
     });
     expect(createTrack({ id: 'f:p:1', kind: 'aviam' }).kind).toBe('aviam');
     expect(createTrack({ kind: 'drone' }).kind).toBe('other');
@@ -107,9 +111,12 @@ describe('hand-off between live positions and estimates', () => {
     const drawn = renderTrack(withFix(createTrack(), fix), s(5));
     expect(Object.keys(drawn)).toEqual([
       'lon', 'lat', 'altM', 'gsMs', 'trackDeg', 'vrateMs', 'onGround', 'phase', 'mode', 'quality', 'ageS', 'statusKey',
-      'opacity', 'timeScale', 'trailEpoch',
+      'opacity', 'timeScale', 'trailEpoch', 'drawnAt', 'delayS', 'ahead',
     ]);
     expect(drawn.timeScale).toBe(1);
+    // Drawn at the render clock's own instant, beyond its fix.
+    expect(drawn).toMatchObject({ drawnAt: s(5), delayS: 0, ahead: true });
+    expect(renderTrack(withFix(createTrack(), fix), s(0))).toMatchObject({ drawnAt: s(0), delayS: 0, ahead: false });
     expect(Object.isFrozen(drawn)).toBe(true);
     // A fix without speed or track stays where it was seen; so does one stopped on the ground, whatever its track.
     const still = withFix(createTrack(), fixAt(0, { gsMs: null, trackDeg: null }));
@@ -309,6 +316,8 @@ describe('hand-off between live positions and estimates', () => {
   });
 
   it('a gap above 2 NM in the air or 150 m on the ground snaps with a brief fade and starts a new trail part', () => {
+    // Without playback, against what is drawn when the fix arrives; with it, between consecutive fixes, acting when τ
+    // crosses the newer one (handoff.playback.test.js).
     const estimating = withPlan(createTrack({ id: 'f:p:3', kind: 'aviam' }), straightPlan(), s(0));
     const atMs = s(100);
     const drawn = renderTrack(estimating, atMs);
@@ -429,7 +438,7 @@ describe('hand-off between live positions and estimates', () => {
     expect(TRACK_CONFIG).toEqual({
       liveMaxAgeS: 15, coastMaxAgeS: 60, groundCoastMaxAgeS: 20, blendS: 6, fixBlendS: 1.5, groundReckonMaxS: 3,
       groundReckonFactor: 1.5, groundReckonCapS: 6, snapAirM: 3_704, snapGroundM: 150,
-      dropOtherAfterS: 120, dropAviamAfterS: 600, snapFadeS: 1,
+      dropOtherAfterS: 120, dropAviamAfterS: 600, snapFadeS: 1, playback: null,
     });
     expect(Object.isFrozen(TRACK_CONFIG)).toBe(true);
     // The usual 10 s, a faster feed and nonsense keep the limits as they are.
@@ -512,6 +521,7 @@ describe('hand-off between live positions and estimates', () => {
 });
 
 describe('smooth motion (CN-18)', () => {
+  // Without playback (the fallback): each fix carried on from the instant it arrives.
   // Truth: 80 m/s from the origin heading east, turning right at 2°/s; a fix every 10 s that reaches the map 4 s late.
   const SPEED = 80;
   const RATE = 2;

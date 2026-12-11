@@ -726,7 +726,8 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
     expect(block).toHaveTextContent('Llega 11:10 · en 10 min');
     expect(block).toHaveTextContent('Posición A5');
     const sourceLine = () => screen.getByTestId('flight-data-block').querySelector('[data-source-line]');
-    expect(sourceLine()).toHaveTextContent('En vivo · hace 4 s');
+    // The age of what is seen (10 December 2026): its last fix is 4 s old, and the map plays it back 7.6 s late.
+    expect(sourceLine()).toHaveTextContent('En vivo · hace 7 s');
     expect(within(block).getByRole('link', { name: 'Ver escala' }))
       .toHaveAttribute('href', `/admin-occ/planning?stationId=${TRAFFIC_STATION_ID}&flightId=${arrivalRow.legId}`);
     // The map reads the aircraft's track once and draws its route (PR M6): what it flew observed and estimated from
@@ -742,9 +743,9 @@ describe('FlightMap inside the OCC shell (live traffic, PR M5)', () => {
     // M4: without the page's opt-in the rail has no «Seguir en 3D»; the block keeps its own.
     expect(within(screen.getByTestId('map-preset-switcher').parentElement)
       .queryByRole('button', { name: 'Seguir en 3D' })).not.toBeInTheDocument();
-    // The age counts up on its own between two reads of the picture.
+    // It stays while the aircraft has a fix ahead to reach: its delay is the same two seconds later.
     await flush(2_000);
-    expect(sourceLine()).toHaveTextContent('En vivo · hace 6 s');
+    expect(sourceLine()).toHaveTextContent('En vivo · hace 7 s');
     // «Cerrar» lets the flight go.
     fireEvent.click(within(screen.getByTestId('flight-data-block')).getByRole('button', { name: 'Cerrar' }));
     expect(onSelectFlight).toHaveBeenLastCalledWith(null);

@@ -1214,7 +1214,9 @@ que la rehace (U3, U5 y U6).
   falla si el plan de peticiones de una pestaña pasa de 40 por minuto en reposo
   o de 70 durante un minuto de vuelo demo (desde CN-18/19, 40 también en un
   minuto demo más denso; ver
-  [Peticiones y renders del OCC](#peticiones-y-renders-del-occ-cn-1819)), y exige que el
+  [Peticiones y renders del OCC](#peticiones-y-renders-del-occ-cn-1819); desde el
+  10 de diciembre de 2026, sin desplegar, 45 en reposo y 55 en el minuto demo: ver
+  [Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026)), y exige que el
   [inventario](../../frontend/private-web/src/features/admin-occ/live/occRequestPlan.js)
   nombre cada observador que queda bajo `/admin-occ`, con el PR que lo mueve.
 - **Barra de estado.** La
@@ -2669,7 +2671,9 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   por segundo en total), y la web pregunta cada 5 s mientras ve esas
   posiciones; el contrato de la API no cambia y la consola queda en 22
   peticiones por minuto en reposo y 37 en el minuto demo, bajo el límite de
-  40.
+  40. Desde el 10 de diciembre de 2026 (sin desplegar) el avión se dibuja unos
+  segundos detrás de sus señales y la web pregunta cada 2 s: ver
+  [Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026).
 - **Laboratorio y pruebas.** Escenas `approach-live-offplan` (AA465 fuera de su
   plan) y `airfield-3d-replay` (una visita real reproducida desde sus señales
   cada 3 s, datos inventados), con
@@ -3219,7 +3223,9 @@ noviembre de 2026 «Seguimiento ampliado (M3)» de
 que [CN-29 a CN-31](#ruta-prevista-seguir-en-3d-y-posiciones-reales-cn-29-a-cn-31)
 describe sin cambiarlo: no hay endpoints nuevos, el contrato no cambia y las
 pantallas siguen preguntando por la imagen aérea cada 5 s mientras ven
-posiciones más nuevas que ella.
+posiciones más nuevas que ella. Desde el 10 de diciembre de 2026 (sin desplegar)
+preguntan cada 2 s: ver
+[Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026).
 
 - **Lo que lee el servidor.** En Development la API lee el aeródromo y la
   aproximación, 25 NM alrededor de Punta Cana, cada 2 s, y el círculo completo
@@ -3238,7 +3244,9 @@ posiciones más nuevas que ella.
   Un avión que rueda y se lee cada 5 s avanza sin pararse hasta su señal
   siguiente. Sigue sin moverse nunca por una ruta de rodaje estimada; donde el
   rodaje gira entre dos señales sigue recto hasta la siguiente y se aparta como
-  mucho 15 m de la cuerda del giro.
+  mucho 15 m de la cuerda del giro. Desde el 10 de diciembre de 2026 (sin
+  desplegar) es solo el respaldo: ver
+  [Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026).
 - **Salidas hasta su destino.** Una salida estimada con destino ya no se corta
   a 250 NM: sube, va en crucero con su perfil y desciende hasta 10 NM antes del
   destino, por el círculo máximo
@@ -3256,6 +3264,9 @@ posiciones más nuevas que ella.
   la imagen aérea 12 veces por minuto y siguen en 40 peticiones por minuto o
   menos, en reposo y en el minuto demo
   ([prueba](../../frontend/private-web/src/features/admin-occ/live/occRequestBudget.test.js)).
+  Desde el 10 de diciembre de 2026 (sin desplegar) son 27 lecturas a 2 s, y el
+  tope, 45 en reposo y 55 en el minuto demo: ver
+  [Reproducción exacta del tráfico real](#reproducción-exacta-del-tráfico-real-10-de-diciembre-de-2026).
 
 Todo se probó con redes simuladas: no se midió contra adsb.fi, en un navegador
 ni en el VPS.
@@ -3677,6 +3688,63 @@ de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 Se verificó con pruebas unitarias y de componentes de la web y con esa spec en
 el laboratorio. La comprobación en el VPS queda para después del despliegue, y
 nada de esto acredita un despliegue.
+
+### Reproducción exacta del tráfico real (10 de diciembre de 2026)
+
+Rama `perf/aviones-reales-fluidos`, por decisión de Erick del 10 de diciembre
+de 2026. Sin desplegar. Las decisiones, los números y los límites están en la
+actualización de esa fecha «Reproducción exacta del tráfico real» de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md). No cambia la API ni lo
+que el servidor lee de adsb.fi.
+
+- **Causa.** En tierra, un avión real traía una señal cada 5 s, más o menos, y
+  con 2 a 4 s de atraso. El mapa adivinaba dónde iba: el avión avanzaba unos
+  6 s, quedaba quieto unos 2 s y se deslizaba hasta la señal siguiente.
+- **Decisión.** En todos los mapas del OCC, los aviones reales se dibujan unos
+  segundos detrás de la realidad y recorren los puntos que reportaron, con una
+  curva entre cada dos señales
+  ([`handoff.js`](../../frontend/private-web/src/features/maps/kinematics/handoff.js)).
+  Cada avión tiene su retraso, según lo que tardan en llegar sus señales: unos
+  6 a 7 s en el aeródromo y 12 s como mucho para el tráfico lejano en el aire.
+  Los vuelos demo y los que se dibujan solo con su plan siguen en tiempo real.
+- **Respaldo.** Si la señal siguiente tarda más que ese retraso, vale lo de
+  antes: en tierra el avión se prolonga de 3 a 6 s y luego espera (CN-31 y M3).
+- **Lo que se lee en pantalla.** «En vivo · hace N s» dice la edad de lo que se
+  ve, y la altitud, la velocidad y el rumbo son los de ese instante. «Sin señal
+  desde hace N s» cuenta desde la última señal. La estela y el tramo volado de
+  la ruta terminan en el avión, nunca por delante.
+- **Fase, calzos y «Ocupado · obs.», en tiempo real.** La fase del vuelo, los
+  calzos y el push-back de la tablet no se retrasan, y la lectura de una
+  posición ocupada por un avión observado sale de su última señal. Durante unos
+  segundos el tablero puede decir «aterrizó» con el avión aún llegando en el
+  mapa, y una posición puede decir «Ocupado · obs.» unos 3 o 4 s antes de que el
+  avión se dibuje en ella (más si se lee cada 10 s).
+- **Push-back.** Un avión empujado hacia atrás conserva el rumbo de su nariz si
+  la señal lo trae, en vez de girarse hacia donde se mueve.
+- **«Pausar movimiento».** La pausa no cambia el retraso de ningún avión: al
+  reanudar, se dibuja tan tarde como antes.
+- **Lecturas.** La web pide la imagen aérea cada 2 s mientras traiga lecturas
+  del aeródromo, y conserva ese ritmo 20 s desde la última
+  ([`useMapSituation.js`](../../frontend/private-web/src/features/maps/useMapSituation.js)).
+  Son 27 lecturas por minuto en vez de 12. Al abrir el mapa, si la primera
+  imagen llega demasiado pronto para saber si hay lecturas del aeródromo, la
+  vuelve a pedir en menos de 6 s, no a los 10 s.
+- **Presupuesto.** El tope de una pestaña del OCC pasa de 40 a 45 peticiones
+  por minuto en reposo y a 55 en el minuto demo
+  ([plan de peticiones](../../frontend/private-web/src/features/admin-occ/live/occRequestPlan.js)).
+  La consola hace 37 y 52; Monitoreo y Mapa de posiciones, 34 y 55.
+- **Riesgo antes de Production.** Fuera de Development la API admite 100
+  peticiones por minuto por IP: dos pestañas de mapa tras la misma IP lo pasan
+  en un minuto demo. El límite no se cambió.
+- **Laboratorio.** `airfield-playback` muestra la reproducción y
+  `airfield-playback-busy`, 70 aviones con todas sus estelas; `?playback=off`
+  abre la misma escena con la conducta anterior. Las puertas están en
+  [Reproducción del tráfico real en el laboratorio](../06-desarrollo/pruebas-calidad-y-frontera-ci.md#reproducción-del-tráfico-real-en-el-laboratorio).
+
+Se verificó con pruebas unitarias y de componentes de la web y con la spec del
+laboratorio en los temas oscuro y claro, con dibujo por software. No se revisó en
+el VPS, en una GPU real ni con tráfico real, y nada de esto acredita un
+despliegue.
 
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 

@@ -263,4 +263,25 @@ describe('the route of the chosen flight (design E5, PR M6)', () => {
     expect(trailsBesideRoute(null, route)).toBeNull();
     expect(trailSegmentsOf(trails, null)).toEqual([]);
   });
+
+  it('played back, the route of a frame is cut where that frame draws the aircraft (10 December 2026)', () => {
+    const world = noon();
+    const { target, route, trails } = routeOf(world, { kind: 'flight', id: KEY.arrival });
+    // ZZ161's track every 10 s up to its fix 4 s before noon; the store draws it 7.6 s late, 3.6 s short of that fix.
+    const drawnAt = world.motion.drawnInstantOfHex(HEX.arrival, NOON);
+    expect(drawnAt).toBeCloseTo(NOON - 7_600, 0);
+    const sampled = world.motion.sampleOne(target.aircraft.id, NOON);
+    const drawn = [sampled.lon, sampled.lat];
+    const inputs = { target, segments: trails.segmentsOf(HEX.arrival), breakMs: trails.getSnapshot().breakMs,
+      trajectory: world.motion.trajectoryForRoute(target.flight) };
+    const frame = buildRoute({ ...inputs, nowMs: NOON, aircraft: drawn, drawnAt, state: sampled });
+    // What it flew observed runs through its track up to 14 s before noon and on to where it is drawn, not to its fix.
+    const [observed] = partsOf(frame, 'flownObserved');
+    const [legend] = partsOf(route, 'flownObserved');
+    expect(coordsOf(observed)).toEqual([...coordsOf(legend).slice(0, -1), drawn]);
+    expect(partsOf(frame, 'flownEstimated').map(feature => feature.properties.id)).toEqual([`${KEY.arrival}:flownEstimated:0`]);
+    expect(first(partsOf(frame, 'remaining')[0])).toEqual(drawn);
+    // The instant drawn goes with the frame's aircraft only: without it, the route as the situation has it.
+    expect(buildRoute({ ...inputs, nowMs: NOON, drawnAt })).toEqual(buildRoute({ ...inputs, nowMs: NOON }));
+  });
 });

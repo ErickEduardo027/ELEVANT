@@ -216,6 +216,146 @@ export function measureFollowFrames(page, seconds, id) {
   }), { ms: seconds * 1_000, id });
 }
 
+/**
+ * 10 December 2026 («Reproducción exacta del tráfico real»): for `seconds`, how the map plays real aircraft back
+ * (map-lab.playback.spec.mjs). At every frame MapLibre draws, for each aircraft of `ids` (`{ key: id }`):
+ * - where that frame drew it on screen (as measureFrames, only inside the map): `movedShare`, the share of the frames
+ *   after the first that drew it somewhere new; `longestStillMs`, the longest it stayed on one spot from frame to frame
+ *   (0 when every frame moves it); `maxStepPx`; `backward`, steps of over half a pixel against the way it went;
+ * - what the motion draws of it then (__occMapLab.sampleAt): `aheadShare`, the share carried on past its newest fix;
+ *   `snaps`, fade-ins after a jump (its opacity falling below 1); `delayS` (`{ min, max }`), how late it is drawn; and,
+ *   where the scene knows where it was at the instant drawn (__occMapLab.truthAt), `errorM` by the segment it was on
+ *   (`{ straight, turn, air }`, each `{ max, samples }`);
+ * - with `trailOf` (`{ key: hex }`): `trailLeadM`, how far the end of its trail (__occMapLab.trailEndOf: its trail, or
+ *   the chosen aircraft's route's flown part) lies ahead of where the frame drew it along its heading (negative behind),
+ *   `trailEnds`, the frames that read it, and `trailAheadFrames`, those where it lay more than a metre ahead;
+ * - with `blockOf` (a key): `blockSpeedDiffKt`, the largest difference between the speed its data block shows and its
+ *   speed at the instant drawn, and `blockReads`.
+ * Returns `{ seconds, renderFps, aircraft: { key: {...} } }`.
+ */
+export function measurePlayback(page, seconds, ids, { trailOf = {}, blockOf = null } = {}) {
+  return page.evaluate(({ ms, ids, trailOf, blockOf }) => new Promise(resolve => {
+    const lab = () => window.__occMapLab;
+    const box = document.querySelector('[data-testid="occ-map"]').getBoundingClientRect();
+    const inside = point => point.x >= 0 && point.y >= 0 && point.x <= box.width && point.y <= box.height;
+    const RAD = Math.PI / 180;
+    const EARTH_M = 6_371_008.8;
+    // East and north (m) of `to` from `from`, on the plane tangent at `from`.
+    const enu = (from, to) => [(to[0] - from[0]) * RAD * EARTH_M * Math.cos(from[1] * RAD), (to[1] - from[1]) * RAD * EARTH_M];
+    // The speed the data block shows (its «Velocidad» cell), in knots, or null.
+    const blockSpeed = () => {
+      const block = document.querySelector('[data-testid="flight-data-block"]');
+      const term = [...(block?.querySelectorAll('dt') ?? [])].find(item => ['Velocidad', 'Speed'].includes(item.textContent.trim()));
+      const value = Number.parseFloat(term?.nextElementSibling?.textContent ?? '');
+      return Number.isFinite(value) ? value : null;
+    };
+    const tracks = Object.fromEntries(Object.keys(ids).map(key => [key, {
+      last: null, dir: null, sameSince: null, transitions: 0, moves: 0, maxStepPx: 0, backward: 0, longestStillMs: 0,
+      samples: 0, ahead: 0, snaps: 0, faded: false, delayMin: Infinity, delayMax: -Infinity, errors: {},
+      trailLeadM: -Infinity, trailEnds: 0, trailAheadFrames: 0, blockSpeedDiffKt: 0, blockReads: 0,
+    }]));
+    let renders = 0;
+    let done = false;
+    const start = performance.now();
+    const stopRender = lab().onRender(at => {
+      if (done) return;
+      renders += 1;
+      const handle = lab();
+      for (const [key, id] of Object.entries(ids)) {
+        const track = tracks[key];
+        const lngLat = handle.frameAt(id);
+        const projected = lngLat ? handle.project(lngLat) : null;
+        const point = projected && inside(projected) ? projected : null;
+        if (point === null) {
+          track.last = null;
+        } else if (track.last === null) {
+          track.sameSince = at;
+          track.last = point;
+        } else {
+          const dx = point.x - track.last.x;
+          const dy = point.y - track.last.y;
+          const step = Math.hypot(dx, dy);
+          track.transitions += 1;
+          if (step > 1e-4) {
+            track.moves += 1;
+            track.maxStepPx = Math.max(track.maxStepPx, step);
+            if (track.dir !== null && (dx * track.dir.x + dy * track.dir.y) / step < -0.5 && step > 0.5) track.backward += 1;
+            track.dir = { x: dx / step, y: dy / step };
+            track.sameSince = at;
+          } else {
+            track.longestStillMs = Math.max(track.longestStillMs, at - track.sameSince);
+          }
+          track.last = point;
+        }
+        const sample = handle.sampleAt(id);
+        if (!sample) continue;
+        track.samples += 1;
+        if (sample.ahead === true) track.ahead += 1;
+        const faded = Number.isFinite(sample.opacity) && sample.opacity < 0.999;
+        if (faded && !track.faded) track.snaps += 1;
+        track.faded = faded;
+        if (Number.isFinite(sample.delayS)) {
+          track.delayMin = Math.min(track.delayMin, sample.delayS);
+          track.delayMax = Math.max(track.delayMax, sample.delayS);
+        }
+        const truth = handle.truthAt(id, sample.drawnAt);
+        if (truth) {
+          const errorM = Math.hypot(...enu([truth.lon, truth.lat], [sample.lon, sample.lat]));
+          const bucket = track.errors[truth.segment] ?? { max: 0, samples: 0 };
+          track.errors[truth.segment] = { max: Math.max(bucket.max, errorM), samples: bucket.samples + 1 };
+        }
+        const end = trailOf[key] && lngLat ? handle.trailEndOf(trailOf[key]) : null;
+        if (end) {
+          const heading = (Number.isFinite(sample.trackDeg) ? sample.trackDeg : truth?.trackDeg ?? 0) * RAD;
+          const [east, north] = enu(lngLat, end);
+          const leadM = east * Math.sin(heading) + north * Math.cos(heading);
+          track.trailLeadM = Math.max(track.trailLeadM, leadM);
+          track.trailEnds += 1;
+          if (leadM > 1) track.trailAheadFrames += 1;
+        }
+        const shown = blockOf === key && truth ? blockSpeed() : null;
+        if (shown !== null) {
+          track.blockReads += 1;
+          track.blockSpeedDiffKt = Math.max(track.blockSpeedDiffKt, Math.abs(shown - truth.speedKt));
+        }
+      }
+    });
+    const frame = now => {
+      if (now - start < ms) {
+        requestAnimationFrame(frame);
+        return;
+      }
+      done = true;
+      stopRender();
+      const elapsedS = (now - start) / 1_000;
+      const round = (value, digits = 1) => Math.round(value * 10 ** digits) / 10 ** digits;
+      resolve({
+        seconds: round(elapsedS),
+        renderFps: round(renders / elapsedS),
+        aircraft: Object.fromEntries(Object.entries(tracks).map(([key, track]) => [key, {
+          frames: track.transitions,
+          movedShare: track.transitions === 0 ? 0 : round(track.moves / track.transitions, 3),
+          longestStillMs: Math.round(track.longestStillMs),
+          maxStepPx: round(track.maxStepPx, 2),
+          backward: track.backward,
+          samples: track.samples,
+          aheadShare: track.samples === 0 ? 0 : round(track.ahead / track.samples, 3),
+          snaps: track.snaps,
+          delayS: track.samples === 0 ? null : { min: round(track.delayMin, 2), max: round(track.delayMax, 2) },
+          errorM: Object.fromEntries(Object.entries(track.errors)
+            .map(([segment, bucket]) => [segment, { max: round(bucket.max, 2), samples: bucket.samples }])),
+          trailLeadM: track.trailEnds === 0 ? null : round(track.trailLeadM, 2),
+          trailEnds: track.trailEnds,
+          trailAheadFrames: track.trailAheadFrames,
+          blockSpeedDiffKt: track.blockReads === 0 ? null : round(track.blockSpeedDiffKt, 1),
+          blockReads: track.blockReads,
+        }])),
+      });
+    };
+    requestAnimationFrame(frame);
+  }), { ms: seconds * 1_000, ids, trailOf, blockOf });
+}
+
 /** The gates of a GPU run on a measurement: at least 30 drawn frames a second and a p95 frame time within 33 ms. */
 export function expectGpuGates(result, label) {
   expect(result.renderFps, `${label}: frames MapLibre draws per second`).toBeGreaterThanOrEqual(GPU_GATES.minFps);

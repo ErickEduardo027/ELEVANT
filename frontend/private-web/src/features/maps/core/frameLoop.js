@@ -2,12 +2,16 @@ import { serverClock } from '../../../services/serverClock';
 
 // One animation loop per OCC map (PR M6, design H). Everything that moves on a map is a pure function of the server's
 // time, so a frame only has to ask the clock for the time and draw: nothing is integrated frame by frame and nothing
-// has to catch up. The loop asks the browser for a frame only while one of its subscribers animates (an aircraft
-// moving, a blend or a fade under way, the follow camera closing in on its aircraft; later the 3D matrices); otherwise
-// there is no loop at all and MapLibre idles. OccMap subscribes the traffic first and follow mode after it, so the
-// camera frames each aircraft where that frame drew it. It stops while the tab is hidden and draws at the current server time when the tab shows again
-// (the clock's offset is synced again by the map's reads: useMapSituation pings on return). Under reduced motion it
-// ticks once a second, at whole seconds, without interpolation. React never renders per frame: a subscriber writes to
+// has to catch up (10 December 2026: the motion store draws the real traffic a few seconds late, at τ = t − D, which is
+// still a function of that time). The loop asks the browser for a frame only while one of its subscribers animates (an
+// aircraft moving, a blend or a fade under way, the follow camera closing in on its aircraft; later the 3D matrices);
+// otherwise there is no loop at all and MapLibre idles. OccMap subscribes the traffic first and follow mode after it,
+// so the camera frames each aircraft where that frame drew it. It stops while the tab is hidden and draws at the
+// current server time when the tab shows again (the clock's offset is synced again by the map's reads: useMapSituation
+// pings on return). «Siempre fluido» (9 December 2026): the OCC maps draw every frame whatever the system asks
+// (core/OccMap.jsx never turns the loop's reduced motion on; the system's setting only makes its one-off moves
+// instant). The loop's own reduced motion (`reducedMotion`, `setReducedMotion`: a tick once a second, at whole seconds,
+// without interpolation) stays for a caller that asks for it. React never renders per frame: a subscriber writes to
 // the map directly.
 //
 // The render clock is the server clock the map draws at: the same time, except that «Pausar movimiento» freezes it

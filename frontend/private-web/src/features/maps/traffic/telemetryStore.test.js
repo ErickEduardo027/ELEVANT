@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAirPicture, createMapFlights, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_NOON } from '../testing/trafficFixtures';
 import { createRenderClock } from '../core/frameLoop';
+import { createMotionStore } from './motionStore';
 import { buildSituation, toFlightsModel, toPictureModel } from './situationModel';
 import { TELEMETRY_INTERVAL_MS, createTelemetryStore, telemetryAt, useServerTime, useTelemetry } from './telemetryStore';
 
@@ -88,8 +89,8 @@ describe('telemetry store', () => {
     // ZZ161 on final: 2 600 ft, 150 kt, track 074°, 768 ft/min down, its fix 4 s old, and the instant of that fix.
     const first = store.telemetryOf(ARRIVAL);
     expect(first).toEqual({ altFt: 2_600, gsKt: 150, trackDeg: 74, vrate: -768, ageS: 4, positionAt: NOON - 4_000,
-      quality: 'live', onGround: false, mode: null, statusKey: null, timeScale: 1, opacity: 1, runwayIdent: null,
-      runwaySource: null, parkedStand: null, standMismatch: null });
+      delayS: null, quality: 'live', onGround: false, mode: null, statusKey: null, timeScale: 1, opacity: 1,
+      runwayIdent: null, runwaySource: null, parkedStand: null, standMismatch: null });
     expect(store.telemetryOf(ARRIVAL)).toBe(first);
     // A tick within the same second keeps the object; the next second gives a new one.
     store.subscribe(() => {});
@@ -102,7 +103,7 @@ describe('telemetry store', () => {
     expect(store.telemetryOf(null)).toBeNull();
     expect(telemetryAt(null, NOON)).toBeNull();
     expect(telemetryAt({ altM: null, gsMs: undefined, trackDeg: -10, positionAt: NOON + 2_000, quality: 'estimated' }, NOON))
-      .toEqual({ altFt: null, gsKt: null, trackDeg: 350, vrate: null, ageS: 0, positionAt: NOON + 2_000,
+      .toEqual({ altFt: null, gsKt: null, trackDeg: 350, vrate: null, ageS: 0, positionAt: NOON + 2_000, delayS: null,
         quality: 'estimated', onGround: false, mode: null, statusKey: null, timeScale: 1, opacity: 1, runwayIdent: null,
         runwaySource: null, parkedStand: null, standMismatch: null });
     // What the motion adds: the hand-off mode, the plan's status, the time scale of its part, the fade and the runway.
@@ -140,6 +141,30 @@ describe('telemetry store', () => {
     const asked = sampled.length;
     expect(store.telemetryOf('h:nothing')).toBeNull();
     expect(sampled).toHaveLength(asked);
+  });
+
+  it('says how late a real aircraft is played back and the age of what the map draws (10 December 2026)', () => {
+    const clock = createRenderClock({ clock: { now: () => Date.now() } });
+    const motion = createMotionStore({ clock });
+    const picture = toPictureModel(createAirPicture());
+    const flights = toFlightsModel(createMapFlights());
+    motion.ingest({ picture, flights });
+    const store = createTelemetryStore({ clock, sample: (id, tMs, aircraft) => motion.sampleOne(id, tMs, aircraft) });
+    store.set(buildSituation({ picture, flights, nowMs: NOON, estimates: motion.estimatesAt(NOON) }));
+    store.subscribe(() => {});
+    // ZZ161's fix is 4 s old at noon and its first fix plays it back 7.6 s late (its lateness plus 3.6 s): drawn 3.6 s
+    // before that fix, 768 ft/min down from 2 600 ft, it reads 2 646 ft, and what the map shows is 7 s old.
+    expect(store.telemetryOf(ARRIVAL)).toMatchObject({ altFt: 2_646, ageS: 7, delayS: 7, positionAt: NOON - 4_000,
+      quality: 'live', mode: 'live' });
+    // Past its fix at the instant drawn it is carried on beyond its data: the age is its fix's again.
+    vi.advanceTimersByTime(5_000);
+    expect(store.telemetryOf(ARRIVAL)).toMatchObject({ ageS: 9, delayS: 7, mode: 'live' });
+    // Its signal is lost 15 s after the fix at the instant drawn, D later: «Sin señal desde hace 24 s», the fix's age.
+    vi.advanceTimersByTime(15_000);
+    expect(store.telemetryOf(ARRIVAL)).toMatchObject({ ageS: 24, delayS: 7, mode: 'coast' });
+    // In real time (no playback, a demo or a flight drawn from its plan) the age is its position's, as before.
+    expect(telemetryAt({ positionAt: NOON - 4_000, drawnAt: NOON, delayS: 0, quality: 'live' }, NOON))
+      .toMatchObject({ ageS: 4, delayS: 0 });
   });
 
   it('a paused render clock freezes the telemetry', () => {
