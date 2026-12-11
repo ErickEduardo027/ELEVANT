@@ -183,6 +183,8 @@ describe('PlanningPage', () => {
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar la planificación operativa.');
+    // 10-dic: the same hint for a server failure and an answer that never came, so it never blames the connection.
+    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte.');
     expect(screen.queryByText('private upstream failure')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(onRetry).toHaveBeenCalledTimes(1);

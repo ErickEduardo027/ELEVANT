@@ -18,7 +18,8 @@ export const planningMessages = {
       errorTitle: 'No se pudo cargar la planificación operativa.',
       unauthorizedHint: 'Será redirigido al acceso para iniciar una sesión nueva.',
       forbiddenHint: 'Solicite al administrador que revise su rol y alcance de estación.',
-      errorHint: 'Compruebe la conexión e intente nuevamente.',
+      // 10-dic: the panel shows it for whatever failed, a server failure included: it never blames the connection.
+      errorHint: 'Intente de nuevo; si sigue, avise a soporte.',
       retry: 'Reintentar',
       noScopeTitle: 'Sin estaciones habilitadas',
       noScopeHint: 'Su cuenta no tiene un alcance de estación activo. Solicite al administrador que revise sus permisos antes de consultar la operación.',
@@ -597,7 +598,7 @@ export const planningMessages = {
       errorTitle: 'Operational planning could not be loaded.',
       unauthorizedHint: 'You will be redirected to sign in again.',
       forbiddenHint: 'Ask your administrator to review your role and station scope.',
-      errorHint: 'Check your connection and try again.',
+      errorHint: 'Try again; if it persists, tell support.',
       retry: 'Retry',
       noScopeTitle: 'No stations enabled',
       noScopeHint: 'Your account has no active station scope. Ask your administrator to review your permissions before viewing operations.',

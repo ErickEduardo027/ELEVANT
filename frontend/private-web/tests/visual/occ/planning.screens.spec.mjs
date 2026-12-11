@@ -63,6 +63,10 @@ test.describe('Planificación as a work table', () => {
       const api = createPlanningFailureApi();
       await openOccScreen(page, isolation, { path: PAGE, api, viewport });
       await expect(page.getByRole('heading', { level: 1, name: 'Planificación Operativa' })).toBeVisible();
+      // The server failed, so the panel of the day never sends OCC to check the connection.
+      const failed = page.getByRole('alert').filter({ hasText: 'No se pudo cargar la planificación operativa.' });
+      await expect(failed).toContainText('Intente de nuevo; si sigue, avise a soporte.');
+      await expect(failed).not.toContainText('conexión');
       const reason = 'La planificación del día no se pudo leer: pulse «Actualizar».';
       const create = page.getByRole('button', { name: 'Nuevo vuelo' });
       await expect(create).toBeDisabled();

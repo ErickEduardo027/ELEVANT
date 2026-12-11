@@ -59,5 +59,8 @@ describe('planningMessages', () => {
     expect(planningServerError(en)('00-ab-01')).toBe('The server failed; it is not your connection. Try again and, if it '
       + 'persists, tell support. Reference for support: 00-ab-01.');
     expect(planningServerError(en)(null)).not.toMatch(/connection and try|Revise la conexión/);
+    // The panel of the day's read has one hint for every failure: it never blames the connection for a 5xx.
+    expect(planningMessages.es.states.errorHint).not.toMatch(/conexión/);
+    expect(planningMessages.en.states.errorHint).not.toMatch(/connection/);
   });
 });
