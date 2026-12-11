@@ -281,7 +281,7 @@ El catálogo de referencia de las posiciones ([datos](../../frontend/private-web
 
 **Meteorología MDPC.** El METAR y el TAF de MDPC llegan por la API desde NOAA Aviation Weather Center, como dato no oficial. La píldora del clima, bajo el mapa de Panorama, separa la hora observada de la recepción local. Avisa cuando el METAR pasa de 90 minutos o la API lo marca «Stale», y conserva el aviso de un refresco fallido. Su detalle conserva el historial de 6 h de Iowa Environmental Mesonet, una réplica no oficial. En la rama de la línea M7 (28 de noviembre de 2026, sin desplegar), Panorama abre en Región en 3D y su mapa recibe el clima del aeródromo y las capas regionales (bucle GOES, radar, estaciones METAR y SIGMET). En la rama `fix/occ-bucle-satelite` (28 de noviembre de 2026, sin desplegar), el bucle GOES pide a NASA GIBS qué imágenes tiene de la banda que muestra (GeoColor de día, infrarrojo de noche) con su `DescribeDomains` de las últimas tres horas, cada 5 minutos mientras se ve, y fija sus seis fotogramas a las últimas que existen, saltando los huecos; GeoColor ya no usa la hora del infrarrojo, que llega unos 30 minutos antes. Si el dominio no se puede leer, usa la hora de la propia banda; sin GeoColor en la ventana, muestra el infrarrojo. Un fotograma se salta solo cuando falla más de la mitad de sus teselas, y al menos dos (la imagen de esa hora no existe), y sigue a la vista el anterior; una tesela suelta que se pierde en la red deja solo un hueco en ese fotograma. Un fotograma saltado vuelve cuando sus teselas cargan, y mientras tanto se le piden de nuevo, como mucho una vez por minuto, solo las teselas que fallaron. Si fallan todos, el bucle no muestra ninguno y el menú de capas dice «No hay imagen en este momento.» ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), notas del 28 de noviembre de 2026). El panel flotante «Meteorología PUJ» muestra el METAR decodificado, el TAF, el viento por pista y las horas del sol. En la rama de integración de los mapas (sin desplegar), con los paneles flotantes de M1, el panel va al pie de la columna derecha de Panorama, bajo el lugar del inspector. Se mide en los márgenes del mapa y abre plegado por debajo de 1440 px ([ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md), nota del 28 de noviembre de 2026). En la rama de integración de los mapas (sin desplegar), con la línea M6 integrada, Panorama lee el clima regional por la API con el cliente compartido; el radar es el de IEM (TJUA) con las teselas que nombra cada lectura, y cada lectura respeta el `refreshAfterSeconds` de su respuesta. El segundo mapa de satélite del detalle de la píldora se retiró. Se describe abajo como registro. GOES-East infrarrojo e [IMERG](https://gpm.nasa.gov/data/imerg) de NASA GIBS son capas seleccionables. La vista fija las teselas al tiempo reportado por GIBS; si solo hay fecha, muestra únicamente el día sin antigüedad horaria. IMERG estima precipitación y puede retrasarse varias horas; no es radar ni observación local. Se muestran atribución, unidad y opacidad de la capa. Fuentes: [píldora](../../frontend/private-web/src/features/dashboard/noc/WeatherPill.jsx), [palabras del METAR](../../frontend/private-web/src/features/dashboard/noc/weatherWords.js) y [teselas](../../frontend/private-web/src/services/satelliteService.js).
 
-**Clima opcional en los mapas (29 de noviembre de 2026, rama `fix/occ-mapas-clima-opcional`, sin desplegar).** El clima de los mapas del OCC abre apagado en Panorama, Monitoreo, Posiciones y Planificación. Eso incluye el bucle de satélite GOES, el radar, las estaciones METAR con sus barbas, los SIGMET, las imágenes GOES e IMERG y el viento en pista. Cada mapa con clima lleva un botón «Clima» en su columna de controles. Abre un menú corto con una casilla por capa, las mismas de «Capas» → «Meteorología». La elección se recuerda por pantalla en el navegador, como preferencia y no como permiso. Solo se lee lo que está encendido: con todo apagado, los mapas no hacen ninguna petición de clima, ni a la API ni a GIBS. La leyenda solo lista lo encendido. El panel «Meteorología PUJ» y la línea «Viento · QNH» de la barra de Panorama se quedan como apartado informativo. Con el bucle encendido, cada tesela se pide una vez al abrir, y una imagen nueva de GIBS fija una sola fuente en lugar de volver a descargar los fotogramas en pantalla. La flecha de la barra y la del mapa siguen el mismo convenio: apuntan hacia donde sopla el viento, y su título y la leyenda lo dicen ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), nota del 29 de noviembre de 2026). Fuentes: [elección por pantalla](../../frontend/private-web/src/features/maps/core/weatherChoice.js), [menú «Clima»](../../frontend/private-web/src/features/maps/ui/MapWeatherMenu.jsx) y [motor](../../frontend/private-web/src/features/maps/core/mapEngine.js).
+**Clima opcional en los mapas (29 de noviembre de 2026, rama `fix/occ-mapas-clima-opcional`, sin desplegar).** El clima de los mapas del OCC abre apagado en Panorama, Monitoreo, Posiciones y Planificación. Eso incluye el bucle de satélite GOES, el radar, las estaciones METAR con sus barbas, los SIGMET, las imágenes GOES e IMERG y el viento en pista. Cada mapa con clima lleva un botón «Clima» en su columna de controles. Abre un menú corto con una casilla por capa, las mismas de «Capas» → «Meteorología». La elección se recuerda por pantalla en el navegador, como preferencia y no como permiso (desde el 10 de diciembre de 2026, en la cuenta: ver [Capas en la cuenta y aeropuertos verdes](#capas-en-la-cuenta-y-aeropuertos-verdes-10-de-diciembre-de-2026)). Solo se lee lo que está encendido: con todo apagado, los mapas no hacen ninguna petición de clima, ni a la API ni a GIBS. La leyenda solo lista lo encendido. El panel «Meteorología PUJ» y la línea «Viento · QNH» de la barra de Panorama se quedan como apartado informativo. Con el bucle encendido, cada tesela se pide una vez al abrir, y una imagen nueva de GIBS fija una sola fuente en lugar de volver a descargar los fotogramas en pantalla. La flecha de la barra y la del mapa siguen el mismo convenio: apuntan hacia donde sopla el viento, y su título y la leyenda lo dicen ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), nota del 29 de noviembre de 2026). Fuentes: [elección por pantalla](../../frontend/private-web/src/features/maps/core/weatherChoice.js), [menú «Clima»](../../frontend/private-web/src/features/maps/ui/MapWeatherMenu.jsx) y [motor](../../frontend/private-web/src/features/maps/core/mapEngine.js).
 
 En esta rama local, la certificación de la imagen AVIAM compara la CSP generada con una lista cerrada que incluye la API certificada, su WebSocket, dos orígenes cartográficos, IEM y NASA GIBS. Rechaza fuentes adicionales o ausentes; la prueba usa la política que genera la aplicación para evitar otra divergencia. Fuentes: [validador](../../frontend/scripts/deployment/csp-tool.mjs), [pruebas](../../frontend/tests/deployment/test-csp-tool.mjs) y [política AVIAM](../../frontend/private-web/src/config/securityHeaders.mjs).
 
@@ -2827,7 +2827,9 @@ demás), y cada pantalla pide su dato solo cuando lo muestra.
     [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md)):* las rutas son líneas finas y tenues sin rótulo; la ruta
     bajo el puntero y la del vuelo elegido se ven brillantes con «YYZ · 6/día». Los aeropuertos de la región pasan a
     anillos con un punto central, sin verde ni azul (que son VFR y MVFR de las estaciones METAR), y los rótulos del
-    mapa (estaciones, viento, anillos, códigos de posición) ceden ante las etiquetas de los aviones.
+    mapa (estaciones, viento, anillos, códigos de posición) ceden ante las etiquetas de los aviones. *Los anillos
+    vuelven al verde y al azul por decisión del 10 de diciembre de 2026; ver
+    [Capas en la cuenta y aeropuertos verdes](#capas-en-la-cuenta-y-aeropuertos-verdes-10-de-diciembre-de-2026).*
     *Misma rama, nota del 29 de noviembre del ADR-0044:* la consola dice «Pausado» y congela la hora de los datos en
     la línea de procedencia; Rampa y Aeródromo se encuadran al rumbo y la inclinación con que se ven, a la izquierda de
     la columna de controles; el eje de horas escribe solo las que caben; el TAF de 24 h nombra el día; la píldora del
@@ -3560,7 +3562,9 @@ desplegar. Las decisiones están en las actualizaciones del 1 de diciembre de
   `elevant-occ-map-layers:v1` (descrita más arriba, en M5) se traspasan una vez
   a todas las vistas de las pantallas con menú de capas (Panorama, Monitoreo y
   Mapa de posiciones) y luego se borran; Planificación sigue los valores de
-  cada vista. El clima sigue con su propia entrada.
+  cada vista. El clima sigue con su propia entrada. *Reemplazado en la rama del
+  10 de diciembre de 2026: las capas pasan a la cuenta (ver
+  [Capas en la cuenta y aeropuertos verdes](#capas-en-la-cuenta-y-aeropuertos-verdes-10-de-diciembre-de-2026)).*
   El Mapa de posiciones recuerda 2D o 3D (`elevant-occ-map-3d:v1:posiciones`;
   3D si no hay nada guardado).
 - **Brújula con el norte rojo (CN-49).** La brújula ya no se invierte: el pico
@@ -3745,6 +3749,45 @@ Se verificó con pruebas unitarias y de componentes de la web y con la spec del
 laboratorio en los temas oscuro y claro, con dibujo por software. No se revisó en
 el VPS, en una GPU real ni con tráfico real, y nada de esto acredita un
 despliegue.
+
+### Capas en la cuenta y aeropuertos verdes (10 de diciembre de 2026)
+
+Rama `feat/capas-en-la-cuenta`, por decisiones de Erick del 10 de diciembre de
+2026. Sin desplegar. El detalle está en la actualización de esa fecha de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
+- **Las capas se guardan en la cuenta.** Tráfico, Referencias y Clima se
+  guardan por pantalla (Panorama, Monitoreo, Mapa de posiciones y
+  Planificación) y en un juego general para todas. Vale la elección de la
+  pantalla; si no hay, la general; si tampoco, la de la vista. Antes se
+  guardaban en el navegador y por vista, que sale del zoom: las capas cambiaban
+  al acercar el mapa o al «Seguir» un vuelo, y en Monitoreo un clic podía
+  perderse. Ahora el zoom, la vista, «Seguir» y los paneles no cambian nada de
+  lo guardado, y lo elegido aparece en cualquier equipo donde entre la misma
+  cuenta ([almacén](../../frontend/private-web/src/features/maps/core/mapLayerPreferences.js)).
+- **Los menús «Capas» y «Clima» dicen dónde se guardan.** «Guardar cambios en»
+  ofrece «Solo esta pantalla» o «Todas las pantallas»; cada casilla dice si su
+  valor es de «Esta pantalla», «General» o «Por omisión»; y «Restablecer»
+  pregunta antes de borrar. Debajo del campo, una línea dice cómo van:
+  «Guardado en tu cuenta», «Guardando…», «Sin conexión: se guardará al volver»
+  o «Solo en este navegador» con su motivo
+  ([campo](../../frontend/private-web/src/features/maps/ui/LayerScopeField.jsx)).
+  Planificación no tiene menú de capas, pero aplica el juego general.
+- **Con una API anterior** las capas se quedan en el navegador y el menú lo
+  dice. Lo elegido antes en el navegador se traspasa una vez, sin pisar lo que
+  la cuenta ya guarde.
+- **Aeropuertos verdes.** Los internacionales vuelven al verde, los regionales
+  al azul y los demás al blanco (gris oscuro en el tema claro), con Punta Cana
+  en cian: son los colores de antes de PAN-05. Un aeropuerto es un anillo con
+  un punto en el centro y una estación METAR un punto relleno, así que la forma
+  los distingue ([colores](../../frontend/private-web/src/features/maps/style/mapColors.js)).
+
+Se verificó con pruebas unitarias y de componentes, y las capas también con la
+suite visual en los dos temas y la API simulada
+([spec](../../frontend/private-web/tests/visual/occ/map-layers-account.spec.mjs)).
+Nada está en el VPS: para guardar en la cuenta, allí hacen falta la migración
+`AddAccountPreferences`, que aplica el paso de release de la base, y la API
+nueva.
 
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 
