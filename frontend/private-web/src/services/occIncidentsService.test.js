@@ -86,6 +86,22 @@ describe('occIncidentsService (3-G)', () => {
       message: 'La operación o la incidencia ya no está en su alcance.' });
   });
 
+  it.each([
+    ['report', () => reportOccIncident(operationId, report, key),
+      'No se pudo confirmar el reporte. Actualice la lista antes de intentarlo de nuevo.'],
+    ['change', () => changeOccIncidentStatus(incidentId, { status: 'Resolved', note: 'Resuelta con la aerolínea' }, 'AAAA', key),
+      'No se pudo confirmar el cambio. Actualice la lista antes de intentarlo de nuevo.'],
+  ])('says the result of «%s» is uncertain after a 503 or a 504, with the reference (10-dic)', async (method, run, outcome) => {
+    const text = `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte`;
+    mocks[method].mockRejectedValueOnce(Object.assign(problem(503, undefined), { traceId: '00-4bf92f35-01' }));
+    await expect(run()).rejects.toMatchObject({ status: 503, message: `${text} con la referencia 00-4bf92f35-01.` });
+    mocks[method].mockRejectedValueOnce(problem(504, undefined));
+    await expect(run()).rejects.toMatchObject({ status: 504, message: `${text}.` });
+    mocks.list.mockRejectedValueOnce(Object.assign(problem(500, undefined), { traceId: '00-4bf92f35-01' }));
+    await expect(loadOccIncidents(operationId)).rejects.toMatchObject({ message: 'Falló el servidor; no es su conexión. '
+      + 'Intente de nuevo y, si sigue, avise a soporte con la referencia 00-4bf92f35-01.' });
+  });
+
   it('never shows the server title or a network error, and expires the session only on 401', async () => {
     mocks.report.mockRejectedValueOnce(new TypeError('Failed to fetch https://internal'));
     await expect(reportOccIncident(operationId, report, key)).rejects.toMatchObject({ status: null, code: null,

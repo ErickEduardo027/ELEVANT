@@ -1,7 +1,7 @@
 import { normalizedPrepayment, normalizedPrepaymentReopening } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
-import { problemMessage } from './problemMessages';
+import { problemMessage, uncertainServerError } from './problemMessages';
 
 function client() {
   return createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
@@ -55,7 +55,7 @@ const CONFIRMED_ELSEWHERE = 'Este charter ya tiene otro prepago confirmado. Se a
  * The failure in Spanish by its Problem Details code, keeping the status and the code the screen reacts to: 403 shows
  * the unauthorized state and 409 re-reads the list before a new intent. The commands check their data before sending,
  * so a failure of the call itself (no answer) is an unknown outcome: the screen re-reads and a retry of the same intent
- * reuses its Idempotency-Key.
+ * reuses its Idempotency-Key. A 5xx of a command is as uncertain and says so, with the reference for support (10-dic).
  */
 function translate(error, action) {
   if (error?.name === 'AbortError') return error;
@@ -64,8 +64,9 @@ function translate(error, action) {
   const code = typeof error?.code === 'string' ? error.code : null;
   const message = action === 'confirm' && status === 409 && !code ? CONFIRMED_ELSEWHERE
     : status === 400 && !code ? INVALID[action] ?? FALLBACK[action]
-      : problemMessage({ status: status ?? undefined, code: code ?? STATUS_CODES[status] },
-        { ...CHARTER_PROBLEM_MESSAGES, ...ACTION_MESSAGES[action] }, { forbidden: FORBIDDEN, fallback: FALLBACK[action] });
+      : problemMessage({ status: status ?? undefined, code: code ?? STATUS_CODES[status], traceId: error?.traceId },
+        { ...CHARTER_PROBLEM_MESSAGES, ...ACTION_MESSAGES[action] }, { forbidden: FORBIDDEN, fallback: FALLBACK[action],
+          ...(action !== 'read' && { serverError: uncertainServerError(FALLBACK[action]) }) });
   return Object.assign(new Error(message), { status, code });
 }
 

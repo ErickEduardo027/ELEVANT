@@ -118,8 +118,23 @@ describe('financeChartersService', () => {
     await expect(listFinanceCharters()).rejects.toMatchObject({ status: 401 });
     expect(mocks.unauthorized).toHaveBeenCalledTimes(1);
     // A 5xx is the server, never the connection (10-dic).
-    mocks.list.mockRejectedValueOnce(problem(500, undefined));
-    await expect(listFinanceCharters()).rejects.toMatchObject({
-      message: 'Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.' });
+    mocks.list.mockRejectedValueOnce(Object.assign(problem(500, undefined), { traceId: '00-4bf92f35-01' }));
+    await expect(listFinanceCharters()).rejects.toMatchObject({ message: 'Falló el servidor; no es su conexión. Intente de '
+      + 'nuevo y, si sigue, avise a soporte con la referencia 00-4bf92f35-01.' });
+  });
+
+  it.each([
+    ['confirm', () => confirmCharterPrepayment(charterId, confirmation, key),
+      'No se pudo confirmar el prepago. Actualice la lista antes de intentarlo de nuevo.'],
+    ['confirm', () => confirmCharterPrepayment(charterId, { ...confirmation, reason: 'Monto mal capturado' }, key),
+      'No se pudo confirmar la corrección del prepago. Actualice la lista antes de intentarlo de nuevo.'],
+    ['reopen', () => reopenCharterPrepayment(charterId, reopening, key),
+      'No se pudo confirmar la reapertura. Actualice la lista antes de intentarlo de nuevo.'],
+  ])('says the result of «%s» is uncertain after a 503 or a 504 (10-dic)', async (method, run, outcome) => {
+    const text = `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte`;
+    mocks[method].mockRejectedValueOnce(Object.assign(problem(503, undefined), { traceId: '00-4bf92f35-01' }));
+    await expect(run()).rejects.toMatchObject({ status: 503, message: `${text} con la referencia 00-4bf92f35-01.` });
+    mocks[method].mockRejectedValueOnce(problem(504, undefined));
+    await expect(run()).rejects.toMatchObject({ status: 504, message: `${text}.` });
   });
 });

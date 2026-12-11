@@ -2,7 +2,7 @@ import { normalizedOccIncidentReport, normalizedOccIncidentStatus } from '@eleva
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { INCIDENT_PROBLEM_MESSAGES } from '../features/incidents/incidentMessages';
-import { problemMessage } from './problemMessages';
+import { problemMessage, uncertainServerError } from './problemMessages';
 
 function client() {
   return createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
@@ -14,20 +14,22 @@ const STATUS_CODES = { 404: 'not_found', 409: 'version_conflict', 412: 'version_
 
 /**
  * The failure of an incident call in Spanish by its Problem Details code (3-G), keeping the status and the code the
- * screen reacts to: 403 shows the unauthorized state; 409 and 412 re-read the list before a new intent.
+ * screen reacts to: 403 shows the unauthorized state; 409 and 412 re-read the list before a new intent. A `command` the
+ * server failed (5xx) stays unconfirmed, like one without an answer; the reference for support goes with it (10-dic).
  */
-function translate(error, fallback) {
+function translate(error, fallback, command) {
   if (error?.name === 'AbortError') return error;
   const status = Number.isInteger(error?.status) ? error.status : null;
   if (status === 401) handleUnauthorizedResponse({ status: 401 });
   const code = typeof error?.code === 'string' ? error.code : null;
-  const message = problemMessage({ status: status ?? undefined, code: code ?? STATUS_CODES[status] },
-    INCIDENT_PROBLEM_MESSAGES, { forbidden: FORBIDDEN, fallback });
+  const message = problemMessage({ status: status ?? undefined, code: code ?? STATUS_CODES[status], traceId: error?.traceId },
+    INCIDENT_PROBLEM_MESSAGES, { forbidden: FORBIDDEN, fallback,
+      ...(command && { serverError: uncertainServerError(fallback) }) });
   return Object.assign(new Error(message), { status, code });
 }
 
-async function guarded(request, fallback) {
-  try { return await request(); } catch (error) { throw translate(error, fallback); }
+async function guarded(request, fallback, { command = false } = {}) {
+  try { return await request(); } catch (error) { throw translate(error, fallback, command); }
 }
 
 // The form is checked here, before sending: a TypeError of the call is then a network failure, never invalid data.
@@ -44,12 +46,12 @@ export const loadOccIncidents = (operationId, { signal } = {}) =>
 export async function reportOccIncident(operationId, command, idempotencyKey) {
   if (!normalizedOccIncidentReport(command)) throw invalid('incident_report_invalid');
   return guarded(() => client().reportOccIncident(operationId, command, idempotencyKey),
-    'No se pudo confirmar el reporte. Actualice la lista antes de intentarlo de nuevo.');
+    'No se pudo confirmar el reporte. Actualice la lista antes de intentarlo de nuevo.', { command: true });
 }
 
 /** OCC moves an incident with a note, against the version it saw. */
 export async function changeOccIncidentStatus(incidentId, command, version, idempotencyKey) {
   if (!normalizedOccIncidentStatus(command)) throw invalid('reason_required');
   return guarded(() => client().changeOccIncidentStatus(incidentId, command, version, idempotencyKey),
-    'No se pudo confirmar el cambio. Actualice la lista antes de intentarlo de nuevo.');
+    'No se pudo confirmar el cambio. Actualice la lista antes de intentarlo de nuevo.', { command: true });
 }

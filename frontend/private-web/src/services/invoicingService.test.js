@@ -77,6 +77,21 @@ describe('invoicingService (phase 4, block A)', () => {
     expect(blockingReasonMessage('toString')).toBe('Requiere revisión antes de facturar.');
   });
 
+  it('says the emission and the closure are uncertain after a 503 or a 504, and that a retry keeps the key (10-dic)', () => {
+    const emission = 'Falló el servidor; no es su conexión. No se pudo confirmar la emisión. Puede reintentar: la misma '
+      + 'selección conserva su clave y no duplica la factura. Si sigue, avise a soporte';
+    const closure = 'Falló el servidor; no es su conexión. No se pudo confirmar el cierre. Puede reintentar: el mismo motivo '
+      + 'conserva su clave y no repite el cierre. Si sigue, avise a soporte';
+    for (const status of [503, 504]) {
+      expect(invoicingError(problem(status))).toBe(`${emission}.`);
+      expect(closureError(Object.assign(problem(status), { traceId: '00-4bf92f35-01' })))
+        .toBe(`${closure} con la referencia 00-4bf92f35-01.`);
+    }
+    // The reference stays when the code comes as a reason.
+    expect(invoicingError({ status: 500, reasons: ['server_busy'], traceId: '00-4bf92f35-01' }))
+      .toBe(`${emission} con la referencia 00-4bf92f35-01.`);
+  });
+
   it('explains the reason a refused e-CF names: the shared client keeps it (3-N29)', () => {
     const refused = reasons => new ElevantApiError({ kind: 'http', status: 422,
       title: 'The operations cannot be invoiced together.', reasons });

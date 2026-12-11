@@ -166,3 +166,37 @@ describe('occReviewService commands of phase 3, block D', () => {
       .rejects.toMatchObject({ status: 503, code: 'unknown-outcome' });
   });
 });
+
+describe('a server failure of the review (10-dic)', () => {
+  const key = '11111111-1111-4111-8111-111111111111';
+  const serviceId = '70000000-0000-0000-0000-000000000018';
+  const trace = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+  const failed = (status, traceId) => new ElevantApiError({ kind: 'http', status, title: 'Server title', traceId });
+  const reason = 'Cargo administrativo acordado';
+
+  it.each([
+    ['decide', () => decideOccReview(operationId, { submissionId, outcome: 'Approved' }, '"etag"'),
+      'No fue posible confirmar el resultado. Actualiza la cola y el detalle antes de intentarlo de nuevo.'],
+    ['add', () => addOccReviewCharge(operationId, { submissionId, serviceId, chargeId: serviceId, reason }, '"etag"'),
+      'No fue posible confirmar el ajuste. Actualiza el detalle antes de intentarlo de nuevo.'],
+    ['remove', () => removeOccReviewCharge(operationId, serviceId, { submissionId, reason }, '"etag"'),
+      'No fue posible confirmar el ajuste. Actualiza el detalle antes de intentarlo de nuevo.'],
+    ['exclusion', () => setOccReviewBillingExclusion(operationId, serviceId, { submissionId, excluded: true, reason },
+      '"etag"', key), 'No fue posible confirmar el ajuste. Actualiza el detalle antes de intentarlo de nuevo.'],
+    ['reopen', () => reopenOccReview(operationId, { submissionId, reason }, '"etag"', key),
+      'No fue posible confirmar la reapertura. Actualiza el detalle antes de intentarlo de nuevo.'],
+  ])('keeps «%s» unconfirmed after a 503 or a 504, with the reference of support', async (method, run, outcome) => {
+    const text = `Falló el servidor; no es tu conexión. ${outcome} Si sigue, avisa a soporte`;
+    mocks[method].mockRejectedValueOnce(failed(503, trace));
+    await expect(run()).rejects.toMatchObject({ status: 503, code: 'unknown-outcome',
+      message: `${text} con la referencia ${trace}.` });
+    mocks[method].mockRejectedValueOnce(failed(504, 'NullReferenceException at Elevant.Api'));
+    await expect(run()).rejects.toMatchObject({ status: 504, code: 'unknown-outcome', message: `${text}.` });
+  });
+
+  it('says a failed read is the server, with the reference, and nothing about a result', async () => {
+    mocks.queue.mockRejectedValueOnce(failed(500, trace));
+    await expect(loadOccReviewQueue(stationId)).rejects.toMatchObject({ status: 500, code: 'request-failed',
+      message: `Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia ${trace}.` });
+  });
+});

@@ -1,7 +1,7 @@
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { REVIEW_PROBLEM_MESSAGES } from '../features/review/reviewMessages';
-import { problemMessage } from './problemMessages';
+import { problemMessage, uncertainServerError } from './problemMessages';
 
 export class OccReviewServiceError extends Error {
   constructor(message, { status = null, code = 'request-failed' } = {}) {
@@ -20,7 +20,7 @@ const FORBIDDEN = 'No tiene permiso para revisar esta operación.';
 const FALLBACKS = {
   read: 'No fue posible cargar la revisión. Comprueba la conexión e intenta nuevamente.',
   decision: 'No fue posible confirmar el resultado. Actualiza la cola y el detalle antes de intentarlo de nuevo.',
-  adjust: 'No fue posible guardar el ajuste. Actualiza el detalle antes de intentarlo de nuevo.',
+  adjust: 'No fue posible confirmar el ajuste. Actualiza el detalle antes de intentarlo de nuevo.',
   reopen: 'No fue posible confirmar la reapertura. Actualiza el detalle antes de intentarlo de nuevo.',
 };
 const REASON_MESSAGES = {
@@ -51,17 +51,20 @@ function legacyCode(status, action) {
 /**
  * The failure in Spanish by its Problem Details code (3-H, 3-N02, 3-N11, 3-N29), keeping the status and the code the
  * screen reacts to. A write without an answer (network, 5xx, unreadable body) is an unknown outcome: the screen re-reads
- * the detail, and a retry of the same intent reuses its Idempotency-Key.
+ * the detail, and a retry of the same intent reuses its Idempotency-Key. After a 5xx the message keeps that the result is
+ * not confirmed and gives support the `traceId` when it came (10-dic); a failed read only says the server failed.
  */
 function safeError(error, action) {
   if (error?.name === 'AbortError') return error;
   const status = Number.isInteger(error?.status) ? error.status : null;
   if (status === 401) handleUnauthorizedResponse({ status: 401 });
   const serverCode = typeof error?.code === 'string' ? error.code : null;
-  const message = problemMessage({ status: status ?? undefined, code: serverCode ?? STATUS_CODES[status] },
+  const message = problemMessage({ status: status ?? undefined, code: serverCode ?? STATUS_CODES[status],
+    traceId: error?.traceId },
     { ...REVIEW_PROBLEM_MESSAGES, ...ACTION_MESSAGES[action],
       reason_required: REASON_MESSAGES[action] ?? REASON_MESSAGES.adjust },
-    { forbidden: FORBIDDEN, fallback: FALLBACKS[action] });
+    { register: 'tu', forbidden: FORBIDDEN, fallback: FALLBACKS[action],
+      ...(action !== 'read' && { serverError: uncertainServerError(FALLBACKS[action], { register: 'tu' }) }) });
   return new OccReviewServiceError(message, { status, code: serverCode ?? legacyCode(status, action) });
 }
 

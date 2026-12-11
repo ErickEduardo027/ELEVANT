@@ -2,7 +2,7 @@ import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { downloadFile } from '../utils/downloadFile';
 import { INVOICING_PROBLEM_MESSAGES } from './financeErrors';
-import { problemMessage } from './problemMessages';
+import { problemMessage, uncertainServerError } from './problemMessages';
 
 function client() {
   return createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
@@ -50,13 +50,16 @@ export async function downloadInvoiceDocument(invoiceId, fileName) {
 
 /** The code of a failure, or the first reason an older server sent instead. */
 const coded = error => (typeof error?.code === 'string' || typeof error?.reasons?.[0] !== 'string'
-  ? error : { status: error.status, code: error.reasons[0] });
+  ? error : { status: error.status, code: error.reasons[0], traceId: error.traceId });
+
+// After a 5xx, as after an answer that never came, nobody knows whether it was issued or closed: both say it (10-dic).
+const uncertain = outcome => ({ fallback: outcome, serverError: uncertainServerError(outcome) });
 
 /** Spanish text for why a selection could not be invoiced or closed; the server title is never shown. */
 export function invoicingError(error) {
   return problemMessage(coded(error), INVOICING_PROBLEM_MESSAGES, {
     forbidden: 'No tiene permiso para emitir facturas en esta estación.',
-    fallback: 'No se pudo confirmar la emisión. Puede reintentar: la misma selección conserva su clave y no duplica la factura.',
+    ...uncertain('No se pudo confirmar la emisión. Puede reintentar: la misma selección conserva su clave y no duplica la factura.'),
   });
 }
 
@@ -64,7 +67,7 @@ export function invoicingError(error) {
 export function closureError(error) {
   return problemMessage(coded(error), INVOICING_PROBLEM_MESSAGES, {
     forbidden: 'No tiene permiso para cerrar operaciones sin cargo en esta estación.',
-    fallback: 'No se pudo confirmar el cierre. Puede reintentar: el mismo motivo conserva su clave y no repite el cierre.',
+    ...uncertain('No se pudo confirmar el cierre. Puede reintentar: el mismo motivo conserva su clave y no repite el cierre.'),
   });
 }
 
