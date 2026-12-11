@@ -122,7 +122,17 @@ test.describe('map lab references', () => {
     expect(await page.evaluate(() => Object.keys(window.localStorage)
       .filter(key => key.startsWith('elevant-occ-map-layers:')))).toEqual([]);
 
-    // The ramp shows none of them: the legend explains the stands and the airfield alone.
+    // A layer somebody chose holds in every view of the screen (10 December 2026): the centrelines, switched off and on
+    // above, stay in the ramp, which does not draw them by itself. The references nobody touched follow the view.
+    await page.evaluate(() => window.__occMapLab.flyToPreset('ramp'));
+    await labIdle(page);
+    await expect(legend(page)).toBeVisible();
+    await expect(legendEntry(page, CENTRELINES)).toHaveCount(1);
+    for (const text of [RINGS, AIRPORT, NIGHT]) await expect(legendEntry(page, text), text).toHaveCount(0);
+    // With nothing chosen (the lab forgets its choices when it loads again) the ramp shows none of them: the legend
+    // explains the stands and the airfield alone.
+    await openLab(page, `scene=approach-references&t=${NOON}`);
+    await labIdle(page);
     await page.evaluate(() => window.__occMapLab.flyToPreset('ramp'));
     await labIdle(page);
     await expect(legend(page)).toBeVisible();
