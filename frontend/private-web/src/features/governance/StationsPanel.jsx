@@ -37,16 +37,21 @@ function useCommand(onDone, onConflict, onRefused) {
   return { busy, error, run };
 }
 
+// What the zone field says while it holds no zone, and the save waits on it.
+const ZONE_MISSING = 'Elija una zona horaria de la lista.';
+
 /**
  * The time zone of a station (10-dic): only an IANA zone of the list (timeZoneOptions.js), found by its name, its city or
  * its offset; never free text, which the API refuses. `saved` is the zone the station keeps, always offered. Its value
- * is '' while the text names no zone: the form then waits on this field (`focusZone`) instead of sending it.
+ * is '' while the text names no zone: the form then waits on this field (`focusZone`) instead of sending it, and the
+ * field says why (ZONE_MISSING) even once the Combobox drops its own problem (Esc, an emptied text). It is required, as
+ * the input it replaced was, without the asterisk that the panel's other fields lack.
  */
 function ZoneField({ id, value, saved = '', disabled, hint, onChange, label = 'Zona horaria (IANA)' }) {
   const options = useMemo(() => timeZoneOptions(saved), [saved]);
-  return <Combobox id={id} label={label} value={value} options={options} allowOther={false} register="usted"
-    disabled={disabled} hint={hint} placeholder="Busque por zona o ciudad, p. ej. Santo Domingo" inputClassName="px-3"
-    onChange={onChange} />;
+  return <Combobox id={id} label={label} value={value} options={options} allowOther={false} register="usted" required
+    requiredMark={false} disabled={disabled} hint={hint} error={value === '' ? ZONE_MISSING : undefined}
+    placeholder="Busque por zona o ciudad, p. ej. Santo Domingo" inputClassName="px-3" onChange={onChange} />;
 }
 
 const focusZone = id => document.getElementById(id)?.focus();

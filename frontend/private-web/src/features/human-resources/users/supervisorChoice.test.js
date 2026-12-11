@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../../../i18n/languageStore';
-import { NO_SUPERVISOR, closesSupervisionLoop, supervisorChoiceMessages, supervisorOptions, supervisorProblem }
-  from './supervisorChoice';
+import { NO_SUPERVISOR, closesSupervisionLoop, supervisorChoiceMessages, supervisorFieldError, supervisorOptions,
+  supervisorProblem } from './supervisorChoice';
 
 const leafPaths = (node, prefix = '') => Object.entries(node).flatMap(([key, value]) => (typeof value === 'object'
   ? leafPaths(value, `${prefix}${key}.`) : [`${prefix}${key}`])).sort();
@@ -44,5 +44,19 @@ describe('supervisorChoice', () => {
     expect(supervisorProblem(options, NO_SUPERVISOR)).toBe('');
     expect(supervisorOptions({ profiles: undefined, noSupervisorLabel: 'Sin supervisor', t }))
       .toEqual([{ value: NO_SUPERVISOR, label: 'Sin supervisor' }]);
+  });
+
+  it('says what the field lacks when it holds no option, in Spanish and in English, and why one cannot be chosen', () => {
+    const options = supervisorOptions({ profiles: [profile('ra-1', 'Ana'), profile('ra-2', 'Beto')], editingId: 'ra-2',
+      noSupervisorLabel: 'Sin supervisor', inactiveLinkedHint: 'Inactiva (relación existente)', t });
+    // '' is no option: only a text that named nobody leaves it, and the save waits on the field.
+    expect(supervisorFieldError(options, '', { t, noSupervisorLabel: 'Sin supervisor' }))
+      .toBe('Elige «Sin supervisor» o un agente de la lista.');
+    const en = createTranslator(supervisorChoiceMessages, 'en');
+    expect(supervisorFieldError(options, '', { t: en, noSupervisorLabel: 'No supervisor' }))
+      .toBe('Choose “No supervisor” or an agent from the list.');
+    expect(supervisorFieldError(options, 'ra-2', { t, noSupervisorLabel: 'Sin supervisor' })).toBe(t('reasons.self'));
+    expect(supervisorFieldError(options, NO_SUPERVISOR, { t, noSupervisorLabel: 'Sin supervisor' })).toBe('');
+    expect(supervisorFieldError(options, 'ra-1', { t, noSupervisorLabel: 'Sin supervisor' })).toBe('');
   });
 });

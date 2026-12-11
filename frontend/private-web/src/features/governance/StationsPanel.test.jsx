@@ -134,6 +134,47 @@ it('takes only a zone of the list: a text that names none waits on its field, an
     ianaTimeZone: 'America/Santo_Domingo' }, expect.any(String)));
 });
 
+it('says why a station waits on its zone even once the field dropped its own message, and announces it required', async () => {
+  const user = userEvent.setup();
+  listStations.mockResolvedValue({ stations: [sdq], availableAirports: [miami] });
+  render(<StationsPanel />);
+  const form = await screen.findByRole('form', { name: 'Nueva estación' });
+  fireEvent.change(within(form).getByLabelText('Código IATA'), { target: { value: 'MIA' } });
+  fireEvent.change(within(form).getByLabelText('Nombre'), { target: { value: 'AVIAM Miami' } });
+  const zone = zoneField(form, 'Zona horaria (IANA)');
+  // Required, as the input it replaced was, without the asterisk the panel's other fields lack.
+  expect(zone).toHaveAttribute('aria-required', 'true');
+  expect(screen.queryByText('*')).not.toBeInTheDocument();
+  // A text that names no zone, left; the list opened again and closed with Esc: the text and its message go, the
+  // field holds no zone, and it still says so. «Crear estación» waits there.
+  await user.clear(zone);
+  await user.type(zone, 'Marte/Olympus');
+  await user.tab();
+  expect(zone).toHaveAccessibleDescription('Elija una opción de la lista.');
+  await user.click(zone);
+  await user.keyboard('{Escape}');
+  expect(zone).toHaveValue('');
+  expect(zone).toHaveAccessibleDescription('Elija una zona horaria de la lista.');
+  expect(zone).toHaveAttribute('aria-invalid', 'true');
+  await user.click(within(form).getByRole('button', { name: 'Crear estación' }));
+  expect(createStation).not.toHaveBeenCalled();
+  expect(zone).toHaveFocus();
+
+  // A row: a rejected text emptied and left says the same, and its «Guardar» waits on the field.
+  const list = screen.getByRole('region', { name: 'Estaciones registradas' });
+  const rowZone = zoneField(list, 'Zona horaria de SDQ');
+  await user.clear(rowZone);
+  await user.type(rowZone, 'Nueva York');
+  await user.tab();
+  await user.clear(rowZone);
+  await user.tab();
+  expect(rowZone).toHaveValue('');
+  expect(rowZone).toHaveAccessibleDescription('Elija una zona horaria de la lista.');
+  await user.click(within(list).getByRole('button', { name: 'Guardar' }));
+  expect(updateStation).not.toHaveBeenCalled();
+  expect(rowZone).toHaveFocus();
+});
+
 it('shows the zone a station keeps even when the list lacks it, and saves a row only with a zone of the list', async () => {
   const user = userEvent.setup();
   const legacy = { ...sdq, ianaTimeZone: 'US/Eastern' };

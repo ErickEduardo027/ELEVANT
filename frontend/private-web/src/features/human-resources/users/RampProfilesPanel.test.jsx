@@ -232,6 +232,39 @@ it('never saves a supervisor text that names nobody: the field says so and takes
   expect(field).toHaveAttribute('aria-invalid', 'true');
 });
 
+it('still says why «Guardar perfil» waits once Esc or an emptied text took the rejected text away', async () => {
+  getRampProfiles.mockResolvedValue(supervisorDirectory());
+  const user = userEvent.setup();
+  render(<><RampProfilesPanel canEdit /><button type="button">Fuera</button></>);
+  await screen.findByText('Lucia Ramos');
+  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  const field = screen.getByRole('combobox', { name: 'Supervisor' });
+  await user.clear(field);
+  await user.type(field, 'Pedro');
+  await user.tab();
+  // The list opened again on the text and closed with Esc: the text and the field's own message go, and nothing is
+  // chosen. The field still says what to do, and the save waits on it.
+  await user.click(field);
+  await user.keyboard('{Escape}');
+  expect(field).toHaveValue('');
+  expect(field).toHaveAccessibleDescription('Elige «Sin supervisor» o un agente de la lista.');
+  expect(field).toHaveAttribute('aria-invalid', 'true');
+  await user.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  expect(saveRampProfile).not.toHaveBeenCalled();
+  expect(field).toHaveFocus();
+  // An emptied text left on the field ends the same way.
+  await user.type(field, 'Pedro');
+  await user.click(screen.getByRole('button', { name: 'Fuera' }));
+  await user.clear(field);
+  await user.click(screen.getByRole('button', { name: 'Fuera' }));
+  expect(field).toHaveValue('');
+  expect(field).toHaveAccessibleDescription('Elige «Sin supervisor» o un agente de la lista.');
+  // «Sin supervisor» is a choice like any other: the field takes it and has nothing more to say.
+  await user.click(field);
+  await user.click(screen.getByRole('option', { name: 'Sin supervisor' }));
+  expect(field).not.toHaveAttribute('aria-invalid');
+});
+
 it('hides a previously visible profile after an authorized revalidation fails', async () => {
   getRampProfiles.mockResolvedValueOnce({ profiles: [{ id: 'old-profile', firstName: 'Old', lastName: 'Agent',
     employeeNumber: 'RA-OLD', category: 'Rampa', hireDate: '2026-01-01', stations: [], isActive: true, hasAccount: true }],

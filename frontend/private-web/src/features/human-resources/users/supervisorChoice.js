@@ -12,6 +12,8 @@ export const NO_SUPERVISOR = 'none';
 export const supervisorChoiceMessages = {
   es: {
     placeholder: 'Busca por nombre o número de empleado',
+    // The field holds no option (a text that named nobody, then Esc or an emptied text): «Guardar perfil» waits on it.
+    missing: 'Elige «{none}» o un agente de la lista.',
     groups: { eligible: 'Pueden supervisar', unavailable: 'No se pueden elegir' },
     reasons: {
       self: 'Es el agente que editas: nadie se supervisa a sí mismo.',
@@ -21,6 +23,7 @@ export const supervisorChoiceMessages = {
   },
   en: {
     placeholder: 'Search by name or employee number',
+    missing: 'Choose “{none}” or an agent from the list.',
     groups: { eligible: 'Can supervise', unavailable: 'Cannot be chosen' },
     reasons: {
       self: 'This is the agent you are editing: nobody supervises themselves.',
@@ -79,4 +82,15 @@ export function supervisorOptions({ profiles, editingId, persistedSupervisorId, 
 export function supervisorProblem(options, value) {
   const chosen = value ? options.find(option => option.value === value) : null;
   return chosen?.disabled ? chosen.reason : '';
+}
+
+/**
+ * What the field says while «Guardar perfil» cannot take it, or '': no option at all (the value '', which only a text
+ * that named nobody leaves: once the Combobox drops its own problem, with Esc or an emptied text, this still says why
+ * the save waits; 10 de diciembre de 2026), or one that cannot be chosen (supervisorProblem). `t` translates
+ * supervisorChoiceMessages and `noSupervisorLabel` is the label of «Sin supervisor».
+ */
+export function supervisorFieldError(options, value, { t, noSupervisorLabel }) {
+  if (value === '') return t('missing', { none: noSupervisorLabel });
+  return supervisorProblem(options, value);
 }

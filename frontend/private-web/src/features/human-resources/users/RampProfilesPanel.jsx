@@ -7,7 +7,7 @@ import FileDropField from '../../../components/FileDropField';
 import PrivateMediaImage from '../../../components/PrivateMediaImage';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { rampProfilesPanelMessages } from './rampProfilesPanelMessages';
-import { NO_SUPERVISOR, supervisorChoiceMessages, supervisorOptions, supervisorProblem } from './supervisorChoice';
+import { NO_SUPERVISOR, supervisorChoiceMessages, supervisorFieldError, supervisorOptions } from './supervisorChoice';
 import { businessToday } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 
@@ -134,6 +134,10 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
   const supervisorChoices = useMemo(() => supervisorOptions({ profiles: directory, editingId, persistedSupervisorId,
     noSupervisorLabel: t('noSupervisor'), inactiveLinkedHint: t('inactiveSupervisor'), t: tSupervisor }),
   [directory, editingId, persistedSupervisorId, t, tSupervisor]);
+  // Why the field cannot be saved, under it: no option at all (even once the field drops its own problem), or one
+  // that cannot be chosen.
+  const supervisorError = supervisorFieldError(supervisorChoices, form.supervisorProfileId,
+    { t: tSupervisor, noSupervisorLabel: t('noSupervisor') });
 
   function edit(profile) {
     setAvatar(null);
@@ -170,7 +174,7 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
     }
     // A supervisor field whose text names nobody, or names someone who cannot supervise, says why next to it: the save
     // waits there instead of clearing or sending it.
-    if (form.supervisorProfileId === '' || supervisorProblem(supervisorChoices, form.supervisorProfileId)) {
+    if (supervisorError) {
       document.getElementById(supervisorFieldId)?.focus();
       return;
     }
@@ -248,7 +252,7 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
         {/* Only an option of the list (10-dic): who can supervise, and everyone else with the reason they cannot. */}
         <Combobox id={supervisorFieldId} label={t('supervisor')} className="mt-4" value={form.supervisorProfileId}
           options={supervisorChoices} allowOther={false} placeholder={tSupervisor('placeholder')}
-          error={supervisorProblem(supervisorChoices, form.supervisorProfileId) || undefined}
+          error={supervisorError || undefined}
           onChange={value => setForm(current => ({ ...current, supervisorProfileId: value }))} />
         {editingId && <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={form.isActive} onChange={event => setForm(current => ({ ...current, isActive: event.target.checked }))} />{t('profileActive')}</label>}
         <div className="mt-5 flex gap-2"><button disabled={busy || !catalog} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{t('save')}</button><button type="button" onClick={close} className="rounded-lg border px-4 py-2 text-sm">{t('cancel')}</button></div>
