@@ -1489,7 +1489,10 @@ escriben. Las ocho y las primitivas de `occ-ui` pintan solo con los tokens
     ([textos](../../frontend/private-web/src/features/position-coverage/coverageProblems.js)).
   - «Liberar» una cobertura y «Quitar» una regla de posiciones combinadas
     piden confirmación, empiezan en «Cancelar» y confirman en la pila de avisos
-    del OCC; el foco del teclado sigue en el panel cuando su botón desaparece.
+    del OCC. El foco del teclado sigue en el panel cuando su botón desaparece o
+    se deshabilita, también si lo hace la relectura que sigue a un rechazo.
+  - Elegir a otro agente vacía las posiciones, el mentor, el vehículo y el
+    rechazo del anterior, también cuando una relectura dejó de listarlo.
   - Enlaces con contexto: la pantalla abre la fecha, la terminal y el agente de
     `?date=&terminal=&agent=`
     ([enlace](../../frontend/private-web/src/features/position-coverage/coverageLink.js));
