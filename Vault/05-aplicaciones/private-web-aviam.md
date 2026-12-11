@@ -3955,6 +3955,63 @@ Humana, «Estaciones» y Contratos necesitan otras sesiones y solo los cubren su
 pruebas de componentes. El paso de la fase 2 necesita la pila completa y solo
 se revisó leyéndolo. Nada de esto se ha comprobado en el VPS.
 
+## Horarios, fallos del servidor y botones con motivo (10 de diciembre de 2026)
+
+Rama `fix/horarios-y-validaciones`, carril L4 de los arreglos aprobados el 10 de
+diciembre de 2026. Sin desplegar: nada de esto se ha comprobado en el VPS.
+
+- **Un fallo del servidor ya no se lee como un fallo de conexión.**
+  [`problemMessages.js`](../../frontend/private-web/src/services/problemMessages.js)
+  responde así a un `5xx` sin código del área: «Falló el servidor; no es su
+  conexión. Intente de nuevo y, si sigue, avise a soporte.». Si la Problem
+  Details trae un `traceId` con forma de identificador, añade «con la
+  referencia …». Las pantallas que piden `register: 'tu'` lo dicen en tú.
+- **«Revise la conexión e intente de nuevo»** queda solo para la llamada que no
+  tuvo respuesta: red, sin estado o `408`.
+- **Los demás códigos.** El `412` se explica como una versión vieja; el `422`,
+  como datos que revisar; el `428`, como la versión que falta. El `429` pide
+  esperar. Cualquier otro `4xx` dice que el servidor no aceptó la solicitud.
+- **Planificación** escribe la falla en su idioma y con lo que no se pudo leer
+  (`planningServerError`): «Referencia para soporte: …».
+- **Ningún botón deshabilitado queda mudo** en Planificación, Revisión, Gestión
+  Humana, Contratos y Finanzas.
+  - El motivo se escribe junto al botón:
+    [`DisabledReason`](../../frontend/private-web/src/components/DisabledReason.jsx)
+    o `disabledReason` de `OccButton`. El botón lo nombra con
+    `aria-describedby`.
+  - Un comando en curso no muestra motivo.
+  - Las condiciones que habilitan cada botón no cambiaron.
+  - Ejemplos:
+    - «Nuevo vuelo» cuando la planificación del día no se pudo leer.
+    - «Validar asistencia»: qué aporte falta y dónde se registra.
+    - «Enviar a Finanzas»: los requisitos de «Antes de enviar a Finanzas».
+    - «Verificar» un permiso vencido: se rechaza para que la aerolínea envíe
+      uno vigente.
+    - «Confirmar aplicaciones» de un pago: los importes que no caben.
+    - «Clausura pendiente»: Contratos aún no decide.
+- **Horarios validados en el campo antes de enviar.**
+  - El horario semanal de Gestión Humana avisa de solapes con el turno del día
+    anterior o del siguiente, del cruce de la medianoche y de más de 16 horas.
+  - Planificación avisa en el turno del día y en las horas del vuelo
+    ([Opciones OCC de turno por vuelo](occ-turnos-vuelo.md)).
+  - Las reglas compartidas viven en
+    [`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
+
+**Brecha conocida.** Estas pantallas aún no piden el trato tú, así que su
+mensaje de fallo del servidor sale en usted, como ya salían sus textos
+comunes de `404`, `409` y `400`:
+
+- dispositivos;
+- datos maestros;
+- posiciones;
+- vuelos del proveedor;
+- reportes de OCC;
+- cobertura;
+- la configuración y los reportes verificados de Gestión Humana.
+
+Se verificó con pruebas de componentes. No se revisó en el VPS, y nada de esto
+acredita un despliegue.
+
 ## Estado de integración
 
 | Capa | Actual | Límite |
