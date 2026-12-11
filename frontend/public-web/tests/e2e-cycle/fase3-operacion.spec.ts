@@ -57,6 +57,15 @@ const minuteAt = (minutesFromNow: number) =>
 /** The flight dialogs take the station's local time (hueco 3-N19): Santo Domingo is UTC−4 all year, without DST. */
 const stationInput = (iso: string) => new Date(Date.parse(iso) - 4 * 60 * MINUTE).toISOString().slice(0, 16);
 const stationDay = (iso: string) => stationInput(iso).slice(0, 10);
+/**
+ * Chooses in an exact list (10-dic): the text names one option, Enter takes it and the field then shows its whole label.
+ * Find the field by its combobox role: its open button repeats the label.
+ */
+async function choose(field: ReturnType<Page["locator"]>, text: string, chosen: string | RegExp = text) {
+  await field.fill(text);
+  await field.press("Enter");
+  await expect(field).toHaveValue(chosen);
+}
 /** Hueco 3-N27: the operation code is the station, its local day and a number of that day. */
 const READABLE_CODE = /^PUJ-\d{8}-\d{3,}$/;
 const isOpen = (status: string) => !["Cancelled", "Diverted", "Completed"].includes(status);
@@ -328,13 +337,7 @@ test("OCC registra el vuelo de la aerolínea desde Planificación", async ({ pag
   await page.getByRole("button", { name: "Nuevo vuelo" }).click();
   const dialog = page.getByRole("dialog", { name: "Nuevo vuelo" });
   const optionsRead = () => expect(dialog.getByText("Consultando contratos y aeropuertos…")).toBeHidden();
-  // The airline, the airports and the stand are chosen in exact lists (10-dic): the text names one option, Enter takes
-  // it and the field then shows the option's whole label. The lists hold the options of the date once they are read.
-  const choose = async (field: ReturnType<Page["locator"]>, text: string, chosen: string | RegExp = text) => {
-    await field.fill(text);
-    await field.press("Enter");
-    await expect(field).toHaveValue(chosen);
-  };
+  // The airline, the airports and the stand are exact lists, which hold the options of the date once they are read.
   await optionsRead();
   await dialog.getByLabel("Fecha operativa").fill(localDay());
   await optionsRead();
@@ -803,8 +806,8 @@ test("hueco 3-E · OCC ajusta el turno del día de un agente", async ({ page }) 
   await openFlight(page, flight.operationCode);
   const programming = page.getByRole("form", { name: "Programación de turno" });
   await expect(programming).toBeVisible();
-  const agents = programming.getByLabel("Agente para turno");
-  await agents.selectOption((await agents.locator("option").filter({ hasText: AGENT }).getAttribute("value"))!);
+  // Looked up in the page: the form takes another name as soon as it reads the agent's shift of the day.
+  await choose(page.getByRole("combobox", { name: /^Agente para turno/ }), AGENT);
   const adjust = page.getByRole("form", { name: "Ajustar turno del día" });
   await expect(adjust).toContainText(`Turno actual: ${original.start}–${original.end}`);
   // The proposal widens the shift until it covers the flight.
@@ -915,7 +918,7 @@ test("hueco 3-F · OCC pasa una operación iniciada a otro agente (relevo)", asy
   if (eligible.length > 0) {
     // Another agent of the station takes it: the operation keeps its status and the agent's tablet lets it go.
     const target = eligible[0]!;
-    await handover.getByLabel("Agente que recibe la operación").selectOption(target.id);
+    await choose(handover.getByRole("combobox", { name: /^Agente que recibe la operación/ }), target.displayName);
     await handover.getByLabel("Motivo del relevo").fill(reason);
     await handover.getByRole("button", { name: "Relevar agente" }).click();
     await expect(page.getByText(`Operación relevada a ${target.displayName}.`)).toBeVisible();
