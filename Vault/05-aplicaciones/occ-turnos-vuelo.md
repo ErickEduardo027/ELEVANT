@@ -58,27 +58,34 @@ Fuentes: [panel de asignación](../../frontend/private-web/src/features/planning
 
 *En la rama `fix/horarios-y-validaciones` (carril L4 de los arreglos del 10 de diciembre de 2026, sin desplegar ni probar en el VPS).*
 
-**«Programar / Ajustar turno del día».** El formulario avisa en el campo antes de enviar lo que el servidor rechazaría: inicio igual al fin, más de 16 horas y el cruce de la medianoche, con la hora en que termina. Con las horas de ambos, dice si el turno cubre la operación del vuelo, como `OccShiftCoveragePolicy` y también al ajustar: «El turno termina a las 13:00 y la operación del vuelo, a las 14:30: extienda el fin hasta las 14:30 o más tarde». El botón dice qué espera y no envía horas que el servidor rechaza, una operación de otro día ni un vuelo sin horario. El agente se elige en una lista exacta que también nombra, deshabilitados y con su motivo, a los agentes que un turno no habilita. Cada elección vuelve a leer su turno. «Relevar agente» usa la misma lista. Las reglas de horas son las compartidas de [`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
+**«Programar turno» y «Ajustar turno del día».** El formulario avisa en el campo, antes de enviar, de lo que el servidor rechazaría: inicio igual al fin o más de 16 horas. Si el turno cruza la medianoche, dice a qué hora termina. También compara el turno con la operación del vuelo, como `OccShiftCoveragePolicy`, y lo dice con las dos horas: «El turno termina a las 13:00 y la operación del vuelo, a las 14:30: extienda el fin hasta las 14:30 o más tarde.». El botón dice qué espera y no envía horas que el servidor rechazaría, una operación de otro día ni un vuelo sin horario. El agente se elige en una lista exacta que también nombra, deshabilitados y con su motivo, a los agentes que un turno no habilita; cada elección vuelve a leer su turno. «Relevar agente» usa el mismo tipo de lista. Las reglas de horas son las compartidas de [`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
 
-**«Editar vuelo» y «Nuevo vuelo».** Muestran un error por campo antes de enviar ([`flightFormRules.js`](../../frontend/private-web/src/features/planning/flightFormRules.js)):
+**«Editar vuelo» y «Nuevo vuelo».** Muestran un error por campo antes de enviar ([`flightFormRules.js`](../../frontend/private-web/src/features/planning/components/flightFormRules.js)):
 
 - un número de vuelo con algo que no sea letra o número, o con más de 16 o menos de 2 caracteres sin contar los espacios;
 - una salida antes de la llegada o a la misma hora;
 - más de 24 horas en tierra;
 - una hora vacía o inválida;
-- un motivo corto.
+- en «Editar vuelo», un motivo corto.
 
-Los aeropuertos se eligen en una lista exacta del catálogo de la estación, sin el aeropuerto de la estación. «Editar vuelo» dice a qué día operativo pasa una llegada movida y no guarda un cambio que no cambia nada. «Nuevo vuelo» elige aerolínea, posición, tipo de avión y aeropuertos en listas exactas, y exige la llegada en el día local de la fecha operativa.
+Los aeropuertos se eligen en una lista exacta del catálogo de la estación, sin el aeropuerto de la propia estación. «Editar vuelo» dice a qué día operativo pasa una llegada movida y no guarda un cambio que no cambia nada. «Nuevo vuelo» elige aerolínea, posición, tipo de avión y aeropuertos en listas exactas, y exige la llegada en el día local de la fecha operativa.
 
 **Respuestas del servidor.**
 
-- Un `409` sin código se explica con las horas enviadas. El `404` y el `400` tienen su propio mensaje.
-- «Reintente con los mismos datos» aparece solo cuando la respuesta no llegó.
-- Un `5xx` ya no se lee como un problema de conexión: «Falló el servidor; no es su conexión. Intente de nuevo con los mismos datos y, si sigue, avise a soporte.». Si la Problem Details trae `traceId`, el mensaje termina con «Referencia para soporte: …».
-- Los paneles del cajón que leen datos anteponen lo que no se pudo leer, por ejemplo «No fue posible consultar los agentes relevados.» ([`planningServerError`](../../frontend/private-web/src/features/planning/planningMessages.js)).
+- En «Programar turno» y «Nuevo vuelo», un `409` sin código se explica con las horas enviadas; el `404` y el `400` tienen su propio mensaje.
+- «Reintente con los mismos datos para comprobar…» queda, en esos dos formularios y en «Ajustar turno del día», para la respuesta que no llegó.
+- Un `5xx` ya no se lee como un problema de conexión: «Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.». Al programar o ajustar un turno y al crear un vuelo pide intentar «con los mismos datos».
+- Si la Problem Details trae `traceId`, el mensaje termina con «Referencia para soporte: …» al editar, cancelar o desviar un vuelo, ajustar un turno, liberar o relevar a un agente y dar de alta una aerolínea charter, y en las lecturas de agentes del cajón ([`planningServerError`](../../frontend/private-web/src/features/planning/planningMessages.js)). Esas lecturas anteponen lo que no se pudo leer: «No fue posible consultar los agentes relevados.».
+- Si falla la lectura del día, el panel dice «Intente de nuevo; si sigue, avise a soporte.», sin culpar a la conexión.
 
-**Barra de Planificación.** «Nuevo vuelo» e «Importar vuelos» escriben bajo la barra por qué esperan, una sola vez para los dos: elegir la estación y la fecha, la planificación del día que aún carga o que no se pudo leer («pulse «Actualizar»») o un acceso que no permite planificar. Las condiciones que los habilitan no cambiaron.
+**Barra de Planificación.** «Nuevo vuelo» e «Importar vuelos» escriben bajo la barra por qué esperan, una sola vez cuando el motivo es el mismo. Los dos necesitan la estación y la fecha. «Nuevo vuelo» espera además la planificación del día: dice si aún carga, si no se pudo leer (hay que pulsar «Actualizar») o si el acceso no permite planificar. Las condiciones que habilitan los dos botones no cambiaron.
 
-Esta sección se verificó con pruebas de componentes. Planificación también tiene una spec occ que lee el día con un `500` ([`planning.screens.spec.mjs`](../../frontend/private-web/tests/visual/occ/planning.screens.spec.mjs)).
+**Límites conocidos.** Dependen de archivos que este carril no toca.
+
+- «Programar turno», «Nuevo vuelo» y la lectura del día no muestran la referencia para soporte: [`planningService.js`](../../frontend/private-web/src/services/planningService.js) no conserva el `traceId`.
+- Si la red falla al abrir o guardar «Editar vuelo», al cancelar o desviar un vuelo o al dar de alta una aerolínea charter, el aviso habla de datos inválidos («Revise los números de vuelo, los aeropuertos y las horas…»), porque `planningService.js` lee ese fallo como un envío mal formado. Pasa lo mismo al liberar o relevar a un agente, por [`occCoverageService.js`](../../frontend/private-web/src/services/occCoverageService.js).
+- El panel del día no distingue un fallo del servidor de uno de red.
+
+Esta sección se verificó con pruebas de componentes. La spec occ que lee el día con un `500` ([`planning.screens.spec.mjs`](../../frontend/private-web/tests/visual/occ/planning.screens.spec.mjs)) está escrita, pero aún no se ha ejecutado.
 
 Esta nota verifica código del commit indicado, **no** una promoción ni una prueba de navegador en el VPS. El resto del diseño de turnos, asistencia compartida y documentación operativa continúa en la [especificación aprobada](../../docs/superpowers/specs/2026-10-04-human-resources-operational-interviews-design.md).
