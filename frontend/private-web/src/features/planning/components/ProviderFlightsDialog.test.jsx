@@ -34,6 +34,22 @@ const problem = (status, code, reasons = []) => Object.assign(new Error('The pro
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+it('says «Importar escala» waits for the departure until one is chosen (10-dic)', async () => {
+  getManualTurnaroundOptions.mockResolvedValue(options);
+  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161'), leg('dep', 'Departure', 'ZZ162')]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
+
+  const arrivals = await screen.findByRole('list', { name: 'Llegadas propuestas' });
+  const button = await within(arrivals).findByRole('button', { name: 'Importar escala' });
+  expect(button).toBeDisabled();
+  expect(document.getElementById(button.getAttribute('aria-describedby')))
+    .toHaveTextContent('Elige en «Sale como» la salida con la que el avión deja la estación.');
+  fireEvent.change(within(arrivals).getByLabelText('Sale como'), { target: { value: 'dep' } });
+  expect(button).toBeEnabled();
+  expect(button).not.toHaveAttribute('aria-describedby');
+  expect(within(arrivals).queryByText(/la salida con la que el avión deja la estación/)).not.toBeInTheDocument();
+});
+
 it('imports an arrival with its suggested departure, type and a stand, with the versions and a key', async () => {
   getManualTurnaroundOptions.mockResolvedValue(options);
   loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { suggestedDepartureId: 'dep', suggestedAircraftTypeId: 't-a320' }),

@@ -4,6 +4,7 @@ import { useAviationReferenceService } from '../../aviation-reference/AviationRe
 import { providerArrivalStatusKey } from '../../dashboard/noc/boardModel';
 import { consoleMessages } from '../../dashboard/noc/consoleMessages';
 import TitledSelect from '../../../components/TitledSelect';
+import DisabledReason from '../../../components/DisabledReason';
 import DemoTag from '../../occ-ui/DemoTag';
 import { formatClock } from '../../occ-ui/occTime';
 import {
@@ -358,12 +359,17 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
                               ...stands.map(stand => ({ value: stand.id, label: standLabel(stand) }))]} /></label>
                       </>}
                       <button type="button" className={primaryClass} disabled={Boolean(busy) || catalogLoading || !choice.departureId}
+                        aria-describedby={!busy && !catalogLoading && !choice.departureId ? `import-reason-${arrival.proposalId}` : undefined}
                         onClick={() => void importArrival(arrival)}>
                         {busy === `import-${arrival.proposalId}` ? 'Importando…' : catalogLoading ? 'Cargando posiciones…'
                           : view === 'Charter' ? 'Importar como charter' : 'Importar escala'}</button>
                       <button type="button" className={buttonClass} disabled={Boolean(busy)}
                         onClick={() => void dismiss(arrival)}>Descartar</button>
                       {!arrival.counterpartKnown && <p className="text-xs text-status-warning">Aeropuerto de origen aún desconocido.</p>}
+                      {/* 10-dic: the import says what it waits for, never a silent disabled button. */}
+                      <DisabledReason id={`import-reason-${arrival.proposalId}`} className="basis-full"
+                        reason={!busy && !catalogLoading && !choice.departureId
+                          ? 'Elige en «Sale como» la salida con la que el avión deja la estación.' : null} />
                     </div>}
                   </li>;
                 })}

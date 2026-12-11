@@ -5,6 +5,9 @@ export const planningMessages = {
       title: 'Planificación Operativa',
       subtitle: 'Consulte las escalas, sus tramos y los recursos operativos autorizados para cada estación.',
       unavailable: 'Elija una estación y una fecha de su alcance para planificar.',
+      waitPlanning: 'Espere a que cargue la planificación del día.',
+      planningFailed: 'La planificación del día no se pudo leer: pulse «Actualizar».',
+      noAccess: 'Su acceso no permite planificar en esta estación.',
       newFlight: 'Nuevo vuelo',
       importFlights: 'Importar vuelos',
       refresh: 'Actualizar',
@@ -97,6 +100,7 @@ export const planningMessages = {
       noStands: 'Aún no hay vuelos con posición asignada ese día.',
       unassigned: 'Vuelos sin posición ({count})',
       allAssigned: 'Todos los vuelos del día tienen posición.',
+      outsideList: 'No está en la lista de vuelos que se muestra: revise los filtros para abrirlo.',
     },
     empty: {
       noFlightsTitle: 'Sin vuelos programados',
@@ -493,6 +497,8 @@ export const planningMessages = {
       retryPending: 'Reintentar misma intención',
       saveCurrent: 'Guardar con versión actual',
       save: 'Guardar observación OCC',
+      waitRead: 'Espera a que se lean los aportes de la asistencia.',
+      readAgain: 'Los aportes no se pudieron leer: pulsa «Actualizar aportes».',
       refresh: 'Actualizar aportes',
     },
     manual: {
@@ -578,6 +584,9 @@ export const planningMessages = {
       title: 'Operational Planning',
       subtitle: 'Review turnarounds, their flight legs, and the operational resources authorized for each station.',
       unavailable: 'Choose a station and a date within your scope to plan.',
+      waitPlanning: "Wait for the day's planning to load.",
+      planningFailed: "The day's planning could not be read: press “Refresh”.",
+      noAccess: 'Your access does not allow planning at this station.',
       newFlight: 'New flight',
       importFlights: 'Import flights',
       refresh: 'Refresh',
@@ -670,6 +679,7 @@ export const planningMessages = {
       noStands: 'No flights have a stand that day yet.',
       unassigned: 'Flights without a stand ({count})',
       allAssigned: 'Every flight of the day has a stand.',
+      outsideList: 'It is not in the flight list shown: check the filters to open it.',
     },
     empty: {
       noFlightsTitle: 'No scheduled flights',
@@ -1051,6 +1061,8 @@ export const planningMessages = {
       retryPending: 'Retry same intent',
       saveCurrent: 'Save with current version',
       save: 'Save OCC observation',
+      waitRead: 'Wait for the attendance inputs to load.',
+      readAgain: 'The inputs could not be read: press “Refresh inputs”.',
       refresh: 'Refresh inputs',
     },
     manual: {

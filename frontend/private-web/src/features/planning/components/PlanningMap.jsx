@@ -14,6 +14,7 @@ import StandDetailFacts from '../../maps/ui/StandDetailFacts';
 import { formatClock } from '../../occ-ui/occTime';
 import { useMdpcWeather } from '../../weather/useMdpcWeather';
 import { planningMessages } from '../planningMessages';
+import DisabledReason from '../../../components/DisabledReason';
 
 // MapLibre needs the browser: the map loads only on the client.
 const PositionMap = dynamic(() => import('../../positions-map/components/PositionMap'), {
@@ -93,15 +94,22 @@ function PlanningMapView({ stationId, date, flights = [], timeZone, onSelectFlig
   if (state.status === 'loading') return <p role="status" className={`${panelClass} p-5 text-sm`}>{t('map.loading')}</p>;
   if (state.status === 'error') return <p role="alert" className={`${panelClass} p-5 text-sm text-status-danger`}>{state.error.message}</p>;
 
-  const flightButton = item => (
-    <li key={item.turnaroundId}>
-      <button type="button" disabled={!plannedIds.has(item.turnaroundId)} onClick={() => onSelectFlight?.(item.turnaroundId)}
-        className="w-full rounded-lg px-2 py-1.5 text-left text-xs hover:bg-accent-600/10 disabled:opacity-60">
-        <span className="font-semibold">{item.arrivalFlightNumber ?? item.departureFlightNumber ?? item.operationCode}</span>
-        {' · '}{item.airlineName}{' · '}{time(item.arrivalScheduledAt ?? item.departureScheduledAt, timeZone)}
-      </button>
-    </li>
-  );
+  // 10-dic: a flight the list does not show (the filters) says why it does not open, never a silent disabled button.
+  const flightButton = item => {
+    const outside = !plannedIds.has(item.turnaroundId);
+    const reasonId = `planning-map-outside-${item.turnaroundId}`;
+    return (
+      <li key={item.turnaroundId}>
+        <button type="button" disabled={outside} onClick={() => onSelectFlight?.(item.turnaroundId)}
+          aria-describedby={outside ? reasonId : undefined}
+          className="w-full rounded-lg px-2 py-1.5 text-left text-xs hover:bg-accent-600/10 disabled:opacity-60">
+          <span className="font-semibold">{item.arrivalFlightNumber ?? item.departureFlightNumber ?? item.operationCode}</span>
+          {' · '}{item.airlineName}{' · '}{time(item.arrivalScheduledAt ?? item.departureScheduledAt, timeZone)}
+        </button>
+        <DisabledReason id={reasonId} reason={outside ? t('map.outsideList') : null} className="px-2" />
+      </li>
+    );
+  };
 
   return (
     <section aria-label={t('map.label')} className="grid gap-4 lg:grid-cols-[7fr_minmax(16rem,3fr)]">
