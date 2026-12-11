@@ -15,8 +15,12 @@ describe('translateReadyContractsError', () => {
     // 10-dic: a call without an answer is the connection, a 5xx the server; neither is the date.
     expect(translateReadyContractsError(new TypeError('Failed to fetch')).message).toBe('No se pudieron cargar los contratos '
       + 'listos: no llegó la respuesta del servidor. Revisa la conexión e intenta de nuevo.');
-    expect(translateReadyContractsError({ status: 500, traceId: '00-4bf92f35-01' }).message).toBe('Falló el servidor; no es tu '
-      + 'conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35-01.');
+    expect(translateReadyContractsError({ status: 500, traceId: '00-4bf92f35-01' }).message).toBe('No se pudieron cargar los '
+      + 'contratos listos. Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia '
+      + '00-4bf92f35-01.');
+    expect(translateReadyContractsError({ status: 500 }).message).toBe('No se pudieron cargar los contratos listos. Falló el '
+      + 'servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
+    expect(translateReadyContractsError({ status: 429 }).message).toMatch(/^No se pudieron cargar los contratos listos\. \S/);
     const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
     expect(translateReadyContractsError(abort)).toBe(abort);
   });
