@@ -21,6 +21,14 @@ describe('translateReadyContractsError', () => {
     expect(translateReadyContractsError({ status: 500 }).message).toBe('No se pudieron cargar los contratos listos. Falló el '
       + 'servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
     expect(translateReadyContractsError({ status: 429 }).message).toMatch(/^No se pudieron cargar los contratos listos\. \S/);
+    // 11-dic: a 408 is the connection, said once; an answer this web cannot read is not the connection.
+    expect(translateReadyContractsError({ status: 408 }).message).toBe('No se pudieron cargar los contratos listos: no llegó '
+      + 'la respuesta del servidor. Revisa la conexión e intenta de nuevo.');
+    expect(translateReadyContractsError({ status: 200, kind: 'malformed-response' }).message).toBe('No se pudieron cargar '
+      + 'los contratos listos: la respuesta del servidor no se pudo leer. Avisa a soporte.');
+    expect(translateReadyContractsError({ status: 200, kind: 'malformed-response', traceId: '00-4bf92f35-01' }).message)
+      .toBe('No se pudieron cargar los contratos listos: la respuesta del servidor no se pudo leer. Avisa a soporte con la '
+      + 'referencia 00-4bf92f35-01.');
     const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
     expect(translateReadyContractsError(abort)).toBe(abort);
   });
