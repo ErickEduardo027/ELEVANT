@@ -668,26 +668,39 @@ internal sealed class EfGovernanceStore(
         });
     }
 
+    /// <summary>
+    /// The superadministrator's earlier route: the same temporary password as the department's users (10-dic, without
+    /// Identity reset tokens), which also clears the lockout and ends the account's sessions. It reaches AVIAM's staff
+    /// only (an active internal membership of the operator), as the departments' lists do: an airline client's account
+    /// has its own route, which closes a pending invitation and takes an Idempotency-Key and a version, so here it is
+    /// not_found. The caller's own account is protected_user, as when deactivating it, and so is another
+    /// superadministrator's, which the departments' lists leave out: whoever sets a temporary password knows it.
+    /// </summary>
     private async Task<GovernanceResult> ResetPasswordCoreAsync(Guid actorId,
         Guid userId, string temporaryPassword, CancellationToken cancellationToken)
     {
         if (!await IsSuperAdminAsync(actorId, cancellationToken))
             return GovernanceResult.Failed(GovernanceFailure.Forbidden);
-        if (string.IsNullOrWhiteSpace(temporaryPassword))
-            return GovernanceResult.Failed(GovernanceFailure.Invalid);
-        var user = await context.Users.SingleOrDefaultAsync(item => item.PublicId == userId,
-            cancellationToken);
-        if (user is null) return GovernanceResult.Failed(GovernanceFailure.NotFound);
-        var token = await userManager.GeneratePasswordResetTokenAsync(user);
-        var result = await userManager.ResetPasswordAsync(user, token, temporaryPassword);
-        if (!result.Succeeded) return GovernanceResult.Failed(GovernanceFailure.Invalid);
-        user.MustChangePassword = true;
-        user.UpdatedAt = DateTimeOffset.UtcNow;
-        await userManager.UpdateSecurityStampAsync(user);
-        await AuditAsync(actorId, "governance.user.password_reset", "iam.accounts",
-            user.PublicId, null, cancellationToken);
-        await context.SaveChangesAsync(cancellationToken);
-        return GovernanceResult.Success(user.PublicId);
+        if (actorId == userId) return GovernanceResult.Failed(GovernanceFailure.Protected);
+        var accountId = await context.Users.AsNoTracking().Where(item => item.PublicId == userId)
+            .Select(item => (long?)item.Id).SingleOrDefaultAsync(cancellationToken);
+        if (accountId is not long id) return GovernanceResult.Failed(GovernanceFailure.NotFound);
+        var aviamStaff = await (from membership in context.OrganizationMemberships.AsNoTracking()
+                                join organization in context.Organizations.AsNoTracking()
+                                    on membership.OrganizationId equals organization.Id
+                                where membership.AccountId == id && membership.Kind == MembershipKind.InternalStaff &&
+                                    membership.Status == MembershipStatus.Active &&
+                                    organization.Type == OrganizationType.AviamOperator
+                                select membership.Id).AnyAsync(cancellationToken);
+        if (!aviamStaff) return GovernanceResult.Failed(GovernanceFailure.NotFound);
+        var superAdministrator = await (from link in context.Set<IdentityUserRole<long>>().AsNoTracking()
+                                        join role in context.Roles.AsNoTracking() on link.RoleId equals role.Id
+                                        where link.UserId == id && role.NormalizedName == "SUPERADMIN"
+                                        select link.UserId).AnyAsync(cancellationToken);
+        if (superAdministrator) return GovernanceResult.Failed(GovernanceFailure.Protected);
+        return await AccountPasswordReset.SetTemporaryAsync(context, userManager, id, temporaryPassword,
+            DateTimeOffset.UtcNow, user => AuditAsync(actorId, "governance.user.password_reset", "iam.accounts",
+                user.PublicId, null, cancellationToken), cancellationToken);
     }
 
     private async Task<bool> IsSuperAdminAsync(Guid actorId, CancellationToken cancellationToken)

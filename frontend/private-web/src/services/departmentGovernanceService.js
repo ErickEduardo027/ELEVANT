@@ -58,8 +58,14 @@ export const updateDepartmentUser = (department, id, values, idempotencyKey) =>
   commercialApi(`${dept(department)}/users/${id}`, keyed('PUT', values, idempotencyKey));
 export const setDepartmentUserStatus = (department, id, isActive, expectedVersion, idempotencyKey) =>
   commercialApi(`${dept(department)}/users/${id}/status`, keyed('POST', { isActive, expectedVersion }, idempotencyKey));
-export const resetDepartmentUserPassword = (department, id, temporaryPassword) =>
-  commercialApi(`${dept(department)}/users/${id}/password-reset`, json('POST', { temporaryPassword }));
+/**
+ * The temporary password the account must change at its next sign-in. The route takes no Idempotency-Key yet: a
+ * caller that stops waiting aborts `signal` and cannot know whether the reset was applied (L1, 10-dic).
+ */
+export const resetDepartmentUserPassword = (department, id, temporaryPassword, { signal } = {}) =>
+  commercialApi(`${dept(department)}/users/${id}/password-reset`, {
+    ...json('POST', { temporaryPassword }), ...(signal ? { signal } : {}),
+  });
 
 export const listAccessProfiles = department => commercialApi(`${dept(department)}/access-profiles`);
 export const saveAccessProfile = (department, id, values, idempotencyKey) => commercialApi(

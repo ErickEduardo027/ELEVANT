@@ -153,17 +153,14 @@ internal sealed class EfAccountEmailStore(ElevantDbContext context, UserManager<
         var account = await context.Users.SingleOrDefaultAsync(user => user.Id == row.AccountId &&
             user.Status == AccountLifecycleStatus.Active, cancellationToken);
         if (account is null) return Invalid();
-        foreach (var validator in userManager.PasswordValidators)
-            if (!(await validator.ValidateAsync(userManager, account, newPassword)).Succeeded)
-                return new AccountEmailResult(null, AccountEmailFailure.WeakPassword);
+        if (!await AccountPasswordReset.MeetsPolicyAsync(userManager, account, newPassword))
+            return new AccountEmailResult(null, AccountEmailFailure.WeakPassword);
 
-        account.PasswordHash = userManager.PasswordHasher.HashPassword(account, newPassword);
+        // The owner chose it: no change required. A new stamp ends every token issued before (refresh tokens
+        // included), and the lockout of failed attempts no longer blocks the new password (10-dic).
+        AccountPasswordReset.Apply(userManager, account, newPassword, mustChangePassword: false, now);
         account.EmailConfirmed = true;
         account.InvitationStatus = InvitationStatus.Accepted;
-        account.MustChangePassword = false;
-        // A new stamp ends every token issued before (refresh tokens included).
-        account.SecurityStamp = Guid.NewGuid().ToString("N");
-        account.UpdatedAt = now;
         row.UsedAt = now;
         row.UpdatedAt = now;
         context.AuditEntries.Add(new AuditEntry

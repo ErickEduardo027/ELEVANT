@@ -75,19 +75,152 @@ flowchart TD
 | Administrador | Todos los módulos de su departamento; solicitar acceso para sus empleados; elegir la plantilla sugerida de sus puestos; editar permisos y estaciones; desactivar, reactivar y restablecer claves de sus miembros; leer la actividad del departamento. | Crear administradores, personas o puestos; editar nombre o correo (son del expediente); gestionarse a sí mismo u otros administradores; conceder estaciones que no tiene el empleado o él mismo. |
 | Miembro | Lo que su plantilla o sus permisos explícitos conceden. | Nada fuera de su departamento. |
 
-> **Defecto abierto (6 de noviembre de 2026, posterior al commit verificado de
-> esta nota; código de `8a79fe70`).** Restablecer la clave de un miembro
-> (`POST governance/departments/{department}/users/{id}/password-reset`, que
-> usan el administrador del departamento y el superadministrador) falla hoy con
-> un error de servidor, igual que la ruta anterior del superadministrador
-> (`POST governance/users/{id}/password-reset`): ambas piden un token a Identity
-> ([`GeneratePasswordResetTokenAsync`](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfDepartmentGovernanceStore.Users.cs)),
-> y la API [registra Identity](../../database/DevelopmentDB/Elevant.Persistence/DependencyInjection.cs)
-> sin proveedores de tokens. Ninguna prueba cubre esas rutas. Se cierra cuando
-> la API registre los proveedores o la ruta deje de depender de ellos, como ya
-> se hizo con la contraseña temporal de Clientes
-> ([ADR-0037](../../docs/adr/0037-commercial-cycle-requests-drafts-amendments-and-portal-accounts.md));
-> ver [Pendientes transversales](../12-backlog/pendientes-transversales.md).
+## Restablecer la clave (10 de diciembre de 2026)
+
+*En la rama `fix/restablecer-clave`, posterior al commit verificado de esta
+nota; sin desplegar ni probar en el VPS.* Cierra el defecto abierto el 6 de
+noviembre de 2026 (código de `8a79fe70`): restablecer la clave de un miembro
+(`POST governance/departments/{department}/users/{id}/password-reset`, que
+usan el administrador del departamento y el superadministrador) respondía
+siempre 500, igual que la ruta anterior del superadministrador
+(`POST governance/users/{id}/password-reset`). Las dos pedían un token a
+Identity (`GeneratePasswordResetTokenAsync`) y la API
+[registra Identity](../../database/DevelopmentDB/Elevant.Persistence/DependencyInjection.cs)
+sin proveedores de tokens, así que la llamada fallaba antes de mirar la
+contraseña. Mientras el VPS ejecute una API anterior a esta rama, las dos
+rutas siguen respondiendo 500. La decisión está en la actualización del 10 de
+diciembre de 2026 de
+[ADR-0015](../../docs/adr/0015-department-user-governance.md).
+
+- **Sin tokens.** Las dos rutas asignan la contraseña temporal sin token, como
+  ya hacía la de Clientes
+  ([ADR-0037](../../docs/adr/0037-commercial-cycle-requests-drafts-amendments-and-portal-accounts.md)),
+  con la rutina común
+  [`AccountPasswordReset`](../../database/DevelopmentDB/Elevant.Persistence/Identity/AccountPasswordReset.cs).
+  En una sola transacción, comprueba la política de Identity antes de cambiar
+  nada, guarda la contraseña, exige cambiarla en el siguiente ingreso, rota el
+  sello de seguridad (se cierran las sesiones de la cuenta y dejan de servir
+  sus tokens de refresco), quita el bloqueo por intentos fallidos y escribe la
+  auditoría de la ruta.
+- **Desbloqueo en los cuatro restablecimientos.** Cinco intentos fallidos
+  bloquean la cuenta 15 minutos. Antes ningún restablecimiento quitaba el
+  bloqueo: hasta que vencía, la cuenta rechazaba la contraseña nueva y también
+  el cambio obligatorio, que vuelve a comprobarla. Ahora lo quitan las dos
+  rutas internas, la contraseña temporal de Clientes y el enlace del correo
+  (activación y recuperación). En esas dos últimas es lo único que cambia. La
+  reemisión de una cuenta que no está activa, al dar acceso a un empleado,
+  todavía no lo quita (ver «Queda pendiente»).
+- **Respuestas de la ruta del departamento.** Los rechazos llegan como
+  Problem Details con su `code`, y la contraseña nunca vuelve en la respuesta:
+  - `200` con el `id`;
+  - `400 password_policy` si la contraseña está vacía o es débil, sin cambiar
+    nada;
+  - `403 forbidden` si quien llama no administra ese departamento o si la
+    cuenta es de otro administrador (esa solo la restablece el
+    superadministrador);
+  - `409 protected_user` sobre la propia cuenta, como al editarla o
+    desactivarla;
+  - `404 not_found` si el departamento o la cuenta no existen, o si la cuenta
+    es de otro departamento;
+  - `409 version_conflict` si la cuenta cambió a la vez.
+
+  La ruta anterior del superadministrador
+  (`POST governance/users/{id}/password-reset`) no la llama ninguna pantalla.
+  Responde `password_policy`, y no `invalid_governance_data`, a una contraseña
+  vacía o débil, y solo alcanza al personal de AVIAM:
+  - la propia cuenta y la de otro superadministrador, que las listas de los
+    departamentos no muestran, responden `409 protected_user`;
+  - la de un cliente responde `404 not_found`, aunque sea una invitada sin
+    activar, que con la clave nueva seguiría sin poder entrar. Su ruta es la
+    de Clientes, que cierra la invitación.
+- **Aviso.** La ruta del departamento anuncia `department_users` por el feed
+  de cambios de cuenta. Quien administra el departamento y tiene la lista
+  abierta la relee, y la cuenta aparece «Pendiente de primer acceso».
+- **Política.** Al menos 14 caracteres con mayúscula, minúscula, número y
+  símbolo. Identity solo reconoce como letras y dígitos los caracteres ASCII,
+  así que la ñ y las letras con tilde cuentan como símbolo y nunca como
+  mayúscula o minúscula: «Mantequilla2026ñ» cumple y «Ñandu-2026-seguro» no.
+  La web conserva a propósito su patrón ASCII, porque uno Unicode rechazaría
+  en el navegador contraseñas que la API acepta
+  ([prueba de la política](../../backend/tests/Elevant.IntegrationTests/Persistence/InternalPasswordResetPolicyTests.cs)).
+  La longitud la comprueba `minLength`, que cuenta como Identity (un emoji
+  vale dos), y no el patrón, que contaría un emoji una vez.
+- **Pantalla.** En «Usuarios del departamento», el diálogo
+  [«Restablecer clave»](../../frontend/private-web/src/features/department-users/ResetPasswordDialog.jsx)
+  dice todo dentro de él:
+  - antes de enviar, que se cerrarán las sesiones de la persona y que, si la
+    cuenta está bloqueada por intentos fallidos, se desbloqueará;
+  - mientras envía, «Restableciendo…»: no se puede cerrar y envía una sola vez
+    aunque se haga doble clic. Espera como mucho 45 segundos. El botón queda
+    retenido y el campo de solo lectura, sin deshabilitarse, así que el foco
+    del teclado no cae a la página de detrás;
+  - cada fallo, con sus palabras y nunca con el texto del servidor, sin borrar
+    la contraseña escrita, y con el foco de vuelta en el campo, que lee el
+    motivo. Un 500 de la API es un fallo del servidor, no de la conexión. Tras
+    `not_found` o `version_conflict`, la lista se relee;
+  - cuando no se puede saber si se aplicó, lo dice como advertencia y no como
+    fallo. Pasa si no llega respuesta, si vence la espera o si responde una
+    pasarela (502, 503 o 504). Dice que la clave puede estar ya asignada,
+    relee la lista y conserva la contraseña. Si aún no se dio a la persona, se
+    reenvía la misma. Si ya se le dio, hay que preguntarle antes si pudo
+    entrar, porque reenviarla reemplaza la que haya elegido;
+  - al terminar, que deberá cambiarla al entrar, que sus sesiones se cerraron
+    y que, si estaba bloqueada, quedó desbloqueada, con «Copiar contraseña» y
+    «Cerrar».
+
+  Una cuenta inactiva muestra la acción deshabilitada con su motivo: «Reactive
+  la cuenta para restablecer su clave: una cuenta inactiva no puede entrar.»
+  El campo de la contraseña temporal escribe la política debajo y dice qué le
+  falta. Ese campo es común, así que lo mismo se ve al nombrar un
+  administrador, al validar una solicitud de acceso y en el usuario interno
+  del superadministrador. Si la web nueva llega al VPS antes que la API, el
+  diálogo explica el 500 como un fallo del servidor.
+- **Pruebas.** Antes ninguna prueba cubría las dos rutas internas.
+  - SQL de las dos rutas internas y de las de Clientes y del correo
+    ([`SqlServerMigrationTests.InternalPasswordReset`](../../backend/tests/Elevant.IntegrationTests/Persistence/SqlServerMigrationTests.InternalPasswordReset.cs)):
+    la temporal entra, el siguiente ingreso exige cambiarla
+    (`password_change_required`), la cuenta bloqueada queda desbloqueada, el
+    token de refresco anterior deja de servir, quién puede restablecer cada
+    cuenta, y una clave débil no cambia nada ni se audita.
+  - De API, las respuestas de la ruta del departamento
+    ([pruebas](../../backend/tests/Elevant.IntegrationTests/Api/DepartmentUserPasswordResetEndpointsTests.cs)).
+  - Una prueba de arquitectura prohíbe que el servidor llame a las API de
+    tokens de `UserManager`
+    ([`IdentityTokenUsageTests`](../../backend/tests/Elevant.ArchitectureTests/Architecture/IdentityTokenUsageTests.cs)).
+  - En la web, las del diálogo y de la política
+    ([`DepartmentUsers.test.jsx`](../../frontend/private-web/src/features/department-users/DepartmentUsers.test.jsx)
+    y
+    [`passwordPolicy.test.js`](../../frontend/private-web/src/features/department-users/passwordPolicy.test.js)),
+    y la
+    [spec](../../frontend/private-web/tests/visual/occ/department-users.spec.mjs)
+    del proyecto Playwright `occ`, con la API simulada y en los dos temas.
+- **Queda pendiente.**
+  - La ruta del departamento no acepta `Idempotency-Key` ni versión esperada:
+    un reintento vuelve a asignar la contraseña, audita otra vez y vuelve a
+    rotar el sello, y la web no puede saber si se aplicó un restablecimiento
+    sin respuesta (solo lo advierte). Añadirlas cambia el contrato HTTP.
+  - La reemisión de una cuenta que existe pero no está activa, por ejemplo una
+    desactivada
+    ([`EfDepartmentGovernanceStore.EmployeeAccess.cs`](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfDepartmentGovernanceStore.EmployeeAccess.cs)),
+    aún usa `RemovePasswordAsync` y `AddPasswordAsync` de Identity y conserva
+    el bloqueo y los intentos fallidos. Ocurre cuando Gestión Humana valida una
+    solicitud de acceso, o el superadministrador nombra un administrador, para
+    un empleado que ya tenía esa cuenta. Con fallos de ingreso anteriores, un
+    solo error con la contraseña temporal puede bloquearla 15 minutos.
+  - La auditoría no registra que el restablecimiento quitó un bloqueo.
+  - En el campo de contraseña
+    ([`PasswordField`](../../frontend/private-web/src/components/PasswordField.jsx)),
+    el botón del ojo, que muestra u oculta la contraseña, baja hasta el borde
+    inferior del campo cuando aparece debajo el mensaje de validación; pasa
+    también en Clientes y en el usuario interno del superadministrador.
+  - El mensaje de un 5xx no da el `traceId` del error: el cliente de
+    gobernanza de la web solo conserva el estado y el código.
+  - Sobre la propia cuenta, la ruta responde `409 protected_user` y no el
+    `403` que pedía el diseño; cambiarlo es una decisión de producto.
+  - La API todavía permite restablecer una cuenta inactiva; solo la pantalla
+    lo impide.
+
+Ver también [Pendientes transversales](../12-backlog/pendientes-transversales.md).
 
 ## Permisos
 

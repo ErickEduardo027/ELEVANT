@@ -273,12 +273,11 @@ internal sealed partial class EfDepartmentGovernanceStore
                     return GovernanceResult.Failed(GovernanceFailure.Conflict, "version_conflict");
                 var invitation = user.InvitationStatus;
                 // The policy is checked before anything changes; the password is set without a reset token,
-                // so it also works for an invited account that never had one.
-                foreach (var validator in userManager.PasswordValidators)
-                    if (!(await validator.ValidateAsync(userManager, user, input.TemporaryPassword)).Succeeded)
-                        return GovernanceResult.Failed(GovernanceFailure.Invalid, GovernanceAccountIssues.PasswordPolicy);
-                user.PasswordHash = userManager.PasswordHasher.HashPassword(user, input.TemporaryPassword);
-                user.MustChangePassword = true;
+                // so it also works for an invited account that never had one. Like every reset, it rotates the
+                // stamp and clears the lockout of failed attempts (10-dic).
+                if (!await AccountPasswordReset.MeetsPolicyAsync(userManager, user, input.TemporaryPassword))
+                    return GovernanceResult.Failed(GovernanceFailure.Invalid, GovernanceAccountIssues.PasswordPolicy);
+                AccountPasswordReset.Apply(userManager, user, input.TemporaryPassword, mustChangePassword: true, now);
                 if (invitation != InvitationStatus.Accepted)
                 {
                     // 1-N12: the temporary password replaces the pending invitation. It is accepted with
@@ -289,7 +288,6 @@ internal sealed partial class EfDepartmentGovernanceStore
                     await EfAccountEmailStore.RetireActivationAsync(context, user, EmailDeliveryReasons.InvitationClosed,
                         now, cancellationToken);
                 }
-                await userManager.UpdateSecurityStampAsync(user);
                 GovernanceSupport.AddAudit(context, target.ActorId, "governance.client_user.password_reset", "iam.accounts",
                     user.PublicId, null, [], now,
                     new AuditFieldChangeData("user.invitation", invitation.ToString(), user.InvitationStatus.ToString()));

@@ -45,7 +45,6 @@ Esta matriz es un **índice de brechas verificables**, no una lista de tareas ya
 | Contract de los comandos de la operación (ADR-0039) | Private Web publicada con la versión que siempre envía `Idempotency-Key` y la versión esperada | La llegada, la posición y su liberación en el mapa, crear y liberar una cobertura, liberar al agente, y la decisión y los ajustes de la revisión rechazan llamadas sin clave; el mapa exige además `If-Match` y la liberación del agente, la asignación esperada | [ADR-0039](../../docs/adr/0039-operation-planning-coverage-offline-tablet-occ-review-and-reports.md) |
 | Zona horaria de cada estación en Private Web | Exponer la zona IANA de la estación en las respuestas solo web que la necesitan, con su validador, o en la sesión | Una estación fuera de República Dominicana muestra en su hora local «Generado» de los reportes, la consulta de los reportes de personal y las fechas que proponen los formularios, sin el calendario de `America/Santo_Domingo` | [ADR-0039](../../docs/adr/0039-operation-planning-coverage-offline-tablet-occ-review-and-reports.md) |
 | Perfil `OCC-` de una aerolínea charter ya vinculada | Decisión de producto: archivar el perfil comercial sin verificar que OCC creó, o conservarlo, en Superadministración | Tras la aprobación comercial que vincula la aerolínea, el perfil `OCC-…` deja de figurar como una aerolínea por verificar, con auditoría | [ADR-0039](../../docs/adr/0039-operation-planning-coverage-offline-tablet-occ-review-and-reports.md) |
-| Restablecer la clave de usuarios internos | Registrar en la API los proveedores de tokens de Identity, o asignar la contraseña temporal sin token, como ya hace Clientes | `POST governance/departments/{department}/users/{id}/password-reset` y `POST governance/users/{id}/password-reset` asignan la contraseña temporal, el primer ingreso exige cambiarla y una prueba de integración cubre ambas rutas | [ADR-0037](../../docs/adr/0037-commercial-cycle-requests-drafts-amendments-and-portal-accounts.md) y [Gobernanza por departamento](../03-dominio/gobernanza-por-departamento.md) |
 | Correo de contratos (revisión docente) | Proveedor de correo, plantillas y consentimiento; hoy el PDF se descarga y se firma en la aplicación | Envío del PDF a la aerolínea al aprobar y al firmar, con reintento y auditoría | [Correcciones de la revisión](../05-aplicaciones/correcciones-revision-docente-2026-10.md) |
 | Notificaciones fuera de la aplicación | Canal (correo o push del navegador) y preferencias por usuario | Una alerta llega con la aplicación cerrada y respeta las preferencias | [ADR-0019](../../docs/adr/0019-menu-option-permissions-and-department-notifications.md) |
 | Fiscal real y pasarela de tarjeta real | Proveedor fiscal autorizado, certificado, secuencias autorizadas y RNC real del emisor; contrato y revisión de cumplimiento de una pasarela | Un e-CF aceptado en el ambiente de pruebas de la DGII y un cobro real conciliado, sin datos de tarjeta en logs ni auditoría | [Finanzas](../03-dominio/finanzas-tarifas-cargos-y-cobros.md) y [riesgos de seguridad](../10-seguridad/riesgos-y-controles-pendientes.md) |
@@ -130,6 +129,23 @@ revisión del bloque A de la fase 4 (`8b61f567`), la emisión y el cierre sin
 cargo anulan y liberan esos borradores, con la auditoría
 `finance.invoicing.stale_draft_released`, y «Por facturar» ya no los cuenta
 como `pending_preinvoice`.
+
+El 10 de diciembre de 2026, también después del commit verificado, se cerró
+la fila «Restablecer la clave de usuarios internos» en la rama
+`fix/restablecer-clave`, sin desplegar ni probar en el VPS. Se cumple su
+prueba de cierre: las dos rutas
+(`POST governance/departments/{department}/users/{id}/password-reset` y
+`POST governance/users/{id}/password-reset`) asignan la contraseña temporal
+sin tokens de Identity, el siguiente ingreso exige cambiarla y las pruebas de
+integración `SqlServerMigrationTests.InternalPasswordReset` cubren ambas.
+Además, los cuatro restablecimientos (las dos rutas internas, la contraseña
+temporal de Clientes y el enlace del correo) quitan el bloqueo por intentos
+fallidos. La reemisión de una cuenta que no está activa, al dar acceso a un
+empleado, todavía no lo quita. El resultado y lo que queda pendiente están en
+[Gobernanza por departamento](../03-dominio/gobernanza-por-departamento.md) y
+en la actualización de esa fecha de
+[ADR-0015](../../docs/adr/0015-department-user-governance.md). Mientras el VPS
+ejecute una API anterior a esa rama, las dos rutas siguen respondiendo 500.
 
 ## Cómo convertir una fila en trabajo
 
