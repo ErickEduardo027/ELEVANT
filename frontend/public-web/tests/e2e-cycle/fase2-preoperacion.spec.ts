@@ -461,11 +461,18 @@ test("hueco 2-A · Superadmin crea una estación y OCC sus terminales, posicione
   await page.getByRole("button", { name: "Nuevo vuelo" }).click();
   const dialog = page.getByRole("dialog", { name: "Nuevo vuelo" });
   await expect(dialog.getByText("Consultando contratos y aeropuertos…")).toBeHidden();
-  await expect(dialog.getByRole("combobox", { name: /^Posición de estacionamiento/ }).locator("option")
-    .filter({ hasText: `${standCode} · Terminal ${terminalCode}` })).toHaveCount(1);
-  await expect(dialog.getByRole("combobox", { name: /^Tipo de avión/ }).locator("option")
-    .filter({ hasText: aircraftTypeIcao })).toHaveCount(1);
-  await snap(page, "fase2-hueco-2a-nuevo-vuelo");
+  // Both fields are exact lists (10-dic): their options exist while the list is open, one list at a time. Esc closes the
+  // list without reaching the dialog around it, which stays open for the next field.
+  for (const [field, text] of [[/^Posición de estacionamiento/, `${standCode} · Terminal ${terminalCode}`],
+    [/^Tipo de avión/, aircraftTypeIcao]] as Array<[RegExp, string]>) {
+    const list = dialog.getByRole("combobox", { name: field });
+    await list.click();
+    await expect(dialog.getByRole("option").filter({ hasText: text })).toHaveCount(1);
+    if (text === aircraftTypeIcao) await snap(page, "fase2-hueco-2a-nuevo-vuelo");
+    await list.press("Escape");
+    await expect(dialog.getByRole("option")).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  }
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   saveRun({ masterData: { terminalCode, standId: stand.id, standCode, aircraftTypeId: aircraftType.id,
     aircraftTypeIcao } satisfies RunMasterData });
