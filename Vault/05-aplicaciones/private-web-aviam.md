@@ -4257,9 +4257,13 @@ posiciona por su cuenta
 llevaba dos caracteres de retroceso invisibles en lugar de `\b` y pasaba
 siempre; ahora comprueba la clase.
 
+Con un `5xx`, los contratos listos del OCC dicen «No se pudieron cargar los
+contratos listos.» antes del motivo compartido (11 de diciembre de 2026).
+
 Se verificó con pruebas de componentes. Las specs occ de Planificación (el día
-leído con un `500`) y de Revisión (la cola que no se pudo leer) se actualizaron
-con el texto nuevo y, al 11 de diciembre de 2026, falta correrlas; la de
+leído con un `500`), de Revisión (la cola que no se pudo leer) y de Contratos
+listos (el error) se actualizaron con el texto nuevo y, al 11 de diciembre de
+2026, falta correrlas; la de
 Planificación ya había pasado en los dos temas ese día con el texto anterior
 ([turnos del OCC](occ-turnos-vuelo.md)). No se revisó en el VPS.
 
