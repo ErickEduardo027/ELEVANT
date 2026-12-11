@@ -522,17 +522,20 @@ describe('the OCC console', () => {
         .find(row => row.flightNumber === 'ZZ500' && row.direction === 'Arrival').flightKey;
       renderConsole({ mapService });
       await boardReady();
-      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente, debía llegar hace 2 min/))
+      // The minutes count on the console's clock, which runs during the test: one more is as right.
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente, debía llegar hace [23] min/))
         .toBeInTheDocument());
       cleanup();
       // The page saw its aircraft on the ground at the field 5 minutes ago: landed then, on the board and in «Pendientes».
       act(() => landedMemory.remember([zz500], Date.now() - 5 * 60_000));
       renderConsole({ mapService });
       await boardReady();
-      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente, aterrizó hace 5 min/))
+      await waitFor(() => expect(within(pendingRegion()).getByText(/ZZ500 sin agente, aterrizó hace [56] min/))
         .toBeInTheDocument());
       expect(within(pendingRegion()).queryByText(/ZZ500 sin agente, debía llegar/)).not.toBeInTheDocument();
-      expect(board()).toHaveTextContent(/ZZ500MIAdesde MIAB30posición B30Aterrizóhace 5 min/);
+      // Its aircraft, out of the ADS-B coverage, is soon drawn at an estimated position and its strip adds «est.»: the
+      // board says «Aterrizó hace» with and without that mark (on a busy machine it is there before this line).
+      expect(board()).toHaveTextContent(/ZZ500(?:est\.)?MIAdesde MIAB30posición B30Aterrizóhace [56] min/);
     });
 
   it('Importar vuelos opens the import dialog over the console', async () => {
