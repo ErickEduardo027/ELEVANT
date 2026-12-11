@@ -27,3 +27,30 @@ Solo se reconsiderará `net9.0` si una dependencia indispensable presenta un fal
 - .NET 9: rechazado sin un bloqueo reproducible, por su menor horizonte de soporte.
 - Multi-target `net9.0;net10.0`: añade matriz y complejidad sin consumidor que la necesite.
 - No fijar SDK: aumenta variaciones entre equipos y CI.
+
+## Actualización (11 de diciembre de 2026). .NET 10.0.16 y versiones de los paquetes transitivos
+
+Rama `chore/dotnet-10-0-16`, aprobada por Erick el 11 de diciembre de 2026. Sin desplegar: el VPS sigue con las imágenes anteriores hasta que se actualicen la API y la herramienta de base.
+
+**Por qué.** Microsoft publicó el 10 de diciembre dos avisos de denegación de servicio, corregidos en la 10.0.16:
+
+- CVE-2026-128145, gravedad alta: procesar un JSON preparado puede agotar la CPU, sin necesidad de iniciar sesión. Afecta al runtime hasta la 10.0.15 y al paquete `Microsoft.Bcl.Cryptography`.
+- CVE-2026-136581, gravedad media: passkeys de ASP.NET Core Identity. ELEVANT no usa passkeys, pero sí los paquetes afectados.
+
+Las imágenes de la API y de la herramienta de base fijaban el runtime 10.0.11.
+
+**Qué cambia.**
+
+- *Imágenes.* [`backend/Dockerfile`](../../backend/Dockerfile) y [`Dockerfile.database-release`](../../database/DevelopmentDB/Dockerfile.database-release) usan `aspnet:10.0.16` y `sdk:10.0.405`. Siguen fijadas por el digest del manifiesto `linux/amd64`, y la etiqueta dice ahora la versión exacta.
+- *Paquetes.* Los de .NET 10 y la herramienta `dotnet-ef` pasan a la 10.0.16. Con ellos, EF trae `Microsoft.Data.SqlClient` 6.1.8 (antes 6.1.1).
+- *Transitivos.* `CentralPackageTransitivePinningEnabled` hace que un paquete que solo llega a través de otro use también la versión de `Directory.Packages.props`. Sin eso, `Microsoft.Bcl.Cryptography` se quedaba en la versión vulnerable que pide `Microsoft.IdentityModel.Tokens`. Como efecto, Persistence y DatabaseTool resuelven `Microsoft.IdentityModel.*` 8.19.2, la versión que la API ya usaba, en lugar de 7.7.1.
+- *Sin cambios.* `global.json` fija el SDK mínimo para desarrollar, no el runtime que se despliega.
+
+**Cómo se repite en la próxima corrección.**
+
+1. Subir las versiones en `Directory.Packages.props` y `dotnet-tools.json`.
+2. Cambiar la etiqueta y el digest `linux/amd64` del SDK y de ASP.NET en los dos Dockerfiles. `docker buildx imagetools inspect mcr.microsoft.com/dotnet/aspnet:<versión>` lista los digests por plataforma.
+3. Regenerar los locks con `dotnet restore backend/Elevant.sln --force-evaluate` y revisar su diff.
+4. Comprobar que `dotnet list backend/Elevant.sln package --vulnerable --include-transitive` no encuentra ninguno.
+
+**Límite.** El CI no rechaza un paquete con avisos publicados: la restauración solo escribe `NU1902` o `NU1903` en el log, y nada vigila las imágenes base. Queda en [riesgos y controles pendientes](../../Vault/10-seguridad/riesgos-y-controles-pendientes.md).

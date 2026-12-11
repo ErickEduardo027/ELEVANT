@@ -38,7 +38,7 @@ tags:
 | --- | --- | --- |
 | Git | versión moderna con `switch` y soporte de ramas | checkout, diff y PR |
 | .NET SDK | `10.0.300`, con `latestFeature` permitido y sin prereleases | solución backend y EF |
-| `dotnet-ef` | `10.0.10`, restaurado desde el manifiesto raíz | migraciones y drift del modelo |
+| `dotnet-ef` | `10.0.16`, restaurado desde el manifiesto raíz | migraciones y drift del modelo |
 | Node.js | usa Node 24 como línea común; el root acepta 20+, Public Web 20.9+ y la generación del cliente exige 24 | Vault, clientes y paquete API |
 | npm | el incluido con la versión de Node elegida | instalación por `package-lock.json` |
 | PowerShell | 5.1 o 7 | scripts .NET/EF y checks raíz |
