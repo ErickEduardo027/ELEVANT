@@ -1,11 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createCharterAirline, createManualTurnaround, getManualTurnaroundOptions } from '../../../services/planningService';
-import { stationLocalToUtc } from '../../../services/businessDay';
+import { BUSINESS_TIME_ZONE } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { problemMessage } from '../../../services/problemMessages';
 import { sortByStandCode, standDisplayCode } from '../../../services/standCodes';
+import { hasReason } from '../../../components/reasonList';
 import { useTranslation } from '../../../i18n/LanguageScope';
+import OccButton from '../../occ-ui/OccButton';
+import { OccComboboxField, OccTextField } from '../../occ-ui/OccField';
 import { planningMessages, TURNAROUND_PROBLEM_MESSAGES } from '../planningMessages';
+import { formatPlanningClock, formatPlanningDate } from '../planningTime';
+import {
+  airportOptions, arrivalTimeError, departureTimeError, flightNumberError, flightRuleReasons, missingReason,
+} from './flightFormFields';
+import { flightNumberProblem, normalizeFlightNumber, scheduleProblems } from './flightFormRules';
 
 function newUuid() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -94,21 +102,62 @@ function CharterAirlineForm({ onCreated, onExisting, onCancel }) {
   );
 }
 
+/** Why «Crear vuelo» waits while the options of the date are not read. */
+const OPTIONS_WAIT = Object.freeze({
+  loading: 'manual.waitOptions', error: 'manual.optionsErrorReason', unauthorized: 'manual.optionsUnauthorized',
+  forbidden: 'manual.optionsForbidden',
+});
+
+/** An airline as the list names it: «Elevant Demo · EV», or the name alone when it has no IATA code. */
+const airlineLabel = airline => (airline.iataCode ? `${airline.name} · ${airline.iataCode}` : airline.name);
+
+/**
+ * Why the server refused the new flight, as a planning message (10-dic: never a misleading one). A coded refusal is
+ * named by its code; a 409 without one, once every field was checked here, by the stand and the hours sent, and the
+ * options are read again; a 404 reads them again too. Only a server failure and an answer that never came ask to
+ * retry with the same data: the same key creates one flight.
+ */
+function failureOf(error, sent) {
+  const status = typeof error?.status === 'number' ? error.status : null;
+  if (status === 401) return { key: 'manual.sessionEnded' };
+  if (status === 403) return { key: 'manual.forbidden' };
+  if (error?.problemCode === 'aircraft_type_unavailable') return { key: 'manual.aircraftTypeUnavailable', reread: true };
+  if (error?.problemCode === 'stand_unavailable') return { key: 'manual.standTooSmall' };
+  if (error?.problemCode === 'flight_already_planned') return { key: 'manual.flightAlreadyPlanned' };
+  if (status === 409) return { key: 'manual.conflict', values: sent, reread: true };
+  if (status === 404) return { key: 'manual.notFound', reread: true };
+  if (status === 400) return { key: 'manual.invalidRequest' };
+  if (status === 429) return { key: 'manual.tooManyRequests' };
+  if (status !== null && status >= 500) return { key: 'manual.serverError' };
+  return { key: 'manual.error' };
+}
+
+/**
+ * «Nuevo vuelo» (3-A): a contract-covered or charter flight OCC types by hand, in the station's local time (3-N19).
+ *
+ * 10 de diciembre de 2026: the airline, the stand, the aircraft type and both airports are chosen in exact lists of
+ * the options the server sent for the station and the date; each field says before sending what the server would
+ * refuse in it (FlightIdentity, OccTurnaroundRules.IsValidSchedule, and the arrival on the operational date, which
+ * EfManualTurnaroundStore answers with a 409 without a code); a choice the options no longer list is pointed out
+ * instead of being sent; and the button says what it waits for.
+ */
 export default function ManualTurnaroundDialog({ stationId, initialDate, onCreated, onClose }) {
-  const { t } = useTranslation(planningMessages);
+  const { t, locale } = useTranslation(planningMessages);
   const [date, setDate] = useState(initialDate);
   const [form, setForm] = useState(EMPTY_FORM);
-  const [options, setOptions] = useState(null);
-  const [optionsStatus, setOptionsStatus] = useState('loading');
+  // The fields OCC left once: a missing value is only pointed out there.
+  const [touched, setTouched] = useState({});
+  // The last reading of the options: `{ key, value, status }`, `key` naming the station, the date and the attempt.
+  const [optionsRead, setOptionsRead] = useState({ key: null, value: null, status: null });
   const [optionsRetry, setOptionsRetry] = useState(0);
   const [submitStatus, setSubmitStatus] = useState('idle');
-  const [formError, setFormError] = useState('');
+  // The planning message of the last refusal: `{ key, values }`.
+  const [formError, setFormError] = useState(null);
   const [charter, setCharter] = useState(false);
   const [showCharterAirline, setShowCharterAirline] = useState(false);
   const [charterNotice, setCharterNotice] = useState('');
   // The carrier just registered (3-N21) is selected once the options read after it list it.
   const pendingAirlineId = useRef(null);
-  const airlineChoices = (charter ? options?.charterAirlines : options?.airlines) ?? [];
   const idempotencyId = useRef(null);
   const dialogRef = useRef(null);
   const dateRef = useRef(null);
@@ -123,16 +172,20 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
     };
   }, []);
 
+  // The options belong to the station and the date: without a date there is nothing to read, and while the reading the
+  // date wants is pending, or after it failed, there are none (the lists never offer another date's choices).
+  const optionsKey = stationId && date ? `${stationId}|${date}#${optionsRetry}` : null;
+  const currentRead = optionsKey && optionsRead.key === optionsKey ? optionsRead : null;
+  const optionsState = !date ? 'noDate' : currentRead?.status ?? 'loading';
+  const options = currentRead?.value ?? null;
+
   useEffect(() => {
-    if (!stationId || !date) return undefined;
+    if (!optionsKey) return undefined;
     const controller = new AbortController();
-    setOptionsStatus('loading');
-    setOptions(null);
     getManualTurnaroundOptions(stationId, date, { signal: controller.signal })
       .then(value => {
         if (controller.signal.aborted) return;
-        setOptions(value);
-        setOptionsStatus('success');
+        setOptionsRead({ key: optionsKey, value, status: 'success' });
         const pending = pendingAirlineId.current;
         pendingAirlineId.current = null;
         if (pending && (value.charterAirlines ?? []).some(airline => airline.id === pending)) {
@@ -142,10 +195,11 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
       })
       .catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
-        setOptionsStatus(error?.status === 401 ? 'unauthorized' : error?.status === 403 ? 'forbidden' : 'error');
+        setOptionsRead({ key: optionsKey, value: null,
+          status: error?.status === 401 ? 'unauthorized' : error?.status === 403 ? 'forbidden' : 'error' });
       });
     return () => controller.abort();
-  }, [stationId, date, optionsRetry]);
+  }, [optionsKey, stationId, date]);
 
   function charterAirlineCreated(airline) {
     setShowCharterAirline(false);
@@ -175,44 +229,108 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
   function updateField(name, value) {
     idempotencyId.current = null;
     setForm(current => ({ ...current, [name]: value }));
-    setFormError('');
+    setFormError(null);
   }
 
   function updateDate(value) {
     idempotencyId.current = null;
     setDate(value);
-    setFormError('');
+    setFormError(null);
   }
+
+  const touch = name => setTouched(current => (current[name] ? current : { ...current, [name]: true }));
+
+  // The exact lists of the options the server sent for the station and the date.
+  const ready = optionsState === 'success';
+  const airlineChoices = useMemo(() => (charter ? options?.charterAirlines : options?.airlines) ?? [], [charter, options]);
+  const airlineOptions = useMemo(() => airlineChoices.map(airline => ({
+    value: airline.id, label: airlineLabel(airline), keywords: [airline.iataCode].filter(Boolean),
+  })), [airlineChoices]);
+  const stands = useMemo(() => sortByStandCode(options?.stands), [options]);
+  const standOptions = useMemo(() => stands.map(stand => ({
+    value: stand.id, label: t('manual.standOption', { code: standDisplayCode(stand.code), terminal: stand.terminal?.code ?? '—' }),
+    keywords: [stand.code],
+  })), [stands, t]);
+  const types = useMemo(() => options?.aircraftTypes ?? [], [options]);
+  const typeOptions = useMemo(() => types.map(type => ({
+    value: type.id, label: t('manual.aircraftTypeOption', { manufacturer: type.manufacturer, model: type.model, code: type.icaoCode }),
+    keywords: [type.icaoCode, type.iataCode].filter(Boolean),
+  })), [types, t]);
+  const airports = useMemo(() => airportOptions(options?.airports, options?.stationAirport?.iataCode ?? null), [options]);
+
+  // A choice the options read last no longer list is never sent: the field says so.
+  const listed = (list, value) => !ready || !value || list.some(option => option.value === value);
+  const airlineGone = !listed(airlineOptions, form.airlineId);
+  const standGone = !listed(standOptions, form.standId);
+  const typeGone = !listed(typeOptions, form.aircraftTypeId);
+  const originGone = !listed(airports, form.arrivalOriginIata);
+  const destinationGone = !listed(airports, form.departureDestinationIata);
+
+  // What the server would refuse, judged as it judges it (flightFormRules.js); typed in the station's local time.
+  const zone = options?.station?.ianaTimeZone ?? null;
+  const schedule = scheduleProblems({ arrival: form.arrivalScheduledAt, departure: form.departureScheduledAt,
+    timeZone: zone, operationDate: date || null });
+  const arrivalNumber = flightNumberProblem(form.arrivalFlightNumber);
+  const departureNumber = flightNumberProblem(form.departureFlightNumber);
+  const fieldName = name => t(`flightForm.fields.${name}`);
+
+  // Why «Crear vuelo» waits (10-dic: never a silent disabled button). Until the options of the date are read, the date
+  // or the reading is the only reason: what the lists offer is not known yet, so no list is said to be missing.
+  const optionsWait = OPTIONS_WAIT[optionsState];
+  const reasons = !ready ? [optionsWait ? t(optionsWait) : missingReason(t, locale, ['operationDate'])] : [
+    !airlineChoices.length && t(charter ? 'manual.noCharterAirlines' : 'manual.noAirlines'),
+    !stands.length && t('manual.noStands'),
+    !airports.length && t('manual.noAirports'),
+    missingReason(t, locale, [
+      !form.airlineId && airlineOptions.length > 0 && 'airline',
+      !form.standId && standOptions.length > 0 && 'stand',
+      arrivalNumber === 'missing' && 'arrivalFlight',
+      !form.arrivalOriginIata && airports.length > 0 && 'arrivalOrigin',
+      departureNumber === 'missing' && 'departureFlight',
+      !form.departureDestinationIata && airports.length > 0 && 'departureDestination',
+      schedule.arrival === 'missing' && 'arrivalScheduled',
+      schedule.departure === 'missing' && 'departureScheduled',
+    ]),
+    airlineGone && t('flightForm.fixChoice', { field: fieldName('airline') }),
+    standGone && t('flightForm.fixChoice', { field: fieldName('stand') }),
+    typeGone && t('flightForm.fixChoice', { field: fieldName('aircraftType') }),
+    originGone && t('flightForm.fixChoice', { field: fieldName('arrivalOrigin') }),
+    destinationGone && t('flightForm.fixChoice', { field: fieldName('departureDestination') }),
+    ...flightRuleReasons(t, { arrivalNumber, departureNumber, schedule }),
+    schedule.arrival === 'otherDay' && t('manual.fixOtherDay'),
+  ];
+  const blocked = hasReason(reasons);
+  const submitting = submitStatus === 'submitting';
 
   async function submit(event) {
     event.preventDefault();
-    if (optionsStatus !== 'success' || !airlineChoices.length || submitStatus === 'submitting') return;
-    // Typed in the station's local time, sent in UTC (3-N19).
-    const zone = options?.station?.ianaTimeZone ?? null;
-    const arrival = new Date(stationLocalToUtc(form.arrivalScheduledAt, zone) ?? Number.NaN);
-    const departure = new Date(stationLocalToUtc(form.departureScheduledAt, zone) ?? Number.NaN);
-    if (!form.airlineId || !form.standId || !form.arrivalOriginIata || !form.departureDestinationIata ||
-        Number.isNaN(arrival.getTime()) || Number.isNaN(departure.getTime()) ||
-        departure <= arrival || departure - arrival > 24 * 60 * 60 * 1000) {
-      setFormError('manual.invalid');
-      return;
-    }
+    if (blocked || submitting) return;
     const controller = new AbortController();
     submitController.current = controller;
     idempotencyId.current ??= newUuid();
+    // What a 409 without a code names: the stand and the hours sent, in the station's local time.
+    const stand = stands.find(item => item.id === form.standId);
+    const clockZone = zone ?? BUSINESS_TIME_ZONE;
+    const sent = {
+      stand: stand ? standDisplayCode(stand.code) : '—',
+      arrival: formatPlanningClock(schedule.arrivalAt, clockZone, locale),
+      departure: formatPlanningClock(schedule.departureAt, clockZone, locale),
+    };
     setSubmitStatus('submitting');
-    setFormError('');
+    setFormError(null);
     try {
       const result = await createManualTurnaround({
         turnaroundId: idempotencyId.current,
         stationId, airlineId: form.airlineId, standId: form.standId,
         operationDate: date,
-        arrivalFlightNumber: form.arrivalFlightNumber,
+        // As the server writes them: without spaces, in capitals.
+        arrivalFlightNumber: normalizeFlightNumber(form.arrivalFlightNumber),
         arrivalOriginIata: form.arrivalOriginIata,
-        arrivalScheduledAt: arrival.toISOString(),
-        departureFlightNumber: form.departureFlightNumber,
+        // Typed in the station's local time, sent in UTC (3-N19).
+        arrivalScheduledAt: schedule.arrivalAt,
+        departureFlightNumber: normalizeFlightNumber(form.departureFlightNumber),
         departureDestinationIata: form.departureDestinationIata,
-        departureScheduledAt: departure.toISOString(),
+        departureScheduledAt: schedule.departureAt,
         charter,
         // Typed once here, the aircraft type sizes the stand and the ground time later (2-A).
         aircraftTypeId: form.aircraftTypeId || null,
@@ -223,19 +341,9 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
     } catch (error) {
       if (controller.signal.aborted || error?.name === 'AbortError') return;
       setSubmitStatus('error');
-      setFormError(error?.status === 401
-        ? 'manual.sessionEnded'
-        : error?.status === 403
-          ? 'manual.forbidden'
-          : error?.problemCode === 'aircraft_type_unavailable'
-            ? 'manual.aircraftTypeUnavailable'
-          : error?.problemCode === 'stand_unavailable'
-            ? 'manual.standTooSmall'
-          : error?.problemCode === 'flight_already_planned'
-            ? 'manual.flightAlreadyPlanned'
-          : error?.status === 409
-            ? 'manual.conflict'
-            : 'manual.error');
+      const failure = failureOf(error, sent);
+      setFormError(failure);
+      if (failure.reread) setOptionsRetry(value => value + 1);
     }
   }
 
@@ -258,9 +366,10 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
     }
   }
 
-  const selectableAirports = (options?.airports ?? []).filter(airport =>
-    airport.iataCode !== options?.stationAirport?.iataCode);
   const stationLabel = options?.station?.code ?? t('manual.theStation');
+  const arrivalError = schedule.arrival === 'otherDay'
+    ? t('manual.otherDay', { arrival: formatPlanningDate(schedule.arrivalDate, locale), date: formatPlanningDate(date, locale) })
+    : arrivalTimeError(t, schedule, touched.arrivalScheduledAt);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/60 p-3 sm:p-6">
@@ -279,15 +388,12 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
 
         <form onSubmit={submit} className="mt-5 space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.operationalDate')}
-              <input ref={dateRef} type="date" required value={date} onChange={event => updateDate(event.target.value)} className={`${fieldClass} mt-1`} />
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t(charter ? 'manual.charterAirline' : 'manual.airline')}
-              <select required value={form.airlineId} onChange={event => updateField('airlineId', event.target.value)} className={`${fieldClass} mt-1`}>
-                <option value="">{t('manual.selectAirline')}</option>
-                {airlineChoices.map(airline => <option key={airline.id} value={airline.id}>{airline.name} · {airline.iataCode}</option>)}
-              </select>
-            </label>
+            <OccTextField ref={dateRef} type="date" required label={t('manual.operationalDate')} value={date}
+              error={!date && touched.date ? t('manual.dateMissing') : undefined}
+              onBlur={() => touch('date')} onChange={event => updateDate(event.target.value)} />
+            <OccComboboxField label={t(charter ? 'manual.charterAirline' : 'manual.airline')} required value={form.airlineId}
+              options={airlineOptions} placeholder={t('manual.selectAirline')}
+              error={airlineGone ? t('manual.airlineGone') : undefined} onChange={value => updateField('airlineId', value)} />
             <div className="sm:col-span-2">
               <label className="flex items-center gap-2 text-sm font-medium text-ink-900 dark:text-text-primary-dark">
                 <input type="checkbox" checked={charter} onChange={event => {
@@ -296,77 +402,68 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
                   className="h-4 w-4 rounded border-black/20 text-accent-600 focus:ring-accent-600" />
                 {t('manual.charterToggle')}
               </label>
-              {charter && <p className="mt-1 text-xs text-status-warning">{t(airlineChoices.length ? 'manual.charterHint' : 'manual.noCharterAirlines')}</p>}
+              {charter && <p className="mt-1 text-xs text-status-warning">{t(!ready || airlineChoices.length ? 'manual.charterHint' : 'manual.noCharterAirlines')}</p>}
               {charter && charterNotice && <p role="status" className="mt-1 text-xs font-semibold text-accent-600">{charterNotice}</p>}
-              {charter && optionsStatus === 'success' && !showCharterAirline &&
+              {charter && ready && !showCharterAirline &&
                 <button type="button" onClick={() => { setShowCharterAirline(true); setCharterNotice(''); }}
                   className="mt-1 text-xs font-semibold text-accent-600 underline">{t('manual.newCharterAirline')}</button>}
               {charter && showCharterAirline &&
                 <CharterAirlineForm onCreated={charterAirlineCreated} onExisting={charterAirlineExisting}
                   onCancel={() => setShowCharterAirline(false)} />}
             </div>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.stand')}
-              <select required value={form.standId} onChange={event => updateField('standId', event.target.value)} className={`${fieldClass} mt-1`}>
-                <option value="">{t('manual.selectStand')}</option>
-                {sortByStandCode(options?.stands).map(stand => <option key={stand.id} value={stand.id}>{t('manual.standOption', { code: standDisplayCode(stand.code), terminal: stand.terminal?.code ?? '—' })}</option>)}
-              </select>
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.aircraftType')}
-              <select value={form.aircraftTypeId} onChange={event => updateField('aircraftTypeId', event.target.value)} className={`${fieldClass} mt-1`}>
-                <option value="">{t('manual.noAircraftType')}</option>
-                {(options?.aircraftTypes ?? []).map(type => <option key={type.id} value={type.id}>{t('manual.aircraftTypeOption', { manufacturer: type.manufacturer, model: type.model, code: type.icaoCode })}</option>)}
-              </select>
-            </label>
+            <OccComboboxField label={t('manual.stand')} required value={form.standId} options={standOptions}
+              placeholder={t('manual.selectStand')} error={standGone ? t('manual.standGone') : undefined}
+              onChange={value => updateField('standId', value)} />
+            <OccComboboxField label={t('manual.aircraftType')} value={form.aircraftTypeId} options={typeOptions} clearable
+              placeholder={t('manual.noAircraftType')} error={typeGone ? t('manual.aircraftTypeGone') : undefined}
+              onChange={value => updateField('aircraftTypeId', value)} />
           </div>
 
-          {optionsStatus === 'loading' && <p role="status" className="text-sm text-text-secondary-light">{t('manual.loading')}</p>}
-          {optionsStatus === 'success' && options?.airlines.length === 0 &&
+          {optionsState === 'loading' && <p role="status" className="text-sm text-text-secondary-light">{t('manual.loading')}</p>}
+          {ready && options?.airlines.length === 0 &&
             <p role="status" className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-3 text-sm text-ink-900">{t('manual.noAirlines')}</p>}
-          {optionsStatus === 'success' && selectableAirports.length === 0 &&
+          {ready && airports.length === 0 &&
             <p role="status" className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-3 text-sm text-ink-900">{t('manual.noAirports')}</p>}
-          {optionsStatus === 'success' && !options?.stands.length &&
+          {ready && !options?.stands.length &&
             <p role="status" className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-3 text-sm text-ink-900">{t('manual.noStands')}</p>}
-          {['error', 'unauthorized', 'forbidden'].includes(optionsStatus) &&
+          {['error', 'unauthorized', 'forbidden'].includes(optionsState) &&
             <div role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/5 p-3 text-sm text-status-danger">
-              {optionsStatus === 'unauthorized' ? t('manual.optionsUnauthorized') : optionsStatus === 'forbidden'
+              {optionsState === 'unauthorized' ? t('manual.optionsUnauthorized') : optionsState === 'forbidden'
                 ? t('manual.optionsForbidden') : t('manual.optionsError')}
-              {optionsStatus === 'error' && <button type="button" onClick={() => setOptionsRetry(value => value + 1)} className="ml-3 font-semibold underline">{t('manual.retry')}</button>}
+              {optionsState === 'error' && <button type="button" onClick={() => setOptionsRetry(value => value + 1)} className="ml-3 font-semibold underline">{t('manual.retry')}</button>}
             </div>}
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.arrivalFlight')}
-              <input required maxLength={20} value={form.arrivalFlightNumber} onChange={event => updateField('arrivalFlightNumber', event.target.value)} placeholder="EV 311" className={`${fieldClass} mt-1`} />
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.arrivalOrigin')}
-              <select required value={form.arrivalOriginIata} onChange={event => updateField('arrivalOriginIata', event.target.value)} className={`${fieldClass} mt-1`}>
-                <option value="">{t('manual.selectAirport')}</option>
-                {selectableAirports.map(airport => <option key={airport.id} value={airport.iataCode}>{airport.iataCode} · {airport.name}</option>)}
-              </select>
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.departureFlight')}
-              <input required maxLength={20} value={form.departureFlightNumber} onChange={event => updateField('departureFlightNumber', event.target.value)} placeholder="EV 312" className={`${fieldClass} mt-1`} />
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.departureDestination')}
-              <select required value={form.departureDestinationIata} onChange={event => updateField('departureDestinationIata', event.target.value)} className={`${fieldClass} mt-1`}>
-                <option value="">{t('manual.selectAirport')}</option>
-                {selectableAirports.map(airport => <option key={airport.id} value={airport.iataCode}>{airport.iataCode} · {airport.name}</option>)}
-              </select>
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.arrivalScheduled', { station: stationLabel })}
-              <input required type="datetime-local" value={form.arrivalScheduledAt} onChange={event => updateField('arrivalScheduledAt', event.target.value)} className={`${fieldClass} mt-1`} />
-            </label>
-            <label className="block text-xs font-medium text-text-secondary-light dark:text-text-secondary-dark">{t('manual.departureScheduled', { station: stationLabel })}
-              <input required type="datetime-local" value={form.departureScheduledAt} onChange={event => updateField('departureScheduledAt', event.target.value)} className={`${fieldClass} mt-1`} />
-            </label>
+            <OccTextField label={t('manual.arrivalFlight')} required maxLength={20} value={form.arrivalFlightNumber} placeholder="EV 311"
+              error={flightNumberError(t, arrivalNumber, touched.arrivalFlightNumber) || undefined} onBlur={() => touch('arrivalFlightNumber')}
+              onChange={event => updateField('arrivalFlightNumber', event.target.value)} />
+            <OccComboboxField label={t('manual.arrivalOrigin')} required value={form.arrivalOriginIata} options={airports}
+              placeholder={t('flightForm.airportPlaceholder')} error={originGone ? t('flightForm.airportGone') : undefined}
+              onChange={value => updateField('arrivalOriginIata', value)} />
+            <OccTextField label={t('manual.departureFlight')} required maxLength={20} value={form.departureFlightNumber} placeholder="EV 312"
+              error={flightNumberError(t, departureNumber, touched.departureFlightNumber) || undefined} onBlur={() => touch('departureFlightNumber')}
+              onChange={event => updateField('departureFlightNumber', event.target.value)} />
+            <OccComboboxField label={t('manual.departureDestination')} required value={form.departureDestinationIata}
+              options={airports} placeholder={t('flightForm.airportPlaceholder')}
+              error={destinationGone ? t('flightForm.airportGone') : undefined}
+              onChange={value => updateField('departureDestinationIata', value)} />
+            <OccTextField type="datetime-local" label={t('manual.arrivalScheduled', { station: stationLabel })} required
+              value={form.arrivalScheduledAt} min={date ? `${date}T00:00` : undefined} max={date ? `${date}T23:59` : undefined}
+              error={arrivalError || undefined} onBlur={() => touch('arrivalScheduledAt')}
+              onChange={event => updateField('arrivalScheduledAt', event.target.value)} />
+            <OccTextField type="datetime-local" label={t('manual.departureScheduled', { station: stationLabel })} required
+              value={form.departureScheduledAt} onBlur={() => touch('departureScheduledAt')}
+              onChange={event => updateField('departureScheduledAt', event.target.value)}
+              error={departureTimeError(t, schedule, { touched: touched.departureScheduledAt, timeZone: zone, locale }) || undefined} />
           </div>
-          <p className="text-xs text-text-secondary-light dark:text-text-secondary-dark">{t('manual.localHint', { station: stationLabel, zone: options?.station?.ianaTimeZone ?? t('manual.stationZone') })}</p>
-          {formError && <p role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/5 p-3 text-sm text-status-danger">{t(formError)}</p>}
-          <div className="flex flex-wrap justify-end gap-2 border-t border-black/10 pt-4 dark:border-white/10">
-            <button type="button" onClick={onClose} className="rounded-lg border border-black/15 px-4 py-2 text-sm font-semibold text-ink-900 dark:border-white/15 dark:text-text-primary-dark">{t('manual.cancel')}</button>
-            <button type="submit" disabled={optionsStatus !== 'success' || !airlineChoices.length || !options?.stands.length || !selectableAirports.length || submitStatus === 'submitting'}
-              className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
-              {submitStatus === 'submitting' ? t('manual.submitting') : t('manual.submit')}
-            </button>
+          <p className="text-xs text-text-secondary-light dark:text-text-secondary-dark">{t('manual.localHint', { station: stationLabel, zone: zone ?? t('manual.stationZone') })}</p>
+          {formError && <p role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/5 p-3 text-sm text-status-danger">{t(formError.key, formError.values)}</p>}
+          <div className="flex flex-wrap items-start justify-end gap-2 border-t border-black/10 pt-4 dark:border-white/10">
+            <OccButton onClick={onClose}>{t('manual.cancel')}</OccButton>
+            <div className="flex max-w-md flex-col items-end gap-1">
+              <OccButton type="submit" variant="primary" disabled={blocked} disabledReason={reasons}
+                busy={submitting} busyLabel={t('manual.submitting')}>{t('manual.submit')}</OccButton>
+            </div>
           </div>
         </form>
       </section>
