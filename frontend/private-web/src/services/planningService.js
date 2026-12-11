@@ -1,6 +1,9 @@
-import { ElevantApiError } from '@elevant/api-client';
+import {
+  ElevantApiError, normalizedCharterAirline, normalizedTurnaroundReschedule, normalizedTurnaroundStatusChange,
+} from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { problemReference } from './problemMessages';
 
 const PLANNING_LOAD_ERROR = 'No fue posible cargar la planificación operativa.';
 const OPTIONS_LOAD_ERROR = 'No fue posible cargar las opciones de planificación.';
@@ -37,6 +40,7 @@ class PlanningServiceError extends Error {
       problemCode = null,
       reasons = [],
       missingPermits = [],
+      traceId = null,
     } = {}
   ) {
     super(message);
@@ -50,6 +54,9 @@ class PlanningServiceError extends Error {
     // The rule codes and permit names of a coded refusal (`agent_not_eligible`, CN-62), already filtered by the client.
     this.reasons = [...reasons];
     this.missingPermits = [...missingPermits];
+    // 10-dic: the reference support looks up, only for a failure that does not explain itself and only when it looks
+    // like one (problemReference), so a screen can show «Referencia para soporte: …».
+    if (traceId) this.traceId = traceId;
   }
 }
 
@@ -101,6 +108,7 @@ function safeRequestError(
   return new PlanningServiceError(fallbackMessage, {
     status: error instanceof ElevantApiError ? error.status : null,
     problemCode: error instanceof ElevantApiError ? error.code ?? null : null,
+    traceId: problemReference(error),
   });
 }
 
@@ -162,6 +170,7 @@ function safeAssignmentError(error) {
     status: error instanceof ElevantApiError ? error.status : null,
     code: 'unknown-outcome',
     refreshRequired: true,
+    traceId: problemReference(error),
   });
 }
 
@@ -248,41 +257,57 @@ export async function assignPlanningOperation(
 }
 
 /**
- * A turnaround change keeps the ElevantApiError as it came (status, code, reasons) so the screen explains it by its
- * Problem Details code (3-A, 3-N21); a body the client refuses is explained as invalid data, never as a network failure.
+ * Checks a command with the shared client's own rules before sending it: a body the client refuses is invalid data (a
+ * 400 with the area's code). The client refuses with a TypeError and so does fetch when no answer comes, so once the
+ * body passed, a TypeError is always a lost answer (10-dic).
  */
-async function turnaroundRequest(request, invalidCode) {
+function checked(normalize, command, invalidCode) {
+  try { normalize(command); } catch {
+    throw Object.assign(new Error(invalidCode), { status: 400, code: invalidCode });
+  }
+}
+
+/**
+ * A turnaround call keeps its failure as it came: an ElevantApiError with its status, code and reasons, which the screen
+ * explains by its Problem Details code (3-A, 3-N21), or the TypeError of an answer that never came, without a status, so
+ * the intent keeps its Idempotency-Key and the retry replays the first result (commandKeys.js).
+ */
+async function turnaroundRequest(request) {
   try {
     return await request();
   } catch (error) {
-    if (isAbortError(error)) throw error;
     if (error instanceof ElevantApiError && error.status === 401) handleUnauthorizedResponse({ status: 401 });
-    if (error instanceof TypeError) throw Object.assign(new Error(invalidCode), { status: 400, code: invalidCode });
     throw error;
   }
 }
 
 /** One turnaround with its ETag and the changes its state allows (3-A). */
 export const getTurnaround = (turnaroundId, { signal } = {}) =>
-  turnaroundRequest(() => createPlanningClient().getOccTurnaround(turnaroundId, { signal }), 'invalid_turnaround_change');
+  turnaroundRequest(() => createPlanningClient().getOccTurnaround(turnaroundId, { signal }));
 
 /** «Editar vuelo» with the intent's key and the ETag on screen. */
-export const rescheduleTurnaround = (turnaroundId, command, { ifMatch, idempotencyKey }) =>
-  turnaroundRequest(() => createPlanningClient().rescheduleOccTurnaround(turnaroundId, command, { ifMatch, idempotencyKey }),
-    'invalid_turnaround_change');
+export async function rescheduleTurnaround(turnaroundId, command, { ifMatch, idempotencyKey }) {
+  checked(normalizedTurnaroundReschedule, command, 'invalid_turnaround_change');
+  return turnaroundRequest(() => createPlanningClient().rescheduleOccTurnaround(turnaroundId, command,
+    { ifMatch, idempotencyKey }));
+}
 
 /** «Cancelar vuelo» (`Cancelled`) or «Marcar desviado» (`Diverted`) with its reason. */
-export const changeTurnaroundStatus = (turnaroundId, command, { ifMatch, idempotencyKey }) =>
-  turnaroundRequest(() => createPlanningClient().changeOccTurnaroundStatus(turnaroundId, command, { ifMatch, idempotencyKey }),
-    'invalid_turnaround_change');
+export async function changeTurnaroundStatus(turnaroundId, command, { ifMatch, idempotencyKey }) {
+  checked(normalizedTurnaroundStatusChange, command, 'invalid_turnaround_change');
+  return turnaroundRequest(() => createPlanningClient().changeOccTurnaroundStatus(turnaroundId, command,
+    { ifMatch, idempotencyKey }));
+}
 
 /**
  * The shift the agent already has on the flight's day at its station, with its `version` (3-E): OCC adjusts it with
  * «Ajustar turno del día» instead of programming a second one. Without one the API answers 404 `shift_not_found`.
  */
 export const getOccAgentShift = (turnaroundId, agentId, { signal } = {}) =>
-  turnaroundRequest(() => createPlanningClient().getOccAgentShift(turnaroundId, agentId, { signal }), 'invalid_shift');
+  turnaroundRequest(() => createPlanningClient().getOccAgentShift(turnaroundId, agentId, { signal }));
 
 /** The minimal carrier of a charter (3-N21). */
-export const createCharterAirline = (command, idempotencyKey) =>
-  turnaroundRequest(() => createPlanningClient().createOccCharterAirline(command, idempotencyKey), 'invalid_charter_airline');
+export async function createCharterAirline(command, idempotencyKey) {
+  checked(normalizedCharterAirline, command, 'invalid_charter_airline');
+  return turnaroundRequest(() => createPlanningClient().createOccCharterAirline(command, idempotencyKey));
+}

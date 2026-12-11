@@ -23,6 +23,7 @@ vi.mock('../features/auth/authService', () => ({
   readSession: mocks.readSession,
 }));
 
+import { createCommandKeyHolder } from './commandKeys';
 import * as planningService from './planningService';
 
 const stationId = '20000000-0000-0000-0000-000000000001';
@@ -428,7 +429,14 @@ describe('turnaround changes (3-A, 3-N21)', () => {
     getOccTurnaround: vi.fn(), rescheduleOccTurnaround: vi.fn(), changeOccTurnaroundStatus: vi.fn(),
     createOccCharterAirline: vi.fn(),
   };
-  beforeEach(() => { mocks.createPrivateWebApiClient.mockReturnValue(client); });
+  // A body the client takes (normalizedTurnaroundReschedule).
+  const reschedule = { arrivalFlightNumber: 'EV311', arrivalOriginIata: 'MIA', arrivalScheduledAt: '2026-08-19T16:00:00Z',
+    departureFlightNumber: 'EV312', departureDestinationIata: 'MIA', departureScheduledAt: '2026-08-19T18:00:00Z',
+    standId: null, aircraftTypeId: null, reason: 'Cambio de horario' };
+  beforeEach(() => {
+    for (const method of Object.values(client)) method.mockReset();
+    mocks.createPrivateWebApiClient.mockReturnValue(client);
+  });
 
   it('reads, reschedules, cancels and registers the charter carrier with the intent headers', async () => {
     const detail = { turnaround: { version: 'AAAAAAAAB+E=' }, etag: headers.ifMatch };
@@ -439,8 +447,8 @@ describe('turnaround changes (3-A, 3-N21)', () => {
     const signal = new AbortController().signal;
     await expect(planningService.getTurnaround(turnaroundId, { signal })).resolves.toEqual(detail);
     expect(client.getOccTurnaround).toHaveBeenCalledWith(turnaroundId, { signal });
-    await planningService.rescheduleTurnaround(turnaroundId, { reason: 'Cambio de horario' }, headers);
-    expect(client.rescheduleOccTurnaround).toHaveBeenCalledWith(turnaroundId, { reason: 'Cambio de horario' }, headers);
+    await planningService.rescheduleTurnaround(turnaroundId, reschedule, headers);
+    expect(client.rescheduleOccTurnaround).toHaveBeenCalledWith(turnaroundId, reschedule, headers);
     await planningService.changeTurnaroundStatus(turnaroundId, { outcome: 'Cancelled', reason: 'Vuelo creado por error' },
       headers);
     expect(client.changeOccTurnaroundStatus).toHaveBeenCalledWith(turnaroundId,
@@ -452,17 +460,70 @@ describe('turnaround changes (3-A, 3-N21)', () => {
   it('keeps the status, code and rules of a refusal and explains an invalid body as invalid data', async () => {
     client.rescheduleOccTurnaround.mockRejectedValueOnce(new ElevantApiError({ kind: 'http', status: 409,
       title: 'The agent cannot.', code: 'assigned_agent_unavailable', reasons: ['shift_not_covering'] }));
-    await expect(planningService.rescheduleTurnaround(turnaroundId, {}, headers)).rejects.toMatchObject({
+    await expect(planningService.rescheduleTurnaround(turnaroundId, reschedule, headers)).rejects.toMatchObject({
       status: 409, code: 'assigned_agent_unavailable', reasons: ['shift_not_covering'] });
-    client.changeOccTurnaroundStatus.mockRejectedValueOnce(new TypeError('The reason needs 5 to 500 characters.'));
-    await expect(planningService.changeTurnaroundStatus(turnaroundId, {}, headers)).rejects.toMatchObject({
-      status: 400, code: 'invalid_turnaround_change' });
-    client.createOccCharterAirline.mockRejectedValueOnce(new TypeError('bad'));
-    await expect(planningService.createCharterAirline({}, headers.idempotencyKey)).rejects.toMatchObject({
-      status: 400, code: 'invalid_charter_airline' });
+    // What the client refuses is checked with its own rules before anything is sent.
+    await expect(planningService.rescheduleTurnaround(turnaroundId, { ...reschedule, arrivalOriginIata: 'MI' }, headers))
+      .rejects.toMatchObject({ status: 400, code: 'invalid_turnaround_change' });
+    await expect(planningService.changeTurnaroundStatus(turnaroundId, { outcome: 'Cancelled', reason: 'no' }, headers))
+      .rejects.toMatchObject({ status: 400, code: 'invalid_turnaround_change' });
+    await expect(planningService.createCharterAirline({ name: 'Sky High', icaoCode: 'SH' }, headers.idempotencyKey))
+      .rejects.toMatchObject({ status: 400, code: 'invalid_charter_airline' });
+    expect(client.rescheduleOccTurnaround).toHaveBeenCalledTimes(1);
+    expect(client.changeOccTurnaroundStatus).not.toHaveBeenCalled();
+    expect(client.createOccCharterAirline).not.toHaveBeenCalled();
     client.getOccTurnaround.mockRejectedValueOnce(new ElevantApiError({ kind: 'http', status: 401 }));
     await expect(planningService.getTurnaround(turnaroundId)).rejects.toMatchObject({ status: 401 });
     expect(mocks.handleUnauthorizedResponse).toHaveBeenCalledWith({ status: 401 });
+  });
+
+  it('never reads a lost answer as invalid data: no status, so the intent keeps its key (10-dic)', async () => {
+    // fetch rejects with a TypeError when no answer comes.
+    const lost = () => new TypeError('Failed to fetch');
+    const commands = [
+      ['rescheduleOccTurnaround', key => planningService.rescheduleTurnaround(turnaroundId, reschedule,
+        { ...headers, idempotencyKey: key })],
+      ['changeOccTurnaroundStatus', key => planningService.changeTurnaroundStatus(turnaroundId,
+        { outcome: 'Diverted', reason: 'Desviado a SDQ' }, { ...headers, idempotencyKey: key })],
+      ['createOccCharterAirline', key => planningService.createCharterAirline({ name: 'Sky High', icaoCode: 'SHC' }, key)],
+    ];
+    for (const [method, send] of commands) {
+      client[method].mockRejectedValueOnce(lost()).mockResolvedValueOnce({});
+      const intent = createCommandKeyHolder();
+      const keys = [];
+      const attempt = () => intent.run(method, 'the same body', key => { keys.push(key); return send(key); });
+      const failure = await attempt().catch(error => error);
+      expect([failure.status, failure.code], method).toEqual([undefined, undefined]);
+      await attempt();
+      expect(keys[1], method).toBe(keys[0]);
+    }
+    client.getOccTurnaround.mockRejectedValueOnce(lost());
+    const read = await planningService.getTurnaround(turnaroundId).catch(error => error);
+    expect([read.status, read.code]).toEqual([undefined, undefined]);
+  });
+});
+
+describe('the reference support looks up (10-dic)', () => {
+  const trace = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+  const failed = traceId => new ElevantApiError({ kind: 'http', status: 500, title: 'private', traceId });
+  const agentId = '30000000-0000-0000-0000-000000000001';
+  const calls = [
+    ['getOccPlanningSnapshot', () => planningService.getPlanningSnapshot({ stationId })],
+    ['createManualTurnaround', () => planningService.createManualTurnaround({})],
+    ['programOccShift', () => planningService.programPlanningShift(turnaroundId, {})],
+    ['assignOccPlanningOperationWithMetadata', () => planningService.assignPlanningOperation(turnaroundId, agentId, '"v1"')],
+  ];
+
+  it.each(calls)('%s keeps the traceId of a failure, and only when it looks like one', async (method, run) => {
+    const api = { [method]: vi.fn().mockRejectedValueOnce(failed(trace))
+      .mockRejectedValueOnce(failed('NullReferenceException at Elevant.Api')).mockRejectedValueOnce(new TypeError('offline')) };
+    mocks.createPrivateWebApiClient.mockReturnValue(api);
+    await expect(run()).rejects.toMatchObject({ status: 500, traceId: trace });
+    for (const status of [500, null]) {
+      const failure = await run().catch(error => error);
+      expect(failure.status).toBe(status);
+      expect(failure).not.toHaveProperty('traceId');
+    }
   });
 });
 
