@@ -11,6 +11,7 @@ import { useOccResource } from '../../admin-occ/live/useOccResource';
 import {
   createOccShellValue, OCC_TEST_ACCOUNT_ID, OccShellTestProvider,
 } from '../../admin-occ/shell/testing/occShellFixtures';
+import { createAirfieldPictures } from '../../maps/testing/airfieldPictures';
 import { boardStand } from '../../maps/testing/mapFixtures';
 import { createTrafficScenario, TRAFFIC_NOON, TRAFFIC_STATION_ID } from '../../maps/testing/trafficFixtures';
 import { createRegionWeatherScenario } from '../../maps/testing/weatherFixtures';
@@ -105,14 +106,14 @@ function startObserver(record, deliver) {
  * Mounts the console's reads and replays `script` (announcements at their second of the counted minute). Returns the
  * requests of the counted minute by key: the console's, the map's (from the simulated adapter's log), the frame's
  * notices, the observer's cursor reads (one when it mounts, its 25 s poll and those its hints ask for) and the presence
- * lease.
+ * lease. `scenario` is what the map reads (the server's pace of 10 s by default).
  */
-async function replay(script) {
+async function replay(script, { scenario = createTrafficScenario() } = {}) {
   const start = Date.now();
   const requests = [];
   const record = key => requests.push({ key, at: Date.now() - start });
   const shell = createOccShellValue();
-  const adapter = createSimulatedOccMapAdapter({ scenario: createTrafficScenario(), latencyMs: READ_LATENCY_MS });
+  const adapter = createSimulatedOccMapAdapter({ scenario, latencyMs: READ_LATENCY_MS });
   const services = consoleServices(record);
   // Panorama's regional weather (lane M7) on its own polls of five and ten minutes.
   const weather = createSimulatedRegionWeatherAdapter({ scenario: createRegionWeatherScenario(),
@@ -171,7 +172,7 @@ afterEach(() => {
 });
 
 describe('the console within the OCC request budget (contratos 2.7)', () => {
-  it('a console minute at rest stays within 40 requests', async () => {
+  it('a console minute at rest stays within the budget', async () => {
     const rest = await replay([]);
     expect(rest.total, breakdown(rest)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.rest);
     // Two cursor polls, the air picture every 10 s, every 60 s read once, the presence lease twice: the plan's minute.
@@ -184,7 +185,7 @@ describe('the console within the OCC request budget (contratos 2.7)', () => {
     expect(rest.subscriptions).toEqual(['notifications', 'occ_planning', 'occ_review']);
   });
 
-  it('a demo minute stays within 40 and the secondary reads never follow occ_planning', async () => {
+  it('a demo minute stays within the budget and the secondary reads never follow occ_planning', async () => {
     const rest = await replay([]);
     cleanup();
     vi.clearAllTimers();
@@ -213,5 +214,22 @@ describe('the console within the OCC request budget (contratos 2.7)', () => {
       expect(taps.byKey[key], `${key}: ${breakdown(taps)}`).toBe(rest.byKey[key]);
     }
     expect(taps.total, breakdown(taps)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
+  });
+
+  it('at the airfield pace (every 2 s, 10 December 2026) both minutes stay within the budget and nothing else follows the air picture', async () => {
+    const usual = await replay([]);
+    cleanup();
+    vi.clearAllTimers();
+    const rest = await replay([], { scenario: createTrafficScenario({ picture: createAirfieldPictures() }) });
+    expect(rest.total, breakdown(rest)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.rest);
+    // A picture 2 s after each answer (200 ms): 27 or 28 in the minute. Every other read is as at the server's pace.
+    expect(rest.byKey.airPicture, breakdown(rest)).toBeGreaterThanOrEqual(27);
+    expect(rest.byKey.airPicture, breakdown(rest)).toBeLessThanOrEqual(28);
+    expect({ ...rest.byKey, airPicture: usual.byKey.airPicture }, breakdown(rest)).toEqual(usual.byKey);
+    cleanup();
+    vi.clearAllTimers();
+    const demo = await replay(OCC_DEMO_MINUTE, { scenario: createTrafficScenario({ picture: createAirfieldPictures() }) });
+    expect(demo.total, breakdown(demo)).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
+    expect(demo.byKey.airPicture, breakdown(demo)).toBe(rest.byKey.airPicture);
   });
 });
