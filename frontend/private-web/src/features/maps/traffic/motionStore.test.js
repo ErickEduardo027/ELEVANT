@@ -1078,7 +1078,7 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
     const one = taxiing('a0b001', 0);
     const two = taxiing('a0b002', 400);
     /** The store fed every 2 s up to `untilS`, with what `aircraftAt(fixS)` lists; `renderNow()` is its clock. */
-    const fed = () => {
+    const fed = (read = flights) => {
       let renderNow = at(0);
       const store = createMotionStore({ clock: { now: () => renderNow } });
       const feed = (fromS, untilS, aircraftAt) => {
@@ -1086,7 +1086,7 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
         for (let serverS = fromS; serverS <= untilS; serverS += 2) {
           renderNow = at(serverS);
           picture = pictureOf(serverS, aircraftAt(serverS - 3));
-          store.ingest({ picture, flights });
+          store.ingest({ picture, flights: read });
         }
         return picture;
       };
@@ -1111,6 +1111,7 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
       // The next read gives it no flight.
       const picture = feed(42, 42, fixS => [one(fixS, null)]);
       const after = store.sampleOne('h:a0b001', now());
+      expect(store.aircraftOfFlight(LANDED)).toBe('h:a0b001');
       expect(after.delayS).toBe(before.delayS);
       expect(after.ahead).toBe(false);
       expect(after.opacity).toBe(1);
@@ -1126,6 +1127,7 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
       const lost = store.sampleOne('h:a0b001', now());
       feed(62, 62, fixS => [one(fixS, LANDED)]);
       const found = store.sampleOne(`f:${LANDED}`, now());
+      expect(store.aircraftOfFlight(LANDED)).toBeNull();
       expect(found.delayS).toBe(lost.delayS);
       expect(haversineM(point(found), truthOf(0, found.drawnAt))).toBeLessThan(0.5);
       moving(store, `f:${LANDED}`, now());
@@ -1137,6 +1139,7 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
       const before = store.sampleOne(`f:${LANDED}`, now());
       const picture = feed(42, 42, fixS => [one(fixS, NEXT)]);
       const after = store.sampleOne(`f:${NEXT}`, now());
+      expect(store.aircraftOfFlight(LANDED)).toBe(`f:${NEXT}`);
       expect(after.delayS).toBe(before.delayS);
       expect(haversineM(point(after), truthOf(0, after.drawnAt))).toBeLessThan(0.5);
       moving(store, `f:${NEXT}`, now());
@@ -1152,17 +1155,65 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
       const onA2 = (fixS, matchedFlightKey) => ({ ...groundAircraft(fixS, { hex: 'a0b003', where: standOf('A2').center }),
         matchedFlightKey, matchedBy: matchedFlightKey === null ? null : 'Registration' });
       let read = null;
-      for (let serverS = 2; serverS <= 60; serverS += 2) {
+      let drawn = null;
+      for (let serverS = 2; serverS <= 90; serverS += 2) {
         renderNow = at(serverS);
         read = { picture: pictureOf(serverS, [onA2(serverS - 3, serverS <= 30 ? KEY.parkedArrival : null)]),
           flights: parkedFlights };
         store.ingest(read);
+        // Across the read that drops its match and the rebuild once its fix aged: no fade, no step.
+        for (let tMs = at(serverS); serverS >= 20 && tMs < at(serverS + 2); tMs += 250) {
+          const sampled = store.sampleOne(`f:${KEY.parkedArrival}`, tMs);
+          expect(sampled?.opacity, `${tMs - at(0)} ms`).toBe(1);
+          if (drawn !== null) expect(haversineM(point(drawn), point(sampled)), `${tMs - at(0)} ms`).toBeLessThan(0.05);
+          drawn = sampled;
+        }
       }
       const shown = situationOf(store, read, renderNow).aircraft.filter(item => item.hiddenInStand !== true);
       expect(shown.map(item => item.id)).toContain(`f:${KEY.parkedArrival}`);
       expect(shown.map(item => item.id)).not.toContain('h:a0b003');
       expect(haversineM(point(store.sampleOne(`f:${KEY.parkedArrival}`, renderNow)), standOf('A2').center))
         .toBeLessThan(0.5);
+    });
+
+    it('a flight that has not happened stays drawn when the server withdraws its match', () => {
+      // A matcher that flaps: the aircraft goes on as other traffic, but nothing says the flight is elsewhere.
+      const INBOUND = 'p:0193a6f2-0000-7000-8000-00000000a504';
+      const inbound = row({ flightKey: INBOUND, visitKey: INBOUND, flightNumber: 'ZZ504', direction: 'Arrival',
+        phase: 'approaching', scheduledAt: trafficInstant(600), estimatedAt: trafficInstant(600), actualAt: null,
+        actualKind: null });
+      const { store, feed, now } = fed(flightsOf({ ...createMapFlights(), flights: [inbound] }));
+      feed(2, 40, fixS => [one(fixS, INBOUND)]);
+      feed(42, 42, fixS => [one(fixS, null)]);
+      expect(store.estimatesAt(now()).map(item => item.flightKey)).toEqual([INBOUND]);
+    });
+
+    describe('the departure of the visit whose arrival lost its aircraft', () => {
+      // An imported visit with its PUSHBACK recorded: the arrival's aircraft taxis out, and the next read gives it no
+      // flight. The departure was never matched; it is the same aircraft unless the legs name different registrations.
+      const legsOf = registration => {
+        const rows = createMapFlights().flights;
+        const arrival = rows.find(item => item.flightKey === KEY.parkedArrival);
+        const departure = rows.find(item => item.flightKey === KEY.parkedDeparture);
+        return flightsOf({ ...createMapFlights(), flights: [arrival, {
+          ...departure, aircraft: { ...departure.aircraft, registration },
+          milestones: [...departure.milestones, { code: 'PUSHBACK', actualAt: trafficInstant(-60) }],
+        }] });
+      };
+      const drawnAfterTheDrop = read => {
+        const { store, feed, now } = fed(read);
+        feed(2, 40, fixS => [one(fixS, KEY.parkedArrival)]);
+        const picture = feed(42, 42, fixS => [one(fixS, null)]);
+        return situationOf(store, { picture, flights: read }, now()).aircraft.map(item => item.id).sort();
+      };
+
+      it('is not drawn by its plan while that aircraft goes on as other traffic', () => {
+        expect(drawnAfterTheDrop(legsOf('ZZ-TST9'))).toEqual(['h:a0b001']);
+      });
+
+      it('is drawn by its plan when it flies another aircraft (a tail swap)', () => {
+        expect(drawnAfterTheDrop(legsOf('ZZ-TST1'))).toEqual([`f:${KEY.parkedDeparture}`, 'h:a0b001'].sort());
+      });
     });
 
     it('two aircraft that exchange their flights in one read keep their own movement', () => {

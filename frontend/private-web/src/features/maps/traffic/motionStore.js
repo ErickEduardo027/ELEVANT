@@ -53,7 +53,8 @@ import { claimFixes, fixIdentity } from './situationModel';
 //   the matcher takes its flight away (an arrival leaves its window two hours after it landed) or gives it the next one
 //   (`h:<hex>` ↔ `f:<flightKey>`), its history, delay, blend and heading go on under the new name, so it neither starts
 //   over nor waits for its delay to fill. The flight it was keeps none of them: without another aircraft it has its plan
-//   alone, and no estimate places it while the aircraft it was goes on in the picture.
+//   alone, and once it happened no estimate places it, nor the other leg of its visit, while the aircraft it was goes on
+//   in the picture; but an aircraft parked in the flight's stand as other traffic stays drawn as the flight, as it was.
 // - Per sample, a track whose fix aged past its coast is rebuilt once from that fix (handoff.js: needsReplan) at the
 //   instant the coast ended, so every screen blends the same way; with `defer` (useMapSituation: when the browser is
 //   idle) the rebuild runs after the frame, which draws the coast carried on meanwhile. A fix stopped on the ground starts nothing
@@ -112,6 +113,10 @@ const angleBetween = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 const milestoneAt = (row, code) => (Array.isArray(row?.milestones) ? row.milestones : [])
   .find(item => item?.code === code && item?.actualAt != null)?.actualAt ?? null;
 const visitOf = row => row.visitKey ?? row.flightKey;
+const registrationOf = row => text(row?.aircraft?.registration)?.toUpperCase().replace(/[^A-Z0-9]/g, '') || null;
+/** Whether two legs of a visit fly one aircraft: unless both name a registration and they differ (a tail swap). */
+const sameAircraft = (a, b) => a === b || registrationOf(a) === null || registrationOf(b) === null
+  || registrationOf(a) === registrationOf(b);
 
 /**
  * The key of what a flight's trajectory is built from (PR M6): equal keys, the same trajectory. It holds the flight's
@@ -262,6 +267,8 @@ function trajectoryInstants(trajectory) {
  *   its stand at its planned off-block. A flight a stopped fix holds where it is (estimator.js) takes its visit's plan,
  *   else its schedule's, as one it does not draw. `null` for a cancelled or diverted flight, a demo flight it does not
  *   plan or that fades out after it left the reads, or without the instants.
+ * - `aircraftOfFlight(flightKey)` (11 December 2026): the id the aircraft a flight last was goes on under in the last
+ *   read, when that is not the flight itself (other traffic, or its next flight), else `null`.
  * - `runway()`: the runway in use for real flights (`{ arrival, departure, source }`: FINAL_VOTE), `dataAt()`: the
  *   server instant of the last read; `subscribe(listener)` hears every ingest; `clock` is the clock it was given.
  */
@@ -290,6 +297,8 @@ export function createMotionStore({
   const hexIds = new Map();
   const holders = new Map();
   let lastAircraft = new Map();
+  // The ids the last read drew or brought (ingest: `current`).
+  let lastIds = new Set();
   let lastPicture;
   let lastFlights;
   let runway = runwayInUse({ layout });
@@ -373,16 +382,27 @@ export function createMotionStore({
     return { trajectory, state: clockOfDemo.state, target, offBlockAtMs: clockOfDemo.offBlockAtMs };
   }
 
-  // Whether the aircraft a flight last was goes on in the picture (`current`: the ids of this read) under another name,
-  // so no estimate places the flight: as the next flight once this one happened, or as other traffic anywhere but on the
-  // ground in the flight's own stand. There the stand hides other traffic (situationModel.js: ownedStandCodes) and the
-  // flight goes on drawing it, as it does for a transponder parked there unrecognised.
-  function goesOnElsewhere(row, current) {
-    const id = hexIds.get(lastAircraft.get(row.flightKey));
-    if (id === undefined || id === `f:${row.flightKey}` || !current.has(id)) return false;
-    if (!id.startsWith('h:')) return row.actualAt != null;
+  // Whether `id` is other traffic on the ground inside `row`'s stand: the stand hides it (situationModel.js:
+  // ownedStandCodes) and the flight goes on drawing it there, as it does for a transponder parked there unrecognised.
+  function parkedInStand(row, id) {
+    if (row === null || !id.startsWith('h:')) return false;
     const fix = tracks.get(id)?.lastFix ?? null;
-    return !(fix?.onGround === true && isInStand(standOfCode(layout, row?.stand?.code), [fix.lon, fix.lat]));
+    return fix?.onGround === true && isInStand(standOfCode(layout, row?.stand?.code), [fix.lon, fix.lat]);
+  }
+
+  // Whether the aircraft of `row`'s visit (`legs`) goes on in the picture (`current`: the ids of this read) under a name
+  // that is none of the visit's, so no estimate places `row`: the aircraft a leg last was, once that leg happened (an
+  // arrival that landed, a departure that took off; before it a match the server withdrew says nothing of where the
+  // flight is), the other leg's unless the legs name different registrations (a tail swap). As another flight, or as
+  // other traffic anywhere but on the ground in `row`'s stand (parkedInStand).
+  function goesOnElsewhere(row, legs, current) {
+    const visitIds = new Set(legs.map(leg => `f:${leg.flightKey}`));
+    return legs.some(leg => {
+      if (leg.actualAt == null || !sameAircraft(leg, row)) return false;
+      const id = hexIds.get(lastAircraft.get(leg.flightKey));
+      if (id === undefined || visitIds.has(id) || !current.has(id)) return false;
+      return !parkedInStand(row, id);
+    });
   }
 
   // The visits of the flights and what the store plans for each (one aircraft per visit). `current`: the ids of the
@@ -426,7 +446,7 @@ export function createMotionStore({
         const ctx = contextOf(row);
         planned.push({
           id: `${row.direction === 'Departure' ? 'd' : 'a'}:${row.flightKey}`, kind: 'flight', row, ctx,
-          estimated: !hasFix && !goesOnElsewhere(row, current),
+          estimated: !hasFix && !goesOnElsewhere(row, legs, current),
           key: planInputsKey(row, { ...ctx, perfCategory: ctx.perf.category }),
         });
       }
@@ -535,8 +555,11 @@ export function createMotionStore({
       holders.set(id, hex);
       if (flight) lastAircraft.set(flight.flightKey, hex);
     }
-    for (const { fromId } of renamed.values()) {
+    for (const [id, { fromId }] of renamed) {
       if (current.has(fromId)) continue;
+      // A flight whose aircraft stays parked in its stand as other traffic goes on drawing it there (goesOnElsewhere):
+      // its track stays as it was, at full opacity and in its parking, and is rebuilt from that fix once it aged.
+      if (fromId.startsWith('f:') && parkedInStand(flightsByKey.get(fromId.slice(2)) ?? null, id)) continue;
       for (const map of [holders, headings, parking]) map.delete(fromId);
       if (fromId.startsWith('h:')) {
         tracks.delete(fromId);
@@ -594,6 +617,7 @@ export function createMotionStore({
     // A track nobody draws is kept a while (an aircraft may come back) and then forgotten.
     const now = dataAt ?? 0;
     for (const id of current) seenAt.set(id, now);
+    lastIds = current;
     for (const id of [...tracks.keys()]) {
       if (current.has(id)) continue;
       if (now - (seenAt.get(id) ?? now) > FORGET_AFTER_MS) {
@@ -978,6 +1002,13 @@ export function createMotionStore({
     return trajectory;
   }
 
+  // The id the aircraft a flight last was goes on under in the last read when that is another one (`h:<hex>`, or the
+  // next flight's `f:`), else `null`: a selection of the flight can follow its aircraft there.
+  function aircraftOfFlight(flightKey) {
+    const id = hexIds.get(lastAircraft.get(flightKey));
+    return id === undefined || id === `f:${flightKey}` || !lastIds.has(id) ? null : id;
+  }
+
   function followTargets(flightKey) {
     const trajectory = trajectoryOf(flightKey);
     const row = flightsByKey.get(flightKey) ?? null;
@@ -1007,6 +1038,7 @@ export function createMotionStore({
     trajectoryOf,
     trajectoryForRoute,
     followTargets,
+    aircraftOfFlight,
     runway: () => runway,
     dataAt: () => dataAt,
     subscribe(listener) {
