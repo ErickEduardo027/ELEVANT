@@ -96,3 +96,81 @@ it('reports an airline identity the api-client refuses as invalid_airline withou
   expect(new Headers(init.headers).get('idempotency-key')).toBe(key);
   expect(JSON.parse(init.body)).toMatchObject({ expectedVersion: 'AAAAAAAAB9EAAAAAAAAH0g==', iataCode: null });
 });
+
+// 10 de diciembre de 2026 (B10): the api-client refuses a body with a TypeError, as fetch does without an answer.
+it('reports a service command the api-client refuses as invalid_service without calling the API', async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const { retireManagedService, updateManagedService } = await import('./commercialGovernanceApi');
+  const id = '50000000-0000-7000-8000-000000000001';
+  const key = 'a0000000-0000-7000-8000-000000000009';
+  await expect(updateManagedService(id, { code: 'RAMP-TOW', name: 'Remolque', description: 'Remolque de aeronaves',
+    billingUnit: 'x'.repeat(40), displayOrder: 1, isPublic: false, isActive: true, version: 'AAAAAAAAB9E=' }, key))
+    .rejects.toMatchObject({ status: 400, code: 'invalid_service' });
+  await expect(retireManagedService(id, { expectedVersion: 'AAAAAAAAB9E=', reason: 'corto' }, key))
+    .rejects.toMatchObject({ status: 400, code: 'invalid_service' });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('keeps the reference of a 5xx and tells a refused file apart from a failed upload', async () => {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Boom', traceId: '00-4bf92f35-01' }), { status: 500 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Media type, size or permission is invalid.' }), { status: 400 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Boom', traceId: '00-4bf92f35-02' }), { status: 503 }));
+  vi.stubGlobal('fetch', fetch);
+  const { getRampProfiles, uploadCommercialMedia } = await import('./commercialGovernanceApi');
+  await expect(getRampProfiles()).rejects.toMatchObject({ status: 500, traceId: '00-4bf92f35-01' });
+  const file = new File(['x'], 'photo.png', { type: 'image/png' });
+  await expect(uploadCommercialMedia('avatar', file)).rejects.toMatchObject({ code: 'media_rejected' });
+  await expect(uploadCommercialMedia('avatar', file)).rejects.toMatchObject({ status: 503, traceId: '00-4bf92f35-02' });
+});
+
+it('gives the screens the support reference of a 5xx, only when it looks like one (A2)', async () => {
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Boom', traceId: '00-4bf92f35a1-01' }), { status: 500 }))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ title: 'Boom', traceId: '<script>alert(1)</script>' }), { status: 500 })));
+  const { getGovernance } = await import('./commercialGovernanceApi');
+  const { commercialGovernanceMessage, commercialRequestMessage } = await import('./commercialProblems');
+  const failure = await getGovernance().catch(error => error);
+  expect(failure).toMatchObject({ status: 500, traceId: '00-4bf92f35a1-01' });
+  expect(commercialGovernanceMessage(failure)).toContain('00-4bf92f35a1-01');
+  expect(commercialGovernanceMessage(failure)).not.toMatch(/conexión con ELEVANT|Revise la conexión/);
+  expect(commercialRequestMessage(failure)).toContain('00-4bf92f35a1-01');
+  const unsafe = await getGovernance().catch(error => error);
+  expect(unsafe.status).toBe(500);
+  expect(unsafe.traceId).toBeUndefined();
+  expect(commercialGovernanceMessage(unsafe)).not.toContain('script');
+});
+
+it('rethrows a cancelled request as an AbortError, never as a lost connection (A2)', async () => {
+  const controller = new AbortController();
+  vi.stubGlobal('fetch', vi.fn((url, init) => new Promise((resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+  })));
+  const { commercialApi } = await import('./commercialGovernanceApi');
+  const pending = commercialApi('/governance', { signal: controller.signal });
+  controller.abort();
+  const failure = await pending.catch(error => error);
+  expect(failure.name).toBe('AbortError');
+  expect(failure.message).not.toMatch(/conexión/);
+  expect(failure.status).toBeUndefined();
+});
+
+it('still reads no answer at all as the connection', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+  const { commercialApi } = await import('./commercialGovernanceApi');
+  await expect(commercialApi('/governance')).rejects.toThrow('No hay conexión con ELEVANT. Intente de nuevo.');
+});
+
+it('keeps an abort while the refusal is being read an AbortError', async () => {
+  const controller = new AbortController();
+  const response = new Response('{}', { status: 500 });
+  vi.spyOn(response, 'json').mockImplementation(() => {
+    controller.abort();
+    return Promise.reject(new DOMException('The operation was aborted.', 'AbortError'));
+  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+  const { commercialApi } = await import('./commercialGovernanceApi');
+  const failure = await commercialApi('/governance', { signal: controller.signal }).catch(error => error);
+  expect(failure.name).toBe('AbortError');
+});

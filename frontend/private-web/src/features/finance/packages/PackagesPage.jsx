@@ -79,14 +79,22 @@ export default function PackagesPage() {
     }
   }, [canRead, canManage]);
   useEffect(() => { void load(); }, [load]);
+  const createReasonId = useId();
 
   if (!canRead) return <p role="alert" className="p-4 text-sm">No tiene permiso para consultar paquetes.</p>;
+  // 10-dic: what «Nuevo paquete» waits for, written next to it (never only in a title); a command on its way is not a
+  // reason. The same rule as its `disabled`.
+  // A 403 is not fixed by «Actualizar» (11-dic): the reason says the access, as the unauthorized state does.
+  const createWaits = busy ? null : data.status === 'loading' ? 'Espere a que carguen los paquetes.'
+    : data.status === 'error' ? (data.error?.forbidden ? 'Su acceso ya no permite consultar los paquetes.'
+      : 'Los paquetes no se pudieron leer: pulse «Actualizar».') : null;
   return <div className="mx-auto max-w-[1440px] space-y-5 3xl:max-w-[1760px]">
     <PageHeader eyebrow="Finanzas" title="Paquetes de servicios"
       description="Defina coberturas, cantidades incluidas y bloques de excedente. Cada publicación conserva su historial."
       actions={<><button type="button" disabled={busy || data.status === 'loading'} onClick={() => void load(selection?.item?.id)} className={buttonClass}>Actualizar</button>
         {canCreate && <button type="button" disabled={busy || data.status !== 'ready'}
-          title={!busy && data.status === 'error' ? 'Los paquetes no se pudieron leer: pulse «Actualizar».' : undefined} onClick={() => { setNotice({ tone: '', text: '' }); setSelection({ item: newPackage() }); }} className={`${buttonClass} bg-accent-600 text-white`}>Nuevo paquete</button>}</>} />
+          aria-describedby={createWaits ? createReasonId : undefined} onClick={() => { setNotice({ tone: '', text: '' }); setSelection({ item: newPackage() }); }} className={`${buttonClass} bg-accent-600 text-white`}>Nuevo paquete</button>}
+        {canCreate && <DisabledReason id={createReasonId} reason={createWaits} className="basis-full sm:text-right" />}</>} />
     {notice.text && <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`rounded-lg p-3 text-sm ${notice.tone === 'error' ? 'bg-status-danger/10 text-status-danger' : 'bg-status-success/10'}`}>{notice.text}</p>}
     {data.status === 'loading' ? <p role="status" className="text-sm">Cargando paquetes…</p>
       : data.status === 'error' ? <LoadFailure failure={data.error} onRetry={() => void load(selection?.item?.id)} />

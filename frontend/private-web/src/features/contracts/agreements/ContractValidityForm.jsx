@@ -2,7 +2,8 @@ import { useId, useRef, useState } from 'react';
 import { setContractValidity } from '../../../services/commercialGovernanceApi';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { CONTRACT_VALIDITY_MESSAGES, contractValidityMessage } from '../../../services/commercialProblems';
-import { isConflict } from '../../../services/problemMessages';
+import { KEYED_WRITE_UNCONFIRMED } from '../../../services/failedWrites';
+import { isConflict, uncertainServerError } from '../../../services/problemMessages';
 import { countLabel } from './agreementLabels';
 
 // N33: a select is as wide as its longest option unless it may shrink; `w-full min-w-0` keeps every field in its column.
@@ -17,6 +18,23 @@ const NOTICE_SENTENCE = /^\s*terminaci[oó]n con \d+ d[ií]as? de preaviso\s*[.:
  */
 export function withoutNoticeSentence(terms) {
   return String(terms ?? '').replace(NOTICE_SENTENCE, '').trim();
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
+/**
+ * The code of what the API would refuse in the body, by the api-client's own checks, or null. Checked before sending
+ * (10-dic): the client throws a TypeError for a body it refuses, and so does a request that got no answer, whose result
+ * nobody knows and which says nothing about the data.
+ */
+export function validityRefusal(request) {
+  if (!DATE.test(request.validFrom) || !DATE.test(request.validTo) || request.validTo <= request.validFrom) return 'dates_invalid';
+  if (request.renewalMode === 'Automatic' && request.renewalTermMonths === null) return 'renewal_term_required';
+  if (request.renewalTermMonths !== null && !inRange(request.renewalTermMonths, 1, 60)) return 'renewal_term_invalid';
+  if (!inRange(request.renewalNoticeDays, 0, 180)) return 'renewal_notice_invalid';
+  if (!inRange(request.terminationNoticeDays, 0, 180)) return 'termination_notice_invalid';
+  return request.terminationTerms.length > 4000 ? 'termination_terms_too_long' : null;
 }
 
 /**
@@ -40,27 +58,28 @@ export default function ContractValidityForm({ document, onSaved }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (!form.validFrom || !form.validTo || form.validTo <= form.validFrom) {
-      setError(CONTRACT_VALIDITY_MESSAGES.dates_invalid);
-      return;
-    }
-    setBusy(true);
-    setError('');
     const request = {
       validFrom: form.validFrom, validTo: form.validTo, renewalMode: form.renewalMode,
       renewalTermMonths: number(form.renewalTermMonths), renewalNoticeDays: number(form.renewalNoticeDays) ?? 0,
       terminationNoticeDays: number(form.terminationNoticeDays) ?? 0, terminationTerms: withoutNoticeSentence(form.terminationTerms),
       expectedDocumentSha256: document.contentSha256,
     };
+    const refusal = validityRefusal(request);
+    if (refusal) {
+      setError(CONTRACT_VALIDITY_MESSAGES[refusal]);
+      return;
+    }
+    setBusy(true);
+    setError('');
     try {
       // The same key goes with a retry of the same intent after an uncertain result.
       const saved = await keys.current.run('validity', { versionId: document.versionId, ...request },
         key => setContractValidity(document.versionId, request, key));
       onSaved?.(saved);
     } catch (failure) {
-      setError(failure instanceof TypeError ? 'Revisa los datos de la vigencia.'
-        : contractValidityMessage(failure, { forbidden: 'Tu acceso no permite fijar la vigencia.',
-          fallback: 'No fue posible guardar la vigencia. Revisa los datos e intenta de nuevo.' }));
+      // After a 5xx or without an answer nobody knows whether it was saved: the retry repeats the same key.
+      setError(contractValidityMessage(failure, { forbidden: 'Tu acceso no permite fijar la vigencia.',
+        fallback: KEYED_WRITE_UNCONFIRMED, serverError: uncertainServerError(KEYED_WRITE_UNCONFIRMED, { register: 'tu' }) }));
       if (isConflict(failure)) onSaved?.(null);
     } finally {
       setBusy(false);

@@ -5,7 +5,7 @@ import RampProfilesPanel from './RampProfilesPanel';
 import { rampProfilesPanelMessages } from './rampProfilesPanelMessages';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
-import { getRampProfiles, saveRampProfile } from '../../../services/commercialGovernanceApi';
+import { getRampProfiles, saveRampProfile, uploadCommercialMedia } from '../../../services/commercialGovernanceApi';
 
 vi.mock('../../../services/commercialGovernanceApi', () => ({
   getRampProfiles: vi.fn(), saveRampProfile: vi.fn(), uploadCommercialMedia: vi.fn(),
@@ -318,9 +318,75 @@ it('keeps an unsaved edit without exposing a server exception', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
   await userEvent.click(screen.getByRole('checkbox', { name: 'Perfil activo' }));
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/No fue posible guardar el perfil/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^No se pudo confirmar si el perfil se guardó: no llegó la respuesta/);
   expect(screen.queryByText(/SQL connection string/)).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: 'Perfil activo' })).not.toBeChecked();
+});
+
+it('says that the server failed, with its reference, and never blames the connection (10-dic)', async () => {
+  getRampProfiles.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503, traceId: '00-4bf92f35-01' }))
+    .mockResolvedValue({ profiles: [agent], availableStations: [{ id: 'station-1', code: 'PUJ', name: 'Punta Cana' }] });
+  saveRampProfile.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 500, traceId: '00-4bf92f35-02' }));
+  render(<RampProfilesPanel canEdit />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible actualizar los perfiles: falló el servidor, no es tu '
+    + 'conexión. Vuelve a intentarlo y, si sigue, avisa a soporte. Referencia para soporte: 00-4bf92f35-01.');
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await screen.findByText('Lucia Ramos');
+  await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(/^Falló el servidor; no es tu conexión\. No se pudo confirmar si el perfil se guardó/);
+  expect(alert).toHaveTextContent('Referencia para soporte: 00-4bf92f35-02.');
+  expect(alert).not.toHaveTextContent(/Comprueba la conexión/);
+});
+
+const photoStations = { profiles: [agent], availableStations: [{ id: 'station-1', code: 'PUJ', name: 'Punta Cana' }] };
+async function saveWithPhoto() {
+  render(<RampProfilesPanel canEdit />);
+  await screen.findByText('Lucia Ramos');
+  await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
+  await userEvent.upload(screen.getByLabelText('Foto del agente'), new File(['x'], 'lucia.png', { type: 'image/png' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  return screen.findByRole('alert');
+}
+
+it('says that a refused photo is the file and never sends the profile (11-dic)', async () => {
+  getRampProfiles.mockResolvedValue(photoStations);
+  uploadCommercialMedia.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 400, code: 'media_rejected' }));
+  const alert = await saveWithPhoto();
+  expect(alert).toHaveTextContent('No se pudo cargar la foto: usa un PNG, JPG o WebP de hasta 8 MB. El perfil no se guardó.');
+  expect(uploadCommercialMedia).toHaveBeenCalledWith('avatar', expect.any(File));
+  expect(saveRampProfile).not.toHaveBeenCalled();
+});
+
+it('says that a photo the server failed to take left the profile unsent, with its reference (11-dic)', async () => {
+  getRampProfiles.mockResolvedValue(photoStations);
+  uploadCommercialMedia.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503, traceId: '00-4bf92f35-01' }));
+  const alert = await saveWithPhoto();
+  expect(alert).toHaveTextContent('No se pudo cargar la foto, así que el perfil no se guardó. Vuelve a intentarlo. '
+    + 'Referencia para soporte: 00-4bf92f35-01.');
+  expect(alert).not.toHaveTextContent(/No se pudo confirmar si el perfil se guardó/);
+  expect(saveRampProfile).not.toHaveBeenCalled();
+});
+
+it('says a refused directory is the access and a burst of saves asks to wait (11-dic)', async () => {
+  getRampProfiles.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 403 }));
+  const view = render(<RampProfilesPanel canEdit />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No tienes permiso para consultar los perfiles.');
+  view.unmount();
+
+  getRampProfiles.mockResolvedValue(photoStations);
+  saveRampProfile.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 429 }));
+  render(<RampProfilesPanel canEdit />);
+  await screen.findByText('Lucia Ramos');
+  await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Hubo demasiadas solicitudes seguidas. Espera un momento e intenta de nuevo.');
+});
+
+it('keeps the same keys in both languages', () => {
+  const keys = messages => Object.keys(messages.errors).sort();
+  expect(keys(rampProfilesPanelMessages.en)).toEqual(keys(rampProfilesPanelMessages.es));
 });
 
 it('explains that an operation in progress keeps the agent active (2-N06)', async () => {
@@ -353,7 +419,7 @@ it('sends the version on screen with the intent key and repeats both after an un
   await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
   await userEvent.click(screen.getByRole('checkbox', { name: 'Perfil activo' }));
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/No fue posible guardar el perfil/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo confirmar si el perfil se guardó/);
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
   expect(await screen.findByRole('status')).toHaveTextContent('Perfil operativo guardado.');
   expect(saveRampProfile).toHaveBeenCalledTimes(2);

@@ -28,6 +28,7 @@ import { useAssignmentReadiness } from './useAssignmentReadiness';
 import { useToast } from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 import { useTranslation } from '../../i18n/LanguageScope';
+import { isServerFailure } from '../../services/problemMessages';
 import { planningMessages, supportReference } from './planningMessages';
 
 const EMPTY_OPTIONS_STATE = {
@@ -38,6 +39,19 @@ const EMPTY_OPTIONS_STATE = {
   reason: null,
   recoverable: false,
 };
+
+/**
+ * What the panel says when the day could not be read (10-dic): only a read without an answer speaks of the connection;
+ * a 5xx says the server failed, with the reference support looks up; any other refusal asks to try again.
+ */
+function errorHint(t, error) {
+  // 11-dic: the preview's forced error has no error at all: neither the connection nor the server is to blame.
+  if (!error) return t('states.errorHint');
+  const status = typeof error?.status === 'number' ? error.status : null;
+  if (status === null || status === 408) return t('states.errorUnanswered');
+  if (isServerFailure(error)) return [t('failure.serverError'), supportReference(t, error)].filter(Boolean).join(' ');
+  return t('states.errorHint');
+}
 
 function StatePanel({ kind, error = null, onRetry }) {
   const { t } = useTranslation(planningMessages);
@@ -58,7 +72,7 @@ function StatePanel({ kind, error = null, onRetry }) {
           ? t('states.unauthorizedHint')
           : forbidden
             ? t('states.forbiddenHint')
-            : [t('states.errorHint'), supportReference(t, error)].filter(Boolean).join(' ')}
+            : errorHint(t, error)}
       </p>
       {!unauthorized && !forbidden && (
         <OccButton onClick={onRetry}>{t('states.retry')}</OccButton>

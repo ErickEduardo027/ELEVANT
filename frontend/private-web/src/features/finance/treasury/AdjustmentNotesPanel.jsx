@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Modal from '../../../components/Modal';
 import { useDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { adjustmentNoteTitle, downloadAdjustmentNoteDocument, formatTreasuryMoney as money, getTreasuryAdjustments,
-  issueTreasuryAdjustment, noteDocumentError, parseTreasuryAmount, treasuryError, treasuryIntent, treasuryToday,
+  issueTreasuryAdjustment, noteDocumentError, parseTreasuryAmount, treasuryError, TreasuryInputError, treasuryIntent, treasuryToday,
 } from '../../../services/financeTreasuryService';
 
 const field = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-surface-dark';
@@ -72,10 +72,10 @@ export default function AdjustmentNotesPanel({ invoiceId, invoiceNumber, currenc
         const maxQuantity = form.kind === 'Credit' ? l.creditQuantityRemaining : l.debitQuantityRemaining;
         const maxAmount = form.kind === 'Credit' ? l.creditAmountRemaining : l.debitAmountRemaining;
         const quantity = parseTreasuryAmount(values.quantity, { allowZero: maxQuantity === 0 }); const amount = parseTreasuryAmount(values.amount);
-        if (quantity > maxQuantity || amount > maxAmount) throw new Error('La nota supera la cantidad o el importe restante de una línea.');
+        if (quantity > maxQuantity || amount > maxAmount) throw new TreasuryInputError('La nota supera la cantidad o el importe restante de una línea.');
         return { invoiceLineId: l.invoiceLineId, quantity, amount };
       });
-      if (!lines.length || form.reason.trim().length < 3) throw new Error('Complete al menos una línea y un motivo válido.');
+      if (!lines.length || form.reason.trim().length < 3) throw new TreasuryInputError('Complete al menos una línea y un motivo válido.');
       const payload = { expectedVersion: form.source.version, effectiveOn: form.effectiveOn, reason: form.reason.trim(), kind: form.kind, lines, relatedNoteId: form.relatedNoteId || null };
       intent.current = treasuryIntent(intent.current, payload);
       const issued = await issueTreasuryAdjustment(invoiceId, intent.current.body); setForm(null);

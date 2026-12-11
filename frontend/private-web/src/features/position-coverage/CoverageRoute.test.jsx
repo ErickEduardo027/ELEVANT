@@ -1595,6 +1595,46 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       expect(combined).toContainElement(document.activeElement);
     });
 
+    // 11-dic: the rules carry no Idempotency-Key, so nothing promises that sending one again is safe.
+    it('reads the board again after a rule change nobody confirmed, and the read says whether it was saved', async () => {
+      const unconfirmed = (text, status = null) => Object.assign(new Error(text), { status, reasons: [] });
+      const four = { ...board, terminals: [{ ...terminalA, maxStandsPerAgent: 4 }, terminalB] };
+      const rule = { id: 'c-1', standId: 's-A01', standCode: 'A01', affectedStandId: 's-A02', affectedStandCode: 'A02',
+        kind: 'Cancels' };
+      loadOccCoverage.mockResolvedValueOnce(board).mockResolvedValueOnce(four)
+        .mockResolvedValueOnce({ ...four, constraints: [rule] }).mockResolvedValue(four);
+      updateOccTerminalRules.mockRejectedValueOnce(unconfirmed('Comprueba las reglas de la terminal antes de repetirlo.', 503));
+      addOccStandConstraint.mockRejectedValueOnce(unconfirmed('Comprueba si la regla ya está en la lista antes de repetirlo.'));
+      removeOccStandConstraint.mockRejectedValueOnce(unconfirmed('Comprueba si la regla sigue en la lista antes de repetirlo.', 504));
+      render(<CoverageRoute />);
+      await openConfiguration();
+      const rules = screen.getByRole('region', { name: 'Reglas de la terminal' });
+      fireEvent.change(within(rules).getByLabelText('Máximo de posiciones por agente'), { target: { value: '4' } });
+      const save = within(rules).getByRole('button', { name: 'Guardar reglas' });
+      fireEvent.click(save);
+      expect(await within(rules).findByRole('alert')).toHaveTextContent('Comprueba las reglas de la terminal');
+      // It was saved: the board says so, and there is nothing to send again.
+      await waitFor(() => expect(save).toHaveAccessibleDescription('No hay cambios que guardar.'));
+      expect(loadOccCoverage).toHaveBeenCalledTimes(2);
+
+      const combined = screen.getByRole('region', { name: 'Posiciones combinadas' });
+      fireEvent.change(within(combined).getByRole('combobox', { name: 'Si se ocupa' }), { target: { value: 's-A01' } });
+      fireEvent.change(within(combined).getByRole('combobox', { name: 'entonces' }), { target: { value: 's-A02' } });
+      const add = within(combined).getByRole('button', { name: 'Añadir regla' });
+      fireEvent.click(add);
+      expect(await within(combined).findByRole('alert')).toHaveTextContent('Comprueba si la regla ya está en la lista');
+      await waitFor(() => expect(add).toHaveAccessibleDescription('Esa regla ya existe: si se ocupa A1, A2 queda anulada.'));
+      expect(addOccStandConstraint).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(within(combined).getByRole('button', { name: 'Quitar' }));
+      const dialog = screen.getByRole('alertdialog', { name: 'Quitar la regla' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Quitar regla' }));
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Comprueba si la regla sigue en la lista');
+      // Removed after all: the list behind the dialog no longer has it.
+      await waitFor(() => expect(within(combined).queryByRole('button', { name: 'Quitar', hidden: true })).toBeNull());
+      expect(loadOccCoverage).toHaveBeenCalledTimes(4);
+    });
+
     it('keeps the keyboard in the panel when another seat saved the same rules or changed the stand meanwhile', async () => {
       const conflict = () => Object.assign(new Error('Los datos cambiaron mientras trabajabas.'),
         { status: 409, code: 'version_conflict', reasons: [] });

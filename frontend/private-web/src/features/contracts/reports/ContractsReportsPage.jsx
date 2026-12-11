@@ -7,6 +7,7 @@ import ServerReportResult, { ReportMetrics } from '../../../components/reports/S
 import { useCommercialRevalidation } from '../../../hooks/useCommercialRevalidation';
 import { readSession } from '../../auth/authService';
 import { businessToday } from '../../../services/businessDay';
+import { problemMessage } from '../../../services/problemMessages';
 import {
   contractReportsAvailable, createContractReportSource, EXPIRING_DAYS, getContractsReportIndicators,
 } from '../../../services/contractsReportsService';
@@ -58,7 +59,9 @@ function ContractIndicators() {
       <div role="alert" className={CARD}>
         <p className="font-semibold text-status-danger">{state.error?.status === 401 ? 'La sesión expiró. Vuelve a iniciar sesión.'
           : state.error?.status === 403 ? 'No tienes permiso para consultar los contratos, borradores o solicitudes.'
-            : 'No se pudieron calcular los indicadores. Revisa la conexión e inténtalo de nuevo.'}</p>
+            // 10-dic: only a call without an answer is the connection; a 5xx is the server, with its reference.
+            : `No se pudieron calcular los indicadores. ${problemMessage(state.error, {}, { register: 'tu',
+              fallback: 'Revisa la conexión e inténtalo de nuevo.' })}`}</p>
         {!refused && <button type="button" onClick={refresh} className="mt-3 text-sm font-semibold text-accent-600 underline">Reintentar</button>}
       </div>
     );

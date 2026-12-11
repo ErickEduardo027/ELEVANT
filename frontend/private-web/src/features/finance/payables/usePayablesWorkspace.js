@@ -4,6 +4,7 @@ import { readSession } from '../../auth/authService';
 import { payablesOptions } from '../../../services/financePayablesService';
 import { newRequestId } from '../../../services/financeBookService';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
+import { asWrite } from '../../../services/failedWrites';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { isUncertain, needsReload, payablesError } from './payablesProblemMessages';
 
@@ -14,22 +15,24 @@ export function usePayablesWorkspace(kind, list, get, enabled) {
   const [rows, setRows] = useState([]); const [options, setOptions] = useState(null); const [detail, setDetail] = useState(null);
   const [changed, setChanged] = useState(false);
   const [loading, setLoading] = useState(true); const [detailLoading, setDetailLoading] = useState(false); const [error, setError] = useState('');
+  // The failed load was a 403 (11-dic): the create buttons then speak of the access, not of «Reintentar carga».
+  const [errorForbidden, setErrorForbidden] = useState(false);
   const selected = useRef(null); const generation = useRef(0); const detailGeneration = useRef(0);
   useEffect(() => { let active = true; Promise.resolve().then(readSession).then(snapshot => { if (!active) return; setSession(snapshot); const scopes = snapshot?.stationScopes ?? []; setStations(scopes); setScope(scopes[0]?.stationId ?? ''); }); return () => { active = false; }; }, []);
   const open = useCallback(async id => {
-    selected.current = id; const current = ++detailGeneration.current; setDetail(null); setDetailLoading(true); setError('');
+    selected.current = id; const current = ++detailGeneration.current; setDetail(null); setDetailLoading(true); setError(''); setErrorForbidden(false);
     try { const data = await get(id); if (current === detailGeneration.current) setDetail(data); }
-    catch (e) { if (current === detailGeneration.current) setError(payablesError(e)); }
+    catch (e) { if (current === detailGeneration.current) { setError(payablesError(e)); setErrorForbidden(e?.status === 403); } }
     finally { if (current === detailGeneration.current) setDetailLoading(false); }
   }, [get]);
   const refresh = useCallback(async () => {
     if (!enabled || !scope) { setLoading(false); return; }
-    const current = ++generation.current; setLoading(true); setError('');
+    const current = ++generation.current; setLoading(true); setError(''); setErrorForbidden(false);
     try {
       const [data, choices] = await Promise.all([list({ ...filter, scopeStationId: scope }), payablesOptions(kind, scope)]);
       if (current !== generation.current) return;
       setRows(data); setOptions(choices); setChanged(false); if (selected.current) await open(selected.current);
-    } catch (e) { if (current === generation.current) { setError(payablesError(e)); setRows([]); setDetail(null); } }
+    } catch (e) { if (current === generation.current) { setError(payablesError(e)); setErrorForbidden(e?.status === 403); setRows([]); setDetail(null); } }
     finally { if (current === generation.current) setLoading(false); }
   }, [enabled, scope, filter, list, kind, open]);
   useEffect(() => { let active = true; const invalidate = () => { generation.current++; detailGeneration.current++; }; Promise.resolve().then(() => { if (active) { selected.current = null; setDetail(null); void refresh(); } }); return () => { active = false; invalidate(); }; }, [refresh]);
@@ -40,7 +43,7 @@ export function usePayablesWorkspace(kind, list, get, enabled) {
     void observer.start(); return () => { void observer.stop(); };
   }, [enabled]);
   const changeScope = value => { selected.current = null; setDetail(null); setOptions(null); setRows([]); setScope(value); setFilter(f => ({ ...f, skip: 0 })); };
-  return { stations, scope, session, changed, filter, setFilter, rows, options, detail, setDetail, loading, detailLoading, error, refresh, open, changeScope };
+  return { stations, scope, session, changed, filter, setFilter, rows, options, detail, setDetail, loading, detailLoading, error, errorForbidden, refresh, open, changeScope };
 }
 /**
  * One command of the module: the body carries its `requestId`. The same id is kept only while the user retries the same
@@ -59,7 +62,7 @@ export function usePayablesMutation(refresh) {
     const body = structuredClone(values);
     try {
       // A retry sends the original command, then reconciles the station and filters now on screen.
-      await keys.current.run(operation, body, requestId => send({ ...body, requestId }));
+      await keys.current.run(operation, body, requestId => asWrite(() => send({ ...body, requestId })));
       setSuccess('Operación guardada.'); await currentRefresh.current(); return true;
     } catch (e) {
       setError(payablesError(e));

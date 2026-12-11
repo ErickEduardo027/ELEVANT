@@ -2,6 +2,7 @@ import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { businessToday } from './businessDay';
 import { commercialApi } from './commercialGovernanceApi';
+import { asWrite, unconfirmedWrite } from './failedWrites';
 import { newRequestId } from './financeBookService';
 import { TREASURY_PROBLEM_MESSAGES } from './financeErrors';
 import { problemMessage } from './problemMessages';
@@ -15,7 +16,8 @@ const query = values => {
   return search.size ? `?${search}` : '';
 };
 const read = (path, options) => commercialApi(path, { cache: 'no-store', ...options });
-const post = (path, body) => commercialApi(path, { method: 'POST', body: JSON.stringify(body) });
+/** A command: its body carries the `requestId` of treasuryIntent, so treasuryError says its result is not confirmed (10-dic). */
+const post = (path, body) => asWrite(() => commercialApi(path, { method: 'POST', body: JSON.stringify(body) }));
 const id = value => encodeURIComponent(value);
 
 /** Treasury cash receipts, applications and adjustment notes use the shared authenticated API. */
@@ -105,14 +107,20 @@ export function adjustmentNoteTitle(note) {
   return isFiscalNoteNumber(note?.number) ? `Nota de ${kind} electrónica ${note.number}` : `Nota de ${kind} ${note?.number ?? ''}`.trim();
 }
 
+/**
+ * What a form of Tesorería refuses before sending it: treasuryError shows its own text. Any other error without a status
+ * is a call that got no answer (10-dic).
+ */
+export class TreasuryInputError extends Error {}
+
 /** Rejects invalid decimal text and amounts that would lose precision during JSON conversion. */
 export function parseTreasuryAmount(value, { allowZero = false } = {}) {
   const text = String(value ?? '').trim();
-  if (!/^\d{1,12}(?:\.\d{1,4})?$/.test(text)) throw new Error('Escriba un importe válido con hasta cuatro decimales.');
+  if (!/^\d{1,12}(?:\.\d{1,4})?$/.test(text)) throw new TreasuryInputError('Escriba un importe válido con hasta cuatro decimales.');
   const scaled = decimalUnits(text);
   const amount = Number(text);
   if ((!allowZero && scaled === 0n) || scaled > 9000000000000000n || !Number.isFinite(amount) ||
-      decimalUnits(String(amount)) !== scaled) throw new Error('El importe debe ser positivo y conservar hasta cuatro decimales.');
+      decimalUnits(String(amount)) !== scaled) throw new TreasuryInputError('El importe debe ser positivo y conservar hasta cuatro decimales.');
   return amount;
 }
 function decimalUnits(text) {
@@ -133,10 +141,6 @@ export function formatTreasuryMoney(value, currency) {
 /** The default code of a treasury refusal by its status, for an answer that carries none. */
 const TREASURY_DEFAULT_CODES = Object.freeze({ 400: 'invalid_treasury_request', 404: 'not_found', 409: 'treasury_conflict' });
 
-/**
- * Spanish text of a treasury failure (phase 4, block A): the code names the cause (4-N10: a date before the day of the
- * invoice or the receipt); an answer without a code takes the default of its status. Never the server's text.
- */
 /** Spanish text of a note PDF that could not be downloaded (4-N17), by its Problem Details code. */
 export function noteDocumentError(error) {
   return problemMessage(error, TREASURY_PROBLEM_MESSAGES, {
@@ -145,9 +149,23 @@ export function noteDocumentError(error) {
   });
 }
 
+/**
+ * A receipt, an application, a reversal, a refund or a note whose result nobody knows. The form keeps the command, with
+ * its `requestId`, until it closes: a new form starts another one.
+ */
+const TREASURY_UNCONFIRMED = 'No se pudo confirmar el movimiento. Reintente con los mismos datos sin cerrar el formulario: el '
+  + 'mismo envío no se aplica dos veces.';
+
+/**
+ * Spanish text of a treasury failure (phase 4, block A): the code names the cause (4-N10: a date before the day of the
+ * invoice or the receipt); an answer without a code takes the default of its status. A command says that its result is
+ * not confirmed after a 5xx or without an answer (10-dic). Never the server's text.
+ */
 export function treasuryError(error) {
+  if (error instanceof TreasuryInputError) return error.message;
   const code = typeof error?.code === 'string' ? error.code : TREASURY_DEFAULT_CODES[error?.status];
-  return problemMessage(code ? { status: error.status, code } : error, TREASURY_PROBLEM_MESSAGES, {
+  return problemMessage(code ? { status: error.status, code, traceId: error.traceId } : error, TREASURY_PROBLEM_MESSAGES, {
     fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.',
+    ...unconfirmedWrite(error, TREASURY_UNCONFIRMED, { register: 'usted' }),
   });
 }

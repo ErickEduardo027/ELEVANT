@@ -284,3 +284,22 @@ describe('request labels', () => {
     expect(requestStatusLabel('Cancelled')).toBe('Cancelada');
   });
 });
+
+// 10 de diciembre de 2026: the screens of the OCC space that can be read in English.
+describe('problemMessage in English', () => {
+  const failure = (status, extra = {}) => Object.assign(new Error('Server title'), { status, ...extra });
+  it('writes the shared messages in English and only blames the connection without an answer', () => {
+    expect(problemMessage(failure(401), {}, { language: 'en' })).toBe('Your session expired. Sign in again.');
+    expect(problemMessage(failure(409), {}, { language: 'en' })).toBe('The record changed; refresh and try again.');
+    expect(problemMessage(failure(409, { code: 'version_conflict' }), {}, { language: 'en' }))
+      .toBe('The record changed while you were reviewing it; refresh and try again.');
+    expect(problemMessage(failure(503, { traceId: '00-4bf92f35-01' }), {}, { language: 'en' })).toBe('The server failed; it is '
+      + 'not your connection. Try again and, if it persists, tell support with the reference 00-4bf92f35-01.');
+    expect(problemMessage(failure(418), {}, { language: 'en' })).toBe('The server did not accept the request. Refresh the page and '
+      + 'try again; if it persists, tell support.');
+    expect(problemMessage(new TypeError('Failed to fetch'), {}, { language: 'en' }))
+      .toBe('The action could not be completed. Check the connection and try again.');
+    expect(uncertainServerError('The change could not be confirmed.', { language: 'en' })(null)).toBe('The server failed; it is not '
+      + 'your connection. The change could not be confirmed. If it persists, tell support.');
+  });
+});

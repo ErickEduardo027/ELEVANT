@@ -7,6 +7,7 @@ import { useCommercialRevalidation } from '../../../hooks/useCommercialRevalidat
 import { decideServiceClosure, getPublishedCommercialServices, getServiceClosures,
   reopenService, requestServiceClosure, commercialMediaUrl } from '../../../services/commercialGovernanceApi';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
+import { asWrite } from '../../../services/failedWrites';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import { closureProblemMessage, serviceClosureMessages } from './serviceClosureMessages';
 
@@ -86,16 +87,17 @@ export default function ServiceClosurePanel({ mode = 'occ', canRequest = mode ==
     }
     setBusy(true); setError('');
     try {
+      // Each command keeps its key while the dialog stays open: a failed one says that its result is not confirmed.
       if (dialog.action === 'request')
-        await requestServiceClosure(requestId.current, dialog.item.id, value);
+        await asWrite(() => requestServiceClosure(requestId.current, dialog.item.id, value));
       else if (dialog.action === 'reopen') {
         const command = { reason: value, serviceVersion: dialog.item.serviceVersion };
         await commands.current.run(`reopen:${dialog.item.serviceId}`, command,
-          key => reopenService(dialog.item.serviceId, command, key));
+          key => asWrite(() => reopenService(dialog.item.serviceId, command, key)));
       } else {
         const command = { approve: dialog.action === 'approve', reason: value || null, version: dialog.item.version };
         await commands.current.run(`decide:${dialog.item.id}`, command,
-          key => decideServiceClosure(dialog.item.id, command, key));
+          key => asWrite(() => decideServiceClosure(dialog.item.id, command, key)));
       }
       setNotice(t(`notices.${dialog.action}`));
       setDialog(null); requestId.current = null;

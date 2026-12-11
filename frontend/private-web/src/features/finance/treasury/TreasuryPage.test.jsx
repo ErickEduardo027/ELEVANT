@@ -64,6 +64,17 @@ it('applies a typed partial amount using both receipt and invoice versions', asy
     expect(api.applyTreasuryReceipt.mock.calls[0]).toEqual(['r-1', expect.objectContaining({ expectedVersion: 'r-v1', reason: 'Partial settlement',
         applications: [{ invoiceId: 'i-1', expectedInvoiceVersion: 'i-v1', receiptAmount: 300 }] })]);
 });
+it('explains what the application lacks with its own text, never as a lost connection (10-dic)', async () => {
+    const user = userEvent.setup(); view(<TreasuryPage initialStationId="s-1" />);
+    await user.click(await screen.findByRole('button', { name: 'Ver RC-1' }));
+    await user.click(await screen.findByRole('button', { name: 'Aplicar a facturas' }));
+    const dialog = screen.getByRole('dialog', { name: 'Aplicar cobro' });
+    await within(dialog).findByLabelText(/Importe para NF-1/);
+    await user.type(within(dialog).getByLabelText('Motivo'), 'Partial settlement');
+    await user.click(within(dialog).getByRole('button', { name: 'Confirmar aplicación' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/^Indique el importe para al menos una factura\.$/);
+    expect(api.applyTreasuryReceipt).not.toHaveBeenCalled();
+});
 it('keeps USD and DOP aging separate and sends the selected statement cutoff', async () => {
     vi.mocked(api.getTreasuryStatement).mockResolvedValue({ asOf: '2026-10-01', invoices: [], receipts: [], movements: [],
         aging: [{ currencyCode: 'USD', balance: 700, current: 0, days1To30: 700, days31To60: 0, days61To90: 0, days91Plus: 0, unallocated: 300, creditBalance: 0 },

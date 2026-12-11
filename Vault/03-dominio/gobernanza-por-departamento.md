@@ -210,11 +210,17 @@ diciembre de 2026 de
   - La auditoría no registra que el restablecimiento quitó un bloqueo.
   - En el campo de contraseña
     ([`PasswordField`](../../frontend/private-web/src/components/PasswordField.jsx)),
-    el botón del ojo, que muestra u oculta la contraseña, baja hasta el borde
-    inferior del campo cuando aparece debajo el mensaje de validación; pasa
-    también en Clientes y en el usuario interno del superadministrador.
-  - El mensaje de un 5xx no da el `traceId` del error: el cliente de
-    gobernanza de la web solo conserva el estado y el código.
+    el botón del ojo, que muestra u oculta la contraseña, bajaba hasta el borde
+    inferior del campo cuando aparecía debajo el mensaje de validación; pasaba
+    también en Clientes y en el cambio de clave del primer ingreso. El usuario
+    interno del superadministrador no lo sufría, porque usa sus propios
+    mensajes. La rama `fix/remates-10dic` (10 de diciembre de 2026, sin
+    desplegar) ancla el ojo a la fila del campo.
+  - El mensaje de un 5xx no daba el `traceId` del error: el cliente de
+    gobernanza de la web solo conservaba el estado y el código. La misma rama
+    lo conserva cuando tiene forma de identificador, y una petición cancelada
+    ya no se lee como falta de conexión; sigue sin tiempo máximo de espera
+    propio fuera de «Restablecer clave».
   - Sobre la propia cuenta, la ruta responde `409 protected_user` y no el
     `403` que pedía el diseño; cambiarlo es una decisión de producto.
   - La API todavía permite restablecer una cuenta inactiva; solo la pantalla

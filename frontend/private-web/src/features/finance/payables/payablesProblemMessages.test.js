@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { asWrite } from '../../../services/failedWrites';
 import { isUncertain, needsReload, PAYABLES_PROBLEM_MESSAGES, payablesError } from './payablesProblemMessages';
 
 const problem = (status, code) => Object.assign(new Error('Private server title'), { status, code });
@@ -32,6 +33,19 @@ describe('payables Problem Details in Spanish (4-N27)', () => {
     expect(payablesError(new Error('fetch failed: ECONNRESET'))).toBe('No se pudo conectar o completar la operación. Intente de nuevo.');
     // A date outside the assignment is not a missing permission any more.
     expect(payablesError(problem(400, 'expense_date_outside_assignment'))).not.toMatch(/permiso/);
+  });
+
+  it('says that the result of a command is not confirmed after a 5xx or without an answer (10-dic)', async () => {
+    const outcome = 'No se pudo confirmar el cambio. Reintente con los mismos datos: el mismo envío no se aplica dos veces.';
+    const command = error => asWrite(() => Promise.reject(error)).catch(failure => failure);
+    const failed = Object.assign(problem(503), { traceId: '00-4bf92f35-01' });
+    // A read only says that the server failed.
+    expect(payablesError(failed)).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte con la '
+      + 'referencia 00-4bf92f35-01.');
+    expect(payablesError(await command(failed))).toBe(`Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte con la `
+      + 'referencia 00-4bf92f35-01.');
+    expect(payablesError(await command(new Error('No hay conexión')))).toBe(outcome);
+    expect(payablesError(await command(problem(409, 'duplicate_reference')))).toBe(PAYABLES_PROBLEM_MESSAGES.duplicate_reference);
   });
 
   it('re-reads only when the document changed or moved to another status', () => {

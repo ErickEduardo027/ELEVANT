@@ -95,7 +95,9 @@ for (const viewport of SCREEN_VIEWPORTS) {
 
     test('error', async ({ page, isolation }, testInfo) => {
       const { api, main } = await openContracts(page, isolation, viewport, 'error');
-      await expect(main.getByRole('alert')).toHaveText('No se pudieron cargar los contratos listos. Intenta nuevamente.');
+      // A failed server says so, never the date nor the connection (B10).
+      await expect(main.getByRole('alert')).toHaveText('No se pudieron cargar los contratos listos. Falló el servidor; no es tu '
+        + 'conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
       // The server's title never reaches the screen.
       await expect(main.getByText('Internal Server Error')).toHaveCount(0);
       await shoot(page, testInfo, `contratos-listos-error-${viewport.width}`);

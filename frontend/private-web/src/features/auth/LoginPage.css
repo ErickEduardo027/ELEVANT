@@ -348,6 +348,9 @@
   display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%;
   background: transparent; color: var(--elv-field-icon); cursor: pointer; transition: background .2s ease;
 }
+/* The change of password of the first sign-in: top: 50% is measured on the input's row of the PasswordField grid, not on
+   the box that also receives the validation message (PasswordField.css). */
+.elv-form .elevant-password-field__toggle { grid-area: 1 / 1; }
 .elv-eye-btn:hover:not(:disabled), .elv-form .elevant-password-field__toggle:hover { background: var(--elv-ctl-hover); color: var(--elv-field-icon); }
 .elv-eye-btn svg, .elv-form .elevant-password-field__toggle svg { width: max(20px, calc(24 * var(--u))); height: max(20px, calc(24 * var(--u))); }
 .elv-field-error { margin: 0 0 0 calc(20 * var(--u)); font-size: 12.5px; line-height: 1.35; color: var(--elv-error-text); animation: elv-drop .2s ease both; }

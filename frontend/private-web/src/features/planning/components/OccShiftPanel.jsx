@@ -150,7 +150,7 @@ const LOADING_SHIFT = Object.freeze({ status: 'loading', shift: null });
  * judges the agent against what is left of a late operation. An operation over 16 hours says that no shift covers it.
  */
 export default function OccShiftPanel({ flight, optionsState, requestedAgent = null, onProgrammed, onStale }) {
-  const { t, locale } = useTranslation(planningMessages);
+  const { t, locale, language } = useTranslation(planningMessages);
   const ids = useId();
   const agentFieldId = `${ids}-agent`;
   const hoursId = `${ids}-hours`;
@@ -360,7 +360,8 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       setStatus('error');
       // The fields already hold valid hours and reason, so an error without a status is an answer that never came
       // (fetch rejects with a TypeError): it is retried with the same key, never read as wrong hours.
-      setError(problemMessage(failure, SHIFT_PROBLEM_MESSAGES, { forbidden: t('shift.forbidden'),
+      setError(problemMessage(failure, SHIFT_PROBLEM_MESSAGES[language] ?? SHIFT_PROBLEM_MESSAGES.es, { language,
+        forbidden: t('shift.forbidden'),
         serverError: planningServerError(t, { message: t('shift.serverError') }), fallback: t('shift.error') }));
       // Another version of the shift, or no shift any more: it is read again; a broken rule keeps the form as it is.
       if (failure?.status === 404 || (failure?.status === 409 &&

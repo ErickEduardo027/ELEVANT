@@ -225,8 +225,13 @@ comprobarla.
   (`SafeAuditChanges`).
 - En el `PasswordField` de Private Web, el botón del ojo baja hasta el borde
   inferior del campo cuando aparece debajo el mensaje de validación.
+  *Corregido el 11 de diciembre de 2026 en la rama `fix/remates-10dic`: el ojo
+  se ancla a la fila del campo. Sin desplegar.*
 - El mensaje de un 5xx no da el `traceId`: el cliente de gobernanza de Private
-  Web solo conserva el estado y el código.
+  Web solo conserva el estado y el código. *Corregido el 11 de diciembre de
+  2026 en la rama `fix/remates-10dic`: `commercialApi` conserva la referencia y
+  una petición cancelada ya no se lee como falta de conexión. Sigue sin un
+  tiempo máximo de espera propio. Sin desplegar.*
 - El diseño pedía `403` al restablecer la propia cuenta. Se mantuvo
   `409 protected_user`, como al editarla o desactivarla, y cambiarlo es una
   decisión de producto.

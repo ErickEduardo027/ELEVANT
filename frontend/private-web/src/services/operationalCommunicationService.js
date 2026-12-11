@@ -1,6 +1,7 @@
 import { ElevantApiError } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { problemMessage } from './problemMessages';
 
 function client() {
   return createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
@@ -17,7 +18,10 @@ function safeError(error) {
     if (error.status === 404) return new Error('La operación ya no está disponible para tu cuenta.');
     if (error.status === 409) return new Error('El mensaje entró en conflicto. Actualiza la conversación.');
   }
-  return new Error('No fue posible completar la solicitud. Comprueba la conexión e intenta nuevamente.');
+  // 10-dic: only a call without an answer asks to check the connection; a 5xx says the server failed, with its reference.
+  return Object.assign(new Error(problemMessage(error, {}, { register: 'tu',
+    fallback: 'No fue posible completar la solicitud. Comprueba la conexión e intenta nuevamente.' })),
+  typeof error?.status === 'number' ? { status: error.status } : {});
 }
 
 async function guarded(request) {

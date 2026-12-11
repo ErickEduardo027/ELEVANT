@@ -1,17 +1,22 @@
-import { commercialApi, discardFinancePackage, retireFinancePackage } from './commercialGovernanceApi';
+import {
+  commercialApi, discardFinancePackage as discardPackage, retireFinancePackage as retirePackage,
+} from './commercialGovernanceApi';
+import { asWrite, KEYED_WRITE_UNCONFIRMED, KEYED_WRITE_UNCONFIRMED_USTED, unconfirmedWrite } from './failedWrites';
 import { newRequestId } from './financeBookService';
 import { problemMessage } from './problemMessages';
 
-const json = (method, body) => ({ method, body: JSON.stringify(body) });
+/** A command: its body carries the `requestId` a retry repeats, so its messages say its result is not confirmed (10-dic). */
+const write = (path, method, body) => asWrite(() => commercialApi(path, { method, body: JSON.stringify(body) }));
 
 export const listFinancePackages = () => commercialApi('/finance/packages');
-export const saveFinancePackageDraft = (id, values) => commercialApi(
-  id ? `/finance/packages/${id}` : '/finance/packages', json(id ? 'PUT' : 'POST', values));
-export const publishFinancePackage = (id, values) => commercialApi(`/finance/packages/${id}/publish`, json('POST', values));
+export const saveFinancePackageDraft = (id, values) => write(
+  id ? `/finance/packages/${id}` : '/finance/packages', id ? 'PUT' : 'POST', values);
+export const publishFinancePackage = (id, values) => write(`/finance/packages/${id}/publish`, 'POST', values);
 export const listContractPackages = versionId => commercialApi(`/contracts/drafts/${versionId}/packages`);
-export const setContractPackages = (versionId, values) => commercialApi(`/contracts/drafts/${versionId}/packages`, json('PUT', values));
+export const setContractPackages = (versionId, values) => write(`/contracts/drafts/${versionId}/packages`, 'PUT', values);
 /** Discards a draft or retires a published package with a reason (1-N27); the key goes in the header. */
-export { discardFinancePackage, retireFinancePackage };
+export const discardFinancePackage = (...command) => asWrite(() => discardPackage(...command));
+export const retireFinancePackage = (...command) => asWrite(() => retirePackage(...command));
 
 /** Keep the complete command after an uncertain response; editing its payload starts a new command. */
 export function createPackageCommand() {
@@ -52,6 +57,7 @@ export const financePackageError = (error, options) => problemMessage(error, FIN
   fallback: 'No se pudo completar la operación de paquetes. Intente de nuevo.',
   forbidden: 'No tiene permiso para realizar esta operación de paquetes.',
   ...options,
+  ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED_USTED, { register: 'usted' }),
 });
 
 /**
@@ -74,4 +80,5 @@ export const contractPackageError = (error, options) => problemMessage(error, CO
   fallback: 'No se pudo completar la operación de paquetes. Intenta de nuevo.',
   forbidden: 'No tienes permiso para realizar esta operación de paquetes.',
   ...options,
+  ...unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED),
 });

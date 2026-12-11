@@ -356,6 +356,22 @@ describe('OccShiftPanel checks the hours before sending (10-dic)', () => {
     expect(reasonsOf(screen.getByRole('button', { name: 'Schedule shift' })))
       .toBe('Fix the hours: the shift does not cover the whole flight operation.');
   });
+
+  it("explains a refused adjustment of the day's shift in English too (10-dic)", async () => {
+    resetLanguageForTests('en');
+    vi.mocked(getOccAgentShift).mockResolvedValue(SHIFT);
+    vi.mocked(adjustHumanResourcesShift).mockRejectedValueOnce(Object.assign(new Error('Server title'),
+      { status: 409, code: 'attendance_validated' })).mockRejectedValueOnce(Object.assign(new Error('Server title'), { status: 404 }));
+    render(<LanguageScope><OccShiftPanel flight={flight} optionsState={shiftOnlyOptions} /></LanguageScope>);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Agent for shift' }));
+    await userEvent.click(screen.getByRole('option', { name: /Riley Ramp/ }));
+    const form = await screen.findByRole('form', { name: "Adjust the day's shift" });
+    await userEvent.type(within(form).getByLabelText('Reason for the adjustment'), 'Covers the afternoon flight');
+    await userEvent.click(within(form).getByRole('button', { name: 'Adjust shift' }));
+    expect(await screen.findByText("That shift's attendance was already validated; it cannot be adjusted.")).toBeInTheDocument();
+    await userEvent.click(within(form).getByRole('button', { name: 'Adjust shift' }));
+    expect(await screen.findByText('The record no longer exists.')).toBeInTheDocument();
+  });
 });
 
 describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)', () => {

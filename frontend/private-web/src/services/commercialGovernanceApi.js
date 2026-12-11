@@ -1,10 +1,20 @@
-import { normalizedAirlineVerification } from '@elevant/api-client';
+import { normalizedAirlineVerification, normalizedManagedServiceUpdate, normalizedServiceRetirement } from '@elevant/api-client';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { downloadFile } from '../utils/downloadFile';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
+import { problemReference } from './problemMessages';
 
 const origin = String(process.env.NEXT_PUBLIC_ELEVANT_API_URL || '').replace(/\/$/, '');
 
+/** A request its caller cancelled (its `signal` aborted): never a lost connection. */
+const cancelled = (cause, signal) => cause?.name === 'AbortError' || Boolean(signal?.aborted);
+
+/**
+ * Calls the API with the session's token. A failed answer throws an Error with the Problem Details `title`, `status`,
+ * `code` and `traceId` (only when it looks like one, as problemReference checks), so the screens can name the server's
+ * failure and give the reference to support. A request cancelled through `options.signal` rethrows the AbortError as it
+ * came: the caller stopped waiting, so it is never reported as «sin conexión». No answer at all is the connection.
+ */
 export async function commercialApi(path, options = {}) {
   if (!origin) throw new Error('No está configurado el API de ELEVANT.');
   const token = readSession()?.token;
@@ -20,16 +30,22 @@ export async function commercialApi(path, options = {}) {
         ...options.headers,
       },
     });
-  } catch {
+  } catch (cause) {
+    if (cancelled(cause, options.signal)) throw cause;
     throw new Error('No hay conexión con ELEVANT. Intente de nuevo.');
   }
   handleUnauthorizedResponse(response);
   if (!response.ok) {
-    const problem = await response.json().catch(() => ({}));
+    const problem = await response.json().catch(cause => {
+      if (cancelled(cause, options.signal)) throw cause;
+      return {};
+    });
     const title = typeof problem.title === 'string' ? problem.title : 'No se pudo completar la acción.';
     throw Object.assign(new Error(title), {
       status: response.status,
       code: typeof problem.code === 'string' ? problem.code : undefined,
+      // The reference support looks up after a 5xx (10-dic), kept only when it looks like one.
+      traceId: problemReference(problem) ?? undefined,
     });
   }
   if (response.status === 204) return null;
@@ -118,7 +134,14 @@ export async function uploadCommercialMedia(purpose, file) {
     method: 'POST', headers: { Authorization: `Bearer ${token}` }, body,
   });
   handleUnauthorizedResponse(response);
-  if (!response.ok) throw new Error('No se pudo cargar el archivo. Verifique el formato y tamaño.');
+  if (!response.ok) {
+    const error = new Error('No se pudo cargar el archivo. Verifique el formato y tamaño.');
+    // 10-dic: only a refused file (400, 413, 415) is about its format or size; any other answer keeps its status, and a
+    // failure of the server its reference.
+    if ([400, 413, 415].includes(response.status)) throw Object.assign(error, { code: 'media_rejected' });
+    const problem = await response.json().catch(() => ({}));
+    throw Object.assign(error, { status: response.status, traceId: problemReference(problem) ?? undefined });
+  }
   return response.json();
 }
 export const commercialMediaUrl = path => path?.startsWith('/api/v1/media/') ? `${origin}${path}` : path;
@@ -126,14 +149,27 @@ export const createManagedService = values => commercialApi('/contracts/catalog/
   method: 'POST', body: JSON.stringify(values),
 });
 /**
+ * A body the api-client refuses never reaches the server: it fails with the server's `invalid_service`. Checking first
+ * tells it apart from a request without an answer, which is a TypeError too (10-dic).
+ */
+function validatedService(normalize, command) {
+  try { normalize(command); } catch {
+    throw Object.assign(new Error('invalid_service'), { status: 400, code: 'invalid_service' });
+  }
+}
+/**
  * The edit form of a service (1-N03): hides it from the public catalog, shows it or reactivates it, with its
  * Idempotency-Key and the version on screen. It never retires a service.
  */
-export const updateManagedService = (id, values, idempotencyKey) =>
-  contractCall(() => contractClient().updateManagedService(id, values, idempotencyKey));
+export const updateManagedService = async (id, values, idempotencyKey) => {
+  validatedService(normalizedManagedServiceUpdate, values);
+  return contractCall(() => contractClient().updateManagedService(id, values, idempotencyKey));
+};
 /** «Dar de baja» with a reason: `{ expectedVersion, reason }`; refused while a contract in force uses the service. */
-export const retireManagedService = (id, command, idempotencyKey) =>
-  contractCall(() => contractClient().retireManagedService(id, command, idempotencyKey));
+export const retireManagedService = async (id, command, idempotencyKey) => {
+  validatedService(normalizedServiceRetirement, command);
+  return contractCall(() => contractClient().retireManagedService(id, command, idempotencyKey));
+};
 export const getManagedDrafts = () => commercialApi('/contracts/drafts');
 export const getManagedDraftOverview = () => commercialApi('/contracts/drafts/overview');
 

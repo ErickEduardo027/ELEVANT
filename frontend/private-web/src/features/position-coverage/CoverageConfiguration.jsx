@@ -29,6 +29,9 @@ const ROW_ERROR = 'flex items-start gap-1.5 text-xs text-occ-text';
 const ATTRIBUTE_KEYS = Object.freeze(['hasBoardingBridge', 'isRemote', 'maxAircraftSize', 'isActive']);
 // A refusal that says the board on screen is old: something was removed (404) or changed (409). It is read again.
 const outdated = failure => failure?.status === 404 || failure?.status === 409;
+// The rules carry no Idempotency-Key (11-dic): after a 5xx or no answer, only the board read again says whether the
+// change was saved. A stand's attributes carry theirs, and their retry confirms it.
+const unsettledRule = failure => outdated(failure) || failure?.status == null || failure.status >= 500;
 
 // A stand's row as the board has it now: a new version, a change here or in «Datos maestros», starts the row's draft
 // and its intent again from the board.
@@ -178,7 +181,7 @@ function TerminalRules({ terminal, date, onChange, onStale, notify }) {
     } catch (failure) {
       setProblem(problemOf(failure, failure?.status === 404
         ? t('configuration.rules.notFound', { code: terminal.code }) : failure?.message));
-      if (outdated(failure)) onStale();
+      if (unsettledRule(failure)) onStale();
     } finally { setBusy(false); }
   };
   return (
@@ -250,7 +253,7 @@ function CombinedStands({ board, date, onChange, onStale, notify }) {
       if (failure?.status === 409) message = t('configuration.combined.conflict');
       else if (failure?.status === 404) message = t('configuration.combined.notFound');
       setProblem(problemOf(failure, message));
-      if (outdated(failure)) onStale();
+      if (unsettledRule(failure)) onStale();
     } finally { setBusy(false); }
   };
   const remove = async () => {
@@ -263,7 +266,7 @@ function CombinedStands({ board, date, onChange, onStale, notify }) {
     } catch (failure) {
       const message = failure?.status === 404 ? t('configuration.combined.removeDialog.notFound') : failure?.message;
       setRemoving(value => value && { ...value, busy: false, problem: problemOf(failure, message) });
-      if (outdated(failure)) onStale();
+      if (unsettledRule(failure)) onStale();
     }
   };
   const closeRemoval = () => setRemoving(value => (value?.busy ? value : null));

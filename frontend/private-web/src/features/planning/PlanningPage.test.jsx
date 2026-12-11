@@ -208,8 +208,8 @@ describe('PlanningPage', () => {
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudo cargar la planificación operativa.');
-    // 10-dic: the same hint for a server failure and an answer that never came, so it never blames the connection.
-    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte.');
+    // 10-dic: a read without an answer (no status) is the connection.
+    expect(screen.getByRole('alert')).toHaveTextContent('No llegó la respuesta del servidor. Revise la conexión e intente de nuevo.');
     expect(screen.queryByText('private upstream failure')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -218,8 +218,22 @@ describe('PlanningPage', () => {
   it('gives support the reference of a server failure of the day (10-dic)', () => {
     renderPage({ status: 'error', data: null,
       error: Object.assign(new Error('No fue posible cargar la planificación operativa.'), { status: 500, traceId: '00-4bf92f35-01' }) });
-    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte. Referencia para soporte: '
-      + '00-4bf92f35-01.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, '
+      + 'avise a soporte. Referencia para soporte: 00-4bf92f35-01.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Revise la conexión');
+  });
+
+  it('tells a failed server from a lost connection in English too (10-dic)', () => {
+    act(() => resetLanguageForTests('en'));
+    const { unmount } = render(<LanguageScope><PlanningPage {...DEFAULT_PROPS} status="error" data={null}
+      error={Object.assign(new Error('x'), { status: 503, traceId: '00-4bf92f35-01' })} /></LanguageScope>);
+    expect(screen.getByRole('alert')).toHaveTextContent('The server failed; it is not your connection. Try again and, if it '
+      + 'persists, tell support. Reference for support: 00-4bf92f35-01.');
+    unmount();
+    render(<LanguageScope><PlanningPage {...DEFAULT_PROPS} status="error" data={null}
+      error={Object.assign(new Error('x'), { status: null })} /></LanguageScope>);
+    expect(screen.getByRole('alert')).toHaveTextContent("The server's answer did not arrive. Check the connection and try again.");
+    act(() => resetLanguageForTests('es'));
   });
 
   it('renders an unauthorized state without a retry action', () => {
@@ -423,7 +437,9 @@ describe('PlanningPage', () => {
     expect(screen.getByText('Sin resultados')).toBeInTheDocument();
 
     rerender(<PlanningPage {...DEFAULT_PROPS} forceState="planningError" />);
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    // 11-dic: the forced error has no failure behind it, so it does not blame the connection.
+    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/conexión/);
 
     rerender(<PlanningPage {...DEFAULT_PROPS} forceState="loading" />);
     expect(screen.getByTestId('planning-skeleton')).toBeInTheDocument();

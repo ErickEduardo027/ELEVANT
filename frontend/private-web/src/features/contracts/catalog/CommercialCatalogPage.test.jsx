@@ -342,6 +342,25 @@ it('shows a clear message when the API rejects a duplicate code', async () => {
   expect(screen.getByRole('dialog', { name: 'Nuevo servicio' })).toBeInTheDocument();
 });
 
+it('says that a creation without an answer is not confirmed and what to check before saving again (10-dic)', async () => {
+  const user = userEvent.setup();
+  getManagedServices.mockResolvedValue([]);
+  createManagedService.mockRejectedValue(new TypeError('Failed to fetch'));
+
+  render(<CommercialCatalogPage />);
+  await screen.findByText('No hay servicios en el catálogo.');
+  await openCreateForm(user);
+  await pick(user, /Nombre del servicio/, /Escaleras móviles/);
+  await pick(user, /Unidad de cobro/, /Por operación/);
+  await fill(user, screen.getByLabelText(/Descripción/), 'Escaleras');
+  await user.click(screen.getByRole('checkbox', { name: 'Visible al público' }));
+  await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+
+  expect(await screen.findByText('No se pudo confirmar si el servicio se creó. Búsquelo en el catálogo antes de guardarlo de nuevo.'))
+    .toBeInTheDocument();
+  expect(screen.queryByText(/Revise los datos/)).not.toBeInTheDocument();
+});
+
 it('edits name and billing unit while keeping code and order', async () => {
   const user = userEvent.setup();
   const services = Array.from({ length: 3 }, (_, index) => makeService(index + 1));
@@ -553,11 +572,25 @@ it('keeps the key of an uncertain command and retries with it', async () => {
   await user.click(within(await screen.findByRole('article')).getByRole('button', { name: 'Ocultar del catálogo' }));
   const dialog = screen.getByRole('dialog', { name: 'Ocultar del catálogo público' });
   await user.click(within(dialog).getByRole('button', { name: 'Ocultar' }));
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Revise la conexión e intente de nuevo.');
+  // 10-dic: without an answer nobody knows whether it was hidden; the retry repeats the key.
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo confirmar el cambio. Reintente con los mismos datos: '
+    + 'el mismo envío no se aplica dos veces.');
   await user.click(within(dialog).getByRole('button', { name: 'Ocultar' }));
   await waitFor(() => expect(updateManagedService).toHaveBeenCalledTimes(2));
   const [first, second] = updateManagedService.mock.calls;
   expect(second[2]).toBe(first[2]);
+});
+
+it('explains a quick action on a service the API client refuses as its data, never as a lost connection', async () => {
+  const user = userEvent.setup();
+  getManagedServices.mockResolvedValue([makeService(1)]);
+  updateManagedService.mockRejectedValueOnce(Object.assign(new Error('invalid_service'), { status: 400, code: 'invalid_service' }));
+
+  render(<CommercialCatalogPage />);
+  await user.click(within(await screen.findByRole('article')).getByRole('button', { name: 'Ocultar del catálogo' }));
+  const dialog = screen.getByRole('dialog', { name: 'Ocultar del catálogo público' });
+  await user.click(within(dialog).getByRole('button', { name: 'Ocultar' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Revise los datos del servicio en «Editar» e intente de nuevo.');
 });
 
 const mediaUrl = number => `/api/v1/media/00000000-0000-0000-0000-${String(number).padStart(12, '0')}`;
@@ -587,7 +620,8 @@ it('retries an uncertain save with the media it already uploaded and the same ke
   fireEvent.change(screen.getByLabelText('Video del servicio (opcional)'), { target: { files: [video] } });
   await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
   // The PUT may have been applied while its answer was lost.
-  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. No se pudo confirmar el '
+    + 'cambio. Reintente con los mismos datos');
   await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
 
   expect(await screen.findByText('Servicio actualizado. El catálogo público se refrescará.')).toBeInTheDocument();
@@ -597,6 +631,25 @@ it('retries an uncertain save with the media it already uploaded and the same ke
   expect(attempt[2]).toMatch(UUID);
   // The same body travels with the same Idempotency-Key: the API replays the first result.
   expect(retry).toEqual(attempt);
+});
+
+it('says that a photo that could not be uploaded left the service unsent (10-dic)', async () => {
+  const user = userEvent.setup();
+  getManagedServices.mockResolvedValue([cargoService()]);
+  vi.stubGlobal('URL', { ...URL, createObjectURL: vi.fn(() => 'blob:preview'), revokeObjectURL: vi.fn() });
+  uploadCommercialMedia.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503, traceId: '00-4bf92f35-01' }))
+    .mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'media_rejected' }));
+
+  render(<CommercialCatalogPage />);
+  await user.click(await screen.findByRole('button', { name: 'Editar' }));
+  const dialog = screen.getByRole('dialog', { name: 'Editar servicio' });
+  fireEvent.change(screen.getByLabelText('Foto del servicio'), { target: { files: [new File(['image'], 'cargo.png', { type: 'image/png' })] } });
+  await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo y, si '
+    + 'sigue, avise a soporte con la referencia 00-4bf92f35-01.');
+  await user.click(screen.getByRole('button', { name: 'Guardar servicio' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo cargar el archivo. Verifique el formato y el tamaño.');
+  expect(updateManagedService).not.toHaveBeenCalled();
 });
 
 it('uploads a photo again only for another file or one the API can no longer link', async () => {

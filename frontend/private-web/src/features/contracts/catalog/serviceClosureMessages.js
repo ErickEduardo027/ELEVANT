@@ -1,3 +1,4 @@
+import { KEYED_WRITE_UNCONFIRMED_EN, KEYED_WRITE_UNCONFIRMED_USTED, unconfirmedWrite } from '../../../services/failedWrites';
 import { problemMessage } from '../../../services/problemMessages';
 
 // Solo se ve en inglés dentro del espacio OCC (LanguageScope); en Contratos
@@ -58,10 +59,7 @@ export const serviceClosureMessages = {
     saving: 'Guardando…',
     confirm: 'Confirmar',
     problems: {
-      session: 'La sesión expiró. Vuelva a iniciar sesión.',
       forbidden: 'No tiene permiso para esta acción.',
-      notFound: 'El servicio o la solicitud ya no existe. Actualice el listado.',
-      invalid: 'Revise los datos e intente de nuevo.',
       fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.',
       codes: {
         service_retired: 'El servicio está dado de baja. Reactívelo en el catálogo antes de republicarlo.',
@@ -136,10 +134,7 @@ export const serviceClosureMessages = {
     saving: 'Saving…',
     confirm: 'Confirm',
     problems: {
-      session: 'Your session expired. Sign in again.',
       forbidden: 'You are not allowed to do this.',
-      notFound: 'The service or the request no longer exists. Refresh the list.',
-      invalid: 'Check the data and try again.',
       fallback: 'The action could not be completed. Check the connection and try again.',
       codes: {
         service_retired: 'The service is retired. Reactivate it in the catalog before republishing it.',
@@ -161,26 +156,25 @@ export const serviceClosureMessages = {
   },
 };
 
+/** The code of an answer that carries none, by its status: the closure's own words for a missing record and a conflict. */
+const DEFAULT_CODES = Object.freeze({ 404: 'not_found', 409: 'version_conflict' });
+
 /**
- * Message of a failed closure call by its Problem Details code, in the language of the space: Spanish goes
- * through the shared core; English (only inside the OCC space) follows the same order. The server title is
- * never shown.
+ * Message of a failed closure call by its Problem Details code, in the language of the space (English only inside the
+ * OCC space), through the shared core in both: only a call without an answer asks to check the connection, and a 5xx
+ * says the server failed, with its reference (10-dic). A command sent through `asWrite` says that its result is not
+ * confirmed: each carries the key its dialog repeats. The server title is never shown.
  *
  * @param {unknown} error
  * @param {'es' | 'en'} [language]
  */
 export function closureProblemMessage(error, language = 'es') {
-  const messages = serviceClosureMessages[language] ?? serviceClosureMessages.es;
-  const { problems } = messages;
-  if (messages === serviceClosureMessages.es)
-    return problemMessage(error, problems.codes, { fallback: problems.fallback, forbidden: problems.forbidden });
-  const status = typeof error?.status === 'number' ? error.status : undefined;
-  const code = typeof error?.code === 'string' ? error.code : undefined;
-  if (status === 401) return problems.session;
-  if (code && Object.prototype.hasOwnProperty.call(problems.codes, code)) return problems.codes[code];
-  if (status === 403) return problems.forbidden;
-  if (status === 404) return problems.notFound;
-  if (status === 409) return messages.conflict;
-  if (status === 400) return problems.invalid;
-  return problems.fallback;
+  const english = language === 'en';
+  const { problems } = english ? serviceClosureMessages.en : serviceClosureMessages.es;
+  const code = typeof error?.code === 'string' ? error.code : DEFAULT_CODES[error?.status];
+  return problemMessage(code ? { status: error.status, code, traceId: error.traceId } : error, problems.codes, {
+    language: english ? 'en' : 'es', fallback: problems.fallback, forbidden: problems.forbidden,
+    ...unconfirmedWrite(error, english ? KEYED_WRITE_UNCONFIRMED_EN : KEYED_WRITE_UNCONFIRMED_USTED,
+      { register: 'usted', language: english ? 'en' : 'es' }),
+  });
 }

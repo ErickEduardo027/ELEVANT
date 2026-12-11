@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ContractsReportsPage, { contractMetrics } from './ContractsReportsPage';
 import { contractReportsAvailable, getContractsReportIndicators } from '../../../services/contractsReportsService';
 
@@ -36,6 +37,16 @@ it('shows the indicators with real totals and the contracts that end soon, witho
   expect(within(table).getByText('22/11/2026')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /Descargar/ })).not.toBeInTheDocument();
   expect(screen.queryByText(/esta página/)).not.toBeInTheDocument();
+});
+
+it('says that the server failed, not the connection, with the reference (10-dic)', async () => {
+  getContractsReportIndicators.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 500, traceId: '00-4bf92f35-01' }))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  render(<ContractsReportsPage />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron calcular los indicadores. Falló el servidor; no es tu '
+    + 'conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35-01.');
+  await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  expect(await screen.findByText('No se pudieron calcular los indicadores. Revisa la conexión e inténtalo de nuevo.')).toBeInTheDocument();
 });
 
 it('explains a refusal without retry', async () => {

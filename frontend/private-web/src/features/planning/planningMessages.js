@@ -20,8 +20,10 @@ export const planningMessages = {
       errorTitle: 'No se pudo cargar la planificación operativa.',
       unauthorizedHint: 'Será redirigido al acceso para iniciar una sesión nueva.',
       forbiddenHint: 'Solicite al administrador que revise su rol y alcance de estación.',
-      // 10-dic: the panel shows it for whatever failed, a server failure included: it never blames the connection.
+      // 10-dic: a refusal of the server that is neither a 5xx nor a permission; a 5xx says the server failed
+      // (failure.serverError) and only a read without an answer speaks of the connection (errorUnanswered).
       errorHint: 'Intente de nuevo; si sigue, avise a soporte.',
+      errorUnanswered: 'No llegó la respuesta del servidor. Revise la conexión e intente de nuevo.',
       retry: 'Reintentar',
       noScopeTitle: 'Sin estaciones habilitadas',
       noScopeHint: 'Su cuenta no tiene un alcance de estación activo. Solicite al administrador que revise sus permisos antes de consultar la operación.',
@@ -150,6 +152,7 @@ export const planningMessages = {
       reference: 'Referencia para soporte: {reference}.',
     },
     drawer: {
+      agentForbidden: 'Su acceso no permite asignar, liberar ni relevar agentes en esta estación.',
       description: 'Escala operativa · asignación controlada',
       close: 'Cerrar panel',
       waitAssignment: 'Espere a que termine la asignación',
@@ -619,6 +622,7 @@ export const planningMessages = {
       unauthorizedHint: 'You will be redirected to sign in again.',
       forbiddenHint: 'Ask your administrator to review your role and station scope.',
       errorHint: 'Try again; if it persists, tell support.',
+      errorUnanswered: "The server's answer did not arrive. Check the connection and try again.",
       retry: 'Retry',
       noScopeTitle: 'No stations enabled',
       noScopeHint: 'Your account has no active station scope. Ask your administrator to review your permissions before viewing operations.',
@@ -746,6 +750,7 @@ export const planningMessages = {
       reference: 'Reference for support: {reference}.',
     },
     drawer: {
+      agentForbidden: 'Your access does not allow assigning, releasing or relieving agents at this station.',
       description: 'Operational turnaround · controlled assignment',
       close: 'Close panel',
       waitAssignment: 'Wait for the assignment to finish',
@@ -1229,39 +1234,69 @@ export const TURNAROUND_PROBLEM_MESSAGES = Object.freeze({
 });
 
 /**
- * Spanish explanation of each Problem Details code of OCC's commands on an operation's agent (phase 3, block B):
+ * Explanation of each Problem Details code of OCC's commands on an operation's agent (phase 3, block B), in Spanish
+ * and English (10-dic: Planificación can be read in English):
  * «Liberar agente» with the assignment OCC saw (3-J) and «Relevar agente» of a started operation (3-F). The server title
  * is never shown; a code this map does not list falls back to the shared messages.
  */
 export const AGENT_COMMAND_PROBLEM_MESSAGES = Object.freeze({
-  assignment_changed: 'Otro usuario cambió el agente de la operación; se actualizaron los datos.',
-  operation_started: 'La operación ya inició: no se libera, se releva a otro agente con «Relevar agente».',
-  handover_not_allowed: 'Solo se releva una operación en curso o devuelta para corrección.',
-  same_agent: 'Elija un agente distinto al actual.',
-  agent_not_eligible: 'El agente ya no es elegible para lo que queda de la operación; elija otro.',
-  invalid_handover: 'Revise el agente y el motivo del relevo.',
-  reason_required: 'Indique el motivo (entre 5 y 500 caracteres).',
-  not_found: 'El vuelo ya no existe o no está en su alcance. Actualice la planificación.',
-  version_conflict: 'El agente o la operación cambiaron mientras los revisaba. Se actualizaron los datos; intente de nuevo.',
-  idempotency_conflict: 'Ese envío ya se usó con otros datos. Se actualizaron los datos; intente de nuevo.',
-  expected_version_required: 'Actualice la planificación antes de liberar al agente.',
+  es: Object.freeze({
+    assignment_changed: 'Otro usuario cambió el agente de la operación; se actualizaron los datos.',
+    operation_started: 'La operación ya inició: no se libera, se releva a otro agente con «Relevar agente».',
+    handover_not_allowed: 'Solo se releva una operación en curso o devuelta para corrección.',
+    same_agent: 'Elija un agente distinto al actual.',
+    agent_not_eligible: 'El agente ya no es elegible para lo que queda de la operación; elija otro.',
+    invalid_handover: 'Revise el agente y el motivo del relevo.',
+    reason_required: 'Indique el motivo (entre 5 y 500 caracteres).',
+    not_found: 'El vuelo ya no existe o no está en su alcance. Actualice la planificación.',
+    version_conflict: 'El agente o la operación cambiaron mientras los revisaba. Se actualizaron los datos; intente de nuevo.',
+    idempotency_conflict: 'Ese envío ya se usó con otros datos. Se actualizaron los datos; intente de nuevo.',
+    expected_version_required: 'Actualice la planificación antes de liberar al agente.',
+  }),
+  en: Object.freeze({
+    assignment_changed: "Another user changed the operation's agent; the data was refreshed.",
+    operation_started: 'The operation already started: it is not released, another agent takes over with «Relieve agent».',
+    handover_not_allowed: 'Only an operation in progress or returned for correction is handed over.',
+    same_agent: 'Choose an agent other than the current one.',
+    agent_not_eligible: 'The agent is no longer eligible for what is left of the operation; choose another one.',
+    invalid_handover: 'Check the agent and the reason for the handover.',
+    reason_required: 'Enter the reason (5 to 500 characters).',
+    not_found: 'The flight no longer exists or is outside your scope. Refresh the planning.',
+    version_conflict: 'The agent or the operation changed while you were reviewing them. The data was refreshed; try again.',
+    idempotency_conflict: 'That submission was already used with other data. The data was refreshed; try again.',
+    expected_version_required: 'Refresh the planning before releasing the agent.',
+  }),
 });
 
 /**
- * Spanish explanation of each Problem Details code of «Programar turno» and «Ajustar turno del día» from Planificación
- * (phase 3, block B, 3-E). The server title is never shown.
+ * Explanation of each Problem Details code of «Programar turno» and «Ajustar turno del día» from Planificación
+ * (phase 3, block B, 3-E), in Spanish and English (10-dic). The server title is never shown.
  */
 export const SHIFT_PROBLEM_MESSAGES = Object.freeze({
-  shift_day_taken: 'El agente ya tiene turno ese día: ajústelo para cubrir el vuelo.',
-  shift_uncovers_work: 'El nuevo horario deja sin cubrir posiciones u operaciones ya asignadas al agente.',
-  attendance_validated: 'La asistencia de ese turno ya fue validada; no se puede ajustar.',
-  shift_in_past: 'Los turnos pasados no se ajustan.',
-  shift_not_found: 'El agente ya no tiene ese turno. Actualizamos las opciones.',
-  invalid_shift: 'Revise las horas del turno: no pueden coincidir y duran como máximo 16 horas.',
-  reason_required: 'Indique el motivo del ajuste (entre 5 y 500 caracteres).',
-  version_conflict: 'El turno cambió mientras lo revisaba. Se actualizó; revise e intente de nuevo.',
-  idempotency_conflict: 'Ese envío ya se usó con otros datos. Se actualizó el turno; intente de nuevo.',
-  not_found: 'El turno ya no existe o no está en su alcance.',
+  es: Object.freeze({
+    shift_day_taken: 'El agente ya tiene turno ese día: ajústelo para cubrir el vuelo.',
+    shift_uncovers_work: 'El nuevo horario deja sin cubrir posiciones u operaciones ya asignadas al agente.',
+    attendance_validated: 'La asistencia de ese turno ya fue validada; no se puede ajustar.',
+    shift_in_past: 'Los turnos pasados no se ajustan.',
+    shift_not_found: 'El agente ya no tiene ese turno. Actualizamos las opciones.',
+    invalid_shift: 'Revise las horas del turno: no pueden coincidir y duran como máximo 16 horas.',
+    reason_required: 'Indique el motivo del ajuste (entre 5 y 500 caracteres).',
+    version_conflict: 'El turno cambió mientras lo revisaba. Se actualizó; revise e intente de nuevo.',
+    idempotency_conflict: 'Ese envío ya se usó con otros datos. Se actualizó el turno; intente de nuevo.',
+    not_found: 'El turno ya no existe o no está en su alcance.',
+  }),
+  en: Object.freeze({
+    shift_day_taken: 'The agent already has a shift that day: adjust it to cover the flight.',
+    shift_uncovers_work: 'The new hours leave stands or operations already assigned to the agent uncovered.',
+    attendance_validated: "That shift's attendance was already validated; it cannot be adjusted.",
+    shift_in_past: 'Past shifts are not adjusted.',
+    shift_not_found: 'The agent no longer has that shift. We refreshed the options.',
+    invalid_shift: 'Check the shift hours: they cannot be the same and last 16 hours at most.',
+    reason_required: 'Enter the reason for the adjustment (5 to 500 characters).',
+    version_conflict: 'The shift changed while you were reviewing it. It was refreshed; check it and try again.',
+    idempotency_conflict: 'That submission was already used with other data. The shift was refreshed; try again.',
+    not_found: 'The shift no longer exists or is outside your scope.',
+  }),
 });
 
 /** Why a rescheduled flight's agent cannot keep it (`assigned_agent_unavailable`), in Spanish. */

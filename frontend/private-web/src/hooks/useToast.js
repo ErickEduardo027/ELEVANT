@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 let toastSequence = 0;
 
@@ -7,6 +7,15 @@ let toastSequence = 0;
 export function useToast() {
   const [toasts, setToasts] = useState([]);
   const timers = useRef(new Map());
+
+  // Leaving the screen with a notice open cancels its timer instead of letting it run out.
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach(timer => clearTimeout(timer));
+      pending.clear();
+    };
+  }, []);
 
   const dismissToast = useCallback(id => {
     setToasts(current => current.filter(toast => toast.id !== id));

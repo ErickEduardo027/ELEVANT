@@ -4086,8 +4086,7 @@ que redactan sus errores con el módulo compartido
   de cierre de Finanzas. Solo el comando que lleva su `Idempotency-Key` dice que
   el mismo envío no se aplica dos veces: la ubicación y las reglas de cierre no
   la llevan. Planificación lo dice con sus propios textos. Una lectura fallida
-  solo dice que falló el servidor. Cobertura de posiciones todavía no lo dice
-  (brechas conocidas).
+  solo dice que falló el servidor.
 - «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
   un fallo de red, un error sin estado o un `408`.
 - Un fallo de red ya no se lee como datos mal escritos en Planificación, en la
@@ -4123,8 +4122,9 @@ botón no cambiaron. Ejemplos:
 
 No llevan motivo el botón cuyo propio comando está en curso ni el de página
 anterior o siguiente cuando no hay más páginas. «Nuevo paquete», «Nueva factura
-de proveedor» y «Nuevo proveedor» lo llevan solo en el título, porque mientras
-esperan sus datos la página ya muestra la carga o el error.
+de proveedor» y «Nuevo proveedor» lo decían solo en el título; en la rama de los
+[remates](#remates-de-mensajes-10-de-diciembre-de-2026) también lo escriben
+junto al botón.
 
 **Los horarios se validan en el campo antes de enviar.** El horario semanal de
 Gestión Humana avisa del solape con el turno del día anterior o del siguiente,
@@ -4145,28 +4145,144 @@ horas del vuelo. Las reglas compartidas viven en
 
 - Revisión mezcla el trato: sus avisos de fallo y la decisión hablan en tú; sus
   mensajes por `code`, el de permiso, los recargos y la reapertura, en usted.
-- El panel de la cola de Revisión no muestra la referencia para soporte cuando
-  falla su lectura; el detalle y el historial, sí.
-- Todavía explican un fallo de red como un dato mal escrito los contratos del día
-  que consulta OCC
-  ([`occReadyContractsService.js`](../../frontend/private-web/src/services/occReadyContractsService.js)),
-  la vigencia de un contrato, los catálogos de Contratos y Cobertura de
-  posiciones: `translateCoverageError` en
-  [`occCoverageService.js`](../../frontend/private-web/src/services/occCoverageService.js)
-  lo hace al leer el tablero, al crear o liberar una cobertura y al guardar las
-  reglas de una terminal o de posiciones combinadas, y el reintento pierde su
-  `Idempotency-Key`. La rama `fix/cobertura-sin-dudas` (carril L3) lo corrige en
-  Cobertura.
-- Cobertura de posiciones no dice, tras un `5xx`, que el resultado de crear o
-  liberar una cobertura o de guardar una regla quedó sin confirmar: solo que
-  falló el servidor.
-- Estas pantallas tienen su propio aviso y todavía mandan a comprobar la
-  conexión cuando falla el servidor: el resumen de Gestión Humana, los perfiles
-  de rampa, los reportes de Contratos, el chat y las notificaciones operativas,
-  y la clausura comercial en inglés.
+- El panel de la cola de Revisión no mostraba la referencia para soporte cuando
+  fallaba su lectura; el detalle y el historial, sí. Se corrige en la rama de
+  los [remates](#remates-de-mensajes-10-de-diciembre-de-2026).
+- Los contratos del día que consulta OCC, la vigencia de un contrato, el catálogo
+  de Contratos, el resumen de Gestión Humana, los perfiles de rampa, los reportes
+  de Contratos, la clausura comercial en inglés y las notificaciones operativas
+  ya distinguen la red del servidor y de los datos: ver
+  [Remates de mensajes](#remates-de-mensajes-10-de-diciembre-de-2026). El chat
+  nunca mandó a comprobar la conexión: sus avisos viven en
+  [`chatMessages.js`](../../frontend/private-web/src/features/chat/chatMessages.js).
 
 Se verificó con pruebas de componentes. No se revisó en el VPS, y nada de esto
 acredita un despliegue.
+
+## Remates de mensajes (10 de diciembre de 2026)
+
+Rama `fix/remates-10dic`, carril L8 de los arreglos aprobados el 10 de diciembre
+de 2026. Sin desplegar: nada de esto se ha comprobado en el VPS.
+
+**Escrituras sin confirmar.** Tras un `5xx` o sin respuesta, estas escrituras
+dicen que el cambio quedó sin confirmar y cómo seguir; una lectura solo dice que
+falló el servidor. Se marcan con `asWrite` de
+[`failedWrites.js`](../../frontend/private-web/src/services/failedWrites.js),
+que ahora también tiene el texto en usted y en inglés:
+
+- disparar, cancelar o terminar un vuelo demo y cargar las posiciones de Punta
+  Cana; crear o guardar una estación;
+- guardar, publicar, descartar o retirar un paquete de Finanzas, y los paquetes
+  de un borrador de contrato;
+- registrar, aplicar, revertir o devolver un cobro, y emitir una nota de ajuste.
+  Tesorería pide reintentar con los mismos datos sin cerrar el formulario, porque
+  el formulario guarda su `requestId` mientras sigue abierto;
+- los comandos de Cuentas por pagar, que repiten su `requestId` con
+  «Reintentar acción»;
+- la vigencia de un contrato, ocultar, reactivar, editar o dar de baja un
+  servicio del catálogo, y notificar, decidir o republicar una clausura.
+
+Cobertura de posiciones lo dice igual (11 de diciembre de 2026). Asignar,
+liberar y guardar los atributos de una posición llevan su clave. Las reglas de
+la terminal y de las posiciones combinadas no: el aviso pide comprobarlo antes
+de repetirlo, y la pantalla vuelve a leer el tablero, que dice si quedó
+guardado.
+
+Todas llevan una clave que el reintento con los mismos datos repite, salvo
+«Crear servicio». Ese aviso pide buscar el servicio en el catálogo antes de
+guardarlo de nuevo. `commercialApi` entrega ahora el `traceId` de la Problem
+Details, así que esas pantallas añaden la referencia para soporte.
+
+**Red, servidor y datos.** Antes, un fallo de red se leía como un dato mal
+escrito. Ahora los datos que el cliente compartido rechazaría se comprueban antes
+de enviarlos, y lo que queda sin respuesta habla de la conexión o del resultado
+sin confirmar:
+
+- la fecha de los contratos listos del OCC;
+- los plazos de la vigencia de un contrato
+  ([`ContractValidityForm.jsx`](../../frontend/private-web/src/features/contracts/agreements/ContractValidityForm.jsx));
+- el servicio de una acción rápida del catálogo, que responde `invalid_service`.
+
+Una foto o un video que no se cargó dice que el servicio no se envió, y su
+formato solo se menciona si el servidor rechazó el archivo (`media_rejected`).
+Lo mismo vale para la foto de un perfil de rampa. Los formularios de Tesorería
+muestran su propio motivo, por ejemplo «Indique el importe para al menos una
+factura.», en lugar de «Revise la conexión».
+
+**Fallos del servidor.** Estas pantallas ya no mandan a comprobar la conexión
+cuando falla el servidor: dicen que falló el servidor, con la referencia cuando
+llega:
+
+- el resumen de Gestión Humana, solo en español, y los perfiles de rampa, en
+  español y en inglés;
+- los indicadores de los reportes de Contratos;
+- la clausura de servicios en inglés;
+- marcar una notificación del OCC como leída.
+
+`problemMessage` escribe sus mensajes compartidos en inglés con
+`language: 'en'`.
+
+**Referencia para soporte y peticiones canceladas.** `commercialApi`
+([`commercialGovernanceApi.js`](../../frontend/private-web/src/services/commercialGovernanceApi.js))
+conserva el `traceId` solo si tiene forma de identificador, con la misma
+comprobación que `problemReference`. Así, los mensajes de
+`commercialProblems.js` dan la referencia tras un `5xx`. Una petición que su
+pantalla canceló sale como el `AbortError` que es y no como «No hay conexión
+con ELEVANT»; ninguna pantalla que cancela la muestra como fallo. Sigue sin
+tiempo máximo de espera propio: solo «Restablecer clave» pone el suyo. En
+Revisión, si falla la lectura de la cola, el panel dice «No se pudo cargar la
+cola de revisión.» seguido del motivo, con la referencia tras un `5xx`, igual
+que el detalle y el historial
+([`CanonicalReviewRoute.jsx`](../../frontend/private-web/src/features/review/CanonicalReviewRoute.jsx)).
+Sin respuesta, el motivo es «No llegó la respuesta del servidor. Revisa la
+conexión e intenta de nuevo.», sin repetir que no se pudo cargar. En inglés, el
+motivo se escribe desde el estado en inglés y no añade la frase en español del
+servicio; la referencia solo aparece si el error la trae, y
+`occReviewService` todavía no la conserva (11 de diciembre de 2026).
+
+**Motivos junto al botón.** «Nuevo paquete», «Nueva factura de proveedor» y
+«Nuevo proveedor» escriben junto al botón, y enlazan con `aria-describedby`, por
+qué esperan: que carguen sus datos, que la carga falló (pulsar «Actualizar» o
+«Reintentar carga») o que la cuenta no tiene estaciones. Antes lo decían solo en
+el título, al pasar el ratón. Si la carga responde `403`, el motivo dice que el
+acceso ya no permite consultar esos datos, porque volver a cargar no lo arregla
+(11 de diciembre de 2026).
+
+**El ojo de la contraseña.** El botón que muestra u oculta la contraseña
+([`PasswordField`](../../frontend/private-web/src/components/PasswordField.jsx))
+se coloca sobre la fila del campo y ya no sobre la caja que también recibe el
+mensaje de validación. Así no baja hacia el borde cuando aparece el mensaje en
+«Restablecer clave», los accesos, Clientes y el cambio de clave del primer
+ingreso. El margen superior del campo pasa a esa caja, para que el ojo quede
+centrado en el campo.
+
+**Detalles de pruebas y avisos emergentes (11 de diciembre de 2026).** Al salir
+de una pantalla con un aviso emergente abierto,
+[`useToast`](../../frontend/private-web/src/hooks/useToast.js) cancela su
+temporizador en vez de dejarlo correr hasta que vence; el usuario no notaba
+nada. La prueba de la leyenda del mapa que comprueba que la leyenda no se
+posiciona por su cuenta
+([`MapLegend.test.jsx`](../../frontend/private-web/src/features/maps/ui/MapLegend.test.jsx))
+llevaba dos caracteres de retroceso invisibles en lugar de `\b` y pasaba
+siempre; ahora comprueba la clase.
+
+Con un `5xx`, los contratos listos del OCC dicen «No se pudieron cargar los
+contratos listos.» antes del motivo compartido (11 de diciembre de 2026). Sin
+respuesta o con un `408` lo dicen una sola vez y piden revisar la conexión. Si
+la respuesta llega pero esta web no la puede leer (otra versión de la API),
+dicen que la respuesta del servidor no se pudo leer y piden avisar a soporte, en
+lugar de culpar a la conexión.
+
+El error forzado de la vista previa de Planificación, que solo existe en
+desarrollo, vuelve a decir «Intente de nuevo; si sigue, avise a soporte.»: no
+hay un fallo real del que culpar a la conexión.
+
+Se verificó con pruebas de componentes. Las specs occ de Planificación (el día
+leído con un `500`), de Revisión (la cola que no se pudo leer) y de Contratos
+listos (el error) se actualizaron con el texto nuevo y, al 11 de diciembre de
+2026, falta correrlas; la de
+Planificación ya había pasado en los dos temas ese día con el texto anterior
+([turnos del OCC](occ-turnos-vuelo.md)). No se revisó en el VPS.
 
 ## Estado de integración
 

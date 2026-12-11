@@ -273,7 +273,7 @@ describe('PackagesPage through the real package and catalog adapters', () => {
     expect(discardFinancePackage).not.toHaveBeenCalled();
     await userEvent.type(within(dialog).getByLabelText('Motivo'), '  Borrador duplicado por error.  ');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Descartar borrador' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo completar');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo confirmar el cambio. Reintente con los mismos datos');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Descartar borrador' }));
     await screen.findByText('Borrador descartado. Se conserva en el historial.');
     const [first, second] = discardFinancePackage.mock.calls;

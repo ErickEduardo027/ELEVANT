@@ -1,6 +1,7 @@
 import { normalizedDemoFlightCreate, normalizedDemoFlightOptionsQuery } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
+import { asWrite, KEYED_WRITE_UNCONFIRMED_USTED, unconfirmedWrite } from './failedWrites';
 import { problemMessage } from './problemMessages';
 
 function client() {
@@ -33,13 +34,17 @@ export const DEMO_FLIGHT_MESSAGES = Object.freeze({
   forbidden: 'Solo el superadministrador dispara vuelos demo.',
 });
 
+/** A command, always with the key its holder repeats: after a 5xx or without an answer its result is not confirmed (10-dic). */
+const unconfirmed = error => unconfirmedWrite(error, KEYED_WRITE_UNCONFIRMED_USTED, { register: 'usted' });
+
 /**
  * The message of a failed demo flight call, from its code; never the server title. Without a status (no answer, a
- * network failure) it is the connection fallback: the intent keeps its key for the retry.
+ * network failure) a read asks to check the connection; «Disparar», «Cancelar» and «Terminar» say that their result is
+ * not confirmed, after a 5xx too: the intent keeps its key for the retry.
  */
 export function demoFlightMessage(error) {
   return problemMessage(error, DEMO_FLIGHT_MESSAGES, { forbidden: DEMO_FLIGHT_MESSAGES.forbidden,
-    fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.' });
+    fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.', ...unconfirmed(error) });
 }
 
 /**
@@ -59,7 +64,7 @@ export const DEMO_STATION_MESSAGES = Object.freeze({
 /** The message of a failed «Cargar posiciones», from its code; never the server title. */
 export function demoStationMessage(error) {
   return problemMessage(error, DEMO_STATION_MESSAGES, { forbidden: DEMO_STATION_MESSAGES.forbidden,
-    fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.' });
+    fallback: 'No se pudo completar la acción. Revise la conexión e intente de nuevo.', ...unconfirmed(error) });
 }
 
 /** A request the server would refuse is explained as invalid data (400 with its code), never as a network failure. */
@@ -75,6 +80,8 @@ async function guarded(request) {
     throw error;
   }
 }
+
+const sent = request => asWrite(() => guarded(request));
 
 /**
  * What «Disparar vuelo demo» offers at a station (without one, the server's: Punta Cana, else the first by code), with
@@ -100,16 +107,16 @@ export const listDemoFlights = (stationId, { signal } = {}) =>
  */
 export const createDemoFlight = async (input, idempotencyKey) => {
   validated(normalizedDemoFlightCreate, input);
-  return guarded(() => client().createDemoFlight(input, idempotencyKey));
+  return sent(() => client().createDemoFlight(input, idempotencyKey));
 };
 
 /** «Cancelar vuelo» (`Cancel`, before touchdown) or «Terminar demo» (`Finish`, after it), with the intent's key. */
 export const cancelDemoFlight = (demoFlightId, intent, idempotencyKey) =>
-  guarded(() => client().cancelDemoFlight(demoFlightId, intent, idempotencyKey));
+  sent(() => client().cancelDemoFlight(demoFlightId, intent, idempotencyKey));
 
 /**
  * «Cargar posiciones de Punta Cana» with the intent's key: the station gets the catalogue's terminals and stands it
  * lacks, and the answer is its state afterwards (the same `layout` the options carry), also when the key replays it.
  */
 export const prepareDemoStation = (stationId, idempotencyKey) =>
-  guarded(() => client().prepareDemoStation(stationId, idempotencyKey));
+  sent(() => client().prepareDemoStation(stationId, idempotencyKey));
