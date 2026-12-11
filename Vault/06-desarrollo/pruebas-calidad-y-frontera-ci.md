@@ -813,9 +813,15 @@ del CI y solo con `next dev`.
   demo, en vez de 40.
 
 Con SwiftShader, la spec de aceptación pasa en todas sus variantes en los dos
-temas. En el claro se corrió el 11 de diciembre de 2026 (commit `25b2f018`) junto
-con `map-lab.follow-fluency`, `map-lab.motion` y `map-lab.traffic`: 25 de 25. Las
-specs `occ` de los mapas, la GPU real y el tráfico real están sin medir.
+temas. El 11 de diciembre de 2026 corrió en cada uno junto con
+`map-lab.follow-fluency`, `map-lab.motion` y `map-lab.traffic`: 25 de 25. Las
+specs `occ` de los mapas pasan también en los dos. La GPU real y el tráfico real
+están sin medir.
+
+La prueba «a stand chosen through the URL» de `positions-map.screens` fallaba
+cerca de la mitad de las veces: medía el panel de la posición antes de que
+supiera el alto de la banda inferior. Desde esta rama espera a que quede
+colocado.
 
 ## La consola del OCC (PR U3)
 

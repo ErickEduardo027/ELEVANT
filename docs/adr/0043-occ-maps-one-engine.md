@@ -2068,7 +2068,7 @@ Con la capa animando, las tareas largas no empeoran con las estelas. Sin animar 
 
 **8. Verificación.**
 - *Unitarias.* `handoff.playback.test.js` comprueba la curva (menos de 0,5 m de error en un giro de 45 m de radio), τ siempre creciente, el piso y el tope, las señales tardías, los cortes y los huecos. `realMotion.test.js` conserva los casos de CN-31/M3 con `playback: null`, el camino de respaldo. También cambian las de `motionStore`, estelas, ruta, telemetría, lecturas y presupuesto.
-- *Laboratorio.* `map-lab.playback.spec.mjs` corre la escena `airfield-playback`, que conoce la posición verdadera de cada avión en cada instante. Con SwiftShader pasa en todas sus variantes, con y sin movimiento reducido, en los dos temas (en el claro, el 11 de diciembre, commit `25b2f018`, con las specs de seguir, movimiento y tráfico: 25 de 25). Los números son del tema oscuro:
+- *Laboratorio.* `map-lab.playback.spec.mjs` corre la escena `airfield-playback`, que conoce la posición verdadera de cada avión en cada instante. Con SwiftShader pasa en todas sus variantes, con y sin movimiento reducido, en los dos temas (el 11 de diciembre, con las specs de seguir, movimiento y tráfico: 25 de 25 en cada uno). Los números son del tema oscuro:
 
 | | Puerta | Medido |
 | --- | --- | --- |
@@ -2082,6 +2082,7 @@ Con la capa animando, las tareas largas no empeoran con las estelas. Sin animar 
 | «Seguir» y «Seguir en 3D»: cuadros entre dos escrituras en que la cámara se mueve | 90 % o más | 100 % |
 
 - *Lo que falla.* Del resto del proyecto `lab` en oscuro falla solo `perf-airfield-feed`, por un retroceso del vuelo demo. Es una falla intermitente que ya estaba en `Development`, y el vuelo demo no usa esta reproducción.
-- *Lo que falta.* Las pruebas `occ` de los mapas y la comprobación en el VPS con tráfico real, después de desplegar. Tampoco hay una medición de esta escena en GPU real.
+- *Pantallas.* Las pruebas `occ` de Panorama, Monitoreo, Mapa de posiciones, consola y Planificación pasan en los dos temas.
+- *Lo que falta.* La comprobación en el VPS con tráfico real, después de desplegar. Tampoco hay una medición de esta escena en GPU real.
 
 **Escenas congeladas.** Las escenas del laboratorio con `?t=` y las de tráfico fijo no reproducen (`playback: null`), para que sus capturas no se muevan. `?playback=off` abre una escena en marcha con la conducta anterior, para comparar.
