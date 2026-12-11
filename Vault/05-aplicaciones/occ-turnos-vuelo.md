@@ -84,6 +84,6 @@ Los aeropuertos se eligen en una lista exacta del catálogo de la estación, sin
 
 **Límite conocido.** Con Planificación en inglés, «Editar vuelo», «Nuevo vuelo» y el alta charter explican sus rechazos por código en español (`TURNAROUND_PROBLEM_MESSAGES`).
 
-Esta sección se verificó con pruebas de componentes. La spec occ que lee el día con un `500` ([`planning.screens.spec.mjs`](../../frontend/private-web/tests/visual/occ/planning.screens.spec.mjs)) pasa en los dos temas (11 de diciembre de 2026, en el worktree).
+Esta sección se verificó con pruebas de componentes. La spec occ que lee el día con un `500` ([`planning.screens.spec.mjs`](../../frontend/private-web/tests/visual/occ/planning.screens.spec.mjs)) pasó en los dos temas el 11 de diciembre de 2026, en el worktree, cuando el panel aún decía «Intente de nuevo; si sigue, avise a soporte.» para cualquier fallo. En la rama `fix/remates-10dic` (11 de diciembre de 2026) espera el texto del `5xx` con su referencia y que no aparezca «Revise la conexión»; con ese texto todavía no se ha corrido.
 
 Esta nota verifica código del commit indicado, **no** una promoción ni una prueba de navegador en el VPS. El resto del diseño de turnos, asistencia compartida y documentación operativa continúa en la [especificación aprobada](../../docs/superpowers/specs/2026-10-04-human-resources-operational-interviews-design.md).

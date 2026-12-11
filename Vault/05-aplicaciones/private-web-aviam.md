@@ -4247,9 +4247,21 @@ mensaje de validación. Así no baja hacia el borde cuando aparece el mensaje en
 ingreso. El margen superior del campo pasa a esa caja, para que el ojo quede
 centrado en el campo.
 
+**Detalles de pruebas y avisos emergentes (11 de diciembre de 2026).** Al salir
+de una pantalla con un aviso emergente abierto,
+[`useToast`](../../frontend/private-web/src/hooks/useToast.js) cancela su
+temporizador en vez de dejarlo correr hasta que vence; el usuario no notaba
+nada. La prueba de la leyenda del mapa que comprueba que la leyenda no se
+posiciona por su cuenta
+([`MapLegend.test.jsx`](../../frontend/private-web/src/features/maps/ui/MapLegend.test.jsx))
+llevaba dos caracteres de retroceso invisibles en lugar de `\b` y pasaba
+siempre; ahora comprueba la clase.
+
 Se verificó con pruebas de componentes. Las specs occ de Planificación (el día
 leído con un `500`) y de Revisión (la cola que no se pudo leer) se actualizaron
-con el texto nuevo y falta correrlas. No se revisó en el VPS.
+con el texto nuevo y, al 11 de diciembre de 2026, falta correrlas; la de
+Planificación ya había pasado en los dos temas ese día con el texto anterior
+([turnos del OCC](occ-turnos-vuelo.md)). No se revisó en el VPS.
 
 ## Estado de integración
 
