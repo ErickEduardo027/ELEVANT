@@ -1493,6 +1493,9 @@ escriben. Las ocho y las primitivas de `occ-ui` pintan solo con los tokens
     se deshabilita, también si lo hace la relectura que sigue a un rechazo.
   - Elegir a otro agente vacía las posiciones, el mentor, el vehículo y el
     rechazo del anterior, también cuando una relectura dejó de listarlo.
+  - Si una relectura quita de la lista al agente o al mentor ya elegidos, el
+    campo queda vacío y dice quién era y por qué («… ya no aparece en la lista:
+    Sin turno ese día.»).
   - Enlaces con contexto: la pantalla abre la fecha, la terminal y el agente de
     `?date=&terminal=&agent=`
     ([enlace](../../frontend/private-web/src/features/position-coverage/coverageLink.js));
