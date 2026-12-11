@@ -1056,6 +1056,181 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
     expect(before.delayS).toBeCloseTo(6.6, 6);
   });
 
+  describe('an aircraft whose flight changes (11 December 2026)', () => {
+    // Recorded on the VPS: an arrival leaves the matcher's window two hours after it landed, with its aircraft taxiing
+    // out for the next flight. Its aircraft started over (it jumped onto its newest fix and waited there for 11 s) and
+    // the flight stayed drawn where it lost it: the same aircraft twice.
+    const [base] = createMapFlights().flights;
+    const row = overrides => ({ ...base, stand: null, suggestedStandCode: null, imported: false, turnaround: null,
+      turnaroundId: null, legId: null, milestones: [], ...overrides });
+    const LANDED = 'p:0193a6f2-0000-7000-8000-00000000a501';
+    const NEXT = 'p:0193a6f2-0000-7000-8000-00000000a502';
+    const OTHER = 'p:0193a6f2-0000-7000-8000-00000000a503';
+    const landed = row({ flightKey: LANDED, visitKey: LANDED, flightNumber: 'ZZ501', direction: 'Arrival', phase: 'landed',
+      scheduledAt: trafficInstant(-7_200), estimatedAt: null, actualAt: trafficInstant(-7_200), actualKind: 'Runway' });
+    const departure = (key, number) => row({ flightKey: key, visitKey: key, flightNumber: number, direction: 'Departure',
+      phase: 'scheduled', scheduledAt: trafficInstant(-1_200), estimatedAt: null, actualAt: null, actualKind: null });
+    const flights = flightsOf({ ...createMapFlights(), flights: [landed, departure(NEXT, 'ZZ502'), departure(OTHER, 'ZZ503')] });
+    // Two aircraft taxiing at 14 kt 400 m apart, a fix every 2 s reaching the map 3 s late.
+    const taxiing = (hex, northM) => (fixS, matchedFlightKey) => ({ ...groundAircraft(fixS, { hex, speedKt: 14,
+      where: destinationPoint(destinationPoint(TAXIWAY, 0, northM), 90, ktToMs(14) * fixS) }), matchedFlightKey,
+    matchedBy: matchedFlightKey === null ? null : 'Registration' });
+    const one = taxiing('a0b001', 0);
+    const two = taxiing('a0b002', 400);
+    /** The store fed every 2 s up to `untilS`, with what `aircraftAt(fixS)` lists; `renderNow()` is its clock. */
+    const fed = (read = flights) => {
+      let renderNow = at(0);
+      const store = createMotionStore({ clock: { now: () => renderNow } });
+      const feed = (fromS, untilS, aircraftAt) => {
+        let picture = null;
+        for (let serverS = fromS; serverS <= untilS; serverS += 2) {
+          renderNow = at(serverS);
+          picture = pictureOf(serverS, aircraftAt(serverS - 3));
+          store.ingest({ picture, flights: read });
+        }
+        return picture;
+      };
+      return { store, feed, now: () => renderNow };
+    };
+    const truthOf = (northM, drawnAt) => destinationPoint(destinationPoint(TAXIWAY, 0, northM), 90,
+      ktToMs(14) * ((drawnAt - at(0)) / 1_000));
+    const moving = (store, id, fromMs) => {
+      for (let tMs = fromMs + 50; tMs <= fromMs + 1_900; tMs += 50) {
+        const [before, after] = [store.sampleOne(id, tMs - 50), store.sampleOne(id, tMs)];
+        const stepM = haversineM(point(before), point(after));
+        expect(stepM, `${tMs - fromMs} ms`).toBeGreaterThan(0.2);
+        expect(stepM, `${tMs - fromMs} ms`).toBeLessThan(0.6);
+      }
+    };
+
+    it('goes on as other traffic where it was drawn, and the flight is not drawn where it lost it', () => {
+      const { store, feed, now } = fed();
+      feed(2, 40, fixS => [one(fixS, LANDED)]);
+      const before = store.sampleOne(`f:${LANDED}`, now());
+      const heading = store.sample([{ id: `f:${LANDED}`, kind: 'aviam', flightKey: LANDED }], now())[0].trackDeg;
+      // The next read gives it no flight.
+      const picture = feed(42, 42, fixS => [one(fixS, null)]);
+      const after = store.sampleOne('h:a0b001', now());
+      expect(store.aircraftOfFlight(LANDED)).toBe('h:a0b001');
+      expect(after.delayS).toBe(before.delayS);
+      expect(after.ahead).toBe(false);
+      expect(after.opacity).toBe(1);
+      expect(haversineM(point(after), truthOf(0, after.drawnAt))).toBeLessThan(0.5);
+      expect(store.sample([{ id: 'h:a0b001', kind: 'other' }], now())[0].trackDeg).toBeCloseTo(heading, 2);
+      moving(store, 'h:a0b001', now());
+      // One aircraft, not two: the flight has none any more.
+      const situation = situationOf(store, { picture, flights }, now());
+      expect(situation.aircraft.map(item => item.id)).toEqual(['h:a0b001']);
+      expect(store.sampleOne(`f:${LANDED}`, now())).toBeNull();
+      // Back on its flight a while later, it goes on from there too.
+      feed(44, 60, fixS => [one(fixS, null)]);
+      const lost = store.sampleOne('h:a0b001', now());
+      feed(62, 62, fixS => [one(fixS, LANDED)]);
+      const found = store.sampleOne(`f:${LANDED}`, now());
+      expect(store.aircraftOfFlight(LANDED)).toBeNull();
+      expect(found.delayS).toBe(lost.delayS);
+      expect(haversineM(point(found), truthOf(0, found.drawnAt))).toBeLessThan(0.5);
+      moving(store, `f:${LANDED}`, now());
+    });
+
+    it('goes on as its next flight, and leaves the one it landed as', () => {
+      const { store, feed, now } = fed();
+      feed(2, 40, fixS => [one(fixS, LANDED)]);
+      const before = store.sampleOne(`f:${LANDED}`, now());
+      const picture = feed(42, 42, fixS => [one(fixS, NEXT)]);
+      const after = store.sampleOne(`f:${NEXT}`, now());
+      expect(store.aircraftOfFlight(LANDED)).toBe(`f:${NEXT}`);
+      expect(after.delayS).toBe(before.delayS);
+      expect(haversineM(point(after), truthOf(0, after.drawnAt))).toBeLessThan(0.5);
+      moving(store, `f:${NEXT}`, now());
+      expect(situationOf(store, { picture, flights }, now()).aircraft.map(item => item.id)).toEqual([`f:${NEXT}`]);
+    });
+
+    it('parked at its stand, it stays drawn as its flight there, and its transponder stays hidden in that stand', () => {
+      // A turnaround longer than two hours: the arrival leaves the matcher's window with its aircraft still on A2. The
+      // stand hides other traffic on it (situationModel.js: ownedStandCodes), so the flight goes on drawing it.
+      let renderNow = at(0);
+      const store = createMotionStore({ clock: { now: () => renderNow } });
+      const parkedFlights = flightsOf(createMapFlights());
+      const onA2 = (fixS, matchedFlightKey) => ({ ...groundAircraft(fixS, { hex: 'a0b003', where: standOf('A2').center }),
+        matchedFlightKey, matchedBy: matchedFlightKey === null ? null : 'Registration' });
+      let read = null;
+      let drawn = null;
+      for (let serverS = 2; serverS <= 90; serverS += 2) {
+        renderNow = at(serverS);
+        read = { picture: pictureOf(serverS, [onA2(serverS - 3, serverS <= 30 ? KEY.parkedArrival : null)]),
+          flights: parkedFlights };
+        store.ingest(read);
+        // Across the read that drops its match and the rebuild once its fix aged: no fade, no step.
+        for (let tMs = at(serverS); serverS >= 20 && tMs < at(serverS + 2); tMs += 250) {
+          const sampled = store.sampleOne(`f:${KEY.parkedArrival}`, tMs);
+          expect(sampled?.opacity, `${tMs - at(0)} ms`).toBe(1);
+          if (drawn !== null) expect(haversineM(point(drawn), point(sampled)), `${tMs - at(0)} ms`).toBeLessThan(0.05);
+          drawn = sampled;
+        }
+      }
+      const shown = situationOf(store, read, renderNow).aircraft.filter(item => item.hiddenInStand !== true);
+      expect(shown.map(item => item.id)).toContain(`f:${KEY.parkedArrival}`);
+      expect(shown.map(item => item.id)).not.toContain('h:a0b003');
+      expect(haversineM(point(store.sampleOne(`f:${KEY.parkedArrival}`, renderNow)), standOf('A2').center))
+        .toBeLessThan(0.5);
+    });
+
+    it('a flight that has not happened stays drawn when the server withdraws its match', () => {
+      // A matcher that flaps: the aircraft goes on as other traffic, but nothing says the flight is elsewhere.
+      const INBOUND = 'p:0193a6f2-0000-7000-8000-00000000a504';
+      const inbound = row({ flightKey: INBOUND, visitKey: INBOUND, flightNumber: 'ZZ504', direction: 'Arrival',
+        phase: 'approaching', scheduledAt: trafficInstant(600), estimatedAt: trafficInstant(600), actualAt: null,
+        actualKind: null });
+      const { store, feed, now } = fed(flightsOf({ ...createMapFlights(), flights: [inbound] }));
+      feed(2, 40, fixS => [one(fixS, INBOUND)]);
+      feed(42, 42, fixS => [one(fixS, null)]);
+      expect(store.estimatesAt(now()).map(item => item.flightKey)).toEqual([INBOUND]);
+    });
+
+    describe('the departure of the visit whose arrival lost its aircraft', () => {
+      // An imported visit with its PUSHBACK recorded: the arrival's aircraft taxis out, and the next read gives it no
+      // flight. The departure was never matched; it is the same aircraft unless the legs name different registrations.
+      const legsOf = registration => {
+        const rows = createMapFlights().flights;
+        const arrival = rows.find(item => item.flightKey === KEY.parkedArrival);
+        const departure = rows.find(item => item.flightKey === KEY.parkedDeparture);
+        return flightsOf({ ...createMapFlights(), flights: [arrival, {
+          ...departure, aircraft: { ...departure.aircraft, registration },
+          milestones: [...departure.milestones, { code: 'PUSHBACK', actualAt: trafficInstant(-60) }],
+        }] });
+      };
+      const drawnAfterTheDrop = read => {
+        const { store, feed, now } = fed(read);
+        feed(2, 40, fixS => [one(fixS, KEY.parkedArrival)]);
+        const picture = feed(42, 42, fixS => [one(fixS, null)]);
+        return situationOf(store, { picture, flights: read }, now()).aircraft.map(item => item.id).sort();
+      };
+
+      it('is not drawn by its plan while that aircraft goes on as other traffic', () => {
+        expect(drawnAfterTheDrop(legsOf('ZZ-TST9'))).toEqual(['h:a0b001']);
+      });
+
+      it('is drawn by its plan when it flies another aircraft (a tail swap)', () => {
+        expect(drawnAfterTheDrop(legsOf('ZZ-TST1'))).toEqual([`f:${KEY.parkedDeparture}`, 'h:a0b001'].sort());
+      });
+    });
+
+    it('two aircraft that exchange their flights in one read keep their own movement', () => {
+      const { store, feed, now } = fed();
+      feed(2, 40, fixS => [one(fixS, NEXT), two(fixS, OTHER)]);
+      const epoch = store.sampleOne(`f:${NEXT}`, now()).trailEpoch;
+      feed(42, 42, fixS => [one(fixS, OTHER), two(fixS, NEXT)]);
+      const [first, second] = [store.sampleOne(`f:${OTHER}`, now()), store.sampleOne(`f:${NEXT}`, now())];
+      expect(haversineM(point(first), truthOf(0, first.drawnAt))).toBeLessThan(0.5);
+      expect(haversineM(point(second), truthOf(400, second.drawnAt))).toBeLessThan(0.5);
+      moving(store, `f:${OTHER}`, now());
+      moving(store, `f:${NEXT}`, now());
+      // The flight is drawn 400 m away now: another part of the trail, so the layer does not slide it across.
+      expect(store.sampleOne(`f:${NEXT}`, now()).trailEpoch).toBeGreaterThan(epoch);
+    });
+  });
+
   it('a rebuild from an aged fix waits for the instant drawn to leave the coast, and blends from where it was', () => {
     const { build, calls } = spied();
     const store = createMotionStore({ build });

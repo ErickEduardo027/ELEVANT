@@ -223,4 +223,39 @@ describe('traffic keyframes (PR M2)', () => {
     // Without a later state it holds where the write drew it.
     expect(point(interpolate(keyframes, 1_400).get('b'))).toEqual(next);
   });
+
+  it('a jump that comes between two writes is never swept across the map (11 December 2026)', () => {
+    // Recorded on the VPS: a signal back after 75 s, 17 km on. The pair of that write had the old place at one end and
+    // the new one at the other: the aircraft crossed the map in half a second, ran past and came back.
+    const keyframes = createKeyframes();
+    const far = destinationPoint(PUJ, 328, 17_000);
+    const onward = seconds => destinationPoint(far, 328, 228 * seconds);
+    const flying = (place, trailEpoch, extra = {}) => state(...place, { trailEpoch, gsMs: 228, trackDeg: 328, ...extra });
+    writeKeyframes(keyframes, { t0Ms: 0, t1Ms: 500, from: [flying(PUJ, 0)], ahead: [flying(PUJ, 0)] });
+    writeKeyframes(keyframes, { t0Ms: 500, t1Ms: 1_000, from: [flying(PUJ, 0)], ahead: [flying(onward(0.2), 1, { opacity: 0.2 })] });
+    // Until the next write it stays in its old part.
+    for (let tMs = 500; tMs < 1_000; tMs += FRAME_MS) {
+      const drawn = interpolate(keyframes, tMs).get('a');
+      expect(haversineM(point(drawn), PUJ), `${tMs} ms`).toBeLessThan(0.01);
+      expect(drawn).toMatchObject({ epoch: 0, opacity: 1 });
+    }
+    // Then it is in the new one, and goes on forwards at its own speed.
+    writeKeyframes(keyframes, { t0Ms: 1_000, t1Ms: 1_500, from: [flying(onward(0.2), 1, { opacity: 0.2 })],
+      ahead: [flying(onward(0.7), 1, { opacity: 0.7 })] });
+    writeKeyframes(keyframes, { t0Ms: 1_500, t1Ms: 2_000, from: [flying(onward(0.7), 1, { opacity: 0.7 })],
+      ahead: [flying(onward(1.2), 1)] });
+    for (let tMs = 1_500; tMs < 2_000; tMs += FRAME_MS) {
+      const drawn = interpolate(keyframes, tMs).get('a');
+      expect(haversineM(point(drawn), onward((tMs - 800) / 1_000)), `${tMs} ms`).toBeLessThan(1);
+      expect(drawn.epoch).toBe(1);
+    }
+  });
+
+  it('the motion store says the trail part of every aircraft it samples', () => {
+    const { store, item } = demoApproach();
+    const [sampled] = store.sample([item], at(1));
+    const [ahead] = store.sampleAhead([sampled], at(1));
+    expect(sampled.trailEpoch).toBe(0);
+    expect(ahead.trailEpoch).toBe(0);
+  });
 });

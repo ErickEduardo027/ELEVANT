@@ -19,6 +19,9 @@ import { angleDiff } from '../kinematics/smoothing.js';
 //   pair instead of jumping. A difference beyond the motion store's snap distances (TRACK_CONFIG: 2 NM in the air,
 //   150 m on the ground), a new trail part (`trailEpoch`) or an aircraft seen for the first time snaps: the pair starts
 //   from the motion store's state and its `epoch` moves on, so whatever the layer keeps across frames starts over.
+// - 11 December 2026: an aircraft whose next state is already in another trail part jumps between the two writes (a
+//   signal back after a gap, far from where it was lost). Its pair holds it in the part it is in, and the next write
+//   snaps it into the new one: joined, the two ends would sweep it across the map in half a second, past the new place.
 //
 // Pure: explicit '.js' imports, no clock, no DOM; the only state is the store object the caller holds.
 
@@ -141,15 +144,17 @@ export function writeKeyframes(store, { t0Ms, t1Ms, from, ahead = null, config =
     if (!positioned(item)) return;
     const previous = store.byId.get(item.id) ?? null;
     const later = aheadOf(index);
-    const target = positioned(later) ? keyOf(later) : keyOf(item);
     const epochOf = state => (finite(state?.trailEpoch) ? state.trailEpoch : null);
-    const trailEpoch = epochOf(later) ?? epochOf(previous) ?? null;
+    const jumps = epochOf(item) !== null && epochOf(later) !== null && epochOf(later) !== epochOf(item);
+    const target = positioned(later) && !jumps ? keyOf(later) : keyOf(item);
+    // The trail part this pair draws: the one the write found the aircraft in, else the next state's.
+    const trailEpoch = epochOf(item) ?? epochOf(later) ?? epochOf(previous) ?? null;
     let start = keyOf(item);
     let v0 = null;
     let epoch = previous ? previous.epoch : 0;
     const drawn = previous ? evaluate(previous, t0Ms) : null;
-    const newPart = previous !== null && epochOf(later) !== null && epochOf(previous) !== null
-      && epochOf(later) !== epochOf(previous);
+    const newPart = previous !== null && trailEpoch !== null && epochOf(previous) !== null
+      && trailEpoch !== epochOf(previous);
     if (drawn && !newPart && planeDistanceM(drawn, item) <= snapLimitM(item, config)) {
       // Carried on from where the previous pair draws it, at the speed it draws it with.
       start = keyOf({ ...item, lon: drawn.lon, lat: drawn.lat, trackDeg: drawn.trackDeg ?? item.trackDeg });

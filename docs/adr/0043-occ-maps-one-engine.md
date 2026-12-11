@@ -2128,3 +2128,38 @@ Rama `feat/capas-en-la-cuenta`, por decisiones de Erick del 10 de diciembre de 2
 **Pruebas.** Hay pruebas de las reglas, los endpoints y la tabla en SQL Server, del cliente compartido, y en la web, del almacén, de los menús, de los mapas y de las dos paletas. `tests/visual/occ/map-layers-account.spec.mjs` recorre Monitoreo con la API simulada: una capa elegida una vez sigue igual en las cuatro vistas, con la rueda, al «Seguir» un vuelo, al recargar y en un segundo navegador de la misma cuenta.
 
 **Despliegue.** Nada de esto está en el VPS. Allí hacen falta la migración, con el comando `migrate` de la imagen de release de la base (DatabaseTool verifica el destino y luego corre el bundle de EF), y la API nueva. La web puede llegar antes: con la API anterior, las capas se quedan en el navegador y el menú lo dice.
+
+## Actualización (11 de diciembre de 2026). Un avión real es un solo movimiento
+
+Rama `fix/aviones-reales-identidad`. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido ni las fuentes de datos. Corrige tres defectos de la reproducción del 10 de diciembre que aparecieron al grabar los mapas en el VPS con esa reproducción desplegada.
+
+**Lo que se grabó.** En el mapa de posiciones, durante 4 y 13 minutos y con hasta siete aviones rodando a la vez en Punta Cana, ningún avión se quedó quieto con velocidad. En Monitoreo, durante 4 minutos, aparecieron los tres defectos siguientes. Una parada de 38 s de una salida de AVIAM, vista una sola vez el 10 de diciembre en el mapa de posiciones, no se repitió en ninguna grabación posterior y su causa no está probada.
+
+**1. Un avión que cambia de vuelo** (`traffic/motionStore.js`).
+- *Qué se vio.* El avión de JBU268 rodaba hacia la pista asociado a la llegada B6869 cuando esa llegada salió de la ventana del emparejador, dos horas después de su hora real. Pasó a ser otro tráfico (`h:<hex>`) y empezó de cero: saltó a su señal más nueva y esperó unos 11 s a llenar su retraso. B6869 quedó dibujado, quieto, donde lo perdió, hasta el final de la grabación: el mismo avión dos veces.
+- *Causa.* Solo el paso de otro tráfico a un vuelo (`h:` → `f:`) heredaba el movimiento, y solo si el vuelo no tenía señal propia. Los demás cambios (`f:` → `h:` y `f:` → `f:`) empezaban de cero, y la pista del vuelo viejo conservaba su señal.
+- *Ahora.* Antes de añadir las señales de una lectura se mira qué pista tenía cada dirección ADS-B; así, dos aviones que se intercambian los vuelos en una misma lectura conservan cada uno el suyo. Con el nombre nuevo siguen el historial de señales, el retraso D, la mezcla, la parte de la estela, el rumbo dibujado y, entre dos vuelos, el estado de estacionado. Si ese nombre se dibujaba en otro sitio, empieza otra parte de la estela, para que la capa no lo deslice de un sitio al otro.
+- *El vuelo que era.* Se queda sin señal (también en otra parte de la estela) y con su plan. Una vez que ocurrió (la llegada aterrizó, la salida despegó), ninguna estimación lo dibuja mientras su avión sigue en la imagen aérea como otro tráfico o como otro vuelo. Lo mismo vale para la otra pierna de su escala: la salida importada con su PUSHBACK no se dibuja por su plan mientras el avión de la llegada sigue en la imagen, salvo que las dos piernas digan matrículas distintas (un cambio de avión). Antes de ocurrir, un emparejamiento retirado no dice dónde está el vuelo, y el vuelo se sigue dibujando.
+- *Excepción.* Si el avión sigue en tierra dentro del puesto de ese vuelo, el puesto lo oculta como a cualquier transpondedor sin reconocer (`situationModel.js: ownedStandCodes`), y el vuelo lo sigue dibujando allí tal como estaba: con su última señal, sin desvanecerse ni moverse, y con el plan rehecho desde esa señal cuando envejece. Sin esta excepción, una escala de más de dos horas haría desaparecer el avión del mapa.
+- *Lo que falta.* Un vuelo seleccionado que deja de dibujarse porque su avión sigue como otro tráfico deja de seguirse («Seguir», «Seguir en 3D»), sin aviso. El almacén ya dice con qué nombre sigue su avión (`aircraftOfFlight`), pero la selección y la cámara (`trafficFeatures.js`, `OccMap.jsx`) todavía no lo usan.
+
+**2. Una carrera sin rumbo** (`kinematics/handoff.js: pairKind`).
+- *Qué se vio.* Un despegue a 139 km de Punta Cana, leído cada 10 s por una red que en tierra no da ni rumbo ni proa, se quedaba quieto unos 9 s y aparecía 363 m más allá.
+- *Causa.* Sin dirección, la regla del punto 4 de la actualización del 10 de diciembre no podía explicar la distancia entre las dos señales y la tomaba por un corte.
+- *Ahora.* Con velocidad y sin rumbo solo se juzga la distancia: es movimiento mientras no pase de la velocidad por el tiempo entre las dos señales, más el límite del corte (150 m en tierra, 2 NM en el aire). Más lejos sigue siendo un corte.
+
+**3. Un salto barrido** (`traffic/keyframes.js`).
+- *Qué se vio.* Dos aviones cuya señal volvió tras un hueco, 17 km más allá de donde se perdió, cruzaban el mapa en medio segundo y volvían.
+- *Causa.* Cuando el cambio de parte de la estela caía entre dos escrituras de la capa, el par de esa escritura tenía el sitio viejo en un extremo y el nuevo en el otro, y el par siguiente empezaba con esa velocidad.
+- *Ahora.* Cada muestra del almacén dice en qué parte de la estela está el avión (`trailEpoch`). Si el estado final del par ya está en otra, el par deja el avión donde está y la escritura siguiente lo coloca de golpe en la nueva, como ya pasaba cuando el corte coincidía con una escritura. Sin `trailEpoch` en la muestra todo sigue como antes.
+
+**Medido con las grabaciones.** Las grabaciones del VPS se reprodujeron sin conexión con el almacén de movimiento y la capa de esta rama, a 60 cuadros por segundo, contando solo lo que quedaba a la vista:
+
+| Grabación | Antes | Con esta rama |
+| --- | --- | --- |
+| Monitoreo, 4 minutos | 3 paradas con velocidad (8,6 s, 15,1 s y 225 s), 1 barrido hacia atrás de 10 px y 1 avión dibujado dos veces | Ninguna parada, ningún barrido y ningún duplicado. Queda un salto de 11 px en un solo cuadro, a propósito, cuando la señal vuelve 17 km más allá |
+| Mapa de posiciones, 13 minutos | Ninguna parada. Un push-back de 5 px hacia atrás, como debe ser | Igual |
+
+**Queda para el servidor.** Una salida sin hora estimada ni real deja de ser candidata del emparejador una hora después de su hora programada, aunque siga rodando (`FlightAircraftMatcher.cs`). Por eso JBU268 perdió su vuelo. Cambiarlo requiere tocar la API y que Erick lo decida; no entra en esta rama.
+
+**Verificación.** `motionStore.test.js` cubre el paso a otro tráfico y de vuelta, el paso al vuelo siguiente, el avión estacionado en su puesto (sin desvanecerse ni moverse), una llegada que aún no aterrizó y pierde su emparejamiento, la salida de la escala con y sin cambio de avión, y dos aviones que se intercambian los vuelos. `handoff.playback.test.js` cubre una carrera sin rumbo y un salto que sigue siéndolo. `keyframes.test.js` cubre un salto entre dos escrituras y la parte de la estela en cada muestra. Falta repetir la grabación en el VPS después de desplegar.

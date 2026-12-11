@@ -756,7 +756,8 @@ function meanMotion(a, b, settings) {
  * the older, carried straight on (not held on the ground), puts the aircraft then and from where their mean speed does
  * (meanMotion: a runway roll changes its speed by more than that in ten seconds) — a jump: a new trail part when τ
  * crosses it; never judged within a short trail, `seeded` —, a 'gap' when they are more than PLAYBACK.maxGapGroundS (on
- * the ground) or maxGapAirS apart, else a 'curve'.
+ * the ground) or maxGapAirS apart, else a 'curve'. 11 December 2026: a speed without a track (some feeds give none on
+ * the ground) says how far the aircraft went and not which way, so only the distance is judged then.
  */
 function pairKind(a, b, config, settings, seeded = false) {
   const gapS = (b.positionAt - a.positionAt) / 1000;
@@ -764,6 +765,9 @@ function pairKind(a, b, config, settings, seeded = false) {
     const limitM = snapLimitM(b.onGround, config);
     const explains = motion => {
       if (motion === null) return false;
+      if (motion.trackDeg === null && finite(motion.gsMs)) {
+        return haversineM([a.lon, a.lat], [b.lon, b.lat]) <= motion.gsMs * gapS + limitM;
+      }
       const reckoned = deadReckon({ ...motion, reckonS: gapS }, gapS);
       return haversineM([reckoned.lon, reckoned.lat], [b.lon, b.lat]) <= limitM;
     };
