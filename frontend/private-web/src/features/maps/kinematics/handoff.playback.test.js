@@ -318,6 +318,34 @@ describe('playback of the real traffic (10 December 2026)', () => {
     expect(jumped.fixes.at(-1)).toMatchObject({ epoch: 1, seg: { kind: 'break' } });
   });
 
+  it('a roll whose fixes give no track is one movement too (11 December 2026)', () => {
+    // Recorded on the VPS: a take-off read every 10 s by a feed that gives neither track nor heading on the ground.
+    // Nothing says which way it goes, only how far, and its speeds explain that: the aircraft does not wait 10 s at
+    // one fix to appear 363 m on.
+    const roll = [[0, 9, 0, 13.2, true, null], [10, 13, 114, 36.5, true, null], [19.8, 24, 477, 93, true, null],
+      [30, 34, 1082, 124.9, false, 90]];
+    const { frames, track } = play(roll.map(([seconds, receivedS, along, kt, onGround, trackDeg]) => {
+      const [lon, lat] = lonLat([along, 0]);
+      return { fix: { lon, lat, altM: 12, gsMs: ktToMs(kt), trackDeg, vrateMs: 0, onGround, positionAt: s(seconds) },
+        atMs: s(receivedS) };
+    }), { toMs: s(48) });
+    expect(track.fixes.every(fix => fix.epoch === 0)).toBe(true);
+    const rolling = frames.filter(({ drawn }) => drawn.drawnAt > s(1) && drawn.drawnAt < s(29));
+    expect(rolling.length).toBeGreaterThan(100);
+    for (let index = 1; index < rolling.length; index += 1) {
+      const stepM = haversineM(at(rolling[index - 1].drawn), at(rolling[index].drawn));
+      expect(stepM, `a ${secondsOf(rolling[index].drawn.drawnAt)} s`).toBeGreaterThan(0);
+      expect(rolling[index].drawn).toMatchObject({ trailEpoch: 0, opacity: 1 });
+    }
+    // Farther than its speeds explain, it is still a jump.
+    const first = reduceTrack(createTrack({ id: 'h:4a1b2c' }), { type: 'fix', atMs: s(3),
+      fix: { ...taxiFix(0), gsMs: ktToMs(13.2), trackDeg: null } }, PLAY);
+    const [lon, lat] = lonLat([400, 0]);
+    const jumped = reduceTrack(first, { type: 'fix', atMs: s(13),
+      fix: { ...taxiFix(10), lon, lat, gsMs: ktToMs(20), trackDeg: null } }, PLAY);
+    expect(jumped.fixes.at(-1)).toMatchObject({ epoch: 1, seg: { kind: 'break' } });
+  });
+
   it('an aircraft pushed back keeps the heading of its nose, and goes nose first again when it taxies', () => {
     // Stopped with its nose on 260°, pushed back at 2 m/s towards 80° from 10 s to 30 s, stopped, then taxiing on 260° at
     // 5 m/s from 40 s. The feed sends the nose's heading all along.
