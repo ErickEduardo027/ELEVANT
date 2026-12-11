@@ -57,10 +57,23 @@ it('shows both authored lanes and requires a reason for discrepant selected time
   await userEvent.click(screen.getByRole('button', { name: /Revisar EV 311/i }));
   await userEvent.selectOptions(screen.getByLabelText('Fin validado'), 'RampAgent');
   expect(screen.getByRole('button', { name: 'Validar asistencia' })).toBeDisabled();
+  // 10-dic: the disabled button says what it waits for, and stops once it is given.
+  expect(screen.getByRole('button', { name: 'Validar asistencia' }))
+    .toHaveAccessibleDescription('Escribe la justificación: las horas de los dos aportes difieren.');
   await userEvent.type(screen.getByRole('textbox', { name: 'Justificación' }),
     'Incidencia revisada');
   expect(screen.getByRole('button', { name: 'Validar asistencia' })).toBeEnabled();
+  expect(screen.queryByText('Escribe la justificación: las horas de los dos aportes difieren.')).not.toBeInTheDocument();
   expect(validateHumanResourcesAttendance).not.toHaveBeenCalled();
+});
+
+it('says which contribution is missing and where it is recorded (10-dic)', async () => {
+  getHumanResourcesAttendance.mockResolvedValue({ ...page, items: [{ ...row, rampAgent: null }] });
+  render(<AttendanceReviewPage initialDate={initialDate} />);
+  await screen.findByText('Riley Ramp');
+  await userEvent.click(screen.getByRole('button', { name: /Revisar EV 311/i }));
+  expect(screen.getByRole('button', { name: 'Validar asistencia' }))
+    .toHaveAccessibleDescription('Falta el aporte del agente: lo registra en la app de rampa, en su vuelo.');
 });
 
 it('compares equivalent instants rather than timestamp strings', async () => {
@@ -85,6 +98,8 @@ it('shows an existing current decision without offering a duplicate write', asyn
   await userEvent.click(screen.getByRole('button', { name: /Revisar EV 311/i }));
   await userEvent.type(screen.getByRole('textbox', { name: 'Justificación' }), 'Revisado');
   expect(screen.getByRole('button', { name: 'Validar asistencia' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Validar asistencia' })).toHaveAccessibleDescription(
+    'La validación vigente ya cubre estos aportes: se valida otra vez cuando OCC o el agente cambien el suyo.');
   expect(validateHumanResourcesAttendance).not.toHaveBeenCalled();
 });
 
@@ -120,6 +135,8 @@ it('preserves the entered reason after 409 but requires an explicit new confirma
   expect(await screen.findByRole('alert')).toHaveTextContent(/cambiaron/i);
   expect(screen.getByRole('textbox', { name: 'Justificación' })).toHaveValue('Incidencia revisada');
   expect(screen.getByRole('button', { name: 'Validar asistencia' })).toBeDisabled();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Validar asistencia' }))
+    .toHaveAccessibleDescription('Confirma arriba las versiones actuales de los aportes.'));
   await userEvent.click(screen.getByRole('button', { name: /Confirmar versiones actuales/i }));
   expect(screen.getByRole('button', { name: 'Validar asistencia' })).toBeEnabled();
 });
@@ -193,6 +210,9 @@ it('retains one exact retry after an unknown outcome across a page refresh', asy
   await userEvent.type(screen.getByRole('textbox', { name: /Justificaci/i }), 'Revisado');
   await userEvent.click(screen.getByRole('button', { name: 'Validar asistencia' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/No se confirm/i);
+  // 10-dic: the other assignments wait for the retry, and say so.
+  expect(screen.getByRole('button', { name: /Revisar EV 311/i })).toHaveAccessibleDescription('Hay una validación sin '
+    + 'confirmar: reintenta la misma validación antes de revisar otra asignación o cambiar de página.');
   const first = validateHumanResourcesAttendance.mock.calls[0];
   await act(async () => { observerCallbacks[0](['attendance_validation']); });
   expect(await screen.findByText(/No hay asignaciones/i)).toBeInTheDocument();

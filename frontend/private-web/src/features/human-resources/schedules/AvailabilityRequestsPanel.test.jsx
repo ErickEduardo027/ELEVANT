@@ -233,6 +233,12 @@ it('reconciles an uncertain decision when a later read confirms approval', async
   await userEvent.click(screen.getByRole('button', { name: 'Aprobar' }));
   expect(await screen.findByRole('button', { name: 'Reintentar misma decisión' }))
     .toBeInTheDocument();
+  // 10-dic: the decisions that wait for the unconfirmed one say why.
+  for (const name of ['Aprobar', 'Rechazar', 'Cancelar solicitud']) {
+    expect(screen.getByRole('button', { name })).toBeDisabled();
+    expect(screen.getByRole('button', { name })).toHaveAccessibleDescription('Hay una decisión sin confirmar: pulsa '
+      + '«Reintentar misma decisión» en su solicitud antes de decidir otra.');
+  }
   rerender(<AvailabilityRequestsPanel from={from} to={to} revision={1} />);
   expect(await screen.findByText('Aprobada')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Reintentar misma decisión' }))

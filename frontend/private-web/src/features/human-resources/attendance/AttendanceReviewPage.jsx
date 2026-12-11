@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { useAuth } from '../../auth/AuthContext';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { getHumanResourcesAttendance, validateHumanResourcesAttendance } from
@@ -39,6 +40,41 @@ function canValidate(row, selected, writing, pendingAttempt) {
   return Boolean(start && end && Date.parse(end) >= Date.parse(start) &&
     (!requiresReason(row) || selected.reason.trim().length > 0) &&
     selected.reason.length <= 1_000);
+}
+
+// 10-dic: what «Validar asistencia» waits for and where it is fixed, never a silent disabled button. It mirrors
+// canValidate (writing and a pending attempt are not reasons: the first is a command on its way, the second enables).
+function validationWaits(row, selected) {
+  if (!row || !selected) return [];
+  if (row.isDecisionCurrent) {
+    return ['La validación vigente ya cubre estos aportes: se valida otra vez cuando OCC o el agente cambien el suyo.'];
+  }
+  const missing = [];
+  if (!row.occ) missing.push('Falta el aporte de OCC: se registra en Planificación, en «Asistencia compartida» del vuelo.');
+  if (!row.rampAgent) missing.push('Falta el aporte del agente: lo registra en la app de rampa, en su vuelo.');
+  if (missing.length) return missing;
+  if (selected.needsReconfirm) return ['Confirma arriba las versiones actuales de los aportes.'];
+  const other = source => (source === 'Occ' ? 'RampAgent' : 'Occ');
+  const start = laneTime(row, selected.startSource, 'observedStartAt');
+  const end = laneTime(row, selected.endSource, 'observedEndAt');
+  if (!start) {
+    missing.push(laneTime(row, other(selected.startSource), 'observedStartAt')
+      ? 'El aporte elegido en «Inicio validado» no tiene hora de entrada: elige el otro.'
+      : 'Ningún aporte tiene hora de entrada: OCC o el agente deben registrarla.');
+  }
+  if (!end) {
+    missing.push(laneTime(row, other(selected.endSource), 'observedEndAt')
+      ? 'El aporte elegido en «Fin validado» no tiene hora de salida: elige el otro.'
+      : 'Ningún aporte tiene hora de salida: OCC o el agente deben registrarla.');
+  }
+  if (start && end && Date.parse(end) < Date.parse(start)) {
+    missing.push('El fin elegido es anterior al inicio: cambia «Inicio validado» o «Fin validado».');
+  }
+  if (requiresReason(row) && selected.reason.trim().length === 0) {
+    missing.push('Escribe la justificación: las horas de los dos aportes difieren.');
+  }
+  if (selected.reason.length > 1_000) missing.push('La justificación admite hasta 1000 caracteres.');
+  return missing;
 }
 
 function statusFor(row) {
@@ -87,6 +123,13 @@ export default function AttendanceReviewPage({ initialDate = new Date() }) {
   const [writing, setWriting] = useState(false);
   const [message, setMessage] = useState('');
   const requestVersion = useRef(0);
+  const pendingReasonId = useId();
+  const validateReasonId = useId();
+  const reconfirmReasonId = useId();
+  // 10-dic: while a validation waits to be confirmed, the other assignments and the pages say why they wait.
+  const pendingWaits = pendingAttempt && !writing
+    ? 'Hay una validación sin confirmar: reintenta la misma validación antes de revisar otra asignación o cambiar de página.'
+    : null;
   const accessKey = `${stationId}|${session?.token ?? ''}`;
   const refresh = useCallback(() => {
     setAccessDenial(null);
@@ -299,6 +342,7 @@ export default function AttendanceReviewPage({ initialDate = new Date() }) {
       {state.refreshing && <p role="status" className="text-xs text-text-secondary-light">Actualizando aportes…</p>}
       {state.data.items.length === 0 && <p role="status" className={CARD_CLASS}>
         No hay asignaciones registradas en la estación y el período seleccionados.</p>}
+      <DisabledReason id={pendingReasonId} reason={pendingWaits} />
       <div className="space-y-4">
         {state.data.items.map(row => <article key={row.assignmentId} className={CARD_CLASS}>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -313,6 +357,7 @@ export default function AttendanceReviewPage({ initialDate = new Date() }) {
                 {statusFor(row)}</span>
               <button type="button" onClick={() => openReview(row)}
                 disabled={writing || Boolean(pendingAttempt)}
+                aria-describedby={pendingWaits ? pendingReasonId : undefined} title={pendingWaits ?? undefined}
                 className="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2">
                 Revisar {row.operationCode}</button>
             </div>
@@ -359,22 +404,32 @@ export default function AttendanceReviewPage({ initialDate = new Date() }) {
             {selected.needsReconfirm && <div className="rounded-lg border border-signal-500/50 bg-signal-500/10 p-3 text-sm">
               <p>Hay versiones nuevas. Confirma los aportes actuales antes de validar.</p>
               <button type="button" onClick={confirmCurrent} disabled={selected.conflictRefreshPending}
+                aria-describedby={selected.conflictRefreshPending ? reconfirmReasonId : undefined}
                 className="mt-2 rounded-lg border border-signal-600 px-3 py-2 font-semibold disabled:opacity-50">
                 Confirmar versiones actuales</button>
+              <DisabledReason id={reconfirmReasonId} className="mt-1"
+                reason={selected.conflictRefreshPending ? 'Espera a que se lean los aportes actuales.' : null} />
             </div>}
             <button type="button" onClick={submit}
               disabled={writing || (!pendingAttempt && !canValidate(row, selected, writing,
                 pendingAttempt))}
+              aria-describedby={!writing && !pendingAttempt && !canValidate(row, selected, writing, pendingAttempt)
+                ? validateReasonId : undefined}
               className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white focus-visible:ring-2 focus-visible:ring-accent-600 focus-visible:ring-offset-2 disabled:opacity-50">
               {pendingAttempt ? 'Reintentar misma validación' : 'Validar asistencia'}</button>
+            <DisabledReason id={validateReasonId}
+              reason={!writing && !pendingAttempt && !canValidate(row, selected, writing, pendingAttempt)
+                ? validationWaits(row, selected) : null} />
           </section>}
         </article>)}
       </div>
       <div className="flex items-center justify-between text-sm">
         <button type="button" disabled={page === 1 || writing || Boolean(pendingAttempt)} onClick={() => setPage(value => value - 1)}
+          aria-describedby={pendingWaits ? pendingReasonId : undefined}
           className="rounded-lg border px-3 py-2 disabled:opacity-50">Página anterior</button>
         <span>Página {page}</span>
         <button type="button" disabled={!state.data.hasMore || writing || Boolean(pendingAttempt)} onClick={() => setPage(value => value + 1)}
+          aria-describedby={pendingWaits ? pendingReasonId : undefined}
           className="rounded-lg border px-3 py-2 disabled:opacity-50">Página siguiente</button>
       </div>
     </>}

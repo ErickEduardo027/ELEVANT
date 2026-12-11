@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import { useOptionalDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { amendHumanResourcesAvailabilityRequest, getHumanResourcesAvailabilityRequests,
   resolveHumanResourcesAvailabilityRequest } from
@@ -52,6 +53,7 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
   const [actionError, setActionError] = useState('');
   const [busyId, setBusyId] = useState(null);
   const [pendingResolution, setPendingResolution] = useState(null);
+  const pendingReasonId = useId();
   const requestVersion = useRef(0);
   const mounted = useRef(true);
   const decisions = useRef(createCommandKeyHolder());
@@ -108,6 +110,10 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
   function refresh() {
     setLocalRevision(value => value + 1);
   }
+
+  const pendingWaits = pendingResolution && !busyId
+    ? 'Hay una decisión sin confirmar: pulsa «Reintentar misma decisión» en su solicitud antes de decidir otra.'
+    : null;
 
   async function decide(item, decision, note = null) {
     const { id } = item;
@@ -237,6 +243,8 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
       <p className="text-xs text-text-secondary-light">{from} – {to} · página {page} · hasta 20 registros por página</p>
       {actionError && <p role="alert" className="rounded-xl border border-status-danger/30 p-3 text-sm text-status-danger">
         {actionError}</p>}
+      {/* 10-dic: the decisions that wait for an unconfirmed one say why (never a silent disabled button). */}
+      <DisabledReason id={pendingReasonId} reason={pendingWaits} />
       {state.data.requests.length ? <div className="space-y-3">
         {state.data.requests.map(item => <article key={item.id}
           className="rounded-2xl border border-black/5 bg-white/70 p-5 shadow-sm dark:border-white/5 dark:bg-surface-dark-card">
@@ -253,14 +261,17 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
             Resolución: {item.resolutionNote}</p>}
           {item.status === 'Pending' && canDecide && <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" disabled={!!busyId || !!pendingResolution}
+              aria-describedby={pendingWaits ? pendingReasonId : undefined}
               onClick={() => void decide(item, 'Approve')}
               className="rounded-lg bg-accent-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">
               Aprobar</button>
             <button type="button" disabled={!!busyId || !!pendingResolution}
+              aria-describedby={pendingWaits ? pendingReasonId : undefined}
               onClick={() => void decide(item, 'Reject')}
               className="rounded-lg border px-3 py-2 text-sm font-semibold disabled:opacity-40">
               Rechazar</button>
             <button type="button" disabled={!!busyId || !!pendingResolution}
+              aria-describedby={pendingWaits ? pendingReasonId : undefined}
               onClick={() => setCancelling({ id: item.id, note: '' })}
               className="rounded-lg border border-status-danger/40 px-3 py-2 text-sm font-semibold text-status-danger disabled:opacity-40">
               Cancelar solicitud</button>
