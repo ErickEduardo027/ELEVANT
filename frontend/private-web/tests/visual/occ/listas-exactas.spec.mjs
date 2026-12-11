@@ -11,9 +11,10 @@ import { expect, test } from '../support/test.mjs';
 //   of floatingPlacement.js it was drawn at the top left corner of the window);
 // - an agent is found by name or by employee number and chosen with Enter;
 // - an option that cannot be chosen says why beside the list (never over it), under the pointer and under the arrows,
-//   and neither a click nor Enter chooses it;
+//   and neither a click nor Enter chooses it; a list opened right onto such an option shows its reason level with it
+//   at once (before the list was placed ahead of its tooltip, the reason stayed by the window's top left corner);
 // - a text that names nobody stays in the field with «Elige una opción de la lista.» and «Guardar perfil» waits on the
-//   field without sending anything.
+//   field without sending anything; once Esc takes that text away, the field still says what to choose.
 // The other converted lists (the agent of the Gestión Humana forms, the time zone of «Estaciones») are the same
 // component behind other sessions (Gestión Humana, the superadministrator); their vitest suites cover them.
 // Screenshots for review go to test-results/visual as listas-exactas-{state}-{width}.png.
@@ -127,6 +128,16 @@ for (const viewport of SCREEN_VIEWPORTS) {
     test('an option that cannot be chosen says why, under the pointer and under the arrows', async ({ page, isolation }, testInfo) => {
       const opened = await openSupervisorField(page, isolation, viewport);
       const { form, field, listbox, tooltip, option } = opened;
+      // The full name of someone who cannot supervise her opens the list right on him, the first time it opens: his
+      // reason is beside the list, level with him, at once.
+      await field.fill(agentName('marco'));
+      await expect(listbox.getByRole('option')).toHaveCount(1);
+      await expectListAtField(opened, viewport);
+      await expectReasonBesideList(opened, option('marco'), REASONS.cycle, viewport);
+      await field.press('Escape');
+      await expect(listbox).toBeHidden();
+      await expect(field).toHaveValue('Sin supervisor');
+
       await form.getByRole('button', { name: 'Mostrar opciones de Supervisor' }).click();
       await expect(listbox).toBeVisible();
       await expectListAtField(opened, viewport);
@@ -175,9 +186,14 @@ for (const viewport of SCREEN_VIEWPORTS) {
     });
 
     test('free text names nobody: the field says so and the save waits on it', async ({ page, isolation }, testInfo) => {
-      const { form, field, listbox } = await openSupervisorField(page, isolation, viewport);
+      const { form, field, listbox, popup } = await openSupervisorField(page, isolation, viewport);
+      // The notice is seen in the list and said by the field's live region, there before it (not a role="status").
+      const notice = form.locator('[data-combobox-notice]');
+      await expect(notice).toHaveAttribute('aria-live', 'polite');
+      await expect(notice).toHaveText('');
       await field.fill('Pedro Inventado');
-      await expect(form.getByRole('status')).toHaveText('Sin coincidencias con «Pedro Inventado».');
+      await expect(notice).toHaveText('Sin coincidencias con «Pedro Inventado».');
+      await expect(popup.getByText('Sin coincidencias con «Pedro Inventado».')).toBeVisible();
       await expect(listbox.getByRole('option')).toHaveCount(0);
       await field.press('Tab');
       // The text stays, marked, with what to do: it is not cleared, and it is no supervisor.
@@ -193,6 +209,16 @@ for (const viewport of SCREEN_VIEWPORTS) {
       await form.getByRole('button', { name: 'Guardar perfil' }).click();
       await expect(field).toBeFocused();
       await expect(field).toHaveValue('Pedro Inventado');
+      // The list opened again on the text and closed with Esc takes the text and its message away: no one is chosen,
+      // and the field still says what to choose, so the save never waits in silence.
+      await field.click();
+      await expect(popup).toBeVisible();
+      await field.press('Escape');
+      await expect(field).toHaveValue('');
+      await expect(field).toHaveAccessibleDescription('Elige «Sin supervisor» o un agente de la lista.');
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await form.getByRole('button', { name: 'Guardar perfil' }).click();
+      await expect(field).toBeFocused();
       expect(profileCommands(isolation)).toEqual([]);
     });
   });
