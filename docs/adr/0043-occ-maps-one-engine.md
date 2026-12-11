@@ -2046,6 +2046,7 @@ Rama `perf/aviones-reales-fluidos`, carril L6 del plan del 10 de diciembre. Sin 
 
 **6. Lecturas cada 2 s y presupuesto nuevo.**
 - *Ritmo.* La web lee la imagen aérea cada 2 s (antes 5 s) mientras traiga lecturas del aeródromo (`useMapSituation.js: AIRFIELD_PICTURE_POLL_MS`). El ritmo se mantiene 20 s desde la última que las trajo: antes volvía a 10 s tras cada lectura del círculo completo, porque la imagen conserva la hora del círculo. Una imagen con retraso, un fallo o un `refreshAfterSeconds` distinto del habitual no lo mantienen.
+- *Al abrir el mapa (11 de diciembre).* Una imagen que llega justo después de la lectura del círculo completo no dice si el servidor lee el aeródromo: la primera de esas lecturas sale 2 s más tarde y sus aviones llegan con atraso. La web la vuelve a pedir cuando esa lectura del círculo cumple 6 s (`AIRFIELD_LOOK_AGE_MS`), y no a los 10 s. Con 10 s, casi el ciclo del servidor, un mapa abierto en ese momento volvía a caer en él y seguía al ritmo lento durante uno o dos minutos. Sin lecturas del aeródromo, cuesta una petición de más de vez en cuando.
 - *Servidor.* Lo que el servidor pide a adsb.fi no cambia: sigue leyendo a su propio ritmo.
 - *Presupuesto.* `OCC_REQUEST_BUDGET` pasa a 45 peticiones por minuto en reposo y 55 en el minuto demo. El diseño decía 50 para el demo, pero la repetición de ese minuto da 55 al ritmo de 2 s, y el orquestador lo aceptó. La imagen aérea pasa de 12 a 27 lecturas por minuto:
 

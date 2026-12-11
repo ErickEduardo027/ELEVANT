@@ -3726,7 +3726,9 @@ que el servidor lee de adsb.fi.
 - **Lecturas.** La web pide la imagen aérea cada 2 s mientras traiga lecturas
   del aeródromo, y conserva ese ritmo 20 s desde la última
   ([`useMapSituation.js`](../../frontend/private-web/src/features/maps/useMapSituation.js)).
-  Son 27 lecturas por minuto en vez de 12.
+  Son 27 lecturas por minuto en vez de 12. Al abrir el mapa, si la primera
+  imagen llega demasiado pronto para saber si hay lecturas del aeródromo, la
+  vuelve a pedir en menos de 6 s, no a los 10 s.
 - **Presupuesto.** El tope de una pestaña del OCC pasa de 40 a 45 peticiones
   por minuto en reposo y a 55 en el minuto demo
   ([plan de peticiones](../../frontend/private-web/src/features/admin-occ/live/occRequestPlan.js)).
