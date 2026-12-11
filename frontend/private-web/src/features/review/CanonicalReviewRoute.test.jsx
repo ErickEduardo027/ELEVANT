@@ -677,6 +677,18 @@ describe('CanonicalReviewRoute as a workbench (template C, U6)', () => {
     expect(document.querySelector('[data-occ-stats]')).not.toBeNull();
   });
 
+  it('says once that the queue got no answer, instead of repeating that it could not be loaded', async () => {
+    // What occReviewService makes of a read without an answer: its own fallback, which already says «No fue posible cargar».
+    mocks.queue.mockRejectedValueOnce(Object.assign(
+      new Error('No fue posible cargar la revisión. Comprueba la conexión e intenta nuevamente.'),
+      { status: null, code: 'request-failed' }));
+    renderRoute();
+    const panel = screen.getByRole('region', { name: 'Entregas' });
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('No se pudo cargar la cola de revisión. No llegó la '
+      + 'respuesta del servidor. Revisa la conexión e intenta de nuevo.');
+    expect(within(panel).getByRole('alert')).not.toHaveTextContent(/No fue posible cargar/);
+  });
+
   it('keeps the note of a queue cut at 100 under the list, with rows and when the filter leaves none', async () => {
     const user = userEvent.setup();
     const cut = 'Hay más entregas fuera de esta vista. La API limita la cola a 100 entregas; '
@@ -721,5 +733,19 @@ describe('CanonicalReviewRoute in English', () => {
     expect(within(panel).getByRole('textbox', { name: /Required corrections/ })).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Confirm decision' })).toBeDisabled();
     expect(screen.queryByText('Ver detalle')).not.toBeInTheDocument();
+  });
+
+  it("explains a failed queue read in English, without the service's Spanish words", async () => {
+    act(() => resetLanguageForTests('en'));
+    mocks.queue.mockRejectedValueOnce(Object.assign(
+      new Error('Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35a1-01.'),
+      { status: 500, code: 'request-failed', traceId: '00-4bf92f35a1-01' }));
+    render(<LanguageScope><MemoryRouter initialEntries={['/admin-occ/review']}><CanonicalReviewRoute /></MemoryRouter></LanguageScope>);
+    const panel = await screen.findByRole('region', { name: 'Submissions' });
+    const alert = await within(panel).findByRole('alert');
+    expect(alert).toHaveTextContent('The review queue could not be loaded. The server failed; it is not your connection. '
+      + 'Try again and, if it persists, tell support');
+    expect(alert).toHaveTextContent('00-4bf92f35a1-01');
+    expect(alert).not.toHaveTextContent(/Falló|conexión|soporte/);
   });
 });

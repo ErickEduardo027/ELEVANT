@@ -8,6 +8,7 @@ import { requestNotificationsRefresh } from '../notifications/useNotificationBad
 import { abortForEffectCleanup, isAbortError } from '../../lib/abort';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { createCommandKeyHolder } from '../../services/commandKeys';
+import { problemMessage } from '../../services/problemMessages';
 import { useToast } from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 import {
@@ -49,6 +50,24 @@ const SUBSECTION = 'min-w-0 rounded-md border border-occ-line p-3';
 const SUBHEADING = 'text-sm font-semibold text-occ-text';
 const TERM = 'text-xs font-medium text-occ-muted';
 const NOTE = 'flex items-start gap-1.5 text-sm text-occ-text';
+
+/**
+ * Why the queue could not be read, after its title (B12, 11-dic). A read without an answer (no status, 408) only asks to
+ * check the connection, so the title is not repeated; in Spanish any other failure keeps the service's own words (a failed
+ * server with its support reference), never the server's text (occReviewService.safeError); in English it is said again
+ * from the status, because the service only writes Spanish.
+ */
+const QUEUE_UNANSWERED = {
+  es: 'No llegó la respuesta del servidor. Revisa la conexión e intenta de nuevo.',
+  en: "The server's answer did not arrive. Check the connection and try again.",
+};
+
+function queueFailureReason(language, error) {
+  const status = Number.isInteger(error?.status) ? error.status : null;
+  if (status === null || status === 408) return QUEUE_UNANSWERED[language] ?? QUEUE_UNANSWERED.es;
+  if (language === 'en') return problemMessage({ status, traceId: error?.traceId }, {}, { language: 'en' });
+  return typeof error?.message === 'string' ? error.message.trim() : '';
+}
 
 function useReviewText() {
   const { t, language, locale } = useTranslation(reviewMessages);
@@ -461,9 +480,7 @@ function ReviewStation({ stationId, stationCode, selectedId, onSelectOperation }
     },
   ];
 
-  // A failed read says why after its title, as the detail and the history do: the service's own words (a failed server
-  // with its support reference, or the connection), never the server's text (occReviewService.safeError).
-  const queueFailure = queue.status === 'error' && typeof queue.error?.message === 'string' ? queue.error.message.trim() : '';
+  const queueFailure = queue.status === 'error' ? queueFailureReason(language, queue.error) : '';
   const queueLabels = {
     loading: t('queue.loading'), error: queueFailure ? `${t('queue.error')} ${queueFailure}` : t('queue.error'), retry: t('retry'),
     empty: rows.length === 0 ? t('queue.empty') : t('queue.filters.empty'),
