@@ -437,7 +437,9 @@ describe('PlanningPage', () => {
     expect(screen.getByText('Sin resultados')).toBeInTheDocument();
 
     rerender(<PlanningPage {...DEFAULT_PROPS} forceState="planningError" />);
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+    // 11-dic: the forced error has no failure behind it, so it does not blame the connection.
+    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/conexión/);
 
     rerender(<PlanningPage {...DEFAULT_PROPS} forceState="loading" />);
     expect(screen.getByTestId('planning-skeleton')).toBeInTheDocument();

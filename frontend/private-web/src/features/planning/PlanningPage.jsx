@@ -45,6 +45,8 @@ const EMPTY_OPTIONS_STATE = {
  * a 5xx says the server failed, with the reference support looks up; any other refusal asks to try again.
  */
 function errorHint(t, error) {
+  // 11-dic: the preview's forced error has no error at all: neither the connection nor the server is to blame.
+  if (!error) return t('states.errorHint');
   const status = typeof error?.status === 'number' ? error.status : null;
   if (status === null || status === 408) return t('states.errorUnanswered');
   if (isServerFailure(error)) return [t('failure.serverError'), supportReference(t, error)].filter(Boolean).join(' ');
