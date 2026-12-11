@@ -3807,6 +3807,24 @@ laboratorio en los temas oscuro y claro, con dibujo por software. No se revisó 
 el VPS, en una GPU real ni con tráfico real, y nada de esto acredita un
 despliegue.
 
+**Actualización (11 de diciembre de 2026).** Rama
+`fix/aviones-reales-identidad`, sin desplegar. Al grabar Monitoreo en el VPS
+con esta reproducción aparecieron tres defectos. Esta rama los corrige:
+
+- **Un avión que cambia de vuelo** sigue su movimiento con el nombre nuevo,
+  sin volver a empezar, y el vuelo que era deja de dibujarse quieto donde lo
+  perdió. Si el avión sigue en tierra en el puesto de ese vuelo, el vuelo lo
+  sigue dibujando allí.
+- **Una carrera de despegue cuyos puntos no traen rumbo** ya no se lee como un
+  salto.
+- **Un avión cuya señal vuelve lejos** aparece de golpe en el sitio nuevo, en
+  vez de cruzar el mapa en medio segundo.
+
+En la grabación de 4 minutos de Monitoreo, reproducida con esta rama, no
+queda ninguna de sus 3 paradas, de su barrido ni de su avión dibujado dos
+veces. El detalle está en la actualización del 11 de diciembre de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
 ### Capas en la cuenta y aeropuertos verdes (10 de diciembre de 2026)
 
 Rama `feat/capas-en-la-cuenta`, por decisiones de Erick del 10 de diciembre de
