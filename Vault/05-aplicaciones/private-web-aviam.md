@@ -1455,6 +1455,52 @@ escriben. Las ocho y las primitivas de `occ-ui` pintan solo con los tokens
   liberadas del día, con «Liberada» (círculo tachado) y «Liberada el … por …», sin
   «Liberar»; la leyenda nombra «Recién asignada» y «Liberada» mientras se dibujan.
   Textos en español e inglés.
+  *Posterior al commit verificado (rama `fix/cobertura-sin-dudas`, 10 de
+  diciembre de 2026; sin desplegar ni verificar en el VPS):* la pantalla dice
+  siempre qué falta y por qué, nunca con un botón deshabilitado mudo ni con el
+  texto del servidor. Pide el tablero también con `includeEligibility=true` y
+  evalúa con él las reglas de `PositionCoveragePolicy` antes de enviar
+  ([espejo](../../frontend/private-web/src/features/position-coverage/coverageEligibility.js):
+  los mismos códigos en el mismo orden, con pruebas de paridad con los
+  escenarios del servidor, que sigue siendo la autoridad). Con un API anterior,
+  sin esas claves, el alcance de terminal y los permisos de la posición los
+  comprueba solo el servidor.
+  - «Desde» y «Hasta» son opcionales, dentro del turno del agente: se envían
+    solo si se escriben (sin horas, todo el turno), con «(+1)» cuando terminan
+    al día siguiente, un máximo de 16 horas y cada problema dicho en su campo.
+  - «Agente» y «Mentor» son listas para escribir (OccComboboxField): primero
+    «Disponibles» para ese horario; los que tienen turno pero les falta algo
+    van deshabilitados, con el motivo y dónde se corrige en el tooltip (al pasar
+    el ratón o al llegar con las flechas) y en el nombre accesible
+    ([motivos](../../frontend/private-web/src/features/position-coverage/coverageExplanations.js)).
+    Al pie, «¿Falta alguien?» nombra a quien no aparece y por qué (sin turno,
+    ausencia, turno de noche del día anterior, otra estación, terminal
+    desactivada o un turno que no cubre las horas escritas) y enlaza a
+    Planificación con la fecha
+    ([lista](../../frontend/private-web/src/features/position-coverage/CoverageChoices.jsx)).
+  - «Asignar posiciones» dice en su motivo todo lo que falta, por nombre, y
+    cada posición cubierta dice por quién y hasta cuándo. Un rechazo nombra las
+    posiciones, el agente y las horas con el tablero releído («No se asignaron
+    las posiciones A4, A7 a … (06:00–14:00).», «A4 ya está cubierta por …
+    hasta 11:00.»)
+    ([textos](../../frontend/private-web/src/features/position-coverage/coverageProblems.js)).
+  - «Liberar» una cobertura y «Quitar» una regla de posiciones combinadas
+    piden confirmación, empiezan en «Cancelar» y confirman en la pila de avisos
+    del OCC.
+  - Enlaces con contexto: la pantalla abre la fecha, la terminal y el agente de
+    `?date=&terminal=&agent=`
+    ([enlace](../../frontend/private-web/src/features/position-coverage/coverageLink.js));
+    si la lista no trae a ese agente, dice quién es y por qué. Los usan
+    «Asignar posiciones» de los pendientes de la consola (el día de la estación
+    en el reloj del servidor) y «Asignar mentor en Cobertura de posiciones» de
+    Planificación (el día del vuelo, la terminal de su posición y el aprendiz);
+    Planificación abre el día de `?date=`. Ver la actualización del 10 de
+    diciembre en
+    [ADR-0030](../../docs/adr/0030-position-coverage-per-shift-and-combined-stands.md).
+  - La suite visual (`tests/visual/occ/coverage.spec.mjs`, con
+    [su API](../../frontend/private-web/tests/visual/occ/fixtures/coverageApi.mjs))
+    recorre las horas, los motivos con el ratón y con el teclado, «¿Falta
+    alguien?», el rechazo, «Liberar» y los enlaces, en tema oscuro y claro.
 - **Notificaciones**
   ([ruta](../../frontend/private-web/src/features/notifications/CanonicalNotificationsRoute.jsx)).
   El «Historial de avisos» lleva la leyenda «Prioridad» en su cabecera y los

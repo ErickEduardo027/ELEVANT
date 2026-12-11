@@ -125,3 +125,27 @@ Se actualiza con `ramp_schedule`.
 - El pre-uso del puente y la entrega de la llave por cobertura llegan en el bloque 3.
 
 > **Actualización (13 de noviembre de 2026).** Donde están encendidos los vuelos demo, el superadministrador carga el plano de PUJ con «Cargar posiciones de Punta Cana» ([ADR-0041](0041-demo-flights-and-punta-cana-stands.md)): crea la terminal FBO y las posiciones del catálogo que faltan, con atributos provisionales que OCC revisa y cambia en «Cobertura → Configuración» (puente en B20–B26; remotas AN1–AN5, B32, B34–B37 y BN6–BN13, estas últimas solo para fuselaje estrecho). No crea posiciones combinadas, que siguen siendo de OCC, ni cambia una terminal o una posición que ya existe: la Terminal B de la semilla conserva su tope de 2 posiciones por agente y su habilitación de puente obligatoria, que ahora rigen también para B20–B37, y B01 y B02 quedan como estaban, fuera del plano. La terminal FBO nace sin tope propio (vale 3) y sin exigir esa habilitación. Desde la misma fecha, una posición deja de estar ocupada cuando la tablet registra el `PUSHBACK`: ver la nota fechada de [ADR-0039](0039-operation-planning-coverage-offline-tablet-occ-review-and-reports.md).
+
+## Actualización (10 de diciembre de 2026). La cobertura explica cada elección antes de enviarla
+
+En la rama `fix/cobertura-sin-dudas`, sin desplegar ni verificar en el VPS. Regla de producto: la pantalla dice siempre qué falta y por qué; nunca un botón deshabilitado mudo, un mensaje engañoso ni el texto crudo del servidor.
+
+**Claves opcionales del tablero (expand).** `GET occ/coverage` acepta `includeEligibility=true`. Solo esa lectura trae:
+- en cada posición, `requiredPermits`: los permisos que exige ([ADR-0045](0045-configurable-permit-types-and-stand-required-permits.md));
+- en cada agente, `permits` (el último ciclo de cada tipo, vigente o no, con `validFrom` y `validUntil`), `airportPermitValidUntil`, `driverLicenseValidUntil` y `bridgeQualificationValidUntil` cuando tiene el documento, y `terminalIds`, las terminales activas en las que tiene alcance ese día;
+- `unavailableAgents`: los agentes de rampa activos de la estación que el tablero no lista, cada uno con su motivo (`no_shift`, `absent`, `previous_day_shift`, `other_station`, `terminal_inactive`) y el turno que lo explica. La otra estación solo se nombra si OCC tiene alcance en ella.
+
+Sin el parámetro, y en el tablero de los comandos, la respuesta no cambia, clave por clave. La lectura hace un número fijo de consultas, sea cual sea el número de agentes. `@elevant/api-client` acepta esas claves solo en la lectura que las pidió, y un tablero sin ellas (el de una API anterior) sigue siendo válido. No hay migración.
+
+**El espejo de las reglas en la web.** `coverageEligibility.js` evalúa `PositionCoveragePolicy` con el tablero: los mismos códigos, en el mismo orden. Sus pruebas de paridad repiten los escenarios de `PositionCoveragePolicyTests`. El servidor sigue siendo la autoridad. Lo que el tablero no ve lo comprueba solo él: el solape con coberturas de otra estación o del día siguiente y, sin las claves nuevas, el alcance de terminal y los permisos de la posición.
+
+**Horario.** «Desde» y «Hasta» son opcionales. Se leen dentro del turno del agente, con «(+1)» cuando terminan al día siguiente y un máximo de 16 horas, y solo se envían (`startsAt`, `endsAt`) si se escriben. Sin horas, la cobertura dura todo el turno. Cada problema se dice en el campo antes de enviar.
+
+**Mensajes**
+- «Agente» y «Mentor» son listas para escribir. Primero van los disponibles para ese horario. Los demás aparecen deshabilitados, con su motivo y dónde se corrige, en el tooltip y en el nombre accesible de la opción.
+- «¿Falta alguien?», al pie de la lista, nombra a quien no aparece y por qué, con un enlace a Planificación con la fecha.
+- «Asignar posiciones» dice en `disabledReason` todo lo que falta, por nombre.
+- Un rechazo nombra las posiciones, el agente y las horas con el tablero releído; por ejemplo, quién cubre la posición y hasta cuándo.
+- «Liberar» una cobertura y «Quitar» una regla de posiciones combinadas piden confirmación y confirman lo hecho en la pila de avisos del OCC.
+
+**Enlaces con contexto.** «Cobertura de posiciones» abre la fecha, la terminal y el agente de `?date=&terminal=&agent=`. Si la lista no trae a ese agente, dice quién es y por qué no aparece. Usan esos parámetros «Asignar posiciones» de los pendientes de la consola (el día de la estación) y «Asignar mentor en Cobertura de posiciones» de Planificación (el día del vuelo, la terminal de su posición y el aprendiz). Planificación abre el día de `?date=`.
