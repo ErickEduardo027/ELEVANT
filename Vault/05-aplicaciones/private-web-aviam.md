@@ -3815,8 +3815,13 @@ con esta reproducción aparecieron tres defectos. Esta rama los corrige:
   sin volver a empezar, y el vuelo que era deja de dibujarse quieto donde lo
   perdió, ni la salida de su escala por su plan. Si el avión sigue en tierra
   en el puesto de ese vuelo, el vuelo lo sigue dibujando allí, sin parpadear.
-  Si el vuelo aún no ocurrió, se sigue dibujando. Un vuelo seleccionado que
-  deja de dibujarse así todavía deja de seguirse sin aviso.
+  Si el vuelo aún no ocurrió, se sigue dibujando. Hasta el 11 de diciembre de
+  2026, un vuelo seleccionado que dejaba de dibujarse así dejaba de seguirse
+  sin aviso. En la rama `fix/seguir-avion-que-cambia`, sin desplegar,
+  «Seguir» y «Seguir en 3D» pasan la selección una sola vez al avión con su
+  nombre nuevo. Siguen sin volver a encuadrarlo ni reiniciar la cámara, y un
+  aviso lo dice: «ZZ161 ya no tiene avión emparejado: sigues a su avión, ahora
+  ZZZ161.». Nunca pasa con un vuelo demo ni mientras el vuelo sigue dibujado.
 - **Una carrera de despegue cuyos puntos no traen rumbo** ya no se lee como un
   salto.
 - **Un avión cuya señal vuelve lejos** aparece de golpe en el sitio nuevo, en
