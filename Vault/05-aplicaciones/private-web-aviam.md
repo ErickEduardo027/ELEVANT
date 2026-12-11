@@ -4087,11 +4087,6 @@ que redactan sus errores con el módulo compartido
   el mismo envío no se aplica dos veces: la ubicación y las reglas de cierre no
   la llevan. Planificación lo dice con sus propios textos. Una lectura fallida
   solo dice que falló el servidor.
-- Cobertura de posiciones lo dice igual (11 de diciembre de 2026). Asignar,
-  liberar y guardar los atributos de una posición llevan su clave. Las reglas de
-  la terminal y de las posiciones combinadas no: el aviso pide comprobarlo antes
-  de repetirlo, y la pantalla vuelve a leer el tablero, que dice si quedó
-  guardado.
 - «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
   un fallo de red, un error sin estado o un `408`.
 - Un fallo de red ya no se lee como datos mal escritos en Planificación, en la
@@ -4187,6 +4182,12 @@ que ahora también tiene el texto en usted y en inglés:
 - la vigencia de un contrato, ocultar, reactivar, editar o dar de baja un
   servicio del catálogo, y notificar, decidir o republicar una clausura.
 
+Cobertura de posiciones lo dice igual (11 de diciembre de 2026). Asignar,
+liberar y guardar los atributos de una posición llevan su clave. Las reglas de
+la terminal y de las posiciones combinadas no: el aviso pide comprobarlo antes
+de repetirlo, y la pantalla vuelve a leer el tablero, que dice si quedó
+guardado.
+
 Todas llevan una clave que el reintento con los mismos datos repite, salvo
 «Crear servicio». Ese aviso pide buscar el servicio en el catálogo antes de
 guardarlo de nuevo. `commercialApi` entrega ahora el `traceId` de la Problem
@@ -4212,7 +4213,8 @@ factura.», en lugar de «Revise la conexión».
 cuando falla el servidor: dicen que falló el servidor, con la referencia cuando
 llega:
 
-- el resumen de Gestión Humana y los perfiles de rampa, en español y en inglés;
+- el resumen de Gestión Humana, solo en español, y los perfiles de rampa, en
+  español y en inglés;
 - los indicadores de los reportes de Contratos;
 - la clausura de servicios en inglés;
 - marcar una notificación del OCC como leída.
@@ -4232,12 +4234,19 @@ Revisión, si falla la lectura de la cola, el panel dice «No se pudo cargar la
 cola de revisión.» seguido del motivo, con la referencia tras un `5xx`, igual
 que el detalle y el historial
 ([`CanonicalReviewRoute.jsx`](../../frontend/private-web/src/features/review/CanonicalReviewRoute.jsx)).
+Sin respuesta, el motivo es «No llegó la respuesta del servidor. Revisa la
+conexión e intenta de nuevo.», sin repetir que no se pudo cargar. En inglés, el
+motivo se escribe desde el estado en inglés y no añade la frase en español del
+servicio; la referencia solo aparece si el error la trae, y
+`occReviewService` todavía no la conserva (11 de diciembre de 2026).
 
 **Motivos junto al botón.** «Nuevo paquete», «Nueva factura de proveedor» y
 «Nuevo proveedor» escriben junto al botón, y enlazan con `aria-describedby`, por
 qué esperan: que carguen sus datos, que la carga falló (pulsar «Actualizar» o
 «Reintentar carga») o que la cuenta no tiene estaciones. Antes lo decían solo en
-el título, al pasar el ratón.
+el título, al pasar el ratón. Si la carga responde `403`, el motivo dice que el
+acceso ya no permite consultar esos datos, porque volver a cargar no lo arregla
+(11 de diciembre de 2026).
 
 **El ojo de la contraseña.** El botón que muestra u oculta la contraseña
 ([`PasswordField`](../../frontend/private-web/src/components/PasswordField.jsx))
@@ -4258,7 +4267,15 @@ llevaba dos caracteres de retroceso invisibles en lugar de `\b` y pasaba
 siempre; ahora comprueba la clase.
 
 Con un `5xx`, los contratos listos del OCC dicen «No se pudieron cargar los
-contratos listos.» antes del motivo compartido (11 de diciembre de 2026).
+contratos listos.» antes del motivo compartido (11 de diciembre de 2026). Sin
+respuesta o con un `408` lo dicen una sola vez y piden revisar la conexión. Si
+la respuesta llega pero esta web no la puede leer (otra versión de la API),
+dicen que la respuesta del servidor no se pudo leer y piden avisar a soporte, en
+lugar de culpar a la conexión.
+
+El error forzado de la vista previa de Planificación, que solo existe en
+desarrollo, vuelve a decir «Intente de nuevo; si sigue, avise a soporte.»: no
+hay un fallo real del que culpar a la conexión.
 
 Se verificó con pruebas de componentes. Las specs occ de Planificación (el día
 leído con un `500`), de Revisión (la cola que no se pudo leer) y de Contratos
