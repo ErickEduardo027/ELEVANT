@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../../i18n/languageStore';
-import { planningMessages, planningServerError, supportReference } from './planningMessages';
+import { AGENT_COMMAND_PROBLEM_MESSAGES, planningMessages, planningServerError, SHIFT_PROBLEM_MESSAGES, supportReference }
+  from './planningMessages';
 
 // Every leaf of a message tree as a dotted path, sorted.
 function leafPaths(node, prefix = '') {
@@ -23,6 +24,14 @@ describe('planningMessages', () => {
       }
       expect(placeholdersOf(textAt(planningMessages.en, path)), path)
         .toEqual(placeholdersOf(textAt(planningMessages.es, path)));
+    }
+  });
+
+  it('explains the refusals of a shift and of an agent command in Spanish and English with the same codes (10-dic)', () => {
+    for (const messages of [SHIFT_PROBLEM_MESSAGES, AGENT_COMMAND_PROBLEM_MESSAGES]) {
+      expect(Object.keys(messages).sort()).toEqual(['en', 'es']);
+      expect(Object.keys(messages.en).sort()).toEqual(Object.keys(messages.es).sort());
+      for (const text of Object.values(messages.en)) expect(text).not.toMatch(/[áéíóúñ¿]|Revise|Intente/);
     }
   });
 
@@ -68,8 +77,10 @@ describe('planningMessages', () => {
       expect(planningMessages.es[scope][key], `es ${scope}.${key}`).toMatch(/No se pudo confirmar/);
       expect(planningMessages.en[scope][key], `en ${scope}.${key}`).toMatch(/could not be confirmed/);
     }
-    // The panel of the day's read has one hint for every failure: it never blames the connection for a 5xx.
+    // The panel of the day's read speaks of the connection only for a read without an answer.
     expect(planningMessages.es.states.errorHint).not.toMatch(/conexión/);
     expect(planningMessages.en.states.errorHint).not.toMatch(/connection/);
+    expect(planningMessages.es.states.errorUnanswered).toMatch(/Revise la conexión/);
+    expect(planningMessages.en.states.errorUnanswered).toMatch(/Check the connection/);
   });
 });
