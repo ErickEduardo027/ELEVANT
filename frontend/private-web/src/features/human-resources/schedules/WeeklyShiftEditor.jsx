@@ -85,6 +85,8 @@ const earlierOverlapNote = (overlap, today) => `${shiftOverlapProblem(overlap)} 
  * it keeps covering the agent's coverages and operations, and a validated attendance freezes it.
  * Both forms say in the field what the server would refuse (shiftRules.js) and that a shift would overlap the agent's
  * shift of the day before or after, and the save button says why it waits (10 de diciembre de 2026).
+ * A re-read of the week on screen that fails keeps the week, what the last command said and any open form, and says
+ * that the last change may be missing (11 de diciembre de 2026).
  */
 export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }) {
   const days = Array.from({ length: 7 }, (_, index) => addDays(weekStart, index));
@@ -128,7 +130,11 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       .then(data => { if (!controller.signal.aborted) setState({ status: 'success', range, ...data }); })
       .catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
-        setState({ status: error?.status === 401 ? 'unauthorized' : error?.status === 403 ? 'forbidden' : 'error' });
+        const status = error?.status === 401 ? 'unauthorized' : error?.status === 403 ? 'forbidden' : 'error';
+        // «Copiar semana anterior» can use up the requests of the minute, and the re-read that follows is refused too:
+        // losing the week here would also lose how many shifts it copied and that it asks to wait.
+        setState(current => status === 'error' && current.status === 'success' && current.range === range
+          ? { ...current, stale: true } : { status });
       });
     return () => controller.abort();
   }, [load, from, to, revision, localRevision]);
@@ -308,6 +314,11 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       </div>
       {working && <p role="status" className="text-sm text-text-secondary-light">{working} {WAIT}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
+      {state.stale && <p role="status" className="flex flex-wrap items-center gap-2 text-sm text-text-secondary-light">
+        No se pudo volver a leer la semana: puede faltar el último cambio.
+        <button type="button" onClick={() => setLocalRevision(value => value + 1)}
+          className="rounded-lg border border-accent-600 px-2 py-1 text-xs font-semibold text-accent-600">
+          Actualizar la semana</button></p>}
       {state.absences === null && <p className="text-xs text-text-secondary-light">
         No pudimos leer las ausencias aprobadas de la semana; ELEVANT igual impide programar un turno sobre ellas.</p>}
       {rows.length === 0 ? <p className="rounded-xl border p-6 text-center text-sm">No hay agentes de rampa activos.</p> : (

@@ -4034,8 +4034,10 @@ puede corregir. Un fallo de red en el horario semanal o en las ausencias ya no
 se lee como datos mal escritos; un motivo de menos de 5 caracteres sin contar
 los espacios se avisa sin enviar el cambio de la ausencia. «Copiar semana
 anterior» se detiene en el primer `429` y cuenta aparte los turnos que faltan
-por copiar, con la espera que piden. Planificación avisa en el turno
-del día y en las horas del vuelo. Las reglas compartidas viven en
+por copiar, con la espera que piden. Si la lectura que sigue a un cambio falla, la
+semana, ese aviso y el formulario abierto siguen en pantalla, y «Actualizar la
+semana» la vuelve a pedir. Planificación avisa en el turno del día y en las
+horas del vuelo. Las reglas compartidas viven en
 [`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
 
 **Brechas conocidas.**

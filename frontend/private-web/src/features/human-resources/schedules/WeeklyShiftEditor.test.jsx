@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -440,6 +441,47 @@ it('stops copying at the first 429 and says to wait, never that the access is mi
     + 'respondió: copia la semana otra vez, 3 sin copiar por demasiadas solicitudes seguidas: espera un minuto y copia la semana '
     + 'otra vez).')).toBeInTheDocument();
   expect(recordHumanResourcesShift).toHaveBeenCalledTimes(2);
+});
+
+// The page re-reads the week after every change (CurrentShiftsPage). After a 429 that read is refused too, and it took
+// the whole editor away, with how many shifts were copied and that the rest has to wait (11-dic).
+it('keeps the week and what the copy said when the read that follows is refused, and reads it again on request', async () => {
+  function Page() {
+    const [revision, setRevision] = useState(0);
+    return <WeeklyShiftEditor weekStart={weekStart} revision={revision} onChanged={() => setRevision(value => value + 1)} />;
+  }
+  const copied = { ...existing, id: 'sh-2', workDate: '2099-01-05' };
+  getAllHumanResourcesShifts.mockResolvedValueOnce([existing])
+    .mockResolvedValueOnce([{ ...existing, id: 'old-1', workDate: '2098-12-29' }, { ...existing, id: 'old-2', workDate: '2098-12-31' }])
+    .mockRejectedValueOnce({ status: 429 }).mockRejectedValueOnce({ status: 429 }).mockResolvedValue([existing, copied]);
+  recordHumanResourcesShift.mockResolvedValueOnce({ id: 'sh-2' }).mockRejectedValueOnce({ status: 429 });
+  render(<Page />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
+  expect(await screen.findByText(/^No se pudo volver a leer la semana: puede faltar el último cambio./)).toBeInTheDocument();
+  const said = 'Semana copiada: 1 turnos creados, 1 omitidos (1 sin copiar por demasiadas solicitudes seguidas: espera un '
+    + 'minuto y copia la semana otra vez).';
+  expect(screen.getByText(said)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' })).toBeInTheDocument();
+  // Within the same minute it is refused again: nothing on screen is lost.
+  const again = screen.getByRole('button', { name: 'Actualizar la semana' });
+  await userEvent.click(again);
+  await vi.waitFor(() => expect(getAllHumanResourcesShifts).toHaveBeenCalledTimes(4));
+  expect(screen.getByText(said)).toBeInTheDocument();
+  await userEvent.click(again);
+  expect(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-05' })).toBeInTheDocument();
+  expect(screen.queryByText(/No se pudo volver a leer la semana/)).toBeNull();
+  expect(screen.getByText(said)).toBeInTheDocument();
+});
+
+it('still says that the week could not be read when there is none on screen, or the session or the access is gone', async () => {
+  getAllHumanResourcesShifts.mockRejectedValueOnce({ status: 429 }).mockResolvedValueOnce([existing])
+    .mockRejectedValueOnce({ status: 403 });
+  const { rerender } = render(<WeeklyShiftEditor weekStart={weekStart} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar la semana.');
+  await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+  await screen.findByRole('region', { name: 'Editor semanal de turnos' });
+  rerender(<WeeklyShiftEditor weekStart={weekStart} revision={1} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No tienes acceso al editor de turnos.');
 });
 
 it('lists on the save button what «Ajustar horario» still needs, also hours that change nothing (10-dic)', async () => {

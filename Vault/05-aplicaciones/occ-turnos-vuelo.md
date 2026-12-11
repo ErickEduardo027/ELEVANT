@@ -83,6 +83,6 @@ Los aeropuertos se eligen en una lista exacta del catálogo de la estación, sin
 
 **Límite conocido.** El panel del día usa el mismo texto para un fallo del servidor y para uno de red; solo la referencia, cuando llega, los distingue.
 
-Esta sección se verificó con pruebas de componentes. La spec occ que lee el día con un `500` ([`planning.screens.spec.mjs`](../../frontend/private-web/tests/visual/occ/planning.screens.spec.mjs)) está escrita, pero aún no se ha ejecutado.
+Esta sección se verificó con pruebas de componentes. La spec occ que lee el día con un `500` ([`planning.screens.spec.mjs`](../../frontend/private-web/tests/visual/occ/planning.screens.spec.mjs)) pasa en los dos temas (11 de diciembre de 2026, en el worktree).
 
 Esta nota verifica código del commit indicado, **no** una promoción ni una prueba de navegador en el VPS. El resto del diseño de turnos, asistencia compartida y documentación operativa continúa en la [especificación aprobada](../../docs/superpowers/specs/2026-10-04-human-resources-operational-interviews-design.md).
