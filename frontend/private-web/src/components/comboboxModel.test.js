@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { exactOption, filterOptions, foldText, prepareOptions, sectionsOf } from './comboboxModel';
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 const agents = prepareOptions([
   { value: 'a1', label: 'Ana Ruiz', hint: '06:00–14:00', keywords: ['A-1023'], group: 'Disponibles' },
@@ -33,18 +35,30 @@ describe('prepareOptions', () => {
     expect(pedro).toMatchObject({ group: null, disabled: true, reasons: [] });
     // A reason on an option that can be chosen is never shown.
     expect(prepareOptions([{ value: 'x', label: 'X', reason: 'Nada' }])[0].reasons).toEqual([]);
-    // Without a label the value names it; numbers become keys; '' is an option too.
-    expect(prepareOptions([{ value: 7 }, { value: '', label: 'Sin mentor', group: '' }]))
-      .toMatchObject([{ key: '7', label: '7', group: null }, { key: '', label: 'Sin mentor', group: null }]);
+    // Without a label the value names it; numbers become keys.
+    expect(prepareOptions([{ value: 7, group: '' }])).toMatchObject([{ key: '7', label: '7', group: null }]);
     expect(prepareOptions(null)).toEqual([]);
+  });
+
+  it("reports an option whose value is '', the value of a field where nothing is chosen, once per label", () => {
+    const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // A mistyped name leaves the field at '': with «Sin mentor» at '', it would clear the mentor without a word.
+    const [mentor] = prepareOptions([{ value: '', label: 'Sin mentor (prueba)' }, { value: 'none', label: 'Sin asignar' }]);
+    expect(mentor).toMatchObject({ key: '', label: 'Sin mentor (prueba)' });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0][0]).toContain("«Sin mentor (prueba)» has the value ''");
+    expect(report.mock.calls[0][0]).toContain("a sentinel such as 'none'");
+    // A list prepared again on the next render does not report it again.
+    prepareOptions([{ value: '', label: 'Sin mentor (prueba)' }]);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('filterOptions', () => {
-  it('finds every word in the label, value, hint or keywords, in any order and without accents', () => {
+  it('finds every word in the label, hint or keywords, in any order and without accents', () => {
     expect(labels(filterOptions(agents, 'perez juan'))).toEqual(['Juan Pérez 06:00–14:00']);
     expect(labels(filterOptions(agents, 'NUNEZ'))).toEqual(['Lucía Núñez 14:00–22:00']);
-    // A keyword (the employee number) and the value find it too.
+    // A keyword (the employee number) finds it too, and so does the whole value.
     expect(labels(filterOptions(agents, 'a-2040'))).toEqual(['Lucía Núñez 14:00–22:00']);
     expect(labels(filterOptions(agents, 'a4'))).toEqual(['Pedro Gómez']);
     // The hint, typed with a plain hyphen.
@@ -53,6 +67,23 @@ describe('filterOptions', () => {
     expect(labels(filterOptions(agents, 'ana 14:00'))).toEqual(['Ana Ruiz 06:00–14:00']);
     expect(filterOptions(agents, 'zzz')).toEqual([]);
     expect(filterOptions(agents, '   ')).toBe(agents);
+  });
+
+  it('never finds an option by a part of its value: an opaque id such as a UUID v7 matches short queries', () => {
+    // Two ramp profiles created in the same months: their ids share the time prefix and the version nibble 7.
+    const profiles = prepareOptions([
+      { value: '019b0c1e-7a3f-7d21-9e44-5c2a1f0b7e10', label: 'Eduardo Sánchez', hint: 'E-100', keywords: ['E-100'] },
+      { value: '019b0c1f-0d5e-7f02-8b13-a7e6c4d2f981', label: 'Lucía Ramos', hint: 'E-200', keywords: ['E-200'] },
+    ]);
+    // The start of an employee number, a digit and two a–f letters find only who has them in the name or the number.
+    expect(labels(filterOptions(profiles, '01'))).toEqual([]);
+    expect(labels(filterOptions(profiles, '7'))).toEqual([]);
+    expect(labels(filterOptions(profiles, 'ed'))).toEqual(['Eduardo Sánchez E-100']);
+    expect(labels(filterOptions(profiles, 'fe'))).toEqual([]);
+    expect(labels(filterOptions(profiles, 'e-2'))).toEqual(['Lucía Ramos E-200']);
+    // The whole value still names it, in the list and as the exact name.
+    expect(labels(filterOptions(profiles, '019B0C1F-0D5E-7F02-8B13-A7E6C4D2F981'))).toEqual(['Lucía Ramos E-200']);
+    expect(exactOption(profiles, '019b0c1e-7a3f-7d21-9e44-5c2a1f0b7e10')?.label).toBe('Eduardo Sánchez');
   });
 });
 

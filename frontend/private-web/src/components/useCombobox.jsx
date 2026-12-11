@@ -118,8 +118,9 @@ function UnavailableMark({ className }) {
  * `aria-label`, `aria-labelledby`, `aria-describedby` and `data-testid` (on the text field).
  *
  * Only an option of the list is ever chosen:
- * - Typing filters by every word, in the label, value, hint and keywords, without accents or case. A text that names
- *   one option exactly (its label, else its value or a keyword) or that finds a single option makes it the active one.
+ * - Typing filters by every word, in the label, hint and keywords, without accents or case; the value only as a whole
+ *   (it is often an opaque id: comboboxModel.js). A text that names one option exactly (its label, else its value or a
+ *   keyword) or that finds a single option makes it the active one.
  * - Enter chooses the active option: the one the arrows or the pointer are on, or the exact or the single match; never
  *   the first of several partial matches, which keep the list open and say how many match.
  * - Tab chooses the option the arrows are on, or the exact match. Leaving the field otherwise chooses only the exact
