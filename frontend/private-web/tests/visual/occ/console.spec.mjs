@@ -1,5 +1,6 @@
 import { OCC_BOOT_SEEN_KEY } from '../../../src/features/admin-occ/boot/occBootSession.js';
 import { ARRIVAL_ON_FINAL_KEY, DEMO_FLIGHT_KEYS, createConsoleApi, iemCurrents } from './fixtures/consoleApi.mjs';
+import { createLayerPreferencesServer, layerPreferencesHandler } from './fixtures/layerPreferencesApi.mjs';
 import { AUTH_STORAGE_KEY, occSession } from './fixtures/occApi.mjs';
 import { expectFloatingLayout } from './occScreen.mjs';
 import { mapReady, shoot } from '../support/map.mjs';
@@ -25,9 +26,10 @@ const PANELS = Object.freeze(['Tablero', 'Alertas', 'Cifras de la jornada', 'Pos
 const panel = (page, name) => page.getByRole('region', { name, exact: true });
 const foldButton = (page, name) => panel(page, name).getByRole('button', { name, exact: true });
 
-async function openConsole(page, isolation, query = '', { demo = false, openAfterDeparture = false } = {}) {
+async function openConsole(page, isolation, query = '', { demo = false, openAfterDeparture = false, layers = null } = {}) {
   const api = createConsoleApi({ demo, openAfterDeparture });
-  isolation.setApi(api.handle);
+  // `layers`: the account's layers on the stub (fixtures/layerPreferencesApi.mjs); without it, the API's 404.
+  isolation.setApi(layers ? layerPreferencesHandler(layers, api.handle) : api.handle);
   // Today's METAR, without leaving the machine: registered after the isolation, this route answers first.
   await page.route(IEM, route => route.fulfill({
     status: 200, contentType: 'application/json',
@@ -312,7 +314,9 @@ test.describe('the OCC console on the map engine', () => {
 test.describe('the weather of the console map, chosen through «Clima»', () => {
   test('opens off and comes on through the menu at 1440×900', async ({ page, isolation }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const { api, map } = await openConsole(page, isolation);
+    // The choices are the account's (10 December 2026): kept on the stub of its layers.
+    const layers = createLayerPreferencesServer();
+    const { api, map } = await openConsole(page, isolation, '', { layers });
     await settled(page, map, { pause: true });
     await expect(map).toHaveAttribute('data-occ-view', 'region');
     const regionReads = () => Object.keys(api.reads).filter(name => name.startsWith('regionWeather.')).sort();
@@ -333,8 +337,9 @@ test.describe('the weather of the console map, chosen through «Clima»', () => 
     await expect(group).toBeVisible();
     await expect(group.getByRole('checkbox')).toHaveCount(7);
     await expect(group).toContainText('Todo apagado: el mapa no lee el clima.');
+    // Its hint, then where its value comes from: nobody chose it, so the view's default.
     await expect(group.getByRole('checkbox', { name: 'Radar de lluvia' })).toHaveAccessibleDescription(
-      'Lluvia reciente en la región');
+      'Lluvia reciente en la región Por omisión');
     await shoot(page, testInfo, 'clima-menu-1440');
 
     // The radar and the stations on: only their reads, never the satellite loop's.
@@ -344,6 +349,10 @@ test.describe('the weather of the console map, chosen through «Clima»', () => 
     await expect(menu.locator('[data-weather-on]')).toHaveCount(1);
     await expect.poll(regionReads).toEqual(['regionWeather.radar', 'regionWeather.region']);
     await expect.poll(() => isolation.count('radar')).toBeGreaterThan(0);
+    // Saved to the account, for Panorama only.
+    await expect.poll(() => layers.set?.screens.panorama ?? null)
+      .toEqual({ 'weather.radar': true, 'weather.stations': true });
+    await expect(group.getByRole('status')).toHaveText('Guardado en tu cuenta');
     expect(isolation.count('satelliteDomain')).toBe(0);
     await expect(map).toHaveAttribute('data-occ-settled', 'true');
     await shoot(page, testInfo, 'clima-radar-estaciones-1440');
@@ -358,11 +367,13 @@ test.describe('the weather of the console map, chosen through «Clima»', () => 
     await expect(map).toHaveAttribute('data-occ-settled', 'true');
     await shoot(page, testInfo, 'clima-leyenda-1440');
 
-    // Remembered by Panorama: a new visit opens with the same weather.
+    // Remembered by Panorama: a new visit opens with the same weather, read from the account again.
+    const reads = layers.reads;
     await page.reload();
     await mapReady(map);
     await expect(page.getByTestId('map-weather-menu').getByRole('button', { name: 'Clima (con clima encendido)' }))
       .toBeVisible();
+    await expect.poll(() => layers.reads).toBe(reads + 1);
   });
 });
 
