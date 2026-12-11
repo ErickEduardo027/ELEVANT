@@ -1007,9 +1007,10 @@ internal sealed class EfPositionCoverageStore(ElevantDbContext context, IActorCo
                 return Unavailable(CoverageUnavailableReasons.TerminalInactive, starts, ends, terminal: today.TerminalCode);
             }
             if (absent.Contains(agent.Id)) return Unavailable(CoverageUnavailableReasons.Absent);
-            // A night shift of the day before here runs into the date: it is covered on its own date (ADR-0030).
+            // A night shift of the day before here runs into the date: it is covered on its own date (ADR-0030). One that
+            // ends at 00:00 closes as the date begins and leaves the agent without a shift that day.
             if (shifts[agent.Id].FirstOrDefault(item => item.WorkDate == previous && item.StationId == stationId &&
-                    item.EndsAtLocal <= item.StartsAtLocal) is { } night)
+                    item.EndsAtLocal <= item.StartsAtLocal && item.EndsAtLocal > TimeOnly.MinValue) is { } night)
             {
                 var (starts, ends) = ShiftUtc(night.WorkDate, night.StartsAtLocal, night.EndsAtLocal, zone);
                 return Unavailable(CoverageUnavailableReasons.PreviousDayShift, starts, ends, terminal: night.TerminalCode);

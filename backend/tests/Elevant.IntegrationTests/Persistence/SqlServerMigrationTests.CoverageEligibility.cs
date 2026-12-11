@@ -110,8 +110,9 @@ public sealed partial class SqlServerMigrationTests
 
             // The agents the board does not list: by name, Ana is off, Bruno's night shift began the day before, Carla's
             // shift is in the closed terminal (she has no scope in the station: the shift makes her one of it), Diego works
-            // at the other station and Elena has no shift. Fabio is inactive, Gema's scope ended the day before and Hugo
-            // belongs to the other station: none of them is one of the station's agents that day.
+            // at the other station, Elena has no shift and Iris's shift of the day before ended at midnight, as the day
+            // begins. Fabio is inactive, Gema's scope ended the day before and Hugo belongs to the other station: none of
+            // them is one of the station's agents that day.
             var people = new (string First, string Last, string Number, bool Active, long? Scope, DateOnly? ScopeEnd)[]
             {
                 ("Ana", "Ausente", "QA-CE-01", true, station, null),
@@ -122,6 +123,7 @@ public sealed partial class SqlServerMigrationTests
                 ("Fabio", "Inactivo", "QA-CE-06", false, station, null),
                 ("Gema", "Pasada", "QA-CE-07", true, station, day.AddDays(-1)),
                 ("Hugo", "Ajeno", "QA-CE-08", true, other.Id, null),
+                ("Iris", "Medianoche", "QA-CE-09", true, station, null),
             };
             foreach (var (first, last, number, active, scope, scopeEnd) in people)
             {
@@ -166,6 +168,8 @@ public sealed partial class SqlServerMigrationTests
         await AddRampShiftAsync(connection, riley, day, "A", 6, 18, ct);
         await AddRampShiftAsync(connection, agents["QA-CE-02"], day.AddDays(-1), "A", 22, 6, ct);
         await AddRampShiftAsync(connection, agents["QA-CE-03"], day, "C", 8, 16, ct);
+        // «15:00–00:00», one of the shift presets of Planificación, does not run into the day after.
+        await AddRampShiftAsync(connection, agents["QA-CE-09"], day.AddDays(-1), "A", 15, 0, ct);
         // Fabio, inactive, keeps a shift: the board lists active agents only.
         await AddRampShiftAsync(connection, agents["QA-CE-06"], day, "A", 8, 16, ct);
 
@@ -211,12 +215,13 @@ public sealed partial class SqlServerMigrationTests
         var unavailable = board.UnavailableAgents!;
         Assert.DoesNotContain(unavailable, item => item.AgentId == RileyProfile);
         var mine = unavailable.Where(item => item.EmployeeNumber.StartsWith("QA-CE-", StringComparison.Ordinal)).ToArray();
-        Assert.Equal(["QA-CE-01", "QA-CE-02", "QA-CE-03", "QA-CE-04", "QA-CE-05"], mine.Select(item => item.EmployeeNumber));
+        Assert.Equal(["QA-CE-01", "QA-CE-02", "QA-CE-03", "QA-CE-04", "QA-CE-05", "QA-CE-09"],
+            mine.Select(item => item.EmployeeNumber));
         Assert.Equal(
         [
             CoverageUnavailableReasons.Absent, CoverageUnavailableReasons.PreviousDayShift,
             CoverageUnavailableReasons.TerminalInactive, CoverageUnavailableReasons.OtherStation,
-            CoverageUnavailableReasons.NoShift,
+            CoverageUnavailableReasons.NoShift, CoverageUnavailableReasons.NoShift,
         ], mine.Select(item => item.Reason));
         Assert.Equal("Ana Ausente", mine[0].Name);
         Assert.Null(mine[0].ShiftStartsAt);
@@ -236,6 +241,9 @@ public sealed partial class SqlServerMigrationTests
         Assert.Null(mine[3].TerminalCode);
         Assert.Null(mine[4].ShiftStartsAt);
         Assert.Null(mine[4].TerminalCode);
+        // Iris's shift of the day before is not given as the reason.
+        Assert.Null(mine[5].ShiftStartsAt);
+        Assert.Null(mine[5].TerminalCode);
 
         // With a scope in that station, OCC reads its code.
         await using (var grant = CreateContext(connection))
