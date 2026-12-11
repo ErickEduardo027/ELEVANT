@@ -4127,8 +4127,9 @@ botón no cambiaron. Ejemplos:
 
 No llevan motivo el botón cuyo propio comando está en curso ni el de página
 anterior o siguiente cuando no hay más páginas. «Nuevo paquete», «Nueva factura
-de proveedor» y «Nuevo proveedor» lo llevan solo en el título, porque mientras
-esperan sus datos la página ya muestra la carga o el error.
+de proveedor» y «Nuevo proveedor» lo decían solo en el título; en la rama de los
+[remates](#remates-de-mensajes-10-de-diciembre-de-2026) también lo escriben
+junto al botón.
 
 **Los horarios se validan en el campo antes de enviar.** El horario semanal de
 Gestión Humana avisa del solape con el turno del día anterior o del siguiente,
@@ -4149,8 +4150,9 @@ horas del vuelo. Las reglas compartidas viven en
 
 - Revisión mezcla el trato: sus avisos de fallo y la decisión hablan en tú; sus
   mensajes por `code`, el de permiso, los recargos y la reapertura, en usted.
-- El panel de la cola de Revisión no muestra la referencia para soporte cuando
-  falla su lectura; el detalle y el historial, sí.
+- El panel de la cola de Revisión no mostraba la referencia para soporte cuando
+  fallaba su lectura; el detalle y el historial, sí. Se corrige en la rama de
+  los [remates](#remates-de-mensajes-10-de-diciembre-de-2026).
 - Los contratos del día que consulta OCC, la vigencia de un contrato, el catálogo
   de Contratos, el resumen de Gestión Humana, los perfiles de rampa, los reportes
   de Contratos, la clausura comercial en inglés y las notificaciones operativas
@@ -4218,9 +4220,36 @@ llega:
 `problemMessage` escribe sus mensajes compartidos en inglés con
 `language: 'en'`.
 
-Se verificó con pruebas de componentes. La spec occ de Planificación que lee el
-día con un `500` se actualizó con el texto nuevo y falta correrla. No se revisó
-en el VPS.
+**Referencia para soporte y peticiones canceladas.** `commercialApi`
+([`commercialGovernanceApi.js`](../../frontend/private-web/src/services/commercialGovernanceApi.js))
+conserva el `traceId` solo si tiene forma de identificador, con la misma
+comprobación que `problemReference`. Así, los mensajes de
+`commercialProblems.js` dan la referencia tras un `5xx`. Una petición que su
+pantalla canceló sale como el `AbortError` que es y no como «No hay conexión
+con ELEVANT»; ninguna pantalla que cancela la muestra como fallo. Sigue sin
+tiempo máximo de espera propio: solo «Restablecer clave» pone el suyo. En
+Revisión, si falla la lectura de la cola, el panel dice «No se pudo cargar la
+cola de revisión.» seguido del motivo, con la referencia tras un `5xx`, igual
+que el detalle y el historial
+([`CanonicalReviewRoute.jsx`](../../frontend/private-web/src/features/review/CanonicalReviewRoute.jsx)).
+
+**Motivos junto al botón.** «Nuevo paquete», «Nueva factura de proveedor» y
+«Nuevo proveedor» escriben junto al botón, y enlazan con `aria-describedby`, por
+qué esperan: que carguen sus datos, que la carga falló (pulsar «Actualizar» o
+«Reintentar carga») o que la cuenta no tiene estaciones. Antes lo decían solo en
+el título, al pasar el ratón.
+
+**El ojo de la contraseña.** El botón que muestra u oculta la contraseña
+([`PasswordField`](../../frontend/private-web/src/components/PasswordField.jsx))
+se coloca sobre la fila del campo y ya no sobre la caja que también recibe el
+mensaje de validación. Así no baja hacia el borde cuando aparece el mensaje en
+«Restablecer clave», los accesos, Clientes y el cambio de clave del primer
+ingreso. El margen superior del campo pasa a esa caja, para que el ojo quede
+centrado en el campo.
+
+Se verificó con pruebas de componentes. Las specs occ de Planificación (el día
+leído con un `500`) y de Revisión (la cola que no se pudo leer) se actualizaron
+con el texto nuevo y falta correrlas. No se revisó en el VPS.
 
 ## Estado de integración
 
