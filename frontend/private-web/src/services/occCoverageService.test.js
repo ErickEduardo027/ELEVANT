@@ -11,6 +11,7 @@ vi.mock('../config/elevantApiClient', () => ({ createPrivateWebApiClient: () => 
 
 import { handleUnauthorizedResponse } from '../features/auth/authService';
 import { createCommandKeyHolder } from './commandKeys';
+import { KEYED_WRITE_UNCONFIRMED } from './failedWrites';
 import {
   addOccStandConstraint, coverageCommandProblem, createOccCoverage, describeReasons, handOverOccOperation,
   loadOccAttendanceAssignments, loadOccCoverage, loadOccHandoverOptions, releaseOccCoverage, releaseOccOperationAgent,
@@ -203,7 +204,7 @@ describe('coverage and agent commands with the intent key (3-J, 3-F)', () => {
     api.updateOccStandAttributes.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     const uncertain = await updateOccStandAttributes('s-1', attributes, key).catch(error => error);
     // No status: the intent keeps its key and the retry replays the first result.
-    expect(uncertain).toMatchObject({ status: null, message: 'No fue posible completar la acción. Intenta de nuevo.' });
+    expect(uncertain).toMatchObject({ status: null, message: KEYED_WRITE_UNCONFIRMED });
     // A stand that changed meanwhile says where it may have changed.
     api.updateOccStandAttributes.mockRejectedValueOnce(Object.assign(new Error('HTTP 409'),
       { status: 409, code: 'version_conflict' }));
@@ -248,9 +249,10 @@ describe('what a coverage command says before and after it is sent (10-dic)', ()
   it('keeps a coverage whose answer never came uncertain, with its key, instead of «revisa los datos»', async () => {
     api.createOccCoverage.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(createOccCoverage(command, { idempotencyKey: key }))
-      .rejects.toMatchObject({ status: null, message: 'No fue posible completar la acción. Intenta de nuevo.' });
+      .rejects.toMatchObject({ status: null, message: KEYED_WRITE_UNCONFIRMED });
     api.releaseOccCoverage.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await expect(releaseOccCoverage(uuid(9), '2026-08-19', { idempotencyKey: key })).rejects.toMatchObject({ status: null });
+    await expect(releaseOccCoverage(uuid(9), '2026-08-19', { idempotencyKey: key }))
+      .rejects.toMatchObject({ status: null, message: KEYED_WRITE_UNCONFIRMED });
     // A refusal keeps its status, code and rules.
     api.createOccCoverage.mockRejectedValueOnce(Object.assign(new Error('HTTP 422'), { status: 422,
       code: 'coverage_rejected', reasons: ['stand_taken'] }));
@@ -295,5 +297,40 @@ describe('what a coverage command says before and after it is sent (10-dic)', ()
       message: 'Revisa la regla: elígela en «Posiciones combinadas».' });
     api.removeOccStandConstraint.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     await expect(removeOccStandConstraint(uuid(5), '2026-08-19')).rejects.toMatchObject({ status: null });
+  });
+
+  // 11-dic: after a 5xx nobody knows whether the command was saved. Only the ones that carry their Idempotency-Key
+  // promise that sending them again is safe; the rules say what to look at first.
+  it('says after a 5xx that the result of a command is not confirmed, with the reference, and not for a read', async () => {
+    const down = () => Object.assign(new Error('HTTP 503'), { status: 503, traceId: '00-4bf92f35-01' });
+    const says = outcome => ({ status: 503, message: `Falló el servidor; no es tu conexión. ${outcome} Si sigue, avisa a `
+      + 'soporte con la referencia 00-4bf92f35-01.' });
+    api.createOccCoverage.mockRejectedValueOnce(down());
+    await expect(createOccCoverage(command, { idempotencyKey: key })).rejects.toMatchObject(says(KEYED_WRITE_UNCONFIRMED));
+    api.releaseOccCoverage.mockRejectedValueOnce(down());
+    await expect(releaseOccCoverage(uuid(9), '2026-08-19', { idempotencyKey: key }))
+      .rejects.toMatchObject(says(KEYED_WRITE_UNCONFIRMED));
+    api.updateOccStandAttributes.mockRejectedValueOnce(down());
+    await expect(updateOccStandAttributes('s-1', attributes, key)).rejects.toMatchObject(says(KEYED_WRITE_UNCONFIRMED));
+
+    const terminal = 'No se pudo confirmar el cambio. Comprueba las reglas de la terminal antes de repetirlo.';
+    api.updateOccTerminalRules.mockRejectedValueOnce(down()).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const rules = { date: '2026-08-19', maxStandsPerAgent: 4, requiresBridgeQualification: false };
+    await expect(updateOccTerminalRules(uuid(2), rules)).rejects.toMatchObject(says(terminal));
+    await expect(updateOccTerminalRules(uuid(2), rules)).rejects.toMatchObject({ status: null, message: terminal });
+    api.addOccStandConstraint.mockRejectedValueOnce(down());
+    await expect(addOccStandConstraint({ date: '2026-08-19', standId: uuid(3), affectedStandId: uuid(4), kind: 'Cancels' }))
+      .rejects.toMatchObject(says('No se pudo confirmar el cambio. Comprueba si la regla ya está en la lista antes de repetirlo.'));
+    api.removeOccStandConstraint.mockRejectedValueOnce(down());
+    await expect(removeOccStandConstraint(uuid(5), '2026-08-19'))
+      .rejects.toMatchObject(says('No se pudo confirmar el cambio. Comprueba si la regla sigue en la lista antes de repetirlo.'));
+
+    // A read changes nothing: it only says that the server failed. A refusal settles the command and keeps its words.
+    api.getOccCoverage.mockRejectedValueOnce(down());
+    await expect(loadOccCoverage(station, '2026-08-19')).rejects.toMatchObject({ status: 503,
+      message: expect.not.stringContaining('confirmar') });
+    api.createOccCoverage.mockRejectedValueOnce(Object.assign(new Error('HTTP 403'), { status: 403 }));
+    await expect(createOccCoverage(command, { idempotencyKey: key })).rejects.toMatchObject({ status: 403,
+      message: 'Tu acceso no permite gestionar la cobertura de posiciones.' });
   });
 });

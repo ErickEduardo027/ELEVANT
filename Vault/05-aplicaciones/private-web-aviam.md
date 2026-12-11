@@ -4086,8 +4086,12 @@ que redactan sus errores con el módulo compartido
   de cierre de Finanzas. Solo el comando que lleva su `Idempotency-Key` dice que
   el mismo envío no se aplica dos veces: la ubicación y las reglas de cierre no
   la llevan. Planificación lo dice con sus propios textos. Una lectura fallida
-  solo dice que falló el servidor. Cobertura de posiciones todavía no lo dice
-  (brechas conocidas).
+  solo dice que falló el servidor.
+- Cobertura de posiciones lo dice igual (11 de diciembre de 2026). Asignar,
+  liberar y guardar los atributos de una posición llevan su clave. Las reglas de
+  la terminal y de las posiciones combinadas no: el aviso pide comprobarlo antes
+  de repetirlo, y la pantalla vuelve a leer el tablero, que dice si quedó
+  guardado.
 - «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
   un fallo de red, un error sin estado o un `408`.
 - Un fallo de red ya no se lee como datos mal escritos en Planificación, en la
@@ -4150,16 +4154,7 @@ horas del vuelo. Las reglas compartidas viven en
 - Todavía explican un fallo de red como un dato mal escrito los contratos del día
   que consulta OCC
   ([`occReadyContractsService.js`](../../frontend/private-web/src/services/occReadyContractsService.js)),
-  la vigencia de un contrato, los catálogos de Contratos y Cobertura de
-  posiciones: `translateCoverageError` en
-  [`occCoverageService.js`](../../frontend/private-web/src/services/occCoverageService.js)
-  lo hace al leer el tablero, al crear o liberar una cobertura y al guardar las
-  reglas de una terminal o de posiciones combinadas, y el reintento pierde su
-  `Idempotency-Key`. La rama `fix/cobertura-sin-dudas` (carril L3) lo corrige en
-  Cobertura.
-- Cobertura de posiciones no dice, tras un `5xx`, que el resultado de crear o
-  liberar una cobertura o de guardar una regla quedó sin confirmar: solo que
-  falló el servidor.
+  la vigencia de un contrato y los catálogos de Contratos.
 - Estas pantallas tienen su propio aviso y todavía mandan a comprobar la
   conexión cuando falla el servidor: el resumen de Gestión Humana, los perfiles
   de rampa, los reportes de Contratos, el chat y las notificaciones operativas,

@@ -2,7 +2,8 @@ import { normalizedStandAttributes } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { agentHandoverRefusal, agentReleaseRefusal } from './agentCommandChecks';
-import { problemMessage } from './problemMessages';
+import { KEYED_WRITE_UNCONFIRMED } from './failedWrites';
+import { problemMessage, uncertainServerError } from './problemMessages';
 
 function client() {
   return createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
@@ -69,6 +70,15 @@ export const STAND_PROBLEM_MESSAGES = Object.freeze({
 const STATUS_CODES = { 400: 'invalid_coverage_request', 404: 'not_found', 409: 'version_conflict', 422: 'coverage_rejected' };
 
 const UNCERTAIN_MESSAGE = 'No fue posible completar la acción. Intenta de nuevo.';
+/**
+ * 11-dic: the rules of «Configuración» carry no Idempotency-Key, so after a 5xx or no answer nothing promises that
+ * sending them again is safe: the screen reads the board again and these say what to look at first.
+ */
+const RULE_UNCONFIRMED = Object.freeze({
+  terminal: 'No se pudo confirmar el cambio. Comprueba las reglas de la terminal antes de repetirlo.',
+  add: 'No se pudo confirmar el cambio. Comprueba si la regla ya está en la lista antes de repetirlo.',
+  remove: 'No se pudo confirmar el cambio. Comprueba si la regla sigue en la lista antes de repetirlo.',
+});
 /** A read that got no answer: the network, never the form (10-dic). */
 const READ_NO_ANSWER_MESSAGE = 'No se pudo cargar la cobertura de posiciones. Revisa la conexión e inténtalo de nuevo.';
 /** The board read of a station the account no longer has in scope, or that was deactivated (the read's 404). */
@@ -167,15 +177,18 @@ const invalidField = field => Object.assign(new Error(COVERAGE_FIELD_MESSAGES[fi
   { status: 400, code: 'invalid_coverage_request', field, reasons: [], missingPermits: [] });
 
 /**
- * Sends a command whose body was already checked. A TypeError now is a request that got no answer (a network
+ * Sends a request whose body was already checked. A TypeError now is a request that got no answer (a network
  * failure): uncertain, so it keeps no status and the intent keeps its key (3-J); any other failure is translated.
+ * `outcome` (11-dic) is what a command says when nobody knows whether it was saved, without an answer and after a 5xx
+ * alike; a read passes its `noAnswer` instead.
  */
-async function sent(request, { noAnswer = UNCERTAIN_MESSAGE, messages = COVERAGE_PROBLEM_MESSAGES } = {}) {
+async function sent(request, { outcome = null, noAnswer = outcome ?? UNCERTAIN_MESSAGE,
+  messages = COVERAGE_PROBLEM_MESSAGES } = {}) {
   try { return await request(); } catch (error) {
     if (error instanceof TypeError) {
       throw Object.assign(new Error(noAnswer), { status: null, code: undefined, reasons: [], missingPermits: [] });
     }
-    throw translateCoverageError(error, messages);
+    throw translateCoverageError(error, messages, { outcome });
   }
 }
 
@@ -187,9 +200,10 @@ export function describeReasons(reasons, missingPermits = []) {
 
 /**
  * The coverage failure in Spanish, keeping its status, code and the rules it broke (each one explained on screen).
- * `messages` is the area's explanation of each code: the coverage commands by default, a stand change its own.
+ * `messages` is the area's explanation of each code: the coverage commands by default, a stand change its own. With
+ * `outcome` a 5xx also says that the result of the command is not confirmed and how to go on.
  */
-export function translateCoverageError(error, messages = COVERAGE_PROBLEM_MESSAGES) {
+export function translateCoverageError(error, messages = COVERAGE_PROBLEM_MESSAGES, { outcome = null } = {}) {
   if (error?.name === 'AbortError') return error;
   if (error instanceof TypeError) {
     return Object.assign(new Error(messages.invalid_coverage_request),
@@ -207,7 +221,8 @@ export function translateCoverageError(error, messages = COVERAGE_PROBLEM_MESSAG
     : problemMessage({ status, code: code ?? STATUS_CODES[status], traceId: error?.traceId }, messages, {
       register: 'tu',
       forbidden: 'Tu acceso no permite gestionar la cobertura de posiciones.',
-      fallback: UNCERTAIN_MESSAGE,
+      fallback: outcome ?? UNCERTAIN_MESSAGE,
+      ...(outcome ? { serverError: uncertainServerError(outcome, { register: 'tu' }) } : {}),
     });
   const missingPermits = Array.isArray(error?.missingPermits) ? error.missingPermits.filter(name => typeof name === 'string') : [];
   return Object.assign(new Error(message), { status, code, reasons, missingPermits });
@@ -236,13 +251,13 @@ export async function loadOccCoverage(stationId, date, { signal, includeReleased
 export async function createOccCoverage(command, { idempotencyKey } = {}) {
   const field = coverageCommandProblem(command);
   if (field) throw invalidField(field);
-  return sent(() => client().createOccCoverage(command, { idempotencyKey }));
+  return sent(() => client().createOccCoverage(command, { idempotencyKey }), { outcome: KEYED_WRITE_UNCONFIRMED });
 }
 
 export async function releaseOccCoverage(coverageId, date, { idempotencyKey } = {}) {
   if (!isUuid(coverageId)) throw invalidField('coverage');
   if (!isDateOnly(date)) throw invalidField('date');
-  return sent(() => client().releaseOccCoverage(coverageId, date, { idempotencyKey }));
+  return sent(() => client().releaseOccCoverage(coverageId, date, { idempotencyKey }), { outcome: KEYED_WRITE_UNCONFIRMED });
 }
 
 /**
@@ -254,30 +269,29 @@ export async function updateOccStandAttributes(standId, attributes, idempotencyK
   try { normalizedStandAttributes(attributes); } catch {
     throw Object.assign(new Error('Revisa los datos del formulario.'), { status: 400, reasons: [] });
   }
-  try { return await client().updateOccStandAttributes(standId, attributes, idempotencyKey); } catch (error) {
-    if (error instanceof TypeError) throw Object.assign(new Error(UNCERTAIN_MESSAGE), { status: null, reasons: [] });
-    throw translateCoverageError(error, STAND_PROBLEM_MESSAGES);
-  }
+  return sent(() => client().updateOccStandAttributes(standId, attributes, idempotencyKey),
+    { outcome: KEYED_WRITE_UNCONFIRMED, messages: STAND_PROBLEM_MESSAGES });
 }
 
 /** The rules of a terminal (2-A); a maximum outside 1–6 is not sent («revisa el máximo…»). */
 export async function updateOccTerminalRules(terminalId, rules) {
   const field = terminalRulesProblem(terminalId, rules);
   if (field) throw invalidField(field);
-  return sent(() => client().updateOccTerminalRules(terminalId, rules));
+  return sent(() => client().updateOccTerminalRules(terminalId, rules), { outcome: RULE_UNCONFIRMED.terminal });
 }
 
 /** A combined-stand rule (2-A): two distinct stands and its effect, or it is not sent. */
 export async function addOccStandConstraint(rule) {
   const field = standRuleProblem(rule);
   if (field) throw invalidField(field);
-  return sent(() => client().addOccStandConstraint(rule));
+  return sent(() => client().addOccStandConstraint(rule), { outcome: RULE_UNCONFIRMED.add });
 }
 
 export async function removeOccStandConstraint(constraintId, date) {
   if (!isUuid(constraintId)) throw invalidField('constraint');
   if (!isDateOnly(date)) throw invalidField('date');
-  return sent(() => client().removeOccStandConstraint(constraintId, date));
+  return sent(() => client().removeOccStandConstraint(constraintId, date),
+    { outcome: RULE_UNCONFIRMED.remove });
 }
 
 /**
