@@ -62,7 +62,7 @@ implementación verificable» describe el código de `39a85a46`.
 | Correcciones de la revisión docente | Todos los departamentos y el portal | Estado de los 17 puntos de la revisión del 19-oct-2026 | [Correcciones de la revisión](correcciones-revision-docente-2026-10.md) |
 | Mobile Agent | Agentes de rampa en tablet | Aplicación Expo integrada con la API: sesión, tableta vinculada y cola offline idempotente | [Mobile Agent](mobile-agent.md) |
 | API compartida | Única puerta a reglas, datos e integraciones para los tres clientes | Host .NET con JWT, 400 operaciones en OpenAPI y tres hubs de avisos | [API compartida](api-compartida.md) |
-| DevelopmentDB | Esquema y persistencia compartidos de Development | 57 migraciones ejecutables; solo la API es dependencia de aplicación autorizada | [DevelopmentDB compartida](developmentdb-compartida.md) |
+| DevelopmentDB | Esquema y persistencia compartidos de Development | 61 migraciones ejecutables al 11 de diciembre de 2026; solo la API es dependencia de aplicación autorizada | [DevelopmentDB compartida](developmentdb-compartida.md) |
 
 ## Regla de composición
 

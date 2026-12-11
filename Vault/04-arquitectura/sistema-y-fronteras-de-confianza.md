@@ -104,7 +104,7 @@ describe el código de `39a85a46`.
 | Mobile Agent | intención/comandos y caché/cola locales; ID de instalación + clave idempotente | identidad del agente, estaciones, autorización, resultado canónico | Envía cada comando con la clave de su instalación y concilia el resultado del servidor. |
 | API | transporte, composición y resolución de identidad/scope | datos del proveedor sin validación, claims inventados por el cliente | JWT, política fallback autenticada y 400 operaciones en OpenAPI. |
 | Application/Domain | casos de uso, reglas y puertos | HTTP, SQL, SDK de proveedor | Casos de uso de las cuatro fases del ciclo. |
-| Persistence/SQL | constraints y estado persistido | autorización completa de un workflow por sí sola | 57 migraciones y los stores de los casos de uso. |
+| Persistence/SQL | constraints y estado persistido | autorización completa de un workflow por sí sola | 61 migraciones al 11 de diciembre de 2026 y los stores de los casos de uso. |
 | Proveedor externo | observaciones externas adaptadas | modelo interno, autorización ELEVANT, verdad contractual | AeroDataBox y OpenSky detrás de puertos, apagados por defecto. |
 
 ## Flujo objetivo de una petición de negocio

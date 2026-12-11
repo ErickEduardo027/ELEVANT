@@ -66,7 +66,7 @@ tres clientes los consumen con el cliente TypeScript generado del contrato.
 | --- | --- | --- |
 | Monorepositorio y tres fronteras de cliente | Implementado | Private Web, Public Web y Mobile Agent viven separados y comparten el backend y el cliente API. |
 | Backend modular .NET 10 | Implementado | Siete proyectos productivos forman un grafo acíclico probado: cinco bajo `backend` y Persistence y DatabaseTool bajo `database/DevelopmentDB`. |
-| Modelo persistente | Implementado | EF Core sobre SQL Server, Identity, 57 migraciones y ocho schemas. |
+| Modelo persistente | Implementado | EF Core sobre SQL Server, Identity, 61 migraciones al 11 de diciembre de 2026 y ocho schemas. |
 | Superficie HTTP | Amplia | 400 operaciones en OpenAPI v1, de la sesión al cobro con tarjeta ([API compartida](../05-aplicaciones/api-compartida.md)). |
 | Casos de uso | Implementados por módulo | Operations, Commercial, Finance, Identity e Integration, con Problem Details, `Idempotency-Key` y versión esperada. |
 | Autenticación y autorización | Implementadas | JWT con refresh rotativo, política fallback autenticada y permisos por departamento, organización y estación resueltos en SQL. |

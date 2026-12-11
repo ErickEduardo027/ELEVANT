@@ -84,7 +84,7 @@ Posterior al commit verificado de esta nota: la tabla describe el código de
 | Public Web | Sitio público con catálogo y solicitudes, y portal con sesión real, filtrado por el servidor |
 | Mobile Agent | Consume la API con sesión, tableta vinculada y cola offline idempotente |
 | API/OpenAPI | 400 operaciones de las cuatro fases del ciclo, con JWT y Problem Details con `code` |
-| Persistencia | Modelo compartido con 57 migraciones; una tabla sigue sin implicar un caso de uso entregado |
+| Persistencia | Modelo compartido con 61 migraciones al 11 de diciembre de 2026; una tabla sigue sin implicar un caso de uso entregado |
 
 Esta tabla describe evidencia del repositorio, no certifica qué artefactos están ejecutándose en un host.
 

@@ -70,7 +70,7 @@ Posterior al commit verificado de esta nota: las columnas «Nivel de certeza» y
 | Actor | Responsabilidad | Estado |
 | --- | --- | --- |
 | API ELEVANT | autenticar, autorizar, aplicar scope, reglas y contratos | 400 operaciones de las cuatro fases del ciclo, con JWT y política fallback autenticada |
-| SQL Server | persistir estado canónico de ELEVANT | 57 migraciones; nunca es interfaz de cliente |
+| SQL Server | persistir estado canónico de ELEVANT | 61 migraciones al 11 de diciembre de 2026; nunca es interfaz de cliente |
 | Proveedor de información de vuelos | aportar información externa mediante un adaptador | Adaptador AeroDataBox configurable, apagado por defecto |
 | Dispositivo móvil registrado | acotar identidad de dispositivo y reintentos idempotentes | Vínculo de tableta, liberación y revocación por la API |
 
