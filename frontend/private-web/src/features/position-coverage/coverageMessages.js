@@ -224,6 +224,11 @@ export const coverageMessages = {
         unknown: 'No está disponible ese día.',
       },
     },
+    // 10-dic: a link opened the screen with an agent (`?agent=`) the board does not list.
+    link: {
+      agentUnavailable: 'El enlace pedía a {name}, que no aparece en la lista: {reason}',
+      agentUnknown: 'El enlace pedía un agente que no aparece en la lista de ese día. La lista solo trae a los agentes de rampa activos con turno ese día en una terminal activa de la estación.',
+    },
     // 10-dic: what a coverage lacks, by who lacks it, with the board's names (coverageProblems.js): the reasons of
     // «Asignar posiciones» before it is sent, and the server's refusal after.
     problems: {
@@ -537,6 +542,10 @@ export const coverageMessages = {
         terminalInactiveBare: 'Their shift is in a deactivated terminal.',
         unknown: 'Not available that day.',
       },
+    },
+    link: {
+      agentUnavailable: 'The link asked for {name}, who is not in the list: {reason}',
+      agentUnknown: 'The link asked for an agent who is not in the list for that day. The list only brings the active ramp agents with a shift that day in an active terminal of the station.',
     },
     problems: {
       refusedOne: 'Stand {stands} was not assigned to {agent} ({window}).',

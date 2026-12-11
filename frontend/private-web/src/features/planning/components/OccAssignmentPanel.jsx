@@ -3,9 +3,13 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import { billingUnitQuantity } from '../../../services/billingUnits';
 import { planningMessages } from '../planningMessages';
 import AppLink from '../../../components/AppLink';
+import { coverageHref } from '../../position-coverage/coverageLink';
 import { eligibilitySummary, ineligibleActions, orderedReasons, reasonTexts } from '../planningMappers';
 
-const COVERAGE_PATH = '/admin-occ/position-coverage';
+// «Asignar mentor en Cobertura de posiciones» (10-dic) opens the coverage of the flight's day, in the terminal of its
+// stand, with the trainee already chosen, so OCC only adds the mentor and the stands.
+const mentorCoverageHref = (turnaround, agent) => coverageHref({ date: turnaround?.operationDate,
+  terminal: turnaround?.stand?.terminal?.code, agentId: agent.id });
 const NO_ELIGIBLE_AGENTS = 'assignment.noEligibleAgents';
 const AGENT_NOT_ELIGIBLE = 'agent-not-eligible';
 
@@ -80,7 +84,7 @@ const ACTION_CLASS = 'inline-flex min-h-9 items-center rounded-lg border border-
   'font-semibold text-accent-600 hover:bg-accent-600/10 focus:outline-none focus:ring-2 focus:ring-accent-600 ' +
   'focus:ring-offset-2';
 
-function IneligibleAction({ action, agent, onScheduleShift }) {
+function IneligibleAction({ action, agent, turnaround, onScheduleShift }) {
   const { t } = useTranslation(planningMessages);
   const label = t(`assignment.actions.${action}`);
   if (action === 'scheduleShift') {
@@ -92,12 +96,14 @@ function IneligibleAction({ action, agent, onScheduleShift }) {
       </button>
     );
   }
-  if (action === 'mentor') return <AppLink href={COVERAGE_PATH} className={ACTION_CLASS}>{label}</AppLink>;
+  if (action === 'mentor') {
+    return <AppLink href={mentorCoverageHref(turnaround, agent)} className={ACTION_CLASS}>{label}</AppLink>;
+  }
   return <p className="text-[11px] leading-relaxed text-text-secondary-light dark:text-text-secondary-dark">{label}</p>;
 }
 
 /** The agents who cannot be assigned, collapsed: each with all its reasons and what OCC can do (CN-62/63). */
-function IneligibleAgents({ agents, onScheduleShift }) {
+function IneligibleAgents({ agents, turnaround, onScheduleShift }) {
   const { t } = useTranslation(planningMessages);
   if (agents.length === 0) return null;
   const reasonLabels = t('assignment.reasons');
@@ -128,7 +134,8 @@ function IneligibleAgents({ agents, onScheduleShift }) {
                 {actions.length > 0 && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {actions.map(action => (
-                      <IneligibleAction key={action} action={action} agent={agent} onScheduleShift={onScheduleShift} />
+                      <IneligibleAction key={action} action={action} agent={agent} turnaround={turnaround}
+                        onScheduleShift={onScheduleShift} />
                     ))}
                   </div>
                 )}
@@ -380,7 +387,8 @@ export default function OccAssignmentPanel({
       </fieldset>
 
       {/* Outside the fieldset: its actions stay usable while no agent can be assigned. */}
-      <IneligibleAgents agents={ineligibleAgents} onScheduleShift={onScheduleShift} />
+      <IneligibleAgents agents={ineligibleAgents} turnaround={optionsState.data?.turnaround}
+        onScheduleShift={onScheduleShift} />
 
       {blocker && blocker !== NO_ELIGIBLE_AGENTS && (
         <p role="status" className="rounded-xl border border-status-warning/25 bg-status-warning/10 p-3 text-xs text-status-warning">

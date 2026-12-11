@@ -1368,3 +1368,79 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     });
   });
 });
+
+describe('a link opens the screen on its date, terminal and agent (10-dic)', () => {
+  const PAGE = '/admin-occ/position-coverage';
+  const open = query => window.history.replaceState({}, '', `${PAGE}${query}`);
+  const toolbarDate = () => within(screen.getByRole('toolbar', { name: 'Cobertura de posiciones' })).getByLabelText('Fecha');
+  const terminalButton = code => within(screen.getByRole('navigation', { name: 'Terminal y vista' }))
+    .getByRole('button', { name: `Terminal ${code}` });
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('reads the date, chooses the terminal and starts the form with the agent; another terminal starts with nobody', async () => {
+    open('?date=2026-08-21&terminal=b&agent=ag-1');
+    loadOccCoverage.mockResolvedValue({ ...board, date: '2026-08-21' });
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    expect(loadOccCoverage).toHaveBeenCalledWith(stationId, '2026-08-21', expect.anything());
+    expect(toolbarDate()).toHaveValue('2026-08-21');
+    expect(terminalButton('B')).toHaveAttribute('aria-pressed', 'true');
+    expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue('Riley Ramp');
+    // Planificación's «Asignar mentor en Cobertura de posiciones»: the trainee is chosen, and the mentor is asked for.
+    expect(within(form).getByText('Menos de 3 meses: va con mentor')).toBeInTheDocument();
+    expect(within(form).getByRole('combobox', { name: 'Mentor' })).toBeInTheDocument();
+
+    fireEvent.click(terminalButton('A'));
+    const other = screen.getByRole('form', { name: 'Asignar posiciones' });
+    expect(within(other).getByRole('combobox', { name: 'Agente' })).toHaveValue('');
+    fireEvent.click(terminalButton('B'));
+    expect(within(screen.getByRole('form', { name: 'Asignar posiciones' })).getByRole('combobox', { name: 'Agente' }))
+      .toHaveValue('');
+    // Choosing a terminal reads nothing again.
+    expect(loadOccCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why the agent of a link is not in the list, until another one is chosen', async () => {
+    open('?agent=ag-9');
+    loadOccCoverage.mockResolvedValue({ ...seniorBoard,
+      unavailableAgents: [{ agentId: 'ag-9', name: 'Sam Ramp', employeeNumber: 'DEV-RA-009', reason: 'no_shift' }] });
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const note = within(form).getByText('El enlace pedía a Sam Ramp, que no aparece en la lista: Sin turno ese día.');
+    expect(note).toHaveAttribute('role', 'status');
+    expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue('');
+    expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toHaveAccessibleDescription(/Elige un agente\./);
+    choose(form, 'Agente', 'Riley Ramp');
+    expect(within(form).queryByText(/El enlace pedía/)).toBeNull();
+  });
+
+  it('says the rule of the list when the board does not say who has no shift (an API before 10-dic)', async () => {
+    open('?agent=ag-7');
+    loadOccCoverage.mockResolvedValue(seniorBoard);
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    expect(within(form).getByText('El enlace pedía un agente que no aparece en la lista de ese día. La lista solo trae a '
+      + 'los agentes de rampa activos con turno ese día en una terminal activa de la estación.')).toHaveAttribute('role', 'status');
+  });
+
+  it('opens as always on what it cannot use, and follows a new link while it is open', async () => {
+    open('?date=2026-02-30&terminal=Z9&agent=');
+    loadOccCoverage.mockResolvedValue(board);
+    render(<CoverageRoute />);
+    await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const [, firstDate] = loadOccCoverage.mock.calls[0];
+    expect(firstDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(firstDate).not.toBe('2026-02-30');
+    expect(toolbarDate()).toHaveValue(firstDate);
+    // A terminal the station does not have: its first terminal.
+    expect(terminalButton('A')).toHaveAttribute('aria-pressed', 'true');
+
+    // Back or forward to another link of this page (Next's own history shape): its date, terminal and agent.
+    act(() => window.history.pushState(null, '', `${PAGE}?date=2026-08-19&terminal=B&agent=ag-1`));
+    await waitFor(() => expect(loadOccCoverage).toHaveBeenLastCalledWith(stationId, '2026-08-19', expect.anything()));
+    expect(toolbarDate()).toHaveValue('2026-08-19');
+    expect(terminalButton('B')).toHaveAttribute('aria-pressed', 'true');
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue('Riley Ramp');
+  });
+});

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import AppLink from '../../components/AppLink';
 import { useToast } from '../../hooks/useToast';
 import { useTranslation } from '../../i18n/LanguageScope';
@@ -31,6 +32,7 @@ import { CoverageWindowFields, MissingAgents, useCoverageChoices } from './Cover
 import { CHECK, CHECKBOX, CoverageConfirm, CoverageProblem, MASTER_DETAIL, problemOf } from './CoverageParts';
 import { STANDS_WITHOUT_VEHICLE } from './coverageEligibility';
 import { dayWindowText, unavailableReason } from './coverageExplanations';
+import { readCoverageLink } from './coverageLink';
 import { coverageMessages } from './coverageMessages';
 import { orderCoverageBoard } from './coverageOrder';
 import {
@@ -216,15 +218,32 @@ function NoAgents({ board, date }) {
 }
 
 /**
+ * What the form says when the agent a link asked for (10-dic, `?agent=`) is not on the board's list: who and why, from
+ * the board's unavailableAgents, or the list's rule when the board does not say who has no shift (an API before 10-dic).
+ */
+function LinkedAgentNote({ board, agentId, date }) {
+  const { t, locale } = useTranslation(coverageMessages);
+  const item = (board.unavailableAgents ?? []).find(entry => entry.agentId === agentId);
+  return (
+    <p role="status" className="text-xs text-occ-text">
+      {item ? t('link.agentUnavailable', { name: item.name, reason: unavailableReason(t, locale, item, date) })
+        : t('link.agentUnknown')}
+    </p>
+  );
+}
+
+/**
  * Form to hand an agent their stands for the shift, or for some hours of it («Desde», «Hasta», 10-dic); the server
  * applies Pillier's rules. The form already applies them with the board (coverageEligibility.js): «Agente» lists first
  * who is available for those hours, explains on each of the others what they lack, and «¿Falta alguien?» says who is
  * not in the list and why. «Asignar posiciones» says everything the coverage still lacks, by name (coverageProblems.js),
  * the stands someone already covers are marked with who and until when, and a refusal names the stands, the agent and
  * the hours. One intent keeps its Idempotency-Key while OCC retries the same coverage after an uncertain answer (3-J),
- * so a lost answer never turns into «El agente ya cubre posiciones en ese horario».
+ * so a lost answer never turns into «El agente ya cubre posiciones en ese horario». `initialAgentId` is the agent a
+ * link opened the screen with (`?agent=`, 10-dic): chosen from the start, or explained while the board does not list
+ * them.
  */
-function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
+function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', onDone, onStale }) {
   const { t, locale } = useTranslation(coverageMessages);
   // The shifts, coverages and hours of the form are those of the board's date: what it sends is what it shows.
   const date = board.date ?? shownDate;
@@ -232,7 +251,7 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
   const limitId = useId();
   const coveredId = useId();
   const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId && stand.isActive);
-  const [agentId, setAgentId] = useState('');
+  const [agentId, setAgentId] = useState(initialAgentId);
   const [picked, setSelected] = useState([]);
   const [mentorId, setMentorId] = useState('');
   const [vehicle, setVehicle] = useState('');
@@ -335,6 +354,8 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
         <OccComboboxField label={t('form.agent')} value={chosenAgentId} onChange={chooseAgent} options={agentOptions}
           placeholder={t('form.agentPlaceholder')} required footer={footer}
           emptyText={t(board.agents.length > 0 ? 'form.agentEmptyWindow' : 'form.agentEmpty')} />
+        {initialAgentId && agentId === initialAgentId && !agent
+          ? <LinkedAgentNote board={board} agentId={initialAgentId} date={date} /> : null}
         {agent && <AgentConditions agent={agent} />}
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium text-occ-muted">
@@ -621,18 +642,32 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
  * the rules OCC applies today (Pillier) checked by the API, and the stand configuration of PUJ.
  * 10-dic: the board on screen is always the one of the station and date chosen (another date's never stands in for
  * it, also when its read fails); a refresh that fails keeps it, dimmed, with the time it was read (staleSince); the
- * screen's notices go to the OCC's toast stack, at the bottom of the work area.
+ * screen's notices go to the OCC's toast stack, at the bottom of the work area. A link opens the screen on its date,
+ * terminal and agent (`?date=&terminal=&agent=`, coverageLink.js); without them, today at the station and terminal A.
  */
 export default function CoverageRoute() {
   const { t } = useTranslation(coverageMessages);
   const station = useOccStation();
   // The frame's stable channel: listening on it does not re-render the page when the live link or the notices move.
   const { subscribe } = useOccShellChannel();
-  const [date, setDate] = useState(() => stationDate());
+  // The page is rendered for each request (the root layout awaits connection()) under the layout's Suspense boundary,
+  // so its search parameters are read on the server too (Next 16, useSearchParams).
+  const link = readCoverageLink(useSearchParams());
+  const linkKey = `${link.date}|${link.terminal}|${link.agentId}`;
+  const [date, setDate] = useState(() => link.date || stationDate());
   // The last read: `{ key, status, board, error, fetchedAt, refreshFailed }`, `key` being the station and the date
   // it was for.
   const [state, setState] = useState({ key: null, status: 'loading' });
-  const [terminalCode, setTerminalCode] = useState('A');
+  const [terminalCode, setTerminalCode] = useState(() => link.terminal || 'A');
+  // The agent the link asks for, given to the form when it starts (`generation` starts it again for a new link); a
+  // terminal OCC chooses afterwards starts its form with nobody chosen, as before.
+  const [linked, setLinked] = useState(() => ({ key: linkKey, agentId: link.agentId, generation: 0 }));
+  if (linked.key !== linkKey) {
+    // Another link to this page while it is open (back or forward): its date, terminal and agent.
+    setLinked(value => ({ key: linkKey, agentId: link.agentId, generation: value.generation + 1 }));
+    if (link.date) setDate(link.date);
+    if (link.terminal) setTerminalCode(link.terminal);
+  }
   const [tab, setTab] = useState('coverage');
   const [attempt, setAttempt] = useState(0);
   // G1: the order of the lists, the released coverages of the day and the coverages OCC has just assigned.
@@ -753,8 +788,8 @@ export default function CoverageRoute() {
         <CoverageBoard board={board} terminal={terminal} date={day} order={order} onOrderChange={setOrder}
           recentIds={recentIds} showReleased={showReleased} onShowReleasedChange={setShowReleased} onChange={onChange}
           onReleased={onReleased} onStale={onStale} notify={notify} />
-        {board.canAssign ? <CoverageForm key={terminal.terminalId} board={board} terminal={terminal} date={day}
-          onDone={onAssigned} onStale={onStale} />
+        {board.canAssign ? <CoverageForm key={`${terminal.terminalId}|${linked.generation}`} board={board}
+          terminal={terminal} date={day} initialAgentId={linked.agentId} onDone={onAssigned} onStale={onStale} />
           : <p className={OCC_CLASSES.card}>{t('states.readOnly')}</p>}
       </div>
     );
@@ -791,7 +826,10 @@ export default function CoverageRoute() {
           <nav aria-label={t('nav.label')} className="flex flex-wrap items-end gap-x-4 gap-y-2">
             {navBoard.terminals.length > 0 && (
               <OccSegmented label={t('nav.terminal')} value={navTerminal?.terminalId}
-                onChange={id => setTerminalCode(navBoard.terminals.find(item => item.terminalId === id)?.code ?? terminalCode)}
+                onChange={id => {
+                  setLinked(value => ({ ...value, agentId: '' }));
+                  setTerminalCode(navBoard.terminals.find(item => item.terminalId === id)?.code ?? terminalCode);
+                }}
                 options={navBoard.terminals.map(item => ({ id: item.terminalId, label: t('terminal', { code: item.code }) }))} />
             )}
             <OccSegmented label={t('nav.view')} value={tab} onChange={setTab} options={views} />

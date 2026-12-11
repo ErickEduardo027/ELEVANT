@@ -120,9 +120,28 @@ describe('OccAssignmentPanel', () => {
     expect(within(morgan).queryByRole('button', { name: /Programar turno/ })).not.toBeInTheDocument();
     expect(within(morgan).getByText(/Gestión Humana debe revisar su cuenta móvil/)).toBeInTheDocument();
     expect(within(morgan).getByText(/Gestión Humana tiene una ausencia aprobada/)).toBeInTheDocument();
+    // 10-dic: it opens the coverage of the flight's day with the trainee chosen (this flight has no stand yet).
     expect(within(morgan).getByRole('link', { name: 'Asignar mentor en Cobertura de posiciones' }))
-      .toHaveAttribute('href', '/admin-occ/position-coverage');
+      .toHaveAttribute('href', '/admin-occ/position-coverage?date=2026-08-19&agent=agent-2');
     expect(within(morgan).getByText(/Espere a que termine una de sus operaciones/)).toBeInTheDocument();
+  });
+
+  it('opens Cobertura de posiciones on the flight\'s day and terminal with the trainee chosen (10-dic)', () => {
+    const stand = { id: 'stand-1', code: 'A01', terminal: { id: 'terminal-a', code: 'A', name: 'Terminal A' } };
+    renderPanel({
+      optionsState: {
+        ...OPTIONS_STATE_SUCCESS,
+        data: {
+          ...PLANNING_OPTIONS,
+          turnaround: { ...PLANNING_OPTIONS.turnaround, operationDate: '2026-12-10', stand },
+          agents: [PLANNING_OPTIONS.agents[0], { ...PLANNING_OPTIONS.agents[1], eligibilityReasons: ['mentor_required'] }],
+        },
+      },
+    });
+
+    expect(within(screen.getByTestId('occ-ineligible-agent'))
+      .getByRole('link', { name: 'Asignar mentor en Cobertura de posiciones' }))
+      .toHaveAttribute('href', '/admin-occ/position-coverage?date=2026-12-10&terminal=A&agent=agent-2');
   });
 
   it('counts each agent once under its main reason, groups the qualifications and names missing permits (CN-62/63)', () => {
