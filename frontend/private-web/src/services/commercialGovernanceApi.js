@@ -2,9 +2,19 @@ import { normalizedAirlineVerification, normalizedManagedServiceUpdate, normaliz
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 import { downloadFile } from '../utils/downloadFile';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
+import { problemReference } from './problemMessages';
 
 const origin = String(process.env.NEXT_PUBLIC_ELEVANT_API_URL || '').replace(/\/$/, '');
 
+/** A request its caller cancelled (its `signal` aborted): never a lost connection. */
+const cancelled = (cause, signal) => cause?.name === 'AbortError' || Boolean(signal?.aborted);
+
+/**
+ * Calls the API with the session's token. A failed answer throws an Error with the Problem Details `title`, `status`,
+ * `code` and `traceId` (only when it looks like one, as problemReference checks), so the screens can name the server's
+ * failure and give the reference to support. A request cancelled through `options.signal` rethrows the AbortError as it
+ * came: the caller stopped waiting, so it is never reported as «sin conexión». No answer at all is the connection.
+ */
 export async function commercialApi(path, options = {}) {
   if (!origin) throw new Error('No está configurado el API de ELEVANT.');
   const token = readSession()?.token;
@@ -20,18 +30,22 @@ export async function commercialApi(path, options = {}) {
         ...options.headers,
       },
     });
-  } catch {
+  } catch (cause) {
+    if (cancelled(cause, options.signal)) throw cause;
     throw new Error('No hay conexión con ELEVANT. Intente de nuevo.');
   }
   handleUnauthorizedResponse(response);
   if (!response.ok) {
-    const problem = await response.json().catch(() => ({}));
+    const problem = await response.json().catch(cause => {
+      if (cancelled(cause, options.signal)) throw cause;
+      return {};
+    });
     const title = typeof problem.title === 'string' ? problem.title : 'No se pudo completar la acción.';
     throw Object.assign(new Error(title), {
       status: response.status,
       code: typeof problem.code === 'string' ? problem.code : undefined,
-      // The reference support looks up after a 5xx (10-dic): problemMessage checks its form before showing it.
-      traceId: typeof problem.traceId === 'string' ? problem.traceId : undefined,
+      // The reference support looks up after a 5xx (10-dic), kept only when it looks like one.
+      traceId: problemReference(problem) ?? undefined,
     });
   }
   if (response.status === 204) return null;
@@ -126,8 +140,7 @@ export async function uploadCommercialMedia(purpose, file) {
     // failure of the server its reference.
     if ([400, 413, 415].includes(response.status)) throw Object.assign(error, { code: 'media_rejected' });
     const problem = await response.json().catch(() => ({}));
-    throw Object.assign(error, { status: response.status,
-      traceId: typeof problem?.traceId === 'string' ? problem.traceId : undefined });
+    throw Object.assign(error, { status: response.status, traceId: problemReference(problem) ?? undefined });
   }
   return response.json();
 }
