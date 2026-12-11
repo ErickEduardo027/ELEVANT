@@ -1242,16 +1242,22 @@ test("hueco 3-J · crear y liberar cobertura y liberar un agente son idempotente
   await page.getByRole("navigation", { name: "Terminal y vista" })
     .getByRole("button", { name: `Terminal ${terminal!.code}`, exact: true }).click();
   const form = page.getByRole("form", { name: "Asignar posiciones" });
-  // The label wraps the select, so its text includes the options: select it by its accessible name.
+  // «Agente» is a list to type in (10-dic): the name, then Enter. The agent is free in their terminal (their coverages
+  // were released above), so the option can be chosen; the field then shows the name.
   const agents = form.getByRole("combobox", { name: "Agente", exact: true });
-  await agents.selectOption((await agents.locator("option").filter({ hasText: AGENT }).getAttribute("value"))!);
+  await agents.fill(AGENT);
+  await agents.press("Enter");
+  await expect(agents).toHaveValue(AGENT);
   // The chip names the stand as AVIAM Web shows it (N27): the seed's A01 is «A1».
   await form.getByRole("button", { name: shownStandCode(stand!.code), exact: true }).click();
   await snap(page, "fase3-hueco-3j-cobertura");
   await form.getByRole("button", { name: "Asignar posiciones" }).click();
   const row = page.getByRole("region", { name: "Coberturas del día" }).getByRole("listitem").filter({ hasText: AGENT });
   await expect(row).toBeVisible();
+  // «Liberar» asks first (10-dic): the dialog says what changes and starts on «Cancelar».
   await row.getByRole("button", { name: "Liberar" }).click();
+  await page.getByRole("alertdialog", { name: `Liberar la cobertura de ${AGENT}` })
+    .getByRole("button", { name: "Liberar", exact: true }).click();
   await expect(row).toHaveCount(0);
 
   // «Liberar agente» names the assignment OCC saw: a key needs it, another one is refused, the same key repeats it.

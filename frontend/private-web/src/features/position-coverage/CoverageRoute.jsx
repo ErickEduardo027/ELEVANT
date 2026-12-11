@@ -393,9 +393,10 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
               <p className="text-xs font-medium text-occ-muted">{t(looked ? 'form.covered.window' : 'form.covered.day')}</p>
               <ul aria-label={t(looked ? 'form.covered.window' : 'form.covered.day')} className="flex flex-col gap-1 text-xs text-occ-text">
                 {stands.filter(stand => covered.has(stand.standId)).map(stand => (
-                  <li key={stand.standId} className="flex flex-wrap items-center gap-1.5">
+                  // A text of two lines (two agents on one stand) wraps beside its plate, never under it.
+                  <li key={stand.standId} className="flex items-baseline gap-1.5">
                     <OccPlate kind="stand">{stand.code}</OccPlate>
-                    <span id={coveredNoteId(stand.standId)}>{covered.get(stand.standId).text}</span>
+                    <span id={coveredNoteId(stand.standId)} className="min-w-0">{covered.get(stand.standId).text}</span>
                   </li>
                 ))}
               </ul>

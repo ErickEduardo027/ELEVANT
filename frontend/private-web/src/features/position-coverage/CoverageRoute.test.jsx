@@ -43,7 +43,8 @@ const seniorBoard = { ...board, agents: [senior] };
 // Every case renders inside the OCC frame, whose shell channel brings the feed's announcements (contratos 2.7).
 let shell;
 beforeEach(() => { shell = createOccShellValue(); });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+// A reset drops the answers a case queued (`…Once`) and did not use too: a case that fails never changes the next one.
+afterEach(() => { cleanup(); vi.resetAllMocks(); });
 
 function InFrame({ children }) {
   return <OccShellTestProvider value={shell}>{children}</OccShellTestProvider>;
@@ -857,10 +858,11 @@ describe('who can take the coverage, for the hours typed (10-dic)', () => {
     expect(missingList(form).slice(0, 3)).toEqual(['Riley Ramp · DEV-RA-001: Turno 06:00–14:00: no cubre 15:00–18:00.',
       'Lucía Ramp · DEV-RA-003: Turno 06:00–14:00: no cubre 15:00–18:00.',
       'Pedro Ramp · DEV-RA-004: Turno 06:00–14:00: no cubre 15:00–18:00.']);
-    // Hours nobody's shift holds: the list says so.
+    // Hours nobody's shift holds: the open list says so (the combobox may also say it to a screen reader apart).
     type(from, '23:00');
     type(until, '23:30');
-    expect(within(form).getByText('Nadie tiene turno en ese horario.')).toBeInTheDocument();
+    expect(within(form).getAllByText('Nadie tiene turno en ese horario.')
+      .some(text => text.closest('[data-combobox-popup]'))).toBe(true);
     expect(missingToggle(form)).toHaveTextContent('¿Falta alguien? 6 sin turno en ese horario');
 
     // The hours typed are the coverage's window, sent as instants.
