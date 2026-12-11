@@ -68,7 +68,7 @@ El backend es un monolito modular entregable como un único proceso ASP.NET Core
 | --- | --- |
 | Target framework | Todos los proyectos heredan `net10.0` desde `Directory.Build.props`. |
 | SDK | `global.json` fija `10.0.300` y permite roll-forward a la última feature band estable compatible. |
-| Paquetes | Versiones centralizadas en `Directory.Packages.props`. |
+| Paquetes | Versiones centralizadas en `Directory.Packages.props`. *Posterior al commit verificado:* desde el 11 de diciembre de 2026 (rama `chore/dotnet-10-0-16`, sin desplegar) también fija las de los paquetes transitivos que nombra ([ADR-0002](../../docs/adr/0002-use-dotnet-10.md)). |
 | Restore | Cada proyecto mantiene `packages.lock.json`; CI activa locked mode. |
 | Compilación | Nullable, implicit usings, análisis recomendado, estilo y build determinista se configuran en la raíz. |
 | Arquitectura | Una prueba lee los `.csproj`, compara exactamente sus referencias y rechaza ciclos. |

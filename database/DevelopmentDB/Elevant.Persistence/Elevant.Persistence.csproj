@@ -16,6 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- These two only for their version: a direct reference also reaches the EF migrations bundle (ADR-0002). -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
