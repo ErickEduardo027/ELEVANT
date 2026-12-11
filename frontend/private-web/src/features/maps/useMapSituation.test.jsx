@@ -10,16 +10,20 @@ import { PUJ_ARP } from './core/cameraPresets';
 import { sampleTrajectory } from './kinematics/estimator';
 import { createAirfieldPictures } from './testing/airfieldPictures';
 import {
-  createAirPicture, createMapFlights, createTrafficScenario, TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_HEX as HEX,
-  TRAFFIC_NOON, TRAFFIC_STATION_ID,
+  createAirPicture, createCirclePicture, createMapFlights, createTrafficScenario, TRAFFIC_FLIGHT_KEY as KEY,
+  TRAFFIC_HEX as HEX, TRAFFIC_NOON, TRAFFIC_STATION_ID,
 } from './testing/trafficFixtures';
-import { airPictureDelayMs, MAP_PERMISSIONS, PING_MIN_INTERVAL_MS, useMapSituation } from './useMapSituation';
+import {
+  AIRFIELD_LOOK_AGE_MS, airPictureDelayMs, MAP_PERMISSIONS, PING_MIN_INTERVAL_MS, useMapSituation,
+} from './useMapSituation';
 
 const NOON = Date.parse(TRAFFIC_NOON);
 const ACCESS = administratorAccess('operations', DepartmentPermissionCodes.operations);
 const member = permissions => ({ ...ACCESS, kind: 'Member', canManageDepartmentUsers: false, permissions });
 const WITHOUT_MAP = member(ACCESS.permissions.filter(code => !MAP_PERMISSIONS.includes(code)));
 const refused = (status, code) => Object.assign(new Error('refused'), { status, code });
+// A server that reads only the whole circle, at its pace of 10 s.
+const atServerPace = () => createTrafficScenario({ picture: createCirclePicture() });
 
 let visibility = 'visible';
 function setVisibility(state) {
@@ -65,7 +69,7 @@ afterEach(() => {
 
 describe('useMapSituation (contracts 1.3 and 2.7)', () => {
   it('asks the air picture with trails=short once, then none, every refreshAfterSeconds', async () => {
-    const { adapter, result, rerender } = setup();
+    const { adapter, result, rerender } = setup({}, { scenario: atServerPace() });
     await flush();
     expect(readsOf(adapter, 'airPicture').map(call => call.trails)).toEqual(['short']);
     expect(result.current.status).toBe('success');
@@ -121,33 +125,45 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     // The server reads the whole circle at −5 s, 5 s, 15 s… and the airfield from 3 s after each of those reads, until
     // the airfield reads stop at 30 s.
     const pictures = createAirfieldPictures({ airfieldUntil: NOON + 30_000 });
-    // The picture right after a read of the whole circle carries no airfield read: alone it would wait 10 s.
-    expect(airPictureDelayMs(pictures({ nowMs: NOON + 6_000 }))).toBe(10_000);
+    // The picture right after a read of the whole circle carries no airfield read: alone it would wait 5 s, until that
+    // read is 6 s old and can tell (11 December 2026).
+    expect(airPictureDelayMs(pictures({ nowMs: NOON + 6_000 }))).toBe(5_000);
     expect(airPictureDelayMs(pictures({ nowMs: NOON + 8_000 }))).toBe(2_000);
     const { adapter, result } = setup({}, { scenario: createTrafficScenario({ picture: pictures }) });
     await flush(75_000);
     // Every 2 s up to 50 s, held after the reads of the whole circle (6 s, 16 s, 26 s) by the airfield read seen before;
-    // the last one came at 28 s, so the read at 50 s, 22 s later, waits 10 s, as the next one.
+    // the last one came at 28 s, so the read at 50 s, 22 s later, is held no more. Its read of the whole circle is 5 s
+    // old, too young to tell: one more at 52 s, and then every 10 s.
     expect(readsOf(adapter, 'airPicture').map(call => call.at - NOON))
-      .toEqual([...Array.from({ length: 26 }, (_, index) => index * 2_000), 60_000, 70_000]);
+      .toEqual([...Array.from({ length: 27 }, (_, index) => index * 2_000), 62_000, 72_000]);
     expect(result.current.status).toBe('success');
   });
 
-  it('a new station starts the airfield pace again: its first picture without an airfield read waits 10 s', async () => {
+  it('a map opened right after a read of the whole circle asks again when that read is 6 s old, and then every 2 s (11 December 2026)', async () => {
+    // The server read the whole circle a second before the map opened; its airfield reads show from 3 s after it. With
+    // a wait of 10 s, the length of the server's own cycle, every read of the map would land in that same moment.
+    const { adapter } = setup({}, { scenario: createTrafficScenario({
+      picture: createAirfieldPictures({ circleFrom: NOON - 1_000 }) }) });
+    await flush(21_000);
+    expect(readsOf(adapter, 'airPicture').map(call => call.at - NOON))
+      .toEqual([0, AIRFIELD_LOOK_AGE_MS - 1_000, 7_000, 9_000, 11_000, 13_000, 15_000, 17_000, 19_000, 21_000]);
+  });
+
+  it('a new station starts the airfield pace again: its first picture, too young to tell, is asked again when its read of the whole circle is 6 s old', async () => {
     const { adapter, rerender } = setup({}, { scenario: createTrafficScenario({ picture: createAirfieldPictures() }) });
     await flush(5_500);
     expect(readsOf(adapter, 'airPicture').map(call => call.at - NOON)).toEqual([0, 2_000, 4_000]);
     // The other station's first picture comes half a second after a read of the whole circle (at 5 s), with no airfield
-    // read yet; the one the first station saw at 4 s does not hold its pace.
+    // read yet; the one the first station saw at 4 s does not hold its pace (it would ask again at 7.5 s).
     const other = '5a000000-0000-4000-8000-000000000002';
     rerender({ stationId: other, service: adapter });
     await flush(11_000);
     expect(readsOf(adapter, 'airPicture').filter(call => call.stationId === other).map(call => call.at - NOON))
-      .toEqual([5_500, 15_500]);
+      .toEqual([5_500, 11_000, 13_000, 15_000]);
   });
 
   it('pauses both reads while the tab is hidden and reads once when it shows again', async () => {
-    const { adapter, shell } = setup();
+    const { adapter, shell } = setup({}, { scenario: atServerPace() });
     await flush();
     const counts = () => ({ airPicture: countOf(adapter, 'airPicture'), mapFlights: countOf(adapter, 'mapFlights'),
       ping: countOf(adapter, 'ping') });
@@ -175,7 +191,7 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
   });
 
   it('re-reads the flights on occ_planning at most once every 3 s and every 60 s otherwise', async () => {
-    const { adapter, shell } = setup();
+    const { adapter, shell } = setup({}, { scenario: atServerPace() });
     await flush(10_000);
     expect(countOf(adapter, 'mapFlights')).toBe(1);
 
@@ -488,7 +504,7 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
   });
 
   it('pausing the render clock keeps reading', async () => {
-    const { result, adapter } = setup();
+    const { result, adapter } = setup({}, { scenario: atServerPace() });
     await flush();
     const { renderClock, telemetry } = result.current;
     const demoId = `f:${KEY.demoArrival}`;
@@ -501,7 +517,7 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     await flush(30_000);
     expect(countOf(adapter, 'airPicture')).toBe(4);
     expect(result.current.picture.serverTime).toBe(NOON + 30_000);
-    expect(result.current.situation.byId.get(`f:${KEY.arrival}`).ageS).toBe(4);
+    expect(result.current.situation.byId.get(`f:${KEY.arrival}`).ageS).toBe(8);
     // ...while the map draws the paused instant: the telemetry the data block reads stays where it was.
     expect(renderClock.now()).toBe(NOON);
     expect(telemetry.getSnapshot().nowMs).toBe(NOON);
@@ -525,12 +541,12 @@ describe('useMapSituation (contracts 1.3 and 2.7)', () => {
     expect(haversineM(end, [drawn.lon, drawn.lat])).toBeLessThan(5);
     // «Pausar movimiento» holds the map at noon: a later read cuts the trail where the paused map still draws it.
     act(() => result.current.renderClock.pause());
-    await flush(10_000);
-    expect(result.current.picture.serverTime).toBe(NOON + 10_000);
+    await flush(12_000);
+    expect(result.current.picture.serverTime).toBe(NOON + 12_000);
     expect(trailEnd()).toEqual(end);
     // Resumed, the next read cuts it at the instant drawn then, past that fix.
     act(() => result.current.renderClock.resume());
-    await flush(10_000);
+    await flush(12_000);
     expect(haversineM(trailEnd(), end)).toBeGreaterThan(250);
   });
 });

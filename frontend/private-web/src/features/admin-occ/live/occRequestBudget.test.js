@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CONSOLE_READS } from '../../dashboard/noc/consoleReads';
 import {
-  AIRFIELD_PACE_HOLD_MS, AIRFIELD_PICTURE_POLL_MS, airfieldSeenAtOf, airPictureDelayMs, MAP_SITUATION_READS,
+  AIRFIELD_LOOK_AGE_MS, AIRFIELD_PACE_HOLD_MS, AIRFIELD_PICTURE_POLL_MS, airfieldSeenAtOf, airPictureDelayMs,
+  MAP_SITUATION_READS,
 } from '../../maps/useMapSituation';
 import { occMountedFiles, readSource } from '../../../styles/occSourceScan';
 import { REGION_WEATHER_READS, regionWeatherDelayMs, regionWeatherPollMs } from '../../weather/useRegionWeather';
@@ -430,8 +431,9 @@ describe('OCC request budget', () => {
     expect(airfieldSeenAtOf(circle)).toBeNull();
     expect(airfieldSeenAtOf(circle, seenAt)).toBe(seenAt);
     expect(airfieldSeenAtOf(picture(8, 5, 7.5), seenAt)).toBe(Date.parse(at(8)));
-    // Alone that picture asks again in 10 s; after an airfield read seen up to 20 s before it, in 2 s.
-    expect(airPictureDelayMs(circle)).toBe(10_000);
+    // Alone that picture cannot tell whether the server reads the airfield: it asks again when its read of the whole
+    // circle is 6 s old (the next case); after an airfield read seen up to 20 s before it, in 2 s.
+    expect(airPictureDelayMs(circle)).toBe(5_000);
     expect(airPictureDelayMs(circle, 0, seenAt)).toBe(AIRFIELD_PICTURE_POLL_MS);
     expect(airPictureDelayMs(picture(24, 15, 14.5), 0, seenAt)).toBe(AIRFIELD_PICTURE_POLL_MS);
     expect(airPictureDelayMs(picture(24.5, 15, 14.5), 0, seenAt)).toBe(10_000);
@@ -442,6 +444,25 @@ describe('OCC request budget', () => {
     expect(airPictureDelayMs(circle, 1, seenAt)).toBe(20_000);
     expect(airPictureDelayMs(picture(3, -5, -5.5), 0, seenAt)).toBe(10_000);
     expect(airPictureDelayMs(null, 0, seenAt)).toBe(10_000);
+  });
+
+  it('a picture too young to tell whether the server reads the airfield is asked again when it can (11 December 2026)', () => {
+    expect(AIRFIELD_LOOK_AGE_MS).toBe(6_000);
+    const aged = (ageMs, fields = {}) => ({ status: 'Live', refreshAfterSeconds: 10, observedAt: '2026-12-11T15:00:00.000Z',
+      serverTime: new Date(Date.parse('2026-12-11T15:00:00.000Z') + ageMs).toISOString(),
+      aircraft: [{ positionAt: '2026-12-11T14:59:59.000Z' }], ...fields });
+    // When its read of the whole circle is 6 s old, and never sooner than the airfield pace.
+    expect([0, 1_000, 3_500, 4_500, 5_999].map(ageMs => airPictureDelayMs(aged(ageMs)))).toEqual([6_000, 5_000, 2_500, 2_000, 2_000]);
+    // From then on no airfield read came: the server's pace.
+    expect([6_000, 9_500, 40_000].map(ageMs => airPictureDelayMs(aged(ageMs)))).toEqual([10_000, 10_000, 10_000]);
+    // Without aircraft it cannot tell either; with an airfield read it already did.
+    expect(airPictureDelayMs(aged(1_000, { aircraft: [] }))).toBe(5_000);
+    expect(airPictureDelayMs(aged(1_000, { aircraft: [{ positionAt: '2026-12-11T15:00:00.500Z' }] }))).toBe(AIRFIELD_PICTURE_POLL_MS);
+    // Only a live picture at the usual pace; a failed read keeps its own wait, and a clock set back waits 10 s.
+    expect(airPictureDelayMs(aged(1_000, { status: 'Stale' }))).toBe(10_000);
+    expect(airPictureDelayMs(aged(1_000, { refreshAfterSeconds: 30 }))).toBe(30_000);
+    expect(airPictureDelayMs(aged(1_000), 1)).toBe(20_000);
+    expect(airPictureDelayMs(aged(-1_000))).toBe(10_000);
   });
 
   it('M3: with the 25 NM approach read the airfield pace is on almost always, and every map screen keeps within the budget', () => {

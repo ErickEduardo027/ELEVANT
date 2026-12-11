@@ -10,7 +10,9 @@ import { createRefreshScheduler } from '../admin-occ/live/refreshScheduler';
 import { createScreenRefresh } from '../admin-occ/live/useOccScreenRefresh';
 import { createOccShellValue, OccShellTestProvider } from '../admin-occ/shell/testing/occShellFixtures';
 import { createAirfieldPictures } from './testing/airfieldPictures';
-import { createTrafficScenario, TRAFFIC_NOON, TRAFFIC_STATION_ID } from './testing/trafficFixtures';
+import {
+  createCirclePicture, createTrafficScenario, TRAFFIC_NOON, TRAFFIC_STATION_ID,
+} from './testing/trafficFixtures';
 import { AIRFIELD_PICTURE_POLL_MS, MAP_SITUATION_READS, useMapSituation } from './useMapSituation';
 
 // The request budget of a map (contracts 2.7): one scripted demo minute (OCC_DEMO_MINUTE) replayed against the real hook
@@ -183,7 +185,7 @@ describe('the map within the OCC request budget (contracts 2.7)', () => {
     expect(MAP_SITUATION_READS.mapFlights.resources).toEqual(['occ_planning']);
     expect(MAP_SITUATION_READS.airPicture.resources).toEqual([]);
     const shell = createOccShellValue();
-    const adapter = mountMap(shell);
+    const adapter = mountMap(shell, createTrafficScenario({ picture: createCirclePicture() }));
     const hint = startShellObserver(() => {}, resources => shell.announce(resources));
     await replayDemoMinute(hint);
 
@@ -198,7 +200,7 @@ describe('the map within the OCC request budget (contracts 2.7)', () => {
   });
 
   it('Monitoreo de vuelos with the live map stays within the budget in a demo minute', async () => {
-    const { map, rest, total, byKey } = await replayMonitoring(createTrafficScenario());
+    const { map, rest, total, byKey } = await replayMonitoring(createTrafficScenario({ picture: createCirclePicture() }));
     expect(total, `${total} requests: ${JSON.stringify(byKey)}`).toBeLessThanOrEqual(OCC_REQUEST_BUDGET.demo);
     // The map adds its own reads only: the screen as it is today keeps every request it sends.
     expect(map.length).toBeLessThanOrEqual(16);

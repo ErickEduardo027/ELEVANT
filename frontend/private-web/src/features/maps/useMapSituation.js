@@ -82,6 +82,14 @@ export const AIRFIELD_PICTURE_POLL_MS = 2_000;
  */
 export const AIRFIELD_PACE_HOLD_MS = 20_000;
 
+/**
+ * How old the server's read of the whole circle has to be, in server time, for a picture without airfield reads to mean
+ * that none come (11 December 2026). The first airfield read goes out 2 s after it and its aircraft arrive a few seconds
+ * late, so a younger picture cannot tell yet: the map asks again when that read is this old. It waited 10 s, almost the
+ * length of the server's own cycle, so a map opened in that moment kept landing in it, at 10 s for a minute or two.
+ */
+export const AIRFIELD_LOOK_AGE_MS = 6_000;
+
 const instantMs = value => (typeof value === 'number' ? value : (typeof value === 'string' ? Date.parse(value) : Number.NaN));
 
 // A live picture at the usual pace: the only one the airfield pace applies to.
@@ -120,16 +128,28 @@ function airfieldPace(picture, airfieldSeenAt) {
   return elapsed >= 0 && elapsed <= AIRFIELD_PACE_HOLD_MS;
 }
 
+// What is left until a picture at the usual pace can tell whether the server reads the airfield (AIRFIELD_LOOK_AGE_MS);
+// 0 when it already can. A picture that came in the first moments after a read of the whole circle cannot.
+function airfieldLookMs(picture) {
+  if (!atUsualPace(picture)) return 0;
+  const age = instantMs(picture.serverTime) - instantMs(picture.observedAt);
+  return age >= 0 && age < AIRFIELD_LOOK_AGE_MS ? Math.max(AIRFIELD_PICTURE_POLL_MS, AIRFIELD_LOOK_AGE_MS - age) : 0;
+}
+
 /**
  * The pace of the air picture: the `refreshAfterSeconds` of its last answer, never faster (10 s before the first one);
  * every 2 s while a live picture at the usual pace carries the server's airfield reads (CN-31) and, from 10 December
  * 2026, while one comes at most AIRFIELD_PACE_HOLD_MS after `airfieldSeenAt` (the server instant of the last picture
- * that carried them: airfieldSeenAtOf); after failed reads, twice as long for each failure, up to a minute.
+ * that carried them: airfieldSeenAtOf); one too young to tell whether they come is asked again as soon as it can
+ * (AIRFIELD_LOOK_AGE_MS); after failed reads, twice as long for each failure, up to a minute.
  */
 export function airPictureDelayMs(picture, failures = 0, airfieldSeenAt = null) {
   const asked = picture?.refreshAfterSeconds;
   const base = (Number.isFinite(asked) && asked > 0 ? asked : OCC_AIR_PICTURE_LIMITS.minRefreshSeconds) * 1_000;
-  if (!(failures > 0)) return airfieldPace(picture, airfieldSeenAt) ? Math.min(base, AIRFIELD_PICTURE_POLL_MS) : base;
+  if (!(failures > 0)) {
+    if (airfieldPace(picture, airfieldSeenAt)) return Math.min(base, AIRFIELD_PICTURE_POLL_MS);
+    return Math.min(base, airfieldLookMs(picture) || base);
+  }
   return Math.max(base, Math.min(base * 2 ** failures, OCC_AIR_PICTURE_LIMITS.maxRefreshSeconds * 1_000));
 }
 

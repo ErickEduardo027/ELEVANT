@@ -177,6 +177,16 @@ export function createAirPicture(overrides = {}) {
   return { ...pictureOfStatus(overrides.status ?? 'Live'), ...overrides };
 }
 
+/**
+ * The live picture of a server that reads the whole circle alone, 6 s after that read: the one above, all of it 4 s
+ * older. Old enough to say that no airfield read comes, so the map asks at the server's pace of 10 s; the one above,
+ * 2 s after its read, cannot tell yet, and the map asks again 4 s later (maps/useMapSituation.js: AIRFIELD_LOOK_AGE_MS).
+ */
+export function createCirclePicture() {
+  const live = pictureOfStatus('Live');
+  return { ...live, observedAt: trafficInstant(-6), ageSeconds: 6, aircraft: earlier(live.aircraft, 4) };
+}
+
 const AIRLINE = Object.freeze({ id: AIRLINE_ID, name: 'Zeta Air de prueba', iataCode: 'ZZ', icaoCode: 'ZZZ' });
 const MIA = Object.freeze({ iataCode: 'MIA', icaoCode: 'KMIA', name: 'Miami International', latitude: 25.7932,
   longitude: -80.2906 });
