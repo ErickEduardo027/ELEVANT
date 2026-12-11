@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import AppLink from '../../components/AppLink';
-import Toast from '../../components/Toast';
 import { useToast } from '../../hooks/useToast';
 import { useTranslation } from '../../i18n/LanguageScope';
 import { useOptionalDepartmentAccess } from '../access/DepartmentAccessContext';
@@ -8,51 +7,48 @@ import { createRefreshScheduler } from '../admin-occ/live/refreshScheduler';
 import { useOccShellChannel } from '../admin-occ/shell/occShellContext';
 import { useOccStation } from '../admin-occ/useOccStation';
 import { OCC_CLASSES } from '../occ-ui/classes';
-import OccButton from '../occ-ui/OccButton';
+import OccButton, { occButtonClass } from '../occ-ui/OccButton';
 import OccDataTable from '../occ-ui/OccDataTable';
 import OccEmptyState from '../occ-ui/OccEmptyState';
-import { OccComboboxField, OccSelectField, OccTextField, occControlClass } from '../occ-ui/OccField';
-import OccGlyph from '../occ-ui/OccGlyph';
+import { OccComboboxField, OccTextField } from '../occ-ui/OccField';
 import OccPanel, { OccRemoteView } from '../occ-ui/OccPanel';
 import OccPlate from '../occ-ui/OccPlate';
 import OccSegmented from '../occ-ui/OccSegmented';
 import OccStatusLegend from '../occ-ui/OccStatusLegend';
 import OccStatusPill from '../occ-ui/OccStatusPill';
+import OccToastStack from '../occ-ui/OccToastStack';
 import OccToolbar from '../occ-ui/OccToolbar';
 import { formatClock } from '../occ-ui/occTime';
 import { BUSINESS_TIME_ZONE, formatBusinessDate } from '../../services/businessDay';
 import { createCommandKeyHolder } from '../../services/commandKeys';
-import { isConflict } from '../../services/problemMessages';
 import { standDisplayCode } from '../../services/standCodes';
 import { stationDate } from '../../services/positionsMapService';
 import {
-  addOccStandConstraint, createOccCoverage, describeReasons, loadOccCoverage, releaseOccCoverage,
-  removeOccStandConstraint, updateOccStandAttributes, updateOccTerminalRules,
+  createOccCoverage, describeReasons, loadOccCoverage, releaseOccCoverage,
 } from '../../services/occCoverageService';
+import CoverageConfiguration from './CoverageConfiguration';
 import { CoverageWindowFields, MissingAgents, useCoverageChoices } from './CoverageChoices';
+import { CHECK, CHECKBOX, CoverageConfirm, CoverageProblem, MASTER_DETAIL, problemOf } from './CoverageParts';
 import { STANDS_WITHOUT_VEHICLE } from './coverageEligibility';
+import { dayWindowText, unavailableReason } from './coverageExplanations';
 import { coverageMessages } from './coverageMessages';
 import { orderCoverageBoard } from './coverageOrder';
+import {
+  coverageCandidate, coverageProblems, precheckProblems, refusedHeadline, standCoverage,
+} from './coverageProblems';
 
 // Template C of the design («Mesa de trabajo»): the toolbar with the page title and the date, the terminal and the view
-// as segmented controls, then the board at the left and the form docked at the right from 1280 px.
-const MASTER_DETAIL = 'grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]';
+// as segmented controls, then the board at the left and the form docked at the right from 1280 px (MASTER_DETAIL).
 // The states of the page without a board (loading, refused, failed, without terminals) sit on one panel slab.
 const STATE_SLAB = 'rounded-md border border-occ-line bg-occ-panel text-occ-text';
-// A check box on its label: the box in cyan once ticked (it is chosen), 32 px high with a mouse and 44 px on touch.
-const CHECK = 'inline-flex min-h-8 items-start gap-2 py-1.5 text-sm text-occ-text [@media(pointer:coarse)]:min-h-11';
-const CHECKBOX = 'mt-0.5 h-4 w-4 shrink-0 accent-occ-accent';
-// The same box inside a table row, beside its short word.
-const FLAG = 'inline-flex items-center gap-1.5 text-sm text-occ-text [@media(pointer:coarse)]:min-h-11';
-const FLAG_BOX = 'h-4 w-4 shrink-0 accent-occ-accent';
 // A stand to hand to the agent: a toggle with its code in the identifiers' face, chosen = cyan on its soft slab.
 const STAND_TOGGLE = 'inline-flex h-8 min-w-12 items-center justify-center gap-1 rounded border px-2 font-mono text-sm '
   + 'font-semibold [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11';
 const STAND_ON = 'border-occ-accent bg-occ-accent-soft text-occ-accent';
 const STAND_OFF = 'border-occ-line-strong text-occ-text hover:bg-occ-panel-raised';
-const LINK = 'font-semibold text-occ-accent underline underline-offset-2';
-const ROW_ERROR = 'flex items-start gap-1.5 text-xs text-occ-text';
-const ATTRIBUTE_KEYS = Object.freeze(['hasBoardingBridge', 'isRemote', 'maxAircraftSize', 'isActive']);
+// A stand someone already covers in those hours (10-dic): its joint is dashed, and the list under the stands says who
+// and until when.
+const STAND_COVERED = 'border-dashed';
 // The tone of each mark the boards draw, read by their pills and by their legends, so a legend shows the board's own
 // shapes: an attribute of a stand («Puente», «Estrecho») is a plain mark, the hollow circle; a deactivated stand is
 // out of service, the slashed circle; and a coverage that reinforces stands already covered is a plain mark too.
@@ -61,14 +57,13 @@ const MARK_TONES = Object.freeze({ attribute: 'neutral', inactive: 'muted', rein
   released: 'muted' });
 // How long a new coverage says «Recién asignada».
 const RECENT_MS = 8000;
-
-// An agent's shift or a coverage's window, «06:00–14:00» in the station's time.
-const shiftWindow = (start, end, locale) =>
-  `${formatClock(start, locale, BUSINESS_TIME_ZONE)}–${formatClock(end, locale, BUSINESS_TIME_ZONE)}`;
+// How long a notice of the screen stays in the OCC's stack (a command that went through).
+const NOTICE_MS = 6000;
 
 // G1: the dates in the station's time as AVIAM writes them (N36): «20/11/2026», and «20/11» before a window.
 const stationDay = value => formatBusinessDate(value, { timeZone: BUSINESS_TIME_ZONE });
 const stationDayMonth = value => stationDay(value).slice(0, 5);
+const standCodes = stands => stands.map(stand => standDisplayCode(stand.code)).join(', ');
 
 /** What a coverage covers, «20/11 06:00–14:00»; a window that ends the next day names both days. */
 function coveredWindow(t, coverage, locale) {
@@ -148,19 +143,27 @@ function withKnownEligibility(next, previous) {
   };
 }
 
-/** What a refused command breaks: the amber slab with its triangle, the service's sentence and each broken rule. */
-function Reasons({ error }) {
-  if (!error) return null;
-  const reasons = describeReasons(error.reasons, error.missingPermits);
-  return (
-    <div role="alert" className="flex items-start gap-2 rounded-md border border-occ-line bg-occ-warn-soft px-3 py-2 text-sm text-occ-text">
-      <OccGlyph name="attention" className="mt-0.5" />
-      <div className="min-w-0">
-        <p className="font-semibold">{error.message}</p>
-        {reasons.length > 0 && <ul className="mt-1 list-disc space-y-0.5 pl-5">{reasons.map(text => <li key={text}>{text}</li>)}</ul>}
-      </div>
-    </div>
-  );
+/**
+ * What a refused coverage says (10-dic). A refusal of the rules (422) names the stands, the agent and the hours, then
+ * each reason with the board's data: the board read after the refusal once it comes, so a stand another seat covered
+ * meanwhile is named with who covers it and until when. A 404 says what may have gone; any other failure is the
+ * service's sentence (a body the API would refuse names the field to check, «Revisa …»).
+ */
+function refusalOf(t, locale, { refusal, board, terminal }) {
+  const { failure, command, before } = refusal;
+  const candidate = coverageCandidate({ board, terminal, command, before });
+  if (failure?.status === 422 && failure.reasons?.length > 0) {
+    return {
+      message: refusedHeadline(t, locale, candidate),
+      items: coverageProblems(t, locale, { codes: failure.reasons, missingPermits: failure.missingPermits ?? [],
+        candidate, coverages: board.coverages, fallback: code => describeReasons([code])[0] ?? null }),
+    };
+  }
+  if (failure?.status === 404) {
+    return { message: t('problems.notFound', { agent: candidate.agentName ?? t('problems.theAgent'),
+      stands: standCodes(candidate.stands), terminal: terminal.code }) };
+  }
+  return problemOf(failure);
 }
 
 /** The conditions of the chosen agent, each with its glyph and its word: what blocks a coverage asks for attention. */
@@ -183,19 +186,51 @@ function AgentConditions({ agent }) {
 }
 
 /**
+ * Nobody has a shift that day at the station (10-dic): nothing to assign, so the panel says so, where the shifts are
+ * scheduled with the way to Planificación for the date, and who is not on the list and why when the board says it.
+ */
+function NoAgents({ board, date }) {
+  const { t, locale } = useTranslation(coverageMessages);
+  const access = useOptionalDepartmentAccess();
+  const unavailable = board.unavailableAgents ?? [];
+  return (
+    <div className="flex flex-col gap-3 p-3">
+      <OccEmptyState title={t('form.noAgents')} description={t('missingAgents.howTo')}
+        action={access?.can('operations.planning.read') ? (
+          <AppLink href={`/admin-occ/planning?date=${encodeURIComponent(date)}`} className={occButtonClass()}>
+            {t('missingAgents.planning')}
+          </AppLink>
+        ) : null} />
+      {unavailable.length > 0 && (
+        <ul aria-label={t('missingAgents.label')} className="flex flex-col gap-1 text-xs text-occ-muted">
+          {unavailable.map(item => (
+            <li key={item.agentId}>
+              <span className="font-semibold text-occ-text">{item.name}</span> · {item.employeeNumber}:{' '}
+              {unavailableReason(t, locale, item, date)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
  * Form to hand an agent their stands for the shift, or for some hours of it («Desde», «Hasta», 10-dic); the server
  * applies Pillier's rules. The form already applies them with the board (coverageEligibility.js): «Agente» lists first
  * who is available for those hours, explains on each of the others what they lack, and «¿Falta alguien?» says who is
- * not in the list and why. One intent keeps its Idempotency-Key while OCC retries the same coverage after an uncertain
- * answer (3-J), so a lost answer never turns into «El agente ya cubre posiciones en ese horario».
+ * not in the list and why. «Asignar posiciones» says everything the coverage still lacks, by name (coverageProblems.js),
+ * the stands someone already covers are marked with who and until when, and a refusal names the stands, the agent and
+ * the hours. One intent keeps its Idempotency-Key while OCC retries the same coverage after an uncertain answer (3-J),
+ * so a lost answer never turns into «El agente ya cubre posiciones en ese horario».
  */
 function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
-  const { t } = useTranslation(coverageMessages);
-  // The shifts, coverages and hours of the form are those of the board's date: what it sends is what it shows, even
-  // while the board of a date just picked is on its way.
+  const { t, locale } = useTranslation(coverageMessages);
+  // The shifts, coverages and hours of the form are those of the board's date: what it sends is what it shows.
   const date = board.date ?? shownDate;
   const bridgeMarkId = useId();
   const limitId = useId();
+  const coveredId = useId();
   const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId && stand.isActive);
   const [agentId, setAgentId] = useState('');
   const [picked, setSelected] = useState([]);
@@ -206,7 +241,8 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
   const [until, setUntil] = useState('');
   const [missingOpen, setMissingOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  // The last refused attempt: `{ failure, command, before }`, said with the board on screen (refusalOf).
+  const [refusal, setRefusal] = useState(null);
   const creation = useRef(createCommandKeyHolder());
   // An agent or a mentor a re-read no longer lists is no longer chosen: the form never sends what it does not show.
   const agent = board.agents.find(item => item.agentId === agentId) ?? null;
@@ -222,6 +258,22 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
   const { span, agentOptions, missing, knowsUnavailable, readsHours, mentorOptions } = useCoverageChoices({ board,
     terminal, date, from, until, standIds: selected, agentId: chosenAgentId });
   const windowBlocks = span.typed && span.problem !== null;
+  // What the form would send. Typed hours are the window; without them the server takes the agent's whole shift. The
+  // vehicle goes only where it is asked for: one typed for three stands is never sent with two (10-dic).
+  const command = { stationId: board.stationId, date, agentId: chosenAgentId, terminalId: terminal.terminalId,
+    standIds: selected, startsAt: span.typed ? span.startsAt : null, endsAt: span.typed ? span.endsAt : null,
+    mentorAgentId: chosenMentorId || null, vehicleCode: needsVehicle ? vehicle.trim() || null : null,
+    isReinforcement: reinforcement };
+  const candidate = coverageCandidate({ board, terminal, command });
+  // PositionCoveragePolicy with the board, once an agent and valid hours are chosen: each thing still missing, by name.
+  const problems = chosenAgentId && !windowBlocks ? precheckProblems(t, locale, { candidate, coverages: board.coverages })
+    : [];
+  const blocked = !chosenAgentId || selected.length === 0 || windowBlocks || problems.length > 0;
+  // The stands someone covers in the hours typed or the chosen agent's shift; with neither, that day.
+  const looked = !windowBlocks && span.startsAt ? { startsAt: span.startsAt, endsAt: span.endsAt } : null;
+  const covered = standCoverage(t, locale, { stands, coverages: board.coverages, window: looked, date });
+  const coveredNoteId = standId => `${coveredId}-${standId}`;
+  const refused = refusal ? refusalOf(t, locale, { refusal, board, terminal }) : null;
   const toggle = id => setSelected(() => {
     if (selected.includes(id)) return selected.filter(item => item !== id);
     return selected.length >= max ? selected : [...selected, id];
@@ -233,38 +285,41 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
       setSelected([]);
       setMentorId('');
       setVehicle('');
-      setError(null);
+      setRefusal(null);
     }
     setAgentId(id);
   };
 
   const submit = async event => {
     event.preventDefault();
-    if (!chosenAgentId || selected.length === 0 || windowBlocks) return;
+    if (blocked) return;
     setBusy(true);
-    setError(null);
-    // Typed hours are the window; without them the server takes the agent's whole shift.
-    const command = { stationId: board.stationId, date, agentId: chosenAgentId, terminalId: terminal.terminalId,
-      standIds: selected, startsAt: span.typed ? span.startsAt : null, endsAt: span.typed ? span.endsAt : null,
-      mentorAgentId: chosenMentorId || null, vehicleCode: vehicle.trim() || null, isReinforcement: reinforcement };
+    setRefusal(null);
     try {
       const result = await creation.current.run('create', command,
         key => createOccCoverage(command, { idempotencyKey: key }));
       // CN-43: the notice names the agent and the stands as the form showed them, before the form is cleared.
-      const standCodes = stands.filter(stand => selected.includes(stand.standId))
-        .map(stand => standDisplayCode(stand.code)).join(', ');
       const notice = t(selected.length === 1 ? 'form.assignedOne' : 'form.assigned',
-        { stands: standCodes, agent: agent?.name ?? '' });
+        { stands: standCodes(candidate.stands), agent: agent?.name ?? '' });
       setSelected([]); setMentorId(''); setVehicle(''); setReinforcement(false); setAgentId('');
       onDone(result, notice);
     } catch (failure) {
-      setError(failure);
+      setRefusal({ failure, command, before: candidate });
       // CN-11: what stays chosen is a valid selection (`selected` is already within the terminal's rules).
       setSelected(selected);
-      // The board changed meanwhile: it is read again before a new intent.
-      if (failure?.status === 409) onStale?.();
+      // The board said yes and the server no, or something moved meanwhile: the board is read again before a new
+      // intent, and the refusal is said with what that read brings.
+      if ([404, 409, 422].includes(failure?.status)) onStale?.();
     } finally { setBusy(false); }
   };
+
+  if (board.agents.length === 0) {
+    return (
+      <OccPanel title={t('form.label')} meta={t('terminal', { code: terminal.code })}>
+        <NoAgents board={board} date={date} />
+      </OccPanel>
+    );
+  }
 
   const rules = terminal.requiresBridgeQualification ? 'form.rulesWithBridge' : 'form.rules';
   const footer = (
@@ -289,15 +344,17 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
             <div className="flex flex-wrap gap-1.5">
               {stands.map(stand => {
                 const on = selected.includes(stand.standId);
-                const blocked = !on && atLimit;
+                const limited = !on && atLimit;
+                const note = covered.get(stand.standId);
                 // The name is the stand's code alone, as the map draws it (N27: the seed's A01 is A1; the cycle E2E
-                // presses it); the bridge mark describes it.
+                // presses it); the bridge mark and who covers it describe it.
                 return (
                   <button key={stand.standId} type="button" aria-pressed={on} onClick={() => toggle(stand.standId)}
-                    disabled={blocked}
-                    aria-describedby={[stand.hasBoardingBridge ? bridgeMarkId : null, blocked ? limitId : null]
+                    disabled={limited} title={note?.text}
+                    aria-describedby={[stand.hasBoardingBridge ? bridgeMarkId : null,
+                      note ? coveredNoteId(stand.standId) : null, limited ? limitId : null]
                       .filter(Boolean).join(' ') || undefined}
-                    className={`${STAND_TOGGLE} ${on ? STAND_ON : STAND_OFF} disabled:cursor-not-allowed disabled:opacity-40`}>
+                    className={`${STAND_TOGGLE} ${on ? STAND_ON : STAND_OFF} ${note ? STAND_COVERED : ''} disabled:cursor-not-allowed disabled:opacity-40`}>
                     {standDisplayCode(stand.code)}{stand.hasBoardingBridge ? <span aria-hidden="true">⌁</span> : null}
                   </button>
                 );
@@ -310,6 +367,19 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
           {stands.some(stand => stand.hasBoardingBridge) && (
             <p className="text-xs text-occ-muted"><span aria-hidden="true">⌁ </span><span id={bridgeMarkId}>{t('form.bridgeMark')}</span></p>
           )}
+          {covered.size > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-xs font-medium text-occ-muted">{t(looked ? 'form.covered.window' : 'form.covered.day')}</p>
+              <ul aria-label={t(looked ? 'form.covered.window' : 'form.covered.day')} className="flex flex-col gap-1 text-xs text-occ-text">
+                {stands.filter(stand => covered.has(stand.standId)).map(stand => (
+                  <li key={stand.standId} className="flex flex-wrap items-center gap-1.5">
+                    <OccPlate kind="stand">{stand.code}</OccPlate>
+                    <span id={coveredNoteId(stand.standId)}>{covered.get(stand.standId).text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </fieldset>
         {/* 2-N23: a mentor who is junior, absent, without a current airport permit or without a shift that holds the
             window cannot accompany anyone: each says why. */}
@@ -318,19 +388,19 @@ function CoverageForm({ board, terminal, date: shownDate, onDone, onStale }) {
             placeholder={t('form.mentorPlaceholder')} clearable />
         )}
         {needsVehicle && (
-          <OccTextField label={t('form.vehicle')} value={vehicle} maxLength={32} onChange={event => setVehicle(event.target.value)}
-            placeholder={t('form.vehiclePlaceholder')} hint={t('form.vehicleHint', { stands: STANDS_WITHOUT_VEHICLE })} />
+          <OccTextField label={t('form.vehicle')} value={vehicle} maxLength={32} required
+            onChange={event => setVehicle(event.target.value)} placeholder={t('form.vehiclePlaceholder')}
+            hint={t('form.vehicleHint', { stands: STANDS_WITHOUT_VEHICLE })} />
         )}
         <label className={CHECK}>
           <input type="checkbox" className={CHECKBOX} checked={reinforcement} onChange={event => setReinforcement(event.target.checked)} />
           {t('form.reinforcement')}
         </label>
-        <Reasons error={error} />
+        {refused ? <CoverageProblem {...refused} /> : null}
         <div className="flex flex-col items-start gap-1">
-          <OccButton type="submit" variant="primary" busy={busy} busyLabel={t('form.saving')}
-            disabled={!chosenAgentId || selected.length === 0 || windowBlocks}
+          <OccButton type="submit" variant="primary" busy={busy} busyLabel={t('form.saving')} disabled={blocked}
             disabledReason={[!chosenAgentId && t('form.missing.agent'), selected.length === 0 && t('form.missing.stands'),
-              windowBlocks && t('form.missing.window')]}>
+              windowBlocks && t('form.missing.window'), ...problems]}>
             {t('form.submit')}
           </OccButton>
         </div>
@@ -349,11 +419,14 @@ function Lines({ items, render }) {
  * The terminal's stands with who covers each, for when («Cubre») and since when and by whom («Asignada», G1), and the
  * coverages of the day with their «Liberar». `order` is «Posición» (`stand`) or «Asignación más reciente» (`recent`);
  * `recentIds` are the coverages OCC has just assigned; with `showReleased` the released coverages of the day follow.
+ * 10-dic: «Liberar» asks first and says what changes, waits for the answer and confirms it (`notify`); a coverage that
+ * crosses midnight says on which day it ends, «23:00 → 08:00 (+1)».
  */
 function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds, showReleased, onShowReleasedChange,
-  onChange, onReleased, onStale }) {
+  onChange, onReleased, onStale, notify }) {
   const { t, locale } = useTranslation(coverageMessages);
-  const [error, setError] = useState(null);
+  // The coverage «Liberar» asks about: `{ item, busy, problem }`.
+  const [releasing, setReleasing] = useState(null);
   const releases = useRef(createCommandKeyHolder());
   const isRecent = coverage => recentIds.has(coverage.id);
   const rankOf = coverage => ({ recent: isRecent(coverage) ? 1 : 0, at: instantOrNone(coverage.assignedAt) });
@@ -374,18 +447,27 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
   const stands = order === 'recent' ? [...standsOfTerminal].sort(byRecentAssignment(standRank)) : standsOfTerminal;
   const released = showReleased ? (board.releasedCoverages ?? []).filter(item => item.terminalId === terminal.terminalId) : [];
   const coverages = [...(order === 'recent' ? [...active].sort(byRecentAssignment(rankOf)) : active), ...released];
+  // What a coverage is, in the words of «Liberar»: who, which stands and when.
+  const describe = item => ({ agent: item.agentName, stands: standCodes(item.stands), window: dayWindowText(locale, item, date) });
   // A release retried after an uncertain answer keeps its key and answers the board again (3-J).
-  const release = async coverage => {
-    setError(null);
+  const release = async () => {
+    const { item } = releasing;
+    setReleasing(value => ({ ...value, busy: true, problem: null }));
     try {
-      onChange(await releases.current.run('release', [coverage.id, date],
-        key => releaseOccCoverage(coverage.id, date, { idempotencyKey: key })));
+      onChange(await releases.current.run('release', [item.id, date],
+        key => releaseOccCoverage(item.id, date, { idempotencyKey: key })));
+      setReleasing(null);
+      notify(t('coverages.releaseDialog.done', describe(item)));
       onReleased?.();
     } catch (failure) {
-      setError(failure);
-      if (failure?.status === 409) onStale?.();
+      const message = failure?.status === 404 ? t('coverages.releaseDialog.notFound', { agent: item.agentName })
+        : failure?.message;
+      setReleasing(value => value && { ...value, busy: false, problem: problemOf(failure, message) });
+      // Released or changed meanwhile: the board is read again.
+      if (failure?.status === 404 || failure?.status === 409) onStale?.();
     }
   };
+  const closeRelease = () => setReleasing(value => (value?.busy ? value : null));
   const meta = t('terminal', { code: terminal.code });
   const anyRecent = active.some(isRecent);
   // Each board's legend, in its header (contratos 2.4): the marks it draws, with the shape and the word of its pills.
@@ -469,8 +551,9 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
       ),
     },
     {
-      key: 'window', header: t('coverages.columns.window'), width: '7.5rem', mono: true,
-      render: item => <span className="whitespace-nowrap">{shiftWindow(item.startsAt, item.endsAt, locale)}</span>,
+      // 10-dic: a window inside the day, «06:00–14:00»; one that crosses midnight, «23:00 → 08:00 (+1)».
+      key: 'window', header: t('coverages.columns.window'), width: '9rem', mono: true,
+      render: item => <span className="whitespace-nowrap">{dayWindowText(locale, item, date)}</span>,
     },
     {
       // G1: when and by whom OCC assigned it, and a released one when and by whom it was released.
@@ -500,7 +583,7 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
       key: 'release', header: '', width: '6rem', align: 'end',
       // A released coverage is history: it is not released again.
       render: item => (item.releasedAt ? null
-        : <OccButton size="sm" onClick={() => void release(item)}>{t('coverages.release')}</OccButton>),
+        : <OccButton size="sm" onClick={() => setReleasing({ item, busy: false, problem: null })}>{t('coverages.release')}</OccButton>),
     }] : []),
   ];
 
@@ -520,188 +603,15 @@ function CoverageBoard({ board, terminal, date, order, onOrderChange, recentIds,
         <OccDataTable caption={t('board.title')} columns={standColumns} rows={stands} getRowId={stand => stand.standId} />
       </OccPanel>
       <OccPanel title={t('coverages.title')} meta={meta} actions={coverageLegend}>
-        {error ? <div className="p-3 pb-0"><Reasons error={error} /></div> : null}
         <OccDataTable as="list" caption={t('coverages.title')} columns={coverageColumns} rows={coverages}
           emptyState={<OccEmptyState title={t('coverages.empty')} description={t('coverages.about')} />} />
       </OccPanel>
-    </div>
-  );
-}
-
-// A stand's row as the board has it now: a new version, a change here or in «Datos maestros», starts the row's draft
-// and its intent again from the board.
-const standSignature = stand => [stand.standId, stand.version, stand.hasBoardingBridge, stand.isRemote,
-  stand.maxAircraftSize, stand.isActive].join('|');
-
-/**
- * The attributes of the terminal's stands (2-A), one editable row each. The change carries the stand's version on the
- * board, the one «Datos maestros» shows, and the intent's key of that row: a retry after no answer replays the first
- * result. A stand changed meanwhile, here or in «Datos maestros», reads the board again; the row's error is kept by the
- * stand, so it survives that re-read.
- */
-function StandAttributes({ stands, date, onChange, onStale }) {
-  const { t } = useTranslation(coverageMessages);
-  const [drafts, setDrafts] = useState({});
-  const [errors, setErrors] = useState({});
-  const intents = useRef(new Map());
-  const draftOf = stand => drafts[standSignature(stand)] ?? stand;
-  const edit = (stand, change) => {
-    const signature = standSignature(stand);
-    setDrafts(all => ({ ...all, [signature]: { ...(all[signature] ?? stand), ...change } }));
-  };
-  const intentOf = stand => {
-    const signature = standSignature(stand);
-    if (!intents.current.has(signature)) intents.current.set(signature, createCommandKeyHolder());
-    return intents.current.get(signature);
-  };
-  const save = async stand => {
-    const draft = draftOf(stand);
-    setErrors(all => ({ ...all, [stand.standId]: null }));
-    const attributes = { date, hasBoardingBridge: draft.hasBoardingBridge, isRemote: draft.isRemote,
-      maxAircraftSize: draft.maxAircraftSize ?? null, isActive: draft.isActive, expectedVersion: stand.version };
-    try {
-      onChange(await intentOf(stand).run('stand-attributes', attributes,
-        key => updateOccStandAttributes(stand.standId, attributes, key)));
-    } catch (failure) {
-      setErrors(all => ({ ...all, [stand.standId]: failure }));
-      if (isConflict(failure)) onStale();
-    }
-  };
-  const flag = (stand, key, label) => (
-    <label className={FLAG}>
-      <input type="checkbox" className={FLAG_BOX} checked={draftOf(stand)[key]}
-        onChange={event => edit(stand, { [key]: event.target.checked })} />
-      {label}
-    </label>
-  );
-
-  const columns = [
-    { key: 'stand', header: t('configuration.attributes.columns.stand'), width: '6rem', render: stand => <OccPlate kind="stand">{stand.code}</OccPlate> },
-    {
-      key: 'attributes', header: t('configuration.attributes.columns.attributes'), width: '18rem',
-      render: stand => (
-        <span className="flex flex-wrap items-center gap-x-4">
-          {flag(stand, 'hasBoardingBridge', t('configuration.attributes.bridge'))}
-          {flag(stand, 'isRemote', t('configuration.attributes.remote'))}
-          {flag(stand, 'isActive', t('configuration.attributes.active'))}
-        </span>
-      ),
-    },
-    {
-      key: 'size', header: t('configuration.attributes.columns.size'), width: '11rem',
-      render: stand => (
-        <select aria-label={t('configuration.attributes.size', { code: standDisplayCode(stand.code) })}
-          className={`${occControlClass({ kind: 'select' })} w-40`} value={draftOf(stand).maxAircraftSize ?? ''}
-          onChange={event => edit(stand, { maxAircraftSize: event.target.value || null })}>
-          <option value="">{t('configuration.attributes.anySize')}</option>
-          {Object.entries(t('sizes')).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      ),
-    },
-    {
-      key: 'change', header: '',
-      render: stand => {
-        const draft = draftOf(stand);
-        const error = errors[stand.standId];
-        return (
-          <span className="flex flex-col items-start gap-1">
-            {ATTRIBUTE_KEYS.some(key => draft[key] !== stand[key]) && (
-              <OccButton size="sm" onClick={() => void save(stand)}>{t('configuration.attributes.save')}</OccButton>
-            )}
-            {error && (
-              <span role="alert" className={ROW_ERROR}>
-                <OccGlyph name="attention" className="mt-px" />
-                <span className="min-w-0">{error.message}</span>
-              </span>
-            )}
-          </span>
-        );
-      },
-    },
-  ];
-  return <OccDataTable caption={t('configuration.attributes.title')} columns={columns} rows={stands} getRowId={stand => stand.standId} />;
-}
-
-/** OCC loads the real PUJ layout here: stand attributes, terminal limits and combined stands. */
-function Configuration({ board, terminal, date, onChange, onStale }) {
-  const { t } = useTranslation(coverageMessages);
-  const access = useOptionalDepartmentAccess();
-  const [max, setMax] = useState(String(terminal.maxStandsPerAgent));
-  const [bridge, setBridge] = useState(terminal.requiresBridgeQualification);
-  const [rule, setRule] = useState({ standId: '', kind: 'Cancels', affectedStandId: '' });
-  const [error, setError] = useState(null);
-  const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId);
-  const kinds = t('kinds');
-  const run = async action => { setError(null); try { onChange(await action()); } catch (failure) { setError(failure); } };
-  const [linkBefore, linkAfter] = t('configuration.attributes.masterData').split('{link}');
-  return (
-    <div className={MASTER_DETAIL}>
-      <OccPanel title={t('configuration.attributes.title')}>
-        <div className="space-y-1 px-3 pt-3 text-xs text-occ-muted">
-          <p>{t('configuration.attributes.hint')}</p>
-          {access?.can('operations.master_data.read') && (
-            <p>{linkBefore}<AppLink href="/admin-occ/master-data" className={LINK}>{t('configuration.attributes.masterDataLink')}</AppLink>{linkAfter}</p>
-          )}
-        </div>
-        {/* A new version on the board (a change here or in «Datos maestros») starts the row again from it. */}
-        <StandAttributes stands={stands} date={date} onChange={onChange} onStale={onStale} />
-      </OccPanel>
-      <div className="flex min-w-0 flex-col gap-3">
-        <OccPanel title={t('configuration.rules.title')} meta={t('terminal', { code: terminal.code })}>
-          <div className="flex flex-wrap items-end gap-3 p-3">
-            <OccTextField type="number" label={t('configuration.rules.max')} className="w-56" min={1} max={6} value={max}
-              onChange={event => setMax(event.target.value)} />
-            <label className={CHECK}>
-              <input type="checkbox" className={CHECKBOX} checked={bridge} onChange={event => setBridge(event.target.checked)} />
-              {t('configuration.rules.bridge')}
-            </label>
-            <OccButton onClick={() => void run(() => updateOccTerminalRules(terminal.terminalId,
-              { date, maxStandsPerAgent: Number(max), requiresBridgeQualification: bridge }))}>
-              {t('configuration.rules.save')}
-            </OccButton>
-          </div>
-        </OccPanel>
-        <OccPanel title={t('configuration.combined.title')}>
-          <div className="flex flex-col gap-3 p-3">
-            <p className="text-xs text-occ-muted">{t('configuration.combined.hint')}</p>
-            {board.constraints.length > 0 && (
-              <ul className="divide-y divide-occ-line">
-                {board.constraints.map(item => (
-                  <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5 text-sm">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <OccPlate kind="stand">{item.standCode}</OccPlate>
-                      <span>{kinds[item.kind]}</span>
-                      <OccPlate kind="stand">{item.affectedStandCode}</OccPlate>
-                    </span>
-                    <OccButton size="sm" onClick={() => void run(() => removeOccStandConstraint(item.id, date))}>
-                      {t('configuration.combined.remove')}
-                    </OccButton>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="flex flex-wrap items-end gap-2">
-              {[['standId', t('configuration.combined.when')], ['affectedStandId', t('configuration.combined.then')]].map(([key, label]) => (
-                <OccSelectField key={key} label={label} className="w-28" value={rule[key]}
-                  onChange={event => setRule(value => ({ ...value, [key]: event.target.value }))}>
-                  <option value="">{t('configuration.combined.none')}</option>
-                  {board.stands.map(stand => <option key={stand.standId} value={stand.standId}>{standDisplayCode(stand.code)}</option>)}
-                </OccSelectField>
-              ))}
-              <OccSelectField label={t('configuration.combined.effect')} className="w-44" value={rule.kind}
-                onChange={event => setRule(value => ({ ...value, kind: event.target.value }))}>
-                <option value="Cancels">{t('configuration.combined.effects.Cancels')}</option>
-                <option value="NarrowbodyOnly">{t('configuration.combined.effects.NarrowbodyOnly')}</option>
-              </OccSelectField>
-              <OccButton disabled={!rule.standId || !rule.affectedStandId || rule.standId === rule.affectedStandId}
-                onClick={() => void run(() => addOccStandConstraint({ date, ...rule }))}>
-                {t('configuration.combined.add')}
-              </OccButton>
-            </div>
-          </div>
-        </OccPanel>
-        <Reasons error={error} />
-      </div>
+      {/* Outside the list: the dialog is fixed to the screen, and the list's container would hold it. */}
+      <CoverageConfirm open={releasing !== null} busy={releasing?.busy === true} problem={releasing?.problem}
+        title={releasing ? t('coverages.releaseDialog.title', { agent: releasing.item.agentName }) : ''}
+        body={releasing ? t('coverages.releaseDialog.body', describe(releasing.item)) : ''}
+        confirmLabel={t('coverages.releaseDialog.confirm')} busyLabel={t('coverages.releaseDialog.busy')}
+        onConfirm={() => void release()} onClose={closeRelease} />
     </div>
   );
 }
@@ -709,6 +619,9 @@ function Configuration({ board, terminal, date, onChange, onStale }) {
 /**
  * «Cobertura de posiciones» (ADR-0030): which agent covers which stands during their shift, with
  * the rules OCC applies today (Pillier) checked by the API, and the stand configuration of PUJ.
+ * 10-dic: the board on screen is always the one of the station and date chosen (another date's never stands in for
+ * it, also when its read fails); a refresh that fails keeps it, dimmed, with the time it was read (staleSince); the
+ * screen's notices go to the OCC's toast stack, at the bottom of the work area.
  */
 export default function CoverageRoute() {
   const { t } = useTranslation(coverageMessages);
@@ -716,7 +629,9 @@ export default function CoverageRoute() {
   // The frame's stable channel: listening on it does not re-render the page when the live link or the notices move.
   const { subscribe } = useOccShellChannel();
   const [date, setDate] = useState(() => stationDate());
-  const [state, setState] = useState({ status: 'loading' });
+  // The last read: `{ key, status, board, error, fetchedAt, refreshFailed }`, `key` being the station and the date
+  // it was for.
+  const [state, setState] = useState({ key: null, status: 'loading' });
   const [terminalCode, setTerminalCode] = useState('A');
   const [tab, setTab] = useState('coverage');
   const [attempt, setAttempt] = useState(0);
@@ -730,9 +645,15 @@ export default function CoverageRoute() {
   const recentTimer = useRef(null);
   const { toasts, showToast, dismissToast } = useToast();
   useEffect(() => () => clearTimeout(recentTimer.current), []);
+  // What the screen confirms, as a notice of the OCC's stack.
+  const notify = useCallback(message => { showToast(message, 'success', NOTICE_MS); }, [showToast]);
+  const stack = useMemo(() => toasts.map(toast => ({ id: toast.id, message: toast.message,
+    priority: toast.tone === 'error' ? 'attention' : 'notice' })), [toasts]);
+  const key = station.stationId && date ? `${station.stationId}|${date}` : null;
 
   useEffect(() => {
     if (!station.stationId || !date) return undefined;
+    const readKey = `${station.stationId}|${date}`;
     const controller = new AbortController();
     let inFlight = false;
     const isHidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
@@ -744,12 +665,18 @@ export default function CoverageRoute() {
       inFlight = true;
       scheduler.started();
       return loadOccCoverage(station.stationId, date, { signal: controller.signal, includeReleased: showReleased })
-        .then(board => setState({ status: 'success', board: orderCoverageBoard(board) }))
+        .then(board => setState({ key: readKey, status: 'success', board: orderCoverageBoard(board),
+          fetchedAt: Date.now(), refreshFailed: false }))
         .catch(error => {
           if (error?.name === 'AbortError') return;
-          // Without access the view says so and offers no retry; another failure keeps the board on screen.
-          setState(value => error?.status === 403 ? { status: 'forbidden' }
-            : value.board ? value : { status: 'error', error });
+          setState(value => {
+            // Without access the view says so and offers no retry.
+            if (error?.status === 403) return { key: readKey, status: 'forbidden' };
+            // A refresh of the board on screen that fails keeps it, with the time it was read.
+            if (value.key === readKey && value.board) return { ...value, refreshFailed: true };
+            // A date (or a station) whose first read fails shows the failure, never another date's board.
+            return { key: readKey, status: 'error', error };
+          });
         })
         .finally(() => { inFlight = false; scheduler.settled(); });
     };
@@ -772,20 +699,28 @@ export default function CoverageRoute() {
   // from the tab's single account-change observer, the OCC frame's (contratos 2.7): the page opens none of its own.
   useEffect(() => subscribe(['occ_planning'], () => { announced.current(); }), [subscribe]);
 
-  const board = state.board;
+  // The read of the station and date chosen; until it comes, none (another date's board never stands in for it).
+  const current = state.key === key ? state : null;
+  const board = current?.board ?? null;
   useEffect(() => { shown.current = board; }, [board]);
   const terminal = useMemo(() => board?.terminals.find(item => item.code === terminalCode) ?? board?.terminals[0],
     [board, terminalCode]);
+  // The toolbar keeps the terminals and views of the station while another date is read.
+  const navBoard = board ?? (state.key?.startsWith(`${station.stationId}|`) ? state.board ?? null : null);
+  const navTerminal = navBoard?.terminals.find(item => item.code === terminalCode) ?? navBoard?.terminals[0];
   // A command answers the board without who assigned each coverage (G1) and without what explains each choice of the
-  // form (10-dic): what the last read said is kept.
-  const onChange = useCallback(next => setState(value => ({ status: 'success',
-    board: orderCoverageBoard(withKnownEligibility(withKnownAssignments(next, value.board), value.board)) })), []);
+  // form (10-dic): what the last read said is kept. One that answers after another date was chosen is left out.
+  const onChange = useCallback(next => setState(value => {
+    if (!next || !value.board || next.stationId !== value.board.stationId || next.date !== value.board.date) return value;
+    return { ...value, status: 'success', fetchedAt: Date.now(), refreshFailed: false,
+      board: orderCoverageBoard(withKnownEligibility(withKnownAssignments(next, value.board), value.board)) };
+  }), []);
   // A refused change because the data moved meanwhile reads the board again before a new attempt.
   const onStale = useCallback(() => { void live.current(); }, []);
   // G1: the coverages a creation added say «Recién asignada» for a few seconds, and the board is read again to tell
   // when and by whom they were assigned.
   const onAssigned = useCallback((next, notice) => {
-    if (notice) showToast(notice, 'success');
+    if (notice) notify(notice);
     const before = new Set((shown.current?.coverages ?? []).map(item => item.id));
     const added = (next?.coverages ?? []).map(item => item.id).filter(id => !before.has(id));
     onChange(next);
@@ -795,28 +730,30 @@ export default function CoverageRoute() {
       recentTimer.current = setTimeout(() => setRecentIds(new Set()), RECENT_MS);
     }
     void live.current();
-  }, [onChange, showToast]);
+  }, [onChange, notify]);
   // A released coverage joins the released ones of the day on the next read, when they are shown.
   const onReleased = useCallback(() => { if (showReleased) void live.current(); }, [showReleased]);
 
   // The read as one of the states of OccRemoteView: a station without terminals is an empty board.
-  let view = 'success';
-  if (state.status === 'loading') view = 'loading';
-  else if (state.status === 'forbidden') view = 'forbidden';
-  else if (state.status === 'error') view = 'error';
-  else if (!terminal) view = 'empty';
+  let view = 'loading';
+  if (current?.status === 'forbidden') view = 'forbidden';
+  else if (current?.status === 'error') view = 'error';
+  else if (current?.status === 'success') view = terminal ? 'success' : 'empty';
 
+  // The commands carry the date of the board they act on.
+  const day = board?.date ?? date;
   let body = null;
   if (view === 'success' && tab === 'configuration') {
-    body = <Configuration key={`${terminal.terminalId}-${terminal.maxStandsPerAgent}-${terminal.requiresBridgeQualification}`}
-      board={board} terminal={terminal} date={date} onChange={onChange} onStale={onStale} />;
+    // Keyed by the terminal only: saving its rules no longer starts the drafts of the other panels again (10-dic).
+    body = <CoverageConfiguration key={terminal.terminalId} board={board} terminal={terminal} date={day}
+      onChange={onChange} onStale={onStale} notify={notify} />;
   } else if (view === 'success') {
     body = (
       <div className={MASTER_DETAIL}>
-        <CoverageBoard board={board} terminal={terminal} date={date} order={order} onOrderChange={setOrder}
+        <CoverageBoard board={board} terminal={terminal} date={day} order={order} onOrderChange={setOrder}
           recentIds={recentIds} showReleased={showReleased} onShowReleasedChange={setShowReleased} onChange={onChange}
-          onReleased={onReleased} onStale={onStale} />
-        {board.canAssign ? <CoverageForm key={terminal.terminalId} board={board} terminal={terminal} date={date}
+          onReleased={onReleased} onStale={onStale} notify={notify} />
+        {board.canAssign ? <CoverageForm key={terminal.terminalId} board={board} terminal={terminal} date={day}
           onDone={onAssigned} onStale={onStale} />
           : <p className={OCC_CLASSES.card}>{t('states.readOnly')}</p>}
       </div>
@@ -826,35 +763,43 @@ export default function CoverageRoute() {
   const labels = {
     loading: t('states.loading'), forbidden: t('states.forbidden'), retry: t('states.retry'),
     // The service's own sentence (services/occCoverageService.js), never the server's title.
-    error: state.error?.message || t('states.error'), empty: t('states.noTerminals'),
+    error: current?.error?.message || t('states.error'), empty: t('states.noTerminals'),
   };
   const views = [{ id: 'coverage', label: t('tabs.coverage') }];
-  if (board?.canConfigure) views.push({ id: 'configuration', label: t('tabs.configuration') });
+  if (navBoard?.canConfigure) views.push({ id: 'configuration', label: t('tabs.configuration') });
+
+  let content;
+  if (!station.stationId) content = <p role="alert" className={OCC_CLASSES.card}>{t('states.noStation')}</p>;
+  else if (!date) content = <p className={OCC_CLASSES.card}>{t('states.noDate')}</p>;
+  else {
+    content = (
+      <OccRemoteView status={view} labels={labels} onRetry={() => setAttempt(value => value + 1)}
+        staleSince={current?.refreshFailed ? current.fetchedAt : null} timeZone={BUSINESS_TIME_ZONE}
+        className={view === 'success' ? 'min-w-0' : STATE_SLAB}>
+        {body}
+      </OccRemoteView>
+    );
+  }
 
   // The station is in the status bar of the OCC frame: the page has no badge of its own, nor a line under its title.
   // The terminal and the view sit on the toolbar's line, after the date, so no line is left half empty.
   return (
     <section className="flex min-w-0 flex-col gap-3 text-occ-text">
-      <Toast toasts={toasts} onDismiss={dismissToast} />
       <OccToolbar title={t('title')}>
         <OccTextField type="date" label={t('date')} className="w-44" value={date} onChange={event => setDate(event.target.value)} />
-        {station.stationId && board ? (
+        {station.stationId && navBoard ? (
           <nav aria-label={t('nav.label')} className="flex flex-wrap items-end gap-x-4 gap-y-2">
-            {board.terminals.length > 0 && (
-              <OccSegmented label={t('nav.terminal')} value={terminal?.terminalId}
-                onChange={id => setTerminalCode(board.terminals.find(item => item.terminalId === id)?.code ?? terminalCode)}
-                options={board.terminals.map(item => ({ id: item.terminalId, label: t('terminal', { code: item.code }) }))} />
+            {navBoard.terminals.length > 0 && (
+              <OccSegmented label={t('nav.terminal')} value={navTerminal?.terminalId}
+                onChange={id => setTerminalCode(navBoard.terminals.find(item => item.terminalId === id)?.code ?? terminalCode)}
+                options={navBoard.terminals.map(item => ({ id: item.terminalId, label: t('terminal', { code: item.code }) }))} />
             )}
             <OccSegmented label={t('nav.view')} value={tab} onChange={setTab} options={views} />
           </nav>
         ) : null}
       </OccToolbar>
-      {!station.stationId ? <p role="alert" className={OCC_CLASSES.card}>{t('states.noStation')}</p> : (
-        <OccRemoteView status={view} labels={labels} onRetry={() => setAttempt(value => value + 1)}
-          className={view === 'success' ? 'min-w-0' : STATE_SLAB}>
-          {body}
-        </OccRemoteView>
-      )}
+      {content}
+      <OccToastStack toasts={stack} onDismiss={dismissToast} placement="workArea" />
     </section>
   );
 }

@@ -35,6 +35,34 @@ export function windowText(locale, { startsAt, endsAt }, date, timeZone = BUSINE
 export const shiftText = (locale, agent, date) => windowText(locale,
   { startsAt: agent.shiftStartsAt, endsAt: agent.shiftEndsAt }, date);
 
+// A day before the board date reads «(−1)», with the minus sign.
+const signedMark = days => (days < 0 ? ` (−${-days})` : mark(days));
+
+/**
+ * A clock time in the station's time, with how many days after («(+1)») or before («(−1)») `date` it falls. An `end`
+ * at midnight is still the day it closes, as in windowText.
+ */
+export function clockText(locale, instant, date, { end = false } = {}, timeZone = BUSINESS_TIME_ZONE) {
+  const ms = toMs(instant);
+  if (!Number.isFinite(ms)) return '—';
+  return `${formatClock(ms, locale, timeZone)}${signedMark(daysAfter(stationDayOf(end ? ms - 1 : ms, timeZone), date))}`;
+}
+
+/**
+ * A coverage of «Coberturas del día» (10-dic): «06:00–14:00» inside the date; one that crosses midnight, with an arrow
+ * and the day it ends, «23:00 → 08:00 (+1)», and one that began the day before, «22:00 (−1) → 06:00».
+ */
+export function dayWindowText(locale, { startsAt, endsAt }, date, timeZone = BUSINESS_TIME_ZONE) {
+  const start = toMs(startsAt);
+  const end = toMs(endsAt);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return '—';
+  const startDays = daysAfter(stationDayOf(start, timeZone), date);
+  const endDays = end > start ? daysAfter(stationDayOf(end - 1, timeZone), date) : startDays;
+  const clock = ms => formatClock(ms, locale, timeZone);
+  if (startDays === 0 && endDays === 0) return `${clock(start)}–${clock(end)}`;
+  return `${clock(start)}${signedMark(startDays)} → ${clock(end)}${signedMark(endDays)}`;
+}
+
 /** How a document stands, in a sentence: «Le falta: …», «…: venció el 08/12/2026.», «…: vence el …», «…: vigente desde el …». */
 export function documentSentence(t, status, item) {
   const date = formatBusinessDate(status.state === 'notYet' ? status.validFrom : status.validUntil);
