@@ -3966,15 +3966,29 @@ que redactan sus errores con el módulo compartido
 
 - Un `5xx` sin código del área dice «Falló el servidor; no es su conexión.
   Intente de nuevo y, si sigue, avise a soporte.». Si la Problem Details trae un
-  `traceId` con forma de identificador, añade «con la referencia …», salvo en
-  los servicios que lo descartan (ver «Brechas conocidas»). Las pantallas que
-  piden `register: 'tu'` lo dicen en tú.
-- Tras un `5xx` no se sabe si una escritura quedó guardada. El ajuste del
-  horario semanal, las altas y bajas de turnos, y la liberación y el relevo de
-  Planificación lo siguen diciendo, con lo que protege el reintento. Las
-  pantallas del módulo compartido usan para eso `uncertainServerError`.
+  `traceId` con forma de identificador, añade «con la referencia …», también en
+  los servicios que rehacen el error: Revisión, cobertura, incidencias y los
+  chárteres de Finanzas.
+- Lo dicen en tú (`register: 'tu'`), como el resto de su pantalla: Revisión,
+  dispositivos, datos maestros, posiciones, vuelos del proveedor, reportes de
+  OCC, cobertura, y la configuración y los reportes verificados de Gestión
+  Humana.
+- Tras un `5xx` no se sabe si una escritura quedó guardada, y el aviso lo dice
+  con lo que hay que comprobar o lo que protege el reintento
+  (`uncertainServerError`). Así lo hacen decidir, ajustar o reabrir en Revisión;
+  confirmar, corregir o reabrir un prepago de chárter; emitir una factura o
+  cerrar sin cargo en «Por facturar»; reportar o mover una incidencia; guardar un
+  tipo de permiso o de equipo de Gestión Humana; el horario semanal, y las altas
+  y bajas de turnos. Planificación lo dice con sus propios textos. Una lectura
+  fallida solo dice que falló el servidor.
 - «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
   un fallo de red, un error sin estado o un `408`.
+- Un fallo de red ya no se lee como datos mal escritos en Planificación, en la
+  liberación y el relevo del agente, en el mapa de posiciones ni en las reglas de
+  cierre de Finanzas. El servicio comprueba el cuerpo con las reglas del cliente
+  compartido antes de enviarlo; lo que el cliente rechaza sigue siendo un dato
+  inválido. Si la respuesta se pierde, el error llega sin estado y el reintento
+  con los mismos datos conserva su `Idempotency-Key` donde el comando la lleva.
 - El `412` se explica como un registro que cambió; el `422`, como datos que
   revisar; el `428` pide actualizar el registro antes de guardar, y el `429`,
   esperar un momento. Un `4xx` sin mensaje propio dice que el servidor no
@@ -4017,21 +4031,14 @@ del día y en las horas del vuelo. Las reglas compartidas viven en
 
 **Brechas conocidas.**
 
-- La referencia para soporte no aparece en Revisión, cobertura, incidencias ni
-  chárteres de Finanzas, aunque la API la envíe: sus servicios
-  (`occReviewService.js`, `occCoverageService.js`, `occIncidentsService.js` y
-  `financeChartersService.js`) rehacen el error sin el `traceId`. Tampoco en las
-  partes de Planificación que describe su nota.
-- Tras un `5xx`, estas escrituras dicen que falló el servidor y que se intente de
-  nuevo, pero ya no que el resultado quedó sin confirmar: decidir, ajustar o
-  reabrir en Revisión; confirmar, corregir o reabrir un prepago de chárter;
-  emitir una factura o cerrar sin cargo en «Por facturar»; y reportar o mover una
-  incidencia. La clave del intento se conserva, así que reintentar no duplica.
-- Estas pantallas hablan en tú, pero su mensaje de fallo del servidor sale en
-  usted, como ya salían sus textos comunes de `404`, `409` y `400`:
-  dispositivos, datos maestros, posiciones, vuelos del proveedor, reportes de
-  OCC, cobertura, y la configuración y los reportes verificados de Gestión
-  Humana.
+- Revisión mezcla el trato: sus avisos de fallo y la decisión hablan en tú; sus
+  mensajes por `code`, el de permiso, los recargos y la reapertura, en usted.
+- El panel de la cola de Revisión no muestra la referencia para soporte cuando
+  falla su lectura; el detalle y el historial, sí.
+- Tres lecturas o formularios todavía explican un fallo de red como un dato mal
+  escrito: los contratos del día que consulta OCC
+  ([`occReadyContractsService.js`](../../frontend/private-web/src/services/occReadyContractsService.js)),
+  la vigencia de un contrato y los catálogos de Contratos.
 - Estas pantallas tienen su propio aviso y todavía mandan a comprobar la
   conexión cuando falla el servidor: el resumen de Gestión Humana, los perfiles
   de rampa, los reportes de Contratos, el chat y las notificaciones operativas,
