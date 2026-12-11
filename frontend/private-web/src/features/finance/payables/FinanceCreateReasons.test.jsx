@@ -103,6 +103,25 @@ describe('M12: the create buttons of Finanzas say why they wait, next to them', 
     expect(failed).toBeDisabled();
   });
 
+  it('speaks of the access, not of a retry, when the load answers 403', async () => {
+    const refused = () => Object.assign(new Error('Forbidden'), { status: 403 });
+    commercialApi.mockRejectedValue(refused());
+    mount(<PackagesPage />, ['finance.packages.read', 'finance.packages.create']);
+    const create = await screen.findByRole('button', { name: 'Nuevo paquete' });
+    await vi.waitFor(() => expect(reasonOf(create)).toHaveTextContent('Su acceso ya no permite consultar los paquetes.'));
+    expect(create).toBeDisabled();
+    expect(screen.queryByText(/pulse «Actualizar»/)).not.toBeInTheDocument();
+
+    cleanup();
+    commercialApi.mockReset();
+    commercialApi.mockImplementation(async path => { if (path.includes('/options')) throw refused(); return []; });
+    mount(<PayablesPage />, ['finance.payables.read', 'finance.payables.create']);
+    const failed = await screen.findByRole('button', { name: 'Nueva factura de proveedor' });
+    await vi.waitFor(() => expect(reasonOf(failed)).toHaveTextContent('Su acceso ya no permite consultar estos datos.'));
+    expect(failed).toBeDisabled();
+    expect(reasonOf(failed)).not.toHaveTextContent(/Reintentar carga/);
+  });
+
   it('never blames a failed load when the account has no station', async () => {
     const auth = await import('../../auth/authService');
     vi.spyOn(auth, 'readSession').mockReturnValue({ accountId: 'me', stationScopes: [] });

@@ -84,8 +84,10 @@ export default function PackagesPage() {
   if (!canRead) return <p role="alert" className="p-4 text-sm">No tiene permiso para consultar paquetes.</p>;
   // 10-dic: what «Nuevo paquete» waits for, written next to it (never only in a title); a command on its way is not a
   // reason. The same rule as its `disabled`.
+  // A 403 is not fixed by «Actualizar» (11-dic): the reason says the access, as the unauthorized state does.
   const createWaits = busy ? null : data.status === 'loading' ? 'Espere a que carguen los paquetes.'
-    : data.status === 'error' ? 'Los paquetes no se pudieron leer: pulse «Actualizar».' : null;
+    : data.status === 'error' ? (data.error?.forbidden ? 'Su acceso ya no permite consultar los paquetes.'
+      : 'Los paquetes no se pudieron leer: pulse «Actualizar».') : null;
   return <div className="mx-auto max-w-[1440px] space-y-5 3xl:max-w-[1760px]">
     <PageHeader eyebrow="Finanzas" title="Paquetes de servicios"
       description="Defina coberturas, cantidades incluidas y bloques de excedente. Cada publicación conserva su historial."

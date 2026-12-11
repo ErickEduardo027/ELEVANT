@@ -45,7 +45,9 @@ export function MutationNotice({ mutation }) {
  */
 export function createReasonFor(w, mutation, waiting) {
   if (mutation.busy || w.options) return null;
-  if (w.error) return 'Los datos no se pudieron cargar: pulse «Reintentar carga».';
+  // A 403 is not fixed by «Reintentar carga» (11-dic): the reason says the access instead.
+  if (w.error) return w.errorForbidden ? 'Su acceso ya no permite consultar estos datos.'
+    : 'Los datos no se pudieron cargar: pulse «Reintentar carga».';
   if (w.session && !w.scope) return 'No tiene estaciones asignadas.';
   return waiting;
 }
