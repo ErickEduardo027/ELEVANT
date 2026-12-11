@@ -91,6 +91,18 @@ function ClearIcon() {
   );
 }
 
+/**
+ * The floating list, placed under or over its field (followField) in its own layout effect. It is drawn before the
+ * tooltip, so in a commit that opens or moves the list React places the list first and the tooltip measures the option
+ * where it is drawn: a component's layout effects run after its children's, and placed by the hook the list moved after
+ * the tooltip had measured it, so a list opened onto a disabled option left its tooltip by the screen's top-left corner
+ * (10 de diciembre de 2026).
+ */
+function FloatingList({ popupRef, fieldRef, open, children, ...rest }) {
+  useFollow(popupRef, open, node => followField(node, fieldRef.current));
+  return <div ref={popupRef} hidden={!open} {...rest}>{children}</div>;
+}
+
 // The mark of an option that cannot be chosen: a barred circle, beside its label.
 function UnavailableMark({ className }) {
   return (
@@ -104,8 +116,9 @@ function UnavailableMark({ className }) {
 /**
  * The behaviour of a combobox whose value is always one of its options (WAI-ARIA 1.2 combobox with a listbox popup):
  * the core of Combobox (AVIAM Web) and OccComboboxField (OCC). It returns `{ problem, render, open }`:
- * - `render(field)` draws the control: the text field with its buttons, the floating list, the tooltip of a disabled
- *   option and, with `name`, a hidden input with the value. `field` is what OccField hands its control:
+ * - `render(field)` draws the control: the text field with its buttons, the floating list, the live region that
+ *   announces the list's notices («Sin coincidencias…», `emptyText`), the tooltip of a disabled option and, with `name`,
+ *   a hidden input with the value. `field` is what OccField hands its control:
  *   `{ 'aria-describedby', 'aria-invalid' }`.
  * - `problem` is what is wrong with the text in the field («Elige una opción de la lista.»), or null: the wrapper shows
  *   it as the field's error, before its own `error`.
@@ -189,7 +202,6 @@ export function useCombobox({
     if (activeIndex < 0 || active?.source === 'pointer') return;
     inputRef.current?.ownerDocument.getElementById(`${id}-option-${activeIndex}`)?.scrollIntoView?.({ block: 'nearest' });
   }, [activeIndex, active?.source, id]);
-  useFollow(popupRef, open, node => followField(node, fieldRef.current));
 
   function close() {
     setOpen(false);
@@ -478,10 +490,15 @@ export function useCombobox({
             </button>
           </span>
         </div>
-        <div ref={popupRef} hidden={!open} data-combobox-popup="" onMouseDown={keepFocusInList}
+        {/* What a screen reader hears of the list's notices: a live region present from the start and outside the list,
+            which is hidden while closed, so the first notice is announced too (a region inserted with its text is not).
+            It is not role="status", so the screen's own status stays the only one (10 de diciembre de 2026). */}
+        <div aria-live="polite" aria-atomic="true" data-combobox-notice="" className="sr-only">{notice ?? ''}</div>
+        <FloatingList popupRef={popupRef} fieldRef={fieldRef} open={open} data-combobox-popup=""
+          onMouseDown={keepFocusInList}
           className={cx('fixed left-0 top-0 z-overlay flex-col overflow-hidden', open && 'flex', look.popup)}>
-          {/* Present while the list is open, so a screen reader hears each notice that appears in it. */}
-          {open ? <div role="status">{notice ? <p className={look.message}>{notice}</p> : null}</div> : null}
+          {/* The notice as it is seen; the live region above says it. */}
+          {notice ? <p aria-hidden="true" className={look.message}>{notice}</p> : null}
           <div id={listboxId} role="listbox" aria-label={labelledBy ? undefined : naming || undefined}
             aria-labelledby={labelledBy}
             onMouseLeave={() => { if (active?.source === 'pointer') setActive(null); }}
@@ -501,7 +518,7 @@ export function useCombobox({
             {open && other ? renderOption(other) : null}
           </div>
           {open && footer ? <div data-combobox-footer="" className={look.footer}>{footer}</div> : null}
-        </div>
+        </FloatingList>
         <Tooltip id={`${id}-reason`} open={tooltipOpen} avoid={popupRef} className={look.tooltip}
           anchor={() => inputRef.current?.ownerDocument.getElementById(optionId(activeIndex)) ?? null}>
           <p className={look.tooltipTitle}>{words.unavailable}</p>

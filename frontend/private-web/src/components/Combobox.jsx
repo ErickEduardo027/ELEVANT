@@ -47,7 +47,9 @@ const LOOK = Object.freeze({
  * - `options`: `{ value, label, hint?, group?, disabled?, reason? (a text or a list), keywords? }`.
  * - `onChange(value)` receives the chosen value ('' when cleared, or when the text left in the field names no option).
  * - `label` draws a label with the asterisk of a `required` field; without one, name it with `aria-labelledby` or
- *   `aria-label`. `hint` describes it; `error` (the form's) and the field's own problem («Elige una opción de la
+ *   `aria-label`. `required` is announced (`aria-required`) either way; `requiredMark={false}` leaves the asterisk out
+ *   on a form whose required fields carry none (Gestión Humana, «Estaciones»), so the field still says it is required
+ *   to a screen reader without standing out from its neighbours (10 de diciembre de 2026). `hint` describes it; `error` (the form's) and the field's own problem («Elige una opción de la
  *   lista.», which wins while the text names no option) replace the hint and mark it invalid.
  * - `allowOther` adds «Otro» (`otherLabel`, `otherHint`; value OTHER_OPTION) at the end of the list. It is on by
  *   default, as Contratos' «Nombre del servicio» has always had it: a list of fixed choices passes
@@ -60,7 +62,8 @@ const LOOK = Object.freeze({
  *   else, where `register` applies.
  */
 export default function Combobox({
-  id, label, hint, error, required = false, allowOther = true, register = 'tu', className = '', ...props
+  id, label, hint, error, required = false, requiredMark = true, allowOther = true, register = 'tu', className = '',
+  ...props
 }) {
   const generated = useId();
   const inputId = id ?? `combobox${generated}`;
@@ -75,7 +78,7 @@ export default function Combobox({
     <div className={`block text-xs font-semibold ${className}`}>
       {label ? (
         <label htmlFor={inputId}>
-          {label}{required ? <span aria-hidden="true" className="ml-0.5 text-status-danger">*</span> : null}
+          {label}{required && requiredMark ? <span aria-hidden="true" className="ml-0.5 text-status-danger">*</span> : null}
         </label>
       ) : null}
       <div className={label ? 'mt-1' : ''}>

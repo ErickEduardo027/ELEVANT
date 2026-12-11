@@ -26,6 +26,8 @@ function renderForm() {
 
 const agentOptions = () => within(screen.getByRole('listbox', { name: 'Agente' })).getAllByRole('option')
   .map(option => option.textContent);
+// The live region that announces the field's notices (useCombobox: present from the start, not role="status").
+const notice = () => document.querySelector('[data-combobox-notice]');
 
 it('finds an active agent by name or number, and lists only the active ones', async () => {
   getRampProfiles.mockResolvedValue({ profiles: [riley, ana, gone] });
@@ -82,5 +84,5 @@ it('says when there is no active agent to choose', async () => {
   const user = userEvent.setup();
   renderForm();
   await user.click(await screen.findByRole('combobox', { name: 'Agente' }));
-  expect(screen.getByRole('status')).toHaveTextContent('No hay agentes de rampa activos.');
+  expect(notice()).toHaveTextContent('No hay agentes de rampa activos.');
 });

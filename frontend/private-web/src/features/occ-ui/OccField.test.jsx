@@ -20,6 +20,8 @@ const describedBy = element => (element.getAttribute('aria-describedby') ?? '').
   .map(id => document.getElementById(id)?.textContent);
 // A task later, every mutation observer has been called.
 const observersDone = () => new Promise(resolve => { setTimeout(resolve, 0); });
+// The live region that announces a combobox's notices (useCombobox: present from the start, not role="status").
+const notice = () => document.querySelector('[data-combobox-notice]');
 
 describe('OccField', () => {
   it('names the control by its exact label and describes it with its hint', () => {
@@ -278,7 +280,7 @@ describe('OccComboboxField', () => {
     const input = screen.getByRole('combobox', { name: 'Agente' });
     expect(screen.getByRole('button', { name: 'Show the options of Agente' })).toBeInTheDocument();
     await user.type(input, 'zzz');
-    expect(screen.getByRole('status')).toHaveTextContent('No option matches “zzz”.');
+    expect(notice()).toHaveTextContent('No option matches “zzz”.');
     await user.click(screen.getByRole('button', { name: 'Fuera' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose an option from the list.');
     await user.clear(input);

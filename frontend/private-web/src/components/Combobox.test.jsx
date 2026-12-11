@@ -3,10 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Combobox, { COMBOBOX_MESSAGES, OTHER_OPTION } from './Combobox';
+import { LIST_GAP, TOOLTIP_GAP } from './floatingPlacement';
 import { LanguageScope } from '../i18n/LanguageScope';
 import { resetLanguageForTests } from '../i18n/languageStore';
 
-afterEach(() => { cleanup(); act(() => resetLanguageForTests('es')); });
+afterEach(() => { cleanup(); act(() => resetLanguageForTests('es')); vi.restoreAllMocks(); });
 
 const options = [
   { value: 'RAMP-AC', label: 'Aire acondicionado', hint: 'RAMP-AC' },
@@ -33,6 +34,11 @@ function Harness({ onChange = () => {}, initial = '', ...props }) {
 const field = (name = 'Servicio') => screen.getByRole('combobox', { name });
 const optionTexts = () => screen.getAllByRole('option').map(option => option.textContent);
 const optionValues = () => screen.getAllByRole('option').map(option => option.dataset.value);
+// The live region that announces the list's notices: present from the start, outside the list (useCombobox).
+const notice = () => document.querySelector('[data-combobox-notice]');
+const rect = (left, top, width, height) => ({
+  left, top, width, height, right: left + width, bottom: top + height, x: left, y: top,
+});
 
 describe('Combobox: search', () => {
   it('filters by label or code ignoring accents and always offers «Otro»', async () => {
@@ -52,7 +58,7 @@ describe('Combobox: search', () => {
 
     await user.clear(input);
     await user.type(input, 'zzz');
-    expect(screen.getByRole('status')).toHaveTextContent('Sin coincidencias con «zzz». Elige «Otro» para escribirlo.');
+    expect(notice()).toHaveTextContent('Sin coincidencias con «zzz». Elige «Otro» para escribirlo.');
     expect(screen.getByRole('option', { name: 'Otro' })).toBeInTheDocument();
   });
 
@@ -259,7 +265,7 @@ describe('Combobox: choosing', () => {
     await user.keyboard('{Enter}');
     expect(onSubmit).not.toHaveBeenCalled();
     expect(input).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('status')).toHaveTextContent('Sin coincidencias con «zzz».');
+    expect(notice()).toHaveTextContent('Sin coincidencias con «zzz».');
 
     // With an option chosen and the list closed, Enter sends the form as usual.
     await user.clear(input);
@@ -412,6 +418,34 @@ describe('Combobox: groups and disabled options', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
+  it('a list opened onto a disabled option is placed before its tooltip, which stays level with that option', async () => {
+    const user = userEvent.setup();
+    // Boxes as a browser draws them: the field where it is, the list and the tooltip where their inline style puts
+    // them (a box never placed is at the screen's corner), and each option one row further down its list.
+    const at = node => ({ left: Number.parseFloat(node.style.left) || 0, top: Number.parseFloat(node.style.top) || 0 });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function box() {
+      if (this.matches('[data-combobox] > div:first-child')) return rect(100, 100, 300, 36);
+      if (this.matches('[data-combobox-popup]')) return rect(at(this).left, at(this).top, 300, 200);
+      if (this.getAttribute('role') === 'tooltip') return rect(at(this).left, at(this).top, 200, 60);
+      if (this.getAttribute('role') === 'option') {
+        const popup = this.closest('[data-combobox-popup]');
+        const row = [...popup.querySelectorAll('[role="option"]')].indexOf(this);
+        return rect(at(popup).left, at(popup).top + 8 + row * 36, 300, 36);
+      }
+      return rect(0, 0, 0, 0);
+    });
+    // The record's agent can no longer be chosen (a renewal in Gestión Humana): a click opens the list on him.
+    render(<Agents initial="a2" />);
+    await user.click(field('Agente'));
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Permiso X vencido el 08-dic.');
+    // The list hangs under its field; Juan Pérez is its third row (Ana and Lucía are listed first, as available).
+    const listTop = 136 + LIST_GAP;
+    expect(screen.getByRole('listbox').closest('[data-combobox-popup]').style.top).toBe(`${listTop}px`);
+    expect(tooltip.style.left).toBe(`${400 + TOOLTIP_GAP}px`);
+    expect(tooltip.style.top).toBe(`${listTop + 8 + 2 * 36}px`);
+  });
+
   it('a typed name of a disabled option is refused with its reason', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -462,7 +496,30 @@ describe('Combobox: the list and its parts', () => {
     expect(input).not.toHaveAttribute('aria-activedescendant');
     await user.keyboard('{ArrowDown}{End}{PageDown}');
     expect(input).not.toHaveAttribute('aria-activedescendant');
-    expect(screen.getByRole('status')).toHaveTextContent('Sin coincidencias con «zzz».');
+    expect(notice()).toHaveTextContent('Sin coincidencias con «zzz».');
+  });
+
+  it('announces its notices through a live region there before them, outside the list, and no status of its own', async () => {
+    const user = userEvent.setup();
+    render(<Harness allowOther={false} />);
+    const region = notice();
+    // Present and empty before any notice, outside the list that is hidden while closed: a screen reader announces
+    // the first notice too, as a change of a region it already knows (one inserted with its text is not announced).
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toHaveAttribute('aria-atomic', 'true');
+    expect(region).toBeEmptyDOMElement();
+    expect(region.closest('[data-combobox-popup]')).toBeNull();
+
+    await user.type(field(), 'zzz');
+    expect(notice()).toBe(region);
+    expect(region).toHaveTextContent('Sin coincidencias con «zzz».');
+    // The list shows it to the eye; the screen reader hears it once, from the region.
+    const popup = screen.getByRole('listbox').closest('[data-combobox-popup]');
+    expect(within(popup).getByText('Sin coincidencias con «zzz».')).toHaveAttribute('aria-hidden', 'true');
+    // A screen's own status stays the only one: the field adds none.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(region).toBeEmptyDOMElement();
   });
 
   it('places its list with position fixed under the field', async () => {
@@ -627,6 +684,12 @@ describe('Combobox: field', () => {
     expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  it('requiredMark={false} announces a required field without the asterisk its unmarked neighbours lack', () => {
+    render(<Harness required requiredMark={false} />);
+    expect(field()).toHaveAttribute('aria-required', 'true');
+    expect(screen.queryByText('*')).not.toBeInTheDocument();
+  });
+
   it('a disabled field does not open, and its hidden input sends nothing', async () => {
     const user = userEvent.setup();
     const { container } = render(<Harness disabled name="service" initial="RAMP-TOW" />);
@@ -664,8 +727,12 @@ describe('Combobox: field', () => {
   it('says there is nothing to choose with emptyText, and addresses the person as usted when asked', async () => {
     const user = userEvent.setup();
     render(<Harness options={[]} allowOther={false} emptyText="No hay agentes con turno ese día." />);
+    const region = notice();
+    expect(region).toBeEmptyDOMElement();
     await user.click(field());
-    expect(screen.getByRole('status')).toHaveTextContent('No hay agentes con turno ese día.');
+    // The region was there before the list opened on nothing, so the text is announced.
+    expect(notice()).toBe(region);
+    expect(region).toHaveTextContent('No hay agentes con turno ese día.');
     expect(screen.queryAllByRole('option')).toHaveLength(0);
 
     cleanup();
@@ -684,7 +751,7 @@ describe('Combobox: field', () => {
       <button type="button">Outside</button></LanguageScope>);
     expect(screen.getByRole('button', { name: 'Show the options of Supervisor' })).toBeInTheDocument();
     await user.type(field('Supervisor'), 'zzz');
-    expect(screen.getByRole('status')).toHaveTextContent('No option matches “zzz”.');
+    expect(notice()).toHaveTextContent('No option matches “zzz”.');
     await user.click(screen.getByRole('button', { name: 'Outside' }));
     expect(screen.getByRole('alert')).toHaveTextContent(COMBOBOX_MESSAGES.en.notInList);
     expect(COMBOBOX_MESSAGES.en.notInList).toBe('Choose an option from the list.');
