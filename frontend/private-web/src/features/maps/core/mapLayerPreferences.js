@@ -31,7 +31,10 @@ import {
 //   to 60 s, or until the browser is online or the tab visible again. A closing page sends what is left with
 //   `keepalive`, and a change another tab left unsaved for 10 s is saved by the next tab that reads the copy.
 // - An API without the layers (404), a session that cannot keep them (401, 403) or a set the API refuses twice leave the
-//   choices in this browser only («Solo en este navegador»); the account is read again on a later focus.
+//   choices in this browser only («Solo en este navegador»); the account is read again on a focus five minutes later,
+//   and after a 401 as soon as a map or the tab comes back (a renewed session, or a new sign-in of the same account).
+// - A late answer never undoes a newer one: an older date loses, and so does a read that found nothing kept but was
+//   sent before this browser took the account's first save (withAnswer).
 // - Other tabs follow the copy through the `storage` event; the versions make the slower of two tabs read and rebase.
 // - The browser's choices of before (core/layersMenu.js: legacyLayerDocument) are carried over once per account: saved
 //   with no expected version when the account keeps nothing yet, dropped when it already keeps something (the account
@@ -112,11 +115,12 @@ function compact(ops) {
 }
 
 const emptyCache = () => Object.freeze({ version: null, updatedAt: null, doc: null, ops: Object.freeze([]),
-  migratedAt: null, readAt: null });
+  migratedAt: null, readAt: null, answeredAt: null });
 
-// The browser's copy of an account (`{ version, updatedAt, doc, ops, migratedAt, readAt }`): `doc` is what the account
-// answered last (null until it answers), `ops` the changes not saved yet, `migratedAt` when the browser's choices of
-// before were carried over (or found nothing to carry), `readAt` the last read of the account.
+// The browser's copy of an account (`{ version, updatedAt, doc, ops, migratedAt, readAt, answeredAt }`): `doc` is what
+// the account answered last (null until it answers), `ops` the changes not saved yet, `migratedAt` when the browser's
+// choices of before were carried over (or found nothing to carry), `readAt` the last read of the account and
+// `answeredAt` when this browser last took an answer of the account (withAnswer).
 function cleanCache(value) {
   if (!isPlainObject(value)) return null;
   const version = isOccMapLayerVersion(value.version) ? value.version : null;
@@ -130,6 +134,7 @@ function cleanCache(value) {
     ops: Object.freeze(compact((Array.isArray(value.ops) ? value.ops : []).filter(isOperation).map(freezeOperation))),
     migratedAt: Number.isFinite(value.migratedAt) ? value.migratedAt : null,
     readAt: Number.isFinite(value.readAt) ? value.readAt : null,
+    answeredAt: known && Number.isFinite(value.answeredAt) ? value.answeredAt : null,
   });
 }
 
@@ -142,14 +147,20 @@ function parseCache(text) {
   }
 }
 
-// The copy after an answer of the account: its state, unless the copy already holds a newer one (a slower answer of an
-// older save or read).
-function withAnswer(cache, answer) {
-  const older = cache.doc !== null && cache.version !== null && answer.version !== null
-    && answer.version !== cache.version && Date.parse(answer.updatedAt) < Date.parse(cache.updatedAt);
-  if (older) return cache;
+// The copy after an answer of the account taken at `at`: its state, unless the copy already holds a newer one. A slower
+// answer of an older save or read has an older date; a read that answers that the account keeps nothing, sent no later
+// than this browser took a set of the account (`sentAt` ≤ `answeredAt`, in this tab or another), was answered before
+// that set was saved: the API never removes a set, so only a read sent afterwards can tell that it is gone (a database
+// reset), and only that one replaces the copy.
+function withAnswer(cache, answer, { at, sentAt = null }) {
+  if (cache.doc !== null && cache.version !== null && answer.version !== cache.version) {
+    const older = answer.version === null
+      ? sentAt !== null && cache.answeredAt !== null && sentAt <= cache.answeredAt
+      : Date.parse(answer.updatedAt) < Date.parse(cache.updatedAt);
+    if (older) return cache;
+  }
   return { ...cache, version: answer.version, updatedAt: answer.version === null ? null : answer.updatedAt,
-    doc: answer.version === null ? EMPTY_LAYER_DOCUMENT : cleanLayerDocument(answer.doc) };
+    doc: answer.version === null ? EMPTY_LAYER_DOCUMENT : cleanLayerDocument(answer.doc), answeredAt: at };
 }
 
 const sameSnapshot = (left, right) => left.status === right.status && left.reason === right.reason
@@ -441,7 +452,7 @@ export function createMapLayerPreferencesStore({
     s.unknownDropped = false;
     s.confirmed = true;
     const carrying = fresh(s).migratedAt === null;
-    update(s, cache => ({ ...withAnswer(cache, answer), ops: cache.ops.filter(op => !sent.has(op.id)),
+    update(s, cache => ({ ...withAnswer(cache, answer, { at: now() }), ops: cache.ops.filter(op => !sent.has(op.id)),
       migratedAt: cache.migratedAt ?? now() }));
     for (const id of sent) s.own.delete(id);
     if (carrying) {
@@ -544,11 +555,12 @@ export function createMapLayerPreferencesStore({
       let failed = false;
       do {
         s.readDirty = false;
-        s.lastReadAttemptAt = now();
+        const sentAt = now();
+        s.lastReadAttemptAt = sentAt;
         try {
           const answer = await adapter().read();
           if (s.closed) return;
-          readDone(s, answer);
+          readDone(s, answer, sentAt);
         } catch (error) {
           if (s.closed) return;
           failed = true;
@@ -565,7 +577,7 @@ export function createMapLayerPreferencesStore({
     return undefined;
   }
 
-  function readDone(s, answer) {
+  function readDone(s, answer, sentAt) {
     s.readPending = false;
     s.confirmed = true;
     clearFailure(s);
@@ -578,7 +590,7 @@ export function createMapLayerPreferencesStore({
     }
     const carrying = fresh(s).migratedAt === null;
     update(s, cache => {
-      const next = { ...withAnswer(cache, answer), readAt: now() };
+      const next = { ...withAnswer(cache, answer, { at: now(), sentAt }), readAt: now() };
       // An account that already keeps layers wins over the browser's choices of before.
       return next.migratedAt === null && next.version !== null ? { ...next, migratedAt: now() } : next;
     });
@@ -602,6 +614,10 @@ export function createMapLayerPreferencesStore({
 
   // --- The page's events --------------------------------------------------------------------------------------------
 
+  // A session the API refused (401) is renewed or signed in again without a new page: the account is read again as soon
+  // as a map comes back (the screen after a new sign-in) or the tab does, not five minutes later.
+  const refused = s => s.mode === 'local' && s.localReason === 'unauthorized';
+
   function onFocus() {
     const s = resolveAccount();
     if (!s || s.closed) return;
@@ -610,7 +626,8 @@ export function createMapLayerPreferencesStore({
       return;
     }
     const lastRead = Math.max(s.cache.readAt ?? 0, s.lastReadAttemptAt ?? 0);
-    if (now() - lastRead < timing.focusReadAfterMs) return;
+    if (!refused(s) && now() - lastRead < timing.focusReadAfterMs) return;
+    if (s.reading) return;
     if (accountSubscribers > 0) void read(s);
     else s.stale = true;
   }
@@ -720,8 +737,9 @@ export function createMapLayerPreferencesStore({
       return value;
     },
     /**
-     * Calls `listener` after every change; a screen of the account starts reading it (once per page, and again when
-     * an announcement or a focus found it stale). Returns the function that stops it.
+     * Calls `listener` after every change; a screen of the account starts reading it (once per page, again when an
+     * announcement or a focus found it stale, and when the API had refused the session). Returns the function that
+     * stops it.
      */
     subscribe(screen, listener) {
       listeners.add(listener);
@@ -731,7 +749,7 @@ export function createMapLayerPreferencesStore({
         const s = disposed ? null : resolveAccount();
         if (s) {
           attach();
-          if (!s.started || s.stale) {
+          if (!s.started || s.stale || (refused(s) && !s.reading)) {
             s.started = true;
             s.stale = false;
             void read(s);
