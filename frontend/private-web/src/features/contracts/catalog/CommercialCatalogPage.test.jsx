@@ -462,7 +462,10 @@ it('retires a service with a reason and offers to hide it when a contract still 
   const dialog = screen.getByRole('alertdialog', { name: 'Dar de baja Puente de abordaje' });
   const confirm = within(dialog).getByRole('button', { name: 'Dar de baja' });
   expect(confirm).toBeDisabled();
+  // 10-dic: the disabled confirmation says what it waits for.
+  expect(confirm).toHaveAccessibleDescription('Escriba el motivo de la baja (entre 10 y 1000 caracteres).');
   await fill(user, within(dialog).getByLabelText('Motivo de la baja'), '  AVIAM deja de operar el puente.  ');
+  expect(confirm).not.toHaveAccessibleDescription();
   await user.click(confirm);
 
   await waitFor(() => expect(retireManagedService).toHaveBeenCalledWith(service.id,

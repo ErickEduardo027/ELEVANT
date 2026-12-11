@@ -130,6 +130,9 @@ it('creates an amendment from the approved version and keeps the notice and the 
   // «Vigente desde» falls after the start of the approved version on screen and not after its end.
   const start = within(dialog).getByLabelText('Vigente desde');
   expect([start.getAttribute('min'), start.getAttribute('max')]).toEqual(['2026-11-04', '2027-11-02']);
+  // 10-dic: the disabled «Crear enmienda» says what it waits for.
+  expect(within(dialog).getByRole('button', { name: 'Crear enmienda' }))
+    .toHaveAccessibleDescription('Elige la fecha de «Vigente desde».');
   await userEvent.type(start, '2027-03-01');
   await userEvent.click(within(dialog).getByRole('button', { name: 'Crear enmienda' }));
   expect(await screen.findByText(/Se creó la enmienda como borrador/)).toBeInTheDocument();
@@ -168,7 +171,9 @@ it('withdraws an approved version only one party signed, with a reason and the h
   const dialog = screen.getByRole('dialog', { name: 'Retirar la versión 2 del contrato CTR-2026-0001' });
   const confirm = within(dialog).getByRole('button', { name: 'Retirar versión' });
   expect(confirm).toBeDisabled();
+  expect(confirm).toHaveAccessibleDescription('Escribe el motivo (al menos 5 caracteres).');
   await userEvent.type(within(dialog).getByLabelText('Motivo'), 'La vigencia quedó mal fijada.');
+  expect(confirm).not.toHaveAccessibleDescription();
   await userEvent.click(confirm);
   // An uncertain result keeps the dialog and the reason, so the retry is the same intent.
   expect(await within(dialog).findByRole('alert')).toHaveTextContent(/No fue posible completar la operación/);

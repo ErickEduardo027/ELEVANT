@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import Modal from '../../../components/Modal';
 import ReasonField, { validReason } from '../../../components/ReasonField';
 import StatusBadge from '../../../components/StatusBadge';
@@ -72,6 +73,8 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
   const [amendError, setAmendError] = useState(null);
   const amendKeys = useRef(createCommandKeyHolder());
   const amendDateErrorId = useId();
+  const actionReasonId = useId();
+  const amendReasonId = useId();
 
   /**
    * Reads the history again; answers the timeline read, or null when it could not be read (a 403 shows the
@@ -185,6 +188,14 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
   // The reason within the bounds the server accepts (5 to 500 characters), plus what the action needs.
   const ready = validReason(form.reason) && (action !== 'Renew' || form.validFrom) &&
     (!withNotice || (mode === 'immediate' ? form.cause : form.effectiveOn));
+  // 10-dic: what «Confirmar» and «Crear enmienda» wait for (never a silent disabled button), the same rules as `ready`.
+  const actionWaits = busy || ready ? [] : [
+    action === 'Renew' && !form.validFrom && 'Elige la fecha de «Nueva vigencia desde».',
+    withNotice && mode === 'immediate' && !form.cause && 'Elige la causa inmediata.',
+    withNotice && mode !== 'immediate' && !form.effectiveOn && 'Elige la fecha efectiva.',
+    !validReason(form.reason) && 'Escribe el motivo (entre 5 y 500 caracteres).',
+  ];
+  const amendWaits = busy || amendFrom ? null : 'Elige la fecha de «Vigente desde».';
 
   return (
     <section aria-label="Ciclo del contrato" className="space-y-3">
@@ -224,9 +235,11 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
         ? `Descartar el contrato ${code.text}`
         : action === 'CancelTermination' ? `Cancelar la terminación del contrato ${code.text}`
           : `${ACTIONS[action]?.label ?? ''} contrato ${code.text}`}
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={closeAction} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
+        footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={closeAction} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
           <button type="button" disabled={busy || !ready} onClick={() => void submit()}
-            className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Aplicando…' : 'Confirmar'}</button></div>}>
+            aria-describedby={!busy && !ready ? actionReasonId : undefined}
+            className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Aplicando…' : 'Confirmar'}</button>
+          <DisabledReason id={actionReasonId} reason={actionWaits} className="basis-full text-right" /></div>}>
         <div className="space-y-3 text-sm">
           {dialogError && <p role="alert" className="rounded-lg bg-status-danger/10 p-2 text-xs text-status-danger">{dialogError}</p>}
           {action === 'Renew' && <div className="grid grid-cols-2 gap-3">
@@ -264,9 +277,11 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
         </div>
       </Modal>
       <Modal open={amending} onClose={closeAmendment} title={`Crear enmienda del contrato ${code.text}`}
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={closeAmendment} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
+        footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={closeAmendment} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
           <button type="button" disabled={busy || !amendFrom} onClick={() => void amend()}
-            className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Creando…' : 'Crear enmienda'}</button></div>}>
+            aria-describedby={amendWaits ? amendReasonId : undefined}
+            className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? 'Creando…' : 'Crear enmienda'}</button>
+          <DisabledReason id={amendReasonId} reason={amendWaits} className="basis-full text-right" /></div>}>
         <div className="space-y-3 text-sm">
           {amendError && !amendError.onDate && <p role="alert" className="rounded-lg bg-status-danger/10 p-2 text-xs text-status-danger">{amendError.text}</p>}
           <p className="text-xs">La enmienda cambia precios a mitad de la vigencia. Parte de la última versión aprobada{currentVersion

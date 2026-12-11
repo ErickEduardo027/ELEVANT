@@ -109,6 +109,9 @@ it('records the representative confirmation and retries an uncertain answer with
   const review = await open();
   const approve = within(review).getByRole('button', { name: 'Aprobar y crear borrador' });
   expect(approve).toBeDisabled();
+  // 10-dic: the disabled «Registrar confirmación» says what it waits for.
+  expect(within(review).getByRole('button', { name: 'Registrar confirmación' }))
+    .toHaveAccessibleDescription('Anota cómo se confirmó (al menos 5 caracteres).');
   await userEvent.type(within(review).getByRole('textbox', { name: 'Cómo se confirmó' }), 'Llamada a la central de Copa.');
   await userEvent.click(within(review).getByRole('button', { name: 'Registrar confirmación' }));
   expect(await within(review).findByRole('alert')).toHaveTextContent('Revisa la conexión e intenta de nuevo.');
@@ -168,6 +171,8 @@ it('says next to the closed approval why a second affiliation cannot be approved
 it('cancels with a reason only for those allowed to', async () => {
   cancelCommercialRequest.mockResolvedValue({ id: 'req-1' });
   const review = await open();
+  expect(within(review).getByRole('button', { name: 'Cancelar solicitud' }))
+    .toHaveAccessibleDescription('Escribe el motivo de cancelación (al menos 5 caracteres).');
   await userEvent.type(within(review).getByRole('textbox', { name: 'Motivo de cancelación' }), 'Solicitud duplicada.');
   await userEvent.click(within(review).getByRole('button', { name: 'Cancelar solicitud' }));
   expect(await screen.findByRole('status')).toHaveTextContent('Solicitud cancelada.');
@@ -193,8 +198,13 @@ it('links a proposed airline to a verified profile without asking for its identi
   // AVIAM's client list is not the airline's site: there is nothing to compare the domain with.
   expect(within(review).getByText(/No hay un sitio oficial de la aerolínea/)).toBeInTheDocument();
   await userEvent.click(within(review).getByRole('radio', { name: 'Vincular a una ficha existente' }));
-  await userEvent.selectOptions(await within(review).findByRole('combobox', { name: 'Ficha del catálogo' }), 'profile-9');
+  const profile = await within(review).findByRole('combobox', { name: 'Ficha del catálogo' });
+  // 10-dic: linking says what it waits for until the airline is chosen.
+  expect(within(review).getByRole('button', { name: 'Vincular y verificar' }))
+    .toHaveAccessibleDescription('Elige la aerolínea en «Ficha del catálogo».');
+  await userEvent.selectOptions(profile, 'profile-9');
   expect(within(review).queryByRole('textbox', { name: 'Razón social' })).not.toBeInTheDocument();
+  expect(within(review).getByRole('button', { name: 'Vincular y verificar' })).not.toHaveAccessibleDescription();
   await userEvent.click(within(review).getByRole('button', { name: 'Vincular y verificar' }));
   expect(await screen.findByRole('status')).toHaveTextContent('vinculada a la ficha del catálogo');
   expect(verifyCommercialRequestAirline).toHaveBeenCalledWith('req-1',

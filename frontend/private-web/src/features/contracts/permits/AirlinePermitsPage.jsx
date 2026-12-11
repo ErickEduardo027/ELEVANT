@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import EmptyState from '../../../components/EmptyState';
 import Modal from '../../../components/Modal';
 import StatusBadge from '../../../components/StatusBadge';
@@ -112,6 +113,10 @@ export default function AirlinePermitsPage({ canVerify }) {
   }
 
   const meta = decision ? DECISIONS[decision.action] : null;
+  // 10-dic: the dialog's confirmation says what it waits for (never a silent disabled button).
+  const decisionReasonId = useId();
+  const decisionWaits = decision && busy !== decision.permit.id && reason.trim().length < 5
+    ? 'Escribe el motivo (al menos 5 caracteres).' : null;
   return (
     <div className="space-y-4">
       <header>
@@ -149,9 +154,14 @@ export default function AirlinePermitsPage({ canVerify }) {
               {canVerify && permit.review === 'Submitted' && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" disabled={busy === permit.id || permit.validity === 'Expired'} onClick={() => void decide(permit, 'verify')}
+                    aria-describedby={busy !== permit.id && permit.validity === 'Expired' ? `permit-expired-${permit.id}` : undefined}
                     className="min-h-[36px] rounded-lg bg-accent-600 px-3 text-xs font-semibold text-white disabled:opacity-50">Verificar</button>
                   <button type="button" disabled={busy === permit.id} onClick={() => { setDecision({ permit, action: 'reject' }); setReason(''); }}
                     className="min-h-[36px] rounded-lg border border-status-danger px-3 text-xs font-semibold text-status-danger">Rechazar</button>
+                  {/* 10-dic: an expired permit says why it cannot be verified and what follows. */}
+                  <DisabledReason id={`permit-expired-${permit.id}`} className="basis-full"
+                    reason={busy !== permit.id && permit.validity === 'Expired'
+                      ? 'Un permiso vencido no se puede verificar: recházalo para que la aerolínea envíe uno vigente desde su portal.' : null} />
                 </div>
               )}
               {canVerify && permit.review === 'Verified' && (
@@ -165,10 +175,12 @@ export default function AirlinePermitsPage({ canVerify }) {
         </ul>
       )}
       <Modal open={Boolean(decision)} onClose={() => setDecision(null)} title={`${meta?.title ?? ''} ${decision?.permit.number ?? ''}`.trim()}
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setDecision(null)} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
+        footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setDecision(null)} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
           <button type="button" disabled={reason.trim().length < 5 || busy === decision?.permit.id}
             onClick={() => void decide(decision.permit, decision.action, reason.trim())}
-            className="rounded-lg bg-status-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{meta?.confirm}</button></div>}>
+            aria-describedby={decisionWaits ? decisionReasonId : undefined}
+            className="rounded-lg bg-status-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{meta?.confirm}</button>
+          <DisabledReason id={decisionReasonId} reason={decisionWaits} className="basis-full text-right" /></div>}>
         {decision?.action === 'revoke' && <p className="mb-2 text-sm">Si la aerolínea no tiene otro permiso de operación verificado y vigente, sus contratos activos se suspenden ahora y se reanudan al verificar uno válido.</p>}
         <label className="block text-sm font-semibold">{meta?.field}
           <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={500} rows={3}

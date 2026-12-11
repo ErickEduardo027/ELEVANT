@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import AirlineFleetFacts from '../../aviation-reference/AirlineFleetFacts';
+import DisabledReason from '../../../components/DisabledReason';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { useCommercialRevalidation } from '../../../hooks/useCommercialRevalidation';
 import {
@@ -247,6 +248,7 @@ function AirlineSection({ request, canVerify, busy, onVerify }) {
   const [checked, setChecked] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const formRef = useRef(null);
+  const verifyReasonId = useId();
   const chosen = catalog.airlines.find(item => item.id === profileId) ?? null;
   const linking = !linked && mode === 'link';
   const needsIdentity = !linking || (chosen !== null && !chosen.isVerified);
@@ -313,7 +315,12 @@ function AirlineSection({ request, canVerify, busy, onVerify }) {
         return <div key={key} className={wide ? 'sm:col-span-2' : undefined}><label htmlFor={id} className="text-xs font-semibold">{label}</label><input id={id} name={key} {...constraints} value={identity[key]} aria-invalid={message ? true : undefined} aria-describedby={message ? `${id}-error` : undefined} onChange={event => setIdentity(current => ({ ...current, [key]: upper ? event.target.value.toUpperCase() : event.target.value }))} className={field} />{message && <p id={`${id}-error`} className="mt-1 text-xs text-status-danger">{message}</p>}</div>;
       })}</div>}
       <TaxFields id={`airline-${request.id}`} tax={tax} error={errors.taxRegistration} onChange={changes => setTax(current => ({ ...current, ...changes }))} />
-      <div className="mt-3 flex flex-wrap gap-2"><button disabled={busy || (linking && !profileId)} className="rounded-lg border border-accent-600 px-4 py-2 text-xs font-semibold text-accent-600 disabled:opacity-50">{linking ? 'Vincular y verificar' : 'Guardar verificación'}</button>{request.airlineVerified && <button type="button" onClick={close} className="rounded-lg px-4 py-2 text-xs">Descartar cambios</button>}</div>
+      <div className="mt-3 flex flex-wrap gap-2"><button disabled={busy || (linking && !profileId)} aria-describedby={!busy && linking && !profileId ? verifyReasonId : undefined} className="rounded-lg border border-accent-600 px-4 py-2 text-xs font-semibold text-accent-600 disabled:opacity-50">{linking ? 'Vincular y verificar' : 'Guardar verificación'}</button>{request.airlineVerified && <button type="button" onClick={close} className="rounded-lg px-4 py-2 text-xs">Descartar cambios</button>}
+        {/* 10-dic: linking says what it waits for (never a silent disabled button). */}
+        <DisabledReason id={verifyReasonId} className="basis-full" reason={!busy && linking && !profileId
+          ? catalog.status === 'loading' ? 'Espera a que carguen las aerolíneas del catálogo.'
+            : catalog.status === 'error' ? 'Las aerolíneas del catálogo no se pudieron leer: pulsa «Reintentar».'
+              : 'Elige la aerolínea en «Ficha del catálogo».' : null} /></div>
     </form>}
   </div>;
 }
@@ -352,6 +359,8 @@ function RegistrySection({ request, open }) {
 
 function RepresentativeSection({ request, canConfirm, busy, onConfirm }) {
   const [note, setNote] = useState('');
+  const confirmReasonId = useId();
+  const confirmWaits = !busy && note.trim().length < 5 ? 'Anota cómo se confirmó (al menos 5 caracteres).' : null;
   const check = representativeDomainCheck(request.representativeEmail,
     [request.airlineWebsiteUrl, request.proposedAirline?.websiteUrl]);
   const confirmation = request.representativeConfirmation;
@@ -375,7 +384,8 @@ function RepresentativeSection({ request, canConfirm, busy, onConfirm }) {
     {check.kind === 'match' && <p className="text-xs text-text-secondary-light">El dominio del correo coincide con el sitio oficial de la aerolínea ({check.site}).</p>}
     {check.kind === 'unknown' && <p className="text-xs text-text-secondary-light">No hay un sitio oficial de la aerolínea con el cual comparar el dominio del correo.</p>}
     {confirmation ? <p className="rounded-lg bg-status-success/10 p-3 text-xs">✓ Representante confirmado por {confirmation.confirmedBy || 'Contratos'} el {dateTime(confirmation.confirmedAt)}: {confirmation.note}</p>
-      : canConfirm ? <form onSubmit={submit} className="border-t border-black/10 pt-4 dark:border-white/10"><h3 className="font-bold">Confirmar al representante</h3><p className="mt-1 text-xs text-text-secondary-light">Confírmalo por un canal oficial de la aerolínea (central telefónica, correo corporativo, carta firmada) y anota quién respondió y cómo. Sin esta confirmación no se puede aprobar.</p><label className="mt-3 block text-xs font-semibold">Cómo se confirmó<textarea required minLength={5} maxLength={1000} rows={3} value={note} onChange={event => setNote(event.target.value)} className={field} /></label><button disabled={busy || note.trim().length < 5} className="mt-2 rounded-lg border border-accent-600 px-4 py-2 text-xs font-semibold text-accent-600 disabled:opacity-50">Registrar confirmación</button></form>
+      : canConfirm ? <form onSubmit={submit} className="border-t border-black/10 pt-4 dark:border-white/10"><h3 className="font-bold">Confirmar al representante</h3><p className="mt-1 text-xs text-text-secondary-light">Confírmalo por un canal oficial de la aerolínea (central telefónica, correo corporativo, carta firmada) y anota quién respondió y cómo. Sin esta confirmación no se puede aprobar.</p><label className="mt-3 block text-xs font-semibold">Cómo se confirmó<textarea required minLength={5} maxLength={1000} rows={3} value={note} onChange={event => setNote(event.target.value)} className={field} /></label><button disabled={busy || note.trim().length < 5} aria-describedby={confirmWaits ? confirmReasonId : undefined} className="mt-2 rounded-lg border border-accent-600 px-4 py-2 text-xs font-semibold text-accent-600 disabled:opacity-50">Registrar confirmación</button>
+        <DisabledReason id={confirmReasonId} reason={confirmWaits} className="mt-1" /></form>
         : <p className="text-xs text-text-secondary-light">Representante pendiente de confirmación por Contratos.</p>}
   </div>;
 }
@@ -384,6 +394,8 @@ function DecisionSection({ request, stations, canApprove, canReject, busy, onDec
   const [stationIds, setStationIds] = useState([]);
   const [reason, setReason] = useState('');
   const secondAffiliationId = useId();
+  const rejectReasonId = useId();
+  const rejectWaits = !busy && !reason.trim() ? 'Escribe el motivo de rechazo.' : null;
   const confirmed = Boolean(request.representativeConfirmation);
   const manual = Boolean(request.manualVerification);
   const ready = request.airlineVerified && confirmed && request.authorityDeclared && !request.existingCustomer;
@@ -406,11 +418,15 @@ function DecisionSection({ request, stations, canApprove, canReject, busy, onDec
         : <p className="mt-2 rounded-lg bg-status-warning/10 p-3 text-xs">No hay estaciones activas para el borrador. Pide a Operaciones que active una.</p>}</fieldset>
       <button type="button" disabled={busy || !ready || !stationIds.length} aria-describedby={request.existingCustomer ? secondAffiliationId : undefined} onClick={() => { void onDecide({ approve: true, stationIds, expectedVersion: request.version }); }} className="mt-4 rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Aprobar y crear borrador</button>
       {request.existingCustomer && <p id={secondAffiliationId} className="mt-2 text-xs text-status-warning">{SECOND_AFFILIATION_BLOCK}</p>}</>}
-    {canReject && <><label className="mt-4 block text-xs font-semibold">Motivo de rechazo<textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={1000} className={field} /></label><button type="button" disabled={busy || !reason.trim()} onClick={async () => { if (await onDecide({ approve: false, reason: reason.trim(), stationIds: [], expectedVersion: request.version })) setReason(''); }} className="mt-2 rounded-lg border border-status-danger px-4 py-2 text-xs font-semibold text-status-danger disabled:opacity-50">Rechazar solicitud</button></>}
+    {canReject && <><label className="mt-4 block text-xs font-semibold">Motivo de rechazo<textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={1000} className={field} /></label><button type="button" disabled={busy || !reason.trim()} aria-describedby={rejectWaits ? rejectReasonId : undefined} onClick={async () => { if (await onDecide({ approve: false, reason: reason.trim(), stationIds: [], expectedVersion: request.version })) setReason(''); }} className="mt-2 rounded-lg border border-status-danger px-4 py-2 text-xs font-semibold text-status-danger disabled:opacity-50">Rechazar solicitud</button>
+      <DisabledReason id={rejectReasonId} reason={rejectWaits} className="mt-1" /></>}
   </div>;
 }
 
 function CancelSection({ busy, onCancel }) {
   const [reason, setReason] = useState('');
-  return <div className="border-t border-black/10 pt-4 dark:border-white/10"><h3 className="font-bold">Cancelar la solicitud</h3><p className="mt-1 text-xs text-text-secondary-light">Para duplicados o solicitudes que el representante retiró. La solicitud se conserva como cancelada y el solicitante recibe el motivo por correo.</p><label className="mt-3 block text-xs font-semibold">Motivo de cancelación<textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} minLength={5} maxLength={1000} className={field} /></label><button type="button" disabled={busy || reason.trim().length < 5} onClick={async () => { if (await onCancel(reason.trim())) setReason(''); }} className="mt-2 rounded-lg border border-black/20 px-4 py-2 text-xs font-semibold disabled:opacity-50 dark:border-white/20">Cancelar solicitud</button></div>;
+  const cancelReasonId = useId();
+  const cancelWaits = !busy && reason.trim().length < 5 ? 'Escribe el motivo de cancelación (al menos 5 caracteres).' : null;
+  return <div className="border-t border-black/10 pt-4 dark:border-white/10"><h3 className="font-bold">Cancelar la solicitud</h3><p className="mt-1 text-xs text-text-secondary-light">Para duplicados o solicitudes que el representante retiró. La solicitud se conserva como cancelada y el solicitante recibe el motivo por correo.</p><label className="mt-3 block text-xs font-semibold">Motivo de cancelación<textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} minLength={5} maxLength={1000} className={field} /></label><button type="button" disabled={busy || reason.trim().length < 5} aria-describedby={cancelWaits ? cancelReasonId : undefined} onClick={async () => { if (await onCancel(reason.trim())) setReason(''); }} className="mt-2 rounded-lg border border-black/20 px-4 py-2 text-xs font-semibold disabled:opacity-50 dark:border-white/20">Cancelar solicitud</button>
+    <DisabledReason id={cancelReasonId} reason={cancelWaits} className="mt-1" /></div>;
 }

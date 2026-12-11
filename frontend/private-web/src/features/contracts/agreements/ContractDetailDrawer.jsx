@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import DisabledReason from '../../../components/DisabledReason';
 import Drawer from '../../../components/Drawer';
 import Modal from '../../../components/Modal';
 import { getContractDocument, signContractVersion, withdrawContractVersion } from '../../../services/commercialGovernanceApi';
@@ -75,6 +76,7 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
   const [withdrawingId, setWithdrawingId] = useState(null);
   const [withdrawReason, setWithdrawReason] = useState('');
   const [withdrawError, setWithdrawError] = useState('');
+  const withdrawReasonId = useId();
   const [withdrawal, setWithdrawal] = useState(null);
   // A version the server refused to withdraw because it governs (version_signed) is not offered again.
   const [governingId, setGoverningId] = useState(null);
@@ -258,9 +260,13 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
       )}
       <Modal open={withdrawing} onClose={() => setWithdrawingId(null)}
         title={document ? `Retirar la versión ${document.versionNumber} del contrato ${code.text}` : 'Retirar versión'}
-        footer={<div className="flex justify-end gap-2"><button type="button" onClick={() => setWithdrawingId(null)} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
+        footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={() => setWithdrawingId(null)} className="rounded-lg border px-4 py-2 text-sm">Cancelar</button>
           <button type="button" disabled={busy === 'withdraw' || withdrawReason.trim().length < 5} onClick={() => void withdraw()}
-            className="rounded-lg bg-status-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === 'withdraw' ? 'Retirando…' : 'Retirar versión'}</button></div>}>
+            aria-describedby={busy !== 'withdraw' && withdrawReason.trim().length < 5 ? withdrawReasonId : undefined}
+            className="rounded-lg bg-status-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy === 'withdraw' ? 'Retirando…' : 'Retirar versión'}</button>
+          {/* 10-dic: the withdrawal says what it waits for (never a silent disabled button). */}
+          <DisabledReason id={withdrawReasonId} className="basis-full text-right"
+            reason={busy !== 'withdraw' && withdrawReason.trim().length < 5 ? 'Escribe el motivo (al menos 5 caracteres).' : null} /></div>}>
         <div className="space-y-3 text-sm">
           <p className="text-xs">La versión deja de poder firmarse. Si el contrato nunca se activó, sus condiciones vuelven como borrador para corregirlas.</p>
           <label className="block text-xs font-semibold">Motivo
