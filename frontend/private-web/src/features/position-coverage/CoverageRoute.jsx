@@ -236,6 +236,21 @@ function LinkedAgentNote({ board, agentId, date }) {
 }
 
 /**
+ * Why «Agente» or «Mentor» went empty on their own (11-dic): a read of the board no longer lists whom the form showed
+ * there, `person`, with nothing pressed. Who and why, as LinkedAgentNote says it.
+ */
+function DroppedNote({ board, person, date }) {
+  const { t, locale } = useTranslation(coverageMessages);
+  const item = (board.unavailableAgents ?? []).find(entry => entry.agentId === person.agentId);
+  return (
+    <p role="status" className="text-xs text-occ-text">
+      {item ? t('dropped.agentUnavailable', { name: item.name, reason: unavailableReason(t, locale, item, date) })
+        : t('dropped.agentUnknown', { name: person.name })}
+    </p>
+  );
+}
+
+/**
  * Form to hand an agent their stands for the shift, or for some hours of it («Desde», «Hasta», 10-dic); the server
  * applies Pillier's rules. The form already applies them with the board (coverageEligibility.js): «Agente» lists first
  * who is available for those hours, explains on each of the others what they lack, and «¿Falta alguien?» says who is
@@ -246,6 +261,7 @@ function LinkedAgentNote({ board, agentId, date }) {
  * already show that very coverage, so until it is answered the server decides, not the form's check. `initialAgentId`
  * is the agent a link opened the screen with (`?agent=`, 10-dic): chosen from the start, or explained while the board
  * does not list them; `onLinkUsed` says when OCC chose someone or assigned a coverage, and the link asks for no one.
+ * An agent or a mentor a later read takes off the list is named beside their field, with why (DroppedNote).
  */
 function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', onLinkUsed, onDone, onStale }) {
   const { t, locale } = useTranslation(coverageMessages);
@@ -256,11 +272,13 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   const coveredId = useId();
   const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId && stand.isActive);
   const [agentId, setAgentId] = useState(initialAgentId);
-  // Whose stands, mentor and vehicle are on the form: the last agent it showed as chosen, also once «Agente» is empty
-  // (a text that names no one, or a re-read that no longer lists them). Nobody until then, and after a success.
-  const [draftAgentId, setDraftAgentId] = useState('');
+  // Whose stands, mentor and vehicle are on the form: the last agent it showed as chosen (`{ agentId, name }`), also
+  // once «Agente» is empty (a text that names no one, or a re-read that no longer lists them). Nobody until then, and
+  // after a success.
+  const [draftAgent, setDraftAgent] = useState(null);
   const [picked, setSelected] = useState([]);
-  const [mentorId, setMentorId] = useState('');
+  // The mentor as chosen, `{ agentId, name }`: their name outlives the board that listed them.
+  const [mentor, setMentor] = useState(null);
   const [vehicle, setVehicle] = useState('');
   const [reinforcement, setReinforcement] = useState(false);
   const [from, setFrom] = useState('');
@@ -280,9 +298,9 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   const agent = board.agents.find(item => item.agentId === agentId) ?? null;
   const chosenAgentId = agent ? agentId : '';
   // Adjusted while rendering: an agent of a link the board never listed had nothing chosen for them.
-  if (agent && draftAgentId !== agentId) setDraftAgentId(agentId);
-  const chosenMentorId = board.agents.some(item => item.agentId === mentorId && item.agentId !== chosenAgentId)
-    ? mentorId : '';
+  if (agent && draftAgent?.agentId !== agentId) setDraftAgent({ agentId, name: agent.name });
+  const listsMentor = board.agents.some(item => item.agentId === mentor?.agentId);
+  const chosenMentorId = listsMentor && mentor.agentId !== chosenAgentId ? mentor.agentId : '';
   const max = terminal.maxStandsPerAgent;
   // CN-11: never more stands than the terminal allows, and only stands still active here (a re-read can change both).
   const selected = picked.filter(id => stands.some(stand => stand.standId === id)).slice(0, max);
@@ -316,17 +334,20 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   });
   // Another agent starts over: their stands and mentor are chosen for them, never carried from the previous agent.
   // The first choice of an agent keeps the stands already ticked, and the hours stay: they chose the list. An empty
-  // field is no other agent, whatever emptied it (draftAgentId): the same one again finds it all there.
+  // field is no other agent, whatever emptied it (draftAgent): the same one again finds it all there.
   const chooseAgent = id => {
-    if (id && draftAgentId && id !== draftAgentId) {
+    if (id && draftAgent && id !== draftAgent.agentId) {
       setSelected([]);
-      setMentorId('');
+      setMentor(null);
       setVehicle('');
       setRefusal(null);
     }
     setAgentId(id);
     onLinkUsed?.();
   };
+  const chooseMentor = id => setMentor(board.agents.find(item => item.agentId === id) ?? null);
+  // Whom the form showed as chosen and the board no longer lists: `agentId` still names them, until OCC chooses.
+  const droppedAgent = !agent && agentId && draftAgent?.agentId === agentId ? draftAgent : null;
 
   const submit = async event => {
     event.preventDefault();
@@ -342,8 +363,8 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
         { stands: standCodes(candidate.stands), agent: agent?.name ?? '' });
       // The next coverage starts from nothing, its hours included: some hours of reinforcement never carry over to an
       // agent who takes the whole shift.
-      setSelected([]); setMentorId(''); setVehicle(''); setReinforcement(false); setAgentId('');
-      setDraftAgentId(''); setFrom(''); setUntil(''); setUnanswered(null);
+      setSelected([]); setMentor(null); setVehicle(''); setReinforcement(false); setAgentId('');
+      setDraftAgent(null); setFrom(''); setUntil(''); setUnanswered(null);
       onLinkUsed?.();
       onDone(result, notice);
     } catch (failure) {
@@ -380,7 +401,8 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
         <OccComboboxField label={t('form.agent')} value={chosenAgentId} onChange={chooseAgent} options={agentOptions}
           placeholder={t('form.agentPlaceholder')} required footer={footer}
           emptyText={t(board.agents.length > 0 ? 'form.agentEmptyWindow' : 'form.agentEmpty')} />
-        {initialAgentId && agentId === initialAgentId && !agent
+        {droppedAgent ? <DroppedNote board={board} person={droppedAgent} date={date} /> : null}
+        {initialAgentId && agentId === initialAgentId && !agent && !droppedAgent
           ? <LinkedAgentNote board={board} agentId={initialAgentId} date={date} /> : null}
         {agent && <AgentConditions agent={agent} />}
         <fieldset className="space-y-2">
@@ -432,9 +454,10 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
         {/* 2-N23: a mentor who is junior, absent, without a current airport permit or without a shift that holds the
             window cannot accompany anyone: each says why. */}
         {agent && (agent.isJunior || chosenMentorId) && (
-          <OccComboboxField label={t('form.mentor')} value={chosenMentorId} onChange={setMentorId} options={mentorOptions}
+          <OccComboboxField label={t('form.mentor')} value={chosenMentorId} onChange={chooseMentor} options={mentorOptions}
             placeholder={t('form.mentorPlaceholder')} clearable />
         )}
+        {agent?.isJunior && mentor && !listsMentor ? <DroppedNote board={board} person={mentor} date={date} /> : null}
         {needsVehicle && (
           <OccTextField label={t('form.vehicle')} value={vehicle} maxLength={32} required
             onChange={event => setVehicle(event.target.value)} placeholder={t('form.vehiclePlaceholder')}

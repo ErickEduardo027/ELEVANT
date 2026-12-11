@@ -851,6 +851,46 @@ describe('the form follows the assignment rules before it is sent (CN-11)', () =
     expect(within(form).queryByText(/^No se asignaron las posiciones/)).toBeNull();
   });
 
+  // 11-dic: a field never goes empty on its own without a word.
+  it.each([
+    { field: 'Agente', left: ['ag-3'], gone: { agentId: 'ag-1', name: 'Riley Ramp', reason: 'no_shift' },
+      note: 'Riley Ramp ya no aparece en la lista: Sin turno ese día.', missing: /Elige un agente\./ },
+    { field: 'Mentor', left: ['ag-1', 'ag-3'], gone: { agentId: 'ag-2', name: 'Mateo Ramp', reason: 'absent' },
+      note: 'Mateo Ramp ya no aparece en la lista: Sin turno: ausencia aprobada ese día.',
+      missing: 'Elige un mentor: Riley Ramp tiene menos de 3 meses.' },
+  ])('says whom a live re-read took off «$field», and why, until someone else is chosen', async ({ field, left, gone, note, missing }) => {
+    const three = { ...four, agents: [...four.agents, { ...four.agents[1], agentId: 'ag-3', name: 'Lucía Ramp' }],
+      unavailableAgents: [] };
+    loadOccCoverage.mockResolvedValueOnce(three)
+      .mockResolvedValue({ ...three, agents: three.agents.filter(item => left.includes(item.agentId)),
+        unavailableAgents: [{ ...gone, employeeNumber: 'DEV-RA-00X' }] });
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    choose(form, 'Agente', 'Riley Ramp');
+    choose(form, 'Mentor', 'Mateo Ramp');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toBeEnabled();
+    expect(within(form).queryByText(/ya no aparece en la lista/)).toBeNull();
+    // Gestión Humana changed the shifts: the frame announces it and the board is read again, with nothing pressed.
+    act(() => shell.announce(['occ_planning']));
+    expect(await within(form).findByText(note, {}, { timeout: 5_000 })).toHaveAttribute('role', 'status');
+    expect(within(form).getByRole('combobox', { name: field })).toHaveValue('');
+    expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toHaveAccessibleDescription(missing);
+    choose(form, field, 'Lucía Ramp');
+    expect(within(form).queryByText(/ya no aparece en la lista/)).toBeNull();
+  }, 15_000);
+
+  it('names whom a re-read dropped with the rule of the list when the board does not say why', async () => {
+    // An API before 10-dic (no unavailableAgents), or an agent who is no longer an active ramp agent of the station.
+    loadOccCoverage.mockResolvedValueOnce(four).mockResolvedValue({ ...four, agents: four.agents.slice(1) });
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    choose(form, 'Agente', 'Riley Ramp');
+    act(() => shell.announce(['occ_planning']));
+    expect(await within(form).findByText('Riley Ramp ya no aparece en la lista, que solo trae a los agentes de rampa '
+      + 'activos con turno ese día en una terminal activa de la estación.', {}, { timeout: 5_000 })).toBeInTheDocument();
+  }, 15_000);
+
   it('keeps a valid selection after a refused assignment', async () => {
     // Mateo drives: with a vehicle, three stands are his to take.
     const licensed = { ...four, agents: [agent, { ...four.agents[1], hasDriverLicense: true }] };
@@ -1677,6 +1717,20 @@ describe('a link opens the screen on its date, terminal and agent (10-dic)', () 
     choose(form, 'Agente', 'Riley Ramp');
     expect(within(form).queryByText(/El enlace pedía/)).toBeNull();
   });
+
+  it('says that the agent of a link is no longer listed once a re-read drops them', async () => {
+    open('?agent=ag-1');
+    loadOccCoverage.mockResolvedValueOnce({ ...seniorBoard, unavailableAgents: [] });
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue('Riley Ramp');
+    loadOccCoverage.mockResolvedValue({ ...seniorBoard, agents: [{ ...senior, agentId: 'ag-2', name: 'Mateo Ramp' }],
+      unavailableAgents: [{ agentId: 'ag-1', name: 'Riley Ramp', employeeNumber: 'DEV-RA-001', reason: 'no_shift' }] });
+    act(() => shell.announce(['occ_planning']));
+    expect(await screen.findByText('Riley Ramp ya no aparece en la lista: Sin turno ese día.', {}, { timeout: 5_000 }))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/El enlace pedía/)).toBeNull();
+  }, 15_000);
 
   it('keeps the stands ticked first when the agent of the link was never listed', async () => {
     open('?agent=ag-9');

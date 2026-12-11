@@ -232,6 +232,11 @@ export const coverageMessages = {
       agentUnavailable: 'El enlace pedía a {name}, que no aparece en la lista: {reason}',
       agentUnknown: 'El enlace pedía un agente que no aparece en la lista de ese día. La lista solo trae a los agentes de rampa activos con turno ese día en una terminal activa de la estación.',
     },
+    // 11-dic: a read of the board took the chosen agent or mentor off the list while the screen was open.
+    dropped: {
+      agentUnavailable: '{name} ya no aparece en la lista: {reason}',
+      agentUnknown: '{name} ya no aparece en la lista, que solo trae a los agentes de rampa activos con turno ese día en una terminal activa de la estación.',
+    },
     // 10-dic: what a coverage lacks, by who lacks it, with the board's names (coverageProblems.js): the reasons of
     // «Asignar posiciones» before it is sent, and the server's refusal after.
     problems: {
@@ -551,6 +556,10 @@ export const coverageMessages = {
     link: {
       agentUnavailable: 'The link asked for {name}, who is not in the list: {reason}',
       agentUnknown: 'The link asked for an agent who is not in the list for that day. The list only brings the active ramp agents with a shift that day in an active terminal of the station.',
+    },
+    dropped: {
+      agentUnavailable: '{name} is no longer in the list: {reason}',
+      agentUnknown: '{name} is no longer in the list, which only brings the active ramp agents with a shift that day in an active terminal of the station.',
     },
     problems: {
       refusedOne: 'Stand {stands} was not assigned to {agent} ({window}).',
