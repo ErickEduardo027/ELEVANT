@@ -215,6 +215,13 @@ describe('PlanningPage', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it('gives support the reference of a server failure of the day (10-dic)', () => {
+    renderPage({ status: 'error', data: null,
+      error: Object.assign(new Error('No fue posible cargar la planificación operativa.'), { status: 500, traceId: '00-4bf92f35-01' }) });
+    expect(screen.getByRole('alert')).toHaveTextContent('Intente de nuevo; si sigue, avise a soporte. Referencia para soporte: '
+      + '00-4bf92f35-01.');
+  });
+
   it('renders an unauthorized state without a retry action', () => {
     renderPage({ status: 'unauthorized', data: null });
 
@@ -340,11 +347,13 @@ describe('PlanningPage', () => {
     ['conflict', 'La operación o el agente cambiaron mientras preparaba la asignación.'],
     ['stale', 'Las opciones de asignación cambiaron.'],
     ['unknown-outcome', 'No fue posible confirmar la asignación.'],
+    ['unknown-outcome', 'No fue posible confirmar la asignación. Referencia para soporte: 00-4bf92f35-01.',
+      { status: 500, traceId: '00-4bf92f35-01' }],
   ])(
     'closes and refreshes after %s without resubmitting the command',
-    async (reason, message) => {
+    async (reason, message, detail = {}) => {
       const onRetry = vi.fn();
-      const safeError = new Error(message);
+      const safeError = Object.assign(new Error(message.replace(/ Referencia.*/, '')), detail);
       assignmentHook.assign.mockResolvedValue({
         ok: false,
         error: safeError,

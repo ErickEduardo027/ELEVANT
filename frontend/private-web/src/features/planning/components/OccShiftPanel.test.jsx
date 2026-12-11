@@ -183,8 +183,11 @@ describe('OccShiftPanel', () => {
   it.each([
     [{ status: 404 }, 'El vuelo ya no existe o no está en su alcance. Actualizamos la planificación.', 1],
     [{ status: 400 }, 'El servidor no aceptó el agente o las horas del turno: revíselos e intente de nuevo.', 0],
-    [{ status: 500 }, 'Falló el servidor; no es su conexión. Intente de nuevo con los mismos datos y, si sigue, avise '
-      + 'a soporte.', 0],
+    [{ status: 500 }, 'Falló el servidor; no es su conexión. No se pudo confirmar el turno: reintente con los mismos datos '
+      + 'para comprobar si quedó guardado. Si sigue, avise a soporte.', 0],
+    [{ status: 504, traceId: '00-4bf92f35-01' }, 'Falló el servidor; no es su conexión. No se pudo confirmar el turno: '
+      + 'reintente con los mismos datos para comprobar si quedó guardado. Si sigue, avise a soporte. Referencia para '
+      + 'soporte: 00-4bf92f35-01.', 0],
     [{ status: null, code: 'request-failed' }, 'No se pudo confirmar el turno: no llegó la respuesta del servidor. '
       + 'Reintente con los mismos datos para comprobar si quedó guardado.', 0],
     [{ status: 408 }, 'No se pudo confirmar el turno: no llegó la respuesta del servidor. Reintente con los mismos datos '
@@ -495,8 +498,9 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Cubre el vuelo de la tarde');
     await userEvent.click(within(form).getByRole('button', { name: 'Ajustar turno' }));
     // The adjustment keeps its key on a 5xx, so retrying with the same data is safe; support gets the reference.
-    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo con los '
-      + 'mismos datos y, si sigue, avise a soporte. Referencia para soporte: 00-4bf92f35-01.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. No se pudo confirmar el '
+      + 'turno: reintente con los mismos datos para comprobar si quedó guardado. Si sigue, avise a soporte. Referencia para '
+      + 'soporte: 00-4bf92f35-01.');
 
     await userEvent.click(within(form).getByRole('button', { name: 'Ajustar turno' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No se pudo confirmar el turno: no llegó la '

@@ -489,9 +489,8 @@ describe('PlanningDrawer', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const onAgentReleased = vi.fn();
     const onStale = vi.fn();
-    // What occCoverageService.js makes of the TypeError of fetch when no answer comes.
-    agents.release.mockRejectedValueOnce(Object.assign(new Error('expected_version_required'), { status: 400,
-      code: 'expected_version_required' }))
+    // fetch rejects with a TypeError when the answer never comes.
+    agents.release.mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockRejectedValueOnce(conflict('assignment_changed'))
       .mockResolvedValueOnce(undefined);
     renderDrawer({ flight: createPlanningFlight({ operationStatus: 'Assigned' }), onAgentReleased, onStale });
@@ -599,7 +598,7 @@ describe('PlanningDrawer', () => {
   it('repeats a handover whose answer was lost with the same key, and never calls it wrong data (10-dic)', async () => {
     agents.options.mockResolvedValue(HANDOVER_OPTIONS);
     agents.handOver
-      .mockRejectedValueOnce(Object.assign(new Error('invalid_handover'), { status: 400, code: 'invalid_handover' }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { status: 503 }))
       .mockResolvedValueOnce({ agentId: 'agent-2' });
     const onAgentHandedOver = vi.fn();

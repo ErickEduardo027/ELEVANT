@@ -3,7 +3,7 @@ import { getOccAgentShift, programPlanningShift } from '../../../services/planni
 import { adjustHumanResourcesShift } from '../../../services/humanResourcesShiftsReadService';
 import { utcToStationLocalInput } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
-import { problemMessage } from '../../../services/problemMessages';
+import { problemMessage, problemReference } from '../../../services/problemMessages';
 import { hasReason, reasonSentence } from '../../../components/reasonList';
 import { useMinuteClock } from '../../maps/core/useMinuteClock';
 import OccButton from '../../occ-ui/OccButton';
@@ -124,7 +124,8 @@ function programFailure(failure, sent, t) {
   if (status === 409) return t('shift.conflict', sent);
   if (status === 400) return t('shift.invalid');
   if (status === 429) return t('shift.tooManyRequests');
-  if (typeof status === 'number' && status >= 500) return t('shift.serverError');
+  if (typeof status === 'number' && status >= 500)
+    return planningServerError(t, { message: t('shift.serverError') })(problemReference(failure));
   if (typeof status === 'number' && status >= 400 && status !== 408) return t('shift.rejected');
   return t('shift.error');
 }

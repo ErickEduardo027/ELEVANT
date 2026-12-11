@@ -90,9 +90,8 @@ describe('usePlanningTurnaround (3-A)', () => {
       .mockResolvedValueOnce(detail('v1'))
       .mockResolvedValueOnce(detail('v2'));
     const send = vi.spyOn(planningService, 'rescheduleTurnaround')
-      // What planningService.js makes of the TypeError of fetch when no answer comes.
-      .mockRejectedValueOnce(Object.assign(new Error('invalid_turnaround_change'), { status: 400,
-        code: 'invalid_turnaround_change' }))
+      // fetch rejects with a TypeError when the answer never comes.
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockRejectedValueOnce(Object.assign(new Error('stale'), { status: 412, code: 'version_conflict' }))
       .mockResolvedValueOnce(detail('v3'));
     const { result } = renderHook(() => usePlanningTurnaround(turnaroundId));

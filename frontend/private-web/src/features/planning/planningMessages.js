@@ -1,3 +1,5 @@
+import { isServerFailure, problemReference } from '../../services/problemMessages';
+
 export const planningMessages = {
   es: {
     header: {
@@ -279,6 +281,7 @@ export const planningMessages = {
       refreshed: 'Se actualizó la versión del vuelo. Revise los datos e intente de nuevo.',
       // Only an answer that never came: the same data checks whether the change was saved (the intent keeps its key).
       unanswered: 'No se pudo confirmar el cambio: no llegó la respuesta del servidor. Revise la conexión y reintente con los mismos datos para comprobar si quedó guardado.',
+      serverError: 'Falló el servidor; no es su conexión. No se pudo confirmar el cambio: reintente con los mismos datos para comprobar si quedó guardado. Si sigue, avise a soporte.',
     },
     // 10-dic: the fields «Nuevo vuelo» and «Editar vuelo» share, each checked before sending as the server checks it
     // (FlightIdentity, OccTurnaroundRules.IsValidSchedule).
@@ -413,7 +416,7 @@ export const planningMessages = {
       conflict: 'No se programó el turno de {start} a {end}: el vuelo, el agente o su alcance cambiaron mientras lo preparaba. Actualizamos las opciones: revise el horario del vuelo y el agente, e intente de nuevo.',
       // Only an answer that never came: the same data checks whether it was saved (the server keeps one shift).
       error: 'No se pudo confirmar el turno: no llegó la respuesta del servidor. Reintente con los mismos datos para comprobar si quedó guardado.',
-      serverError: 'Falló el servidor; no es su conexión. Intente de nuevo con los mismos datos y, si sigue, avise a soporte.',
+      serverError: 'Falló el servidor; no es su conexión. No se pudo confirmar el turno: reintente con los mismos datos para comprobar si quedó guardado. Si sigue, avise a soporte.',
       invalid: 'El servidor no aceptó el agente o las horas del turno: revíselos e intente de nuevo.',
       tooManyRequests: 'El servidor recibió demasiadas solicitudes. Espere unos segundos e intente de nuevo.',
       rejected: 'El servidor no aceptó la solicitud. Actualice la planificación e intente de nuevo; si sigue, avise a soporte.',
@@ -531,6 +534,7 @@ export const planningMessages = {
       charterAirlineContracted: 'Ese código pertenece a una aerolínea registrada que no está disponible como charter (tiene contrato). Elíjala sin el modo charter.',
       charterAirlineInUse: 'Ese código ya pertenece a una aerolínea registrada: búsquela en la lista.',
       charterAirlineError: 'No se pudo confirmar el alta: no llegó la respuesta del servidor. Revise la conexión y reintente con los mismos datos: la aerolínea no se registra dos veces.',
+      charterAirlineServerError: 'Falló el servidor; no es su conexión. No se pudo confirmar el alta: reintente con los mismos datos, la aerolínea no se registra dos veces. Si sigue, avise a soporte.',
       sessionEnded: 'La sesión terminó. Inicie sesión nuevamente.',
       forbidden: 'Ya no tiene permiso para crear vuelos en esta estación.',
       // 10-dic: a 409 without a code, once the dialog checked every field: the stand at those hours, the contract or
@@ -541,7 +545,7 @@ export const planningMessages = {
       tooManyRequests: 'El servidor recibió demasiadas solicitudes. Espere unos segundos e intente de nuevo con los mismos datos.',
       rejected: 'El servidor no aceptó la solicitud. Cierre y abra de nuevo «Nuevo vuelo» e intente otra vez; si sigue, avise a soporte.',
       // Only a server failure and an answer that never came are retried as they were: the same key creates one flight.
-      serverError: 'Falló el servidor; no es su conexión. Intente de nuevo con los mismos datos y, si sigue, avise a soporte.',
+      serverError: 'Falló el servidor; no es su conexión. No se pudo confirmar el vuelo: reintente con los mismos datos para comprobar si quedó creado. Si sigue, avise a soporte.',
       error: 'No se pudo confirmar el vuelo: no llegó la respuesta del servidor. Reintente con los mismos datos para comprobar si quedó creado.',
       // 10-dic: each field says what is wrong before sending, and the button what it waits for.
       dateMissing: 'Indique la fecha operativa.',
@@ -868,6 +872,7 @@ export const planningMessages = {
       diverted: 'Flight {code} marked as diverted.',
       refreshed: 'The flight version was refreshed. Check the data and try again.',
       unanswered: "The change could not be confirmed: the server's answer did not arrive. Check the connection and retry with the same data to check whether it was saved.",
+      serverError: 'The server failed; it is not your connection. The change could not be confirmed: retry with the same data to check whether it was saved. If it persists, tell support.',
     },
     flightForm: {
       fields: {
@@ -993,7 +998,7 @@ export const planningMessages = {
       forbidden: 'You no longer have permission to schedule shifts.',
       conflict: "The shift from {start} to {end} was not scheduled: the flight, the agent or their scope changed meanwhile. The options were refreshed: check the flight's hours and the agent, and try again.",
       error: "The shift could not be confirmed: the server's answer did not arrive. Retry with the same data to check whether it was saved.",
-      serverError: 'The server failed; it is not your connection. Try again with the same data and, if it persists, tell support.',
+      serverError: 'The server failed; it is not your connection. The shift could not be confirmed: retry with the same data to check whether it was saved. If it persists, tell support.',
       invalid: 'The server did not accept the agent or the shift hours: check them and try again.',
       tooManyRequests: 'The server received too many requests. Wait a few seconds and try again.',
       rejected: 'The server did not accept the request. Refresh the planning and try again; if it persists, tell support.',
@@ -1106,6 +1111,7 @@ export const planningMessages = {
       charterAirlineContracted: 'That code belongs to a registered airline that is not available as a charter (it has a contract). Choose it without the charter mode.',
       charterAirlineInUse: 'That code already belongs to a registered airline: look for it in the list.',
       charterAirlineError: "The registration could not be confirmed: the server's answer did not arrive. Check the connection and retry with the same data: the airline is not registered twice.",
+      charterAirlineServerError: 'The server failed; it is not your connection. The registration could not be confirmed: retry with the same data, the airline is not registered twice. If it persists, tell support.',
       sessionEnded: 'Your session ended. Sign in again.',
       forbidden: 'You no longer have permission to create flights at this station.',
       conflict: "The flight was not created on stand {stand} from {arrival} to {departure}: another flight may hold that stand at those hours, or the airline's contract or the station's stands changed. The options were refreshed: choose another stand or time and check the airline.",
@@ -1113,7 +1119,7 @@ export const planningMessages = {
       invalidRequest: "The server did not accept the flight's data. Check the flight numbers, airports and times and try again.",
       tooManyRequests: 'The server received too many requests. Wait a few seconds and try again with the same data.',
       rejected: 'The server did not accept the request. Close and reopen “New flight” and try again; if it persists, tell support.',
-      serverError: 'The server failed; it is not your connection. Try again with the same data and, if it persists, tell support.',
+      serverError: 'The server failed; it is not your connection. The flight could not be confirmed: retry with the same data to check whether it was created. If it persists, tell support.',
       error: "The flight could not be confirmed: the server's answer did not arrive. Retry with the same data to check whether it was created.",
       dateMissing: 'Enter the operational date.',
       otherDay: 'The arrival is on {arrival} and the operational date is {date}: they must match, because the operational date is the local day of the arrival.',
@@ -1170,7 +1176,8 @@ export const planningMessages = {
 /**
  * The `serverError` of problemMessage for the planning screens (10-dic): a 5xx says, in the screen's language, that the
  * server failed and not the connection, after what failed when the screen names it (`context`), with the reference
- * support looks up when the server sent one. `message` replaces the generic text, e.g. a command's «con los mismos datos».
+ * support looks up when the server sent one. `message` replaces the generic text: a command says that its result could
+ * not be confirmed and how to check it, because after a 5xx nobody knows whether it was saved.
  *
  * @param {(key: string, values?: object) => string} t
  * @param {{ context?: string | null, message?: string }} [options]
@@ -1178,6 +1185,19 @@ export const planningMessages = {
  */
 export const planningServerError = (t, { context = null, message = t('failure.serverError') } = {}) => reference =>
   [context, message, reference ? t('failure.reference', { reference }) : null].filter(Boolean).join(' ');
+
+/**
+ * «Referencia para soporte: …» of a call the server failed (5xx), or null: for the screens that write the failure with
+ * their own text. Only a traceId that looks like one is shown (problemReference).
+ *
+ * @param {(key: string, values?: object) => string} t
+ * @param {unknown} error
+ * @returns {string | null}
+ */
+export function supportReference(t, error) {
+  const reference = isServerFailure(error) ? problemReference(error) : null;
+  return reference ? t('failure.reference', { reference }) : null;
+}
 
 /**
  * Spanish explanation of each Problem Details code of a flight change, the arrival, the stand and the charter carrier

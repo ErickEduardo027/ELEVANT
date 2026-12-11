@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from '../../i18n/languageStore';
-import { planningMessages, planningServerError } from './planningMessages';
+import { planningMessages, planningServerError, supportReference } from './planningMessages';
 
 // Every leaf of a message tree as a dotted path, sorted.
 function leafPaths(node, prefix = '') {
@@ -59,6 +59,15 @@ describe('planningMessages', () => {
     expect(planningServerError(en)('00-ab-01')).toBe('The server failed; it is not your connection. Try again and, if it '
       + 'persists, tell support. Reference for support: 00-ab-01.');
     expect(planningServerError(en)(null)).not.toMatch(/connection and try|Revise la conexión/);
+    expect(supportReference(es, { status: 500, traceId: '00-ab-01' })).toBe('Referencia para soporte: 00-ab-01.');
+    for (const none of [null, { status: 409, traceId: '00-ab-01' }, { status: 500 }, { status: 500, traceId: 'at Elevant.Api' }])
+      expect(supportReference(es, none)).toBeNull();
+    // A command the server failed is unconfirmed in both languages, never only «intente de nuevo».
+    for (const [scope, key] of [['shift', 'serverError'], ['change', 'serverError'], ['manual', 'serverError'],
+      ['manual', 'charterAirlineServerError']]) {
+      expect(planningMessages.es[scope][key], `es ${scope}.${key}`).toMatch(/No se pudo confirmar/);
+      expect(planningMessages.en[scope][key], `en ${scope}.${key}`).toMatch(/could not be confirmed/);
+    }
     // The panel of the day's read has one hint for every failure: it never blames the connection for a 5xx.
     expect(planningMessages.es.states.errorHint).not.toMatch(/conexión/);
     expect(planningMessages.en.states.errorHint).not.toMatch(/connection/);

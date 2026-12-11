@@ -226,4 +226,14 @@ describe('usePlanningData', () => {
     await waitFor(() => expect(result.current.status).toBe('success'));
     expect(result.current.error).toBeNull();
   });
+
+  it('keeps the reference support looks up, and only when it looks like one (10-dic)', async () => {
+    for (const [traceId, kept] of [['00-4bf92f35-01', '00-4bf92f35-01'], ['stack trace at Elevant.Api', undefined]]) {
+      vi.spyOn(planningService, 'getPlanningSnapshot').mockRejectedValue(Object.assign(new Error('private'), { status: 500, traceId }));
+      const { result, unmount } = renderHook(() => usePlanningData({ stationId }));
+      await waitFor(() => expect(result.current.status).toBe('error'));
+      expect(result.current.error.traceId).toBe(kept);
+      unmount();
+    }
+  });
 });

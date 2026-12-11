@@ -308,7 +308,11 @@ describe('ManualTurnaroundDialog', () => {
       [failure(404), 'La estación o la aerolínea ya no está disponible para usted. Actualizamos las opciones: revise la aerolínea e intente de nuevo.'],
       [failure(400), 'El servidor no aceptó los datos del vuelo. Revise los números de vuelo, los aeropuertos y las horas e intente de nuevo.'],
       [failure(429), 'El servidor recibió demasiadas solicitudes. Espere unos segundos e intente de nuevo con los mismos datos.'],
-      [failure(503), 'Falló el servidor; no es su conexión. Intente de nuevo con los mismos datos y, si sigue, avise a soporte.'],
+      [failure(503), 'Falló el servidor; no es su conexión. No se pudo confirmar el vuelo: reintente con los mismos datos para '
+        + 'comprobar si quedó creado. Si sigue, avise a soporte.'],
+      [Object.assign(failure(504), { traceId: '00-4bf92f35-01' }), 'Falló el servidor; no es su conexión. No se pudo confirmar '
+        + 'el vuelo: reintente con los mismos datos para comprobar si quedó creado. Si sigue, avise a soporte. Referencia '
+        + 'para soporte: 00-4bf92f35-01.'],
       [failure(422), 'El servidor no aceptó la solicitud. Cierre y abra de nuevo «Nuevo vuelo» e intente otra vez; si sigue, avise a soporte.'],
       [failure(401), 'La sesión terminó. Inicie sesión nuevamente.'],
       [failure(403), 'Ya no tiene permiso para crear vuelos en esta estación.'],
@@ -390,9 +394,11 @@ describe('ManualTurnaroundDialog', () => {
 
   it('reads a lost answer of the charter carrier as no answer, not as wrong data, and keeps its key', async () => {
     vi.mocked(getManualTurnaroundOptions).mockResolvedValue({ ...options, charterAirlines: [] });
-    // What planningService.js makes of a TypeError of fetch, and of a body the client refuses.
-    vi.mocked(createCharterAirline).mockImplementation(() => Promise.reject(
-      Object.assign(new Error('invalid_charter_airline'), { status: 400, code: 'invalid_charter_airline' })));
+    // A body the client refuses, then an answer that never came, then a server failure with its reference.
+    vi.mocked(createCharterAirline)
+      .mockRejectedValueOnce(Object.assign(new Error('invalid_charter_airline'), { status: 400, code: 'invalid_charter_airline' }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValue(Object.assign(new Error('HTTP 503'), { status: 503, traceId: '00-4bf92f35-01' }));
     renderDialog();
     await loaded();
     await userEvent.click(screen.getByLabelText('Vuelo charter (aerolínea sin contrato)'));
@@ -410,6 +416,9 @@ describe('ManualTurnaroundDialog', () => {
       + 'del servidor.');
     await userEvent.click(register);
     await waitFor(() => expect(createCharterAirline).toHaveBeenCalledTimes(3));
+    expect((await within(form).findByRole('alert')).textContent).toBe('Falló el servidor; no es su conexión. No se pudo '
+      + 'confirmar el alta: reintente con los mismos datos, la aerolínea no se registra dos veces. Si sigue, avise a soporte. '
+      + 'Referencia para soporte: 00-4bf92f35-01.');
     const keys = vi.mocked(createCharterAirline).mock.calls.map(([, key]) => key);
     expect(keys[2]).toBe(keys[1]);
     expect(keys[1]).not.toBe(keys[0]);

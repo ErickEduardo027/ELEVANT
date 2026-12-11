@@ -9,7 +9,6 @@ import { hasReason } from '../../../components/reasonList';
 import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccTextareaField } from '../../occ-ui/OccField';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
-import { unansweredCall } from '../unansweredCall';
 import OccAssignmentPanel from './OccAssignmentPanel';
 import {
   handOverOccOperation, loadOccAttendanceAssignments, loadOccHandoverOptions, releaseOccOperationAgent,
@@ -96,8 +95,8 @@ function ReleaseAgent({ flight, onReleased, onStale }) {
     const expectedAssignmentId = flight.assignedAgents[0].assignmentId ?? null;
     try {
       await release.current.run('release', [flight.turnaroundId, expectedAssignmentId], key =>
-        unansweredCall(() => releaseOccOperationAgent(flight.turnaroundId,
-          expectedAssignmentId ? { expectedAssignmentId, idempotencyKey: key } : {})));
+        releaseOccOperationAgent(flight.turnaroundId,
+          expectedAssignmentId ? { expectedAssignmentId, idempotencyKey: key } : {}));
       setState({ status: 'idle', error: null });
       onReleased();
     } catch (error) {
@@ -144,7 +143,7 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
   useEffect(() => {
     if (!visible) return undefined;
     const controller = new AbortController();
-    unansweredCall(() => loadOccHandoverOptions(flight.turnaroundId, { signal: controller.signal }))
+    loadOccHandoverOptions(flight.turnaroundId, { signal: controller.signal })
       .then(data => { if (!controller.signal.aborted) setAnswer({ request, status: 'success', data, error: null }); })
       .catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
@@ -186,7 +185,7 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
     setSubmit({ status: 'submitting', error: null });
     try {
       const result = await handover.current.run('handover', [flight.turnaroundId, command],
-        key => unansweredCall(() => handOverOccOperation(flight.turnaroundId, command, key)));
+        key => handOverOccOperation(flight.turnaroundId, command, key));
       const name = eligible.find(agent => agent.id === result.agentId)?.displayName ?? '';
       setSubmit({ status: 'idle', error: null });
       setAgentId('');

@@ -28,7 +28,7 @@ import { useAssignmentReadiness } from './useAssignmentReadiness';
 import { useToast } from '../../hooks/useToast';
 import Toast from '../../components/Toast';
 import { useTranslation } from '../../i18n/LanguageScope';
-import { planningMessages } from './planningMessages';
+import { planningMessages, supportReference } from './planningMessages';
 
 const EMPTY_OPTIONS_STATE = {
   status: 'idle',
@@ -39,7 +39,7 @@ const EMPTY_OPTIONS_STATE = {
   recoverable: false,
 };
 
-function StatePanel({ kind, onRetry }) {
+function StatePanel({ kind, error = null, onRetry }) {
   const { t } = useTranslation(planningMessages);
   const unauthorized = kind === 'unauthorized';
   const forbidden = kind === 'forbidden';
@@ -58,7 +58,7 @@ function StatePanel({ kind, onRetry }) {
           ? t('states.unauthorizedHint')
           : forbidden
             ? t('states.forbiddenHint')
-            : t('states.errorHint')}
+            : [t('states.errorHint'), supportReference(t, error)].filter(Boolean).join(' ')}
       </p>
       {!unauthorized && !forbidden && (
         <OccButton onClick={onRetry}>{t('states.retry')}</OccButton>
@@ -85,7 +85,7 @@ const CHANGE_TOASTS = { reschedule: 'change.rescheduled', cancel: 'change.cancel
 export default function PlanningPage({
   status,
   data,
-  error: _error,
+  error,
   onRetry,
   stationScopes = [],
   selectedStationId = '',
@@ -207,7 +207,7 @@ export default function PlanningPage({
     }
 
     if (outcome.error?.message) {
-      showToast(outcome.error.message, 'danger', 6500);
+      showToast([outcome.error.message, supportReference(t, outcome.error)].filter(Boolean).join(' '), 'danger', 6500);
     }
   }
 
@@ -224,7 +224,7 @@ export default function PlanningPage({
       ) : isForbidden ? (
         <StatePanel kind="forbidden" />
       ) : isError ? (
-        <StatePanel kind="error" onRetry={onRetry} />
+        <StatePanel kind="error" error={error} onRetry={onRetry} />
       ) : (
         <>
           <PlanningFilters

@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { normalizedCharterAirline } from '@elevant/api-client';
 import { createCharterAirline, createManualTurnaround, getManualTurnaroundOptions } from '../../../services/planningService';
 import { BUSINESS_TIME_ZONE } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
-import { problemMessage } from '../../../services/problemMessages';
+import { problemMessage, problemReference } from '../../../services/problemMessages';
 import { sortByStandCode, standDisplayCode } from '../../../services/standCodes';
 import { hasReason } from '../../../components/reasonList';
 import { useTranslation } from '../../../i18n/LanguageScope';
@@ -11,7 +10,6 @@ import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccTextField } from '../../occ-ui/OccField';
 import { planningMessages, planningServerError, TURNAROUND_PROBLEM_MESSAGES } from '../planningMessages';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
-import { unansweredCall } from '../unansweredCall';
 import {
   airportOptions, arrivalTimeError, departureTimeError, flightNumberError, flightRuleReasons, missingReason,
 } from './flightFormFields';
@@ -55,8 +53,7 @@ function CharterAirlineForm({ onCreated, onExisting, onCancel }) {
     setError('');
     try {
       const created = await keys.current.run('create-charter-airline', command,
-        idempotencyKey => unansweredCall(() => createCharterAirline(command, idempotencyKey),
-          () => normalizedCharterAirline(command)));
+        idempotencyKey => createCharterAirline(command, idempotencyKey));
       setStatus('idle');
       onCreated(created);
     } catch (failure) {
@@ -65,7 +62,8 @@ function CharterAirlineForm({ onCreated, onExisting, onCancel }) {
         setError(onExisting(command) ?? '');
         return;
       }
-      setError(problemMessage(failure, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t),
+      setError(problemMessage(failure, TURNAROUND_PROBLEM_MESSAGES, {
+        serverError: planningServerError(t, { message: t('manual.charterAirlineServerError') }),
         fallback: t('manual.charterAirlineError') }));
     }
   }
@@ -118,8 +116,9 @@ const airlineLabel = airline => (airline.iataCode ? `${airline.name} · ${airlin
 /**
  * Why the server refused the new flight, as a planning message (10-dic: never a misleading one). A coded refusal is
  * named by its code; a 409 without one, once every field was checked here, by the stand and the hours sent, and the
- * options are read again; a 404 reads them again too. Only a server failure and an answer that never came ask to
- * retry with the same data: the same key creates one flight.
+ * options are read again; a 404 reads them again too. Only a server failure, with its `reference` for support, and an
+ * answer that never came leave the flight unconfirmed and ask to retry with the same data: the same key creates one
+ * flight.
  */
 function failureOf(error, sent) {
   const status = typeof error?.status === 'number' ? error.status : null;
@@ -132,7 +131,7 @@ function failureOf(error, sent) {
   if (status === 404) return { key: 'manual.notFound', reread: true };
   if (status === 400) return { key: 'manual.invalidRequest' };
   if (status === 429) return { key: 'manual.tooManyRequests' };
-  if (status !== null && status >= 500) return { key: 'manual.serverError' };
+  if (status !== null && status >= 500) return { key: 'manual.serverError', reference: problemReference(error) };
   // Any other refusal was an answer; a 408 is the server tired of waiting for the request, like no answer at all.
   if (status !== null && status >= 400 && status !== 408) return { key: 'manual.rejected' };
   return { key: 'manual.error' };
@@ -157,7 +156,7 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
   const [optionsRead, setOptionsRead] = useState({ key: null, value: null, status: null });
   const [optionsRetry, setOptionsRetry] = useState(0);
   const [submitStatus, setSubmitStatus] = useState('idle');
-  // The planning message of the last refusal: `{ key, values }`.
+  // The planning message of the last refusal: `{ key, values, reference }`.
   const [formError, setFormError] = useState(null);
   const [charter, setCharter] = useState(false);
   const [showCharterAirline, setShowCharterAirline] = useState(false);
@@ -463,7 +462,8 @@ export default function ManualTurnaroundDialog({ stationId, initialDate, onCreat
               error={departureTimeError(t, schedule, { touched: touched.departureScheduledAt, timeZone: zone, locale }) || undefined} />
           </div>
           <p className="text-xs text-text-secondary-light dark:text-text-secondary-dark">{t('manual.localHint', { station: stationLabel, zone: zone ?? t('manual.stationZone') })}</p>
-          {formError && <p role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/5 p-3 text-sm text-status-danger">{t(formError.key, formError.values)}</p>}
+          {formError && <p role="alert" className="rounded-lg border border-status-danger/30 bg-status-danger/5 p-3 text-sm text-status-danger">
+            {planningServerError(t, { message: t(formError.key, formError.values) })(formError.reference ?? null)}</p>}
           <div className="flex flex-wrap items-start justify-end gap-2 border-t border-black/10 pt-4 dark:border-white/10">
             <OccButton onClick={onClose}>{t('manual.cancel')}</OccButton>
             <div className="flex max-w-md flex-col items-end gap-1">

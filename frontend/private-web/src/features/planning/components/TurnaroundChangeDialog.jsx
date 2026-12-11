@@ -9,7 +9,7 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccSelectField, OccTextareaField, OccTextField } from '../../occ-ui/OccField';
 import {
-  planningMessages, planningServerError, TURNAROUND_PROBLEM_MESSAGES, TURNAROUND_REASON_MESSAGES,
+  planningMessages, planningServerError, supportReference, TURNAROUND_PROBLEM_MESSAGES, TURNAROUND_REASON_MESSAGES,
 } from '../planningMessages';
 import { formatPlanningDate } from '../planningTime';
 import { usePlanningTurnaround } from '../usePlanningTurnaround';
@@ -40,13 +40,13 @@ function formFrom(detail) {
 }
 
 /**
- * Why the server refused the change, in Spanish: the code, then the rules it breaks (stand, agent). A 5xx says the
- * server failed, in the screen's language and with the reference for support (10-dic), and an answer that never came
- * says so (usePlanningTurnaround keeps the key, so the same data is sent as the same intent).
+ * Why the server refused the change, in Spanish: the code, then the rules it breaks (stand, agent). After a 5xx or an
+ * answer that never came nobody knows whether it was saved, and both say so, the 5xx with the reference for support
+ * (10-dic): usePlanningTurnaround keeps the key, so the same data is sent as the same intent.
  */
 function failureMessage(error, t) {
-  const message = problemMessage(error, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t),
-    fallback: t('change.unanswered') });
+  const message = problemMessage(error, TURNAROUND_PROBLEM_MESSAGES, {
+    serverError: planningServerError(t, { message: t('change.serverError') }), fallback: t('change.unanswered') });
   const reasons = error?.code === 'stand_unavailable'
     ? placementReasons(error)
     : error?.code === 'assigned_agent_unavailable'
@@ -246,7 +246,7 @@ export default function TurnaroundChangeDialog({ turnaroundId, mode, onChanged, 
           <p role="status" className="mt-5 text-sm text-text-secondary-light">{t('change.loading')}</p>}
         {turnaround.status === 'error' &&
           <div role="alert" className="mt-5 rounded-lg border border-status-danger/30 bg-status-danger/5 p-3 text-sm text-status-danger">
-            {t('change.loadError')}
+            {[t('change.loadError'), supportReference(t, turnaround.error)].filter(Boolean).join(' ')}
             <button type="button" onClick={turnaround.reload} className="ml-3 font-semibold underline">{t('change.retry')}</button>
           </div>}
         {['unauthorized', 'forbidden', 'not-found'].includes(turnaround.status) &&
