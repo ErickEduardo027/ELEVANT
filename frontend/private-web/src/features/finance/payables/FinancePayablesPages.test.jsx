@@ -87,6 +87,17 @@ describe('Finance supplier and payable pages', () => {
     expect(JSON.parse(writes()[0][1].body)).toMatchObject({ supplierId: 'supplier', scopeStationId: 'st1', documentReference: 'SUP-NEW', fx: { currency: 'USD', rateToDop: 60, source: 'Tasa revisada' },
       lines: [{ description: 'Servicio de rampa', quantity: 1, unitPrice: 100.125, taxAmount: 0 }], expectedVersion: null });
   });
+  it('says why the only line of a bill cannot be removed, on screen and not only on hover (10-dic)', async () => {
+    mount(<PayablesPage />, ['finance.payables.read', 'finance.payables.create', 'finance.payables.update']);
+    await userEvent.click(await screen.findByRole('button', { name: 'Nueva factura de proveedor' }));
+    const remove = screen.getByRole('button', { name: 'Quitar línea 1' });
+    expect(remove).toBeDisabled();
+    expect(remove).toHaveAccessibleDescription('El documento lleva al menos una línea.');
+    expect(screen.getByText('El documento lleva al menos una línea.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Añadir línea' }));
+    expect(screen.getByRole('button', { name: 'Quitar línea 1' })).toBeEnabled();
+    expect(screen.queryByText('El documento lleva al menos una línea.')).not.toBeInTheDocument();
+  });
   it('keeps the bill editor open on a duplicate reference and explains it in Spanish without re-reading (4-N27)', async () => {
     mount(<PayablesPage />, ['finance.payables.read', 'finance.payables.create', 'finance.payables.update']);
     await userEvent.click(await screen.findByRole('button', { name: 'Nueva factura de proveedor' }));

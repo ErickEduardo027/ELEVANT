@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import AirlineFleetFacts from '../../aviation-reference/AirlineFleetFacts';
 import DisabledReason from '../../../components/DisabledReason';
+import { hasReason } from '../../../components/reasonList';
 import { createPrivateWebAccountChangeObserver } from '../../../services/accountChangeObserver';
 import { useCommercialRevalidation } from '../../../hooks/useCommercialRevalidation';
 import {
@@ -394,11 +395,23 @@ function DecisionSection({ request, stations, canApprove, canReject, busy, onDec
   const [stationIds, setStationIds] = useState([]);
   const [reason, setReason] = useState('');
   const secondAffiliationId = useId();
+  const noStationsId = useId();
+  const approveReasonId = useId();
   const rejectReasonId = useId();
   const rejectWaits = !busy && !reason.trim() ? 'Escribe el motivo de rechazo.' : null;
   const confirmed = Boolean(request.representativeConfirmation);
   const manual = Boolean(request.manualVerification);
   const ready = request.airlineVerified && confirmed && request.authorityDeclared && !request.existingCustomer;
+  // 10-dic: what «Aprobar y crear borrador» waits for and where it is fixed, the same rules as its `disabled` (a
+  // command on its way is not a reason). A second affiliation and a station list without options have their own notes.
+  const approveWaits = busy ? [] : [
+    !request.airlineVerified && 'Falta verificar la identidad de la aerolínea, arriba en esta solicitud.',
+    !confirmed && 'Falta confirmar al representante, arriba en esta solicitud.',
+    !request.authorityDeclared && 'El representante no declaró su autorización: pide a la aerolínea una solicitud nueva.',
+    stations.length > 0 && !stationIds.length && 'Elige al menos una estación para el borrador.',
+  ];
+  const approveDescribedBy = [request.existingCustomer && secondAffiliationId, !stations.length && noStationsId,
+    hasReason(approveWaits) && approveReasonId].filter(Boolean).join(' ') || undefined;
   // N35: the source is whatever the verifier recorded (OpenFlights too), so the list never calls it official; an
   // airline verified by hand is approved without asking the registries.
   const checklist = [
@@ -415,8 +428,9 @@ function DecisionSection({ request, stations, canApprove, canReject, busy, onDec
   return <div className="border-t border-black/10 pt-4 dark:border-white/10"><h3 className="font-bold">Decisión contractual</h3><p className="mt-1 text-xs text-text-secondary-light">Al aprobar se crea un contrato y versión en borrador. La operación requiere activación posterior. El solicitante recibe un correo con la decisión.</p>
     {canApprove && <><ul className="mt-3 space-y-1 text-xs">{checklist.map(([met, label]) => <li key={label}>{met ? '✓' : '○'} {label}</li>)}</ul>
       <fieldset className="mt-3"><legend className="text-xs font-semibold">Estaciones solicitadas para el borrador</legend>{stations.length ? stations.map(station => <label key={station.id} className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={stationIds.includes(station.id)} onChange={event => setStationIds(current => event.target.checked ? [...current, station.id] : current.filter(id => id !== station.id))} />{station.code} · {station.name}</label>)
-        : <p className="mt-2 rounded-lg bg-status-warning/10 p-3 text-xs">No hay estaciones activas para el borrador. Pide a Operaciones que active una.</p>}</fieldset>
-      <button type="button" disabled={busy || !ready || !stationIds.length} aria-describedby={request.existingCustomer ? secondAffiliationId : undefined} onClick={() => { void onDecide({ approve: true, stationIds, expectedVersion: request.version }); }} className="mt-4 rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Aprobar y crear borrador</button>
+        : <p id={noStationsId} className="mt-2 rounded-lg bg-status-warning/10 p-3 text-xs">No hay estaciones activas para el borrador. Pide a Operaciones que active una.</p>}</fieldset>
+      <button type="button" disabled={busy || !ready || !stationIds.length} aria-describedby={approveDescribedBy} onClick={() => { void onDecide({ approve: true, stationIds, expectedVersion: request.version }); }} className="mt-4 rounded-lg bg-accent-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">Aprobar y crear borrador</button>
+      <DisabledReason id={approveReasonId} reason={approveWaits} className="mt-1" />
       {request.existingCustomer && <p id={secondAffiliationId} className="mt-2 text-xs text-status-warning">{SECOND_AFFILIATION_BLOCK}</p>}</>}
     {canReject && <><label className="mt-4 block text-xs font-semibold">Motivo de rechazo<textarea value={reason} onChange={event => setReason(event.target.value)} rows={2} maxLength={1000} className={field} /></label><button type="button" disabled={busy || !reason.trim()} aria-describedby={rejectWaits ? rejectReasonId : undefined} onClick={async () => { if (await onDecide({ approve: false, reason: reason.trim(), stationIds: [], expectedVersion: request.version })) setReason(''); }} className="mt-2 rounded-lg border border-status-danger px-4 py-2 text-xs font-semibold text-status-danger disabled:opacity-50">Rechazar solicitud</button>
       <DisabledReason id={rejectReasonId} reason={rejectWaits} className="mt-1" /></>}

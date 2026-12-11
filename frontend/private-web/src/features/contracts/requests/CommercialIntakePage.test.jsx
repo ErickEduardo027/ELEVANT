@@ -109,6 +109,9 @@ it('records the representative confirmation and retries an uncertain answer with
   const review = await open();
   const approve = within(review).getByRole('button', { name: 'Aprobar y crear borrador' });
   expect(approve).toBeDisabled();
+  // 10-dic: the closed approval says what is missing and where it is fixed, next to the button.
+  expect(approve).toHaveAccessibleDescription('Falta verificar la identidad de la aerolínea, arriba en esta solicitud. '
+    + 'Falta confirmar al representante, arriba en esta solicitud. Elige al menos una estación para el borrador.');
   // 10-dic: the disabled «Registrar confirmación» says what it waits for.
   expect(within(review).getByRole('button', { name: 'Registrar confirmación' }))
     .toHaveAccessibleDescription('Anota cómo se confirmó (al menos 5 caracteres).');
@@ -162,9 +165,10 @@ it('says next to the closed approval why a second affiliation cannot be approved
   expect(decideCommercialRequest).not.toHaveBeenCalled();
   cleanup();
 
-  // Without a second affiliation the button carries no such reason.
+  // Without a second affiliation the button carries no such reason, only what this request still lacks (10-dic).
   const other = await open({ ...base, status: 'InReview', airlineVerified: true });
-  expect(within(other).getByRole('button', { name: 'Aprobar y crear borrador' })).not.toHaveAccessibleDescription();
+  expect(within(other).getByRole('button', { name: 'Aprobar y crear borrador' })).toHaveAccessibleDescription(
+    'Falta confirmar al representante, arriba en esta solicitud. Elige al menos una estación para el borrador.');
   expect(within(other).queryByText(/No se puede aprobar/)).not.toBeInTheDocument();
 });
 
@@ -324,6 +328,9 @@ it('explains why the approval stays closed while no station is active or chosen'
     .toBeInTheDocument();
   expect(within(review).getByText('○ Al menos una estación elegida')).toBeInTheDocument();
   expect(within(review).getByRole('button', { name: 'Aprobar y crear borrador' })).toBeDisabled();
+  // 10-dic: the note of the empty list is the reason; nothing to choose is asked for.
+  expect(within(review).getByRole('button', { name: 'Aprobar y crear borrador' }))
+    .toHaveAccessibleDescription('No hay estaciones activas para el borrador. Pide a Operaciones que active una.');
   cleanup();
 
   getCommercialStations.mockResolvedValue([station]);
@@ -332,6 +339,7 @@ it('explains why the approval stays closed while no station is active or chosen'
   await userEvent.click(within(withStation).getByRole('checkbox', { name: /PUJ/ }));
   expect(within(withStation).getByText('✓ Al menos una estación elegida')).toBeInTheDocument();
   expect(within(withStation).getByRole('button', { name: 'Aprobar y crear borrador' })).toBeEnabled();
+  expect(within(withStation).getByRole('button', { name: 'Aprobar y crear borrador' })).not.toHaveAccessibleDescription();
 });
 
 it('shows the RNC and the registry verdict in Spanish and points to the Superadmin exception', async () => {

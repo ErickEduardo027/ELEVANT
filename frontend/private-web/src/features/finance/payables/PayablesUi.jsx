@@ -72,6 +72,9 @@ export function DocumentEditor({ expense = false, detail, options, scope, busy, 
   const [meta, setMeta] = useState(() => ({ supplierId: detail?.supplierId ?? '', documentReference: detail?.documentReference ?? '', description: detail?.description ?? '', documentDate: detail?.documentDate ?? detail?.expenseDate ?? today(), dueDate: detail?.dueDate ?? today() }));
   const [fx, setFx] = useState(() => detail?.fx ?? emptyFx()); const [dimensions, setDimensions] = useState(() => detail?.dimensions ?? {});
   const [lines, setLines] = useState(() => detail?.lines?.map(l => ({ description: l.description, quantity: l.quantity, unitPrice: l.unitPrice, taxAmount: l.taxAmount })) ?? [{ description: '', quantity: 1, unitPrice: '', taxAmount: 0 }]);
+  // 10-dic: why «Quitar línea» and «Añadir línea» are off, written on screen and not only on hover.
+  const onlyLineId = useId(); const fullId = useId();
+  const onlyLine = lines.length === 1; const full = lines.length >= 100;
   const patch = values => setMeta(m => ({ ...m, ...values }));
   function submit(e) {
     e.preventDefault();
@@ -88,9 +91,11 @@ export function DocumentEditor({ expense = false, detail, options, scope, busy, 
     </div><FxFields value={fx} onChange={setFx} maxDate={meta.documentDate} />
       <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><legend className="mb-2 text-xs font-semibold">Dimensiones operativas opcionales</legend>{[['stationId', 'Estación operativa', options.stations.filter(station => station.id === scope)], ['airlineId', 'Aerolínea', options.airlines], ['turnaroundId', 'Escala', options.turnarounds], ['serviceId', 'Servicio', options.services]].map(([key, label, choices]) => <Choice key={key} label={label} value={dimensions[key]} choices={choices} onChange={value => setDimensions(d => ({ ...d, [key]: value }))} />)}</fieldset>
       <div className="space-y-3"><h3 className="font-semibold">Líneas del documento</h3>{lines.map((line, i) => <div key={i} className="grid gap-3 rounded-xl border border-black/10 p-3 dark:border-white/10 sm:grid-cols-2 lg:grid-cols-5"><Field label={'Descripción de línea ' + (i + 1)}><input className={fieldClass} required maxLength={500} value={line.description} onChange={e => setLines(ls => ls.map((l, n) => n === i ? { ...l, description: e.target.value } : l))} /></Field>{[['quantity', 'Cantidad', '0.0001'], ['unitPrice', 'Precio unitario', '0'], ['taxAmount', 'Impuesto explícito', '0']].map(([key, label, min]) => <Field key={key} label={label + ' de línea ' + (i + 1)}><input className={fieldClass} required type="number" step="0.0001" min={min} value={line[key]} onChange={e => setLines(ls => ls.map((l, n) => n === i ? { ...l, [key]: e.target.value } : l))} /></Field>)}<button className={buttonClass} type="button" aria-label={'Quitar línea ' + (i + 1)} disabled={lines.length === 1}
-        title={lines.length === 1 ? 'El documento lleva al menos una línea.' : undefined} onClick={() => setLines(ls => ls.filter((_, n) => n !== i))}>Quitar línea</button></div>)}</div>
+        aria-describedby={onlyLine ? onlyLineId : undefined} onClick={() => setLines(ls => ls.filter((_, n) => n !== i))}>Quitar línea</button></div>)}
+        <DisabledReason id={onlyLineId} reason={onlyLine ? 'El documento lleva al menos una línea.' : null} /></div>
       <button className={buttonClass} type="button" disabled={lines.length >= 100}
-        title={lines.length >= 100 ? 'El documento admite hasta 100 líneas.' : undefined} onClick={() => setLines(ls => [...ls, { description: '', quantity: 1, unitPrice: '', taxAmount: 0 }])}>Añadir línea</button>
+        aria-describedby={full ? fullId : undefined} onClick={() => setLines(ls => [...ls, { description: '', quantity: 1, unitPrice: '', taxAmount: 0 }])}>Añadir línea</button>
+      <DisabledReason id={fullId} reason={full ? 'El documento admite hasta 100 líneas.' : null} />
       <div className="flex flex-wrap gap-2"><button className={primaryClass} type="submit">Guardar borrador</button><button className={buttonClass} type="button" onClick={onCancel}>Cancelar edición</button></div>
     </fieldset>
   </form>;
