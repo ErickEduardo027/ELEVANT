@@ -13,7 +13,7 @@ import {
 } from '../../schedules/shiftRules';
 import { OCC_SHIFT_PRESETS, getOccShiftPreset } from './occShiftPresets';
 import { useTranslation } from '../../../i18n/LanguageScope';
-import { planningMessages, SHIFT_PROBLEM_MESSAGES } from '../planningMessages';
+import { planningMessages, planningServerError, SHIFT_PROBLEM_MESSAGES } from '../planningMessages';
 import {
   ineligibleActions, isShiftCandidate, isShiftPanelAvailable, orderedReasons, reasonTexts,
 } from '../planningMappers';
@@ -325,7 +325,7 @@ export default function OccShiftPanel({ flight, optionsState, requestedAgent = n
       // The fields already hold valid hours and reason, so an error without a status is an answer that never came
       // (fetch rejects with a TypeError): it is retried with the same key, never read as wrong hours.
       setError(problemMessage(failure, SHIFT_PROBLEM_MESSAGES, { forbidden: t('shift.forbidden'),
-        fallback: failure?.status >= 500 ? t('shift.serverError') : t('shift.error') }));
+        serverError: planningServerError(t, { message: t('shift.serverError') }), fallback: t('shift.error') }));
       // Another version of the shift, or no shift any more: it is read again; a broken rule keeps the form as it is.
       if (failure?.status === 404 || (failure?.status === 409 &&
           (failure.code === 'version_conflict' || failure.code === 'idempotency_conflict'))) {

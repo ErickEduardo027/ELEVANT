@@ -86,7 +86,7 @@ it('shows a recoverable error instead of an empty inbox, and the unauthorized st
   getCommercialRequestInbox.mockRejectedValueOnce(failure(503));
   render(<CommercialIntakePage />);
   const alert = await screen.findByRole('alert');
-  expect(alert).toHaveTextContent('No se pudieron cargar las solicitudes. Revisa la conexión e intenta de nuevo.');
+  expect(alert).toHaveTextContent('Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
   expect(alert).not.toHaveTextContent('Server title');
   expect(screen.queryByText('No hay solicitudes con este filtro.')).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));

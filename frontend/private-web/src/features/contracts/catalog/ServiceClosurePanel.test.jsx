@@ -114,7 +114,7 @@ it('shows the unauthorized and recoverable-error states of the history', async (
   expect(screen.queryByText('Todavía no hay solicitudes de clausura.')).not.toBeInTheDocument();
   unmount();
   render(<ServiceClosurePanel mode="contracts" />);
-  expect(await screen.findByText('No se pudo completar la acción. Revise la conexión e intente de nuevo.')).toBeInTheDocument();
+  expect(await screen.findByText('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
   expect(screen.queryByText('Todavía no hay solicitudes de clausura.')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByText('Todavía no hay solicitudes de clausura.')).toBeInTheDocument();

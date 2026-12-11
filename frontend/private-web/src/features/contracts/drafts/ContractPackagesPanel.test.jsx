@@ -314,7 +314,7 @@ describe('ContractPackagesPanel', () => {
 
   it('recovers from a bound-list error and displays the empty state', async () => {
     commercialApi.mockRejectedValueOnce(failure(500)); mount();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es tu conexión.');
     await userEvent.click(screen.getByRole('button', { name: 'Actualizar paquetes' }));
     await screen.findByText('Este contrato no tiene paquetes seleccionados.');
   });

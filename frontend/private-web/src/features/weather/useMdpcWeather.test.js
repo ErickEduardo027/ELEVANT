@@ -199,7 +199,7 @@ describe('useMdpcWeather (contracts 1.4, 2.5 and 2.7)', () => {
     await flush();
     expect(down.result.current).toMatchObject({ status: 'error', data: null, apiStatus: null });
     expect(down.result.current.error).toMatchObject({ status: 503 });
-    expect(weatherMessage(down.result.current.error)).toBe('No se pudo leer el clima. Revise la conexión e intente de nuevo.');
+    expect(weatherMessage(down.result.current.error)).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
     // Trying again shows the read, and it fails again.
     act(() => down.result.current.refresh());
     expect(down.result.current.status).toBe('loading');

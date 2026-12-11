@@ -95,9 +95,11 @@ describe('aerodrome weather service (ADR-0043, contracts 1.4)', () => {
     expect(weatherMessage(failure(403, 'forbidden'))).toBe('No tiene permiso para ver el clima del aeródromo.');
     expect(weatherMessage(failure(404, 'not_found'))).toBe('Esta estación no tiene clima del aeródromo.');
     expect(weatherMessage(failure(401))).toBe('La sesión expiró. Vuelva a iniciar sesión.');
-    for (const error of [new TypeError('Failed to fetch'), new DOMException('slow', 'TimeoutError'), failure(503)]) {
+    for (const error of [new TypeError('Failed to fetch'), new DOMException('slow', 'TimeoutError')]) {
       expect(weatherMessage(error)).toBe('No se pudo leer el clima. Revise la conexión e intente de nuevo.');
     }
+    // A 5xx is the server, never the connection (10-dic).
+    expect(weatherMessage(failure(503))).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
     for (const error of [failure(400, 'invalid_weather_query'), failure(403, 'forbidden'), failure(404, 'not_found'),
       failure(500), failure(503, 'unexpected')]) {
       expect(weatherMessage(error)).not.toContain(SERVER_TITLE);

@@ -137,6 +137,11 @@ export const planningMessages = {
       day: 'día',
       days: 'días',
     },
+    // 10-dic: a 5xx is the server, never the connection; the reference is the traceId support looks up.
+    failure: {
+      serverError: 'Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.',
+      reference: 'Referencia para soporte: {reference}.',
+    },
     drawer: {
       description: 'Escala operativa · asignación controlada',
       close: 'Cerrar panel',
@@ -705,6 +710,10 @@ export const planningMessages = {
       day: 'day',
       days: 'days',
     },
+    failure: {
+      serverError: 'The server failed; it is not your connection. Try again and, if it persists, tell support.',
+      reference: 'Reference for support: {reference}.',
+    },
     drawer: {
       description: 'Operational turnaround · controlled assignment',
       close: 'Close panel',
@@ -1118,6 +1127,18 @@ export const planningMessages = {
     },
   },
 };
+
+/**
+ * The `serverError` of problemMessage for the planning screens (10-dic): a 5xx says, in the screen's language, that the
+ * server failed and not the connection, after what failed when the screen names it (`context`), with the reference
+ * support looks up when the server sent one. `message` replaces the generic text, e.g. a command's «con los mismos datos».
+ *
+ * @param {(key: string, values?: object) => string} t
+ * @param {{ context?: string | null, message?: string }} [options]
+ * @returns {(reference: string | null) => string}
+ */
+export const planningServerError = (t, { context = null, message = t('failure.serverError') } = {}) => reference =>
+  [context, message, reference ? t('failure.reference', { reference }) : null].filter(Boolean).join(' ');
 
 /**
  * Spanish explanation of each Problem Details code of a flight change, the arrival, the stand and the charter carrier

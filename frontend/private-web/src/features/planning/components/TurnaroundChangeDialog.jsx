@@ -8,7 +8,9 @@ import { hasReason } from '../../../components/reasonList';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccSelectField, OccTextareaField, OccTextField } from '../../occ-ui/OccField';
-import { planningMessages, TURNAROUND_PROBLEM_MESSAGES, TURNAROUND_REASON_MESSAGES } from '../planningMessages';
+import {
+  planningMessages, planningServerError, TURNAROUND_PROBLEM_MESSAGES, TURNAROUND_REASON_MESSAGES,
+} from '../planningMessages';
 import { formatPlanningDate } from '../planningTime';
 import { usePlanningTurnaround } from '../usePlanningTurnaround';
 import {
@@ -37,9 +39,12 @@ function formFrom(detail) {
   };
 }
 
-/** Why the server refused the change, in Spanish: the code, then the rules it breaks (stand, agent). */
-function failureMessage(error) {
-  const message = problemMessage(error, TURNAROUND_PROBLEM_MESSAGES);
+/**
+ * Why the server refused the change, in Spanish: the code, then the rules it breaks (stand, agent). A 5xx says the
+ * server failed, in the screen's language and with the reference for support (10-dic), never «Revise la conexión».
+ */
+function failureMessage(error, t) {
+  const message = problemMessage(error, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t) });
   const reasons = error?.code === 'stand_unavailable'
     ? placementReasons(error)
     : error?.code === 'assigned_agent_unavailable'
@@ -192,7 +197,7 @@ export default function TurnaroundChangeDialog({ turnaroundId, mode, onChanged, 
     }
     if (outcome.error?.name === 'AbortError' || !outcome.error) return;
     setRefreshed(outcome.refreshed);
-    setFailure(failureMessage(outcome.error));
+    setFailure(failureMessage(outcome.error, t));
   }
 
   function handleKeys(event) {

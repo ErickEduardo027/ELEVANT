@@ -210,7 +210,8 @@ describe('PlanningDrawer', () => {
     agents.attendance.mockRejectedValueOnce(Object.assign(new Error('network'), { status: 503 }))
       .mockResolvedValueOnce(attendanceAssignments(RELIEVED_RILEY));
     const failing = renderDrawer({ flight: HANDED_OVER });
-    expect(await screen.findByText('No fue posible consultar los agentes relevados.')).toBeInTheDocument();
+    // A 5xx says what failed and that it was the server, never the connection (10-dic).
+    expect(await screen.findByText('No fue posible consultar los agentes relevados. Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('option', { name: 'Riley Ramp (relevado) · DEV-RA-001' })).toBeInTheDocument();
     expect(screen.queryByText('No fue posible consultar los agentes relevados.')).not.toBeInTheDocument();
@@ -603,7 +604,7 @@ describe('PlanningDrawer', () => {
     agents.options.mockRejectedValueOnce(Object.assign(new Error('network'), { status: 503 }))
       .mockResolvedValueOnce(HANDOVER_OPTIONS);
     const failing = renderDrawer({ flight: STARTED, onAgentHandedOver: vi.fn() });
-    expect(await screen.findByText('No fue posible consultar los agentes para el relevo.')).toBeInTheDocument();
+    expect(await screen.findByText('No fue posible consultar los agentes para el relevo. Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('form', { name: 'Relevar agente' })).toBeInTheDocument();
     failing.unmount();

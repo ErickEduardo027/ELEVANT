@@ -8,7 +8,7 @@ import { hasReason } from '../../../components/reasonList';
 import { useTranslation } from '../../../i18n/LanguageScope';
 import OccButton from '../../occ-ui/OccButton';
 import { OccComboboxField, OccTextField } from '../../occ-ui/OccField';
-import { planningMessages, TURNAROUND_PROBLEM_MESSAGES } from '../planningMessages';
+import { planningMessages, planningServerError, TURNAROUND_PROBLEM_MESSAGES } from '../planningMessages';
 import { formatPlanningClock, formatPlanningDate } from '../planningTime';
 import {
   airportOptions, arrivalTimeError, departureTimeError, flightNumberError, flightRuleReasons, missingReason,
@@ -62,7 +62,7 @@ function CharterAirlineForm({ onCreated, onExisting, onCancel }) {
         setError(onExisting(command) ?? '');
         return;
       }
-      setError(problemMessage(failure, TURNAROUND_PROBLEM_MESSAGES));
+      setError(problemMessage(failure, TURNAROUND_PROBLEM_MESSAGES, { serverError: planningServerError(t) }));
     }
   }
 

@@ -110,7 +110,8 @@ for (const viewport of SCREEN_VIEWPORTS) {
 
     test('error', async ({ page, isolation }, testInfo) => {
       const { api, main } = await openTablets(page, isolation, viewport, 'error');
-      await expect(main.getByRole('alert')).toHaveText('No fue posible completar la acción. Revisa la conexión e intenta de nuevo.');
+      // A 5xx is the server, never the connection (10-dic): the alert says so and asks to tell support if it persists.
+      await expect(main.getByRole('alert')).toHaveText(/^Falló el servidor; no es (su|tu) conexión\. .+ soporte\.$/);
       await expect(page.getByText('Internal Server Error')).toHaveCount(0);
       await shoot(page, testInfo, `tablets-error-${viewport.width}`);
       const before = api.readsOf(API_PATHS.devices);

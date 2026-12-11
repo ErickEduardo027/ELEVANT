@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { planningMessages } from './planningMessages';
+import { createTranslator } from '../../i18n/languageStore';
+import { planningMessages, planningServerError } from './planningMessages';
 
 // Every leaf of a message tree as a dotted path, sorted.
 function leafPaths(node, prefix = '') {
@@ -45,5 +46,18 @@ describe('planningMessages', () => {
       + 'fin hasta las {clock} o más tarde.');
     expect(shift.startsLate).toBe('El turno empieza a las {shift} y la operación del vuelo, a las {flight}: adelante el '
       + 'inicio a las {clock} o antes.');
+  });
+
+  it("says a 5xx is the server, after what failed and with the reference, in the screen's language (10-dic)", () => {
+    const es = createTranslator(planningMessages, 'es');
+    const en = createTranslator(planningMessages, 'en');
+    expect(planningServerError(es)(null)).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
+    expect(planningServerError(es, { context: es('drawer.handoverLoadError') })('00-ab-01')).toBe('No fue posible consultar los '
+      + 'agentes para el relevo. Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte. Referencia '
+      + 'para soporte: 00-ab-01.');
+    expect(planningServerError(es, { message: es('shift.serverError') })(null)).toBe(planningMessages.es.shift.serverError);
+    expect(planningServerError(en)('00-ab-01')).toBe('The server failed; it is not your connection. Try again and, if it '
+      + 'persists, tell support. Reference for support: 00-ab-01.');
+    expect(planningServerError(en)(null)).not.toMatch(/connection and try|Revise la conexión/);
   });
 });

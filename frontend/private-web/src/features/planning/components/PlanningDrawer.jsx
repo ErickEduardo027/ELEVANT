@@ -19,7 +19,7 @@ import { standDisplayCode } from '../../../services/standCodes';
 import OccShiftPanel from './OccShiftPanel';
 import OccAttendancePanel from './OccAttendancePanel';
 import { useTranslation } from '../../../i18n/LanguageScope';
-import { AGENT_COMMAND_PROBLEM_MESSAGES, planningMessages } from '../planningMessages';
+import { AGENT_COMMAND_PROBLEM_MESSAGES, planningMessages, planningServerError } from '../planningMessages';
 import { useOptionalDepartmentAccess } from '../../access/DepartmentAccessContext';
 import { equipmentStatusLabel, operationStatusLabel, unitLabel } from '../../operations/operationLabels';
 import OperationIncidentsPanel from '../../incidents/OperationIncidentsPanel';
@@ -66,11 +66,15 @@ function FlightLegDetail({ kind, leg, timeZone }) {
   );
 }
 
-/** The message of a failed command on the operation's agent, by its Problem Details code (3-J, 3-F). */
-function agentProblem(error, fallback) {
+/**
+ * The message of a failed command on the operation's agent, by its Problem Details code (3-J, 3-F). `fallback` is for
+ * an answer that never came; a 5xx says the server failed (`serverError`, 10-dic), never «Revise la conexión».
+ */
+function agentProblem(error, fallback, serverError) {
   return problemMessage(error, AGENT_COMMAND_PROBLEM_MESSAGES, {
     forbidden: 'Su acceso no permite asignar, liberar ni relevar agentes en esta estación.',
     fallback,
+    serverError,
   });
 }
 
@@ -107,7 +111,7 @@ function ReleaseAgent({ flight, onReleased, onStale }) {
         className="min-h-11 rounded-lg border border-status-danger/40 px-3 text-xs font-semibold text-status-danger disabled:opacity-50">
         {state.status === 'submitting' ? t('drawer.releasing') : t('drawer.releaseAgent')}</button>
       {state.error && <p role="alert" className="text-xs text-status-danger">
-        {agentProblem(state.error, t('drawer.releaseError'))}</p>}
+        {agentProblem(state.error, t('drawer.releaseError'), planningServerError(t))}</p>}
     </div>
   );
 }
@@ -207,7 +211,8 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
       {options.status === 'forbidden' && <p role="alert" className="mt-2 text-xs text-status-danger">
         {t('drawer.handoverForbidden')}</p>}
       {options.status === 'error' && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-status-danger">{agentProblem(options.error, t('drawer.handoverLoadError'))}</span>
+        <span className="text-status-danger">{agentProblem(options.error, t('drawer.handoverLoadError'),
+          planningServerError(t, { context: t('drawer.handoverLoadError') }))}</span>
         <button type="button" onClick={() => setAttempt(value => value + 1)}
           className="min-h-11 rounded-lg border border-accent-600/40 px-3 font-semibold text-accent-600">{t('drawer.handoverRetry')}</button>
       </div>}
@@ -226,7 +231,7 @@ function HandoverAgent({ flight, onHandedOver, onStale }) {
           <OccTextareaField label={t('drawer.handoverReason')} hint={t('drawer.handoverReasonHint')} value={reason}
             maxLength={500} rows={2} onChange={event => setReason(event.target.value)} />
           {submit.error && <p role="alert" className="text-xs text-status-danger">
-            {agentProblem(submit.error, t('drawer.handoverError'))}</p>}
+            {agentProblem(submit.error, t('drawer.handoverError'), planningServerError(t))}</p>}
           <div className="flex flex-col items-start gap-1">
             <OccButton type="submit" variant="primary" disabled={hasReason(missing)} disabledReason={missing}
               busy={submit.status === 'submitting'} busyLabel={t('drawer.handoverSubmitting')}>
@@ -305,7 +310,8 @@ function AttendanceSection({ flight, dataRevision }) {
       {status === 'loading' && <p role="status" className="mt-2 text-xs">{t('drawer.attendanceRelievedLoading')}</p>}
       {(status === 'error' || status === 'denied') && <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-xs">
         <span className="text-status-danger">{problemMessage(answer.error, AGENT_COMMAND_PROBLEM_MESSAGES, {
-          forbidden: t('drawer.attendanceRelievedForbidden'), fallback: t('drawer.attendanceRelievedError') })}</span>
+          forbidden: t('drawer.attendanceRelievedForbidden'), fallback: t('drawer.attendanceRelievedError'),
+          serverError: planningServerError(t, { context: t('drawer.attendanceRelievedError') }) })}</span>
         {status === 'error' && <button type="button" onClick={() => setAttempt(value => value + 1)}
           className="min-h-11 rounded-lg border border-accent-600/40 px-3 font-semibold text-accent-600">
           {t('drawer.attendanceRelievedRetry')}</button>}

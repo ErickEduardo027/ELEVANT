@@ -16,6 +16,8 @@ const PRIMARY_KEY = occRgb('--occ-primary');
 const TURNAROUND = `${API_PATHS.reports}/turnaround-times`;
 const REPORT = 'Tiempos de turnaround';
 const IDLE = 'Elige el reporte, el período y los filtros, y pulsa «Generar».';
+// A 5xx is the server, never the connection (10-dic): the alert says so and asks to tell support if it persists.
+const SERVER_FAILED = /^Falló el servidor; no es (su|tu) conexión\. .+ soporte\.$/;
 
 async function openReports(page, isolation, viewport, scenario = 'data') {
   const api = createScreensApi(scenario);
@@ -135,16 +137,16 @@ for (const viewport of SCREEN_VIEWPORTS) {
     test('error', async ({ page, isolation }, testInfo) => {
       const { api, main, filters } = await openReports(page, isolation, viewport, 'error');
       await generate(filters);
-      // The panel keeps the report's name and says what failed in the service's words, never the server's title.
+      // The panel keeps the report's name and says that the server failed, not the connection, never the server's title.
       const panel = main.getByRole('region', { name: REPORT, exact: true });
-      await expect(panel.getByRole('alert')).toHaveText('No se pudo generar el reporte. Intenta nuevamente.');
+      await expect(panel.getByRole('alert')).toHaveText(SERVER_FAILED);
       await expect(main.getByText('Internal Server Error')).toHaveCount(0);
       await expect(panel.getByRole('button', { name: /^Descargar/ })).toHaveCount(0);
       await shoot(page, testInfo, `reportes-error-${viewport.width}`);
       const before = api.readsOf(TURNAROUND);
       await panel.getByRole('button', { name: 'Reintentar' }).click();
       await expect.poll(() => api.readsOf(TURNAROUND)).toBeGreaterThan(before);
-      await expect(panel.getByRole('alert')).toHaveText('No se pudo generar el reporte. Intenta nuevamente.');
+      await expect(panel.getByRole('alert')).toHaveText(SERVER_FAILED);
     });
   });
 }

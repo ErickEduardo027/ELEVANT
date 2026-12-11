@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemMessage, isConflict, isForbidden } from './problemMessages';
+import { problemMessage, problemReference, isConflict, isForbidden, isServerFailure } from './problemMessages';
 import {
   COMMERCIAL_REQUEST_MESSAGES, airlinePermitMessage, commercialGovernanceMessage, commercialRequestMessage,
   contractDocumentMessage, contractLifecycleMessage, contractValidityMessage, provisioningMessage,
@@ -22,7 +22,8 @@ describe('problemMessage', () => {
     expect(problemMessage(failure(409))).toBe('El registro cambió; actualice e intente de nuevo.');
     expect(problemMessage(failure(400))).toBe('Revise los datos e intente de nuevo.');
     expect(problemMessage(new TypeError('Failed to fetch'), {}, { fallback: 'Sin conexión.' })).toBe('Sin conexión.');
-    expect(problemMessage(failure(500))).toMatch(/^No se pudo completar la acción/);
+    expect(problemMessage(new TypeError('Failed to fetch'))).toBe('No se pudo completar la acción. Revise la conexión e intente de nuevo.');
+    expect(problemMessage(failure(500))).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
   });
 
   it('never returns the server title or the exception text', () => {
@@ -35,6 +36,9 @@ describe('problemMessage', () => {
     expect(isForbidden({ status: 403 })).toBe(true);
     expect(isForbidden({ status: 401 })).toBe(false);
     expect(isConflict({ status: 409 })).toBe(true);
+    expect(isServerFailure({ status: 503 })).toBe(true);
+    expect(isServerFailure({ status: 499 })).toBe(false);
+    expect(isServerFailure(new TypeError('Failed to fetch'))).toBe(false);
   });
 
   it('addresses the user as tú when the screen asks for it, and keeps usted by default (D-N36)', () => {
@@ -54,13 +58,76 @@ describe('problemMessage', () => {
     expect(problemMessage(failure(404), {}, tu)).toBe('El registro ya no existe.');
     expect(problemMessage(failure(409), {}, tu)).toBe('El registro cambió; actualiza e intenta de nuevo.');
     expect(problemMessage(failure(400), {}, tu)).toBe('Revisa los datos e intenta de nuevo.');
-    expect(problemMessage(failure(500), {}, tu)).toBe('No se pudo completar la acción. Revisa la conexión e intenta de nuevo.');
+    expect(problemMessage(failure(500), {}, tu)).toBe('Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
+    expect(problemMessage(new TypeError('Failed to fetch'), {}, tu)).toBe('No se pudo completar la acción. Revisa la conexión e intenta de nuevo.');
     expect(problemMessage(new TypeError('Failed to fetch'), {}, { ...tu, fallback: 'Sin conexión.' })).toBe('Sin conexión.');
     expect(problemMessage(failure(409, 'toString'), {}, tu)).toBe('El registro cambió; actualiza e intenta de nuevo.');
     // Without the option, or with any other value, the screens not converted yet keep usted.
     expect(problemMessage(failure(401), {}, { register: 'usted' })).toBe('La sesión expiró. Vuelva a iniciar sesión.');
     expect(problemMessage(failure(403), {}, { register: 'vos' })).toBe('No tiene permiso para esta acción.');
   });
+});
+
+describe('problemMessage, a failure of the server is never read as the connection (10-dic)', () => {
+  const traced = (status, traceId, code) => Object.assign(failure(status, code), { traceId });
+  const trace = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+
+  it('says a 5xx without an area code is the server, not the connection, in the screen\'s register', () => {
+    for (const status of [500, 502, 503, 504]) {
+      expect(problemMessage(failure(status))).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
+      expect(problemMessage(failure(status), {}, { register: 'tu' }))
+        .toBe('Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
+    }
+    // Even where the screen wrote its own text for a call without an answer.
+    expect(problemMessage(failure(500), {}, { fallback: 'No se pudo leer el mapa. Revise la conexión e intente de nuevo.' }))
+      .not.toMatch(/conexión e intente/);
+    expect(problemMessage(new TypeError('Failed to fetch'), {}, { fallback: 'No se pudo leer el mapa. Revise la conexión e intente de nuevo.' }))
+      .toBe('No se pudo leer el mapa. Revise la conexión e intente de nuevo.');
+  });
+
+  it('gives support the traceId of the Problem Details when it came, and only when it looks like one', () => {
+    expect(problemMessage(traced(500, trace))).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a '
+      + `soporte con la referencia ${trace}.`);
+    expect(problemMessage(traced(503, '0HN7ABCDEF:00000002'), {}, { register: 'tu' })).toBe('Falló el servidor; no es tu conexión. '
+      + 'Intenta de nuevo y, si sigue, avisa a soporte con la referencia 0HN7ABCDEF:00000002.');
+    expect(problemReference(traced(500, '|4bf92f35.1.'))).toBe('|4bf92f35.1.');
+    for (const traceId of ['', 'stack trace: NullReferenceException at Elevant.Api', 'a'.repeat(129), '<b>x</b>', 42, null])
+      expect(problemMessage(traced(500, traceId))).toBe('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
+    expect(problemReference(new TypeError('Failed to fetch'))).toBeNull();
+  });
+
+  it('keeps the area\'s code first, also on a 5xx, and lets a screen write its own server failure', () => {
+    expect(problemMessage(failure(503, 'storage_unavailable'), { storage_unavailable: 'El almacén de fotos no responde.' }))
+      .toBe('El almacén de fotos no responde.');
+    expect(problemMessage(failure(500), {}, { serverError: 'The server failed.' })).toBe('The server failed.');
+    expect(problemMessage(traced(500, trace), {}, { serverError: reference => `Server failed (${reference}).` }))
+      .toBe(`Server failed (${trace}).`);
+    expect(problemMessage(failure(500), {}, { serverError: reference => `Server failed (${reference}).` })).toBe('Server failed (null).');
+    // The server error is only for a 5xx: a call without an answer keeps the fallback.
+    expect(problemMessage(new TypeError('offline'), {}, { serverError: 'The server failed.', fallback: 'Offline.' })).toBe('Offline.');
+  });
+
+  it('explains every other answer without the connection: stale version, invalid data, too many requests, any refusal', () => {
+    expect(problemMessage(failure(412))).toBe('El registro cambió; actualice e intente de nuevo.');
+    expect(problemMessage(failure(422))).toBe('Revise los datos e intente de nuevo.');
+    expect(problemMessage(failure(428))).toBe('Actualice el registro antes de guardar los cambios.');
+    expect(problemMessage(failure(429))).toBe('Hubo demasiadas solicitudes seguidas. Espere un momento e intente de nuevo.');
+    expect(problemMessage(failure(429), {}, { register: 'tu' }))
+      .toBe('Hubo demasiadas solicitudes seguidas. Espera un momento e intenta de nuevo.');
+    expect(problemMessage(failure(412), {}, { register: 'tu' })).toBe('El registro cambió; actualiza e intenta de nuevo.');
+    for (const status of [405, 410, 413, 415]) {
+      expect(problemMessage(failure(status))).toBe('El servidor no aceptó la solicitud. Actualice la página e intente de nuevo; si '
+        + 'sigue, avise a soporte.');
+      expect(problemMessage(traced(status, trace), {}, { register: 'tu' })).toBe('El servidor no aceptó la solicitud. Actualiza la '
+        + `página e intenta de nuevo; si sigue, avisa a soporte con la referencia ${trace}.`);
+    }
+    // Only a call that got no answer (or a 408, the server tired of waiting for it) asks to check the connection.
+    for (const error of [new TypeError('Failed to fetch'), failure(408), { status: 0 }, { message: 'Raw exception' }, null])
+      expect(problemMessage(error)).toBe('No se pudo completar la acción. Revise la conexión e intente de nuevo.');
+    for (const status of [400, 404, 409, 412, 422, 428, 429, 405, 500, 503])
+      expect(problemMessage(failure(status))).not.toMatch(/conexión e/);
+  });
+
 });
 
 describe('commercial messages', () => {

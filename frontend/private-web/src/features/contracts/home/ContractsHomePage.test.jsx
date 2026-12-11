@@ -64,7 +64,8 @@ describe('ContractsHomePage', () => {
     // The server title or exception text never reaches the screen.
     rerender(<ContractsHomePage status="error" error={Object.assign(new Error('Internal failure'), { status: 503 })}
       onRetry={onRetry} onNavigate={() => {}} />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Revisa la conexión e intenta nuevamente.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Falló el servidor; no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Revisa la conexión');
     expect(screen.getByRole('alert')).not.toHaveTextContent('Internal failure');
     await userEvent.click(screen.getByRole('button', { name: /reintentar/i }));
     expect(onRetry).toHaveBeenCalledOnce();

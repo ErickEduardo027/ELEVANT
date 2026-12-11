@@ -117,8 +117,9 @@ describe('financeChartersService', () => {
     mocks.list.mockRejectedValueOnce(problem(401, undefined));
     await expect(listFinanceCharters()).rejects.toMatchObject({ status: 401 });
     expect(mocks.unauthorized).toHaveBeenCalledTimes(1);
+    // A 5xx is the server, never the connection (10-dic).
     mocks.list.mockRejectedValueOnce(problem(500, undefined));
     await expect(listFinanceCharters()).rejects.toMatchObject({
-      message: 'No se pudieron cargar los charters. Intente nuevamente.' });
+      message: 'Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.' });
   });
 });

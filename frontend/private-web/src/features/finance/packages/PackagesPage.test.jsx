@@ -217,7 +217,7 @@ describe('PackagesPage through the real package and catalog adapters', () => {
     packages = [];
     commercialApi.mockRejectedValueOnce(failure(500)); mount();
     expect(screen.getByText('Cargando paquetes…')).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     await userEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
     await screen.findByText('Aún no hay paquetes definidos.');
   });
@@ -241,7 +241,7 @@ describe('PackagesPage through the real package and catalog adapters', () => {
   it('offers «Reintentar» for a recoverable loading error and recovers the list', async () => {
     commercialApi.mockRejectedValueOnce(failure(500)); mount();
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No se pudo completar la operación de paquetes. Intente de nuevo.');
+    expect(alert).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
     expect(screen.queryByText(/Private server/)).not.toBeInTheDocument();
     await userEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByLabelText('Nombre')).toHaveValue('Rampa básica');

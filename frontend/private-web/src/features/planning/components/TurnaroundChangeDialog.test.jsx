@@ -366,6 +366,40 @@ describe('TurnaroundChangeDialog (3-A, 3-N19)', () => {
     expect(changeTurnaroundStatus.mock.calls[1][2].ifMatch).toBe('"v2"');
   });
 
+  it('says a 5xx is the server and not the connection, with the reference support looks up (10-dic)', async () => {
+    const trace = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+    vi.mocked(changeTurnaroundStatus)
+      .mockRejectedValueOnce(Object.assign(problem(500, undefined), { traceId: trace }))
+      .mockRejectedValueOnce(problem(503, undefined))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderDialog('divert');
+    await userEvent.type(await screen.findByLabelText('Motivo'), 'El vuelo se desvió a Santo Domingo.');
+    const confirm = () => screen.getByRole('button', { name: 'Confirmar desvío' });
+
+    await userEvent.click(confirm());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo y, si '
+      + `sigue, avise a soporte. Referencia para soporte: ${trace}.`);
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    await userEvent.click(confirm());
+    await waitFor(() => expect(screen.getByRole('alert'))
+      .toHaveTextContent(/^Falló el servidor; no es su conexión\. Intente de nuevo y, si sigue, avise a soporte\.$/));
+    // Only a call that got no answer asks to check the connection.
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    await userEvent.click(confirm());
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Revise la conexión'));
+  });
+
+  it('writes the server failure in English inside a translated scope', async () => {
+    resetLanguageForTests('en');
+    vi.mocked(changeTurnaroundStatus).mockRejectedValueOnce(Object.assign(problem(502, undefined), { traceId: '0HN7ABCDEF:00000002' }));
+    render(<LanguageScope><TurnaroundChangeDialog turnaroundId={turnaroundId} mode="divert" onChanged={vi.fn()}
+      onClose={vi.fn()} /></LanguageScope>);
+    await userEvent.type(await screen.findByLabelText('Reason'), 'The flight diverted to Santo Domingo.');
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm diversion' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The server failed; it is not your connection. Try again and, if '
+      + 'it persists, tell support. Reference for support: 0HN7ABCDEF:00000002.');
+  });
+
   it('offers to read the flight again when it could not be read, and explains a missing permission', async () => {
     vi.mocked(getTurnaround).mockRejectedValueOnce(problem(503, undefined)).mockResolvedValueOnce(detail());
     const { unmount } = render(<TurnaroundChangeDialog turnaroundId={turnaroundId} mode="cancel" onChanged={vi.fn()} onClose={vi.fn()} />);

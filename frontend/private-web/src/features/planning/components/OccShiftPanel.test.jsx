@@ -438,7 +438,7 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
   it('says a server failure is not the connection, and a lost answer is not wrong hours', async () => {
     vi.mocked(getOccAgentShift).mockResolvedValue(SHIFT);
     vi.mocked(adjustHumanResourcesShift)
-      .mockRejectedValueOnce(Object.assign(new Error('HTTP 500'), { status: 500 }))
+      .mockRejectedValueOnce(Object.assign(new Error('HTTP 500'), { status: 500, traceId: '00-4bf92f35-01' }))
       // fetch rejects with a TypeError when the answer never comes.
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ id: 'shift-1', startsAtLocal: '08:00:00', endsAtLocal: '14:30:00', version: 'AAAAAAAAB9I=' });
@@ -448,7 +448,9 @@ describe('OccShiftPanel adjusts the shift the agent already has that day (3-E)',
     const form = await screen.findByRole('form', { name: 'Ajustar turno del día' });
     await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Cubre el vuelo de la tarde');
     await userEvent.click(within(form).getByRole('button', { name: 'Ajustar turno' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
+    // The adjustment keeps its key on a 5xx, so retrying with the same data is safe; support gets the reference.
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo con los '
+      + 'mismos datos y, si sigue, avise a soporte. Referencia para soporte: 00-4bf92f35-01.');
 
     await userEvent.click(within(form).getByRole('button', { name: 'Ajustar turno' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No se pudo confirmar el turno: no llegó la '

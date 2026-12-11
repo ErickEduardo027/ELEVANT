@@ -528,7 +528,8 @@ it('says when the provider is not configured and shows the empty, unauthorized a
   loadOccFlightFeed.mockRejectedValueOnce(Object.assign(new Error('Internal'), { status: 503 }))
     .mockResolvedValueOnce(feed([]));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
-  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible completar la acción');
+  // A 5xx is the server, never the connection (10-dic).
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Falló el servidor; no es (su|tu) conexión/);
   fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByText(/No hay vuelos propuestos para esta fecha/)).toBeInTheDocument();
 });

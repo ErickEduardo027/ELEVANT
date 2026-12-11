@@ -306,7 +306,7 @@ describe('ToInvoicePage', () => {
     expect(confirm).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText('Motivo del cierre sin cargo'), { target: { value: 'Servicios sin tarifa' } });
     fireEvent.click(confirm);
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo confirmar el cierre');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar cierre' }));
     expect(await screen.findByText('1 operación cerrada sin cargo.')).toBeInTheDocument();
     const [[firstCommand, firstKey], [secondCommand, secondKey]] = vi.mocked(closeOperationsWithoutCharge).mock.calls;

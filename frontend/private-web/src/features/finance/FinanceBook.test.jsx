@@ -486,7 +486,8 @@ describe('Finance list errors (1-E)', () => {
     recordExchangeRate.mockRejectedValue(Object.assign(new Error('Finance record conflicts with current state.'),
       { status: 409, code: 'exchange_rate_exists' }));
     renderWith(<ExchangeRatesPage />);
-    expect(await screen.findByText(/No se pudieron cargar las tasas/)).toBeInTheDocument();
+    // A 5xx is the server, never the connection (10-dic).
+    expect(await screen.findByText(/Falló el servidor; no es su conexión/)).toBeInTheDocument();
     expect(screen.queryByText('Sin tasas en el período')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Banco Central RD')).toBeInTheDocument();

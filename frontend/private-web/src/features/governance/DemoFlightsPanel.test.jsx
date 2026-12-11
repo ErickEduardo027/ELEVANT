@@ -425,7 +425,7 @@ describe('DemoFlightsPanel (ADR-0041)', () => {
 
     listDemoFlights.mockRejectedValueOnce(Object.assign(new Error('Internal'), { status: 503 }));
     renderPanel();
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo completar la acción. Revise la conexión e intente de nuevo.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte.');
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByRole('form', { name: 'Disparar vuelo demo' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
