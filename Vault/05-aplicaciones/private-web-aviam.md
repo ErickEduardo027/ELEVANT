@@ -1468,6 +1468,7 @@ escriben. Las ocho y las primitivas de `occ-ui` pintan solo con los tokens
   - «Desde» y «Hasta» son opcionales, dentro del turno del agente: se envían
     solo si se escriben (sin horas, todo el turno), con «(+1)» cuando terminan
     al día siguiente, un máximo de 16 horas y cada problema dicho en su campo.
+    Son de una sola cobertura: al asignarla, el formulario las vacía.
   - «Agente» y «Mentor» son listas para escribir (OccComboboxField): primero
     «Disponibles» para ese horario; los que tienen turno pero les falta algo
     van deshabilitados, con el motivo y dónde se corrige en el tooltip (al pasar
@@ -1482,15 +1483,19 @@ escriben. Las ocho y las primitivas de `occ-ui` pintan solo con los tokens
     cada posición cubierta dice por quién y hasta cuándo. Un rechazo nombra las
     posiciones, el agente y las horas con el tablero releído («No se asignaron
     las posiciones A4, A7 a … (06:00–14:00).», «A4 ya está cubierta por …
-    hasta 11:00.»)
+    hasta 11:00.»). Si la cobertura que estorba deja horas libres, dice también
+    que basta con escribir otras horas. Tras una respuesta perdida, el reintento
+    se envía aunque el tablero releído ya muestre esa cobertura
     ([textos](../../frontend/private-web/src/features/position-coverage/coverageProblems.js)).
   - «Liberar» una cobertura y «Quitar» una regla de posiciones combinadas
     piden confirmación, empiezan en «Cancelar» y confirman en la pila de avisos
-    del OCC.
+    del OCC; el foco del teclado sigue en el panel cuando su botón desaparece.
   - Enlaces con contexto: la pantalla abre la fecha, la terminal y el agente de
     `?date=&terminal=&agent=`
     ([enlace](../../frontend/private-web/src/features/position-coverage/coverageLink.js));
-    si la lista no trae a ese agente, dice quién es y por qué. Los usan
+    si la lista no trae a ese agente, dice quién es y por qué. El agente del
+    enlace se usa una vez: al elegir a otro, asignar o cambiar de fecha o de
+    terminal, el formulario ya no lo vuelve a elegir. Los usan
     «Asignar posiciones» de los pendientes de la consola (el día de la estación
     en el reloj del servidor) y «Asignar mentor en Cobertura de posiciones» de
     Planificación (el día del vuelo, la terminal de su posición y el aprendiz);
