@@ -486,6 +486,8 @@ export const mapMessages = {
       stopped: 'Dejaste de seguir a {id}. Pulsa Seguir para volver.',
       // SEG-07: following (follow=1, a reload) a flight the traffic read has no position for yet.
       noPosition: 'El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.',
+      // D11 (11 December 2026): the followed flight lost its aircraft, which goes on in the picture under another name.
+      handoff: '{flight} ya no tiene avión emparejado: sigues a su avión, ahora {name}.',
       label3d: 'Seguir en 3D',
       // M4: the rail's «Seguir en 3D» (ui/MapFollow3dButton.jsx), whose title says the double click does the same.
       title3d: 'Seguir en 3D el avión elegido. También con doble clic sobre un avión.',
@@ -1126,6 +1128,7 @@ export const mapMessages = {
       choose: 'Choose an aircraft on the map to follow it.',
       stopped: 'You stopped following {id}. Press Follow to resume.',
       noPosition: 'The chosen flight has no position on the map: it will be followed as soon as it has one.',
+      handoff: '{flight} no longer has a matched aircraft: you are following its aircraft, now {name}.',
       label3d: 'Follow in 3D',
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',
       stop3d: 'Stop following in 3D and go back to the previous view.',
