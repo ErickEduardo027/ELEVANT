@@ -334,7 +334,8 @@ function RouteSwatch() {
 function AirportSwatch({ kind }) {
   const { airports: colours } = mapColorsFor(useOptionalTheme()?.theme);
   // A ring with a dot in its centre, as the map draws it (QA 2026-11-28, PAN-05: never a filled dot, which is a METAR
-  // station's). A Dominican airport on the globe (M8): an international one's, larger.
+  // station's), in the colour of its kind: international green and regional blue again (Erick, 2026-12-10). A Dominican
+  // airport on the globe (M8): an international one's, larger.
   const rd = kind === 'rd';
   const colour = rd ? colours.international : colours[kind];
   return (

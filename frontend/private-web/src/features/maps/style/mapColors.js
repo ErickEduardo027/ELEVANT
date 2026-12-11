@@ -51,11 +51,11 @@ export const MAP_COLORS = deepFreeze({
     // The halo edges each aircraft: almost the colour of the dark land, a dark line on the light one.
     altitude: { stops: stops(ALTITUDE_DARK), ground: '#c4ccd2', unknown: '#8d989f', halo: '#0b1218' },
     // The region's airports (style/referenceLayers.js), rings with a dot in the centre: the home airport in cyan and
-    // larger, international airports white, regional ones light grey, the rest a darker grey; every code in yellow.
-    // QA of 2026-11-28 (PAN-05): no green and no blue, which on the same map are the flight categories VFR and MVFR of
-    // the METAR stations (style/weatherColors.js).
+    // larger, international airports green, regional ones blue, the rest white; every code in yellow. Erick reverted the
+    // greys of PAN-05 (QA of 2026-11-28) on 2026-12-10: the shape, a ring with its centre dot (AIRPORT_RING), tells an
+    // airport from a METAR station, a filled dot in the green or blue of its flight category (style/weatherColors.js).
     airports: {
-      home: '#3fdcf2', international: '#f2f5f7', regional: '#b4c0c8', other: '#7c8890', label: '#f5d547', halo: '#07111f',
+      home: '#3fdcf2', international: '#3ecf6e', regional: '#4a9bf0', other: '#f2f5f7', label: '#f5d547', halo: '#07111f',
     },
     // The routes from Punta Cana (style/routeLayers.js): a warm coral that no altitude, airport or stand colour uses,
     // with its labels light on a dark halo.
@@ -97,9 +97,10 @@ export const MAP_COLORS = deepFreeze({
     },
     // On the light land: a mid grey on the ground, and every aircraft edged in a dark halo.
     altitude: { stops: stops(ALTITUDE_LIGHT), ground: '#69747b', unknown: '#a3acb2', halo: '#1c2830' },
-    // Darker rings, and the codes in a dark amber on a light halo: yellow does not read on a light map.
+    // The same hues, darker (the rest in a dark grey, for white does not read here), and the codes in a dark amber on a
+    // light halo: yellow does not read on a light map.
     airports: {
-      home: '#0a7fa8', international: '#1c2730', regional: '#55626c', other: '#66717a', label: '#6e5200', halo: '#fdfefe',
+      home: '#0a7fa8', international: '#16893f', regional: '#2a62c8', other: '#3a4650', label: '#6e5200', halo: '#fdfefe',
     },
     routes: { line: '#c2334a', label: '#7a1426', halo: '#fdfefe' },
     // On the light map the night must still darken it: a deep blue-grey, lighter in weight.

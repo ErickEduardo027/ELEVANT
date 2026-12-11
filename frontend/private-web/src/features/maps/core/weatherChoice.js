@@ -1,123 +1,78 @@
 'use client';
 
-import { useCallback, useSyncExternalStore } from 'react';
-import { WEATHER_LAYER_KEYS } from './layersMenu';
+import { useCallback, useMemo } from 'react';
+import { MAP_LAYER_SCREENS, WEATHER_LAYER_KEYS, WEATHER_V1_STORAGE_PREFIX } from './layersMenu';
+import {
+  readMapLayerPreferences, resetMapLayerPreferencesForTests, setMapLayerPreference, subscribeMapLayerPreferences,
+  useMapLayerPreferences,
+} from './mapLayerPreferences';
 
 // The weather a person chose to see on each OCC map (CLIMA-OPCIONAL, decision of Erick of 29 November 2026: «no
 // literalmente quites el clima pero déjalo opcional cliqueable para elegir qué ver del clima… ahora mismo quiero
 // rendimiento fluido en todos los mapas»). Every weather key of the layers menu opens off on the three maps
-// (core/layersMenu.js), and what a person turns on is remembered per screen in the browser (`localStorage`, as the 2D or
-// 3D of core/aircraft3d.js), so Panorama keeps its radar on while Monitoreo keeps its own choice. The choice is the keys
-// turned on, the same in every view; the map draws a key only where it can (the regional weather in Región and
-// Aproximación). The route of a screen reads the same choice to ask only for the reads of the keys that are on
-// (regionReadsWanted): with nothing on, no weather is read. This page also keeps the choice in memory, so a choice
-// still applies when the browser refuses storage. No function here ever throws.
+// (core/layersMenu.js). Since 10 December 2026 what a person turns on is one more choice of the layers kept in the
+// account (core/mapLayerPreferences.js: the screen's own choice, else the general one), so this module only reads it
+// for the routes: the route of a screen asks only for the reads of the keys that are on (regionReadsWanted), and with
+// nothing on, no weather is read. No function here ever throws.
 
 export { WEATHER_LAYER_KEYS };
 
-/** The screens whose maps remember a weather choice of their own. */
-export const WEATHER_SCREENS = Object.freeze({
-  console: 'panorama',
-  monitoring: 'monitoreo',
-  positions: 'posiciones',
-  planning: 'planificacion',
-  map: 'mapa',
-});
+/** The screens of the OCC maps (core/layersMenu.js: MAP_LAYER_SCREENS). */
+export const WEATHER_SCREENS = MAP_LAYER_SCREENS;
 
-/** Where a screen keeps its choice: one entry per screen. */
-export const WEATHER_STORAGE_PREFIX = 'elevant-occ-map-weather:v1:';
+/** Where each screen kept the weather keys it turned on until 10 December 2026, carried over once to the account. */
+export const WEATHER_STORAGE_PREFIX = WEATHER_V1_STORAGE_PREFIX;
 
 const NONE = Object.freeze({});
-const listeners = new Set();
-// The choice of each screen on this page, for when storage is missing or refuses to answer; and the snapshot each
-// screen last read, kept while nothing changes (useSyncExternalStore).
-const pageChoices = new Map();
-const snapshots = new Map();
+// One object per set of keys on, so a route sees the same choice while its weather says the same.
+const choices = new Map();
 
 const isScreen = screen => typeof screen === 'string' && screen.length > 0;
-const storageKey = screen => `${WEATHER_STORAGE_PREFIX}${screen}`;
-
-function localStore(storage) {
-  if (storage !== undefined) return storage;
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /** Only weather keys turned on, as `{ [key]: true }` in the menu's order. Anything else is dropped. */
 export function cleanWeatherChoice(choice) {
   if (choice === null || typeof choice !== 'object') return NONE;
   const on = Array.isArray(choice) ? new Set(choice) : new Set(Object.keys(choice).filter(key => choice[key] === true));
   const keys = WEATHER_LAYER_KEYS.filter(key => on.has(key));
-  return keys.length === 0 ? NONE : Object.freeze(Object.fromEntries(keys.map(key => [key, true])));
+  if (keys.length === 0) return NONE;
+  const text = keys.join(',');
+  if (!choices.has(text)) choices.set(text, Object.freeze(Object.fromEntries(keys.map(key => [key, true]))));
+  return choices.get(text);
 }
 
-const sameChoice = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-
-/** The choice `screen` keeps in `storage` (by default the browser's), or this page's when storage cannot be read. */
-export function readWeatherChoice(screen, storage) {
-  if (!isScreen(screen)) return NONE;
-  const store = localStore(storage);
-  try {
-    const text = store?.getItem(storageKey(screen));
-    if (typeof text === 'string') return cleanWeatherChoice(JSON.parse(text));
-  } catch {
-    // Bad JSON or a storage that refuses to answer: this page's choice.
-  }
-  return pageChoices.get(screen) ?? NONE;
+/** The weather keys `screen` shows now (`{ [key]: true }`): its own choice, else the general one. */
+export function readWeatherChoice(screen) {
+  return isScreen(screen) ? cleanWeatherChoice(readMapLayerPreferences(screen).chosen) : NONE;
 }
 
-/** Keeps `choice` for `screen` (nothing on removes the entry) and tells the maps and routes of this page. */
-export function writeWeatherChoice(screen, choice, storage) {
-  if (!isScreen(screen)) return;
-  const clean = cleanWeatherChoice(choice);
-  pageChoices.set(screen, clean);
-  const store = localStore(storage);
-  try {
-    if (Object.keys(clean).length === 0) store?.removeItem(storageKey(screen));
-    else store?.setItem(storageKey(screen), JSON.stringify(Object.keys(clean)));
-  } catch {
-    // Private windows and full storage: the choice still applies until the page closes.
-  }
-  listeners.forEach(listener => listener());
-}
-
-/** Turns one weather key of `screen` on or off. A key that is not a weather key changes nothing. */
-export function setWeatherKey(screen, key, on, storage) {
+/** Turns one weather key on or off for `screen` alone. A key that is not a weather key changes nothing. */
+export function setWeatherKey(screen, key, on) {
   if (!isScreen(screen) || !WEATHER_LAYER_KEYS.includes(key)) return;
-  const current = readWeatherChoice(screen, storage);
-  if ((current[key] === true) === Boolean(on)) return;
-  writeWeatherChoice(screen, { ...current, [key]: Boolean(on) }, storage);
+  if ((readWeatherChoice(screen)[key] === true) === Boolean(on)) return;
+  setMapLayerPreference(screen, 'screen', key, Boolean(on));
 }
 
-/** Calls `listener` after every choice written on this page; returns the function that stops it. */
-export function subscribeWeatherChoice(listener) {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+/** Shows for `screen` the weather keys of `choice` and none other. */
+export function writeWeatherChoice(screen, choice) {
+  if (!isScreen(screen)) return;
+  const wanted = cleanWeatherChoice(choice);
+  for (const key of WEATHER_LAYER_KEYS) setWeatherKey(screen, key, wanted[key] === true);
 }
 
-// The snapshot of `screen`: the same object while its choice says the same.
-function snapshotOf(screen) {
-  const next = readWeatherChoice(screen);
-  const last = snapshots.get(screen);
-  if (last && sameChoice(last, next)) return last;
-  snapshots.set(screen, next);
-  return next;
-}
+/** Calls `listener` after every change of the layers; returns the function that stops it. */
+export const subscribeWeatherChoice = listener => subscribeMapLayerPreferences(null, listener);
 
 /**
- * The weather `screen` shows (`{ [key]: true }` for each key on) and the function that turns a key on or off. A
- * `null` screen has no choice and changes nothing (a map whose page gives its own layers).
+ * The weather `screen` shows (`{ [key]: true }` for each key on) and the function that turns a key on or off for that
+ * screen. A `null` screen has no choice and changes nothing (a map whose page gives its own layers).
  */
 export function useWeatherChoice(screen) {
-  const remembered = isScreen(screen);
-  const choice = useSyncExternalStore(subscribeWeatherChoice,
-    () => (remembered ? snapshotOf(screen) : NONE), () => NONE);
+  const named = isScreen(screen) ? screen : null;
+  const { chosen } = useMapLayerPreferences(named);
+  const choice = useMemo(() => (named === null ? NONE : cleanWeatherChoice(chosen)), [named, chosen]);
   const setKey = useCallback((key, on) => {
-    if (remembered) setWeatherKey(screen, key, on);
-  }, [remembered, screen]);
+    if (named !== null) setWeatherKey(named, key, on);
+  }, [named]);
   return [choice, setKey];
 }
 
@@ -134,17 +89,7 @@ export function regionReadsWanted(choice) {
     radar: on('weather.radar') });
 }
 
-/** Forgets every choice of this page and of the browser's storage. For tests. */
-export function resetWeatherChoicesForTests() {
-  const store = localStore();
-  for (const screen of new Set([...Object.values(WEATHER_SCREENS), ...pageChoices.keys()])) {
-    try {
-      store?.removeItem(storageKey(screen));
-    } catch {
-      // Nothing is stored where storage is refused.
-    }
-  }
-  pageChoices.clear();
-  snapshots.clear();
-  listeners.forEach(listener => listener());
+/** Forgets every choice of this page and of the browser's storage (core/mapLayerPreferences.js). For tests. */
+export function resetWeatherChoicesForTests(options) {
+  resetMapLayerPreferencesForTests(options);
 }

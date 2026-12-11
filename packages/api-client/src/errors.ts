@@ -253,6 +253,12 @@ const OCC_MAP_CODES = ["invalid_map_query"] as const;
 const OCC_WEATHER_CODES = ["invalid_weather_query"] as const;
 /** The AeroDataBox reference reads (ADR-0028, note of 15 November 2026): a missing or malformed parameter. */
 const AVIATION_REFERENCE_CODES = ["invalid_aviation_reference_query"] as const;
+/**
+ * «Capas» of the OCC maps kept in the account (10 December 2026, ADR-0043): a set the rules refuse, with its `reasons`.
+ * A version other than the stored one keeps `version_conflict`, a reused key `idempotency_conflict` and an inactive
+ * account `forbidden`.
+ */
+const ACCOUNT_PREFERENCE_CODES = ["invalid_preferences"] as const;
 export type ElevantApiErrorCode = "password_change_required" | "password_policy" | "invalid_link" | "refresh_rotated" |
   (typeof CONTRACT_CODES)[number] | (typeof COMMON_COMMAND_CODES)[number] | (typeof COMMERCIAL_REQUEST_CODES)[number] |
   (typeof CONTRACT_DRAFT_CODES)[number] | (typeof FINANCE_COMMAND_CODES)[number] | (typeof CATALOG_CODES)[number] |
@@ -264,7 +270,7 @@ export type ElevantApiErrorCode = "password_change_required" | "password_policy"
   (typeof INVOICING_CODES)[number] | (typeof TREASURY_CODES)[number] | (typeof FINANCE_SIMPLIFICATION_CODES)[number] |
   (typeof CARD_PAYMENT_CODES)[number] | (typeof DEMO_FLIGHT_CODES)[number] | (typeof OCC_MAP_CODES)[number] |
   (typeof OCC_WEATHER_CODES)[number] | (typeof AVIATION_REFERENCE_CODES)[number] |
-  (typeof HUMAN_RESOURCES_SETTINGS_CODES)[number];
+  (typeof HUMAN_RESOURCES_SETTINGS_CODES)[number] | (typeof ACCOUNT_PREFERENCE_CODES)[number];
 export const ELEVANT_API_ERROR_CODES: readonly ElevantApiErrorCode[] = ["password_change_required", "password_policy",
   "invalid_link", "refresh_rotated", ...CONTRACT_CODES, ...COMMON_COMMAND_CODES, ...COMMERCIAL_REQUEST_CODES,
   ...CONTRACT_DRAFT_CODES, ...FINANCE_COMMAND_CODES, ...CATALOG_CODES, ...GOVERNANCE_ACCOUNT_CODES,
@@ -272,7 +278,7 @@ export const ELEVANT_API_ERROR_CODES: readonly ElevantApiErrorCode[] = ["passwor
   ...PLANNING_CODES, ...HUMAN_RESOURCES_CODES, ...ACCESS_CODES, ...RAMP_EVIDENCE_CODES, ...OCC_REVIEW_CODES,
   ...OCC_INCIDENT_CODES, ...CHARTER_CODES, ...REPORT_CODES, ...INVOICING_CODES, ...TREASURY_CODES,
   ...FINANCE_SIMPLIFICATION_CODES, ...CARD_PAYMENT_CODES, ...DEMO_FLIGHT_CODES, ...OCC_MAP_CODES, ...OCC_WEATHER_CODES,
-  ...AVIATION_REFERENCE_CODES, ...HUMAN_RESOURCES_SETTINGS_CODES];
+  ...AVIATION_REFERENCE_CODES, ...HUMAN_RESOURCES_SETTINGS_CODES, ...ACCOUNT_PREFERENCE_CODES];
 
 /** Rules a rejected stand coverage or stand placement breaks (ADR-0030); the screens explain each one. */
 export const ELEVANT_RULE_REASONS = ["window_invalid", "no_stands", "stand_inactive", "stand_other_terminal",
@@ -305,7 +311,12 @@ export const ELEVANT_RULE_REASONS = ["window_invalid", "no_stands", "stand_inact
   "operational_position_unavailable", "qualification_not_current", "airport_id_not_current",
   "ramp_driver_license_not_current", "shift_not_compatible", "approved_absence", "assignment_conflict",
   // A stand requires a permit the agent holds no current cycle of (ADR-0045); `missingPermits` names it.
-  "required_permit_missing"] as const;
+  "required_permit_missing",
+  // Why the layers of the OCC maps were refused (`invalid_preferences`, 10 December 2026): a scope missing, a screen
+  // other than the four, a malformed key, more than 48 keys in a scope, a version the API did not write, or a set over
+  // 12,000 characters.
+  "missing_scope", "unknown_screen", "invalid_layer_key", "too_many_layers", "invalid_expected_version",
+  "document_too_large"] as const;
 export type ElevantRuleReason = (typeof ELEVANT_RULE_REASONS)[number];
 
 interface ElevantApiErrorOptions {

@@ -24,6 +24,7 @@ export * from "./airlinePortalUsers";
 export * from "./financeInvoicing";
 export * from "./financeHome";
 export * from "./tabularReports";
+export * from "./mapPreferences";
 export {
   createElevantApiClient,
   normalizedStandAttributes,
@@ -142,6 +143,9 @@ export {
   type AccountChangeResponse,
   type AccountChangeListResponse,
   type GetAccountChangesParams,
+  type OccMapLayerPreferencesResponse,
+  type OccMapLayerScreensDto,
+  type SaveOccMapLayerPreferencesRequest,
   SessionMembershipKind,
   SessionOrganizationType,
   SessionPortal,

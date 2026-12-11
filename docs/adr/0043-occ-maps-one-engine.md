@@ -2086,3 +2086,45 @@ Con la capa animando, las tareas largas no empeoran con las estelas. Sin animar 
 - *Lo que falta.* La comprobación en el VPS con tráfico real, después de desplegar. Tampoco hay una medición de esta escena en GPU real.
 
 **Escenas congeladas.** Las escenas del laboratorio con `?t=` y las de tráfico fijo no reproducen (`playback: null`), para que sus capturas no se muevan. `?playback=off` abre una escena en marcha con la conducta anterior, para comparar.
+
+## Actualización (10 de diciembre de 2026). Capas guardadas en la cuenta (pantalla y general) y aeropuertos verdes
+
+Rama `feat/capas-en-la-cuenta`, por decisiones de Erick del 10 de diciembre de 2026. Sin desplegar. Reemplaza el almacenamiento de CN-64 (nota del 1 de diciembre, puntos 1 a 5), el del clima (nota del 29 de noviembre, «La elección se recuerda por pantalla») y los colores de aeropuerto de PAN-05 ([ADR-0044](0044-occ-noc-visual-system.md), nota del 28 de noviembre). El 2D/3D del Mapa de posiciones (punto 6 de CN-64) sigue en el navegador, sin cambios.
+
+**Por qué.** Con CN-64 cada elección se guardaba por vista, y la vista sale del zoom:
+- con la rueda, con «Seguir» o al cambiar de vista, las capas elegidas desaparecían;
+- Monitoreo abre en un encuadre propio (`rd`) que no es ninguna vista, así que un clic en «Capas» se perdía;
+- nada de lo elegido llegaba a otro navegador o equipo.
+
+**Capas: qué se aplica y dónde se guarda.**
+
+1. **En la cuenta, en dos ámbitos.** Tráfico, Referencias y Clima se guardan en un documento por cuenta con un juego general y uno por pantalla (`panorama`, `monitoreo`, `posiciones` y `planificacion`). Para cada capa vale la elección de la pantalla; si no hay, la general; si tampoco, el valor por omisión de la vista en pantalla. El zoom, la vista, «Seguir» y los paneles nunca cambian lo guardado. «Vuelos de AVIAM» sigue siempre visible y no se guarda.
+2. **El menú dice dónde.** «Capas» y «Clima» comparten el campo «Guardar cambios en» («Solo esta pantalla» o «Todas las pantallas»). Cada casilla dice de dónde sale su valor («Esta pantalla», «General» o «Por omisión»). Elegir para todas las pantallas escribe el juego general y quita esa capa del de cada pantalla. «Restablecer» borra el juego de la pantalla, o todos, tras confirmarlo en el propio menú. Planificación no tiene menú de capas, pero aplica el juego general.
+3. **La API.** `GET` y `PUT /api/v1/me/preferences/occ-map-layers` leen y reemplazan el documento de la cuenta activa de la sesión; nadie lee ni escribe el de otra cuenta.
+   - El `PUT` exige `Idempotency-Key` y la versión leída: `version_conflict` e `idempotency_conflict` responden 409, e `invalid_preferences` responde 400 con sus razones.
+   - Es estado de la interfaz, no un permiso. No escribe auditoría, y el aviso `account_preferences` del feed de cambios solo llega a su dueño.
+4. **La tabla.** `iam.account_preferences` (migración `20261210155117_AddAccountPreferences`) lleva una fila por cuenta y clave, con el documento JSON canónico, hoy solo con la clave `occ-map-layers` ([database-v1](../architecture/database-v1.md)).
+5. **El navegador guarda una copia.** `maps/core/mapLayerPreferences.js` aplica al instante la copia de la cuenta (`elevant-occ-map-layers:v3:<cuenta>`).
+   - **Lectura.** Lee la cuenta una vez por carga de página, al volver el foco pasados cinco minutos y con el aviso `account_preferences`.
+   - **Guardado.** Envía el documento entero 600 ms después del último cambio, o en cuanto la pestaña se oculta. Un guardado sin respuesta se reintenta con la misma clave y el mismo cuerpo, salvo que una lectura posterior diga qué guarda la cuenta: entonces solo se envía lo que aún falte, y nunca una elección ya deshecha. Ante un conflicto de versión, relee la cuenta y vuelve a aplicar encima lo pendiente; si los conflictos siguen, espera 2, 4, 8… hasta 60 s.
+   - **Página que se cierra.** Envía lo pendiente con `keepalive` y el token del momento, sin esperar la renovación de la sesión, que una página que se cierra ya no alcanza a terminar. Si no llega, la copia del navegador lo conserva para la próxima visita.
+   - **Qué respuesta vale.** Una lectura enviada después de la última respuesta que tomó el navegador reemplaza siempre la copia, aunque su fecha sea anterior (una base restaurada). La fecha solo descarta las que pudieron llegar tarde.
+   - **Pestañas.** Las del mismo navegador se siguen por el evento `storage`.
+6. **Si la cuenta no puede guardarlas, el menú lo dice.** Con una API anterior (404), la sesión terminada o una cuenta sin permiso, las capas quedan «Solo en este navegador», con su motivo. Un 401 con la sesión todavía abierta dice «Renovando tu sesión: se volverá a intentar» y se reintenta solo, hasta tres veces seguidas. Sin red dice «Sin conexión: se guardará al volver». El laboratorio y los usuarios simulados las guardan solo en memoria y no hacen peticiones.
+7. **Lo elegido antes se traspasa una vez.** De las elecciones por vista (`v2`) pasa al juego de la pantalla el valor de la vista con que esta abría. Si ahí no había, pasa el valor en que coinciden todas las vistas que guardaron esa capa. Las capas de clima encendidas pasan encendidas. La antigua `v1` pasa al juego general si el navegador nunca tuvo `v2`. Si la cuenta ya guarda algo, gana la cuenta. `core/layerChoice.js` se retira.
+
+**Aeropuertos: vuelven los colores anteriores a PAN-05.**
+
+| Tipo | Tema oscuro | Tema claro |
+| --- | --- | --- |
+| Punta Cana | cian `#3fdcf2` | `#0a7fa8` |
+| Internacional | verde `#3ecf6e` | `#16893f` |
+| Regional | azul `#4a9bf0` | `#2a62c8` |
+| Otro aeródromo | blanco `#f2f5f7` | gris oscuro `#3a4650` |
+
+- PAN-05 los había puesto en blanco y grises para que el verde y el azul dijeran solo VFR y MVFR. Ahora los distingue la forma: un aeropuerto es un anillo con un punto en el centro (`AIRPORT_RING`, que no cambia), y una estación METAR es un punto relleno con el color de su categoría.
+- En `style/mapColors.js`, la leyenda y el mapa leen los mismos valores. Las rutas finas y los rótulos que ceden, de la misma nota del ADR-0044, siguen igual.
+
+**Pruebas.** Hay pruebas de las reglas, los endpoints y la tabla en SQL Server, del cliente compartido, y en la web, del almacén, de los menús, de los mapas y de las dos paletas. `tests/visual/occ/map-layers-account.spec.mjs` recorre Monitoreo con la API simulada: una capa elegida una vez sigue igual en las cuatro vistas, con la rueda, al «Seguir» un vuelo, al recargar y en un segundo navegador de la misma cuenta.
+
+**Despliegue.** Nada de esto está en el VPS. Allí hacen falta la migración, con el comando `migrate` de la imagen de release de la base (DatabaseTool verifica el destino y luego corre el bundle de EF), y la API nueva. La web puede llegar antes: con la API anterior, las capas se quedan en el navegador y el menú lo dice.

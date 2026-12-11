@@ -94,6 +94,151 @@
         ]
       }
     },
+    "/api/v1/me/preferences/occ-map-layers": {
+      "get": {
+        "tags": [
+          "AccountPreferences"
+        ],
+        "summary": "The layers the account keeps: the general set, each screen's, and the version of the next save (null, with\nempty scopes, while it has saved nothing).",
+        "operationId": "GetOccMapLayerPreferences",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccMapLayerPreferencesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "AccountPreferences"
+        ],
+        "summary": "Replaces the layers the account keeps with the whole set sent and answers them as stored, with their new\nversion. A repeated Idempotency-Key with the same body answers the first result; with another body,\n`idempotency_conflict`. A version other than the stored one is `version_conflict`. A document the rules\nrefuse is `invalid_preferences` with its `reasons`.",
+        "operationId": "SaveOccMapLayerPreferences",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveOccMapLayerPreferencesRequest"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccMapLayerPreferencesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/commercial/affiliation-options": {
       "get": {
         "tags": [
@@ -54027,6 +54172,72 @@
         },
         "additionalProperties": false
       },
+      "OccMapLayerPreferencesResponse": {
+        "required": [
+          "general",
+          "screens"
+        ],
+        "type": "object",
+        "properties": {
+          "general": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "screens": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OccMapLayerScreensDto"
+              }
+            ]
+          },
+          "version": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "OccMapLayerScreensDto": {
+        "type": "object",
+        "properties": {
+          "panorama": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "nullable": true
+          },
+          "monitoreo": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "nullable": true
+          },
+          "posiciones": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "nullable": true
+          },
+          "planificacion": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "OccMapMilestoneResponse": {
         "required": [
           "actualAt",
@@ -60969,6 +61180,31 @@
         },
         "additionalProperties": false
       },
+      "SaveOccMapLayerPreferencesRequest": {
+        "type": "object",
+        "properties": {
+          "expectedVersion": {
+            "type": "string",
+            "nullable": true
+          },
+          "general": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "nullable": true
+          },
+          "screens": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OccMapLayerScreensDto"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveRampProfileInput": {
         "required": [
           "category",
@@ -63314,6 +63550,9 @@
   "tags": [
     {
       "name": "AccountChanges"
+    },
+    {
+      "name": "AccountPreferences"
     },
     {
       "name": "Affiliations"

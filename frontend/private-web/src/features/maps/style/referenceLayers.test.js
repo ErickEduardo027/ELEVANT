@@ -272,16 +272,20 @@ describe('reference layers', () => {
     const { airports: colours } = MAP_COLORS.dark;
     const byKind = ['match', ['get', 'airportKind'], 'home', colours.home, 'international', colours.international,
       'regional', colours.regional, colours.other];
-    // QA 2026-11-28 (PAN-05): a ring round the map's dark with a dot in its centre, both in the kind's colour; never a
-    // filled dot, which is a METAR station's, and never in a flight category's green or blue.
+    // A ring round the map's dark with a dot in its centre, both in the kind's colour; never a filled dot, which is a
+    // METAR station's (QA 2026-11-28, PAN-05). The colours are again the ones of before that QA (Erick, 2026-12-10), so
+    // the shape alone tells a green airport from a VFR station: the two must never share a shape.
     expect(dots.paint['circle-color']).toBe(colours.halo);
     expect(centres.paint['circle-color']).toEqual(byKind);
+    expect(centres.paint['circle-radius']).not.toEqual(dots.paint['circle-radius']);
     for (const theme of ['dark', 'light']) {
+      const { airports } = MAP_COLORS[theme];
+      const [themed] = referenceOverlay({ theme }).layers.filter(layer => layer.metadata['occ:group'] === AIRPORTS_GROUP);
+      expect(themed.paint['circle-color'], theme).toBe(airports.halo);
+      // Each kind its own colour, and none exactly a flight category's.
+      expect(new Set(AIRPORT_KINDS.map(kind => airports[kind])).size, theme).toBe(AIRPORT_KINDS.length);
       for (const kind of AIRPORT_KINDS) {
-        expect(Object.values(FLIGHT_CATEGORY_COLORS), `${theme} ${kind}`).not.toContain(MAP_COLORS[theme].airports[kind]);
-        const [r, g, b] = [1, 3, 5].map(start => Number.parseInt(MAP_COLORS[theme].airports[kind].slice(start, start + 2), 16));
-        // No hue of green or blue but the home airport's cyan: a grey or white has its channels within 0x20.
-        if (kind !== 'home') expect(Math.max(r, g, b) - Math.min(r, g, b), `${theme} ${kind}`).toBeLessThanOrEqual(0x20);
+        expect(Object.values(FLIGHT_CATEGORY_COLORS), `${theme} ${kind}`).not.toContain(airports[kind]);
       }
     }
     // The airport of a flight of today (PR M8) is larger and ringed in the text colour: the ring tells it apart.

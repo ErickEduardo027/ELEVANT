@@ -6,13 +6,19 @@ import { OCC_SHORTCUTS } from '../../occ-ui/occShortcuts';
 import { LAYER_GROUPS, LOCKED_LAYERS } from '../core/layersMenu';
 import { useOccMap } from '../core/OccMapContext';
 import { mapMessages } from '../mapMessages';
+import LayerScopeField, { LayerOrigin, LayerResetField, layerOriginOf } from './LayerScopeField';
 import { RAIL_FLYOUT, RAIL_KEY, railToolClass } from './railClasses';
 
 // The layers menu of an OccMap (design E7): a «Capas» button in the map's control rail (CN-32) and a panel that flies out
 // to the left of the rail (occ-map.css: .occ-map-flyout), with one fieldset per group of core/layersMenu.js, listing
-// only the keys the map can show. It and the legend share that place, so opening one closes the other (ui/MapLegend.jsx). The choices live in OccMap (kept in the
-// browser as differences from the defaults of the view on screen); the menu only draws them. L opens and closes it from
-// the map (contracts 2.2), and Esc closes it first, so one Esc never also clears the selection.
+// only the keys the map can show. It and the legend share that place, so opening one closes the other (ui/MapLegend.jsx).
+// The choices live in OccMap, and the menu only draws them: since 10 December 2026 (Capas en la cuenta) they are the
+// account's (core/mapLayerPreferences.js), per screen and in a general set for every screen, never per view, so a zoom,
+// a view, «Seguir» or a panel never changes them. On a screen the account keeps, the panel opens with «Guardar cambios
+// en» («Solo esta pantalla» or «Todas las pantallas», shared with «Clima») and the line that says how the choices are
+// kept, says beside each key where its value comes from («Esta pantalla», «General» or «Por omisión») and ends with
+// «Restablecer» (ui/LayerScopeField.jsx); the map lab keeps its choices in memory, without them. L opens and closes it
+// from the map (contracts 2.2), and Esc closes it first, so one Esc never also clears the selection.
 
 const SHORTCUT = OCC_SHORTCUTS.find(row => row.action === 'toggleLayers');
 
@@ -41,6 +47,7 @@ const LayersPanel = memo(function LayersPanel({
     .map(group => ({ id: group.id, keys: group.keys.filter(key => layers.keys.includes(key)) }))
     .filter(group => group.keys.length > 0);
   const available = engineStatus !== 'unavailable' && groups.length > 0;
+  const saving = layers.saving ?? null;
 
   // L works only while a menu is on screen: the map counts the menus it shows.
   useEffect(() => (available ? registerLayersMenu() : undefined), [available, registerLayersMenu]);
@@ -71,8 +78,9 @@ const LayersPanel = memo(function LayersPanel({
         role="group"
         aria-label={t('layers.menu')}
         hidden={!open}
-        className={`${RAIL_FLYOUT} w-72 space-y-3`}
+        className={`${RAIL_FLYOUT} w-80 space-y-3`}
       >
+        <LayerScopeField saving={saving} />
         {groups.map(group => (
           <fieldset key={group.id} className="space-y-1">
             <legend className="mb-1 text-xs font-semibold text-occ-muted">{t(`layers.group.${group.id}`)}</legend>
@@ -80,8 +88,13 @@ const LayersPanel = memo(function LayersPanel({
               const locked = LOCKED_LAYERS.includes(layer);
               const inputId = `${idPrefix}-${layer}`;
               const hintId = `${inputId}-hint`;
+              const originId = `${inputId}-origin`;
               // What a weather key that is on says when the map shows nothing of it, or the time of its image (PR M8).
               const note = locked ? null : layers.notes?.[layer] ?? null;
+              // Where its value comes from (10 December 2026); a locked key is always on, from nobody's choice.
+              const origin = locked ? null : layerOriginOf(saving, layer);
+              const describedBy = [locked || note !== null ? hintId : null, origin === null ? null : originId]
+                .filter(Boolean).join(' ');
               return (
                 <div key={layer} className="flex min-h-9 items-start gap-2 py-1">
                   <input
@@ -89,14 +102,17 @@ const LayersPanel = memo(function LayersPanel({
                     type="checkbox"
                     checked={layers.values[layer] === true}
                     disabled={locked}
-                    aria-describedby={locked || note !== null ? hintId : undefined}
+                    aria-describedby={describedBy || undefined}
                     onChange={event => setLayer(layer, event.target.checked)}
                     className="mt-0.5 h-4 w-4 shrink-0 accent-occ-accent disabled:cursor-not-allowed"
                   />
-                  <span className="min-w-0">
-                    <label htmlFor={inputId} className={locked ? 'cursor-not-allowed' : 'cursor-pointer'}>
-                      {t(`layers.key.${layer}`)}
-                    </label>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-start justify-between gap-2">
+                      <label htmlFor={inputId} className={locked ? 'cursor-not-allowed' : 'cursor-pointer'}>
+                        {t(`layers.key.${layer}`)}
+                      </label>
+                      {origin !== null && <LayerOrigin id={originId} origin={origin} />}
+                    </span>
                     {locked && <span id={hintId} className="block text-xs text-occ-muted">{t('layers.locked')}</span>}
                     {note !== null && <span id={hintId} className="block text-xs text-occ-muted">{note}</span>}
                   </span>
@@ -105,6 +121,8 @@ const LayersPanel = memo(function LayersPanel({
             })}
           </fieldset>
         ))}
+        {/* Only while open, and anew for each scope: a question left open never waits for the next visit. */}
+        {open && <LayerResetField key={saving?.scope ?? 'none'} saving={saving} />}
       </div>
       <button
         ref={buttonRef}

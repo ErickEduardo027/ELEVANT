@@ -119,6 +119,7 @@ public sealed class DatabaseModelTests
     [Theory]
     [InlineData(typeof(ApplicationUser), "iam", "accounts")]
     [InlineData(typeof(Organization), "iam", "organizations")]
+    [InlineData(typeof(AccountPreference), "iam", "account_preferences")]
     [InlineData(typeof(Airline), "ref", "airlines")]
     [InlineData(typeof(Station), "ref", "stations")]
     [InlineData(typeof(ServiceDefinition), "ref", "service_definitions")]

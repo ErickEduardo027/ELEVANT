@@ -623,3 +623,21 @@ de solo lectura.
   el ritmo con que lo lea lo fijará la segunda parte de M8.
 
 Tampoco esto demuestra latencia en el VPS.
+
+## Capas de los mapas en la cuenta (10 de diciembre de 2026)
+
+Rama `feat/capas-en-la-cuenta`, sin desplegar
+([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), actualización de esa
+fecha). El feed suma el recurso `account_preferences`: lo escribe
+[`EfAccountPreferencesStore`](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfAccountPreferencesStore.cs)
+en la misma transacción que guarda las capas de los mapas del OCC
+(`PUT /api/v1/me/preferences/occ-map-layers`). Solo lo recibe la cuenta que
+guardó, sin estación, y como las demás pistas no lleva datos.
+
+En la web lo escucha el observador del marco,
+[`OccShellProvider`](../../frontend/private-web/src/features/admin-occ/shell/OccShellProvider.jsx),
+que se suma así a los recursos de «Un observador por pestaña del OCC». Al
+recibirlo, los mapas abiertos releen `GET /api/v1/me/preferences/occ-map-layers`;
+sin un mapa en pantalla, la lectura espera al siguiente. Si la pista no llega,
+las capas guardadas en otro equipo aparecen al recargar o al volver el foco
+pasados cinco minutos.

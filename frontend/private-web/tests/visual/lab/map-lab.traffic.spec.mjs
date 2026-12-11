@@ -137,7 +137,7 @@ test.describe('map lab traffic', () => {
     }
   });
 
-  test('a click chooses an aircraft, L opens the layers menu, one Esc closes only it and its choices survive a reload', async ({ page }, testInfo) => {
+  test('a click chooses an aircraft, L opens the layers menu, one Esc closes only it, and its choices last as long as the page', async ({ page, isolation }, testInfo) => {
     await openLab(page, `scene=region-traffic-mixed&t=${NOON}`);
     await labIdle(page);
     // A click on other traffic writes its address and opens its block; a click on the AVIAM arrival writes its key.
@@ -165,17 +165,36 @@ test.describe('map lab traffic', () => {
     await expect(departure).toBeHidden();
     await expect.poll(() => urlKey(page, 'flightId')).toBeNull();
 
-    // The labels of all the traffic, turned on with the menu, stay on after a reload.
-    await page.getByRole('button', { name: 'Capas' }).click();
-    await page.getByRole('checkbox', { name: 'Etiquetas de todo el tráfico' }).check();
+    // The labels of all the traffic, turned on with the menu, stay on when the menu closes and when the view changes.
+    const map = page.getByTestId('occ-map');
+    const button = page.getByRole('button', { name: 'Capas' });
+    const labels = page.getByRole('checkbox', { name: 'Etiquetas de todo el tráfico' });
+    await button.click();
+    await expect(labels).not.toBeChecked();
+    await labels.check();
     await labIdle(page);
     await shoot(page, testInfo, 'region-traffic-all-labels-1440');
+    await page.keyboard.press('Escape');
+    await expect(group).toBeHidden();
+    await button.click();
+    await expect(labels).toBeChecked();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__occMapLab.flyToPreset('approach'));
+    await expect(map).toHaveAttribute('data-occ-view', 'approach');
+    await labIdle(page);
+    await button.click();
+    await expect(labels).toBeChecked();
+    // The lab is no screen of the OCC: since the layers are the account's (10 December 2026), its choices stay in the
+    // page's memory. A reload opens with the view's own layers, nothing is kept in the browser and the account is never
+    // asked. What a reload keeps on a screen of the OCC is in occ/map-layers-account.spec.mjs.
     await page.reload();
-    await mapReady(page.getByTestId('occ-map'));
-    await page.getByRole('button', { name: 'Capas' }).click();
-    await expect(page.getByRole('checkbox', { name: 'Etiquetas de todo el tráfico' })).toBeChecked();
+    await mapReady(map);
+    await button.click();
+    await expect(labels).not.toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Vuelos de AVIAM' })).toBeChecked();
-    await page.getByRole('checkbox', { name: 'Etiquetas de todo el tráfico' }).uncheck();
-    expect(await page.evaluate(() => window.localStorage.getItem('elevant-occ-map-layers:v1'))).toBeNull();
+    expect(await page.evaluate(() => Object.keys(window.localStorage)
+      .filter(key => key.startsWith('elevant-occ-map-layers:')))).toEqual([]);
+    expect(isolation.requests.map(entry => new URL(entry.url).pathname)
+      .filter(pathname => pathname.endsWith('/me/preferences/occ-map-layers'))).toEqual([]);
   });
 });

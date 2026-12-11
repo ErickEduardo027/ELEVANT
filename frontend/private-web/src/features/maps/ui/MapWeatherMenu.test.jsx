@@ -7,7 +7,8 @@ import { resetLanguageForTests } from '../../../i18n/languageStore';
 import { toWeatherReading } from '../../../services/weatherService';
 import OccMap from '../core/OccMap';
 import { OCC_MAP_IDLE, OccMapContext } from '../core/OccMapContext';
-import { WEATHER_SCREENS, WEATHER_STORAGE_PREFIX, resetWeatherChoicesForTests } from '../core/weatherChoice';
+import { readMapLayerPreferences } from '../core/mapLayerPreferences';
+import { WEATHER_SCREENS, resetWeatherChoicesForTests } from '../core/weatherChoice';
 import {
   createAerodromeWeather, createRadarFrames, createRegionWeather, createSigmets, WEATHER_NOON,
 } from '../testing/weatherFixtures';
@@ -73,7 +74,8 @@ const press = (target, key, init = {}) => {
   fireEvent(target, event);
   return event;
 };
-const stored = () => window.localStorage.getItem(`${WEATHER_STORAGE_PREFIX}${SCREEN}`);
+// What the screen keeps (core/mapLayerPreferences.js): its own choices, the weather keys among them.
+const kept = () => readMapLayerPreferences(SCREEN).chosen;
 const settle = () => act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
 // The wind as queryRenderedFeatures answers it while its layer is in the map.
 function drawWind(map) {
@@ -119,10 +121,12 @@ describe('MapWeatherMenu', () => {
     expect(names).toEqual(['Bucle de satélite', 'Radar de lluvia', 'Estaciones METAR', 'SIGMET', 'Viento en pista',
       'Nubes por satélite', 'Lluvia estimada']);
     expect(within(weatherPanel()).getAllByRole('checkbox').every(input => input.checked === false)).toBe(true);
-    expect(box('Bucle de satélite')).toHaveAccessibleDescription('Nubes de las últimas horas, en movimiento');
-    expect(box('Radar de lluvia')).toHaveAccessibleDescription('Lluvia reciente en la región');
-    expect(box('Estaciones METAR')).toHaveAccessibleDescription('Categoría de vuelo y viento de cada aeródromo');
-    expect(box('SIGMET')).toHaveAccessibleDescription('Fenómenos peligrosos vigentes');
+    // Each hint, then where its value comes from (10 December 2026): nobody chose any, so the view's default.
+    expect(box('Bucle de satélite')).toHaveAccessibleDescription('Nubes de las últimas horas, en movimiento Por omisión');
+    expect(box('Radar de lluvia')).toHaveAccessibleDescription('Lluvia reciente en la región Por omisión');
+    expect(box('Estaciones METAR'))
+      .toHaveAccessibleDescription('Categoría de vuelo y viento de cada aeródromo Por omisión');
+    expect(box('SIGMET')).toHaveAccessibleDescription('Fenómenos peligrosos vigentes Por omisión');
     expect(box('Viento en pista').getAttribute('aria-describedby')).not.toBeNull();
     expect(within(weatherPanel()).getByText('Todo apagado: el mapa no lee el clima.')).toBeInTheDocument();
   });
@@ -132,7 +136,8 @@ describe('MapWeatherMenu', () => {
     fireEvent.click(weatherButton());
     fireEvent.click(box('Radar de lluvia'));
     expect(box('Radar de lluvia')).toBeChecked();
-    expect(stored()).toBe('["weather.radar"]');
+    expect(kept()).toEqual({ 'weather.radar': true });
+    expect(readMapLayerPreferences(SCREEN).origins).toEqual({ 'weather.radar': 'screen' });
     // The mark: a small cyan dot, and the words for a screen reader.
     expect(weatherButton()).toHaveAccessibleName('Clima (con clima encendido)');
     expect(weatherButton().querySelector('[data-weather-on]')).toHaveClass('bg-occ-accent', 'rounded-full');
@@ -150,7 +155,8 @@ describe('MapWeatherMenu', () => {
     fireEvent.click(weatherButton());
     expect(layersButton()).toHaveAttribute('aria-expanded', 'false');
     expect(box('Radar de lluvia')).not.toBeChecked();
-    expect(stored()).toBeNull();
+    // Off as chosen: kept off, whatever the view.
+    expect(kept()).toEqual({ 'weather.radar': false });
     expect(weatherButton()).toHaveAccessibleName('Clima');
 
     // The choice is the screen's: a new map of the same screen opens with it.
@@ -228,6 +234,62 @@ describe('MapWeatherMenu', () => {
     expect(weatherButton()).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('shares «Guardar cambios en» with «Capas»: one field for both menus, and each key says where it comes from', () => {
+    renderMap({ defaultView: 'region' });
+    const scopeIn = panel => within(panel).getByRole('group', { name: 'Guardar cambios en', hidden: true });
+    const radio = (panel, name) => within(scopeIn(panel)).getByRole('radio', { name, hidden: true });
+    const capasPanel = () => screen.getByRole('group', { name: 'Capas del mapa', hidden: true });
+    const origin = input => document.getElementById(input.getAttribute('aria-describedby').split(' ')[1]).textContent;
+    fireEvent.click(weatherButton());
+    // At the top of «Clima», before the keys; the line under it says how the choices are kept (no account here: a
+    // session without one keeps them while the page is open).
+    expect(radio(weatherPanel(), 'Solo esta pantalla')).toBeChecked();
+    expect(within(weatherPanel()).getByRole('status')).toHaveTextContent('Solo mientras esta página esté abierta');
+    expect(scopeIn(weatherPanel()).compareDocumentPosition(box('Bucle de satélite')) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+
+    // «Todas las pantallas» here is «Todas las pantallas» in «Capas»: the radar goes to every screen.
+    fireEvent.click(radio(weatherPanel(), 'Todas las pantallas'));
+    fireEvent.click(box('Radar de lluvia'));
+    expect(origin(box('Radar de lluvia'))).toBe('General');
+    expect(readMapLayerPreferences(SCREEN).origins).toEqual({ 'weather.radar': 'general' });
+    expect(readMapLayerPreferences(WEATHER_SCREENS.monitoring).chosen).toEqual({ 'weather.radar': true });
+    fireEvent.click(layersButton());
+    expect(radio(capasPanel(), 'Todas las pantallas')).toBeChecked();
+    const capasRadar = within(capasWeather()).getByRole('checkbox', { name: 'Radar de lluvia' });
+    expect(capasRadar).toBeChecked();
+    // Its note (the frames of the radar), then where it comes from.
+    expect(capasRadar).toHaveAccessibleDescription(/^De las \d\d:\d\d a las \d\d:\d\d General$/);
+
+    // Back to «Solo esta pantalla» in «Capas», and so in «Clima»: the radar off here only.
+    fireEvent.click(radio(capasPanel(), 'Solo esta pantalla'));
+    fireEvent.click(weatherButton());
+    expect(radio(weatherPanel(), 'Solo esta pantalla')).toBeChecked();
+    fireEvent.click(box('Radar de lluvia'));
+    expect(origin(box('Radar de lluvia'))).toBe('Esta pantalla');
+    expect(kept()).toEqual({ 'weather.radar': false });
+    expect(readMapLayerPreferences(WEATHER_SCREENS.monitoring).chosen).toEqual({ 'weather.radar': true });
+    // «Restablecer» is «Capas»' own: «Clima» lists only the weather.
+    expect(within(weatherPanel()).queryByRole('button', { name: /^Restablecer/ })).not.toBeInTheDocument();
+  });
+
+  it('on the map lab («mapa») and a page that gives its own layers: no field, no line, no origin', () => {
+    renderMap({ defaultView: 'region', memory: null });
+    fireEvent.click(weatherButton());
+    expect(within(weatherPanel()).queryByRole('group', { name: 'Guardar cambios en' })).not.toBeInTheDocument();
+    expect(within(weatherPanel()).queryByRole('status')).not.toBeInTheDocument();
+    expect(box('Radar de lluvia')).toHaveAccessibleDescription('Lluvia reciente en la región');
+    cleanup();
+    const layers = { keys: ['weather.wind'], values: {}, notes: {}, saving: null };
+    render(
+      <OccMapContext.Provider value={{ ...OCC_MAP_IDLE, engineStatus: 'ready', layers, weatherMenuOpen: true }}>
+        <MapWeatherMenu />
+      </OccMapContext.Provider>,
+    );
+    expect(within(weatherPanel()).queryByRole('radio')).not.toBeInTheDocument();
+    expect(box('Viento en pista')).toHaveAccessibleDescription('Flecha hacia donde sopla el viento, sobre la pista');
+  });
+
   it('speaks English', () => {
     resetLanguageForTests('en');
     renderMap({ defaultView: 'region', wrap: node => <LanguageScope>{node}</LanguageScope> });
@@ -236,7 +298,8 @@ describe('MapWeatherMenu', () => {
     fireEvent.click(button);
     const panel = within(menuRoot()).getByRole('group', { name: 'Map weather' });
     const radar = within(panel).getByRole('checkbox', { name: 'Rain radar' });
-    expect(radar).toHaveAccessibleDescription('Recent rain in the region');
+    expect(radar).toHaveAccessibleDescription('Recent rain in the region Default');
+    expect(within(panel).getByRole('group', { name: 'Save changes to' })).toBeInTheDocument();
     expect(within(panel).getByText('All off: the map reads no weather.')).toBeInTheDocument();
     fireEvent.click(radar);
     expect(button).toHaveAccessibleName('Weather (with weather on)');

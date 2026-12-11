@@ -85,7 +85,7 @@ flowchart LR
 | Schema | Responsabilidad persistente actual |
 | --- | --- |
 | `infra` | marcador de ambiente, historial EF y outbox persistente |
-| `iam` | cuentas Identity, personas, organizaciones, memberships, roles, permisos y scopes de estación |
+| `iam` | cuentas Identity, personas, organizaciones, memberships, roles, permisos y scopes de estación; *posterior al commit verificado (10 de diciembre de 2026, sin desplegar):* preferencias personales de cada cuenta (`iam.account_preferences`), hoy las capas de los mapas OCC |
 | `ref` | catálogos compartidos de aviación, estación, servicio y equipos |
 | `hr` | agentes, scopes, habilitaciones, turnos, disponibilidad y cobertura |
 | `commercial` | solicitudes, contratos, versiones, estaciones y tarifas |

@@ -118,10 +118,21 @@ test.describe('map lab references', () => {
     await labIdle(page);
     await openLegend(page);
     await expect(legendEntry(page, RUNWAY_BY_WIND)).toHaveCount(1);
-    // The choice is the difference from the view's default, kept in the browser; back to the default, nothing is kept.
-    expect(await page.evaluate(() => window.localStorage.getItem('elevant-occ-map-layers:v1'))).toBeNull();
+    // The lab keeps its choices in the page's memory only (10 December 2026, core/mapLayerPreferences.js).
+    expect(await page.evaluate(() => Object.keys(window.localStorage)
+      .filter(key => key.startsWith('elevant-occ-map-layers:')))).toEqual([]);
 
-    // The ramp shows none of them: the legend explains the stands and the airfield alone.
+    // A layer somebody chose holds in every view of the screen (10 December 2026): the centrelines, switched off and on
+    // above, stay in the ramp, which does not draw them by itself. The references nobody touched follow the view.
+    await page.evaluate(() => window.__occMapLab.flyToPreset('ramp'));
+    await labIdle(page);
+    await expect(legend(page)).toBeVisible();
+    await expect(legendEntry(page, CENTRELINES)).toHaveCount(1);
+    for (const text of [RINGS, AIRPORT, NIGHT]) await expect(legendEntry(page, text), text).toHaveCount(0);
+    // With nothing chosen (the lab forgets its choices when it loads again) the ramp shows none of them: the legend
+    // explains the stands and the airfield alone.
+    await openLab(page, `scene=approach-references&t=${NOON}`);
+    await labIdle(page);
     await page.evaluate(() => window.__occMapLab.flyToPreset('ramp'));
     await labIdle(page);
     await expect(legend(page)).toBeVisible();

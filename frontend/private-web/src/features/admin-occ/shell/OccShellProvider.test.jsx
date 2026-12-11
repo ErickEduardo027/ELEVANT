@@ -18,6 +18,11 @@ import { OCC_TEST_ACCOUNT_ID } from './testing/occShellFixtures';
 
 const auth = vi.hoisted(() => ({ session: null }));
 vi.mock('../../auth/AuthContext', () => ({ useAuth: () => ({ session: auth.session }) }));
+// The layers of the OCC maps kept in the account (10 December 2026): the shell only tells them to read again.
+const mapLayers = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock('../../maps/core/mapLayerPreferences', async importOriginal => ({
+  ...(await importOriginal()), refreshMapLayerPreferences: mapLayers.refresh,
+}));
 vi.mock('../../../services/operationalCommunicationService', () => ({
   loadOperationalNotifications: vi.fn(),
   setOperationalNotificationRead: vi.fn(),
@@ -167,6 +172,19 @@ describe('OccShellProvider', () => {
     expect(loadAccess).toHaveBeenCalledTimes(2);
     await act(async () => { created[0].onChanges(['occ_planning', 'notifications']); });
     expect(loadAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the layers of the maps again on account_preferences, and only then (10 December 2026)', async () => {
+    const { created, createObserver } = fakeObservers();
+    render(frame(null, { createObserver }));
+    await flush();
+    expect(mapLayers.refresh).not.toHaveBeenCalled();
+    await act(async () => { created[0].onChanges(['occ_planning', 'department_users', 'notifications']); });
+    expect(mapLayers.refresh).not.toHaveBeenCalled();
+    await act(async () => { created[0].onChanges(['account_preferences']); });
+    expect(mapLayers.refresh).toHaveBeenCalledTimes(1);
+    await act(async () => { created[0].onChanges(['occ_review', 'account_preferences']); });
+    expect(mapLayers.refresh).toHaveBeenCalledTimes(2);
   });
 
   it('loads the notices once and re-reads them on notifications, at most once every 3 s', async () => {

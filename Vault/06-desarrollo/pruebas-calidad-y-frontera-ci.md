@@ -480,8 +480,15 @@ de vitest corren con `npm test`; la spec visual, con la suite visual.
   que un clic elige un avión (`hex=` o `flightId=`), `L` abre el menú de capas,
   la primera `Esc` lo cierra y conserva lo elegido, la segunda suelta el vuelo,
   y «Etiquetas de todo el tráfico» sobrevive a una recarga, con
-  `elevant-occ-map-layers:v1` vacío al volver al valor por omisión. Como el
-  resto de la suite, corre fuera del CI y una persona revisa sus capturas.
+  `elevant-occ-map-layers:v1` vacío al volver al valor por omisión. Desde el 10
+  de diciembre de 2026 (rama `feat/capas-en-la-cuenta`, sin desplegar) las capas
+  son de la cuenta y las del laboratorio quedan solo en memoria: la spec
+  comprueba que esa elección sigue al cerrar el menú y al cambiar de vista, que
+  una recarga la pierde y que nada queda en el navegador ni se pregunta a la
+  cuenta. Lo que una recarga conserva en una pantalla del OCC lo cubre
+  [`map-layers-account.spec.mjs`](../../frontend/private-web/tests/visual/occ/map-layers-account.spec.mjs).
+  Como el resto de la suite, corre fuera del CI y una persona revisa sus
+  capturas.
 
 ## Referencias y meteorología en los mapas del OCC (PR M8)
 

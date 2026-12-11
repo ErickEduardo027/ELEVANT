@@ -1175,13 +1175,13 @@
     "openapi": [
       {
         "path": "packages/api-client/openapi/elevant-v1.json",
-        "sha256": "ad0bc09556711dc34a3f3dc345e4076cc82780138d932bb9f6b7ba335d63b9f4",
+        "sha256": "69be6b736492f64681ac003d04ac7bc33a20fc199e2782b50eb95c3042fce01c",
         "title": "Elevant API",
         "version": "v1"
       },
       {
         "path": "packages/api-client/openapi/source.json",
-        "sha256": "87a6b154a0657b4e1e7f784c62b9c22d07152ef773d6299736a00ae1ce3bec30",
+        "sha256": "2f862e47580b5a57a5499743c47946ec8dce501cbacf1be4b8c12bc4fa513e53",
         "title": null,
         "version": null
       }
@@ -1546,6 +1546,12 @@
         "name": "AddPermitTypesAndStandRequiredPermits",
         "path": "database/DevelopmentDB/Elevant.Persistence/Persistence/Migrations/20261116203927_AddPermitTypesAndStandRequiredPermits.cs",
         "sha256": "4a2b58f3778f975b244bb2a1dd2cde541838ecd5366b132092f51cf681e9fd66"
+      },
+      {
+        "id": "20261210155117",
+        "name": "AddAccountPreferences",
+        "path": "database/DevelopmentDB/Elevant.Persistence/Persistence/Migrations/20261210155117_AddAccountPreferences.cs",
+        "sha256": "66bb3350086bc14eec6621946d0a69a6596f16733e24c465c7751ae53a030764"
       }
     ],
     "manifestContracts": [

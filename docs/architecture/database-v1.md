@@ -383,6 +383,18 @@ verificada de la ficha. El seed no lo escribe.
 `hr.airport_permit_cycles.document_type` no cambia: sigue siendo `nvarchar(32)` y guarda el código de un tipo del
 sistema o de un tipo personalizado.
 
+`20261210155117_AddAccountPreferences` (10 de diciembre de 2026, [ADR-0043](../adr/0043-occ-maps-one-engine.md)) añade
+`iam.account_preferences`, sin `HasData` ni DML: las preferencias personales de cada cuenta, hoy solo las capas de los
+mapas OCC.
+- Lleva una fila por cuenta y clave, con `account_id` (FK `NO ACTION` a `iam.accounts`) y `preference_key`, únicos
+  por par, además de `schema_version` y `document_json`.
+- Los checks admiten solo la clave `occ-map-layers`, una versión de esquema desde 1 y un JSON válido de hasta 12 000
+  caracteres. Una preferencia nueva necesita otra migración que amplíe el check de la clave.
+- Es estado de la interfaz: no concede permisos, no lleva auditoría ni historial y solo la lee y la escribe su propia
+  cuenta, con `row_version` como versión esperada.
+
+La migración está en la rama `feat/capas-en-la-cuenta` y no se ha aplicado al VPS.
+
 ## Diferido explícitamente
 
 - emisión fiscal, documentos PDF, recibos y ledger de conciliación;
