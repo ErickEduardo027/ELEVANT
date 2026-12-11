@@ -23,6 +23,9 @@ test.describe('map lab scenes', () => {
     await expect(links.first()).toBeVisible();
     await shoot(page, testInfo, 'index');
     const scenes = await links.evaluateAll(nodes => nodes.map(node => new URL(node.href).searchParams.get('scene')));
+    // One page load and its tiles for each scene (some 4 s with SwiftShader): the default three minutes stopped at the
+    // 45th of them (10 December 2026, 48 scenes with the playback scenes of L6).
+    test.setTimeout(60_000 + scenes.length * 8_000);
     expect(scenes).toEqual(expect.arrayContaining(LAB_SCENES));
     expect(scenes).not.toContain('ramp-points');
 
