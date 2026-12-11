@@ -51,9 +51,10 @@ export const AIRPORTS_GROUP = 'reference.airports';
 export { AIRPORT_KINDS, airportKind, airportLabel };
 const AIRPORT_RADIUS = Object.freeze({ home: 7, international: 5, regional: 4.5, other: 3.5 });
 /**
- * QA of 2026-11-28 (PAN-05): an airport is a ring with a dot in its centre, never a filled dot, and its colours are
- * neither green nor blue, so a filled dot in a flight category's colour (traffic/weatherLayers.js: the METAR stations)
- * means the weather alone. The ring's width and the centre's radius in px; a counterpart's, wider and larger.
+ * QA of 2026-11-28 (PAN-05): an airport is a ring with a dot in its centre, never a filled dot, so a filled dot in a
+ * flight category's colour (traffic/weatherLayers.js: the METAR stations) means the weather alone. The shape tells them
+ * apart, not the colour: since 10 December 2026 (Erick) the international airports are green and the regional ones blue
+ * again (style/mapColors.js). The ring's width and the centre's radius in px; a counterpart's, wider and larger.
  */
 export const AIRPORT_RING = Object.freeze({ width: 2, counterpartWidth: 2.5, centre: 1.5, counterpartCentre: 2.2 });
 /**

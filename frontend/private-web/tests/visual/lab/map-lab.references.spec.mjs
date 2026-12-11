@@ -118,8 +118,9 @@ test.describe('map lab references', () => {
     await labIdle(page);
     await openLegend(page);
     await expect(legendEntry(page, RUNWAY_BY_WIND)).toHaveCount(1);
-    // The choice is the difference from the view's default, kept in the browser; back to the default, nothing is kept.
-    expect(await page.evaluate(() => window.localStorage.getItem('elevant-occ-map-layers:v1'))).toBeNull();
+    // The lab keeps its choices in the page's memory only (10 December 2026, core/mapLayerPreferences.js).
+    expect(await page.evaluate(() => Object.keys(window.localStorage)
+      .filter(key => key.startsWith('elevant-occ-map-layers:')))).toEqual([]);
 
     // The ramp shows none of them: the legend explains the stands and the airfield alone.
     await page.evaluate(() => window.__occMapLab.flyToPreset('ramp'));
