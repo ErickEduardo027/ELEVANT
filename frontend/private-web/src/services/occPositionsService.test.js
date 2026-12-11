@@ -13,7 +13,7 @@ vi.mock('../features/auth/authService', () => ({
 }));
 
 const {
-  assignOccStand, isStalePosition, loadOccPositions, POSITION_PROBLEM_MESSAGES, positionVersionMessage, recordOccArrival,
+  assignOccStand, isStalePosition, loadOccPositions, locateOccStand, POSITION_PROBLEM_MESSAGES, positionVersionMessage, recordOccArrival,
   releaseOccStand, translatePositionError,
 } = await import('./occPositionsService');
 
@@ -24,7 +24,8 @@ const problem = (status, code, reasons = []) => new ElevantApiError({ kind: 'htt
   title: 'The stand is not available for this turnaround.', code, reasons });
 
 describe('positions map adapter (3-N08, 3-N10, 3-B)', () => {
-  const client = { recordOccArrival: vi.fn(), assignOccStand: vi.fn(), releaseOccStand: vi.fn(), getOccPositions: vi.fn() };
+  const client = { recordOccArrival: vi.fn(), assignOccStand: vi.fn(), releaseOccStand: vi.fn(), getOccPositions: vi.fn(),
+    locateOccStand: vi.fn() };
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.createPrivateWebApiClient.mockReturnValue(client);
@@ -68,13 +69,15 @@ describe('positions map adapter (3-N08, 3-N10, 3-B)', () => {
   });
 
   it('explains in Spanish why the flight version could not be read, never with the server title', () => {
-    expect(positionVersionMessage(problem(401))).toBe('La sesión expiró. Vuelva a iniciar sesión.');
+    expect(positionVersionMessage(problem(401))).toBe('La sesión expiró. Vuelve a iniciar sesión.');
     expect(positionVersionMessage(problem(403))).toBe(
       'Tu acceso no permite consultar este vuelo: no puedes registrar su llegada ni cambiar su posición.');
     expect(positionVersionMessage(problem(404, 'not_found'))).toBe(POSITION_PROBLEM_MESSAGES.not_found);
-    // The server, the network or an unreadable answer: a failure the screen retries.
+    // A 5xx is the server, with the reference support looks up (10-dic); the network or an unreadable answer, a retry.
+    expect(positionVersionMessage(Object.assign(problem(503), { traceId: '00-4bf92f35-01' }))).toBe('Falló el servidor; no es '
+      + 'tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35-01.');
     const retry = 'No se pudo consultar la versión del vuelo. Revisa la conexión e intenta de nuevo.';
-    expect(positionVersionMessage(problem(503))).toBe(retry);
+    expect(positionVersionMessage(new TypeError('Failed to fetch'))).toBe(retry);
     expect(positionVersionMessage({ status: 400, code: 'invalid_turnaround_change' })).toBe(retry);
     expect(positionVersionMessage(new ElevantApiError({ kind: 'malformed-response', status: 200 }))).toBe(retry);
   });
@@ -94,13 +97,41 @@ describe('positions map adapter (3-N08, 3-N10, 3-B)', () => {
     expect(narrow.message).toMatch(/estrech/i);
     expect(translatePositionError(problem(409, 'stand_unavailable')).message).toBe(POSITION_PROBLEM_MESSAGES.stand_unavailable);
     expect(translatePositionError(problem(403)).message).toBe('Tu acceso no permite registrar llegadas ni asignar posiciones.');
-    // A body the client refuses is invalid data, never a network failure.
-    expect(translatePositionError(new TypeError('The arrival is invalid.'))).toMatchObject({ status: 400,
-      code: 'invalid_position_request', message: POSITION_PROBLEM_MESSAGES.invalid_position_request });
+    expect(translatePositionError(Object.assign(problem(500), { traceId: '00-4bf92f35-01' })).message).toBe('Falló el servidor; '
+      + 'no es tu conexión. Intenta de nuevo y, si sigue, avisa a soporte con la referencia 00-4bf92f35-01.');
     client.releaseOccStand.mockRejectedValueOnce(problem(401));
     await expect(releaseOccStand(turnaroundId, { ifMatch: '"AAAAAAAAB+E="', idempotencyKey: key }))
       .rejects.toMatchObject({ status: 401 });
     expect(mocks.handleUnauthorizedResponse).toHaveBeenCalledWith({ status: 401 });
+  });
+
+  it('checks a body with the rules of the client before sending it, never confused with the network (10-dic)', async () => {
+    const headers = { ifMatch: '"AAAAAAAAB+E="', idempotencyKey: key };
+    const arrival = { aircraftRegistration: 'HI1055' };
+    const invalid = { status: 400, code: 'invalid_position_request', message: POSITION_PROBLEM_MESSAGES.invalid_position_request };
+    for (const change of [{ aircraftRegistration: 'HI 1055!' }, { aircraftRegistration: undefined }, { arrivedAt: 'ayer' },
+      { arrivedAt: '2026-11-05T17:05:00' }, { aircraftTypeId: 'B738' }, { reason: 'mal' }])
+      await expect(recordOccArrival(turnaroundId, { ...arrival, ...change }, headers)).rejects.toMatchObject(invalid);
+    await expect(assignOccStand(turnaroundId, '', null, headers)).rejects.toMatchObject(invalid);
+    await expect(assignOccStand(turnaroundId, standId, 'x'.repeat(501), headers)).rejects.toMatchObject(invalid);
+    for (const [latitude, longitude] of [[18.5, null], [91, -68.3], [18.5, -181], ['18.5', -68.3]])
+      await expect(locateOccStand(standId, latitude, longitude, '2026-11-16')).rejects.toMatchObject({ status: 400,
+        message: 'La ubicación no es válida: elige un punto dentro del mapa.' });
+    for (const method of Object.values(client)) expect(method).not.toHaveBeenCalled();
+    await locateOccStand(standId, null, null, '2026-11-16');
+    expect(client.locateOccStand).toHaveBeenCalledWith(standId, { latitude: null, longitude: null, operationDate: '2026-11-16' });
+  });
+
+  it('reads a lost answer as no answer: no status, so the intent keeps its key (10-dic)', async () => {
+    const headers = { ifMatch: '"AAAAAAAAB+E="', idempotencyKey: key };
+    for (const method of Object.values(client)) method.mockRejectedValue(new TypeError('Failed to fetch'));
+    const lost = { status: null, code: null, message: 'No fue posible actualizar la posición. Revisa la conexión e intenta de nuevo.' };
+    await expect(recordOccArrival(turnaroundId, { aircraftRegistration: 'HI1055' }, headers)).rejects.toMatchObject(lost);
+    await expect(assignOccStand(turnaroundId, standId, null, headers)).rejects.toMatchObject(lost);
+    await expect(releaseOccStand(turnaroundId, headers)).rejects.toMatchObject(lost);
+    await expect(locateOccStand(standId, 18.5, -68.3, '2026-11-16')).rejects.toMatchObject(lost);
+    await expect(loadOccPositions(standId, '2026-11-16')).rejects.toMatchObject({ status: null,
+      message: 'No se pudieron leer las posiciones. Revisa la conexión e intenta de nuevo.' });
   });
 
   it('asks the screen to read the flight again after a stale version, a missing one or a conflict', () => {
