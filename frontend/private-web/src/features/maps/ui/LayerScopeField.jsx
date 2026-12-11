@@ -23,6 +23,8 @@ import { layerSavingMessages } from './layerSavingMessages';
 
 const SCOPES = Object.freeze(['screen', 'general']);
 const LOCAL_REASONS = Object.freeze(['unsupported', 'unauthorized', 'forbidden', 'rejected']);
+// What the store waits for before it tries again; any other reason is the server's own error.
+const RETRY_LINES = Object.freeze({ conflict: 'status.conflict', session: 'status.session' });
 
 /** Whether a map's menus offer the field: a screen the account keeps, not the map lab's «mapa» nor a page's layers. */
 export const offersLayerScope = saving => saving?.scoped === true;
@@ -54,7 +56,7 @@ export function layerStatusWords(saving) {
     case 'offline':
       return { line: 'status.offline', reason: null, warn: true };
     case 'retrying':
-      return { line: saving.reason === 'conflict' ? 'status.conflict' : 'status.retrying', reason: null, warn: true };
+      return { line: RETRY_LINES[saving.reason] ?? 'status.retrying', reason: null, warn: true };
     case 'local':
       return { line: 'status.local', reason, warn: true };
     default:

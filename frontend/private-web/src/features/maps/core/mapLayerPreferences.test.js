@@ -92,7 +92,7 @@ const newKey = () => `00000000-0000-4000-8000-${String((keyCount += 1)).padStart
 
 function openTab({ server, storage = memoryStorage(), account = ACCOUNT, timing } = {}) {
   const events = fakeWindow();
-  const store = createMapLayerPreferencesStore({ adapter: server?.adapter ?? null, storage, readAccountId: () => account,
+  const store = createMapLayerPreferencesStore({ adapter: server?.adapter ?? null, storage, readAccountId: typeof account === 'function' ? account : () => account,
     events, newKey, ...(timing ? { timing } : {}) });
   const stops = [];
   return {
@@ -115,6 +115,12 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 const cacheOf = storage => JSON.parse(storage.items.get(CACHE_KEY) ?? 'null');
 // Tells a tab that another tab wrote the copy (the browser fires `storage` only in the other tabs).
 const tellOtherTab = tab => tab.events.dispatchEvent(new StorageEvent('storage', { key: CACHE_KEY }));
+
+// The tab hides (another tab, another window, or a page about to close).
+function hide(page) {
+  page.events.document.visibilityState = 'hidden';
+  page.events.document.dispatchEvent(new Event('visibilitychange'));
+}
 
 const tabs = [];
 function tab(options) {
@@ -360,7 +366,7 @@ describe('the layers kept in the account (10 December 2026)', () => {
     expect(page.store.snapshot('panorama').chosen).toEqual({ rings: true, navaids: true });
   });
 
-  it('an API without the layers (404), 401 and 403 keep them in this browser; a focus five minutes later reads again', async () => {
+  it('an API without the layers (404), an ended session (401) and a 403 keep them in this browser; a focus five minutes later reads again', async () => {
     const legacy = { [`${LAYERS_STORAGE_PREFIX}panorama`]: '{"region":{"rings":false}}',
       [`${WEATHER_V1_STORAGE_PREFIX}panorama`]: '["weather.radar"]' };
     const storage = memoryStorage(legacy);
@@ -393,38 +399,52 @@ describe('the layers kept in the account (10 December 2026)', () => {
 
     for (const [status, reason] of [[401, 'unauthorized'], [403, 'forbidden']]) {
       const other = createServer();
-      other.failures.read.push(httpError(status));
-      const signedOut = tab({ server: other });
+      let account = ACCOUNT;
+      other.adapter.read.mockImplementation(async () => {
+        // A 401 with no renewal left signs the person out (services/mapPreferencesService.js: guarded).
+        if (status === 401) account = null;
+        throw httpError(status);
+      });
+      const signedOut = tab({ server: other, account: () => account });
       signedOut.show('monitoreo');
       await settle();
       expect(signedOut.store.snapshot('monitoreo')).toMatchObject({ status: 'local', reason });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(other.adapter.read).toHaveBeenCalledTimes(1);
     }
   });
 
-  it('after a 401 it reads the account as soon as a map or the tab comes back; an API without the layers waits', async () => {
+  it('a session refused again and again reads the account as soon as a map or the tab comes back; a 404 waits', async () => {
     const server = createServer({ general: { rings: false }, saved: true });
     const page = tab({ server });
-    server.failures.read.push(httpError(401));
+    const refuse = () => server.failures.read.push(...Array.from({ length: 4 }, () => httpError(401)));
+    refuse();
     page.show('panorama');
     await settle();
+    // Three tries more while the session says it is open (2, 4 and 8 s), and then the layers stay in this browser.
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'retrying', reason: 'session' });
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(server.adapter.read).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.adapter.read).toHaveBeenCalledTimes(4);
     expect(page.store.snapshot('panorama')).toMatchObject({ status: 'local', reason: 'unauthorized' });
     page.store.set('panorama', 'screen', 'navaids', true);
     // The tab comes back with the session renewed: the account is read at once and the change made meanwhile is saved.
     page.events.dispatchEvent(new Event('focus'));
     await settle();
-    expect(server.adapter.read).toHaveBeenCalledTimes(2);
+    expect(server.adapter.read).toHaveBeenCalledTimes(5);
     await vi.advanceTimersByTimeAsync(600);
     expect(page.store.snapshot('panorama')).toMatchObject({ status: 'saved', chosen: { rings: false, navaids: true } });
     expect(server.state.doc.screens).toEqual({ panorama: { navaids: true } });
 
     // Refused again: the screen shown after the person signs in again with the same account reads it at once.
-    server.failures.read.push(httpError(401));
+    refuse();
     page.store.refresh();
-    await settle();
+    await vi.advanceTimersByTimeAsync(14_000);
     expect(page.store.snapshot('panorama')).toMatchObject({ status: 'local', reason: 'unauthorized' });
     page.show('monitoreo');
     await settle();
-    expect(server.adapter.read).toHaveBeenCalledTimes(4);
+    expect(server.adapter.read).toHaveBeenCalledTimes(10);
     expect(page.store.snapshot('monitoreo')).toMatchObject({ status: 'saved', chosen: { rings: false } });
 
     // An API without the layers (404) is not asked again by a new map or an early focus.
@@ -435,7 +455,177 @@ describe('the layers kept in the account (10 December 2026)', () => {
     page.show('posiciones');
     page.events.dispatchEvent(new Event('focus'));
     await settle();
-    expect(server.adapter.read).toHaveBeenCalledTimes(5);
+    expect(server.adapter.read).toHaveBeenCalledTimes(11);
+  });
+
+  it('one 401 of a session that renews itself is tried again alone, and never says that the session ended', async () => {
+    const server = createServer({ saved: true });
+    const page = tab({ server });
+    const seen = [];
+    page.store.subscribe('panorama', () => seen.push(page.store.snapshot('panorama').status));
+    await settle();
+    server.failures.save.push(httpError(401));
+    page.store.set('panorama', 'screen', 'rings', false);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'retrying', reason: 'session',
+      chosen: { rings: false } });
+    // The tab keeps the focus all along: no event, and the choice reaches the account.
+    await vi.advanceTimersByTimeAsync(LAYER_PREFERENCES_TIMING.retryFirstMs);
+    expect(server.state.doc.screens).toEqual({ panorama: { rings: false } });
+    expect(page.store.snapshot('panorama').status).toBe('saved');
+    // So does the next one, at its own pace, and a read refused once.
+    page.store.set('panorama', 'screen', 'navaids', true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(server.state.doc.screens).toEqual({ panorama: { navaids: true, rings: false } });
+    server.elsewhere({ general: { route: false }, screens: {} });
+    server.failures.read.push(httpError(401));
+    page.store.refresh();
+    await settle();
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'retrying', reason: 'session' });
+    await vi.advanceTimersByTimeAsync(LAYER_PREFERENCES_TIMING.retryFirstMs);
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'saved', chosen: { route: false } });
+    expect(seen).not.toContain('local');
+  });
+
+  it('an account that went back to an older set (a restored database) replaces the copy, and saves go on', async () => {
+    const storage = memoryStorage({ [CACHE_KEY]: JSON.stringify({ version: versionOf(9), updatedAt: stampOf(9),
+      doc: { general: { rings: false }, screens: {} }, ops: [], migratedAt: START - 1000, readAt: START - 1000,
+      answeredAt: START - 1000 }) });
+    const server = createServer({ general: { navaids: true }, saved: true });
+    const page = tab({ server, storage });
+    page.show('panorama');
+    await settle();
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'saved', chosen: { navaids: true } });
+    expect(cacheOf(storage)).toMatchObject({ version: versionOf(1), updatedAt: stampOf(1) });
+    page.store.set('panorama', 'screen', 'route', false);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(server.saves().map(save => save.command.expectedVersion)).toEqual([versionOf(1)]);
+    expect(server.state.doc).toEqual({ general: { navaids: true }, screens: { panorama: { route: false } } });
+
+    // A slow read of before the last save, with its older version and date, still loses.
+    const answerOf = server.adapter.read.getMockImplementation();
+    let late;
+    server.adapter.read.mockImplementation(() => {
+      const answer = answerOf();
+      return new Promise(resolve => { late = () => resolve(answer); });
+    });
+    page.store.refresh();
+    await settle();
+    page.store.set('panorama', 'screen', 'rings', true);
+    await vi.advanceTimersByTimeAsync(600);
+    late();
+    await settle();
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'saved',
+      chosen: { navaids: true, rings: true, route: false } });
+    expect(cacheOf(storage).version).toBe(versionOf(3));
+  });
+
+  it('a save without an answer that the person undid is never sent again, by the next change or by a closing page', async () => {
+    for (const closing of [false, true]) {
+      const server = createServer({ saved: true });
+      const page = tab({ server });
+      page.show('panorama');
+      await settle();
+      server.failures.save.push(offline());
+      page.store.set('panorama', 'screen', 'rings', false);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(page.store.snapshot('panorama').status).toBe('offline');
+      page.store.reset('panorama', 'screen');
+      // The account's hint reads it again before the retry: it holds what the screen shows, so nothing is left.
+      page.store.refresh();
+      await settle();
+      expect(page.store.snapshot('panorama')).toMatchObject({ status: 'saved', chosen: {} });
+      server.adapter.save.mockClear();
+      if (closing) {
+        page.events.dispatchEvent(new Event('pagehide'));
+        await settle();
+        expect(server.adapter.save).not.toHaveBeenCalled();
+        expect(server.state.doc.screens).toEqual({});
+      } else {
+        page.store.set('panorama', 'screen', 'navaids', true);
+        await vi.advanceTimersByTimeAsync(600);
+        expect(server.saves().map(save => save.command.screens)).toEqual([{ panorama: { navaids: true } }]);
+        expect(server.state.doc.screens).toEqual({ panorama: { navaids: true } });
+        expect(page.store.snapshot('panorama')).toMatchObject({ status: 'saved', chosen: { navaids: true } });
+      }
+    }
+  });
+
+  it('a closing page sends what the copy needs now, not the older save that had no answer', async () => {
+    const server = createServer({ saved: true });
+    const page = tab({ server });
+    page.show('panorama');
+    await settle();
+    server.failures.save.push(offline());
+    page.store.set('panorama', 'screen', 'rings', false);
+    await vi.advanceTimersByTimeAsync(600);
+    page.store.set('panorama', 'screen', 'rings', true);
+    expect(page.store.snapshot('panorama').status).toBe('offline');
+    page.events.dispatchEvent(new Event('pagehide'));
+    await settle();
+    expect(server.saves().at(-1)).toMatchObject({ keepalive: true, command: { screens: { panorama: { rings: true } } } });
+    expect(server.state.doc.screens).toEqual({ panorama: { rings: true } });
+  });
+
+  it('conflicts that go on wait longer each time, up to 60 s, until a save is taken', async () => {
+    const server = createServer({ saved: true });
+    const page = tab({ server });
+    page.show('panorama');
+    await settle();
+    const save = server.adapter.save.getMockImplementation();
+    const sentAt = [];
+    server.adapter.save.mockImplementation(async () => {
+      sentAt.push(Date.now());
+      throw httpError(409, 'version_conflict');
+    });
+    page.store.set('panorama', 'screen', 'rings', false);
+    await vi.advanceTimersByTimeAsync(300_000);
+    // Four at once (the save and three rounds), and then one after each wait.
+    const waits = sentAt.slice(1).map((at, index) => Math.round((at - sentAt[index]) / 1000));
+    expect(waits).toEqual([0, 0, 0, 2, 4, 8, 16, 32, 60, 60, 60]);
+    expect(page.store.snapshot('panorama')).toMatchObject({ status: 'retrying', reason: 'conflict' });
+    // A save taken starts the waits again.
+    server.adapter.save.mockImplementation(save);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(page.store.snapshot('panorama').status).toBe('saved');
+    sentAt.length = 0;
+    server.adapter.save.mockImplementation(async () => {
+      sentAt.push(Date.now());
+      throw httpError(409, 'version_conflict');
+    });
+    page.store.set('panorama', 'screen', 'rings', true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(sentAt).toHaveLength(5);
+  });
+
+  it('a tab that hides saves its own changes at once; a page that closes sends them only once', async () => {
+    const server = createServer({ saved: true });
+    const storage = memoryStorage();
+    const page = tab({ server, storage });
+    const other = tab({ server, storage });
+    page.show('panorama');
+    other.show('monitoreo');
+    await settle();
+    page.store.set('panorama', 'screen', 'rings', false);
+    tellOtherTab(other);
+    // The other tab leaves the change to the tab that made it.
+    hide(other);
+    await settle();
+    expect(server.adapter.save).not.toHaveBeenCalled();
+    hide(page);
+    await settle();
+    expect(server.saves()).toEqual([{ command: { expectedVersion: versionOf(1), general: {},
+      screens: { panorama: { rings: false } } }, idempotencyKey: expect.any(String) }]);
+    expect(page.store.snapshot('panorama').status).toBe('saved');
+
+    // Closing from sight, the browser fires pagehide and then hides the page: one save, the one with keepalive.
+    page.events.document.visibilityState = 'visible';
+    page.store.set('panorama', 'screen', 'navaids', true);
+    page.events.dispatchEvent(new Event('pagehide'));
+    hide(page);
+    await settle();
+    expect(server.adapter.save).toHaveBeenCalledTimes(2);
+    expect(server.saves().at(-1)).toMatchObject({ keepalive: true });
   });
 
   it('a read that found nothing kept, sent before the first save landed, never undoes it; one sent after does', async () => {

@@ -27,14 +27,20 @@ import {
 //   a time, with the version read and an Idempotency-Key (services/commandKeys.js): a save without an answer is sent again
 //   with the same key and the same body. A save the account takes is the new base; `version_conflict` reads the account
 //   again, rebases and saves again (three rounds at most, then it waits); `idempotency_conflict` tries once with a new
-//   key; a 400 tries once without the keys this client does not know. No answer or a server error waits 2 s, 4 s … up
-//   to 60 s, or until the browser is online or the tab visible again. A closing page sends what is left with
-//   `keepalive`, and a change another tab left unsaved for 10 s is saved by the next tab that reads the copy.
-// - An API without the layers (404), a session that cannot keep them (401, 403) or a set the API refuses twice leave the
-//   choices in this browser only («Solo en este navegador»); the account is read again on a focus five minutes later,
-//   and after a 401 as soon as a map or the tab comes back (a renewed session, or a new sign-in of the same account).
-// - A late answer never undoes a newer one: an older date loses, and so does a read that found nothing kept but was
-//   sent before this browser took the account's first save (withAnswer).
+//   key; a 400 tries once without the keys this client does not know. No answer, a server error or conflicts that go on
+//   wait 2 s, 4 s … up to 60 s, or until the browser is online or the tab visible again. A change the person undid
+//   before the account was read again is never sent. A tab that hides saves its own changes at once, a closing page
+//   sends what is left with `keepalive`, and a change another tab left unsaved for 10 s is saved by the next tab that
+//   reads the copy.
+// - A 401 with the session still open is tried again while the session renews itself (authService.js:
+//   handleUnauthorizedResponse), a few times in a row at most.
+// - An API without the layers (404), a session that ended or keeps being refused (401), an account that may not keep them
+//   (403) or a set the API refuses twice leave the choices in this browser only («Solo en este navegador»); the account is
+//   read again on a focus five minutes later, and after a 401 as soon as a map or the tab comes back (a renewed session,
+//   or a new sign-in of the same account).
+// - A late answer never undoes a newer one: a read sent before this browser took the account's last answer loses when its
+//   date is older or it found nothing kept. One sent afterwards always wins, even when the account went back to an older
+//   set (a restored database), so the copy never holds a set the account no longer has (withAnswer).
 // - Other tabs follow the copy through the `storage` event; the versions make the slower of two tabs read and rebase.
 // - The browser's choices of before (core/layersMenu.js: legacyLayerDocument) are carried over once per account: saved
 //   with no expected version when the account keeps nothing yet, dropped when it already keeps something (the account
@@ -67,6 +73,8 @@ export const LAYER_PREFERENCES_TIMING = Object.freeze({
   retryMaxMs: 60_000,
   // Version conflicts read the account again and save again at most this many times in a row before waiting.
   conflictRounds: 3,
+  // A session the API refuses while it is still open is tried again at most this many times in a row.
+  sessionRetries: 3,
 });
 
 const SAVE_ACTION = 'occ-map-layers.save';
@@ -147,17 +155,18 @@ function parseCache(text) {
   }
 }
 
-// The copy after an answer of the account taken at `at`: its state, unless the copy already holds a newer one. A slower
-// answer of an older save or read has an older date; a read that answers that the account keeps nothing, sent no later
-// than this browser took a set of the account (`sentAt` ≤ `answeredAt`, in this tab or another), was answered before
-// that set was saved: the API never removes a set, so only a read sent afterwards can tell that it is gone (a database
-// reset), and only that one replaces the copy.
-function withAnswer(cache, answer, { at, sentAt = null }) {
+// The copy after an answer of the account taken at `at`: its state, unless the copy already holds a newer one.
+// - A read (`sentAt`) sent after this browser last took an answer of the account (`answeredAt`, in this tab or another)
+//   says what the account holds now and always replaces the copy, even with an older date: a restored database or a
+//   server clock set back. One sent before may be a slow answer of an older state, which its older date tells; nothing
+//   kept is older too, because the API never removes a set.
+// - A save (`expected`, the version it replaced) is newer than that version; against any other, its date decides.
+function withAnswer(cache, answer, { at, sentAt = null, expected }) {
   if (cache.doc !== null && cache.version !== null && answer.version !== cache.version) {
-    const older = answer.version === null
-      ? sentAt !== null && cache.answeredAt !== null && sentAt <= cache.answeredAt
-      : Date.parse(answer.updatedAt) < Date.parse(cache.updatedAt);
-    if (older) return cache;
+    const olderDate = answer.version === null || Date.parse(answer.updatedAt) < Date.parse(cache.updatedAt);
+    const mayBeLate = sentAt === null ? expected !== cache.version
+      : cache.answeredAt !== null && sentAt <= cache.answeredAt;
+    if (olderDate && mayBeLate) return cache;
   }
   return { ...cache, version: answer.version, updatedAt: answer.version === null ? null : answer.updatedAt,
     doc: answer.version === null ? EMPTY_LAYER_DOCUMENT : cleanLayerDocument(answer.doc), answeredAt: at };
@@ -196,9 +205,10 @@ export const NO_LAYER_PREFERENCES = Object.freeze({ screen: null, chosen: NO_CHO
  * `snapshot(screen)` is `{ screen, chosen, origins, status, reason, account, scoped, resettable }`: the choices the
  * screen applies (`{ [key]: boolean }`), where each comes from (`screen` or `general`), and how they are kept: `memory`,
  * or for the account `loading` (read from the browser's copy, the account not answered yet), `saved`, `saving`,
- * `offline` (no answer), `retrying` (a server error or repeated conflicts) or `local` (only in this browser: `reason`
- * `unsupported`, `unauthorized`, `forbidden` or `rejected`); `resettable` says whether «Restablecer» would change
- * anything (`{ screen, general }`: the screen keeps choices of its own; anything is kept at all).
+ * `offline` (no answer), `retrying` (`reason` `server`, `conflict`, repeated ones, or `session`, one that renews itself)
+ * or `local` (only in this browser: `reason` `unsupported`, `unauthorized`, `forbidden` or `rejected`); `resettable`
+ * says whether «Restablecer» would change anything (`{ screen, general }`: the screen keeps choices of its own; anything
+ * is kept at all).
  */
 export function createMapLayerPreferencesStore({
   adapter: givenAdapter = null,
@@ -233,6 +243,8 @@ export function createMapLayerPreferencesStore({
   let accountSubscribers = 0;
   let attached = false;
   let disposed = false;
+  // The page is closing (pagehide): what was left is already on its way.
+  let leaving = false;
 
   const notify = () => listeners.forEach(listener => listener());
   const emit = () => {
@@ -330,8 +342,8 @@ export function createMapLayerPreferencesStore({
       id, key, cache: readCache(key) ?? emptyCache(), legacy: null, writeFailed: false, closed: false,
       started: false, stale: false, reading: null, readDirty: false, readPending: false, lastReadAttemptAt: null,
       confirmed: false, mode: 'sync', localReason: null, failure: null, flushTimer: null, inFlight: false,
-      outbox: null, conflictRounds: 0, idempotencyRetried: false, unknownDropped: false,
-      holder: createCommandKeyHolder(newKey), own: new Set(),
+      outbox: null, conflictRounds: 0, conflictWaits: 0, sessionRetries: 0, idempotencyRetried: false,
+      unknownDropped: false, holder: createCommandKeyHolder(newKey), own: new Set(),
     };
     if (s.cache.migratedAt === null) s.legacy = readLegacy();
     return s;
@@ -377,8 +389,11 @@ export function createMapLayerPreferencesStore({
     return Object.freeze({ expectedVersion: version, general: target.general, screens: target.screens });
   }
 
-  // Nothing left to save: the changes the account already holds are dropped, and the carry-over is done.
+  // Nothing left to save: the changes the account already holds are dropped, with a save of them that had no answer (the
+  // person may have undone it since), and the carry-over is done. Never while a save is in flight.
   function settle(s) {
+    s.outbox = null;
+    settleConflicts(s);
     if (s.cache.ops.length === 0 && s.cache.migratedAt !== null) return;
     const carrying = s.cache.migratedAt === null;
     update(s, cache => ({ ...cache, ops: [], migratedAt: cache.migratedAt ?? now() }));
@@ -388,6 +403,11 @@ export function createMapLayerPreferencesStore({
       s.legacy = null;
     }
     emit();
+  }
+
+  function settleConflicts(s) {
+    s.conflictRounds = 0;
+    s.conflictWaits = 0;
   }
 
   function statusOf(s) {
@@ -460,15 +480,17 @@ export function createMapLayerPreferencesStore({
 
   function saved(s, answer) {
     const sent = s.outbox?.ops ?? new Set();
+    const expected = s.outbox?.command.expectedVersion;
     s.outbox = null;
     clearFailure(s);
-    s.conflictRounds = 0;
+    settleConflicts(s);
+    s.sessionRetries = 0;
     s.idempotencyRetried = false;
     s.unknownDropped = false;
     s.confirmed = true;
     const carrying = fresh(s).migratedAt === null;
-    update(s, cache => ({ ...withAnswer(cache, answer, { at: now() }), ops: cache.ops.filter(op => !sent.has(op.id)),
-      migratedAt: cache.migratedAt ?? now() }));
+    update(s, cache => ({ ...withAnswer(cache, answer, { at: now(), expected }),
+      ops: cache.ops.filter(op => !sent.has(op.id)), migratedAt: cache.migratedAt ?? now() }));
     for (const id of sent) s.own.delete(id);
     if (carrying) {
       removeLegacy();
@@ -494,9 +516,10 @@ export function createMapLayerPreferencesStore({
     if (failure === 'version_conflict') {
       s.conflictRounds += 1;
       if (s.conflictRounds > timing.conflictRounds) {
-        // The next try reads the account first.
+        // The next try reads the account first; until a save is taken, each new conflict waits longer.
+        s.conflictWaits += 1;
         s.readPending = true;
-        retryLater(s, 'conflict');
+        retryLater(s, 'conflict', s.conflictWaits);
         return;
       }
       emit();
@@ -522,7 +545,17 @@ export function createMapLayerPreferencesStore({
       void flush(s);
       return;
     }
+    if (failure === 'unauthorized' && renewing(s)) return;
     goLocal(s, failure === 'invalid' ? 'rejected' : failure);
+  }
+
+  // A 401 while the session is still open: the adapter asked for its renewal (handleUnauthorizedResponse), so the same
+  // read or save goes again in a moment; false once the session ended or was refused too many times in a row.
+  function renewing(s) {
+    if (!sameAccount(s) || s.sessionRetries >= timing.sessionRetries) return false;
+    s.sessionRetries += 1;
+    retryLater(s, 'session', s.sessionRetries);
+    return true;
   }
 
   function goLocal(s, reason) {
@@ -540,8 +573,7 @@ export function createMapLayerPreferencesStore({
     s.failure = null;
   }
 
-  function retryLater(s, reason) {
-    const attempts = (s.failure?.attempts ?? 0) + 1;
+  function retryLater(s, reason, attempts = (s.failure?.attempts ?? 0) + 1) {
     if (s.failure?.timer != null) timers.clearTimeout(s.failure.timer);
     const delay = Math.min(timing.retryMaxMs, timing.retryFirstMs * 2 ** (attempts - 1));
     s.failure = { reason, attempts, timer: timers.setTimeout(() => retryNow(s), delay) };
@@ -552,7 +584,6 @@ export function createMapLayerPreferencesStore({
     if (s.closed || !s.failure) return;
     if (s.failure.timer != null) timers.clearTimeout(s.failure.timer);
     s.failure = { ...s.failure, timer: null };
-    s.conflictRounds = 0;
     if (s.readPending || s.cache.doc === null) void read(s);
     else void flush(s);
   }
@@ -595,7 +626,11 @@ export function createMapLayerPreferencesStore({
   function readDone(s, answer, sentAt) {
     s.readPending = false;
     s.confirmed = true;
+    s.sessionRetries = 0;
     clearFailure(s);
+    // A save that had no answer is not sent as it was: this read says whether the account took it, and the next save is
+    // what the copy still needs now (the same one keeps its key, services/commandKeys.js).
+    if (!s.inFlight) s.outbox = null;
     if (s.mode === 'local') {
       // The account answers again: the next save may try each way out once more.
       s.mode = 'sync';
@@ -619,6 +654,10 @@ export function createMapLayerPreferencesStore({
   function readFailed(s, error) {
     const failure = mapPreferencesFailure(error);
     if (failure === 'aborted') return;
+    if (failure === 'unauthorized') {
+      s.readPending = true;
+      if (renewing(s)) return;
+    }
     if (failure === 'unsupported' || failure === 'unauthorized' || failure === 'forbidden') {
       goLocal(s, failure);
       return;
@@ -634,6 +673,7 @@ export function createMapLayerPreferencesStore({
   const refused = s => s.mode === 'local' && s.localReason === 'unauthorized';
 
   function onFocus() {
+    leaving = false;
     const s = resolveAccount();
     if (!s || s.closed) return;
     if (s.failure) {
@@ -651,8 +691,13 @@ export function createMapLayerPreferencesStore({
     if (session?.failure) retryNow(session);
   }
 
+  // A tab that hides may not come back: its own changes are saved now, while the page still runs, not after the wait.
   function onVisibility() {
-    if (events?.document?.visibilityState === 'visible') onFocus();
+    const visibility = events?.document?.visibilityState;
+    if (visibility === 'visible') onFocus();
+    const s = session;
+    if (visibility !== 'hidden' || leaving || !s || s.flushTimer === null || s.failure) return;
+    if (s.cache.ops.some(op => s.own.has(op.id))) void flush(s);
   }
 
   // Another tab changed the copy: it applies here, and its changes are saved here if that tab leaves them unsaved.
@@ -667,13 +712,15 @@ export function createMapLayerPreferencesStore({
     scheduleDue(s);
   }
 
-  // A closing page sends what is left with keepalive (the same key and body as the save it would have sent); its copy
-  // keeps the changes until the account has them.
+  // A closing page sends what is left with keepalive (the same key and body as the save it would have sent): what the copy
+  // needs now, never an older save without an answer, whose version tells the API which came first. The copy keeps the
+  // changes until the account has them.
   function onPageHide() {
+    leaving = true;
     const s = session;
     if (!s || s.mode === 'local' || !sameAccount(s)) return;
     fresh(s);
-    const command = s.outbox?.command ?? commandOf(s);
+    const command = commandOf(s);
     if (command === null) return;
     const idempotencyKey = s.holder.keyFor(SAVE_ACTION, command);
     try {

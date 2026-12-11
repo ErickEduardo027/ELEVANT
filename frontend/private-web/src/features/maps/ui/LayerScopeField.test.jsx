@@ -88,6 +88,7 @@ describe('LayerScopeField', () => {
       [{ status: 'offline', reason: 'network' }, 'Sin conexión: se guardará al volver', true],
       [{ status: 'retrying', reason: 'server' }, 'Error del servidor: se volverá a intentar', true],
       [{ status: 'retrying', reason: 'conflict' }, 'Otra sesión cambió las capas a la vez: se volverá a intentar', true],
+      [{ status: 'retrying', reason: 'session' }, 'Renovando tu sesión: se volverá a intentar', true],
       [{ status: 'local', reason: 'unsupported' },
         'Solo en este navegador El servidor todavía no guarda las capas en la cuenta.', true],
       [{ status: 'local', reason: 'unauthorized' },

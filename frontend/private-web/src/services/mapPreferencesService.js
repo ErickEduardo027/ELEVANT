@@ -1,4 +1,4 @@
-import { ElevantApiError, normalizedOccMapLayerPreferencesSave } from '@elevant/api-client';
+import { ElevantApiError, createElevantApiClient, normalizedOccMapLayerPreferencesSave } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
 import { handleUnauthorizedResponse, readSession } from '../features/auth/authService';
 
@@ -13,6 +13,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The private web's client, created on each call so it always reads the session's current token.
 const defaultClient = () => createPrivateWebApiClient({ getAccessToken: () => readSession()?.token });
+
+// The client of a closing page's last save: the token as it is, without the renewal the private web's client waits for
+// before each request (a lock between tabs, config/elevantApiClient.js). The browser grants that lock in a later task, and
+// a page that closes runs none, so `fetch`, whose `keepalive` outlives the page, would never be called.
+const closingPageClient = () => createElevantApiClient({ baseUrl: process.env.NEXT_PUBLIC_ELEVANT_API_URL,
+  getAccessToken: () => readSession()?.token });
 
 /**
  * The account whose layers the maps keep: the session's account id when it is a UUID, lowercased; null without a
@@ -62,11 +68,15 @@ async function guarded(request) {
  * The layers kept in the account, over the API. `read({ signal })` answers `{ version, updatedAt, doc }` (version and
  * updatedAt null while the account keeps nothing); `save({ command, idempotencyKey, keepalive })` replaces the whole set
  * (`command`: `{ expectedVersion, general, screens }`) and answers the stored one with its new version. `keepalive` lets
- * the last save of a closing page outlive it. A command the client's rules refuse throws MapPreferencesCommandError
- * before any request. `client` is the API client or a function that creates it (by default, the private web's).
+ * the last save of a closing page outlive it, sent at once with the token of the moment (`closingClient`). A command the
+ * client's rules refuse throws MapPreferencesCommandError before any request. `client` is the API client or a function
+ * that creates it (by default, the private web's), and `closingClient` the same for that last save.
  */
-export function createRemoteMapPreferencesAdapter({ client = defaultClient } = {}) {
-  const api = typeof client === 'function' ? client : () => client;
+export function createRemoteMapPreferencesAdapter({ client = defaultClient,
+  closingClient = client === defaultClient ? closingPageClient : client } = {}) {
+  const creator = given => (typeof given === 'function' ? given : () => given);
+  const api = creator(client);
+  const closingApi = creator(closingClient);
   return Object.freeze({
     async read({ signal } = {}) {
       return toLayerState(await guarded(() => api().getOccMapLayerPreferences({ signal, cache: 'no-store' })));
@@ -79,7 +89,8 @@ export function createRemoteMapPreferencesAdapter({ client = defaultClient } = {
         throw new MapPreferencesCommandError(error);
       }
       const options = { signal, cache: 'no-store', ...(keepalive ? { keepalive: true } : {}) };
-      return toLayerState(await guarded(() => api().saveOccMapLayerPreferences(body, idempotencyKey, options)));
+      const target = keepalive ? closingApi : api;
+      return toLayerState(await guarded(() => target().saveOccMapLayerPreferences(body, idempotencyKey, options)));
     },
   });
 }
