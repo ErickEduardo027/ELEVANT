@@ -68,6 +68,115 @@ export const STAND_PROBLEM_MESSAGES = Object.freeze({
 const STATUS_CODES = { 400: 'invalid_coverage_request', 404: 'not_found', 409: 'version_conflict', 422: 'coverage_rejected' };
 
 const UNCERTAIN_MESSAGE = 'No fue posible completar la acción. Intenta de nuevo.';
+/** A read that got no answer: the network, never the form (10-dic). */
+const READ_NO_ANSWER_MESSAGE = 'No se pudo cargar la cobertura de posiciones. Revisa la conexión e inténtalo de nuevo.';
+/** The board read of a station the account no longer has in scope, or that was deactivated (the read's 404). */
+const READ_PROBLEM_MESSAGES = Object.freeze({
+  ...COVERAGE_PROBLEM_MESSAGES,
+  not_found: 'Esta estación ya no está disponible para tu cuenta: perdió el alcance en ella o se desactivó.',
+});
+
+/**
+ * What to check when a command would be refused as invalid (a 400), by the field the screen shows (10 de diciembre de
+ * 2026): «revisa <campo>», never «Revisa los datos del formulario» without saying which.
+ */
+export const COVERAGE_FIELD_MESSAGES = Object.freeze({
+  station: 'Revisa la estación: tu cuenta no tiene una estación OCC válida.',
+  date: 'Revisa la fecha: elige un día del calendario.',
+  agent: 'Revisa el agente: elígelo de la lista.',
+  terminal: 'Revisa la terminal: elígela en «Terminal y vista».',
+  stands: 'Revisa las posiciones: elige de 1 a 6, sin repetir.',
+  window: 'Revisa el horario: escribe «Desde» y «Hasta», o deja los dos vacíos.',
+  mentor: 'Revisa el mentor: elígelo de la lista, y que no sea el mismo agente.',
+  vehicle: 'Revisa el vehículo asignado: como máximo 32 caracteres.',
+  reinforcement: 'Revisa «Refuerzo».',
+  coverage: 'Revisa la cobertura: elígela en «Coberturas del día».',
+  maxStandsPerAgent: 'Revisa el máximo de posiciones por agente: un número entero del 1 al 6.',
+  requiresBridgeQualification: 'Revisa «Exige habilitación de puente».',
+  rule: 'Revisa la regla: elige dos posiciones distintas y su efecto.',
+  constraint: 'Revisa la regla: elígela en «Posiciones combinadas».',
+});
+
+// The api-client's own checks of these commands (packages/api-client/src/client.ts), made before anything is sent:
+// the client throws a TypeError for a body it refuses, and so does fetch for a request that got no answer. Checking
+// first tells the two apart, so a lost answer is never «revisa los datos» and keeps its key (3-J).
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+const INSTANT = /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,7})?([zZ]|[+-](\d{2}):(\d{2}))$/;
+const STAND_RULE_KINDS = new Set(['Cancels', 'NarrowbodyOnly']);
+const isUuid = value => typeof value === 'string' && UUID.test(value) && value.toLowerCase() !== NIL_UUID;
+function isDateOnly(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+function isInstant(value) {
+  const match = typeof value === 'string' ? INSTANT.exec(value) : null;
+  if (!match || !isDateOnly(match[1]) || Number(match[2]) > 23 || Number(match[3]) > 59 || Number(match[4]) > 59) return false;
+  if (match[5].toLowerCase() !== 'z' && (Number(match[6]) > 14 || Number(match[7]) > 59
+    || (Number(match[6]) === 14 && Number(match[7]) !== 0))) return false;
+  return !Number.isNaN(Date.parse(value));
+}
+
+/**
+ * The first field of a new coverage the API would refuse as invalid, by the api-client's checks and the server's
+ * (CreateAsync: the mentor is not the agent), or null: `station`, `date`, `agent`, `terminal`, `stands`, `window`,
+ * `mentor`, `vehicle` or `reinforcement` (keys of COVERAGE_FIELD_MESSAGES).
+ */
+export function coverageCommandProblem(command) {
+  if (!isUuid(command?.stationId)) return 'station';
+  if (!isDateOnly(command.date)) return 'date';
+  if (!isUuid(command.agentId)) return 'agent';
+  if (!isUuid(command.terminalId)) return 'terminal';
+  const stands = Array.isArray(command.standIds) ? command.standIds : [];
+  if (stands.length === 0 || stands.length > 6 || !stands.every(isUuid)
+    || new Set(stands.map(id => id.toLowerCase())).size !== stands.length) return 'stands';
+  const startsAt = command.startsAt ?? null;
+  const endsAt = command.endsAt ?? null;
+  if ((startsAt === null) !== (endsAt === null) || (startsAt !== null && (!isInstant(startsAt) || !isInstant(endsAt)))) {
+    return 'window';
+  }
+  const mentor = command.mentorAgentId || null;
+  if (mentor !== null && (!isUuid(mentor) || mentor.toLowerCase() === command.agentId.toLowerCase())) return 'mentor';
+  if (typeof command.vehicleCode === 'string' && command.vehicleCode.trim().length > 32) return 'vehicle';
+  if (typeof command.isReinforcement !== 'boolean') return 'reinforcement';
+  return null;
+}
+
+/** The terminal rules' field the API would refuse (`terminal`, `date`, `maxStandsPerAgent`, `requiresBridgeQualification`), or null. */
+export function terminalRulesProblem(terminalId, rules) {
+  if (!isUuid(terminalId)) return 'terminal';
+  if (!isDateOnly(rules?.date)) return 'date';
+  const max = rules.maxStandsPerAgent ?? null;
+  if (max !== null && (!Number.isInteger(max) || max < 1 || max > 6)) return 'maxStandsPerAgent';
+  if (typeof rules.requiresBridgeQualification !== 'boolean') return 'requiresBridgeQualification';
+  return null;
+}
+
+/** A combined-stand rule's field the API would refuse (`date` or `rule`), or null. */
+export function standRuleProblem(rule) {
+  if (!isDateOnly(rule?.date)) return 'date';
+  if (!isUuid(rule.standId) || !isUuid(rule.affectedStandId) || !STAND_RULE_KINDS.has(rule.kind)
+    || rule.standId.toLowerCase() === rule.affectedStandId.toLowerCase()) return 'rule';
+  return null;
+}
+
+/** A command the screen should not send: «revisa <campo>», with the field (400, as the server would answer). */
+const invalidField = field => Object.assign(new Error(COVERAGE_FIELD_MESSAGES[field]),
+  { status: 400, code: 'invalid_coverage_request', field, reasons: [], missingPermits: [] });
+
+/**
+ * Sends a command whose body was already checked. A TypeError now is a request that got no answer (a network
+ * failure): uncertain, so it keeps no status and the intent keeps its key (3-J); any other failure is translated.
+ */
+async function sent(request, { noAnswer = UNCERTAIN_MESSAGE, messages = COVERAGE_PROBLEM_MESSAGES } = {}) {
+  try { return await request(); } catch (error) {
+    if (error instanceof TypeError) {
+      throw Object.assign(new Error(noAnswer), { status: null, code: undefined, reasons: [], missingPermits: [] });
+    }
+    throw translateCoverageError(error, messages);
+  }
+}
 
 /** The broken rules in words; with the names of the missing permits, «Le falta: …» (ADR-0045). */
 export function describeReasons(reasons, missingPermits = []) {
@@ -102,27 +211,37 @@ export function translateCoverageError(error, messages = COVERAGE_PROBLEM_MESSAG
   return Object.assign(new Error(message), { status, code, reasons, missingPermits });
 }
 
-async function guarded(request) {
-  try { return await request(); } catch (error) { throw translateCoverageError(error); }
-}
-
 /**
  * The coverage board of a station and date. G1: it always asks when and by whom OCC assigned each coverage, which the
  * screen shows beside «Cubierta por»; `includeReleased` also asks for the coverages of the date OCC released. 10-dic:
  * it always asks what the form needs to explain each choice before sending it (`includeEligibility`: the permits each
  * stand requires, each agent's permits, expiries and terminal scopes, and the agents the board does not list, with
- * why). An API before that answers without those keys, and the screen falls back to the board's has-flags.
+ * why). An API before that answers without those keys, and the screen falls back to the board's has-flags. A read
+ * that got no answer says so (the network), and a 404 says the station is no longer the account's.
  */
-export const loadOccCoverage = (stationId, date, { signal, includeReleased = false } = {}) =>
-  guarded(() => client().getOccCoverage(stationId, date, { signal, includeAssignment: true,
-    includeReleased: includeReleased === true, includeEligibility: true }));
+export async function loadOccCoverage(stationId, date, { signal, includeReleased = false } = {}) {
+  if (!isUuid(stationId)) throw invalidField('station');
+  if (!isDateOnly(date)) throw invalidField('date');
+  return sent(() => client().getOccCoverage(stationId, date, { signal, includeAssignment: true,
+    includeReleased: includeReleased === true, includeEligibility: true }),
+  { noAnswer: READ_NO_ANSWER_MESSAGE, messages: READ_PROBLEM_MESSAGES });
+}
 
-/** Hands an agent their stands; the intent's key replays a creation whose answer was lost (3-J). */
-export const createOccCoverage = (command, { idempotencyKey } = {}) =>
-  guarded(() => client().createOccCoverage(command, { idempotencyKey }));
+/**
+ * Hands an agent their stands; the intent's key replays a creation whose answer was lost (3-J). A body the API would
+ * refuse is not sent: the error names the field to check (`field`, COVERAGE_FIELD_MESSAGES).
+ */
+export async function createOccCoverage(command, { idempotencyKey } = {}) {
+  const field = coverageCommandProblem(command);
+  if (field) throw invalidField(field);
+  return sent(() => client().createOccCoverage(command, { idempotencyKey }));
+}
 
-export const releaseOccCoverage = (coverageId, date, { idempotencyKey } = {}) =>
-  guarded(() => client().releaseOccCoverage(coverageId, date, { idempotencyKey }));
+export async function releaseOccCoverage(coverageId, date, { idempotencyKey } = {}) {
+  if (!isUuid(coverageId)) throw invalidField('coverage');
+  if (!isDateOnly(date)) throw invalidField('date');
+  return sent(() => client().releaseOccCoverage(coverageId, date, { idempotencyKey }));
+}
 
 /**
  * The attributes of a stand from Configuración (2-A), with its version on the board and the intent's Idempotency-Key.
@@ -139,12 +258,25 @@ export async function updateOccStandAttributes(standId, attributes, idempotencyK
   }
 }
 
-export const updateOccTerminalRules = (terminalId, rules) => guarded(() => client().updateOccTerminalRules(terminalId, rules));
+/** The rules of a terminal (2-A); a maximum outside 1–6 is not sent («revisa el máximo…»). */
+export async function updateOccTerminalRules(terminalId, rules) {
+  const field = terminalRulesProblem(terminalId, rules);
+  if (field) throw invalidField(field);
+  return sent(() => client().updateOccTerminalRules(terminalId, rules));
+}
 
-export const addOccStandConstraint = rule => guarded(() => client().addOccStandConstraint(rule));
+/** A combined-stand rule (2-A): two distinct stands and its effect, or it is not sent. */
+export async function addOccStandConstraint(rule) {
+  const field = standRuleProblem(rule);
+  if (field) throw invalidField(field);
+  return sent(() => client().addOccStandConstraint(rule));
+}
 
-export const removeOccStandConstraint = (constraintId, date) =>
-  guarded(() => client().removeOccStandConstraint(constraintId, date));
+export async function removeOccStandConstraint(constraintId, date) {
+  if (!isUuid(constraintId)) throw invalidField('constraint');
+  if (!isDateOnly(date)) throw invalidField('date');
+  return sent(() => client().removeOccStandConstraint(constraintId, date));
+}
 
 /**
  * A command on an operation's agent (3-J, 3-F) keeps the ElevantApiError as it came (status, code): the drawer explains

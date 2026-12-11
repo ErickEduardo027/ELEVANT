@@ -3,19 +3,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const api = vi.hoisted(() => ({
   updateOccStandAttributes: vi.fn(), createOccCoverage: vi.fn(), releaseOccCoverage: vi.fn(),
   releaseOccOperationAgent: vi.fn(), getOccHandoverOptions: vi.fn(), handOverOccOperation: vi.fn(),
-  getOccAttendanceAssignments: vi.fn(), getOccCoverage: vi.fn(),
+  getOccAttendanceAssignments: vi.fn(), getOccCoverage: vi.fn(), updateOccTerminalRules: vi.fn(),
+  addOccStandConstraint: vi.fn(), removeOccStandConstraint: vi.fn(),
 }));
 vi.mock('../features/auth/authService', () => ({ handleUnauthorizedResponse: vi.fn(), readSession: () => null }));
 vi.mock('../config/elevantApiClient', () => ({ createPrivateWebApiClient: () => api }));
 
 import { handleUnauthorizedResponse } from '../features/auth/authService';
 import {
-  createOccCoverage, describeReasons, handOverOccOperation, loadOccAttendanceAssignments, loadOccCoverage,
-  loadOccHandoverOptions, releaseOccCoverage, releaseOccOperationAgent, STAND_PROBLEM_MESSAGES, translateCoverageError,
-  updateOccStandAttributes,
+  addOccStandConstraint, coverageCommandProblem, createOccCoverage, describeReasons, handOverOccOperation,
+  loadOccAttendanceAssignments, loadOccCoverage, loadOccHandoverOptions, releaseOccCoverage, releaseOccOperationAgent,
+  removeOccStandConstraint, STAND_PROBLEM_MESSAGES, translateCoverageError, updateOccStandAttributes,
+  updateOccTerminalRules,
 } from './occCoverageService';
 
 const key = '90000000-0000-4000-8000-000000000001';
+const station = '20000000-0000-0000-0000-000000000003';
+const uuid = n => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// A coverage the API takes: the ids are canonical UUIDs (the api-client's checks, client.ts).
+const command = { stationId: station, date: '2026-08-19', agentId: uuid(1), terminalId: uuid(2), standIds: [uuid(3), uuid(4)],
+  startsAt: null, endsAt: null, mentorAgentId: null, vehicleCode: null, isReinforcement: false };
 const attributes = { date: '2026-08-19', hasBoardingBridge: false, isRemote: true, maxAircraftSize: null, isActive: true,
   expectedVersion: 'AAAAAAAAB9E=' };
 
@@ -25,13 +32,13 @@ beforeEach(() => {
 
 describe('the coverage board read (G1, 10-dic)', () => {
   it('always asks who assigned each coverage and what the form needs to explain each choice, and the released ones only when the screen shows them', async () => {
-    api.getOccCoverage.mockResolvedValue({ stationId: 's' });
+    api.getOccCoverage.mockResolvedValue({ stationId: station });
     const signal = new AbortController().signal;
-    await loadOccCoverage('s', '2026-11-20', { signal });
-    await loadOccCoverage('s', '2026-11-20', { signal, includeReleased: true });
+    await loadOccCoverage(station, '2026-11-20', { signal });
+    await loadOccCoverage(station, '2026-11-20', { signal, includeReleased: true });
     expect(api.getOccCoverage.mock.calls).toEqual([
-      ['s', '2026-11-20', { signal, includeAssignment: true, includeReleased: false, includeEligibility: true }],
-      ['s', '2026-11-20', { signal, includeAssignment: true, includeReleased: true, includeEligibility: true }],
+      [station, '2026-11-20', { signal, includeAssignment: true, includeReleased: false, includeEligibility: true }],
+      [station, '2026-11-20', { signal, includeAssignment: true, includeReleased: true, includeEligibility: true }],
     ]);
   });
 });
@@ -81,10 +88,10 @@ describe('coverage and agent commands with the intent key (3-J, 3-F)', () => {
   it('sends the key of a coverage creation and release', async () => {
     api.createOccCoverage.mockResolvedValue({ coverages: [] });
     api.releaseOccCoverage.mockResolvedValue({ coverages: [] });
-    await createOccCoverage({ agentId: 'ag-1' }, { idempotencyKey: key });
-    await releaseOccCoverage('cv-1', '2026-11-09', { idempotencyKey: key });
-    expect(api.createOccCoverage).toHaveBeenCalledWith({ agentId: 'ag-1' }, { idempotencyKey: key });
-    expect(api.releaseOccCoverage).toHaveBeenCalledWith('cv-1', '2026-11-09', { idempotencyKey: key });
+    await createOccCoverage(command, { idempotencyKey: key });
+    await releaseOccCoverage(uuid(9), '2026-11-09', { idempotencyKey: key });
+    expect(api.createOccCoverage).toHaveBeenCalledWith(command, { idempotencyKey: key });
+    expect(api.releaseOccCoverage).toHaveBeenCalledWith(uuid(9), '2026-11-09', { idempotencyKey: key });
   });
 
   it('releases the agent OCC saw and keeps the code of a refusal for the drawer', async () => {
@@ -159,5 +166,88 @@ describe('coverage and agent commands with the intent key (3-J, 3-F)', () => {
     api.updateOccStandAttributes.mockResolvedValueOnce({ stationId: 'st' });
     await expect(updateOccStandAttributes('s-1', attributes, key)).resolves.toEqual({ stationId: 'st' });
     expect(api.updateOccStandAttributes).toHaveBeenLastCalledWith('s-1', attributes, key);
+  });
+});
+
+// 10 de diciembre de 2026: a body the API would refuse is not sent and says which field to check («revisa <campo>»),
+// and a request that got no answer is never «revisa los datos».
+describe('what a coverage command says before and after it is sent (10-dic)', () => {
+  it('names the field of a coverage the API would refuse, and sends nothing', async () => {
+    expect(coverageCommandProblem(command)).toBeNull();
+    const cases = [
+      [{ stationId: 'PUJ' }, 'station', 'Revisa la estación: tu cuenta no tiene una estación OCC válida.'],
+      [{ date: '2026-02-30' }, 'date', 'Revisa la fecha: elige un día del calendario.'],
+      [{ agentId: '' }, 'agent', 'Revisa el agente: elígelo de la lista.'],
+      [{ terminalId: '00000000-0000-0000-0000-000000000000' }, 'terminal', 'Revisa la terminal: elígela en «Terminal y vista».'],
+      [{ standIds: [] }, 'stands', 'Revisa las posiciones: elige de 1 a 6, sin repetir.'],
+      [{ standIds: [uuid(3), uuid(3).toUpperCase()] }, 'stands', 'Revisa las posiciones: elige de 1 a 6, sin repetir.'],
+      [{ standIds: [1, 2, 3, 4, 5, 6, 7].map(uuid) }, 'stands', 'Revisa las posiciones: elige de 1 a 6, sin repetir.'],
+      [{ startsAt: '2026-08-19T12:00:00.000Z' }, 'window', 'Revisa el horario: escribe «Desde» y «Hasta», o deja los dos vacíos.'],
+      [{ startsAt: '2026-08-19T25:00:00Z', endsAt: '2026-08-19T26:00:00Z' }, 'window',
+        'Revisa el horario: escribe «Desde» y «Hasta», o deja los dos vacíos.'],
+      [{ mentorAgentId: uuid(1) }, 'mentor', 'Revisa el mentor: elígelo de la lista, y que no sea el mismo agente.'],
+      [{ vehicleCode: 'V'.repeat(33) }, 'vehicle', 'Revisa el vehículo asignado: como máximo 32 caracteres.'],
+      [{ isReinforcement: undefined }, 'reinforcement', 'Revisa «Refuerzo».'],
+    ];
+    for (const [change, field, message] of cases) {
+      await expect(createOccCoverage({ ...command, ...change }, { idempotencyKey: key }), field)
+        .rejects.toMatchObject({ status: 400, code: 'invalid_coverage_request', field, message });
+    }
+    // Hours typed as instants with their offset, and a vehicle within 32 characters once trimmed, are sent.
+    expect(coverageCommandProblem({ ...command, startsAt: '2026-08-19T08:00:00-04:00', endsAt: '2026-08-19T12:00:00.000Z',
+      vehicleCode: ` ${'V'.repeat(32)} ` })).toBeNull();
+    expect(api.createOccCoverage).not.toHaveBeenCalled();
+  });
+
+  it('keeps a coverage whose answer never came uncertain, with its key, instead of «revisa los datos»', async () => {
+    api.createOccCoverage.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(createOccCoverage(command, { idempotencyKey: key }))
+      .rejects.toMatchObject({ status: null, message: 'No fue posible completar la acción. Intenta de nuevo.' });
+    api.releaseOccCoverage.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(releaseOccCoverage(uuid(9), '2026-08-19', { idempotencyKey: key })).rejects.toMatchObject({ status: null });
+    // A refusal keeps its status, code and rules.
+    api.createOccCoverage.mockRejectedValueOnce(Object.assign(new Error('HTTP 422'), { status: 422,
+      code: 'coverage_rejected', reasons: ['stand_taken'] }));
+    await expect(createOccCoverage(command, { idempotencyKey: key })).rejects.toMatchObject({ status: 422,
+      code: 'coverage_rejected', reasons: ['stand_taken'] });
+  });
+
+  it('says a board that got no answer is the connection, and a 404 that the station is no longer the account’s', async () => {
+    await expect(loadOccCoverage(station, '2026-13-01')).rejects.toMatchObject({ status: 400, field: 'date' });
+    expect(api.getOccCoverage).not.toHaveBeenCalled();
+    api.getOccCoverage.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(Object.assign(new Error('HTTP 404'), { status: 404 }));
+    await expect(loadOccCoverage(station, '2026-08-19')).rejects.toMatchObject({ status: null,
+      message: 'No se pudo cargar la cobertura de posiciones. Revisa la conexión e inténtalo de nuevo.' });
+    await expect(loadOccCoverage(station, '2026-08-19')).rejects.toMatchObject({ status: 404,
+      message: 'Esta estación ya no está disponible para tu cuenta: perdió el alcance en ella o se desactivó.' });
+    // An aborted read stays an abort: the screen ignores it.
+    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
+    api.getOccCoverage.mockRejectedValueOnce(abort);
+    await expect(loadOccCoverage(station, '2026-08-19')).rejects.toBe(abort);
+  });
+
+  it('checks the terminal rules and the combined stands before sending them (2-A)', async () => {
+    await expect(updateOccTerminalRules(uuid(2), { date: '2026-08-19', maxStandsPerAgent: 0,
+      requiresBridgeQualification: false })).rejects.toMatchObject({ status: 400, field: 'maxStandsPerAgent',
+      message: 'Revisa el máximo de posiciones por agente: un número entero del 1 al 6.' });
+    await expect(updateOccTerminalRules(uuid(2), { date: '2026-08-19', maxStandsPerAgent: 2.5,
+      requiresBridgeQualification: false })).rejects.toMatchObject({ field: 'maxStandsPerAgent' });
+    expect(api.updateOccTerminalRules).not.toHaveBeenCalled();
+    api.updateOccTerminalRules.mockResolvedValueOnce({ stationId: station });
+    await updateOccTerminalRules(uuid(2), { date: '2026-08-19', maxStandsPerAgent: 6, requiresBridgeQualification: true });
+    expect(api.updateOccTerminalRules).toHaveBeenCalledWith(uuid(2),
+      { date: '2026-08-19', maxStandsPerAgent: 6, requiresBridgeQualification: true });
+
+    await expect(addOccStandConstraint({ date: '2026-08-19', standId: uuid(3), affectedStandId: uuid(3).toUpperCase(),
+      kind: 'Cancels' })).rejects.toMatchObject({ status: 400, field: 'rule',
+      message: 'Revisa la regla: elige dos posiciones distintas y su efecto.' });
+    await expect(addOccStandConstraint({ date: '2026-08-19', standId: uuid(3), affectedStandId: uuid(4),
+      kind: 'Widens' })).rejects.toMatchObject({ field: 'rule' });
+    expect(api.addOccStandConstraint).not.toHaveBeenCalled();
+    await expect(removeOccStandConstraint('c-1', '2026-08-19')).rejects.toMatchObject({ status: 400, field: 'constraint',
+      message: 'Revisa la regla: elígela en «Posiciones combinadas».' });
+    api.removeOccStandConstraint.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(removeOccStandConstraint(uuid(5), '2026-08-19')).rejects.toMatchObject({ status: null });
   });
 });
