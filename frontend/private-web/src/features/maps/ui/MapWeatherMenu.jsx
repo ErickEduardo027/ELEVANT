@@ -84,7 +84,7 @@ export default function MapWeatherMenu({ className = '' }) {
         role="group"
         aria-label={t('weatherMenu.menu')}
         hidden={!open}
-        className={`${RAIL_FLYOUT} w-72 space-y-1`}
+        className={`${RAIL_FLYOUT} w-80 space-y-1`}
       >
         <LayerScopeField saving={layers.saving ?? null} />
         {keys.map((key, index) => {

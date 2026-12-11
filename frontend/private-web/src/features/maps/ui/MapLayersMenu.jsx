@@ -78,7 +78,7 @@ const LayersPanel = memo(function LayersPanel({
         role="group"
         aria-label={t('layers.menu')}
         hidden={!open}
-        className={`${RAIL_FLYOUT} w-72 space-y-3`}
+        className={`${RAIL_FLYOUT} w-80 space-y-3`}
       >
         <LayerScopeField saving={saving} />
         {groups.map(group => (
