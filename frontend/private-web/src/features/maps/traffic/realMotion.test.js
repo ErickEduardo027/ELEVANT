@@ -249,6 +249,62 @@ describe('ELEVANT aircraft on their stands (CN-31)', () => {
     }
   });
 
+  it('parked off the stand point with its transponder on, the map rests once it has eased in, until it is to move', () => {
+    const a2 = standOf('A2');
+    let renderNow = NOON;
+    const store = createMotionStore({ clock: { now: () => renderNow } });
+    const readAt = (seconds, { offM = 4, gsMs = 0 } = {}) => {
+      const read = parkedRead({ where: destinationPoint(a2.center, a2.headingTrue + 90, offM), gsMs });
+      return { ...read, picture: { ...read.picture, serverTime: at(seconds),
+        aircraft: read.picture.aircraft.map(item => ({ ...item, positionAt: at(seconds - 3) })) } };
+    };
+    let drawn = null;
+    for (let seconds = 0; seconds <= 60; seconds += 2) {
+      renderNow = at(seconds);
+      const read = readAt(seconds);
+      store.ingest(read);
+      for (const ms of [0, 500, 1_000, 1_500]) {
+        drawn = drawnOf(store, read, renderNow + ms);
+        if (seconds >= 30) expect(store.isAnimating(renderNow + ms), `${seconds} s + ${ms} ms`).toBe(false);
+      }
+    }
+    // Drawn on the stand point all along, 4 m from where its fixes have it.
+    expect(drawn.parkedStand).toBe('A2');
+    expect(haversineM(point(drawn), a2.center)).toBeLessThan(0.05);
+    // A fix that moves, still to be played back: the frames go on before it does.
+    renderNow = at(62);
+    const leaving = readAt(62, { offM: 7, gsMs: 3 });
+    store.ingest(leaving);
+    drawn = drawnOf(store, leaving, renderNow);
+    expect(drawn.gsMs).toBe(0);
+    expect(store.isAnimating(renderNow)).toBe(true);
+  });
+
+  it('pushed back from its stand it keeps its nose where its heading says, and turns round only if it does', () => {
+    const a2 = standOf('A2');
+    const nose = a2.headingTrue;
+    let renderNow = NOON;
+    const store = createMotionStore({ clock: { now: () => renderNow } });
+    let furthest = 0;
+    // A fix every 2 s, 3 s late: still for 20 s, then 2 m/s backwards, its nose's heading sent as its direction.
+    for (let seconds = 0; seconds <= 60; seconds += 2) {
+      renderNow = at(seconds);
+      const fixS = seconds - 3;
+      const backM = 2 * Math.max(0, fixS - 20);
+      const read = parkedRead({ key: KEY.parkedDeparture, where: destinationPoint(a2.center, nose + 180, backM),
+        gsMs: backM > 0 ? 2 / ktToMs(1) : 0 });
+      const now = { ...read, picture: { ...read.picture, serverTime: at(seconds),
+        aircraft: read.picture.aircraft.map(item => ({ ...item, trackDeg: nose, positionAt: at(fixS) })) } };
+      store.ingest(now);
+      for (const ms of [0, 500, 1_000, 1_500]) {
+        const drawn = drawnOf(store, now, renderNow + ms, KEY.parkedDeparture);
+        furthest = Math.max(furthest, haversineM(point(drawn), a2.center));
+        expect(Math.abs(((drawn.trackDeg - nose + 540) % 360) - 180), `${seconds} s + ${ms} ms`).toBeLessThan(1);
+      }
+    }
+    expect(furthest).toBeGreaterThan(50);
+  });
+
   it('parked at another stand than its assigned one it stays there and says so', () => {
     const other = MDPC_LAYOUT.stands.find(stand => stand.code !== 'A2' && stand.retired !== true
       && haversineM(stand.center, standOf('A2').center) > 60);

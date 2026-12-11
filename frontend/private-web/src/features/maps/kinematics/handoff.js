@@ -89,6 +89,8 @@ export const TRACK_CONFIG = Object.freeze({
  * - A fix's speed and track are the tangent of its curve while they are at least `tangentMinMs`, within
  *   `tangentMaxDeg` of the chord and from `tangentMinRatio` to `tangentMaxRatio` times its length; otherwise the
  *   Catmull-Rom tangent through its neighbours, and else the chord itself.
+ * - On the ground an aircraft whose reported direction is more than `reverseDeg` away from its movement at both fixes
+ *   goes backwards (a push-back: the feed sends its nose's heading when it has no track): it is drawn with that heading.
  */
 export const PLAYBACK = Object.freeze({
   minDelayS: 2.5,
@@ -117,6 +119,7 @@ export const PLAYBACK = Object.freeze({
   tangentMaxDeg: 60,
   tangentMinRatio: 0.5,
   tangentMaxRatio: 2,
+  reverseDeg: 100,
 });
 
 /**
@@ -647,13 +650,15 @@ export function movesAhead(track, tMs, point, config = TRACK_CONFIG, withinM = 1
 /**
  * The class floor of D (s, 10 December 2026): the PLAYBACK.floorPercentile of what the aircraft read at the airfield's
  * pace ask for (their `delay.needS`, before any floor or cap), so neighbours on the airfield are drawn equally late; the
- * track store passes it with each fix (`floorS`). `null` without any such aircraft.
+ * track store passes it with each fix (`floorS`). With `atMs`, one silent then for longer than PLAYBACK.maxGapGroundS is
+ * read at no pace and asks for nothing. `null` without any such aircraft.
  */
-export function delayFloorS(tracks, config = TRACK_CONFIG) {
+export function delayFloorS(tracks, config = TRACK_CONFIG, atMs = null) {
   const settings = playbackOf(config) ?? PLAYBACK;
   const needs = [];
   for (const track of tracks ?? []) {
     const delay = track?.delay;
+    if (finite(atMs) && track?.lastFix && atMs - track.lastFix.positionAt > settings.maxGapGroundS * 1000) continue;
     if (track?.dropped !== true && delay?.cls === 'airfield' && finite(delay.needS)) needs.push(delay.needS);
   }
   if (needs.length === 0) return null;
@@ -734,16 +739,35 @@ function segmentOf(before, a, b, kind, settings) {
 }
 
 /**
- * What lies between two consecutive fixes: a 'break' when the newer is farther than the snap distance from where the
- * older, carried straight on (not held on the ground), puts the aircraft then (a jump: a new trail part when τ
- * crosses it; never judged within a short trail, `seeded`), a 'gap' when they are more than PLAYBACK.maxGapGroundS (on
+ * A fix with the mean speed of it and the next one, along the direction between their tracks (the only one known, or
+ * the moving one's beside a still fix, whose track is noise): an aircraft that speeds up or brakes evenly between the
+ * two, as a take-off or a landing roll does. `null` without both speeds, or with tracks too far apart to say a way.
+ */
+function meanMotion(a, b, settings) {
+  if (!finite(a.gsMs) || !finite(b.gsMs)) return null;
+  const from = isStill(a, settings) ? null : orNull(a.trackDeg);
+  const to = isStill(b, settings) ? null : orNull(b.trackDeg);
+  if (from !== null && to !== null && Math.abs(angleDiff(from, to)) > 2 * settings.tangentMaxDeg) return null;
+  return { ...a, gsMs: (a.gsMs + b.gsMs) / 2, trackDeg: mixHeading(from, to, 0.5), turnDegS: 0 };
+}
+
+/**
+ * What lies between two consecutive fixes: a 'break' when the newer is farther than the snap distance both from where
+ * the older, carried straight on (not held on the ground), puts the aircraft then and from where their mean speed does
+ * (meanMotion: a runway roll changes its speed by more than that in ten seconds) — a jump: a new trail part when τ
+ * crosses it; never judged within a short trail, `seeded` —, a 'gap' when they are more than PLAYBACK.maxGapGroundS (on
  * the ground) or maxGapAirS apart, else a 'curve'.
  */
 function pairKind(a, b, config, settings, seeded = false) {
   const gapS = (b.positionAt - a.positionAt) / 1000;
   if (!seeded) {
-    const reckoned = deadReckon({ ...a, reckonS: gapS }, gapS);
-    if (haversineM([reckoned.lon, reckoned.lat], [b.lon, b.lat]) > snapLimitM(b.onGround, config)) return 'break';
+    const limitM = snapLimitM(b.onGround, config);
+    const explains = motion => {
+      if (motion === null) return false;
+      const reckoned = deadReckon({ ...motion, reckonS: gapS }, gapS);
+      return haversineM([reckoned.lon, reckoned.lat], [b.lon, b.lat]) <= limitM;
+    };
+    if (!explains(a) && !explains(meanMotion(a, b, settings))) return 'break';
   }
   return gapS > (b.onGround ? settings.maxGapGroundS : settings.maxGapAirS) ? 'gap' : 'curve';
 }
@@ -847,15 +871,25 @@ function nextDelay(previous, lags, sampleS, spacingS, fix, floorS, atMs, setting
 /**
  * A history after a fix received at `atMs`, with τ then: the fixes of the last PLAYBACK.maxDelayS + keepMarginS
  * seconds, PLAYBACK.keepFixes at most, and always the one at or just before τ and every one after it (τ only moves on,
- * and each part carries what draws it).
+ * and each part carries what draws it). With the render clock paused τ stands still while the fixes go on coming: once
+ * more than keepFixes come after the part τ is on, only that part (its two fixes) and the newest keepFixes stay, a gap
+ * between them. τ never plays that gap back: resumed, the clock goes to the present, within the newest fixes.
  */
-function pruneFixes(fixes, tauMs, atMs, settings) {
+function pruneFixes(fixes, tauMs, atMs, settings, paused = false) {
   const cutoff = atMs - (settings.maxDelayS + settings.keepMarginS) * 1000;
   let start = fixes.findIndex(fix => fix.positionAt >= cutoff);
   if (start < 0) start = fixes.length - 1;
   start = Math.max(start, fixes.length - settings.keepFixes);
-  const bracket = indexAtOrBefore(fixes, tauMs);
-  if (bracket >= 0) start = Math.min(start, bracket);
+  const bracket = Math.max(0, indexAtOrBefore(fixes, tauMs));
+  start = Math.min(start, bracket);
+  const newest = fixes.length - settings.keepFixes;
+  if (paused && newest > bracket + 2) {
+    const after = fixes[newest];
+    const gap = segmentOf(null, fixes[bracket + 1], after, 'gap', settings);
+    return Object.freeze([
+      fixes[bracket], fixes[bracket + 1], Object.freeze({ ...after, seg: gap }), ...fixes.slice(newest + 1),
+    ]);
+  }
   return start > 0 ? Object.freeze(fixes.slice(start)) : Object.freeze([...fixes]);
 }
 
@@ -876,7 +910,8 @@ function anchorEnd(last, fix, atMs) {
 /**
  * The history, samples and delay of a track that starts (again) with `fix`: its short trail (`event.fix.trail`) and
  * the fix, and D from how late the fix came (PLAYBACK.firstLagS): set at once when nothing was drawn, eased up from the
- * D drawn so far (0 for a flight drawn from its plan) when something was.
+ * D drawn so far (0 for a flight drawn from its plan) when something was. With the render clock paused the fix is as
+ * late as `event.arrivedAt` says (onPlaybackFix).
  */
 function startHistory(prev, event, fix, atMs, drawn, config, settings) {
   const epoch = prev.lastFix?.epoch ?? 0;
@@ -887,7 +922,7 @@ function startHistory(prev, event, fix, atMs, drawn, config, settings) {
       pairKind(before, point, config, settings, true), settings);
     entries.push(entryOf(point, atMs, epoch, seg));
   }
-  const lagS = Math.max(0, (atMs - fix.positionAt) / 1000);
+  const lagS = Math.max(0, ((finite(event.arrivedAt) ? event.arrivedAt : atMs) - fix.positionAt) / 1000);
   const near = lagS <= settings.firstLagS;
   const lags = Object.freeze([lagS + (near ? settings.firstNearS : settings.firstFarS)]);
   const cls = near ? 'airfield' : 'circle';
@@ -898,7 +933,10 @@ function startHistory(prev, event, fix, atMs, drawn, config, settings) {
   return { fixes: pruneFixes(entries, atMs - delayAt(delay, atMs) * 1000, atMs, settings), lags, delay };
 }
 
-/** The history, samples and delay of a track with a history after its next fix (anchors, gaps and jumps). */
+/**
+ * The history, samples and delay of a track with a history after its next fix (anchors, gaps and jumps). A fix that
+ * comes while the render clock is paused gives no requirement sample, so D is after the pause what it was before it.
+ */
 function extendHistory(prev, event, fix, atMs, config, settings) {
   const history = prev.fixes;
   const last = prev.lastFix;
@@ -912,13 +950,14 @@ function extendHistory(prev, event, fix, atMs, config, settings) {
     const epoch = (last.epoch ?? 0) + (kind === 'break' ? 1 : 0);
     fixes = [...history, entryOf(fix, atMs, epoch, segmentOf(before, last, fix, kind, settings))];
   }
-  const sampleS = kind === 'curve' ? (atMs - last.positionAt) / 1000 : null;
+  const paused = event.paused === true;
+  const sampleS = kind === 'curve' && !paused ? (atMs - last.positionAt) / 1000 : null;
   let lags = prev.lags ?? NO_SAMPLES;
   if (kind === 'break') lags = NO_SAMPLES;
   else if (sampleS !== null) lags = Object.freeze([...lags, sampleS].slice(-settings.keepLags));
   const spacingS = kind === 'gap' ? null : (fix.positionAt - last.positionAt) / 1000;
   const delay = nextDelay(prev.delay ?? null, lags, sampleS, spacingS, fix, event.floorS, atMs, settings);
-  return { fixes: pruneFixes(fixes, atMs - delayAt(delay, atMs) * 1000, atMs, settings), lags, delay };
+  return { fixes: pruneFixes(fixes, atMs - delayAt(delay, atMs) * 1000, atMs, settings, paused), lags, delay };
 }
 
 /** A fix as a state where it was reported. */
@@ -961,10 +1000,24 @@ function altitudeAt(a, b, u, spanS) {
 const CURVE_HEADING_MIN_MS = 0.05;
 
 /**
- * The state on the Hermite curve from fix `a` to fix `b` (its part `b.seg`) at the instant `tauMs`: the position on
- * the curve, its heading the curve's tangent, the speed and the vertical rate mixed linearly, `onGround` the nearer fix's.
+ * Whether an aircraft goes backwards from fix `a` to fix `b`: both on the ground and, at both, the reported direction
+ * more than PLAYBACK.reverseDeg away from where it goes (`a`'s may be unknown). The feed sends the heading of its nose
+ * on the ground when it has no track (ReadsbV2Parser.cs), so a push-back reports the opposite of its movement.
  */
-function curveState(a, b, tauMs, phase) {
+function movesBackwards(a, b, settings) {
+  const [x, y] = b.seg.chord;
+  if (a.onGround !== true || b.onGround !== true || !finite(b.trackDeg) || !(Math.hypot(x, y) >= MIN_CHORD_M)) return false;
+  const goesDeg = (Math.atan2(x, y) * 180) / Math.PI;
+  const away = deg => Math.abs(angleDiff(goesDeg, deg)) > settings.reverseDeg;
+  return away(b.trackDeg) && (!finite(a.trackDeg) || away(a.trackDeg));
+}
+
+/**
+ * The state on the Hermite curve from fix `a` to fix `b` (its part `b.seg`) at the instant `tauMs`: the position on
+ * the curve, its heading the curve's tangent (the reported ones mixed when it goes backwards, movesBackwards), the speed
+ * and the vertical rate mixed linearly, `onGround` the nearer fix's.
+ */
+function curveState(a, b, tauMs, phase, settings) {
   const { durationMs, chord, m0, m1 } = b.seg;
   const u = durationMs > 0 ? clamp01((tauMs - a.positionAt) / durationMs) : 1;
   const u2 = u * u;
@@ -982,12 +1035,13 @@ function curveState(a, b, tauMs, phase) {
   const spanS = durationMs / 1000;
   const [lon, lat] = fromEnu([a.lon, a.lat], [x, y]);
   const speed = spanS > 0 ? Math.hypot(dx, dy) / spanS : 0;
+  const alongCurve = speed >= CURVE_HEADING_MIN_MS && !movesBackwards(a, b, settings);
   return {
     lon,
     lat,
     altM: altitudeAt(a, b, u, spanS),
     gsMs: lerpOrNull(a.gsMs, b.gsMs, u),
-    trackDeg: speed >= CURVE_HEADING_MIN_MS ? normalizeDeg((Math.atan2(dx, dy) * 180) / Math.PI) : mixHeading(a.trackDeg, b.trackDeg, u),
+    trackDeg: alongCurve ? normalizeDeg((Math.atan2(dx, dy) * 180) / Math.PI) : mixHeading(a.trackDeg, b.trackDeg, u),
     vrateMs: lerpOrNull(a.vrateMs, b.vrateMs, u),
     onGround: u < 0.5 ? a.onGround === true : b.onGround === true,
     phase,
@@ -1011,7 +1065,7 @@ function historyBase(track, fixes, index, tauMs, config) {
   }
   const a = fixes[index];
   const b = fixes[index + 1];
-  if (b.seg?.kind === 'curve') return liveBase(curveState(a, b, tauMs, phaseOf(track, config)));
+  if (b.seg?.kind === 'curve') return liveBase(curveState(a, b, tauMs, phaseOf(track, config), playbackOf(config)));
   const incoming = () => ({ ...backFrom(b, (b.positionAt - tauMs) / 1000), phase: phaseOf(track, config) });
   let state = ladderOf({ ...track, lastFix: a }, tauMs, config)?.state ?? null;
   if (b.seg?.kind === 'gap') {
@@ -1203,7 +1257,8 @@ function handOver(prev, next, { drawn, target, targetOpacity = 1, atMs, limitM, 
  * A fix with playback: it joins the track's history (or starts one: nothing drawn, or no fix before) and D follows
  * its requirement sample; then what the track drew at `atMs` is handed over to what it draws now at the same instant.
  * A fix τ has not reached changes nothing drawn (no blend); one that comes after τ passed the fix before it (a late
- * fix) blends from where the aircraft was carried on, or snaps beyond the snap distance.
+ * fix) blends from where the aircraft was carried on, or snaps beyond the snap distance. With the render clock paused
+ * (`event.paused`) `atMs` is the instant it stands at, before the fix: it says nothing of how late the fix came.
  */
 function onPlaybackFix(prev, event, fix, atMs, config) {
   const settings = playbackOf(config);
@@ -1288,12 +1343,13 @@ function onTick(prev, event, config) {
 
 /**
  * The next state of a track (design F4), frozen; `prev` itself when the event changes nothing:
- * - `{ type: 'fix', fix, atMs, floorS? }`: a fix in the map's units (`{ lon, lat, altM, gsMs, trackDeg, vrateMs,
+ * - `{ type: 'fix', fix, atMs, floorS?, paused?, arrivedAt? }`: a fix in the map's units (`{ lon, lat, altM, gsMs, trackDeg, vrateMs,
  *   onGround, positionAt, trail? }`) received at `atMs`. One not newer than the last fix is ignored. Without playback the
  *   state drawn at `atMs` is compared with the fix carried on to `atMs`: more than 2 NM apart in the air or 150 m on
  *   the ground (where the fix is) snaps, with a fade-in and a new trail part; closer, it blends from the drawn state over
  *   1.5 s. With playback (onPlaybackFix) the fix joins the history, its requirement sample moves D (`floorS`: the class
- *   floor, delayFloorS), and what was drawn at `atMs` is compared with what is drawn now at the same instant.
+ *   floor, delayFloorS), and what was drawn at `atMs` is compared with what is drawn now at the same instant. `paused`:
+ *   the render clock stands still at `atMs` (no sample, D as it is); a first fix is then as late as `arrivedAt` says.
  * - `{ type: 'plan', trajectory, atMs, anchorFixAt? }`: the trajectory planned for the flight from `atMs` (a stand or
  *   a runway changed, or one rebuilt from the last fix; `meta.anchor` says which). It blends from the drawn state to
  *   where the new plan puts the aircraft, and snaps like a fix beyond the snap distance; a plan that puts it where it

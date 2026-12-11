@@ -178,17 +178,18 @@ function cancelledRow(row, atMs) {
 
 /**
  * Whether a sample of a track moves: it has a speed, a blend or a fade under way, or it is fading out; with playback
- * (10 December 2026) also while a fix still to be played back lies more than a metre from where it is drawn (`point`,
- * else its render), so a stopped aircraft about to set off keeps the frames going (handoff.js: movesAhead).
+ * (10 December 2026) also while a fix still to be played back lies more than a metre from where its track has it, so a
+ * stopped aircraft about to set off keeps the frames going (handoff.js: movesAhead). Judged from its render, never from
+ * the stand point an ELEVANT aircraft is drawn parked on (parkingOf): its still fixes are always off that one.
  */
-function moves(track, render, tMs, config, point = null) {
+function moves(track, render, tMs, config) {
   if (render === null) return false;
   if (finite(render.gsMs) && render.gsMs > MOVING_MS) return true;
   if (render.opacity < 1) return true;
   const blend = track?.blend;
   if (blend && tMs < blend.startMs + blend.durationMs) return true;
   if (finite(track?.snapAtMs) && tMs < track.snapAtMs + config.snapFadeS * 1_000) return true;
-  return movesAhead(track, tMs, point ?? [render.lon, render.lat], config);
+  return movesAhead(track, tMs, [render.lon, render.lat], config);
 }
 
 /**
@@ -472,19 +473,26 @@ export function createMotionStore({
     // The instant the read is handed over at (CN-18): the render clock's now, else the server's answer.
     const clockNow = clock?.now?.();
     const receivedAt = finite(clockNow) ? clockNow : null;
+    // «Pausar movimiento»: that now stands still while the reads go on, so it does not say how late a fix came (the
+    // server's answer does, for an aircraft's first one).
+    const paused = clock?.isPaused?.() === true;
+    const arrivedAt = paused && finite(picture?.serverTime) ? picture.serverTime : null;
 
     // Every fix of the picture on its aircraft's track, received now. Also when only the flights changed: a picture
     // read before the flights left the fix of an ELEVANT flight on other traffic's track, and the flight takes it now
     // (with the track other traffic had, when the flight's own draws nothing); a track that has the fix already keeps
     // it as it is (handoff.js: onFix).
-    // Playback: the class floor of D (handoff.js: delayFloorS), the same for every fix of this read.
-    const floorS = delayFloorS(tracks.values(), config);
-    for (const fix of owners.fixes) {
-      const { id, flight } = fixIdentity(fix, owners);
+    // Playback: the class floor of D (handoff.js: delayFloorS), the same for every fix of this read and only of the
+    // aircraft it brings: one gone from the picture, whose track is kept a while, delays nobody.
+    const named = owners.fixes.map(fix => ({ fix, ...fixIdentity(fix, owners) }));
+    const floorS = delayFloorS(named.map(({ id }) => tracks.get(id)), config, receivedAt ?? picture?.serverTime ?? null);
+    for (const { fix, id, flight } of named) {
       current.add(id);
       if (typeof fix.hex === 'string' && fix.hex !== '') hexIds.set(fix.hex.toLowerCase(), id);
       const fixAt = receivedAt ?? (finite(picture?.serverTime) ? picture.serverTime : fix.positionAt);
-      tracks.set(id, reduceTrack(claimedTrack(id, flight, fix, fixAt), { type: 'fix', fix, atMs: fixAt, floorS }, config));
+      tracks.set(id, reduceTrack(claimedTrack(id, flight, fix, fixAt), {
+        type: 'fix', fix, atMs: fixAt, floorS, paused, arrivedAt,
+      }, config));
     }
 
     // The runway in use for real flights (FINAL_VOTE): the arrivals on final of the newest picture that had any, while
@@ -663,7 +671,7 @@ export function createMotionStore({
         delayS: render.delayS,
         ahead: render.ahead,
       }),
-      moving: moves(track, render, tMs, config, [lon, lat]) || parked?.easing === true,
+      moving: moves(track, render, tMs, config) || parked?.easing === true,
     };
   }
 

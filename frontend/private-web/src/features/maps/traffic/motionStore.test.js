@@ -1001,6 +1001,61 @@ describe('playback of the real traffic in the store (10 December 2026)', () => {
     expect(delayOf(pair, 'a0b001')).toBeCloseTo(6.35, 6);
   });
 
+  it('an aircraft that left the picture, or went silent, delays nobody (the class floor)', () => {
+    const taxiing = (hex, northM) => fixS => groundAircraft(fixS, { hex, speedKt: 10,
+      where: destinationPoint(destinationPoint(TAXIWAY, 0, northM), 90, ktToMs(10) * (fixS + 40)) });
+    const [one, two, third] = [taxiing('a0b001', 0), taxiing('a0b002', 300), taxiing('a0b003', 600)];
+    // Reads every 2 s of fixes 3 s old. The third has no signal from 29 s to 43 s, reports twice more and then either
+    // leaves the picture (`silent` false) or stays in it with that last fix.
+    for (const silent of [false, true]) {
+      let renderNow = at(0);
+      const store = createMotionStore({ clock: { now: () => renderNow } });
+      const flights = noFlights(0);
+      const delayOf = hex => (renderNow - store.drawnInstantOfHex(hex, renderNow)) / 1_000;
+      for (let serverS = 2; serverS <= 160; serverS += 2) {
+        renderNow = at(serverS);
+        const fixS = serverS - 3;
+        const gone = fixS > 46;
+        const last = third(gone ? 46 : (fixS > 30 && fixS < 43 ? 29 : fixS));
+        store.ingest({ picture: pictureOf(serverS, [one(fixS), two(fixS), ...(gone && !silent ? [] : [last])]), flights });
+      }
+      // Its 14 s of silence asked for 14 + 3 s and the margin; its neighbours keep their own 2 + 3 s and the margin.
+      expect(delayOf('a0b003'), `silent ${silent}`).toBeCloseTo(17.6, 6);
+      expect(delayOf('a0b001'), `silent ${silent}`).toBeCloseTo(5.6, 6);
+      expect(delayOf('a0b002'), `silent ${silent}`).toBeCloseTo(5.6, 6);
+    }
+  });
+
+  it('«Pausar movimiento» changes no delay: resumed, an aircraft is as late as before and never past its data', () => {
+    let serverMs = at(0);
+    let pausedAtMs = null;
+    const clock = { now: () => pausedAtMs ?? serverMs, isPaused: () => pausedAtMs !== null };
+    const store = createMotionStore({ clock });
+    const flights = noFlights(0);
+    const item = { id: 'h:a0b001', kind: 'other' };
+    const fixAt = fixS => groundAircraft(fixS, { speedKt: 14,
+      where: destinationPoint(TAXIWAY, 90, ktToMs(14) * (fixS + 40)) });
+    let before = null;
+    let nextRead = 2;
+    for (let seconds = 0; seconds <= 160; seconds += 0.25) {
+      serverMs = at(seconds);
+      if (seconds === 40) {
+        [before] = store.sample([item], serverMs);
+        pausedAtMs = serverMs;
+      }
+      if (seconds === 100) pausedAtMs = null;
+      if (seconds >= nextRead) {
+        store.ingest({ picture: pictureOf(seconds, [fixAt(seconds - 4)]), flights });
+        nextRead += 2;
+      }
+      if (seconds < 100) continue;
+      const [drawn] = store.sample([item], clock.now());
+      expect(drawn.delayS, `${seconds} s`).toBe(before.delayS);
+      expect(drawn.ahead, `${seconds} s`).toBe(false);
+    }
+    expect(before.delayS).toBeCloseTo(6.6, 6);
+  });
+
   it('a rebuild from an aged fix waits for the instant drawn to leave the coast, and blends from where it was', () => {
     const { build, calls } = spied();
     const store = createMotionStore({ build });

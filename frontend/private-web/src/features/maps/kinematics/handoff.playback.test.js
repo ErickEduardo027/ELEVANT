@@ -288,6 +288,101 @@ describe('playback of the real traffic (10 December 2026)', () => {
     expect(PLAY.snapGroundM).toBe(150);
   });
 
+  it('a take-off or a landing roll read every 10 to 15 s is one movement, never a jump', () => {
+    // Along a runway from `v0` m/s at `accel` m/s²: between two fixes the speed changes by far more than 150 m's worth.
+    const rolls = [
+      ['a landing roll', 60, -2.5], ['a take-off', 5, 2.2], ['a slower take-off', 5, 1.8], ['a take-off from rest', 0, 2.2],
+    ];
+    for (const [name, v0, accel] of rolls) {
+      for (const gapS of [10, 12, 15]) {
+        const along = seconds => v0 * seconds + (accel * seconds * seconds) / 2;
+        const fixAt = seconds => {
+          const [lon, lat] = lonLat([along(seconds), 0]);
+          // The track of a fix at rest is noise.
+          const gsMs = v0 + accel * seconds;
+          return { lon, lat, altM: 12, gsMs, trackDeg: gsMs > 0 ? 90 : 213, vrateMs: 0, onGround: true, positionAt: s(seconds) };
+        };
+        // Read with the whole circle, 7 s late: played back late enough to have the next fix in time.
+        const { frames, track } = play([0, gapS].map(seconds => ({ fix: fixAt(seconds), atMs: s(seconds + 7) })), {
+          toMs: s(gapS + 25),
+        });
+        expect(track.fixes.at(-1), `${name}, ${gapS} s`).toMatchObject({ epoch: 0, seg: { kind: 'curve' } });
+        expect(frames.at(-1).drawn.drawnAt).toBeGreaterThan(s(gapS));
+        for (const { drawn } of frames) expect(drawn, `${name}, ${gapS} s`).toMatchObject({ trailEpoch: 0, opacity: 1 });
+      }
+    }
+    // An aircraft 400 m on from where either speed puts it is still a jump, however it speeds up.
+    const [lon, lat] = lonLat([900, 0]);
+    const seen = reduceTrack(createTrack({ id: 'h:4a1b2c' }), { type: 'fix', fix: taxiFix(0), atMs: s(3) }, PLAY);
+    const jumped = reduceTrack(seen, { type: 'fix', fix: { ...taxiFix(12), lon, lat, gsMs: 60 }, atMs: s(15) }, PLAY);
+    expect(jumped.fixes.at(-1)).toMatchObject({ epoch: 1, seg: { kind: 'break' } });
+  });
+
+  it('an aircraft pushed back keeps the heading of its nose, and goes nose first again when it taxies', () => {
+    // Stopped with its nose on 260°, pushed back at 2 m/s towards 80° from 10 s to 30 s, stopped, then taxiing on 260° at
+    // 5 m/s from 40 s. The feed sends the nose's heading all along.
+    const towards = [Math.sin((80 * Math.PI) / 180), Math.cos((80 * Math.PI) / 180)];
+    const fixAt = seconds => {
+      const pushedM = 2 * Math.min(20, Math.max(0, seconds - 10));
+      const taxiedM = 5 * Math.max(0, seconds - 40);
+      const [lon, lat] = lonLat(towards.map(axis => axis * (pushedM - taxiedM)));
+      const pushed = seconds > 10 && seconds < 30;
+      return {
+        lon, lat, altM: 12, gsMs: pushed ? 2 : (seconds > 40 ? 5 : 0), trackDeg: 260, vrateMs: 0, onGround: true, positionAt: s(seconds),
+      };
+    };
+    const { frames } = play(deliveries(fixAt, { toS: 60, lagOf: () => 3 }), { toMs: s(63) });
+    let pushed = 0;
+    for (const { drawn } of frames) {
+      expect(Math.abs(angleDiff(260, drawn.trackDeg)), `${secondsOf(drawn.drawnAt)} s`).toBeLessThan(1);
+      if (drawn.drawnAt > s(12) && drawn.drawnAt < s(28)) {
+        pushed += 1;
+        expect(haversineM(at(drawn), lonLat(towards.map(axis => axis * 2 * (secondsOf(drawn.drawnAt) - 10))))).toBeLessThan(0.5);
+      }
+    }
+    expect(pushed).toBeGreaterThan(200);
+    // A feed that sends the track of the movement is drawn along it, as any other movement.
+    const tracked = play(deliveries(seconds => ({ ...fixAt(seconds), trackDeg: 80 }), { fromS: 12, toS: 28, lagOf: () => 3 }),
+      { toMs: s(31) }).frames.filter(frame => frame.drawn.drawnAt >= s(12));
+    expect(tracked.length).toBeGreaterThan(50);
+    for (const { drawn } of tracked) expect(Math.abs(angleDiff(80, drawn.trackDeg))).toBeLessThan(1);
+  });
+
+  it('fixes that come while the render clock is paused change neither D nor what is drawn, and the history stays bounded', () => {
+    const pausedAt = s(40);
+    const { track: before } = play(deliveries(taxiFix, { toS: 40, lagOf: () => 4 }), { toMs: pausedAt });
+    const tauMs = drawnInstant(before, pausedAt, PLAY);
+    const still = renderTrack(before, pausedAt, PLAY);
+    // An hour of a fix every 2 s handed over at the same instant, the one the clock stands at.
+    let track = before;
+    const first = secondsOf(before.lastFix.positionAt) + 2;
+    for (let seconds = first; seconds <= first + 3_600; seconds += 2) {
+      track = reduceTrack(track, {
+        type: 'fix', fix: taxiFix(seconds), atMs: pausedAt, floorS: 24, paused: true, arrivedAt: s(seconds + 4),
+      }, PLAY);
+      expect(track.fixes.length).toBeLessThanOrEqual(PLAYBACK.keepFixes + 2);
+      expect(track.delay.toS).toBe(before.delay.toS);
+    }
+    expect(track.lags).toBe(before.lags);
+    expect(drawnInstant(track, pausedAt, PLAY)).toBe(tauMs);
+    expect(haversineM(at(renderTrack(track, pausedAt, PLAY)), at(still))).toBeLessThan(1e-6);
+    expect(track.lastFix).toBe(track.fixes.at(-1));
+    for (let index = 1; index < track.fixes.length; index += 1) {
+      expect(track.fixes[index].positionAt).toBeGreaterThan(track.fixes[index - 1].positionAt);
+    }
+    // Resumed, it is drawn where it was D ago, between two fixes it has.
+    const resumedAt = track.lastFix.positionAt + 4_000;
+    const resumed = renderTrack(track, resumedAt, PLAY);
+    expect(resumed).toMatchObject({ delayS: before.delay.toS, ahead: false, mode: 'live', opacity: 1 });
+    expect(haversineM(at(resumed), lonLat(taxiTruth(secondsOf(resumed.drawnAt)).xy))).toBeLessThan(0.5);
+    // An aircraft first seen while it is paused takes D from how late the server's answer brought it.
+    const seen = reduceTrack(createTrack({ id: 'h:6c7d8e' }), {
+      type: 'fix', fix: airFix(90), atMs: pausedAt, paused: true, arrivedAt: s(98),
+    }, PLAY);
+    expect(seen.delay.toS).toBe(PLAYBACK.airCapS);
+    expect(seen.delay.needS).toBeCloseTo(8 + PLAYBACK.firstFarS + PLAYBACK.marginS, 9);
+  });
+
   it('a stopped aircraft stands on one anchor, without the jitter of its fixes, and starts from it', () => {
     // Stopped for 30 s with fixes that wander up to 1.3 m (and tracks that mean nothing), then off east at 5 kt.
     const offMs = ktToMs(5);
