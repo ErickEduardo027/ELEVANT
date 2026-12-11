@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { problemMessage, problemReference, isConflict, isForbidden, isServerFailure } from './problemMessages';
+import {
+  problemMessage, problemReference, isConflict, isForbidden, isServerFailure, uncertainServerError,
+} from './problemMessages';
 import {
   COMMERCIAL_REQUEST_MESSAGES, airlinePermitMessage, commercialGovernanceMessage, commercialRequestMessage,
   contractDocumentMessage, contractLifecycleMessage, contractValidityMessage, provisioningMessage,
@@ -238,6 +240,20 @@ describe('createCommandKeyHolder', () => {
 
   it('uses random UUIDs by default', () => {
     expect(createCommandKeyHolder().keyFor('decide', {})).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+});
+
+describe('uncertainServerError', () => {
+  it('keeps what a write could not confirm after a 5xx, with the reference, as usted or tú', () => {
+    const outcome = 'No se pudo confirmar la emisión. Puede reintentar: la misma selección no duplica la factura.';
+    const options = { fallback: outcome, serverError: uncertainServerError(outcome) };
+    expect(problemMessage(Object.assign(failure(504), { traceId: '00-ab-01' }), {}, options)).toBe(
+      `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte con la referencia 00-ab-01.`);
+    expect(problemMessage(failure(503), {}, options)).toBe(
+      `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte.`);
+    expect(problemMessage(new TypeError('Failed to fetch'), {}, options)).toBe(outcome);
+    expect(uncertainServerError('Actualiza la lista.', { register: 'tu' })(null))
+      .toBe('Falló el servidor; no es tu conexión. Actualiza la lista. Si sigue, avisa a soporte.');
   });
 });
 

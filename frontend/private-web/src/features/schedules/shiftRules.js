@@ -157,6 +157,16 @@ export function shiftOverlaps(shift, others) {
   return found.sort((first, second) => first.start - second.start);
 }
 
+/**
+ * Whether an overlap of a shift's new hours was already there with its current ones: `current` are the `shiftOverlaps` of
+ * the shift as it is, and the same neighbour already took, at least, the whole stretch. Such an overlap is not made by
+ * the adjustment, which must not be refused for it: the server has no overlap rule, and the neighbour may be a past
+ * shift nobody can adjust.
+ */
+export function isEarlierOverlap(overlap, current) {
+  return current.some(item => item.shift === overlap.shift && item.start <= overlap.start && overlap.end <= item.end);
+}
+
 const DAY_LABEL = new Intl.DateTimeFormat('es-DO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** «lun, 5 ene» of an ISO date, as the weekly schedule heads its days; '' when it is not a date. */

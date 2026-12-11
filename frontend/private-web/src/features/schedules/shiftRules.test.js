@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_SHIFT_MINUTES, clockMinutes, clockText, formatShiftDuration, shiftDayLabel, shiftDurationMinutes,
+  MAX_SHIFT_MINUTES, clockMinutes, clockText, formatShiftDuration, isEarlierOverlap, shiftDayLabel,
+  shiftDurationMinutes,
   shiftDurationProblem, shiftEndNote, shiftEndsNextDay, shiftHoursProblem, shiftHoursText, shiftOverlapProblem,
   shiftOverlaps, shiftSpan, shiftWindowCoverage, spanMoment,
 } from './shiftRules';
@@ -216,5 +217,19 @@ describe('overlaps between one agent\'s shifts', () => {
     const [late] = shiftOverlaps(shift('2099-01-05', '20:00', '02:00'), [shift('2099-01-05', '22:00', '04:00')]);
     expect(shiftOverlapProblem(late)).toBe('Se solapa con el turno del lun, 5 ene (22:00–04:00): los dos coincidirían '
       + 'de 22:00 del lun, 5 ene a 02:00 del mar, 6 ene.');
+  });
+});
+
+describe('isEarlierOverlap', () => {
+  it('tells an overlap the shift already had from one the new hours make, lengthen or move', () => {
+    const night = shift('2099-01-05', '23:00', '08:00');
+    const overlap = start => shiftOverlaps(shift('2099-01-06', start, '16:00'), [night]);
+    const current = overlap('06:00');
+    expect(isEarlierOverlap(overlap('06:00')[0], current)).toBe(true);
+    expect(isEarlierOverlap(overlap('07:00')[0], current)).toBe(true);
+    expect(isEarlierOverlap(overlap('05:30')[0], current)).toBe(false);
+    expect(isEarlierOverlap(overlap('06:00')[0], overlap('09:00'))).toBe(false);
+    // The same stretch with another shift is a new overlap.
+    expect(isEarlierOverlap(shiftOverlaps(shift('2099-01-06', '06:00', '16:00'), [{ ...night }])[0], current)).toBe(false);
   });
 });

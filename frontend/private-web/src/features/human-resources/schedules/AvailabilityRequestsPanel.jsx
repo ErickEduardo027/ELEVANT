@@ -22,8 +22,8 @@ const ABSENCE_TYPES = new Set(['DayOff', 'Restriction']);
 // The answer does not say what was released, and OCC is only notified of each released operation (2-N06).
 const RELEASE_NOTICE = ' Si el agente tenía coberturas, operaciones sin iniciar o turnos en esos días, se liberaron; OCC recibe un aviso por cada operación liberada.';
 const AMENDMENT_NOTICES = {
-  Cancel: 'Ausencia cancelada. Lo que su aprobación liberó no vuelve: programe de nuevo lo que haga falta.',
-  Shorten: 'Ausencia acortada. Lo que su aprobación liberó no vuelve: programe de nuevo lo que haga falta.',
+  Cancel: 'Ausencia cancelada. Lo que su aprobación liberó no vuelve: programa de nuevo lo que haga falta.',
+  Shorten: 'Ausencia acortada. Lo que su aprobación liberó no vuelve: programa de nuevo lo que haga falta.',
 };
 const UNCERTAIN = 'No pudimos confirmar el resultado. Reintenta la misma acción.';
 
@@ -177,12 +177,12 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
       if (failure?.status === 401 || failure?.status === 403) {
         setAmending(null);
         deny(failure.status);
-      } else if (failure instanceof TypeError) {
-        setActionError('Revisa el motivo (al menos 5 caracteres) y el nuevo último día.');
       } else if (failure?.status >= 400 && failure?.status < 500) {
         setActionError(failureMessage(failure));
         if (failure.status === 409 || failure.status === 404) { setAmending(null); refresh(); }
       } else {
+        // The form checked the reason and the day before sending: an error without a status is an answer that never
+        // came (fetch rejects with a TypeError), never wrong data.
         setActionError(UNCERTAIN);
       }
     } finally {

@@ -82,6 +82,19 @@ const SHARED_MESSAGES = Object.freeze({
 /** Any register other than 'tu' keeps usted. */
 const sharedMessages = register => (register === 'tu' ? SHARED_MESSAGES.tu : SHARED_MESSAGES.usted);
 
+/**
+ * The `serverError` of problemMessage for a write: after a 5xx nobody knows whether it was saved, so the message keeps
+ * what the screen says about it (`outcome`, usually its `fallback`: what could not be confirmed and how to go on) between
+ * «it is not your connection» and the support line. Without it a 5xx only asks to try again.
+ *
+ * @param {string} outcome complete sentences, in the register of the screen.
+ * @param {{ register?: 'usted' | 'tu' }} [options]
+ * @returns {(reference: string | null) => string}
+ */
+export const uncertainServerError = (outcome, { register = 'usted' } = {}) => reference => (register === 'tu'
+  ? `Falló el servidor; no es tu conexión. ${outcome} Si sigue, avisa a soporte${withReference(reference)}.`
+  : `Falló el servidor; no es su conexión. ${outcome} Si sigue, avise a soporte${withReference(reference)}.`);
+
 const own = (messages, code) => typeof code === 'string' && Object.prototype.hasOwnProperty.call(messages, code);
 
 // What ASP.NET Core writes as traceId (W3C «00-…-01», «|abc.1.» or «0HN…:00000001»); anything else is never shown.
@@ -106,7 +119,8 @@ export function problemReference(error) {
  * the reference when it came); any other refusal (4xx); and only then `fallback`, for a call that got
  * no answer (network failure, no status, 408). `register: 'tu'` writes the shared messages as tú; the
  * area's messages are its own. `serverError` replaces the 5xx message: a text, or a function that
- * receives the reference (or `null`), for the screens with their own texts (es/en).
+ * receives the reference (or `null`), for the screens with their own texts (es/en) and for the writes that must say
+ * their result is uncertain (`uncertainServerError`).
  *
  * @param {unknown} error ElevantApiError or the error of a private-web adapter (`status`, `code`, `traceId`).
  * @param {Record<string, string>} [codeMessages]

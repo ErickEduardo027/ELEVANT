@@ -315,9 +315,11 @@ it('says which neighbouring shift new hours would overlap: the start for the day
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   const start = within(form).getByLabelText('Inicio');
   const end = within(form).getByLabelText('Fin');
-  // Tuesday's shift already starts before Monday's night shift ends.
+  // Tuesday's shift already starts before Monday's night shift ends; starting earlier lengthens the overlap.
+  await userEvent.clear(start);
+  await userEvent.type(start, '06:00');
   expect(within(form).getByRole('alert')).toHaveTextContent('Se solapa con el turno del lun, 5 ene (23:00–08:00): los dos '
-    + 'coincidirían de 07:00 a 08:00 del mar, 6 ene. Cambia las horas o ajusta ese turno.');
+    + 'coincidirían de 06:00 a 08:00 del mar, 6 ene. Cambia las horas o ajusta ese turno.');
   expect(start).toHaveAttribute('aria-invalid', 'true');
   expect(start).toHaveAccessibleDescription(expect.stringContaining('Se solapa con el turno del lun, 5 ene'));
   expect(end).not.toHaveAttribute('aria-invalid');
@@ -356,10 +358,76 @@ it('an overlap with a past shift only asks to change the hours: a past shift is 
   render(<WeeklyShiftEditor weekStart={weekStart} />);
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
-  expect(within(form).getByRole('alert')).toHaveTextContent('Se solapa con el turno del lun, 5 ene (23:00–08:00): los dos '
-    + 'coincidirían de 07:00 a 08:00 del mar, 6 ene. Cambia las horas.');
+  await userEvent.clear(within(form).getByLabelText('Inicio'));
+  await userEvent.type(within(form).getByLabelText('Inicio'), '06:00');
+  expect(within(form).getByRole('alert')).toHaveTextContent(/de 06:00 a 08:00 del mar, 6 ene\. Cambia las horas\.$/);
   // Monday is past: its shift has no «Ajustar».
   expect(screen.queryByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-05' })).not.toBeInTheDocument();
+});
+
+it('saves hours that leave an earlier overlap as it was, telling it: the server has no overlap rule (10-dic)', async () => {
+  businessToday.mockReturnValue('2099-01-06');
+  // Yesterday's night shift, which nobody can adjust, already ran into today's.
+  const mondayNight = { ...existing, id: 'sh-0', workDate: '2099-01-05', startsAtLocal: '23:00:00', endsAtLocal: '08:00:00',
+    block: 'Night', version: 'AAAAAAAAB9A=' };
+  getAllHumanResourcesShifts.mockResolvedValue([mondayNight, existing]);
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
+  const form = await screen.findByRole('form', { name: 'Ajustar horario' });
+  await userEvent.clear(within(form).getByLabelText('Fin'));
+  await userEvent.type(within(form).getByLabelText('Fin'), '18:00');
+  await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Refuerzo por vuelos retrasados');
+  expect(within(form).queryByRole('alert')).not.toBeInTheDocument();
+  expect(within(form).getByRole('status')).toHaveTextContent('Se solapa con el turno del lun, 5 ene (23:00–08:00): los dos '
+    + 'coincidirían de 07:00 a 08:00 del mar, 6 ene. Ya se solapaban antes de este ajuste: puedes guardarlo así.');
+  expect(within(form).getByLabelText('Inicio')).not.toHaveAttribute('aria-invalid');
+  const save = within(form).getByRole('button', { name: 'Guardar horario' });
+  expect(save).toBeEnabled();
+  await userEvent.click(save);
+  expect(adjustHumanResourcesShift).toHaveBeenCalledWith('sh-1', expect.objectContaining({ startsAtLocal: '07:00:00',
+    endsAtLocal: '18:00:00' }), expect.any(String));
+});
+
+it('never reads a lost answer or a server failure as wrong data (10-dic)', async () => {
+  // fetch rejects with a TypeError when no answer comes.
+  const lost = () => new TypeError('Failed to fetch');
+  recordHumanResourcesShift.mockRejectedValueOnce(lost());
+  removeHumanResourcesShift.mockRejectedValueOnce(lost());
+  adjustHumanResourcesShift.mockRejectedValueOnce(lost())
+    .mockRejectedValueOnce(Object.assign(new Error('HTTP 504'), { status: 504, traceId: '00-4bf92f35-01' }));
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-08' }));
+  const assign = await screen.findByRole('form', { name: 'Asignar turno' });
+  await userEvent.click(within(assign).getByRole('button', { name: 'Asignar turno' }));
+  expect(await within(assign).findByRole('alert')).toHaveTextContent('No pudimos confirmar si el turno quedó guardado. '
+    + 'Intenta de nuevo: un agente no recibe dos turnos el mismo día.');
+
+  await userEvent.click(screen.getByRole('button', { name: 'Quitar turno de Ana Ramp el 2099-01-06' }));
+  expect(await screen.findByText('No pudimos confirmar si el turno se quitó. Intenta de nuevo: la misma orden no se aplica '
+    + 'dos veces.')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
+  const form = await screen.findByRole('form', { name: 'Ajustar horario' });
+  await userEvent.clear(within(form).getByLabelText('Fin'));
+  await userEvent.type(within(form).getByLabelText('Fin'), '18:00');
+  await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Refuerzo por vuelos retrasados');
+  await userEvent.click(within(form).getByRole('button', { name: 'Guardar horario' }));
+  const uncertain = 'No pudimos confirmar el ajuste. Intenta de nuevo: el mismo envío no lo ajusta dos veces.';
+  expect((await within(form).findByRole('alert')).textContent).toBe(uncertain);
+  // After a 5xx the adjustment may be saved too: the message keeps saying that a retry is safe.
+  await userEvent.click(within(form).getByRole('button', { name: 'Guardar horario' }));
+  await vi.waitFor(() => expect(within(form).getByRole('alert').textContent).toBe('Falló el servidor; no es tu conexión. '
+    + `${uncertain} Si sigue, avisa a soporte con la referencia 00-4bf92f35-01.`));
+});
+
+it('counts the copies it could not confirm apart from those without access (10-dic)', async () => {
+  getAllHumanResourcesShifts.mockResolvedValueOnce([existing])
+    .mockResolvedValueOnce([{ ...existing, id: 'old-1', workDate: '2098-12-29' }, { ...existing, id: 'old-2', workDate: '2098-12-31' }]);
+  recordHumanResourcesShift.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce({ status: 403 });
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
+  expect(await screen.findByText('Semana copiada: 0 turnos creados, 2 omitidos (1 sin confirmar porque el servidor falló o no '
+    + 'respondió: copia la semana otra vez, 1 sin acceso, sin alcance o agente inactivo).')).toBeInTheDocument();
 });
 
 it('lists on the save button what «Ajustar horario» still needs, also hours that change nothing (10-dic)', async () => {

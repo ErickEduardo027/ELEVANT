@@ -10,10 +10,10 @@ import { getApprovedAbsences } from '../../../services/humanResourcesAvailabilit
 import { businessToday } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { HUMAN_RESOURCES_PROBLEMS } from '../../../services/humanResourcesProblems';
-import { problemMessage } from '../../../services/problemMessages';
+import { isServerFailure, problemMessage, uncertainServerError } from '../../../services/problemMessages';
 import { OCC_SHIFT_PRESETS } from '../../planning/components/occShiftPresets';
 import {
-  formatShiftDuration, shiftDayLabel, shiftDurationProblem, shiftEndNote, shiftHoursProblem, shiftOverlapProblem,
+  formatShiftDuration, isEarlierOverlap, shiftDayLabel, shiftDurationProblem, shiftEndNote, shiftHoursProblem, shiftOverlapProblem,
   shiftOverlaps,
 } from '../../schedules/shiftRules';
 import { addDays, toDateKey } from './mappers';
@@ -30,14 +30,22 @@ const withSeconds = value => (value.length === 5 ? `${value}:00` : value);
 // While a command runs every change of the week waits, and the screen says what it is waiting for.
 const WAIT = 'Espera a que termine para hacer otro cambio.';
 
-function problem(error) {
-  if (error instanceof TypeError) return 'Revisa los datos del turno.';
-  return problemMessage(error, HUMAN_RESOURCES_PROBLEMS, {
-    register: 'tu',
-    forbidden: 'Tu acceso no permite programar turnos en esa estación.',
-    fallback: 'No fue posible guardar el turno. Intenta de nuevo.',
-  });
-}
+// What each call of the week could not confirm. The forms check the data before sending, so an error without a status is
+// an answer that never came (fetch rejects with a TypeError), never wrong data; after a 5xx a write is as uncertain.
+const UNCONFIRMED = Object.freeze({
+  options: 'No pudimos consultar las estaciones del agente. Revisa la conexión y abre la celda otra vez.',
+  record: 'No pudimos confirmar si el turno quedó guardado. Intenta de nuevo: un agente no recibe dos turnos el mismo día.',
+  remove: 'No pudimos confirmar si el turno se quitó. Intenta de nuevo: la misma orden no se aplica dos veces.',
+  copy: 'No pudimos leer la semana anterior. Revisa la conexión e intenta de nuevo.',
+  adjust: 'No pudimos confirmar el ajuste. Intenta de nuevo: el mismo envío no lo ajusta dos veces.',
+});
+const READS = new Set(['options', 'copy']);
+
+const failureOptions = action => ({ register: 'tu', fallback: UNCONFIRMED[action],
+  ...(READS.has(action) ? {} : { serverError: uncertainServerError(UNCONFIRMED[action], { register: 'tu' }) }) });
+
+const problem = (error, action) => problemMessage(error, HUMAN_RESOURCES_PROBLEMS, {
+  ...failureOptions(action), forbidden: 'Tu acceso no permite programar turnos en esa estación.' });
 
 /** What «Ajustar horario» says besides the shared Gestión Humana codes (3-E). */
 const ADJUSTMENT_PROBLEMS = Object.freeze({
@@ -47,16 +55,8 @@ const ADJUSTMENT_PROBLEMS = Object.freeze({
   version_conflict: 'El turno cambió mientras lo editabas. Actualizamos la semana; revisa e intenta de nuevo.',
 });
 
-function adjustmentProblem(error) {
-  if (error instanceof TypeError) {
-    return 'Revisa las horas y el motivo: el turno dura como máximo 16 horas y el motivo tiene de 5 a 500 caracteres.';
-  }
-  return problemMessage(error, ADJUSTMENT_PROBLEMS, {
-    register: 'tu',
-    forbidden: 'Tu acceso no permite ajustar turnos en esa estación.',
-    fallback: 'No fue posible ajustar el turno. Intenta de nuevo: el mismo envío no lo ajusta dos veces.',
-  });
-}
+const adjustmentProblem = error => problemMessage(error, ADJUSTMENT_PROBLEMS, {
+  ...failureOptions('adjust'), forbidden: 'Tu acceso no permite ajustar turnos en esa estación.' });
 
 /** The approved absence of an agent on a date, if any (both dates included). */
 function absenceOn(absences, rampProfileId, date) {
@@ -70,6 +70,10 @@ const shiftsOf = (shifts, rampProfileId) => (shifts ?? []).filter(item => item.r
 /** What to do about an overlap: a shift of today or later can be adjusted from its cell, a past one cannot. */
 const overlapFix = (overlap, today, change) =>
   `${shiftOverlapProblem(overlap)} ${overlap.shift.workDate >= today ? `${change} o ajusta ese turno.` : `${change}.`}`;
+
+/** An overlap the shift already had before the adjustment: it is told, and the hours can be saved. */
+const earlierOverlapNote = (overlap, today) => `${shiftOverlapProblem(overlap)} Ya se solapaban antes de este ajuste: ${
+  overlap.shift.workDate >= today ? 'puedes guardarlo, o corregir las horas de uno de los dos.' : 'puedes guardarlo así.'}`;
 
 /**
  * Weekly shift editor for Gestión Humana (ADR-0026): one row per ramp agent, one cell per day.
@@ -142,7 +146,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       // Someone programmed that day meanwhile (the server would answer shift_day_taken): the week is read again.
       if (options.hasShift === true) setLocalRevision(value => value + 1);
     } catch (error) {
-      setCell({ agent, date, status: 'error', message: problem(error) });
+      setCell({ agent, date, status: 'error', message: problem(error, 'options') });
     }
   }
 
@@ -157,7 +161,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       setNotice(`Turno ${preset.label} asignado a ${cell.agent.agentName} el ${cell.date}.`);
       onChanged?.();
     } catch (error) {
-      setCell(current => ({ ...current, message: problem(error) }));
+      setCell(current => ({ ...current, message: problem(error, 'record') }));
       if (error?.status === 409) setLocalRevision(value => value + 1);
     } finally {
       setWorking('');
@@ -174,7 +178,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       setNotice(`Turno del ${shift.workDate} de ${shift.agentName} eliminado.`);
       onChanged?.();
     } catch (error) {
-      setNotice(problem(error));
+      setNotice(problem(error, 'remove'));
       // The shift changed, is past or is still worked: the week is read again.
       if (error?.status === 409 || error?.status === 404) setLocalRevision(value => value + 1);
     } finally {
@@ -230,6 +234,7 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
       let absent = 0;
       let occupied = 0;
       let overlapping = 0;
+      let unconfirmed = 0;
       let other = 0;
       for (const shift of previous) {
         const date = toDateKey(addDays(new Date(`${shift.workDate}T12:00:00`), 7));
@@ -248,18 +253,21 @@ export default function WeeklyShiftEditor({ weekStart, revision = 0, onChanged }
         } catch (error) {
           if (error?.code === 'shift_on_approved_absence') absent++;
           else if (error?.code === 'shift_day_taken') occupied++;
+          // No answer, or a server failure: the shift may be saved or not; copying again only fills the free days.
+          else if (typeof error?.status !== 'number' || isServerFailure(error)) unconfirmed++;
           else other++;
         }
       }
-      const skipped = absent + occupied + overlapping + other;
+      const skipped = absent + occupied + overlapping + unconfirmed + other;
       const details = [absent && `${absent} por ausencia aprobada`, occupied && `${occupied} por día ocupado o pasado`,
         overlapping && `${overlapping} por solaparse con otro turno del agente`,
+        unconfirmed && `${unconfirmed} sin confirmar porque el servidor falló o no respondió: copia la semana otra vez`,
         other && `${other} sin acceso, sin alcance o agente inactivo`].filter(Boolean).join(', ');
       setNotice(previous.length === 0 ? 'La semana anterior no tiene turnos.'
         : `Semana copiada: ${created} turnos creados${skipped ? `, ${skipped} omitidos (${details})` : ''}.`);
       onChanged?.();
     } catch (error) {
-      setNotice(problem(error));
+      setNotice(problem(error, 'copy'));
     } finally {
       setWorking('');
     }
@@ -447,7 +455,7 @@ function hoursReason(startsAtLocal, endsAtLocal) {
  * «Ajustar horario» of one shift (3-E): the new local start and end (an end before the start finishes the next day)
  * and the reason the audit keeps. Each field says what the server would refuse (equal times, more than 16 hours) and
  * which neighbouring shift of the agent the new hours would overlap: the start for the shift of the day before, the end
- * for the next day's. The button says why it waits, also when the hours are the ones the shift already has.
+ * for the next day's. An overlap the shift already had, not lengthened, is a warning that stops nothing. The button says why it waits, also when the hours are the ones the shift already has.
  */
 function ShiftAdjustmentForm({ adjusting, agentShifts, today, working, onSave, onChange, onCancel }) {
   const { shift, startsAtLocal, endsAtLocal } = adjusting;
@@ -458,15 +466,17 @@ function ShiftAdjustmentForm({ adjusting, agentShifts, today, working, onSave, o
   const overlapId = index => `${ids}-overlap-${index}`;
   const durationProblem = shiftDurationProblem(startsAtLocal, endsAtLocal);
   const endNote = shiftEndNote(startsAtLocal, endsAtLocal);
+  const current = shiftOverlaps(shift, agentShifts);
   const overlaps = durationProblem ? [] : shiftOverlaps({ id: shift.id, workDate: shift.workDate, startsAtLocal,
-    endsAtLocal }, agentShifts);
+    endsAtLocal }, agentShifts).map(overlap => ({ ...overlap, earlier: isEarlierOverlap(overlap, current) }));
+  const broken = overlaps.filter(overlap => !overlap.earlier);
   const unchanged = startsAtLocal === time(shift.startsAtLocal) && endsAtLocal === time(shift.endsAtLocal);
   const reasons = [
     working && `${working} ${WAIT}`,
     !startsAtLocal && 'Escribe la hora de inicio.',
     !endsAtLocal && 'Escribe la hora de fin.',
     hoursReason(startsAtLocal, endsAtLocal),
-    ...overlaps.map(overlap => `Corrige las horas: se solapan con el turno del ${shiftDayLabel(overlap.shift.workDate)}.`),
+    ...broken.map(overlap => `Corrige las horas: se solapan con el turno del ${shiftDayLabel(overlap.shift.workDate)}.`),
     unchanged && 'Cambia el inicio o el fin: ese ya es el horario del turno.',
     !validReason(adjusting.reason) && 'Escribe el motivo del ajuste (de 5 a 500 caracteres).',
   ];
@@ -474,8 +484,8 @@ function ShiftAdjustmentForm({ adjusting, agentShifts, today, working, onSave, o
   const describers = (field, own) => [durationProblem && hoursId, ...own,
     ...overlaps.map((overlap, index) => (overlap.before === (field === 'start') ? overlapId(index) : null))]
     .filter(Boolean).join(' ') || undefined;
-  const startInvalid = Boolean(durationProblem) || overlaps.some(overlap => overlap.before);
-  const endInvalid = Boolean(durationProblem) || overlaps.some(overlap => !overlap.before);
+  const startInvalid = Boolean(durationProblem) || broken.some(overlap => overlap.before);
+  const endInvalid = Boolean(durationProblem) || broken.some(overlap => !overlap.before);
 
   function submit(event) {
     event.preventDefault();
@@ -501,9 +511,10 @@ function ShiftAdjustmentForm({ adjusting, agentShifts, today, working, onSave, o
       </div>
       {durationProblem && <p id={hoursId} role="alert" className="sm:col-span-4 text-xs font-medium text-status-danger">{durationProblem}</p>}
       {endNote && <p id={endNoteId} className="sm:col-span-4 text-xs text-text-secondary-light">{endNote}</p>}
-      {overlaps.map((overlap, index) => <p key={overlap.shift.id ?? index} id={overlapId(index)} role="alert"
-        className="sm:col-span-4 text-xs font-medium text-status-danger">
-        {overlapFix(overlap, today, 'Cambia las horas')}</p>)}
+      {overlaps.map((overlap, index) => <p key={overlap.shift.id ?? index} id={overlapId(index)}
+        role={overlap.earlier ? 'status' : 'alert'} className={`sm:col-span-4 text-xs font-medium ${overlap.earlier
+          ? 'text-status-warning' : 'text-status-danger'}`}>
+        {overlap.earlier ? earlierOverlapNote(overlap, today) : overlapFix(overlap, today, 'Cambia las horas')}</p>)}
       <p className="sm:col-span-4 text-xs text-text-secondary-light">El nuevo horario debe seguir cubriendo las posiciones
         y operaciones del agente y dura como máximo 16 horas.</p>
       <div className="flex flex-wrap items-center gap-2 sm:col-span-4">
