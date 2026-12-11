@@ -35,6 +35,17 @@ function shorteningRange(item, today) {
   return min <= max ? { min, max } : null;
 }
 
+/**
+ * What the shared client would refuse of an amendment, checked before sending it (10-dic): the fields only check it in
+ * part, because `minLength` also counts the spaces around the reason, and the client refuses with a TypeError, like an
+ * answer that never came. '' when it can be sent.
+ */
+function amendmentProblem({ action, endsOn, reason }) {
+  if (action === 'Shorten' && !endsOn) return 'Elige el nuevo último día.';
+  return reason.length < 5 || reason.length > 1000
+    ? 'Revisa el motivo: de 5 a 1000 caracteres, sin contar los espacios del principio y del final.' : '';
+}
+
 const failureMessage = failure => problemMessage(failure, HUMAN_RESOURCES_PROBLEMS, { register: 'tu', fallback: UNCERTAIN });
 
 export default function AvailabilityRequestsPanel({ from, to, revision = 0,
@@ -162,6 +173,11 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
     if (busyId || !amending || amending.id !== item.id) return;
     const command = { action: amending.action, endsOn: amending.action === 'Shorten' ? amending.endsOn : null,
       reason: amending.reason.trim(), expectedVersion: item.version };
+    const refused = amendmentProblem(command);
+    if (refused) {
+      setActionError(refused);
+      return;
+    }
     setBusyId(item.id);
     setActionError('');
     try {
@@ -181,8 +197,8 @@ export default function AvailabilityRequestsPanel({ from, to, revision = 0,
         setActionError(failureMessage(failure));
         if (failure.status === 409 || failure.status === 404) { setAmending(null); refresh(); }
       } else {
-        // The form checked the reason and the day before sending: an error without a status is an answer that never
-        // came (fetch rejects with a TypeError), never wrong data.
+        // amendmentProblem checked the reason and the day before sending: an error without a status is an answer that
+        // never came (fetch rejects with a TypeError), never wrong data.
         setActionError(UNCERTAIN);
       }
     } finally {

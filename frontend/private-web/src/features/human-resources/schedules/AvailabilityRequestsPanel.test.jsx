@@ -361,6 +361,20 @@ describe('approved absences (2-N22)', () => {
     expect(keys).toEqual([keys[0], keys[0], keys[0]]);
   });
 
+  it.each(['ok   ', '     '])('explains a reason too short without its spaces (%j) and sends nothing (10-dic)', async reason => {
+    getHumanResourcesAvailabilityRequests.mockResolvedValue(page([approved(-2, 4)]));
+    const user = userEvent.setup();
+    render(<AvailabilityRequestsPanel from={from} to={to} revision={0} />);
+    await user.click(await screen.findByRole('button', { name: 'Acortar ausencia' }));
+    const form = screen.getByRole('form', { name: 'Acortar la ausencia de Riley Ramp' });
+    await user.type(within(form).getByRole('textbox', { name: 'Motivo del cambio' }), reason);
+    await user.click(within(form).getByRole('button', { name: 'Confirmar nuevo último día' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Revisa el motivo: de 5 a 1000 caracteres, sin contar los espacios del principio y del final.');
+    expect(screen.queryByText(/No pudimos confirmar/)).not.toBeInTheDocument();
+    expect(amendHumanResourcesAvailabilityRequest).not.toHaveBeenCalled();
+  });
+
   it('offers nothing on an absence that ended, on a shift change or without the decide permission', async () => {
     getHumanResourcesAvailabilityRequests.mockResolvedValueOnce(page([approved(-5, -1),
       { ...approved(3, 4, 'ShiftChange'), id: '50000000-0000-7000-8000-000000000082' }]));
