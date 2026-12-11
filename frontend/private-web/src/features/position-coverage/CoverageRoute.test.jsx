@@ -167,8 +167,8 @@ it('retries with the same key a coverage the board already shows, after an answe
   expect(within(form).getByRole('combobox', { name: 'Agente' })).toHaveValue('');
   // The cleared form has nothing to send: the keyboard goes on from its top, not from the top of the page.
   expect(submit).toBeDisabled();
+  await waitFor(() => expect(submit).not.toHaveFocus());
   expect(form).toContainElement(document.activeElement);
-  expect(submit).not.toHaveFocus();
 });
 
 it('says when the account cannot see the coverage instead of offering a retry', async () => {
@@ -828,6 +828,29 @@ describe('the form follows the assignment rules before it is sent (CN-11)', () =
     expect(within(form).queryByRole('combobox', { name: 'Mentor' })).toBeNull();
   });
 
+  it('starts over with another agent when a re-read no longer lists the one chosen', async () => {
+    const lucia = { ...four.agents[1], agentId: 'ag-3', name: 'Lucía Ramp' };
+    const three = { ...four, agents: [...four.agents, lucia] };
+    // Gestión Humana removed Riley's shift meanwhile: the read after the refusal no longer lists them.
+    loadOccCoverage.mockResolvedValueOnce(three).mockResolvedValue({ ...three, agents: three.agents.slice(1) });
+    createOccCoverage.mockRejectedValueOnce(Object.assign(new Error('La cobertura no cumple las reglas de asignación.'),
+      { status: 422, code: 'coverage_rejected', reasons: ['shift_not_covering'], missingPermits: [] }));
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const field = choose(form, 'Agente', 'Riley Ramp');
+    choose(form, 'Mentor', 'Mateo Ramp');
+    for (const code of ['A1', 'A2']) fireEvent.click(within(form).getByRole('button', { name: code }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Asignar posiciones' }));
+    await waitFor(() => expect(field).toHaveValue(''));
+    // The refusal and what was chosen for Riley stay until someone else is chosen.
+    expect(within(form).getByText(/^No se asignaron las posiciones A1, A2 a Riley Ramp/)).toBeInTheDocument();
+    expect(within(form).getByText('Posiciones (2/3)')).toBeInTheDocument();
+    choose(form, 'Agente', 'Lucía Ramp');
+    expect(within(form).getByText('Posiciones (0/3)')).toBeInTheDocument();
+    expect(within(form).queryByRole('combobox', { name: 'Mentor' })).toBeNull();
+    expect(within(form).queryByText(/^No se asignaron las posiciones/)).toBeNull();
+  });
+
   it('keeps a valid selection after a refused assignment', async () => {
     // Mateo drives: with a vehicle, three stands are his to take.
     const licensed = { ...four, agents: [agent, { ...four.agents[1], hasDriverLicense: true }] };
@@ -1196,6 +1219,47 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     expect(refusal).not.toHaveTextContent('Otra persona ya cubre alguna de esas posiciones. Márcalo como refuerzo');
   });
 
+  it('keeps the keyboard in the form when the read after a refusal disables «Asignar posiciones»', async () => {
+    const taken = { ...seniorBoard, coverages: [lucia(['A01'], '2026-08-19T11:00:00Z', '2026-08-19T15:00:00Z')] };
+    let readAgain;
+    loadOccCoverage.mockResolvedValueOnce(seniorBoard).mockReturnValueOnce(new Promise(resolve => { readAgain = resolve; }));
+    createOccCoverage.mockRejectedValueOnce(refused(['stand_taken']));
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const submit = within(form).getByRole('button', { name: 'Asignar posiciones' });
+    choose(form, 'Agente', 'Riley Ramp');
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    act(() => submit.focus());
+    fireEvent.click(submit);
+    await within(form).findByText('No se asignó la posición A1 a Riley Ramp (06:00–14:00).');
+    await waitFor(() => expect(loadOccCoverage).toHaveBeenCalledTimes(2));
+    // Until the read comes the button can still be pressed, so it keeps the focus.
+    expect(submit).toBeEnabled();
+    expect(submit).toHaveFocus();
+    await act(async () => readAgain(taken));
+    expect(submit).toBeDisabled();
+    expect(submit).not.toHaveFocus();
+    expect(form).toContainElement(document.activeElement);
+  });
+
+  it('leaves the focus where the person took it while the read after a refusal was on its way', async () => {
+    const taken = { ...seniorBoard, coverages: [lucia(['A01'], '2026-08-19T11:00:00Z', '2026-08-19T15:00:00Z')] };
+    let readAgain;
+    loadOccCoverage.mockResolvedValueOnce(seniorBoard).mockReturnValueOnce(new Promise(resolve => { readAgain = resolve; }));
+    createOccCoverage.mockRejectedValueOnce(refused(['stand_taken']));
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    const submit = within(form).getByRole('button', { name: 'Asignar posiciones' });
+    act(() => submit.focus());
+    takeA1(form);
+    await within(form).findByText('No se asignó la posición A1 a Riley Ramp (06:00–14:00).');
+    const from = within(form).getByLabelText('Desde');
+    act(() => from.focus());
+    await act(async () => readAgain(taken));
+    expect(submit).toBeDisabled();
+    expect(from).toHaveFocus();
+  });
+
   it('says the agent has no shift that day when the server finds none', async () => {
     loadOccCoverage.mockResolvedValue(seniorBoard);
     createOccCoverage.mockRejectedValueOnce(refused(['shift_not_covering']));
@@ -1277,7 +1341,7 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
     expect(notice.closest('[data-occ-toasts]')).toHaveAttribute('data-placement', 'workArea');
     expect(within(day).queryByRole('button', { name: 'Liberar' })).toBeNull();
     // The button that asked is gone with its row: the keyboard goes on from the list, not from the top of the page.
-    expect(within(day).getByRole('group', { name: 'Coberturas del día' })).toHaveFocus();
+    await waitFor(() => expect(within(day).getByRole('group', { name: 'Coberturas del día' })).toHaveFocus());
   });
 
   it('says on which day a coverage of the day ends when it crosses midnight', async () => {
@@ -1395,7 +1459,7 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       expect(max).toHaveValue(4);
       expect(save).toHaveAccessibleDescription('No hay cambios que guardar.');
       // «Guardar reglas», disabled now, held the focus: it goes on from the panel's field.
-      expect(max).toHaveFocus();
+      await waitFor(() => expect(max).toHaveFocus());
     });
 
     it('keeps the drafts of the other panels when the terminal rules change', async () => {
@@ -1462,11 +1526,14 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       expect(removeOccStandConstraint).toHaveBeenCalledWith('c-1', '2026-08-19');
       expect(screen.queryByRole('alertdialog')).toBeNull();
       // «Quitar» left with its rule: the keyboard stays in the panel.
-      expect(combined).toContainElement(document.activeElement);
+      await waitFor(() => expect(combined).toContainElement(document.activeElement));
     });
 
     it('says when a rule could not be added because an identical one appeared meanwhile', async () => {
-      loadOccCoverage.mockResolvedValue(board);
+      const rule = { id: 'c-1', standId: 's-A01', standCode: 'A01', affectedStandId: 's-A02', affectedStandCode: 'A02',
+        kind: 'Cancels' };
+      let readAgain;
+      loadOccCoverage.mockResolvedValueOnce(board).mockReturnValueOnce(new Promise(resolve => { readAgain = resolve; }));
       addOccStandConstraint.mockRejectedValueOnce(Object.assign(new Error('Los datos cambiaron mientras trabajabas. Se '
         + 'actualizó la vista; inténtalo de nuevo.'), { status: 409, code: 'version_conflict', reasons: [] }));
       render(<CoverageRoute />);
@@ -1474,10 +1541,53 @@ describe('nothing left unsaid: buttons, named refusals, messages and states (10-
       const combined = screen.getByRole('region', { name: 'Posiciones combinadas' });
       fireEvent.change(within(combined).getByRole('combobox', { name: 'Si se ocupa' }), { target: { value: 's-A01' } });
       fireEvent.change(within(combined).getByRole('combobox', { name: 'entonces' }), { target: { value: 's-A02' } });
-      fireEvent.click(within(combined).getByRole('button', { name: 'Añadir regla' }));
+      const add = within(combined).getByRole('button', { name: 'Añadir regla' });
+      act(() => add.focus());
+      fireEvent.click(add);
       expect(await within(combined).findByRole('alert')).toHaveTextContent('No se añadió la regla: ya existe una igual o '
         + 'los datos cambiaron mientras trabajabas. Se actualizó la vista.');
       await waitFor(() => expect(loadOccCoverage).toHaveBeenCalledTimes(2));
+      // The read brings that rule and disables the button that held the focus: the keyboard stays in the panel.
+      expect(add).toHaveFocus();
+      await act(async () => readAgain({ ...board, constraints: [rule] }));
+      expect(add).toBeDisabled();
+      expect(add).not.toHaveFocus();
+      expect(combined).toContainElement(document.activeElement);
+    });
+
+    it('keeps the keyboard in the panel when another seat saved the same rules or changed the stand meanwhile', async () => {
+      const conflict = () => Object.assign(new Error('Los datos cambiaron mientras trabajabas.'),
+        { status: 409, code: 'version_conflict', reasons: [] });
+      const four = { ...board, terminals: [{ ...terminalA, maxStandsPerAgent: 4 }, terminalB] };
+      const reads = [];
+      loadOccCoverage.mockResolvedValueOnce(board).mockImplementation(() => new Promise(resolve => { reads.push(resolve); }));
+      updateOccTerminalRules.mockRejectedValueOnce(conflict());
+      updateOccStandAttributes.mockRejectedValueOnce(conflict());
+      render(<CoverageRoute />);
+      await openConfiguration();
+      const rules = screen.getByRole('region', { name: 'Reglas de la terminal' });
+      const max = within(rules).getByLabelText('Máximo de posiciones por agente');
+      const save = within(rules).getByRole('button', { name: 'Guardar reglas' });
+      fireEvent.change(max, { target: { value: '4' } });
+      act(() => save.focus());
+      fireEvent.click(save);
+      await within(rules).findByRole('alert');
+      expect(save).toHaveFocus();
+      await act(async () => reads[0](four));
+      expect(save).toHaveAccessibleDescription('No hay cambios que guardar.');
+      expect(max).toHaveFocus();
+      // The row starts again from the stand's new version, and its «Guardar» goes away with the draft.
+      const stands = screen.getByRole('region', { name: 'Atributos de las posiciones' });
+      fireEvent.click(within(within(stands).getByText('A1').closest('tr')).getByLabelText('Remota'));
+      const saveRow = within(stands).getByRole('button', { name: 'Guardar' });
+      act(() => saveRow.focus());
+      fireEvent.click(saveRow);
+      await within(stands).findByRole('alert');
+      expect(saveRow).toHaveFocus();
+      await act(async () => reads[1]({ ...four,
+        stands: [stand('A01', 't-a', { version: 'v-A01-b' }), ...board.stands.slice(1)] }));
+      expect(saveRow).not.toBeInTheDocument();
+      expect(stands).toContainElement(document.activeElement);
     });
   });
 });
@@ -1566,6 +1676,16 @@ describe('a link opens the screen on its date, terminal and agent (10-dic)', () 
     expect(within(form).getByRole('button', { name: 'Asignar posiciones' })).toHaveAccessibleDescription(/Elige un agente\./);
     choose(form, 'Agente', 'Riley Ramp');
     expect(within(form).queryByText(/El enlace pedía/)).toBeNull();
+  });
+
+  it('keeps the stands ticked first when the agent of the link was never listed', async () => {
+    open('?agent=ag-9');
+    loadOccCoverage.mockResolvedValue(seniorBoard);
+    render(<CoverageRoute />);
+    const form = await screen.findByRole('form', { name: 'Asignar posiciones' });
+    fireEvent.click(within(form).getByRole('button', { name: 'A1' }));
+    choose(form, 'Agente', 'Riley Ramp');
+    expect(within(form).getByText('Posiciones (1/3)')).toBeInTheDocument();
   });
 
   it('says the rule of the list when the board does not say who has no shift (an API before 10-dic)', async () => {

@@ -256,7 +256,8 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   const coveredId = useId();
   const stands = board.stands.filter(stand => stand.terminalId === terminal.terminalId && stand.isActive);
   const [agentId, setAgentId] = useState(initialAgentId);
-  // Whose stands, mentor and vehicle are on the form while «Agente» is left empty (chooseAgent).
+  // Whose stands, mentor and vehicle are on the form: the last agent it showed as chosen, also once «Agente» is empty
+  // (a text that names no one, or a re-read that no longer lists them). Nobody until then, and after a success.
   const [draftAgentId, setDraftAgentId] = useState('');
   const [picked, setSelected] = useState([]);
   const [mentorId, setMentorId] = useState('');
@@ -271,12 +272,15 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   const creation = useRef(createCommandKeyHolder());
   // The last command sent, while its answer is unknown: what `creation` keeps its key for.
   const [unanswered, setUnanswered] = useState(null);
-  // «Asignar posiciones» has nothing to send after a success: the keyboard goes on from the top of the form.
+  // «Asignar posiciones» has nothing to send after a success, and may not be pressed again after a refusal whose
+  // re-read says why: the keyboard goes on from the top of the form.
   const topRef = useRef(null);
   useFocusFallback(busy, topRef);
   // An agent or a mentor a re-read no longer lists is no longer chosen: the form never sends what it does not show.
   const agent = board.agents.find(item => item.agentId === agentId) ?? null;
   const chosenAgentId = agent ? agentId : '';
+  // Adjusted while rendering: an agent of a link the board never listed had nothing chosen for them.
+  if (agent && draftAgentId !== agentId) setDraftAgentId(agentId);
   const chosenMentorId = board.agents.some(item => item.agentId === mentorId && item.agentId !== chosenAgentId)
     ? mentorId : '';
   const max = terminal.maxStandsPerAgent;
@@ -312,11 +316,9 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
   });
   // Another agent starts over: their stands and mentor are chosen for them, never carried from the previous agent.
   // The first choice of an agent keeps the stands already ticked, and the hours stay: they chose the list. An empty
-  // field (a text typed to look someone up that names no one) is no other agent: the same one again finds it all there.
+  // field is no other agent, whatever emptied it (draftAgentId): the same one again finds it all there.
   const chooseAgent = id => {
-    const previous = chosenAgentId || draftAgentId;
-    setDraftAgentId(id ? '' : previous);
-    if (id && previous && id !== previous) {
+    if (id && draftAgentId && id !== draftAgentId) {
       setSelected([]);
       setMentorId('');
       setVehicle('');
@@ -341,7 +343,7 @@ function CoverageForm({ board, terminal, date: shownDate, initialAgentId = '', o
       // The next coverage starts from nothing, its hours included: some hours of reinforcement never carry over to an
       // agent who takes the whole shift.
       setSelected([]); setMentorId(''); setVehicle(''); setReinforcement(false); setAgentId('');
-      setFrom(''); setUntil(''); setUnanswered(null);
+      setDraftAgentId(''); setFrom(''); setUntil(''); setUnanswered(null);
       onLinkUsed?.();
       onDone(result, notice);
     } catch (failure) {
