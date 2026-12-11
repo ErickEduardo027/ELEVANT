@@ -3966,8 +3966,13 @@ que redactan sus errores con el módulo compartido
 
 - Un `5xx` sin código del área dice «Falló el servidor; no es su conexión.
   Intente de nuevo y, si sigue, avise a soporte.». Si la Problem Details trae un
-  `traceId` con forma de identificador, añade «con la referencia …». Las
-  pantallas que piden `register: 'tu'` lo dicen en tú.
+  `traceId` con forma de identificador, añade «con la referencia …», salvo en
+  los servicios que lo descartan (ver «Brechas conocidas»). Las pantallas que
+  piden `register: 'tu'` lo dicen en tú.
+- Tras un `5xx` no se sabe si una escritura quedó guardada. El ajuste del
+  horario semanal, las altas y bajas de turnos, y la liberación y el relevo de
+  Planificación lo siguen diciendo, con lo que protege el reintento. Las
+  pantallas del módulo compartido usan para eso `uncertainServerError`.
 - «Revise la conexión e intente de nuevo» queda para la llamada sin respuesta:
   un fallo de red, un error sin estado o un `408`.
 - El `412` se explica como un registro que cambió; el `422`, como datos que
@@ -4002,12 +4007,26 @@ esperan sus datos la página ya muestra la carga o el error.
 
 **Los horarios se validan en el campo antes de enviar.** El horario semanal de
 Gestión Humana avisa del solape con el turno del día anterior o del siguiente,
-del cruce de la medianoche y de más de 16 horas. Planificación avisa en el turno
+del cruce de la medianoche y de más de 16 horas. Al ajustar un turno, solo
+bloquea el solape que el cambio crea o alarga: el que ya existía se avisa y se
+puede guardar, porque el servidor no tiene esa regla y un turno pasado no se
+puede corregir. Un fallo de red en el horario semanal o en las ausencias ya no
+se lee como datos mal escritos. Planificación avisa en el turno
 del día y en las horas del vuelo. Las reglas compartidas viven en
 [`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js).
 
 **Brechas conocidas.**
 
+- La referencia para soporte no aparece en Revisión, cobertura, incidencias ni
+  chárteres de Finanzas, aunque la API la envíe: sus servicios
+  (`occReviewService.js`, `occCoverageService.js`, `occIncidentsService.js` y
+  `financeChartersService.js`) rehacen el error sin el `traceId`. Tampoco en las
+  partes de Planificación que describe su nota.
+- Tras un `5xx`, estas escrituras dicen que falló el servidor y que se intente de
+  nuevo, pero ya no que el resultado quedó sin confirmar: decidir, ajustar o
+  reabrir en Revisión; confirmar, corregir o reabrir un prepago de chárter;
+  emitir una factura o cerrar sin cargo en «Por facturar»; y reportar o mover una
+  incidencia. La clave del intento se conserva, así que reintentar no duplica.
 - Estas pantallas hablan en tú, pero su mensaje de fallo del servidor sale en
   usted, como ya salían sus textos comunes de `404`, `409` y `400`:
   dispositivos, datos maestros, posiciones, vuelos del proveedor, reportes de
