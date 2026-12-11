@@ -327,23 +327,36 @@ test("OCC registra el vuelo de la aerolínea desde Planificación", async ({ pag
   await goPrivate(page, "/admin-occ/planning");
   await page.getByRole("button", { name: "Nuevo vuelo" }).click();
   const dialog = page.getByRole("dialog", { name: "Nuevo vuelo" });
-  await expect(dialog.getByText("Consultando contratos y aeropuertos…")).toBeHidden();
+  const optionsRead = () => expect(dialog.getByText("Consultando contratos y aeropuertos…")).toBeHidden();
+  // The airline, the airports and the stand are chosen in exact lists (10-dic): the text names one option, Enter takes
+  // it and the field then shows the option's whole label. The lists hold the options of the date once they are read.
+  const choose = async (field: ReturnType<Page["locator"]>, text: string, chosen: string | RegExp = text) => {
+    await field.fill(text);
+    await field.press("Enter");
+    await expect(field).toHaveValue(chosen);
+  };
+  await optionsRead();
   await dialog.getByLabel("Fecha operativa").fill(localDay());
-  const airlines = dialog.getByRole("combobox", { name: /^Aerolínea contratada/ });
-  await airlines.selectOption({ label: `${airline.name} · ${airline.iata}` });
+  await optionsRead();
+  await choose(dialog.getByRole("combobox", { name: /^Aerolínea contratada/ }), `${airline.name} · ${airline.iata}`);
   await dialog.getByLabel("Vuelo de llegada").fill(arrivalNumber);
-  await dialog.getByRole("combobox", { name: /^Origen de llegada/ }).selectOption("MIA");
+  await choose(dialog.getByRole("combobox", { name: /^Origen de llegada/ }), "MIA", /^MIA · /);
   await dialog.getByLabel("Vuelo de salida").fill(`${airline.iata}${Number(digits) + 1}`);
-  await dialog.getByRole("combobox", { name: /^Destino de salida/ }).selectOption("MIA");
+  await choose(dialog.getByRole("combobox", { name: /^Destino de salida/ }), "MIA", /^MIA · /);
   // The station's local time, never UTC (hueco 3-N19): the dialog sends the instant in UTC.
   await dialog.getByLabel(/^Llegada programada \(hora local/).fill(stationInput(window.arrivalAt));
   await dialog.getByLabel(/^Salida programada \(hora local/).fill(stationInput(window.departureAt));
   const stands = dialog.getByRole("combobox", { name: /^Posición de estacionamiento/ });
-  const options = await stands.locator("option").evaluateAll(items =>
-    items.map(item => ({ value: (item as HTMLOptionElement).value, label: item.textContent ?? "" })));
-  // A stand still held by an earlier run's flight is rejected (hueco 3-A): try the next free one.
-  for (const option of options.filter(item => item.value && item.label.includes("Terminal A"))) {
-    await stands.selectOption(option.value);
+  // The list's options exist while it is open: «A1 · Terminal A», as the map names the stand.
+  await stands.click();
+  await expect(dialog.getByRole("option").first()).toBeVisible();
+  const labels = await dialog.getByRole("option").allTextContents();
+  await stands.press("Escape");
+  // A stand still held by an earlier run's flight is rejected (hueco 3-A): try the next free one. A refusal without a
+  // code reads the options again, so each attempt waits for them.
+  for (const label of labels.filter(item => item.includes("Terminal A"))) {
+    await optionsRead();
+    await choose(stands, label);
     await snap(page, "fase3-occ-nuevo-vuelo");
     await dialog.getByRole("button", { name: "Crear vuelo" }).click();
     const outcome = await Promise.race([
