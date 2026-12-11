@@ -46,10 +46,14 @@ import { claimFixes, fixIdentity } from './situationModel';
 // - A trajectory is built when its inputs change (planInputsKey), never per frame: a demo flight's takes about 15 ms.
 // - CN-18: a read hands its fixes and plans over at the render clock's time when it is ingested, not at the instant the
 //   server answered it, so a read that arrives late (a slow network, a busy main thread) still blends over its whole
-//   time instead of having part of it gone before the first frame draws it. Other traffic's track goes on as the
-//   ELEVANT flight's when a fix of it is claimed by the flight (`h:<hex>` → `f:<flightKey>`), so it does not start over.
-//   The map's frames (`sample`) turn the drawn heading no faster than a real aircraft (kinematics/smoothing.js:
-//   displayHeading) and count as moving only what `relevant` says the map shows.
+//   time instead of having part of it gone before the first frame draws it. The map's frames (`sample`) turn the drawn
+//   heading no faster than a real aircraft (kinematics/smoothing.js: displayHeading) and count as moving only what
+//   `relevant` says the map shows.
+// - An aircraft is one movement, whatever a read calls it (11 December 2026): when a flight claims other traffic, when
+//   the matcher takes its flight away (an arrival leaves its window two hours after it landed) or gives it the next one
+//   (`h:<hex>` ↔ `f:<flightKey>`), its history, delay, blend and heading go on under the new name, so it neither starts
+//   over nor waits for its delay to fill. The flight it was keeps none of them: without another aircraft it has its plan
+//   alone, and no estimate places it while the aircraft it was goes on in the picture.
 // - Per sample, a track whose fix aged past its coast is rebuilt once from that fix (handoff.js: needsReplan) at the
 //   instant the coast ended, so every screen blends the same way; with `defer` (useMapSituation: when the browser is
 //   idle) the rebuild runs after the frame, which draws the coast carried on meanwhile. A fix stopped on the ground starts nothing
@@ -81,6 +85,15 @@ export const FINAL_VOTE = Object.freeze({
 const NOMINAL_TAXI_OUT_MS = 5 * 60_000;
 // Below this speed an aircraft stands still (a fix on the ground under 2 kt holds its position).
 const MOVING_MS = 0.5;
+
+/** The ADS-B address of a fix as the store keeps it, or `null`. */
+const addressOf = fix => (typeof fix?.hex === 'string' && fix.hex !== '' ? fix.hex.toLowerCase() : null);
+/** The last trail part a track draws (handoff.js: renderTrack, `trailEpoch`). */
+const lastPartOf = track => track.trailEpoch + (track.lastFix?.epoch ?? 0);
+/** A track that lost its aircraft at `atMs`: nothing known of it, and what it draws next fades in as another trail part. */
+const withoutAircraft = (track, atMs) => Object.freeze({
+  ...createTrack({ id: track.id, kind: track.kind }), trailEpoch: lastPartOf(track) + 1, snapAtMs: atMs,
+});
 
 /**
  * CN-31: an ELEVANT aircraft stopped on the ground inside a stand's box is drawn on that stand's parking point with the
@@ -273,7 +286,10 @@ export function createMotionStore({
   const baseConfig = playback === TRACK_CONFIG.playback ? TRACK_CONFIG : Object.freeze({ ...TRACK_CONFIG, playback });
   let config = baseConfig;
   // The track each ADS-B address went to with its last fix (`h:<hex>`, or the flight that claimed it): drawnInstantOfHex.
+  // `holders`: the address whose fixes each track holds. `lastAircraft`: the address each flight last was.
   const hexIds = new Map();
+  const holders = new Map();
+  let lastAircraft = new Map();
   let lastPicture;
   let lastFlights;
   let runway = runwayInUse({ layout });
@@ -357,8 +373,21 @@ export function createMotionStore({
     return { trajectory, state: clockOfDemo.state, target, offBlockAtMs: clockOfDemo.offBlockAtMs };
   }
 
-  // The visits of the flights and what the store plans for each (one aircraft per visit).
-  function unitsOf(flights, claimed) {
+  // Whether the aircraft a flight last was goes on in the picture (`current`: the ids of this read) under another name,
+  // so no estimate places the flight: as the next flight once this one happened, or as other traffic anywhere but on the
+  // ground in the flight's own stand. There the stand hides other traffic (situationModel.js: ownedStandCodes) and the
+  // flight goes on drawing it, as it does for a transponder parked there unrecognised.
+  function goesOnElsewhere(row, current) {
+    const id = hexIds.get(lastAircraft.get(row.flightKey));
+    if (id === undefined || id === `f:${row.flightKey}` || !current.has(id)) return false;
+    if (!id.startsWith('h:')) return row.actualAt != null;
+    const fix = tracks.get(id)?.lastFix ?? null;
+    return !(fix?.onGround === true && isInStand(standOfCode(layout, row?.stand?.code), [fix.lon, fix.lat]));
+  }
+
+  // The visits of the flights and what the store plans for each (one aircraft per visit). `current`: the ids of the
+  // aircraft this read brought.
+  function unitsOf(flights, claimed, current) {
     const visits = new Map();
     for (const row of flights?.flights ?? []) {
       if (row?.flightKey == null) continue;
@@ -396,7 +425,8 @@ export function createMotionStore({
         if (!drawn) continue;
         const ctx = contextOf(row);
         planned.push({
-          id: `${row.direction === 'Departure' ? 'd' : 'a'}:${row.flightKey}`, kind: 'flight', row, ctx, estimated: !hasFix,
+          id: `${row.direction === 'Departure' ? 'd' : 'a'}:${row.flightKey}`, kind: 'flight', row, ctx,
+          estimated: !hasFix && !goesOnElsewhere(row, current),
           key: planInputsKey(row, { ...ctx, perfCategory: ctx.perf.category }),
         });
       }
@@ -484,16 +514,39 @@ export function createMotionStore({
     // it as it is (handoff.js: onFix).
     // Playback: the class floor of D (handoff.js: delayFloorS), the same for every fix of this read and only of the
     // aircraft it brings: one gone from the picture, whose track is kept a while, delays nobody.
-    const named = owners.fixes.map(fix => ({ fix, ...fixIdentity(fix, owners) }));
-    const floorS = delayFloorS(named.map(({ id }) => tracks.get(id)), config, receivedAt ?? picture?.serverTime ?? null);
-    for (const { fix, id, flight } of named) {
+    const named = owners.fixes.map(fix => ({ fix, hex: addressOf(fix), ...fixIdentity(fix, owners) }));
+    const renamed = renamedAircraft(named);
+    const floorS = delayFloorS(named.map(({ id }) => renamed.get(id)?.track ?? tracks.get(id)), config,
+      receivedAt ?? picture?.serverTime ?? null);
+    // The flights whose track lost its aircraft in this read: their plan is handed to it again.
+    const bereft = new Set();
+    for (const { fix, hex, id, flight } of named) {
       current.add(id);
-      if (typeof fix.hex === 'string' && fix.hex !== '') hexIds.set(fix.hex.toLowerCase(), id);
       const fixAt = receivedAt ?? (finite(picture?.serverTime) ? picture.serverTime : fix.positionAt);
-      tracks.set(id, reduceTrack(claimedTrack(id, flight, fix, fixAt), {
+      if (hex !== null && tracks.get(id)?.lastFix != null && holders.get(id) !== hex) {
+        tracks.set(id, withoutAircraft(tracks.get(id), fixAt));
+        bereft.add(id);
+      }
+      tracks.set(id, reduceTrack(trackForFix(id, flight, renamed.get(id) ?? null, fixAt), {
         type: 'fix', fix, atMs: fixAt, floorS, paused, arrivedAt,
       }, config));
+      if (hex === null) continue;
+      hexIds.set(hex, id);
+      holders.set(id, hex);
+      if (flight) lastAircraft.set(flight.flightKey, hex);
     }
+    for (const { fromId } of renamed.values()) {
+      if (current.has(fromId)) continue;
+      for (const map of [holders, headings, parking]) map.delete(fromId);
+      if (fromId.startsWith('h:')) {
+        tracks.delete(fromId);
+        seenAt.delete(fromId);
+      } else {
+        tracks.set(fromId, withoutAircraft(tracks.get(fromId), receivedAt ?? dataAt ?? 0));
+        bereft.add(fromId);
+      }
+    }
+    lastAircraft = new Map([...lastAircraft].filter(([key]) => flightsByKey.has(key)));
 
     // The runway in use for real flights (FINAL_VOTE): the arrivals on final of the newest picture that had any, while
     // they are recent; then a plan for every visit the map draws.
@@ -507,7 +560,7 @@ export function createMotionStore({
     const atMs = finite(flights?.serverTime) ? flights.serverTime : (dataAt ?? 0);
     const planAt = receivedAt ?? atMs;
     const next = new Map();
-    units = unitsOf(flights, owners.claimed);
+    units = unitsOf(flights, owners.claimed, current);
     for (const unit of units) {
       const previous = plans.get(unit.id) ?? null;
       if (previous !== null && previous.key === unit.key) {
@@ -518,7 +571,7 @@ export function createMotionStore({
         unit.plan = { key: unit.key, trajectory: realTrajectory(unit.row, unit.ctx) };
       }
       next.set(unit.id, unit.plan);
-      if (unit.plan !== previous) dispatchPlan(unit, planAt);
+      if (unit.plan !== previous || keysOf(unit).some(key => bereft.has(`f:${key}`))) dispatchPlan(unit, planAt);
       for (const key of keysOf(unit)) current.add(`f:${key}`);
     }
     // A demo visit that left the reads of its station fades out where it is before it is forgotten (leavingDemo).
@@ -549,6 +602,7 @@ export function createMotionStore({
       }
     }
     for (const [hex, id] of [...hexIds]) if (!tracks.has(id)) hexIds.delete(hex);
+    for (const id of [...holders.keys()]) if (!tracks.has(id)) holders.delete(id);
     lastSample = null;
     listeners.forEach(listener => listener());
   }
@@ -595,15 +649,35 @@ export function createMotionStore({
     return next;
   }
 
-  // The track a fix goes on: its own, or, when an ELEVANT flight without a fix of its own claims the fix of other
-  // traffic that is drawn at `atMs`, the one other traffic had (its fix, blend and trail part) with the flight's plan,
-  // so the aircraft goes on where it was drawn instead of snapping from the flight's estimate.
-  function claimedTrack(id, flight, fix, atMs) {
+  // The aircraft a read names otherwise than the one before, by their new id: `{ fromId, track, heading, stand }`, what
+  // each had under its old name. All looked up before any fix of the read is added, so two aircraft that exchange their
+  // flights keep each its own.
+  function renamedAircraft(named) {
+    const renamed = new Map();
+    for (const { hex, id } of named) {
+      const fromId = hex === null ? undefined : hexIds.get(hex);
+      if (fromId === undefined || fromId === id || holders.get(fromId) !== hex || !tracks.has(fromId)) continue;
+      renamed.set(id, {
+        fromId, track: tracks.get(fromId), heading: headings.get(fromId) ?? null, stand: parking.get(fromId) ?? null,
+      });
+    }
+    return renamed;
+  }
+
+  // The track a fix goes on: its own, or, for an aircraft under a new name (`before`: renamedAircraft) still drawn at
+  // `atMs`, the one it had (its fixes, delay, blend and trail part) with the plan of the flight it is now, so it goes on
+  // where it was drawn. Its trail part is never the one that name was last drawn in: the layers join no two aircraft.
+  function trackForFix(id, flight, before, atMs) {
     const own = trackOf(id, flight ? 'aviam' : 'other');
-    if (!flight || typeof fix?.hex !== 'string' || own.lastFix !== null) return own;
-    const other = tracks.get(`h:${fix.hex}`);
-    if (!other || other.lastFix === null || renderTrack(other, atMs, config) === null) return own;
-    return Object.freeze({ ...other, id, kind: 'aviam', plan: own.plan });
+    if (before === null || before.track.lastFix === null || renderTrack(before.track, atMs, config) === null) return own;
+    const { track } = before;
+    const trailEpoch = tracks.has(id) ? Math.max(track.trailEpoch, lastPartOf(own) + 1) : track.trailEpoch;
+    if (before.heading !== null) {
+      headings.set(id, { ...before.heading, epoch: before.heading.epoch - track.trailEpoch + trailEpoch });
+    }
+    if (flight && before.stand !== null) parking.set(id, before.stand);
+    else parking.delete(id);
+    return Object.freeze({ ...track, id, kind: own.kind, plan: own.plan, trailEpoch });
   }
 
   // A rebuild from an aged fix (replanFromFix) after the frame that found it due, when `defer` runs it.
