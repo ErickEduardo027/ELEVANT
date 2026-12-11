@@ -128,6 +128,31 @@ describe('PlanningPage', () => {
     expect(screen.getByLabelText('Fecha operativa')).toBeEnabled();
   });
 
+  // The station's today comes with the day's read: until it answers the date is unknown, and «Importar vuelos» waits for
+  // the same thing as «Nuevo vuelo». The bar never asks for a station that is already chosen.
+  it.each([
+    ['loading', 'Espere a que cargue la planificación del día.'],
+    ['error', 'La planificación del día no se pudo leer: pulse «Actualizar».'],
+    ['forbidden', 'Su acceso no permite planificar en esta estación.'],
+  ])('gives one reason for «Nuevo vuelo» and «Importar vuelos» while the day is %s (10-dic)', (status, reason) => {
+    renderPage({ status, data: null, selectedDate: '' });
+
+    for (const name of ['Nuevo vuelo', 'Importar vuelos']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(reason);
+    }
+    expect(screen.queryByText(/Elija una estación y una fecha/)).not.toBeInTheDocument();
+  });
+
+  it('keeps «Importar vuelos» on for a chosen date the server failed to read (10-dic)', () => {
+    renderPage({ status: 'error', data: null });
+
+    expect(screen.getByRole('button', { name: 'Importar vuelos' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Nuevo vuelo' }))
+      .toHaveAccessibleDescription('La planificación del día no se pudo leer: pulse «Actualizar».');
+  });
+
   it('renders the server-backed empty state', () => {
     renderPage({ status: 'empty', data: createPlanningSnapshot([]) });
 

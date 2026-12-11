@@ -72,8 +72,11 @@ test.describe('Planificación as a work table', () => {
       await expect(create).toBeDisabled();
       await expect(create).toHaveAccessibleDescription(reason);
       await expect(page.getByText(reason, { exact: true })).toBeVisible();
-      // «Importar vuelos» only needs the station and the date, so it stays on and says nothing.
-      await expect(page.getByRole('button', { name: 'Importar vuelos' })).toBeEnabled();
+      // The station's today comes with that read, so «Importar vuelos» waits for the same thing: one reason for both,
+      // and never a request to choose the station that is already chosen.
+      const importFlights = page.getByRole('button', { name: 'Importar vuelos' });
+      await expect(importFlights).toBeDisabled();
+      await expect(importFlights).toHaveAccessibleDescription(reason);
       expect(api.planningReads).toBeGreaterThan(0);
       await shoot(page, testInfo, `l4-planificacion-lectura-fallida-${viewport.width}`);
     });

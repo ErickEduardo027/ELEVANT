@@ -142,7 +142,8 @@ export default function PlanningPage({
   const canCreate = hasStationScope && Boolean(selectedStationId) &&
     ['success', 'empty'].includes(status) && forceState === 'default';
   const canImport = hasStationScope && Boolean(selectedStationId) && Boolean(data?.date ?? selectedDate);
-  // 10-dic: why «Nuevo vuelo» waits once the station is in scope, never a silent disabled button.
+  // 10-dic: why «Nuevo vuelo» waits once the station is in scope, never a silent disabled button. «Importar vuelos»
+  // waits for the same thing while the date is unknown: the station's today comes with that read.
   const createReason = !hasStationScope || !selectedStationId ? null
     : isLoading ? t('header.waitPlanning')
       : isUnauthorized || isForbidden ? t('header.noAccess')
@@ -213,7 +214,7 @@ export default function PlanningPage({
   return (
     <div data-occ-planning="" className="flex min-h-0 flex-col gap-3">
       <PlanningHeader onRefresh={onRetry} onCreate={() => setShowCreate(true)} canCreate={canCreate}
-        createReason={createReason} onImport={() => setShowImport(true)} canImport={canImport}
+        createReason={createReason} importReason={createReason} onImport={() => setShowImport(true)} canImport={canImport}
         count={hasStationScope && !isLoading && ['success', 'empty'].includes(status) ? flights.length : null} />
 
       {!hasStationScope ? (
