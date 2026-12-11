@@ -410,9 +410,11 @@ describe('TurnaroundChangeDialog (3-A, 3-N19)', () => {
   });
 
   it('offers to read the flight again when it could not be read, and explains a missing permission', async () => {
-    vi.mocked(getTurnaround).mockRejectedValueOnce(problem(503, undefined)).mockResolvedValueOnce(detail());
+    vi.mocked(getTurnaround).mockRejectedValueOnce(Object.assign(problem(503, undefined), { traceId: '00-4bf92f35-01' }))
+      .mockResolvedValueOnce(detail());
     const { unmount } = render(<TurnaroundChangeDialog turnaroundId={turnaroundId} mode="cancel" onChanged={vi.fn()} onClose={vi.fn()} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible consultar el vuelo.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible consultar el vuelo. Referencia para soporte: '
+      + '00-4bf92f35-01.');
     await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByLabelText('Motivo')).toBeInTheDocument();
     unmount();
