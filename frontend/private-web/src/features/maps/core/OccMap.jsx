@@ -1131,18 +1131,19 @@ const OccMapView = forwardRef(function OccMapView({
   const setLayerScope = useCallback(scope => {
     if (LAYER_SCOPES.includes(scope)) setLayerScopeChosen(scope);
   }, []);
-  // How the choices are kept, for the menus: where a choice goes, «Restablecer» (the scope in use unless another is
-  // given), the state of the account's copy (`saved`, `saving`, `loading`, `offline`, `retrying`, `local` with its
-  // `reason`, or `memory`) and where each chosen key comes from. Null on a map whose page gives its own layers.
+  // How the choices are kept, for the menus (ui/LayerScopeField.jsx): where a choice goes, «Restablecer» (the scope in
+  // use unless another is given) and whether it would change anything (`resettable`), the state of the account's copy
+  // (`saved`, `saving`, `loading`, `offline`, `retrying`, `local` with its `reason`, or `memory`) and where each chosen
+  // key comes from. Null on a map whose page gives its own layers.
   const { scoped: layerScoped, status: layerStatus, reason: layerReason, account: layerAccount,
-    origins: layerOrigins, reset: resetLayerScope } = layerPreferences;
+    origins: layerOrigins, resettable: layerResettable, reset: resetLayerScope } = layerPreferences;
   const resetLayers = useCallback(scope => resetLayerScope(LAYER_SCOPES.includes(scope) ? scope : layerScope),
     [resetLayerScope, layerScope]);
   const layerSaving = useMemo(() => (layerScreen === null ? null : Object.freeze({
     screen: layerScreen, scoped: layerScoped, scope: layerScope, setScope: setLayerScope, reset: resetLayers,
-    status: layerStatus, reason: layerReason, account: layerAccount, origins: layerOrigins,
+    status: layerStatus, reason: layerReason, account: layerAccount, origins: layerOrigins, resettable: layerResettable,
   })), [layerScreen, layerScoped, layerScope, setLayerScope, resetLayers, layerStatus, layerReason, layerAccount,
-    layerOrigins]);
+    layerOrigins, layerResettable]);
   const [layersMenuOpen, setLayersMenuOpenState] = useState(false);
   const layersMenusRef = useRef(0);
   // The weather menu of the rail (CLIMA-OPCIONAL, ui/MapWeatherMenu.jsx) flies out where «Capas» does: opening one

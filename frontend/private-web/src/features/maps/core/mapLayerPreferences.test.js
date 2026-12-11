@@ -216,6 +216,36 @@ describe('the layers kept in the account (10 December 2026)', () => {
     expect(server.state.doc).toEqual({ general: {}, screens: {} });
   });
 
+  it('says whether «Restablecer» has anything to do in each scope, and keeps the same snapshot while nothing changes',
+    async () => {
+      const server = createServer();
+      const page = tab({ server });
+      page.show('panorama');
+      await settle();
+      const nothing = { screen: false, general: false };
+      expect(page.store.snapshot('panorama').resettable).toEqual(nothing);
+      // A general choice: every screen can reset every scope, none its own.
+      page.store.set('panorama', 'general', 'rings', false);
+      expect(page.store.snapshot('panorama').resettable).toEqual({ screen: false, general: true });
+      expect(page.store.snapshot('planificacion').resettable).toEqual({ screen: false, general: true });
+      // A screen's own choice: that screen can reset its own; another screen's choices count for every scope.
+      page.store.set('posiciones', 'screen', 'route', true);
+      expect(page.store.snapshot('posiciones').resettable).toEqual({ screen: true, general: true });
+      page.store.reset('panorama', 'general');
+      expect(page.store.snapshot('panorama').resettable).toEqual(nothing);
+      page.store.set('posiciones', 'screen', 'route', true);
+      expect(page.store.snapshot('panorama').resettable).toEqual({ screen: false, general: true });
+      // The same object while what it says does not change.
+      const before = page.store.snapshot('posiciones');
+      page.store.set('panorama', 'screen', 'navaids', true);
+      expect(page.store.snapshot('posiciones')).toBe(before);
+      page.store.reset('posiciones', 'screen');
+      expect(page.store.snapshot('posiciones').resettable).toEqual({ screen: false, general: true });
+      // «mapa» keeps its own in memory: only its own.
+      page.store.set('mapa', 'screen', 'rings', false);
+      expect(page.store.snapshot('mapa').resettable).toEqual({ screen: true, general: true });
+    });
+
   it('a version conflict reads the account again and rebases, three rounds at most, then waits', async () => {
     const server = createServer({ general: { navaids: true }, saved: true });
     const page = tab({ server });

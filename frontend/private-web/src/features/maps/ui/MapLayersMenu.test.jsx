@@ -1,16 +1,16 @@
-import { act, cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
+import { ElevantApiError } from '@elevant/api-client';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GPUInitializationError, sharedFakeMapLibre } from '../../../../tests/fakeMapLibre';
 import { LanguageScope } from '../../../i18n/LanguageScope';
 import { resetLanguageForTests } from '../../../i18n/languageStore';
-import { readMapLayerPreferences, resetMapLayerPreferencesForTests } from '../core/mapLayerPreferences';
-
-// A map without a screen of its own keeps its layers under «mapa», in memory until the page closes
-// (core/mapLayerPreferences.js): what it chose, on or off, whatever the view.
-const keptOnMapa = () => readMapLayerPreferences('mapa').chosen;
+import {
+  LAYER_PREFERENCES_TIMING, readMapLayerPreferences, resetMapLayerPreferencesForTests,
+} from '../core/mapLayerPreferences';
 import OccMap from '../core/OccMap';
 import { OCC_MAP_IDLE, OccMapContext } from '../core/OccMapContext';
+import { WEATHER_SCREENS } from '../core/weatherChoice';
 import {
   createAirPicture, createEstimates, createMapFlights, TRAFFIC_HEX as HEX, TRAFFIC_NOON,
 } from '../testing/trafficFixtures';
@@ -22,6 +22,10 @@ import { createSimulatedSatelliteImagery } from '../useSatelliteImagery';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
+// A map without a screen of its own keeps its layers under «mapa», in memory until the page closes
+// (core/mapLayerPreferences.js): what it chose, on or off, whatever the view.
+const keptOnMapa = () => readMapLayerPreferences('mapa').chosen;
+
 const fake = sharedFakeMapLibre();
 const PAGE = '/admin-occ/flight-monitoring?stationId=s-1';
 
@@ -32,9 +36,9 @@ function noonTraffic() {
   return { aircraft: situation.aircraft, trails: null, route: null, source: null };
 }
 
-function renderMap({ selection = null, onSelect = vi.fn(), traffic = noonTraffic(), menu = true } = {}) {
+function renderMap({ selection = null, onSelect = vi.fn(), traffic = noonTraffic(), menu = true, memory } = {}) {
   const view = render(
-    <OccMap defaultView="region" traffic={traffic} selection={selection} onSelect={onSelect}>
+    <OccMap defaultView="region" traffic={traffic} selection={selection} onSelect={onSelect} weatherMemory={memory}>
       <MapDock>
         {menu && <MapLayersMenu />}
         <MapLegend />
@@ -294,4 +298,186 @@ describe('MapLayersMenu', () => {
       'Other traffic', 'Labels for all traffic', 'Trails for all traffic', 'Route of the selected flight']);
     expect(within(group).getByRole('checkbox', { name: 'AVIAM flights' })).toHaveAccessibleDescription('Always shown');
   });
+});
+
+// Capas en la cuenta (Erick, 10 December 2026): on a screen the account keeps, the menu says where the next click goes,
+// how the choices are kept and where each value comes from, and «Restablecer» empties the scope in use after asking
+// (ui/LayerScopeField.jsx, core/mapLayerPreferences.js).
+describe('MapLayersMenu on a screen the account keeps (10 December 2026)', () => {
+  const MONITOREO = WEATHER_SCREENS.monitoring;
+  const ACCOUNT = '2b7c4e1a-9d3f-4c5b-8e6a-1f2d3c4b5a69';
+  const capas = () => screen.getByRole('group', { name: 'Capas del mapa' });
+  const scopeField = () => within(capas()).getByRole('group', { name: 'Guardar cambios en' });
+  const radio = name => within(scopeField()).getByRole('radio', { name });
+  const statusLine = () => within(capas()).getByRole('status');
+  const box = name => within(capas()).getByRole('checkbox', { name });
+  const resetButton = () => within(capas()).getByRole('button', { name: /^Restablecer (esta|todas)/ });
+  const question = () => within(capas()).queryByRole('group', { name: /^¿Restablecer/ });
+
+  it('opens with «Guardar cambios en» and the line of how they are kept, and says where each value comes from', async () => {
+    const user = userEvent.setup();
+    renderMap({ memory: MONITOREO });
+    await user.click(layersButton());
+    // The field first, then the groups of keys.
+    const groups = within(capas()).getAllByRole('group');
+    expect(groups.map(group => group.querySelector('legend').textContent))
+      .toEqual(['Guardar cambios en', 'Tráfico', 'Referencias']);
+    expect(within(scopeField()).getAllByRole('radio').map(input => input.checked)).toEqual([true, false]);
+    // No session with an account in this test: the choices last while the page is open, and the line says so.
+    expect(statusLine()).toHaveTextContent('Solo mientras esta página esté abierta');
+    // Nobody chose anything: every value is the view's; Vuelos de AVIAM is always on, from nobody's choice.
+    expect(box('Otro tráfico')).toHaveAccessibleDescription('Por omisión');
+    expect(box('Anillos de distancia')).toHaveAccessibleDescription('Por omisión');
+    expect(box('Vuelos de AVIAM')).toHaveAccessibleDescription('Siempre visible');
+    expect(box('Vuelos de AVIAM')).toBeDisabled();
+
+    // «Solo esta pantalla»: this screen's own.
+    await user.click(box('Otro tráfico'));
+    expect(box('Otro tráfico')).not.toBeChecked();
+    expect(box('Otro tráfico')).toHaveAccessibleDescription('Esta pantalla');
+    // «Todas las pantallas»: every screen's, Panorama's too.
+    await user.click(radio('Todas las pantallas'));
+    await user.click(box('Anillos de distancia'));
+    expect(box('Anillos de distancia')).toHaveAccessibleDescription('General');
+    expect(readMapLayerPreferences(MONITOREO).origins).toEqual({ 'traffic.other': 'screen', rings: 'general' });
+    expect(readMapLayerPreferences(WEATHER_SCREENS.console).chosen).toEqual({ rings: false });
+    // A choice for every screen takes the key out of each screen's own.
+    await user.click(box('Otro tráfico'));
+    expect(box('Otro tráfico')).toBeChecked();
+    expect(box('Otro tráfico')).toHaveAccessibleDescription('General');
+    expect(readMapLayerPreferences(MONITOREO).origins).toEqual({ 'traffic.other': 'general', rings: 'general' });
+    // The locked key never gets an origin, nor changes.
+    await user.click(box('Vuelos de AVIAM'));
+    expect(box('Vuelos de AVIAM')).toBeChecked();
+    expect(box('Vuelos de AVIAM')).toHaveAccessibleDescription('Siempre visible');
+  });
+
+  it('«Restablecer» names the scope in use, asks in line and empties only that scope', async () => {
+    const user = userEvent.setup();
+    renderMap({ memory: MONITOREO });
+    await user.click(layersButton());
+    // Nothing chosen: in its place, dimmed but focusable, and it says why.
+    expect(resetButton()).toHaveTextContent('Restablecer esta pantalla');
+    expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(resetButton()).toHaveAccessibleDescription('Esta pantalla no tiene elecciones propias.');
+
+    // The rings off for every screen, the other traffic off for this one.
+    await user.click(radio('Todas las pantallas'));
+    expect(resetButton()).toHaveTextContent('Restablecer todas las pantallas');
+    await user.click(box('Anillos de distancia'));
+    await user.click(radio('Solo esta pantalla'));
+    await user.click(box('Otro tráfico'));
+    expect(resetButton()).not.toHaveAttribute('aria-disabled');
+
+    // This screen: the question names it; «Cancelar» keeps everything.
+    await user.click(resetButton());
+    expect(question()).toHaveAccessibleName('¿Restablecer esta pantalla? Se borran sus elecciones propias y vuelven '
+      + 'las generales o las de la vista.');
+    await user.click(within(question()).getByRole('button', { name: 'Cancelar' }));
+    expect(question()).toBeNull();
+    expect(box('Otro tráfico')).not.toBeChecked();
+    // Confirmed, its own choices go and the general one stays.
+    await user.click(resetButton());
+    await user.click(within(question()).getByRole('button', { name: 'Restablecer' }));
+    expect(box('Otro tráfico')).toBeChecked();
+    expect(box('Otro tráfico')).toHaveAccessibleDescription('Por omisión');
+    expect(box('Anillos de distancia')).not.toBeChecked();
+    expect(box('Anillos de distancia')).toHaveAccessibleDescription('General');
+    expect(resetButton()).toHaveFocus();
+    expect(resetButton()).toHaveAttribute('aria-disabled', 'true');
+
+    // Every screen: every choice goes, the general ones too.
+    await user.click(radio('Todas las pantallas'));
+    await user.click(resetButton());
+    expect(question()).toHaveAccessibleName(/^¿Restablecer todas las pantallas\?/);
+    await user.click(within(question()).getByRole('button', { name: 'Restablecer' }));
+    expect(box('Anillos de distancia')).toBeChecked();
+    expect(box('Anillos de distancia')).toHaveAccessibleDescription('Por omisión');
+    expect(readMapLayerPreferences(WEATHER_SCREENS.console).chosen).toEqual({});
+    expect(resetButton()).toHaveAccessibleDescription('No tienes capas elegidas: cada vista muestra las suyas.');
+  });
+
+  it('L and Esc work as before with the field and the question on screen', async () => {
+    const user = userEvent.setup();
+    const { map, onSelect } = renderMap({ memory: MONITOREO, selection: { kind: 'aircraft', id: HEX.overflight } });
+    const canvas = map.getCanvas();
+    press(canvas, 'l');
+    // Esc on a radio closes the menu, used, and gives the focus back to its button; the selection stays.
+    radio('Todas las pantallas').focus();
+    expect(press(radio('Todas las pantallas'), 'Escape').defaultPrevented).toBe(true);
+    expect(trafficGroup()).toBeNull();
+    expect(layersButton()).toHaveFocus();
+    expect(onSelect).not.toHaveBeenCalled();
+
+    // With the question open, Esc closes the menu and the question goes with it: nothing is reset.
+    await user.click(layersButton());
+    await user.click(box('Otro tráfico'));
+    await user.click(resetButton());
+    const cancel = within(question()).getByRole('button', { name: 'Cancelar' });
+    expect(cancel).toHaveFocus();
+    expect(press(cancel, 'Escape').defaultPrevented).toBe(true);
+    expect(trafficGroup()).toBeNull();
+    expect(layersButton()).toHaveFocus();
+    await user.click(layersButton());
+    expect(question()).toBeNull();
+    expect(box('Otro tráfico')).not.toBeChecked();
+    // L on the map still closes it, and the next Esc clears the selection.
+    expect(press(canvas, 'l').defaultPrevented).toBe(true);
+    expect(trafficGroup()).toBeNull();
+    expect(press(canvas, 'Escape').defaultPrevented).toBe(true);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('the line follows the account: reading, saving, saved; an older API keeps them in this browser and says why',
+    async () => {
+      const user = userEvent.setup();
+      // The account answers when the test says so.
+      let answerRead = () => {};
+      let answerSave = () => {};
+      const server = {
+        read: vi.fn(() => new Promise(resolve => {
+          answerRead = () => resolve({ version: null, updatedAt: null, doc: { general: {}, screens: {} } });
+        })),
+        save: vi.fn(({ command }) => new Promise(resolve => {
+          answerSave = () => resolve({ version: 'AAAAAAAAB9E=', updatedAt: '2026-12-10T12:00:00.000Z',
+            doc: { general: { ...command.general }, screens: structuredClone(command.screens) } });
+        })),
+      };
+      resetMapLayerPreferencesForTests({ adapter: server, storage: window.localStorage, readAccountId: () => ACCOUNT,
+        events: window, timing: { ...LAYER_PREFERENCES_TIMING, debounceMs: 0 } });
+      renderMap({ memory: MONITOREO });
+      await user.click(layersButton());
+      expect(statusLine()).toHaveTextContent('Leyendo tu cuenta…');
+      await act(async () => answerRead());
+      expect(statusLine()).toHaveTextContent('Lo que elijas se guarda en tu cuenta');
+      await user.click(box('Otro tráfico'));
+      await waitFor(() => expect(server.save).toHaveBeenCalledTimes(1));
+      expect(statusLine()).toHaveTextContent('Guardando…');
+      await act(async () => answerSave());
+      expect(statusLine()).toHaveTextContent('Guardado en tu cuenta');
+      expect(server.save.mock.calls.map(([call]) => call.command)).toEqual([{ expectedVersion: null, general: {},
+        screens: { monitoreo: { 'traffic.other': false } } }]);
+      // No amber mark while all is well.
+      expect(statusLine().querySelector('.bg-occ-warn')).toBeNull();
+      cleanup();
+
+      // An API from before the layers were kept (404): the browser's copy still applies, only here, and the line says
+      // why.
+      const older = { read: vi.fn(async () => {
+        throw new ElevantApiError({ kind: 'http', status: 404, title: 'Not Found' });
+      }), save: vi.fn() };
+      resetMapLayerPreferencesForTests({ adapter: older, storage: window.localStorage, readAccountId: () => ACCOUNT,
+        events: window });
+      window.localStorage.setItem(`elevant-occ-map-layers:v3:${ACCOUNT}`, JSON.stringify({ version: 'AAAAAAAAB9E=',
+        updatedAt: '2026-12-10T12:00:00.000Z', doc: { general: {}, screens: { monitoreo: { 'traffic.other': false } } },
+        ops: [], migratedAt: 1, readAt: 1, answeredAt: 1 }));
+      renderMap({ memory: MONITOREO });
+      await user.click(layersButton());
+      await waitFor(() => expect(statusLine()).toHaveTextContent('Solo en este navegador'));
+      expect(statusLine()).toHaveTextContent('El servidor todavía no guarda las capas en la cuenta.');
+      expect(statusLine().querySelector('.bg-occ-warn')).not.toBeNull();
+      expect(box('Otro tráfico')).not.toBeChecked();
+      expect(box('Otro tráfico')).toHaveAccessibleDescription('Esta pantalla');
+      expect(older.save).not.toHaveBeenCalled();
+    });
 });

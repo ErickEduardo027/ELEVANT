@@ -164,12 +164,26 @@ function withAnswer(cache, answer, { at, sentAt = null }) {
 }
 
 const sameSnapshot = (left, right) => left.status === right.status && left.reason === right.reason
-  && left.account === right.account && JSON.stringify(left.chosen) === JSON.stringify(right.chosen)
+  && left.account === right.account && left.resettable === right.resettable
+  && JSON.stringify(left.chosen) === JSON.stringify(right.chosen)
   && JSON.stringify(left.origins) === JSON.stringify(right.origins);
+
+// What «Restablecer» would change (the menus say when it has nothing to do): `screen`, the screen keeps choices of its
+// own; `general`, the document keeps any choice, the general set or a screen's (resetting every scope empties both).
+const NOTHING_TO_RESET = Object.freeze({ screen: false, general: false });
+const GENERAL_TO_RESET = Object.freeze({ screen: false, general: true });
+const BOTH_TO_RESET = Object.freeze({ screen: true, general: true });
+const keepsChoices = scope => isPlainObject(scope) && Object.keys(scope).length > 0;
+
+function resettableOf(doc, screen) {
+  const screens = isPlainObject(doc?.screens) ? doc.screens : NO_CHOICES;
+  if (keepsChoices(screens[screen])) return BOTH_TO_RESET;
+  return keepsChoices(doc?.general) || Object.values(screens).some(keepsChoices) ? GENERAL_TO_RESET : NOTHING_TO_RESET;
+}
 
 /** What a map of no screen reads: nothing chosen and nothing kept (a page that gives its own layers). */
 export const NO_LAYER_PREFERENCES = Object.freeze({ screen: null, chosen: NO_CHOICES, origins: NO_CHOICES,
-  status: 'memory', reason: null, account: false, scoped: false });
+  status: 'memory', reason: null, account: false, scoped: false, resettable: NOTHING_TO_RESET });
 
 /**
  * A store of the layers kept in the account. The app uses one per page (useMapLayerPreferences); tests create their
@@ -179,11 +193,12 @@ export const NO_LAYER_PREFERENCES = Object.freeze({ screen: null, chosen: NO_CHO
  * - `storage` (by default the browser's `localStorage`), `readAccountId` (by default the session's, a UUID or null),
  *   `now`, `timers` (`setTimeout` and `clearTimeout`), `events` (the window: focus, online, storage, pagehide and the
  *   document's visibilitychange), `newKey` (the Idempotency-Key), `newId` and `timing`.
- * `snapshot(screen)` is `{ screen, chosen, origins, status, reason, account, scoped }`: the choices the screen applies
- * (`{ [key]: boolean }`), where each comes from (`screen` or `general`), and how they are kept: `memory`, or for the
- * account `loading` (read from the browser's copy, the account not answered yet), `saved`, `saving`, `offline` (no
- * answer), `retrying` (a server error or repeated conflicts) or `local` (only in this browser: `reason` `unsupported`,
- * `unauthorized`, `forbidden` or `rejected`).
+ * `snapshot(screen)` is `{ screen, chosen, origins, status, reason, account, scoped, resettable }`: the choices the
+ * screen applies (`{ [key]: boolean }`), where each comes from (`screen` or `general`), and how they are kept: `memory`,
+ * or for the account `loading` (read from the browser's copy, the account not answered yet), `saved`, `saving`,
+ * `offline` (no answer), `retrying` (a server error or repeated conflicts) or `local` (only in this browser: `reason`
+ * `unsupported`, `unauthorized`, `forbidden` or `rejected`); `resettable` says whether «Restablecer» would change
+ * anything (`{ screen, general }`: the screen keeps choices of its own; anything is kept at all).
  */
 export function createMapLayerPreferencesStore({
   adapter: givenAdapter = null,
@@ -721,7 +736,7 @@ export function createMapLayerPreferencesStore({
     const doc = account ? documentOf(account) : memory.get(memoryGroup(screen)) ?? EMPTY_LAYER_DOCUMENT;
     const { status, reason } = account ? statusOf(account) : { status: 'memory', reason: null };
     return Object.freeze({ screen, chosen: layerChoicesOf(doc, screen), origins: layerOriginsOf(doc, screen), status,
-      reason, account: account !== null, scoped: isAccountScreen(screen) });
+      reason, account: account !== null, scoped: isAccountScreen(screen), resettable: resettableOf(doc, screen) });
   }
 
   return Object.freeze({
@@ -828,8 +843,8 @@ const doNothing = () => {};
 
 /**
  * The layers `screen` keeps, for a map or a route: `{ screen, chosen, origins, status, reason, account, scoped,
- * set(scope, key, on), reset(scope) }` (createMapLayerPreferencesStore: snapshot). A `null` screen keeps nothing and
- * changes nothing (a map whose page gives its own layers). The server render has nothing chosen.
+ * resettable, set(scope, key, on), reset(scope) }` (createMapLayerPreferencesStore: snapshot). A `null` screen keeps
+ * nothing and changes nothing (a map whose page gives its own layers). The server render has nothing chosen.
  */
 export function useMapLayerPreferences(screen) {
   const named = isScreen(screen) ? screen : null;
