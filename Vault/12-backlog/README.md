@@ -39,6 +39,8 @@ Un vacío documentado no es una funcionalidad disponible ni una orden de impleme
 
 Las corridas de [caja negra de noviembre 2026](caja-negra-2026-11.md) registran los hallazgos `CN-NN` del ensayo de auditoría y su estado.
 
+Las listas de arreglos dicen qué se pidió, con qué PR se corrigió y qué quedó pendiente: la del [30 de noviembre de 2026](arreglos-pendientes-2026-11-30.md) y la del [10 de diciembre de 2026](arreglos-2026-12-10.md), con las validaciones y la experiencia de la web interna.
+
 La [matriz de pendientes](pendientes-transversales.md) separa dependencia, evidencia necesaria y criterio de cierre. La [reconciliación documental](../11-referencia/reconciliacion-docs.md) registra contradicciones detectadas en `docs/` sin reinterpretarlas como trabajo de producto aprobado.
 
 ## Regla de promoción
