@@ -666,6 +666,8 @@ export function createMotionStore({
         timeScale: render.timeScale,
         runwayIdent: runwayIdentOf(track, item),
         runwaySource: runwaySourceOf(track, item),
+        // The part of its trail it is in: the keyframes never join two of them (traffic/keyframes.js).
+        trailEpoch: render.trailEpoch,
         // Playback (10 December 2026): the instant drawn, how late it is and whether it is carried on past its data.
         drawnAt: render.drawnAt,
         delayS: render.delayS,
