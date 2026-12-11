@@ -88,6 +88,16 @@ it('offers a retry when the authorized read fails', async () => {
   expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
 });
 
+it('says that the server failed, not the connection, with the reference support looks up (10-dic)', async () => {
+  vi.mocked(getHumanResourcesDashboardSnapshot).mockRejectedValueOnce(Object.assign(new Error('x'),
+    { status: 503, traceId: '00-4bf92f35-01' }));
+  render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Falló el servidor; no es su conexión. Intente de nuevo y, si sigue, avise a soporte con la '
+    + 'referencia 00-4bf92f35-01.');
+  expect(alert).not.toHaveTextContent('Verifique la conexión');
+});
+
 it('counts each indicator against its whole with the right plural', async () => {
   vi.mocked(getHumanResourcesDashboardSnapshot).mockResolvedValue({ activeStaffTotal: 2, profilesTotal: 3,
     pendingAccounts: [{ id: 'agent-2', name: 'Luis Vega', role: 'Rampa' }] });

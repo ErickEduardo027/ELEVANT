@@ -1,5 +1,6 @@
 import { useRouter } from 'next/navigation';
 import KpiCard from '../../../components/KpiCard';
+import { problemMessage } from '../../../services/problemMessages';
 import { partOf } from '../../../utils/kpiContext';
 import { UsersIcon, RefreshCwIcon } from '../../shell/components/icons';
 import { useHumanResourcesDashboardData } from './useHumanResourcesDashboardData';
@@ -20,13 +21,15 @@ function formatUpdatedAt(date) {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { status, data, lastUpdatedAt, refresh } = useHumanResourcesDashboardData();
+  const { status, data, error, lastUpdatedAt, refresh } = useHumanResourcesDashboardData();
   const isLoading = status === 'loading';
 
   if (status === 'error') {
     return <div className="mx-auto max-w-[1440px] 3xl:max-w-[1760px] rounded-2xl border border-status-danger/30 bg-white/70 p-6 dark:bg-surface-dark-card" role="alert">
       <p className="text-sm font-semibold text-status-danger">No fue posible cargar el resumen.</p>
-      <p className="mt-1 text-xs text-text-secondary-light dark:text-text-secondary-dark">Verifique la conexión e intente nuevamente.</p>
+      {/* 10-dic: only a call without an answer is the connection; a 5xx is the server, with the reference support uses. */}
+      <p className="mt-1 text-xs text-text-secondary-light dark:text-text-secondary-dark">{problemMessage(error, {},
+        { fallback: 'Verifique la conexión e intente nuevamente.' })}</p>
       <button type="button" onClick={refresh} className="mt-3 rounded-lg bg-accent-600 px-3 py-1.5 text-xs font-semibold text-white">
         Reintentar
       </button>

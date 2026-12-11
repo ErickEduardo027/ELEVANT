@@ -318,9 +318,31 @@ it('keeps an unsaved edit without exposing a server exception', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
   await userEvent.click(screen.getByRole('checkbox', { name: 'Perfil activo' }));
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/No fue posible guardar el perfil/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^No se pudo confirmar si el perfil se guardó: no llegó la respuesta/);
   expect(screen.queryByText(/SQL connection string/)).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: 'Perfil activo' })).not.toBeChecked();
+});
+
+it('says that the server failed, with its reference, and never blames the connection (10-dic)', async () => {
+  getRampProfiles.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503, traceId: '00-4bf92f35-01' }))
+    .mockResolvedValue({ profiles: [agent], availableStations: [{ id: 'station-1', code: 'PUJ', name: 'Punta Cana' }] });
+  saveRampProfile.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 500, traceId: '00-4bf92f35-02' }));
+  render(<RampProfilesPanel canEdit />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No fue posible actualizar los perfiles: falló el servidor, no es tu '
+    + 'conexión. Vuelve a intentarlo y, si sigue, avisa a soporte. Referencia para soporte: 00-4bf92f35-01.');
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await screen.findByText('Lucia Ramos');
+  await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent(/^Falló el servidor; no es tu conexión\. No se pudo confirmar si el perfil se guardó/);
+  expect(alert).toHaveTextContent('Referencia para soporte: 00-4bf92f35-02.');
+  expect(alert).not.toHaveTextContent(/Comprueba la conexión/);
+});
+
+it('keeps the same keys in both languages', () => {
+  const keys = messages => Object.keys(messages.errors).sort();
+  expect(keys(rampProfilesPanelMessages.en)).toEqual(keys(rampProfilesPanelMessages.es));
 });
 
 it('explains that an operation in progress keeps the agent active (2-N06)', async () => {
@@ -353,7 +375,7 @@ it('sends the version on screen with the intent key and repeats both after an un
   await userEvent.click(screen.getByRole('button', { name: 'Editar perfil operativo' }));
   await userEvent.click(screen.getByRole('checkbox', { name: 'Perfil activo' }));
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/No fue posible guardar el perfil/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo confirmar si el perfil se guardó/);
   await userEvent.click(screen.getByRole('button', { name: 'Guardar perfil' }));
   expect(await screen.findByRole('status')).toHaveTextContent('Perfil operativo guardado.');
   expect(saveRampProfile).toHaveBeenCalledTimes(2);

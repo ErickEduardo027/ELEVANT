@@ -10,6 +10,7 @@ import { rampProfilesPanelMessages } from './rampProfilesPanelMessages';
 import { NO_SUPERVISOR, supervisorChoiceMessages, supervisorFieldError, supervisorOptions } from './supervisorChoice';
 import { businessToday } from '../../../services/businessDay';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
+import { isServerFailure, problemReference } from '../../../services/problemMessages';
 
 const blank = () => ({ firstName: '', lastName: '', employeeNumber: '', category: '',
   hireDate: '', isActive: true, stationIds: [], terminalIds: [],
@@ -35,16 +36,33 @@ const SAVE_ERRORS = Object.freeze({
   not_found: 'errors.notFound',
 });
 const STATUS_ERRORS = Object.freeze({ 400: 'errors.invalid', 401: 'errors.session', 403: 'errors.forbidden',
-  404: 'errors.notFound', 409: 'errors.changed' });
+  404: 'errors.notFound', 409: 'errors.changed', 429: 'errors.tooMany' });
 /** The profile moved on: the editor re-reads it before a new intent. */
 const REREAD = new Set(['errors.changed', 'errors.recordChanged', 'errors.notFound']);
 
-/** A code first, then the status; without either the result is uncertain and the retry keeps the key. */
+/**
+ * A code first, then the status. After a 5xx, or without an answer, the result is uncertain and the retry keeps the key
+ * (10-dic: only the call without an answer speaks of the connection); any other refusal is the server's.
+ */
 function saveError(failure) {
   const code = typeof failure?.code === 'string' ? failure.code : '';
   if (Object.prototype.hasOwnProperty.call(SAVE_ERRORS, code)) return SAVE_ERRORS[code];
-  return STATUS_ERRORS[failure?.status] ?? 'errors.save';
+  const status = typeof failure?.status === 'number' ? failure.status : null;
+  if (status === null || status === 408) return 'errors.save';
+  if (isServerFailure(failure)) return 'errors.saveServer';
+  return STATUS_ERRORS[status] ?? 'errors.rejected';
 }
+
+/** Why the directory could not be read: no answer is the connection, a 5xx the server (10-dic). */
+function refreshError(failure) {
+  const status = typeof failure?.status === 'number' ? failure.status : null;
+  if (status === null || status === 408) return 'errors.refresh';
+  if (isServerFailure(failure)) return 'errors.refreshServer';
+  return status === 403 ? 'errors.refreshForbidden' : status === 429 ? 'errors.tooMany' : 'errors.rejected';
+}
+
+/** The photo was not uploaded, so the profile was not sent. */
+const photoError = failure => (failure?.code === 'media_rejected' ? 'errors.photoRejected' : 'errors.photoFailed');
 
 function accountStatusKey(profile) {
   if (!profile.hasAccount) return 'account.none';
@@ -72,7 +90,13 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
   const [busy, setBusy] = useState(false);
   const [avatar, setAvatar] = useState(null);
   // Message keys, translated at render time so a language change also applies to them.
-  const [error, setError] = useState('');
+  const [error, setErrorKey] = useState('');
+  // The reference support looks up, when a 5xx brought one.
+  const [reference, setReference] = useState(null);
+  const setError = useCallback((key, failure = null) => {
+    setErrorKey(key);
+    setReference(isServerFailure(failure) ? problemReference(failure) : null);
+  }, []);
   const [notice, setNotice] = useState('');
   const requestVersion = useRef(0);
   // One Idempotency-Key per save intent (2-N06), and the photo that intent uploaded: a retry after an uncertain
@@ -88,13 +112,13 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
       setCatalog(nextCatalog);
       setError('');
       return nextCatalog;
-    } catch {
+    } catch (failure) {
       if (request !== requestVersion.current) return null;
       setCatalog(null);
-      setError('errors.refresh');
+      setError(refreshError(failure), failure);
       return null;
     }
-  }, []);
+  }, [setError]);
   useEffect(() => {
     void refresh();
     return () => { requestVersion.current += 1; };
@@ -184,7 +208,12 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
         supervisor: { id: form.supervisorProfileId === NO_SUPERVISOR ? null : form.supervisorProfileId } };
       delete values.supervisorProfileId;
       if (!catalog?.availableTerminals) delete values.terminalIds;
-      if (avatar) values.avatarMediaUrl = await uploadedAvatar(avatar);
+      if (avatar) {
+        try { values.avatarMediaUrl = await uploadedAvatar(avatar); } catch (failure) {
+          setError(photoError(failure), failure);
+          return;
+        }
+      }
       await intent.current.run('saveRampProfile', [editingId, values], key =>
         saveRampProfile(editingId, values, key));
       setNotice('saved');
@@ -199,7 +228,7 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
         const current = next.profiles.find(profile => profile.id === editingId);
         if (current) edit(current);
       }
-      setError(message);
+      setError(message, failure);
     }
     finally { setBusy(false); }
   }
@@ -210,7 +239,8 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
       <p className="mt-1 text-sm text-text-secondary-light">{t('description')}</p></header>}
     {lead}
     {notice && <p role="status" className="rounded-lg bg-status-success/10 p-3 text-sm">{t(notice)}</p>}
-    {error && <p role="alert" className="rounded-lg bg-status-danger/10 p-3 text-sm">{t(error)}</p>}
+    {error && <p role="alert" className="rounded-lg bg-status-danger/10 p-3 text-sm">{t(error)}
+      {reference && ` ${t('errors.reference', { reference })}`}</p>}
     <div className={showForm ? 'grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] xl:grid-cols-[minmax(0,1fr)_390px]' : 'grid grid-cols-1 gap-5'}>
       <section className="rounded-xl border border-black/5 bg-white p-5 dark:bg-surface-dark-card">
         <div className="flex items-center justify-between"><h2 className="font-bold">{t('registered')}</h2><button type="button" onClick={refresh} className="text-xs font-semibold text-accent-600">{t('refresh')}</button></div>
