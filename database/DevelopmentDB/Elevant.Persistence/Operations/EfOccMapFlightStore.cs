@@ -252,7 +252,7 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                            turnaround.ExternalProvider != DemoFlightProvider.Name
                 ? ProviderRunwayTimes.JudgedAt(leg.SourceObservedAt, now)
                 : now;
-            // So is one the feed wrote before the note of 10 December 2026 while the same read still expected the flight
+            // So is one the feed wrote before the ADR-0042 note of 12 December 2026 while the same read still expected the flight
             // (UA2122): the proposal the leg came from keeps that read's status and revised time; the next poll rewrites
             // the leg the same way (ProviderRunwayTimes.StillExpected).
             var stillExpected = leg.ActualAt is { } written && proposal is not null &&

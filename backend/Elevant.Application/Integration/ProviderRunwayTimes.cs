@@ -12,7 +12,7 @@ namespace Elevant.Application.Integration;
 /// the clock went past it, and a proposal, its imported leg and the feed's sync say the same of the same data.
 /// <para>
 /// A runway time gone by is not what happened either when the same read still expects the flight (ADR-0042, note of
-/// 10 December 2026, from the report of 12 December: UA2122 polled at 15:42:48Z with <c>runwayTime</c> 15:21Z, status
+/// 12 December 2026, from that day's report: UA2122 polled at 15:42:48Z with <c>runwayTime</c> 15:21Z, status
 /// «Expected» and <c>revisedTime</c> 17:35Z was drawn landed and parked for 2 h 18 min). The provider's word for the
 /// flight decides (<see cref="Says"/>); when it says nothing, a revised time well after the runway time does
 /// (<see cref="StillExpected"/>). Until then the runway time stays the estimate.

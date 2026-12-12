@@ -335,7 +335,7 @@ const statusFor = (toStand, imported) => {
 /**
  * How long a real arrival without a stand the map knows waits at the apron hold before it is no longer drawn, counted
  * from the moment it reaches the hold: its taxi there runs at nominal speeds and is never fitted to a later on-block
- * (note of 10 December 2026: UA2122 waited 2 h 18 min there on 12 December). Past it the aircraft has had time to
+ * (ADR-0043 note of 12 December 2026: UA2122 waited 2 h 18 min there on 12 December). Past it the aircraft has had time to
  * reach a stand nobody can place (Decision F-1: an arrival on its stand without one is not drawn), so it is not left
  * on the hold: every landed flight without a stand there would pile up on that one point.
  */
@@ -422,7 +422,7 @@ function groundTarget(layout, { point, headingDeg, stand, apronHold }) {
  *   `origin` (`[lng, lat]`, or 40 NM out without one); the aircraft leaves the runway by its default exit. To a stand,
  *   with a runway time and an on-block after it, the taxi is fitted between them (5 to 25 kt, the time over spent
  *   before the lead-in); otherwise, and always to an apron hold, it runs at its nominal speeds, so it waits at the hold
- *   AWAITING_STAND_MAX_MS at most (note of 10 December 2026). A real flight is never sped up beyond 25 kt. Without
+ *   AWAITING_STAND_MAX_MS at most (ADR-0043 note of 12 December 2026). A real flight is never sped up beyond 25 kt. Without
  *   `confirmed` (landingConfirmed: nobody confirmed its landing) only the air legs are kept and the aircraft fades out
  *   over UNCONFIRMED_FADE_MS ending at the touchdown, with LANDING_UNCONFIRMED: it is never drawn on the ground
  *   (`meta.landing` 'unconfirmed'; Erick's decision of 12 December 2026).
@@ -509,7 +509,7 @@ export function buildArrivalTrajectory({
   }
   let ground = nominal.legs;
   // Fitted to a later on-block only to a stand: to an apron hold the time over would be spent waiting there, beyond
-  // AWAITING_STAND_MAX_MS (note of 10 December 2026).
+  // AWAITING_STAND_MAX_MS (ADR-0043 note of 12 December 2026).
   if (toStand && anchors.touchdownSource === 'runway' && anchors.onBlockMs !== null
     && anchors.onBlockMs > anchors.touchdownMs) {
     const fit = fitGround(path, anchors.onBlockMs - anchors.touchdownMs, { ...options, compress: false });

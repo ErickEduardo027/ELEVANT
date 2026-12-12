@@ -50,7 +50,7 @@ public static class MapFlightPhases
     /// <c>landed</c> for an arrival and <c>departed</c> for a departure; an on-block time is <c>arrived</c> and
     /// <c>departed</c>. An actual time after <paramref name="now"/> is a prediction (ProviderRunwayTimes, note of 28 November
     /// 2026) and decides nothing. A provider's runway time gone by while the same read still expects the flight never comes
-    /// here as an actual time (ProviderRunwayTimes.StillExpected, note of 10 December 2026): the callers send it as the
+    /// here as an actual time (ProviderRunwayTimes.StillExpected, ADR-0042 note of 12 December 2026): the callers send it as the
     /// estimate. Without one, the provider's text decides, in any case and without the spaces around it:
     /// <list type="bullet">
     /// <item>Expected, Unknown, CheckIn, Boarding, GateClosed and Delayed, or no text: <c>scheduled</c>, except an arrival
