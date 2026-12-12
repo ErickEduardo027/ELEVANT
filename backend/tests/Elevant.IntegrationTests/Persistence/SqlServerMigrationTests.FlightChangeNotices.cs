@@ -50,7 +50,7 @@ public sealed partial class SqlServerMigrationTests
         var origin = new FeedAirport("XQA", "XQAA", "Synthetic Origin", "Origin City", "DO", "America/Santo_Domingo", 18.5m, -69.5m);
         var destination = new FeedAirport("XQB", "XQBB", "Synthetic Destination", null, "US", "America/New_York", null, null);
         // A runway time comes with the word that says it happened: one the same read still expects is only the estimate
-        // (ProviderRunwayTimes, note of 10 December 2026).
+        // (ADR-0042, note of 12 December 2026).
         FeedFlight Leg(FlightDirection direction, string number, DateTimeOffset at, DateTimeOffset? revised = null,
             DateTimeOffset? runway = null) =>
             new(direction, number, new FeedAirline("Demo Airlines", "ZZ", null),

@@ -6,8 +6,8 @@ namespace Elevant.UnitTests.Application;
 
 /// <summary>
 /// ADR-0042, note of 28 November 2026 (PAN-01, MON-06): a provider's runway time is an actual time only once it has been
-/// reached; before, it is the provider's prediction and reads as the estimate. Note of 10 December 2026 (UA2122, report of
-/// 12 December): nor is one gone by while the same read still expects the flight, by its word or its revised time.
+/// reached; before, it is the provider's prediction and reads as the estimate. Note of 12 December 2026 (UA2122): nor is
+/// one gone by while the same read still expects the flight, by its word or its revised time.
 /// </summary>
 public sealed class ProviderRunwayTimesTests
 {
@@ -67,6 +67,9 @@ public sealed class ProviderRunwayTimesTests
         Assert.Null(ProviderRunwayTimes.Actual(Arrival, "Approaching", null, predicted, judged));
         Assert.Null(ProviderRunwayTimes.Actual(Arrival, "Arrived", null, predicted, judged));
         Assert.Equal(predicted, ProviderRunwayTimes.Estimated(Arrival, "Approaching", null, predicted, judged));
+        // The same «Approaching» with a runway time the poll already saw gone by is a landing the word has not caught up with.
+        Assert.Equal(polled.AddMinutes(-2),
+            ProviderRunwayTimes.Actual(Arrival, "Approaching", null, polled.AddMinutes(-2), judged));
         // A runway time the poll already saw gone by is what happened.
         Assert.Equal(polled.AddMinutes(-2), ProviderRunwayTimes.Actual(Arrival, "Arrived", null, polled.AddMinutes(-2), judged));
         // Never later than now, and now without an observation.
@@ -111,9 +114,6 @@ public sealed class ProviderRunwayTimesTests
     [InlineData("Boarding")]
     [InlineData("GateClosed")]
     [InlineData("Delayed")]
-    [InlineData("Departed")]
-    [InlineData("EnRoute")]
-    [InlineData("Approaching")]
     [InlineData("Canceled")]
     [InlineData("Cancelled")]
     [InlineData("CanceledUncertain")]
@@ -178,7 +178,33 @@ public sealed class ProviderRunwayTimesTests
         var runway = Now.AddMinutes(-40);
         foreach (var direction in new[] { Arrival, Departure })
             Assert.Equal(ProviderRunwayTimes.Saying.Nothing, ProviderRunwayTimes.Says(direction, word));
+        AssertTheRevisedTimeDecides(word, runway);
+    }
 
+    /// <summary>
+    /// Review of the note of 12 December 2026: the words of an arrival still in the air say nothing of its landing. The
+    /// provider is often a poll late to say «Arrived», so a runway time gone by with one of them is a landing unless the
+    /// revised time still expects the flight later.
+    /// </summary>
+    [Theory]
+    [InlineData("Departed")]
+    [InlineData("EnRoute")]
+    [InlineData("Approaching")]
+    public void AnArrivalStillInTheAirByItsWordLeavesItToTheRevisedTime(string word)
+    {
+        var runway = Now.AddMinutes(-40);
+        foreach (var written in new[] { word, word.ToUpperInvariant(), $" {word} " })
+            Assert.Equal(ProviderRunwayTimes.Saying.Nothing, ProviderRunwayTimes.Says(Arrival, written));
+        AssertTheRevisedTimeDecides(word, runway, departureToo: false);
+        // The phase follows: landed with the runway time gone by, still coming with a revised time two hours later.
+        Assert.Equal(MapFlightPhases.Landed, MapFlightPhases.Of("Arrival", word, Now.AddMinutes(-45),
+            ProviderRunwayTimes.Estimated(Arrival, word, null, runway, Now),
+            ProviderRunwayTimes.Actual(Arrival, word, null, runway, Now), MapFlightActualKinds.Runway, Now));
+        Assert.Null(ProviderRunwayTimes.Actual(Arrival, word, Now.AddHours(2), runway, Now));
+    }
+
+    private static void AssertTheRevisedTimeDecides(string? word, DateTimeOffset runway, bool departureToo = true)
+    {
         // An arrival's revised time is its gate time: up to the taxi-in allowance after the runway time it still landed.
         Assert.Equal(runway, ProviderRunwayTimes.Actual(Arrival, word, null, runway, Now));
         Assert.Equal(runway, ProviderRunwayTimes.Actual(Arrival, word, runway.AddMinutes(12), runway, Now));
@@ -186,6 +212,7 @@ public sealed class ProviderRunwayTimesTests
             ProviderRunwayTimes.Actual(Arrival, word, runway + ProviderRunwayTimes.ArrivalTaxiInAllowance, runway, Now));
         Assert.Null(ProviderRunwayTimes.Actual(Arrival, word,
             runway + ProviderRunwayTimes.ArrivalTaxiInAllowance + TimeSpan.FromMinutes(1), runway, Now));
+        if (!departureToo) return;
         // A departure's revised time is its off-block, before the take-off: any later one still expects it.
         Assert.Equal(runway, ProviderRunwayTimes.Actual(Departure, word, runway.AddMinutes(-15), runway, Now));
         Assert.Equal(runway, ProviderRunwayTimes.Actual(Departure, word, runway, runway, Now));
@@ -196,8 +223,9 @@ public sealed class ProviderRunwayTimesTests
     [Fact]
     public void TheWordsDependOnTheDirection()
     {
-        // «Departed» for an arrival is its origin's departure: it has not landed here; for a departure, it left.
-        Assert.Equal(ProviderRunwayTimes.Saying.NotYet, ProviderRunwayTimes.Says(Arrival, "Departed"));
+        // «Departed» for an arrival is its origin's departure: it says nothing of its landing here, which the runway and
+        // revised times decide; for a departure, it left.
+        Assert.Equal(ProviderRunwayTimes.Saying.Nothing, ProviderRunwayTimes.Says(Arrival, "Departed"));
         Assert.Equal(ProviderRunwayTimes.Saying.Happened, ProviderRunwayTimes.Says(Departure, "Departed"));
         // «Diverted»: an arrival landed elsewhere; a departure left and turned on the way.
         Assert.Equal(ProviderRunwayTimes.Saying.NotYet, ProviderRunwayTimes.Says(Arrival, "Diverted"));

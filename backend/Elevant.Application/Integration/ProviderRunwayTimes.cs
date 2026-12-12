@@ -44,15 +44,18 @@ public static class ProviderRunwayTimes
     public static readonly TimeSpan ArrivalTaxiInAllowance = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    /// The provider words that say an arrival has not landed at the station: it has not left its origin
-    /// (<c>Expected</c>, <c>CheckIn</c>, <c>Boarding</c>, <c>GateClosed</c>, <c>Delayed</c>), it is flying
-    /// (<c>Departed</c>, <c>EnRoute</c>, <c>Approaching</c>), it will not come (<c>Canceled</c>, <c>Cancelled</c>,
-    /// <c>CanceledUncertain</c>) or it landed elsewhere (<c>Diverted</c>). Only <c>Arrived</c> says it landed.
+    /// The provider words that say the read still expects an arrival later, or never: it has not left its origin
+    /// (<c>Expected</c>, <c>CheckIn</c>, <c>Boarding</c>, <c>GateClosed</c>, <c>Delayed</c>), it will not come
+    /// (<c>Canceled</c>, <c>Cancelled</c>, <c>CanceledUncertain</c>) or it landed elsewhere (<c>Diverted</c>). Only
+    /// <c>Arrived</c> says it landed. The words of a flight in the air (<c>Departed</c>, <c>EnRoute</c>,
+    /// <c>Approaching</c>) say nothing: the provider is often a poll late to turn them into <c>Arrived</c> after a real
+    /// landing, so a runway time gone by with one of them is a landing unless the revised time still expects the flight
+    /// (review of the ADR-0042 note of 12 December 2026, as Erick's decision 3 reads: a read that still expects it later).
     /// </summary>
     private static readonly HashSet<string> ArrivalNotYet = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Expected", "CheckIn", "Boarding", "GateClosed", "Delayed", "Departed", "EnRoute", "Approaching",
-        "Canceled", "Cancelled", "CanceledUncertain", "Diverted",
+        "Expected", "CheckIn", "Boarding", "GateClosed", "Delayed", "Canceled", "Cancelled", "CanceledUncertain",
+        "Diverted",
     };
 
     private static readonly HashSet<string> ArrivalHappened = new(StringComparer.OrdinalIgnoreCase) { "Arrived" };
