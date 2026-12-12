@@ -1,6 +1,7 @@
 // Copy of the map kinematics (PR M6, contracts 2.3), Spanish first with English for the OCC screens: what the data
 // block says of a demo aircraft that waits for a stand, was cancelled by the provider or does not run in real time,
-// of an aircraft without a recent signal, and the labels of the chosen flight's route. The pure modules of this
+// of an aircraft without a recent signal, of a real flight on its suggested stand or whose landing nobody confirmed,
+// and the labels of the chosen flight's route. The pure modules of this
 // folder return keys (a sample's or a render's `statusKey`, a trajectory's `scaledParts`, a route feature's
 // `labelKey`), never text; a screen resolves them with createTranslator (src/i18n/languageStore.js), as
 // mapMessages.js is. The tags «Demo» and «est.» are not here: they come from src/features/occ-ui/statusVocabulary.js
@@ -20,6 +21,12 @@ export const kinematicsMessages = {
       // `seconds` is the age of the last fix in whole seconds (kinematics/handoff.js: a render's `ageS`).
       noSignal: 'Sin señal desde hace {seconds} s',
     },
+    // What a real flight's plan says (12 December 2026): parked on the stand the API suggests while nobody imported it
+    // (`stand` its code), and fading out where it would land because nobody confirmed the landing.
+    plan: {
+      suggestedStandNotImported: 'Posición sugerida {stand} · sin importar',
+      landingUnconfirmed: 'Aterrizaje sin confirmar',
+    },
     route: {
       flownEstimated: 'Trayecto estimado',
       positionPending: 'Posición por asignar',
@@ -35,6 +42,10 @@ export const kinematicsMessages = {
     },
     track: {
       noSignal: 'No signal for {seconds} s',
+    },
+    plan: {
+      suggestedStandNotImported: 'Suggested stand {stand} · not imported',
+      landingUnconfirmed: 'Landing not confirmed',
     },
     route: {
       flownEstimated: 'Estimated path',
@@ -52,6 +63,8 @@ export const STATUS_MESSAGES = Object.freeze({
   awaitingStand: 'demo.awaitingStand',
   cancelledByProvider: 'demo.cancelled',
   noSignal: 'track.noSignal',
+  suggestedStandNotImported: 'plan.suggestedStandNotImported',
+  landingUnconfirmed: 'plan.landingUnconfirmed',
 });
 
 /** The message of each label a route feature can carry (flightRoute.js: `labelKey`), by its key. */

@@ -40,8 +40,13 @@ describe('kinematics messages', () => {
     expect(en('route.positionPending')).toBe('Stand to be assigned');
     // Every status a trajectory sample or a track render can carry, and every label of a route feature, has its
     // words in both languages.
-    expect(Object.keys(STATUS_MESSAGES).sort())
-      .toEqual(['awaitingStand', 'awaitingStandNotImported', 'cancelledByProvider', 'noSignal']);
+    // 12 December 2026: a real flight on the stand the API suggests, and one whose landing nobody confirmed.
+    expect(es('plan.suggestedStandNotImported', { stand: 'B21' })).toBe('Posición sugerida B21 · sin importar');
+    expect(en('plan.suggestedStandNotImported', { stand: 'B21' })).toBe('Suggested stand B21 · not imported');
+    expect(es('plan.landingUnconfirmed')).toBe('Aterrizaje sin confirmar');
+    expect(en('plan.landingUnconfirmed')).toBe('Landing not confirmed');
+    expect(Object.keys(STATUS_MESSAGES).sort()).toEqual(['awaitingStand', 'awaitingStandNotImported',
+      'cancelledByProvider', 'landingUnconfirmed', 'noSignal', 'suggestedStandNotImported']);
     for (const path of Object.values(STATUS_MESSAGES)) expect(spanish).toContain(path);
     expect(Object.keys(ROUTE_LABELS).sort()).toEqual(['flownEstimated', 'positionPending']);
     for (const path of Object.values(ROUTE_LABELS)) expect(spanish).toContain(path);

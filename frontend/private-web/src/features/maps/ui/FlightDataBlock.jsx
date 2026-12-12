@@ -13,6 +13,7 @@ import {
 import { useDepartedAirborne, useLandedOnTheGround } from '../core/airborneMemory';
 import { useOccMap } from '../core/OccMapContext';
 import { TAGS } from '../../occ-ui/statusVocabulary';
+import { flightTimesFromRow, landingConfirmed, shouldEstimate } from '../kinematics/estimator';
 import { STATUS_MESSAGES, formatTimeScale, kinematicsMessages, timeScaleMessage } from '../kinematics/kinematicsMessages';
 import { mapMessages } from '../mapMessages';
 import { staleWords, stationTime } from '../traffic/stationTime';
@@ -28,7 +29,8 @@ import { telemetryAt, useServerTime, useTelemetry } from '../traffic/telemetrySt
 // importar» when they apply. Its times are the station's.
 //
 // PR M6 adds what the motion knows: the status of a demo flight's plan («Esperando posición · sin importar»,
-// «Esperando posición», «Cancelado por el proveedor (demo)»), «Demo acelerada ×N» while the part the aircraft is in had
+// «Esperando posición», «Cancelado por el proveedor (demo)»; 12 December 2026, a real flight's «Posición sugerida B21 ·
+// sin importar» and «Aterrizaje sin confirmar», and without a position «Aterrizaje sin confirmar · programado 11:30»), «Demo acelerada ×N» while the part the aircraft is in had
 // to be scaled, and the runway a real flight's estimated path uses with where that choice comes from («por el
 // tráfico», «habitual»; the wind with PR M8). A demo flight always names runway 08 (contracts 2.3). «Seguir» (follow
 // mode, design A6) is its first action when the screen gives one: the same switch as the S key and the dock's button.
@@ -185,14 +187,44 @@ export function sourceLine(telemetry, { t, language, tk = null }) {
   return { kind: 'live', words: t('dataBlock.live', { age: ageWords(telemetry.ageS, t) }) };
 }
 
-// The statuses of a plan the card says in a line of their own (a demo flight that waits or was cancelled); «Sin señal»
+// The statuses of a plan the card says in a line of their own (a demo flight that waits or was cancelled; 12 December
+// 2026, a real flight on the stand the API suggests, or fading out because nobody confirmed its landing); «Sin señal»
 // is the source line's.
-const PLAN_STATUSES = new Set(['awaitingStandNotImported', 'awaitingStand', 'cancelledByProvider']);
+const PLAN_STATUSES = new Set(['awaitingStandNotImported', 'awaitingStand', 'cancelledByProvider',
+  'suggestedStandNotImported', 'landingUnconfirmed']);
 
-/** The line of the plan's status (PR M6, kinematicsMessages.js), or `null`. */
-export function statusLine(telemetry, tk) {
+/**
+ * The line of the plan's status (PR M6, kinematicsMessages.js), or `null`. On a suggested stand it names the stand:
+ * the flight's suggestion, else the stand the aircraft is drawn parked on.
+ */
+export function statusLine(telemetry, tk, flight = null) {
   const key = telemetry?.statusKey ?? null;
-  return PLAN_STATUSES.has(key) ? tk(STATUS_MESSAGES[key]) : null;
+  if (!PLAN_STATUSES.has(key)) return null;
+  const code = text(flight?.suggestedStandCode) ?? text(telemetry?.parkedStand);
+  return tk(STATUS_MESSAGES[key], { stand: code === null ? '—' : normalizeStandCode(code) });
+}
+
+// How long before its planned time a real arrival the map does not draw is said to have its landing unconfirmed: its
+// estimate ends at its touchdown, the planned on-block less its time on the ground, which is shorter than this.
+const UNCONFIRMED_LEAD_MS = 20 * 60_000;
+
+/**
+ * Why a real arrival the map does not draw has no position (12 December 2026, CM425 at PUJ): the map would draw it
+ * (Decision F-1) but nobody confirmed its landing (no live ADS-B aircraft matched to it, no runway or on-block time, no
+ * BLOCK_ON, no provider word that it is down: estimator.js landingConfirmed), so its estimate ended at its touchdown.
+ * `{ words, at }` («Aterrizaje sin confirmar · programado 11:30», or «estimado» with an estimate) from
+ * UNCONFIRMED_LEAD_MS before its planned time on, or `null`.
+ */
+export function unconfirmedLandingLine(flight, nowMs, { t, locale }) {
+  if (!flight || flight.isDemo === true || flight.direction === 'Departure' || !finite(nowMs)) return null;
+  if (!shouldEstimate(flight).draw) return null;
+  const times = flightTimesFromRow(flight, parseInstant);
+  if (landingConfirmed(times, flight.phase)) return null;
+  const estimated = finite(times.estimatedAtMs);
+  const at = estimated ? times.estimatedAtMs : times.scheduledAtMs;
+  if (!finite(at) || nowMs < at - UNCONFIRMED_LEAD_MS) return null;
+  const key = estimated ? 'dataBlock.landingUnconfirmedEstimated' : 'dataBlock.landingUnconfirmedScheduled';
+  return { words: t(key, { time: stationTime(at, locale) }), at };
 }
 
 /** «Demo acelerada ×1,02» while the part of its plan the aircraft is in had to be scaled, or `null` in real time. */
@@ -389,7 +421,9 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
     && Object.hasOwn(landedSince, flight.flightKey) ? landedSince[flight.flightKey] : null;
   const grounded = (reading !== null && onTheGroundAtStation(reading)) || (groundedSinceMs !== null && !live);
   const time = flightTimeLine(flight, nowMs, { t, locale, airborne, grounded, groundedSinceMs });
-  const source = sourceLine(telemetry, { t, language, tk });
+  // A real arrival not drawn because nobody confirmed its landing says so instead of «Sin posición todavía».
+  const unconfirmed = telemetry === null ? unconfirmedLandingLine(flight, nowMs, { t, locale }) : null;
+  const source = unconfirmed !== null ? { kind: 'none', words: unconfirmed.words } : sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;
   // R4-SEGUIR: «Seguir» and «Seguir en 3D» wait while the aircraft has no known position at all (the map that follows
@@ -402,7 +436,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   const follow3dWaits = cannotFollow && three !== null && !three.on;
   // What the motion says of it (PR M6): its plan's status, said once (a cancelled demo's time line already says it),
   // and whether the part it is in had to be scaled.
-  const status = flight !== null ? statusLine(telemetry, tk) : null;
+  const status = flight !== null ? statusLine(telemetry, tk, flight) : null;
   const shownStatus = status !== null && status !== time?.words ? status : null;
   const scaled = flight?.isDemo === true ? timeScaleLine(telemetry, tk, language) : null;
   const embedded = variant === 'embedded';

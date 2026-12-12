@@ -461,6 +461,10 @@ export const mapMessages = {
       reported: 'En posición {stand} · calzos registrados por AVIAM',
       standMismatch: 'Estacionado en {actual}; asignado a {assigned}',
       noPosition: 'Sin posición todavía',
+      // 12 December 2026: a real arrival the map does not draw because nobody confirmed its landing (no ADS-B aircraft
+      // matched to it, no runway or on-block time, no BLOCK_ON), with its scheduled or estimated time.
+      landingUnconfirmedScheduled: 'Aterrizaje sin confirmar · programado {time}',
+      landingUnconfirmedEstimated: 'Aterrizaje sin confirmar · estimado {time}',
       viewTurnaround: 'Ver escala',
       // MON-11/PAN-15: why «Ver escala» does nothing yet (ui/FlightDataBlock.jsx).
       turnaroundUnavailable: 'Disponible cuando el vuelo esté importado en el OCC',
@@ -1108,6 +1112,8 @@ export const mapMessages = {
       reported: 'On stand {stand} · on-blocks recorded by AVIAM',
       standMismatch: 'Parked at {actual}; assigned to {assigned}',
       noPosition: 'No position yet',
+      landingUnconfirmedScheduled: 'Landing not confirmed · scheduled {time}',
+      landingUnconfirmedEstimated: 'Landing not confirmed · estimated {time}',
       viewTurnaround: 'View turnaround',
       turnaroundUnavailable: 'Available once the flight is imported into the OCC',
       viewStand: 'View stand',
