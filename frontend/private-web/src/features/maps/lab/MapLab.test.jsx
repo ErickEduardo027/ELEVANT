@@ -47,10 +47,14 @@ describe('MapLab', () => {
     expect(root).not.toHaveClass('dark');
     expect(screen.getByRole('heading', { level: 1, name: 'Laboratorio de mapas' })).toBeInTheDocument();
     const links = within(screen.getByRole('list', { name: 'Escenas' })).getAllByRole('link');
-    // The scenes of scenes.js, then the lab's playback scenes (10 December 2026, lab/playbackScenes.js).
+    // The scenes of scenes.js, then the lab's playback scenes (10 December 2026, lab/playbackScenes.js) and its handoff
+    // scenes (12 December 2026, D11).
     expect(links.map(link => link.getAttribute('href'))).toEqual(LAB_SCENES.map(scene => `/map-lab?scene=${scene.id}`));
-    expect(links.slice(-2).map(link => link.getAttribute('href')))
-      .toEqual(['/map-lab?scene=airfield-playback', '/map-lab?scene=airfield-playback-busy']);
+    expect(links.slice(-6).map(link => link.getAttribute('href'))).toEqual([
+      '/map-lab?scene=airfield-playback', '/map-lab?scene=airfield-playback-busy',
+      '/map-lab?scene=airfield-follow-handoff-other', '/map-lab?scene=airfield-follow-handoff-next',
+      '/map-lab?scene=airfield-follow3d-handoff-other', '/map-lab?scene=airfield-follow3d-handoff-next',
+    ]);
     expect(links[0]).toHaveTextContent(SCENES[0].title);
     expect(fake.state.maps).toEqual([]);
     cleanup();
