@@ -1,6 +1,7 @@
 import { parseInstant } from '../../../services/serverClock';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint, METRES_PER_NM } from '../airport/geo';
+import { runwayEnd } from '../airport/runwayInUse';
 import { createRenderClock } from '../core/frameLoop';
 import {
   createAirPicture, createDemoBlock, createDemoFlights, createMapFlights, createTrack, TRAFFIC_FLIGHT_KEY as KEY,
@@ -44,7 +45,9 @@ import { offPlanScenario, replayScenarioAt } from './replayScenes';
 // - 10 December 2026 («Reproducción exacta del tráfico real»), the feed of airfield-playback (playbackScenarioAt): real
 //   traffic read every 2 s whose truth is known at every instant (playbackTruthAt), played back a few seconds late; and
 //   of airfield-playback-busy (playbackBusyScenarioAt): 70 real aircraft whose trails the scene keeps across its reads
-//   (labTrailStore), for the cost of the trails of all the traffic.
+//   (labTrailStore), for the cost of the trails of all the traffic;
+// - 12 December 2026 (D11), the feed of the handoff scenes (handoffScenarioAt): a followed ELEVANT flight that loses its
+//   aircraft, which goes on as other traffic or as the next flight of another visit.
 
 const ARP = Object.freeze([-68.3634, 18.5674]);
 const THRESHOLD_08 = Object.freeze([-68.383055, 18.57031]);
@@ -725,6 +728,134 @@ export function playbackBusyScenarioAt(readAtMs) {
   };
 }
 
+// 12 December 2026 (D11, round 2: «Seguir» and «Seguir en 3D» go on with the aircraft when the followed flight loses
+// it): airfield-follow-handoff-other and airfield-follow-handoff-next (handoffScenarioAt). ZZ641, an ELEVANT arrival on
+// A3 since 40 minutes ago (its `actualAt` set), whose aircraft ZZZ641 (f0f641, ZZ-TRP4) rolls along runway 08 at 14 kt
+// and from HANDOFF_RUN.rollS on accelerates on it at 2 m/s² up to 120 kt, without lifting off (a rolling take-off). Its
+// fixes are read every 2 s and reach the map 2.3 to 4.4 s late, as airfield-playback's taxiing aircraft's. The server
+// gives them to ZZ641 up to the fix of HANDOFF_RUN.renameS (matchedFlightKey), and from that fix on to nothing (`other`:
+// the aircraft goes on as other traffic, h:f0f641) or to ZZ652 (`next`: the departure of another visit with the same
+// registration, f:<ZZ652>), so the map stops drawing ZZ641 while its aircraft goes on under its new name
+// (traffic/motionStore.js: goesOnElsewhere, aircraftOfFlight). Where the aircraft was at any instant is a function of
+// the time alone (handoffTruthAt), the same under its three names. Invented hex code, callsign and registration.
+
+/** The ADS-B address of the aircraft of the handoff scenes. */
+export const HANDOFF_HEX = 'f0f641';
+/** The flight that loses the aircraft (ZZ641, an arrival that happened) and the next flight it goes on as (ZZ652). */
+export const HANDOFF_KEYS = Object.freeze({ lost: `l:${uuid('5c000000', 641)}`, next: `l:${uuid('5c000000', 652)}` });
+/** The ids the map draws the aircraft as: under the flight it loses, as other traffic, and as the next flight. */
+export const HANDOFF_IDS = Object.freeze({ lost: `f:${HANDOFF_KEYS.lost}`, other: `h:${HANDOFF_HEX}`,
+  next: `f:${HANDOFF_KEYS.next}` });
+/**
+ * The run of the handoff scenes' aircraft: its taxi speed (kt), the first fix the server no longer gives ZZ641 and the
+ * instant its roll starts (s after the lab's noon), its acceleration (m/s²) and top speed (kt), how far along runway 08
+ * from its threshold it is at the lab's noon (m), the runway, and how late each read's fix reaches the map (s).
+ */
+export const HANDOFF_RUN = Object.freeze({
+  taxiKt: 14,
+  renameS: 40,
+  rollS: 42,
+  rollMs2: 2,
+  rollMaxKt: 120,
+  startM: 150,
+  runway: '08',
+  lagsS: PLAYBACK_TAXI.lagsS,
+});
+const HANDOFF_RUNWAY = runwayEnd(MDPC_LAYOUT, HANDOFF_RUN.runway);
+const HANDOFF_TRAIL = 8;
+
+// Where the handoff scenes' aircraft is at `ms`: along runway 08's centreline from its threshold, at 14 kt until the
+// roll, then accelerating to its top speed.
+export function handoffRunAt(ms) {
+  const t = (ms - NOON_MS) / 1_000;
+  const taxi = HANDOFF_RUN.taxiKt * KNOT_MS;
+  const top = HANDOFF_RUN.rollMaxKt * KNOT_MS;
+  const accel = HANDOFF_RUN.rollMs2;
+  let along = HANDOFF_RUN.startM + taxi * Math.min(t, HANDOFF_RUN.rollS);
+  let speed = taxi;
+  if (t > HANDOFF_RUN.rollS) {
+    const rolled = t - HANDOFF_RUN.rollS;
+    const toTop = (top - taxi) / accel;
+    const accelerating = Math.min(rolled, toTop);
+    along += taxi * accelerating + (accel * accelerating ** 2) / 2 + top * Math.max(0, rolled - toTop);
+    speed = Math.min(top, taxi + accel * rolled);
+  }
+  const [lon, lat] = destinationPoint(HANDOFF_RUNWAY.threshold, HANDOFF_RUNWAY.headingTrue, along);
+  return Object.freeze({ lon, lat, trackDeg: HANDOFF_RUNWAY.headingTrue, speedKt: speed / KNOT_MS, onGround: true,
+    altitudeFeet: null, alongM: along, segment: t > HANDOFF_RUN.rollS ? 'roll' : 'taxi' });
+}
+
+/**
+ * Where the aircraft of the handoff scenes was at `ms`, under any of its ids (HANDOFF_IDS), as playbackTruthAt answers
+ * (`segment` 'taxi' or 'roll'); null for any other id.
+ */
+export function handoffTruthAt(id, ms) {
+  if (!Number.isFinite(ms) || !Object.values(HANDOFF_IDS).includes(id)) return null;
+  return handoffRunAt(ms);
+}
+
+const handoffFixAt = (index, readAtMs) => Math.round(readAtMs + PLAYBACK_FEED.lateMs
+  - HANDOFF_RUN.lagsS[modulo(index, HANDOFF_RUN.lagsS.length)] * 1_000);
+// The flight the server gives the fix of `fixAtMs` to: ZZ641 before HANDOFF_RUN.renameS, then none or ZZ652.
+const handoffMatchOf = (variant, fixAtMs) => {
+  if (fixAtMs < NOON_MS + HANDOFF_RUN.renameS * 1_000) return HANDOFF_KEYS.lost;
+  return variant === 'next' ? HANDOFF_KEYS.next : null;
+};
+
+// The air picture of a handoff scene answered at `readAtMs`: the aircraft's fix of that read with the eight before as
+// its trail, matched as handoffMatchOf says; Live at the usual pace, as airfield-playback-busy answers.
+function handoffPictureAt(variant, readAtMs) {
+  const index = Math.round((readAtMs - NOON_MS) / PLAYBACK_FEED.periodMs);
+  const fixAt = handoffFixAt(index, readAtMs);
+  const trail = [];
+  for (let back = HANDOFF_TRAIL; back >= 1; back -= 1) {
+    const at = handoffFixAt(index - back, readAtMs - back * PLAYBACK_FEED.periodMs);
+    trail.push(playbackTrailPoint(handoffRunAt(at), at));
+  }
+  const key = handoffMatchOf(variant, fixAt);
+  const fix = { ...playbackFix({ hex: HANDOFF_HEX, callsign: 'ZZZ641', registration: 'ZZ-TRP4', typeIcaoCode: 'B738',
+    category: 'A3', squawk: '2641' }, handoffRunAt(fixAt), fixAt, trail),
+  matchedFlightKey: key, matchedBy: key === null ? null : 'Registration' };
+  const circleAt = NOON_MS + Math.floor((readAtMs - 4_500 - NOON_MS) / 10_000) * 10_000;
+  return { ...createAirPicture(), serverTime: isoOf(readAtMs), observedAt: isoOf(circleAt),
+    ageSeconds: Math.round((readAtMs - circleAt) / 1_000), refreshAfterSeconds: 10, aircraft: [fix] };
+}
+
+// The map flights of a handoff scene: ZZ641 on A3 since 40 minutes ago (its visit has no departure), and, in `next`,
+// ZZ652, the departure of another visit of the same aircraft, imported, due in 5 minutes and not pushed back (so
+// nothing draws it until a fix is its).
+function handoffFlights(variant) {
+  const flights = createMapFlights();
+  const parked = flights.flights.find(row => row.flightKey === KEY.parkedArrival);
+  const standA3 = { id: uuid('5f000000', 9_003), code: 'A3', terminalCode: 'A' };
+  const aircraftOfVisit = { registration: 'ZZ-TRP4', typeIcaoCode: 'B738', model: null, sizeCategory: 'Narrowbody' };
+  const visitOf = (number, status) => ({ id: uuid('5d000000', number), operationCode: `ZZ${number}-1113`, status,
+    operationId: null, operationStatus: null });
+  const lost = { ...parked, flightKey: HANDOFF_KEYS.lost, visitKey: `t:${uuid('5d000000', 641)}`,
+    legId: HANDOFF_KEYS.lost.slice(2), turnaroundId: uuid('5d000000', 641), flightNumber: 'ZZ641', callsign: 'ZZZ641',
+    scheduledAt: trafficInstant(-50 * 60), estimatedAt: null, actualAt: trafficInstant(-40 * 60), actualKind: 'OnBlock',
+    phase: 'arrived', aircraft: aircraftOfVisit, turnaround: visitOf(641, 'InProgress'), stand: standA3,
+    milestones: [{ code: 'BLOCK_ON', actualAt: trafficInstant(-40 * 60) }] };
+  const rows = [lost];
+  if (variant === 'next') {
+    rows.push({ ...lost, flightKey: HANDOFF_KEYS.next, visitKey: `t:${uuid('5d000000', 652)}`,
+      legId: HANDOFF_KEYS.next.slice(2), turnaroundId: uuid('5d000000', 652), direction: 'Departure',
+      flightNumber: 'ZZ652', callsign: 'ZZZ652', scheduledAt: trafficInstant(5 * 60), actualAt: null, actualKind: null,
+      phase: 'scheduled', providerStatus: 'Expected', turnaround: visitOf(652, 'Confirmed'), milestones: [] });
+  }
+  return { ...flights, flights: rows };
+}
+const HANDOFF_FLIGHTS = Object.freeze({ other: handoffFlights('other'), next: handoffFlights('next') });
+
+/** A handoff scene (`variant` 'other' or 'next') as the read answered at `readAtMs` brings it (feedScenarioAt). */
+export function handoffScenarioAt(variant, readAtMs) {
+  return {
+    at: isoOf(readAtMs), picture: handoffPictureAt(variant, readAtMs),
+    flights: { ...HANDOFF_FLIGHTS[variant], serverTime: isoOf(readAtMs) }, tracks: {},
+    playbackScene: true, handoff: variant, feed: PLAYBACK_FEED, truthAt: handoffTruthAt,
+  };
+}
+
 // How far back the trails of the other traffic go (traffic/trailStore.js: createTrailStore's `otherWindowMs`).
 const OTHER_TRAILS_MS = 120_000;
 
@@ -749,6 +880,8 @@ export function feedScenarioAt(scenario, readAtMs) {
   if (scenario.replay === true) return replayScenarioAt(readAtMs);
   // The playback scenes (10 December 2026) too.
   if (scenario.playbackScene === true) {
+    // 12 December 2026 (D11): the handoff scenes, too.
+    if (scenario.handoff === 'other' || scenario.handoff === 'next') return handoffScenarioAt(scenario.handoff, readAtMs);
     return scenario.busy === true ? playbackBusyScenarioAt(readAtMs) : playbackScenarioAt(readAtMs);
   }
   if (scenario.cruise === 'air' || scenario.cruise === 'parked') return cruiseScenarioAt(scenario.cruise === 'parked', readAtMs);
@@ -779,6 +912,9 @@ export const FEED_SCENARIOS = Object.freeze({
   // trails of 70 real aircraft played back.
   'airfield-playback': playbackScenarioAt(NOON_MS),
   'airfield-playback-busy': playbackBusyScenarioAt(NOON_MS),
+  // 12 December 2026 (D11): the followed ZZ641 loses its aircraft, which goes on as other traffic or as ZZ652.
+  'airfield-follow-handoff-other': handoffScenarioAt('other', NOON_MS),
+  'airfield-follow-handoff-next': handoffScenarioAt('next', NOON_MS),
 });
 
 /** The traffic scenarios of the lab by scene id: `{ at, picture, flights, tracks, estimates, estimatedTrails }`. */
