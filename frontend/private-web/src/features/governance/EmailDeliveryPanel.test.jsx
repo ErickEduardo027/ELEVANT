@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EmailDeliveryPanel from './EmailDeliveryPanel';
 import { listEmailDeliveries, sendTestEmail } from '../../services/departmentGovernanceService';
@@ -24,6 +24,9 @@ it('sends a test email and waits until the server reports it as sent', async () 
     .mockResolvedValueOnce({ smtpConfigured: true, deliveries: [delivery('Pending')] })
     .mockResolvedValue({ smtpConfigured: true, deliveries: [delivery('Sent')] });
   sendTestEmail.mockResolvedValue(delivery('Pending'));
+  // The outbox before the test, once it is queued and once it left the queue.
+  getEmailOutbox.mockResolvedValueOnce(page([])).mockResolvedValueOnce(page([entry(delivery('Pending'))]))
+    .mockResolvedValue(page([entry(delivery('Sent'))]));
   render(<EmailDeliveryPanel pollMs={20} />);
 
   expect(await screen.findByText('SMTP configurado')).toBeInTheDocument();
@@ -31,7 +34,11 @@ it('sends a test email and waits until the server reports it as sent', async () 
   await userEvent.click(screen.getByRole('button', { name: 'Enviar correo de prueba' }));
   expect(sendTestEmail).toHaveBeenCalledWith('erick@example.test');
   expect(await screen.findByText(/Correo de prueba enviado a erick@example.test/)).toBeInTheDocument();
-  // The outbox is read again once the test is queued and once it leaves the queue.
+  // The outbox is read again once the test is queued and once it leaves the queue. That last read is an effect of the
+  // render that shows the notice, which React runs in a later task than the one findByText resolves in (the delivery
+  // of 11 December 2026 counted 2 reads under load): wait for the row it brings.
+  await waitFor(() => expect(screen.getByRole('list', { name: 'Correos de la bandeja' })).toHaveTextContent('Enviado'));
+  expect(screen.getByRole('list', { name: 'Correos de la bandeja' })).not.toHaveTextContent('En cola');
   expect(getEmailOutbox.mock.calls.length).toBeGreaterThanOrEqual(3);
 });
 
