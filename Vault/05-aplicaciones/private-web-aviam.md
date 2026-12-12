@@ -3831,13 +3831,17 @@ con esta reproducción aparecieron tres defectos. Esta rama los corrige:
   anterior o volver a elegirlo espera su posición con el aviso de siempre, sin
   vueltas. El aviso del paso sale cuando la página toma la selección nueva; si
   no la toma en 2 s, el vuelo espera como antes. Y ya no aparece ni un instante
-  «El vuelo elegido no tiene posición en el mapa…» al cambiar el nombre. Está
-  probado con pruebas unitarias del mapa, con la pantalla real de Monitoreo de
+  «El vuelo elegido no tiene posición en el mapa…» al cambiar el nombre. En la
+  revisión de esa ronda (misma rama, sin desplegar, probada en vitest): si la
+  lectura trae el avión con su nombre nuevo pero el mapa no lo dibuja, el mapa
+  dice que el vuelo espera su posición; solo cuenta el avión dibujado mientras
+  se sigue, y un clic en otro vuelo que aún no se ha mostrado nunca se deshace.
+  Está probado con pruebas unitarias del mapa, con la pantalla real de Monitoreo de
   vuelos en vitest y en el navegador con las escenas de laboratorio
   `airfield-follow-handoff-other`, `airfield-follow-handoff-next` y sus
   variantes en 3D (`map-lab.follow-fluency-handoff.spec.mjs`, 8 de 8 en cada
   tema, con dibujo por software). Allí la cámara se movió en todos los
-  cuadros, con pasos de 1,31 px como máximo en 2D y 4,68 px en 3D, sin
+  cuadros, con pasos de 1,26 px como máximo en 2D y 4,68 px en 3D, sin
   paradas, y el avión nunca se dibujó dos veces. No se probó en el VPS ni con
   una GPU real.
 - **Una carrera de despegue cuyos puntos no traen rumbo** ya no se lee como un
