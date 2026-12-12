@@ -1704,12 +1704,6 @@ const OccMapView = forwardRef(function OccMapView({
         setFollowNotice({ kind: 'handoff', flight: next.flight, name: followedName(next.item) });
       }
       props.onSelect?.({ kind: next.selection.kind, id: next.selection.id });
-      // Review of D11: a page may end the follow when it takes an aircraft (Monitoreo de vuelos clears a flight, and
-      // with it `follow`, before it selects an address): the follow this handoff keeps stays written after it.
-      if ((props.followWritten ?? props.urlFollow) === true && typeof props.setFollow === 'function') {
-        props.followWritten = true;
-        props.setFollow(true);
-      }
     });
     return next.toId;
   }, []);
@@ -3112,22 +3106,29 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const state = applied.follow;
     if (!state) return;
-    if (!followingNow) {
-      // SEG-04: a follow just written (a double click's 3D) is not ended by the URL of a render before it lands.
-      if (latest.current?.followWritten === true) return;
-      Object.assign(state, { on: false, engage: false, transition: false });
-      endFollow3d({ restore: false });
-      holdCamera({ back: true });
-      return;
-    }
-    if (state.on && state.key === selectionKey) return;
     // D11: the selection the map handed over to when the followed flight lost its aircraft is that same aircraft, under
     // the page's id for it (Monitoreo de vuelos chooses a flight by its leg): the follow goes on with its camera, no new
     // engage, and the notice that says so stays. Review of D11: the 2D framing keeps its zoom and tilt too (the new id
     // may have no stand or threshold to frame with, nor a phase), so only the centre goes on after the aircraft.
     const handoff = applied.followHandoff;
-    if (state.on && handoff && state.key === handoff.from
-      && handoffLanded(handoff, latest.current?.selection, applied.sampledAircraft ?? latest.current?.traffic?.aircraft)) {
+    const handedOver = state.on && handoff != null && state.key === handoff.from
+      && handoffLanded(handoff, latest.current?.selection, applied.sampledAircraft ?? latest.current?.traffic?.aircraft);
+    if (!followingNow) {
+      // SEG-04: a follow just written (a double click's 3D) is not ended by the URL of a render before it lands.
+      if (latest.current?.followWritten === true) return;
+      // Review of D11: a page may end the follow as it takes the aircraft (Monitoreo de vuelos clears the flight, and
+      // `follow` with it, before it selects an address). The follow this handoff keeps is written again, from the URL
+      // the page has just written, and goes on below.
+      if (!handedOver) {
+        Object.assign(state, { on: false, engage: false, transition: false });
+        endFollow3d({ restore: false });
+        holdCamera({ back: true });
+        return;
+      }
+      writeFollow(true);
+    }
+    if (state.on && state.key === selectionKey) return;
+    if (handedOver) {
       Object.assign(state, { key: selectionKey, converged: false });
       if (applied.follow3d?.on !== true) Object.assign(state, { zoomFrozen: true, pitchFrozen: true });
       writeTraffic(null, { hold: true });
@@ -3152,7 +3153,7 @@ const OccMapView = forwardRef(function OccMapView({
     // first frame has it to frame, whatever moves or not in the traffic.
     writeTraffic(null, { hold: true });
     applied.loop?.wake();
-  }, [followingNow, selectionKey, endFollow3d, holdCamera, store, writeTraffic]);
+  }, [followingNow, selectionKey, endFollow3d, holdCamera, store, writeTraffic, writeFollow]);
 
   // A selection that no longer names an aircraft (cleared, or a stand chosen) leaves nothing to follow.
   const lastSelectionRef = useRef(undefined);
@@ -3611,7 +3612,8 @@ const OccMapView = forwardRef(function OccMapView({
     appliedRef.current.aircraft3d?.setEnabled(pitchMode === '3d');
   }, [pitchMode]);
   useEffect(() => {
-    appliedRef.current.aircraft3d?.setFollowing(followingNow);
+    // Review of D11: a follow written again after a handoff (above) is still the follow while the URL takes it.
+    appliedRef.current.aircraft3d?.setFollowing(followingNow || latest.current?.followWritten === true);
   }, [followingNow]);
   // The orbit's gestures (CN-30) while «Seguir en 3D» has them: a drag (any button) turns the camera round the aircraft
   // and tilts it, two fingers turn, pinch and tilt it, the wheel brings it closer. A click without a drag still chooses.

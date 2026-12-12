@@ -12,8 +12,11 @@ import { buildSituation, toFlightsModel, toPictureModel } from '../traffic/situa
 import Follow3dPanel from '../ui/Follow3dPanel';
 import { MODE_3D_STORAGE_KEY } from './aircraft3d';
 import { createRenderClock } from './frameLoop';
+import { isDrawn } from '../traffic/trafficFeatures';
+import { matchFlight } from './mapSelection';
 import OccMap from './OccMap';
 import { useOccMap } from './OccMapContext';
+import { useMapSelection } from './useMapSelection';
 
 vi.mock('maplibre-gl', async () => (await import('../../../../tests/fakeMapLibre.js')).sharedFakeMapLibre().module);
 
@@ -53,6 +56,8 @@ function controlledFrames() {
 function fakeMotion(server) {
   const clock = createRenderClock({ clock: server });
   const goesOn = new Map();
+  // The airport a flight's framing takes in (followCamera), by its key: none unless a test gives one.
+  const airports = new Map();
   const moved = (item, tMs) => (item ? { ...item, lon: item.lon + ((tMs - NOON) / 1_000) * 7e-4 } : item);
   const motion = {
     clock,
@@ -63,19 +68,21 @@ function fakeMotion(server) {
     nextChangeAt: () => null,
     dataAt: () => NOON,
     subscribe: () => () => {},
-    followTargets: () => ({ airport: null, threshold: null, stand: null, apronHold: null }),
+    followTargets: key => ({ airport: airports.get(key) ?? null, threshold: null, stand: null, apronHold: null }),
     aircraftOfFlight: key => goesOn.get(key) ?? null,
     drawnInstantOfHex: (hex, tMs) => tMs,
     runway: () => null,
   };
-  return { motion, goesOn };
+  return { motion, goesOn, airports };
 }
 
-// The traffic of the lab's live picture, with the arrival's fix matched to ZZ161 or (`matched: false`) to nothing.
-function trafficOf(motion, { matched = true } = {}) {
+// The traffic of the lab's live picture, with the arrival's fix matched to ZZ161, to nothing (`matched: false`) or to
+// another flight (`matchedTo`, its key: the next flight of another visit its aircraft goes on as).
+function trafficOf(motion, { matched = true, matchedTo = null } = {}) {
   const live = createAirPicture();
-  const picture = matched ? live : { ...live, aircraft: live.aircraft.map(item => (item.hex === HEX
-    ? { ...item, matchedFlightKey: null, matchedBy: null } : item)) };
+  const key = matchedTo ?? (matched ? KEY.arrival : null);
+  const picture = key === KEY.arrival ? live : { ...live, aircraft: live.aircraft.map(item => (item.hex === HEX
+    ? { ...item, matchedFlightKey: key, matchedBy: key === null ? null : 'Registration' } : item)) };
   const flights = toFlightsModel(createMapFlights());
   const situation = buildSituation({ picture: toPictureModel(picture), flights, nowMs: NOON });
   return { aircraft: situation.aircraft, trails: { type: 'FeatureCollection', features: [] }, route: null, source: null,
@@ -96,11 +103,12 @@ function Probe() {
 const probe = () => JSON.parse(screen.getByTestId('probe').textContent);
 
 // The page: it keeps the selection the map chooses (onSelect), as the OCC screens do through the URL.
-function Page({ traffic, onSelect }) {
+// `slow`: a page whose new selection has not landed yet (its URL write, its render still to come).
+function Page({ traffic, onSelect, slow = false }) {
   const [selection, setSelection] = useState(FLIGHT);
   const choose = next => {
     onSelect(next);
-    setSelection(next);
+    if (!slow) setSelection(next);
   };
   return (
     <LanguageScope>
@@ -112,12 +120,56 @@ function Page({ traffic, onSelect }) {
   );
 }
 
-function renderPage() {
+// Monitoreo de vuelos as the map sees it (flight-monitoring: FlightMonitoringPage, FlightMap's LiveFlightMap): the
+// selection is the URL's, a flight by the page's id for it (its leg); the map gets the page's own rows (a leg id, no
+// flightKey) for the flights the traffic does not draw; a flight key the map chooses names the page's row through its
+// leg; an aircraft chosen clears the flight first, and `clear()` also ends the follow.
+const pageRowsOf = traffic => traffic.flights.filter(flight => flight.legId)
+  .map(flight => ({ id: flight.legId, flightNumber: flight.flightNumber, isDemo: flight.isDemo === true }));
+const legOf = key => toFlightsModel(createMapFlights()).flights.find(flight => flight.flightKey === key).legId;
+
+function MonitoringPage({ traffic, onSelect }) {
+  const { selection: url, selectFlight, selectAircraft, clear } = useMapSelection();
+  const rows = pageRowsOf(traffic);
+  const drawnKeys = new Set(traffic.aircraft.filter(item => item.kind === 'aviam' && isDrawn(item))
+    .map(item => item.flightKey));
+  const drawnFlights = rows.filter(row => !drawnKeys.has(matchFlight(traffic.flights, row.id)?.flightKey));
+  const pageRow = url?.kind === 'flight' ? rows.find(row => row.id === url.id) ?? null : null;
+  const flightId = pageRow ? pageRow.id : (url?.kind === 'flight' ? url.id : null);
+  const selection = flightId !== null ? { kind: 'flight', id: flightId } : (url?.kind === 'aircraft' ? url : null);
+  const choose = next => {
+    onSelect(next);
+    if (next?.kind === 'aircraft') {
+      if (url?.kind === 'flight') clear();
+      selectAircraft(next.id);
+      return;
+    }
+    if (next === null) {
+      if (url?.kind === 'flight') clear();
+      return;
+    }
+    const row = rows.find(item => item.id === next.id)
+      ?? rows.find(item => item.id === matchFlight(traffic.flights, next.id)?.legId);
+    selectFlight(String(row?.id ?? next.id));
+  };
+  return (
+    <LanguageScope>
+      <OccMap defaultView="airfield" basemap={false} traffic={traffic} flights={drawnFlights} selection={selection}
+        onSelect={choose}>
+        <Probe />
+        <Follow3dPanel flights={traffic.flights} />
+      </OccMap>
+    </LanguageScope>
+  );
+}
+
+function renderPage({ Screen = Page, slow = false } = {}) {
   const frames = controlledFrames();
   const server = { at: NOON, now() { return this.at; } };
-  const { motion, goesOn } = fakeMotion(server);
+  const { motion, goesOn, airports } = fakeMotion(server);
   const onSelect = vi.fn();
-  const view = render(<Page traffic={trafficOf(motion)} onSelect={onSelect} />);
+  if (Screen === MonitoringPage) window.history.replaceState({}, '', `${PAGE}&flightId=${legOf(KEY.arrival)}`);
+  const view = render(<Screen traffic={trafficOf(motion)} onSelect={onSelect} slow={slow} />);
   const map = fake.state.liveMaps().at(-1);
   act(() => fake.state.emit(map, 'style.load'));
   frames.run();
@@ -129,9 +181,10 @@ function renderPage() {
   };
   // The read that gives the aircraft no flight: the motion names the id it goes on under. Then a second of frames, and
   // the task the frame ends with: the map hands over after the write that saw it (a microtask), never inside it.
-  const rename = async (goesOnAs = `h:${HEX}`) => {
-    if (goesOnAs !== null) goesOn.set(KEY.arrival, goesOnAs);
-    view.rerender(<Page traffic={trafficOf(motion, { matched: false })} onSelect={onSelect} />);
+  const rename = async (goesOnAs = `h:${HEX}`, { flight = KEY.arrival } = {}) => {
+    if (goesOnAs !== null) goesOn.set(flight, goesOnAs);
+    const matchedTo = goesOnAs?.startsWith('f:') ? goesOnAs.slice(2) : null;
+    view.rerender(<Screen traffic={trafficOf(motion, { matched: false, matchedTo })} onSelect={onSelect} slow={slow} />);
     seconds(1);
     await act(async () => {});
   };
@@ -139,8 +192,16 @@ function renderPage() {
     const feature = map.getSource('occ-traffic').data.features.find(item => item.properties.id === id);
     return feature?.geometry.coordinates ?? null;
   };
-  return { map, server, seconds, rename, onSelect, drawnAt };
+  return { map, server, seconds, rename, onSelect, drawnAt, airports };
 }
+
+const NEXT_ID = `f:${KEY.noFix}`;
+// The handoff's notice: a status of the map (the 3D panel has statuses of its own).
+const noticeText = () => {
+  const notice = screen.getByText(/ya no tiene avión emparejado/);
+  expect(notice).toHaveAttribute('role', 'status');
+  return notice.textContent;
+};
 
 beforeEach(() => {
   fake.state.reset();
@@ -205,6 +266,132 @@ describe('OccMap «Seguir» when the followed flight loses its aircraft (D11)', 
     expect(haversineM(after, drawnAt(`h:${HEX}`))).toBeLessThan(50);
     expect(cameraMoves(map).length).toBe(moves);
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('2D: hands it over to the next flight of another visit its aircraft goes on as, its zoom and tilt kept', async () => {
+    const { map, seconds, rename, onSelect, drawnAt, airports } = renderPage();
+    // ZZ161's framing takes in the airport some 20 km ahead of it; ZZ500 has nothing to frame it with.
+    const [lon, lat] = drawnAt(`f:${KEY.arrival}`);
+    airports.set(KEY.arrival, [lon + 0.2, lat]);
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(3);
+    const moves = cameraMoves(map).length;
+    await rename(NEXT_ID);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'flight', id: KEY.noFix });
+    expect(probe().following).toBe(true);
+    expect(query().get('follow')).toBe('1');
+    expect(noticeText()).toMatch(/^ZZ161 ya no tiene avión emparejado: sigues a su avión, ahora /);
+    expect(screen.queryByText(/Dejaste de seguir/)).not.toBeInTheDocument();
+    // Review of D11: the new flight may have no stand or threshold to frame with: the camera keeps its zoom and tilt,
+    // and only its centre goes on after the aircraft.
+    const zoom = map.getZoom();
+    const pitch = map.getPitch();
+    const before = map.getCenter().toArray();
+    seconds(3);
+    expect(map.getZoom()).toBeCloseTo(zoom, 6);
+    expect(map.getPitch()).toBeCloseTo(pitch, 6);
+    expect(haversineM(before, map.getCenter().toArray())).toBeGreaterThan(100);
+    expect(drawnAt(NEXT_ID)).not.toBeNull();
+    expect(cameraMoves(map).length).toBe(moves);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('3D: hands it over to the next flight and the orbit goes on in its view', async () => {
+    const { map, seconds, rename, onSelect, drawnAt } = renderPage();
+    act(() => { screen.getByRole('button', { name: 'follow3d' }).click(); });
+    seconds(3);
+    const moves = cameraMoves(map).length;
+    await rename(NEXT_ID);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'flight', id: KEY.noFix });
+    expect(probe()).toEqual({ following: true, three: true, view: 'chase' });
+    expect(noticeText()).toMatch(/^ZZ161 ya no tiene avión emparejado/);
+    expect(screen.queryByText(/Dejaste de seguir/)).not.toBeInTheDocument();
+    seconds(2);
+    expect(haversineM(map.getCenter().toArray(), drawnAt(NEXT_ID))).toBeLessThan(50);
+    expect(cameraMoves(map).length).toBe(moves);
+  });
+
+  it('keeps the camera on the aircraft while the page has not chosen it yet, and hands it over once', async () => {
+    const { map, seconds, rename, onSelect, drawnAt } = renderPage({ slow: true });
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(3);
+    await rename();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    // The writes until the page's selection lands follow the aircraft the map handed the follow to.
+    const before = map.getCenter().toArray();
+    seconds(2);
+    await act(async () => {});
+    const after = map.getCenter().toArray();
+    expect(haversineM(before, after)).toBeGreaterThan(50);
+    expect(haversineM(after, drawnAt(`h:${HEX}`))).toBeLessThan(haversineM(before, drawnAt(`h:${HEX}`)) + 1);
+    expect(screen.queryByText(/Dejaste de seguir|no tiene posición en el mapa/)).not.toBeInTheDocument();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the aircraft back to the flight it left when the matcher gives it back, and keeps following', async () => {
+    const { map, seconds, rename, onSelect, drawnAt } = renderPage();
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(3);
+    const moves = cameraMoves(map).length;
+    await rename(NEXT_ID);
+    // The next read gives the aircraft back to ZZ161: ZZ500 no longer names it, ZZ161 does again.
+    await rename(`f:${KEY.arrival}`, { flight: KEY.noFix });
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onSelect).toHaveBeenLastCalledWith({ kind: 'flight', id: KEY.arrival });
+    expect(probe().following).toBe(true);
+    expect(screen.queryByText(/Dejaste de seguir/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/no tiene posición en el mapa/)).not.toBeInTheDocument();
+    const before = map.getCenter().toArray();
+    seconds(2);
+    expect(haversineM(before, map.getCenter().toArray())).toBeGreaterThan(50);
+    expect(drawnAt(`f:${KEY.arrival}`)).not.toBeNull();
+    expect(cameraMoves(map).length).toBe(moves);
+  });
+
+  describe('on Monitoreo de vuelos (a flight by its leg, the page rows, `clear()` ending the follow)', () => {
+    it('2D: hands the flight over to its aircraft as other traffic and the follow stays written', async () => {
+      const { map, seconds, rename, onSelect } = renderPage({ Screen: MonitoringPage });
+      act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+      seconds(3);
+      expect(probe().following).toBe(true);
+      const moves = cameraMoves(map).length;
+      await rename();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith({ kind: 'aircraft', id: HEX });
+      expect(query().get('hex')).toBe(HEX);
+      expect(query().get('flightId')).toBeNull();
+      expect(query().get('follow')).toBe('1');
+      expect(probe().following).toBe(true);
+      expect(noticeText()).toBe('ZZ161 ya no tiene avión emparejado: sigues a su avión, ahora ZZZ161.');
+      expect(screen.queryByText(/Dejaste de seguir/)).not.toBeInTheDocument();
+      const before = map.getCenter().toArray();
+      seconds(3);
+      expect(haversineM(before, map.getCenter().toArray())).toBeGreaterThan(100);
+      expect(cameraMoves(map).length).toBe(moves);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('3D: hands it over to the next flight, which the page selects by its leg, and the orbit goes on', async () => {
+      const { map, seconds, rename, onSelect, drawnAt } = renderPage({ Screen: MonitoringPage });
+      act(() => { screen.getByRole('button', { name: 'follow3d' }).click(); });
+      seconds(3);
+      expect(probe()).toEqual({ following: true, three: true, view: 'chase' });
+      const moves = cameraMoves(map).length;
+      await rename(NEXT_ID);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledWith({ kind: 'flight', id: KEY.noFix });
+      expect(query().get('flightId')).toBe(legOf(KEY.noFix));
+      expect(query().get('follow')).toBe('1');
+      expect(probe()).toEqual({ following: true, three: true, view: 'chase' });
+      expect(noticeText()).toMatch(/^ZZ161 ya no tiene avión emparejado/);
+      expect(screen.queryByText(/Dejaste de seguir/)).not.toBeInTheDocument();
+      seconds(2);
+      expect(haversineM(map.getCenter().toArray(), drawnAt(NEXT_ID))).toBeLessThan(50);
+      expect(cameraMoves(map).length).toBe(moves);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('says it in English too', async () => {
