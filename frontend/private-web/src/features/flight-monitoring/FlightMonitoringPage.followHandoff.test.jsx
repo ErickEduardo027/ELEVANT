@@ -165,18 +165,27 @@ function renderMonitoring({ flightKey = KEY.arrival, follow = false, renamed = f
   };
   // The read that gives the aircraft no flight (or another one): the motion names the id it goes on under. Then a
   // second of frames, and the task the frame ends with (the map hands over after the write that saw it).
+  // Round 2 (12 December 2026, measured in the map lab): every «no tiene posición» notice any render of the rename
+  // showed, even for a moment (`waitedAtRename`).
+  const waitedAtRename = [];
   const rename = async (goesOnAs = `h:${HEX}`, { flight = KEY.arrival } = {}) => {
     if (goesOnAs !== null) goesOn.set(flight, goesOnAs);
     const matchedTo = goesOnAs?.startsWith('f:') ? goesOnAs.slice(2) : null;
+    const observer = new MutationObserver(records => records.forEach(record => [...record.addedNodes, record.target]
+      .forEach(node => {
+        if (/no tiene posición en el mapa/.test(node.textContent ?? '')) waitedAtRename.push(node.textContent);
+      })));
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     act(() => situation.set(liveOf(motion, server, { matched: false, matchedTo })));
     seconds(1);
     await act(async () => {});
+    observer.disconnect();
   };
   const drawnAt = id => {
     const feature = map.getSource('occ-traffic').data.features.find(item => item.properties.id === id);
     return feature?.geometry.coordinates ?? null;
   };
-  return { ...view, map, server, seconds, rename, drawnAt, goesOn };
+  return { ...view, map, server, seconds, rename, drawnAt, goesOn, waitedAtRename };
 }
 
 const rail = () => within(screen.getByTestId('map-preset-switcher').parentElement);
@@ -218,13 +227,14 @@ afterEach(() => {
 
 describe('Monitoreo de vuelos: «Seguir» when the followed flight loses its aircraft (D11)', () => {
   it('2D: the follow goes on with the aircraft as other traffic, the URL keeps follow=1 and says so once', async () => {
-    const { map, seconds, rename, drawnAt } = renderMonitoring();
+    const { map, seconds, rename, drawnAt, waitedAtRename } = renderMonitoring();
     act(() => { followButton().click(); });
     seconds(3);
     expect(following()).toBe(true);
     expect(query().get('follow')).toBe('1');
     const moves = cameraMoves(map).length;
     await rename();
+    expect(waitedAtRename, 'never «no tiene posición», not even for a render').toEqual([]);
     expect(query().get('hex')).toBe(HEX);
     expect(query().get('flightId')).toBeNull();
     expect(query().get('follow')).toBe('1');
@@ -244,12 +254,13 @@ describe('Monitoreo de vuelos: «Seguir» when the followed flight loses its air
   });
 
   it('2D: the follow goes on with the aircraft as the next flight, which the page selects by its leg', async () => {
-    const { map, seconds, rename, drawnAt } = renderMonitoring();
+    const { map, seconds, rename, drawnAt, waitedAtRename } = renderMonitoring();
     act(() => { followButton().click(); });
     seconds(3);
     const moves = cameraMoves(map).length;
     const zoom = map.getZoom();
     await rename(NEXT_ID);
+    expect(waitedAtRename, 'never «no tiene posición», not even for a render').toEqual([]);
     expect(query().get('flightId')).toBe(legOf(KEY.noFix));
     expect(query().get('hex')).toBeNull();
     expect(query().get('follow')).toBe('1');
@@ -268,12 +279,13 @@ describe('Monitoreo de vuelos: «Seguir» when the followed flight loses its air
   });
 
   it('3D: «Seguir en 3D» goes on with the aircraft as other traffic, its orbit and panel kept', async () => {
-    const { map, seconds, rename, drawnAt } = renderMonitoring();
+    const { map, seconds, rename, drawnAt, waitedAtRename } = renderMonitoring();
     act(() => { follow3dButton().click(); });
     seconds(3);
     expect(follow3dButton()).toHaveAttribute('aria-pressed', 'true');
     const moves = cameraMoves(map).length;
     await rename();
+    expect(waitedAtRename, 'never «no tiene posición», not even for a render').toEqual([]);
     expect(query().get('hex')).toBe(HEX);
     expect(query().get('follow')).toBe('1');
     expect(follow3dButton()).toHaveAttribute('aria-pressed', 'true');
@@ -288,11 +300,12 @@ describe('Monitoreo de vuelos: «Seguir» when the followed flight loses its air
   });
 
   it('3D: «Seguir en 3D» goes on with the aircraft as the next flight', async () => {
-    const { map, seconds, rename, drawnAt } = renderMonitoring();
+    const { map, seconds, rename, drawnAt, waitedAtRename } = renderMonitoring();
     act(() => { follow3dButton().click(); });
     seconds(3);
     const moves = cameraMoves(map).length;
     await rename(NEXT_ID);
+    expect(waitedAtRename, 'never «no tiene posición», not even for a render').toEqual([]);
     expect(query().get('flightId')).toBe(legOf(KEY.noFix));
     expect(query().get('follow')).toBe('1');
     expect(follow3dButton()).toHaveAttribute('aria-pressed', 'true');
