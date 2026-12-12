@@ -658,6 +658,10 @@ describe('OccMap double click on an aircraft (M4)', () => {
   // Fix M4: the first click of the double click on another aircraft ends the 3D and starts the ease back; the 3D the
   // double click starts goes back to the view from before the first one, not to that ease partway.
   it('a double click on another aircraft while it follows keeps the view from before the first 3D to go back to', () => {
+    // The ease back lasts FOLLOW_3D_RESTORE_MS of the browser's time (performance.now): held here, so a slow run
+    // (a second between two acts on a loaded runner) cannot end it before the double click.
+    let now = 1_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
     const { map, seconds, root, rerender } = renderFollow3d();
     const before = { center: map.getCenter().toArray(), zoom: map.getZoom(), pitch: map.getPitch() };
     under(map, [demoUnder]);
@@ -667,6 +671,8 @@ describe('OccMap double click on an aircraft (M4)', () => {
     // The first click chooses the other aircraft: the 3D ends and flies back; MapLibre's ease is partway, close in.
     act(() => rerender(null));
     expect(threeProbe().on).toBe(false);
+    // The double click comes 300 ms into the ease back.
+    now += 300;
     const partway = { center: [-68.3601, 18.5701], zoom: 19.5, pitch: 70 };
     act(() => { map.jumpTo(partway); });
     act(() => rerender({ kind: 'flight', id: KEY.demoArrival }));
