@@ -781,6 +781,17 @@ solo aparecen con valor: `suggestedAircraftTypeSource` (`Live`,
 [sugerencia de posición](../../backend/Elevant.Application/Operations/ProposalStandSuggester.cs) y
 [lectura del feed](../../database/DevelopmentDB/Elevant.Persistence/Integration/EfOccFlightFeedStore.cs).
 
+*Posterior (12 de diciembre de 2026, rama
+`fix/posicion-sugerida-y-aterrizaje-confirmado`, sin desplegar):* la posición
+sugerida se calcula en un solo sitio para el formulario y para el mapa
+([ventanas](../../backend/Elevant.Application/Operations/OpenArrivalStands.cs) y
+[lectura](../../database/DevelopmentDB/Elevant.Persistence/Integration/OpenArrivalStandReads.cs)),
+y lo que preselecciona el formulario no cambia. Con
+`GET occ/map/flights?suggestedStands=true` el mapa recibe esa posición
+(`suggestedStandCode`) en cada propuesta abierta y la terminal anunciada
+(`terminalCode`). Ver
+[Vuelos sin importar en su posición sugerida y aterrizajes sin confirmar](#vuelos-sin-importar-en-su-posición-sugerida-y-aterrizajes-sin-confirmar-12-de-diciembre-de-2026).
+
 *Posterior al commit verificado (hallazgo N28, 19 de noviembre de 2026):* el
 diálogo escribe sus horas en 24 horas y en la zona de la estación, como la
 consola del OCC: «10:05 → 19:53 · aterrizó 19:58», nunca «7:53 p. m.»
@@ -2459,7 +2470,14 @@ lecturas de M5: la API no cambia.
   plano conozca rueda a la espera de plataforma y espera allí 10 minutos como
   máximo (`AWAITING_STAND_MAX_MS` en `kinematics/estimator.js`); después ya no
   se dibuja, para que las llegadas aterrizadas sin posición no se apilen en ese
-  punto. El vuelo demo siempre se dibuja. Los vuelos
+  punto. *Posterior (12 de diciembre de 2026, rama
+  `fix/posicion-sugerida-y-aterrizaje-confirmado`, sin desplegar):* esos 10
+  minutos no se cumplían cuando el rodaje se ajustaba a una hora en posición
+  posterior (UA2122 esperó 2 h 18 min); ahora se cumplen siempre. Un vuelo sin
+  importar va a su posición sugerida y una llegada real solo se dibuja en
+  tierra con su aterrizaje confirmado: ver
+  [Vuelos sin importar en su posición sugerida y aterrizajes sin confirmar](#vuelos-sin-importar-en-su-posición-sugerida-y-aterrizajes-sin-confirmar-12-de-diciembre-de-2026).
+  El vuelo demo siempre se dibuja. Los vuelos
   reales usan la pista de las llegadas en vivo vistas en final en la última
   media hora y, si no hay, la 08; el bloque dice «Pista 26 (por el tráfico)» o
   «Pista 08 (habitual)». El viento del METAR llega con M8.
@@ -3866,6 +3884,77 @@ suite visual en los dos temas y la API simulada
 Nada está en el VPS: para guardar en la cuenta, allí hacen falta la migración
 `AddAccountPreferences`, que aplica el paso de release de la base, y la API
 nueva.
+
+### Vuelos sin importar en su posición sugerida y aterrizajes sin confirmar (12 de diciembre de 2026)
+
+Rama `fix/posicion-sugerida-y-aterrizaje-confirmado`, sin desplegar. Las
+decisiones son de Erick y están en las notas de esa fecha de
+[ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md) (API) y
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md) (mapa). El 12 de
+diciembre, en el mapa de PUJ, CM425 y UA2122, dos llegadas del proveedor que
+nadie había importado, se dibujaron estimadas una encima de la otra en la
+espera de plataforma de la calle de rodaje D.
+
+- **La hora de pista del proveedor**
+  ([regla](../../backend/Elevant.Application/Integration/ProviderRunwayTimes.cs)).
+  Una hora de pista ya pasada es real solo si la misma lectura del proveedor ya
+  no espera el vuelo. Lo sigue esperando cuando su estado dice que no aterrizó
+  o no salió. En una llegada lo dicen Expected, CheckIn, Boarding,
+  GateClosed, Delayed, Departed, EnRoute, Approaching, los cancelados y
+  Diverted; solo Arrived dice que aterrizó. También cuando su estado no dice
+  nada (Unknown o ninguno) y su hora revisada es posterior: más de 30 minutos
+  en una llegada, cualquier hora en una salida. Mientras tanto es una
+  estimación. UA2122, con su hora de pista a las 15:21Z, el estado Expected y
+  la hora revisada a las 17:35Z, ya no llega aterrizado. Vale para el mapa, el
+  sync del feed, la importación y el emparejador ADS-B. Un tramo que el feed
+  escribió aterrizado antes de este cambio se lee como estimación hasta el
+  siguiente sondeo.
+- **La posición sugerida llega al mapa.** Con
+  `GET occ/map/flights?suggestedStands=true`, cada propuesta abierta trae la
+  posición que preselecciona «Importar vuelos» (CN-28), calculada en un solo
+  lote. Dos vuelos que se solapan nunca reciben la misma posición, y se
+  respetan las posiciones combinadas. Su salida trae la posición de su
+  llegada. La fila trae también la terminal que anunció el proveedor
+  (`terminalCode`). Un tramo importado conserva su posición real. Sin la
+  pregunta, la respuesta es la de antes, porque la web desplegada rechaza las
+  claves que no conoce
+  ([caso de uso](../../backend/Elevant.Application/Operations/MapFlights/GetOccMapFlightsHandler.cs)).
+- **El mapa lleva cada vuelo a su posición**
+  ([estimación](../../frontend/private-web/src/features/maps/kinematics/estimator.js),
+  [movimiento](../../frontend/private-web/src/features/maps/traffic/motionStore.js)).
+  Una llegada sin importar rueda a su posición sugerida y se estaciona allí. Su
+  bloque dice «Posición sugerida B22 · sin importar», y su salida sale de esa
+  posición. Sin sugerencia, espera en la espera de plataforma de su terminal
+  (la B lleva a la de la terminal B). La web pide siempre `suggestedStands`:
+  una API anterior lo ignora.
+- **En tierra solo con un aterrizaje confirmado.** Una llegada real se dibuja
+  en tierra solo si hay algo que confirme el aterrizaje: un avión ADS-B en vivo
+  emparejado con ella (ahora o antes en la misma página), una hora real de
+  pista o de llegada a la posición, el `BLOCK_ON` o la fase `landed` o
+  `arrived`. Sin eso, la estimación se queda en el aire y se desvanece en 8 s
+  al llegar al aterrizaje deducido. Cuando el mapa no la dibuja, el bloque
+  dice «Aterrizaje sin confirmar · programado 11:30» (o «· estimado HH:MM»),
+  desde 20 minutos antes de esa hora, en vez de «Sin posición todavía»
+  ([bloque del vuelo](../../frontend/private-web/src/features/maps/ui/FlightDataBlock.jsx)).
+- **10 minutos en la espera, siempre.** Hacia una espera de plataforma el
+  rodaje ya no se ajusta a la hora en posición: el avión rueda a su velocidad
+  habitual y espera allí 10 minutos como máximo.
+- **Lo que no cambia.** «Importar vuelos» sigue diciendo «Aterrizó» de una
+  propuesta con una hora de pista pasada (hallazgo N22): esa regla de la web no
+  entra en esta rama. La marca de la posición en la ruta todavía no dice que
+  es sugerida. Dos llegadas confirmadas sin posición ni sugerencia que llegan
+  a la misma espera con menos de 10 minutos de diferencia todavía comparten ese
+  punto, como mucho mientras se solapan sus dos esperas.
+
+Se verificó con pruebas unitarias y de arquitectura de la API, las del cliente
+compartido, `SqlServerMigrationTests.MapSuggestedStands` y
+`OccMapEndpointsTests` en local, y con las pruebas de Vitest de los mapas de la
+web, entre ellas una que repite las filas del 12 de diciembre
+([repetición](../../frontend/private-web/src/features/maps/traffic/motionStore.apilados.test.js)).
+Al escribir esta nota faltaban las pruebas SQL cambiadas de `MapFlights` y
+`FlightChangeNotices`, la suite completa de la web y la suite visual del OCC.
+No se revisó en un navegador ni en el VPS. La API necesita su propio
+despliegue, y nada de esto acredita un despliegue.
 
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 

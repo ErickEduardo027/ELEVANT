@@ -592,6 +592,14 @@ de solo lectura.
   vuelo demo y su worker, entre otras. Lo que depende de la hora (la fase de
   una llegada y el reloj de un vuelo demo sin importar) se calcula al leer, y
   los instantes del vuelo demo ya vienen en la respuesta.
+  *Posterior (12 de diciembre de 2026, rama
+  `fix/posicion-sugerida-y-aterrizaje-confirmado`, sin desplegar):* con
+  `suggestedStands=true` cada propuesta abierta trae la posición que sugiere
+  «Importar vuelos». Esa posición depende de las propuestas leídas y de las
+  posiciones de los vuelos importados, y todo eso cambia con escrituras que ya
+  anuncian `occ_planning`. No hay pista nueva
+  ([ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md), nota de
+  esa fecha).
 - **Desde M5, M6 y U3:** en A3 ninguna pantalla leía `occ/map`. Desde el PR M5
   lo lee el mapa de Monitoreo de vuelos; desde el PR M6, también Mapa de
   posiciones y la vista «Mapa» de Planificación, dentro del marco del OCC; y
