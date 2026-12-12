@@ -58,10 +58,13 @@ function fakeMotion(server) {
   const goesOn = new Map();
   // The airport a flight's framing takes in (followCamera), by its key: none unless a test gives one.
   const airports = new Map();
+  // The ids the motion no longer draws though the read still lists them (a track it drops: other traffic whose last
+  // fix is over two minutes old, kinematics/handoff.js: shouldDrop).
+  const hidden = new Set();
   const moved = (item, tMs) => (item ? { ...item, lon: item.lon + ((tMs - NOON) / 1_000) * 7e-4 } : item);
   const motion = {
     clock,
-    sample: (list, tMs) => list.map(item => moved(item, tMs)),
+    sample: (list, tMs) => list.map(item => (item && hidden.has(item.id) ? null : moved(item, tMs))),
     sampleAhead: (list, tMs) => list.map(item => moved(item, tMs)),
     sampleOne: (id, tMs, item) => moved(item ?? null, tMs),
     isAnimating: () => true,
@@ -73,7 +76,7 @@ function fakeMotion(server) {
     drawnInstantOfHex: (hex, tMs) => tMs,
     runway: () => null,
   };
-  return { motion, goesOn, airports };
+  return { motion, goesOn, airports, hidden };
 }
 
 // The traffic of the lab's live picture, with the arrival's fix matched to ZZ161, to nothing (`matched: false`) or to
@@ -189,7 +192,7 @@ function DeferredPage({ traffic, onSelect }) {
 function renderPage({ Screen = Page, slow = false } = {}) {
   const frames = controlledFrames();
   const server = { at: NOON, now() { return this.at; } };
-  const { motion, goesOn, airports } = fakeMotion(server);
+  const { motion, goesOn, airports, hidden } = fakeMotion(server);
   const onSelect = vi.fn();
   if (Screen === MonitoringPage) window.history.replaceState({}, '', `${PAGE}&flightId=${legOf(KEY.arrival)}`);
   const view = render(<Screen traffic={trafficOf(motion)} onSelect={onSelect} slow={slow} />);
@@ -215,7 +218,7 @@ function renderPage({ Screen = Page, slow = false } = {}) {
     const feature = map.getSource('occ-traffic').data.features.find(item => item.properties.id === id);
     return feature?.geometry.coordinates ?? null;
   };
-  return { map, server, seconds, rename, onSelect, drawnAt, airports };
+  return { map, server, seconds, rename, onSelect, drawnAt, airports, hidden };
 }
 
 const NEXT_ID = `f:${KEY.noFix}`;
@@ -581,5 +584,55 @@ describe('OccMap «Seguir» when the followed flight loses its aircraft (D11)', 
     expect(onSelect).not.toHaveBeenCalled();
     expect(probe().following).toBe(true);
     expect(screen.getByRole('status')).toHaveTextContent('El vuelo elegido no tiene posición en el mapa');
+  });
+
+  // Round 2, review (12 December 2026): the render decided that the read hands the follow over from the read's own
+  // aircraft, the write from the aircraft the motion draws. A read that still lists the aircraft the flight goes on as
+  // while the motion no longer draws it (a track it dropped) hid «no tiene posición» with nothing handed over: «Seguir»
+  // on, the camera still and nothing said, for as long as the read kept it.
+  it('says the flight waits for a position when the aircraft it goes on as is in the read but the motion does not draw it', async () => {
+    const { seconds, rename, onSelect, hidden } = renderPage();
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(3);
+    hidden.add(`h:${HEX}`);
+    await rename();
+    seconds(2);
+    await act(async () => {});
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(probe().following).toBe(true);
+    expect(screen.getByText('El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.'))
+      .toHaveAttribute('role', 'status');
+    expect(screen.queryByText(/ya no tiene avión emparejado/)).not.toBeInTheDocument();
+    // The motion draws it again: the follow goes on with it, once, and the waiting notice goes.
+    hidden.clear();
+    seconds(1);
+    await act(async () => {});
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'aircraft', id: HEX });
+    expect(screen.queryByText(/no tiene posición en el mapa/)).not.toBeInTheDocument();
+  });
+
+  // Round 2, review: only a follow that had the selection's aircraft drawn hands it over (ADR-0043). A selection the map
+  // drew while nothing was followed, followed again once its aircraft goes on elsewhere (a page writing follow=1, as
+  // «Ver y seguir» of the NOC console does), waits for it like a reload of the same URL.
+  it('a follow written again after «Dejar de seguir» waits for the flight, and hands nothing over', async () => {
+    const { seconds, rename, onSelect } = renderPage();
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(2);
+    act(() => { screen.getByRole('button', { name: 'follow2d' }).click(); });
+    seconds(1);
+    expect(probe().following).toBe(false);
+    await rename();
+    seconds(1);
+    const url = new URL(window.location.href);
+    url.searchParams.set('follow', '1');
+    act(() => { window.history.replaceState(null, '', `${url.pathname}${url.search}`); });
+    seconds(2);
+    await act(async () => {});
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(query().get('follow')).toBe('1');
+    expect(screen.getByText('El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.'))
+      .toHaveAttribute('role', 'status');
+    expect(screen.queryByText(/ya no tiene avión emparejado/)).not.toBeInTheDocument();
   });
 });

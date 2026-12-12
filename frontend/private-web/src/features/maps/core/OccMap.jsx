@@ -4,6 +4,7 @@ import {
   forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import * as maplibre from 'maplibre-gl';
+import { useSearchParams } from 'next/navigation';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '../../../styles/occ-map.css';
 import { useTranslation } from '../../../i18n/LanguageScope';
@@ -1008,6 +1009,8 @@ const OccMapView = forwardRef(function OccMapView({
   const views = useMemo(() => Object.freeze(viewsKey === '' ? [...shownViews] : viewsKey.split(',')),
     [viewsKey, shownViews]);
   const { view: urlViewAny, terminal: urlTerminalAny, setView, follow: urlFollow, setFollow } = useMapSelection();
+  // Review of D11, round 2: the query this render shows (handOverFollow: a URL written since may have chosen another).
+  const renderedQuery = useSearchParams().toString();
   const urlView = urlViewAny !== null && views.includes(urlViewAny) ? urlViewAny : null;
   const urlTerminal = urlView === null ? null : urlTerminalAny;
   const [store] = useState(() => createViewStore(initialSnapshot(basemap)));
@@ -1040,7 +1043,12 @@ const OccMapView = forwardRef(function OccMapView({
   // over: the render that brings the read without the followed flight comes before the write that hands the follow
   // over, and said for that moment that the flight waited for a position.
   const [followSeenKey, setFollowSeenKey] = useState(null);
+  // Review of round 2: the selection a write found it could not hand over (applied.handoffMiss: the read names the
+  // aircraft its flight goes on as, the motion does not draw it). The render reads the read's aircraft, the write the
+  // ones the motion draws: from that write on the flight waits for a position, and the map says so (SEG-07).
+  const [handoffMissKey, setHandoffMissKey] = useState(null);
   const handoffAhead = followingNow && followedId === null && followSeenKey !== null && followSeenKey === selectionKey
+    && handoffMissKey !== selectionKey
     && followHandoff({ selection, drawn: trafficAircraft, flights, trafficFlights: traffic?.flights,
       aircraftOfFlight: typeof traffic?.motion?.aircraftOfFlight === 'function'
         ? key => traffic.motion.aircraftOfFlight(key) : null }) !== null;
@@ -1289,7 +1297,7 @@ const OccMapView = forwardRef(function OccMapView({
     Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true,
       regionalFrozenAt: frozenAt });
     // Follow mode (PR M6): what the URL says and how to change it.
-    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey,
+    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey, renderedQuery,
       followWritten: written === (urlFollow === true) ? null : written });
     // The 3D aircraft (PR M7): whether they are on, and how the page or the browser changes it.
     Object.assign(latest.current, { pitchModeProp, onPitchModeChange, aircraft3dOptions: aircraft3dOptions ?? null });
@@ -1372,6 +1380,12 @@ const OccMapView = forwardRef(function OccMapView({
 
   // D11, round 2: a handoff the page took, or that no longer counts (the follow ended, another selection), is forgotten
   // with its timer.
+  const noteHandoffMiss = useCallback(key => {
+    const applied = appliedRef.current;
+    if ((applied.handoffMiss ?? null) === key) return;
+    applied.handoffMiss = key;
+    setHandoffMissKey(key);
+  }, []);
   const dropHandoff = useCallback(() => {
     const applied = appliedRef.current;
     if (applied.followHandoff?.timer != null) clearTimeout(applied.followHandoff.timer);
@@ -1390,11 +1404,16 @@ const OccMapView = forwardRef(function OccMapView({
     // D11: a follow that ends forgets the aircraft it handed over to and the handoffs it told.
     dropHandoff();
     applied.followNoticed = null;
+    // Review of round 2: what this follow had drawn is forgotten with it, so a follow written again later (a page's
+    // follow=1) hands over only once it has drawn that selection's aircraft itself.
+    applied.followSeen = null;
+    setFollowSeenKey(null);
+    noteHandoffMiss(null);
     // SEG-07: only for an aircraft the map drew (never «Dejaste de seguir a —» while the traffic still loads).
     if (notice && wasOn && applied.chosen !== null) setFollowNotice({ name: followedName(applied.chosen) });
     holdCamera({ back: back && !restores3d });
     writeFollow(false);
-  }, [endFollow3d, holdCamera, writeFollow, dropHandoff]);
+  }, [endFollow3d, holdCamera, writeFollow, dropHandoff, noteHandoffMiss]);
 
   // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side (or
   // `{ top, right, bottom, left }`).
@@ -1718,7 +1737,13 @@ const OccMapView = forwardRef(function OccMapView({
     const motion = current?.motion ?? null;
     const next = followHandoff({ selection, drawn, flights: rows, trafficFlights: current?.flights,
       aircraftOfFlight: typeof motion?.aircraftOfFlight === 'function' ? key => motion.aircraftOfFlight(key) : null });
-    if (next === null) return null;
+    // Review of round 2: the render took the read for a handoff (handoffAhead); this write, which draws what the motion
+    // draws, cannot make it: the flight waits for a position, and the map says so, until a write can.
+    if (next === null) {
+      noteHandoffMiss(from);
+      return null;
+    }
+    noteHandoffMiss(null);
     const handoff = { from, to: followSelectionKey(next.selection), toId: next.toId, selection: next.selection,
       pair: `${next.fromId}>${next.toId}`, notice: { kind: 'handoff', flight: next.flight, name: followedName(next.item) },
       timer: null };
@@ -1727,7 +1752,12 @@ const OccMapView = forwardRef(function OccMapView({
       const props = latest.current;
       const now = appliedRef.current;
       if (now.followHandoff !== handoff) return;
-      if (props?.selectionKey !== from || (now.follow?.on !== true && now.follow3d?.on !== true)) {
+      // Review of round 2: a URL written since the last render (the person's click on the board, its render still to
+      // come: useAppSearchParams writes the history at once, Next renders it later) may have chosen something else; the
+      // handoff never overrides it. The next write decides again, against the selection the page then renders.
+      const urlAhead = typeof window !== 'undefined' && typeof props?.renderedQuery === 'string'
+        && new URLSearchParams(window.location.search).toString() !== props.renderedQuery;
+      if (props?.selectionKey !== from || urlAhead || (now.follow?.on !== true && now.follow3d?.on !== true)) {
         now.followHandoff = null;
         return;
       }
@@ -1745,7 +1775,7 @@ const OccMapView = forwardRef(function OccMapView({
       props.onSelect?.({ kind: next.selection.kind, id: next.selection.id });
     });
     return next.toId;
-  }, []);
+  }, [noteHandoffMiss]);
 
   // The traffic's features from the newest props: one updateData with what changed since the last write. With motion
   // (PR M6) the aircraft are those of the situation where they are drawn at `tMs` (the frame's instant, else the render
@@ -1789,10 +1819,14 @@ const OccMapView = forwardRef(function OccMapView({
     // D11: a followed flight no longer drawn goes on with its aircraft under its new id, if the motion names one.
     const ownId = selectedAircraftId(drawn, chosen);
     // D11, round 2: the selection whose aircraft this follow has had drawn (handOverFollow hands over only from it).
+    // Review of round 2: only while something is followed; a selection drawn before the follow began does not count.
     const chosenKey = followSelectionKey(chosen);
+    const followsNow = applied.follow?.on === true || applied.follow3d?.on === true;
     let seen = applied.followSeen;
-    if (ownId !== null) seen = chosenKey;
+    if (!followsNow) seen = null;
+    else if (ownId !== null) seen = chosenKey;
     else if (seen !== chosenKey) seen = null;
+    if (ownId !== null || !followsNow) noteHandoffMiss(null);
     if (seen !== applied.followSeen) {
       applied.followSeen = seen;
       setFollowSeenKey(seen);
@@ -1818,7 +1852,7 @@ const OccMapView = forwardRef(function OccMapView({
     if (isEmptyDiff(diff)) return;
     applied.trafficById = featuresById(data);
     engine.updateData(TRAFFIC_SOURCE, diff).catch(error => console.error('The OCC map could not update its traffic.', error));
-  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes, writeTrailTips, handOverFollow]);
+  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes, writeTrailTips, handOverFollow, noteHandoffMiss]);
 
   // A camera or a fit that takes the zoom across the polygons threshold shows or hides the stands and the aircraft on
   // them (PR M6): the parked aircraft's symbols go or come back with them, in one write.
