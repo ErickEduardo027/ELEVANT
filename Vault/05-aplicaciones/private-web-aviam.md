@@ -3819,9 +3819,15 @@ con esta reproducción aparecieron tres defectos. Esta rama los corrige:
   2026, un vuelo seleccionado que dejaba de dibujarse así dejaba de seguirse
   sin aviso. En la rama `fix/seguir-avion-que-cambia`, sin desplegar,
   «Seguir» y «Seguir en 3D» pasan la selección una sola vez al avión con su
-  nombre nuevo. Siguen sin volver a encuadrarlo ni reiniciar la cámara, y un
-  aviso lo dice: «ZZ161 ya no tiene avión emparejado: sigues a su avión, ahora
+  nombre nuevo, también en Monitoreo de vuelos, que elige los vuelos por su
+  tramo. Siguen sin volver a encuadrarlo ni reiniciar la cámara: en 2D se
+  conservan el zoom y la inclinación, y en 3D la vista y la órbita. Un aviso lo
+  dice: «ZZ161 ya no tiene avión emparejado: sigues a su avión, ahora
   ZZZ161.». Nunca pasa con un vuelo demo ni mientras el vuelo sigue dibujado.
+  Si el emparejamiento oscila y devuelve el avión al vuelo anterior, la
+  selección vuelve a él; cada cambio se avisa una sola vez. Está probado con pruebas unitarias del
+  mapa, con una página que se comporta como Monitoreo, no con la pantalla
+  misma ni en el VPS.
 - **Una carrera de despegue cuyos puntos no traen rumbo** ya no se lee como un
   salto.
 - **Un avión cuya señal vuelve lejos** aparece de golpe en el sitio nuevo, en
