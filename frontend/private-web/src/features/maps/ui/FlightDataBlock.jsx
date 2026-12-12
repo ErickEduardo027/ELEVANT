@@ -204,6 +204,16 @@ export function statusLine(telemetry, tk, flight = null) {
   return tk(STATUS_MESSAGES[key], { stand: code === null ? '—' : normalizeStandCode(code) });
 }
 
+/**
+ * Whether the rest of the card already says the plan's status (review of the 12 December 2026 note): on the stand the
+ * API suggests, the stand line names it («Posición sugerida B22») and the chip says «Sin importar», so «Posición
+ * sugerida B22 · sin importar» would say it a third time.
+ */
+export function saidByTheCard(telemetry, flight) {
+  return telemetry?.statusKey === 'suggestedStandNotImported' && text(flight?.suggestedStandCode) !== null
+    && text(flight?.stand?.code) === null && flight?.imported !== true;
+}
+
 // How long before its planned time a real arrival the map does not draw is said to have its landing unconfirmed: its
 // estimate ends at its touchdown, the planned on-block less its time on the ground, which is shorter than this.
 const UNCONFIRMED_LEAD_MS = 20 * 60_000;
@@ -421,8 +431,11 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
     && Object.hasOwn(landedSince, flight.flightKey) ? landedSince[flight.flightKey] : null;
   const grounded = (reading !== null && onTheGroundAtStation(reading)) || (groundedSinceMs !== null && !live);
   const time = flightTimeLine(flight, nowMs, { t, locale, airborne, grounded, groundedSinceMs });
-  // A real arrival not drawn because nobody confirmed its landing says so instead of «Sin posición todavía».
-  const unconfirmed = telemetry === null ? unconfirmedLandingLine(flight, nowMs, { t, locale }) : null;
+  // A real arrival not drawn because nobody confirmed its landing says so instead of «Sin posición todavía»; never one
+  // the screens saw land by ADS-B (CN-65, landedSince): after its 10 minutes at the hold its estimate ends, and its
+  // landing was confirmed (review of the 12 December 2026 note).
+  const unconfirmed = telemetry === null && groundedSinceMs === null
+    ? unconfirmedLandingLine(flight, nowMs, { t, locale }) : null;
   const source = unconfirmed !== null ? { kind: 'none', words: unconfirmed.words } : sourceLine(telemetry, { t, language, tk });
   const links = dataBlockLinks(flight, { stationId });
   const notImported = flight !== null && flight.imported !== true;
@@ -437,7 +450,7 @@ export default function FlightDataBlock({ target, telemetry: store = null, stati
   // What the motion says of it (PR M6): its plan's status, said once (a cancelled demo's time line already says it),
   // and whether the part it is in had to be scaled.
   const status = flight !== null ? statusLine(telemetry, tk, flight) : null;
-  const shownStatus = status !== null && status !== time?.words ? status : null;
+  const shownStatus = status !== null && status !== time?.words && !saidByTheCard(telemetry, flight) ? status : null;
   const scaled = flight?.isDemo === true ? timeScaleLine(telemetry, tk, language) : null;
   const embedded = variant === 'embedded';
 

@@ -8,7 +8,8 @@ import {
 } from '../testing/trafficFixtures';
 import { buildSituation, selectionTarget, toFlightsModel, toPictureModel } from '../traffic/situationModel';
 import { createTelemetryStore } from '../traffic/telemetryStore';
-import FlightDataBlock, { statusLine, unconfirmedLandingLine } from './FlightDataBlock';
+import { landedMemory } from '../core/airborneMemory';
+import FlightDataBlock, { saidByTheCard, statusLine, unconfirmedLandingLine } from './FlightDataBlock';
 
 // 12 December 2026 (APILADOS): what the data block says of a real flight on the stand the API suggests, and of an
 // arrival the map does not draw because nobody confirmed its landing (CM425 at PUJ: Unknown, scheduled 11:30, no
@@ -51,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  landedMemory.clear();
   act(() => resetLanguageForTests('es'));
   vi.clearAllTimers();
   vi.useRealTimers();
@@ -105,5 +107,24 @@ describe('the data block of a flight on its suggested stand or whose landing nob
     renderBlock(situationWith({ phase: 'landed', scheduledAt: trafficInstant(-30 * 60), actualAt: trafficInstant(-35 * 60),
       actualKind: 'Runway' }));
     expect(sourceLine()).toHaveTextContent('Sin posición todavía');
+  });
+
+  it('never says unconfirmed of an arrival the screens saw land by ADS-B (review of the 12 December 2026 note)', () => {
+    // ADS-B saw ZZ500 on the ground 4 minutes ago (CN-65); the provider sent no runway time, and its estimate ended
+    // after its 10 minutes at the hold, so the map draws nothing.
+    act(() => landedMemory.remember([KEY.noFix], NOON - 4 * 60_000));
+    renderBlock(situationWith({ phase: 'enroute', scheduledAt: trafficInstant(-30 * 60) }));
+    expect(block()).not.toHaveTextContent('Aterrizaje sin confirmar');
+    expect(sourceLine()).toHaveTextContent('Sin posición todavía');
+  });
+
+  it('says the suggested stand once on a parked flight: the stand line and the chip, not a third status line', () => {
+    const flight = { suggestedStandCode: 'b22', imported: false, stand: null };
+    const parked = { statusKey: 'suggestedStandNotImported', parkedStand: 'B22' };
+    expect(saidByTheCard(parked, flight)).toBe(true);
+    // Without a suggestion of its own (the stand it is drawn on) the status line is the only one that names it.
+    expect(saidByTheCard(parked, { ...flight, suggestedStandCode: null })).toBe(false);
+    expect(saidByTheCard({ statusKey: 'awaitingStandNotImported' }, flight)).toBe(false);
+    expect(saidByTheCard({ statusKey: 'landingUnconfirmed' }, flight)).toBe(false);
   });
 });
