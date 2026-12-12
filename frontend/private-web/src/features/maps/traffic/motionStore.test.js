@@ -519,9 +519,18 @@ describe('motion store (design F4, contracts 2.3)', () => {
     const flights = flightsOf(createMapFlights());
     store.ingest({ picture: DISABLED, flights });
     const rowOf = key => flights.byKey.get(key);
-    // A flight the store draws: the very trajectory it plans (ZZ161 approaching, the demo visit).
-    expect(store.trajectoryForRoute(rowOf(KEY.arrival))).toBe(store.trajectoryOf(KEY.arrival));
+    // A flight the store draws: the very trajectory it plans (the demo visit, ZZ300 parked).
     expect(store.trajectoryForRoute(rowOf(KEY.demoArrival))).toBe(store.trajectoryOf(KEY.demoArrival));
+    expect(store.trajectoryForRoute(rowOf(KEY.parkedArrival))).toBe(store.trajectoryOf(KEY.parkedArrival));
+    // ZZ161 approaching without ADS-B and without a confirmed landing (12 December 2026): the store draws it in the air
+    // only, fading out at its touchdown, while its route still runs on to its stand A5.
+    const drawn161 = store.trajectoryOf(KEY.arrival);
+    expect(drawn161.meta).toMatchObject({ landing: 'unconfirmed', statusKey: 'landingUnconfirmed', standCode: 'A5' });
+    expect(drawn161.legs.every(leg => leg.onGround !== true)).toBe(true);
+    const route161 = store.trajectoryForRoute(rowOf(KEY.arrival));
+    expect(route161.meta).toMatchObject({ landing: 'confirmed', standCode: 'A5' });
+    expect(route161.legs.at(-1).phase).toBe('parked');
+    expect(store.trajectoryForRoute(rowOf(KEY.arrival))).toBe(route161);
     // ZZ162 waits for its push-back, so F-1 does not draw it: its way out from A5 at its scheduled off-block, built
     // once for the route and never as an estimate.
     const departures = calls.departure.length;

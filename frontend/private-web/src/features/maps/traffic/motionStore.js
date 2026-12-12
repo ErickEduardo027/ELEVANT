@@ -8,7 +8,7 @@ import { runwayEnd, runwayEnds, runwayIdsInUse, runwayInUse } from '../airport/r
 import { demoClock, endDemoTrajectory, fitDemoTrajectory } from '../kinematics/demoProfile';
 import {
   buildArrivalTrajectory, buildDepartureTrajectory, departureAnchors, flightTimesFromRow, isInStand, isStoppedOnGround,
-  shouldEstimate,
+  landingConfirmed, plannedStandOf, shouldEstimate,
 } from '../kinematics/estimator';
 import {
   PLAYBACK, TRACK_CONFIG, clockInstantOf, createTrack, delayFloorS, drawnInstant, movesAhead, needsReplan,
@@ -40,6 +40,12 @@ import { claimFixes, fixIdentity } from './situationModel';
 //   A demo visit a newer read of the station no longer lists (the server dismissed its rows before the import: a
 //   cancellation, OCC's dismissal, «Terminar demo», the worker at vanishAt) fades out where it is too, from that read
 //   on, and is forgotten once its fade is over (leavingDemo).
+// - 12 December 2026 (CM425 and UA2122 drawn on one point of taxiway D at PUJ): a real flight nobody imported goes to
+//   the stand the API suggests for it (the import form's CN-28 stand, `suggestedStandCode`) as to an assigned one, and
+//   its paired departure leaves from it; without one it waits at its own terminal's apron hold (`terminalCode`), at most
+//   AWAITING_STAND_MAX_MS from reaching it. A real arrival whose landing nobody confirmed (no matched ADS-B aircraft,
+//   runway or on-block time, BLOCK_ON or provider word that it is down: estimator.js landingConfirmed) is drawn in the
+//   air only and fades out at its derived touchdown; its route still shows its way in.
 // - A real flight lands and departs on the runway in use: the live arrivals seen on final in the newest picture that had
 //   any, for FINAL_VOTE.keepMs after they were seen, then (from PR M8) the METAR wind, then the layout's preferred
 //   runway (airport/runwayInUse.js).
@@ -121,8 +127,10 @@ const sameAircraft = (a, b) => a === b || registrationOf(a) === null || registra
 /**
  * The key of what a flight's trajectory is built from (PR M6): equal keys, the same trajectory. It holds the flight's
  * key, direction and provider phase, its times (scheduled, estimated, actual and their kind), its BLOCK_ON and
- * PUSHBACK, whether it is imported, its stand, and from `ctx` the apron hold it waits at, the runway it lands and
- * departs on, its origin and destination and its performance category. A demo flight's key holds its clock instead of
+ * PUSHBACK, whether it is imported, its stand (and, for a real flight nobody imported, the stand the API suggests:
+ * estimator.js plannedStandOf), and from `ctx` the apron hold it waits at, the runway it lands and departs on, its
+ * origin and destination, its performance category and whether ADS-B tracks it (`tracked`). Whether its landing is
+ * confirmed (estimator.js: landingConfirmed) follows from those, its times, BLOCK_ON and phase. A demo flight's key holds its clock instead of
  * its phase and times: the server's demo phase and the row's phase move with the time while its instants stay, and a
  * rebuild would undo a continuation (fitDemoTrajectory: continueFrom).
  */
@@ -139,9 +147,11 @@ export function planInputsKey(flight, ctx = {}) {
       demo.onBlockAt ?? null, demo.scheduledOffBlockAt ?? null, demo.offBlockAt ?? null, demo.takeoffAt ?? null,
       demo.vanishAt ?? null]);
   }
+  const planned = plannedStandOf(flight);
   return JSON.stringify(['flight', ...common, flight?.phase ?? null, flight?.scheduledAt ?? null,
     flight?.estimatedAt ?? null, flight?.actualAt ?? null, flight?.actualKind ?? null, milestoneAt(flight, 'BLOCK_ON'),
-    milestoneAt(flight, 'PUSHBACK')]);
+    milestoneAt(flight, 'PUSHBACK'), planned?.suggested === true ? normalizeStandCode(planned.code) || null : null,
+    ctx.tracked === true]);
 }
 
 const indexes = new WeakMap();
@@ -313,9 +323,12 @@ export function createMotionStore({
     return tracks.get(id) ?? createTrack({ id, kind });
   }
 
-  // The apron hold a flight without a stand waits at: its suggested stand's terminal's (a demo not imported), or none.
+  // The apron hold a flight without a stand waits at: its stand's terminal's, else the terminal the provider names
+  // (`terminalCode`, a flight nobody imported: 12 December 2026, CM425 and UA2122 said terminal B and waited at A's),
+  // else its suggested stand's terminal's (a demo not imported, a suggestion the layout does not place), or none.
   function apronHoldOf(row) {
-    const terminal = text(row?.stand?.terminalCode) ?? standOfCode(layout, row?.suggestedStandCode)?.terminal ?? null;
+    const terminal = text(row?.stand?.terminalCode) ?? text(row?.terminalCode)
+      ?? standOfCode(layout, row?.suggestedStandCode)?.terminal ?? null;
     return apronHoldFor(layout, terminal);
   }
 
@@ -330,9 +343,20 @@ export function createMotionStore({
     };
   }
 
-  // A real flight's trajectory from its schedule (or anchored at a live fix), or `null`.
-  function realTrajectory(row, ctx, anchor = undefined) {
-    const stand = standOfCode(layout, row?.stand?.code);
+  // The layout's stand a flight is planned to (its assigned one, else the one the API suggests for a flight nobody
+  // imported: plannedStandOf) and whether it is the suggested one, or `{ stand: null }`.
+  function plannedStand(row) {
+    const planned = plannedStandOf(row);
+    const stand = planned === null ? null : standOfCode(layout, planned.code);
+    return { stand, suggested: stand !== null && planned.suggested };
+  }
+
+  // A real flight's trajectory from its schedule (or anchored at a live fix), or `null`. An arrival whose landing
+  // nobody confirmed (estimator.js: landingConfirmed) and no ADS-B aircraft tracks (`ctx.tracked`: matched to it in this
+  // read or before) is drawn in the air only, unless the trajectory is for its route (`route`): the route draws all its
+  // way to its stand or hold.
+  function realTrajectory(row, ctx, anchor = undefined, { route = false } = {}) {
+    const { stand, suggested } = plannedStand(row);
     const activeRunwayIds = runwayIdsInUse(layout, ctx.runway);
     const times = flightTimesFromRow(row, parseInstant);
     if (row.direction === 'Departure') {
@@ -348,6 +372,7 @@ export function createMotionStore({
     return build.buildArrivalTrajectory({
       times, origin: pointOf(row.counterpart), layout, runwayEnd: runwayEnd(layout, ctx.runway.arrival), stand,
       apronHold: stand ? null : ctx.apronHold, perf: ctx.perf, imported: row.imported === true, activeRunwayIds,
+      suggested, confirmed: route || row.isDemo === true || ctx.tracked === true || landingConfirmed(times, row.phase),
       ...(anchor === undefined ? {} : { anchor }),
     });
   }
@@ -443,7 +468,8 @@ export function createMotionStore({
         if (live !== null && row !== live) continue;
         if (live === null && row === arrival && departureDrawn) continue;
         if (!drawn) continue;
-        const ctx = contextOf(row);
+        // A live ADS-B aircraft matched to the flight, now or before, confirms its landing (12 December 2026).
+        const ctx = { ...contextOf(row), tracked: hasFix || lastAircraft.has(row.flightKey) };
         planned.push({
           id: `${row.direction === 'Departure' ? 'd' : 'a'}:${row.flightKey}`, kind: 'flight', row, ctx,
           estimated: !hasFix && !goesOnElsewhere(row, legs, current),
@@ -969,7 +995,7 @@ export function createMotionStore({
     const times = flightTimesFromRow(row, parseInstant);
     const offBlockMs = [times.pushbackAtMs, times.estimatedAtMs, times.scheduledAtMs].find(finite) ?? null;
     if (offBlockMs === null) return null;
-    const stand = standOfCode(layout, row?.stand?.code);
+    const { stand } = plannedStand(row);
     return build.buildDepartureTrajectory({
       times: { offBlockMs, takeoffMs: times.actualKind === 'Runway' ? times.actualAtMs : null },
       destination: pointOf(row.counterpart), layout, runwayEnd: runwayEnd(layout, ctx.runway.departure), stand,
@@ -992,12 +1018,14 @@ export function createMotionStore({
     const key = row?.flightKey ?? null;
     if (key === null || row.phase === 'cancelled' || row.phase === 'diverted') return null;
     const planned = plannedFor(key);
-    if (planned || row.isDemo === true) return planned;
+    if (row.isDemo === true) return planned;
+    // An arrival drawn in the air only (its landing unconfirmed) still shows its way to its stand or hold.
+    if (planned && planned.meta?.landing !== 'unconfirmed') return planned;
     const ctx = contextOf(row);
     const inputs = planInputsKey(row, { ...ctx, perfCategory: ctx.perf.category });
     const cached = routePlans.get(key);
     if (cached?.key === inputs) return cached.trajectory;
-    const trajectory = row.direction === 'Departure' ? routeDeparture(row, ctx) : realTrajectory(row, ctx);
+    const trajectory = row.direction === 'Departure' ? routeDeparture(row, ctx) : realTrajectory(row, ctx, undefined, { route: true });
     routePlans.set(key, { key: inputs, trajectory });
     return trajectory;
   }

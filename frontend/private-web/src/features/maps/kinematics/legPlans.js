@@ -503,7 +503,9 @@ const nominalS = legs => legs.reduce((sum, leg) => sum + legDurationS(leg), 0);
 /**
  * A ground path's legs (groundLegs) fitted to last `requiredMs` (fitLegs): the taxi speeds scale between 5 and 25 kt;
  * to a stand the time left over goes to a wait before the lead-in while the aircraft taxis at its nominal speeds, and
- * when that stop leaves no time over the taxi slows instead; to an apron hold the time left over is spent at the hold.
+ * when that stop leaves no time over the taxi slows instead; to an apron hold the time left over would be spent at the
+ * hold, so a real arrival is never fitted there (estimator.js: buildArrivalTrajectory, note of 10 December 2026: it
+ * waits at the hold AWAITING_STAND_MAX_MS at most); a demo flight fits its own (demoProfile.js).
  * `{ legs, factor, timeScale, feasible, turnOffIndex }`, or `null` when the exit is out of reach. Without `compress`
  * an impossible fit keeps the fastest legs' own time (estimator.js: real flights are never sped up).
  */
