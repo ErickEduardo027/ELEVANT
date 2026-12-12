@@ -50,11 +50,12 @@ describe('MapLab', () => {
     // The scenes of scenes.js, then the lab's playback scenes (10 December 2026, lab/playbackScenes.js) and its handoff
     // scenes (12 December 2026, D11).
     expect(links.map(link => link.getAttribute('href'))).toEqual(LAB_SCENES.map(scene => `/map-lab?scene=${scene.id}`));
-    expect(links.slice(-6).map(link => link.getAttribute('href'))).toEqual([
+    // Listed wherever they fall, so a scene another lane appends does not move them out of a fixed tail.
+    expect(links.map(link => link.getAttribute('href'))).toEqual(expect.arrayContaining([
       '/map-lab?scene=airfield-playback', '/map-lab?scene=airfield-playback-busy',
       '/map-lab?scene=airfield-follow-handoff-other', '/map-lab?scene=airfield-follow-handoff-next',
       '/map-lab?scene=airfield-follow3d-handoff-other', '/map-lab?scene=airfield-follow3d-handoff-next',
-    ]);
+    ]));
     expect(links[0]).toHaveTextContent(SCENES[0].title);
     expect(fake.state.maps).toEqual([]);
     cleanup();
