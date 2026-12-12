@@ -48,7 +48,7 @@ internal sealed class EfOccFlightFeedStore(
         var actor = await actors.ResolveAsync(actorId, cancellationToken);
         if (!Allowed(actor, ReadPermission, stationId)) return null;
         var station = await context.Stations.AsNoTracking().Where(item => item.PublicId == stationId && item.IsActive)
-            .Select(item => new { item.Id, item.Code }).SingleOrDefaultAsync(cancellationToken);
+            .Select(item => new { item.Id, item.Code, item.IanaTimeZone }).SingleOrDefaultAsync(cancellationToken);
         if (station is null) return null;
 
         var (contracted, notInForce) = await FlightFeedVisibility.ClassifyAsync(context, station.Id, date, cancellationToken);
@@ -83,7 +83,7 @@ internal sealed class EfOccFlightFeedStore(
                           }).ToArrayAsync(cancellationToken);
         var listed = rows.Select(row => row.Proposal).ToArray();
         var suggestions = SuggestDepartures(listed);
-        var types = await AircraftTypeCandidatesAsync(cancellationToken);
+        var types = await OpenArrivalStandReads.AircraftTypeCandidatesAsync(context, cancellationToken);
 
         var now = timeProvider.GetUtcNow();
         // ADR-0041: the worker never writes a demo pair nobody imported, so what OCC read stays importable; the
@@ -106,7 +106,8 @@ internal sealed class EfOccFlightFeedStore(
                                 AircraftModelMatcher.Family(row.Proposal.AircraftModel, types).Count > 0)
                 .Select(row => row.Proposal.AirlineId).Distinct().ToArray()
             : [];
-        var history = await TypeHistoryAsync(station.Id, date, needHistory, cancellationToken);
+        var history = await OpenArrivalStandReads.TypeHistoryAsync(context, station.Id, date, needHistory,
+            cancellationToken);
         var typeSuggestions = rows.ToDictionary(row => row.Proposal.Id, row =>
         {
             var aircraft = live.GetValueOrDefault(row.Proposal.PublicId.ToString());
@@ -114,10 +115,12 @@ internal sealed class EfOccFlightFeedStore(
                 Type: AircraftTypeSuggester.Suggest(aircraft?.TypeIcaoCode, row.Proposal.AircraftModel, types,
                     history.GetValueOrDefault(row.Proposal.AirlineId)));
         });
+        // The stand comes from the batch the map's flights read too (OpenArrivalStandReads), so the map shows this same
+        // stand: both views and the days before together, and the size of the provider's model and the history; the
+        // live aircraft only preselects the type (review of the ADR-0042 note of 12 December 2026).
         var standSuggestions = open && actor!.HasPermission(CreatePermission)
-            ? await SuggestStandsAsync(station.Id, listed, suggestions,
-                id => typeSuggestions[id].Type is { } type ? types.FirstOrDefault(item => item.Id == type.TypeId)?.Size : null,
-                cancellationToken)
+            ? (await OpenArrivalStandReads.SuggestAsync(context, station.Id, station.IanaTimeZone, date, date, now,
+                cancellationToken)).Suggestions
             : new Dictionary<string, StandSuggestion>();
         var (dayStart, monthStart) = EfFlightFeedSyncStore.UsagePeriods(now);
         // The flight feed's own reads: the on-demand reference reads have their own caps (ADR-0028).
@@ -623,12 +626,6 @@ internal sealed class EfOccFlightFeedStore(
             : new OccFlightProposalRestoreResult(proposalId, Version(rowVersion), null, null, replayed);
     }
 
-    private async Task<AircraftTypeCandidate[]> AircraftTypeCandidatesAsync(CancellationToken cancellationToken) =>
-        await context.AircraftTypes.AsNoTracking().Where(type => type.IsActive)
-            .Select(type => new AircraftTypeCandidate(type.PublicId, type.IcaoCode, type.Manufacturer, type.Model,
-                type.SizeCategory))
-            .ToArrayAsync(cancellationToken);
-
     /// <summary>
     /// CN-28: by flight key, the live aircraft of the air picture that is each proposed flight. It only reads the picture
     /// the map keeps in memory (ADR-0042): it never asks the network nor counts as the map's demand, so without a live or
@@ -650,47 +647,6 @@ internal sealed class EfOccFlightFeedStore(
     /// <summary>The registration a live aircraft broadcasts, in capitals and at most 16 characters; null without one.</summary>
     private static string? LiveRegistration(AirTrafficAircraft? aircraft) =>
         aircraft?.Registration?.Trim().ToUpperInvariant() is { Length: > 0 and <= 16 } registration ? registration : null;
-
-    /// <summary>
-    /// CN-28: the flights each airline operated at the station by aircraft type in the last
-    /// <see cref="AircraftTypeSuggester.HistoryDays"/> days before the date, cancelled flights apart.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<long, IReadOnlyDictionary<Guid, int>>> TypeHistoryAsync(long stationId,
-        DateOnly date, long[] airlineIds, CancellationToken cancellationToken)
-    {
-        if (airlineIds.Length == 0) return new Dictionary<long, IReadOnlyDictionary<Guid, int>>();
-        var since = date.AddDays(-AircraftTypeSuggester.HistoryDays);
-        var rows = await (from turnaround in context.Turnarounds.AsNoTracking()
-                          join type in context.AircraftTypes.AsNoTracking() on turnaround.AircraftTypeId equals (long?)type.Id
-                          where turnaround.StationId == stationId && airlineIds.Contains(turnaround.AirlineId) &&
-                                turnaround.OperationDate >= since && turnaround.OperationDate < date &&
-                                turnaround.CurrentStatus != TurnaroundStatus.Cancelled
-                          group turnaround by new { turnaround.AirlineId, type.PublicId } into flights
-                          select new { flights.Key.AirlineId, flights.Key.PublicId, Flights = flights.Count() })
-            .ToArrayAsync(cancellationToken);
-        return rows.GroupBy(row => row.AirlineId).ToDictionary(group => group.Key,
-            group => (IReadOnlyDictionary<Guid, int>)group.ToDictionary(row => row.PublicId, row => row.Flights));
-    }
-
-    /// <summary>
-    /// CN-28: the stand each open arrival finds preselected (<see cref="OpenArrivalStands"/>), for its window from its
-    /// arrival to the departure suggested with it (an hour when none is), with the stands other flights hold and the
-    /// combined-stand rules of the station read once (<see cref="OpenArrivalStandReads"/>, which the map's flights read
-    /// too).
-    /// </summary>
-    private async Task<IReadOnlyDictionary<string, StandSuggestion>> SuggestStandsAsync(long stationId,
-        IReadOnlyList<ExternalFlightProposal> listed, IReadOnlyDictionary<long, Guid> departures,
-        Func<long, AircraftSizeCategory?> sizeOf, CancellationToken cancellationToken)
-    {
-        // Only open proposals are paired (SuggestDepartures), so the departures a request reads are among these.
-        var flights = listed.Where(item => item.Status == ExternalFlightProposalStatus.Proposed)
-            .Select(item => OpenArrivalStandReads.Flight(item,
-                item.Direction == FlightDirection.Arrival ? sizeOf(item.Id) : null))
-            .ToArray();
-        var (suggestions, _) = await OpenArrivalStandReads.SuggestAsync(context, stationId, flights, departures,
-            cancellationToken);
-        return suggestions;
-    }
 
     /// <summary>
     /// The turnaround a replayed import answered. It was linked (3-N07) when it is not the one this arrival created:

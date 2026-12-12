@@ -150,10 +150,9 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
         // day, so each day is paired on its own: over several days a late arrival would take the next day's departure from
         // that day's arrival, and the departure would change visit when OCC imports the pair the review suggested.
         var openKeys = open.ToDictionary(proposal => proposal.Id, proposal => proposal.PublicId);
-        var departureOfArrival = open.GroupBy(proposal => proposal.OperationDate)
+        var arrivalOfDeparture = open.GroupBy(proposal => proposal.OperationDate)
             .SelectMany(day => EfOccFlightFeedStore.SuggestDepartures(day.ToArray()))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
-        var arrivalOfDeparture = departureOfArrival.ToDictionary(pair => pair.Value, pair => openKeys[pair.Key]);
+            .ToDictionary(pair => pair.Value, pair => openKeys[pair.Key]);
 
         IReadOnlyList<DemoFlightGroup> groups = [];
         if (withDemo && linked.Concat(listed).Where(row => row.Provider == DemoFlightProvider.Name).ToArray() is
@@ -181,7 +180,7 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                 .ToDictionaryAsync(airline => airline.Id, cancellationToken);
         var typeIds = legs.Select(item => item.Turnaround.AircraftTypeId).OfType<long>().Distinct().ToArray();
         // The turnarounds' own types, and every active type a proposal's model can be matched against.
-        AircraftTypeRow[] types = typeIds.Length == 0 && listed.Length == 0 && !(suggest && open.Length > 0)
+        AircraftTypeRow[] types = typeIds.Length == 0 && listed.Length == 0
             ? []
             : await context.AircraftTypes.AsNoTracking().Where(type => type.IsActive || typeIds.Contains(type.Id))
                 .Select(type => new AircraftTypeRow(type.Id, type.PublicId, type.IcaoCode, type.Manufacturer, type.Model,
@@ -197,22 +196,20 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                 : null;
 
         // Decision of 12 December 2026: every open proposal comes with the stand the import form preselects (CN-28), to
-        // every reader of the map and not only to those who can import. All the open proposals of the days read are one
-        // batch, so the stands do not depend on where the window cuts and two flights whose windows overlap never share
-        // one. The size is the one of the type the row shows (the provider's model): the map reads no live aircraft.
+        // every reader of the map and not only to those who can import. Both read the one batch of OpenArrivalStandReads
+        // (every shown open proposal from two days back, both views, the size of the model and the history), so the
+        // stands do not depend on where the window cuts nor on the reader, and two flights whose windows overlap never
+        // share one (review of that note).
         var suggestedOf = new Dictionary<Guid, string>();
         var terminalOf = new Dictionary<long, string>();
         if (suggest && open.Length > 0)
         {
-            var openFlights = open.Select(proposal => OpenArrivalStandReads.Flight(proposal,
-                    proposal.Direction == FlightDirection.Arrival ? SuggestedType(proposal)?.SizeCategory : null))
-                .ToArray();
-            var (standSuggestions, stationStands) = await OpenArrivalStandReads.SuggestAsync(context, station.Id,
-                openFlights, departureOfArrival, cancellationToken);
-            var codeOf = stationStands.GroupBy(stand => stand.PublicId)
+            var batch = await OpenArrivalStandReads.SuggestAsync(context, station.Id, station.IanaTimeZone, firstDate,
+                lastDate, now, cancellationToken);
+            var codeOf = batch.Stands.GroupBy(stand => stand.PublicId)
                 .ToDictionary(group => group.Key, group => group.First().Code);
-            foreach (var (proposalId, suggestion) in OpenArrivalStands.ByVisit(openFlights, departureOfArrival,
-                         standSuggestions))
+            foreach (var (proposalId, suggestion) in OpenArrivalStands.ByVisit(batch.Flights, batch.Departures,
+                         batch.Suggestions))
                 if (codeOf.TryGetValue(suggestion.StandId, out var code)) suggestedOf[proposalId] = code;
             terminalOf = await AnnouncedTerminalsAsync(station.Id, listed, cancellationToken);
         }

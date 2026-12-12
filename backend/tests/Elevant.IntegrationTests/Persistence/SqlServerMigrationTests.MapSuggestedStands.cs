@@ -1,3 +1,4 @@
+using Elevant.Application.Abstractions.Operations;
 using Elevant.Application.Abstractions.Integrations;
 using Elevant.Application.Operations.MapFlights;
 using Elevant.Domain.Enumerations;
@@ -74,6 +75,60 @@ public sealed partial class SqlServerMigrationTests
         Assert.Equal((null, null, b03, true), Of(after, "ZZ212"));
         Assert.Equal((null, null, b03, true), Of(after, "ZZ213"));
         Assert.Equal(("B02", "B", null, false), Of(after, "ZZ425"));
+    }
+
+    /// <summary>
+    /// Review of the 12 December 2026 note: the map and the import form read one batch. A charter arrival and a contracted
+    /// one of the same terminal whose windows overlap get the same stands in the form's two views as on the map, never the
+    /// same one; and an arrival that landed with no departure after it still holds its stand past its first hour, while the
+    /// map draws it parked there, so the arrivals after it are not suggested that stand.
+    /// </summary>
+    [Fact]
+    public async Task MapSuggestedStandsOneBatchWithTheFormAcrossViewsAndLandedArrivalsKeepTheirStand()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var master = ResolveMasterConnection();
+        if (master is null) return;
+        await using var database = await TemporaryDatabase.CreateAsync(master, "Development", ct);
+        await using var demo = await DemoFlightsAsync(database, ct);
+        await using (var setup = CreateContext(database.ConnectionString))
+            await CharterAirlineAsync(setup, "C9", "CQZ", "Charter Air", ct);
+        var now = demo.Now;
+
+        static FeedFlight AtTerminalB(FeedFlight leg) => leg with { Terminal = "B", Gate = null };
+        await MapFeedAsync(demo, ct,
+            // Landed 92 minutes ago (the provider says so), with no departure: its first hour ended half an hour ago.
+            AtTerminalB(MapLeg(FlightDirection.Arrival, "ZZ430", now.AddMinutes(-90), "HI4301", "Arrived",
+                runwayAt: now.AddMinutes(-92))),
+            // A charter arrival and a contracted one whose windows overlap.
+            AtTerminalB(MapLeg(FlightDirection.Arrival, "C9425", now.AddMinutes(30), "HI4251", airline: "Charter Air",
+                iata: "C9")),
+            AtTerminalB(MapLeg(FlightDirection.Arrival, "ZZ426", now.AddMinutes(40), "HI4261")));
+
+        var contracted = await demo.Feed();
+        var charter = await demo.Feed(OccFlightFeedView.Charter);
+        var form = new Dictionary<string, Guid?>
+        {
+            ["ZZ430"] = contracted.SingleOrDefault(item => item.FlightNumber == "ZZ430")?.SuggestedStandId,
+            ["C9425"] = charter.Single(item => item.FlightNumber == "C9425").SuggestedStandId,
+            ["ZZ426"] = contracted.Single(item => item.FlightNumber == "ZZ426").SuggestedStandId,
+        };
+        var map = await MapAsync(demo, ct);
+        // Terminal B has three stands (PlanningFixtureAsync adds B03).
+        string[] terminalB = ["B01", "B02", "B03"];
+        var codes = terminalB.ToDictionary(code => demo.Stands[code], code => code);
+        string[] numbers = ["ZZ430", "C9425", "ZZ426"];
+        var suggested = numbers.Select(number => MapFlight(map, number).SuggestedStandCode).ToArray();
+
+        // Three stands, one per flight: the landed arrival still holds its own.
+        Assert.All(suggested, Assert.NotNull);
+        Assert.Equal(3, suggested.Distinct().Count());
+        // The form preselects those same stands, in whichever view lists each flight (ZZ430 is listed on its own day).
+        foreach (var (number, index) in numbers.Select((number, index) => (number, index)))
+            if (form[number] is { } stand)
+                Assert.Equal(suggested[index], codes[stand]);
+        Assert.NotNull(form["C9425"]);
+        Assert.NotNull(form["ZZ426"]);
     }
 
     /// <summary>Two reads of the map rows compared field by field, their milestones by value.</summary>

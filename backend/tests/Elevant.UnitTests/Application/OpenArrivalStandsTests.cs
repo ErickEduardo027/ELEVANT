@@ -24,7 +24,7 @@ public sealed class OpenArrivalStandsTests
             Arrival(11, "B", Now.AddMinutes(21), revised: Now.AddMinutes(35)),
         ];
 
-        var suggested = OpenArrivalStands.Suggest(stands, [], [], flights, new Dictionary<long, Guid>());
+        var suggested = OpenArrivalStands.Suggest(stands, [], [], flights, new Dictionary<long, Guid>(), Now);
 
         // The first window (the revised time counts) takes B1, the second B2: the natural order, then what is left.
         Assert.Equal(b1.PublicId, suggested[Key(flights[0])].StandId);
@@ -43,7 +43,7 @@ public sealed class OpenArrivalStandsTests
         var earlyDeparture = Departure(24, Now.AddMinutes(10));
         var departures = new Dictionary<long, Guid> { [20] = departure.PublicId, [23] = earlyDeparture.PublicId };
 
-        var requests = OpenArrivalStands.Requests([withDeparture, departure, alone, early, earlyDeparture], departures)
+        var requests = OpenArrivalStands.Requests([withDeparture, departure, alone, early, earlyDeparture], departures, Now)
             .ToDictionary(item => item.Key);
 
         Assert.Equal(3, requests.Count);
@@ -64,7 +64,7 @@ public sealed class OpenArrivalStandsTests
         var second = Arrival(32, "B", Now.AddHours(2));
         var departures = new Dictionary<long, Guid> { [30] = departure.PublicId };
 
-        var suggested = OpenArrivalStands.Suggest([b1, b2], [], [], [first, departure, second], departures);
+        var suggested = OpenArrivalStands.Suggest([b1, b2], [], [], [first, departure, second], departures, Now);
 
         Assert.Equal(b1.PublicId, suggested[Key(first)].StandId);
         Assert.Equal(b2.PublicId, suggested[Key(second)].StandId);
@@ -81,7 +81,7 @@ public sealed class OpenArrivalStandsTests
         OpenFeedFlight[] flights = [arrival, departure, unpaired];
 
         var byVisit = OpenArrivalStands.ByVisit(flights, departures,
-            OpenArrivalStands.Suggest([b1], [], [], flights, departures));
+            OpenArrivalStands.Suggest([b1], [], [], flights, departures, Now));
 
         Assert.Equal(b1.PublicId, byVisit[arrival.PublicId].StandId);
         Assert.Equal(byVisit[arrival.PublicId], byVisit[departure.PublicId]);
@@ -104,7 +104,7 @@ public sealed class OpenArrivalStandsTests
         var second = Arrival(51, "B", Now.AddMinutes(15));
 
         var suggested = OpenArrivalStands.Suggest([s10, s9A, s11], held, rules, [first, second],
-            new Dictionary<long, Guid>());
+            new Dictionary<long, Guid>(), Now);
 
         Assert.Equal(new StandSuggestion(s9A.PublicId, StandSuggestionSources.Gate), suggested[Key(first)]);
         Assert.False(suggested.ContainsKey(Key(second)));
@@ -121,13 +121,54 @@ public sealed class OpenArrivalStandsTests
             Arrival(63, "Terminal B", Now.AddMinutes(10)),
         ];
 
-        var forward = OpenArrivalStands.Suggest(stands, [], [], flights, new Dictionary<long, Guid>());
+        var forward = OpenArrivalStands.Suggest(stands, [], [], flights, new Dictionary<long, Guid>(), Now);
         var backward = OpenArrivalStands.Suggest(Enumerable.Reverse(stands).ToArray(), [], [],
-            Enumerable.Reverse(flights).ToArray(), new Dictionary<long, Guid>());
+            Enumerable.Reverse(flights).ToArray(), new Dictionary<long, Guid>(), Now);
 
         Assert.Equal(4, forward.Count);
         Assert.Equal(forward.OrderBy(item => item.Key), backward.OrderBy(item => item.Key));
         Assert.Equal(4, forward.Values.Select(item => item.StandId).Distinct().Count());
+    }
+
+    /// <summary>
+    /// Review of the 12 December 2026 note: the map draws a landed arrival parked on its suggested stand while its row is in
+    /// the read, with no end of its own. Without a departure after it, it holds the stand past its first hour, to an hour
+    /// after now, so the next arrival of its terminal is not suggested the same stand and drawn on top of it.
+    /// </summary>
+    [Fact]
+    public void ALandedArrivalWithoutADepartureHoldsItsStandWhileTheMapDrawsItThere()
+    {
+        var b22 = Stand(1, "B22", "B");
+        var b23 = Stand(2, "B23", "B");
+        var read = Now.AddMinutes(100);
+        // CM425 landed at 15:00 (the provider said so), no departure paired; XY100 comes at 16:30, the same terminal.
+        var landed = Arrival(70, "B", Now) with { Landed = true };
+        var next = Arrival(71, "B", Now.AddMinutes(90));
+
+        var suggested = OpenArrivalStands.Suggest([b22, b23], [], [], [landed, next], new Dictionary<long, Guid>(), read);
+
+        Assert.Equal(b22.PublicId, suggested[Key(landed)].StandId);
+        Assert.Equal(b23.PublicId, suggested[Key(next)].StandId);
+        var requests = OpenArrivalStands.Requests([landed, next], new Dictionary<long, Guid>(), read)
+            .ToDictionary(item => item.Key);
+        Assert.Equal(read + OpenArrivalStands.DefaultStay, requests[Key(landed)].EndsAt);
+        // Not landed, it asks for its hour only, and the stand is free again for the next one.
+        var unconfirmed = landed with { Landed = false };
+        Assert.Equal(b22.PublicId,
+            OpenArrivalStands.Suggest([b22, b23], [], [], [unconfirmed, next], new Dictionary<long, Guid>(), read)[Key(next)]
+                .StandId);
+        // Never less than its hour from its arrival (read before it, the hour decides), always an hour after the read,
+        // and never more than the map reads back.
+        Assert.Equal(Now + OpenArrivalStands.DefaultStay,
+            OpenArrivalStands.Requests([landed], new Dictionary<long, Guid>(), Now.AddMinutes(-10)).Single().EndsAt);
+        Assert.Equal(Now.AddMinutes(70),
+            OpenArrivalStands.Requests([landed], new Dictionary<long, Guid>(), Now.AddMinutes(10)).Single().EndsAt);
+        Assert.Equal(Now + OpenArrivalStands.LandedStayLimit + OpenArrivalStands.DefaultStay,
+            OpenArrivalStands.Requests([landed], new Dictionary<long, Guid>(), Now.AddDays(3)).Single().EndsAt);
+        // With a departure after it, the departure ends the window as before.
+        var departure = Departure(72, Now.AddMinutes(50));
+        Assert.Equal(Now.AddMinutes(50), OpenArrivalStands.Requests([landed, departure],
+            new Dictionary<long, Guid> { [70] = departure.PublicId }, read).Single().EndsAt);
     }
 
     private static StandOption Stand(long id, string code, string terminal, AircraftSizeCategory? max = null) =>
