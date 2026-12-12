@@ -3833,7 +3833,7 @@ con esta reproducción aparecieron tres defectos. Esta rama los corrige:
   no la toma en 2 s, el vuelo espera como antes. Y ya no aparece ni un instante
   «El vuelo elegido no tiene posición en el mapa…» al cambiar el nombre. En la
   revisión de esa ronda (misma rama, sin desplegar, probada en vitest y de
-  nuevo con la escena de laboratorio en el tema oscuro, 8 de 8): si la
+  nuevo con la escena de laboratorio, 8 de 8 en cada tema): si la
   lectura trae el avión con su nombre nuevo pero el mapa no lo dibuja, el mapa
   dice que el vuelo espera su posición; solo cuenta el avión dibujado mientras
   se sigue, y un clic en otro vuelo que aún no se ha mostrado nunca se deshace.
