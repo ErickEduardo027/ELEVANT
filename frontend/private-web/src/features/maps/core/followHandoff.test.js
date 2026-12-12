@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followHandoff, followSelectionKey } from './followHandoff';
+import { followHandoff, followSelectionKey, handoffLanded } from './followHandoff';
 
 // D11 (11 December 2026): the selection a followed flight hands over to when its aircraft goes on under another id.
 
@@ -81,13 +81,41 @@ describe('followHandoff (D11)', () => {
     expect(followHandoff({ selection: null, drawn: [other('a0b001')], flights: FLIGHTS, aircraftOfFlight })).toBeNull();
   });
 
-  it('never goes back to a selection the follow already handed over from (a matcher that flaps)', () => {
-    // NEXT lost its aircraft back to LANDED, which this follow left a moment ago.
+  it('hands the aircraft back to a flight the follow left when the matcher gives it back (a matcher that flaps)', () => {
+    // NEXT lost its aircraft back to LANDED, which this follow left a moment ago: only LANDED names it now.
     const drawn = [aviam(LANDED, { flightNumber: 'ZZ501' })];
-    const args = { selection: { kind: 'flight', id: NEXT }, drawn, flights: FLIGHTS,
-      aircraftOfFlight: ofFlight({ [NEXT]: `f:${LANDED}` }) };
-    expect(followHandoff(args).selection).toEqual({ kind: 'flight', id: LANDED });
-    expect(followHandoff({ ...args, visited: new Set([followSelectionKey(selected)]) })).toBeNull();
+    const next = followHandoff({ selection: { kind: 'flight', id: NEXT }, drawn, flights: FLIGHTS,
+      aircraftOfFlight: ofFlight({ [NEXT]: `f:${LANDED}` }) });
+    expect(next.selection).toEqual({ kind: 'flight', id: LANDED });
+    expect(next).toMatchObject({ fromId: `f:${NEXT}`, toId: `f:${LANDED}`, flight: 'ZZ502' });
+  });
+
+  it('reads the flight on Monitoreo de vuelos, whose rows (a leg id, no flightKey) the map gets for it', () => {
+    // The page hands the map its own row of the flight the traffic no longer draws, and selects it by its leg.
+    const pageRows = [{ id: 'leg-a501', flightNumber: 'ZZ501', isDemo: false }];
+    const drawn = [other('a0b001')];
+    const next = followHandoff({ selection: { kind: 'flight', id: 'leg-a501' }, drawn, flights: pageRows,
+      trafficFlights: FLIGHTS, aircraftOfFlight: ofFlight({ [LANDED]: 'h:a0b001' }) });
+    expect(next).toMatchObject({ selection: { kind: 'aircraft', id: 'a0b001' }, toId: 'h:a0b001', fromId: `f:${LANDED}`,
+      flight: 'ZZ501' });
+    // A demo flight, as either list says, is never handed over.
+    expect(followHandoff({ selection: { kind: 'flight', id: 'leg-a501' }, drawn,
+      flights: [{ ...pageRows[0], isDemo: true }], trafficFlights: FLIGHTS,
+      aircraftOfFlight: ofFlight({ [LANDED]: 'h:a0b001' }) })).toBeNull();
+    // Without a map flight that carries its key, nothing names its aircraft.
+    expect(followHandoff({ selection: { kind: 'flight', id: 'leg-a501' }, drawn, flights: pageRows,
+      aircraftOfFlight: ofFlight({ [LANDED]: 'h:a0b001' }) })).toBeNull();
+  });
+
+  it('knows the page took the handoff under its own id for the same aircraft, and nothing else', () => {
+    const drawn = [aviam(NEXT), other('a0b001', { hex: 'a0b009' })];
+    const handoff = { from: `flight:${LANDED}`, to: `flight:${NEXT}`, toId: `f:${NEXT}` };
+    expect(handoffLanded(handoff, { kind: 'flight', id: NEXT }, drawn)).toBe(true);
+    // Monitoreo de vuelos writes the next flight by its leg.
+    expect(handoffLanded(handoff, { kind: 'flight', id: `leg-${NEXT.slice(-4)}` }, drawn)).toBe(true);
+    expect(handoffLanded(handoff, { kind: 'aircraft', id: 'a0b009' }, drawn)).toBe(false);
+    expect(handoffLanded(handoff, null, drawn)).toBe(false);
+    expect(handoffLanded(null, { kind: 'flight', id: NEXT }, drawn)).toBe(false);
   });
 
   it('keys a selection as OccMap does', () => {
