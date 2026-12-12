@@ -786,7 +786,10 @@ solo aparecen con valor: `suggestedAircraftTypeSource` (`Live`,
 sugerida se calcula en un solo sitio para el formulario y para el mapa
 ([ventanas](../../backend/Elevant.Application/Operations/OpenArrivalStands.cs) y
 [lectura](../../database/DevelopmentDB/Elevant.Persistence/Integration/OpenArrivalStandReads.cs)),
-y lo que preselecciona el formulario no cambia. Con
+con un mismo lote. Cambia un poco lo que preselecciona el formulario: el lote
+junta las vistas «Con contrato» y «Charter» y los días desde dos antes de hoy,
+el tamaño del avión sale del modelo y del historial, no del avión en vivo, y
+una llegada aterrizada sin salida retiene su posición más de una hora. Con
 `GET occ/map/flights?suggestedStands=true` el mapa recibe esa posición
 (`suggestedStandCode`) en cada propuesta abierta y la terminal anunciada
 (`terminalCode`). Ver
@@ -3900,9 +3903,11 @@ espera de plataforma de la calle de rodaje D.
   Una hora de pista ya pasada es real solo si la misma lectura del proveedor ya
   no espera el vuelo. Lo sigue esperando cuando su estado dice que no aterrizó
   o no salió. En una llegada lo dicen Expected, CheckIn, Boarding,
-  GateClosed, Delayed, Departed, EnRoute, Approaching, los cancelados y
-  Diverted; solo Arrived dice que aterrizó. También cuando su estado no dice
-  nada (Unknown o ninguno) y su hora revisada es posterior: más de 30 minutos
+  GateClosed, Delayed, los cancelados y Diverted; solo Arrived dice que
+  aterrizó. Las palabras de un vuelo en el aire (Departed, EnRoute,
+  Approaching) no dicen nada, porque el proveedor suele tardar un sondeo en
+  pasar a Arrived tras un aterrizaje real. También lo sigue esperando cuando su
+  estado no dice nada y su hora revisada es posterior: más de 30 minutos
   en una llegada, cualquier hora en una salida. Mientras tanto es una
   estimación. UA2122, con su hora de pista a las 15:21Z, el estado Expected y
   la hora revisada a las 17:35Z, ya no llega aterrizado. Vale para el mapa, el
@@ -3911,9 +3916,14 @@ espera de plataforma de la calle de rodaje D.
   siguiente sondeo.
 - **La posición sugerida llega al mapa.** Con
   `GET occ/map/flights?suggestedStands=true`, cada propuesta abierta trae la
-  posición que preselecciona «Importar vuelos» (CN-28), calculada en un solo
-  lote. Dos vuelos que se solapan nunca reciben la misma posición, y se
-  respetan las posiciones combinadas. Su salida trae la posición de su
+  posición que preselecciona «Importar vuelos» (CN-28). El formulario y el
+  mapa leen el mismo lote: todas las propuestas abiertas que muestra la
+  revisión, con contrato y charter juntas, desde dos días antes de hoy, con el
+  mismo tamaño de avión (el avión en vivo ya solo preselecciona el tipo). Dos
+  vuelos que se solapan nunca reciben la misma posición, y se respetan las
+  posiciones combinadas. Una llegada con el aterrizaje confirmado por el
+  proveedor y sin salida emparejada retiene su posición mientras el mapa puede
+  dibujarla allí, no solo una hora. Su salida trae la posición de su
   llegada. La fila trae también la terminal que anunció el proveedor
   (`terminalCode`). Un tramo importado conserva su posición real. Sin la
   pregunta, la respuesta es la de antes, porque la web desplegada rechaza las
