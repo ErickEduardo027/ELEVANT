@@ -163,6 +163,29 @@ function MonitoringPage({ traffic, onSelect }) {
   );
 }
 
+// A page that takes the map's choice later (its URL write, its render still to come): `land` applies it, `other` and
+// `none` are the person choosing another aircraft or clearing the selection meanwhile.
+const OTHER = TRAFFIC_HEX.overflight;
+function DeferredPage({ traffic, onSelect }) {
+  const [selection, setSelection] = useState(FLIGHT);
+  const [asked, setAsked] = useState(null);
+  const choose = next => {
+    onSelect(next);
+    setAsked(next);
+  };
+  return (
+    <LanguageScope>
+      <OccMap defaultView="airfield" basemap={false} traffic={traffic} selection={selection} onSelect={choose}>
+        <Probe />
+        <Follow3dPanel flights={traffic.flights} />
+        <button type="button" onClick={() => setSelection(asked)}>land</button>
+        <button type="button" onClick={() => setSelection({ kind: 'aircraft', id: OTHER })}>other</button>
+        <button type="button" onClick={() => setSelection(null)}>none</button>
+      </OccMap>
+    </LanguageScope>
+  );
+}
+
 function renderPage({ Screen = Page, slow = false } = {}) {
   const frames = controlledFrames();
   const server = { at: NOON, now() { return this.at; } };
@@ -213,6 +236,7 @@ afterEach(() => {
   window.localStorage.removeItem(MODE_3D_STORAGE_KEY);
   resetLanguageForTests('es');
   window.history.replaceState({}, '', '/');
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -390,6 +414,115 @@ describe('OccMap «Seguir» when the followed flight loses its aircraft (D11)', 
       seconds(2);
       expect(haversineM(map.getCenter().toArray(), drawnAt(NEXT_ID))).toBeLessThan(50);
       expect(cameraMoves(map).length).toBe(moves);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // Round 2 (12 December 2026): what the person does while the page has not taken the handoff yet wins, and a page that
+  // never takes it does not leave the map on an aircraft it did not choose.
+  describe('while the page has not taken the handoff', () => {
+    const click = name => act(() => { screen.getByRole('button', { name }).click(); });
+    const advance = ms => act(() => { vi.advanceTimersByTime(ms); });
+
+    it('a page that ignores it gets its selection back: the hold ends and the follow waits for the flight, once', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { map, seconds, rename, onSelect } = renderPage({ slow: true });
+      click('follow2d');
+      seconds(3);
+      await rename();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      // Not told: the page did not take it.
+      expect(screen.queryByText(/ya no tiene avión emparejado/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/no tiene posición en el mapa/)).not.toBeInTheDocument();
+      advance(2_100);
+      seconds(1);
+      const before = map.getCenter().toArray();
+      seconds(3);
+      await act(async () => {});
+      // The camera no longer goes after the aircraft the page did not choose; the flight waits, as before (SEG-07).
+      expect(haversineM(before, map.getCenter().toArray())).toBeLessThan(1);
+      expect(probe().following).toBe(true);
+      expect(screen.getByText('El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.'))
+        .toHaveAttribute('role', 'status');
+      expect(screen.queryByText(/ya no tiene avión emparejado|Dejaste de seguir/)).not.toBeInTheDocument();
+      // Never again from that flight: no loop.
+      advance(5_000);
+      seconds(2);
+      await act(async () => {});
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Seguir» pressed off before it lands ends the follow, and the late selection never turns it on again', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { seconds, rename, onSelect } = renderPage({ Screen: DeferredPage });
+      click('follow2d');
+      seconds(3);
+      await rename();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      click('follow2d');
+      expect(probe().following).toBe(false);
+      click('land');
+      seconds(2);
+      advance(2_100);
+      seconds(1);
+      await act(async () => {});
+      expect(probe().following).toBe(false);
+      expect(query().get('follow')).not.toBe('1');
+      expect(screen.queryByText(/ya no tiene avión emparejado|Dejaste de seguir/)).not.toBeInTheDocument();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('«Dejar de seguir» of «Seguir en 3D» before it lands ends the 3D, and the late selection never starts it again', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { seconds, rename, onSelect } = renderPage({ Screen: DeferredPage });
+      click('follow3d');
+      seconds(3);
+      expect(probe().three).toBe(true);
+      await rename();
+      act(() => { within(screen.getByTestId('follow-3d-panel')).getByRole('button', { name: 'Dejar de seguir' }).click(); });
+      click('land');
+      seconds(2);
+      advance(2_100);
+      seconds(1);
+      await act(async () => {});
+      expect(probe()).toMatchObject({ following: false, three: false });
+      expect(query().get('follow')).not.toBe('1');
+      expect(screen.queryByText(/ya no tiene avión emparejado/)).not.toBeInTheDocument();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('another aircraft chosen before it lands is followed, and the hold never takes the camera back', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { map, seconds, rename, onSelect, drawnAt } = renderPage({ Screen: DeferredPage });
+      click('follow2d');
+      seconds(3);
+      await rename();
+      click('other');
+      seconds(2);
+      advance(2_100);
+      seconds(3);
+      await act(async () => {});
+      expect(probe().following).toBe(true);
+      expect(haversineM(map.getCenter().toArray(), drawnAt(`h:${OTHER}`)))
+        .toBeLessThan(haversineM(map.getCenter().toArray(), drawnAt(`h:${HEX}`)));
+      expect(screen.queryByText(/ya no tiene avión emparejado|no tiene posición en el mapa/)).not.toBeInTheDocument();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+    });
+
+    it('a selection cleared before it lands ends the follow, with nothing handed over afterwards', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const { seconds, rename, onSelect } = renderPage({ Screen: DeferredPage });
+      click('follow2d');
+      seconds(3);
+      await rename();
+      click('none');
+      seconds(2);
+      advance(2_100);
+      seconds(1);
+      await act(async () => {});
+      expect(probe().following).toBe(false);
+      expect(query().get('follow')).not.toBe('1');
+      expect(screen.queryByText(/ya no tiene avión emparejado/)).not.toBeInTheDocument();
       expect(onSelect).toHaveBeenCalledTimes(1);
     });
   });
