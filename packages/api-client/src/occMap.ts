@@ -325,7 +325,7 @@ const isMapFlight = (value: unknown, suggestedStands: boolean) => {
       !isOneOf(value.phase, OCC_MAP_FLIGHT_PHASES) || !isOptionalText(value.providerStatus, 32) ||
       !(absent(value.aircraft) || isMapAircraft(value.aircraft)) || typeof value.imported !== "boolean" ||
       !(absent(value.turnaround) || isTurnaround(value.turnaround)) || !(absent(value.stand) || isStand(value.stand)) ||
-      !isOptionalText(value.suggestedStandCode, 16) || !isOptionalText(value.terminalCode, 16) ||
+      !isOptionalText(value.suggestedStandCode, 24) || !isOptionalText(value.terminalCode, 16) ||
       !isListOf(value.milestones, FLIGHT_REPORT_MILESTONES.length, isMilestone) || typeof value.isDemo !== "boolean" ||
       !(absent(value.demo) || isDemo(value.demo)))
     return false;

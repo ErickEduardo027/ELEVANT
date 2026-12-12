@@ -247,7 +247,9 @@ describe("OCC map client (ADR-0042)", () => {
     // form preselects and the terminal the provider announced, each or both, and the rows of a previous API without
     // them; a read that did not ask accepts neither.
     const asked = [{ ...open, suggestedStandCode: "B02", terminalCode: "B" }, { ...open, suggestedStandCode: "B02" },
-      { ...open, terminalCode: "B" }, { ...demoProposal, terminalCode: "A" }];
+      { ...open, terminalCode: "B" }, { ...demoProposal, terminalCode: "A" },
+      // A stand code of a station can have 24 characters (review of the 12 December 2026 note).
+      { ...open, suggestedStandCode: "REMOTO-CARGA-NORTE-01-AB" }];
     for (const row of asked) {
       expect(isOccMapFlights({ ...flights, flights: [row] }, stationId, true)).toBe(true);
       expect(isOccMapFlights({ ...flights, flights: [row] }, stationId)).toBe(false);
@@ -294,7 +296,9 @@ describe("OCC map client (ADR-0042)", () => {
     // short text.
     for (const bad of [flight({ terminalCode: "A" }), flight({ suggestedStandCode: "A1" }),
       { ...flights, flights: [{ ...open, terminalCode: 2 }] }, { ...flights, flights: [{ ...open, terminalCode: "" }] },
-      { ...flights, flights: [{ ...open, terminalCode: "T".repeat(17) }] }])
+      { ...flights, flights: [{ ...open, terminalCode: "T".repeat(17) }] },
+      { ...flights, flights: [{ ...open, suggestedStandCode: "S".repeat(25) }] },
+      { ...flights, flights: [{ ...open, suggestedStandCode: "" }] }])
       expect(isOccMapFlights(bad, stationId, true)).toBe(false);
 
     const malformed = client([Response.json({ ...flights, stationId: otherStationId }), Response.json({ ...flights,
