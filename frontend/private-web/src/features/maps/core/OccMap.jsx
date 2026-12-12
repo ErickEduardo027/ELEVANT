@@ -1032,13 +1032,22 @@ const OccMapView = forwardRef(function OccMapView({
   const followAvailable = snapshot.motion.available && snapshot.engineStatus !== 'unavailable';
   const canFollow = followAvailable && followedId !== null;
   const followingNow = followAvailable && urlFollow === true;
-  // SEG-07: following a chosen flight or aircraft the traffic, once read, does not draw: the map says it waits for it.
-  const followWaits = followingNow && followedId === null && snapshot.motion.dataAt != null
-    && (selection?.kind === 'flight' || selection?.kind === 'aircraft');
-  const [followNotice, setFollowNotice] = useState(null);
   // D11, round 2: the map has handed the follow over (onSelect) and the page's selection has not landed yet: the flight
   // the selection still names is not «waiting for a position» meanwhile, the map follows its aircraft.
   const [handoffPending, setHandoffPending] = useState(false);
+  // D11, round 2 (12 December 2026, measured in the map lab): the selection whose aircraft this follow has had drawn
+  // (applied.followSeen, which the writes keep; here for the render), and whether the read in hand already hands it
+  // over: the render that brings the read without the followed flight comes before the write that hands the follow
+  // over, and said for that moment that the flight waited for a position.
+  const [followSeenKey, setFollowSeenKey] = useState(null);
+  const handoffAhead = followingNow && followedId === null && followSeenKey !== null && followSeenKey === selectionKey
+    && followHandoff({ selection, drawn: trafficAircraft, flights, trafficFlights: traffic?.flights,
+      aircraftOfFlight: typeof traffic?.motion?.aircraftOfFlight === 'function'
+        ? key => traffic.motion.aircraftOfFlight(key) : null }) !== null;
+  // SEG-07: following a chosen flight or aircraft the traffic, once read, does not draw: the map says it waits for it.
+  const followWaits = followingNow && followedId === null && snapshot.motion.dataAt != null
+    && (selection?.kind === 'flight' || selection?.kind === 'aircraft') && !handoffAhead;
+  const [followNotice, setFollowNotice] = useState(null);
   // M4: a «Seguir en 3D» waiting for its selection (startFollow3dOn below).
   const pendingFollow3dRef = useRef(null);
   // «Seguir en 3D» (CN-30): what its panel shows of the orbit (`{ view, auto }`, null while off), and the aircraft it
@@ -1729,6 +1738,7 @@ const OccMapView = forwardRef(function OccMapView({
         // The page kept its selection: the follow forgets the aircraft and waits for that flight, as before.
         later.followHandoff = null;
         later.followSeen = null;
+        setFollowSeenKey(null);
         setHandoffPending(false);
         later.loop?.wake();
       }, FOLLOW_HANDOFF_LAND_MS);
@@ -1780,8 +1790,13 @@ const OccMapView = forwardRef(function OccMapView({
     const ownId = selectedAircraftId(drawn, chosen);
     // D11, round 2: the selection whose aircraft this follow has had drawn (handOverFollow hands over only from it).
     const chosenKey = followSelectionKey(chosen);
-    if (ownId !== null) applied.followSeen = chosenKey;
-    else if (applied.followSeen !== chosenKey) applied.followSeen = null;
+    let seen = applied.followSeen;
+    if (ownId !== null) seen = chosenKey;
+    else if (seen !== chosenKey) seen = null;
+    if (seen !== applied.followSeen) {
+      applied.followSeen = seen;
+      setFollowSeenKey(seen);
+    }
     const handedId = ownId === null && motion ? handOverFollow(drawn, chosen) : null;
     const chosenId = ownId ?? handedId;
     const shownSelection = handedId === null ? chosen : applied.followHandoff?.selection ?? chosen;

@@ -527,6 +527,34 @@ describe('OccMap «Seguir» when the followed flight loses its aircraft (D11)', 
     });
   });
 
+  // Round 2 (12 December 2026, map-lab.follow-fluency-handoff.spec.mjs): in Chrome, the render that brought the read
+  // without ZZ161 showed «El vuelo elegido no tiene posición en el mapa…» for a moment, before the write handed the
+  // follow over: a notice that was never true, since the map was about to follow its aircraft.
+  for (const [mode, goesOnAs] of [['follow2d', `h:${HEX}`], ['follow3d', `h:${HEX}`], ['follow2d', NEXT_ID]]) {
+    it(`${mode} to ${goesOnAs}: never says the flight waits for a position at the rename, not even for a render`, async () => {
+      const { seconds, rename, onSelect } = renderPage();
+      act(() => { screen.getByRole('button', { name: mode }).click(); });
+      seconds(3);
+      const shown = [];
+      const observer = new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of [...record.addedNodes, record.target]) {
+            if (/no tiene posición en el mapa/.test(node.textContent ?? '')) shown.push(node.textContent);
+          }
+        }
+      });
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      await rename(goesOnAs);
+      seconds(3);
+      await act(async () => {});
+      observer.disconnect();
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(shown).toEqual([]);
+      expect(screen.queryByText(/no tiene posición en el mapa/)).not.toBeInTheDocument();
+      expect(screen.getByText(/ya no tiene avión emparejado/)).toHaveAttribute('role', 'status');
+    });
+  }
+
   it('says it in English too', async () => {
     resetLanguageForTests('en');
     const { seconds, rename } = renderPage();
