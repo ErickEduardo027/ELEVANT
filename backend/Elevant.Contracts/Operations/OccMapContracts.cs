@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Elevant.Contracts.Operations;
 
 /// <summary>
@@ -66,16 +68,22 @@ public sealed record OccMapFlightsResponse(Guid StationId, string StationCode, D
 /// <c>scheduled</c>, <c>departed</c>, <c>enroute</c>, <c>approaching</c>, <c>landed</c>, <c>arrived</c>,
 /// <c>cancelled</c>, <c>diverted</c> or <c>unknown</c>; <paramref name="ProviderStatus"/> is the provider's own word,
 /// informational only. <paramref name="Stand"/> is the turnaround's open assignment;
-/// <paramref name="SuggestedStandCode"/> the stand a demo flight was triggered for, while nobody imported it.
+/// <paramref name="SuggestedStandCode"/> the stand ELEVANT suggests while nobody imported the flight: the one a demo
+/// flight was triggered for, or the one the import form preselects for an open proposal of the feed, on its arrival and on
+/// the departure suggested with it; a suggestion, never an assignment, and null on an imported leg.
 /// <paramref name="Milestones"/> are the milestones recorded on the operation, in the order of the flight report.
-/// <paramref name="Demo"/> is the demo flight's clock, on both legs of a demo flight.
+/// <paramref name="Demo"/> is the demo flight's clock, on both legs of a demo flight. <paramref name="TerminalCode"/>
+/// (12 December 2026) is the station's terminal the provider announced for an open proposal, written as the stand's
+/// <c>terminalCode</c>; absent on an imported leg and when the provider announced none of the station's terminals.
 /// </summary>
 public sealed record OccMapFlightResponse(string FlightKey, string VisitKey, Guid? ProposalId, Guid? LegId,
     Guid? TurnaroundId, string Direction, string FlightNumber, string? Callsign, OccMapAirlineResponse Airline,
     OccMapAirportResponse? Counterpart, DateTimeOffset ScheduledAt, DateTimeOffset? EstimatedAt, DateTimeOffset? ActualAt,
     string? ActualKind, string Phase, string? ProviderStatus, OccMapAircraftResponse? Aircraft, bool Imported,
     OccMapTurnaroundResponse? Turnaround, OccMapStandResponse? Stand, string? SuggestedStandCode,
-    IReadOnlyList<OccMapMilestoneResponse> Milestones, bool IsDemo, OccMapDemoResponse? Demo);
+    IReadOnlyList<OccMapMilestoneResponse> Milestones, bool IsDemo, OccMapDemoResponse? Demo,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? TerminalCode = null);
 
 public sealed record OccMapAirlineResponse(Guid Id, string Name, string? IataCode, string IcaoCode);
 

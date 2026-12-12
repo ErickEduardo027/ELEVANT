@@ -203,10 +203,20 @@ public sealed partial class SqlServerMigrationTests
         // A proposal of the feed: its own key, its visit is its arrival's, the type its model suggests, its row's airport.
         AssertMapFlight(new OccMapFlightData(Key("ZZ161"), Key("ZZ161"), ids["ZZ161"], null, null, "Arrival", "ZZ161", "DZZ161",
             airline, origin, now.AddMinutes(60), null, null, null, MapFlightPhases.Scheduled, "Expected",
-            new OccMapAircraftData("HI1001", "A320", "Airbus A320", "Narrowbody"), false, null, null, null, [], false, null),
-            MapFlight(map, "ZZ161"));
+            new OccMapAircraftData("HI1001", "A320", "Airbus A320", "Narrowbody"), false, null, null, "A01", [], false, null,
+            "A"), MapFlight(map, "ZZ161"));
         Assert.Equal((Key("ZZ162"), Key("ZZ161"), MapFlightPhases.Scheduled),
             (MapFlight(map, "ZZ162").FlightKey, MapFlight(map, "ZZ162").VisitKey, MapFlight(map, "ZZ162").Phase));
+        string[] suggestedNumbers = ["ZZ162", "C9100", "C9101", "ZZ181", "ZZ199"];
+        // 12 December 2026: each open proposal carries the stand the import form preselects and its announced terminal.
+        // The demo flight holds A03 (its gate) until about an hour after now, so ZZ161 (gate 3, terminal A) takes A01, the
+        // first stand of A free (ZZ171's aircraft pushed back from A02, ZZ931 diverted); its departure leaves from A01;
+        // the charter pair, later, takes the gate's A03, and ZZ181, while the charter holds A03, A01 again. A lone
+        // departure has no stand to leave from.
+        Assert.Equal(
+            [("A01", "A"), ("A03", "A"), ("A03", "A"), ("A01", "A"), (null, "A")],
+            suggestedNumbers.Select(number =>
+                (MapFlight(map, number).SuggestedStandCode, MapFlight(map, number).TerminalCode)));
         // A charter candidate's pair is shown too; the provider's model matches no type. «C9100» is C9's flight 100.
         var c9100 = MapFlight(map, "C9100");
         Assert.Equal((Key("C9100"), Key("C9100"), "Charter Air", "C9", "CQZ", "CQZ100"),

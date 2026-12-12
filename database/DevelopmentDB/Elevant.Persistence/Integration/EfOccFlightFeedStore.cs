@@ -673,31 +673,23 @@ internal sealed class EfOccFlightFeedStore(
     }
 
     /// <summary>
-    /// CN-28: the stand each open arrival finds preselected (<see cref="ProposalStandSuggester"/>), for its window from
-    /// its arrival to the departure suggested with it (an hour when none is), with the stands other flights hold and the
-    /// combined-stand rules of the station read once.
+    /// CN-28: the stand each open arrival finds preselected (<see cref="OpenArrivalStands"/>), for its window from its
+    /// arrival to the departure suggested with it (an hour when none is), with the stands other flights hold and the
+    /// combined-stand rules of the station read once (<see cref="OpenArrivalStandReads"/>, which the map's flights read
+    /// too).
     /// </summary>
     private async Task<IReadOnlyDictionary<string, StandSuggestion>> SuggestStandsAsync(long stationId,
         IReadOnlyList<ExternalFlightProposal> listed, IReadOnlyDictionary<long, Guid> departures,
         Func<long, AircraftSizeCategory?> sizeOf, CancellationToken cancellationToken)
     {
-        var byPublicId = listed.ToDictionary(item => item.PublicId);
-        var requests = listed.Where(item => item.Direction == FlightDirection.Arrival &&
-                                            item.Status == ExternalFlightProposalStatus.Proposed)
-            .Select(arrival =>
-            {
-                var start = arrival.RevisedAt ?? arrival.ScheduledAt;
-                var end = departures.TryGetValue(arrival.Id, out var departureId) &&
-                          byPublicId.TryGetValue(departureId, out var departure)
-                    ? departure.RevisedAt ?? departure.ScheduledAt
-                    : start.AddHours(1);
-                return new StandRequest(arrival.PublicId.ToString(), arrival.Gate, arrival.Terminal, sizeOf(arrival.Id), start,
-                    end > start ? end : start.AddHours(1));
-            }).ToArray();
-        if (requests.Length == 0) return new Dictionary<string, StandSuggestion>();
-        var (stands, held, rules) = await StandAvailability.SuggestionInputsAsync(context, stationId,
-            requests.Min(item => item.StartsAt), requests.Max(item => item.EndsAt), cancellationToken);
-        return ProposalStandSuggester.Suggest(stands, held, rules, requests);
+        // Only open proposals are paired (SuggestDepartures), so the departures a request reads are among these.
+        var flights = listed.Where(item => item.Status == ExternalFlightProposalStatus.Proposed)
+            .Select(item => OpenArrivalStandReads.Flight(item,
+                item.Direction == FlightDirection.Arrival ? sizeOf(item.Id) : null))
+            .ToArray();
+        var (suggestions, _) = await OpenArrivalStandReads.SuggestAsync(context, stationId, flights, departures,
+            cancellationToken);
+        return suggestions;
     }
 
     /// <summary>

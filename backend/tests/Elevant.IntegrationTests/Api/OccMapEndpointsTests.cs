@@ -368,6 +368,56 @@ public sealed class OccMapEndpointsTests(ElevantApiFactory factory) : IClassFixt
             (item.GetProperty("matchedFlightKey").GetString(), item.GetProperty("matchedBy").GetString())));
     }
 
+    /// <summary>
+    /// 12 December 2026: asked with <c>suggestedStands=true</c>, an open proposal carries the stand the import form
+    /// preselects and the terminal the provider announced, also to a reader that cannot import; <c>terminalCode</c> is
+    /// written only when there is one. Asked without it (a web published before), the rows are the previous ones: no
+    /// terminal key and a suggested stand on demo flights only.
+    /// </summary>
+    [Fact]
+    public async Task AnOpenProposalCarriesItsSuggestedStandAndTerminalOnlyWhenAsked()
+    {
+        var flights = new FlightStore
+        {
+            Data = stationId =>
+            {
+                var data = MapFlights(stationId);
+                return data with
+                {
+                    Flights = [data.Flights[0], data.Flights[1] with { SuggestedStandCode = "B02", TerminalCode = "B" }],
+                };
+            },
+        };
+        await using var application = Application(Reader("operations.dashboard.read"), flights);
+        using var client = Authorized(application);
+        var ct = TestContext.Current.CancellationToken;
+
+        async Task<JsonElement[]> RowsAsync(string query)
+        {
+            using var response = await client.GetAsync($"/api/v1/occ/map/flights?stationId={PuntaCana}{query}", ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var body = await JsonAsync(response);
+            return body.RootElement.GetProperty("flights").EnumerateArray().Select(row => row.Clone()).ToArray();
+        }
+
+        // Asked for: the imported leg has its stand and no terminal key; the open proposal has both, after the others.
+        var asked = await RowsAsync("&suggestedStands=true");
+        Assert.Equal(FlightNames, Names(asked[0]));
+        Assert.Equal([.. FlightNames, "terminalCode"], Names(asked[1]));
+        Assert.Equal(("B02", "B", JsonValueKind.Null, false),
+            (asked[1].GetProperty("suggestedStandCode").GetString(), asked[1].GetProperty("terminalCode").GetString(),
+                asked[1].GetProperty("stand").ValueKind, asked[1].GetProperty("imported").GetBoolean()));
+
+        // Not asked for, or asked not to: the previous rows.
+        foreach (var query in new[] { "", "&suggestedStands=false" })
+        {
+            var previous = await RowsAsync(query);
+            Assert.All(previous, row => Assert.Equal(FlightNames, Names(row)));
+            Assert.Equal(JsonValueKind.Null, previous[1].GetProperty("suggestedStandCode").ValueKind);
+        }
+        Assert.Equal(3, flights.Requests.Count);
+    }
+
     [Fact]
     public async Task TheAirPictureAndTheTrackNeedTheAirTrafficStation()
     {
