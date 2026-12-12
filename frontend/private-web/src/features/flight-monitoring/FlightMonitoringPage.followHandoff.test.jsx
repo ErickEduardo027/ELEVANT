@@ -185,7 +185,7 @@ function renderMonitoring({ flightKey = KEY.arrival, follow = false, renamed = f
     const feature = map.getSource('occ-traffic').data.features.find(item => item.properties.id === id);
     return feature?.geometry.coordinates ?? null;
   };
-  return { ...view, map, server, seconds, rename, drawnAt, goesOn, waitedAtRename };
+  return { ...view, map, server, seconds, rename, drawnAt, goesOn, waitedAtRename, motion, frames };
 }
 
 const rail = () => within(screen.getByTestId('map-preset-switcher').parentElement);
@@ -391,6 +391,43 @@ describe('Monitoreo de vuelos: «Seguir» when the followed flight loses its air
       seconds(3);
       act(() => { within(screen.getByRole('region', { name: 'Tablero de vuelos' })).getByText('ZZ500').click(); });
       await rename();
+      seconds(2);
+      await act(async () => {});
+      expect(query().get('flightId')).toBe(legOf(KEY.noFix));
+      expect(query().get('hex')).toBeNull();
+      expect(handoffNotices()).toHaveLength(0);
+    });
+
+    // Review of round 2: Next renders a shallow history write later, in a transition (useAppSearchParams writes the
+    // history at once). A write that decided the handoff between the person's click and its render handed the old
+    // flight's aircraft over on top of the click, and the map's own stale URL then replaced it.
+    it('another flight chosen on the board while its render is still to come is never switched away from', async () => {
+      const { seconds, goesOn, server, motion } = renderMonitoring();
+      act(() => { followButton().click(); });
+      seconds(3);
+      expect(query().get('follow')).toBe('1');
+      // The page's renders of a URL write wait, as Next's transition does: the URL changes at once.
+      const native = History.prototype.replaceState;
+      const unrendered = [];
+      vi.spyOn(window.history, 'replaceState').mockImplementation(function replaceState(state, unused, url) {
+        native.call(window.history, state, unused, url);
+        if (state == null) unrendered.push(url);
+      });
+      const renderUrl = () => act(() => {
+        unrendered.length = 0;
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      goesOn.set(KEY.arrival, `h:${HEX}`);
+      // The read without ZZ161, then the write that decides the handoff (its task still to come)…
+      act(() => situation.set(liveOf(motion, server, { matched: false })));
+      seconds(1);
+      // …and, before that task, the person's click on ZZ500: written, not rendered yet.
+      act(() => { within(screen.getByRole('region', { name: 'Tablero de vuelos' })).getByText('ZZ500').click(); });
+      expect(unrendered).not.toHaveLength(0);
+      expect(query().get('flightId')).toBe(legOf(KEY.noFix));
+      await act(async () => {});
+      renderUrl();
+      vi.mocked(window.history.replaceState).mockRestore();
       seconds(2);
       await act(async () => {});
       expect(query().get('flightId')).toBe(legOf(KEY.noFix));
