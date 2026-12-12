@@ -215,15 +215,22 @@ describe("OCC map client (ADR-0042)", () => {
 
   it("reads the map flights strictly, keys, milestones and demo clock included", async () => {
     const calls: Call[] = [];
-    const api = client([Response.json(flights), Response.json(flights), Response.json(flights)], calls);
+    const suggested = { ...flights, flights: [imported, { ...open, suggestedStandCode: "B02", terminalCode: "B" }] };
+    const api = client([Response.json(flights), Response.json(flights), Response.json(flights),
+      Response.json(suggested), Response.json(flights)], calls);
     await expect(api.getOccMapFlights({ stationId })).resolves.toEqual(flights);
     await expect(api.getOccMapFlights({ stationId, hoursBack: 0, hoursAhead: 36 })).resolves.toEqual(flights);
     await expect(api.getOccMapFlights({ stationId: stationId.toUpperCase(), hoursBack: 24, hoursAhead: 1 }))
       .resolves.toEqual(flights);
+    // Asked for the suggested stands: the new API's rows, or a previous API's, which ignores the question.
+    await expect(api.getOccMapFlights({ stationId, suggestedStands: true })).resolves.toEqual(suggested);
+    await expect(api.getOccMapFlights({ stationId, hoursAhead: 12, suggestedStands: true })).resolves.toEqual(flights);
     expect(calls.map(call => call.url)).toEqual([
       `/api/v1/occ/map/flights?stationId=${stationId}`,
       `/api/v1/occ/map/flights?stationId=${stationId}&hoursBack=0&hoursAhead=36`,
       `/api/v1/occ/map/flights?stationId=${stationId}&hoursBack=24&hoursAhead=1`,
+      `/api/v1/occ/map/flights?stationId=${stationId}&suggestedStands=true`,
+      `/api/v1/occ/map/flights?stationId=${stationId}&hoursAhead=12&suggestedStands=true`,
     ]);
 
     // The keys the server may leave out where they are null, every phase and a flight with all 25 milestones.
@@ -232,8 +239,20 @@ describe("OCC map client (ADR-0042)", () => {
     for (const valid of [{ ...flights, flights: [] }, { ...flights, flights: [without(open, "counterpart")] },
       { ...flights, flights: [{ ...imported, milestones: everyMilestone }] },
       { ...flights, stationAirport: { ...flights.stationAirport, latitude: null, longitude: null } },
-      ...OCC_MAP_FLIGHT_PHASES.map(phase => ({ ...flights, flights: [{ ...open, phase }] }))])
+      ...OCC_MAP_FLIGHT_PHASES.map(phase => ({ ...flights, flights: [{ ...open, phase }] })),
+      { ...flights, flights: [{ ...demoProposal, terminalCode: null }] }])
       expect(isOccMapFlights(valid, stationId)).toBe(true);
+
+    // 12 December 2026: a read that asked for the suggested stands accepts an open proposal with the stand the import
+    // form preselects and the terminal the provider announced, each or both, and the rows of a previous API without
+    // them; a read that did not ask accepts neither.
+    const asked = [{ ...open, suggestedStandCode: "B02", terminalCode: "B" }, { ...open, suggestedStandCode: "B02" },
+      { ...open, terminalCode: "B" }, { ...demoProposal, terminalCode: "A" }];
+    for (const row of asked) {
+      expect(isOccMapFlights({ ...flights, flights: [row] }, stationId, true)).toBe(true);
+      expect(isOccMapFlights({ ...flights, flights: [row] }, stationId)).toBe(false);
+    }
+    expect(isOccMapFlights(flights, stationId, true)).toBe(true);
 
     const flight = (changes: Record<string, unknown>) => ({ ...flights, flights: [{ ...imported, ...changes }] });
     for (const bad of [
@@ -261,18 +280,29 @@ describe("OCC map client (ADR-0042)", () => {
       flight({ turnaround: { ...imported.turnaround, operationStatus: null } }), flight({ callsign: "ZZ9001" }),
       { ...flights, flights: [{ ...open, flightKey: `p:${proposalId}` }] }, { ...flights, flights: [{ ...open, legId }] },
       { ...flights, flights: [{ ...open, milestones: [{ code: "BLOCK_ON", actualAt: at(8) }] }] },
-      { ...flights, flights: [{ ...open, suggestedStandCode: "A01" }] }, { ...flights, flights: [{ ...open, visitKey:
-        `t:${turnaroundId}` }] },
+      { ...flights, flights: [{ ...open, visitKey: `t:${turnaroundId}` }] },
+      // Not asked for: an open proposal's suggested stand (a demo flight's apart) and an announced terminal.
+      { ...flights, flights: [{ ...open, suggestedStandCode: "A01" }] }, { ...flights, flights: [{ ...open,
+        terminalCode: "B" }] },
       { ...flights, flights: [open, open] }, { ...flights, windowFrom: flights.windowTo, windowTo: flights.windowFrom },
       { ...flights, stationAirport: { ...flights.stationAirport, longitude: null } }, without(flights, "stationAirport"),
       { ...flights, flights: [without(open, "phase")] }, { ...flights, flights: [{ ...open, imported: "no" }] },
     ])
       expect(isOccMapFlights(bad, stationId)).toBe(false);
     expect(isOccMapFlights(flights, otherStationId)).toBe(false);
+    // Asked for, an imported leg still never carries an announced terminal nor a suggested stand, and a terminal is a
+    // short text.
+    for (const bad of [flight({ terminalCode: "A" }), flight({ suggestedStandCode: "A1" }),
+      { ...flights, flights: [{ ...open, terminalCode: 2 }] }, { ...flights, flights: [{ ...open, terminalCode: "" }] },
+      { ...flights, flights: [{ ...open, terminalCode: "T".repeat(17) }] }])
+      expect(isOccMapFlights(bad, stationId, true)).toBe(false);
 
     const malformed = client([Response.json({ ...flights, stationId: otherStationId }), Response.json({ ...flights,
-      flights: [{ ...open, phase: "boarding" }] })]);
+      flights: [{ ...open, phase: "boarding" }] }),
+    Response.json({ ...flights, flights: [{ ...open, terminalCode: "B" }] })]);
     await expect(malformed.getOccMapFlights({ stationId })).rejects.toMatchObject({ kind: "malformed-response" });
+    await expect(malformed.getOccMapFlights({ stationId })).rejects.toMatchObject({ kind: "malformed-response" });
+    // A terminal the read did not ask for.
     await expect(malformed.getOccMapFlights({ stationId })).rejects.toMatchObject({ kind: "malformed-response" });
   });
 
@@ -288,7 +318,8 @@ describe("OCC map client (ADR-0042)", () => {
       await expect(api.getOccAircraftTrack(query as OccAircraftTrackQuery)).rejects.toThrow(TypeError);
     for (const query of [{ stationId, hoursBack: -1 }, { stationId, hoursBack: 25 }, { stationId, hoursBack: 1.5 },
       { stationId, hoursAhead: 0 }, { stationId, hoursAhead: 37 }, { stationId, hoursAhead: "12" },
-      { stationId, hoursBack: Number.NaN }, { stationId, date: "2026-11-13" }, {}])
+      { stationId, hoursBack: Number.NaN }, { stationId, date: "2026-11-13" }, {},
+      { stationId, suggestedStands: "yes" }, { stationId, suggestedStands: 1 }])
       await expect(api.getOccMapFlights(query as OccMapFlightsQuery)).rejects.toThrow(TypeError);
     expect(calls).toEqual([]);
 
@@ -298,6 +329,11 @@ describe("OCC map client (ADR-0042)", () => {
     expect(normalizedOccAircraftTrackQuery({ stationId, hex: "ABCDEF" })).toEqual({ stationId, hex: "abcdef" });
     expect(normalizedOccMapFlightsQuery({ stationId, hoursBack: null, hoursAhead: 1 })).toEqual({ stationId, hoursAhead: 1 });
     expect(normalizedOccMapFlightsQuery({ stationId, hoursBack: 0 })).toEqual({ stationId, hoursBack: 0 });
+    // The suggested stands are asked for only when wanted: false and null leave the question out.
+    expect(normalizedOccMapFlightsQuery({ stationId, suggestedStands: true }))
+      .toEqual({ stationId, suggestedStands: true });
+    expect(normalizedOccMapFlightsQuery({ stationId, suggestedStands: false })).toEqual({ stationId });
+    expect(normalizedOccMapFlightsQuery({ stationId, suggestedStands: null })).toEqual({ stationId });
   });
 
   it("keeps the map's problem codes", async () => {
