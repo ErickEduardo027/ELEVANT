@@ -49,11 +49,13 @@ public sealed partial class SqlServerMigrationTests
         var arrivalAt = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localNoon, DateTimeKind.Unspecified), zone));
         var origin = new FeedAirport("XQA", "XQAA", "Synthetic Origin", "Origin City", "DO", "America/Santo_Domingo", 18.5m, -69.5m);
         var destination = new FeedAirport("XQB", "XQBB", "Synthetic Destination", null, "US", "America/New_York", null, null);
+        // A runway time comes with the word that says it happened: one the same read still expects is only the estimate
+        // (ProviderRunwayTimes, note of 10 December 2026).
         FeedFlight Leg(FlightDirection direction, string number, DateTimeOffset at, DateTimeOffset? revised = null,
             DateTimeOffset? runway = null) =>
             new(direction, number, new FeedAirline("Demo Airlines", "ZZ", null),
-                direction == FlightDirection.Arrival ? origin : destination, at, revised, runway, "Expected", "HI1055",
-                "Boeing 737", "B", "22", false, "IsOperator");
+                direction == FlightDirection.Arrival ? origin : destination, at, revised, runway,
+                runway is null ? "Expected" : "Arrived", "HI1055", "Boeing 737", "B", "22", false, "IsOperator");
         // ZZ161/ZZ162 gets an agent; ZZ171/ZZ172 is imported and left without one. Both move alike.
         FeedFlight[] Read(int revisedMinutes = 0, DateTimeOffset? runway = null)
         {

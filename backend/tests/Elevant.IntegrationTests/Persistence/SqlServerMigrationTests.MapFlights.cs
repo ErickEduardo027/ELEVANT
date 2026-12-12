@@ -514,8 +514,9 @@ public sealed partial class SqlServerMigrationTests
     }
 
     /// <summary>
-    /// The phase of every word the provider reports, in any case, and of the actual times: a runway time is a landing or a
-    /// take-off whatever the word says; an arrival the provider still expects is en route once its time has come; a
+    /// The phase of every word the provider reports, in any case, and of the actual times: a runway time gone by is a landing
+    /// or a take-off unless the same read still expects the flight (note of 10 December 2026: its word says it has not landed
+    /// or left, or its revised time is later); an arrival the provider still expects is en route once its time has come; a
     /// diversion the provider reports on an imported flight shows on its leg while OCC decides.
     /// </summary>
     [Fact]
@@ -544,14 +545,27 @@ public sealed partial class SqlServerMigrationTests
             // that took off and one that waits.
             MapLeg(FlightDirection.Arrival, "ZZ401", now.AddMinutes(-30), "HI4010"),
             MapLeg(FlightDirection.Arrival, "ZZ402", now.AddMinutes(-30), "HI4020", "Delayed", revisedAt: now.AddMinutes(20)),
-            MapLeg(FlightDirection.Arrival, "ZZ403", now.AddMinutes(-15), "HI4030", "Approaching",
+            MapLeg(FlightDirection.Arrival, "ZZ403", now.AddMinutes(-15), "HI4030", "Arrived",
                 runwayAt: now.AddMinutes(-10)),
-            MapLeg(FlightDirection.Departure, "ZZ404", now.AddMinutes(-20), "HI4040", "Expected", runwayAt: now.AddMinutes(-5)),
+            MapLeg(FlightDirection.Departure, "ZZ404", now.AddMinutes(-20), "HI4040", "Departed", runwayAt: now.AddMinutes(-5)),
             MapLeg(FlightDirection.Departure, "ZZ405", now.AddMinutes(-30), "HI4050"),
             // PAN-01 and MON-06 (28 November 2026): the provider's runway time still ahead is its prediction, the estimate.
             MapLeg(FlightDirection.Arrival, "ZZ406", now.AddMinutes(-5), "HI4060", "Expected", runwayAt: now.AddMinutes(10)),
             MapLeg(FlightDirection.Departure, "ZZ407", now.AddMinutes(10), "HI4070", "Boarding", revisedAt: now.AddMinutes(12),
                 runwayAt: now.AddMinutes(15)),
+            // UA2122 (12 December 2026): a runway time gone by while the same read still expects the flight is the estimate.
+            // By its word: the arrival still expected for later, one still approaching, a departure still boarding. By its
+            // revised time when the word says nothing: two hours later is still expected; the gate time after the taxi-in
+            // is a landing.
+            MapLeg(FlightDirection.Arrival, "ZZ408", now.AddMinutes(3), "HI4080", "Expected", revisedAt: now.AddMinutes(112),
+                runwayAt: now.AddMinutes(-22)),
+            MapLeg(FlightDirection.Arrival, "ZZ409", now.AddMinutes(-15), "HI4090", "Approaching",
+                runwayAt: now.AddMinutes(-10)),
+            MapLeg(FlightDirection.Departure, "ZZ410", now.AddMinutes(-20), "HI4100", "Boarding", runwayAt: now.AddMinutes(-5)),
+            MapLeg(FlightDirection.Arrival, "ZZ411", now.AddMinutes(-15), "HI4110", "Unknown", revisedAt: now.AddMinutes(60),
+                runwayAt: now.AddMinutes(-20)),
+            MapLeg(FlightDirection.Arrival, "ZZ412", now.AddMinutes(-15), "HI4120", "Unknown", revisedAt: now.AddMinutes(-12),
+                runwayAt: now.AddMinutes(-20)),
             // A pair OCC imports below.
             MapLeg(FlightDirection.Arrival, "ZZ501", now.AddMinutes(90), "HI5001"),
             MapLeg(FlightDirection.Departure, "ZZ502", now.AddMinutes(180), "HI5001"),
@@ -577,6 +591,17 @@ public sealed partial class SqlServerMigrationTests
                 MapFlight(map, "ZZ406").ActualKind));
         Assert.Equal((MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(12), (DateTimeOffset?)null),
             (MapFlight(map, "ZZ407").Phase, MapFlight(map, "ZZ407").EstimatedAt, MapFlight(map, "ZZ407").ActualAt));
+        string[] expectedLater = ["ZZ408", "ZZ409", "ZZ410", "ZZ411", "ZZ412"];
+        Assert.Equal(
+            [
+                ("ZZ408", MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(112), (DateTimeOffset?)null, (string?)null),
+                ("ZZ409", MapFlightPhases.Approaching, now.AddMinutes(-10), null, null),
+                ("ZZ410", MapFlightPhases.Scheduled, now.AddMinutes(-5), null, null),
+                ("ZZ411", MapFlightPhases.Scheduled, now.AddMinutes(60), null, null),
+                ("ZZ412", MapFlightPhases.Landed, now.AddMinutes(-12), now.AddMinutes(-20), MapFlightActualKinds.Runway),
+            ],
+            expectedLater.Select(number => MapFlight(map, number))
+                .Select(row => (row.FlightNumber, row.Phase, row.EstimatedAt, row.ActualAt, row.ActualKind)));
 
         // The clock goes past ZZ406's predicted runway time with no poll since (review of the note of 28 November 2026):
         // judged when the provider said it, it is still the estimate gone by (en route, «Debía llegar»), never «Aterrizó»,
@@ -612,6 +637,21 @@ public sealed partial class SqlServerMigrationTests
         var moved = MapFlight(await MapAsync(demo, ct), "ZZ502");
         Assert.Equal((true, MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(40), (DateTimeOffset?)null, (string?)null),
             (moved.Imported, moved.Phase, moved.EstimatedAt, moved.ActualAt, moved.ActualKind));
+
+        // UA2122 (12 December 2026) on an imported leg: the provider's runway time goes by while it still says «Boarding».
+        // The feed writes it as the leg's estimate, and a leg written as landed before that note reads the same way.
+        demo.Clock.Now = now.AddMinutes(4);
+        await MapFeedAsync(demo, ct,
+            MapLeg(FlightDirection.Departure, "ZZ502", now.AddMinutes(180), "HI5001", "Boarding", runwayAt: now.AddMinutes(3)));
+        var boarding = MapFlight(await MapAsync(demo, ct), "ZZ502");
+        Assert.Equal((MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(3), (DateTimeOffset?)null, (string?)null),
+            (boarding.Phase, boarding.EstimatedAt, boarding.ActualAt, boarding.ActualKind));
+        await using (var setup = CreateContext(database.ConnectionString))
+            Assert.Equal(1, await setup.FlightLegs.Where(item => item.PublicId == boarding.LegId)
+                .ExecuteUpdateAsync(set => set.SetProperty(item => item.ActualAt, now.AddMinutes(3)), ct));
+        var written = MapFlight(await MapAsync(demo, ct), "ZZ502");
+        Assert.Equal((MapFlightPhases.Scheduled, (DateTimeOffset?)now.AddMinutes(3), (DateTimeOffset?)null, (string?)null),
+            (written.Phase, written.EstimatedAt, written.ActualAt, written.ActualKind));
     }
 
     /// <summary>

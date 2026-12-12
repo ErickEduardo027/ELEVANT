@@ -225,7 +225,15 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                            turnaround.ExternalProvider != DemoFlightProvider.Name
                 ? ProviderRunwayTimes.JudgedAt(leg.SourceObservedAt, now)
                 : now;
-            var (estimatedAt, actualAt) = leg.ActualAt is { } legActual && legActual > judgedAt
+            // So is one the feed wrote before the note of 10 December 2026 while the same read still expected the flight
+            // (UA2122): the proposal the leg came from keeps that read's status and revised time; the next poll rewrites
+            // the leg the same way (ProviderRunwayTimes.StillExpected).
+            var stillExpected = leg.ActualAt is { } written && proposal is not null &&
+                                leg.Source == OperationalDataSource.ExternalProvider &&
+                                turnaround.ExternalProvider != DemoFlightProvider.Name &&
+                                ProviderRunwayTimes.StillExpected(leg.Direction, proposal.ProviderStatus, proposal.RevisedAt,
+                                    written);
+            var (estimatedAt, actualAt) = leg.ActualAt is { } legActual && (legActual > judgedAt || stillExpected)
                 ? (leg.EstimatedAt ?? legActual, (DateTimeOffset?)null)
                 : (leg.EstimatedAt, leg.ActualAt);
             var actualKind = actualAt is null
@@ -265,12 +273,15 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                 : (proposal.ProviderStatus, proposal.RunwayAt);
             // A runway time still ahead of when the provider said it is its prediction (PAN-01, MON-06): the estimate, not
             // the actual time, until a poll says otherwise, as the sync judges an imported leg (ProviderRunwayTimes.JudgedAt).
-            // A demo flight's runway time comes from its clock at now.
+            // So is one gone by while the same read still expects the flight, by its status or its revised time (UA2122,
+            // 12 December 2026). A demo flight's runway time and status come from its clock at now.
             var judgedAt = proposal.Provider == DemoFlightProvider.Name
                 ? now
                 : ProviderRunwayTimes.JudgedAt(proposal.LastSeenAt, now);
-            var actualAt = ProviderRunwayTimes.Actual(runwayAt, judgedAt);
-            var estimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, runwayAt, judgedAt);
+            var actualAt = ProviderRunwayTimes.Actual(proposal.Direction, providerStatus, proposal.RevisedAt, runwayAt,
+                judgedAt);
+            var estimatedAt = ProviderRunwayTimes.Estimated(proposal.Direction, providerStatus, proposal.RevisedAt, runwayAt,
+                judgedAt);
             var actualKind = actualAt is null ? null : MapFlightActualKinds.Runway;
             var direction = proposal.Direction.ToString();
             var airline = airlines[proposal.AirlineId];
