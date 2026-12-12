@@ -8,7 +8,8 @@ import { buildSituation, toFlightsModel, toPictureModel } from '../../maps/traff
 import { readSelection, writeSelection } from '../../maps/core/mapSelection';
 import {
   actualAhead, airborneFlightKeys, BOARD_HOURS_BACK, BOARD_LEGEND_KEYS, bestTime, boardFlightsOf, boardLegendKeys, buildBoard,
-  filterVisits, flightPhaseAt, flightStatus, providerArrivalStatusKey, selectionIdOf, shownTime, VISIT_FILTERS,
+  filterVisits, flightPhaseAt, flightStatus, providerArrivalStatusKey, providerRunwayHappened, selectionIdOf, shownTime,
+  VISIT_FILTERS,
 } from './boardModel';
 import { consoleMessages } from './consoleMessages';
 
@@ -444,11 +445,18 @@ describe('boardModel', () => {
     // Without a word, as a leg nobody reports.
     expect([said(null), said(''), said('   ')]).toEqual(Array(3).fill('Programado'));
 
-    // The runway time decides first: it landed, whatever the provider still says.
-    for (const word of ['Expected', 'Approaching', 'Delayed', 'Canceled', 'Something else', null]) {
-      expect(providerArrivalStatusKey(arrival(word, { runwayAt: '2026-11-13T14:58:00Z' })), String(word)).toBe('landed');
+    // A runway time gone by says that it landed only when the same read no longer expects the flight (ADR-0042, note of
+    // 12 December 2026: providerRunwayHappened): a word that says nothing, without a later revised time, lets it.
+    for (const word of ['Approaching', 'EnRoute', 'Departed', 'Unknown', 'Something else', null]) {
+      expect(providerArrivalStatusKey(arrival(word, { runwayAt: '2026-11-13T14:58:00Z' }), NOW), String(word)).toBe('landed');
     }
-    expect(said('Expected', { runwayAt: '2026-11-13T14:58:00.1234567+00:00' })).toBe('Aterrizó');
+    expect(said('Approaching', { runwayAt: '2026-11-13T14:58:00.1234567+00:00' })).toBe('Aterrizó');
+    // A word that says it has not landed here wins over it: the board's word for it, as without a runway time.
+    for (const [word, key] of [['Expected', 'scheduled'], ['Delayed', 'scheduled'], ['Canceled', 'cancelled'],
+      ['Diverted', 'diverted']]) {
+      expect(providerArrivalStatusKey(arrival(word, { runwayAt: '2026-11-13T14:58:00Z' }), NOW), word).toBe(key);
+    }
+    expect(said('Expected', { runwayAt: '2026-11-13T14:58:00.1234567+00:00' })).toBe('Programado');
 
     // Only an arrival: a departure, or no item, has no answer.
     expect(providerArrivalStatusKey({ direction: 'Departure', providerStatus: 'Departed', runwayAt: null })).toBeNull();
@@ -552,10 +560,111 @@ describe('boardModel · a landing still to come (note of 28 November 2026)', () 
   });
 
   it('the importer says «landed» only of a runway time gone by', () => {
-    const item = { direction: 'Arrival', providerStatus: 'Expected', runwayAt: at(9) };
-    expect(providerArrivalStatusKey(item, NOW)).toBe('scheduled');
+    // Ahead it is the provider's prediction and the word decides; gone by, a word that says nothing lets it be the
+    // landing. Without the server's time, as before, it is taken as gone by.
+    const item = { direction: 'Arrival', providerStatus: 'Approaching', runwayAt: at(9) };
+    expect(providerArrivalStatusKey(item, NOW)).toBe('approaching');
     expect(providerArrivalStatusKey(item, NOW + 9 * MINUTE)).toBe('landed');
     expect(providerArrivalStatusKey(item)).toBe('landed');
+    // «Expected» still expects it, before and after that time (ADR-0042, note of 12 December 2026).
+    const expected = { ...item, providerStatus: 'Expected' };
+    expect([NOW, NOW + 9 * MINUTE, NOW + 600 * MINUTE].map(nowMs => providerArrivalStatusKey(expected, nowMs)))
+      .toEqual(['scheduled', 'scheduled', 'scheduled']);
+  });
+});
+
+// 12 December 2026 at PUJ: «Importar vuelos» said «Aterrizó» of UA2122, polled at 15:42:48Z with the runway time 15:21Z,
+// the word «Expected» and the revised time 17:35Z: the provider still expected it. A runway time gone by is the landing
+// of an arrival, or the take-off of a departure, only when the same read no longer expects the flight
+// (backend/Elevant.Application/Integration/ProviderRunwayTimes.cs, ADR-0042 note of 12 December 2026).
+describe('boardModel · a runway time the provider still expects (note of 12 December 2026)', () => {
+  const Z = text => Date.parse(text);
+  const READ_AT = Z('2026-12-12T15:48:00Z');
+  const RUNWAY = '2026-12-12T15:21:00Z';
+  const later = minutes => new Date(Z(RUNWAY) + minutes * MINUTE).toISOString();
+  const ua2122 = Object.freeze({ direction: 'Arrival', flightNumber: 'UA2122', providerStatus: 'Expected',
+    scheduledAt: '2026-12-12T15:45:00Z', revisedAt: '2026-12-12T17:35:00Z', runwayAt: RUNWAY });
+  const arrival = (providerStatus, extra = {}) => ({ ...ua2122, providerStatus, revisedAt: null, ...extra });
+  const departure = (providerStatus, extra = {}) => ({ direction: 'Departure', flightNumber: 'UA1614', providerStatus,
+    scheduledAt: '2026-12-12T15:10:00Z', revisedAt: null, runwayAt: RUNWAY, ...extra });
+  const happened = (item, nowMs = READ_AT) => providerRunwayHappened(item, nowMs);
+
+  it('UA2122 did not land: the importer names it by its word, never «Aterrizó»', () => {
+    expect(happened(ua2122)).toBe(false);
+    expect(providerArrivalStatusKey(ua2122, READ_AT)).toBe('scheduled');
+    expect(t(`status.${providerArrivalStatusKey(ua2122, READ_AT)}`)).toBe('Programado');
+    // Its revised time alone would say so too: without the word, it still lands 2 h 14 min after that runway time.
+    expect(happened({ ...ua2122, providerStatus: 'Unknown' })).toBe(false);
+  });
+
+  it('an arrival landed when its word says so, or says nothing and no revised time expects it later', () => {
+    // In the air on the last word, no revised time: the provider is often a poll late to say Arrived.
+    expect(providerArrivalStatusKey(arrival('Approaching'), READ_AT)).toBe('landed');
+    // The same with a revised time 2 h later: still expected.
+    expect(providerArrivalStatusKey(arrival('Approaching', { revisedAt: later(120) }), READ_AT)).toBe('approaching');
+    // Unknown with its gate time 8 min after the runway time: the taxi-in, it landed.
+    expect(providerArrivalStatusKey(arrival('Unknown', { revisedAt: later(8) }), READ_AT)).toBe('landed');
+    // Up to 30 minutes of taxi-in, never more.
+    expect(happened(arrival('Unknown', { revisedAt: later(30) }))).toBe(true);
+    expect(happened(arrival('Unknown', { revisedAt: later(30.5) }))).toBe(false);
+    // A revised time before the runway time expects nothing.
+    expect(happened(arrival('EnRoute', { revisedAt: later(-20) }))).toBe(true);
+    // «Arrived» is believed, whatever the revised time.
+    expect(providerArrivalStatusKey(arrival('Arrived'), READ_AT)).toBe('landed');
+    expect(happened(arrival('Arrived', { revisedAt: later(120) }))).toBe(true);
+    // Diverted landed elsewhere, cancelled will not come: their own words.
+    expect(providerArrivalStatusKey(arrival('Diverted'), READ_AT)).toBe('diverted');
+    expect(happened(arrival('Diverted'))).toBe(false);
+    for (const word of ['CheckIn', 'Boarding', 'GateClosed', 'Delayed', 'Canceled', 'Cancelled', 'CanceledUncertain']) {
+      expect(happened(arrival(word)), word).toBe(false);
+    }
+    // In any case and without the spaces around it, as the API reads it; a word it does not know says nothing.
+    expect(happened(arrival('  eXPECTED\t'))).toBe(false);
+    expect(happened(arrival(' arrived ', { revisedAt: later(120) }))).toBe(true);
+    expect(happened(arrival('Landed', { revisedAt: later(120) }))).toBe(false);
+    expect(happened(arrival('Landed'))).toBe(true);
+    expect(happened(arrival(null))).toBe(true);
+  });
+
+  it('a runway time still ahead is the provider’s prediction: the word decides (note of 28 November 2026)', () => {
+    const ahead = Z(RUNWAY) - MINUTE;
+    for (const [word, key] of [['Expected', 'scheduled'], ['Approaching', 'approaching'], ['Arrived', 'landed'],
+      ['Unknown', 'scheduled'], ['Diverted', 'diverted']]) {
+      expect(happened(arrival(word), ahead), word).toBe(false);
+      expect(providerArrivalStatusKey(arrival(word), ahead), word).toBe(key);
+    }
+    // Reached, it is judged: the very instant counts as gone by, as in the API.
+    expect(happened(arrival('Approaching'), Z(RUNWAY))).toBe(true);
+  });
+
+  it('a departure took off when its word says so, or says nothing and no revised off-block comes after it', () => {
+    expect(happened(departure('Boarding'))).toBe(false);
+    expect(happened(departure('EnRoute'))).toBe(true);
+    expect(happened(departure('Unknown', { revisedAt: later(4) }))).toBe(false);
+    expect(happened(departure('Unknown', { revisedAt: later(0) }))).toBe(true);
+    expect(happened(departure('Unknown'))).toBe(true);
+    for (const word of ['Expected', 'CheckIn', 'GateClosed', 'Delayed', 'Canceled', 'Cancelled', 'CanceledUncertain']) {
+      expect(happened(departure(word)), word).toBe(false);
+    }
+    for (const word of ['Departed', 'Approaching', 'Arrived', 'Diverted']) {
+      expect(happened(departure(word, { revisedAt: later(60) })), word).toBe(true);
+    }
+    // The same word in both directions: diverted on its way it left, diverted inbound it did not land here.
+    expect([happened(departure('Diverted')), happened(arrival('Diverted'))]).toEqual([true, false]);
+    expect(happened(departure('Boarding'), Z(RUNWAY) - MINUTE)).toBe(false);
+    // The importer's status key is only an arrival's.
+    expect(providerArrivalStatusKey(departure('EnRoute'), READ_AT)).toBeNull();
+  });
+
+  it('nothing happened without a runway time or a direction; without the server’s time it is taken as gone by', () => {
+    expect(happened({ ...ua2122, providerStatus: 'Arrived', runwayAt: null })).toBe(false);
+    expect(happened({ ...arrival('Approaching'), direction: 'Unknown' })).toBe(false);
+    expect(happened(null)).toBe(false);
+    expect(happened(undefined)).toBe(false);
+    expect(providerRunwayHappened(arrival('Approaching'))).toBe(true);
+    expect(providerRunwayHappened(ua2122)).toBe(false);
+    // Seven decimals, as .NET writes them.
+    expect(happened(arrival('Approaching', { runwayAt: '2026-12-12T15:21:00.1234567+00:00' }))).toBe(true);
   });
 });
 

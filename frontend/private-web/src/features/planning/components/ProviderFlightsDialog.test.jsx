@@ -33,7 +33,7 @@ const feed = (proposals, budget = {}) => ({ stationId, stationCode: 'PUJ', date:
 const problem = (status, code, reasons = []) => Object.assign(new Error('The proposed flights cannot be imported together.'),
   { status, code, reasons, title: 'The proposed flights cannot be imported together.' });
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
 it('says «Importar escala» waits for the departure until one is chosen (10-dic)', async () => {
   getManualTurnaroundOptions.mockResolvedValue(options);
@@ -201,7 +201,8 @@ it('writes every time on 24 hours in the station zone, as the OCC console does (
   // Punta Cana is UTC−4: 14:05Z is 10:05 there, 23:53Z is 19:53 and 01:30Z the next day is 21:30.
   loadOccFlightFeed.mockResolvedValue({
     ...feed([leg('arr', 'Arrival', 'ZZ161', { suggestedDepartureId: 'dep', revisedAt: '2026-11-03T23:53:00Z',
-      runwayAt: '2026-11-03T23:58:00Z' }), leg('dep', 'Departure', 'ZZ162', { scheduledAt: '2026-11-04T01:30:00Z' })],
+      runwayAt: '2026-11-03T23:58:00Z', providerStatus: 'Arrived' }),
+    leg('dep', 'Departure', 'ZZ162', { scheduledAt: '2026-11-04T01:30:00Z' })],
     { pausedUntil: '2026-11-04T00:05:00Z', pauseReason: 'quota_exceeded' }),
     lastReadAt: '2026-11-03T16:00:00Z', nextManualRefreshAt: '2026-11-03T22:40:00Z',
   });
@@ -225,7 +226,7 @@ it('names the provider’s status of each arrival as the board does, in every vi
         revisedAt: '2026-11-03T15:00:00Z' })])
     : feed([leg('exp', 'Arrival', 'ZZ161'), leg('app', 'Arrival', 'ZZ163', { providerStatus: 'Approaching' }),
       leg('arr', 'Arrival', 'ZZ165', { providerStatus: 'Arrived' }),
-      leg('rwy', 'Arrival', 'ZZ167', { runwayAt: '2026-11-03T14:01:00Z' }),
+      leg('rwy', 'Arrival', 'ZZ167', { providerStatus: 'Approaching', runwayAt: '2026-11-03T14:01:00Z' }),
       leg('odd', 'Arrival', 'ZZ169', { providerStatus: 'Holding' })])));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
 
@@ -233,7 +234,8 @@ it('names the provider’s status of each arrival as the board does, in every vi
   const [expected, approaching, arrived, landed, odd] = within(proposed).getAllByRole('listitem');
   expect(expected).toHaveTextContent('Programado · HI1055 · Airbus A320 · Terminal B');
   expect(approaching).toHaveTextContent('En aproximación · HI1055');
-  // The provider's «Arrived» only says that it landed, as on the board; a runway time says so whatever the word.
+  // The provider's «Arrived» only says that it landed, as on the board; so does a runway time gone by while the word
+  // says nothing against it (a word in the air: the provider is often a poll late to say «Arrived»).
   expect(arrived).toHaveTextContent('Aterrizó · HI1055');
   expect(landed).toHaveTextContent('· aterrizó 10:01');
   expect(landed).toHaveTextContent('Aterrizó · HI1055');
@@ -254,8 +256,9 @@ it('names the provider’s status of each arrival as the board does, in every vi
 it('names the runway time «aterrizó» on an arrival and «despegó» on a departure, never «real» (N23)', async () => {
   getManualTurnaroundOptions.mockResolvedValue(options);
   // Punta Cana is UTC−4: ZZ161 touched down at 10:01; ZZ900 took off at 11:12.
-  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { runwayAt: '2026-11-03T14:01:00Z' }),
-    leg('gone', 'Departure', 'ZZ900', { runwayAt: '2026-11-03T15:12:00Z' })]));
+  loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { providerStatus: 'Arrived',
+    runwayAt: '2026-11-03T14:01:00Z' }), leg('gone', 'Departure', 'ZZ900', { providerStatus: 'Departed',
+    runwayAt: '2026-11-03T15:12:00Z' })]));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
 
   const arrival = within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).getByRole('listitem');
@@ -279,6 +282,45 @@ it('names a runway time still ahead the provider’s estimate, never «aterrizó
   expect(arrival).not.toHaveTextContent(/aterrizó|Aterrizó/);
   const departure = within(screen.getByRole('list', { name: 'Salidas sin llegada' })).getByRole('listitem');
   expect(departure).toHaveTextContent('10:05 · despega est. 11:12');
+});
+
+it('says «pista 11:21 sin confirmar» of a runway time gone by that the provider still expects, never «Aterrizó» (UA2122, 12-dic)', async () => {
+  // Read at 15:48Z on 12 December 2026 at PUJ (UTC−4): UA2122 came with the runway time 15:21Z, the word «Expected» and
+  // the revised time 17:35Z (ADR-0042, note of 12 December 2026). CM425 says nothing against its runway time: it landed.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T15:48:00Z'));
+  getManualTurnaroundOptions.mockResolvedValue(options);
+  loadOccFlightFeed.mockResolvedValue(feed([
+    leg('ua', 'Arrival', 'UA2122', { counterpartIata: 'EWR', scheduledAt: '2026-12-12T15:45:00Z',
+      revisedAt: '2026-12-12T17:35:00Z', runwayAt: '2026-12-12T15:21:00Z', providerStatus: 'Expected',
+      lastSeenAt: '2026-12-12T15:42:48Z' }),
+    leg('cm', 'Arrival', 'CM425', { counterpartIata: 'PTY', scheduledAt: '2026-12-12T15:30:00Z',
+      runwayAt: '2026-12-12T15:27:00Z', providerStatus: 'Approaching', lastSeenAt: '2026-12-12T15:42:48Z' }),
+    // A departure still boarding past its runway time has not taken off; one en route has.
+    leg('board', 'Departure', 'ZZ900', { scheduledAt: '2026-12-12T15:30:00Z', runwayAt: '2026-12-12T15:40:00Z',
+      providerStatus: 'Boarding' }),
+    leg('gone', 'Departure', 'ZZ902', { scheduledAt: '2026-12-12T15:20:00Z', runwayAt: '2026-12-12T15:32:00Z',
+      providerStatus: 'EnRoute' }),
+  ]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-12-12" onClose={() => {}} />);
+
+  const [ua2122, cm425] = within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).getAllByRole('listitem');
+  expect(ua2122).toHaveTextContent('UA2122 · Demo Airlines · desde EWR · 11:45 → 13:35 · pista 11:21 sin confirmar');
+  expect(ua2122).toHaveTextContent('Programado · HI1055');
+  expect(ua2122).not.toHaveTextContent(/aterrizó|Aterrizó|aterriza est\./);
+  // Neutral: not the green of a landing.
+  expect(within(ua2122).getByText(/pista 11:21 sin confirmar/)).not.toHaveClass('text-status-success');
+  expect(cm425).toHaveTextContent('CM425 · Demo Airlines · desde PTY · 11:30 · aterrizó 11:27');
+  expect(cm425).toHaveTextContent('Aterrizó · HI1055');
+  expect(within(cm425).getByText(/aterrizó 11:27/)).toHaveClass('text-status-success');
+  expect(cm425).not.toHaveTextContent('sin confirmar');
+
+  const [boarding, enRoute] = within(screen.getByRole('list', { name: 'Salidas sin llegada' })).getAllByRole('listitem');
+  expect(boarding).toHaveTextContent('ZZ900 · Demo Airlines · hacia JFK · 11:30 · pista 11:40 sin confirmar');
+  expect(boarding).not.toHaveTextContent('despegó');
+  expect(enRoute).toHaveTextContent('ZZ902 · Demo Airlines · hacia JFK · 11:20 · despegó 11:32');
+  expect(within(enRoute).getByText(/despegó 11:32/)).toHaveClass('text-status-success');
+  expect(screen.getByRole('dialog')).not.toHaveTextContent(/Expected|Approaching|Boarding|EnRoute/);
 });
 
 it('names each aircraft type by its code first and every chosen option whole (N37)', async () => {
