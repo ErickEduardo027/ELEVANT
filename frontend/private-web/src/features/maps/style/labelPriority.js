@@ -21,7 +21,7 @@ export const yieldsToTags = (base = 1) => ['case', UNDER, 0, base];
  * The symbol layers whose words give way to the tags, each read by its feature id (the promoteId or generateId of its
  * source): the stand codes and the terminals' chips, the stations and the runway wind, the region's airports and the
  * mark of PUJ, the runway in use, the navaids, the rings, the routes from Punta Cana and the words of the chosen
- * flight's route (its apron hold, «Posición por asignar»).
+ * flight's route (its apron hold, «Posición por asignar»; a stand only suggested, «Posición sugerida»).
  */
 export const TAG_YIELD_LAYER_IDS = Object.freeze([
   'occ-stand-labels', 'occ-stand-labels-3', 'occ-stand-groups',
@@ -30,7 +30,8 @@ export const TAG_YIELD_LAYER_IDS = Object.freeze([
   'occ-weather-wind-label-ramp',
   'occ-region-airport-labels', 'occ-reference-arp', 'occ-reference-centreline-label', 'occ-reference-navaids',
   'occ-reference-ring-labels-region', 'occ-reference-ring-labels-approach', 'occ-routes-label',
-  // QA of 2026-11-29 (PAN-03): the words of the chosen flight's route («Posición por asignar» at an apron hold).
+  // QA of 2026-11-29 (PAN-03): the words of the chosen flight's route («Posición por asignar» at an apron hold, and
+  // since 12 December 2026 «Posición sugerida» at a stand the API only suggests).
   'occ-route-marks',
 ]);
 

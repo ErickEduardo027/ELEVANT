@@ -410,6 +410,57 @@ describe('route of the chosen flight', () => {
     expect(haversineM(last(partsOf(inbound, 'remaining')[0]), stand.center)).toBeLessThan(0.5);
   });
 
+  it('marks a stand the API only suggests «Posición sugerida», arriving and leaving (12 December 2026)', () => {
+    // A flight nobody imported goes to the stand the import form suggests (its trajectory's `meta.standSuggested`):
+    // its route marks that stand as suggested, never as one assigned to it.
+    const stand = standOf('S2');
+    const es = createTranslator(kinematicsMessages, 'es');
+    const en = createTranslator(kinematicsMessages, 'en');
+    const inbound = buildArrivalTrajectory({
+      times: { scheduledAtMs: T0 + 3_600_000, estimatedAtMs: null, actualAtMs: null, actualKind: null, blockOnAtMs: null, pushbackAtMs: null },
+      origin: ORIGIN, layout, runwayEnd: END_09, stand, perf: PERF, imported: false, suggested: true,
+    });
+    expect(inbound.meta.standSuggested).toBe(true);
+    const parked = markOf(buildFlightRoute(ARRIVAL, inbound, [], touchdownOf(inbound) - 120_000), 'stand');
+    expect(parked.properties).toEqual({
+      id: `${ARRIVAL.flightKey}:mark:stand`, flightKey: ARRIVAL.flightKey, part: 'mark', mark: 'stand', standCode: 'S2',
+      labelKey: 'suggestedStand',
+    });
+    expect(haversineM(coordsOf(parked), stand.center)).toBeLessThan(0.5);
+    expect(es(ROUTE_LABELS[parked.properties.labelKey])).toBe('Posición sugerida');
+    expect(en(ROUTE_LABELS[parked.properties.labelKey])).toBe('Suggested stand');
+    // Still marked once parked there, the one mark left.
+    const there = buildFlightRoute(ARRIVAL, inbound, [], T0 + 7_200_000);
+    expect(partsOf(there, 'mark').map(feature => feature.properties)).toEqual([parked.properties]);
+    // The same stand assigned has no words.
+    expect(markOf(buildFlightRoute(ARRIVAL, arrival(stand), [], touchdownOf(inbound) - 120_000), 'stand').properties)
+      .not.toHaveProperty('labelKey');
+
+    // Its departure leaves that stand: its push-back is marked the same way, an assigned stand without words.
+    const offBlock = T0 + 3_600_000;
+    const outbound = suggested => buildDepartureTrajectory({
+      times: { offBlockMs: offBlock, takeoffMs: null }, destination: DESTINATION, layout, runwayEnd: END_09, stand, perf: PERF,
+      suggested,
+    });
+    const leaving = markOf(buildFlightRoute(DEPARTURE, outbound(true), [], offBlock - 60_000), 'stand');
+    expect(leaving.properties).toMatchObject({ mark: 'stand', standCode: 'S2', labelKey: 'suggestedStand' });
+    expect(haversineM(coordsOf(leaving), stand.center)).toBeLessThan(0.5);
+    expect(markOf(buildFlightRoute(DEPARTURE, outbound(false), [], offBlock - 60_000), 'stand').properties)
+      .not.toHaveProperty('labelKey');
+
+    // Stopped at it before its off-block is known (a live fix, no leg of its way out yet), the stand it waits at.
+    const fix = { lon: stand.center[0], lat: stand.center[1], altM: 0, gsMs: 0, trackDeg: 180, onGround: true, positionAt: T0 };
+    const waiting = buildDepartureTrajectory({
+      times: { offBlockMs: null, takeoffMs: null }, destination: DESTINATION, layout, runwayEnd: END_09, stand, perf: PERF,
+      suggested: true, anchor: { kind: 'fix', fix },
+    });
+    expect(waiting.legs.some(leg => leg.part === 'taxiOut' || leg.part === 'climb')).toBe(false);
+    expect(buildFlightRoute(DEPARTURE, waiting, [], T0 + 60_000).features.map(feature => feature.properties)).toEqual([{
+      id: `${DEPARTURE.flightKey}:mark:stand`, flightKey: DEPARTURE.flightKey, part: 'mark', mark: 'stand', standCode: 'S2',
+      labelKey: 'suggestedStand',
+    }]);
+  });
+
   it('feature ids are stable between calls', () => {
     expect(FLIGHT_ROUTE_PARTS).toEqual(['flownObserved', 'flownEstimated', 'remaining', 'mark']);
     expect(FLIGHT_ROUTE_MARKS).toEqual(['touchdown', 'runwayExit', 'stand', 'apronHold']);

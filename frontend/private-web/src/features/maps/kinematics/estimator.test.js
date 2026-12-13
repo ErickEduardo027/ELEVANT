@@ -544,6 +544,22 @@ describe('stand-less waits, suggested stands and unconfirmed landings (12 Decemb
     expect(haversineM(parked.path.coords[0], standOf('B22').center)).toBeLessThan(0.5);
   });
 
+  it('a departure from a suggested stand says so too, its route mark included (kinematics/flightRoute.js)', () => {
+    const departure = extra => buildDepartureTrajectory({
+      times: { offBlockMs: T0, takeoffMs: null }, destination: MIA, layout: MDPC_LAYOUT, runwayEnd: END_08,
+      stand: standOf('B22'), perf: PERF, ...extra,
+    });
+    expect(departure({ suggested: true }).meta).toMatchObject({ standCode: 'B22', standSuggested: true });
+    expect(departure({ suggested: true }).legs[0]).toMatchObject({ phase: 'pushback', part: 'taxiOut' });
+    // An assigned stand, and a builder that is not told, say nothing of a suggestion.
+    expect(departure({ suggested: false }).meta.standSuggested).toBe(false);
+    expect(departure({}).meta.standSuggested).toBe(false);
+    // From an apron hold there is no stand to suggest.
+    const hold = MDPC_LAYOUT.apronHolds.find(item => item.id === 'ah-b');
+    const fromHold = departure({ stand: null, apronHold: hold, suggested: true });
+    expect(fromHold.meta).toMatchObject({ standCode: null, standSuggested: false });
+  });
+
   it('an arrival whose landing nobody confirmed is drawn in the air only and fades out at its touchdown', () => {
     const flight = row({ phase: 'enroute', providerStatus: 'Unknown', scheduledAt: iso(T0) });
     const times = flightTimesFromRow(flight, parseInstant);

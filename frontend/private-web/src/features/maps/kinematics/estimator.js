@@ -537,16 +537,20 @@ export function buildArrivalTrajectory({
  * a live fix that shows it moving): with an off-block in `times` (its PUSHBACK, or the take-off of a flight nobody
  * imported: departureAnchors) it leaves `stand` at that off-block, never before the fix, when the fix is inside the
  * stand's box, and taxis on from the fix anywhere else; without one it waits where the fix has it, without end.
- * `startHeadingDeg` is where the nose points at an apron hold.
+ * `startHeadingDeg` is where the nose points at an apron hold. With `suggested` the stand is the one the API suggests
+ * for a flight nobody imported (plannedStandOf, its arrival's): it leaves it as an assigned one and `meta.standSuggested`
+ * is true, so its route marks that stand «Posición sugerida» (flightRoute.js; 12 December 2026). From an apron hold it
+ * is false.
  */
 export function buildDepartureTrajectory({
   times, destination = null, layout, runwayEnd, stand = null, apronHold = null, perf, anchor = SCHEDULE,
-  activeRunwayIds = null, startHeadingDeg = null,
+  activeRunwayIds = null, startHeadingDeg = null, suggested = false,
 }) {
   if (!layout || !runwayEnd || !perf) return null;
   const active = activeRunwayIds ?? [runwayEnd.runwayId];
   const meta = {
     runwayIdent: null, departureRunwayIdent: runwayEnd.ident, standCode: stand?.code ?? null, destination, anchor,
+    standSuggested: stand !== null && stand !== undefined && suggested === true,
   };
   // From the stand (or the apron hold) at `offBlockMs`, fitted to a known take-off after it.
   const fromOffBlock = offBlockMs => {

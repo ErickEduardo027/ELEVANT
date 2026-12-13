@@ -38,6 +38,9 @@ describe('kinematics messages', () => {
     expect(es('route.positionPending')).toBe('Posición por asignar');
     expect(en('route.flownEstimated')).toBe('Estimated path');
     expect(en('route.positionPending')).toBe('Stand to be assigned');
+    // 12 December 2026: the stand mark of a flight nobody imported, on the stand the API only suggests.
+    expect(es('route.suggestedStand')).toBe('Posición sugerida');
+    expect(en('route.suggestedStand')).toBe('Suggested stand');
     // Every status a trajectory sample or a track render can carry, and every label of a route feature, has its
     // words in both languages.
     // 12 December 2026: a real flight on the stand the API suggests, and one whose landing nobody confirmed.
@@ -48,7 +51,7 @@ describe('kinematics messages', () => {
     expect(Object.keys(STATUS_MESSAGES).sort()).toEqual(['awaitingStand', 'awaitingStandNotImported',
       'cancelledByProvider', 'landingUnconfirmed', 'noSignal', 'suggestedStandNotImported']);
     for (const path of Object.values(STATUS_MESSAGES)) expect(spanish).toContain(path);
-    expect(Object.keys(ROUTE_LABELS).sort()).toEqual(['flownEstimated', 'positionPending']);
+    expect(Object.keys(ROUTE_LABELS).sort()).toEqual(['flownEstimated', 'positionPending', 'suggestedStand']);
     for (const path of Object.values(ROUTE_LABELS)) expect(spanish).toContain(path);
     // The tags keep their one source: no message repeats «Demo» or «est.» on its own.
     const texts = ['es', 'en'].flatMap(language => leafPaths(kinematicsMessages[language])

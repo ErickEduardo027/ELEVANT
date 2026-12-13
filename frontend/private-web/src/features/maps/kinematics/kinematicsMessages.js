@@ -1,7 +1,7 @@
 // Copy of the map kinematics (PR M6, contracts 2.3), Spanish first with English for the OCC screens: what the data
 // block says of a demo aircraft that waits for a stand, was cancelled by the provider or does not run in real time,
 // of an aircraft without a recent signal, of a real flight on its suggested stand or whose landing nobody confirmed,
-// and the labels of the chosen flight's route. The pure modules of this
+// and the labels of the chosen flight's route (an apron hold, a stand only suggested). The pure modules of this
 // folder return keys (a sample's or a render's `statusKey`, a trajectory's `scaledParts`, a route feature's
 // `labelKey`), never text; a screen resolves them with createTranslator (src/i18n/languageStore.js), as
 // mapMessages.js is. The tags «Demo» and «est.» are not here: they come from src/features/occ-ui/statusVocabulary.js
@@ -30,6 +30,8 @@ export const kinematicsMessages = {
     route: {
       flownEstimated: 'Trayecto estimado',
       positionPending: 'Posición por asignar',
+      // 12 December 2026: the stand mark of a flight nobody imported, on the stand the API suggests for it.
+      suggestedStand: 'Posición sugerida',
     },
   },
   en: {
@@ -50,6 +52,7 @@ export const kinematicsMessages = {
     route: {
       flownEstimated: 'Estimated path',
       positionPending: 'Stand to be assigned',
+      suggestedStand: 'Suggested stand',
     },
   },
 };
@@ -71,6 +74,7 @@ export const STATUS_MESSAGES = Object.freeze({
 export const ROUTE_LABELS = Object.freeze({
   flownEstimated: 'route.flownEstimated',
   positionPending: 'route.positionPending',
+  suggestedStand: 'route.suggestedStand',
 });
 
 /** Between these two scales, both left out, «Demo acelerada» shows two decimals: one would round a small change away. */

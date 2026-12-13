@@ -62,7 +62,8 @@ export const mapMessages = {
         trail: 'Estela',
         trailEstimated: 'Estela estimada',
         // The chosen flight's route (traffic/routeFeatures.js): «Trayecto estimado» is the words kinematics/
-        // kinematicsMessages.js gives that part; the map writes «Posición por asignar» beside an apron hold.
+        // kinematicsMessages.js gives that part; the map writes «Posición por asignar» beside an apron hold and
+        // «Posición sugerida» beside a stand the API only suggests (12 December 2026).
         routeFlownObserved: 'Recorrido observado',
         routeFlownEstimated: 'Trayecto estimado',
         routeRemaining: 'Ruta prevista',

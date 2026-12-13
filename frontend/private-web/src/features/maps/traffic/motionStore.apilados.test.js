@@ -226,8 +226,18 @@ describe('12 December 2026 at PUJ: two estimated arrivals never share a point (A
     const later = createMotionStore();
     later.ingest(readAt(takeoff, [{ ...landedRow, suggestedStandCode: UA_STAND }, departure]));
     const out = later.trajectoryOf(UA_DEPARTURE);
-    expect(out.meta.standCode).toBe(UA_STAND);
+    expect(out.meta).toMatchObject({ standCode: UA_STAND, standSuggested: true });
     expect(out.legs[0].phase).toBe('pushback');
     expect(haversineM(point(sampleTrajectory(out, out.startMs)), standOf(UA_STAND).center)).toBeLessThan(1);
+    // Before it leaves (still boarding, not drawn) the route of the chosen departure starts at that stand too, and its
+    // mark says the stand is only suggested (kinematics/flightRoute.js).
+    const boarding = { ...departure, actualAt: null, actualKind: null, phase: 'scheduled', providerStatus: 'Boarding' };
+    const waiting = createMotionStore();
+    const read = readAt(runway, [{ ...landedRow, suggestedStandCode: UA_STAND }, boarding]);
+    waiting.ingest(read);
+    expect(waiting.trajectoryOf(UA_DEPARTURE)).toBeNull();
+    const route = waiting.trajectoryForRoute(read.flights.byKey.get(UA_DEPARTURE));
+    expect(route.meta).toMatchObject({ standCode: UA_STAND, standSuggested: true });
+    expect(route.legs[0].phase).toBe('pushback');
   });
 });

@@ -42,10 +42,11 @@ import { claimFixes, fixIdentity } from './situationModel';
 //   on, and is forgotten once its fade is over (leavingDemo).
 // - 12 December 2026 (CM425 and UA2122 drawn on one point of taxiway D at PUJ): a real flight nobody imported goes to
 //   the stand the API suggests for it (the import form's CN-28 stand, `suggestedStandCode`) as to an assigned one, and
-//   its paired departure leaves from it; without one it waits at its own terminal's apron hold (`terminalCode`), at most
-//   AWAITING_STAND_MAX_MS from reaching it. A real arrival whose landing nobody confirmed (no matched ADS-B aircraft,
-//   runway or on-block time, BLOCK_ON or provider word that it is down: estimator.js landingConfirmed) is drawn in the
-//   air only and fades out at its derived touchdown; its route still shows its way in.
+//   its paired departure leaves from it (both trajectories say so, `meta.standSuggested`, and the route marks that stand
+//   «Posición sugerida»: kinematics/flightRoute.js); without one it waits at its own terminal's apron hold
+//   (`terminalCode`), at most AWAITING_STAND_MAX_MS from reaching it. A real arrival whose landing nobody confirmed (no
+//   matched ADS-B aircraft, runway or on-block time, BLOCK_ON or provider word that it is down: estimator.js
+//   landingConfirmed) is drawn in the air only and fades out at its derived touchdown; its route still shows its way in.
 // - A real flight lands and departs on the runway in use: the live arrivals seen on final in the newest picture that had
 //   any, for FINAL_VOTE.keepMs after they were seen, then (from PR M8) the METAR wind, then the layout's preferred
 //   runway (airport/runwayInUse.js).
@@ -365,7 +366,7 @@ export function createMotionStore({
       });
       return build.buildDepartureTrajectory({
         times: anchors, destination: pointOf(row.counterpart), layout, runwayEnd: runwayEnd(layout, ctx.runway.departure),
-        stand, apronHold: stand ? null : ctx.apronHold, perf: ctx.perf, activeRunwayIds,
+        stand, apronHold: stand ? null : ctx.apronHold, perf: ctx.perf, activeRunwayIds, suggested,
         ...(anchor === undefined ? {} : { anchor }),
       });
     }
@@ -990,16 +991,18 @@ export function createMotionStore({
   }
 
   // A departure's trajectory for its route alone: from its stand (or apron hold) at its push-back, else its planned
-  // off-block, without any rule of when it may be drawn leaving.
+  // off-block, without any rule of when it may be drawn leaving. A stand the API only suggests stays one
+  // (`meta.standSuggested`: the route marks it «Posición sugerida», 12 December 2026).
   function routeDeparture(row, ctx) {
     const times = flightTimesFromRow(row, parseInstant);
     const offBlockMs = [times.pushbackAtMs, times.estimatedAtMs, times.scheduledAtMs].find(finite) ?? null;
     if (offBlockMs === null) return null;
-    const { stand } = plannedStand(row);
+    const { stand, suggested } = plannedStand(row);
     return build.buildDepartureTrajectory({
       times: { offBlockMs, takeoffMs: times.actualKind === 'Runway' ? times.actualAtMs : null },
       destination: pointOf(row.counterpart), layout, runwayEnd: runwayEnd(layout, ctx.runway.departure), stand,
       apronHold: stand ? null : ctx.apronHold, perf: ctx.perf, activeRunwayIds: runwayIdsInUse(layout, ctx.runway),
+      suggested,
     });
   }
 

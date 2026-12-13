@@ -18,7 +18,7 @@ import { ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE } from './trafficFeatures';
 // Layers bottom to top. In the `routes` slot the chosen flight's route (PR M6, traffic/routeFeatures.js), in the
 // selection's cyan and told apart by its line, never by a hue: flown as observed (solid), flown as estimated (thin and
 // faint, «Trayecto estimado»), still to fly (dashed, static: only aircraft move) and its marked points (small rings, an
-// apron hold with its words, «Posición por asignar»). In the
+// apron hold with its words, «Posición por asignar», and a stand the API only suggests with «Posición sugerida»). In the
 // `traffic` slot: the trails of other traffic (off until «Estelas de todo el tráfico»), the live trails fading toward
 // their tail, the estimated ones dashed; other traffic on the ground (from the airfield threshold up) and in the air,
 // each icon with its tag in one symbol; the tags of all other traffic (off until «Etiquetas de todo el tráfico»); the
@@ -267,9 +267,10 @@ export function trafficOverlay({ theme = 'dark', world = false } = {}) {
       [TRAFFIC_SOURCE]: { type: 'geojson', promoteId: 'id' },
       [TRAILS_SOURCE]: { type: 'geojson', lineMetrics: true },
       // Keyed by `id` (kinematics/flightRoute.js: <flightKey>:<part>:<n>, <flightKey>:mark:<mark>): the words of an apron
-      // hold («Posición por asignar») give way to the tags of the traffic (style/labelPriority.js, QA of 2026-11-29,
-      // PAN-03), read by their feature id. A stable id, never generateId's index: the route is rewritten every frame
-      // and for every chosen flight, and a state kept by index would land on another feature (review of 1 December 2026).
+      // hold («Posición por asignar») or of a stand only suggested («Posición sugerida») give way to the tags of the
+      // traffic (style/labelPriority.js, QA of 2026-11-29, PAN-03), read by their feature id. A stable id, never
+      // generateId's index: the route is rewritten every frame and for every chosen flight, and a state kept by index
+      // would land on another feature (review of 1 December 2026).
       [ROUTE_SOURCE]: { type: 'geojson', promoteId: 'id' },
     },
     layers: [
@@ -288,7 +289,8 @@ export function trafficOverlay({ theme = 'dark', world = false } = {}) {
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
           'icon-pitch-alignment': 'map',
-          // Only an apron hold has words: «Posición por asignar», beside its ring.
+          // Only an apron hold («Posición por asignar») and a stand the API only suggests for a flight nobody imported
+          // («Posición sugerida», 12 December 2026) have words, beside their ring.
           'text-field': ['coalesce', get('label'), ''],
           'text-font': [...FONT_STACKS.bold],
           'text-size': 12,
