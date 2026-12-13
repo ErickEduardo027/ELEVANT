@@ -240,26 +240,44 @@ const RUNWAY_WORDS = new Map([
 const ARRIVAL_TAXI_IN_MS = 30 * MINUTE_MS;
 
 /**
+ * The instant the runway time of a proposal is judged at, as the API's `ProviderRunwayTimes.JudgedAt` judges the leg it
+ * becomes (EfOccFlightFeedStore: «LastSeenAt, as the sync judges the leg it becomes; a demo flight's, whose clock runs
+ * at now, at now»): the provider's read that sent it (`lastSeenAt`), never later than `nowMs`. A demo proposal's runway
+ * time comes from the demo clock at the instant the feed is read (ADR-0041), so it is judged at `nowMs`. Without a valid
+ * `lastSeenAt`, `nowMs`; `null` when neither is valid.
+ */
+function runwayJudgedAt(item, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : null;
+  if (item.isDemo === true) return now;
+  const seenAt = instantMs(item.lastSeenAt ?? null);
+  if (seenAt === null) return now;
+  return now === null ? seenAt : Math.min(seenAt, now);
+}
+
+/**
  * Whether the runway time the provider sent for a flight it proposes (`runwayAt`, as «Importar vuelos» receives it: the
  * provider's own, never classified by the API) is what happened at `nowMs`: the landing of an arrival, the take-off of a
  * departure. It mirrors `ProviderRunwayTimes.Actual` (backend/Elevant.Application/Integration/ProviderRunwayTimes.cs),
  * the rule the API applies to the map flights, the feed's sync and the import (ADR-0042, note of 12 December 2026, from
  * UA2122: polled with the runway time 15:21Z, the word «Expected» and the revised time 17:35Z, it had not landed).
- * - A runway time still ahead of `nowMs` is the provider's prediction (PAN-01, note of 28 November 2026): `false`.
- *   Reached, it is gone by; without a valid `nowMs` it is taken as gone by.
+ * - A runway time still ahead of the instant it is judged at (runwayJudgedAt) is the provider's prediction (PAN-01, note
+ *   of 28 November 2026): `false`. Reached, it is gone by; without a valid `nowMs` nor `lastSeenAt` it is taken as gone
+ *   by.
  * - Gone by, it happened unless the same read still expects the flight: its word (`providerStatus`, in any case and
  *   without the spaces around it) says the event has not happened (RUNWAY_WORDS: Expected, CheckIn, Boarding,
  *   GateClosed, Delayed and the cancelled words in both directions, Diverted for an arrival), or the word says nothing
  *   and its revised time (`revisedAt`) is later than the runway time, by more than 30 minutes for an arrival (its gate
  *   time: the taxi-in) and at all for a departure (its off-block). A word that says it happened (Arrived; for a
  *   departure Departed, EnRoute, Approaching, Arrived and Diverted) is believed.
- * `false` without a runway time and for a leg that is neither an arrival nor a departure. The API judges a runway time
- * at the instant the provider sent it (`JudgedAt`: a proposal's `lastSeenAt`); this one judges it at `nowMs`. Pure.
+ * `false` without a runway time and for a leg that is neither an arrival nor a departure. As in the API, «still ahead»
+ * is judged at the provider's read that sent it (runwayJudgedAt: the proposal's `lastSeenAt`, never later than
+ * `nowMs`), so a prediction nobody refreshed does not come true because the clock went past it. Pure.
  */
 export function providerRunwayHappened(item, nowMs = null) {
   const words = isObject(item) ? RUNWAY_WORDS.get(item.direction) : undefined;
   const runwayAt = words ? instantMs(item.runwayAt ?? null) : null;
-  if (runwayAt === null || (Number.isFinite(nowMs) && runwayAt > nowMs)) return false;
+  const judgedAt = words ? runwayJudgedAt(item, nowMs) : null;
+  if (runwayAt === null || (judgedAt !== null && runwayAt > judgedAt)) return false;
   const word = String(item.providerStatus ?? '').trim().toLowerCase();
   if (words.notYet.has(word)) return false;
   if (words.happened.has(word)) return true;

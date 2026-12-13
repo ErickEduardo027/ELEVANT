@@ -656,6 +656,31 @@ describe('boardModel · a runway time the provider still expects (note of 12 Dec
     expect(providerArrivalStatusKey(departure('EnRoute'), READ_AT)).toBeNull();
   });
 
+  it('judges the runway time at the provider read that sent it, as the API does; a demo at now (note of 28 November 2026)', () => {
+    // Polled at 15:00 with the runway time 15:21 still ahead and the word «Approaching», nobody polled it again: at 15:48
+    // that prediction has not come true because the clock went past it (ProviderRunwayTimes.JudgedAt: LastSeenAt).
+    const stale = arrival('Approaching', { lastSeenAt: '2026-12-12T15:00:00Z' });
+    expect(happened(stale)).toBe(false);
+    expect(providerArrivalStatusKey(stale, READ_AT)).toBe('approaching');
+    // A read after the runway time with the same words: it landed. The read's very instant counts as gone by.
+    expect(happened({ ...stale, lastSeenAt: '2026-12-12T15:25:00Z' })).toBe(true);
+    expect(happened({ ...stale, lastSeenAt: RUNWAY })).toBe(true);
+    expect(providerArrivalStatusKey({ ...stale, lastSeenAt: '2026-12-12T15:25:00Z' }, READ_AT)).toBe('landed');
+    // A read stamped after now is judged at now: a runway time still ahead of now stays the prediction.
+    expect(happened({ ...stale, lastSeenAt: '2026-12-12T16:30:00Z' })).toBe(true);
+    expect(happened({ ...stale, lastSeenAt: '2026-12-12T16:30:00Z' }, Z(RUNWAY) - MINUTE)).toBe(false);
+    // A departure the same way: its take-off predicted at the read is not a take-off.
+    expect(happened(departure('EnRoute', { lastSeenAt: '2026-12-12T15:00:00Z' }))).toBe(false);
+    expect(happened(departure('EnRoute', { lastSeenAt: '2026-12-12T15:30:00Z' }))).toBe(true);
+    // A demo proposal's runway time is the demo clock's when the feed is read (ADR-0041): judged at now.
+    expect(happened({ ...stale, isDemo: true })).toBe(true);
+    expect(happened({ ...stale, isDemo: true }, Z(RUNWAY) - MINUTE)).toBe(false);
+    // Without now, at the read; an unreadable read time is no read time.
+    expect(providerRunwayHappened(stale)).toBe(false);
+    expect(providerRunwayHappened({ ...stale, lastSeenAt: '2026-12-12T15:25:00Z' })).toBe(true);
+    expect(happened({ ...stale, lastSeenAt: 'not a time' })).toBe(true);
+  });
+
   it('nothing happened without a runway time or a direction; without the server’s time it is taken as gone by', () => {
     expect(happened({ ...ua2122, providerStatus: 'Arrived', runwayAt: null })).toBe(false);
     expect(happened({ ...arrival('Approaching'), direction: 'Unknown' })).toBe(false);

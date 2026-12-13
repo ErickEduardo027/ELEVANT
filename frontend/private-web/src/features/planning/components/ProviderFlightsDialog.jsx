@@ -43,7 +43,8 @@ function time(value, timeZone) {
 // 28 November 2026): «aterriza est.», never «aterrizó». Gone by, it is «aterrizó» or «despegó» (green) only when the
 // same read no longer expects the flight (dashboard/noc/boardModel.js: providerRunwayHappened, ADR-0042 note of
 // 12 December 2026); while it still does (UA2122: «Expected» and its revised time 17:35Z after the runway time 15:21Z),
-// a neutral «pista 11:21 sin confirmar».
+// or when the provider's last read of it came before that time (a prediction nobody refreshed, judged at its
+// `lastSeenAt` as the API judges it), a neutral «pista 11:21 sin confirmar».
 function runwayText(item, nowMs, timeZone) {
   const runwayAt = instantMs(item.runwayAt ?? null);
   if (runwayAt === null) return null;

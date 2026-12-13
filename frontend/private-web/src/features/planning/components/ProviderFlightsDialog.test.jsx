@@ -201,7 +201,7 @@ it('writes every time on 24 hours in the station zone, as the OCC console does (
   // Punta Cana is UTC−4: 14:05Z is 10:05 there, 23:53Z is 19:53 and 01:30Z the next day is 21:30.
   loadOccFlightFeed.mockResolvedValue({
     ...feed([leg('arr', 'Arrival', 'ZZ161', { suggestedDepartureId: 'dep', revisedAt: '2026-11-03T23:53:00Z',
-      runwayAt: '2026-11-03T23:58:00Z', providerStatus: 'Arrived' }),
+      runwayAt: '2026-11-03T23:58:00Z', providerStatus: 'Arrived', lastSeenAt: '2026-11-04T00:02:00Z' }),
     leg('dep', 'Departure', 'ZZ162', { scheduledAt: '2026-11-04T01:30:00Z' })],
     { pausedUntil: '2026-11-04T00:05:00Z', pauseReason: 'quota_exceeded' }),
     lastReadAt: '2026-11-03T16:00:00Z', nextManualRefreshAt: '2026-11-03T22:40:00Z',
@@ -226,7 +226,8 @@ it('names the provider’s status of each arrival as the board does, in every vi
         revisedAt: '2026-11-03T15:00:00Z' })])
     : feed([leg('exp', 'Arrival', 'ZZ161'), leg('app', 'Arrival', 'ZZ163', { providerStatus: 'Approaching' }),
       leg('arr', 'Arrival', 'ZZ165', { providerStatus: 'Arrived' }),
-      leg('rwy', 'Arrival', 'ZZ167', { providerStatus: 'Approaching', runwayAt: '2026-11-03T14:01:00Z' }),
+      leg('rwy', 'Arrival', 'ZZ167', { providerStatus: 'Approaching', runwayAt: '2026-11-03T14:01:00Z',
+        lastSeenAt: '2026-11-03T14:05:00Z' }),
       leg('odd', 'Arrival', 'ZZ169', { providerStatus: 'Holding' })])));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
 
@@ -257,8 +258,8 @@ it('names the runway time «aterrizó» on an arrival and «despegó» on a depa
   getManualTurnaroundOptions.mockResolvedValue(options);
   // Punta Cana is UTC−4: ZZ161 touched down at 10:01; ZZ900 took off at 11:12.
   loadOccFlightFeed.mockResolvedValue(feed([leg('arr', 'Arrival', 'ZZ161', { providerStatus: 'Arrived',
-    runwayAt: '2026-11-03T14:01:00Z' }), leg('gone', 'Departure', 'ZZ900', { providerStatus: 'Departed',
-    runwayAt: '2026-11-03T15:12:00Z' })]));
+    runwayAt: '2026-11-03T14:01:00Z', lastSeenAt: '2026-11-03T14:05:00Z' }), leg('gone', 'Departure', 'ZZ900', {
+    providerStatus: 'Departed', runwayAt: '2026-11-03T15:12:00Z', lastSeenAt: '2026-11-03T15:15:00Z' })]));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
 
   const arrival = within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).getByRole('listitem');
@@ -266,6 +267,32 @@ it('names the runway time «aterrizó» on an arrival and «despegó» on a depa
   const departure = within(screen.getByRole('list', { name: 'Salidas sin llegada' })).getByRole('listitem');
   expect(departure).toHaveTextContent('ZZ900 · Demo Airlines · hacia JFK · 10:05 · despegó 11:12');
   expect(screen.getByRole('dialog')).not.toHaveTextContent(/· real /);
+});
+
+it('says «sin confirmar» of a runway time the provider only predicted at its last read, as the API judges it (12-dic)', async () => {
+  // Read at 15:48Z on 12 December 2026 at PUJ (UTC−4). The provider's last read of these two flights was at 15:20Z, when
+  // 15:35Z was still a prediction: nobody read them again, so the clock going past it confirms nothing
+  // (ProviderRunwayTimes.JudgedAt, a proposal's lastSeenAt; note of 28 November 2026).
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-12T15:48:00Z'));
+  getManualTurnaroundOptions.mockResolvedValue(options);
+  loadOccFlightFeed.mockResolvedValue(feed([
+    leg('stale', 'Arrival', 'ZZ170', { scheduledAt: '2026-12-12T15:40:00Z', runwayAt: '2026-12-12T15:35:00Z',
+      providerStatus: 'Approaching', lastSeenAt: '2026-12-12T15:20:00Z' }),
+    leg('later', 'Departure', 'ZZ904', { scheduledAt: '2026-12-12T15:25:00Z', runwayAt: '2026-12-12T15:35:00Z',
+      providerStatus: 'EnRoute', lastSeenAt: '2026-12-12T15:20:00Z' }),
+  ]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-12-12" onClose={() => {}} />);
+
+  const arrival = within(await screen.findByRole('list', { name: 'Llegadas propuestas' })).getByRole('listitem');
+  expect(arrival).toHaveTextContent('ZZ170 · Demo Airlines · desde SDQ · 11:40 · pista 11:35 sin confirmar');
+  // Named by its word, as the map names it: on approach, not landed.
+  expect(arrival).toHaveTextContent('En aproximación · HI1055');
+  expect(arrival).not.toHaveTextContent(/aterrizó|Aterrizó|aterriza est\./);
+  expect(within(arrival).getByText(/pista 11:35 sin confirmar/)).not.toHaveClass('text-status-success');
+  const departure = within(screen.getByRole('list', { name: 'Salidas sin llegada' })).getByRole('listitem');
+  expect(departure).toHaveTextContent('ZZ904 · Demo Airlines · hacia JFK · 11:25 · pista 11:35 sin confirmar');
+  expect(departure).not.toHaveTextContent('despegó');
 });
 
 it('names a runway time still ahead the provider’s estimate, never «aterrizó» (PAN-01, note of 28 November 2026)', async () => {
@@ -298,9 +325,9 @@ it('says «pista 11:21 sin confirmar» of a runway time gone by that the provide
       runwayAt: '2026-12-12T15:27:00Z', providerStatus: 'Approaching', lastSeenAt: '2026-12-12T15:42:48Z' }),
     // A departure still boarding past its runway time has not taken off; one en route has.
     leg('board', 'Departure', 'ZZ900', { scheduledAt: '2026-12-12T15:30:00Z', runwayAt: '2026-12-12T15:40:00Z',
-      providerStatus: 'Boarding' }),
+      providerStatus: 'Boarding', lastSeenAt: '2026-12-12T15:42:48Z' }),
     leg('gone', 'Departure', 'ZZ902', { scheduledAt: '2026-12-12T15:20:00Z', runwayAt: '2026-12-12T15:32:00Z',
-      providerStatus: 'EnRoute' }),
+      providerStatus: 'EnRoute', lastSeenAt: '2026-12-12T15:42:48Z' }),
   ]));
   render(<ProviderFlightsDialog stationId={stationId} date="2026-12-12" onClose={() => {}} />);
 
