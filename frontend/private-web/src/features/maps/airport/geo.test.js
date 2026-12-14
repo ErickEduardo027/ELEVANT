@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { parseInstant } from '../../../services/serverClock';
+import { buildArrivalTrajectory, sampleTrajectory, trajectoryLine } from '../kinematics/estimator.js';
+import { perfFor } from '../kinematics/perfProfiles.js';
+import { REPLAY_TIMES, replayFixAt } from '../lab/replayScenes';
+import { TRAFFIC_NOON } from '../testing/trafficFixtures';
+import { MDPC_LAYOUT } from './airportLayout';
+import { runwayEnd } from './runwayInUse.js';
 import {
   EARTH_RADIUS_M,
   METRES_PER_NM,
@@ -382,3 +389,150 @@ describe('rounded planar paths', () => {
 function toDegrees2(radians) {
   return (radians * 180) / Math.PI;
 }
+
+// D13 (14 December 2026): pointToPolylineM scans a line in one pass. Before, it folded pointToSegmentM over the segments;
+// that fold stays here as the reference, and every result must equal it bit for bit.
+function pointToPolylineBefore(p, line) {
+  if (!Array.isArray(line) || line.length === 0) return null;
+  if (line.length === 1) return { distanceM: haversineM(p, line[0]), index: 0, t: 0, point: [...line[0]] };
+  let best = null;
+  for (let index = 0; index < line.length - 1; index += 1) {
+    const hit = pointToSegmentM(p, line[index], line[index + 1]);
+    if (best === null || hit.distanceM < best.distanceM) best = { ...hit, index };
+  }
+  return best;
+}
+
+/** Numbers in [0, 1) from a seed (mulberry32): the same inputs on every run. */
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Whether two results of pointToPolylineM are the same bits: Object.is on every number, the same keys in the same order. */
+function sameHit(actual, expected) {
+  if (actual === null || expected === null) return actual === expected;
+  return Object.keys(actual).join() === Object.keys(expected).join()
+    && ['distanceM', 't', 'index'].every(key => Object.is(actual[key], expected[key]))
+    && actual.point.length === 2 && expected.point.length === 2
+    && Object.is(actual.point[0], expected.point[0]) && Object.is(actual.point[1], expected.point[1]);
+}
+
+/** The labels of the cases where pointToPolylineM does not give the reference's bits. */
+const differences = cases => cases
+  .filter(({ p, line }) => !sameHit(pointToPolylineM(p, line), pointToPolylineBefore(p, line)))
+  .map(({ label }) => label);
+
+// The arrival of the lab's replayed visit (lab/replayScenes.js, «airfield-3d-replay»), built as that scene builds it:
+// CM893 (B738) from Panama to A6 over runway 08, its line 1 046 vertices and about 1 594 km long.
+const LAB_NOON_MS = parseInstant(TRAFFIC_NOON);
+const LAB_ARRIVAL = buildArrivalTrajectory({
+  times: { scheduledAtMs: LAB_NOON_MS + REPLAY_TIMES.onBlockS * 1_000, estimatedAtMs: null,
+    actualAtMs: LAB_NOON_MS + REPLAY_TIMES.touchdownS * 1_000, actualKind: 'Runway',
+    blockOnAtMs: LAB_NOON_MS + REPLAY_TIMES.onBlockS * 1_000, pushbackAtMs: null },
+  origin: [-79.3835, 9.0714], layout: MDPC_LAYOUT, runwayEnd: runwayEnd(MDPC_LAYOUT, '08'),
+  stand: MDPC_LAYOUT.stands.find(stand => stand.code === 'A6'), perf: perfFor({ typeIcao: 'B738' }), imported: true,
+});
+
+describe('the nearest point of a polyline in one pass (D13)', () => {
+  it('equals the fold of pointToSegmentM bit for bit on seeded random lines and points', () => {
+    const random = seededRandom(0xd13);
+    const around = (centre, maxM) => destinationPoint(centre, random() * 360, random() * maxM);
+    const cases = [
+      { label: 'no line', p: ARP, line: null },
+      { label: 'not an array', p: ARP, line: { length: 2 } },
+      { label: 'empty', p: ARP, line: [] },
+    ];
+    const seen = { empty: 0, onePoint: 0, repeated: 0, onVertex: 0, far: 0, tied: 0 };
+    for (let n = 0; n < 4_000; n += 1) {
+      const count = random() < 0.1 ? 40 + Math.floor(random() * 40) : Math.floor(random() * 12);
+      const spanM = random() < 0.15 ? 2_000_000 : 5_000;
+      const line = [];
+      while (line.length < count) {
+        const roll = random();
+        if (line.length > 0 && roll < 0.12) {
+          line.push(line[line.length - 1]);
+          seen.repeated += 1;
+        } else if (line.length > 2 && roll < 0.22) {
+          // A segment drawn again, the same two vertices: two segments at exactly the same distance.
+          const from = Math.floor(random() * (line.length - 1));
+          line.push(line[from], line[from + 1]);
+        } else {
+          line.push(around(ARP, spanM));
+        }
+      }
+      const roll = random();
+      let p = around(ARP, 6_000);
+      if (line.length > 0 && roll < 0.25) {
+        p = line[Math.floor(random() * line.length)];
+        seen.onVertex += 1;
+      } else if (roll < 0.35) {
+        p = around(ARP, 4_000_000);
+        seen.far += 1;
+      } else if (line.length >= 2 && roll < 0.5) {
+        // On a segment, where its plane puts it.
+        const at = Math.floor(random() * (line.length - 1));
+        const plane = toLocal(line[at]);
+        const [x, y] = plane.forward(line[at + 1]);
+        const t = random();
+        p = plane.inverse([x * t, y * t]);
+      }
+      if (line.length === 0) seen.empty += 1;
+      if (line.length === 1) seen.onePoint += 1;
+      if (line.length >= 2) {
+        const best = pointToPolylineBefore(p, line).distanceM;
+        let equal = 0;
+        for (let index = 0; index < line.length - 1; index += 1) {
+          if (pointToSegmentM(p, line[index], line[index + 1]).distanceM === best) equal += 1;
+        }
+        if (equal > 1) seen.tied += 1;
+      }
+      cases.push({ label: `line ${n}`, p, line });
+    }
+    expect(differences(cases)).toEqual([]);
+    // Every kind of input was there, ties included (the first of equal distances wins).
+    for (const [kind, count] of Object.entries(seen)) expect(count, kind).toBeGreaterThan(50);
+    // The same keys, in the same order, as before.
+    const line = [ARP, destinationPoint(ARP, 90, 100), destinationPoint(ARP, 45, 300)];
+    expect(Object.keys(pointToPolylineM(destinationPoint(ARP, 0, 40), line))).toEqual(['distanceM', 't', 'point', 'index']);
+    expect(Object.keys(pointToPolylineM(ARP, [ARP]))).toEqual(['distanceM', 'index', 't', 'point']);
+    // A point on a vertex lies on the end of the segment before it and the start of the one after: the first wins.
+    expect(pointToPolylineM(line[1], line)).toMatchObject({ distanceM: 0, index: 0, t: 1 });
+  });
+
+  it("equals it bit for bit on the line of the lab's replayed arrival, from its approach to its stand", () => {
+    const { coords } = trajectoryLine(LAB_ARRIVAL);
+    expect(coords).toHaveLength(1_046);
+    // It is the lab's arrival: the scene's fixes are where it puts the aircraft.
+    for (let s = 0; s < REPLAY_TIMES.onBlockS; s += 30) {
+      const at = LAB_NOON_MS + s * 1_000;
+      const truth = sampleTrajectory(LAB_ARRIVAL, at);
+      const round6 = value => Math.round(value * 1e6) / 1e6;
+      expect([replayFixAt(at).longitude, replayFixAt(at).latitude]).toEqual([round6(truth.lon), round6(truth.lat)]);
+    }
+    const random = seededRandom(0x1046);
+    const cases = [];
+    // Where it is drawn: half from Panama to the lab's noon, half from its final to a minute after its on-block.
+    const visitEnd = LAB_NOON_MS + (REPLAY_TIMES.onBlockS + 60) * 1_000;
+    for (let n = 0; n < 200; n += 1) {
+      const from = n % 2 === 0 ? LAB_ARRIVAL.startMs : LAB_NOON_MS;
+      const truth = sampleTrajectory(LAB_ARRIVAL, from + random() * ((n % 2 === 0 ? LAB_NOON_MS : visitEnd) - from));
+      if (truth !== null) cases.push({ label: `drawn ${n}`, p: [truth.lon, truth.lat], line: coords });
+    }
+    for (let n = 0; n < 150; n += 1) {
+      const vertex = coords[Math.floor(random() * coords.length)];
+      cases.push({ label: `beside ${n}`, p: destinationPoint(vertex, random() * 360, random() * 3_000), line: coords });
+    }
+    for (let n = 0; n < 100; n += 1) cases.push({ label: `vertex ${n}`, p: coords[n * 10], line: coords });
+    for (let n = 0; n < 50; n += 1) {
+      cases.push({ label: `far ${n}`, p: destinationPoint(ARP, random() * 360, 50_000 + random() * 3_000_000), line: coords });
+    }
+    expect(cases.length).toBeGreaterThan(480);
+    expect(differences(cases)).toEqual([]);
+  });
+});

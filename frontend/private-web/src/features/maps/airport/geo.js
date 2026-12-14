@@ -82,16 +82,29 @@ export function pointToSegmentM(p, a, b) {
   return { distanceM: hit.distance, t: hit.t, point: plane.inverse([hit.x, hit.y]) };
 }
 
-/** The point of a polyline nearest to `p`: `{ distanceM, index (segment), t, point }`, or `null` for an empty line. */
+/**
+ * The point of a polyline nearest to `p`: `{ distanceM, index (segment), t, point }`, or `null` for an empty line.
+ * D13 (14 December 2026): one pass in the plane of `p`, each vertex projected once and only the nearest segment's point
+ * taken back to `[lng, lat]`. These are the operations pointToSegmentM does on each segment, in the same order, and the
+ * first of equal distances still wins: the result is the same, bit for bit, at about a third of the cost.
+ */
 export function pointToPolylineM(p, line) {
   if (!Array.isArray(line) || line.length === 0) return null;
   if (line.length === 1) return { distanceM: haversineM(p, line[0]), index: 0, t: 0, point: [...line[0]] };
+  const plane = toLocal(p);
+  let from = plane.forward(line[0]);
   let best = null;
+  let bestIndex = 0;
   for (let index = 0; index < line.length - 1; index += 1) {
-    const hit = pointToSegmentM(p, line[index], line[index + 1]);
-    if (best === null || hit.distanceM < best.distanceM) best = { ...hit, index };
+    const to = plane.forward(line[index + 1]);
+    const hit = projectOntoSegment([0, 0], from, to);
+    if (best === null || hit.distance < best.distance) {
+      best = hit;
+      bestIndex = index;
+    }
+    from = to;
   }
-  return best;
+  return { distanceM: best.distance, t: best.t, point: plane.inverse([best.x, best.y]), index: bestIndex };
 }
 
 const openRing = ring => {
