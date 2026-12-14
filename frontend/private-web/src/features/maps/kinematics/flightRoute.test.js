@@ -607,6 +607,27 @@ function labFrames(trajectory, fromS, toS, stepMs) {
   return frames;
 }
 
+/**
+ * The frames of following an aircraft the map plays back 3 s late (traffic/motionStore.js), one every `stepMs` from
+ * `fromS` to `toS`: the trail of the last read (every 3 s, answered 0.5 s late) and the aircraft where it is drawn. At
+ * 111 ms, as SwiftShader draws while following in 3D, an aircraft that slows down moves centimetres between frames.
+ */
+function playedFrames(trajectory, fromS, toS, stepMs) {
+  const frames = [];
+  for (let tMs = labAt(fromS); tMs <= labAt(toS); tMs += stepMs) {
+    const drawnAt = tMs - 3_000;
+    const truth = sampleTrajectory(trajectory, drawnAt);
+    if (truth === null) continue;
+    const readAt = LAB_NOON_MS + Math.floor((tMs - 500 - LAB_NOON_MS) / 3_000) * 3_000;
+    const state = { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: truth.onGround };
+    frames.push({
+      tMs, trail: labTrail(readAt),
+      options: { aircraft: [truth.lon, truth.lat], drawnAt, state, origin: [...LAB_PTY], breakMs: 60_000 },
+    });
+  }
+  return frames;
+}
+
 describe('the route rebuilt frame after frame (D13): the stretch measured once, each point projected once', () => {
   it('the lab builds the same visit: its fixes are where these trajectories put the aircraft; both are frozen', () => {
     const round6 = value => Math.round(value * 1e6) / 1e6;
@@ -761,6 +782,62 @@ describe('the route rebuilt frame after frame (D13): the stretch measured once, 
     expect(scansOf([...points.slice(2, 9), points[0]])).toBe(0);
     expect(scansOf([points[1]])).toBe(1);
     expect(scansOf([points[9], points[1]])).toBe(1);
+  });
+
+  it('an aircraft drawn a few centimetres or one ulp from where it was is projected again: its route is its own', async () => {
+    // On final and in its last metres to A6, played back 3 s late: drawn where it is, then 5 cm ahead, 5 cm beside,
+    // 1 mm ahead, and one ulp east or north of there. Each point is projected (one scan: the first observed point and
+    // the last one are kept), and the route is the one a module instance of its own builds.
+    for (const s of [120, REPLAY_TIMES.onBlockS - 2]) {
+      const trajectory = structuredClone(LAB_ARRIVAL);
+      const tMs = labAt(s);
+      const drawnAt = tMs - 3_000;
+      const truth = sampleTrajectory(LAB_ARRIVAL, drawnAt);
+      const trail = labTrail(LAB_NOON_MS + Math.floor((tMs - 500 - LAB_NOON_MS) / 3_000) * 3_000);
+      const state = { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: truth.onGround };
+      const options = aircraft => ({ aircraft, drawnAt, state, origin: [...LAB_PTY], breakMs: 60_000 });
+      const drawn = [truth.lon, truth.lat];
+      buildFlightRoute(LAB_ROWS.arrival, trajectory, trail, tMs, options(drawn));
+      for (const [label, point] of [
+        ['5 cm ahead', destinationPoint(drawn, truth.trackDeg, 0.05)],
+        ['5 cm beside', destinationPoint(drawn, truth.trackDeg + 90, 0.05)],
+        ['1 mm ahead', destinationPoint(drawn, truth.trackDeg, 0.001)],
+        ['one ulp east', [nextUp(drawn[0]), drawn[1]]], ['one ulp north', [drawn[0], nextUp(drawn[1])]],
+      ]) {
+        expect(point, label).not.toEqual(drawn);
+        const before = scans.count;
+        const route = buildFlightRoute(LAB_ROWS.arrival, trajectory, trail, tMs, options(point));
+        expect(scans.count - before, `${label} at ${s} s`).toBe(1);
+        expect(route, `${label} at ${s} s`)
+          .toStrictEqual(await buildFreshRoute(LAB_ROWS.arrival, trajectory, trail, tMs, options(point)));
+      }
+    }
+  });
+
+  it('every rebuild at 9 frames a second through the slowest metres is the route a module of its own builds', { timeout: 120_000 }, async () => {
+    // The arrival's last metres into A6 and the departure's push-back, played back 3 s late, a frame every 111 ms as
+    // SwiftShader draws while following in 3D: from one frame to the next the aircraft moves centimetres, or not at all.
+    // Every rebuild, with what the route kept from the frames before, is compared.
+    let compared = 0;
+    let centimetres = 0;
+    for (const [leg, row, trajectory, fromS, toS] of [
+      ['arrival', LAB_ROWS.arrival, LAB_ARRIVAL, REPLAY_TIMES.onBlockS - 25, REPLAY_TIMES.onBlockS + 6],
+      ['departure', LAB_ROWS.departure, LAB_DEPARTURE, REPLAY_TIMES.offBlockS, REPLAY_TIMES.offBlockS + 45],
+    ]) {
+      const followed = structuredClone(trajectory);
+      let previous = null;
+      for (const { tMs, trail, options } of playedFrames(trajectory, fromS, toS, 111)) {
+        const route = buildFlightRoute(row, followed, trail, tMs, options);
+        expect(route, `${leg} at ${(tMs - LAB_NOON_MS) / 1_000} s`)
+          .toStrictEqual(await buildFreshRoute(row, followed, trail, tMs, options));
+        compared += 1;
+        const stepM = previous === null ? null : haversineM(previous, options.aircraft);
+        if (stepM !== null && stepM > 0 && stepM < 0.1) centimetres += 1;
+        previous = options.aircraft;
+      }
+    }
+    expect(compared).toBeGreaterThan(600);
+    expect(centimetres).toBeGreaterThan(30);
   });
 });
 
@@ -999,5 +1076,30 @@ describe('projectInWindow against the calculation before D13 (F2): the same numb
     // Every point is new to its line: each one scanned once, on the line's own stretch.
     expect(result.map(({ scanned }) => scanned)).toEqual([3, 6, 3, 3]);
     for (const line of [arrival, mirror, copy]) expect(measuredStretches(calls, line.coords, window)).toBe(1);
+  });
+
+  it('points a few centimetres, a millimetre or one ulp apart are each projected on their own', () => {
+    // The aircraft on the arrival's line (on final, taxiing, in its last metres to A6), then 5 cm ahead of it, 5 cm
+    // beside it, 1 mm ahead and one ulp east or north: each one is scanned (never answered with the projection of the
+    // point it is close to) and gives the bits it gave before, and the first point is still answered from what is kept.
+    const arrival = lineOfTrajectory(LAB_ARRIVAL);
+    const window = { fromM: 0, toM: Math.min(arrival.lengthM, LAB_ARRIVAL.legs.find(leg => leg.part === 'parked').alongStartM) };
+    for (const s of [100, 300, REPLAY_TIMES.onBlockS - 3]) {
+      const truth = sampleTrajectory(LAB_ARRIVAL, labAt(s));
+      const drawn = [truth.lon, truth.lat];
+      const kept = { label: `drawn at ${s} s`, line: arrival, point: drawn, window };
+      expect(againstBefore([kept])).toEqual({ differences: [], scanned: 1 });
+      for (const [label, point] of [
+        ['5 cm ahead', destinationPoint(drawn, truth.trackDeg, 0.05)],
+        ['5 cm beside', destinationPoint(drawn, truth.trackDeg + 90, 0.05)],
+        ['1 mm ahead', destinationPoint(drawn, truth.trackDeg, 0.001)],
+        ['one ulp east', [nextUp(drawn[0]), drawn[1]]], ['one ulp north', [drawn[0], nextUp(drawn[1])]],
+      ]) {
+        expect(point, label).not.toEqual(drawn);
+        expect(againstBefore([{ label: `${label} at ${s} s`, line: arrival, point, window }]), label)
+          .toEqual({ differences: [], scanned: 1 });
+        expect(againstBefore([kept]), label).toEqual({ differences: [], scanned: 0 });
+      }
+    }
   });
 });
