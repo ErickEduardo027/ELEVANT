@@ -103,11 +103,17 @@ export interface OccAircraftTrackQuery {
   readonly hex: string;
 }
 
-/** The map flights of a station: 0 to 24 hours back (2 when absent) and 1 to 36 ahead (12 when absent). */
+/**
+ * The map flights of a station: 0 to 24 hours back (2 when absent) and 1 to 36 ahead (12 when absent). With
+ * `suggestedStands` (12 December 2026) the open proposals of the feed also carry the stand the import form preselects
+ * (`suggestedStandCode`) and the terminal the provider announced (`terminalCode`); an API published before ignores it
+ * and answers the rows without them.
+ */
 export interface OccMapFlightsQuery {
   readonly stationId: string;
   readonly hoursBack?: number | null;
   readonly hoursAhead?: number | null;
+  readonly suggestedStands?: boolean | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -259,7 +265,8 @@ export function isOccAircraftTrack(value: unknown, hex?: string): value is OccAi
 const FLIGHTS_KEYS = ["stationId", "stationCode", "serverTime", "windowFrom", "windowTo", "stationAirport", "flights"] as const;
 const FLIGHT_KEYS = ["flightKey", "visitKey", "proposalId", "legId", "turnaroundId", "direction", "flightNumber",
   "callsign", "airline", "counterpart", "scheduledAt", "estimatedAt", "actualAt", "actualKind", "phase", "providerStatus",
-  "aircraft", "imported", "turnaround", "stand", "suggestedStandCode", "milestones", "isDemo", "demo"] as const;
+  "aircraft", "imported", "turnaround", "stand", "suggestedStandCode", "milestones", "isDemo", "demo",
+  "terminalCode"] as const;
 const AIRLINE_KEYS = ["id", "name", "iataCode", "icaoCode"] as const;
 const AIRPORT_KEYS = ["iataCode", "icaoCode", "name", "latitude", "longitude"] as const;
 const MAP_AIRCRAFT_KEYS = ["registration", "typeIcaoCode", "model", "sizeCategory"] as const;
@@ -300,11 +307,14 @@ const isDemo = (value: unknown) => isRecord(value) && hasOnlyKeys(value, DEMO_KE
 
 /**
  * One leg of the map. Beyond each field: an actual time comes with its kind; a leg (`imported`) carries its leg, its
- * turnaround (of the same id) and never a suggested stand; an open proposal carries nothing of OCC (no leg, turnaround,
- * stand or milestone) and its key is `p:` and its own id; an `l:` key is the leg's own and a `t:` visit the turnaround's;
- * only a demo flight has a demo clock or a suggested stand. The milestones are those of the flight report, each once.
+ * turnaround (of the same id) and never a suggested stand nor an announced terminal; an open proposal carries
+ * nothing of OCC (no leg, turnaround, stand or milestone) and its key is `p:` and its own id; an `l:` key is the
+ * leg's own and a `t:` visit the turnaround's; only a demo flight has a demo clock. A demo flight nobody imported
+ * may carry the stand it was triggered for; only a read that asked with `suggestedStands` may bring another open
+ * proposal's suggested stand (the one the import form preselects) and the terminal the provider announced, which a
+ * previous API leaves out. The milestones are those of the flight report, each once.
  */
-const isMapFlight = (value: unknown) => {
+const isMapFlight = (value: unknown, suggestedStands: boolean) => {
   if (!isRecord(value) || !hasOnlyKeys(value, FLIGHT_KEYS) || !matches(value.flightKey, FLIGHT_KEY) ||
       !matches(value.visitKey, VISIT_KEY) || !isOptionalUuid(value.proposalId) || !isOptionalUuid(value.legId) ||
       !isOptionalUuid(value.turnaroundId) || !isOneOf(value.direction, OCC_MAP_DIRECTIONS) ||
@@ -315,7 +325,7 @@ const isMapFlight = (value: unknown) => {
       !isOneOf(value.phase, OCC_MAP_FLIGHT_PHASES) || !isOptionalText(value.providerStatus, 32) ||
       !(absent(value.aircraft) || isMapAircraft(value.aircraft)) || typeof value.imported !== "boolean" ||
       !(absent(value.turnaround) || isTurnaround(value.turnaround)) || !(absent(value.stand) || isStand(value.stand)) ||
-      !isOptionalText(value.suggestedStandCode, 16) ||
+      !isOptionalText(value.suggestedStandCode, 24) || !isOptionalText(value.terminalCode, 16) ||
       !isListOf(value.milestones, FLIGHT_REPORT_MILESTONES.length, isMilestone) || typeof value.isDemo !== "boolean" ||
       !(absent(value.demo) || isDemo(value.demo)))
     return false;
@@ -329,25 +339,28 @@ const isMapFlight = (value: unknown) => {
   if (value.imported) {
     const turnaround = value.turnaround as { id: string } | null | undefined;
     return isUuid(value.legId) && isUuid(value.turnaroundId) && !absent(turnaround) &&
-      sameId(turnaround.id, value.turnaroundId) && absent(value.suggestedStandCode) &&
+      sameId(turnaround.id, value.turnaroundId) && absent(value.suggestedStandCode) && absent(value.terminalCode) &&
       (!flightKey.startsWith("l:") || flightKey === `l:${(value.legId as string).toLowerCase()}`) &&
       (!visitKey.startsWith("t:") || visitKey === `t:${(value.turnaroundId as string).toLowerCase()}`);
   }
   return isUuid(value.proposalId) && absent(value.legId) && absent(value.turnaroundId) && absent(value.turnaround) &&
     absent(value.stand) && milestones.length === 0 && flightKey === `p:${(value.proposalId as string).toLowerCase()}` &&
-    visitKey.startsWith("p:") && (absent(value.suggestedStandCode) || value.isDemo);
+    visitKey.startsWith("p:") &&
+    (suggestedStands || (absent(value.terminalCode) && (absent(value.suggestedStandCode) || value.isDemo === true)));
 };
 
 /**
  * The map flights of the station asked for (when `stationId` is given): its airport, the window the rows were chosen by
- * (its start never after its end) and the rows, each key once.
+ * (its start never after its end) and the rows, each key once. `suggestedStands` says the read asked for the open
+ * proposals' suggested stands and announced terminals (12 December 2026); a read that did not never accepts them.
  */
-export function isOccMapFlights(value: unknown, stationId?: string): value is OccMapFlightsResponse {
+export function isOccMapFlights(value: unknown, stationId?: string, suggestedStands = false):
+  value is OccMapFlightsResponse {
   if (!isRecord(value) || !hasOnlyKeys(value, FLIGHTS_KEYS) || !isUuid(value.stationId) ||
       (stationId !== undefined && !sameId(value.stationId, stationId)) || !isText(value.stationCode, 16) ||
       !isInstant(value.serverTime) || !isInstant(value.windowFrom) || !isInstant(value.windowTo) ||
       instantOf(value.windowFrom) > instantOf(value.windowTo) || !isAirport(value.stationAirport) ||
-      !isListOf(value.flights, MAX_MAP_FLIGHTS, isMapFlight))
+      !isListOf(value.flights, MAX_MAP_FLIGHTS, flight => isMapFlight(flight, suggestedStands)))
     return false;
   const keys = (value.flights as { flightKey: string }[]).map(flight => flight.flightKey);
   return new Set(keys).size === keys.length;
@@ -386,9 +399,13 @@ const hours = (value: unknown, min: number, max: number, field: string) => {
   return value;
 };
 
-/** The map flights' query: the station in lower case and each side of the window inside its range, or left out. */
+/**
+ * The map flights' query: the station in lower case, each side of the window inside its range, or left out, and
+ * `suggestedStands` sent only when it is true.
+ */
 export function normalizedOccMapFlightsQuery(query: OccMapFlightsQuery): GetOccMapFlightsParams {
-  if (!isRecord(query) || !hasOnlyKeys(query, ["stationId", "hoursBack", "hoursAhead"]))
+  if (!isRecord(query) || !hasOnlyKeys(query, ["stationId", "hoursBack", "hoursAhead", "suggestedStands"]) ||
+      !(absent(query.suggestedStands) || typeof query.suggestedStands === "boolean"))
     throw new TypeError("The map flights query has unknown or invalid fields.");
   // The URL keeps this order: the station and the two sides of the window.
   const params: GetOccMapFlightsParams = { stationId: id(query.stationId, "stationId") };
@@ -396,6 +413,7 @@ export function normalizedOccMapFlightsQuery(query: OccMapFlightsQuery): GetOccM
   if (!absent(query.hoursAhead))
     params.hoursAhead = hours(query.hoursAhead, OCC_MAP_FLIGHT_WINDOW.minHoursAhead, OCC_MAP_FLIGHT_WINDOW.maxHoursAhead,
       "hoursAhead");
+  if (query.suggestedStands === true) params.suggestedStands = true;
   return params;
 }
 

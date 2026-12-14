@@ -48,7 +48,7 @@ internal sealed class EfOccFlightFeedStore(
         var actor = await actors.ResolveAsync(actorId, cancellationToken);
         if (!Allowed(actor, ReadPermission, stationId)) return null;
         var station = await context.Stations.AsNoTracking().Where(item => item.PublicId == stationId && item.IsActive)
-            .Select(item => new { item.Id, item.Code }).SingleOrDefaultAsync(cancellationToken);
+            .Select(item => new { item.Id, item.Code, item.IanaTimeZone }).SingleOrDefaultAsync(cancellationToken);
         if (station is null) return null;
 
         var (contracted, notInForce) = await FlightFeedVisibility.ClassifyAsync(context, station.Id, date, cancellationToken);
@@ -83,7 +83,7 @@ internal sealed class EfOccFlightFeedStore(
                           }).ToArrayAsync(cancellationToken);
         var listed = rows.Select(row => row.Proposal).ToArray();
         var suggestions = SuggestDepartures(listed);
-        var types = await AircraftTypeCandidatesAsync(cancellationToken);
+        var types = await OpenArrivalStandReads.AircraftTypeCandidatesAsync(context, cancellationToken);
 
         var now = timeProvider.GetUtcNow();
         // ADR-0041: the worker never writes a demo pair nobody imported, so what OCC read stays importable; the
@@ -97,7 +97,7 @@ internal sealed class EfOccFlightFeedStore(
                 .Select(row => new MapFlightMatchKey(row.Proposal.PublicId.ToString(), row.Proposal.Direction.ToString(),
                     row.Proposal.FlightNumber, row.AirlineIcaoCode, row.IataCode, row.Proposal.AircraftRegistration,
                     row.Proposal.RunwayAt ?? row.Proposal.RevisedAt ?? row.Proposal.ScheduledAt,
-                    ProviderRunwayTimes.Actual(row.Proposal.RunwayAt, JudgedAt(row.Proposal, now)) is not null,
+                    ActualRunwayAt(row.Proposal, now) is not null,
                     row.Proposal.Provider == DemoFlightProvider.Name)).ToArray(), now)
             : new Dictionary<string, AirTrafficAircraft>();
         var needHistory = open
@@ -106,7 +106,8 @@ internal sealed class EfOccFlightFeedStore(
                                 AircraftModelMatcher.Family(row.Proposal.AircraftModel, types).Count > 0)
                 .Select(row => row.Proposal.AirlineId).Distinct().ToArray()
             : [];
-        var history = await TypeHistoryAsync(station.Id, date, needHistory, cancellationToken);
+        var history = await OpenArrivalStandReads.TypeHistoryAsync(context, station.Id, date, needHistory,
+            cancellationToken);
         var typeSuggestions = rows.ToDictionary(row => row.Proposal.Id, row =>
         {
             var aircraft = live.GetValueOrDefault(row.Proposal.PublicId.ToString());
@@ -114,10 +115,12 @@ internal sealed class EfOccFlightFeedStore(
                 Type: AircraftTypeSuggester.Suggest(aircraft?.TypeIcaoCode, row.Proposal.AircraftModel, types,
                     history.GetValueOrDefault(row.Proposal.AirlineId)));
         });
+        // The stand comes from the batch the map's flights read too (OpenArrivalStandReads), so the map shows this same
+        // stand: both views and the days before together, and the size of the provider's model and the history; the
+        // live aircraft only preselects the type (review of the ADR-0042 note of 12 December 2026).
         var standSuggestions = open && actor!.HasPermission(CreatePermission)
-            ? await SuggestStandsAsync(station.Id, listed, suggestions,
-                id => typeSuggestions[id].Type is { } type ? types.FirstOrDefault(item => item.Id == type.TypeId)?.Size : null,
-                cancellationToken)
+            ? (await OpenArrivalStandReads.SuggestAsync(context, station.Id, station.IanaTimeZone, date, date, now,
+                cancellationToken)).Suggestions
             : new Dictionary<string, StandSuggestion>();
         var (dayStart, monthStart) = EfFlightFeedSyncStore.UsagePeriods(now);
         // The flight feed's own reads: the on-demand reference reads have their own caps (ADR-0028).
@@ -593,10 +596,9 @@ internal sealed class EfOccFlightFeedStore(
             return RestoreFailed(OccFlightFeedFailure.Conflict, "flight_proposal_not_dismissed");
         if (Version(proposal.RowVersion) != expectedVersion) return RestoreFailed(OccFlightFeedFailure.Conflict, "version_conflict");
         var now = Now();
-        // Only while the flight has not passed: its runway, revised or scheduled time is still ahead. A dismissed demo
-        // leg (ADR-0041) belongs to a flight that was cancelled or is over: it never comes back.
-        if (proposal.Provider == DemoFlightProvider.Name ||
-            (proposal.RunwayAt ?? proposal.RevisedAt ?? proposal.ScheduledAt) <= now)
+        // Only while the flight has not passed (Passed). A dismissed demo leg (ADR-0041) belongs to a flight that was
+        // cancelled or is over: it never comes back.
+        if (proposal.Provider == DemoFlightProvider.Name || Passed(proposal, now))
             return RestoreFailed(OccFlightFeedFailure.Conflict, "flight_proposal_passed");
         if (await FlightFeedVisibility.NotInForceAirlines(context, proposal.StationId)
                 .AnyAsync(id => id == proposal.AirlineId, cancellationToken))
@@ -623,12 +625,6 @@ internal sealed class EfOccFlightFeedStore(
             : new OccFlightProposalRestoreResult(proposalId, Version(rowVersion), null, null, replayed);
     }
 
-    private async Task<AircraftTypeCandidate[]> AircraftTypeCandidatesAsync(CancellationToken cancellationToken) =>
-        await context.AircraftTypes.AsNoTracking().Where(type => type.IsActive)
-            .Select(type => new AircraftTypeCandidate(type.PublicId, type.IcaoCode, type.Manufacturer, type.Model,
-                type.SizeCategory))
-            .ToArrayAsync(cancellationToken);
-
     /// <summary>
     /// CN-28: by flight key, the live aircraft of the air picture that is each proposed flight. It only reads the picture
     /// the map keeps in memory (ADR-0042): it never asks the network nor counts as the map's demand, so without a live or
@@ -650,55 +646,6 @@ internal sealed class EfOccFlightFeedStore(
     /// <summary>The registration a live aircraft broadcasts, in capitals and at most 16 characters; null without one.</summary>
     private static string? LiveRegistration(AirTrafficAircraft? aircraft) =>
         aircraft?.Registration?.Trim().ToUpperInvariant() is { Length: > 0 and <= 16 } registration ? registration : null;
-
-    /// <summary>
-    /// CN-28: the flights each airline operated at the station by aircraft type in the last
-    /// <see cref="AircraftTypeSuggester.HistoryDays"/> days before the date, cancelled flights apart.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<long, IReadOnlyDictionary<Guid, int>>> TypeHistoryAsync(long stationId,
-        DateOnly date, long[] airlineIds, CancellationToken cancellationToken)
-    {
-        if (airlineIds.Length == 0) return new Dictionary<long, IReadOnlyDictionary<Guid, int>>();
-        var since = date.AddDays(-AircraftTypeSuggester.HistoryDays);
-        var rows = await (from turnaround in context.Turnarounds.AsNoTracking()
-                          join type in context.AircraftTypes.AsNoTracking() on turnaround.AircraftTypeId equals (long?)type.Id
-                          where turnaround.StationId == stationId && airlineIds.Contains(turnaround.AirlineId) &&
-                                turnaround.OperationDate >= since && turnaround.OperationDate < date &&
-                                turnaround.CurrentStatus != TurnaroundStatus.Cancelled
-                          group turnaround by new { turnaround.AirlineId, type.PublicId } into flights
-                          select new { flights.Key.AirlineId, flights.Key.PublicId, Flights = flights.Count() })
-            .ToArrayAsync(cancellationToken);
-        return rows.GroupBy(row => row.AirlineId).ToDictionary(group => group.Key,
-            group => (IReadOnlyDictionary<Guid, int>)group.ToDictionary(row => row.PublicId, row => row.Flights));
-    }
-
-    /// <summary>
-    /// CN-28: the stand each open arrival finds preselected (<see cref="ProposalStandSuggester"/>), for its window from
-    /// its arrival to the departure suggested with it (an hour when none is), with the stands other flights hold and the
-    /// combined-stand rules of the station read once.
-    /// </summary>
-    private async Task<IReadOnlyDictionary<string, StandSuggestion>> SuggestStandsAsync(long stationId,
-        IReadOnlyList<ExternalFlightProposal> listed, IReadOnlyDictionary<long, Guid> departures,
-        Func<long, AircraftSizeCategory?> sizeOf, CancellationToken cancellationToken)
-    {
-        var byPublicId = listed.ToDictionary(item => item.PublicId);
-        var requests = listed.Where(item => item.Direction == FlightDirection.Arrival &&
-                                            item.Status == ExternalFlightProposalStatus.Proposed)
-            .Select(arrival =>
-            {
-                var start = arrival.RevisedAt ?? arrival.ScheduledAt;
-                var end = departures.TryGetValue(arrival.Id, out var departureId) &&
-                          byPublicId.TryGetValue(departureId, out var departure)
-                    ? departure.RevisedAt ?? departure.ScheduledAt
-                    : start.AddHours(1);
-                return new StandRequest(arrival.PublicId.ToString(), arrival.Gate, arrival.Terminal, sizeOf(arrival.Id), start,
-                    end > start ? end : start.AddHours(1));
-            }).ToArray();
-        if (requests.Length == 0) return new Dictionary<string, StandSuggestion>();
-        var (stands, held, rules) = await StandAvailability.SuggestionInputsAsync(context, stationId,
-            requests.Min(item => item.StartsAt), requests.Max(item => item.EndsAt), cancellationToken);
-        return ProposalStandSuggester.Suggest(stands, held, rules, requests);
-    }
 
     /// <summary>
     /// The turnaround a replayed import answered. It was linked (3-N07) when it is not the one this arrival created:
@@ -813,8 +760,9 @@ internal sealed class EfOccFlightFeedStore(
         PublicId = Guid.CreateVersion7(), TurnaroundId = turnaroundId, Direction = proposal.Direction,
         FlightNumber = proposal.FlightNumber, OriginAirportId = originId, DestinationAirportId = destinationId,
         ScheduledAt = proposal.ScheduledAt,
-        EstimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, proposal.RunwayAt, JudgedAt(proposal, now)),
-        ActualAt = ProviderRunwayTimes.Actual(proposal.RunwayAt, JudgedAt(proposal, now)),
+        EstimatedAt = ProviderRunwayTimes.Estimated(proposal.Direction, proposal.ProviderStatus, proposal.RevisedAt,
+            proposal.RunwayAt, JudgedAt(proposal, now)),
+        ActualAt = ActualRunwayAt(proposal, now),
         Source = OperationalDataSource.ExternalProvider, ExternalReference = proposal.ExternalReference,
         SourceObservedAt = proposal.LastSeenAt, CreatedAt = now, UpdatedAt = now,
     };
@@ -825,6 +773,29 @@ internal sealed class EfOccFlightFeedStore(
     /// </summary>
     private static DateTimeOffset JudgedAt(ExternalFlightProposal proposal, DateTimeOffset now) =>
         proposal.Provider == DemoFlightProvider.Name ? now : ProviderRunwayTimes.JudgedAt(proposal.LastSeenAt, now);
+
+    /// <summary>
+    /// A proposal's runway time as what happened (ProviderRunwayTimes.Actual): gone by when the provider said it and not
+    /// contradicted by the same read, whose status or revised time still expects the flight.
+    /// </summary>
+    private static DateTimeOffset? ActualRunwayAt(ExternalFlightProposal proposal, DateTimeOffset now) =>
+        ProviderRunwayTimes.Actual(proposal.Direction, proposal.ProviderStatus, proposal.RevisedAt, proposal.RunwayAt,
+            JudgedAt(proposal, now));
+
+    /// <summary>
+    /// Whether a proposal's flight has passed, so a dismissed one no longer comes back (2-N36): its runway event happened
+    /// (<see cref="ActualRunwayAt"/>, the rule the map, the import and the sync apply), or the latest time the provider
+    /// still expects it at has gone by: the later of its runway and revised times, else the scheduled one. A runway time
+    /// gone by while the same read expects the flight later is not its passing (ADR-0042, note of 12 December 2026, and
+    /// the review of 13 December: UA2122, «Expected» with runway 15:21Z and revised 17:35Z, could not be restored at
+    /// 15:48Z while «Importar vuelos» showed it still expected).
+    /// </summary>
+    private static bool Passed(ExternalFlightProposal proposal, DateTimeOffset now) =>
+        ActualRunwayAt(proposal, now) is not null ||
+        (Later(proposal.RunwayAt, proposal.RevisedAt) ?? proposal.ScheduledAt) <= now;
+
+    private static DateTimeOffset? Later(DateTimeOffset? first, DateTimeOffset? second) =>
+        first is { } a && second is { } b ? (a >= b ? a : b) : first ?? second;
 
     private static bool Allowed(ActorContext? actor, string permission) =>
         actor is not null && actor.HasPermission(permission) &&

@@ -222,22 +222,86 @@ const PROVIDER_WORD_PHASES = new Map([
   ['canceleduncertain', 'cancelled'], ['diverted', 'diverted'],
 ]);
 
+// What the provider's words (lower-case) say of the runway event of a flight at the station, the landing of an arrival
+// or the take-off of a departure: that it has not happened (`notYet`) or that it happened (`happened`). Any other word,
+// «Unknown» and no word say nothing. The sets of `Says` in backend/Elevant.Application/Integration/ProviderRunwayTimes.cs
+// (ADR-0042, note of 12 December 2026): keep the two in step. For an arrival the words of a flight in the air
+// (Departed, EnRoute, Approaching) say nothing: the provider is often a poll late to say Arrived after a real landing.
+const NOT_TAKEN_OFF = ['expected', 'checkin', 'boarding', 'gateclosed', 'delayed', 'canceled', 'cancelled',
+  'canceleduncertain'];
+const RUNWAY_WORDS = new Map([
+  ['Arrival', Object.freeze({ notYet: new Set([...NOT_TAKEN_OFF, 'diverted']), happened: new Set(['arrived']) })],
+  ['Departure', Object.freeze({ notYet: new Set(NOT_TAKEN_OFF),
+    happened: new Set(['departed', 'enroute', 'approaching', 'arrived', 'diverted']) })],
+]);
+
+// How much later than its runway time an arrival's revised time (its gate time) can be while it still landed: the
+// taxi-in (ProviderRunwayTimes.ArrivalTaxiInAllowance). A departure's revised time is its off-block, before its take-off.
+const ARRIVAL_TAXI_IN_MS = 30 * MINUTE_MS;
+
+/**
+ * The instant the runway time of a proposal is judged at, as the API's `ProviderRunwayTimes.JudgedAt` judges the leg it
+ * becomes (EfOccFlightFeedStore: «LastSeenAt, as the sync judges the leg it becomes; a demo flight's, whose clock runs
+ * at now, at now»): the provider's read that sent it (`lastSeenAt`), never later than `nowMs`. A demo proposal's runway
+ * time comes from the demo clock at the instant the feed is read (ADR-0041), so it is judged at `nowMs`. Without a valid
+ * `lastSeenAt`, `nowMs`; `null` when neither is valid.
+ */
+function runwayJudgedAt(item, nowMs) {
+  const now = Number.isFinite(nowMs) ? nowMs : null;
+  if (item.isDemo === true) return now;
+  const seenAt = instantMs(item.lastSeenAt ?? null);
+  if (seenAt === null) return now;
+  return now === null ? seenAt : Math.min(seenAt, now);
+}
+
+/**
+ * Whether the runway time the provider sent for a flight it proposes (`runwayAt`, as «Importar vuelos» receives it: the
+ * provider's own, never classified by the API) is what happened at `nowMs`: the landing of an arrival, the take-off of a
+ * departure. It mirrors `ProviderRunwayTimes.Actual` (backend/Elevant.Application/Integration/ProviderRunwayTimes.cs),
+ * the rule the API applies to the map flights, the feed's sync and the import (ADR-0042, note of 12 December 2026, from
+ * UA2122: polled with the runway time 15:21Z, the word «Expected» and the revised time 17:35Z, it had not landed).
+ * - A runway time still ahead of the instant it is judged at (runwayJudgedAt) is the provider's prediction (PAN-01, note
+ *   of 28 November 2026): `false`. Reached, it is gone by; without a valid `nowMs` nor `lastSeenAt` it is taken as gone
+ *   by.
+ * - Gone by, it happened unless the same read still expects the flight: its word (`providerStatus`, in any case and
+ *   without the spaces around it) says the event has not happened (RUNWAY_WORDS: Expected, CheckIn, Boarding,
+ *   GateClosed, Delayed and the cancelled words in both directions, Diverted for an arrival), or the word says nothing
+ *   and its revised time (`revisedAt`) is later than the runway time, by more than 30 minutes for an arrival (its gate
+ *   time: the taxi-in) and at all for a departure (its off-block). A word that says it happened (Arrived; for a
+ *   departure Departed, EnRoute, Approaching, Arrived and Diverted) is believed.
+ * `false` without a runway time and for a leg that is neither an arrival nor a departure. As in the API, «still ahead»
+ * is judged at the provider's read that sent it (runwayJudgedAt: the proposal's `lastSeenAt`, never later than
+ * `nowMs`), so a prediction nobody refreshed does not come true because the clock went past it. Pure.
+ */
+export function providerRunwayHappened(item, nowMs = null) {
+  const words = isObject(item) ? RUNWAY_WORDS.get(item.direction) : undefined;
+  const runwayAt = words ? instantMs(item.runwayAt ?? null) : null;
+  const judgedAt = words ? runwayJudgedAt(item, nowMs) : null;
+  if (runwayAt === null || (judgedAt !== null && runwayAt > judgedAt)) return false;
+  const word = String(item.providerStatus ?? '').trim().toLowerCase();
+  if (words.notYet.has(word)) return false;
+  if (words.happened.has(word)) return true;
+  const revisedAt = instantMs(item.revisedAt ?? null);
+  return revisedAt === null || revisedAt <= runwayAt + (item.direction === 'Arrival' ? ARRIVAL_TAXI_IN_MS : 0);
+}
+
 /**
  * The status key (consoleMessages `status.*`) of an arrival the feed proposes, by what the provider reports, so that
  * «Importar vuelos» (planning/components/ProviderFlightsDialog.jsx) names it as the board names its phase, never in
- * the provider's words (N22). Its runway time (`runwayAt`) decides first: `landed`, whatever the word. Without one,
- * the provider's word (`providerStatus`), in any case and without the spaces around it, gives the phase the server
- * gives a map flight (MapFlightPhases.cs) and the board's status for that phase: Expected, Unknown, CheckIn,
- * Boarding, GateClosed and Delayed, or no word, `scheduled`; Departed and EnRoute `enroute`; Approaching
- * `approaching`; Arrived `landed`; Canceled, Cancelled and CanceledUncertain `cancelled`; Diverted `diverted`; any
- * other word `unknown`. It has no clock: an arrival the provider still expects stays `scheduled` after its time, when
- * the server's phase is already `enroute`. Only for an arrival: `null` for anything else. With `nowMs`, a runway time
- * still ahead is the provider's prediction (note of 28 November 2026) and decides nothing: the word does.
+ * the provider's words (N22). Its runway time (`runwayAt`) says `landed` only when that landing happened
+ * (providerRunwayHappened: gone by at the provider read that sent it, never later than `nowMs`, and the same read no
+ * longer expects the flight; ADR-0042, note of 12 December 2026). Otherwise (no runway time, one still ahead of that
+ * read, or one gone by that the read still expects, as UA2122's) the
+ * provider's word (`providerStatus`), in any case and without the spaces around it, gives the phase the server gives a
+ * map flight (MapFlightPhases.cs) and the board's status for that phase: Expected, Unknown, CheckIn, Boarding,
+ * GateClosed and Delayed, or no word, `scheduled`; Departed and EnRoute `enroute`; Approaching `approaching`; Arrived
+ * `landed`; Canceled, Cancelled and CanceledUncertain `cancelled`; Diverted `diverted`; any other word `unknown`. The
+ * word has no clock: an arrival the provider still expects stays `scheduled` after its time, when the server's phase
+ * is already `enroute`. Only for an arrival: `null` for anything else.
  */
 export function providerArrivalStatusKey(item, nowMs = null) {
   if (item?.direction !== 'Arrival') return null;
-  const runwayAt = instantMs(item.runwayAt);
-  if (runwayAt !== null && !(Number.isFinite(nowMs) && runwayAt > nowMs)) return 'landed';
+  if (providerRunwayHappened(item, nowMs)) return 'landed';
   const word = String(item.providerStatus ?? '').trim().toLowerCase();
   return arrivalPhaseKey(word === '' ? 'scheduled' : (PROVIDER_WORD_PHASES.get(word) ?? 'unknown'));
 }

@@ -350,10 +350,13 @@ internal sealed class EfFlightFeedSyncStore(ElevantDbContext context, IActorCont
                 leg.Source == OperationalDataSource.ExternalProvider)
             {
                 // A runway time still ahead is the provider's prediction: the leg's estimate, never its actual time
-                // (ProviderRunwayTimes, PAN-01 and MON-06).
+                // (ProviderRunwayTimes, PAN-01 and MON-06). So is one gone by while the same read still expects the
+                // flight: its status says it has not landed or left, or its revised time is later (UA2122, 12 December).
                 agentNotices.Record(leg);
-                leg.EstimatedAt = ProviderRunwayTimes.Estimated(flight.RevisedUtc, flight.RunwayUtc, call.OccurredAt);
-                leg.ActualAt = ProviderRunwayTimes.Actual(flight.RunwayUtc, call.OccurredAt);
+                leg.EstimatedAt = ProviderRunwayTimes.Estimated(flight.Direction, flight.Status, flight.RevisedUtc,
+                    flight.RunwayUtc, call.OccurredAt);
+                leg.ActualAt = ProviderRunwayTimes.Actual(flight.Direction, flight.Status, flight.RevisedUtc,
+                    flight.RunwayUtc, call.OccurredAt);
                 leg.SourceObservedAt = call.OccurredAt;
                 leg.UpdatedAt = call.OccurredAt;
                 updatedLegs++;

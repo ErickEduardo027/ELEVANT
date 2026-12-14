@@ -12,6 +12,8 @@ import {
   buildDepartureTrajectory,
   departureAnchors,
   flightTimesFromRow,
+  landingConfirmed,
+  plannedStandOf,
   sampleTrajectory,
   shouldEstimate,
   trajectoryLine,
@@ -512,3 +514,88 @@ describe('estimated trajectories', () => {
 function lonLat([lon, lat]) {
   return { lon, lat };
 }
+
+describe('stand-less waits, suggested stands and unconfirmed landings (12 December 2026, APILADOS)', () => {
+  const heldAtEnd = trajectory => trajectory.legs.filter(leg => leg.phase === 'holding')
+    .reduce((sum, leg) => sum + leg.durationMs, 0);
+
+  it('a stand-less arrival waits at the apron hold AWAITING_STAND_MAX_MS at most, however late its on-block', () => {
+    // UA2122: on the runway 15:21Z, its on-block 17:35Z (2 h 14 min later): it waited 2 h 18 min at ah-a.
+    const late = landed(null, 2 * 3_600 + 14 * 60);
+    expect(heldAtEnd(late)).toBe(AWAITING_STAND_MAX_MS);
+    expect(late.endMs - late.legs.find(leg => leg.phase === 'holding').t0Ms).toBe(AWAITING_STAND_MAX_MS);
+    // With only its schedule 24 minutes after the runway time, the same.
+    const scheduled = landed(null, 0, { estimatedAt: null, scheduledAt: iso(T0 + 24 * 60_000) });
+    expect(heldAtEnd(scheduled)).toBe(AWAITING_STAND_MAX_MS);
+    // To a stand the taxi is still fitted to its on-block.
+    expect(Math.abs(landed('A5', 2 * 3_600).legs.find(leg => leg.phase === 'parked').t0Ms - (T0 + 7_200_000))).toBeLessThan(1);
+  });
+
+  it('a suggested stand is planned like an assigned one and says so', () => {
+    const trajectory = buildArrivalTrajectory({
+      times: flightTimesFromRow(row({ phase: 'landed', actualAt: iso(T0), actualKind: 'Runway' }), parseInstant),
+      origin: MIA, layout: MDPC_LAYOUT, runwayEnd: END_08, stand: standOf('B22'), perf: PERF, imported: false,
+      suggested: true,
+    });
+    expect(trajectory.meta).toMatchObject({ standCode: 'B22', standSuggested: true, statusKey: null });
+    expect(trajectory.endMs).toBe(Infinity);
+    const parked = trajectory.legs.at(-1);
+    expect(parked).toMatchObject({ phase: 'parked', statusKey: 'suggestedStandNotImported' });
+    expect(haversineM(parked.path.coords[0], standOf('B22').center)).toBeLessThan(0.5);
+  });
+
+  it('a departure from a suggested stand says so too, its route mark included (kinematics/flightRoute.js)', () => {
+    const departure = extra => buildDepartureTrajectory({
+      times: { offBlockMs: T0, takeoffMs: null }, destination: MIA, layout: MDPC_LAYOUT, runwayEnd: END_08,
+      stand: standOf('B22'), perf: PERF, ...extra,
+    });
+    expect(departure({ suggested: true }).meta).toMatchObject({ standCode: 'B22', standSuggested: true });
+    expect(departure({ suggested: true }).legs[0]).toMatchObject({ phase: 'pushback', part: 'taxiOut' });
+    // An assigned stand, and a builder that is not told, say nothing of a suggestion.
+    expect(departure({ suggested: false }).meta.standSuggested).toBe(false);
+    expect(departure({}).meta.standSuggested).toBe(false);
+    // From an apron hold there is no stand to suggest.
+    const hold = MDPC_LAYOUT.apronHolds.find(item => item.id === 'ah-b');
+    const fromHold = departure({ stand: null, apronHold: hold, suggested: true });
+    expect(fromHold.meta).toMatchObject({ standCode: null, standSuggested: false });
+  });
+
+  it('an arrival whose landing nobody confirmed is drawn in the air only and fades out at its touchdown', () => {
+    const flight = row({ phase: 'enroute', providerStatus: 'Unknown', scheduledAt: iso(T0) });
+    const times = flightTimesFromRow(flight, parseInstant);
+    expect(landingConfirmed(times, flight.phase)).toBe(false);
+    const trajectory = buildArrivalTrajectory({
+      times, origin: MIA, layout: MDPC_LAYOUT, runwayEnd: END_08, stand: standOf('A5'), perf: PERF, confirmed: false,
+    });
+    const touchdown = trajectory.meta.anchors.touchdownMs;
+    expect(touchdown).toBeLessThan(T0);
+    expect(trajectory.meta).toMatchObject({ landing: 'unconfirmed', statusKey: 'landingUnconfirmed' });
+    expect(trajectory.meta.fade).toEqual({ startMs: touchdown - 8_000, endMs: touchdown });
+    expect(trajectory.legs.every(leg => leg.onGround !== true)).toBe(true);
+    expect(sampleTrajectory(trajectory, touchdown - 4_000)).toMatchObject({ onGround: false, statusKey: 'landingUnconfirmed' });
+    expect(sampleTrajectory(trajectory, touchdown - 4_000).opacity).toBeCloseTo(0.5, 5);
+    expect(sampleTrajectory(trajectory, touchdown)).toBeNull();
+    // A live fix confirms it: anchored at one the trajectory does not read `confirmed`.
+    const fixed = buildArrivalTrajectory({
+      times, layout: MDPC_LAYOUT, runwayEnd: END_08, stand: standOf('A5'), perf: PERF, confirmed: false,
+      anchor: { kind: 'fix', fix: { lon: -68.40, lat: 18.55, altM: 600, gsMs: 75, trackDeg: 80, onGround: false, positionAt: T0 } },
+    });
+    expect(fixed.meta.landing).toBe('confirmed');
+    expect(fixed.legs.at(-1).phase).toBe('parked');
+  });
+
+  it('says which stand a row is planned to and whether its landing is confirmed', () => {
+    expect(plannedStandOf(row({ stand: { code: 'A5' }, suggestedStandCode: 'B22' }))).toEqual({ code: 'A5', suggested: false });
+    expect(plannedStandOf(row({ imported: false, suggestedStandCode: ' B22 ' }))).toEqual({ code: 'B22', suggested: true });
+    expect(plannedStandOf(row({ imported: true, suggestedStandCode: 'B22' }))).toBeNull();
+    expect(plannedStandOf(row())).toBeNull();
+    expect(landingConfirmed({ actualKind: 'Runway', actualAtMs: T0 })).toBe(true);
+    expect(landingConfirmed({ actualKind: 'OnBlock', actualAtMs: T0 })).toBe(true);
+    expect(landingConfirmed({ blockOnAtMs: T0 })).toBe(true);
+    expect(landingConfirmed({}, 'arrived')).toBe(true);
+    expect(landingConfirmed({ estimatedAtMs: T0, scheduledAtMs: T0 }, 'enroute')).toBe(false);
+    // Arrived on a suggested stand it is drawn parked there; without one it is not drawn.
+    expect(shouldEstimate(row({ phase: 'arrived', imported: false, suggestedStandCode: 'B22' }))).toEqual({ draw: true, reason: 'parked' });
+    expect(shouldEstimate(row({ phase: 'arrived', imported: false }))).toEqual({ draw: false, reason: 'arrivedWithoutStand' });
+  });
+});

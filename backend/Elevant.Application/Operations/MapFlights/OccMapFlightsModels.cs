@@ -50,16 +50,26 @@ public sealed record OccMapFlightsData(Guid StationId, string StationCode, DateT
 /// <param name="Imported">The row is a leg of a turnaround.</param>
 /// <param name="Turnaround">The turnaround and its operation; null for a proposal.</param>
 /// <param name="Stand">The stand the turnaround holds (its open assignment), without its geometry.</param>
-/// <param name="SuggestedStandCode">The stand a demo flight was triggered for, while nobody imported it.</param>
+/// <param name="SuggestedStandCode">
+/// The stand ELEVANT suggests for a flight nobody imported yet: the one a demo flight was triggered for, or, for an open
+/// proposal of the feed, the stand the import form preselects (CN-28, <see cref="OpenArrivalStands"/>), on its arrival
+/// and on the departure suggested with it (12 December 2026). A suggestion, never an assignment: null on an imported leg,
+/// which has its <paramref name="Stand"/> or none.
+/// </param>
 /// <param name="Milestones">The milestones recorded on the turnaround's operation, in the order of the flight report.</param>
 /// <param name="IsDemo">A leg of a demo flight (ADR-0041).</param>
 /// <param name="Demo">The demo flight's clock at <see cref="OccMapFlightsData.ServerTime"/>, on both legs of a demo flight.</param>
+/// <param name="TerminalCode">
+/// The station's terminal the provider announced for an open proposal, written as the station writes it (as
+/// <see cref="OccMapStandData.TerminalCode"/>), so a flight without a suggested stand waits at its own terminal's apron
+/// hold (12 December 2026); null on an imported leg and when the provider announced none of the station's terminals.
+/// </param>
 public sealed record OccMapFlightData(string FlightKey, string VisitKey, Guid? ProposalId, Guid? LegId, Guid? TurnaroundId,
     string Direction, string FlightNumber, string? Callsign, OccMapAirlineData Airline, OccMapAirportData? Counterpart,
     DateTimeOffset ScheduledAt, DateTimeOffset? EstimatedAt, DateTimeOffset? ActualAt, string? ActualKind, string Phase,
     string? ProviderStatus, OccMapAircraftData? Aircraft, bool Imported, OccMapTurnaroundData? Turnaround,
     OccMapStandData? Stand, string? SuggestedStandCode, IReadOnlyList<OccMapMilestoneData> Milestones, bool IsDemo,
-    OccMapDemoData? Demo);
+    OccMapDemoData? Demo, string? TerminalCode = null);
 
 public sealed record OccMapAirlineData(Guid Id, string Name, string? IataCode, string IcaoCode);
 

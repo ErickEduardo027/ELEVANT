@@ -14,7 +14,8 @@ import { STAND_REFERENCE } from '../stands/standReference';
 // origin airport: «Trayecto estimado»), what is still to fly (dashed: the approach, the runway, its exit and the taxi
 // route to its stand, or to the apron hold where it waits, «Posición por asignar»; for a departure its stand, the taxi
 // route, the runway, the climb and the great circle to its destination) and the points marked on it (touchdown,
-// runway exit, stand, apron hold). A trail is never joined across a gap. Other traffic has no plan: only what it flew.
+// runway exit, stand, apron hold; a stand the API only suggests for a flight nobody imported, arriving or leaving,
+// «Posición sugerida»). A trail is never joined across a gap. Other traffic has no plan: only what it flew.
 // Pure.
 
 /** The parts of a route, as the route layers filter them (`properties.part`). */
@@ -130,7 +131,8 @@ function stateOf(item) {
  *   it, or all of it flown once its journey is over.
  * - `state`: the drawn aircraft's `{ trackDeg, gsMs, onGround }` (CN-29; OccMap passes it with `aircraft`), else the
  *   target's: an arrival in the air off its plan flies its own approach (kinematics/flightRoute.js).
- * - `language`: the words of the marks' labels (`label`: «Posición por asignar» at an apron hold).
+ * - `language`: the words of the marks' labels (`label`: «Posición por asignar» at an apron hold, «Posición sugerida» at
+ *   a stand the API only suggests, 12 December 2026).
  * - `drawnAt` (10 December 2026), with `aircraft`: the instant the map draws the aircraft at (traffic/motionStore.js:
  *   drawnInstantOfHex, a real aircraft played back a few seconds behind `nowMs`): the trail is cut and the route split
  *   there, so nothing is drawn ahead of the aircraft (kinematics/flightRoute.js). Without it, `nowMs`.
