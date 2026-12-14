@@ -628,7 +628,7 @@ function playedFrames(trajectory, fromS, toS, stepMs) {
   return frames;
 }
 
-describe('the route rebuilt frame after frame (D13): the stretch measured once, each point projected once', () => {
+describe('the route rebuilt while following (D13): the stretch measured once, each point projected once', () => {
   it('the lab builds the same visit: its fixes are where these trajectories put the aircraft; both are frozen', () => {
     const round6 = value => Math.round(value * 1e6) / 1e6;
     for (let s = 0; s <= REPLAY_TIMES.offBlockS + 200; s += 15) {
@@ -646,13 +646,16 @@ describe('the route rebuilt frame after frame (D13): the stretch measured once, 
   });
 
   // The arrival from its approach through its touchdown and taxi-in to its stand; the departure from its stand through
-  // its push-back and taxi-out. Every few frames the route is built again on a copy of the trajectory (a new identity:
-  // nothing kept), and both must be the same, bit for bit.
+  // its push-back and taxi-out. The route is rebuilt every 1.3 s of the visit (about one frame in 12 at SwiftShader's 9
+  // a second), and one rebuild in five, every 6.5 s, is built again on a copy of the trajectory: a new identity, so that
+  // build starts with nothing kept for it (within it, it keeps its own stretch and projections). Both must be the same,
+  // bit for bit: what is kept changes nothing. The calculation before D13 is the reference further down
+  // (projectInWindow against it, and every 111 ms frame of the slowest metres against a module of its own).
   for (const [leg, row, trajectory, fromS, toS] of [
     ['arrival', LAB_ROWS.arrival, LAB_ARRIVAL, 30, REPLAY_TIMES.offBlockS - 5],
     ['departure', LAB_ROWS.departure, LAB_DEPARTURE, REPLAY_TIMES.offBlockS - 30, REPLAY_TIMES.offBlockS + 200],
   ]) {
-    it(`the ${leg} of the replayed visit, frame after frame, equals the route built with nothing kept`, { timeout: 30_000 }, () => {
+    it(`the ${leg} of the replayed visit, rebuilt every 1.3 s, equals the route built on a copy of its trajectory`, { timeout: 30_000 }, () => {
       const frames = labFrames(trajectory, fromS, toS, 1_300);
       let compared = 0;
       for (const [n, { tMs, trail, options }] of frames.entries()) {
@@ -701,7 +704,7 @@ describe('the route rebuilt frame after frame (D13): the stretch measured once, 
     }
   });
 
-  it("a demo visit's one trajectory holds both rows' stretches: rebuilt in turn, each equals the route built with nothing kept", () => {
+  it("a demo visit's one trajectory holds both rows' stretches: rebuilt in turn, each equals the route built on a copy of it", () => {
     // The arrival row ends at the stand and the departure row starts there (two windows of one line), the aircraft and
     // its trail where the visit has them, from its approach to its climb.
     const visit = demoVisit({ offBlockAfterMin: 30 });
