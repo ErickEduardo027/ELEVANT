@@ -17,7 +17,12 @@ namespace Elevant.IntegrationTests.Persistence;
 /// </summary>
 public sealed partial class SqlServerMigrationTests
 {
-    private static readonly DateOnly BusinessToday = Elevant.Application.Common.BusinessCalendar.Today(DateTimeOffset.UtcNow);
+    /// <summary>
+    /// AVIAM's business day, read at each use as the server reads it, never once when the class loads: a SQL suite that
+    /// crosses midnight in Santo Domingo compared the day before with the server's today and got «valid_from_past» (the
+    /// CI of #283 on 14 December 2026, at 00:02 local, and a local run the day before).
+    /// </summary>
+    private static DateOnly BusinessToday => Elevant.Application.Common.BusinessCalendar.Today(DateTimeOffset.UtcNow);
 
     private static async Task<long> SeededContractIdAsync(ElevantDbContext context, CancellationToken ct) =>
         await context.ContractVersions.Where(item => item.PublicId == SeededContractVersion)
