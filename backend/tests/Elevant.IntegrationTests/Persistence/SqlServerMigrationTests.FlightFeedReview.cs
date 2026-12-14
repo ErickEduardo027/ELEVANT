@@ -206,6 +206,34 @@ public sealed partial class SqlServerMigrationTests
         Assert.Equal(pastDismissed.Version, Assert.Single(await View(OccFlightFeedView.Dismissed, yesterday)).Version);
         Assert.Equal("flight_proposal_passed", (await occ.RestoreAsync(SeededOccAccount, pastDismissed.ProposalId,
             pastDismissed.Version, Guid.NewGuid(), ct)).Code);
+
+        // A runway time gone by is not the flight's passing while the same read expects it later (ADR-0042, note of 12
+        // December 2026, and the review of 13 December: UA2122, «Expected» with runway 15:21Z and revised 17:35Z, could
+        // not be restored at 15:48Z while «Importar vuelos» showed it still expected). One the provider says landed has.
+        var nowLocal = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        var expectedLater = Leg(FlightDirection.Arrival, "ZZ181", "Demo Airlines", "ZZ", now.AddMinutes(-60), "HI1081") with
+        {
+            RevisedUtc = now.AddMinutes(120), RunwayUtc = now.AddMinutes(-25), Status = "Expected",
+        };
+        var landed = Leg(FlightDirection.Arrival, "ZZ183", "Demo Airlines", "ZZ", now.AddMinutes(-60), "HI1083") with
+        {
+            RevisedUtc = now.AddMinutes(-10), RunwayUtc = now.AddMinutes(-25), Status = "Arrived",
+        };
+        await sync.RecordAsync(call with
+        {
+            FromLocal = nowLocal.AddHours(-3), ToLocal = nowLocal.AddHours(3), OccurredAt = now.AddMinutes(2),
+        }, new AirportFeedResponse(ProviderCallOutcome.Succeeded, 2, 200, null, [expectedLater, landed]), ct);
+        var nearDay = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now.AddMinutes(-60), zone).Date);
+        foreach (var number in new[] { "ZZ181", "ZZ183" })
+            Assert.Null((await occ.DismissAsync(SeededOccAccount, Assert.Single(await View(OccFlightFeedView.Contracted, nearDay),
+                item => item.FlightNumber == number).ProposalId, cancellationToken: ct)).Failure);
+        var nearDismissed = await View(OccFlightFeedView.Dismissed, nearDay);
+        var stillExpected = Assert.Single(nearDismissed, item => item.FlightNumber == "ZZ181");
+        Assert.Null((await occ.RestoreAsync(SeededOccAccount, stillExpected.ProposalId, stillExpected.Version, Guid.NewGuid(),
+            ct)).Failure);
+        var landedDismissed = Assert.Single(nearDismissed, item => item.FlightNumber == "ZZ183");
+        Assert.Equal("flight_proposal_passed", (await occ.RestoreAsync(SeededOccAccount, landedDismissed.ProposalId,
+            landedDismissed.Version, Guid.NewGuid(), ct)).Code);
     }
 
     /// <summary>

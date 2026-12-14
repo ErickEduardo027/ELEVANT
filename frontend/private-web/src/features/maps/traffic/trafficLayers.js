@@ -18,7 +18,7 @@ import { ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE } from './trafficFeatures';
 // Layers bottom to top. In the `routes` slot the chosen flight's route (PR M6, traffic/routeFeatures.js), in the
 // selection's cyan and told apart by its line, never by a hue: flown as observed (solid), flown as estimated (thin and
 // faint, «Trayecto estimado»), still to fly (dashed, static: only aircraft move) and its marked points (small rings, an
-// apron hold with its words, «Posición por asignar»). In the
+// apron hold with its words, «Posición por asignar», and a stand the API only suggests with «Posición sugerida»). In the
 // `traffic` slot: the trails of other traffic (off until «Estelas de todo el tráfico»), the live trails fading toward
 // their tail, the estimated ones dashed; other traffic on the ground (from the airfield threshold up) and in the air,
 // each icon with its tag in one symbol; the tags of all other traffic (off until «Etiquetas de todo el tráfico»); the
@@ -222,6 +222,16 @@ function routeLine(id, part) {
 }
 
 /** The ids of the route's layers, one per part of traffic/routeFeatures.js's ROUTE_PARTS. */
+/**
+ * Where the words «Posición sugerida» may sit around the ring of a stand the API only suggests, in MapLibre's
+ * `text-variable-anchor-offset` pairs (anchor, offset in ems), tried in turn: below the stand's code, above it, right of
+ * it, left of it. The code (stands/standLayers.js: 12 px, centred on the same point) reaches about 0.65 em above and
+ * below the point and, for four characters, about 1.3 em to either side; 1.4 and 2.2 em clear it with the padding of both.
+ */
+export const SUGGESTED_STAND_WORDS_PLACES = Object.freeze([
+  'top', [0, 1.4], 'bottom', [0, -1.4], 'left', [2.2, 0], 'right', [-2.2, 0],
+]);
+
 export const ROUTE_LAYER_IDS = Object.freeze({
   flownObserved: 'occ-route-flown',
   flownEstimated: 'occ-route-flown-estimated',
@@ -267,9 +277,10 @@ export function trafficOverlay({ theme = 'dark', world = false } = {}) {
       [TRAFFIC_SOURCE]: { type: 'geojson', promoteId: 'id' },
       [TRAILS_SOURCE]: { type: 'geojson', lineMetrics: true },
       // Keyed by `id` (kinematics/flightRoute.js: <flightKey>:<part>:<n>, <flightKey>:mark:<mark>): the words of an apron
-      // hold («Posición por asignar») give way to the tags of the traffic (style/labelPriority.js, QA of 2026-11-29,
-      // PAN-03), read by their feature id. A stable id, never generateId's index: the route is rewritten every frame
-      // and for every chosen flight, and a state kept by index would land on another feature (review of 1 December 2026).
+      // hold («Posición por asignar») or of a stand only suggested («Posición sugerida») give way to the tags of the
+      // traffic (style/labelPriority.js, QA of 2026-11-29, PAN-03), read by their feature id. A stable id, never
+      // generateId's index: the route is rewritten every frame and for every chosen flight, and a state kept by index
+      // would land on another feature (review of 1 December 2026).
       [ROUTE_SOURCE]: { type: 'geojson', promoteId: 'id' },
     },
     layers: [
@@ -288,12 +299,17 @@ export function trafficOverlay({ theme = 'dark', world = false } = {}) {
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
           'icon-pitch-alignment': 'map',
-          // Only an apron hold has words: «Posición por asignar», beside its ring.
+          // Only an apron hold («Posición por asignar») and a stand the API only suggests for a flight nobody imported
+          // («Posición sugerida», 12 December 2026) have words, beside their ring.
           'text-field': ['coalesce', get('label'), ''],
           'text-font': [...FONT_STACKS.bold],
           'text-size': 12,
-          'text-anchor': 'left',
-          'text-offset': [0.8, 0],
+          // An apron hold's words sit right of its ring, as they always did. A suggested stand's ring sits on the stand's
+          // centre, where 'occ-stand-labels' (a higher slot, placed first) draws the stand's code: there, beside the ring
+          // like the hold's, they fell on the code and, being optional, were dropped wherever the stand codes are drawn
+          // (review of 13 December 2026). Off the code instead: below it, else above, else beside it, whichever is free.
+          'text-variable-anchor-offset': ['case', ['==', get('labelKey'), 'suggestedStand'],
+            ['literal', [...SUGGESTED_STAND_WORDS_PLACES]], ['literal', ['left', [0.8, 0]]]],
           'text-optional': true,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',

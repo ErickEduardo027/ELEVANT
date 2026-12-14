@@ -169,7 +169,10 @@ export function endsItsVisit(flight) {
 /**
  * What a selection marks as related (contracts 2.1), kept minimal in M2: the second argument is `{ flights, stands }`
  * and only the map flights are read until the stands carry their visits (PR M4). A flight relates its stand (the
- * assigned one, or the suggestion of a demo flight not yet imported); a stand relates its current or next flight:
+ * assigned one, or for a flight nobody imported the one the API suggests: a demo flight's gate, where the map draws it
+ * only once it is imported, and since 12 December 2026 the import form's CN-28 stand of a real one, where the map draws
+ * it: kinematics/estimator.js plannedStandOf);
+ * a stand relates its current or next flight:
  * the earliest leg on it of a visit that still counts there (never a cancelled leg). `{ standCode, flightKey }`, each
  * `null` when there is none.
  */

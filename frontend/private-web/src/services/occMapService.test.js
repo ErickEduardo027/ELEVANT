@@ -55,7 +55,9 @@ describe('OCC map service (ADR-0042)', () => {
     expect(MAP_FLIGHTS_WINDOW.hoursBack).toBeLessThanOrEqual(OCC_MAP_FLIGHT_WINDOW.maxHoursBack);
     expect(MAP_FLIGHTS_WINDOW.hoursAhead).toBeGreaterThanOrEqual(OCC_MAP_FLIGHT_WINDOW.minHoursAhead);
     expect(MAP_FLIGHTS_WINDOW.hoursAhead).toBeLessThanOrEqual(OCC_MAP_FLIGHT_WINDOW.maxHoursAhead);
-    expect(api.getOccMapFlights).toHaveBeenCalledWith({ stationId: TRAFFIC_STATION_ID, hoursBack: 6, hoursAhead: 12 },
+    // 12 December 2026: it asks for the suggested stands and terminals of the flights nobody imported.
+    expect(api.getOccMapFlights).toHaveBeenCalledWith({ stationId: TRAFFIC_STATION_ID, hoursBack: 6, hoursAhead: 12,
+      suggestedStands: true },
       { signal: undefined, cache: 'no-store' });
     await adapter.getAircraftTrack({ stationId: TRAFFIC_STATION_ID, hex: TRAFFIC_HEX.arrival });
     expect(api.getOccAircraftTrack).toHaveBeenCalledWith({ stationId: TRAFFIC_STATION_ID, hex: TRAFFIC_HEX.arrival },
@@ -140,5 +142,20 @@ describe('OCC map service (ADR-0042)', () => {
     for (const error of [failure(400, 'invalid_map_query'), failure(403), failure(500), failure(503, 'unexpected')]) {
       expect(occMapMessage(error)).not.toContain(SERVER_TITLE);
     }
+  });
+
+  it('the simulated read answers the suggested stand and terminal of a flight nobody imported (12 December 2026)', async () => {
+    const base = createMapFlights();
+    const flights = { ...base, flights: base.flights.map(row => (row.imported === true || row.isDemo === true ? row
+      : { ...row, suggestedStandCode: 'B22', terminalCode: 'B' })).concat([{ ...base.flights[0],
+      flightKey: 'p:01a2671f-0000-7000-8000-000000002122', visitKey: 'p:01a2671f-0000-7000-8000-000000002122',
+      proposalId: '01a2671f-0000-7000-8000-000000002122', legId: null, turnaroundId: null, turnaround: null,
+      imported: false, stand: null, suggestedStandCode: 'B22', terminalCode: 'B' }]) };
+    const adapter = createSimulatedOccMapAdapter({ scenario: { flights }, now: () => Date.parse(TRAFFIC_NOON) });
+    const answer = await adapter.getMapFlights({ stationId: TRAFFIC_STATION_ID });
+    expect(answer.flights.at(-1)).toMatchObject({ suggestedStandCode: 'B22', terminalCode: 'B' });
+    // As the remote read asks for them; a read that did not ask would not take them.
+    expect(isOccMapFlights(answer, TRAFFIC_STATION_ID, true)).toBe(true);
+    expect(isOccMapFlights(answer, TRAFFIC_STATION_ID)).toBe(false);
   });
 });

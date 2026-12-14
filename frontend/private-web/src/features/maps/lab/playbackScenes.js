@@ -1,5 +1,5 @@
 import { SCENES, findScene } from './scenes';
-import { FEED_SCENARIOS, PLAYBACK_HEX } from './trafficScenes';
+import { FEED_SCENARIOS, HANDOFF_KEYS, PLAYBACK_HEX } from './trafficScenes';
 
 // 10 December 2026 («Reproducción exacta del tráfico real», L6): the lab's scene of the playback of real traffic,
 // airfield-playback (lab/trafficScenes.js: playbackScenarioAt), on the stands and the airfield view of the airfield's
@@ -47,8 +47,40 @@ export const PLAYBACK_BUSY_SCENE = Object.freeze({
   traffic: FEED_SCENARIOS['airfield-playback-busy'],
 });
 
-/** Every scene of the lab: those of scenes.js, then the playback scenes. */
-export const LAB_SCENES = Object.freeze([...SCENES, PLAYBACK_SCENE, PLAYBACK_BUSY_SCENE]);
+// 12 December 2026 (D11, round 2): the scenes where the followed flight loses its aircraft, which goes on under another
+// name (lab/trafficScenes.js: handoffScenarioAt). Each opens following ZZ641 («Seguir», `follow=1`), in 2D or tilted
+// with the 3D aircraft, where «Seguir en 3D» takes over; at some 42 s of the scene's clock the map hands the selection
+// over to the aircraft's new name and keeps following it (tests/visual/lab/map-lab.follow-fluency-handoff.spec.mjs).
+const HANDOFF_TEXT = Object.freeze({
+  other: Object.freeze({ title: 'como otro tráfico', name: 'otro tráfico (ZZZ641, f0f641)' }),
+  next: Object.freeze({ title: 'como el siguiente vuelo', name: 'el siguiente vuelo de otra visita (ZZ652)' }),
+});
+function handoffScene(variant, pitchMode) {
+  const text = HANDOFF_TEXT[variant];
+  const three = pitchMode === '3d';
+  return Object.freeze({
+    ...AIRFIELD_FEED,
+    id: `airfield-follow${three ? '3d' : ''}-handoff-${variant}`,
+    title: `Medición: seguir${three ? ' en 3D' : ''} un vuelo que pierde su avión, que sigue ${text.title}`,
+    description: 'ZZ641 llegó a la A3 hace 40 minutos; su avión rueda por la pista 08 a 14 kt y luego acelera en ella '
+      + 'hasta 120 kt, leído cada 2 s con 2,3 a 4,4 s de atraso (datos inventados). A los 40 s el servidor deja de '
+      + `emparejarlo con ZZ641 y el avión sigue como ${text.name}: «Seguir»${three ? ' (y «Seguir en 3D»)' : ''} pasa `
+      + 'a él una sola vez, con un aviso, sin volver a encuadrar.',
+    view: 'airfield',
+    selection: Object.freeze({ kind: 'flight', id: HANDOFF_KEYS.lost }),
+    follow: true,
+    pitchMode,
+    traffic: FEED_SCENARIOS[`airfield-follow-handoff-${variant}`],
+  });
+}
+
+/** The handoff scenes of the lab (D11): as other traffic and as the next flight, in 2D and tilted in 3D. */
+export const HANDOFF_SCENES = Object.freeze([
+  handoffScene('other', '2d'), handoffScene('next', '2d'), handoffScene('other', '3d'), handoffScene('next', '3d'),
+]);
+
+/** Every scene of the lab: those of scenes.js, then the playback scenes and the handoff scenes. */
+export const LAB_SCENES = Object.freeze([...SCENES, PLAYBACK_SCENE, PLAYBACK_BUSY_SCENE, ...HANDOFF_SCENES]);
 
 /** The scene of the lab with that id, or `null`. */
 export function findLabScene(id) {

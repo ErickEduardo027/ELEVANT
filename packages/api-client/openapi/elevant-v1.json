@@ -26867,7 +26867,7 @@
         "tags": [
           "OccMap"
         ],
-        "summary": "The ELEVANT flights of the station from `hoursBack` hours before now (0 to 24, default 2) to\n`hoursAhead` hours after it (1 to 36, default 12), and the legs of every aircraft on the ground now: one row\nper leg of a turnaround and per open proposal of the feed, with stable keys, phase, stand, recorded milestones and\nthe demo clock. It changes only when OCC's planning does (`occ_planning`).",
+        "summary": "The ELEVANT flights of the station from `hoursBack` hours before now (0 to 24, default 2) to\n`hoursAhead` hours after it (1 to 36, default 12), and the legs of every aircraft on the ground now: one row\nper leg of a turnaround and per open proposal of the feed, with stable keys, phase, stand, recorded milestones and\nthe demo clock. It changes only when OCC's planning does (`occ_planning`). With `suggestedStands=true`\n(12 December 2026) an open proposal also carries the stand the import form preselects and the terminal the\nprovider announced; without it the rows are the previous ones.",
         "operationId": "GetOccMapFlights",
         "parameters": [
           {
@@ -26893,6 +26893,13 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "suggestedStands",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -54257,6 +54264,10 @@
                 "$ref": "#/components/schemas/OccMapDemoResponse"
               }
             ],
+            "nullable": true
+          },
+          "terminalCode": {
+            "type": "string",
             "nullable": true
           }
         },

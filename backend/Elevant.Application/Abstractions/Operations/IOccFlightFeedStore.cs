@@ -9,8 +9,10 @@ public sealed record OccFlightFeedBudgetData(bool Configured, string Provider, i
 /// <param name="Version">Rowversion in base64: the expected version of an import or a restore.</param>
 /// <param name="SuggestedAircraftTypeId">The active aircraft type the provider's model matches, if any.</param>
 /// <param name="IsDemo">
-/// True for a leg of a demo flight (ADR-0041); null for any other, never false. While nobody imported it, its
-/// <paramref name="ProviderStatus"/> and <paramref name="RunwayAt"/> come from the demo clock at the time of the read.
+/// True for a leg of a demo flight (ADR-0041); null for any other, never false. While it is proposed (nobody imported
+/// or dismissed it), its <paramref name="ProviderStatus"/> and <paramref name="RunwayAt"/> come from the demo clock at
+/// the time of the read. A dismissed one keeps the values it was created with (an arrival «Approaching» without a
+/// runway time), even after its touchdown: a demo flight never comes back, so «Descartadas» only lists it.
 /// </param>
 public sealed record OccFlightProposalData(Guid ProposalId, string Direction, string FlightNumber, Guid AirlineId,
     string AirlineName, string? AirlineIataCode, string? CounterpartIata, string? CounterpartName, bool CounterpartKnown,

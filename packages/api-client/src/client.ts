@@ -7138,7 +7138,8 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
     async getOccMapFlights(query: OccMapFlightsQuery, options?: GetOccMapOptions) {
       const params = normalizedOccMapFlightsQuery(query);
       const result = await execute(getGetOccMapFlightsUrl(params), { ...options, method: "GET" }, true);
-      if (result.status !== 200 || !isOccMapFlights(result.data, params.stationId)) throw malformedResponse(result.status);
+      if (result.status !== 200 || !isOccMapFlights(result.data, params.stationId, params.suggestedStands === true))
+        throw malformedResponse(result.status);
       return result.data;
     },
     async getOccAerodromeWeather(query: OccAerodromeWeatherQuery, options?: GetOccMapOptions) {

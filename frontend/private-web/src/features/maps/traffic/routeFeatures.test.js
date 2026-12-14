@@ -210,6 +210,33 @@ describe('the route of the chosen flight (design E5, PR M6)', () => {
     expect(markOf(waiting, 'apronHold').properties.id).toBe(`${KEY.arrival}:mark:apronHold`);
   });
 
+  it('labels a stand the API only suggests «Posición sugerida», the arrival’s and its departure’s (12 December 2026)', () => {
+    // ZZ161 and ZZ162 as proposals nobody imported, with the stand the import form suggests for them (A05): the map
+    // plans them to it (kinematics/estimator.js: plannedStandOf) and the route's stand mark says it is only suggested.
+    const base = createMapFlights();
+    const proposed = row => ([KEY.arrival, KEY.departure].includes(row.flightKey)
+      ? { ...row, imported: false, legId: null, turnaroundId: null, turnaround: null, stand: null, suggestedStandCode: 'A05' }
+      : row);
+    const world = noon({ flights: { ...base, flights: base.flights.map(proposed) } });
+    const inbound = routeOf(world, { kind: 'flight', id: KEY.arrival }).route;
+    expect(haversineM(last(partsOf(inbound, 'remaining')[0]), centreOf('A5'))).toBeLessThan(0.5);
+    expect(markOf(inbound, 'stand').properties).toMatchObject({ part: 'mark', mark: 'stand', standCode: 'A5',
+      labelKey: 'suggestedStand', label: 'Posición sugerida' });
+    // Its departure, waiting to leave (F-1 does not draw it), starts at that stand; in English, the map's language.
+    const outbound = routeOf(world, { kind: 'flight', id: KEY.departure }, { language: 'en' }).route;
+    expect(haversineM(first(partsOf(outbound, 'remaining')[0]), centreOf('A5'))).toBeLessThan(0.5);
+    expect(markOf(outbound, 'stand').properties).toMatchObject({ mark: 'stand', standCode: 'A5', labelKey: 'suggestedStand',
+      label: 'Suggested stand' });
+    // Assigned, the same stand has no words: only an apron hold or a suggested stand does.
+    const assigned = noon();
+    for (const key of [KEY.arrival, KEY.departure]) {
+      const stand = markOf(routeOf(assigned, { kind: 'flight', id: key }).route, 'stand');
+      expect(stand.properties.standCode, key).toBe('A5');
+      expect(stand.properties, key).not.toHaveProperty('labelKey');
+      expect(stand.properties, key).not.toHaveProperty('label');
+    }
+  });
+
   it('a flight the map does not draw shows all of its route still to fly, or all flown once it is over', () => {
     const base = createMapFlights();
     // ZZ500 merely scheduled: F-1 draws no aircraft, its route runs from Miami to B30, nothing flown.

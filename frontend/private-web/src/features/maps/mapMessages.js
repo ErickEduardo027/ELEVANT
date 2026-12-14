@@ -62,7 +62,8 @@ export const mapMessages = {
         trail: 'Estela',
         trailEstimated: 'Estela estimada',
         // The chosen flight's route (traffic/routeFeatures.js): «Trayecto estimado» is the words kinematics/
-        // kinematicsMessages.js gives that part; the map writes «Posición por asignar» beside an apron hold.
+        // kinematicsMessages.js gives that part; the map writes «Posición por asignar» beside an apron hold and
+        // «Posición sugerida» beside a stand the API only suggests (12 December 2026).
         routeFlownObserved: 'Recorrido observado',
         routeFlownEstimated: 'Trayecto estimado',
         routeRemaining: 'Ruta prevista',
@@ -461,6 +462,10 @@ export const mapMessages = {
       reported: 'En posición {stand} · calzos registrados por AVIAM',
       standMismatch: 'Estacionado en {actual}; asignado a {assigned}',
       noPosition: 'Sin posición todavía',
+      // 12 December 2026: a real arrival the map does not draw because nobody confirmed its landing (no ADS-B aircraft
+      // matched to it, no runway or on-block time, no BLOCK_ON), with its scheduled or estimated time.
+      landingUnconfirmedScheduled: 'Aterrizaje sin confirmar · programado {time}',
+      landingUnconfirmedEstimated: 'Aterrizaje sin confirmar · estimado {time}',
       viewTurnaround: 'Ver escala',
       // MON-11/PAN-15: why «Ver escala» does nothing yet (ui/FlightDataBlock.jsx).
       turnaroundUnavailable: 'Disponible cuando el vuelo esté importado en el OCC',
@@ -486,6 +491,8 @@ export const mapMessages = {
       stopped: 'Dejaste de seguir a {id}. Pulsa Seguir para volver.',
       // SEG-07: following (follow=1, a reload) a flight the traffic read has no position for yet.
       noPosition: 'El vuelo elegido no tiene posición en el mapa: se seguirá en cuanto la tenga.',
+      // D11 (11 December 2026): the followed flight lost its aircraft, which goes on in the picture under another name.
+      handoff: '{flight} ya no tiene avión emparejado: sigues a su avión, ahora {name}.',
       label3d: 'Seguir en 3D',
       // M4: the rail's «Seguir en 3D» (ui/MapFollow3dButton.jsx), whose title says the double click does the same.
       title3d: 'Seguir en 3D el avión elegido. También con doble clic sobre un avión.',
@@ -1108,6 +1115,8 @@ export const mapMessages = {
       reported: 'On stand {stand} · on-blocks recorded by AVIAM',
       standMismatch: 'Parked at {actual}; assigned to {assigned}',
       noPosition: 'No position yet',
+      landingUnconfirmedScheduled: 'Landing not confirmed · scheduled {time}',
+      landingUnconfirmedEstimated: 'Landing not confirmed · estimated {time}',
       viewTurnaround: 'View turnaround',
       turnaroundUnavailable: 'Available once the flight is imported into the OCC',
       viewStand: 'View stand',
@@ -1126,6 +1135,7 @@ export const mapMessages = {
       choose: 'Choose an aircraft on the map to follow it.',
       stopped: 'You stopped following {id}. Press Follow to resume.',
       noPosition: 'The chosen flight has no position on the map: it will be followed as soon as it has one.',
+      handoff: '{flight} no longer has a matched aircraft: you are following its aircraft, now {name}.',
       label3d: 'Follow in 3D',
       title3d: 'Follow the chosen aircraft in 3D. A double click on an aircraft does the same.',
       stop3d: 'Stop following in 3D and go back to the previous view.',

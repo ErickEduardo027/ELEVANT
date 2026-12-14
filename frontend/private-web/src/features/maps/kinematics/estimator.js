@@ -223,13 +223,44 @@ const AIRBORNE = new Set(['departed', 'enroute', 'approaching']);
 const hasMilestone = (row, code) => (Array.isArray(row?.milestones) ? row.milestones : [])
   .some(item => item?.code === code && item?.actualAt !== null && item?.actualAt !== undefined);
 const decision = (draw, reason) => Object.freeze({ draw, reason });
+const textOf = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
+
+/**
+ * The stand code a map flight row is planned to (12 December 2026, CM425 and UA2122 at PUJ): its assigned stand, else,
+ * for a flight nobody imported, the stand the API suggests for it (the one the import form preselects, CN-28; its
+ * paired departure carries its arrival's; a demo flight's gate), else `null`. `{ code, suggested }`, frozen, or `null`.
+ * A demo flight is drawn by its own clock (kinematics/demoProfile.js), which takes a stand only once it is imported: one
+ * nobody imported waits at the apron hold («Posición por asignar»), never at its gate («Posición sugerida»).
+ */
+export function plannedStandOf(row) {
+  const assigned = textOf(row?.stand?.code);
+  if (assigned !== null) return Object.freeze({ code: assigned, suggested: false });
+  const suggested = row?.imported === true ? null : textOf(row?.suggestedStandCode);
+  return suggested === null ? null : Object.freeze({ code: suggested, suggested: true });
+}
+
+/**
+ * Whether a real arrival's landing is confirmed (Erick's decision of 12 December 2026: «si el ADS-B lo rastrea hay que
+ * dibujarlo»; on the ground only with ADS-B or a landing the provider or the operation confirms): an actual time (the
+ * runway's or the on-block's), a recorded BLOCK_ON, or the provider's own word that it is down (`landed`, `arrived`).
+ * A live ADS-B aircraft matched to the flight confirms it too, but that is the caller's to know (a trajectory anchored
+ * at a fix needs no confirmation). `times` are flightTimesFromRow's; `phase` the row's.
+ */
+export function landingConfirmed(times, phase = null) {
+  const t = times ?? {};
+  if ((t.actualKind === 'Runway' || t.actualKind === 'OnBlock') && Number.isFinite(t.actualAtMs)) return true;
+  if (Number.isFinite(t.blockOnAtMs)) return true;
+  return phase === 'landed' || phase === 'arrived';
+}
 
 /**
  * Decision F-1, whether a map flight row may be drawn as an estimated aircraft without live data: `{ draw, reason }`.
  * - A demo flight always is ('demo').
  * - An arrival is when the provider says it is airborne ('airborne': departed, en route or approaching), has landed
- *   ('landed', on the ground) or has arrived and has a stand ('parked'); merely scheduled, unknown, cancelled or
- *   diverted it is not (only its route, when selected).
+ *   ('landed', on the ground) or has arrived and has a stand ('parked': assigned, or suggested for a flight nobody
+ *   imported, plannedStandOf); merely scheduled, unknown, cancelled or diverted it is not (only its route, when
+ *   selected). An airborne arrival whose landing nobody confirmed (landingConfirmed) is drawn only in the air
+ *   (buildArrivalTrajectory: `landingConfirmed`).
  * - An imported departure never leaves its stand by estimate: it is drawn leaving only once PUSHBACK is recorded
  *   ('pushback') or a live fix shows it ('liveFix'); until then it waits at its stand ('awaitingPushback', not
  *   drawn: the arrival's trajectory keeps it parked). A departure nobody imported is drawn once the provider says it
@@ -243,7 +274,7 @@ export function shouldEstimate(row, { hasLiveFix = false } = {}) {
   if (row.direction !== 'Departure') {
     if (AIRBORNE.has(phase)) return decision(true, 'airborne');
     if (phase === 'landed') return decision(true, 'landed');
-    if (phase === 'arrived') return row.stand ? decision(true, 'parked') : decision(false, 'arrivedWithoutStand');
+    if (phase === 'arrived') return plannedStandOf(row) ? decision(true, 'parked') : decision(false, 'arrivedWithoutStand');
     return decision(false, phase);
   }
   if (row.imported === true) {
@@ -304,20 +335,34 @@ const statusFor = (toStand, imported) => {
 };
 
 /**
- * How long a real arrival without a stand the map knows waits at the apron hold before it is no longer drawn. Past it
- * the aircraft has had time to reach a stand nobody can place (Decision F-1: an arrival on its stand without one is not
- * drawn), so it is not left on the hold: every landed flight without a stand there would pile up on that one point.
+ * How long a real arrival without a stand the map knows waits at the apron hold before it is no longer drawn, counted
+ * from the moment it reaches the hold: its taxi there runs at nominal speeds and is never fitted to a later on-block
+ * (ADR-0043 note of 12 December 2026: UA2122 waited 2 h 18 min there on 12 December). Past it the aircraft has had time to
+ * reach a stand nobody can place (Decision F-1: an arrival on its stand without one is not drawn), so it is not left
+ * on the hold: every landed flight without a stand there would pile up on that one point.
  */
 export const AWAITING_STAND_MAX_MS = 10 * 60_000;
 
 /**
- * The wait that ends an arrival: parked at the stand on its heading, without end, or holding at the apron hold for
- * AWAITING_STAND_MAX_MS at most.
+ * How long a real arrival whose landing nobody confirmed (landingConfirmed) takes to fade out, ending at its derived
+ * touchdown: it is never drawn on the ground (Erick's decision of 12 December 2026). The demo's fade (DEMO_FADE_MS).
  */
-function endWait({ stand, path, legs, statusKey, groundAltM }) {
+export const UNCONFIRMED_FADE_MS = 8_000;
+
+/** The status of a trajectory's aircraft while it fades out because its landing is not confirmed. */
+export const LANDING_UNCONFIRMED = 'landingUnconfirmed';
+/** The status of an arrival parked on the stand the API suggests for it, nobody having imported it. */
+export const SUGGESTED_STAND_NOT_IMPORTED = 'suggestedStandNotImported';
+
+/**
+ * The wait that ends an arrival: parked at the stand on its heading, without end (with `parkedStatus`, a suggested
+ * stand's), or holding at the apron hold for AWAITING_STAND_MAX_MS at most.
+ */
+function endWait({ stand, path, legs, statusKey, groundAltM, parkedStatus = null }) {
   if (stand) {
     return waitLeg({
       phase: 'parked', point: stand.center, nominalS: Infinity, heading: stand.headingTrue, alt: groundAltM, part: 'parked',
+      ...(parkedStatus === null ? {} : { statusKey: parkedStatus }),
     });
   }
   const last = legs[legs.length - 1];
@@ -372,31 +417,40 @@ function groundTarget(layout, { point, headingDeg, stand, apronHold }) {
 /**
  * An arrival's trajectory, or `null` without the instants, the layout or a route (design F2; the caller has already
  * asked shouldEstimate). `runwayEnd` comes from airport/runwayInUse.js; `stand` is the layout's stand (or `null`: the
- * aircraft taxis to `apronHold`, else to the one the cheapest taxi reaches, and holds there awaiting a stand).
+ * aircraft taxis to `apronHold`, else to the one the cheapest taxi reaches, and holds there awaiting a stand). With
+ * `suggested` the stand is the one the API suggests for a flight nobody imported (plannedStandOf): it taxis there and
+ * parks as on an assigned one, its parked wait says SUGGESTED_STAND_NOT_IMPORTED and `meta.standSuggested` is true.
  * - `anchor: { kind: 'schedule' }`: the air legs are placed back from the touchdown at their own speeds, from
- *   `origin` (`[lng, lat]`, or 40 NM out without one); the aircraft leaves the runway by its default exit. With a
- *   runway time and an on-block after it the taxi is fitted between them (5 to 25 kt, the time over spent before the
- *   lead-in); otherwise it runs at its nominal speeds. A real flight is never sped up beyond 25 kt.
+ *   `origin` (`[lng, lat]`, or 40 NM out without one); the aircraft leaves the runway by its default exit. To a stand,
+ *   with a runway time and an on-block after it, the taxi is fitted between them (5 to 25 kt, the time over spent
+ *   before the lead-in); otherwise, and always to an apron hold, it runs at its nominal speeds, so it waits at the hold
+ *   AWAITING_STAND_MAX_MS at most (ADR-0043 note of 12 December 2026). A real flight is never sped up beyond 25 kt. Without
+ *   `confirmed` (landingConfirmed: nobody confirmed its landing) only the air legs are kept and the aircraft fades out
+ *   over UNCONFIRMED_FADE_MS ending at the touchdown, with LANDING_UNCONFIRMED: it is never drawn on the ground
+ *   (`meta.landing` 'unconfirmed'; Erick's decision of 12 December 2026).
  * - `anchor: { kind: 'fix', fix }` (a live fix: `{ lon, lat, altM, gsMs, trackDeg, onGround, positionAt }`): from the
  *   fix's position, height and speed at `fix.positionAt`, forward at nominal speeds. A fix stopped on the ground (under
  *   2 kt) inside the stand's box has it parked there, where the fix is, until the PUSHBACK of `times` (Decision F-1: a
  *   fix that does not show it moving starts nothing; after the PUSHBACK the aircraft has left and the arrival places
  *   it nowhere: `null`); stopped anywhere else it taxis on to its stand or apron hold.
- * Either way it ends parked at the stand, without end, or holding at the apron hold for AWAITING_STAND_MAX_MS, after
- * which it is not drawn. `meta.anchor` says which.
+ * A live fix confirms the landing: `confirmed` is not read. Either way it ends parked at the stand, without end, or
+ * holding at the apron hold for AWAITING_STAND_MAX_MS, after which it is not drawn. `meta.anchor` says which.
  */
 export function buildArrivalTrajectory({
   times, origin = null, layout, runwayEnd, stand = null, apronHold = null, perf, anchor = SCHEDULE, imported = true,
-  activeRunwayIds = null,
+  activeRunwayIds = null, suggested = false, confirmed = true,
 }) {
   if (!layout || !runwayEnd || !perf) return null;
   const active = activeRunwayIds ?? [runwayEnd.runwayId];
   const toStand = stand !== null && stand !== undefined;
   const statusKey = statusFor(toStand, imported);
+  const standSuggested = toStand && suggested === true;
+  const parkedStatus = standSuggested ? SUGGESTED_STAND_NOT_IMPORTED : null;
   const groundAltM = ftToM(runwayEnd.elevationFt);
   const options = { perf, toStand, standHeadingDeg: toStand ? stand.headingTrue : null, statusKey, groundAltM };
   const meta = {
-    runwayIdent: runwayEnd.ident, standCode: toStand ? stand.code : null, statusKey, anchor,
+    runwayIdent: runwayEnd.ident, standCode: toStand ? stand.code : null, statusKey, anchor, standSuggested,
+    landing: 'confirmed',
   };
 
   if (anchor?.kind === 'fix') {
@@ -416,7 +470,7 @@ export function buildArrivalTrajectory({
       if (!ground) return null;
       return assembleTrajectory({
         kind: 'arrival',
-        parts: [{ startMs: fix.positionAt, legs: [...ground.legs, endWait({ stand: toStand ? stand : null, path, legs: ground.legs, statusKey, groundAltM })] }],
+        parts: [{ startMs: fix.positionAt, legs: [...ground.legs, endWait({ stand: toStand ? stand : null, path, legs: ground.legs, statusKey, groundAltM, parkedStatus })] }],
         meta: { ...meta, apronHoldId: null },
       });
     }
@@ -429,7 +483,7 @@ export function buildArrivalTrajectory({
     if (!ground) return null;
     return assembleTrajectory({
       kind: 'arrival',
-      parts: [{ startMs: fix.positionAt, legs: [...air.legs, ...ground.legs, endWait({ stand, path, legs: ground.legs, statusKey, groundAltM })] }],
+      parts: [{ startMs: fix.positionAt, legs: [...air.legs, ...ground.legs, endWait({ stand, path, legs: ground.legs, statusKey, groundAltM, parkedStatus })] }],
       meta: { ...meta, exitNodeId: exit.nodeId, apronHoldId: path.apronHold?.id ?? null },
     });
   }
@@ -443,19 +497,33 @@ export function buildArrivalTrajectory({
   if (!nominal) return null;
   const anchors = arrivalAnchors(times, { nominalGroundMs: totalMs(nominal.legs) });
   if (anchors.touchdownMs === null) return null;
+  const air = arrivalAirLegs({ origin, runwayEnd, perf });
+  const airStartMs = anchors.touchdownMs - totalMs(air.legs);
+  const placed = { exitNodeId: exit.nodeId, apronHoldId: path.apronHold?.id ?? null, anchors };
+  if (confirmed === false) {
+    // Nobody confirmed the landing: the aircraft is drawn in the air only, fading out as it reaches the touchdown.
+    const fade = { startMs: Math.max(airStartMs, anchors.touchdownMs - UNCONFIRMED_FADE_MS), endMs: anchors.touchdownMs };
+    return assembleTrajectory({
+      kind: 'arrival',
+      parts: [{ startMs: airStartMs, legs: air.legs }],
+      meta: { ...meta, ...placed, statusKey: LANDING_UNCONFIRMED, landing: 'unconfirmed', fade },
+    });
+  }
   let ground = nominal.legs;
-  if (anchors.touchdownSource === 'runway' && anchors.onBlockMs !== null && anchors.onBlockMs > anchors.touchdownMs) {
+  // Fitted to a later on-block only to a stand: to an apron hold the time over would be spent waiting there, beyond
+  // AWAITING_STAND_MAX_MS (ADR-0043 note of 12 December 2026).
+  if (toStand && anchors.touchdownSource === 'runway' && anchors.onBlockMs !== null
+    && anchors.onBlockMs > anchors.touchdownMs) {
     const fit = fitGround(path, anchors.onBlockMs - anchors.touchdownMs, { ...options, compress: false });
     if (fit) ground = fit.legs;
   }
-  const air = arrivalAirLegs({ origin, runwayEnd, perf });
   return assembleTrajectory({
     kind: 'arrival',
     parts: [
-      { startMs: anchors.touchdownMs - totalMs(air.legs), legs: air.legs },
-      { startMs: anchors.touchdownMs, legs: [...ground, endWait({ stand, path, legs: ground, statusKey, groundAltM })] },
+      { startMs: airStartMs, legs: air.legs },
+      { startMs: anchors.touchdownMs, legs: [...ground, endWait({ stand, path, legs: ground, statusKey, groundAltM, parkedStatus })] },
     ],
-    meta: { ...meta, exitNodeId: exit.nodeId, apronHoldId: path.apronHold?.id ?? null, anchors },
+    meta: { ...meta, ...placed },
   });
 }
 
@@ -471,16 +539,20 @@ export function buildArrivalTrajectory({
  * a live fix that shows it moving): with an off-block in `times` (its PUSHBACK, or the take-off of a flight nobody
  * imported: departureAnchors) it leaves `stand` at that off-block, never before the fix, when the fix is inside the
  * stand's box, and taxis on from the fix anywhere else; without one it waits where the fix has it, without end.
- * `startHeadingDeg` is where the nose points at an apron hold.
+ * `startHeadingDeg` is where the nose points at an apron hold. With `suggested` the stand is the one the API suggests
+ * for a flight nobody imported (plannedStandOf, its arrival's): it leaves it as an assigned one and `meta.standSuggested`
+ * is true, so its route marks that stand «Posición sugerida» (flightRoute.js; 12 December 2026). From an apron hold it
+ * is false.
  */
 export function buildDepartureTrajectory({
   times, destination = null, layout, runwayEnd, stand = null, apronHold = null, perf, anchor = SCHEDULE,
-  activeRunwayIds = null, startHeadingDeg = null,
+  activeRunwayIds = null, startHeadingDeg = null, suggested = false,
 }) {
   if (!layout || !runwayEnd || !perf) return null;
   const active = activeRunwayIds ?? [runwayEnd.runwayId];
   const meta = {
     runwayIdent: null, departureRunwayIdent: runwayEnd.ident, standCode: stand?.code ?? null, destination, anchor,
+    standSuggested: stand !== null && stand !== undefined && suggested === true,
   };
   // From the stand (or the apron hold) at `offBlockMs`, fitted to a known take-off after it.
   const fromOffBlock = offBlockMs => {

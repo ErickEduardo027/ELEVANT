@@ -65,7 +65,7 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
 
     public Task<OccMapFlightsData?> ListAsync(Guid stationId, DateTimeOffset windowFrom, DateTimeOffset windowTo,
         DateTimeOffset now, CancellationToken cancellationToken = default) =>
-        LoadAsync(stationId, windowFrom, windowTo, now, withDemo: true, cancellationToken);
+        LoadAsync(stationId, windowFrom, windowTo, now, withDemo: true, suggest: true, cancellationToken);
 
     /// <summary>
     /// The map's flights from <see cref="MatchKeysBack"/> before <paramref name="now"/> to <see cref="MatchKeysAhead"/> after
@@ -76,7 +76,7 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
         CancellationToken cancellationToken = default)
     {
         var read = await LoadAsync(stationId, now - MatchKeysBack, now + MatchKeysAhead, now, withDemo: false,
-            cancellationToken);
+            suggest: false, cancellationToken);
         if (read is null) return [];
         return read.Flights.Where(flight => !flight.IsDemo)
             .Select(flight => new MapFlightMatchKey(flight.FlightKey, flight.Direction, flight.FlightNumber,
@@ -87,10 +87,11 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
 
     /// <summary>
     /// The one read of the map's flights. <paramref name="withDemo"/> false leaves the demo flights out before their clock
-    /// is read. Null when the station is unknown or inactive.
+    /// is read; <paramref name="suggest"/> false leaves out what only the screens use, the suggested stands and the
+    /// announced terminals of the open proposals. Null when the station is unknown or inactive.
     /// </summary>
     private async Task<OccMapFlightsData?> LoadAsync(Guid stationId, DateTimeOffset from, DateTimeOffset to,
-        DateTimeOffset now, bool withDemo, CancellationToken cancellationToken)
+        DateTimeOffset now, bool withDemo, bool suggest, CancellationToken cancellationToken)
     {
         var station = await (from item in context.Stations.AsNoTracking()
                              join airport in context.Airports.AsNoTracking() on item.AirportId equals airport.Id
@@ -189,6 +190,29 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
         var typesByPublicId = types.ToDictionary(type => type.PublicId);
         var candidates = types.Where(type => type.IsActive)
             .Select(type => new AircraftTypeCandidate(type.PublicId, type.IcaoCode, type.Manufacturer, type.Model)).ToArray();
+        AircraftTypeRow? SuggestedType(ExternalFlightProposal proposal) =>
+            AircraftModelMatcher.Suggest(proposal.AircraftModel, candidates) is { } suggestedId
+                ? typesByPublicId.GetValueOrDefault(suggestedId)
+                : null;
+
+        // Decision of 12 December 2026: every open proposal comes with the stand the import form preselects (CN-28), to
+        // every reader of the map and not only to those who can import. Both read the one batch of OpenArrivalStandReads
+        // (every shown open proposal from two days back, both views, the size of the model and the history), so the
+        // stands do not depend on where the window cuts nor on the reader, and two flights whose windows overlap never
+        // share one (review of that note).
+        var suggestedOf = new Dictionary<Guid, string>();
+        var terminalOf = new Dictionary<long, string>();
+        if (suggest && open.Length > 0)
+        {
+            var batch = await OpenArrivalStandReads.SuggestAsync(context, station.Id, station.IanaTimeZone, firstDate,
+                lastDate, now, cancellationToken);
+            var codeOf = batch.Stands.GroupBy(stand => stand.PublicId)
+                .ToDictionary(group => group.Key, group => group.First().Code);
+            foreach (var (proposalId, suggestion) in OpenArrivalStands.ByVisit(batch.Flights, batch.Departures,
+                         batch.Suggestions))
+                if (codeOf.TryGetValue(suggestion.StandId, out var code)) suggestedOf[proposalId] = code;
+            terminalOf = await AnnouncedTerminalsAsync(station.Id, listed, cancellationToken);
+        }
 
         var proposalsOf = linked.ToLookup(proposal => proposal.TurnaroundId!.Value);
         // A leg names the proposal OCC linked to it last: after a 3-N07 link, the feed's pair that joined it.
@@ -225,7 +249,15 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                            turnaround.ExternalProvider != DemoFlightProvider.Name
                 ? ProviderRunwayTimes.JudgedAt(leg.SourceObservedAt, now)
                 : now;
-            var (estimatedAt, actualAt) = leg.ActualAt is { } legActual && legActual > judgedAt
+            // So is one the feed wrote before the ADR-0042 note of 12 December 2026 while the same read still expected the flight
+            // (UA2122): the proposal the leg came from keeps that read's status and revised time; the next poll rewrites
+            // the leg the same way (ProviderRunwayTimes.StillExpected).
+            var stillExpected = leg.ActualAt is { } written && proposal is not null &&
+                                leg.Source == OperationalDataSource.ExternalProvider &&
+                                turnaround.ExternalProvider != DemoFlightProvider.Name &&
+                                ProviderRunwayTimes.StillExpected(leg.Direction, proposal.ProviderStatus, proposal.RevisedAt,
+                                    written);
+            var (estimatedAt, actualAt) = leg.ActualAt is { } legActual && (legActual > judgedAt || stillExpected)
                 ? (leg.EstimatedAt ?? legActual, (DateTimeOffset?)null)
                 : (leg.EstimatedAt, leg.ActualAt);
             var actualKind = actualAt is null
@@ -265,12 +297,15 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                 : (proposal.ProviderStatus, proposal.RunwayAt);
             // A runway time still ahead of when the provider said it is its prediction (PAN-01, MON-06): the estimate, not
             // the actual time, until a poll says otherwise, as the sync judges an imported leg (ProviderRunwayTimes.JudgedAt).
-            // A demo flight's runway time comes from its clock at now.
+            // So is one gone by while the same read still expects the flight, by its status or its revised time (UA2122,
+            // 12 December 2026). A demo flight's runway time and status come from its clock at now.
             var judgedAt = proposal.Provider == DemoFlightProvider.Name
                 ? now
                 : ProviderRunwayTimes.JudgedAt(proposal.LastSeenAt, now);
-            var actualAt = ProviderRunwayTimes.Actual(runwayAt, judgedAt);
-            var estimatedAt = ProviderRunwayTimes.Estimated(proposal.RevisedAt, runwayAt, judgedAt);
+            var actualAt = ProviderRunwayTimes.Actual(proposal.Direction, providerStatus, proposal.RevisedAt, runwayAt,
+                judgedAt);
+            var estimatedAt = ProviderRunwayTimes.Estimated(proposal.Direction, providerStatus, proposal.RevisedAt, runwayAt,
+                judgedAt);
             var actualKind = actualAt is null ? null : MapFlightActualKinds.Runway;
             var direction = proposal.Direction.ToString();
             var airline = airlines[proposal.AirlineId];
@@ -284,16 +319,15 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
                   arrivalOfDeparture.TryGetValue(proposal.PublicId, out var arrivalId)
                     ? MapFlightKeys.Proposal(arrivalId)
                     : own;
-            var suggested = AircraftModelMatcher.Suggest(proposal.AircraftModel, candidates) is { } suggestedId
-                ? typesByPublicId.GetValueOrDefault(suggestedId)
-                : null;
+            // A demo flight keeps the stand it was triggered for and says nothing of a terminal (ADR-0041).
             return new OccMapFlightData(own, visitKey, proposal.PublicId, null, null, direction, proposal.FlightNumber,
                 FlightAircraftMatcher.IcaoCallsign(airline.IcaoCode, proposal.FlightNumber), Airline(airline),
                 ProposalCounterpart(proposal, airports), proposal.ScheduledAt, estimatedAt, actualAt, actualKind,
                 MapFlightPhases.Of(direction, providerStatus, proposal.ScheduledAt, estimatedAt, actualAt, actualKind, now),
-                providerStatus, ProposalAircraft(proposal, suggested), false, null, null,
-                isDemo ? Blank(proposal.Gate) : null, [], isDemo,
-                demoId is { } flight ? demoFlights.GetValueOrDefault(flight) : null);
+                providerStatus, ProposalAircraft(proposal, SuggestedType(proposal)), false, null, null,
+                isDemo ? Blank(proposal.Gate) : suggestedOf.GetValueOrDefault(proposal.PublicId), [], isDemo,
+                demoId is { } flight ? demoFlights.GetValueOrDefault(flight) : null,
+                isDemo ? null : terminalOf.GetValueOrDefault(proposal.Id));
         }
 
         var stationAirport = airports[station.AirportId];
@@ -376,6 +410,28 @@ internal sealed class EfOccMapFlightStore(ElevantDbContext context) : IOccMapFli
         var shown = await FlightFeedVisibility.ShownAsync(context, stationId,
             open.Select(proposal => proposal.OperationDate).Distinct().ToArray(), cancellationToken);
         return open.Where(proposal => shown(proposal.AirlineId, proposal.OperationDate)).ToArray();
+    }
+
+    /// <summary>
+    /// The station's terminal each proposal's provider announced, by the proposal's id: the active terminal whose code
+    /// reads as the provider's text (<see cref="ProposalStandSuggester.TerminalCode"/>: «B», «Terminal B»), written as the
+    /// station writes it. Proposals that announced none of them are left out; nothing is read when none announced one.
+    /// </summary>
+    private async Task<Dictionary<long, string>> AnnouncedTerminalsAsync(long stationId,
+        IReadOnlyList<ExternalFlightProposal> proposals, CancellationToken cancellationToken)
+    {
+        var announced = proposals.Where(proposal => proposal.Provider != DemoFlightProvider.Name)
+            .Select(proposal => (proposal.Id, Code: ProposalStandSuggester.TerminalCode(proposal.Terminal)))
+            .Where(item => item.Code is not null).ToArray();
+        if (announced.Length == 0) return [];
+        var terminals = await context.Terminals.AsNoTracking()
+            .Where(terminal => terminal.StationId == stationId && terminal.IsActive)
+            .Select(terminal => terminal.Code).ToArrayAsync(cancellationToken);
+        var byCode = terminals.Where(code => ProposalStandSuggester.TerminalCode(code) is not null)
+            .GroupBy(code => ProposalStandSuggester.TerminalCode(code)!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Order(StringComparer.Ordinal).First(), StringComparer.Ordinal);
+        return announced.Where(item => byCode.ContainsKey(item.Code!))
+            .ToDictionary(item => item.Id, item => byCode[item.Code!]);
     }
 
     private static OccMapDemoData DemoBlock(DemoFlightGroup group, DateTimeOffset now)

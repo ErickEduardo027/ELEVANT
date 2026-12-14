@@ -4953,6 +4953,8 @@ export interface OccMapFlightResponse {
   milestones: OccMapMilestoneResponse[];
   isDemo: boolean;
   demo?: OccMapDemoResponse | null;
+  /** @nullable */
+  terminalCode?: string | null;
 }
 
 export interface OccMapFlightsResponse {
@@ -8018,6 +8020,7 @@ export type GetOccMapFlightsParams = {
 stationId: string;
 hoursBack?: number;
 hoursAhead?: number;
+suggestedStands?: boolean;
 };
 
 export type GetOccMasterDataParams = {
@@ -19516,7 +19519,9 @@ export const getGetOccMapFlightsUrl = (params: GetOccMapFlightsParams,) => {
  * @summary The ELEVANT flights of the station from `hoursBack` hours before now (0 to 24, default 2) to
 `hoursAhead` hours after it (1 to 36, default 12), and the legs of every aircraft on the ground now: one row
 per leg of a turnaround and per open proposal of the feed, with stable keys, phase, stand, recorded milestones and
-the demo clock. It changes only when OCC's planning does (`occ_planning`).
+the demo clock. It changes only when OCC's planning does (`occ_planning`). With `suggestedStands=true`
+(12 December 2026) an open proposal also carries the stand the import form preselects and the terminal the
+provider announced; without it the rows are the previous ones.
  */
 export const getOccMapFlights = async (params: GetOccMapFlightsParams, options?: RequestInit): Promise<OccMapFlightsResponse> => {
 

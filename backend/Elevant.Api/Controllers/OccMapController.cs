@@ -92,7 +92,9 @@ public sealed class OccMapController(GetOccAirPictureHandler airPicture, GetOccA
     /// The ELEVANT flights of the station from <c>hoursBack</c> hours before now (0 to 24, default 2) to
     /// <c>hoursAhead</c> hours after it (1 to 36, default 12), and the legs of every aircraft on the ground now: one row
     /// per leg of a turnaround and per open proposal of the feed, with stable keys, phase, stand, recorded milestones and
-    /// the demo clock. It changes only when OCC's planning does (<c>occ_planning</c>).
+    /// the demo clock. It changes only when OCC's planning does (<c>occ_planning</c>). With <c>suggestedStands=true</c>
+    /// (12 December 2026) an open proposal also carries the stand the import form preselects and the terminal the
+    /// provider announced; without it the rows are the previous ones.
     /// </summary>
     [HttpGet("flights", Name = "GetOccMapFlights")]
     [ProducesResponseType<OccMapFlightsResponse>(StatusCodes.Status200OK, "application/json")]
@@ -101,10 +103,12 @@ public sealed class OccMapController(GetOccAirPictureHandler airPicture, GetOccA
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<ActionResult<OccMapFlightsResponse>> GetFlights([FromQuery, BindRequired] Guid stationId,
-        [FromQuery] int? hoursBack, [FromQuery] int? hoursAhead, CancellationToken cancellationToken)
+        [FromQuery] int? hoursBack, [FromQuery] int? hoursAhead, [FromQuery] bool? suggestedStands,
+        CancellationToken cancellationToken)
     {
         if (!TryAccount(out var accountId)) return OccMapProblems.Unauthenticated(this);
-        var result = await flights.HandleAsync(accountId, stationId, hoursBack, hoursAhead, cancellationToken);
+        var result = await flights.HandleAsync(accountId, stationId, hoursBack, hoursAhead, suggestedStands == true,
+            cancellationToken);
         if (result.Failure is { } failure) return OccMapProblems.Of(this, failure);
 
         var data = result.Value!;
@@ -132,7 +136,8 @@ public sealed class OccMapController(GetOccAirPictureHandler airPicture, GetOccA
         flight.Demo is { } demo
             ? new OccMapDemoResponse(demo.DemoFlightId, demo.State, demo.Phase, demo.AppearAt, demo.TouchdownAt,
                 demo.OnBlockAt, demo.ScheduledOffBlockAt, demo.OffBlockAt, demo.TakeoffAt, demo.VanishAt)
-            : null);
+            : null,
+        flight.TerminalCode);
 
     private static OccMapAirportResponse Airport(OccMapAirportData airport) =>
         new(airport.IataCode, airport.IcaoCode, airport.Name, airport.Latitude, airport.Longitude);

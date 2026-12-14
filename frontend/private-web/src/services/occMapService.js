@@ -70,9 +70,14 @@ export function createRemoteOccMapAdapter({ client = defaultClient, clock = serv
     /** The air picture of the station, with up to eight trail points per aircraft (`short`) or none (`none`). */
     getAirPicture: ({ stationId, trails = 'short', signal } = {}) =>
       timed((api, options) => api.getOccAirPicture({ stationId, trails }, options), signal),
-    /** The map flights of the station in MAP_FLIGHTS_WINDOW (M3: 6 hours back, 12 ahead, for the long-haul legs). */
+    /**
+     * The map flights of the station in MAP_FLIGHTS_WINDOW (M3: 6 hours back, 12 ahead, for the long-haul legs), with
+     * `suggestedStands` (12 December 2026): the flights nobody imported come with the stand the import form suggests
+     * and the terminal the provider names (an API before it ignores the question and answers the rows it always did).
+     */
     getMapFlights: ({ stationId, signal } = {}) =>
-      timed((api, options) => api.getOccMapFlights({ stationId, ...MAP_FLIGHTS_WINDOW }, options), signal),
+      timed((api, options) => api.getOccMapFlights({ stationId, ...MAP_FLIGHTS_WINDOW, suggestedStands: true }, options),
+        signal),
     /** One aircraft's trail from the server's memory (its last segment, at most 600 points). */
     getAircraftTrack: ({ stationId, hex, signal } = {}) =>
       timed((api, options) => api.getOccAircraftTrack({ stationId, hex }, options), signal),
@@ -168,7 +173,8 @@ export function createSimulatedOccMapAdapter({ scenario = {}, now = () => Date.n
       const flights = answer(scenario.flights, { nowMs, stationId });
       if (flights === null) throw notFound();
       const data = { ...flights, stationId };
-      if (!isOccMapFlights(data, stationId)) throw malformed('map flights');
+      // Validated as the remote read asks: with the suggested stands and terminals (getMapFlights).
+      if (!isOccMapFlights(data, stationId, true)) throw malformed('map flights');
       return data;
     }),
     getAircraftTrack: ({ stationId, hex, signal } = {}) => {

@@ -8,9 +8,10 @@ import { interceptPath } from './pathBuilder.js';
 // The route of the chosen flight on the OCC map (PR M6, design E5), from its trajectory and its trail: the part flown
 // as observed (the ADS-B trail, solid), the part flown as estimated (from the origin airport, or since the signal was
 // lost: faint, «Trayecto estimado») and the part still to fly (dashed): for an arrival the approach, the runway, the
-// exit and the taxi route to its stand, or to the apron hold where it waits for one («Posición por asignar»); for a
-// departure its stand, the taxi route, the runway, the climb and the great circle to its destination (nothing while it
-// does not leave yet: only the stand it waits at). The split follows the aircraft. A trail is never joined across a
+// exit and the taxi route to its stand («Posición sugerida» when the API only suggests it), or to the apron hold where
+// it waits for one («Posición por asignar»); for a departure its stand (also «Posición sugerida» when only suggested),
+// the taxi route, the runway, the climb and the great circle to its destination (nothing while it does not leave yet:
+// only the stand it waits at). The split follows the aircraft. A trail is never joined across a
 // break, and no estimated part takes a detour along a plan the aircraft is not on. It is the one builder of the route:
 // traffic/routeFeatures.js feeds it what the map knows of the selection (PR M6, second part) and the route layers of
 // traffic/trafficLayers.js draw its parts. `[lng, lat]`, metres, epoch milliseconds. Pure: explicit '.js' imports, no
@@ -94,15 +95,72 @@ function windowOf(trajectory, line, departure) {
   return { fromM: 0, toM: end ? Math.min(line.lengthM, end.alongStartM) : line.lengthM };
 }
 
+// D13 (14 December 2026): «Seguir en 3D» rebuilds the followed flight's route up to 10 times a second (core/OccMap.jsx:
+// writeFrameRoute, at most every ANIMATED_ROUTE_MS and never every frame, CN-18; only at the ~9 frames a second
+// SwiftShader draws in the lab is that almost every frame), and each rebuild projected three points on the flight's
+// stretch (the aircraft, the first and the last observed point), slicing and measuring the stretch again and scanning
+// all of it each time. Per trajectory line (lineOf's: frozen, one per trajectory, so its identity is the key) the
+// measured stretch of each window is kept (one window per direction a row takes on it: two for a demo visit), and the
+// last PROJECTIONS_PER_LINE projections, keyed by the window and the point's exact coordinates (Object.is): the same
+// inputs give back the very numbers they gave. The first observed point changes only at a read and, played back, the
+// last one is the aircraft itself, so a rebuild scans the stretch once. A new or cloned trajectory has a line of its
+// own and starts empty; both caches are bounded and go with their trajectory.
+const WINDOWS_PER_LINE = 4;
+const PROJECTIONS_PER_LINE = 8;
+const windowsByLine = new WeakMap();
+const projectionsByLine = new WeakMap();
+
+const entriesOf = (cache, line) => {
+  let entries = cache.get(line);
+  if (entries === undefined) {
+    entries = [];
+    cache.set(line, entries);
+  }
+  return entries;
+};
+
+/** The stretch of `line` between `fromM` and `toM`, sliced and measured once per line and window. */
+function measuredWindow(line, fromM, toM) {
+  const windows = entriesOf(windowsByLine, line);
+  const kept = windows.find(entry => Object.is(entry.fromM, fromM) && Object.is(entry.toM, toM));
+  if (kept !== undefined) return kept.measured;
+  const measured = measurePolyline(slicePolyline(line, fromM, toM));
+  if (windows.length >= WINDOWS_PER_LINE) windows.shift();
+  windows.push({ fromM, toM, measured });
+  return measured;
+}
+
 /**
- * Where `point` projects on the line between `fromM` and `toM`: `{ alongM, distanceM }`, `alongM` in metres along the
- * whole line and `distanceM` how far the point is from that stretch.
+ * Where `point` projects on the line between `fromM` and `toM`: `{ alongM, distanceM }`, frozen, `alongM` in metres
+ * along the whole line and `distanceM` how far the point is from that stretch. The last PROJECTIONS_PER_LINE of a line
+ * are kept; the one used longest ago goes first.
  */
 function projectInWindow(line, point, { fromM, toM }) {
-  if (!(toM > fromM)) return { alongM: fromM, distanceM: haversineM(point, pointAlong(line, fromM).p) };
-  const hit = nearestOnPolyline(measurePolyline(slicePolyline(line, fromM, toM)), point);
-  if (hit === null) return { alongM: fromM, distanceM: Infinity };
-  return { alongM: clamp(fromM + hit.alongM, fromM, toM), distanceM: hit.distanceM };
+  if (!(toM > fromM)) return Object.freeze({ alongM: fromM, distanceM: haversineM(point, pointAlong(line, fromM).p) });
+  const [lng, lat] = point;
+  const projections = entriesOf(projectionsByLine, line);
+  const at = projections.findIndex(entry => Object.is(entry.lng, lng) && Object.is(entry.lat, lat)
+    && Object.is(entry.fromM, fromM) && Object.is(entry.toM, toM));
+  if (at >= 0) {
+    const entry = projections[at];
+    projections.splice(at, 1);
+    projections.push(entry);
+    return entry.projection;
+  }
+  const hit = nearestOnPolyline(measuredWindow(line, fromM, toM), point);
+  const projection = Object.freeze(hit === null ? { alongM: fromM, distanceM: Infinity }
+    : { alongM: clamp(fromM + hit.alongM, fromM, toM), distanceM: hit.distanceM });
+  if (projections.length >= PROJECTIONS_PER_LINE) projections.shift();
+  projections.push({ lng, lat, fromM, toM, projection });
+  return projection;
+}
+
+/**
+ * projectInWindow as it is, with what it keeps, for the test that compares it call by call with the calculation
+ * before D13 (flightRoute.test.js). Tests only.
+ */
+export function projectInWindowForTests(line, point, window) {
+  return projectInWindow(line, point, window);
 }
 
 /**
@@ -198,9 +256,19 @@ function untilAircraft(observed, aircraft) {
 }
 
 /**
+ * What a stand mark carries: the stand's code and, when the trajectory goes to (or leaves) the stand the API only
+ * suggests for a flight nobody imported (its `meta.standSuggested`, estimator.js), `labelKey: 'suggestedStand'`,
+ * «Posición sugerida» (12 December 2026): never drawn as a stand assigned to it.
+ */
+function standExtra(meta, standCode = meta.standCode ?? null) {
+  return meta.standSuggested === true ? { standCode, labelKey: 'suggestedStand' } : { standCode };
+}
+
+/**
  * The points marked on a trajectory, with how far along its line each lies: for an arrival the touchdown (where its
  * landing roll begins), the runway exit (where the roll ends and it turns off) and where it parks (`stand`, with its
- * code) or waits for a stand (`apronHold`, «Posición por asignar»); for a departure the stand it leaves.
+ * code) or waits for a stand (`apronHold`, «Posición por asignar»); for a departure the stand it leaves. A stand only
+ * suggested says so (standExtra).
  */
 function marksOf(trajectory, { fromM }, departure) {
   const legs = trajectory.legs;
@@ -209,7 +277,7 @@ function marksOf(trajectory, { fromM }, departure) {
   if (departure) {
     const start = legs.find(leg => leg.alongStartM >= fromM - JOIN_M && leg.part === 'taxiOut');
     if (start?.phase === 'pushback' && meta.standCode) {
-      marks.push({ mark: 'stand', point: start.path.coords[0], alongM: start.alongStartM, extra: { standCode: meta.standCode } });
+      marks.push({ mark: 'stand', point: start.path.coords[0], alongM: start.alongStartM, extra: standExtra(meta) });
     }
     return marks;
   }
@@ -224,7 +292,7 @@ function marksOf(trajectory, { fromM }, departure) {
   }
   const end = legs.find(leg => leg.part === 'parked');
   if (end?.phase === 'parked') {
-    marks.push({ mark: 'stand', point: end.path.coords[0], alongM: end.alongStartM, extra: { standCode: meta.standCode ?? null } });
+    marks.push({ mark: 'stand', point: end.path.coords[0], alongM: end.alongStartM, extra: standExtra(meta) });
   } else if (end?.phase === 'holding') {
     marks.push({
       mark: 'apronHold', point: end.path.coords[0], alongM: end.alongStartM,
@@ -236,13 +304,15 @@ function marksOf(trajectory, { fromM }, departure) {
 
 /**
  * The marks of a departure that does not leave yet: the stand it waits at (its wait of part 'parked' at a stand, with
- * the stand's code); none while it waits at an apron hold.
+ * the stand's code, and as suggested when it is: standExtra); none while it waits at an apron hold.
  */
 function waitingMarks(trajectory) {
   const wait = trajectory.legs.find(leg => leg.part === 'parked');
   const standCode = trajectory.meta?.standCode ?? null;
   if (wait?.phase !== 'parked' || !standCode) return [];
-  return [{ mark: 'stand', point: wait.path.coords[0], alongM: wait.alongStartM, extra: { standCode } }];
+  return [{
+    mark: 'stand', point: wait.path.coords[0], alongM: wait.alongStartM, extra: standExtra(trajectory.meta, standCode),
+  }];
 }
 
 /**
@@ -262,7 +332,9 @@ function waitingMarks(trajectory) {
  *   - 'remaining': from the aircraft to the end of its stretch: an arrival's stand centre or apron hold; a departure's
  *     climb and then the great circle to `destination` (else the trajectory's `meta.destination`).
  * - Points `{ id: '<flightKey>:mark:<mark>', part: 'mark', mark }` still ahead of the aircraft: 'touchdown',
- *   'runwayExit', 'stand' (`standCode`) and 'apronHold' (`labelKey: 'positionPending'`, `apronHoldId`).
+ *   'runwayExit', 'stand' (`standCode`; with `labelKey: 'suggestedStand'` when the trajectory's `meta.standSuggested`
+ *   says it is the stand the API only suggests for a flight nobody imported, 12 December 2026) and 'apronHold'
+ *   (`labelKey: 'positionPending'`, `apronHoldId`).
  * - A departure whose trajectory does not leave yet (no leg of part 'taxiOut' or 'climb': a demo visit imported and
  *   waiting at its stand until its off-block is known, plan «Ajustes» 2) has no stretch: no estimated or remaining
  *   part and no great circle, only the stand it waits at is marked ('stand', none at an apron hold). A caller that

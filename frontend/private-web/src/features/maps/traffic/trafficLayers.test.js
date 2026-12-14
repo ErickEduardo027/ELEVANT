@@ -10,8 +10,8 @@ import { ROUTE_PARTS } from './routeFeatures';
 import { buildSituation, toFlightsModel, toPictureModel } from './situationModel';
 import { ROUTE_SOURCE, TRAFFIC_SOURCE, TRAILS_SOURCE, trafficFeatures } from './trafficFeatures';
 import {
-  OUTSIDE_FILTER_OPACITY, ROUTE_LAYER_IDS, ROUTE_STYLE, TAG_DECLUTTER_UNTIL_ZOOM, TRAFFIC_GROUPS, TRAFFIC_LAYER_IDS,
-  WORLD_TRAFFIC_LAYER_ID, WORLD_TRAFFIC_ZOOM, trafficOverlay,
+  OUTSIDE_FILTER_OPACITY, ROUTE_LAYER_IDS, ROUTE_STYLE, SUGGESTED_STAND_WORDS_PLACES, TAG_DECLUTTER_UNTIL_ZOOM, TRAFFIC_GROUPS,
+  TRAFFIC_LAYER_IDS, WORLD_TRAFFIC_LAYER_ID, WORLD_TRAFFIC_ZOOM, trafficOverlay,
 } from './trafficLayers';
 
 const NOON = Date.parse(TRAFFIC_NOON);
@@ -212,6 +212,17 @@ describe('traffic layers (design E1 and E3)', () => {
     const words = properties => evaluate(marks, 'layout', 'text-field', properties).sections.map(section => section.text).join('');
     expect(words({ part: 'mark', mark: 'apronHold', label: 'Posición por asignar' })).toBe('Posición por asignar');
     expect(words({ part: 'mark', mark: 'touchdown' })).toBe('');
+    // Where the words sit: an apron hold's right of its ring, as always; a suggested stand's off the stand's own code,
+    // centred on the same point (review of 13 December 2026): below it, else above, else beside it.
+    const places = properties => evaluate(marks, 'layout', 'text-variable-anchor-offset', properties).values;
+    expect(places({ part: 'mark', mark: 'apronHold', labelKey: 'positionPending', label: 'Posición por asignar' }))
+      .toEqual(['left', [0.8, 0]]);
+    expect(places({ part: 'mark', mark: 'stand', standCode: 'B22', labelKey: 'suggestedStand', label: 'Posición sugerida' }))
+      .toEqual(['top', [0, 1.4], 'bottom', [0, -1.4], 'left', [2.2, 0], 'right', [-2.2, 0]]);
+    expect(places({ part: 'mark', mark: 'stand', standCode: 'A6' })).toEqual(['left', [0.8, 0]]);
+    expect(SUGGESTED_STAND_WORDS_PLACES).toEqual(['top', [0, 1.4], 'bottom', [0, -1.4], 'left', [2.2, 0], 'right', [-2.2, 0]]);
+    // The variable places replace the single anchor: MapLibre ignores text-anchor and text-offset beside them.
+    expect([marks.layout['text-anchor'], marks.layout['text-offset']]).toEqual([undefined, undefined]);
     // Which part each layer takes from a route of every kind.
     const route = [
       { part: 'flownObserved' }, { part: 'flownEstimated', labelKey: 'flownEstimated' }, { part: 'remaining' },

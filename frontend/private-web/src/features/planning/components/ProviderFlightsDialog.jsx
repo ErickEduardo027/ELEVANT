@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AircraftRegistryFacts from '../../aviation-reference/AircraftRegistryFacts';
 import { useAviationReferenceService } from '../../aviation-reference/AviationReferenceContext';
-import { providerArrivalStatusKey } from '../../dashboard/noc/boardModel';
+import { instantMs, providerArrivalStatusKey, providerRunwayHappened } from '../../dashboard/noc/boardModel';
 import { consoleMessages } from '../../dashboard/noc/consoleMessages';
 import TitledSelect from '../../../components/TitledSelect';
 import DisabledReason from '../../../components/DisabledReason';
@@ -40,22 +40,35 @@ function time(value, timeZone) {
 
 // The provider's runway time is the landing of an arrival and the take-off of a departure, never «real» (N23): it says
 // nothing of when the aircraft reached or left its stand. Still ahead, it is the provider's prediction (PAN-01, note of
-// 28 November 2026): «aterriza est.», never «aterrizó».
+// 28 November 2026): «aterriza est.», never «aterrizó». Gone by, it is «aterrizó» or «despegó» (green) only when the
+// same read no longer expects the flight (dashboard/noc/boardModel.js: providerRunwayHappened, ADR-0042 note of
+// 12 December 2026); while it still does (UA2122: «Expected» and its revised time 17:35Z after the runway time 15:21Z),
+// or when the provider's last read of it came before that time (a prediction nobody refreshed, judged at its
+// `lastSeenAt` as the API judges it), a neutral «pista 11:21 sin confirmar».
+function runwayText(item, nowMs, timeZone) {
+  const runwayAt = instantMs(item.runwayAt ?? null);
+  if (runwayAt === null) return null;
+  const departure = item.direction === 'Departure';
+  const at = time(item.runwayAt, timeZone);
+  if (runwayAt > nowMs) return { text: `${departure ? 'despega est.' : 'aterriza est.'} ${at}` };
+  if (providerRunwayHappened(item, nowMs)) {
+    return { text: `${departure ? 'despegó' : 'aterrizó'} ${at}`, className: 'text-status-success' };
+  }
+  return { text: `pista ${at} sin confirmar` };
+}
+
 function Times({ item, timeZone }) {
-  const runwayAt = item.runwayAt ? new Date(item.runwayAt).getTime() : Number.NaN;
-  const ahead = Number.isFinite(runwayAt) && runwayAt > new Date().getTime();
-  let runwayWords = item.direction === 'Departure' ? 'despegó' : 'aterrizó';
-  if (ahead) runwayWords = item.direction === 'Departure' ? 'despega est.' : 'aterriza est.';
+  const runway = runwayText(item, new Date().getTime(), timeZone);
   return <span>
     {time(item.scheduledAt, timeZone)}
     {item.revisedAt && item.revisedAt !== item.scheduledAt && <span className="text-status-warning"> → {time(item.revisedAt, timeZone)}</span>}
-    {item.runwayAt && <span className={ahead ? undefined : 'text-status-success'}>
-      {' · '}{runwayWords} {time(item.runwayAt, timeZone)}</span>}
+    {runway && <span className={runway.className}>{` · ${runway.text}`}</span>}
   </span>;
 }
 
 // What the provider reports of an arrival, in the words the console's board gives its phase (N22): «Aterrizó», never
-// «Arrived» (dashboard/noc/boardModel.js, providerArrivalStatusKey). Every gate reads as the map draws a stand (N27):
+// «Arrived» (dashboard/noc/boardModel.js, providerArrivalStatusKey), and «Aterrizó» by its runway time only as Times
+// says «aterrizó» (providerRunwayHappened). Every gate reads as the map draws a stand (N27):
 // a demo arrival's, its stand's code, reads «Puerta A1», never «Puerta A01», and a provider's «B03» reads «B3».
 function Details({ item }) {
   return <span className="block text-xs text-text-secondary-light dark:text-text-secondary-dark">

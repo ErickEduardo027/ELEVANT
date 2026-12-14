@@ -100,6 +100,38 @@ public sealed class OccMapFlightsHandlerTests
         Assert.Equal(requests, store.Requests.Count);
     }
 
+    /// <summary>
+    /// 12 December 2026: the open proposals' suggested stands and announced terminals reach the reader that asks for them
+    /// (whatever its map permission); the one that does not gets the previous rows, a demo flight's stand included.
+    /// </summary>
+    [Fact]
+    public async Task TheSuggestedStandsAndTerminalsComeOnlyWhenAsked()
+    {
+        var airline = new OccMapAirlineData(Guid.Parse("30000000-0000-7000-8000-000000000001"), "Demo Airlines", "ZZ", "DZZ");
+        OccMapFlightData Open(string number, string? suggested, string? terminal, bool demo = false) =>
+            new($"p:{Guid.CreateVersion7(Now):D}", $"p:{Guid.CreateVersion7(Now):D}", Guid.CreateVersion7(Now), null, null,
+                "Arrival", number, null, airline, null, Now.AddMinutes(30), null, null, null, MapFlightPhases.Scheduled,
+                "Expected", null, false, null, null, suggested, [], demo, null, terminal);
+        var store = new Store();
+        store.Data = store.Data! with
+        {
+            Flights = [Open("ZZ425", "B02", "B"), Open("ZZ999", null, null), Open("ZZ001", "A03", null, demo: true)],
+        };
+        var handler = new GetOccMapFlightsHandler(new Resolver(Member("operations.dashboard.read")), store,
+            new FixedClock(Now));
+
+        var asked = await handler.HandleAsync(AccountId, PuntaCana, null, null, suggestedStands: true, Ct);
+        Assert.Same(store.Data, asked.Value);
+
+        var previous = (await handler.HandleAsync(AccountId, PuntaCana, null, null, Ct)).Value!;
+        Assert.Equal([(null, null), (null, null), ("A03", null)],
+            previous.Flights.Select(flight => (flight.SuggestedStandCode, flight.TerminalCode)));
+        Assert.Equal(store.Data.Flights.Select(flight => flight.FlightKey), previous.Flights.Select(flight => flight.FlightKey));
+        // Nothing to take away: the same rows.
+        var plain = store.Data with { Flights = [store.Data.Flights[1], store.Data.Flights[2]] };
+        Assert.Same(plain, GetOccMapFlightsHandler.WithoutSuggestions(plain));
+    }
+
     /// <summary>AVIAM internal staff of Operations with the given permissions, Punta Cana and Santo Domingo in scope.</summary>
     private static ActorContext Member(params string[] permissions) => new(AccountId, "occ.planner@example.test", "OCC Planner",
         [new ActorRole(Guid.Parse("41000000-0000-7000-8000-000000000001"), "ADMIN_OCC", "Admin OCC", PortalKind.BackOffice,

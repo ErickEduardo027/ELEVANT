@@ -142,6 +142,13 @@ describe('map selection in the URL', () => {
     expect(relatedEntities({ kind: 'stand', id: 'b021' }, { flights: FLIGHTS, stands: [] }))
       .toEqual({ standCode: 'B21', flightKey: 'l:leg-arr' });
     expect(relatedEntities({ kind: 'stand', id: 'A5' }, { flights: FLIGHTS }).flightKey).toBe('p:prop-arr');
+    // 12 December 2026: a real flight nobody imported, on the stand the API suggests for it (suggestedStands), is related
+    // both ways as the map draws it there (kinematics/estimator.js plannedStandOf), as a demo flight is.
+    const real = [{ ...FLIGHTS[0], flightKey: 'p:ua2122', proposalId: 'ua2122', visitKey: 'p:ua2122', isDemo: false,
+      suggestedStandCode: 'B22', terminalCode: 'B' }];
+    expect(relatedEntities({ kind: 'flight', id: 'p:ua2122' }, { flights: real }))
+      .toEqual({ standCode: 'B22', flightKey: 'p:ua2122' });
+    expect(relatedEntities({ kind: 'stand', id: 'B22' }, { flights: real }).flightKey).toBe('p:ua2122');
     expect(relatedEntities({ kind: 'stand', id: 'B30' }, { flights: FLIGHTS })).toEqual({ standCode: 'B30', flightKey: null });
     expect(relatedEntities({ kind: 'aircraft', id: 'a1b2c3' }, { flights: FLIGHTS })).toEqual({ standCode: null, flightKey: null });
     expect(relatedEntities({ kind: 'stand', id: '  ' }, { flights: FLIGHTS })).toEqual({ standCode: null, flightKey: null });
