@@ -837,7 +837,12 @@ nota del 12 de diciembre de 2026 de
 [ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md)): una hora de
 pista pasada dice «Aterrizó» solo si la misma lectura del proveedor ya no espera
 el vuelo, juzgada en el instante de esa lectura (un vuelo demo, ahora). Si no,
-el estado sale de la palabra del proveedor, como arriba.
+el estado sale de la palabra del proveedor, como arriba. La hora de pista del
+renglón sigue la misma regla y reemplaza lo que dice el hallazgo N23 de abajo:
+«aterrizó 11:21», en verde, solo cuando el aterrizaje ocurrió; «aterriza est.
+11:21» mientras la hora está por delante; y «pista 11:21 sin confirmar» cuando
+pasó sin que la lectura lo confirme, como en UA2122. En una salida dice
+«despegó» y «despega est.».
 
 *Posterior al commit verificado (hallazgo N23, 19 de noviembre de 2026):* la
 hora de pista que informa el proveedor (`runwayAt`) ya no se rotula «real»,
@@ -3971,8 +3976,8 @@ espera de plataforma de la calle de rodaje D.
   ([estimación](../../frontend/private-web/src/features/maps/kinematics/estimator.js),
   [movimiento](../../frontend/private-web/src/features/maps/traffic/motionStore.js)).
   Una llegada sin importar rueda a su posición sugerida y se estaciona allí. Su
-  bloque dice «Posición sugerida B22 · sin importar», y su salida sale de esa
-  posición. Sin sugerencia, espera en la espera de plataforma de su terminal
+  bloque lo dice en la línea de la posición («Posición sugerida B22») y con la
+  etiqueta «Sin importar», y su salida sale de esa posición. Sin sugerencia, espera en la espera de plataforma de su terminal
   (la B lleva a la de la terminal B). La web pide siempre `suggestedStands`:
   una API anterior lo ignora.
 - **En tierra solo con un aterrizaje confirmado.** Una llegada real se dibuja
@@ -3984,6 +3989,9 @@ espera de plataforma de la calle de rodaje D.
   dice «Aterrizaje sin confirmar · programado 11:30» (o «· estimado HH:MM»),
   desde 20 minutos antes de esa hora, en vez de «Sin posición todavía»
   ([bloque del vuelo](../../frontend/private-web/src/features/maps/ui/FlightDataBlock.jsx)).
+  Una llegada que las pantallas vieron aterrizar por ADS-B ya tiene el
+  aterrizaje confirmado: cuando termina su estimación, su bloque dice «Sin
+  posición todavía», no «Aterrizaje sin confirmar».
 - **10 minutos en la espera, siempre.** Hacia una espera de plataforma el
   rodaje ya no se ajusta a la hora en posición: el avión rueda a su velocidad
   habitual y espera allí 10 minutos como máximo.
@@ -3998,7 +4006,18 @@ espera de plataforma de la calle de rodaje D.
   posición en la ruta del vuelo elegido dice «Posición sugerida» cuando la
   posición es solo sugerida, a la llegada y en la salida que sale de ella
   ([ruta](../../frontend/private-web/src/features/maps/kinematics/flightRoute.js)).
-  Una posición asignada sigue sin palabras.
+  Una posición asignada sigue sin palabras. Las palabras se apartan del código
+  de la posición, que el mapa dibuja en el mismo punto: debajo, si no arriba,
+  si no a un lado. Junto al anillo, como las de la espera, el código las tapaba
+  y el mapa las quitaba donde dibuja los códigos (revisión del 13 de diciembre
+  de 2026,
+  [capa](../../frontend/private-web/src/features/maps/traffic/trafficLayers.js)).
+- **Restaurar con la misma regla (13 de diciembre de 2026).** La API da por
+  pasado un vuelo cuando su hora de pista ocurrió según la regla, o cuando pasó
+  la más tardía de sus horas de pista y revisada (sin ninguna, la programada).
+  UA2122 descartado se veía «Programado» en «Descartadas», pero «Restaurar»
+  respondía «Ese vuelo ya pasó»; ahora se restaura hasta su hora revisada
+  ([almacén](../../database/DevelopmentDB/Elevant.Persistence/Integration/EfOccFlightFeedStore.cs)).
 - **Lo que no cambia.** Dos llegadas confirmadas sin posición ni sugerencia
   que llegan a la misma espera con menos de 10 minutos de diferencia todavía
   comparten ese punto, como mucho mientras se solapan sus dos esperas.

@@ -596,8 +596,12 @@ de solo lectura.
   `fix/posicion-sugerida-y-aterrizaje-confirmado`, sin desplegar):* con
   `suggestedStands=true` cada propuesta abierta trae la posición que sugiere
   «Importar vuelos». Esa posición depende de las propuestas leídas y de las
-  posiciones de los vuelos importados, y todo eso cambia con escrituras que ya
-  anuncian `occ_planning`. No hay pista nueva
+  posiciones de los vuelos importados, que cambian con escrituras que ya
+  anuncian `occ_planning`. También depende del instante de la lectura: una
+  llegada aterrizada sin salida retiene su posición mientras pasa el tiempo, y
+  el lote empieza dos días antes de hoy. Ese cambio sin escritura lo recoge el
+  sondeo de seguridad de 60 s, como las fases que dependen de la hora
+  (revisión del 13 de diciembre de 2026). No hay pista nueva
   ([ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md), nota de
   esa fecha).
 - **Desde M5, M6 y U3:** en A3 ninguna pantalla leía `occ/map`. Desde el PR M5

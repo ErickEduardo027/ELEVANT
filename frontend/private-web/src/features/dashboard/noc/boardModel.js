@@ -288,9 +288,10 @@ export function providerRunwayHappened(item, nowMs = null) {
 /**
  * The status key (consoleMessages `status.*`) of an arrival the feed proposes, by what the provider reports, so that
  * «Importar vuelos» (planning/components/ProviderFlightsDialog.jsx) names it as the board names its phase, never in
- * the provider's words (N22). Its runway time (`runwayAt`) says `landed` only when that landing happened at `nowMs`
- * (providerRunwayHappened: gone by, and the same read no longer expects the flight; ADR-0042, note of 12 December
- * 2026). Otherwise (no runway time, one still ahead, or one gone by that the read still expects, as UA2122's) the
+ * the provider's words (N22). Its runway time (`runwayAt`) says `landed` only when that landing happened
+ * (providerRunwayHappened: gone by at the provider read that sent it, never later than `nowMs`, and the same read no
+ * longer expects the flight; ADR-0042, note of 12 December 2026). Otherwise (no runway time, one still ahead of that
+ * read, or one gone by that the read still expects, as UA2122's) the
  * provider's word (`providerStatus`), in any case and without the spaces around it, gives the phase the server gives a
  * map flight (MapFlightPhases.cs) and the board's status for that phase: Expected, Unknown, CheckIn, Boarding,
  * GateClosed and Delayed, or no word, `scheduled`; Departed and EnRoute `enroute`; Approaching `approaching`; Arrived

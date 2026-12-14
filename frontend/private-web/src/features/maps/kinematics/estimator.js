@@ -229,6 +229,8 @@ const textOf = value => (typeof value === 'string' && value.trim() !== '' ? valu
  * The stand code a map flight row is planned to (12 December 2026, CM425 and UA2122 at PUJ): its assigned stand, else,
  * for a flight nobody imported, the stand the API suggests for it (the one the import form preselects, CN-28; its
  * paired departure carries its arrival's; a demo flight's gate), else `null`. `{ code, suggested }`, frozen, or `null`.
+ * A demo flight is drawn by its own clock (kinematics/demoProfile.js), which takes a stand only once it is imported: one
+ * nobody imported waits at the apron hold («Posición por asignar»), never at its gate («Posición sugerida»).
  */
 export function plannedStandOf(row) {
   const assigned = textOf(row?.stand?.code);
