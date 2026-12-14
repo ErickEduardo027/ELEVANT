@@ -596,10 +596,9 @@ internal sealed class EfOccFlightFeedStore(
             return RestoreFailed(OccFlightFeedFailure.Conflict, "flight_proposal_not_dismissed");
         if (Version(proposal.RowVersion) != expectedVersion) return RestoreFailed(OccFlightFeedFailure.Conflict, "version_conflict");
         var now = Now();
-        // Only while the flight has not passed: its runway, revised or scheduled time is still ahead. A dismissed demo
-        // leg (ADR-0041) belongs to a flight that was cancelled or is over: it never comes back.
-        if (proposal.Provider == DemoFlightProvider.Name ||
-            (proposal.RunwayAt ?? proposal.RevisedAt ?? proposal.ScheduledAt) <= now)
+        // Only while the flight has not passed (Passed). A dismissed demo leg (ADR-0041) belongs to a flight that was
+        // cancelled or is over: it never comes back.
+        if (proposal.Provider == DemoFlightProvider.Name || Passed(proposal, now))
             return RestoreFailed(OccFlightFeedFailure.Conflict, "flight_proposal_passed");
         if (await FlightFeedVisibility.NotInForceAirlines(context, proposal.StationId)
                 .AnyAsync(id => id == proposal.AirlineId, cancellationToken))
@@ -782,6 +781,21 @@ internal sealed class EfOccFlightFeedStore(
     private static DateTimeOffset? ActualRunwayAt(ExternalFlightProposal proposal, DateTimeOffset now) =>
         ProviderRunwayTimes.Actual(proposal.Direction, proposal.ProviderStatus, proposal.RevisedAt, proposal.RunwayAt,
             JudgedAt(proposal, now));
+
+    /// <summary>
+    /// Whether a proposal's flight has passed, so a dismissed one no longer comes back (2-N36): its runway event happened
+    /// (<see cref="ActualRunwayAt"/>, the rule the map, the import and the sync apply), or the latest time the provider
+    /// still expects it at has gone by: the later of its runway and revised times, else the scheduled one. A runway time
+    /// gone by while the same read expects the flight later is not its passing (ADR-0042, note of 12 December 2026, and
+    /// the review of 13 December: UA2122, «Expected» with runway 15:21Z and revised 17:35Z, could not be restored at
+    /// 15:48Z while «Importar vuelos» showed it still expected).
+    /// </summary>
+    private static bool Passed(ExternalFlightProposal proposal, DateTimeOffset now) =>
+        ActualRunwayAt(proposal, now) is not null ||
+        (Later(proposal.RunwayAt, proposal.RevisedAt) ?? proposal.ScheduledAt) <= now;
+
+    private static DateTimeOffset? Later(DateTimeOffset? first, DateTimeOffset? second) =>
+        first is { } a && second is { } b ? (a >= b ? a : b) : first ?? second;
 
     private static bool Allowed(ActorContext? actor, string permission) =>
         actor is not null && actor.HasPermission(permission) &&
