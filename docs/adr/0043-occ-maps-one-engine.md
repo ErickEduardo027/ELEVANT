@@ -2247,7 +2247,22 @@ Nada cambia en el bucle de cuadros, las cámaras, la reproducción, la telemetr�
 | `pointToPolylineM` sobre la línea de la llegada (1 046 vértices) | 0,928 ms (0,917 a 0,931) | 0,398 ms (0,384 a 0,400) | 0,387 ms (0,385 a 0,388) |
 | `routeAt` del laboratorio | 4,343 ms (4,329 a 4,357) | 2,736 ms (2,705 a 2,737) | 0,933 ms (0,912 a 0,969) |
 
-En el laboratorio de desarrollo cada reconstrucción costaba de 11 a 13 ms, casi tres veces lo que en Node. Cuánto baja allí lo dirá la medición pendiente.
+Con el perfilador de CPU, en el laboratorio de desarrollo cada reconstrucción costaba de 11 a 13 ms, casi tres veces lo que en Node; con esta rama, de 3 a 4 ms (abajo).
+
+**La medición en el laboratorio (14 de diciembre).** Development (`15631ca7`) frente a esta rama con F1 y F2 sobre esa misma base (antes de llevarla sobre `071557b3`, #283), una corrida de cada una por turno en la misma sesión, con SwiftShader y `next dev`, y con los dos servicios de la laptop ocupando cerca de 1,8 núcleos en todas las corridas. Sin el perfilador corrieron `map-lab.follow3d.spec.mjs -g 'keeps the frame budget'` con `OCC_FLUENCY_REPORT_ONLY=1`, tres veces cada versión, y una copia desechable con las mismas ventanas y un observador de `long-animation-frame` (`zz-loaf-follow3d`), dos veces cada una (la primera corrida de cada lado no llegó a empezar: la copia tenía un error de sintaxis). Con el perfilador de CPU corrieron dos pruebas desechables (`zz-perfil-follow3d` y `zz-perfil-follow3d-rt`), dos veces cada versión en cada una. `map-lab.follow3d-profile.spec.mjs` no se usó. Siguiendo en 3D y sin el perfilador, mediana de las cinco corridas de cada versión y, entre paréntesis, la menor y la mayor:
+
+| Siguiendo en 3D | Development (`15631ca7`) | Esta rama |
+| --- | --- | --- |
+| Tiempo bloqueado (ms por minuto) | 3 500 (2 250 a 5 957) | 326 (191 a 695) |
+| Tiempo de bloqueo total, TBT (ms por minuto) | 663 (308 a 2 207) | 42 (27 a 96) |
+| Tareas largas en 20 s | 19 (13 a 25) | 2 (1 a 4) |
+| Cuadros por segundo | 8,7 (8,4 a 9,0) | 8,8 (8,6 a 8,8) |
+| Cuadro p95 (ms) | 146,6 (137,9 a 192,6) | 140,3 (138,1 a 179,2) |
+
+- El tiempo bloqueado al seguir baja un 91 %, y la mediana de la rama queda por debajo de los 1 065 y 1 208 ms por minuto del 2 de diciembre. Los cuadros por segundo y el p95 del cuadro no cambian.
+- Sin seguir (la misma escena, con la reproducción y la ruta del vuelo elegido, sin «Seguir en 3D»), el tiempo bloqueado baja de una mediana de 484 a 0 ms por minuto: la ruta del vuelo elegido también se rehace en 2D.
+- Con el perfilador de CPU, `routeAt` ocupaba al seguir unos 1 480 ms cada 20 s en Development y unos 285 en la rama (medianas de cuatro corridas de cada una: de 1 325 a 1 547 y de 250 a 341), de 11 a 13 ms por llamada frente a 3 a 4. El perfilador toma una muestra por milisegundo y en la rama ve menos llamadas (de 76 a 86 frente a 117 a 127): las más cortas pueden caer entre dos muestras. Con el perfilador, Development tuvo de 3 a 5 tareas largas al seguir y la rama ninguna.
+- La medición es sobre `15631ca7`: la rama ya va sobre `071557b3`, y lo que trae #283 (`motionStore.js`, `FlightDataBlock.jsx` y las marcas de posición sugerida de la ruta) no se midió con ella.
 
 **Lo que se descartó.** Las cifras de esta lista salen de las corridas del 13, con el perfilador de CPU.
 - *Rehacer la ruta menos veces (subir `ANIMATED_ROUTE_MS` o `ROUTE_MOVE_PX` en 3D).* El corte de la ruta quedaría visiblemente detrás del avión dibujado: a 40 m/s, 250 ms son unos 10 m, de 18 a 33 px al zoom de seguir. La ruta debe empezar donde el cuadro dibuja el avión; lo que baja es el coste de cada reconstrucción.
@@ -2259,6 +2274,5 @@ En el laboratorio de desarrollo cada reconstrucción costaba de 11 a 13 ms, casi
 - *#275 y #279 como causa.* De `90fbbbf4` (#274) a `b6214ab1` el hilo principal suma 38 ms cada 20 s, dentro del ruido, y los archivos del camino de seguir son idénticos.
 
 **Lo que falta.**
-- *La medición en el laboratorio.* Development (`15631ca7`) frente a esta rama, en corridas alternas de una misma sesión con la máquina libre (el perfil de `map-lab.follow3d-profile.spec.mjs` y `map-lab.follow3d.spec.mjs`, «keeps the frame budget»). Está pendiente y la llena un paso posterior; hasta entonces, las cifras de esta rama son las de Node y las pruebas.
-- *F3: el panel fuera del cuadro.* Pasar la notificación del panel de «Seguir en 3D» a la tarea siguiente, y guardar sus dos `Intl.NumberFormat`, no se hizo. Se decidirá con esa medición: solo si después de F1 y F2 siguen apareciendo tareas largas con el dibujo del panel.
+- *F3: el panel fuera del cuadro.* Pasar la notificación del panel de «Seguir en 3D» a la tarea siguiente, y guardar sus dos `Intl.NumberFormat`, no se hizo. Se decidirá con la medición en el laboratorio: solo si después de F1 y F2 siguen apareciendo tareas largas con el dibujo del panel.
 - *Fuera del laboratorio.* No se midió en un build de producción, en una GPU real, en Monitoreo con tráfico real ni en el VPS. Una llegada con un plan más largo (desde un origen lejano) sigue recorriendo toda su línea una vez por reconstrucción, y no se midió si basta.
