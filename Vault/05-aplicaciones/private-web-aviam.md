@@ -3836,8 +3836,36 @@ con esta reproducción aparecieron tres defectos. Esta rama los corrige:
   sin volver a empezar, y el vuelo que era deja de dibujarse quieto donde lo
   perdió, ni la salida de su escala por su plan. Si el avión sigue en tierra
   en el puesto de ese vuelo, el vuelo lo sigue dibujando allí, sin parpadear.
-  Si el vuelo aún no ocurrió, se sigue dibujando. Un vuelo seleccionado que
-  deja de dibujarse así todavía deja de seguirse sin aviso.
+  Si el vuelo aún no ocurrió, se sigue dibujando. Hasta el 11 de diciembre de
+  2026, un vuelo seleccionado que dejaba de dibujarse así dejaba de seguirse
+  sin aviso. En la rama `fix/seguir-avion-que-cambia`, sin desplegar,
+  «Seguir» y «Seguir en 3D» pasan la selección una sola vez al avión con su
+  nombre nuevo, también en Monitoreo de vuelos, que elige los vuelos por su
+  tramo. Siguen sin volver a encuadrarlo ni reiniciar la cámara: en 2D se
+  conservan el zoom y la inclinación, y en 3D la vista y la órbita. Un aviso lo
+  dice: «ZZ161 ya no tiene avión emparejado: sigues a su avión, ahora
+  ZZZ161.». Nunca pasa con un vuelo demo ni mientras el vuelo sigue dibujado.
+  Si el emparejamiento oscila y devuelve el avión al vuelo anterior, la
+  selección vuelve a él; cada cambio se avisa una sola vez. Desde la segunda
+  revisión (12 de diciembre de 2026, misma rama, sin desplegar), solo pasa la
+  selección un seguimiento que ya tuvo dibujado ese avión: recargar el vuelo
+  anterior o volver a elegirlo espera su posición con el aviso de siempre, sin
+  vueltas. El aviso del paso sale cuando la página toma la selección nueva; si
+  no la toma en 2 s, el vuelo espera como antes. Y ya no aparece ni un instante
+  «El vuelo elegido no tiene posición en el mapa…» al cambiar el nombre. En la
+  revisión de esa ronda (misma rama, sin desplegar, probada en vitest y de
+  nuevo con la escena de laboratorio, 8 de 8 en cada tema): si la
+  lectura trae el avión con su nombre nuevo pero el mapa no lo dibuja, el mapa
+  dice que el vuelo espera su posición; solo cuenta el avión dibujado mientras
+  se sigue, y un clic en otro vuelo que aún no se ha mostrado nunca se deshace.
+  Está probado con pruebas unitarias del mapa, con la pantalla real de Monitoreo de
+  vuelos en vitest y en el navegador con las escenas de laboratorio
+  `airfield-follow-handoff-other`, `airfield-follow-handoff-next` y sus
+  variantes en 3D (`map-lab.follow-fluency-handoff.spec.mjs`, 8 de 8 en cada
+  tema, con dibujo por software). Allí la cámara se movió en todos los
+  cuadros, con pasos de 1,26 px como máximo en 2D y 4,68 px en 3D, sin
+  paradas, y el avión nunca se dibujó dos veces. No se probó en el VPS ni con
+  una GPU real.
 - **Una carrera de despegue cuyos puntos no traen rumbo** ya no se lee como un
   salto.
 - **Un avión cuya señal vuelve lejos** aparece de golpe en el sitio nuevo, en

@@ -4,7 +4,7 @@ import { haversineM } from '../airport/geo';
 import { PLAYBACK } from '../kinematics/handoff';
 import { TRAFFIC_FLIGHT_KEY as KEY, TRAFFIC_NOON, TRAFFIC_STATION_ID } from '../testing/trafficFixtures';
 import { createMotionStore } from '../traffic/motionStore';
-import { LAB_SCENES, PLAYBACK_BUSY_SCENE, PLAYBACK_SCENE, findLabScene } from './playbackScenes';
+import { HANDOFF_SCENES, LAB_SCENES, PLAYBACK_BUSY_SCENE, PLAYBACK_SCENE, findLabScene } from './playbackScenes';
 import { SCENES, findScene } from './scenes';
 import {
   FEED_SCENARIOS, PLAYBACK_AIR, PLAYBACK_BUSY, PLAYBACK_FEED, PLAYBACK_HEX, PLAYBACK_IDS, PLAYBACK_TAXI, feedScenarioAt,
@@ -32,7 +32,7 @@ const fixOf = (read, hex) => read.picture.aircraft.find(item => item.hex === hex
 
 describe('the playback scene of the map lab (airfield-playback)', () => {
   it('follows the scenes of scenes.js, on the airfield view with the taxiing aircraft chosen, read every 2 s', () => {
-    expect(LAB_SCENES).toEqual([...SCENES, PLAYBACK_SCENE, PLAYBACK_BUSY_SCENE]);
+    expect(LAB_SCENES).toEqual([...SCENES, PLAYBACK_SCENE, PLAYBACK_BUSY_SCENE, ...HANDOFF_SCENES]);
     expect(new Set(LAB_SCENES.map(scene => scene.id)).size).toBe(LAB_SCENES.length);
     expect(findLabScene('airfield-playback')).toBe(PLAYBACK_SCENE);
     expect(findLabScene('ramp-states')).toBe(findScene('ramp-states'));

@@ -4,6 +4,7 @@ import {
   forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState,
 } from 'react';
 import * as maplibre from 'maplibre-gl';
+import { useSearchParams } from 'next/navigation';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '../../../styles/occ-map.css';
 import { useTranslation } from '../../../i18n/LanguageScope';
@@ -65,6 +66,7 @@ import {
 } from '../traffic/trafficFeatures';
 import { WORLD_TRAFFIC_ZOOM, trafficOverlay } from '../traffic/trafficLayers';
 import { sameTrailTips, trailTips, withTrailTips } from '../traffic/trailStore';
+import { followHandoff, followSelectionKey, handoffLanded } from './followHandoff';
 import {
   SATELLITE_KEYS, SATELLITE_SOURCES, SIGMET_LAYER_IDS, STATION_LAYER_IDS, WIND_FEATURE_ID, WIND_LAYER_IDS, WIND_SOURCE,
   loopBandAt, loopPinnedOf, satelliteTiles, wantedImagery, wantedRegional, weatherLayerNotes, weatherOnScreen, weatherOverlay, windFeatures,
@@ -291,6 +293,10 @@ const FOLLOWED_MARKS_PX = ROUTE_MOVE_PX;
 // camera is where follow mode wants it.
 const FOLLOW_MARGIN_PX = 24;
 const FOLLOW_NOTICE_MS = 8_000;
+// D11, round 2 (12 December 2026): how long the map follows the aircraft it handed «Seguir» over to while the page has
+// not chosen it (onSelect). A page that takes it does so within a frame or two; one that ignores it gets its own
+// selection back, and the follow waits for that flight as it did before (SEG-07).
+const FOLLOW_HANDOFF_LAND_MS = 2_000;
 const FOLLOW_ON_SCREEN_MS = 1_000;
 const FOLLOW_SETTLED = Object.freeze({ px: 0.5, zoom: 0.01, pitch: 0.1 });
 const FOLLOW_OFF = Object.freeze({
@@ -1003,6 +1009,8 @@ const OccMapView = forwardRef(function OccMapView({
   const views = useMemo(() => Object.freeze(viewsKey === '' ? [...shownViews] : viewsKey.split(',')),
     [viewsKey, shownViews]);
   const { view: urlViewAny, terminal: urlTerminalAny, setView, follow: urlFollow, setFollow } = useMapSelection();
+  // Review of D11, round 2: the query this render shows (handOverFollow: a URL written since may have chosen another).
+  const renderedQuery = useSearchParams().toString();
   const urlView = urlViewAny !== null && views.includes(urlViewAny) ? urlViewAny : null;
   const urlTerminal = urlView === null ? null : urlTerminalAny;
   const [store] = useState(() => createViewStore(initialSnapshot(basemap)));
@@ -1027,9 +1035,26 @@ const OccMapView = forwardRef(function OccMapView({
   const followAvailable = snapshot.motion.available && snapshot.engineStatus !== 'unavailable';
   const canFollow = followAvailable && followedId !== null;
   const followingNow = followAvailable && urlFollow === true;
+  // D11, round 2: the map has handed the follow over (onSelect) and the page's selection has not landed yet: the flight
+  // the selection still names is not «waiting for a position» meanwhile, the map follows its aircraft.
+  const [handoffPending, setHandoffPending] = useState(false);
+  // D11, round 2 (12 December 2026, measured in the map lab): the selection whose aircraft this follow has had drawn
+  // (applied.followSeen, which the writes keep; here for the render), and whether the read in hand already hands it
+  // over: the render that brings the read without the followed flight comes before the write that hands the follow
+  // over, and said for that moment that the flight waited for a position.
+  const [followSeenKey, setFollowSeenKey] = useState(null);
+  // Review of round 2: the selection a write found it could not hand over (applied.handoffMiss: the read names the
+  // aircraft its flight goes on as, the motion does not draw it). The render reads the read's aircraft, the write the
+  // ones the motion draws: from that write on the flight waits for a position, and the map says so (SEG-07).
+  const [handoffMissKey, setHandoffMissKey] = useState(null);
+  const handoffAhead = followingNow && followedId === null && followSeenKey !== null && followSeenKey === selectionKey
+    && handoffMissKey !== selectionKey
+    && followHandoff({ selection, drawn: trafficAircraft, flights, trafficFlights: traffic?.flights,
+      aircraftOfFlight: typeof traffic?.motion?.aircraftOfFlight === 'function'
+        ? key => traffic.motion.aircraftOfFlight(key) : null }) !== null;
   // SEG-07: following a chosen flight or aircraft the traffic, once read, does not draw: the map says it waits for it.
   const followWaits = followingNow && followedId === null && snapshot.motion.dataAt != null
-    && (selection?.kind === 'flight' || selection?.kind === 'aircraft');
+    && (selection?.kind === 'flight' || selection?.kind === 'aircraft') && !handoffAhead;
   const [followNotice, setFollowNotice] = useState(null);
   // M4: a «Seguir en 3D» waiting for its selection (startFollow3dOn below).
   const pendingFollow3dRef = useRef(null);
@@ -1272,7 +1297,7 @@ const OccMapView = forwardRef(function OccMapView({
     Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true,
       regionalFrozenAt: frozenAt });
     // Follow mode (PR M6): what the URL says and how to change it.
-    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey,
+    Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey, renderedQuery,
       followWritten: written === (urlFollow === true) ? null : written });
     // The 3D aircraft (PR M7): whether they are on, and how the page or the browser changes it.
     Object.assign(latest.current, { pitchModeProp, onPitchModeChange, aircraft3dOptions: aircraft3dOptions ?? null });
@@ -1353,6 +1378,21 @@ const OccMapView = forwardRef(function OccMapView({
     engineRef.current?.setCameraLimits({ maxBounds, minZoom, maxZoom }, { afterMove: true });
   }, []);
 
+  // D11, round 2: a handoff the page took, or that no longer counts (the follow ended, another selection), is forgotten
+  // with its timer.
+  const noteHandoffMiss = useCallback(key => {
+    const applied = appliedRef.current;
+    if ((applied.handoffMiss ?? null) === key) return;
+    applied.handoffMiss = key;
+    setHandoffMissKey(key);
+  }, []);
+  const dropHandoff = useCallback(() => {
+    const applied = appliedRef.current;
+    if (applied.followHandoff?.timer != null) clearTimeout(applied.followHandoff.timer);
+    applied.followHandoff = null;
+    setHandoffPending(false);
+  }, []);
+
   const stopFollowing = useCallback(({ notice = false, restore = false, back = false } = {}) => {
     const applied = appliedRef.current;
     const state = applied.follow;
@@ -1361,11 +1401,19 @@ const OccMapView = forwardRef(function OccMapView({
     const restores3d = restore && applied.follow3d?.on === true;
     endFollow3d({ restore });
     if (state) Object.assign(state, { on: false, engage: false, transition: false });
+    // D11: a follow that ends forgets the aircraft it handed over to and the handoffs it told.
+    dropHandoff();
+    applied.followNoticed = null;
+    // Review of round 2: what this follow had drawn is forgotten with it, so a follow written again later (a page's
+    // follow=1) hands over only once it has drawn that selection's aircraft itself.
+    applied.followSeen = null;
+    setFollowSeenKey(null);
+    noteHandoffMiss(null);
     // SEG-07: only for an aircraft the map drew (never «Dejaste de seguir a —» while the traffic still loads).
     if (notice && wasOn && applied.chosen !== null) setFollowNotice({ name: followedName(applied.chosen) });
     holdCamera({ back: back && !restores3d });
     writeFollow(false);
-  }, [endFollow3d, holdCamera, writeFollow]);
+  }, [endFollow3d, holdCamera, writeFollow, dropHandoff, noteHandoffMiss]);
 
   // The camera that frames `bounds` in the area the insets leave free, plus `extra` pixels on every side (or
   // `{ top, right, bottom, left }`).
@@ -1663,6 +1711,72 @@ const OccMapView = forwardRef(function OccMapView({
     engine.setData(TRAILS_SOURCE, applied.trailsWritten);
   }, []);
 
+  // D11 (11 December 2026): following a flight whose aircraft the matcher no longer gives it while the aircraft goes on
+  // under another id (traffic/motionStore.js: goesOnElsewhere, aircraftOfFlight), the write that no longer draws the
+  // flight hands the selection over to that aircraft (core/followHandoff.js), once: the page is told (onSelect) and the
+  // person too («… ya no tiene avión emparejado: sigues a su avión, ahora …»), out of the frame path, and the 2D and 3D
+  // follow effects keep their camera for that new selection (applied.followHandoff). Answers the id of the aircraft the
+  // follow goes on with, or null: from the write that decides until the page's selection lands, the writes follow that
+  // aircraft (review of D11: the camera, the route and the 3D model never lose their subject in between). Never twice
+  // from one selection while the page has not chosen the new one; the notice once per pair of ids in a follow
+  // (applied.followNoticed), so a matcher that flaps hands the aircraft back without telling it again and again.
+  // Round 2 (12 December 2026, on the real Monitoreo de vuelos): only a follow that has had this selection's aircraft
+  // drawn hands it over (applied.followSeen), so a reload of the old flight with follow=1, or that flight chosen again
+  // once its aircraft goes on elsewhere, waits for it as before (SEG-07) and never hands over in a loop. The notice
+  // shows when the page's selection lands (the follow effect below), never for a selection the page did not take; a page
+  // that does not take it within FOLLOW_HANDOFF_LAND_MS gets its own selection back, which then waits as before.
+  const handOverFollow = useCallback((drawn, selection) => {
+    const applied = appliedRef.current;
+    if (applied.follow?.on !== true && applied.follow3d?.on !== true) return null;
+    const from = followSelectionKey(selection);
+    if (from === '') return null;
+    const pending = applied.followHandoff;
+    if (pending?.from === from) return drawn.some(item => item?.id === pending.toId) ? pending.toId : null;
+    if (applied.followSeen !== from) return null;
+    const { flights: rows, traffic: current } = latest.current ?? {};
+    const motion = current?.motion ?? null;
+    const next = followHandoff({ selection, drawn, flights: rows, trafficFlights: current?.flights,
+      aircraftOfFlight: typeof motion?.aircraftOfFlight === 'function' ? key => motion.aircraftOfFlight(key) : null });
+    // Review of round 2: the render took the read for a handoff (handoffAhead); this write, which draws what the motion
+    // draws, cannot make it: the flight waits for a position, and the map says so, until a write can.
+    if (next === null) {
+      noteHandoffMiss(from);
+      return null;
+    }
+    noteHandoffMiss(null);
+    const handoff = { from, to: followSelectionKey(next.selection), toId: next.toId, selection: next.selection,
+      pair: `${next.fromId}>${next.toId}`, notice: { kind: 'handoff', flight: next.flight, name: followedName(next.item) },
+      timer: null };
+    applied.followHandoff = handoff;
+    queueMicrotask(() => {
+      const props = latest.current;
+      const now = appliedRef.current;
+      if (now.followHandoff !== handoff) return;
+      // Review of round 2: a URL written since the last render (the person's click on the board, its render still to
+      // come: useAppSearchParams writes the history at once, Next renders it later) may have chosen something else; the
+      // handoff never overrides it. The next write decides again, against the selection the page then renders.
+      const urlAhead = typeof window !== 'undefined' && typeof props?.renderedQuery === 'string'
+        && new URLSearchParams(window.location.search).toString() !== props.renderedQuery;
+      if (props?.selectionKey !== from || urlAhead || (now.follow?.on !== true && now.follow3d?.on !== true)) {
+        now.followHandoff = null;
+        return;
+      }
+      setHandoffPending(true);
+      handoff.timer = setTimeout(() => {
+        const later = appliedRef.current;
+        if (later.followHandoff !== handoff) return;
+        // The page kept its selection: the follow forgets the aircraft and waits for that flight, as before.
+        later.followHandoff = null;
+        later.followSeen = null;
+        setFollowSeenKey(null);
+        setHandoffPending(false);
+        later.loop?.wake();
+      }, FOLLOW_HANDOFF_LAND_MS);
+      props.onSelect?.({ kind: next.selection.kind, id: next.selection.id });
+    });
+    return next.toId;
+  }, [noteHandoffMiss]);
+
   // The traffic's features from the newest props: one updateData with what changed since the last write. With motion
   // (PR M6) the aircraft are those of the situation where they are drawn at `tMs` (the frame's instant, else the render
   // clock's now), and the write says how long until the next one is due.
@@ -1702,7 +1816,24 @@ const OccMapView = forwardRef(function OccMapView({
     }
     applied.sampledAircraft = motion ? drawn : null;
     // The chosen aircraft where this write draws it (PR M6): its route and follow mode go with it.
-    const chosenId = selectedAircraftId(drawn, chosen);
+    // D11: a followed flight no longer drawn goes on with its aircraft under its new id, if the motion names one.
+    const ownId = selectedAircraftId(drawn, chosen);
+    // D11, round 2: the selection whose aircraft this follow has had drawn (handOverFollow hands over only from it).
+    // Review of round 2: only while something is followed; a selection drawn before the follow began does not count.
+    const chosenKey = followSelectionKey(chosen);
+    const followsNow = applied.follow?.on === true || applied.follow3d?.on === true;
+    let seen = applied.followSeen;
+    if (!followsNow) seen = null;
+    else if (ownId !== null) seen = chosenKey;
+    else if (seen !== chosenKey) seen = null;
+    if (ownId !== null || !followsNow) noteHandoffMiss(null);
+    if (seen !== applied.followSeen) {
+      applied.followSeen = seen;
+      setFollowSeenKey(seen);
+    }
+    const handedId = ownId === null && motion ? handOverFollow(drawn, chosen) : null;
+    const chosenId = ownId ?? handedId;
+    const shownSelection = handedId === null ? chosen : applied.followHandoff?.selection ?? chosen;
     applied.chosen = chosenId === null ? null : drawn.find(item => item.id === chosenId) ?? null;
     // One owner per aircraft (PR M6, design F4): where the stands are drawn, an ELEVANT aircraft parked in the stand that
     // shows it is the stand's, and its symbol gives way to the stand's footprint or glyph.
@@ -1714,14 +1845,14 @@ const OccMapView = forwardRef(function OccMapView({
     const animatedIds = applied.aircraft3d?.animating?.() ? modelIds : null;
     applied.animatedIds = animatedIds;
     const data = trafficFeatures(drawn, {
-      selection: chosen, focusId: trafficFocusRef.current, labelsOn: shown?.['traffic.labels'] === true, language: words,
+      selection: shownSelection, focusId: trafficFocusRef.current, labelsOn: shown?.['traffic.labels'] === true, language: words,
       parkedIds: applied.parkedIds, modelIds, animatedIds,
     });
     const diff = trafficDiff(applied.trafficById, data.features);
     if (isEmptyDiff(diff)) return;
     applied.trafficById = featuresById(data);
     engine.updateData(TRAFFIC_SOURCE, diff).catch(error => console.error('The OCC map could not update its traffic.', error));
-  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes, writeTrailTips]);
+  }, [store, plan3d, sampleTraffic, writeTrafficKeyframes, writeTrailTips, handOverFollow, noteHandoffMiss]);
 
   // A camera or a fit that takes the zoom across the polygons threshold shows or hides the stands and the aircraft on
   // them (PR M6): the parked aircraft's symbols go or come back with them, in one write.
@@ -3057,15 +3188,41 @@ const OccMapView = forwardRef(function OccMapView({
     const applied = appliedRef.current;
     const state = applied.follow;
     if (!state) return;
+    // D11: the selection the map handed over to when the followed flight lost its aircraft is that same aircraft, under
+    // the page's id for it (Monitoreo de vuelos chooses a flight by its leg): the follow goes on with its camera, no new
+    // engage, and the notice that says so stays. Review of D11: the 2D framing keeps its zoom and tilt too (the new id
+    // may have no stand or threshold to frame with, nor a phase), so only the centre goes on after the aircraft.
+    const handoff = applied.followHandoff;
+    const handedOver = state.on && handoff != null && state.key === handoff.from
+      && handoffLanded(handoff, latest.current?.selection, applied.sampledAircraft ?? latest.current?.traffic?.aircraft);
     if (!followingNow) {
       // SEG-04: a follow just written (a double click's 3D) is not ended by the URL of a render before it lands.
       if (latest.current?.followWritten === true) return;
-      Object.assign(state, { on: false, engage: false, transition: false });
-      endFollow3d({ restore: false });
-      holdCamera({ back: true });
-      return;
+      // Review of D11: a page may end the follow as it takes the aircraft (Monitoreo de vuelos clears the flight, and
+      // `follow` with it, before it selects an address). The follow this handoff keeps is written again, from the URL
+      // the page has just written, and goes on below.
+      if (!handedOver) {
+        Object.assign(state, { on: false, engage: false, transition: false });
+        endFollow3d({ restore: false });
+        holdCamera({ back: true });
+        return;
+      }
+      writeFollow(true);
     }
     if (state.on && state.key === selectionKey) return;
+    if (handedOver) {
+      Object.assign(state, { key: selectionKey, converged: false });
+      if (applied.follow3d?.on !== true) Object.assign(state, { zoomFrozen: true, pitchFrozen: true });
+      // Round 2: said once the page has taken it, once per pair of ids in this follow.
+      if (!applied.followNoticed?.has(handoff.pair)) {
+        applied.followNoticed = new Set([...(applied.followNoticed ?? []), handoff.pair]);
+        setFollowNotice(handoff.notice);
+      }
+      writeTraffic(null, { hold: true });
+      applied.loop?.wake();
+      return;
+    }
+    applied.followNoticed = null;
     // The view the map shows as following begins (TRA-01): framed, or the one its zoom shows, among those it offers.
     if (!state.on) {
       const offered = latest.current?.views ?? VIEW_NAMES;
@@ -3083,7 +3240,7 @@ const OccMapView = forwardRef(function OccMapView({
     // first frame has it to frame, whatever moves or not in the traffic.
     writeTraffic(null, { hold: true });
     applied.loop?.wake();
-  }, [followingNow, selectionKey, endFollow3d, holdCamera, store, writeTraffic]);
+  }, [followingNow, selectionKey, endFollow3d, holdCamera, store, writeTraffic, writeFollow]);
 
   // A selection that no longer names an aircraft (cleared, or a stand chosen) leaves nothing to follow.
   const lastSelectionRef = useRef(undefined);
@@ -3091,6 +3248,12 @@ const OccMapView = forwardRef(function OccMapView({
     const previous = lastSelectionRef.current;
     lastSelectionRef.current = selectionKey;
     if (previous === undefined || previous === selectionKey) return;
+    // D11: a selection handed over to the followed aircraft under its new id keeps «Seguir en 3D» as it is.
+    const applied = appliedRef.current;
+    const handoff = applied.followHandoff;
+    dropHandoff();
+    if (handoff?.from === previous && handoffLanded(handoff, latest.current?.selection,
+      applied.sampledAircraft ?? latest.current?.traffic?.aircraft)) return;
     // Another aircraft chosen ends «Seguir en 3D» (CN-30): the camera flies back and nothing is followed. SEG-04: unless a
     // double click hands the 3D over to it (pendingFollow3dRef): A's 3D ends, the follow stays, and B's starts below.
     if (appliedRef.current.follow3d?.on) {
@@ -3104,7 +3267,7 @@ const OccMapView = forwardRef(function OccMapView({
     }
     const kind = latest.current?.selection?.kind ?? null;
     if (kind !== 'flight' && kind !== 'aircraft') writeFollow(false);
-  }, [selectionKey, followedId, endFollow3d, stopFollowing, writeFollow]);
+  }, [selectionKey, followedId, endFollow3d, stopFollowing, writeFollow, dropHandoff]);
 
   // «Dejaste de seguir a …» stays a few seconds.
   useEffect(() => {
@@ -3536,7 +3699,8 @@ const OccMapView = forwardRef(function OccMapView({
     appliedRef.current.aircraft3d?.setEnabled(pitchMode === '3d');
   }, [pitchMode]);
   useEffect(() => {
-    appliedRef.current.aircraft3d?.setFollowing(followingNow);
+    // Review of D11: a follow written again after a handoff (above) is still the follow while the URL takes it.
+    appliedRef.current.aircraft3d?.setFollowing(followingNow || latest.current?.followWritten === true);
   }, [followingNow]);
   // The orbit's gestures (CN-30) while «Seguir en 3D» has them: a drag (any button) turns the camera round the aircraft
   // and tilts it, two fingers turn, pinch and tilt it, the wheel brings it closer. A click without a drag still chooses.
@@ -3844,11 +4008,13 @@ const OccMapView = forwardRef(function OccMapView({
         {!unavailable && followNotice !== null && (
           <p role="status"
             className="occ-map-notice rounded-md border border-occ-line bg-occ-panel-float px-3 py-2 text-sm text-occ-text">
-            {t('follow.stopped', { id: followNotice.name })}
+            {followNotice.kind === 'handoff'
+              ? t('follow.handoff', { flight: followNotice.flight, name: followNotice.name })
+              : t('follow.stopped', { id: followNotice.name })}
           </p>
         )}
         {/* SEG-07: following a chosen flight the traffic read has no position for (a reload of follow=1): it waits. */}
-        {!unavailable && followNotice === null && followWaits && (
+        {!unavailable && followNotice === null && followWaits && !handoffPending && (
           <p role="status" data-follow-waiting=""
             className="occ-map-notice rounded-md border border-occ-line bg-occ-panel-float px-3 py-2 text-sm text-occ-text">
             {t('follow.noPosition')}
