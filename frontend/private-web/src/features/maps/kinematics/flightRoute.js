@@ -95,15 +95,16 @@ function windowOf(trajectory, line, departure) {
   return { fromM: 0, toM: end ? Math.min(line.lengthM, end.alongStartM) : line.lengthM };
 }
 
-// D13 (14 December 2026): «Seguir en 3D» rebuilds the followed flight's route on almost every frame (core/OccMap.jsx:
-// writeFrameRoute), and each rebuild projected three points on the flight's stretch (the aircraft, the first and the
-// last observed point), slicing and measuring the stretch again and scanning all of it each time. Per trajectory line
-// (lineOf's: frozen, one per trajectory, so its identity is the key) the measured stretch of each window is kept (one
-// window per direction a row takes on it: two for a demo visit), and the last PROJECTIONS_PER_LINE projections, keyed
-// by the window and the point's exact coordinates (Object.is): the same inputs give back the very numbers they gave.
-// The first observed point changes only at a read and, played back, the last one is the aircraft itself, so a rebuild
-// scans the stretch once. A new or cloned trajectory has a line of its own and starts empty; both caches are bounded
-// and go with their trajectory.
+// D13 (14 December 2026): «Seguir en 3D» rebuilds the followed flight's route up to 10 times a second (core/OccMap.jsx:
+// writeFrameRoute, at most every ANIMATED_ROUTE_MS and never every frame, CN-18; only at the ~9 frames a second
+// SwiftShader draws in the lab is that almost every frame), and each rebuild projected three points on the flight's
+// stretch (the aircraft, the first and the last observed point), slicing and measuring the stretch again and scanning
+// all of it each time. Per trajectory line (lineOf's: frozen, one per trajectory, so its identity is the key) the
+// measured stretch of each window is kept (one window per direction a row takes on it: two for a demo visit), and the
+// last PROJECTIONS_PER_LINE projections, keyed by the window and the point's exact coordinates (Object.is): the same
+// inputs give back the very numbers they gave. The first observed point changes only at a read and, played back, the
+// last one is the aircraft itself, so a rebuild scans the stretch once. A new or cloned trajectory has a line of its
+// own and starts empty; both caches are bounded and go with their trajectory.
 const WINDOWS_PER_LINE = 4;
 const PROJECTIONS_PER_LINE = 8;
 const windowsByLine = new WeakMap();
