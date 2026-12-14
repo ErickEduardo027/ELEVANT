@@ -3891,6 +3891,25 @@ queda ninguna de sus 3 paradas, de su barrido ni de su avión dibujado dos
 veces. El detalle está en la actualización del 11 de diciembre de
 [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
+**Actualización (14 de diciembre de 2026, D13).** Rama
+`perf/seguir-3d-ruta-barata`, sin desplegar. «Seguir en 3D» parecía costar
+unas cuatro veces más que a principios de diciembre, pero era sobre todo la
+carga de la máquina al medir. Con la máquina libre, el tiempo bloqueado del
+laboratorio pasó de 150 a unos 665 ms por minuto. Cerca del 80 % de ese
+aumento es la ruta del avión seguido: con esta reproducción el avión se mueve
+en cada cuadro, así que su ruta se rehace unas 6 veces por segundo en vez de
+4,5 a 5, a unos 12 ms cada vez en el laboratorio de desarrollo. Ahora la ruta
+busca el punto más cercano del plan en una sola pasada y guarda, por
+trayectoria, el tramo medido y sus últimas proyecciones, así que cada
+reconstrucción recorre el plan una vez y no tres. La ruta sale igual bit a
+bit, comprobado con pruebas contra el cálculo anterior, y en Node cada
+reconstrucción de la llegada del laboratorio baja de 4,3 a 0,9 ms. La ruta se
+sigue rehaciendo igual de seguido, porque espaciarla la dejaría detrás del
+avión, y no se tocaron el atlas de rótulos, la velocidad de los rótulos ni la
+telemetría, que medidos pesan poco o nada. Falta medirlo en el laboratorio,
+Development frente a esta rama. El detalle está en la actualización de esa
+fecha de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
 ### Capas en la cuenta y aeropuertos verdes (10 de diciembre de 2026)
 
 Rama `feat/capas-en-la-cuenta`, por decisiones de Erick del 10 de diciembre de

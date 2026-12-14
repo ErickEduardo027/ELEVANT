@@ -86,7 +86,8 @@ export function pointToSegmentM(p, a, b) {
  * The point of a polyline nearest to `p`: `{ distanceM, index (segment), t, point }`, or `null` for an empty line.
  * D13 (14 December 2026): one pass in the plane of `p`, each vertex projected once and only the nearest segment's point
  * taken back to `[lng, lat]`. These are the operations pointToSegmentM does on each segment, in the same order, and the
- * first of equal distances still wins: the result is the same, bit for bit, at about a third of the cost.
+ * first of equal distances still wins: the result is the same, bit for bit, for less than half the cost (in plain Node,
+ * 0.93 ms → 0.39 to 0.40 ms on the 1 046 vertices of the lab's replayed arrival).
  */
 export function pointToPolylineM(p, line) {
   if (!Array.isArray(line) || line.length === 0) return null;
