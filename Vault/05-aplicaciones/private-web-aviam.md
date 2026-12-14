@@ -829,6 +829,16 @@ Los matices del proveedor no se conservan: un retraso se ve en la hora revisada
 El diálogo no tiene reloj, así que una llegada que el proveedor aún espera sigue
 «Programado» después de su hora, cuando el mapa ya la da «En ruta».
 
+*Posterior al commit verificado (12 y 13 de diciembre de 2026, rama
+`fix/posicion-sugerida-y-aterrizaje-confirmado`, sin desplegar):* la hora de
+pista ya no manda sola. El diálogo la juzga con la regla de la API
+([`ProviderRunwayTimes`](../../backend/Elevant.Application/Integration/ProviderRunwayTimes.cs),
+nota del 12 de diciembre de 2026 de
+[ADR-0042](../../docs/adr/0042-occ-air-picture-and-map-flights.md)): una hora de
+pista pasada dice «Aterrizó» solo si la misma lectura del proveedor ya no espera
+el vuelo, juzgada en el instante de esa lectura (un vuelo demo, ahora). Si no,
+el estado sale de la palabra del proveedor, como arriba.
+
 *Posterior al commit verificado (hallazgo N23, 19 de noviembre de 2026):* la
 hora de pista que informa el proveedor (`runwayAt`) ya no se rotula «real»,
 porque no dice cuándo el avión llegó a su posición ni cuándo la dejó: en una
@@ -3977,12 +3987,21 @@ espera de plataforma de la calle de rodaje D.
 - **10 minutos en la espera, siempre.** Hacia una espera de plataforma el
   rodaje ya no se ajusta a la hora en posición: el avión rueda a su velocidad
   habitual y espera allí 10 minutos como máximo.
-- **Lo que no cambia.** «Importar vuelos» sigue diciendo «Aterrizó» de una
-  propuesta con una hora de pista pasada (hallazgo N22): esa regla de la web no
-  entra en esta rama. La marca de la posición en la ruta todavía no dice que
-  es sugerida. Dos llegadas confirmadas sin posición ni sugerencia que llegan
-  a la misma espera con menos de 10 minutos de diferencia todavía comparten ese
-  punto, como mucho mientras se solapan sus dos esperas.
+- **«Importar vuelos» con la misma regla (13 de diciembre de 2026).** El
+  diálogo juzga la hora de pista como la API, en el mismo instante: la lectura
+  del proveedor que la mandó (un vuelo demo, ahora)
+  ([`providerRunwayHappened`](../../frontend/private-web/src/features/dashboard/noc/boardModel.js)).
+  UA2122 ya no dice «Aterrizó» ni «aterrizó 11:21»: dice «Programado» y «pista
+  11:21 sin confirmar», sin el verde de un aterrizaje. Lo mismo una predicción
+  que nadie volvió a leer después de su hora.
+- **«Posición sugerida» en la ruta (13 de diciembre de 2026).** La marca de la
+  posición en la ruta del vuelo elegido dice «Posición sugerida» cuando la
+  posición es solo sugerida, a la llegada y en la salida que sale de ella
+  ([ruta](../../frontend/private-web/src/features/maps/kinematics/flightRoute.js)).
+  Una posición asignada sigue sin palabras.
+- **Lo que no cambia.** Dos llegadas confirmadas sin posición ni sugerencia
+  que llegan a la misma espera con menos de 10 minutos de diferencia todavía
+  comparten ese punto, como mucho mientras se solapan sus dos esperas.
 
 Se verificó con pruebas unitarias y de arquitectura de la API, las del cliente
 compartido, `SqlServerMigrationTests.MapSuggestedStands` y
