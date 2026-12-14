@@ -3892,23 +3892,36 @@ veces. El detalle está en la actualización del 11 de diciembre de
 [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
 **Actualización (14 de diciembre de 2026, D13).** Rama
-`perf/seguir-3d-ruta-barata`, sin desplegar. «Seguir en 3D» parecía costar
-unas cuatro veces más que a principios de diciembre, pero era sobre todo la
-carga de la máquina al medir. Con la máquina libre, el tiempo bloqueado del
-laboratorio pasó de 150 a unos 665 ms por minuto. Cerca del 80 % de ese
-aumento es la ruta del avión seguido: con esta reproducción el avión se mueve
-en cada cuadro, así que su ruta se rehace unas 6 veces por segundo en vez de
-4,5 a 5, a unos 12 ms cada vez en el laboratorio de desarrollo. Ahora la ruta
-busca el punto más cercano del plan en una sola pasada y guarda, por
-trayectoria, el tramo medido y sus últimas proyecciones, así que cada
+`perf/seguir-3d-ruta-barata`, sin desplegar. «Seguir en 3D» costaba unas
+cuatro veces más que a principios de diciembre, y el aumento es real en su
+mayor parte. Medido el 14 en el laboratorio de desarrollo sin el perfilador de
+CPU, al seguir en 3D Development (`15631ca7`) bloquea el hilo principal una
+mediana de 3 500 ms por minuto, `b6214ab1` unos 3 170 y `62d56032`, justo antes
+de la reproducción del 10 de diciembre, unos 2 160: la reproducción lo
+multiplica por 1,5 (con dos corridas de cada una). Las cifras del 13 (de 150 a
+663 y 665 ms por minuto) salieron con el perfilador, una versión detrás de
+otra y con una o dos corridas de cada una, y no prueban que fuera la carga de
+la máquina: el perfilador esconde la cola de tareas largas. Según esos
+perfiles, la mayor parte del aumento era la ruta del avión seguido: con la
+reproducción el avión se mueve en cada cuadro, así que su ruta se rehace unas
+6 veces por segundo en vez de 4,5 a 5, a unos 12 ms cada vez. Ahora la ruta
+busca el punto más cercano del plan en una sola pasada (F1) y guarda, por
+trayectoria, el tramo medido y sus últimas proyecciones (F2), así que cada
 reconstrucción recorre el plan una vez y no tres. La ruta sale igual bit a
-bit, comprobado con pruebas contra el cálculo anterior, y en Node cada
-reconstrucción de la llegada del laboratorio baja de 4,3 a 0,9 ms. La ruta se
-sigue rehaciendo igual de seguido, porque espaciarla la dejaría detrás del
-avión, y no se tocaron el atlas de rótulos, la velocidad de los rótulos ni la
-telemetría, que medidos pesan poco o nada. Falta medirlo en el laboratorio,
-Development frente a esta rama. El detalle está en la actualización de esa
-fecha de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+bit: F1 se comprueba contra el cálculo anterior; F2, contra la misma ruta
+hecha sin nada guardado y, llamada a llamada, contra el cálculo anterior; y en
+Node, contra la versión anterior, donde cada reconstrucción de la llegada del
+laboratorio baja de 4,3 a 0,9 ms. En el laboratorio, Development (`15631ca7`)
+frente a esta rama sobre esa misma base, en cinco corridas de cada una por
+turnos y sin el perfilador, el tiempo bloqueado al seguir baja de una mediana
+de 3 500 a 326 ms por minuto, por debajo de lo medido el 2 de diciembre, y las
+tareas largas de 19 a 2, con los mismos cuadros por segundo. La ruta se sigue
+rehaciendo igual de seguido, porque espaciarla la dejaría detrás del avión, y
+no se tocaron el atlas de rótulos, la velocidad de los rótulos, la telemetría
+ni el panel de «Seguir en 3D» (F3), que queda en reserva porque este
+laboratorio no permite decidirlo. No se midió con lo que trae #283, en
+producción, con una GPU real ni en el VPS. El detalle está en la actualización
+de esa fecha de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
 ### Capas en la cuenta y aeropuertos verdes (10 de diciembre de 2026)
 
