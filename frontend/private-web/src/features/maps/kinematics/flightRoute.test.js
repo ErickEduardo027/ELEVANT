@@ -1,13 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '../../../i18n/languageStore';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
-import { destinationPoint, haversineM, measurePolyline, pointToPolylineM } from '../airport/geo.js';
+import { destinationPoint, haversineM, measurePolyline, pointAlong, pointToPolylineM } from '../airport/geo.js';
 import { runwayEnd } from '../airport/runwayInUse.js';
 import { REPLAY_KEYS, REPLAY_TIMES, replayFixAt } from '../lab/replayScenes';
 import { TRAFFIC_NOON } from '../testing/trafficFixtures';
 import { demoClock, fitDemoTrajectory } from './demoProfile.js';
 import { alongAt, buildArrivalTrajectory, buildDepartureTrajectory, sampleTrajectory, trajectoryLine } from './estimator.js';
-import { FLIGHT_ROUTE_MARKS, FLIGHT_ROUTE_PARTS, buildFlightRoute } from './flightRoute.js';
+import { FLIGHT_ROUTE_MARKS, FLIGHT_ROUTE_PARTS, buildFlightRoute, projectInWindowForTests } from './flightRoute.js';
 import { TRACK_CONFIG } from './handoff.js';
 import { KINEMATICS_ORIGIN, createKinematicsLayout } from './kinematicsFixtures.js';
 import { ROUTE_LABELS, kinematicsMessages } from './kinematicsMessages.js';
@@ -708,5 +708,222 @@ describe('the route rebuilt frame after frame (D13): the stretch measured once, 
     expect(scansOf([...points.slice(2, 9), points[0]])).toBe(0);
     expect(scansOf([points[1]])).toBe(1);
     expect(scansOf([points[9], points[1]])).toBe(1);
+  });
+});
+
+// D13 (14 December 2026), F2 against the calculation it replaced. Before D13, projectInWindow kept nothing: it sliced
+// and measured the stretch and scanned it on every call. projectInWindowBefore is that function as it was (15631ca7),
+// verbatim, on geo.js as it is, taken with vi.importActual so that its scans are not counted (geo.test.js compares
+// pointToPolylineM, F1, with the calculation before F1). Whatever projectInWindow kept from earlier calls, it must give
+// the numbers projectInWindowBefore gives: Object.is on both, the same keys in the same order.
+let geoAsItIs = null;
+
+function projectInWindowBefore(line, point, { fromM, toM }) {
+  const { haversineM, measurePolyline, nearestOnPolyline, pointAlong, slicePolyline } = geoAsItIs;
+  const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+  if (!(toM > fromM)) return { alongM: fromM, distanceM: haversineM(point, pointAlong(line, fromM).p) };
+  const hit = nearestOnPolyline(measurePolyline(slicePolyline(line, fromM, toM)), point);
+  if (hit === null) return { alongM: fromM, distanceM: Infinity };
+  return { alongM: clamp(fromM + hit.alongM, fromM, toM), distanceM: hit.distanceM };
+}
+
+/**
+ * Runs `calls` (`{ label, line, point, window }`) in order through projectInWindow as it is and as it was before D13:
+ * `{ differences, scanned }`, the labels of the calls whose projections are not the same bits, and for how many of
+ * them projectInWindow scanned a stretch (it answered the others from what it kept, or without a stretch).
+ */
+function againstBefore(calls) {
+  const differences = [];
+  const before = scans.count;
+  for (const { label, line, point, window } of calls) {
+    const actual = projectInWindowForTests(line, point, window);
+    const expected = projectInWindowBefore(line, point, window);
+    const same = Object.keys(actual).join() === Object.keys(expected).join()
+      && Object.is(actual.alongM, expected.alongM) && Object.is(actual.distanceM, expected.distanceM);
+    if (!same) differences.push(label);
+  }
+  return { differences, scanned: scans.count - before };
+}
+
+/** Numbers in [0, 1) from a seed (mulberry32): the same inputs on every run. */
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The next number above `value`: one ulp away. */
+function nextUp(value) {
+  if (value === 0) return Number.MIN_VALUE;
+  const view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  view.setBigUint64(0, value > 0 ? bits + 1n : bits - 1n);
+  return view.getFloat64(0);
+}
+
+/** A line as flightRoute.js keeps one per trajectory (lineOf): `{ coords, cumM, lengthM }`, frozen. */
+const lineOfMeasures = (coords, cumM) => Object.freeze({ coords, cumM, lengthM: cumM.length > 0 ? cumM[cumM.length - 1] : 0 });
+const lineOfTrajectory = trajectory => {
+  const { coords, cumM } = trajectoryLine(trajectory);
+  return lineOfMeasures(coords, cumM);
+};
+const mirroredPoint = ([lng, lat]) => [-lng, lat];
+/** The line mirrored across the meridian 0, with the very same cumM: other points, the same windows to the bit. */
+const mirroredLine = line => lineOfMeasures(Object.freeze(line.coords.map(point => Object.freeze(mirroredPoint(point)))), line.cumM);
+/** A copy of the line: the same numbers, another identity. */
+const copiedLine = line => lineOfMeasures(Object.freeze(line.coords.map(point => Object.freeze([...point]))), Object.freeze([...line.cumM]));
+
+/**
+ * Windows on `line`: all of it; between two vertices exactly, 1e-9 m inside and outside them, and at random; one point
+ * (equal ends) and reversed; NaN, ±Infinity and -0 ends; past the end and before the start.
+ */
+function windowsOn(line, random) {
+  const { cumM, lengthM } = line;
+  const vertex = () => cumM[Math.floor(random() * cumM.length)];
+  const [a, b] = [vertex(), vertex()].sort((x, y) => x - y);
+  const [c, d] = [vertex(), vertex()].sort((x, y) => x - y);
+  const inner = random() * lengthM;
+  return [
+    ['all of it', 0, lengthM], ['on vertices', a, b], ['1e-9 inside vertices', c + 1e-9, d - 1e-9],
+    ['1e-9 outside vertices', c - 1e-9, d + 1e-9], ['at random', inner / 2, inner], ['one point', a, a],
+    ['reversed', d, c], ['NaN from', Number.NaN, b], ['NaN to', a, Number.NaN], ['±Infinity', -Infinity, Infinity],
+    ['-Infinity from', -Infinity, b], ['Infinity to', a, Infinity], ['-0 from', -0, lengthM],
+    ['past the end', lengthM + 1, lengthM + 100], ['before the start', -100, 50],
+  ].map(([label, fromM, toM]) => ({ label, fromM, toM }));
+}
+
+/**
+ * Ten points to project on `line`: on it, on a vertex (twice), beside it (up to 3 km) and far from it (up to 3 000 km),
+ * and 5 cm, 1 mm and one ulp (east, north) from the first one.
+ */
+function pointsOn(line, random) {
+  const { coords, lengthM } = line;
+  const vertex = () => [...coords[Math.floor(random() * coords.length)]];
+  const onIt = [...pointAlong(line, random() * lengthM).p];
+  const bearing = random() * 360;
+  return [
+    onIt, vertex(), destinationPoint(vertex(), random() * 360, random() * 3_000),
+    destinationPoint(vertex(), random() * 360, 50_000 + random() * 3_000_000), vertex(),
+    destinationPoint(onIt, bearing, 0.05), destinationPoint(onIt, bearing, 0.001), [nextUp(onIt[0]), onIt[1]],
+    [onIt[0], nextUp(onIt[1])], [...pointAlong(line, random() * lengthM).p],
+  ];
+}
+
+// The order the points come in for each window: ten in a cycle (more than the 8 kept), the cycle again (each one went
+// before it came back), then one repeated between the others and the ones a few centimetres, a millimetre and an ulp
+// from it.
+const POINT_ORDER = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 0, 5, 0, 7, 8, 0, 6]);
+
+describe('projectInWindow against the calculation before D13 (F2): the same numbers, bit for bit', () => {
+  beforeAll(async () => {
+    geoAsItIs = await vi.importActual('../airport/geo.js');
+  });
+
+  it('on seeded lines and windows, the points repeated, cycled, close together and on other lines with the same measures', { timeout: 60_000 }, () => {
+    const random = seededRandom(0xf2);
+    const calls = [];
+    for (let n = 0; n < 24; n += 1) {
+      // Up to 40 vertices within 5 km (one line in six within 2 000 km), some repeated, some segments drawn twice.
+      const count = 2 + Math.floor(random() * 39);
+      const spanM = random() < 0.15 ? 2_000_000 : 5_000;
+      const coords = [];
+      while (coords.length < count) {
+        const roll = random();
+        if (coords.length > 0 && roll < 0.12) coords.push(coords[coords.length - 1]);
+        else if (coords.length > 2 && roll < 0.22) {
+          const from = Math.floor(random() * (coords.length - 1));
+          coords.push(coords[from], coords[from + 1]);
+        } else coords.push(destinationPoint(KINEMATICS_ORIGIN, random() * 360, random() * spanM));
+      }
+      const line = measurePolyline(coords);
+      // Its mirror image (the same windows to the bit) and a copy, called in turn with it.
+      const others = [['mirrored', mirroredLine(line)], ['copy', copiedLine(line)]];
+      const windows = windowsOn(line, random);
+      const points = pointsOn(line, random);
+      const turn = (window, k) => {
+        calls.push({ label: `line ${n}, ${window.label}, point ${k}`, line, point: points[k], window });
+        for (const [name, other] of others) {
+          calls.push({ label: `line ${n} ${name}, ${window.label}, point ${k}`, line: other, point: points[k], window });
+        }
+        calls.push({ label: `line ${n} mirrored, ${window.label}, point ${k} mirrored`, line: others[0][1],
+          point: mirroredPoint(points[k]), window });
+      };
+      // Window after window, the points in their order; then the windows in turn for one point after another.
+      for (const window of windows) for (const k of POINT_ORDER) turn(window, k);
+      for (const k of [0, 5, 0, 9, 1]) for (const window of windows) turn(window, k);
+    }
+    const { differences, scanned } = againstBefore(calls);
+    expect(differences).toEqual([]);
+    expect(calls.length).toBeGreaterThan(40_000);
+    // Many answers came from what it kept: those were compared too.
+    const withStretch = calls.filter(({ window }) => window.toM > window.fromM).length;
+    expect(withStretch - scanned).toBeGreaterThan(withStretch / 8);
+  });
+
+  it("on the lab visit's lines and a demo visit's, rebuilt as following does, and on lines with the same measures", { timeout: 60_000 }, () => {
+    const random = seededRandom(0x1046);
+    const calls = [];
+    const arrival = lineOfTrajectory(LAB_ARRIVAL);
+    expect(arrival.coords).toHaveLength(1_046);
+    const mirror = mirroredLine(arrival);
+    const copy = copiedLine(arrival);
+    const departure = lineOfTrajectory(LAB_DEPARTURE);
+    // The windows buildFlightRoute takes on them (windowOf): the arrival's up to its stand, the departure's from its
+    // push-back.
+    const arrivalWindow = { fromM: 0, toM: Math.min(arrival.lengthM, LAB_ARRIVAL.legs.find(leg => leg.part === 'parked').alongStartM) };
+    const departureWindow = {
+      fromM: LAB_DEPARTURE.legs.find(leg => leg.part === 'taxiOut' || leg.part === 'climb').alongStartM, toM: departure.lengthM,
+    };
+    // Each rebuild projects the aircraft and the first and last points of the read's trail, as buildFlightRoute does;
+    // one in four also on the arrival's mirror image (the same point and its mirror) and on a copy of its line.
+    for (const [leg, trajectory, line, window, fromS, toS] of [
+      ['arrival', LAB_ARRIVAL, arrival, arrivalWindow, 30, REPLAY_TIMES.onBlockS + 10],
+      ['departure', LAB_DEPARTURE, departure, departureWindow, REPLAY_TIMES.offBlockS - 10, REPLAY_TIMES.offBlockS + 200],
+    ]) {
+      for (const [n, { tMs, trail, options }] of labFrames(trajectory, fromS, toS, 2_300).entries()) {
+        const sorted = [...trail].sort((a, b) => a.at - b.at);
+        const points = [options.aircraft, sorted[0] ? lonLat(sorted[0]) : null, sorted.length > 0 ? lonLat(sorted[sorted.length - 1]) : null]
+          .filter(point => point !== null);
+        const label = `${leg} at ${(tMs - LAB_NOON_MS) / 1_000} s`;
+        for (const point of points) calls.push({ label, line, point, window });
+        if (leg !== 'arrival' || n % 4 !== 0) continue;
+        for (const point of points) {
+          calls.push({ label: `${label}, mirrored line`, line: mirror, point, window });
+          calls.push({ label: `${label}, mirrored line and point`, line: mirror, point: mirroredPoint(point), window });
+          calls.push({ label: `${label}, copy`, line: copy, point, window });
+        }
+      }
+    }
+    // A demo visit's one line holds two windows, its arrival row's and its departure row's, rebuilt in turn.
+    const visit = demoVisit({ offBlockAfterMin: 30 });
+    const visitLine = lineOfTrajectory(visit);
+    const visitWindows = [
+      { fromM: 0, toM: Math.min(visitLine.lengthM, visit.legs.find(leg => leg.part === 'parked').alongStartM) },
+      { fromM: visit.legs.find(leg => leg.part === 'taxiOut' || leg.part === 'climb').alongStartM, toM: visitLine.lengthM },
+    ];
+    for (let tMs = T0 + 60_000; tMs <= T0 + 48 * 60_000; tMs += 37_000) {
+      const truth = sampleTrajectory(visit, tMs);
+      const trail = trailOf(visit, tMs, [-30, -20, -10]);
+      for (const window of visitWindows) {
+        for (const point of [[truth.lon, truth.lat], lonLat(trail[0]), lonLat(trail[2])]) {
+          calls.push({ label: `demo visit at ${(tMs - T0) / 1_000} s, from ${window.fromM} m`, line: visitLine, point, window });
+        }
+      }
+    }
+    // And on the arrival's line, the edge windows with the points in their order.
+    const points = pointsOn(arrival, random);
+    for (const window of windowsOn(arrival, random)) {
+      for (const k of POINT_ORDER) calls.push({ label: `arrival, ${window.label}, point ${k}`, line: arrival, point: points[k], window });
+    }
+    const { differences, scanned } = againstBefore(calls);
+    expect(differences).toEqual([]);
+    expect(calls.length).toBeGreaterThan(1_500);
+    const withStretch = calls.filter(({ window }) => window.toM > window.fromM).length;
+    expect(withStretch - scanned).toBeGreaterThan(withStretch / 4);
   });
 });

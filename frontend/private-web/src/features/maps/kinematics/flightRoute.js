@@ -155,6 +155,14 @@ function projectInWindow(line, point, { fromM, toM }) {
 }
 
 /**
+ * projectInWindow as it is, with what it keeps, for the test that compares it call by call with the calculation
+ * before D13 (flightRoute.test.js). Tests only.
+ */
+export function projectInWindowForTests(line, point, window) {
+  return projectInWindow(line, point, window);
+}
+
+/**
  * Two paths end to end: a great circle between their ends when they are apart; one point where they meet, the lone
  * point when either path is one (an observed point, the aircraft, the destination: it stays exactly where it is).
  */
