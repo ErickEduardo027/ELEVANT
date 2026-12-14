@@ -3915,13 +3915,15 @@ laboratorio baja de 4,3 a 0,9 ms. En el laboratorio, Development (`15631ca7`)
 frente a esta rama sobre esa misma base, en cinco corridas de cada una por
 turnos y sin el perfilador, el tiempo bloqueado al seguir baja de una mediana
 de 3 500 a 326 ms por minuto, por debajo de lo medido el 2 de diciembre, y las
-tareas largas de 19 a 2, con los mismos cuadros por segundo. La ruta se sigue
-rehaciendo igual de seguido, porque espaciarla la dejaría detrás del avión, y
-no se tocaron el atlas de rótulos, la velocidad de los rótulos, la telemetría
-ni el panel de «Seguir en 3D» (F3), que queda en reserva porque este
-laboratorio no permite decidirlo. No se midió con lo que trae #283, en
-producción, con una GPU real ni en el VPS. El detalle está en la actualización
-de esa fecha de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+tareas largas de 19 a 2, con los mismos cuadros por segundo. Las pruebas del
+laboratorio de la ruta, la reproducción y el seguimiento pasan en el tema
+oscuro y en el claro, con la rama ya sobre #283. La ruta se sigue rehaciendo
+igual de seguido, porque espaciarla la dejaría detrás del avión, y no se
+tocaron el atlas de rótulos, la velocidad de los rótulos, la telemetría ni el
+panel de «Seguir en 3D» (F3), que queda en reserva porque este laboratorio no
+permite decidirlo. No se midió con lo que trae #283, en producción, con una
+GPU real ni en el VPS. El detalle está en la actualización de esa fecha de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
 ### Capas en la cuenta y aeropuertos verdes (10 de diciembre de 2026)
 
