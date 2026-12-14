@@ -14,8 +14,9 @@ import { ROUTE_LABELS, kinematicsMessages } from './kinematicsMessages.js';
 import { perfFor } from './perfProfiles.js';
 
 // D13 (14 December 2026): how many times the route scans a stretch for the point nearest to another (geo.js
-// nearestOnPolyline, as it is, only counted).
-const scans = vi.hoisted(() => ({ count: 0 }));
+// nearestOnPolyline, as it is, only counted), and, while `scans.calls` is a list (watched), each stretch it slices
+// (slicePolyline: its arguments and the slice) and each path it measures (measurePolyline), in order.
+const scans = vi.hoisted(() => ({ count: 0, calls: null }));
 vi.mock('../airport/geo.js', async importOriginal => {
   const actual = await importOriginal();
   return {
@@ -24,8 +25,47 @@ vi.mock('../airport/geo.js', async importOriginal => {
       scans.count += 1;
       return actual.nearestOnPolyline(...args);
     },
+    slicePolyline: (...args) => {
+      const slice = actual.slicePolyline(...args);
+      scans.calls?.push({ sliced: args, slice });
+      return slice;
+    },
+    measurePolyline: path => {
+      scans.calls?.push({ measured: path });
+      return actual.measurePolyline(path);
+    },
   };
 });
+
+/** What `run` slices and measures (scans.calls) while it runs, and what it returns. */
+function watched(run) {
+  scans.calls = [];
+  try {
+    const result = run();
+    return { calls: scans.calls, result };
+  } finally {
+    scans.calls = null;
+  }
+}
+
+/**
+ * How many times, in `calls` (watched), the stretch of the line with these `coords` between `fromM` and `toM` was
+ * sliced and that slice measured: how many times it was measured to be scanned (projectInWindow).
+ */
+const measuredStretches = (calls, coords, { fromM, toM }) => calls
+  .filter(({ sliced }) => sliced && sliced[0].coords === coords && Object.is(sliced[1], fromM) && Object.is(sliced[2], toM))
+  .filter(({ slice }) => calls.some(({ measured }) => measured === slice)).length;
+
+/**
+ * The route built by an instance of flightRoute.js loaded for this one call (vi.resetModules): it shares nothing with
+ * the instance under test, whatever that one keeps and however it keys it.
+ */
+async function buildFreshRoute(...args) {
+  vi.resetModules();
+  const fresh = await import('./flightRoute.js');
+  expect(fresh.buildFlightRoute).not.toBe(buildFlightRoute);
+  return fresh.buildFlightRoute(...args);
+}
 
 // The route of the chosen flight on the synthetic aerodrome (kinematicsFixtures.js), with trajectories from the real
 // estimator and demo profile on an explicit clock.
@@ -661,25 +701,38 @@ describe('the route rebuilt frame after frame (D13): the stretch measured once, 
     expect(compared).toBeGreaterThan(100);
   });
 
-  it('two trajectories with the same window never share a projection', () => {
+  it('two trajectories with the same window never share a projection or a measured stretch', async () => {
     // The arrival mirrored across the meridian 0: the same lengths to the bit, so the same window, on another line.
-    const mirrored = structuredClone(LAB_ARRIVAL);
-    for (const leg of mirrored.legs) leg.path.coords = leg.path.coords.map(([lng, lat]) => [-lng, lat]);
-    expect(trajectoryLine(mirrored).cumM).toStrictEqual(trajectoryLine(LAB_ARRIVAL).cumM);
-    const original = structuredClone(LAB_ARRIVAL);
+    const mirror = () => {
+      const trajectory = structuredClone(LAB_ARRIVAL);
+      for (const leg of trajectory.legs) leg.path.coords = leg.path.coords.map(([lng, lat]) => [-lng, lat]);
+      return trajectory;
+    };
+    expect(trajectoryLine(mirror()).cumM).toStrictEqual(trajectoryLine(LAB_ARRIVAL).cumM);
+    // The arrival's window (flightRoute.js: windowOf), the same on both.
+    const window = {
+      fromM: 0, toM: Math.min(lineLength(LAB_ARRIVAL), LAB_ARRIVAL.legs.find(leg => leg.part === 'parked').alongStartM),
+    };
     const tMs = labAt(100);
     const truth = sampleTrajectory(LAB_ARRIVAL, tMs);
     const near = [truth.lon, truth.lat];
     const options = point => ({ aircraft: point, state: { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: true } });
     const remainingOf = route => partsOf(route, 'remaining')[0];
-    // One point on each line, built on one line and at once on the other: the second line projects the point itself
-    // (one scan; nothing of the first line's is used) and each route is the one built with nothing kept.
-    for (const [first, second, point] of [[original, mirrored, near], [mirrored, original, [-near[0], near[1]]]]) {
+    // One point on each line, built on one line and at once on the other (two new trajectories each time): the second
+    // line projects the point itself (one scan) on its own stretch of the window, sliced and measured once, and each
+    // route is the one a module instance of its own builds, and the one built on a copy of its trajectory.
+    for (const firstIsOriginal of [true, false]) {
+      const original = structuredClone(LAB_ARRIVAL);
+      const mirrored = mirror();
+      const [first, second, point] = firstIsOriginal ? [original, mirrored, near] : [mirrored, original, [-near[0], near[1]]];
       const onFirst = buildFlightRoute(LAB_ROWS.arrival, first, [], tMs, options(point));
       const before = scans.count;
-      const onSecond = buildFlightRoute(LAB_ROWS.arrival, second, [], tMs, options(point));
+      const { calls, result: onSecond } = watched(() => buildFlightRoute(LAB_ROWS.arrival, second, [], tMs, options(point)));
       expect(scans.count - before).toBe(1);
-      expect(onFirst).toStrictEqual(buildFlightRoute(LAB_ROWS.arrival, structuredClone(first), [], tMs, options(point)));
+      expect(measuredStretches(calls, trajectoryLine(second).coords, window)).toBe(1);
+      expect(measuredStretches(calls, trajectoryLine(first).coords, window)).toBe(0);
+      expect(onFirst).toStrictEqual(await buildFreshRoute(LAB_ROWS.arrival, first, [], tMs, options(point)));
+      expect(onSecond).toStrictEqual(await buildFreshRoute(LAB_ROWS.arrival, second, [], tMs, options(point)));
       expect(onSecond).toStrictEqual(buildFlightRoute(LAB_ROWS.arrival, structuredClone(second), [], tMs, options(point)));
       // On its own line the point is the aircraft on its plan; on the other one it is half a world away.
       expect(lengthOf(remainingOf(onSecond)) - lengthOf(remainingOf(onFirst))).toBeGreaterThan(1_000_000);
@@ -925,5 +978,26 @@ describe('projectInWindow against the calculation before D13 (F2): the same numb
     expect(calls.length).toBeGreaterThan(1_500);
     const withStretch = calls.filter(({ window }) => window.toM > window.fromM).length;
     expect(withStretch - scanned).toBeGreaterThan(withStretch / 4);
+  });
+
+  it('each line slices and measures its own stretch of a window, once, whatever another line with that window kept', () => {
+    // The arrival's line, its mirror image (the same cumM: the same window to the bit) and a copy of it, one after the
+    // other with the same window, and the arrival's again at the end.
+    const arrival = lineOfTrajectory(LAB_ARRIVAL);
+    const mirror = mirroredLine(arrival);
+    const copy = copiedLine(arrival);
+    const window = { fromM: 0, toM: Math.min(arrival.lengthM, LAB_ARRIVAL.legs.find(leg => leg.part === 'parked').alongStartM) };
+    const points = [60, 120, 240].map(s => at(sampleTrajectory(LAB_ARRIVAL, labAt(s))));
+    const callsOn = (name, line, list) => list.map((point, k) => ({ label: `${name}, point ${k}`, line, point, window }));
+    const { calls, result } = watched(() => [
+      againstBefore(callsOn('arrival', arrival, points)),
+      againstBefore(callsOn('mirror', mirror, [...points, ...points.map(mirroredPoint)])),
+      againstBefore(callsOn('copy', copy, points)),
+      againstBefore(callsOn('arrival again', arrival, points.map(mirroredPoint))),
+    ]);
+    expect(result.flatMap(({ differences }) => differences)).toEqual([]);
+    // Every point is new to its line: each one scanned once, on the line's own stretch.
+    expect(result.map(({ scanned }) => scanned)).toEqual([3, 6, 3, 3]);
+    for (const line of [arrival, mirror, copy]) expect(measuredStretches(calls, line.coords, window)).toBe(1);
   });
 });
