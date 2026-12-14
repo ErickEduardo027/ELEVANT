@@ -50,7 +50,7 @@ tags:
 
 `database/DevelopmentDB/Elevant.Persistence` es la fuente ejecutable del modelo SQL compartido por la única API. La carpeta se llama DevelopmentDB porque contiene el tooling operativo vigente, pero sus migraciones representan la cadena normal de esquema que Development y una futura Production aplicarían sobre bases físicas separadas.
 
-El modelo persistente existe y es amplio; una tabla por sí sola no significa que la API exponga una operación sobre ella. Posterior al commit verificado de esta nota (código de `39a85a46`): Persistence contiene también los stores de los casos de uso de las cuatro fases del ciclo, la cadena tiene 57 migraciones y la API los expone en OpenAPI ([API compartida](../05-aplicaciones/api-compartida.md)).
+El modelo persistente existe y es amplio; una tabla por sí sola no significa que la API exponga una operación sobre ella. Posterior al commit verificado de esta nota (código de `39a85a46`): Persistence contiene también los stores de los casos de uso de las cuatro fases del ciclo, la cadena tenía entonces 57 migraciones (61 al 11 de diciembre de 2026, con `AddAccountPreferences`; la lista vigente está en el [inventario generado](../_generated/repository-inventory.json)) y la API los expone en OpenAPI ([API compartida](../05-aplicaciones/api-compartida.md)).
 
 ## Componentes y responsabilidades
 

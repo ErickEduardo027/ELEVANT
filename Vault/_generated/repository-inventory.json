@@ -886,6 +886,16 @@
         "evidence": "repo-verified"
       },
       {
+        "path": "Vault/12-backlog/arreglos-2026-12-10.md",
+        "id": "backlog-arreglos-2026-12-10",
+        "title": "Arreglos y refinamiento de la experiencia del 10 de diciembre de 2026",
+        "type": "backlog",
+        "area": "backlog",
+        "status": "documented",
+        "maturity": "evolving",
+        "evidence": "repo-verified"
+      },
+      {
         "path": "Vault/12-backlog/arreglos-pendientes-2026-11-30.md",
         "id": "backlog-arreglos-pendientes-2026-11-30",
         "title": "Arreglos pendientes al 30 de noviembre de 2026: ciclo operativo y NOC",

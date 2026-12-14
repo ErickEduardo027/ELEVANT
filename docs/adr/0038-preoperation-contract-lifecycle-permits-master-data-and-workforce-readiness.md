@@ -298,7 +298,7 @@ Ningún bloque toca el seed ni `verify-development.sql`. Las únicas claves de c
 - **Reglas del vuelo manual.** Solo aplica la regla de tamaño; unificarlo con las reglas de posiciones combinadas cambiaría un comportamiento existente y requiere una decisión de producto.
 - **Avisos duplicados.** Desactivar un perfil de rampa con trabajo deja dos avisos `occ_planning` idénticos en la misma transacción. Es inofensivo.
 - **Clientes de Gestión Humana.** Empleados y perfiles de rampa siguen llamando a la API por `commercialApi`, no por el cliente compartido.
-- **Restablecimiento de contraseña de los usuarios internos.** Sigue fallando sin proveedores de tokens de Identity (ADR-0037).
+- **Restablecimiento de contraseña de los usuarios internos.** Sigue fallando sin proveedores de tokens de Identity (ADR-0037). *Cerrado el 10 de diciembre de 2026 (PR #270): ver [ADR-0037](0037-commercial-cycle-requests-drafts-amendments-and-portal-accounts.md) y [ADR-0015](0015-department-user-governance.md).*
 
 ## Trazabilidad de huecos
 

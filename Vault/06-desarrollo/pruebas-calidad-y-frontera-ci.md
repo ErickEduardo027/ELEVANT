@@ -845,9 +845,14 @@ vitest corren con `npm test`; la spec visual, con la suite visual.
   marco, y repite con relojes falsos, después de un minuto de calentamiento, un
   minuto en reposo y el minuto demo del
   [plan de peticiones](../../frontend/private-web/src/features/admin-occ/live/occRequestPlan.js).
-  Falla por encima de 40 o de 70 peticiones: hoy son 16 y 38 (desde CN-18/19,
-  el tope es 40 en los dos minutos y el observador real, con pistas agrupadas,
-  entrega lo que lee el cursor). Comprueba
+  Falla por encima del tope de
+  [`OCC_REQUEST_BUDGET`](../../frontend/private-web/src/features/admin-occ/live/occRequestPlan.js):
+  45 peticiones en reposo y 55 en el minuto demo desde el 10 de diciembre de
+  2026, cuando la imagen aérea pasó a leerse cada 2 s
+  ([ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), «Reproducción exacta
+  del tráfico real»). Antes el tope era 40 y 70, y con CN-18/19 la consola
+  hacía 16 y 38 (40 en los dos minutos; el observador real, con pistas
+  agrupadas, entrega lo que lee el cursor). Comprueba
   también que los ocho `occ_planning` solo releen los vuelos del mapa, que la
   cola relee con `occ_review` y que veinte toques de la tablet en diez segundos
   no cambian ninguna lectura propia de la consola.

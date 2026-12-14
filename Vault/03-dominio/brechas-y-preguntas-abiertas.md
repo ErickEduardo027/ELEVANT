@@ -55,7 +55,7 @@ cerró.
 
 | Capa | Existe en el commit verificado | Sigue abierto |
 | --- | --- | --- |
-| Persistencia | 57 migraciones EF sobre los ocho schemas, `rowversion` en los agregados mutables, auditoría y outbox en la misma transacción | Datos heredados que ninguna migración corrige y algunas coherencias que solo exige la aplicación (ver abajo) |
+| Persistencia | 61 migraciones EF al 11 de diciembre de 2026 sobre los ocho schemas, `rowversion` en los agregados mutables, auditoría y outbox en la misma transacción | Datos heredados que ninguna migración corrige y algunas coherencias que solo exige la aplicación (ver abajo) |
 | Backend HTTP | JWT de 15 minutos con refresh rotativo, política fallback autenticada, 400 operaciones de las cuatro fases, Problem Details con `code`, `Idempotency-Key` y versión esperada en los comandos | El paso «contract» de la clave opcional y una consulta general de auditoría |
 | OpenAPI y cliente | Snapshot revisado con su digest, cliente Orval y validadores manuales que rechazan claves desconocidas | Nada propio: cada endpoint nuevo repite el flujo de snapshot y generación |
 | Private Web | OCC, Gestión Humana, Contratos, Finanzas y Superadministración contra la API, con el menú que permite el servidor | Adaptadores heredados del prototipo (`NEXT_PUBLIC_PROTOTYPE_API_URL`), el modo demo de solo lectura del tablero de Gestión Humana y la zona horaria de cada estación |
