@@ -95,15 +95,72 @@ function windowOf(trajectory, line, departure) {
   return { fromM: 0, toM: end ? Math.min(line.lengthM, end.alongStartM) : line.lengthM };
 }
 
+// D13 (14 December 2026): «Seguir en 3D» rebuilds the followed flight's route up to 10 times a second (core/OccMap.jsx:
+// writeFrameRoute, at most every ANIMATED_ROUTE_MS and never every frame, CN-18; only at the ~9 frames a second
+// SwiftShader draws in the lab is that almost every frame), and each rebuild projected three points on the flight's
+// stretch (the aircraft, the first and the last observed point), slicing and measuring the stretch again and scanning
+// all of it each time. Per trajectory line (lineOf's: frozen, one per trajectory, so its identity is the key) the
+// measured stretch of each window is kept (one window per direction a row takes on it: two for a demo visit), and the
+// last PROJECTIONS_PER_LINE projections, keyed by the window and the point's exact coordinates (Object.is): the same
+// inputs give back the very numbers they gave. The first observed point changes only at a read and, played back, the
+// last one is the aircraft itself, so a rebuild scans the stretch once. A new or cloned trajectory has a line of its
+// own and starts empty; both caches are bounded and go with their trajectory.
+const WINDOWS_PER_LINE = 4;
+const PROJECTIONS_PER_LINE = 8;
+const windowsByLine = new WeakMap();
+const projectionsByLine = new WeakMap();
+
+const entriesOf = (cache, line) => {
+  let entries = cache.get(line);
+  if (entries === undefined) {
+    entries = [];
+    cache.set(line, entries);
+  }
+  return entries;
+};
+
+/** The stretch of `line` between `fromM` and `toM`, sliced and measured once per line and window. */
+function measuredWindow(line, fromM, toM) {
+  const windows = entriesOf(windowsByLine, line);
+  const kept = windows.find(entry => Object.is(entry.fromM, fromM) && Object.is(entry.toM, toM));
+  if (kept !== undefined) return kept.measured;
+  const measured = measurePolyline(slicePolyline(line, fromM, toM));
+  if (windows.length >= WINDOWS_PER_LINE) windows.shift();
+  windows.push({ fromM, toM, measured });
+  return measured;
+}
+
 /**
- * Where `point` projects on the line between `fromM` and `toM`: `{ alongM, distanceM }`, `alongM` in metres along the
- * whole line and `distanceM` how far the point is from that stretch.
+ * Where `point` projects on the line between `fromM` and `toM`: `{ alongM, distanceM }`, frozen, `alongM` in metres
+ * along the whole line and `distanceM` how far the point is from that stretch. The last PROJECTIONS_PER_LINE of a line
+ * are kept; the one used longest ago goes first.
  */
 function projectInWindow(line, point, { fromM, toM }) {
-  if (!(toM > fromM)) return { alongM: fromM, distanceM: haversineM(point, pointAlong(line, fromM).p) };
-  const hit = nearestOnPolyline(measurePolyline(slicePolyline(line, fromM, toM)), point);
-  if (hit === null) return { alongM: fromM, distanceM: Infinity };
-  return { alongM: clamp(fromM + hit.alongM, fromM, toM), distanceM: hit.distanceM };
+  if (!(toM > fromM)) return Object.freeze({ alongM: fromM, distanceM: haversineM(point, pointAlong(line, fromM).p) });
+  const [lng, lat] = point;
+  const projections = entriesOf(projectionsByLine, line);
+  const at = projections.findIndex(entry => Object.is(entry.lng, lng) && Object.is(entry.lat, lat)
+    && Object.is(entry.fromM, fromM) && Object.is(entry.toM, toM));
+  if (at >= 0) {
+    const entry = projections[at];
+    projections.splice(at, 1);
+    projections.push(entry);
+    return entry.projection;
+  }
+  const hit = nearestOnPolyline(measuredWindow(line, fromM, toM), point);
+  const projection = Object.freeze(hit === null ? { alongM: fromM, distanceM: Infinity }
+    : { alongM: clamp(fromM + hit.alongM, fromM, toM), distanceM: hit.distanceM });
+  if (projections.length >= PROJECTIONS_PER_LINE) projections.shift();
+  projections.push({ lng, lat, fromM, toM, projection });
+  return projection;
+}
+
+/**
+ * projectInWindow as it is, with what it keeps, for the test that compares it call by call with the calculation
+ * before D13 (flightRoute.test.js). Tests only.
+ */
+export function projectInWindowForTests(line, point, window) {
+  return projectInWindow(line, point, window);
 }
 
 /**
