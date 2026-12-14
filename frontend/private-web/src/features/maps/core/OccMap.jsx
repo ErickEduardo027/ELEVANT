@@ -806,7 +806,8 @@ function standOutOfRoom(engine, polygon, room) {
  *   stands of the screen, with `status` and, when the screen derived it, `displayStatus`, `signals` and `display`
  *   (useStandDisplay); given at start, the map draws them as polygons, with `standLabels` 'default' or 'dashboard'),
  *   `frozenAt` (milliseconds: the instant the stand countdowns are counted at, the map lab's frozen clock; without it
- *   the minute clock runs), `flights` (given at start, the map draws those with a position);
+ *   the minute clock runs; on a map without the motion's clock, also the instant of the sun of its sky and its 3D
+ *   aircraft, read as the engine starts: D14), `flights` (given at start, the map draws those with a position);
  * - `overlays` for buildOccStyle and `basemap`, `interactive` and `mapOptions` (extra MapLibre options, such as the
  *   map lab's `fadeDuration: 0`; the map keeps its own locale): read once, when the map starts, as are whether
  *   `stands` and `flights` are given and `standLabels`;
@@ -1294,8 +1295,10 @@ const OccMapView = forwardRef(function OccMapView({
     // key is on (CLIMA-OPCIONAL), so the overlay is in the map.
     Object.assign(latest.current, { drawsWeather, imagery, windData, drawsStructures, weatherOn });
     // The regional weather (lane M7): what it draws, and whether Región and Aproximación tilt in 3D.
-    Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true,
-      regionalFrozenAt: frozenAt });
+    Object.assign(latest.current, { drawsRegional, regional, regional3d: regional3d === true });
+    // The map lab's fixed instant (`frozenAt`, null elsewhere): it holds the regional loop on its latest frame and, on
+    // an engine without the motion's clock, it is the instant of the sun (D14).
+    Object.assign(latest.current, { frozenAt });
     // Follow mode (PR M6): what the URL says and how to change it.
     Object.assign(latest.current, { urlFollow: urlFollow === true, setFollow, selectionKey, renderedQuery,
       followWritten: written === (urlFollow === true) ? null : written });
@@ -2839,9 +2842,13 @@ const OccMapView = forwardRef(function OccMapView({
         shown: weatherShown } } : undefined,
     });
     engineRef.current = engine;
-    // The 3D aircraft of this engine (PR M7): fed by the writes of its traffic on its one frame loop, lit by the sun at
-    // the render clock's instant, re-created with the engine for another theme.
+    // The clock of this engine's sun, which tints its sky (syncSky) and lights its 3D aircraft: the motion's render
+    // clock, else the map lab's fixed instant (`frozenAt`, as the engine starts), else the server's time. D14
+    // (13 December 2026): `latest.current` carried `frozenAt` only as `regionalFrozenAt`, so a map without the motion's
+    // clock (the lab's night ramp, with its stands alone) followed the server's time whatever instant the lab fixed.
     const sunClock = motionClock ?? createRenderClock({ frozenAt: Number.isFinite(props.frozenAt) ? props.frozenAt : null });
+    // The 3D aircraft of this engine (PR M7): fed by the writes of its traffic on its one frame loop, lit by the sun at
+    // the instant of `sunClock`, re-created with the engine for another theme.
     const aircraft3d = props.drawsTraffic || props.drawsStands ? createAircraft3dController({
       engine,
       originLngLat: props.layout?.meta?.arp ?? PUJ_ARP,
@@ -2885,7 +2892,7 @@ const OccMapView = forwardRef(function OccMapView({
     // only while the weather overlay is in the map (CLIMA-OPCIONAL), so it starts again when a weather key comes on.
     const startLoop = () => startRegionalLoop(engine, {
       getDrawing: () => latest.current?.regional ?? null,
-      isStill: () => Number.isFinite(latest.current?.regionalFrozenAt) || reducedMotionQuery()?.matches === true,
+      isStill: () => Number.isFinite(latest.current?.frozenAt) || reducedMotionQuery()?.matches === true,
       onFrameFailed: markLoopFrame,
       onFrameRecovered: unmarkLoopFrame,
     });
