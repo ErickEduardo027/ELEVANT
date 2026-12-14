@@ -4022,15 +4022,18 @@ espera de plataforma de la calle de rodaje D.
   que llegan a la misma espera con menos de 10 minutos de diferencia todavía
   comparten ese punto, como mucho mientras se solapan sus dos esperas.
 
-Se verificó con pruebas unitarias y de arquitectura de la API, las del cliente
-compartido, `SqlServerMigrationTests.MapSuggestedStands` y
-`OccMapEndpointsTests` en local, y con las pruebas de Vitest de los mapas de la
-web, entre ellas una que repite las filas del 12 de diciembre
-([repetición](../../frontend/private-web/src/features/maps/traffic/motionStore.apilados.test.js)).
-Al escribir esta nota faltaban las pruebas SQL cambiadas de `MapFlights` y
-`FlightChangeNotices`, la suite completa de la web y la suite visual del OCC.
-No se revisó en un navegador ni en el VPS. La API necesita su propio
-despliegue, y nada de esto acredita un despliegue.
+Se verificó en local el 13 de diciembre de 2026, sobre Development
+(`a3da433b`). En la API pasaron las pruebas unitarias y de arquitectura, las
+del cliente compartido y la suite completa de integración con LocalDB (1 089 de
+1 089). Tras la segunda revisión pasaron otra vez las de «Importar vuelos» y
+las de los vuelos demo (35 de 35). En la web pasaron las 5 311 pruebas de
+Vitest, entre ellas una que repite las filas del 12 de diciembre
+([repetición](../../frontend/private-web/src/features/maps/traffic/motionStore.apilados.test.js)),
+y las suites visuales del OCC y del laboratorio en los dos temas. Solo
+fallaron las pruebas de la pantalla de arranque, que en esta máquina fallan a
+ratos también en Development, y una de la consola que no abrió en 30 s y pasó
+al repetirla. No se revisó en el VPS. La API necesita su propio despliegue, y
+nada de esto acredita un despliegue.
 
 ## Revisión, importación y solicitudes (corrida 4, 2 de diciembre de 2026)
 
