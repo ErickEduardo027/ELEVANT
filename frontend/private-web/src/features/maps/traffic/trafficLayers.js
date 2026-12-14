@@ -222,6 +222,16 @@ function routeLine(id, part) {
 }
 
 /** The ids of the route's layers, one per part of traffic/routeFeatures.js's ROUTE_PARTS. */
+/**
+ * Where the words «Posición sugerida» may sit around the ring of a stand the API only suggests, in MapLibre's
+ * `text-variable-anchor-offset` pairs (anchor, offset in ems), tried in turn: below the stand's code, above it, right of
+ * it, left of it. The code (stands/standLayers.js: 12 px, centred on the same point) reaches about 0.65 em above and
+ * below the point and, for four characters, about 1.3 em to either side; 1.4 and 2.2 em clear it with the padding of both.
+ */
+export const SUGGESTED_STAND_WORDS_PLACES = Object.freeze([
+  'top', [0, 1.4], 'bottom', [0, -1.4], 'left', [2.2, 0], 'right', [-2.2, 0],
+]);
+
 export const ROUTE_LAYER_IDS = Object.freeze({
   flownObserved: 'occ-route-flown',
   flownEstimated: 'occ-route-flown-estimated',
@@ -294,8 +304,12 @@ export function trafficOverlay({ theme = 'dark', world = false } = {}) {
           'text-field': ['coalesce', get('label'), ''],
           'text-font': [...FONT_STACKS.bold],
           'text-size': 12,
-          'text-anchor': 'left',
-          'text-offset': [0.8, 0],
+          // An apron hold's words sit right of its ring, as they always did. A suggested stand's ring sits on the stand's
+          // centre, where 'occ-stand-labels' (a higher slot, placed first) draws the stand's code: there, beside the ring
+          // like the hold's, they fell on the code and, being optional, were dropped wherever the stand codes are drawn
+          // (review of 13 December 2026). Off the code instead: below it, else above, else beside it, whichever is free.
+          'text-variable-anchor-offset': ['case', ['==', get('labelKey'), 'suggestedStand'],
+            ['literal', [...SUGGESTED_STAND_WORDS_PLACES]], ['literal', ['left', [0.8, 0]]]],
           'text-optional': true,
           'text-rotation-alignment': 'viewport',
           'text-pitch-alignment': 'viewport',
