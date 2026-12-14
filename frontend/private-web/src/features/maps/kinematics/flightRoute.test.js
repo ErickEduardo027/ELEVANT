@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '../../../i18n/languageStore';
+import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint, haversineM, measurePolyline, pointToPolylineM } from '../airport/geo.js';
 import { runwayEnd } from '../airport/runwayInUse.js';
+import { REPLAY_KEYS, REPLAY_TIMES, replayFixAt } from '../lab/replayScenes';
+import { TRAFFIC_NOON } from '../testing/trafficFixtures';
 import { demoClock, fitDemoTrajectory } from './demoProfile.js';
 import { alongAt, buildArrivalTrajectory, buildDepartureTrajectory, sampleTrajectory, trajectoryLine } from './estimator.js';
 import { FLIGHT_ROUTE_MARKS, FLIGHT_ROUTE_PARTS, buildFlightRoute } from './flightRoute.js';
@@ -9,6 +12,20 @@ import { TRACK_CONFIG } from './handoff.js';
 import { KINEMATICS_ORIGIN, createKinematicsLayout } from './kinematicsFixtures.js';
 import { ROUTE_LABELS, kinematicsMessages } from './kinematicsMessages.js';
 import { perfFor } from './perfProfiles.js';
+
+// D13 (14 December 2026): how many times the route scans a stretch for the point nearest to another (geo.js
+// nearestOnPolyline, as it is, only counted).
+const scans = vi.hoisted(() => ({ count: 0 }));
+vi.mock('../airport/geo.js', async importOriginal => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    nearestOnPolyline: (...args) => {
+      scans.count += 1;
+      return actual.nearestOnPolyline(...args);
+    },
+  };
+});
 
 // The route of the chosen flight on the synthetic aerodrome (kinematicsFixtures.js), with trajectories from the real
 // estimator and demo profile on an explicit clock.
@@ -490,5 +507,206 @@ describe('route of the chosen flight', () => {
     expect(ids(buildFlightRoute(ARRIVAL, null, trail, tMs))).toEqual([`${key}:flownObserved:0`]);
     expect(buildFlightRoute(ARRIVAL, null, [], tMs).features).toEqual([]);
     expect(buildFlightRoute(null, null, null, Number.NaN)).toEqual({ type: 'FeatureCollection', features: [] });
+  });
+});
+
+// D13 (14 December 2026): the visit the lab replays (lab/replayScenes.js, «airfield-3d-replay»), built as that scene
+// builds it: CM893 (B738) from Panama to A6 over runway 08, and CM894 from A6 back to Panama; a fix every 3 s.
+const LAB_NOON_MS = parseInstant(TRAFFIC_NOON);
+const labAt = seconds => LAB_NOON_MS + seconds * 1_000;
+const LAB_PTY = Object.freeze([-79.3835, 9.0714]);
+const LAB_A6 = MDPC_LAYOUT.stands.find(stand => stand.code === 'A6');
+const LAB_PERF = perfFor({ typeIcao: 'B738' });
+const LAB_END_08 = runwayEnd(MDPC_LAYOUT, '08');
+const LAB_ARRIVAL = buildArrivalTrajectory({
+  times: { scheduledAtMs: labAt(REPLAY_TIMES.onBlockS), estimatedAtMs: null, actualAtMs: labAt(REPLAY_TIMES.touchdownS),
+    actualKind: 'Runway', blockOnAtMs: labAt(REPLAY_TIMES.onBlockS), pushbackAtMs: null },
+  origin: [...LAB_PTY], layout: MDPC_LAYOUT, runwayEnd: LAB_END_08, stand: LAB_A6, perf: LAB_PERF, imported: true,
+});
+const LAB_DEPARTURE = buildDepartureTrajectory({
+  times: { offBlockMs: labAt(REPLAY_TIMES.offBlockS), takeoffMs: null }, destination: [...LAB_PTY], layout: MDPC_LAYOUT,
+  runwayEnd: LAB_END_08, stand: LAB_A6, perf: LAB_PERF,
+});
+const LAB_ROWS = Object.freeze({
+  arrival: Object.freeze({ flightKey: REPLAY_KEYS.arrival, direction: 'Arrival', isDemo: false }),
+  departure: Object.freeze({ flightKey: REPLAY_KEYS.departure, direction: 'Departure', isDemo: false }),
+});
+
+/** The fixes the lab's read at `readAtMs` brings of the replayed aircraft, as trail points: its last one and 8 before. */
+function labTrail(readAtMs) {
+  const lastFixAt = Math.floor((readAtMs - 1_000) / 3_000) * 3_000;
+  const trail = [];
+  for (let at = lastFixAt - 8 * 3_000; at <= lastFixAt; at += 3_000) {
+    const fix = replayFixAt(at);
+    if (fix) trail.push({ at, lon: fix.longitude, lat: fix.latitude, onGround: fix.onGround });
+  }
+  return trail;
+}
+
+/**
+ * The route rebuilds of following one leg of the visit (core/OccMap.jsx: writeFrameRoute), every `stepMs` from `fromS`
+ * to `toS`: the trail of the last read (every 3 s, answered 0.5 s late), and, alternately, the aircraft played back
+ * 3.2, 4.5 or 6 s late (`drawnAt`) or drawn now, or not given (its plan places it). Now and then it is drawn 8 m beside
+ * its plan, or 60 m (CN-29 in the air).
+ */
+function labFrames(trajectory, fromS, toS, stepMs) {
+  const frames = [];
+  for (let tMs = labAt(fromS), n = 0; tMs <= labAt(toS); tMs += stepMs, n += 1) {
+    const readAt = LAB_NOON_MS + Math.floor((tMs - 500 - LAB_NOON_MS) / 3_000) * 3_000;
+    const trail = labTrail(readAt);
+    const played = n % 2 === 0;
+    const drawnAt = played ? tMs - [3_200, 4_500, 6_000][n % 3] : null;
+    const truth = sampleTrajectory(trajectory, drawnAt ?? tMs);
+    const besideM = [0, 0, 8, 0, 0, 60, 0][n % 7];
+    const point = truth === null ? null
+      : besideM > 0 ? destinationPoint([truth.lon, truth.lat], (truth.trackDeg ?? 0) - 90, besideM) : [truth.lon, truth.lat];
+    const state = truth === null ? null : { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: truth.onGround };
+    const aircraft = !played && n % 4 === 1 ? null : point;
+    frames.push({ tMs, trail, besideM, options: { aircraft, drawnAt, state, origin: [...LAB_PTY], breakMs: 60_000 } });
+  }
+  return frames;
+}
+
+describe('the route rebuilt frame after frame (D13): the stretch measured once, each point projected once', () => {
+  it('the lab builds the same visit: its fixes are where these trajectories put the aircraft; both are frozen', () => {
+    const round6 = value => Math.round(value * 1e6) / 1e6;
+    for (let s = 0; s <= REPLAY_TIMES.offBlockS + 200; s += 15) {
+      const truth = sampleTrajectory(s < REPLAY_TIMES.offBlockS ? LAB_ARRIVAL : LAB_DEPARTURE, labAt(s));
+      const fix = replayFixAt(labAt(s));
+      expect([fix.longitude, fix.latitude], `${s} s`).toEqual([round6(truth.lon), round6(truth.lat)]);
+    }
+    for (const trajectory of [LAB_ARRIVAL, LAB_DEPARTURE]) {
+      expect(Object.isFrozen(trajectory) && trajectory.legs.every(leg => Object.isFrozen(leg)
+        && Object.isFrozen(leg.path) && Object.isFrozen(leg.path.coords) && leg.path.coords.every(Object.isFrozen))).toBe(true);
+      const line = trajectoryLine(trajectory);
+      expect(Object.isFrozen(line) && Object.isFrozen(line.coords) && Object.isFrozen(line.cumM)).toBe(true);
+    }
+    expect(trajectoryLine(LAB_ARRIVAL).coords).toHaveLength(1_046);
+  });
+
+  // The arrival from its approach through its touchdown and taxi-in to its stand; the departure from its stand through
+  // its push-back and taxi-out. Every few frames the route is built again on a copy of the trajectory (a new identity:
+  // nothing kept), and both must be the same, bit for bit.
+  for (const [leg, row, trajectory, fromS, toS] of [
+    ['arrival', LAB_ROWS.arrival, LAB_ARRIVAL, 30, REPLAY_TIMES.offBlockS - 5],
+    ['departure', LAB_ROWS.departure, LAB_DEPARTURE, REPLAY_TIMES.offBlockS - 30, REPLAY_TIMES.offBlockS + 200],
+  ]) {
+    it(`the ${leg} of the replayed visit, frame after frame, equals the route built with nothing kept`, { timeout: 30_000 }, () => {
+      const frames = labFrames(trajectory, fromS, toS, 1_300);
+      let compared = 0;
+      for (const [n, { tMs, trail, options }] of frames.entries()) {
+        const route = buildFlightRoute(row, trajectory, trail, tMs, options);
+        if (n % 5 !== 0) continue;
+        expect(route, `${leg} at ${(tMs - LAB_NOON_MS) / 1_000} s`)
+          .toStrictEqual(buildFlightRoute(row, structuredClone(trajectory), trail, tMs, options));
+        compared += 1;
+      }
+      expect(compared).toBeGreaterThan(30);
+      // Played back and not, on the plan, beside it, off it and not given, each compared.
+      const comparedFrames = frames.filter((frame, n) => n % 5 === 0);
+      expect(comparedFrames.filter(frame => frame.options.drawnAt !== null).length).toBeGreaterThan(10);
+      expect(comparedFrames.filter(frame => frame.options.drawnAt === null).length).toBeGreaterThan(10);
+      for (const besideM of [0, 8, 60]) expect(comparedFrames.filter(frame => frame.besideM === besideM).length).toBeGreaterThan(2);
+      expect(comparedFrames.filter(frame => frame.options.aircraft === null).length).toBeGreaterThan(2);
+    });
+  }
+
+  it('the same inputs twice give the same route without scanning again, and a rebuild between two reads scans once', () => {
+    // One read's trail on final, and the aircraft played back between its last two fixes (the last observed point is
+    // then the aircraft itself), or carried on past the newest one (the last observed point is that fix).
+    const trail = labTrail(labAt(120));
+    const [previousFix, newestFix] = trail.slice(-2).map(point => point.at);
+    const frameAt = drawnAt => {
+      const truth = sampleTrajectory(LAB_ARRIVAL, drawnAt);
+      return { tMs: drawnAt + 4_500, options: { aircraft: [truth.lon, truth.lat], drawnAt, origin: [...LAB_PTY],
+        breakMs: 60_000, state: { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: truth.onGround } } };
+    };
+    const scanned = (trajectory, { tMs, options }) => {
+      const before = scans.count;
+      const route = buildFlightRoute(LAB_ROWS.arrival, trajectory, trail, tMs, options);
+      return { route, scanned: scans.count - before };
+    };
+    for (const [label, from, firstScans] of [['between two fixes', previousFix, 2], ['past the newest fix', newestFix, 3]]) {
+      const trajectory = structuredClone(LAB_ARRIVAL);
+      const frames = Array.from({ length: 12 }, (_, k) => frameAt(from + 200 + k * 200));
+      const once = scanned(trajectory, frames[0]);
+      // The aircraft and the first observed point, and the newest fix when the aircraft is past it.
+      expect(once.scanned, label).toBe(firstScans);
+      const again = scanned(trajectory, frames[0]);
+      expect(again.route, label).toStrictEqual(once.route);
+      expect(again.scanned, label).toBe(0);
+      // Each later frame projects only the aircraft where it is drawn now.
+      for (const frame of frames.slice(1)) expect(scanned(trajectory, frame).scanned, label).toBe(1);
+    }
+  });
+
+  it("a demo visit's one trajectory holds both rows' stretches: rebuilt in turn, each equals the route built with nothing kept", () => {
+    // The arrival row ends at the stand and the departure row starts there (two windows of one line), the aircraft and
+    // its trail where the visit has them, from its approach to its climb.
+    const visit = demoVisit({ offBlockAfterMin: 30 });
+    const rows = [DEMO, { ...DEMO, direction: 'Departure' }];
+    const onBlock = T0 + 8 * 60_000;
+    let compared = 0;
+    for (let tMs = T0 + 60_000; tMs <= onBlock + 40 * 60_000; tMs += 37_000) {
+      const truth = sampleTrajectory(visit, tMs);
+      const options = { aircraft: [truth.lon, truth.lat], origin: ORIGIN, breakMs: 60_000,
+        state: { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: truth.onGround } };
+      const trail = trailOf(visit, tMs, [-30, -20, -10]);
+      for (const row of rows) {
+        expect(buildFlightRoute(row, visit, trail, tMs, options), `${row.direction} at ${(tMs - T0) / 1_000} s`)
+          .toStrictEqual(buildFlightRoute(row, structuredClone(visit), trail, tMs, options));
+        compared += 1;
+      }
+    }
+    expect(compared).toBeGreaterThan(100);
+  });
+
+  it('two trajectories with the same window never share a projection', () => {
+    // The arrival mirrored across the meridian 0: the same lengths to the bit, so the same window, on another line.
+    const mirrored = structuredClone(LAB_ARRIVAL);
+    for (const leg of mirrored.legs) leg.path.coords = leg.path.coords.map(([lng, lat]) => [-lng, lat]);
+    expect(trajectoryLine(mirrored).cumM).toStrictEqual(trajectoryLine(LAB_ARRIVAL).cumM);
+    const original = structuredClone(LAB_ARRIVAL);
+    const tMs = labAt(100);
+    const truth = sampleTrajectory(LAB_ARRIVAL, tMs);
+    const near = [truth.lon, truth.lat];
+    const options = point => ({ aircraft: point, state: { trackDeg: truth.trackDeg, gsMs: truth.gsMs, onGround: true } });
+    const remainingOf = route => partsOf(route, 'remaining')[0];
+    // One point on each line, built on one line and at once on the other: the second line projects the point itself
+    // (one scan; nothing of the first line's is used) and each route is the one built with nothing kept.
+    for (const [first, second, point] of [[original, mirrored, near], [mirrored, original, [-near[0], near[1]]]]) {
+      const onFirst = buildFlightRoute(LAB_ROWS.arrival, first, [], tMs, options(point));
+      const before = scans.count;
+      const onSecond = buildFlightRoute(LAB_ROWS.arrival, second, [], tMs, options(point));
+      expect(scans.count - before).toBe(1);
+      expect(onFirst).toStrictEqual(buildFlightRoute(LAB_ROWS.arrival, structuredClone(first), [], tMs, options(point)));
+      expect(onSecond).toStrictEqual(buildFlightRoute(LAB_ROWS.arrival, structuredClone(second), [], tMs, options(point)));
+      // On its own line the point is the aircraft on its plan; on the other one it is half a world away.
+      expect(lengthOf(remainingOf(onSecond)) - lengthOf(remainingOf(onFirst))).toBeGreaterThan(1_000_000);
+    }
+  });
+
+  it('keeps at most 8 projections per line, dropping the one used longest ago', () => {
+    const trajectory = structuredClone(LAB_ARRIVAL);
+    const points = Array.from({ length: 10 }, (_, k) => {
+      const truth = sampleTrajectory(LAB_ARRIVAL, labAt(40 + k * 9));
+      return [truth.lon, truth.lat];
+    });
+    // Without a trail only the aircraft is projected: one scan per new point.
+    const scansOf = list => {
+      const before = scans.count;
+      for (const point of list) buildFlightRoute(LAB_ROWS.arrival, trajectory, [], labAt(130), { aircraft: point });
+      return scans.count - before;
+    };
+    expect(scansOf(points.slice(0, 8))).toBe(8);
+    expect(scansOf(points.slice(0, 8))).toBe(0);
+    // A ninth point: the first goes, the other seven stay.
+    expect(scansOf([points[8]])).toBe(1);
+    expect(scansOf(points.slice(1, 9))).toBe(0);
+    expect(scansOf([points[0]])).toBe(1);
+    // That dropped the second; the eight kept are the third to the ninth and the first.
+    expect(scansOf([...points.slice(2, 9), points[0]])).toBe(0);
+    expect(scansOf([points[1]])).toBe(1);
+    expect(scansOf([points[9], points[1]])).toBe(1);
   });
 });
