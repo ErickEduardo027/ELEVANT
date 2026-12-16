@@ -14,8 +14,9 @@ internal static class OperationsReference
     public sealed record AirportSeed(string Iata, string Icao, string Name, string City, string Country, string Zone,
         decimal Latitude, decimal Longitude);
 
+    /// <summary>A type the history flies; <paramref name="MtowKg"/> is its manufacturer's published MTOW.</summary>
     public sealed record AircraftSeed(string Icao, string Iata, string Manufacturer, string Model,
-        AircraftSizeCategory Size);
+        AircraftSizeCategory Size, int MtowKg);
 
     public static readonly IReadOnlyList<AirportSeed> Airports =
     [
@@ -40,12 +41,12 @@ internal static class OperationsReference
 
     public static readonly IReadOnlyList<AircraftSeed> AircraftTypes =
     [
-        new("B738", "738", "Boeing", "737-800", AircraftSizeCategory.Narrowbody),
-        new("B38M", "7M8", "Boeing", "737 MAX 8", AircraftSizeCategory.Narrowbody),
-        new("A321", "321", "Airbus", "A321-200", AircraftSizeCategory.Narrowbody),
-        new("A332", "332", "Airbus", "A330-200", AircraftSizeCategory.Widebody),
-        new("B763", "763", "Boeing", "767-300ER", AircraftSizeCategory.Widebody),
-        new("B789", "789", "Boeing", "787-9", AircraftSizeCategory.Widebody),
+        new("B738", "738", "Boeing", "737-800", AircraftSizeCategory.Narrowbody, 79_016),
+        new("B38M", "7M8", "Boeing", "737 MAX 8", AircraftSizeCategory.Narrowbody, 82_191),
+        new("A321", "321", "Airbus", "A321-200", AircraftSizeCategory.Narrowbody, 93_500),
+        new("A332", "332", "Airbus", "A330-200", AircraftSizeCategory.Widebody, 242_000),
+        new("B763", "763", "Boeing", "767-300ER", AircraftSizeCategory.Widebody, 186_880),
+        new("B789", "789", "Boeing", "787-9", AircraftSizeCategory.Widebody, 254_011),
     ];
 
     /// <summary>An active aircraft type the history can use.</summary>
@@ -80,7 +81,7 @@ internal static class OperationsReference
             .Select(item => HistoryChunkContext.Stamp(new AircraftType
             {
                 IcaoCode = item.Icao, IataCode = item.Iata, Manufacturer = item.Manufacturer, Model = item.Model,
-                IsActive = true, SizeCategory = item.Size,
+                IsActive = true, SizeCategory = item.Size, MtowKg = item.MtowKg,
             }, $"ops:aircraft-type:{item.Icao}", at)).ToArray();
         await chunk.InsertAsync(airports.Cast<object>().Concat(types), cancellationToken);
 

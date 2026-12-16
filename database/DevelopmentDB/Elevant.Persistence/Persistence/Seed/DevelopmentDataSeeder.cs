@@ -285,6 +285,8 @@ public sealed class DevelopmentDataSeeder(ElevantDbContext context)
                 Model = "A320",
                 IsActive = true,
                 SizeCategory = AircraftSizeCategory.Narrowbody,
+                // Airbus's published MTOW of the A320 (ceo): only a new row takes it, the seeder never updates one.
+                MtowKg = 78_000,
             }, "20000000-0000-7000-8000-000000000009"),
             cancellationToken);
 
@@ -1658,6 +1660,7 @@ public sealed class DevelopmentDataSeeder(ElevantDbContext context)
                 Model = "A330-300",
                 IsActive = true,
                 SizeCategory = AircraftSizeCategory.Widebody,
+                MtowKg = 242_000,
             }, DeterministicGuid("aircraft-type:A333").ToString("D")),
             cancellationToken);
     }

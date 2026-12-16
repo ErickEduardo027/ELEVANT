@@ -17,7 +17,7 @@ namespace Elevant.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.10")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -11706,6 +11706,10 @@ namespace Elevant.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("model");
 
+                    b.Property<int?>("MtowKg")
+                        .HasColumnType("int")
+                        .HasColumnName("mtow_kg");
+
                     b.Property<Guid>("PublicId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier")
@@ -11742,6 +11746,8 @@ namespace Elevant.Infrastructure.Persistence.Migrations
                     b.ToTable("aircraft_types", "ref", t =>
                         {
                             t.HasCheckConstraint("ck_aircraft_type_icao", "LEN([icao_code]) = 4");
+
+                            t.HasCheckConstraint("ck_aircraft_type_mtow", "[mtow_kg] IS NULL OR [mtow_kg] BETWEEN 1000 AND 700000");
                         });
                 });
 
