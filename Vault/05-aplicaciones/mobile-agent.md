@@ -1044,3 +1044,12 @@ Los servicios y los datos viajan en la misma cola persistente, sin señal. La ho
 - Cambios que pidió la SDK: `File.copy()` ahora es asíncrono, así que las fotos del walk-around se copian con `copySync` antes de devolver su ruta; `StyleSheet.absoluteFillObject` pasa a `absoluteFill`; `--entry-file` de `test:api-client-bundle` se resuelve desde la carpeta de la app.
 - `expo-doctor` pasa 19 de 20 comprobaciones. La que falta avisa que `resolver.nodeModulesPaths` de `metro.config.js` no incluye el `node_modules` de la raíz del repositorio: se excluye a propósito, porque la app se instala sola y no usa el espacio de trabajo obsoleto de la raíz.
 
+## Datos del avión precargados y errores por campo (16 de diciembre de 2026)
+
+Desde el 16 de diciembre de 2026 (hallazgo 3 del 15 de diciembre; sin desplegar en el VPS), en la rama `feat/datos-del-avion`:
+
+- **MTOW del tipo de avión.** La tablet pide el catálogo con `GET ramp/aircraft-types?includeMtow=true` y guarda la copia por cuenta con el MTOW; una copia guardada antes, sin MTOW, sigue valiendo. En «Datos del vuelo», si el MTOW está vacío toma el del tipo elegido (o el del vuelo) y lo dice debajo: «Del tipo B738: 79 016 kg · puedes corregirlo.». Ese valor se envía con el siguiente guardado como si el agente lo hubiera escrito. Si el agente elige otro tipo, se propone su MTOW salvo que el agente haya escrito uno propio. Un MTOW guardado que no coincide con el del tipo del vuelo se conserva.
+- **Pasajeros.** Siguen escribiéndose a mano: ELEVANT no los conoce antes del vuelo y no se gasta la cuota de AeroDataBox en buscarlos.
+- **Errores por campo.** Si ELEVANT rechaza los datos del vuelo, la cola guarda el código y las razones (`lastReasons`). Cada campo que nombran (`passengers_in_invalid`, `passengers_out_invalid`, `mtow_out_of_range`, `registration_invalid`, `aircraft_type_invalid`, `aircraft_type_unavailable`, `aircraft_type_locked`) se marca en rojo con su mensaje debajo. El primero de ellos recibe el foco, y el resumen dice «No se guardó: revisa …» con los nombres de los campos. El aviso de un campo desaparece cuando el agente lo corrige. Un rechazo sin razones (de un servidor anterior o por otra causa) conserva su mensaje general.
+- El MTOW de un tipo sale de `ref.aircraft_types.mtow_kg`; la semilla solo lo pone en los tipos que inserta. En el VPS, los tipos que ya existían quedan sin MTOW hasta que OCC lo escriba en «Datos maestros».
+- No hay APK nueva: las tablets instaladas siguen con la versión anterior.

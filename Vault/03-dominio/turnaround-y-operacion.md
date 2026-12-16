@@ -501,6 +501,18 @@ del PR A2 (`d6461fa1` a `ff066d47`), que esa verificación no cubre
 
 No se ha verificado en el VPS.
 
+## MTOW del tipo de avión (16 de diciembre de 2026)
+
+Desde el 16 de diciembre de 2026 (hallazgo 3 del 15 de diciembre; sin desplegar en el VPS):
+
+- `ref.aircraft_types` tiene la columna `mtow_kg` (`int`, nullable), añadida por la migración `20261216051443_AircraftTypeMtow`. La restricción `ck_aircraft_type_mtow` admite de 1 000 a 700 000 kg.
+- La API solo acepta de 5 000 a 600 000 kg, el mismo rango que la tablet admite como MTOW de un vuelo; fuera de ese rango responde 400 `invalid_aircraft_type_mtow`.
+- Con `mtowKg` al crear o editar un tipo (`occ/aircraft-types`): si el campo no se envía, se conserva el MTOW guardado; `null` lo borra; un número lo reemplaza. El cambio queda auditado como `aircraft_type.mtow_kg`.
+- `GET ramp/aircraft-types` y `GET occ/master-data` devuelven `mtowKg` solo con `includeMtow=true`, para que los clientes ya desplegados sigan validando las mismas claves.
+- El MTOW del tipo es solo una sugerencia: el MTOW del vuelo sigue siendo el que guarda el agente.
+- El 400 `invalid_ramp_command` de `PUT ramp/operations/{id}/flight-data` lleva ahora la extensión `reasons`, con los campos mal escritos en el orden de la tarjeta. El código no cambió.
+- La semilla de Development da el MTOW del fabricante solo a los tipos que inserta. El rol del seeder no tiene `UPDATE` en `ref`, así que los tipos que ya existían quedan sin MTOW hasta que OCC lo escriba.
+
 ## Relacionados
 
 - [Glosario canónico](glosario-canonico.md)
