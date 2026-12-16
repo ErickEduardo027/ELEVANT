@@ -353,6 +353,7 @@
 .elv-form .elevant-password-field__toggle { grid-area: 1 / 1; }
 .elv-eye-btn:hover:not(:disabled), .elv-form .elevant-password-field__toggle:hover { background: var(--elv-ctl-hover); color: var(--elv-field-icon); }
 .elv-eye-btn svg, .elv-form .elevant-password-field__toggle svg { width: max(20px, calc(24 * var(--u))); height: max(20px, calc(24 * var(--u))); }
+.elv-field-hint { margin: calc(-4 * var(--u)) 0 0 calc(20 * var(--u)); font-size: 12.5px; line-height: 1.35; color: var(--elv-text-soft); }
 .elv-field-error { margin: 0 0 0 calc(20 * var(--u)); font-size: 12.5px; line-height: 1.35; color: var(--elv-error-text); animation: elv-drop .2s ease both; }
 
 .elv-row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: calc(-2 * var(--u)); }

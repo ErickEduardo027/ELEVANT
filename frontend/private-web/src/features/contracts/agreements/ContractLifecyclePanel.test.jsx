@@ -332,3 +332,26 @@ it('names the source version of an amendment with no end in words (N33)', async 
   expect(dialog).toHaveTextContent('(versión 1, desde el 1 de enero de 2026, sin vencimiento)');
   expect(dialog).not.toHaveTextContent(/del 1 de enero de 2026 sin vencimiento/);
 });
+
+it('renews only with an end after the new start, and says so under the field (16-dic)', async () => {
+  getContractTimeline.mockResolvedValue(timeline('Active'));
+  applyContractLifecycle.mockResolvedValue({ status: 'Active', draftVersionId: 'v-2' });
+  render(<ContractLifecyclePanel versionId="v-1" canManage />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Renovar' }));
+  const dialog = screen.getByRole('dialog');
+  await userEvent.type(within(dialog).getByLabelText('Nueva vigencia desde'), '2027-01-01');
+  const end = within(dialog).getByLabelText('Hasta (opcional)');
+  expect(end).toHaveAttribute('min', '2027-01-02');
+  await userEvent.type(end, '2027-01-01');
+  await userEvent.type(within(dialog).getByLabelText('Motivo'), 'Renovación anual');
+  const confirm = within(dialog).getByRole('button', { name: 'Confirmar' });
+  expect(confirm).toBeDisabled();
+  expect(end).toHaveAttribute('aria-invalid', 'true');
+  expect(end).toHaveAccessibleDescription('La fecha final debe ser posterior a «Nueva vigencia desde».');
+  await userEvent.clear(end);
+  await userEvent.type(end, '2027-12-31');
+  expect(confirm).toBeEnabled();
+  await userEvent.click(confirm);
+  expect(applyContractLifecycle).toHaveBeenCalledWith('v-1', expect.objectContaining({ action: 'Renew',
+    validFrom: '2027-01-01', validTo: '2027-12-31' }), expect.any(String));
+});

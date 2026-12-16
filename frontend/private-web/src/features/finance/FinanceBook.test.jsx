@@ -8,7 +8,7 @@ import InvoicesPage from './invoices/InvoicesPage';
 import ChargesPage, { RULES_BY_METHOD } from './charges/ChargesPage';
 import ExchangeRatesPage from './exchange-rates/ExchangeRatesPage';
 import {
-  decideContractApproval, getChargeTariff, getContractApproval, getFinanceInvoice, listBillingUnits, listCharges,
+  decideContractApproval, getChargeTariff, saveChargeTariffDraft, getContractApproval, getFinanceInvoice, listBillingUnits, listCharges,
   listChargeTariffs, listContractApprovals, listExchangeRates, listFinanceInvoices, listFinanceServices, publishChargeTariff,
   recordExchangeRate, saveCharge,
 } from '../../services/financeBookService';
@@ -19,7 +19,7 @@ vi.mock('../../services/financeBookService', async importOriginal => ({
   listContractApprovals: vi.fn(), getContractApproval: vi.fn(), decideContractApproval: vi.fn(),
   listFinanceInvoices: vi.fn(), getFinanceInvoice: vi.fn(),
   listCharges: vi.fn(), saveCharge: vi.fn(), listFinanceServices: vi.fn(), listBillingUnits: vi.fn(),
-  listChargeTariffs: vi.fn().mockResolvedValue([]), getChargeTariff: vi.fn(), publishChargeTariff: vi.fn(),
+  listChargeTariffs: vi.fn().mockResolvedValue([]), getChargeTariff: vi.fn(), publishChargeTariff: vi.fn(), saveChargeTariffDraft: vi.fn(),
   listExchangeRates: vi.fn(), recordExchangeRate: vi.fn(),
 }));
 vi.mock('../../services/financeTreasuryService', async original => ({ ...(await original()),
@@ -424,6 +424,40 @@ describe('ChargesPage names and read-only versions (N34)', () => {
     expect(await screen.findByLabelText('Vigente desde')).toHaveValue('2026-11-15');
     expect(screen.getByLabelText('Importe de DELAY')).toHaveAttribute('placeholder', 'Sin importe');
     expect(screen.queryByRole('term')).not.toBeInTheDocument();
+  });
+});
+
+describe('ChargesPage tariff validation (16-dic)', () => {
+  it('keeps a negative amount or minimum and an empty start from being saved or published', async () => {
+    const delay = { id: 'ch-delay', code: 'DELAY', name: 'Espera', description: null, category: 'AdditionalCharge',
+      method: 'PerHour', quantityRule: 'ArrivalDelay', graceMinutes: 15, roundingIncrement: 0.25, appliesToAllServices: true,
+      serviceIds: [], allowMultiple: false, visibleToAgents: true, isActive: true, billingUnit: 'hour', version: 'c1' };
+    const draft = { id: 'ct-2', currencyCode: 'USD', status: 'Draft', validFrom: '2026-11-15', validTo: null, note: null,
+      rateCount: 0, publishedBy: null, publishedAt: null, version: 'v1' };
+    listCharges.mockResolvedValue([delay]);
+    listFinanceServices.mockResolvedValue([]);
+    listBillingUnits.mockResolvedValue([]);
+    listChargeTariffs.mockResolvedValue([draft]);
+    getChargeTariff.mockResolvedValue({ summary: draft, rates: [] });
+    saveChargeTariffDraft.mockResolvedValue({ id: 'ct-2' });
+    renderWith(<ChargesPage />);
+    await userEvent.click(await screen.findByRole('tab', { name: 'Importes' }));
+    const amount = await screen.findByLabelText('Importe de DELAY');
+    await userEvent.type(amount, '-3');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(saveChargeTariffDraft).not.toHaveBeenCalled();
+    expect(amount).toHaveAttribute('aria-invalid', 'true');
+    expect(amount).toHaveAccessibleDescription('El valor no puede ser negativo.');
+    await userEvent.clear(screen.getByLabelText('Vigente desde'));
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Vigente desde')).toHaveAccessibleDescription('Indica la fecha «Vigente desde».');
+    await userEvent.type(screen.getByLabelText('Vigente desde'), '2026-11-20');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '40');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(saveChargeTariffDraft).toHaveBeenCalledWith('ct-2', expect.objectContaining({ validFrom: '2026-11-20',
+      rates: [{ chargeId: 'ch-delay', value: 40, minimumAmount: 0 }] }), expect.any(String));
   });
 });
 

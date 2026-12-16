@@ -16,7 +16,7 @@ import { usePreviewControls } from '../dashboard/usePreviewControls';
 import { useResponsiveSidebar } from '../shell/useResponsiveSidebar';
 import { createPrivateWebAccountChangeObserver } from '../../services/accountChangeObserver';
 import { useCommercialRevalidation } from '../../hooks/useCommercialRevalidation';
-import PasswordField from '../../components/PasswordField';
+import GeneratePasswordField from '../department-users/GeneratePasswordField';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import {
   getGovernance, getProvisioning, provisionAirline, linkProvisioningAccount, getGovernanceAudit,
@@ -241,7 +241,8 @@ function ProvisioningCard({ task, onDone, onRefresh }) {
     <p className="mt-1 text-sm text-text-secondary-light">Representante: {task.representativeName}</p>
     <label className="mt-4 block text-xs font-semibold">Correo de acceso<input type="email" required value={email} onChange={event => { setEmail(event.target.value); setExisting(null); }} className="mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:bg-surface-dark" /></label>
     <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={manual} onChange={event => setManual(event.target.checked)} /> Entregar una contraseña temporal en lugar de la invitación por correo</label>
-    {manual && <PasswordField fieldClassName="mt-3 text-xs font-semibold" inputClassName="mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:bg-surface-dark" label="Contraseña temporal" id={`provision-password-${task.requestId}`} required minLength={14} value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" />}
+    {/* The policy and what the typed password still needs, live (16-dic): the same field as the department users'. */}
+    {manual && <div className="mt-3"><GeneratePasswordField fieldClassName="text-xs font-semibold" inputClassName="mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:bg-surface-dark" label="Contraseña temporal" id={`provision-password-${task.requestId}`} value={password} onChange={setPassword} readOnly={busy} /></div>}
     {error && <p role="alert" className="mt-3 rounded-lg border border-status-danger/30 bg-status-danger/10 p-3 text-xs text-status-danger">{error}</p>}
     {existing && <div className="mt-3 rounded-lg border border-accent-600/30 bg-white p-3 text-xs dark:bg-surface-dark">
       <p>{existing} ya tiene una cuenta del portal. Al vincularla, la solicitud queda completa con esa cuenta, que pasa a {task.airline} si no pertenecía a ninguna aerolínea; su contraseña no cambia.</p>

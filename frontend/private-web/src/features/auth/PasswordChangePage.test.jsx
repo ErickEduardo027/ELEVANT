@@ -17,6 +17,11 @@ describe('PasswordChangePage', () => {
     await user.click(screen.getByRole('button', { name: 'Ocultar nueva contraseña' }));
     expect(next).toHaveAttribute('type', 'password');
   });
+  it('writes the whole password policy under the new password, not only its length (16-dic)', () => {
+    render(<PasswordChangePage email="a@test.example" onSubmit={vi.fn()} onCancel={vi.fn()} />);
+    expect(screen.getByLabelText('Nueva contraseña')).toHaveAccessibleDescription(
+      'Mínimo 14 caracteres, con una mayúscula, una minúscula, un número y un símbolo; la ñ y las letras con tilde cuentan como símbolo.');
+  });
   it('requires matching confirmation and submits secrets only after validation', async () => {
     const user = userEvent.setup();
     const submit = vi.fn().mockResolvedValue(undefined);

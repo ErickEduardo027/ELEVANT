@@ -18,6 +18,9 @@ import { formatChargeValue, formatMoney, listBillingUnits } from '../../../servi
 import { isConflict, isForbidden } from '../../../services/problemMessages';
 import { DRAFT_PROBLEM_MESSAGES, PORTAL_ACCOUNT_LABELS, READINESS_CHECKS, draftProblemMessage } from './draftProblemMessages';
 import { afterFinanceApproval } from '../approvalEffect';
+import { withRule } from '../../../components/formValidation';
+import { MAX_AMOUNT, amountProblem, blankTextProblem, dateOrderProblem } from '../../../components/fieldRules';
+import { addDays } from '../../../services/businessDay';
 import { countLabel } from '../agreements/agreementLabels';
 import { contractCodeLabel } from '../requests/requestLabels';
 
@@ -133,6 +136,30 @@ function difference(price, base) {
   return Math.round(((Number(price) - Number(base)) / Number(base)) * 1000) / 10;
 }
 
+/**
+ * What the draft's form still has wrong before «Guardar borrador» sends it (16-dic), field by field: conditions that are
+ * only spaces, an end that does not come after the start, and prices, minimums or negotiated amounts that are empty,
+ * negative, not a number or above MAX_AMOUNT. The fields show the same messages through their custom validity.
+ */
+export function draftFormProblems(form) {
+  return {
+    terms: blankTextProblem(form.terms, 'las condiciones del contrato'),
+    validTo: dateOrderProblem(form.validFrom, form.validTo),
+    rates: form.rates.map(rate => ({ unitPrice: amountProblem(rate.unitPrice), minimumQuantity: amountProblem(rate.minimumQuantity) })),
+    charges: form.charges.map(charge => (charge.mode === 'negotiated' ? amountProblem(charge.value) : '')),
+  };
+}
+
+/** The first of the form's problems, as the editor's alert says it; '' when the form can be sent. */
+export function firstDraftProblem(problems) {
+  if (problems.terms) return `Condiciones del contrato: ${problems.terms}`;
+  if (problems.validTo) return `Hasta: ${problems.validTo}`;
+  const rate = problems.rates.find(item => item.unitPrice || item.minimumQuantity);
+  if (rate) return `Tarifas: ${rate.unitPrice || rate.minimumQuantity}`;
+  const charge = problems.charges.find(Boolean);
+  return charge ? `Cargos y recargos: ${charge}` : '';
+}
+
 function formOf(draft) {
   return {
     version: draft.version, terms: draft.terms ?? '', validFrom: draft.validFrom, validTo: draft.validTo ?? '',
@@ -222,6 +249,8 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
 
   function save(event) {
     event.preventDefault();
+    const problem = firstDraftProblem(draftFormProblems(form));
+    if (problem) { setError(problem); return; }
     const command = {
       expectedVersion: form.version, terms: form.terms, validFrom: form.validFrom, validTo: form.validTo || null,
       currencyCode: form.currencyCode,
@@ -271,6 +300,7 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
   const currencyChanged = form.currencyCode !== draft.currencyCode;
   const repriced = currencyChanged ? form.charges.filter(repricedByCurrency).map(charge => charge.code) : [];
   const code = contractCodeLabel(draft.contractCode);
+  const problems = draftFormProblems(form);
 
   return <div><p title={code.title} className="text-xs font-mono text-signal-500">{code.text}</p><h2 className="mt-1 text-xl font-bold">{draft.airline}</h2><p className="mt-1 text-xs text-text-secondary-light">Estaciones: {draft.stations.join(' · ') || 'sin estaciones'}</p>
     <ContractPdfButtons versionId={draft.id} fileName={`borrador-${draft.contractCode}.pdf`} draft className="mt-3" />
@@ -281,10 +311,10 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
     <ScopeEditor scope={scope} editable={editable} locked={locked || dirty} busy={busy === 'scope'} onSave={saveScope} onRetry={() => setRefresh(value => value + 1)} />
     {canEdit && <form onSubmit={save} className="mt-5 space-y-4">
       <fieldset disabled={!editable || locked} className="space-y-4">
-        <label className="block text-xs font-semibold">Condiciones del contrato<textarea required maxLength={10000} rows={4} value={form.terms} onChange={event => updateForm({ terms: event.target.value })} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label>
+        <label className="block text-xs font-semibold">Condiciones del contrato<textarea required maxLength={10000} rows={4} value={form.terms} ref={withRule(problems.terms)} onChange={event => updateForm({ terms: event.target.value })} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="text-xs font-semibold">Vigente desde<input type="date" required value={form.validFrom} onChange={event => updateForm({ validFrom: event.target.value })} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label>
-          <label className="text-xs font-semibold">Hasta (opcional)<input type="date" value={form.validTo} onChange={event => updateForm({ validTo: event.target.value })} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label>
+          <label className="text-xs font-semibold">Hasta (opcional)<input type="date" min={form.validFrom ? addDays(form.validFrom, 1) : undefined} value={form.validTo} ref={withRule(problems.validTo)} onChange={event => updateForm({ validTo: event.target.value })} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark" /></label>
           <label className="text-xs font-semibold">Moneda<select value={form.currencyCode} onChange={event => updateForm({ currencyCode: event.target.value })} className="mt-1 block w-full rounded-lg border p-2 text-sm dark:bg-surface-dark"><option>USD</option><option>DOP</option></select></label>
         </div>
         {currencyChanged && <p role="note" className="rounded-lg border border-status-warning/40 bg-status-warning/10 p-3 text-xs">Al cambiar la moneda todas las tarifas quedarán sin confirmar: revísalas y confírmalas de nuevo. {repriced.length > 0 ? `Los cargos con importe negociado (${repriced.join(', ')}) volverán a la tarifa base de Finanzas en ${form.currencyCode}: negócialos de nuevo después de guardar. ` : ''}Las exclusiones y los porcentajes negociados se conservan. Los paquetes vinculados deben existir en la nueva moneda.</p>}
@@ -302,7 +332,7 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
                   {units.map(unit => <option key={unit.code} value={unit.code}>{unit.name}</option>)}
                   {!units.some(unit => unit.code === rate.billingUnit) && <option value={rate.billingUnit}>{billingUnitLabel(rate.billingUnit)}{units.length ? ' (no activa)' : ''}</option>}
                 </select></label>
-                {[['unitPrice', 'Precio'], ['minimumQuantity', 'Mínimo']].map(([field, label]) => <label key={field} className="text-[11px]">{label}<input required type="number" min={0} step="0.01" value={rate[field]} onChange={event => updateRate(index, { [field]: event.target.value })} className={fieldClass} /></label>)}</div>
+                {[['unitPrice', 'Precio'], ['minimumQuantity', 'Mínimo']].map(([field, label]) => <label key={field} className="text-[11px]">{label}<input required type="number" min={0} max={MAX_AMOUNT} step="0.01" value={rate[field]} ref={withRule(problems.rates[index][field])} onChange={event => updateRate(index, { [field]: event.target.value })} className={fieldClass} /></label>)}</div>
               <label className="mt-3 flex items-center gap-2 text-xs"><input type="checkbox" checked={rate.isConfirmed} onChange={event => updateRate(index, { isConfirmed: event.target.checked })} />Confirmar tarifa (0 = cortesía)</label></div>;
           })}</div>
         {form.charges.length > 0 && <div><h3 className="text-sm font-bold">Cargos y recargos</h3>
@@ -313,7 +343,7 @@ function DraftEditor({ draft, units = [], canEdit, canActivate, canDiscard, onNo
               {currencyChanged && repricedByCurrency(charge) && <p className="text-status-warning">Vuelve a la tarifa base en {form.currencyCode} al guardar.</p>}</div>
             <label>Trato<select aria-label={`Trato de ${charge.code}`} value={charge.mode} onChange={event => updateCharge(charge.chargeId, { mode: event.target.value, value: event.target.value === 'negotiated' ? (charge.value ?? charge.baseValue ?? 0) : charge.value })} className={fieldClass}>
               <option value="base">Tarifa base</option><option value="negotiated">Negociado</option><option value="excluded">Excluido</option></select></label>
-            {charge.mode === 'negotiated' ? <label>Importe<input aria-label={`Importe de ${charge.code}`} type="number" min="0" step="0.01" required value={charge.value ?? ''} onChange={event => updateCharge(charge.chargeId, { value: event.target.value })} className={fieldClass} /></label> : <span />}
+            {charge.mode === 'negotiated' ? <label>Importe<input aria-label={`Importe de ${charge.code}`} type="number" min="0" max={MAX_AMOUNT} step="0.01" required value={charge.value ?? ''} ref={withRule(problems.charges[form.charges.indexOf(charge)])} onChange={event => updateCharge(charge.chargeId, { value: event.target.value })} className={fieldClass} /></label> : <span />}
           </div>)}</div>}
       </fieldset>
       {editable && <div><button disabled={locked} aria-describedby={packagesFirst ? saveReasonId : undefined}

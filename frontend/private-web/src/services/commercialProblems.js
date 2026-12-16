@@ -40,7 +40,7 @@ export const COMMERCIAL_GOVERNANCE_MESSAGES = Object.freeze({
   invalid_provisioning: 'Revise el correo de acceso.',
   invitations_unavailable: 'Las invitaciones por correo no están configuradas. Entregue una contraseña temporal.',
   invitation_already_accepted: 'La cuenta ya aceptó la invitación.',
-  password_policy: 'La contraseña temporal no cumple la política de seguridad.',
+  password_policy: 'La contraseña temporal no cumple la política: mínimo 14 caracteres, una mayúscula, una minúscula, un número y un símbolo (la ñ y las letras con tilde cuentan como símbolo).',
   // 1-N13: an email that already has an account, linkable or not.
   email_has_account: 'Ese correo ya tiene una cuenta del portal. Puede vincularla a esta solicitud sin cambiar su contraseña.',
   email_in_use_other_airline: 'Ese correo es la cuenta del portal de otra aerolínea. Use el correo del representante de esta aerolínea.',

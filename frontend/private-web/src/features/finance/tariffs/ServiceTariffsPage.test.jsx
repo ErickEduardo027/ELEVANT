@@ -71,6 +71,45 @@ describe('ServiceTariffsPage', () => {
   });
 });
 
+describe('ServiceTariffsPage validation before a command (16-dic)', () => {
+  const renderPage = () => render(<DepartmentAccessProvider observe={false}
+    initialAccess={administratorAccess('finance', DepartmentPermissionCodes.finance)}><ServiceTariffsPage /></DepartmentAccessProvider>);
+
+  it('keeps an empty, negative or out-of-range price and an end before the start from leaving, field by field', async () => {
+    listServiceTariffs.mockResolvedValue([summary('v1')]);
+    getServiceTariff.mockResolvedValue(detail('v1'));
+    listFinanceServices.mockResolvedValue([]);
+    listBillingUnits.mockResolvedValue([{ code: 'operation', name: 'Operación', isActive: true }]);
+    renderPage();
+    const price = await screen.findByLabelText('Precio de BAGGAGE');
+    await userEvent.clear(price);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(saveServiceTariffDraft).not.toHaveBeenCalled();
+    expect(price).toHaveAttribute('aria-invalid', 'true');
+    expect(price).toHaveAccessibleDescription('Escribe un valor; usa 0 si no se cobra.');
+    await userEvent.type(price, '-5');
+    expect(price).toHaveAccessibleDescription('El valor no puede ser negativo.');
+    await userEvent.clear(price);
+    await userEvent.type(price, '900000001');
+    expect(price).toHaveAccessibleDescription(/El valor máximo es/);
+    await userEvent.clear(price);
+    await userEvent.type(price, '140');
+    expect(price).not.toHaveAttribute('aria-invalid');
+    const end = screen.getByLabelText('Hasta (opcional)');
+    expect(end).toHaveAttribute('min', '2026-10-09');
+    await userEvent.type(end, '2026-10-01');
+    await userEvent.click(screen.getByRole('button', { name: 'Publicar' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(end).toHaveAccessibleDescription('La fecha final debe ser posterior a «Vigente desde».');
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Corrige los campos marcados');
+    expect(publishServiceTariff).not.toHaveBeenCalled();
+    await userEvent.clear(end);
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(saveServiceTariffDraft).toHaveBeenCalledWith('tv-2', expect.objectContaining({ validTo: null,
+      rates: [expect.objectContaining({ unitPrice: 140 })] }), expect.any(String));
+  });
+});
+
 describe('ServiceTariffsPage units and errors (1-E)', () => {
   const renderPage = () => render(<DepartmentAccessProvider observe={false}
     initialAccess={administratorAccess('finance', DepartmentPermissionCodes.finance)}><ServiceTariffsPage /></DepartmentAccessProvider>);

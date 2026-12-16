@@ -57,7 +57,9 @@ export default function PasswordChangePage({ email, onSubmit, onCancel }) {
         </div>
         <form className="elv-form" onSubmit={submit} aria-busy={busy}>
           <PasswordField {...fieldProps} label={t('activation.current')} id="current-password" name="currentPassword" autoComplete="current-password" />
-          <PasswordField {...fieldProps} label={t('activation.next')} id="new-password" name="newPassword" autoComplete="new-password" minLength={14} maxLength={256} />
+          <PasswordField {...fieldProps} label={t('activation.next')} id="new-password" name="newPassword" autoComplete="new-password" minLength={14} maxLength={256} aria-describedby="new-password-policy" />
+          {/* The policy the API checks, written before the person types it (16-dic): not only the minimum length. */}
+          <p id="new-password-policy" className="elv-field-hint">{t('activation.policy')}</p>
           <PasswordField {...fieldProps} label={t('activation.confirm')} id="confirm-password" name="confirmation" autoComplete="new-password" minLength={14} maxLength={256} />
           {errorText && <p role="alert" className="elv-error">{errorText}</p>}
           <button type="submit" disabled={busy} className="elv-submit">
