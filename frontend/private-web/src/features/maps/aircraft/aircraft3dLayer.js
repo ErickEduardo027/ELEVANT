@@ -1,4 +1,4 @@
-import { OCC_PALETTE } from '../../occ-ui/occPalette';
+import { OCC_PALETTE, occPaletteFor } from '../../occ-ui/occPalette';
 import { CIVIL_TWILIGHT_DEG, dayPhase } from '../traffic/solar';
 import { buildDetailedAircraft, nextBlinkInMs } from './aircraftDetail';
 import { buildAircraftGeometry, triangleCount, withLiveryZones } from './aircraftGeometry';
@@ -6,9 +6,11 @@ import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStren
 import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
 import { SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix } from './instancePlan';
-import { LIVERY_ROWS, createLiveryMaterial, createLiveryTextures, liveryFont, tintLogo } from './liveryMaterial';
+import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
+  tintLogo } from './liveryMaterial';
 import { buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
+import { skyUniforms, writeSkyUniforms } from './skyLight';
 import { createTrafficLabels } from './trafficLabels';
 import { createTrafficSprites } from './trafficSprites';
 import { AIRCRAFT_TYPES } from './types';
@@ -383,10 +385,12 @@ function sameSun(a, b) {
  * `pick({ x, y })` (CSS pixels from the canvas's top-left corner) answers `{ kind: 'aircraft', id }` with the plan's id
  * of the aircraft under the pointer, or `null` when the ray meets no aircraft (a shadow is no aircraft), before the
  * first frame, while the context is lost and while the layer has failed: the map then picks in 2D.
- * `setQuality({ shadows, dropLines, detail })` lets the frame loop's governor lighten the scene without switching it off;
- * `detail` 'l1' (ANTICONGELAMIENTO-3D, the 3D watchdog) draws the detailed aircraft with its type's L1 model once that
- * is ready, the L2 one kept hidden for the step back (and 'l2' swaps them again without building either).
- * `stats()` → `{ meshes, instances, contacts, triangles, drawCalls, lost, failed }` (and `programs`, three's programs,
+ * `setQuality({ shadows, dropLines, detail, shading })` lets the frame loop's governor lighten the scene without
+ * switching it off; `detail` 'l1' (ANTICONGELAMIENTO-3D, the 3D watchdog) draws the detailed aircraft with its type's
+ * L1 model once that is ready, the L2 one kept hidden for the step back (and 'l2' swaps them again without building
+ * either); `shading` (Modelos 3D v2) 'lambert' or 'pbr' moves the models to that tier once all of them have its programs
+ * ready, and the models' warm-up compiles PBR only while it is wanted (Lambert always).
+ * `stats()` → `{ meshes, instances, contacts, triangles, drawCalls, lost, failed, shading }` (and `programs`, three's programs,
  * with a renderer that counts them, HOTFIX-3D; `sprites`, `spritesFailed`
  * once the animated traffic asked for sprites, PR M2): the meshes held, the instances and triangles drawn, the contact
  * shadows drawn (M4), the draw calls of the scene, whether the context is lost and whether the layer has failed. It has
@@ -416,8 +420,14 @@ export function createAircraft3dLayer({
   const near = new three.Vector3();
   const far = new three.Vector3();
   // `detail` (ANTICONGELAMIENTO-3D): the level the detailed aircraft wants, its type's 'l2' model or, lightened by the
-  // 3D watchdog, its 'l1' one.
-  const quality = { shadows: true, dropLines: true, detail: 'l2' };
+  // 3D watchdog, its 'l1' one. `shading` (Modelos 3D v2): the tier the models want, 'pbr' or, lightened, 'lambert'.
+  const quality = { shadows: true, dropLines: true, detail: 'l2', shading: 'pbr' };
+  // The tier the models are drawn in: the one wanted once all of them have its programs ready (syncShading).
+  let appliedShading = 'pbr';
+  // The eye and the sky every model material reads (liveryMaterial.js: createModelUniforms), and the palette of the
+  // map's theme the sky is tinted from.
+  const modelUniforms = createModelUniforms(three);
+  const skyPalette = occPaletteFor(theme);
   // key → { geometry, triangles, mesh, capacity, aircraftCount, instances, ids, idleSince }
   const meshes = new Map();
 
@@ -526,9 +536,10 @@ export function createAircraft3dLayer({
     return made;
   }
 
-  // The livery material of a loaded model (PR M5), one per type and level, shared by its meshes.
-  const liveryMaterialOf = (model, spec) => sharedMaterial(modelMaterialKey(model),
-    () => createLiveryMaterial(three, { frame: modelFrame(model, spec), textures: sharedLiveryTextures() }));
+  // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
+  const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
+    () => createModelMaterial(three, { tier, frame: modelFrame(model, spec), textures: sharedLiveryTextures(),
+      uniforms: modelUniforms }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
 
@@ -624,11 +635,11 @@ export function createAircraft3dLayer({
     return probe;
   }
 
-  // Whether a type's loaded L1 model can replace its procedural one: once its livery material compiled.
-  function l1Ready(model, spec) {
+  // Whether a type's loaded L1 model can replace its procedural one: once its livery material (of `tier`) compiled.
+  function l1Ready(model, spec, tier = appliedShading) {
     if (!canPrecompile()) return true;
-    const key = modelMaterialKey(model);
-    const livery = liveryMaterialOf(model, spec);
+    const key = modelMaterialKey(model, tier);
+    const livery = liveryMaterialOf(model, spec, tier);
     if (compiled.has(livery)) return true;
     let probe = probes.get(key);
     if (probe === undefined) {
@@ -643,15 +654,15 @@ export function createAircraft3dLayer({
   }
 
   // Whether a type's loaded L2 model can be the detailed aircraft's airframe: once a probe of it compiled in the
-  // detailed aircraft's scene (its materials are the shared ones the airframe then uses).
-  function l2Ready(model, detail) {
+  // detailed aircraft's scene (its materials, of `tier`, are the shared ones the airframe then uses).
+  function l2Ready(model, detail, tier = appliedShading) {
     if (!canPrecompile()) return true;
-    const key = modelMaterialKey(model);
+    const key = modelMaterialKey(model, tier);
     if (readyAirframes.has(key)) return true;
     let probe = probes.get(key);
     if (probe === undefined) {
       const airframe = buildModelAirframe(three, model, { spec: detail.spec, livery: detail.livery,
-        textures: sharedLiveryTextures(), materials: sharedMaterial });
+        textures: sharedLiveryTextures(), materials: sharedMaterial, shading: tier, uniforms: modelUniforms });
       const object = new three.Group();
       for (const mesh of airframe.meshes) object.add(mesh);
       probe = { object, dispose: () => airframe.dispose() };
@@ -788,8 +799,8 @@ export function createAircraft3dLayer({
     if (typeof models?.status !== 'function' || typeof models.ready !== 'function') return null;
     for (const code of warmTypes) {
       const spec = AIRCRAFT_TYPES[code];
-      for (const level of WARM_LEVELS) {
-        const id = `${code}:${level}`;
+      for (const [level, tier] of warmSteps()) {
+        const id = `${code}:${level}:${tier}`;
         if (warmDone.has(id) || warmWaiting.has(id)) continue;
         const state = models.status(code, level);
         if (state === 'unknown') {
@@ -809,7 +820,7 @@ export function createAircraft3dLayer({
           const model = models.get(code, level);
           if (model === null) return;
           // The probes are those the map's own draws use (l1Ready, l2Ready): what is made here is not made again.
-          const ready = level === 'l2' ? l2Ready(model, { spec, livery: DEFAULT_LIVERY }) : l1Ready(model, spec);
+          const ready = level === 'l2' ? l2Ready(model, { spec, livery: DEFAULT_LIVERY }, tier) : l1Ready(model, spec, tier);
           queueLiveryUploads();
           if (ready) warmDone.add(id);
           else warmWaiting.add(id);
@@ -819,10 +830,17 @@ export function createAircraft3dLayer({
     return null;
   }
 
+  // Modelos 3D v2: the levels and shading tiers the models' warm-up compiles, in order: the tier wanted first and
+  // Lambert always (a modest GPU, which wants Lambert, never compiles the PBR programs ahead).
+  function warmSteps() {
+    const tiers = quality.shading === 'pbr' ? SHADING_TIERS : ['lambert'];
+    return tiers.flatMap(tier => WARM_LEVELS.map(level => [level, tier]));
+  }
+
   // Whether the models' warm-up has nothing left: every type named made and compiled, or without a model to warm.
   function warmFinished() {
     if (typeof models?.status !== 'function') return true;
-    return warmTypes.every(code => WARM_LEVELS.every(level => warmDone.has(`${code}:${level}`)
+    return warmTypes.every(code => warmSteps().every(([level, tier]) => warmDone.has(`${code}:${level}:${tier}`)
       || ['none', 'failed'].includes(models.status(code, level))));
   }
 
@@ -913,7 +931,7 @@ export function createAircraft3dLayer({
     if (model !== null) {
       const geometry = instancedModelGeometry(three, model, spec, key);
       // HOTFIX-3D: the type's one livery material, kept when its level changes (its program with it).
-      return { geometry, triangles: triangleCount(geometry), level: 'l1', material: liveryMaterialOf(model, spec) };
+      return { geometry, triangles: triangleCount(geometry), level: 'l1', material: liveryMaterialOf(model, spec), model };
     }
     // M9: the procedural model carries the zone of each vertex for the livery's instance colours (patchLiveryShader).
     const geometry = withLiveryZones(three, buildGeometry(three, spec));
@@ -1411,7 +1429,8 @@ export function createAircraft3dLayer({
     }
     const loaded = found === null ? null : models.get(detail.code, found);
     const airframe = loaded === null ? null : buildModelAirframe(three, loaded, { spec: detail.spec,
-      livery: detail.livery, textures: sharedLiveryTextures(), materials: sharedMaterial });
+      livery: detail.livery, textures: sharedLiveryTextures(), materials: sharedMaterial, shading: appliedShading,
+      uniforms: modelUniforms });
     const model = buildDetail(three, detail.spec, {
       code: detail.code, livery: detail.livery, registration: detail.registration, createCanvas, night,
       logo: logos.get(detail.livery.logoTexture) ?? null, airframe, materials: sharedMaterial,
@@ -1427,7 +1446,8 @@ export function createAircraft3dLayer({
     contact.name = CONTACT_MESH_NAME;
     detailScene.add(contact, model.object, shadow);
     detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadow, contact, idleSince: null,
-      builtAt: time, logoTexture: detail.livery.logoTexture ?? null, readyOn: null };
+      builtAt: time, logoTexture: detail.livery.logoTexture ?? null, readyOn: null, airframe, loaded,
+      detail: { spec: detail.spec, livery: detail.livery } };
     requestLogo(detail.livery);
     return detailHeld;
   }
@@ -1481,6 +1501,7 @@ export function createAircraft3dLayer({
       if (!ready) return;
       held.readyOn = renderer;
     }
+    writeEye(eye);
     renderer.render(detailScene, detailCamera);
     detailDrawn = held;
     const wait = nextBlinkInMs(time, detail.lights ?? {});
@@ -1514,6 +1535,40 @@ export function createAircraft3dLayer({
     detailSun.intensity = sunLight.intensity;
     detailSun.position.copy(sunLight.position);
     night = lighting.phase !== 'day';
+    // Modelos 3D v2: the sky the models reflect, the map's at the same sun (aircraft/skyLight.js).
+    writeSkyUniforms(modelUniforms, skyUniforms(sun, skyPalette, { theme }));
+  }
+
+  // Modelos 3D v2: the eye of the camera about to draw, in its frame (instancePlan.js: eyeInFrame), for the models'
+  // view vectors; a projection without one keeps the last.
+  function writeEye(eye) {
+    if (eye !== null) modelUniforms.occEye.value.set(eye[0], eye[1], eye[2]);
+  }
+
+  // Modelos 3D v2: the models move to the shading tier wanted (setQuality's `shading`) only once every one drawn has
+  // its programs ready in it (the warm-up's, or compiled now in the background): never a frame that waits for one.
+  function syncShading() {
+    const tier = quality.shading;
+    if (tier === appliedShading) return;
+    let ready = true;
+    for (const held of meshes.values()) {
+      if (held.level === 'l1' && held.model != null && !l1Ready(held.model, held.spec, tier)) ready = false;
+    }
+    for (const held of [detailHeld, detailSpare]) {
+      if (held?.loaded != null && !l2Ready(held.loaded, held.detail, tier)) ready = false;
+    }
+    if (!ready) return;
+    appliedShading = tier;
+    for (const held of meshes.values()) {
+      if (held.level !== 'l1' || held.model == null) continue;
+      held.material = liveryMaterialOf(held.model, held.spec, tier);
+      held.mesh.material = held.material;
+    }
+    for (const held of [detailHeld, detailSpare]) {
+      if (held?.airframe == null) continue;
+      held.airframe.setShading(tier);
+      held.readyOn = null;
+    }
   }
 
   function replaceRenderer(nextContext) {
@@ -1620,6 +1675,8 @@ export function createAircraft3dLayer({
       const time = now();
       const answer = getInstances();
       noteWarmTypes(answer?.warm ?? null);
+      // Before the meshes are made: a type that turns up now is made in the tier the models are drawn in.
+      syncShading();
       if (levelsChanged()) copied = false;
       syncInstances(time, answer);
       syncFloor();
@@ -1632,6 +1689,7 @@ export function createAircraft3dLayer({
       renderer.resetState();
       renderer.setViewport(0, 0, target.drawingBufferWidth, target.drawingBufferHeight);
       uploadAhead();
+      writeEye(eyeInFrame(camera.projectionMatrixInverse.elements));
       renderer.render(scene, camera);
       const detail = answer?.detail ?? null;
       renderDetail(detail, mainMatrix, target, time);
@@ -1757,10 +1815,15 @@ export function createAircraft3dLayer({
       return spriteId === null ? null : { kind: 'aircraft', id: spriteId };
     },
 
-    setQuality({ shadows, dropLines, detail } = {}) {
+    setQuality({ shadows, dropLines, detail, shading } = {}) {
       if (typeof shadows === 'boolean') quality.shadows = shadows;
       if (typeof dropLines === 'boolean') quality.dropLines = dropLines;
       if (detail === 'l1' || detail === 'l2') quality.detail = detail;
+      if (SHADING_TIERS.includes(shading) && shading !== quality.shading) {
+        quality.shading = shading;
+        // The warm-up compiles the tier now wanted too (warmSteps).
+        scheduleModelWarm();
+      }
       for (const held of meshes.values()) applyCount(held);
       applyContactCount();
       if (lines !== null) lines.visible = quality.dropLines;
@@ -1818,7 +1881,7 @@ export function createAircraft3dLayer({
       // HOTFIX-3D: how many programs three holds, with a renderer that says.
       const programs = renderer?.info?.programs;
       // `models`: how many types draw their L1 model (PR M5), when any does.
-      return { meshes: meshes.size, instances, contacts, triangles, drawCalls, lost, failed,
+      return { meshes: meshes.size, instances, contacts, triangles, drawCalls, lost, failed, shading: appliedShading,
         ...(Array.isArray(programs) ? { programs: programs.length } : {}),
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),

@@ -1,18 +1,20 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import path from 'node:path';
-import { Group } from 'three';
+import { Group, Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { OCC_PALETTES } from '../../occ-ui/occPalette';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint } from '../airport/geo';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { LIVERY_ZONE_ATTRIBUTES, createAircraft3dLayer } from './aircraft3dLayer';
 import { buildAircraftGeometry, triangleCount } from './aircraftGeometry';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
-import { planInstances } from './instancePlan';
+import { mercatorFrame, planInstances } from './instancePlan';
 import { LIVERIES } from './liveries';
 import { LIVERY_ATLAS, LIVERY_ROWS, liveryRow } from './liveryMaterial';
 import { L1_HYSTERESIS, L1_MIN_PX, metresPerPixel } from './modelLevels';
+import { skyUniforms } from './skyLight';
 import { AIRCRAFT_TYPES } from './types';
 
 // The 3D layer's levels of detail (PR M5): the L1 model of a type up close, its shadows, the detailed aircraft's L2
@@ -362,5 +364,132 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     layer.onRemove();
     expect(built[0].model.dispose).toHaveBeenCalled();
     expect(built[1].model.dispose).toHaveBeenCalled();
+  });
+});
+
+// Modelos 3D v2 (PR 2): the models' view vector, the sky they reflect and their shading tier.
+describe('the 3D layer\'s models under the sky (Modelos 3D v2)', () => {
+  // A followed A320 300 m north-east of the ARP.
+  const [DETAIL_LON, DETAIL_LAT] = destinationPoint(ARP, 45, 300);
+  const followed = (fields = {}) => ({ key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL,
+    registration: 'N2', lon: DETAIL_LON, lat: DETAIL_LAT, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0,
+    lights: {}, gearDown: true, onStand: false, ...fields });
+  // What MapLibre would hand the layer for a camera standing at `from` in the frame of the ARP, looking at `target`.
+  const cameraAt = (from, target = [0, 0, 0]) => {
+    const camera = new PerspectiveCamera(40, 1000 / 800, 10, 30_000);
+    camera.up.set(0, 0, 1);
+    camera.position.set(...from);
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+    const mainMatrix = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(new Matrix4().fromArray(mercatorFrame(ARP).matrix).invert());
+    return { defaultProjectionData: { mainMatrix: Float64Array.from(mainMatrix.elements) } };
+  };
+  // The uniforms of the first model material of a scene, or null.
+  const modelUniformsIn = scene => {
+    let uniforms = null;
+    scene.traverse(node => {
+      uniforms ??= node.material?.userData?.liveryUniforms ?? null;
+    });
+    return uniforms;
+  };
+
+  it('hands the models the eye of the camera about to draw, in its own frame: the map\'s, then the detailed aircraft\'s', () => {
+    const eyes = [];
+    const { layer } = setup({ loaded: ['A320:l1', 'A320:l2'], detail: followed(),
+      createRenderer: () => ({ ...fakeRenderer(), render: scene => eyes.push(modelUniformsIn(scene)?.occEye.value.toArray()) }) });
+    // three's vViewPosition points at the frame's origin (the layer's view is the identity); the models read the eye.
+    const from = [150, -900, 650];
+    layer.render(context, cameraAt(from));
+    expect(eyes).toHaveLength(2);
+    eyes[0].forEach((value, axis) => expect(value).toBeCloseTo(from[axis], 2));
+    // The detailed aircraft is drawn in a frame of its own, 300 m north-east: the same camera, seen from there.
+    const inDetail = new Vector3(...from).applyMatrix4(new Matrix4().fromArray(mercatorFrame(ARP).matrix))
+      .applyMatrix4(new Matrix4().fromArray(mercatorFrame([DETAIL_LON, DETAIL_LAT]).matrix).invert());
+    eyes[1].forEach((value, axis) => expect(value).toBeCloseTo(inDetail.getComponent(axis), 2));
+    expect(eyes[0][0] - eyes[1][0]).toBeCloseTo(300 * Math.SQRT1_2, 0);
+    expect(eyes[0][1] - eyes[1][1]).toBeCloseTo(300 * Math.SQRT1_2, 0);
+    // The camera moves: so does the eye, every frame.
+    const next = [-400, 200, 300];
+    layer.render(context, cameraAt(next, [0, 300, 0]));
+    expect(eyes).toHaveLength(4);
+    eyes[2].forEach((value, axis) => expect(value).toBeCloseTo(next[axis], 2));
+  });
+
+  it('reflects the sky of the map\'s theme at the sun of the hour, the night\'s without one', () => {
+    let sun = { azimuthDeg: 120, elevationDeg: 45 };
+    const { layer, frame } = setup({ loaded: ['A320:l1'], theme: 'light', getSun: () => sun });
+    frame();
+    const [l1] = meshesOf(layer);
+    const uniforms = l1.material.userData.liveryUniforms;
+    const bands = () => ['Zenith', 'Horizon', 'Ground'].map(band => uniforms[`occSky${band}`].value.toArray());
+    const expectSky = sky => bands().forEach((band, index) => band.forEach((value, channel) => {
+      expect(value).toBeCloseTo([sky.zenith, sky.horizon, sky.ground][index][channel], 9);
+    }));
+    const day = skyUniforms(sun, OCC_PALETTES.light, { theme: 'light' });
+    expect(day.phase).toBe('day');
+    expectSky(day);
+    sun = { azimuthDeg: 300, elevationDeg: -30 };
+    frame();
+    const night = skyUniforms(sun, OCC_PALETTES.light, { theme: 'light' });
+    expect(night.phase).toBe('night');
+    expectSky(night);
+    expect(night.zenith[1]).toBeLessThan(day.zenith[1]);
+    sun = null;
+    frame();
+    expectSky(night);
+  });
+
+  it('moves every model to the shading tier asked for, the detailed aircraft\'s airframe too, and says so in stats()', () => {
+    const built = [];
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      const model = { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false,
+        textured: false };
+      built.push({ options, model });
+      return model;
+    };
+    let detail = followed();
+    const { layer, map, frame, answer } = setup({ loaded: ['A320:l1', 'A320:l2'], detail, buildDetail,
+      loadImage: () => new Promise(() => {}) });
+    frame();
+    const [l1] = meshesOf(layer);
+    const pbr = l1.material;
+    expect(pbr.isMeshStandardMaterial && pbr.customProgramCacheKey()).toBe('occ-model-v2-pbr');
+    const airframe = built[0].options.airframe;
+    const tiers = item => item.meshes.map(mesh => (mesh.material.isMeshStandardMaterial ? 'pbr' : 'lambert'));
+    expect(new Set(tiers(airframe))).toEqual(new Set(['pbr']));
+    expect(layer.stats().shading).toBe('pbr');
+
+    expect(layer.setQuality({ shading: 'lambert' })).toMatchObject({ shading: 'lambert' });
+    frame();
+    expect(layer.stats().shading).toBe('lambert');
+    // The same meshes in the tier's materials: nothing is built again.
+    expect(meshesOf(layer)[0]).toBe(l1);
+    expect(l1.material.isMeshLambertMaterial && l1.material.customProgramCacheKey()).toBe('occ-model-v2-lambert');
+    expect(new Set(tiers(airframe))).toEqual(new Set(['lambert']));
+    expect(built).toHaveLength(1);
+    // What is made now is made in Lambert: another aircraft followed, the type's L1 mesh made again.
+    detail = followed({ key: 'e', registration: 'N3' });
+    answer.detail = detail;
+    frame();
+    expect(built).toHaveLength(2);
+    expect(new Set(tiers(built[1].options.airframe))).toEqual(new Set(['lambert']));
+    map.zoom = zoomFor(10);
+    frame();
+    map.zoom = zoomFor(80);
+    frame();
+    const [again] = meshesOf(layer).filter(mesh => mesh.name === 'A320' && mesh.material.userData.shading);
+    expect(again).not.toBe(l1);
+    expect(again.material.isMeshLambertMaterial).toBe(true);
+
+    // Back to PBR: the materials of before. A tier it does not know changes nothing.
+    layer.setQuality({ shading: 'pbr' });
+    frame();
+    expect(layer.stats().shading).toBe('pbr');
+    expect(meshesOf(layer).find(mesh => mesh.material.userData.shading).material).toBe(pbr);
+    expect(new Set(tiers(built[1].options.airframe))).toEqual(new Set(['pbr']));
+    expect(layer.setQuality({ shading: 'phong' })).toMatchObject({ shading: 'pbr' });
   });
 });

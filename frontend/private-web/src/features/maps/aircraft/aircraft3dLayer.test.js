@@ -267,7 +267,7 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     const triangles = triangleCount(grown.geometry) * 6 + triangleCount(b738.geometry) * 2;
     // M4: and one draw call for the four contact shadows of the aircraft on the ground.
     expect(layer.stats()).toEqual({ meshes: 2, instances: 8, contacts: 4, triangles, drawCalls: 3, lost: false,
-      failed: false });
+      failed: false, shading: 'pbr' });
   });
 
   it('disposes a mesh unused for 5 minutes together with its geometry', () => {
@@ -636,7 +636,7 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     expect(map.listenerCount('webglcontextlost') + map.listenerCount('webglcontextrestored')).toBe(0);
     expect(scene.children).toHaveLength(0);
     expect(layer.stats()).toEqual({ meshes: 0, instances: 0, contacts: 0, triangles: 0, drawCalls: 0, lost: false,
-      failed: false });
+      failed: false, shading: 'pbr' });
     // Removed, it draws, picks and rebuilds nothing.
     layer.render(gl, view.input);
     expect(made[0].calls.filter(call => call === 'render')).toHaveLength(1);
@@ -670,16 +670,17 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     // Two aircraft, two shadows, one drop line and one contact shadow (M4: the one on the ground; the other flies at
     // 300 m, above CONTACT_SHADOW.fadeM): four draw calls.
     expect(layer.stats()).toEqual({ meshes: 2, instances: 4, contacts: 1, triangles: 2 * triangles, drawCalls: 4,
-      lost: false, failed: false });
+      lost: false, failed: false, shading: 'pbr' });
 
-    expect(layer.setQuality({ shadows: false, dropLines: false })).toEqual({ shadows: false, dropLines: false, detail: 'l2' });
+    expect(layer.setQuality({ shadows: false, dropLines: false }))
+      .toEqual({ shadows: false, dropLines: false, detail: 'l2', shading: 'pbr' });
     expect(map.triggerRepaint).toHaveBeenCalledTimes(1);
     layer.render(gl, view.input);
     expect(made[0].calls.filter(call => call === 'render')).toHaveLength(2);
     expect([a320.count, b738.count]).toEqual([1, 1]);
     expect(lines.visible).toBe(false);
     expect(layer.stats()).toEqual({ meshes: 2, instances: 2, contacts: 0, triangles, drawCalls: 2, lost: false,
-      failed: false });
+      failed: false, shading: 'pbr' });
     // The aircraft are still there to pick.
     const [x, y] = localOf(GROUND[0]);
     expect(layer.pick(view.toPixel([x, y, 3.5]))).toEqual({ kind: 'aircraft', id: 'f:p:a' });
@@ -689,12 +690,12 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     expect([a320.count, b738.count]).toEqual([1, 1]);
 
     // Back up, one lever at a time.
-    expect(layer.setQuality({ shadows: true })).toEqual({ shadows: true, dropLines: false, detail: 'l2' });
+    expect(layer.setQuality({ shadows: true })).toEqual({ shadows: true, dropLines: false, detail: 'l2', shading: 'pbr' });
     expect([a320.count, b738.count]).toEqual([2, 2]);
     expect(lines.visible).toBe(false);
-    expect(layer.setQuality({ dropLines: true })).toEqual({ shadows: true, dropLines: true, detail: 'l2' });
+    expect(layer.setQuality({ dropLines: true })).toEqual({ shadows: true, dropLines: true, detail: 'l2', shading: 'pbr' });
     expect(lines.visible).toBe(true);
-    expect(layer.setQuality()).toEqual({ shadows: true, dropLines: true, detail: 'l2' });
+    expect(layer.setQuality()).toEqual({ shadows: true, dropLines: true, detail: 'l2', shading: 'pbr' });
     expect(layer.stats()).toMatchObject({ contacts: 1, drawCalls: 4 });
   });
 

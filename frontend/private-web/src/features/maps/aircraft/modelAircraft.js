@@ -1,15 +1,15 @@
 import { buildGearGeometry } from './aircraftDetail';
-import { createLiveryMaterial, liveryFrame, liveryRow } from './liveryMaterial';
+import { createModelMaterial, liveryFrame, liveryRow } from './liveryMaterial';
 
 // The 3D models of the types (aircraft/gltfModels.js) made ready to draw (PR M5): the L1 model as the geometry of an
 // instanced mesh, with the app's landing gear merged in (the models have none) and marked so the livery material folds
 // it away per instance; the L2 model as the airframe of the detailed aircraft (aircraft/aircraftDetail.js: airframe),
-// its body in its airline's livery and its glass and dark parts in their own plain materials. `three` is a parameter.
+// its body in its airline's livery and its glass and dark parts in their own plain materials. Modelos 3D v2 (PR 2):
+// every one of them a model material (aircraft/liveryMaterial.js: createModelMaterial) of the shading tier asked for.
+// `three` is a parameter.
 
-const PLAIN = Object.freeze({
-  glass: Object.freeze({ color: '#1b2530', roughness: 0.18, metalness: 0.35 }),
-  dark: Object.freeze({ color: '#15181c', roughness: 0.7, metalness: 0.3 }),
-});
+// The plain surfaces of an L2 model's parts (liveryMaterial.js: MODEL_SURFACES); any other part is dark.
+const PLAIN_SURFACES = Object.freeze(['glass', 'dark']);
 
 // One livery frame per loaded model: its positions do not change.
 const frames = new WeakMap();
@@ -77,51 +77,77 @@ export function writeLiveryInstances(three, geometry, { capacity, count, liverie
   down.needsUpdate = true;
 }
 
-/** The key of a loaded model's livery material in a cache of shared materials: one per type and level. */
-export const modelMaterialKey = model => `model:livery:${model.code}:${model.level}`;
+/**
+ * The key of a loaded model's livery material in a cache of shared materials: one per type, level and shading tier
+ * ('pbr' or 'lambert', liveryMaterial.js: SHADING_TIERS).
+ */
+export const modelMaterialKey = (model, tier = 'pbr') => `model:livery:${model.code}:${model.level}:${tier}`;
+
+/** The key of a plain surface's material (glass, dark) of the L2 models in a cache of shared materials, per tier. */
+export const plainMaterialKey = (surface, tier = 'pbr') => `model:plain:${surface}:${tier}`;
 
 /**
- * The airframe of the detailed aircraft from a type's L2 model, in `livery`: `{ meshes, frame, dispose, refreshLogo }`.
- * The body is a one-instance mesh with the livery material (its row of the shared `textures`), the glass and dark
- * parts plain meshes; the model's own geometries are shared with its cache and never disposed here.
+ * The airframe of the detailed aircraft from a type's L2 model, in `livery`: `{ meshes, frame, shading, setShading,
+ * dispose, refreshLogo }`. The body is a one-instance mesh with the livery material (its row of the shared
+ * `textures`), the glass and dark parts plain meshes, all in the shading tier `shading` ('pbr' or 'lambert') with the
+ * layer's shared `uniforms` (liveryMaterial.js: createModelUniforms); `setShading(tier)` puts every part in the
+ * materials of another tier (made the first time). The model's own geometries are shared with its cache and never
+ * disposed here.
  */
-export function buildModelAirframe(three, model, { spec, livery, textures, materials: shared = null }) {
+export function buildModelAirframe(three, model, { spec, livery, textures, materials: shared = null, shading = 'pbr',
+  uniforms = null }) {
   const frame = modelFrame(model, spec);
   const materials = [];
-  // HOTFIX-3D: with a cache of shared materials (`materials(key, make)`), the body's livery material is the model's
-  // and the plain parts' are the cache's: a detailed aircraft built again makes none, and dispose() leaves them.
+  const own = new Map();
+  // HOTFIX-3D: with a cache of shared materials (`materials(key, make)`), every part's material is the cache's: a
+  // detailed aircraft built again makes none, and dispose() leaves them. Without one, each tier's are its own.
   const materialOf = (key, make) => {
     if (typeof shared === 'function') return shared(key, make);
-    const made = make();
-    materials.push(made);
+    let made = own.get(key);
+    if (made === undefined) {
+      made = make();
+      own.set(key, made);
+      materials.push(made);
+    }
     return made;
   };
   const geometries = [];
   const meshes = [];
+  // Each mesh and the material of its part in a tier.
+  const parts = [];
   for (const part of model.parts) {
     if (part.name === 'body') {
       const geometry = part.geometry.clone();
       geometry.setAttribute('liveryPart', partAttribute(three, geometry.getAttribute('position').count, 0));
       writeLiveryInstances(three, geometry, { capacity: 1, count: 1, liveries: [livery.id], gear: [1] });
       geometries.push(geometry);
-      const material = materialOf(modelMaterialKey(model), () => createLiveryMaterial(three, { frame, textures }));
-      const mesh = new three.InstancedMesh(geometry, material, 1);
+      const material = tier => materialOf(modelMaterialKey(model, tier),
+        () => createModelMaterial(three, { tier, frame, textures, uniforms }));
+      const mesh = new three.InstancedMesh(geometry, material(shading), 1);
       mesh.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       mesh.name = 'fuselage';
       meshes.push(mesh);
+      parts.push({ mesh, material });
     } else {
-      const plain = Object.hasOwn(PLAIN, part.name) ? part.name : 'dark';
-      const material = materialOf(`model:plain:${plain}`,
-        () => new three.MeshStandardMaterial({ ...PLAIN[plain], side: three.DoubleSide }));
-      const mesh = new three.Mesh(part.geometry, material);
+      const surface = PLAIN_SURFACES.includes(part.name) ? part.name : 'dark';
+      const material = tier => materialOf(plainMaterialKey(surface, tier),
+        () => createModelMaterial(three, { tier, surface, textures, uniforms }));
+      const mesh = new three.Mesh(part.geometry, material(shading));
       mesh.name = part.name;
       meshes.push(mesh);
+      parts.push({ mesh, material });
     }
   }
   for (const mesh of meshes) mesh.frustumCulled = false;
-  return {
+  const airframe = {
     meshes,
     frame,
+    shading,
+    setShading(tier) {
+      if (tier === airframe.shading) return;
+      for (const part of parts) part.mesh.material = part.material(tier);
+      airframe.shading = tier;
+    },
     // The lettering lives in the shared atlas: the layer paints it again when a logo loads.
     refreshLogo: () => false,
     dispose() {
@@ -130,4 +156,5 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
       for (const material of materials) material.dispose();
     },
   };
+  return airframe;
 }
