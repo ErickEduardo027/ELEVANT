@@ -22,6 +22,7 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { Card, Hint, Notice, PrimaryButton, SectionHeader, StatusPill } from '../../components/ui';
 import { OperationHero } from '../../components/operation-hero';
@@ -789,7 +790,7 @@ export function OperationDetail({ operationId: id, embedded = false, reloadTick 
   const [tab, setTab] = useState<OperationTab>('resumen');
   const now = useMinuteClock();
   useEffect(() => { setTab('resumen'); }, [id]);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const scrollYRef = useRef(0);
   const tabsTopRef = useRef(0);
   const selectTab = useCallback((next: OperationTab) => {

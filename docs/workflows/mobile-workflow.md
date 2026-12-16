@@ -1,6 +1,6 @@
 # Flujo de desarrollo Mobile Agent
 
-`frontend/mobile-agent` ya es una aplicación Expo 54/React Native ejecutable
+`frontend/mobile-agent` ya es una aplicación Expo SDK 58/React Native ejecutable
 que consume la misma Elevant API que las webs mediante `@elevant/api-client`;
 ya no usa el backend prototipo. Su destino es
 una tablet Android/iOS: APK Development firmada primero, canales de tienda

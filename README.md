@@ -13,7 +13,7 @@ Mobile Agent nativo ─────┘                  │
 | --- | --- | --- |
 | `frontend/private-web` | Personal interno de AVIAM: OCC, administración y departamentos | Next.js 16, React 19 |
 | `frontend/public-web` | Visitantes y clientes/aerolíneas con aislamiento por organización y estación | Next.js 16, React 19 |
-| `frontend/mobile-agent` | Agentes de rampa en tablet Android/iOS | Expo 54, React Native |
+| `frontend/mobile-agent` | Agentes de rampa en tablet Android/iOS | Expo SDK 58, React Native 0.88 |
 | `backend` | API compartida, dominio, aplicación e infraestructura | .NET 10 |
 | `database/DevelopmentDB` | Persistencia, migraciones y operación de Development | EF Core 10, SQL Server 2022 |
 | `database/ProductionDB` | Límite futuro reservado; todavía no desplegado | Vacío |

@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ChecklistItemCard } from '../../components/checklist-item-card';
@@ -103,7 +104,7 @@ export default function ChecklistScreen() {
   const requestRef = useRef<AbortController | null>(null);
   const submitRequestRef = useRef<AbortController | null>(null);
   const submitInFlightRef = useRef(false);
-  const contentScrollRef = useRef<ScrollView | null>(null);
+  const contentScrollRef = useRef<ScrollViewInstance | null>(null);
   const answersRef = useRef<Readonly<Record<string, RampChecklistDraftAnswer>>>({});
   // N5: the account the draft was loaded for; every save names it, so answers marked after the session ended are kept.
   const draftOwnerRef = useRef<string | null>(null);

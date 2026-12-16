@@ -74,7 +74,7 @@ jest.mock('../src/storage/walkaround-photos', () => ({
 jest.mock('expo-router', () => {
   // Inside the root layout, the stack shows the checklist (N6).
   const Stack = () => require('react').createElement(require('../src/app/checklist/[id]').default);
-  Stack.Screen = () => null;
+  Stack.Screen = function StackScreen() { return null; };
   return {
     Stack,
     router: { back: jest.fn(), canDismiss: jest.fn(() => true), dismissAll: jest.fn(), push: jest.fn(), replace: jest.fn() },
