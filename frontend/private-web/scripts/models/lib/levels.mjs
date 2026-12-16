@@ -554,8 +554,9 @@ function l1Keeps(heroPieces, lengthM, share) {
   return heroPieces.map((g, i) => sizes[i] >= share * lengthM || mains.has(i));
 }
 
-// What L1 simplifies: one group per part, whose members are its pieces of one surface and zone joined (they weld
-// into one), and the hero pieces it drops.
+// What L1 simplifies: one group per part, all its pieces welded into one member (so the border between a window and
+// the skin around it is no seam that holds triangles back: a hero of a 777 kept 23 844 that way), each vertex
+// remembering the details of the pieces it came from; and the hero pieces it drops.
 function l1Groups(hero, lengthM, floorTriangles) {
   const keeps = l1Keeps(hero.pieces, lengthM, LEVEL_SETTINGS.l1PieceShare);
   let kept = hero.pieces.filter((_, i) => keeps[i]);
@@ -565,19 +566,100 @@ function l1Groups(hero, lengthM, floorTriangles) {
   const parts = new Map();
   for (const g of kept) {
     const part = g.detail[1];
-    if (!parts.has(part)) parts.set(part, new Map());
-    const key = `${g.detail[2]},${g.detail[3]}`;
-    if (!parts.get(part).has(key)) parts.get(part).set(key, []);
-    parts.get(part).get(key).push(g);
+    if (!parts.has(part)) parts.set(part, []);
+    parts.get(part).push(g);
   }
-  const groups = [...parts.keys()].sort((a, b) => a - b).map(part => {
-    const members = [...parts.get(part).values()].map(list => ({
-      ...assembleMesh(list.map(g => ({ ...g, detail: g.detail.subarray(0, 4) }))), flat: false, detail: list[0].detail,
-    }));
-    return { key: `part ${part}`, ...prepareGroup(members, LEVEL_SETTINGS.weldM) };
-  });
+  const groups = [...parts.keys()].sort((a, b) => a - b).map(part => ({
+    key: `part ${part}`,
+    ...prepareGroup([{ ...assembleMesh(parts.get(part)), flat: false }], LEVEL_SETTINGS.weldM),
+  }));
   lockSharedBorders(groups);
   return { groups, dropped };
+}
+
+/**
+ * The triangles `indices` of an L1 group (one member, its detail per vertex) shaded again, as one geometry with its
+ * detail per vertex: a triangle takes the surface and zone that most of its corners had in the hero (then the one
+ * more of their hero vertices had, then the lowest), each corner the normal nearest the face among those its point
+ * had with that surface and zone; corners that take the same detail and normal share a vertex, so two classes meet
+ * on the same positions and no crack opens between them.
+ */
+function shadeBackByDetail(group, indices) {
+  const P = group.positions;
+  const member = group.members[0];
+  const D = member.detail;
+  const N = member.normals;
+  const ids = new Map();
+  const positions = [];
+  const normals = [];
+  const detail = [];
+  const out = [];
+  const classOf = wedge => D[wedge * 4 + 2] * 256 + D[wedge * 4 + 3];
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t] * 3; const b = indices[t + 1] * 3; const c = indices[t + 2] * 3;
+    const ux = P[b] - P[a]; const uy = P[b + 1] - P[a + 1]; const uz = P[b + 2] - P[a + 2];
+    const vx = P[c] - P[a]; const vy = P[c + 1] - P[a + 1]; const vz = P[c + 2] - P[a + 2];
+    let nx = uy * vz - uz * vy; let ny = uz * vx - ux * vz; let nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz);
+    if (length > 0) {
+      nx /= length;
+      ny /= length;
+      nz /= length;
+    }
+    const votes = new Map();
+    for (let k = 0; k < 3; k += 1) {
+      const seen = new Set();
+      for (const wedge of group.wedges[indices[t + k]]) {
+        const key = classOf(wedge);
+        const vote = votes.get(key) ?? [0, 0];
+        if (!seen.has(key)) {
+          seen.add(key);
+          vote[0] += 1;
+        }
+        vote[1] += 1;
+        votes.set(key, vote);
+      }
+    }
+    let chosen = -1;
+    let best = null;
+    for (const [key, vote] of votes) {
+      if (best === null || vote[0] > best[0] || (vote[0] === best[0] && (vote[1] > best[1]
+        || (vote[1] === best[1] && key < chosen)))) {
+        chosen = key;
+        best = vote;
+      }
+    }
+    for (let k = 0; k < 3; k += 1) {
+      const w = indices[t + k];
+      const wedges = group.wedges[w];
+      const own = wedges.some(wedge => classOf(wedge) === chosen) ? wedges.filter(wedge => classOf(wedge) === chosen)
+        : wedges;
+      let pick = own[0];
+      let pickDot = -Infinity;
+      for (const wedge of own) {
+        const dot = N[wedge * 3] * nx + N[wedge * 3 + 1] * ny + N[wedge * 3 + 2] * nz;
+        if (dot > pickDot) {
+          pick = wedge;
+          pickDot = dot;
+        }
+      }
+      const n = [N[pick * 3], N[pick * 3 + 1], N[pick * 3 + 2]];
+      const key = `${w},${chosen},${Math.round(n[0] * QUANTUM)},${Math.round(n[1] * QUANTUM)},${Math.round(n[2] * QUANTUM)}`;
+      let id = ids.get(key);
+      if (id === undefined) {
+        id = ids.size;
+        ids.set(key, id);
+        positions.push(P[w * 3], P[w * 3 + 1], P[w * 3 + 2]);
+        normals.push(...n);
+        detail.push(AO_OPEN, D[pick * 4 + 1], chosen >> 8, chosen & 255);
+      }
+      out.push(id);
+    }
+  }
+  return {
+    positions: Float32Array.from(positions), normals: Float32Array.from(normals), indices: Uint32Array.from(out),
+    detail: Uint8Array.from(detail),
+  };
 }
 
 /**
@@ -607,12 +689,8 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
     for (let round = 0; round < 12; round += 1) {
       const budgets = allocateTriangles(total, groups.map(group => ({ count: group.indices.length / 3 })));
       const { outcome, errorM } = simplifyToTarget(groups, budgets, total, LEVEL_SETTINGS.l1Errors, lengthM);
-      const geometries = [];
-      groups.forEach((group, g) => {
-        shadeBack(group, outcome[g].indices).forEach((back, k) => {
-          if (back.indices.length > 0) geometries.push({ ...back, detail: group.members[k].detail });
-        });
-      });
+      const geometries = groups.map((group, g) => shadeBackByDetail(group, outcome[g].indices))
+        .filter(geometry => geometry.indices.length > 0);
       const candidate = assembleMesh(geometries);
       const size = measure(candidate);
       stats = { simplified: true, droppedPieces: dropped.length, droppedTriangles: triangleTotal(dropped), errorM,

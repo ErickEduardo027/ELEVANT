@@ -203,6 +203,46 @@ describe('the hero (l2) and traffic (l1) levels (Modelos 3D v2)', () => {
       .rejects.toThrow(/does not fit/);
   });
 
+  it('welds the classes of a part in L1: each triangle takes the class most of its corners had, and no crack opens', async () => {
+    // A 20 × 8 m sheet: its left half paint, its right half glass, sharing the column at x = 10.
+    const pieces = [
+      piece('skin', grid([0, 0, 0], [10, 0, 0], [0, 8, 0], 40, 32), { zone: ZONE.fuselage }),
+      piece('window', grid([10, 0, 0], [10, 0, 0], [0, 8, 0], 40, 32), { zone: ZONE.fuselage, surface: SURFACE.glass }),
+    ];
+    const hero = await buildHero(pieces);
+    const l1 = await buildL1(hero, { maxTriangles: 400, minTriangles: 100 });
+    const { positions, indices, detail } = l1.mesh;
+    expect(triangles(l1.mesh)).toBeLessThanOrEqual(400);
+    const surfaces = new Set();
+    for (let t = 0; t < indices.length; t += 3) {
+      const corners = [indices[t], indices[t + 1], indices[t + 2]];
+      const surface = detail[corners[0] * 4 + 2];
+      surfaces.add(surface);
+      // The three corners of a triangle carry one class, and it is the class of the side its centre lies on.
+      for (const v of corners) expect(detail[v * 4 + 2]).toBe(surface);
+      const x = corners.reduce((sum, v) => sum + positions[v * 3], 0) / 3;
+      if (x < 9) expect(surface).toBe(SURFACE.paint);
+      if (x > 11) expect(surface).toBe(SURFACE.glass);
+    }
+    expect([...surfaces].sort()).toEqual([SURFACE.paint, SURFACE.glass]);
+    // Welded by position, the only open edges are those of the sheet's outline.
+    const key = v => pointKey(positions, v);
+    const edges = new Map();
+    for (let t = 0; t < indices.length; t += 3) {
+      for (let k = 0; k < 3; k += 1) {
+        const pair = [key(indices[t + k]), key(indices[t + ((k + 1) % 3)])].sort().join('|');
+        edges.set(pair, (edges.get(pair) ?? 0) + 1);
+      }
+    }
+    const onOutline = point => {
+      const [x, y] = point.split(',').map(Number);
+      return Math.abs(x) < 1e-3 || Math.abs(x - 20) < 1e-3 || Math.abs(y) < 1e-3 || Math.abs(y - 8) < 1e-3;
+    };
+    for (const [pair, count] of edges) {
+      if (count === 1) expect(pair.split('|').every(onOutline), pair).toBe(true);
+    }
+  });
+
   it('cuts a mesh into primitives of at most so many vertices, copying the shared ones', () => {
     const mesh = assembleMesh([{ ...grid([0, 0, 0], [1, 0, 0], [0, 1, 0], 10), normals: new Float32Array(121 * 3),
       detail: [9, 1, 2, 3] }]);
