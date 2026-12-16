@@ -38,7 +38,7 @@ import {
 } from './lib/mesh.mjs';
 import { classify } from './lib/classes.mjs';
 import { BASES, RECIPES } from './lib/recipes.mjs';
-import { counted, removed } from './lib/words.mjs';
+import { counted, decimal, removed } from './lib/words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
@@ -141,7 +141,9 @@ async function loadBase(io, sources, baseKey, log) {
 // ── Processing ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
-const fmt = value => round(value).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// What round(value).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) wrote, without the
+// locale data of the Node that runs the build.
+const fmt = value => decimal(value, 2);
 
 function cleanup(parts, base, log) {
   let kept = parts.map(part => cleanPart(part)).flatMap(part => splitBySide(part)).filter(part => part.tri.length > 0);
