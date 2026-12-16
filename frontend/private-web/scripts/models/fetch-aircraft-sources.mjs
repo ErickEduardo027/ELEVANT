@@ -33,12 +33,20 @@ export const LICENCE_FILE = /^(?:licen[cs]e|copying|notice|authors|readme|thanks
 export const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 export const COMMIT_PATTERN = /^[0-9a-f]{40}$/;
 
-/** A repository path checked: relative, forward slashes, no "." or ".." or empty part, no .git, no NUL. */
+// A part of a path Windows would not keep as a plain file: a device name (CON, NUL, COM1…, with any extension), a
+// trailing dot or space, or a character it reserves (":" would also open an alternate data stream).
+const WINDOWS_UNSAFE_PART = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\..*)?$|[. ]$|[<>:"|?*\u0000-\u001f]/i;
+
+/**
+ * A repository path checked: relative, forward slashes, no "." or ".." or empty part, no .git, nothing Windows would
+ * read as a device, a stream or another file.
+ */
 export function safeRepoPath(file) {
   const text = String(file ?? '');
   const parts = text.split('/');
-  if (text === '' || text.includes('\\') || text.includes('\0') || /^[A-Za-z]:/.test(text)
-    || parts.some(part => part === '' || part === '.' || part === '..' || part.toLowerCase() === '.git')) {
+  if (text === '' || text.includes('\\')
+    || parts.some(part => part === '' || part === '.' || part === '..' || part.toLowerCase() === '.git'
+      || WINDOWS_UNSAFE_PART.test(part))) {
     throw new Error(`unsafe repository path «${text}»`);
   }
   return text;
@@ -122,6 +130,14 @@ export function collectPins(document) {
 }
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+// A response left unread is let go, so its connection is free for the next request.
+const discard = async response => {
+  try {
+    await response.body?.cancel?.();
+  } catch {
+    // already closed
+  }
+};
 
 /**
  * One anonymous GET, politely: redirects followed only to GitHub's hosts (three at most), and 429, 5xx and network
@@ -147,12 +163,14 @@ export async function politeFetch(url, { fetchImpl = fetch, headers = {}, sleep 
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       hops += 1;
       const location = response.headers.get('location');
+      await discard(response);
       if (!location || hops > 3) throw new Error(`${current}: too many or empty redirects`);
       current = new URL(location, current).href;
       continue;
     }
     if (response.status === 429 || response.status >= 500) {
       attempt += 1;
+      await discard(response);
       if (attempt >= tries) throw new Error(`${current} answered ${response.status}`);
       const after = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
       await sleep(Number.isFinite(after) ? after * 1_000 : 2_000 * 2 ** attempt);
@@ -200,7 +218,14 @@ export function pinnedTree(repo, commit, options = {}) {
   let rootRequested = false;
   const api = async url => {
     const response = await politeFetch(url, { ...options, headers: { Accept: 'application/vnd.github+json' } });
-    if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+    if (!response.ok) {
+      await discard(response);
+      const reset = Number(response.headers.get('x-ratelimit-reset'));
+      if (response.headers.get('x-ratelimit-remaining') === '0' && Number.isFinite(reset)) {
+        throw new Error(`GitHub's anonymous API allowance is spent until ${new Date(reset * 1_000).toISOString()}`);
+      }
+      throw new Error(`${url} answered ${response.status}`);
+    }
     return JSON.parse((await readBody(response, MAX_FILE_BYTES)).toString('utf8'));
   };
   const load = async () => {
@@ -319,6 +344,7 @@ export async function fetchPinnedFile(pin, { root, tree = null, ...options }) {
   } else if (response.ok) {
     await writeFile(part, await readBody(response, MAX_FILE_BYTES));
   } else {
+    await discard(response);
     throw new Error(`${label}: ${url} answered ${response.status}`);
   }
   const bytes = await readFile(part);

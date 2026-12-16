@@ -78,10 +78,14 @@ describe('hashes and paths', () => {
   });
 
   it('keeps every file inside <root>/<owner>__<repo>/<commit>/', () => {
+    for (const good of ['Models/auxiliary.xml', 'Models/console.ac', 'Models/.hidden/a.xml', 'README', 'a b/c-d_e.f.xml']) {
+      expect(safeRepoPath(good)).toBe(good);
+    }
     const root = path.resolve('/sources');
     expect(localPath(root, REPO, COMMIT, 'Models/a b.xml'))
       .toBe(path.join(root, 'someone__Plane', COMMIT, 'Models', 'a b.xml'));
-    for (const bad of ['../x', '/etc/passwd', 'C:/x', 'a\\b', 'a//b', 'a/./b', '.git/config', '']) {
+    for (const bad of ['../x', '/etc/passwd', 'C:/x', 'a\\b', 'a//b', 'a/./b', '.git/config', '', 'Models/aux.xml',
+      'Models/CON', 'Models/com1.ac', 'a.xml:stream', 'Models./a.xml', 'a.xml ', 'a?.xml', 'a\u0001.xml']) {
       expect(() => safeRepoPath(bad), bad).toThrow(/unsafe/);
     }
     expect(() => localPath(root, '../evil', COMMIT, 'x')).toThrow(/bad repository/);
@@ -113,6 +117,14 @@ describe('collectPins', () => {
 });
 
 describe('politeFetch', () => {
+  it('says when the anonymous API allowance is spent', async () => {
+    const tree = pinnedTree(REPO, COMMIT, {
+      fetchImpl: async () => reply(403, '{}', { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1700000000' }),
+      sleep: noWait,
+    });
+    await expect(tree.entries()).rejects.toThrow(/allowance is spent until 2023-11-14T22:13:20/);
+  });
+
   it('waits and tries again on 503, follows redirects only to GitHub', async () => {
     const answers = [reply(503), reply(302, '', { location: 'https://objects.githubusercontent.com/x' }), reply(200, 'ok')];
     const seen = [];
