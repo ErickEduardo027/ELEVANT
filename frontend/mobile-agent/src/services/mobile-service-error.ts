@@ -96,7 +96,13 @@ type MobileServiceErrorOptions = Readonly<{
   traceId?: string;
   retryable?: boolean;
   problemCode?: string;
+  reasons?: readonly string[];
 }>;
+
+/** What a refusal names in `reasons` (the fields of the flight data, hallazgo 3): snake_case codes, at most 16. */
+function safeReasons(value: readonly string[] | undefined) {
+  return (value ?? []).filter(reason => safeProblemCode(reason) !== undefined).slice(0, 16);
+}
 
 /** A Problem Details code as the API sends it (snake_case), or undefined. */
 function safeProblemCode(value: string | undefined) {
@@ -128,6 +134,11 @@ export class MobileServiceError extends Error {
    * stays the kind of failure every screen already handles.
    */
   readonly problemCode: string | undefined;
+  /**
+   * What the refusal names besides its code, such as the fields of the flight data ELEVANT refused
+   * (`mtow_out_of_range`…, hallazgo 3 del 15 de diciembre de 2026); empty when it names nothing.
+   */
+  readonly reasons: readonly string[];
 
   constructor(
     code: MobileServiceErrorCode,
@@ -139,6 +150,7 @@ export class MobileServiceError extends Error {
     this.status = Number.isInteger(options.status) ? options.status : undefined;
     this.traceId = safeTraceId(options.traceId);
     this.problemCode = safeProblemCode(options.problemCode);
+    this.reasons = safeReasons(options.reasons);
     this.retryable =
       options.retryable ??
       [
@@ -251,6 +263,7 @@ export function asMobileServiceError(
         status: error.status,
         traceId: error.traceId,
         problemCode: error.code,
+        reasons: error.reasons,
       });
     }
 
@@ -259,6 +272,7 @@ export function asMobileServiceError(
       traceId: error.traceId,
       retryable: error.status >= 500 || error.status === 429,
       problemCode: error.code,
+      reasons: error.reasons,
     });
   }
 

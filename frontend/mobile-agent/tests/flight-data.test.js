@@ -15,6 +15,11 @@ const {
   orderFlightDataWarning,
   parseWholeNumber,
   validateFlightDataDraft,
+  mtowFieldValue,
+  refusedFieldsSummary,
+  refusedFlightDataFields,
+  typeMtowHint,
+  typeMtowKg,
 } = require('../src/utils/flight-data');
 
 const draft = (overrides = {}) => ({ passengersIn: '', passengersOut: '', mtowKg: '', aircraftRegistration: '', ...overrides });
@@ -191,5 +196,38 @@ describe('missing flight data (S1, D-S1)', () => {
 
   test('with nothing missing the Service Order has no warning', () => {
     expect(orderFlightDataWarning([], open)).toBeNull();
+  });
+});
+
+describe('hallazgo 3: the type\'s MTOW and the fields of a refusal', () => {
+  test('a type offers only an MTOW the agent could type', () => {
+    expect(typeMtowKg({ mtowKg: 79016 })).toBe(79016);
+    for (const mtowKg of [undefined, null, 4999, 600001, 79016.5]) expect(typeMtowKg({ mtowKg })).toBeNull();
+    expect(typeMtowKg(undefined)).toBeNull();
+    expect(typeMtowHint('B738', 79016)).toBe('Del tipo B738: 79 016 kg · puedes corregirlo.');
+    // The hint's grouping is one the field reads back.
+    expect(parseWholeNumber('79 016')).toEqual({ ok: true, value: 79016 });
+  });
+
+  test('what the agent typed wins, then the saved MTOW, then the type\'s', () => {
+    expect(mtowFieldValue('80000', 70000, 79016)).toEqual({ text: '80000', fromType: false });
+    expect(mtowFieldValue('', null, 79016)).toEqual({ text: '', fromType: false });
+    expect(mtowFieldValue(undefined, 70000, 79016)).toEqual({ text: '70000', fromType: false });
+    expect(mtowFieldValue(undefined, null, 79016)).toEqual({ text: '79016', fromType: true });
+    expect(mtowFieldValue(undefined, null, null)).toEqual({ text: '', fromType: false });
+  });
+
+  test('a refusal names its fields by its reasons, or the type by its code', () => {
+    expect(Object.keys(refusedFlightDataFields('invalid_ramp_command',
+      ['registration_invalid', 'passengers_out_invalid', 'unknown', 'mtow_out_of_range']))).toEqual(
+      ['aircraftRegistration', 'passengersOut', 'mtowKg']);
+    expect(refusedFlightDataFields('aircraft_type_locked', undefined)).toEqual({
+      aircraftType: 'El tipo de avión ya no se puede cambiar: la operación ya se entregó a OCC.' });
+    // Reasons count only with the code of a malformed command; no reasons (an older ELEVANT) name nothing.
+    expect(refusedFlightDataFields('ramp_operation_state_conflict', ['mtow_out_of_range'])).toEqual({});
+    expect(refusedFlightDataFields('invalid_ramp_command', undefined)).toEqual({});
+    expect(refusedFieldsSummary(['passengersIn', 'aircraftType'])).toBe(
+      'No se guardó: revisa Pasajeros que llegan y Tipo de avión.');
+    expect(refusedFieldsSummary([])).toBeNull();
   });
 });

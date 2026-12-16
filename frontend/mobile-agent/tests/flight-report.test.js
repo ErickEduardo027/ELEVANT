@@ -21,7 +21,9 @@ jest.mock('expo-crypto', () => ({
 }));
 jest.mock('@elevant/api-client', () => ({
   ElevantApiError: class ElevantApiError extends Error {
-    constructor({ status, code }) { super(`API ${status}`); this.kind = 'http'; this.status = status; this.code = code; }
+    constructor({ status, code, reasons }) {
+      super(`API ${status}`); this.kind = 'http'; this.status = status; this.code = code; this.reasons = reasons ?? [];
+    }
   },
 }));
 jest.mock('../src/config/elevant-api', () => ({
@@ -296,6 +298,19 @@ describe('one queue, first in first out per operation (3-I)', () => {
     expect(mockApi.recordRampMilestone).toHaveBeenCalledTimes(1);
     expect(kinds(await readFlightReportOutbox(accountId)))
       .toEqual(['milestone:pending', 'flightData:pending', 'milestone:pending']);
+  });
+
+  test('flight data ELEVANT refuses keeps the fields it names, and a later failure forgets them (hallazgo 3)', async () => {
+    await enqueueFlightReportCommand(accountId, { kind: 'flightData', operationId, passengersIn: 120, passengersOut: 118,
+      mtowKg: 78000, aircraftRegistration: null }, key(1));
+    mockApi.updateRampFlightData.mockRejectedValue(new ElevantApiError({ kind: 'http', status: 400,
+      code: 'invalid_ramp_command', reasons: ['mtow_out_of_range', 'passengers_in_invalid', 'not-a-code'] }));
+    await flushFlightReport();
+    const [refused] = await readFlightReportOutbox(accountId);
+    expect(refused).toMatchObject({ state: 'blocked', lastCode: 'invalid_ramp_command',
+      lastReasons: ['mtow_out_of_range', 'passengers_in_invalid'] });
+    expect(pendingFor(await readFlightReportOutbox(accountId), operationId).flightData?.lastReasons)
+      .toEqual(['mtow_out_of_range', 'passengers_in_invalid']);
   });
 
   test('a start ELEVANT refuses keeps its code and holds the rest of its operation until it is tapped again', async () => {

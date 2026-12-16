@@ -38,11 +38,17 @@ import {
   FLIGHT_DATA_PLACEHOLDERS,
   missingFlightData,
   missingFlightDataLine,
-  refusedFlightDataSummary,
+  mtowFieldValue,
+  REFUSED_FLIGHT_DATA_FIELDS,
+  refusedFieldsSummary,
+  refusedFlightDataFields,
+  typeMtowHint,
+  typeMtowKg,
   validateFlightDataDraft,
   type FlightDataDraft,
   type FlightDataField,
   type FlightDataValues,
+  type RefusedFlightDataField,
 } from '../../utils/flight-data';
 import { PrimaryButton } from '../ui';
 import { PushbackSheet } from './pushback-sheet';
@@ -380,6 +386,9 @@ function useAircraftTypeCatalog() {
  * one takes the focus and nothing is saved. A field the agent has not touched shows the saved data, so the queue read
  * after the first render, or a save, shows at once, and what the agent typed is never overwritten. «Faltan…» says what
  * the forms still lack and «Sin guardar» what is not saved yet; the chip keeps saying where the saved data stands.
+ * Hallazgo 3 (15-dic): an empty MTOW takes the aircraft type's, with its hint, and a new type offers its own unless
+ * the agent typed one; passengers stay typed (no source). A save ELEVANT refused marks each field it names, with the
+ * summary naming them, and the first one takes the focus.
  */
 export function FlightDataCard({ operation, editable }: { operation: Operation; editable: boolean }) {
   const snapshot = useFlightReport();
@@ -400,25 +409,51 @@ export function FlightDataCard({ operation, editable }: { operation: Operation; 
   };
   // What the agent typed, field by field, over the saved data; a field leaves it once a save of its text is accepted.
   const [edits, setEdits] = useState<Partial<Record<FlightDataField, string>>>({});
-  const draft: FlightDataDraft = { ...fieldsOf(source), ...(editable ? edits : {}) };
   // Undefined: untouched here, so the type still waiting on the device (or none, which keeps the flight's) applies.
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const waitingType = pending?.command.kind === 'flightData' ? pending.command.aircraftTypeId ?? null : null;
   const aircraftTypeId = editable && picked !== undefined ? picked : waitingType;
   const [picking, setPicking] = useState(false);
+  const currentType = operation.turnaround.aircraft;
+  const chosen = aircraftTypeId ? catalog?.types.find(item => item.id === aircraftTypeId) : undefined;
+  // Hallazgo 3: the type on the ramp, as the catalog has it with its MTOW (the flight's type when none was chosen).
+  const shownType = chosen ?? (aircraftTypeId ? undefined : catalog?.types.find(item => item.id === currentType?.id));
+  const typeMtow = editable ? typeMtowKg(shownType) : null;
+  // A saved MTOW that is the flight's type's own was its suggestion: a newly chosen type offers its MTOW instead.
+  const flightTypeMtow = typeMtowKg(catalog?.types.find(item => item.id === currentType?.id));
+  const suggestedOver = chosen && source.mtowKg !== null && source.mtowKg === flightTypeMtow ? null : source.mtowKg;
+  const mtowField = mtowFieldValue(editable ? edits.mtowKg : undefined, suggestedOver, typeMtow);
+  const draft: FlightDataDraft = { ...fieldsOf(source), ...(editable ? edits : {}), mtowKg: mtowField.text };
   // A save refused for its fields: their errors show, and follow what the agent types, until a save is accepted.
   const [checked, setChecked] = useState(false);
   const [saveError, setSaveError] = useState('');
   const inputs = useRef<Partial<Record<FlightDataField, TextInputInstance | null>>>({});
   // CN-77(a): an MTOW saved before today's range is taken unchanged; only a changed one is held to the range.
   const { values, errors } = validateFlightDataDraft(draft, source.mtowKg);
-  const refused = refusedFlightDataSummary(checked ? FLIGHT_DATA_FIELDS.filter(field => errors[field]) : []);
-  const dirty = editable && (Object.keys(edits).length > 0 || picked !== undefined);
+  // Hallazgo 3: what ELEVANT refused of the last save, field by field; a field the agent changed since no longer shows it.
+  const blocked = pending?.state === 'blocked' && pending.command.kind === 'flightData' ? pending : undefined;
+  const refusal = blocked ? refusedFlightDataFields(blocked.lastCode, blocked.lastReasons) : {};
+  const serverError = (key: RefusedFlightDataField) =>
+    key === 'aircraftType' ? (picked === undefined ? refusal.aircraftType : undefined)
+      : edits[key] === undefined ? refusal[key] : undefined;
+  const serverWrong = REFUSED_FLIGHT_DATA_FIELDS.filter(key => serverError(key));
+  const refused = refusedFieldsSummary(REFUSED_FLIGHT_DATA_FIELDS.filter(key =>
+    serverError(key) || (checked && key !== 'aircraftType' && errors[key])));
+  // A refusal that names no field (an older ELEVANT, or another cause) keeps its own message.
+  const refusalMessage = blocked && Object.keys(refusal).length === 0 ? blocked.lastError : undefined;
+  const dirty = editable && (Object.keys(edits).length > 0 || picked !== undefined || mtowField.fromType);
+  // The first field ELEVANT refused takes the focus once, when the refusal arrives.
+  const refusedKey = blocked && serverWrong.length > 0 ? blocked.idempotencyKey : null;
+  useEffect(() => {
+    if (!refusedKey) return;
+    const first = serverWrong.find((key): key is FlightDataField => key !== 'aircraftType');
+    if (first) inputs.current[first]?.focus();
+    // Only a new refusal moves the focus; the fields it names are read when it arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusedKey]);
   const missingLine = missingFlightDataLine(missingFlightData(source) ?? []);
   const tone: Tone = pending ? (pending.state === 'blocked' ? 'blocked' : 'device') :
     (source.passengersIn ?? source.passengersOut ?? source.mtowKg) !== null ? 'confirmed' : 'empty';
-  const currentType = operation.turnaround.aircraft;
-  const chosen = aircraftTypeId ? catalog?.types.find(item => item.id === aircraftTypeId) : undefined;
   const typeText = chosen ? aircraftTypeLabel(chosen)
     : aircraftTypeId ? 'Tipo elegido en este dispositivo'
       : currentType ? aircraftTypeLabel(currentType) : 'Sin tipo de avión registrado';
@@ -447,23 +482,27 @@ export function FlightDataCard({ operation, editable }: { operation: Operation; 
   };
   const field = (key: FlightDataField) => {
     const label = FLIGHT_DATA_LABELS[key];
-    const error = checked ? errors[key] : undefined;
+    const error = (checked ? errors[key] : undefined) ?? serverError(key);
+    const hint = key === 'mtowKg' && mtowField.fromType && shownType && typeMtow !== null
+      ? typeMtowHint(shownType.icaoCode, typeMtow) : null;
     const next: FlightDataField | undefined = FLIGHT_DATA_FIELDS[FLIGHT_DATA_FIELDS.indexOf(key) + 1];
     return (
       <View key={key} style={[styles.field, key === 'mtowKg' && styles.fieldWide]}>
         <Text style={styles.fieldLabel}>{label}</Text>
         <TextInput ref={input => { inputs.current[key] = input; }} accessibilityLabel={label}
-          accessibilityHint={error ?? FIELD_HINTS[key]} editable={editable}
+          accessibilityHint={error ?? hint ?? FIELD_HINTS[key]} editable={editable}
           keyboardType={key === 'aircraftRegistration' ? 'default' : 'number-pad'} autoCapitalize="characters"
           autoCorrect={false} maxLength={FIELD_LENGTH[key]} placeholder={FLIGHT_DATA_PLACEHOLDERS[key]}
           placeholderTextColor={colors.muted} returnKeyType={next ? 'next' : 'done'}
           submitBehavior={next ? 'submit' : 'blurAndSubmit'} onSubmitEditing={() => { if (next) inputs.current[next]?.focus(); }}
           value={draft[key]} style={[styles.input, error ? styles.inputInvalid : null]}
           onChangeText={text => setEdits(current => ({ ...current, [key]: text }))} />
-        {error ? <Text style={styles.fieldError}>{error}</Text> : null}
+        {error ? <Text style={styles.fieldError}>{error}</Text>
+          : hint ? <Text style={styles.fieldHint}>{hint}</Text> : null}
       </View>
     );
   };
+  const typeError = serverError('aircraftType');
   return (
     <View style={styles.panel} accessibilityLabel="Datos del vuelo">
       <View style={styles.panelHeader}>
@@ -488,14 +527,17 @@ export function FlightDataCard({ operation, editable }: { operation: Operation; 
       <View style={styles.field}>
         <Text style={styles.fieldLabel}>Tipo de avión</Text>
         {canPick ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Tipo de avión: ${typeText}`} onPress={() => setPicking(true)}
-            style={({ pressed }) => [styles.input, styles.typeField, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Tipo de avión: ${typeText}`}
+            accessibilityHint={typeError} onPress={() => setPicking(true)}
+            style={({ pressed }) => [styles.input, styles.typeField, typeError ? styles.inputInvalid : null,
+              pressed && styles.pressed]}>
             <Text style={styles.typeText}>{typeText}</Text>
             <Ionicons name="chevron-down" size={18} color={colors.navy} />
           </Pressable>
         ) : (
           <Text accessibilityLabel={`Tipo de avión: ${typeText}`} style={[styles.input, styles.typeText, styles.typeReadOnly]}>{typeText}</Text>
         )}
+        {typeError ? <Text style={styles.fieldError}>{typeError}</Text> : null}
         {catalog?.fromCache ? <Text style={styles.hint}>Lista de tipos guardada en el dispositivo (sin conexión).</Text> : null}
         {catalog && !catalog.available && editable
           ? <Text style={styles.hint}>Sin la lista de tipos de ELEVANT el tipo no se puede cambiar desde la tablet.</Text> : null}
@@ -507,6 +549,7 @@ export function FlightDataCard({ operation, editable }: { operation: Operation; 
         </View>
       ) : null}
       {refused ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>{refused}</Text> : null}
+      {!refused && refusalMessage ? <Text accessibilityRole="alert" style={styles.error}>{refusalMessage}</Text> : null}
       {saveError ? <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text> : null}
       <PrimaryButton disabled={!editable} icon="save-outline" title="GUARDAR DATOS DEL VUELO" onPress={save} />
       <Modal animationType="slide" visible={picking} onRequestClose={() => setPicking(false)}>
@@ -637,6 +680,7 @@ const styles = StyleSheet.create({
   // S1: a wrong field has a red edge and its message under it (danger on white is 5.3:1).
   inputInvalid: { borderColor: colors.danger, borderWidth: 2 },
   fieldError: { ...type.body, fontSize: 14, fontWeight: '700', color: colors.danger },
+  fieldHint: { ...type.body, fontSize: 14, color: colors.muted },
   dataNote: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   // Warning on white is 6.6:1.
   dataMissingText: { ...type.body, color: colors.warning, flex: 1 },

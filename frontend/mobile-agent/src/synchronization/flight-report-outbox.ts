@@ -81,6 +81,11 @@ export type FlightReportOutboxItem = Readonly<{
   lastError?: string;
   /** The Problem Details code of the server's refusal or of the last failure, so the screens explain it. */
   lastCode?: string;
+  /**
+   * What the refusal named besides its code: the fields of the flight data ELEVANT refused (hallazgo 3 del 15 de
+   * diciembre de 2026), so «Datos del vuelo» marks each one. Absent in an item saved before it.
+   */
+  lastReasons?: readonly string[];
 }>;
 
 /**
@@ -185,16 +190,24 @@ function sameTarget(left: FlightReportCommand, right: FlightReportCommand) {
 }
 
 export async function updateFlightReportItem(accountId: string, idempotencyKey: string,
-  change: 'remove' | 'block' | 'retry' | 'attempt', error?: string, code?: string): Promise<readonly FlightReportOutboxItem[]> {
+  change: 'remove' | 'block' | 'retry' | 'attempt', error?: string, code?: string,
+  reasons?: readonly string[]): Promise<readonly FlightReportOutboxItem[]> {
   const items = await readFlightReportOutbox(accountId);
   const next = change === 'remove'
     ? items.filter(item => !sameKey(item.idempotencyKey, idempotencyKey))
-    : items.map(item => !sameKey(item.idempotencyKey, idempotencyKey) ? item : {
-      ...item,
-      state: change === 'block' ? 'blocked' as const : change === 'retry' ? 'pending' as const : item.state,
-      attempts: change === 'attempt' ? item.attempts + 1 : item.attempts,
-      ...(error ? { lastError: error } : {}),
-      ...(code ? { lastCode: code } : {}),
+    : items.map(item => {
+      if (!sameKey(item.idempotencyKey, idempotencyKey)) return item;
+      // A new failure replaces what the previous one named.
+      const { lastReasons, ...rest } = item;
+      const named = change === 'block' || change === 'attempt' ? reasons : lastReasons;
+      return {
+        ...rest,
+        state: change === 'block' ? 'blocked' as const : change === 'retry' ? 'pending' as const : item.state,
+        attempts: change === 'attempt' ? item.attempts + 1 : item.attempts,
+        ...(error ? { lastError: error } : {}),
+        ...(code ? { lastCode: code } : {}),
+        ...(named && named.length > 0 ? { lastReasons: [...named] } : {}),
+      };
     });
   await write(accountId, next);
   return next;
