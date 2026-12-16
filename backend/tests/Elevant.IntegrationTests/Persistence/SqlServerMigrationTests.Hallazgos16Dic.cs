@@ -46,7 +46,10 @@ public sealed partial class SqlServerMigrationTests
         // A terminated employee no longer lends a position: without one the cargo is null.
         var contracts = accounts.Single(item => item.PublicId == ContractsAccount);
         Assert.Equal(1, await setup.Employees.Where(item => item.PersonId == contracts.PersonId)
-            .ExecuteUpdateAsync(update => update.SetProperty(item => item.Status, EmployeeStatus.Terminated), ct));
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.Status, EmployeeStatus.Terminated)
+                .SetProperty(item => item.TerminatedOn, new DateOnly(2026, 12, 1))
+                .SetProperty(item => item.TerminationReason, "Prueba del cargo de la sesión")
+                .SetProperty(item => item.TerminatedByAccountId, contracts.Id), ct));
         Assert.Null(await JobTitleAsync(ContractsAccount, OrganizationType.AviamOperator));
     }
 
