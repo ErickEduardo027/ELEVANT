@@ -110,7 +110,7 @@ it('names who covers the stand now, never the names of the day once their covera
   render(<PositionDetailDrawer position={stand} onClose={() => {}} onViewFlightInMonitoring={() => {}} />);
   const drawer = screen.getByTestId('position-detail-drawer');
   // «Agente» of the turnaround and of the flight's fields: nobody now; the facts say until when she covered it.
-  expect(within(drawer).getByText('Sin agente')).toBeInTheDocument();
+  expect(within(drawer).getByText('Sin agente asignado')).toBeInTheDocument();
   expect(within(drawer).getByText('Sin asignar')).toBeInTheDocument();
   expect(within(drawer).getByText('La cobertura de Elena Soto terminó a las 17:00')).toBeInTheDocument();
   expect(within(drawer).queryByText('Elena Soto')).toBeNull();
@@ -155,7 +155,7 @@ describe('the «Agente» of a flight still to come (D-N26)', () => {
   it('names nobody when nobody covers it then, next to «Sin agente que la cubra»', () => {
     const { drawer, turnaroundAgent, flightAgent } = drawerWith([elena]);
     expect(within(drawer).getByText('Sin agente que la cubra')).toBeInTheDocument();
-    expect(turnaroundAgent).toHaveTextContent(/^Sin agente$/);
+    expect(turnaroundAgent).toHaveTextContent(/^Sin agente asignado$/);
     expect(flightAgent).toHaveTextContent(/^Sin asignar$/);
     expect(drawer.textContent.match(/Elena Soto/g)).toHaveLength(1);
   });

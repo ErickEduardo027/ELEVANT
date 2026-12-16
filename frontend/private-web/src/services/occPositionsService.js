@@ -132,7 +132,7 @@ function commandHeaders({ ifMatch = null, idempotencyKey = null } = {}) {
  * now instead of reading the names of the day as «now». An API that does not know the windows answers without them.
  */
 export const loadOccPositions = (stationId, date, { signal } = {}) =>
-  guarded(() => client().getOccPositions(stationId, date, { signal, includeCoverage: true }), READ_FALLBACK);
+  guarded(() => client().getOccPositions(stationId, date, { signal, includeCoverage: true, includeAgents: true }), READ_FALLBACK);
 
 /**
  * Records the arrival (3-N08): the registration, the actual time in UTC (the screen converts it from the station's

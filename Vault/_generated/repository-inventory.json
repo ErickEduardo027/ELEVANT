@@ -1185,13 +1185,13 @@
     "openapi": [
       {
         "path": "packages/api-client/openapi/elevant-v1.json",
-        "sha256": "212375fd166aa8b1f70f36f5854f7fc7db8aeaa95ac28c558004cd5ea48afa0a",
+        "sha256": "d6a805b133f265ba4f9b3823a7c18862017e15970a1edf7dc2b5d09c49aa2b0d",
         "title": "Elevant API",
         "version": "v1"
       },
       {
         "path": "packages/api-client/openapi/source.json",
-        "sha256": "0daa6f2146ad6aa616be93eae84d47f51255df84b22199a798bd5c9695fedaa1",
+        "sha256": "748ece6d0831b8682861236a124b4e673dc77a84c91860689d63b26857373130",
         "title": null,
         "version": null
       }

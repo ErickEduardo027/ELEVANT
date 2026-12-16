@@ -648,6 +648,27 @@ export function standCoverageNames(position) {
 }
 
 /**
+ * The ramp agents assigned to the flight a stand shows (hallazgo 2, 15 December 2026): the `agents` of the visit's
+ * turnaround, which the positions board brings to a read with `includeAgents`. Clean names, each once; an empty list
+ * when nobody is assigned or the board does not say (an older API).
+ */
+export function visitAssignedNames(position) {
+  const display = position?.display ?? null;
+  const agents = display?.visit?.agents;
+  return Array.isArray(agents) ? cleanNames(agents.map(agent => agent?.displayName)) : [];
+}
+
+/**
+ * Who works the flight a stand shows, for its «Agente», label and tooltip (hallazgo 2): the agents assigned to it
+ * first (visitAssignedNames), then those who cover the stand and are not among them (visitCoverageNames).
+ */
+export function visitAgentNames(position) {
+  const assigned = visitAssignedNames(position);
+  const covering = visitCoverageNames(position).filter(name => !assigned.includes(name));
+  return { assigned, covering };
+}
+
+/**
  * Who covers the visit a stand shows (D-N26), for its «Agente»: with today's windows, the agents covering the aircraft
  * on the stand now, or the one to come when it reaches the stand; otherwise, and when the windows cannot tell (past the
  * board's midnight with nobody in them), as standCoverageNames.

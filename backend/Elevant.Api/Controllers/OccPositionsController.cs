@@ -24,7 +24,8 @@ public sealed class OccPositionsController(IOccPositionStore store) : Controller
 {
     /// <summary>
     /// The stands of the station with the turnarounds of the day. With <c>includeCoverage=true</c> every stand also
-    /// carries its coverage windows of the day (<c>coverage</c>, N26); without it the board keeps the keys a client
+    /// carries its coverage windows of the day (<c>coverage</c>, N26), and with <c>includeAgents=true</c> every turnaround
+    /// carries the ramp agents assigned to it (<c>agents</c>, hallazgo 2); without them the board keeps the keys a client
     /// deployed before them validates.
     /// </summary>
     [HttpGet("positions", Name = "GetOccPositions")]
@@ -35,11 +36,11 @@ public sealed class OccPositionsController(IOccPositionStore store) : Controller
     [ProducesResponseType<ProblemDetails>(404, "application/problem+json")]
     public async Task<ActionResult<OccPositionBoardResponse>> Get([FromQuery, BindRequired] Guid stationId,
         [FromQuery(Name = "date"), BindRequired] DateOnly date, [FromQuery] bool includeCoverage = false,
-        CancellationToken cancellationToken = default)
+        [FromQuery] bool includeAgents = false, CancellationToken cancellationToken = default)
     {
         if (!TryAccount(out var actorId)) return Unauthorized<OccPositionBoardResponse>();
         if (stationId == Guid.Empty) return Coded(400, "La estación es obligatoria.", "invalid_position_request");
-        return Map(await store.ReadAsync(actorId, stationId, date, cancellationToken), false, includeCoverage);
+        return Map(await store.ReadAsync(actorId, stationId, date, cancellationToken), false, includeCoverage, includeAgents);
     }
 
     /// <summary>
@@ -130,8 +131,9 @@ public sealed class OccPositionsController(IOccPositionStore store) : Controller
     /// <param name="result">The board after the command, or its failure with the stable code.</param>
     /// <param name="preconditioned">The request carried If-Match: a stale version is 412, otherwise 409.</param>
     /// <param name="includeCoverage">The read asked for the coverage windows (N26); a command's board never has them.</param>
+    /// <param name="includeAgents">The read asked for the assigned agents (hallazgo 2); a command's board never has them.</param>
     private ActionResult<OccPositionBoardResponse> Map(OccPositionResult result, bool preconditioned,
-        bool includeCoverage = false)
+        bool includeCoverage = false, bool includeAgents = false)
     {
         if (result.Failure is { } failure)
         {
@@ -161,7 +163,7 @@ public sealed class OccPositionsController(IOccPositionStore store) : Controller
             return Coded(status, Title(code), code, result.Reasons);
         }
         if (result.Version is { } version) Response.Headers.ETag = $"\"{version}\"";
-        return Ok(Board(result.Board!, includeCoverage));
+        return Ok(Board(result.Board!, includeCoverage, includeAgents));
     }
 
     private static string Title(string code) => code switch
@@ -202,25 +204,33 @@ public sealed class OccPositionsController(IOccPositionStore store) : Controller
 
     /// <summary>
     /// The board as the API writes it. N26: with <paramref name="includeCoverage"/> every stand carries its coverage
-    /// windows, empty when nobody covers it that day; without it the key is not written (expand).
+    /// windows, empty when nobody covers it that day; without it the key is not written (expand). The same with
+    /// <paramref name="includeAgents"/> and the agents assigned to each turnaround.
     /// </summary>
-    private static OccPositionBoardResponse Board(OccPositionBoardData board, bool includeCoverage) => new(board.StationId,
+    private static OccPositionBoardResponse Board(OccPositionBoardData board, bool includeCoverage, bool includeAgents) =>
+        new(board.StationId,
         board.StationCode, board.OperationDate, board.AsOf,
         board.Positions.Select(position => new OccPositionResponse(position.StandId, position.Code, position.TerminalCode,
-            position.StandType, position.Status, position.Turnarounds.Select(Turnaround).ToArray(), position.Latitude,
+            position.StandType, position.Status, position.Turnarounds.Select(item => Turnaround(item, includeAgents)).ToArray(),
+            position.Latitude,
             position.Longitude, position.HasBoardingBridge, position.IsRemote, position.MaxAircraftSize, position.CancelledBy,
             position.NarrowbodyOnly, position.CoveredBy ?? [], position.RequiredPermits,
             includeCoverage
                 ? (position.Coverage ?? []).Select(window => new OccPositionCoverageResponse(window.AgentName,
                     window.StartsAt, window.EndsAt, window.IsReinforcement)).ToArray()
                 : null)).ToArray(),
-        board.Unassigned.Select(Turnaround).ToArray(), board.CanAssign);
+        board.Unassigned.Select(item => Turnaround(item, includeAgents)).ToArray(), board.CanAssign);
 
-    private static OccPositionTurnaroundResponse Turnaround(OccPositionTurnaroundData item) => new(item.TurnaroundId,
-        item.OperationCode, item.AirlineName, item.AircraftRegistration, item.ArrivalFlightNumber, item.DepartureFlightNumber,
-        item.ArrivalScheduledAt, item.ArrivedAt, item.DepartureScheduledAt, item.AssignedFrom, item.Status,
-        // ADR-0041: true or absent, never false, so a client deployed before the mark keeps validating.
-        item.IsDemo == true ? true : null);
+    private static OccPositionTurnaroundResponse Turnaround(OccPositionTurnaroundData item, bool includeAgents) =>
+        new(item.TurnaroundId, item.OperationCode, item.AirlineName, item.AircraftRegistration, item.ArrivalFlightNumber,
+            item.DepartureFlightNumber, item.ArrivalScheduledAt, item.ArrivedAt, item.DepartureScheduledAt, item.AssignedFrom,
+            item.Status,
+            // ADR-0041: true or absent, never false, so a client deployed before the mark keeps validating.
+            item.IsDemo == true ? true : null,
+            includeAgents
+                ? (item.Agents ?? []).Select(agent => new OccPositionAgentResponse(agent.DisplayName, agent.EmployeeNumber,
+                    agent.AssignmentRole)).ToArray()
+                : null);
 
     private bool TryAccount(out Guid actorId) =>
         Guid.TryParse(User.FindFirstValue(JwtRegisteredClaimNames.Sub), out actorId) && actorId != Guid.Empty;

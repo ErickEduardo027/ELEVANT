@@ -121,6 +121,18 @@ describe('stand interactions', () => {
     ]);
   });
 
+  it('the stand tooltip names the agents assigned to the flight before «Cubre …» (hallazgo 2)', () => {
+    const withAssigned = names => scenarioStands().map(stand => (stand.display?.visit ? {
+      ...stand,
+      display: { ...stand.display, visit: { ...stand.display.visit, agents: names.map(displayName => ({ displayName })) } },
+    } : stand));
+    expect(standTooltip('A05', withAssigned(['Elena Soto']), spanish).detail).toBe('DM210 · Asignado Elena Soto · Cubre Luis Peña');
+    // The agent who covers the stand is the one assigned: named once.
+    expect(standTooltip('A05', withAssigned(['Luis Peña']), spanish).detail).toBe('DM210 · Asignado Luis Peña');
+    // Nobody assigned (or an older API): the tooltip of before.
+    expect(standTooltip('A05', withAssigned([]), spanish).detail).toBe('DM210 · Cubre Luis Peña');
+  });
+
   it('the stand tooltip gives the code, the state word, the flight and «Cubre …»', () => {
     const stands = scenarioStands();
     // A5: the aircraft leaves within 15 minutes; its departure flight and its agent.

@@ -270,6 +270,73 @@ public sealed class OccTurnaroundsEndpointsTests(ElevantApiFactory factory) : IC
         Assert.All(await PositionsAsync(released), position => Assert.Equal(older, Names(position)));
     }
 
+    /// <summary>
+    /// Hallazgo 2 (15 December 2026): each turnaround of the positions board carries the ramp agents assigned to it only
+    /// to a read that asks for them with <c>includeAgents=true</c>; without it, and in the board a command answers, the
+    /// turnarounds keep the keys the deployed AVIAM Web validates.
+    /// </summary>
+    [Fact]
+    public async Task PositionsOmitAssignedAgentsUnlessAsked()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var asOf = new DateTimeOffset(2026, 11, 16, 9, 0, 0, TimeSpan.Zero);
+        var staffed = new OccPositionTurnaroundData(Guid.NewGuid(), "OP-1", "Demo Air", "HI1234", "DM100", "DM101", asOf, asOf,
+            asOf.AddHours(2), asOf, "InProgress", Agents:
+            [
+                new OccPositionAgentData("Elena Soto", "DEV-RA-001", "Lead"),
+                new OccPositionAgentData("Luis Peña", "DEV-RA-002", "Support"),
+            ]);
+        var alone = new OccPositionTurnaroundData(Guid.NewGuid(), "OP-2", "Demo Air", null, "DM200", null, asOf, null, null,
+            null, "Planned", Agents: []);
+        var stand = new OccPositionData(Guid.NewGuid(), "A05", "A", "Contact", "occupied", [staffed], CoveredBy: []);
+        var board = new OccPositionBoardData(StationId, "PUJ", new DateOnly(2026, 11, 16), asOf, [stand], [alone], true);
+        var store = new PositionsStub
+        {
+            Read = new OccPositionResult(board, null), Result = new OccPositionResult(board, null, null, null, "AAAAAAAAB9I="),
+        };
+        await using var application = Application(services => Replace<IOccPositionStore>(services, store));
+        using var client = Authorized(application);
+        string[] older = ["turnaroundId", "operationCode", "airlineName", "aircraftRegistration", "arrivalFlightNumber",
+            "departureFlightNumber", "arrivalScheduledAt", "arrivedAt", "departureScheduledAt", "assignedFrom", "status"];
+        static string[] Names(JsonElement element) => element.EnumerateObject().Select(item => item.Name).ToArray();
+        async Task<(JsonElement Placed, JsonElement Unassigned)> TurnaroundsAsync(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var answer = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var root = answer.RootElement;
+            return (root.GetProperty("positions")[0].GetProperty("turnarounds")[0].Clone(),
+                root.GetProperty("unassigned")[0].Clone());
+        }
+
+        foreach (var query in new[] { "", "&includeAgents=false", "&includeCoverage=true" })
+        {
+            using var plain = await client.GetAsync($"/api/v1/occ/positions?stationId={StationId}&date=2026-11-16{query}", ct);
+            var (placed, unassigned) = await TurnaroundsAsync(plain);
+            Assert.Equal(older, Names(placed));
+            Assert.Equal(older, Names(unassigned));
+        }
+
+        using var asked = await client.GetAsync(
+            $"/api/v1/occ/positions?stationId={StationId}&date=2026-11-16&includeAgents=true", ct);
+        var (withAgents, withoutAgents) = await TurnaroundsAsync(asked);
+        Assert.Equal([.. older, "agents"], Names(withAgents));
+        var agents = withAgents.GetProperty("agents").EnumerateArray().ToArray();
+        Assert.Equal(["displayName", "employeeNumber", "assignmentRole"], Names(agents[0]));
+        Assert.Equal([("Elena Soto", "DEV-RA-001", "Lead"), ("Luis Peña", "DEV-RA-002", "Support")],
+            agents.Select(item => (item.GetProperty("displayName").GetString(), item.GetProperty("employeeNumber").GetString(),
+                item.GetProperty("assignmentRole").GetString())).ToArray());
+        // A turnaround nobody is assigned to says so to a read that asked: an empty list, never a missing key.
+        Assert.Equal([.. older, "agents"], Names(withoutAgents));
+        Assert.Empty(withoutAgents.GetProperty("agents").EnumerateArray());
+
+        // The board a command answers is the one an older screen reads.
+        using var released = await SendAsync(client, HttpMethod.Post, $"occ/turnarounds/{TurnaroundId}/stand/release", null,
+            null, null);
+        var (afterPlaced, afterUnassigned) = await TurnaroundsAsync(released);
+        Assert.Equal(older, Names(afterPlaced));
+        Assert.Equal(older, Names(afterUnassigned));
+    }
+
     [Fact]
     public async Task TheTabletReadsTheActiveAircraftTypes()
     {

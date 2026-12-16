@@ -165,7 +165,7 @@ test.describe('Mapa de posiciones: what a person does with the stands', () => {
     await expect(ended).toHaveClass(/text-occ-muted/);
     await expect(facts).toContainText('Sin agente que la cubra');
     // The turnaround's agent and the flight's: nobody now.
-    await expect(drawer(page).locator('[data-fact="agent"] dd')).toHaveText('Sin agente');
+    await expect(drawer(page).locator('[data-fact="agent"] dd')).toHaveText('Sin agente asignado');
     await shoot(page, testInfo, 'positions-interactions-coverage-ended');
     // A2 keeps the agent who covers it now.
     await page.goto(`${PAGE}?stand=A2`);
