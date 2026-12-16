@@ -1,6 +1,6 @@
 # Onboarding Mobile Agent
 
-`frontend/mobile-agent` ya es una app Expo 54/React Native para tablet. Lea
+`frontend/mobile-agent` ya es una app Expo SDK 58/React Native para tablet. Lea
 [`AGENTS.md`](../../AGENTS.md),
 [`frontend/AGENTS.md`](../../frontend/AGENTS.md), el
 [README propio](../../frontend/mobile-agent/README.md), la

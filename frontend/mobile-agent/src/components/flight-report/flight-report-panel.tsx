@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { serviceOrderHasSignature } from '../../features/assigned-operations/handoff';
 import {
   PUSHBACK_MILESTONE,
@@ -408,7 +409,7 @@ export function FlightDataCard({ operation, editable }: { operation: Operation; 
   // A save refused for its fields: their errors show, and follow what the agent types, until a save is accepted.
   const [checked, setChecked] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const inputs = useRef<Partial<Record<FlightDataField, TextInput | null>>>({});
+  const inputs = useRef<Partial<Record<FlightDataField, TextInputInstance | null>>>({});
   // CN-77(a): an MTOW saved before today's range is taken unchanged; only a changed one is held to the range.
   const { values, errors } = validateFlightDataDraft(draft, source.mtowKg);
   const refused = refusedFlightDataSummary(checked ? FLIGHT_DATA_FIELDS.filter(field => errors[field]) : []);

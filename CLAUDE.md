@@ -50,7 +50,7 @@ frontend/mobile-agent (Expo tablet app for ramp agents)                         
   - Next is launched via `scripts/run-next.mjs`. The MapLibre worker is copied in `predev`/`prebuild` and verified after the build.
 - **public-web** uses Next.js 16 and React 19 with TypeScript. All operational data must be scoped by the server to the authenticated organization and its allowed stations.
 - **Both Next apps:** their `AGENTS.md` warns that this Next version has breaking changes. Read `node_modules/next/dist/docs/` inside the app before writing Next code. `next dev` re-adds that `AGENTS.md` block, so commit it if it shows up in the diff.
-- **mobile-agent** uses Expo 54 and React Native and is distributed as an APK or native app, never hosted on the VPS. Offline writes carry a stable device ID and an idempotency key. Local data is only a cache.
+- **mobile-agent** uses Expo SDK 58 and React Native 0.88 and is distributed as an APK or native app, never hosted on the VPS. Offline writes carry a stable device ID and an idempotency key. Local data is only a cache.
 - **Data sources:** keep mock and remote adapters swappable, and do not let components choose the data source. Every remote view needs loading, success, empty, recoverable-error, and unauthorized states. Render server errors as Problem Details, never as raw exception text.
 
 ### Database v1 invariants

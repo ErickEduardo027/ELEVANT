@@ -58,10 +58,11 @@ Mobile Agent es la aplicación nativa para agentes de rampa en tablets Android/i
 
 ## Stack actual
 
-- Expo SDK 54 con Expo Router 6 y typed routes experimentales.
-- React 19.1 y React Native 0.81.
-- TypeScript 5.9.
-- React Navigation y componentes Expo para imagen, picker, red, assets, haptics, linking y sistema.
+- Expo SDK 58 con Expo Router 58 y typed routes experimentales (*desde el 16 de diciembre de 2026*; antes, SDK 54 con Expo Router 6).
+- React 19.3 y React Native 0.88, siempre con la nueva arquitectura y edge-to-edge: la SDK 55 quitó de `app.json` los campos `newArchEnabled` y `android.edgeToEdgeEnabled`, porque ya no se pueden apagar.
+- TypeScript 6.0 con la API estricta de tipos de React Native: las refs se tipan con `ScrollViewInstance` y `TextInputInstance`.
+- Jest 30 con jest-expo 58. ESLint con `eslint-config-expo` 58; las reglas de React Compiler de `react-hooks` avisan sin bloquear, como en AVIAM Web.
+- Expo Router trae su propia navegación: la app no depende de `@react-navigation/*`. Componentes Expo para imagen, picker, red, assets, haptics, linking y sistema.
 - AsyncStorage para cachés y cola local; *posterior al commit verificado,* la credencial de sesión vive en `expo-secure-store` ([sesión](../../frontend/mobile-agent/src/storage/mobile-session.ts)).
 - `@elevant/api-client` observado por Metro como dependencia fuente externa del subproyecto.
 - Identificadores nativos declarados en `app.json` para Android e iOS; esto no prueba firma ni publicación.
@@ -1036,3 +1037,10 @@ En un charter ([ADR-0033](../../docs/adr/0033-charter-flights-without-contract.m
 - el estado del prepago que confirma Finanzas.
 
 Los servicios y los datos viajan en la misma cola persistente, sin señal. La hoja de firma de la Solicitud de Servicio pide además la cédula o el pasaporte. Ese dato queda en el dispositivo solo hasta que se envía.
+
+## Paso a Expo SDK 58 (16 de diciembre de 2026)
+
+- La tablet pasó de la SDK 54 a la 58 solo en el código: lint, tipos, las 817 pruebas de Jest, los dos bundles de exportación y un `expo prebuild` de Android pasan. **No se generó ninguna APK**: las tablets instaladas siguen con la versión anterior hasta que se instale una APK nueva.
+- Cambios que pidió la SDK: `File.copy()` ahora es asíncrono, así que las fotos del walk-around se copian con `copySync` antes de devolver su ruta; `StyleSheet.absoluteFillObject` pasa a `absoluteFill`; `--entry-file` de `test:api-client-bundle` se resuelve desde la carpeta de la app.
+- `expo-doctor` pasa 19 de 20 comprobaciones. La que falta avisa que `resolver.nodeModulesPaths` de `metro.config.js` no incluye el `node_modules` de la raíz del repositorio: se excluye a propósito, porque la app se instala sola y no usa el espacio de trabajo obsoleto de la raíz.
+

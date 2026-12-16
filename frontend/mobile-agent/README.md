@@ -1,6 +1,6 @@
 # Elevant Mobile Agent
 
-Aplicación nativa para agentes de rampa en tablets Android/iOS. Usa Expo 54, Expo Router y React Native. La primera distribución prevista es una APK firmada para pruebas; posteriormente se prepararán canales de Play Store y, cuando corresponda, App Store. No se aloja como aplicación web en el VPS.
+Aplicación nativa para agentes de rampa en tablets Android/iOS. Usa Expo SDK 58, Expo Router y React Native 0.88. La primera distribución prevista es una APK firmada para pruebas; posteriormente se prepararán canales de Play Store y, cuando corresponda, App Store. No se aloja como aplicación web en el VPS.
 
 ## Estado actual
 

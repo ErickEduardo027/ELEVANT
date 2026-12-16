@@ -52,7 +52,7 @@ jest.mock('../src/config/elevant-api', () => ({
 jest.mock('expo-router', () => {
   const { Fragment, createElement } = require('react');
   const Stack = ({ children }) => createElement(Fragment, null, children);
-  Stack.Screen = () => null;
+  Stack.Screen = function StackScreen() { return null; };
   return {
     Stack,
     usePathname: () => mockPathname,
