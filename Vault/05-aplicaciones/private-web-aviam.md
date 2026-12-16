@@ -2011,6 +2011,17 @@ cambia.
   …». En otra fecha (Planificación de otro día) el cajón lista cada ventana,
   «Cubre … de 05:00 a 17:00», sin decir quién cubre ahora, y lo demás sigue con
   los nombres del día, igual que cuando la API no trae las ventanas.
+- **Agentes asignados al avión.** *Desde el 16 de diciembre de 2026 (hallazgo 2
+  del 15 de diciembre):* el avión en su posición no decía qué agentes tenía
+  asignados, solo quién cubría la posición. Las pantallas piden ahora el tablero
+  también con `includeAgents=true`, y cada turnaround trae sus agentes
+  asignados (nombre, número de empleado y rol), los mismos de Planificación.
+  El «Agente» del cajón y de la tabla, la etiqueta (sus iniciales) y el tooltip
+  («Asignado …») nombran primero a los asignados y después, con «Cubre …», a
+  quien cubre la posición si es otra persona (`visitAgentNames` en
+  [`standModel.js`](../../frontend/private-web/src/features/maps/stands/standModel.js)).
+  Sin asignados se ve como antes, con quien cubre; sin nadie, «Sin agente
+  asignado». Con una API anterior, que no trae los agentes, todo sigue como antes.
 - **Combinadas.** La posición que una combinada anula se dibuja «Inhabilitada»,
   con «Anulada por A9» y un enlace a trazos hasta la que la anula. «Solo
   fuselaje estrecho» suma una caja punteada de letra C dentro de una posición
