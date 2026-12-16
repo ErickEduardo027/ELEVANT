@@ -10,7 +10,11 @@ namespace Elevant.Application.Abstractions.Operations;
 public sealed record OccPositionTurnaroundData(Guid TurnaroundId, string OperationCode, string AirlineName,
     string? AircraftRegistration, string? ArrivalFlightNumber, string? DepartureFlightNumber,
     DateTimeOffset? ArrivalScheduledAt, DateTimeOffset? ArrivedAt, DateTimeOffset? DepartureScheduledAt,
-    DateTimeOffset? AssignedFrom, string Status, bool? IsDemo = null);
+    DateTimeOffset? AssignedFrom, string Status, bool? IsDemo = null,
+    IReadOnlyList<OccPositionAgentData>? Agents = null);
+
+/// <summary>A ramp agent assigned to a turnaround's operation (hallazgo 2, 15 December 2026).</summary>
+public sealed record OccPositionAgentData(string DisplayName, string EmployeeNumber, string AssignmentRole);
 
 /// <summary>
 /// One coverage window of a stand (ADR-0030): the agent who covers it, from when to when (UTC) and whether OCC marked

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import PermitRecordForm, { permitFailureMessage } from './PermitRecordForm';
+import PermitRecordForm, { permitFailureMessage, permitNumberProblem } from './PermitRecordForm';
 import { installFormValidation } from '../../../components/formValidation';
 import { getRampProfiles } from '../../../services/commercialGovernanceApi';
 import { getHumanResourcesPermits, recordHumanResourcesPermit } from
@@ -247,4 +247,12 @@ it('shows the inactive agent of a renewed permit, explains why it cannot be chos
   expect(field).toHaveValue('Riley Ramp');
   expect(field).not.toHaveAccessibleDescription(/ya no está activo/);
   expect(recordHumanResourcesPermit).not.toHaveBeenCalled();
+});
+
+it('takes a document number of letters, digits and its separators only (hallazgo 1)', () => {
+  for (const number of ['IDAC-2026-0145', 'LIC 2024/001', 'CESAC.12', 'Ñ1']) expect(permitNumberProblem(number), number).toBe('');
+  for (const number of ['#123', 'ABC_123', '-123', 'AB*1'])
+    expect(permitNumberProblem(number), number).toBe('Usa letras, dígitos, guiones, barras o puntos, p. ej. IDAC-2026-0145.');
+  expect(permitNumberProblem('A')).toMatch(/2/);
+  expect(permitNumberProblem('')).toBe('');
 });

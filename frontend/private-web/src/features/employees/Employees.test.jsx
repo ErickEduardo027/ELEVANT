@@ -511,7 +511,9 @@ describe('masks and inline rules of the employee forms', () => {
   beforeEach(() => { uninstall = installFormValidation(document); });
   afterEach(() => uninstall());
   const documentInput = () => screen.getByRole('textbox', { name: 'Número de documento' });
-  const messageOf = field => document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent;
+  // The validation message among what describes the field (a field may also have its own hint).
+  const messageOf = field => (field.getAttribute('aria-describedby') ?? '').split(' ').map(id => document.getElementById(id))
+    .find(element => element?.classList.contains('form-validation-message'))?.textContent;
   const fillEmployee = async () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'Nombre' }), 'Valeria');
     await userEvent.type(screen.getByRole('textbox', { name: 'Apellido' }), 'Nueva');
@@ -519,6 +521,65 @@ describe('masks and inline rules of the employee forms', () => {
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Departamento' }), 'finance');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Puesto' }), 'pos-1');
   };
+
+  it('takes only letters in a name and says so under the field (hallazgo 1)', async () => {
+    const { personNameProblem } = await import('./EmployeeForms');
+    for (const name of ['María José', 'Núñez-Pérez', "O'Brien", 'Ángel'])
+      expect(personNameProblem(name, 'El nombre'), name).toBe('');
+    for (const name of ['Ana2', 'Ana_María', '-Ana', 'Ana!'])
+      expect(personNameProblem(name, 'El nombre'), name).toMatch(/^El nombre solo admite letras/);
+    render(<EmployeeDrawer open options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await fillEmployee();
+    const first = screen.getByRole('textbox', { name: 'Nombre' });
+    await userEvent.clear(first);
+    await userEvent.type(first, 'Valeria2');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'PUJ' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(createEmployee).not.toHaveBeenCalled();
+    expect(first).toHaveAttribute('aria-invalid', 'true');
+    expect(messageOf(first)).toMatch(/^El nombre solo admite letras, espacios, guiones y apóstrofos/);
+  }, 15_000);
+
+  it('lists what a document number still lacks while it is typed (hallazgo 1)', async () => {
+    render(<EmployeeDrawer open options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Documento' }), 'CEDULA');
+    await userEvent.type(documentInput(), '0010000001');
+    const list = screen.getByRole('list', { name: 'Requisitos del documento' });
+    expect(within(list).getByText('Solo dígitos')).toHaveTextContent('(cumple)');
+    expect(within(list).getByText(/^11 dígitos/)).toHaveTextContent('(falta)');
+    // A valid number needs no list.
+    await userEvent.type(documentInput(), '7');
+    expect(screen.queryByRole('list', { name: 'Requisitos del documento' })).not.toBeInTheDocument();
+  }, 15_000);
+
+  it('puts a refusal of the server under its field, not in a band, and forgets it once the field changes (hallazgo 1)',
+    async () => {
+      createEmployee.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 409, code: 'employee_number_in_use' }));
+      render(<EmployeeDrawer open options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Documento' }), 'CEDULA');
+      await userEvent.type(documentInput(), '00100000017');
+      await fillEmployee();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'PUJ' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+      const number = screen.getByRole('textbox', { name: /Número de empleado/ });
+      expect(number).toHaveAttribute('aria-invalid', 'true');
+      expect(messageOf(number)).toBe('Ese número de empleado ya está asignado.');
+      expect(number).toHaveFocus();
+      expect(screen.queryByText('Ese número de empleado ya está asignado.', { selector: '.rounded-lg' })).not.toBeInTheDocument();
+      await userEvent.type(number, '1');
+      expect(number.validity.valid).toBe(true);
+    }, 15_000);
+
+  it('keeps the band for a refusal that is not about one field', async () => {
+    createEmployee.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 403, code: 'forbidden' }));
+    render(<EmployeeDrawer open options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Documento' }), 'CEDULA');
+    await userEvent.type(documentInput(), '00100000017');
+    await fillEmployee();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'PUJ' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No tiene permiso para esta acción.');
+  }, 15_000);
 
   it('masks a cédula as ###-#######-# and sends its 11 digits', async () => {
     createEmployee.mockResolvedValue({ id: 'emp-2' });
@@ -599,7 +660,7 @@ describe('masks and inline rules of the employee forms', () => {
   it('gives «Registrar expediente» the employee number rule, the phone mask and the station check', async () => {
     const person = { accountId: 'acc-9', firstName: 'Ana', lastName: 'Sin', department: 'finance', employeeNumber: null, stations: [] };
     render(<RegisterDrawer person={person} options={options} onClose={vi.fn()} onSaved={vi.fn()} />);
-    const number = screen.getByRole('textbox', { name: 'Número de empleado' });
+    const number = screen.getByRole('textbox', { name: /Número de empleado/ });
     expect(number).toHaveAttribute('pattern', '[A-Za-z0-9\\-]{2,32}');
     await userEvent.type(number, 'x');
     expect(number).toHaveValue('X');

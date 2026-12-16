@@ -162,9 +162,16 @@ internal sealed partial class EfDepartmentGovernanceStore : IEmployeeGovernanceS
     private async Task<(EmployeeShape? Shape, GovernanceResult? Failure)> ShapeAsync(Actor actor, SaveEmployeeInput? input,
         CancellationToken cancellationToken)
     {
-        if (input is null || !GovernanceSupport.ValidName(input.FirstName) || !GovernanceSupport.ValidName(input.LastName) ||
-            !TryParse(input.Department, out var department) || input.StationIds is not { Count: > 0 and <= 20 })
-            return (null, GovernanceResult.Failed(GovernanceFailure.Invalid));
+        if (input is null) return (null, GovernanceResult.Failed(GovernanceFailure.Invalid));
+        // Hallazgo 1 (15 December 2026): every refusal names its field, so the form marks it.
+        if (!GovernanceSupport.ValidPersonName(input.FirstName))
+            return (null, GovernanceResult.Failed(GovernanceFailure.Invalid, "first_name_invalid"));
+        if (!GovernanceSupport.ValidPersonName(input.LastName))
+            return (null, GovernanceResult.Failed(GovernanceFailure.Invalid, "last_name_invalid"));
+        if (!TryParse(input.Department, out var department))
+            return (null, GovernanceResult.Failed(GovernanceFailure.Invalid, "department_invalid"));
+        if (input.StationIds is not { Count: > 0 and <= 20 })
+            return (null, GovernanceResult.Failed(GovernanceFailure.Invalid, "stations_invalid"));
         if (!IdentificationTypes.IsValid(input.IdentificationType) ||
             IdentificationTypes.Normalize(input.IdentificationType, input.IdentificationNumber) is not { } identification)
             return (null, GovernanceResult.Failed(GovernanceFailure.Invalid, "identification_invalid"));

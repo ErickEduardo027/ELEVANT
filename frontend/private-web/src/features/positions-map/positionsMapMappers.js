@@ -180,7 +180,9 @@ function occupancyTurnaround(item) {
     id: item.turnaroundId, operationCode: item.operationCode, status: item.status, airline: item.airlineName,
     arrivalFlight: item.arrivalFlightNumber, departureFlight: item.departureFlightNumber,
     aircraftRegistration: item.aircraftRegistration, arrivalScheduledAt: item.arrivalScheduledAt,
-    arrivedAt: item.arrivedAt, departureScheduledAt: item.departureScheduledAt, agents: [],
+    arrivedAt: item.arrivedAt, departureScheduledAt: item.departureScheduledAt,
+    // Hallazgo 2: the agents assigned to the turnaround (a board read with includeAgents), empty from an older API.
+    agents: (Array.isArray(item.agents) ? item.agents : []).map(agent => agent?.displayName).filter(Boolean),
   };
 }
 

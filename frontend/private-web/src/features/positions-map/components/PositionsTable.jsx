@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useTranslation } from '../../../i18n/LanguageScope';
-import { standCoverageNames, standStateOf, visitCoverageNames } from '../../maps/stands/standModel';
+import { standCoverageNames, standStateOf, visitAgentNames } from '../../maps/stands/standModel';
 import DemoTag from '../../occ-ui/DemoTag';
 import OccDataTable from '../../occ-ui/OccDataTable';
 import OccEmptyState from '../../occ-ui/OccEmptyState';
@@ -24,10 +24,13 @@ const PANEL_SLAB = 'rounded-md bg-occ-panel';
 const FLOATING_SLAB = 'rounded-[var(--occ-radius-overlay)] bg-occ-panel-float';
 
 /**
- * Who covers a stand: the board's coverage (now, with its windows of today: N26, standCoverageNames), else the agent of
- * its flight; `null` without either. Once the windows say nobody covers it now, the names of the day are no answer.
+ * Who works a stand: the agents assigned to the flight it shows (hallazgo 2), else the board's coverage (now, with its
+ * windows of today: N26, standCoverageNames), else the agent of its flight; `null` without either. Once the windows say
+ * nobody covers it now, the names of the day are no answer.
  */
 export function standAgentOf(position) {
+  const { assigned } = visitAgentNames(position);
+  if (assigned.length > 0) return assigned.join(', ');
   const names = standCoverageNames(position);
   if (names.length > 0) return names.join(', ');
   if (position?.display?.coverage?.live === true) return null;
@@ -35,11 +38,13 @@ export function standAgentOf(position) {
 }
 
 /**
- * Who covers the flight a stand shows (D-N26: visitCoverageNames), as its turnaround's «Agente» says it: the aircraft on
- * the stand now, the one to come when it reaches the stand; else the agent of its flight; `null` without either.
+ * Who works the flight a stand shows, as its turnaround's «Agente» says it: the agents assigned to it first (hallazgo 2),
+ * then who covers it (D-N26: the aircraft on the stand now, the one to come when it reaches the stand); else the agent
+ * of its flight; `null` without either.
  */
 export function visitAgentOf(position) {
-  const names = visitCoverageNames(position);
+  const { assigned, covering } = visitAgentNames(position);
+  const names = [...assigned, ...covering];
   if (names.length > 0) return names.join(', ');
   if (position?.display?.coverage?.live === true) return null;
   return position?.assignedAgent ?? null;

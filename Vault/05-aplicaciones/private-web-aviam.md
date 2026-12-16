@@ -597,6 +597,26 @@ fuera de él (ADR-0047). Fuentes:
 [formularios](../../frontend/private-web/src/features/employees/EmployeeForms.jsx) y
 [pestañas](../../frontend/private-web/src/features/employees/EmployeesPage.jsx).
 
+*Desde el 16 de diciembre de 2026 (hallazgo 1 del 15 de diciembre; sin
+desplegar en el VPS):* «Registrar empleado», «Editar expediente» y «Registrar
+expediente» validan cada dato en su campo. El nombre y el apellido solo
+admiten letras (con tildes y ñ), espacios, guiones y apóstrofos, empezando y
+terminando con letra; la API aplica la misma regla. Mientras el número de
+documento está incompleto o mal, debajo se listan sus requisitos (largo,
+dígitos, dígito verificador) con lo que ya cumple. El número de empleado dice
+su formato debajo. Un rechazo de la API que corresponde a un campo
+(`first_name_invalid`, `last_name_invalid`, `identification_*`,
+`employee_number_*`, `phone_invalid`, `email_*`, `hire_date_invalid`,
+`position_invalid`, `department_invalid`, `stations_*`) aparece bajo ese campo,
+que se marca y recibe el foco, y se borra al corregirlo; solo lo que no es de un
+campo sigue en la franja de arriba. Antes la API respondía sin código para un
+nombre, un departamento o unas estaciones inválidas; ahora cada uno trae el
+suyo. El número de documento de un permiso solo admite letras, dígitos,
+guiones, barras, puntos y espacios. Fuentes:
+[formularios](../../frontend/private-web/src/features/employees/EmployeeForms.jsx),
+[mensajes](../../frontend/private-web/src/services/humanResourcesEmployeesService.js) y
+[validación en la API](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfDepartmentGovernanceStore.Employees.cs).
+
 ### Contratos y Finanzas
 
 > [!NOTE] Finanzas en la fase 4
@@ -2011,6 +2031,17 @@ cambia.
   …». En otra fecha (Planificación de otro día) el cajón lista cada ventana,
   «Cubre … de 05:00 a 17:00», sin decir quién cubre ahora, y lo demás sigue con
   los nombres del día, igual que cuando la API no trae las ventanas.
+- **Agentes asignados al avión.** *Desde el 16 de diciembre de 2026 (hallazgo 2
+  del 15 de diciembre):* el avión en su posición no decía qué agentes tenía
+  asignados, solo quién cubría la posición. Las pantallas piden ahora el tablero
+  también con `includeAgents=true`, y cada turnaround trae sus agentes
+  asignados (nombre, número de empleado y rol), los mismos de Planificación.
+  El «Agente» del cajón y de la tabla, la etiqueta (sus iniciales) y el tooltip
+  («Asignado …») nombran primero a los asignados y después, con «Cubre …», a
+  quien cubre la posición si es otra persona (`visitAgentNames` en
+  [`standModel.js`](../../frontend/private-web/src/features/maps/stands/standModel.js)).
+  Sin asignados se ve como antes, con quien cubre; sin nadie, «Sin agente
+  asignado». Con una API anterior, que no trae los agentes, todo sigue como antes.
 - **Combinadas.** La posición que una combinada anula se dibuja «Inhabilitada»,
   con «Anulada por A9» y un enlace a trazos hasta la que la anula. «Solo
   fuselaje estrecho» suma una caja punteada de letra C dentro de una posición
