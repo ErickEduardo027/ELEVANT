@@ -639,3 +639,45 @@ it('calls preventDefault when Escape closes the dialog', async () => {
   expect(press('Escape').defaultPrevented).toBe(true);
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it('finds a proposal by number, airline, type, airport or registration and counts what it shows (16-dic)', async () => {
+  getManualTurnaroundOptions.mockResolvedValue(options);
+  loadOccFlightFeed.mockResolvedValue(feed([
+    leg('arr1', 'Arrival', 'ZZ161', { suggestedDepartureId: 'dep1', suggestedAircraftTypeId: 't-a320' }),
+    leg('arr2', 'Arrival', 'CM402', { airlineId: 'a2', airlineName: 'Copa Airlines', airlineIataCode: 'CM',
+      counterpartIata: 'PTY', counterpartName: 'Tocumen', aircraftRegistration: 'HP-1849CMP', aircraftModel: 'Boeing 737-800',
+      suggestedAircraftTypeId: 't-b738' }),
+    leg('dep1', 'Departure', 'ZZ162'),
+    leg('lone', 'Departure', 'ZZ900', { counterpartIata: 'MIA', counterpartName: 'Miami' })]));
+  render(<ProviderFlightsDialog stationId={stationId} date="2026-11-03" onClose={() => {}} />);
+  await screen.findByRole('list', { name: 'Llegadas propuestas' });
+  const search = screen.getByRole('searchbox', { name: 'Buscar vuelo' });
+  expect(screen.getByRole('heading', { name: 'Llegadas (2)' })).toBeInTheDocument();
+  const numbers = () => within(screen.getByRole('list', { name: 'Llegadas propuestas' })).queryAllByText(/^(ZZ161|CM402)$/)
+    .map(item => item.textContent);
+
+  for (const query of ['cm402', 'copa', 'CM', 'tocumen', 'pty', 'hp-1849', 'b738', '737']) {
+    fireEvent.change(search, { target: { value: query } });
+    expect(numbers(), query).toEqual(['CM402']);
+  }
+  expect(screen.getByRole('heading', { name: 'Llegadas (1 de 2)' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Salidas sin llegada (0 de 1)' })).toBeInTheDocument();
+  expect(screen.getByText('1 de 3 vuelos')).toBeInTheDocument();
+
+  // An arrival is also found by the departure it leaves as; a lone departure by where it goes.
+  fireEvent.change(search, { target: { value: 'zz162' } });
+  expect(numbers()).toEqual(['ZZ161']);
+  fireEvent.change(search, { target: { value: 'miami' } });
+  expect(numbers()).toEqual([]);
+  expect(within(screen.getByRole('list', { name: 'Salidas sin llegada' })).getByText('ZZ900')).toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: 'lufthansa' } });
+  expect(screen.getByText('Ningún vuelo coincide con «lufthansa».')).toBeInTheDocument();
+  expect(screen.queryByRole('list', { name: 'Llegadas propuestas' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+  expect(search).toHaveValue('');
+  expect(numbers()).toEqual(['ZZ161', 'CM402']);
+  // «Sale como» still offers every open departure of the airline while a search is on.
+  fireEvent.change(search, { target: { value: 'zz161' } });
+  expect(within(screen.getByRole('list', { name: 'Llegadas propuestas' })).getByLabelText('Sale como')).toHaveValue('dep1');
+});

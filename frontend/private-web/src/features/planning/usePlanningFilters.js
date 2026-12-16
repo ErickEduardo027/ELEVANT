@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { hasEstimatedDelay, isPendingAssignment } from './planningMappers';
 import { standDisplayCode } from '../../services/standCodes';
+import { matchesSearch } from './flightSearch';
 
 const INITIAL_FILTERS = {
   airlineIata: '',
@@ -14,10 +15,6 @@ const INITIAL_FILTERS = {
 
 const SUPPORTED_QUICK_FILTERS = new Set(['delayed', 'unassigned']);
 const SUPPORTED_FILTERS = new Set(Object.keys(INITIAL_FILTERS));
-
-function normalize(value) {
-  return typeof value === 'string' ? value.toLocaleLowerCase() : '';
-}
 
 function assignedAgentNames(flight) {
   return flight.assignedAgents?.map(agent => agent.displayName) ?? flight.agents ?? [];
@@ -82,11 +79,7 @@ function matchesFilters(flight, filters) {
   if (filters.position && (flight.stand?.code ?? flight.position) !== filters.position) return false;
   if (filters.terminal && (flight.terminal?.code ?? flight.terminalCode) !== filters.terminal) return false;
   if (filters.agent && !assignedAgentNames(flight).includes(filters.agent)) return false;
-  if (filters.search) {
-    const needle = normalize(filters.search).trim();
-    const haystack = searchableValues(flight).map(normalize).join(' ');
-    if (!haystack.includes(needle)) return false;
-  }
+  if (filters.search && !matchesSearch(searchableValues(flight), filters.search)) return false;
   return true;
 }
 

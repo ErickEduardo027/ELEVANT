@@ -15,6 +15,7 @@ import { getManualTurnaroundOptions } from '../../../services/planningService';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { isConflict } from '../../../services/problemMessages';
 import { sortByStandCode, standDisplayCode } from '../../../services/standCodes';
+import { matchesSearch } from '../flightSearch';
 
 const buttonClass = 'min-h-9 rounded-lg border border-accent-600/40 px-3 text-xs font-semibold text-accent-600 disabled:cursor-not-allowed disabled:opacity-50';
 const primaryClass = 'min-h-9 rounded-lg bg-accent-600 px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50';
@@ -125,6 +126,21 @@ function standSourceText(source) {
   return source === 'Gate' ? 'puerta del aeropuerto' : 'sugerida';
 }
 
+/**
+ * What «Buscar» finds a proposal by (16-dic): its flight number, its airline (IATA code, name, and the ICAO code when
+ * the provider gives one), the airport it comes from or goes to, the aircraft model and registration the provider
+ * reports, and the aircraft type suggested for it. An arrival is also found by the departure it leaves as.
+ */
+function proposalSearchValues(item, { type, departure } = {}) {
+  return [item.flightNumber, item.airlineName, item.airlineIataCode, item.airlineIcaoCode, item.counterpartIata,
+    item.counterpartName, item.aircraftModel, item.aircraftRegistration, item.suggestedRegistration, type?.icaoCode,
+    type?.iataCode, type?.manufacturer, type?.model, departure?.flightNumber, departure?.counterpartIata,
+    departure?.counterpartName];
+}
+
+/** «Llegadas (3)», or «Llegadas (1 de 3)» while «Buscar» leaves some out. */
+const countLabel = (title, shown, total) => `${title} (${shown === total ? total : `${shown} de ${total}`})`;
+
 /** A demo flight the superadministrator triggered (ADR-0041) is always labelled as such. */
 function DemoMark({ item }) {
   return item.isDemo === true ? <>{' '}<DemoTag /></> : null;
@@ -155,6 +171,7 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
   // AeroDataBox's aircraft by registration (ADR-0028, note of 15 November 2026): asked only for the arrival OCC opens.
   const reference = useAviationReferenceService();
   const [aircraftOf, setAircraftOf] = useState(null);
+  const [search, setSearch] = useState('');
   const importKeys = useRef(createCommandKeyHolder());
   const restoreKeys = useRef(createCommandKeyHolder());
   const dismissKeys = useRef(createCommandKeyHolder());
@@ -219,6 +236,14 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
   const pairedDepartures = new Set(arrivals.map(item => choiceOf(item).departureId).filter(Boolean));
   const loneDepartures = view === 'Dismissed' ? proposals.filter(item => item.direction === 'Departure')
     : openDepartures.filter(item => !pairedDepartures.has(item.proposalId));
+  // «Buscar» narrows both lists; «Sale como» keeps offering every open departure of the airline.
+  const typeOf = id => catalog.aircraftTypes?.find(type => type.id === id);
+  const shownArrivals = arrivals.filter(arrival => matchesSearch(proposalSearchValues(arrival, {
+    type: typeOf(choiceOf(arrival).aircraftTypeId || arrival.suggestedAircraftTypeId),
+    departure: proposals.find(item => item.proposalId === choiceOf(arrival).departureId),
+  }), search));
+  const shownDepartures = loneDepartures.filter(item => matchesSearch(proposalSearchValues(item), search));
+  const nothingFound = search.trim() !== '' && shownArrivals.length === 0 && shownDepartures.length === 0;
   const nextManual = current.data?.nextManualRefreshAt;
   // CN-70: the suggested type and stand exist only once the catalogs are in; an import before that would leave the
   // flight without its stand, so «Importar escala» waits for them. A catalog that failed does not block: its notice
@@ -326,9 +351,21 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
                 onClick={() => { setCatalog({ status: 'loading' }); setCatalogAttempt(value => value + 1); }}>Reintentar</button></p>}
 
             {proposals.length === 0 ? <p role="status" className="rounded-xl bg-black/[0.03] p-4 dark:bg-white/5">{EMPTY_TEXT[view]}</p> : <>
-              <h3 className="font-semibold">Llegadas ({arrivals.length})</h3>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="grid min-w-[16rem] flex-1 gap-1 text-xs font-semibold sm:max-w-md">Buscar vuelo
+                  <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+                    placeholder="Vuelo, aerolínea, tipo de avión, origen o destino, matrícula"
+                    className="block min-h-9 w-full rounded-lg border border-black/10 bg-white px-3 text-sm font-normal dark:border-white/10 dark:bg-surface-dark" /></label>
+                {search.trim() && <p role="status" className="pb-2 text-xs text-text-secondary-light dark:text-text-secondary-dark">
+                  {shownArrivals.length + shownDepartures.length} de {arrivals.length + loneDepartures.length} vuelos</p>}
+              </div>
+              {nothingFound && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-black/[0.03] p-4 dark:bg-white/5">
+                <p>Ningún vuelo coincide con «{search.trim()}».</p>
+                <button type="button" className={buttonClass} onClick={() => setSearch('')}>Limpiar búsqueda</button></div>}
+              {!nothingFound && <>
+              <h3 className="font-semibold">{countLabel('Llegadas', shownArrivals.length, arrivals.length)}</h3>
               <ul className="space-y-2" aria-label={view === 'Dismissed' ? 'Llegadas descartadas' : 'Llegadas propuestas'}>
-                {arrivals.map(arrival => {
+                {shownArrivals.map(arrival => {
                   const choice = choiceOf(arrival);
                   const imported = arrival.status === 'Confirmed';
                   const suggested = Boolean(arrival.suggestedAircraftTypeId) && choice.aircraftTypeId === arrival.suggestedAircraftTypeId;
@@ -388,9 +425,10 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
                 })}
               </ul>
               {loneDepartures.length > 0 && <>
-                <h3 className="font-semibold">{view === 'Dismissed' ? 'Salidas descartadas' : 'Salidas sin llegada'} ({loneDepartures.length})</h3>
+                <h3 className="font-semibold">{countLabel(view === 'Dismissed' ? 'Salidas descartadas' : 'Salidas sin llegada',
+                  shownDepartures.length, loneDepartures.length)}</h3>
                 <ul className="space-y-2" aria-label={view === 'Dismissed' ? 'Salidas descartadas' : 'Salidas sin llegada'}>
-                  {loneDepartures.map(item => <li key={item.proposalId}
+                  {shownDepartures.map(item => <li key={item.proposalId}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/5 p-3 dark:border-white/10">
                     <p><strong>{item.flightNumber}</strong><DemoMark item={item} /> · {item.airlineName} · hacia {item.counterpartIata ?? '¿?'} · <Times item={item} timeZone={timeZone} /></p>
                     {canImport && (view === 'Dismissed'
@@ -399,6 +437,7 @@ export default function ProviderFlightsDialog({ stationId, date, timeZone, onClo
                       : <button type="button" className={buttonClass} disabled={Boolean(busy)} onClick={() => void dismiss(item)}>Descartar</button>)}
                   </li>)}
                 </ul>
+              </>}
               </>}
             </>}
           </>}
