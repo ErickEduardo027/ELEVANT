@@ -1,34 +1,39 @@
 // The moving parts of the v2 aircraft models (plan «Modelos 3D v2»): the arithmetic that the model build
 // (scripts/models/lib/parts.mjs) and the browser (partsTexture.js) share. Pure: no three, no DOM.
 //
-// A part of a model (its glTF `extras.occ.parts`, in the app's frame: x right, y toward the nose, z up, metres) moves
-// with one of the aircraft's drivers, each a number t in [0, 1]: gear (1 down), flap (1 full landing flap), spoiler
-// (1 fully deployed), reverser (1 deployed), or spins (fans, propellers and rotors) with the spin driver. A driven part
-// has a chain of steps, the first the innermost (applied first to a vertex): `{ op: 'rotate', pivot, axis, keys }` turns
-// about the line through `pivot` along `axis` by the degrees its keys give at t (right-handed, as FlightGear's rotate
-// animation), `{ op: 'translate', axis, keys }` moves along `axis` by metres. Keys are `[t, value]` pairs in ascending
-// t, interpolated linearly and held beyond their ends. A spinning part has `pivot`, `axis` and `blades` instead.
+// A part of a model (its glTF `extras.occ.parts`, modelContract.js, in the app's frame: x right, y toward the nose, z
+// up, metres) moves with one of the aircraft's drivers, each a number t in [0, 1]: gear (1 down), flap (1 full landing
+// flap), spoiler (1 fully deployed), reverser (1 deployed), or spins (fans, propellers and rotors) with the spin driver.
+// A driven part has a chain of steps, the first the innermost (applied first to a vertex): `{ op: 'rotate', pivot,
+// axis, keys }` turns about the line through `pivot` along `axis` by the degrees its keys give at t (right-handed, as
+// FlightGear's rotate animation), `{ op: 'translate', pivot, axis, keys }` moves along `axis` by metres (its pivot
+// moves nothing). Keys are `[t, value]` pairs in ascending t, interpolated linearly and held beyond their ends. A
+// spinning part has `pivot`, `axis` and `blades` instead. The contract's chainMatrixAt is the same arithmetic.
 //
 // Matrices are 4 × 4, column-major (element of row r and column c at index 4c + r), as three and WebGL keep them.
 
-/** How many poses of a part's chain the browser keeps (partsTexture.js): at t = k / (K − 1), k = 0 … K − 1. */
-export const PART_SAMPLES = 32;
+import { MODEL_BUDGETS, PART_KINDS as CONTRACT_PART_KINDS, REST_POSE, SPIN_KINDS } from './modelContract.js';
 
-/** The drivers of a chain, in the order of the instance attribute occState (x, y, z, w). */
+/** How many poses of a part's chain the browser keeps (partsTexture.js): at t = k / (K − 1), k = 0 … K − 1. */
+export const PART_SAMPLES = MODEL_BUDGETS.partSamples;
+
+/**
+ * The drivers of a chain, the contract's DRIVERS but spin, in the order of the instance attribute occState (x, y, z,
+ * w).
+ */
 export const CHAIN_DRIVERS = Object.freeze(['gear', 'flap', 'spoiler', 'reverser']);
 
 /** The code of each driver in the header of a part's texture row (0: a rigid row). */
 export const DRIVER_CODES = Object.freeze({ gear: 1, flap: 2, spoiler: 3, reverser: 4, spin: 5 });
 
-/** The pose of the drivers in which a model's geometry is modelled: gear down, everything else stowed, no spin. */
-export const DRIVER_REST = Object.freeze({ gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 0 });
+/** The pose of the drivers in which a model's geometry is modelled (the contract's REST_POSE), and no spin. */
+export const DRIVER_REST = Object.freeze({ ...REST_POSE, spin: 0 });
 
 /** The kinds of part of the model contract; a kind's index is its code in a row of the parts' texture. */
-export const PART_KINDS = Object.freeze(['gear-leg', 'gear-door', 'wheel', 'flap', 'slat', 'spoiler', 'reverser', 'fan',
-  'propeller', 'rotor', 'tail-rotor', 'other']);
+export const PART_KINDS = CONTRACT_PART_KINDS;
 
 /** The kinds of a spinning part (driver spin); every other kind follows a chain. */
-export const SPINNING_KINDS = Object.freeze(['fan', 'propeller', 'rotor', 'tail-rotor']);
+export const SPINNING_KINDS = SPIN_KINDS;
 
 // A spinning part turns at most this share of the angle between two blades per frame at SPIN_FPS frames per second,
 // so the eye never sees it turn backwards (the wagon-wheel effect).

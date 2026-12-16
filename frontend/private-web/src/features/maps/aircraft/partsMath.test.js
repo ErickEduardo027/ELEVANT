@@ -1,9 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-  DRIVER_REST, PART_SAMPLES, chainMatrix, chainPivot, identity4, interpolateSamples, invertRigid, keyValue, multiply4,
-  partMatrix, rodrigues, rotationAbout, rotationAboutRadians, sampleChain, sampleTimes, spinAngle,
-  spinRevolutionsPerSecond, stepMatrix, transformDirection, transformPoint, translationAlong,
+  DRIVERS, MODEL_BUDGETS, PART_KINDS as CONTRACT_PART_KINDS, REST_POSE, SPIN_KINDS, chainMatrixAt, chainSamples,
+} from './modelContract';
+import {
+  CHAIN_DRIVERS, DRIVER_REST, PART_KINDS, PART_SAMPLES, SPINNING_KINDS, chainMatrix, chainPivot, identity4,
+  interpolateSamples, invertRigid, keyValue, multiply4, partMatrix, rodrigues, rotationAbout, rotationAboutRadians,
+  sampleChain, sampleTimes, spinAngle, spinRevolutionsPerSecond, stepMatrix, transformDirection, transformPoint,
+  translationAlong,
 } from './partsMath';
 
 // The moving parts of the v2 models: the chains of the model contract, their poses at the drivers' t and the samples
@@ -184,5 +188,25 @@ describe('partMatrix', () => {
     const turned = transformPoint(partMatrix(fan, { spin: 1 }, 0.25), [6, 3, 1.5]);
     expect(distance(turned, [5, 3, 1.5])).toBeCloseTo(1, 12);
     expect(turned[1]).toBeCloseTo(3, 12);
+  });
+});
+
+describe('the model contract (modelContract.js)', () => {
+  it('shares its samples, rest pose, kinds and drivers', () => {
+    expect(PART_SAMPLES).toBe(MODEL_BUDGETS.partSamples);
+    expect(DRIVER_REST).toEqual({ ...REST_POSE, spin: 0 });
+    expect(PART_KINDS).toBe(CONTRACT_PART_KINDS);
+    expect(SPINNING_KINDS).toBe(SPIN_KINDS);
+    expect([...CHAIN_DRIVERS, 'spin'].sort()).toEqual([...DRIVERS].sort());
+  });
+
+  it('poses a chain as the contract\'s chainMatrixAt does, a translation\'s pivot moving nothing', () => {
+    const chain = [
+      { op: 'translate', pivot: [9, 9, 9], axis: [0, 0.6, 0.8], keys: [[0, 0.3], [0.5, 0.1], [1, 0]] },
+      { op: 'rotate', pivot: [-2.5, -1.5, 2.4], axis: [0, 1, 0], keys: [[0, -90], [0.6, -25], [1, 0]] },
+      { op: 'rotate', pivot: [1, 2, 3], axis: [0.48, 0.6, 0.64], keys: [[0, 12], [1, 0]] },
+    ];
+    for (const t of [0, 0.1, 0.37, 0.6, 0.93, 1]) close(Array.from(chainMatrix(chain, t)), chainMatrixAt(chain, t), 12);
+    sampleChain(chain).forEach((m, k) => close(Array.from(m), chainSamples(chain)[k], 12));
   });
 });
