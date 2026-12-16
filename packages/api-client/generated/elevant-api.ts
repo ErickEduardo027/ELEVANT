@@ -5125,6 +5125,12 @@ export interface OccPlanningSnapshotResponse {
   turnarounds: OccTurnaroundResponse[];
 }
 
+export interface OccPositionAgentResponse {
+  displayName: string;
+  employeeNumber: string;
+  assignmentRole: string;
+}
+
 export interface OccPositionTurnaroundResponse {
   turnaroundId: string;
   operationCode: string;
@@ -5146,6 +5152,8 @@ export interface OccPositionTurnaroundResponse {
   status: string;
   /** @nullable */
   isDemo?: boolean | null;
+  /** @nullable */
+  agents?: OccPositionAgentResponse[] | null;
 }
 
 export interface OccPositionCoverageResponse {
@@ -8049,6 +8057,7 @@ export type GetOccPositionsParams = {
 stationId: string;
 date: string;
 includeCoverage?: boolean;
+includeAgents?: boolean;
 };
 
 export type ListOccReadyContractsParams = {
@@ -20340,7 +20349,8 @@ export const getGetOccPositionsUrl = (params: GetOccPositionsParams,) => {
 
 /**
  * @summary The stands of the station with the turnarounds of the day. With `includeCoverage=true` every stand also
-carries its coverage windows of the day (`coverage`, N26); without it the board keeps the keys a client
+carries its coverage windows of the day (`coverage`, N26), and with `includeAgents=true` every turnaround
+carries the ramp agents assigned to it (`agents`, hallazgo 2); without them the board keeps the keys a client
 deployed before them validates.
  */
 export const getOccPositions = async (params: GetOccPositionsParams, options?: RequestInit): Promise<OccPositionBoardResponse> => {

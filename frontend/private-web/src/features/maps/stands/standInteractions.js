@@ -3,7 +3,7 @@ import { normalizeStandCode } from '../../../services/standCodes';
 import { STAND_STATES, TAGS } from '../../occ-ui/statusVocabulary';
 import { isRetired, standCodeOf } from '../core/cameraPresets';
 import { boxOfPoints, boxesMeet } from './standFeatures';
-import { displayFromStatus, sameAgentCodes, standCoverageNames, standStateOf } from './standModel';
+import { displayFromStatus, sameAgentCodes, standCoverageNames, standStateOf, visitAssignedNames } from './standModel';
 import { observedAircraftName } from './standObservations';
 
 // What a person's pointer and selection do to the stands of an OCC map (PR M4, design D5): the words of the tooltip of
@@ -68,7 +68,11 @@ export function standTooltip(code, stands, t, language = 'es') {
   // «Ocupado · obs.» (POS-01): the aircraft ADS-B sees parked on it.
   const seen = state === 'observed' ? observedAircraftName(display.observed) : null;
   const observed = seen === null ? null : t('stand.observedAircraft', { aircraft: seen });
-  const names = standCoverageNames(stand);
+  // Hallazgo 2: the agents assigned to the flight shown, then who covers the stand and is not among them.
+  const assignedNames = visitAssignedNames(stand.display ? stand : { ...stand, display });
+  const assigned = assignedNames.length > 0
+    ? t('stand.assignedTo', { names: joinNames(assignedNames, language) }) : null;
+  const names = standCoverageNames(stand).filter(name => !assignedNames.includes(name));
   const coverage = names.length > 0 ? t('stand.coveredBy', { names: joinNames(names, language) }) : null;
   const signals = Array.isArray(stand.signals) ? stand.signals : display.signals ?? [];
   const reasons = signals
@@ -76,7 +80,7 @@ export function standTooltip(code, stands, t, language = 'es') {
     .map(signal => ({ signal: signal.kind, text: t(`stand.${signal.reason}`) }));
   if (state === 'disabled' && display.cancelledBy) reasons.push({ signal: null, text: t('stand.cancelledBy', { code: display.cancelledBy }) });
   if (stand.narrowbodyOnly === true) reasons.push({ signal: null, text: t('stand.narrowbodyOnly') });
-  const detail = [flight, observed, coverage].filter(Boolean).join(SEPARATOR);
+  const detail = [flight, observed, assigned, coverage].filter(Boolean).join(SEPARATOR);
   return {
     kind: 'stand',
     id,

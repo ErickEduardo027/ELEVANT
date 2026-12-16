@@ -51,6 +51,48 @@ describe("OCC positions client", () => {
     }
   });
 
+  it("asks for the assigned agents only when told to and validates them (hallazgo 2)", async () => {
+    const agents = [
+      { displayName: "Elena Soto", employeeNumber: "DEV-RA-001", assignmentRole: "RampAgent" },
+      { displayName: "Luis Peña", employeeNumber: "DEV-RA-002", assignmentRole: "Lead" },
+    ];
+    const staffed = { ...board, positions: [{ ...board.positions[0], turnarounds: [{ ...turnaround, agents }] }],
+      unassigned: [{ ...turnaround, turnaroundId: "30000000-0000-7000-8000-000000000002", agents: [] }] };
+    const urls: string[] = [];
+    const reading = (answer: unknown) => createElevantApiClient({ baseUrl: "https://api.example.test", fetch: async input => {
+      urls.push(String(input).replace("https://api.example.test", ""));
+      return Response.json(answer);
+    } });
+    const plain = `/api/v1/occ/positions?stationId=${stationId}&date=2026-08-18`;
+
+    // Asked: the parameter travels and the agents are kept, an empty list included; an older API answers without them.
+    const read = await reading(staffed).getOccPositions(stationId, "2026-08-18", { includeAgents: true });
+    expect(read.positions[0]!.turnarounds[0]!.agents).toEqual(agents);
+    expect(read.unassigned[0]!.agents).toEqual([]);
+    await expect(reading(board).getOccPositions(stationId, "2026-08-18", { includeAgents: true }))
+      .resolves.toMatchObject({ stationCode: "PUJ" });
+    // With the coverage windows too, both parameters travel.
+    await reading(board).getOccPositions(stationId, "2026-08-18", { includeCoverage: true, includeAgents: true });
+    // Not asked: no parameter, as older clients send it.
+    await reading(board).getOccPositions(stationId, "2026-08-18", { includeAgents: false });
+    expect(urls).toEqual([`${plain}&includeAgents=true`, `${plain}&includeAgents=true`,
+      `${plain}&includeCoverage=true&includeAgents=true`, plain]);
+
+    // Each agent is closed and names who it is.
+    const agent = agents[0]!;
+    for (const list of [null, "Elena Soto", [{ ...agent, stand: "A01" }], [{ ...agent, displayName: " " }],
+      [{ ...agent, employeeNumber: null }], [{ displayName: "Elena Soto", employeeNumber: "DEV-RA-001" }]]) {
+      await expect(reading({ ...board, unassigned: [{ ...turnaround, agents: list }] })
+        .getOccPositions(stationId, "2026-08-18", { includeAgents: true }), JSON.stringify(list))
+        .rejects.toMatchObject({ kind: "malformed-response" });
+    }
+    // Only a read that asked receives them: an unasked board, or a command's, that carries them is malformed.
+    await expect(reading(staffed).getOccPositions(stationId, "2026-08-18")).rejects.toMatchObject({ kind: "malformed-response" });
+    await expect(reading(staffed).releaseOccStand(turnaroundId)).rejects.toMatchObject({ kind: "malformed-response" });
+    await expect(reading(board).getOccPositions(stationId, "2026-08-18", { includeAgents: "yes" as unknown as boolean }))
+      .rejects.toThrow(TypeError);
+  });
+
   it("asks for the coverage windows only when told to and validates them (N26)", async () => {
     const windows = [
       { agentName: "Elena Soto", startsAt: "2026-08-18T09:00:00+00:00", endsAt: "2026-08-18T21:00:00+00:00", isReinforcement: false },

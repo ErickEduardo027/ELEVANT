@@ -6,11 +6,21 @@ namespace Elevant.Contracts.Operations;
 /// A turnaround on the positions board. <paramref name="IsDemo"/> is true for the turnaround of a demo flight OCC
 /// imported (ADR-0041) and absent otherwise: the key is written only when true.
 /// </summary>
+/// <param name="Agents">
+/// The ramp agents assigned to the turnaround's operation (15 December 2026, hallazgo 2), by name: the key is written
+/// only to a read with <c>includeAgents=true</c>, empty when nobody is assigned, so a client deployed before it keeps
+/// validating the board.
+/// </param>
 public sealed record OccPositionTurnaroundResponse(Guid TurnaroundId, string OperationCode, string AirlineName,
     string? AircraftRegistration, string? ArrivalFlightNumber, string? DepartureFlightNumber,
     DateTimeOffset? ArrivalScheduledAt, DateTimeOffset? ArrivedAt, DateTimeOffset? DepartureScheduledAt,
     DateTimeOffset? AssignedFrom, string Status,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsDemo = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsDemo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OccPositionAgentResponse>? Agents = null);
+
+/// <summary>One ramp agent assigned to a turnaround on the positions board: name, employee number and role.</summary>
+public sealed record OccPositionAgentResponse(string DisplayName, string EmployeeNumber, string AssignmentRole);
 
 /// <summary>
 /// One coverage window of a stand (ADR-0030, N26): the agent, from when to when and whether it is a reinforcement.
