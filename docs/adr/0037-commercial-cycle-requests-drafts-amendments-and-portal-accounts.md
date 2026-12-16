@@ -65,7 +65,7 @@ Este ADR recoge cómo se cerraron. Refina [ADR-0016](0016-finance-tariffs-charge
 
   | Endpoint | Permiso | Regla |
   |---|---|---|
-  | `GET inbox?status&search&page&limit` | `contracts.requests.read` | Por defecto, las abiertas (pendientes y en revisión), de la más antigua a la más reciente. Filtra por estado, busca en el servidor (referencia, aerolínea, nombre y correo del representante), pagina hasta 50 y cuenta por estado toda la bandeja. El `GET` anterior no cambia. |
+  | `GET inbox?status&search&page&limit` | `contracts.requests.read` | Por defecto, las abiertas (pendientes y en revisión), de la más reciente a la más antigua (desde el 15 de diciembre de 2026; antes, de la más antigua a la más reciente). Filtra por estado, busca en el servidor (referencia, aerolínea, nombre y correo del representante), pagina hasta 50 y cuenta por estado toda la bandeja. El `GET` anterior no cambia. |
   | `POST {id}/airline-verification` | `contracts.requests.verify` | Verifica la identidad con una fuente oficial, o vincula la solicitud a una ficha existente (`linkProfileId`). |
   | `POST {id}/representative-confirmation` | `contracts.requests.verify` | Nota de 5 a 1000 caracteres: quién confirmó, cuándo y por qué canal. Se registra una sola vez (`representative_already_confirmed`). |
   | `POST {id}/cancellation` | `contracts.requests.cancel` (nuevo) | Solicitud pendiente o en revisión, con motivo de 5 a 1000 caracteres. |

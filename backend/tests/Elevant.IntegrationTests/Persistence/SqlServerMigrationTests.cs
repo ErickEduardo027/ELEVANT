@@ -915,7 +915,7 @@ public sealed partial class SqlServerMigrationTests
                     StartsOn = monday.AddDays(4), EndsOn = sunday.AddDays(2),
                     Type = AvailabilityRequestType.Restriction,
                     Status = AvailabilityRequestStatus.Pending,
-                    Reason = "Synthetic restriction", RequestedAt = now,
+                    Reason = "Synthetic restriction", RequestedAt = now.AddMinutes(-5), // requested before the leave: the leave comes first
                     CreatedAt = now, UpdatedAt = now,
                 },
                 new AvailabilityRequest
