@@ -89,6 +89,7 @@ export {
   type GetHumanResourcesAttendanceOptions,
   type GetHumanResourcesReportOptions,
   type GetOccPositionsOptions,
+  type GetAircraftTypeCatalogOptions,
   type GetOccCoverageOptions,
   type HumanResourcesReportKind,
   type HumanResourcesReportQuery,

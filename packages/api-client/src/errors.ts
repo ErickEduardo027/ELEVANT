@@ -94,7 +94,9 @@ const MASTER_DATA_CODES = ["terminal_code_taken", "stand_code_taken", "aircraft_
   "invalid_stand", "invalid_aircraft_type", "terminal_in_use", "stand_in_use", "aircraft_type_in_use",
   "terminal_code_locked", "stand_code_locked", "terminal_inactive",
   // ADR-0045: the permits a stand requires (a malformed or unknown code, or more than ten).
-  "invalid_required_permits"] as const;
+  "invalid_required_permits",
+  // Hallazgo 3 (15-dic): an aircraft type's MTOW outside 5,000–600,000 kg.
+  "invalid_aircraft_type_mtow"] as const;
 /**
  * Gestión Humana › Configuración (ADR-0045): invalid data, a code another type holds (a system one included), a code
  * a cycle, a stand or a qualification uses, and a type the platform defines (the system permits, the boarding bridge).
@@ -316,7 +318,10 @@ export const ELEVANT_RULE_REASONS = ["window_invalid", "no_stands", "stand_inact
   // other than the four, a malformed key, more than 48 keys in a scope, a version the API did not write, or a set over
   // 12,000 characters.
   "missing_scope", "unknown_screen", "invalid_layer_key", "too_many_layers", "invalid_expected_version",
-  "document_too_large"] as const;
+  "document_too_large",
+  // The fields of the tablet's flight data a 400 `invalid_ramp_command` refused (hallazgo 3 del 15 de diciembre de 2026).
+  "passengers_in_invalid", "passengers_out_invalid", "mtow_out_of_range", "registration_invalid",
+  "aircraft_type_invalid"] as const;
 export type ElevantRuleReason = (typeof ELEVANT_RULE_REASONS)[number];
 
 interface ElevantApiErrorOptions {

@@ -143,7 +143,7 @@ describe("OpenAPI source descriptor", () => {
     expect(source).toEqual({
       schemaVersion: 1,
       openApiSha256:
-        "sha256:1e36feb25aaa910aa72d09347834869556b399abc8263c05a3443f62e4e059b0",
+        "sha256:93ec6d02feff1508b4f6693d9d1fbea27f4d4893982178b8a1319d8763d897d9",
       swaggerPath,
     });
     expect(source.openApiSha256).toBe(canonicalJsonSha256(snapshot));

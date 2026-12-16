@@ -1657,6 +1657,8 @@ export interface CreateAircraftTypeInput {
   model: string;
   /** @nullable */
   sizeCategory?: string | null;
+  /** @nullable */
+  mtowKg?: number | null;
 }
 
 export interface CreateClientUserInput {
@@ -4091,6 +4093,8 @@ export interface MasterAircraftTypeData {
   sizeCategory?: string | null;
   isActive: boolean;
   version: string;
+  /** @nullable */
+  mtowKg?: number | null;
 }
 
 export interface StandRequiredPermitData {
@@ -6013,6 +6017,8 @@ export interface RampAircraftTypeResponse {
   iataCode?: string | null;
   manufacturer: string;
   model: string;
+  /** @nullable */
+  mtowKg?: number | null;
 }
 
 export interface RampAircraftTypesResponse {
@@ -7313,6 +7319,8 @@ export interface UpdateAircraftTypeInput {
   sizeCategory?: string | null;
   isActive: boolean;
   expectedVersion: string;
+  /** @nullable */
+  mtowKg?: number | null;
 }
 
 export interface UpdateCharterDetailsRequest {
@@ -8025,6 +8033,7 @@ suggestedStands?: boolean;
 
 export type GetOccMasterDataParams = {
 stationId: string;
+includeMtow?: boolean;
 };
 
 export type ListOccMobileDevicesParams = {
@@ -8132,6 +8141,10 @@ export type ListEmailOutboxParams = {
 status?: string;
 page?: number;
 limit?: number;
+};
+
+export type GetRampAircraftTypesParams = {
+includeMtow?: boolean;
 };
 
 export type ListServiceClosuresParams = {
@@ -19558,6 +19571,11 @@ export const getGetOccMasterDataUrl = (params: GetOccMasterDataParams,) => {
   return stringifiedParams.length > 0 ? `/api/v1/occ/master-data?${stringifiedParams}` : `/api/v1/occ/master-data`
 }
 
+/**
+ * @summary Terminals, stands and aircraft types of the station. With `includeMtow=true` a type with an MTOW also carries
+it (`mtowKg`, hallazgo 3 del 15 de diciembre de 2026); without it the catalog keeps the keys a client deployed
+before validates.
+ */
 export const getOccMasterData = async (params: GetOccMasterDataParams, options?: RequestInit): Promise<OccMasterData> => {
 
   const res = await fetch(getGetOccMasterDataUrl(params),
@@ -19724,6 +19742,10 @@ export const getCreateOccAircraftTypeUrl = () => {
   return `/api/v1/occ/aircraft-types`
 }
 
+/**
+ * @summary A new aircraft type. An optional `mtowKg` (5,000 to 600,000 kg, otherwise 400
+`invalid_aircraft_type_mtow`) gives it its MTOW, and the answer then carries it.
+ */
 export const createOccAircraftType = async (createAircraftTypeInput: CreateAircraftTypeInput, options?: RequestInit): Promise<MasterAircraftTypeData> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
@@ -19758,6 +19780,10 @@ export const getUpdateOccAircraftTypeUrl = (aircraftTypeId: string,) => {
   return `/api/v1/occ/aircraft-types/${aircraftTypeId}`
 }
 
+/**
+ * @summary Changes an aircraft type. `mtowKg` absent keeps the stored MTOW, null clears it and a number (5,000
+to 600,000 kg, otherwise 400 `invalid_aircraft_type_mtow`) replaces it; the answer carries it only then.
+ */
 export const updateOccAircraftType = async (aircraftTypeId: string,
     updateAircraftTypeInput: UpdateAircraftTypeInput, options?: RequestInit): Promise<MasterAircraftTypeData> => {
 
@@ -22839,17 +22865,28 @@ const res = await fetch(getRequestRampMobileAccessUrl(id),
 
 
 
-export const getGetRampAircraftTypesUrl = () => {
+export const getGetRampAircraftTypesUrl = (params?: GetRampAircraftTypesParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/v1/ramp/aircraft-types`
+  return stringifiedParams.length > 0 ? `/api/v1/ramp/aircraft-types?${stringifiedParams}` : `/api/v1/ramp/aircraft-types`
 }
 
-export const getRampAircraftTypes = async ( options?: RequestInit): Promise<RampAircraftTypesResponse> => {
+/**
+ * @summary The active aircraft types. With `includeMtow=true` a type OCC gave an MTOW also carries it (`mtowKg`,
+hallazgo 3 del 15 de diciembre de 2026); without it the list keeps the keys a tablet installed before validates.
+ */
+export const getRampAircraftTypes = async (params?: GetRampAircraftTypesParams, options?: RequestInit): Promise<RampAircraftTypesResponse> => {
 
-  const res = await fetch(getGetRampAircraftTypesUrl(),
+  const res = await fetch(getGetRampAircraftTypesUrl(params),
   {
     ...options,
     method: 'GET'

@@ -150,14 +150,24 @@ export function isOccCharterAirline(value: unknown): value is OccCharterAirlineR
     typeof value.name === "string" && value.name.length > 0;
 }
 
-/** The ramp catalog of active aircraft types (3-B). */
-export function isRampAircraftTypes(value: unknown): value is RampAircraftTypesResponse {
+/**
+ * An aircraft type's MTOW as the catalogs write it (hallazgo 3 del 15 de diciembre de 2026): absent when the type has
+ * none, otherwise whole kg in the range the database keeps (1,000 to 700,000 kg).
+ */
+export const isAircraftTypeMtow = (value: unknown) => value === undefined ||
+  (typeof value === "number" && Number.isSafeInteger(value) && value >= 1_000 && value <= 700_000);
+
+/**
+ * The ramp catalog of active aircraft types (3-B). `mtow` is whether the read asked for the MTOW
+ * (`includeMtow=true`, hallazgo 3 del 15 de diciembre de 2026): only then may a type carry `mtowKg`.
+ */
+export function isRampAircraftTypes(value: unknown, mtow = false): value is RampAircraftTypesResponse {
   return isRecord(value) && hasOnlyKeys(value, ["aircraftTypes"]) && Array.isArray(value.aircraftTypes) &&
     value.aircraftTypes.every(type => isRecord(type) &&
-      hasOnlyKeys(type, ["id", "icaoCode", "iataCode", "manufacturer", "model"]) && isUuid(type.id) &&
-      typeof type.icaoCode === "string" && type.icaoCode.length > 0 &&
+      hasOnlyKeys(type, ["id", "icaoCode", "iataCode", "manufacturer", "model", ...(mtow ? ["mtowKg"] : [])]) &&
+      isUuid(type.id) && typeof type.icaoCode === "string" && type.icaoCode.length > 0 &&
       (type.iataCode === undefined || type.iataCode === null || typeof type.iataCode === "string") &&
-      typeof type.manufacturer === "string" && typeof type.model === "string");
+      typeof type.manufacturer === "string" && typeof type.model === "string" && isAircraftTypeMtow(type.mtowKg));
 }
 
 /** The headers of a turnaround change; the ETag must be strong and the key a UUID. */
