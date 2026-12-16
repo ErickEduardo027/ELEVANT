@@ -97,7 +97,24 @@ describe('checkPoses', () => {
     expect(ok.checked.flaps).toBe(1);
     const far = [{ ...fowler[0], keys: [[0, 0], [1, 0.5]] }, hinge];
     expect(checkPoses([flap], [{ id: 1, name: 'Flap', kind: 'flap', driver: 'flap', chain: far }]).errors).toEqual([
-      'full flap: part 1 «Flap» (flap) ends 0.50 m farther from its stowed hinge line than at rest (0.05 m → 0.55 m; '
+      'full flap: part 1 «Flap» (flap) ends 0.50 m farther from its hinge line than at rest (0.05 m → 0.55 m; '
+        + 'at most 0.3 m)',
+    ]);
+  });
+
+  it('measures the aft segment of a double-slotted flap from its own hinge, where the main flap carries it', () => {
+    const main = [{ op: 'translate', axis: [0, -1, 0], keys: [[0, 0], [1, 0.25]] },
+      { op: 'rotate', pivot: [0, -2, -1.4], axis: [1, 0, 0], keys: [[0, 0], [1, -40]] }];
+    const aft = slide => [{ op: 'translate', axis: [0, -1, 0], keys: [[0, 0], [1, slide]] },
+      { op: 'rotate', pivot: [0, -4, -1.45], axis: [1, 0, 0], keys: [[0, 0], [1, -20]] }, ...main];
+    const pieces = [box('Flap', [-6, -4, -1.5], [-2, -2.05, -1.4], { part: 1 }),
+      box('AftFlap', [-6, -4.6, -1.5], [-2, -4.05, -1.4], { part: 2 })];
+    const parts = slide => [{ id: 1, name: 'Flap', kind: 'flap', driver: 'flap', chain: main },
+      { id: 2, name: 'AftFlap', kind: 'flap', driver: 'flap', chain: aft(slide) }];
+    // From the main hinge, stowed, the aft segment would end 0.32 m farther: its own slide and the main flap's.
+    expect(checkPoses(pieces, parts(0.1))).toEqual({ errors: [], checked: { gearPieces: 0, flaps: 2, parts: 2 } });
+    expect(checkPoses(pieces, parts(0.5)).errors).toEqual([
+      'full flap: part 2 «AftFlap» (flap) ends 0.48 m farther from its hinge line than at rest (0.07 m → 0.55 m; '
         + 'at most 0.3 m)',
     ]);
   });

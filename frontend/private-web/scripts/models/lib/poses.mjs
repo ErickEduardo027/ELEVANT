@@ -3,14 +3,15 @@
 // or a frame read wrongly before the model ships:
 //   - gear up (t 0): every piece of the gear stays inside the airframe: within ENVELOPE_MARGIN_M of the fuselage,
 //     wings and nacelles above and below it;
-//   - full flap (t 1): a flap moves at most FLAP_HINGE_M farther from its stowed hinge line than it is at rest;
+//   - full flap (t 1): a flap ends at most FLAP_HINGE_M farther from its hinge line than it is at rest (the hinge
+//     stowed, or carried by the flap the segment rides on);
 //   - at every sample of its driver (and a spinning part at every eighth of a turn), a part stays within BOX_FACTOR
 //     times its size of its box at rest (the size of everything its outermost step moves: a door on a leg travels
 //     with the leg).
 // Pure; the errors are sentences for the build's log.
 
 import {
-  PART_SAMPLES, chainMatrix, normalize, rotationAboutRadians, sampleTimes, transformPoint,
+  PART_SAMPLES, chainMatrix, identity4, normalize, rotationAboutRadians, sampleTimes, transformDirection, transformPoint,
 } from '../../../src/features/maps/aircraft/partsMath.js';
 import { SURFACE, ZONE } from './model.mjs';
 
@@ -23,9 +24,10 @@ export const ENVELOPE_CELL_M = 0.15;
 
 /**
  * Holes in the airframe's underside up to twice this wide are closed over: a wheel well whose skin is the gear's own
- * door or, on the A320's main gear, the tyre itself.
+ * door or the tyre itself (the A320's main gear bay, under its doors, is a hole about 1.5 m by 2 m; 0.75 m left its
+ * doors 0.1 m out). The gap between a fuselage and a nacelle, wider, stays open.
  */
-export const ENVELOPE_FILL_M = 0.75;
+export const ENVELOPE_FILL_M = 1;
 
 // The zones of the airframe that hide a retracted gear; `auto` (not yet assigned) counts.
 const ENVELOPE_ZONES = new Set([ZONE.auto, ZONE.fuselage, ZONE.belly, ZONE.wing, ZONE.engine, ZONE.pylon, ZONE.nose]);
@@ -222,24 +224,31 @@ export function checkPoses(pieces, parts, options = {}) {
     }
   }
 
-  // Full flap: no farther from the stowed hinge line (the outermost turn of the chain) than at rest, plus the margin.
+  // Full flap: no farther from its hinge line than at rest, plus the margin. A flap's hinge is the innermost turn of its
+  // chain: stowed, or, on a segment that rides on another flap (a turn outside its own: the aft segment of a
+  // double-slotted flap), where the steps outside it carry it at full flap.
   for (const part of parts.filter(p => p.kind === 'flap')) {
-    const hinge = [...part.chain].reverse().find(step => step.op === 'rotate');
-    if (!hinge) continue;
+    const own = part.chain.findIndex(step => step.op === 'rotate');
+    if (own < 0) continue;
     checked.flaps += 1;
+    const hinge = part.chain[own];
+    const outside = part.chain.slice(own + 1);
+    const carry = outside.some(step => step.op === 'rotate') ? chainMatrix(outside, 1) : identity4();
     const axis = normalize(hinge.axis);
+    const carriedPivot = transformPoint(carry, hinge.pivot);
+    const carriedAxis = normalize(transformDirection(carry, axis));
     const matrix = poseOf(part, 1);
     let rest = Infinity;
     let down = Infinity;
     for (const piece of piecesOf.get(part.id)) {
       eachVertex(piece, p => {
         rest = Math.min(rest, distanceToLine(p, hinge.pivot, axis));
-        down = Math.min(down, distanceToLine(transformPoint(matrix, p), hinge.pivot, axis));
+        down = Math.min(down, distanceToLine(transformPoint(matrix, p), carriedPivot, carriedAxis));
       });
     }
     if (down - rest > flapHingeM + 1e-6) {
-      errors.push(`full flap: ${label(part)} ends ${fixed(down - rest)} m farther from its stowed hinge line than at `
-        + `rest (${fixed(rest)} m → ${fixed(down)} m; at most ${flapHingeM} m)`);
+      errors.push(`full flap: ${label(part)} ends ${fixed(down - rest)} m farther from its hinge line than at rest `
+        + `(${fixed(rest)} m → ${fixed(down)} m; at most ${flapHingeM} m)`);
     }
   }
 
