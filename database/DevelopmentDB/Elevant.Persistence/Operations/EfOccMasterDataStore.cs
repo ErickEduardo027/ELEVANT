@@ -273,8 +273,14 @@ internal sealed class EfOccMasterDataStore(ElevantDbContext context, IActorConte
         if (icao is null || manufacturer is null || model is null || !MasterDataRules.TryAircraftIata(input.IataCode, out var iata) ||
             !MasterDataRules.TryParseSize(input.SizeCategory, out var size))
             return MasterDataResult<MasterAircraftTypeData>.Failed(MasterDataFailure.Invalid, "invalid_aircraft_type");
+        if (!MasterDataRules.IsAircraftMtow(input.MtowKg))
+            return MasterDataResult<MasterAircraftTypeData>.Failed(MasterDataFailure.Invalid, MasterDataRules.InvalidAircraftMtowCode);
         var accountId = await AccountIdAsync(actorId, cancellationToken);
-        var hash = CommercialCommandReceipts.Hash(new { icao, iata, manufacturer, model, size = size?.ToString() });
+        var mtow = input.MtowKg;
+        // A request without mtowKg keeps the receipt hash it always had, so a key sent before is replayed, not refused.
+        var hash = input.HasMtowKg
+            ? CommercialCommandReceipts.Hash(new { icao, iata, manufacturer, model, size = size?.ToString(), mtow })
+            : CommercialCommandReceipts.Hash(new { icao, iata, manufacturer, model, size = size?.ToString() });
         var now = Now();
         return await MasterDataCommand.RunAsync(context, idempotencyKey, accountId, "ref.aircraft_type.create", hash,
             "aircraft_type_code_taken", now, async () =>
@@ -284,13 +290,14 @@ internal sealed class EfOccMasterDataStore(ElevantDbContext context, IActorConte
                 var type = new AircraftType
                 {
                     PublicId = Guid.CreateVersion7(), IcaoCode = icao, IataCode = iata, Manufacturer = manufacturer, Model = model,
-                    SizeCategory = size, IsActive = true, CreatedAt = now, UpdatedAt = now,
+                    SizeCategory = size, MtowKg = mtow, IsActive = true, CreatedAt = now, UpdatedAt = now,
                 };
                 context.AircraftTypes.Add(type);
                 MasterDataCommand.Audit(context, accountId, "ref.aircraft_type.created", AircraftTypeResource, type.PublicId, null,
                     now, new("aircraft_type.icao", null, icao), new("aircraft_type.iata", null, iata),
                     new("aircraft_type.manufacturer", null, manufacturer), new("aircraft_type.model", null, model),
-                    new("aircraft_type.size", null, size?.ToString()), new("aircraft_type.active", null, "true"));
+                    new("aircraft_type.size", null, size?.ToString()), new("aircraft_type.mtow_kg", null, Kg(mtow)),
+                    new("aircraft_type.active", null, "true"));
                 await AnnounceToEveryStationAsync(now, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
                 return Step.Done(type.PublicId);
@@ -313,11 +320,22 @@ internal sealed class EfOccMasterDataStore(ElevantDbContext context, IActorConte
         if (manufacturer is null || model is null || !MasterDataRules.TryAircraftIata(input.IataCode, out var iata) ||
             !MasterDataRules.TryParseSize(input.SizeCategory, out var size))
             return MasterDataResult<MasterAircraftTypeData>.Failed(MasterDataFailure.Invalid, "invalid_aircraft_type");
+        if (input.HasMtowKg && !MasterDataRules.IsAircraftMtow(input.MtowKg))
+            return MasterDataResult<MasterAircraftTypeData>.Failed(MasterDataFailure.Invalid, MasterDataRules.InvalidAircraftMtowCode);
         var accountId = await AccountIdAsync(actorId, cancellationToken);
-        var hash = CommercialCommandReceipts.Hash(new
-        {
-            aircraftTypeId, iata, manufacturer, model, size = size?.ToString(), input.IsActive, expected = input.ExpectedVersion,
-        });
+        var mtow = input.MtowKg;
+        // Without mtowKg the receipt hash is the one it always was, and the stored MTOW stays as it is.
+        var hash = input.HasMtowKg
+            ? CommercialCommandReceipts.Hash(new
+            {
+                aircraftTypeId, iata, manufacturer, model, size = size?.ToString(), input.IsActive,
+                expected = input.ExpectedVersion, mtow,
+            })
+            : CommercialCommandReceipts.Hash(new
+            {
+                aircraftTypeId, iata, manufacturer, model, size = size?.ToString(), input.IsActive,
+                expected = input.ExpectedVersion,
+            });
         var now = Now();
         return await MasterDataCommand.RunAsync(context, idempotencyKey, accountId, "ref.aircraft_type.update", hash,
             "version_conflict", now, async () =>
@@ -330,8 +348,9 @@ internal sealed class EfOccMasterDataStore(ElevantDbContext context, IActorConte
                 if (type.IsActive && !input.IsActive && await MasterDataUsage.AircraftTypeInUseAsync(context, type.Id,
                         MasterDataUsage.Since(BusinessCalendar.Today(now)), cancellationToken))
                     return Step.Fail(MasterDataFailure.Conflict, "aircraft_type_in_use");
+                var nextMtow = input.HasMtowKg ? mtow : type.MtowKg;
                 if (type.IataCode == iata && type.Manufacturer == manufacturer && type.Model == model &&
-                    type.SizeCategory == size && type.IsActive == input.IsActive)
+                    type.SizeCategory == size && type.IsActive == input.IsActive && type.MtowKg == nextMtow)
                     return Step.Done(type.PublicId);
                 MasterDataCommand.Audit(context, accountId,
                     MasterDataCommand.Event("ref.aircraft_type", type.IsActive, input.IsActive), AircraftTypeResource,
@@ -339,9 +358,10 @@ internal sealed class EfOccMasterDataStore(ElevantDbContext context, IActorConte
                     new("aircraft_type.manufacturer", type.Manufacturer, manufacturer),
                     new("aircraft_type.model", type.Model, model),
                     new("aircraft_type.size", type.SizeCategory?.ToString(), size?.ToString()),
+                    new("aircraft_type.mtow_kg", Kg(type.MtowKg), Kg(nextMtow)),
                     new("aircraft_type.active", Flag(type.IsActive), Flag(input.IsActive)));
-                (type.IataCode, type.Manufacturer, type.Model, type.SizeCategory, type.IsActive, type.UpdatedAt) =
-                    (iata, manufacturer, model, size, input.IsActive, now);
+                (type.IataCode, type.Manufacturer, type.Model, type.SizeCategory, type.MtowKg, type.IsActive, type.UpdatedAt) =
+                    (iata, manufacturer, model, size, nextMtow, input.IsActive, now);
                 await AnnounceToEveryStationAsync(now, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
                 return Step.Done(type.PublicId);
@@ -532,7 +552,10 @@ internal sealed class EfOccMasterDataStore(ElevantDbContext context, IActorConte
 
     private static MasterAircraftTypeData AircraftTypeItem(AircraftType type) =>
         new(type.PublicId, type.IcaoCode, type.IataCode, type.Manufacturer, type.Model, type.SizeCategory?.ToString(),
-            type.IsActive, MasterDataCommand.Version(type.RowVersion));
+            type.IsActive, MasterDataCommand.Version(type.RowVersion), type.MtowKg);
+
+    /// <summary>An MTOW as the audit keeps it: kg without separators, or nothing.</summary>
+    private static string? Kg(int? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Contact or remote, as the seed and the positions map name stands.</summary>
     private static string StandType(bool isRemote) => isRemote ? "Remote" : "Contact";

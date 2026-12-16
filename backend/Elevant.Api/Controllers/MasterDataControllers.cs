@@ -80,15 +80,31 @@ public sealed class StationCatalogController(IStationCatalogStore store) : Contr
 [Route("api/v{version:apiVersion}/occ")]
 public sealed class OccMasterDataController(IOccMasterDataStore store) : ControllerBase
 {
+    /// <summary>
+    /// Terminals, stands and aircraft types of the station. With <c>includeMtow=true</c> a type with an MTOW also carries
+    /// it (<c>mtowKg</c>, hallazgo 3 del 15 de diciembre de 2026); without it the catalog keeps the keys a client deployed
+    /// before validates.
+    /// </summary>
     [HttpGet("master-data", Name = "GetOccMasterData")]
     [ProducesResponseType<OccMasterData>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<IActionResult> Read([FromQuery, BindRequired] Guid stationId, CancellationToken cancellationToken)
+    public async Task<IActionResult> Read([FromQuery, BindRequired] Guid stationId, [FromQuery] bool includeMtow = false,
+        CancellationToken cancellationToken = default)
     {
         if (!MasterDataHttp.TryActor(User, out var actorId)) return MasterDataHttp.Unauthenticated(this);
-        return MasterDataHttp.Answer(this, await store.ReadAsync(actorId, stationId, cancellationToken), "La estación");
+        var result = await store.ReadAsync(actorId, stationId, cancellationToken);
+        if (!includeMtow && result.Value is { } data)
+            result = result with { Value = data with { AircraftTypes = data.AircraftTypes.Select(WithoutMtow).ToArray() } };
+        return MasterDataHttp.Answer(this, result, "La estación");
     }
+
+    /// <summary>The type as a client that did not ask for the MTOW validates it.</summary>
+    private static MasterAircraftTypeData WithoutMtow(MasterAircraftTypeData type) => type with { MtowKg = null };
+
+    /// <summary>A command's type carries its MTOW only when the request carried <c>mtowKg</c>.</summary>
+    private static MasterDataResult<MasterAircraftTypeData> AircraftTypeAnswer(MasterDataResult<MasterAircraftTypeData> result,
+        bool withMtow) => withMtow || result.Value is null ? result : result with { Value = WithoutMtow(result.Value) };
 
     [HttpPost("terminals", Name = "CreateOccTerminal")]
     [RequestSizeLimit(2048)]
@@ -156,6 +172,10 @@ public sealed class OccMasterDataController(IOccMasterDataStore store) : Control
             "La posición");
     }
 
+    /// <summary>
+    /// A new aircraft type. An optional <c>mtowKg</c> (5,000 to 600,000 kg, otherwise 400
+    /// <c>invalid_aircraft_type_mtow</c>) gives it its MTOW, and the answer then carries it.
+    /// </summary>
     [HttpPost("aircraft-types", Name = "CreateOccAircraftType")]
     [RequestSizeLimit(2048)]
     [Consumes("application/json")]
@@ -169,10 +189,15 @@ public sealed class OccMasterDataController(IOccMasterDataStore store) : Control
         [FromHeader(Name = "Idempotency-Key"), BindRequired] Guid idempotencyKey, CancellationToken cancellationToken)
     {
         if (!MasterDataHttp.TryActor(User, out var actorId)) return MasterDataHttp.Unauthenticated(this);
-        return MasterDataHttp.Created(this, await store.CreateAircraftTypeAsync(actorId, input, idempotencyKey, cancellationToken),
+        return MasterDataHttp.Created(this, AircraftTypeAnswer(
+            await store.CreateAircraftTypeAsync(actorId, input, idempotencyKey, cancellationToken), input.HasMtowKg),
             "El tipo de avión");
     }
 
+    /// <summary>
+    /// Changes an aircraft type. <c>mtowKg</c> absent keeps the stored MTOW, null clears it and a number (5,000
+    /// to 600,000 kg, otherwise 400 <c>invalid_aircraft_type_mtow</c>) replaces it; the answer carries it only then.
+    /// </summary>
     [HttpPut("aircraft-types/{aircraftTypeId:guid}", Name = "UpdateOccAircraftType")]
     [RequestSizeLimit(2048)]
     [Consumes("application/json")]
@@ -185,9 +210,9 @@ public sealed class OccMasterDataController(IOccMasterDataStore store) : Control
         [FromHeader(Name = "Idempotency-Key"), BindRequired] Guid idempotencyKey, CancellationToken cancellationToken)
     {
         if (!MasterDataHttp.TryActor(User, out var actorId)) return MasterDataHttp.Unauthenticated(this);
-        return MasterDataHttp.Answer(this,
+        return MasterDataHttp.Answer(this, AircraftTypeAnswer(
             await store.UpdateAircraftTypeAsync(actorId, aircraftTypeId, input, idempotencyKey, cancellationToken),
-            "El tipo de avión");
+            input.HasMtowKg), "El tipo de avión");
     }
 
     /// <summary>

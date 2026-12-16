@@ -283,6 +283,23 @@ public sealed class OccTurnaroundsEndpointsTests(ElevantApiFactory factory) : IC
         var type = Assert.Single(answer.RootElement.GetProperty("aircraftTypes").EnumerateArray());
         Assert.Equal(["id", "icaoCode", "iataCode", "manufacturer", "model"], type.EnumerateObject().Select(item => item.Name).ToArray());
 
+        // Hallazgo 3 (15-dic): only a read with includeMtow=true carries the MTOW, and only of a type that has one.
+        store.Types = [new RampAircraftTypeData(Guid.NewGuid(), "A320", "320", "Airbus", "A320-200", 78_000),
+            new RampAircraftTypeData(Guid.NewGuid(), "E190", "E90", "Embraer", "190")];
+        using (var plain = await client.GetAsync("/api/v1/ramp/aircraft-types", TestContext.Current.CancellationToken))
+        using (var document = JsonDocument.Parse(await plain.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
+            Assert.All(document.RootElement.GetProperty("aircraftTypes").EnumerateArray(), item =>
+                Assert.False(item.TryGetProperty("mtowKg", out _)));
+        using (var asked = await client.GetAsync("/api/v1/ramp/aircraft-types?includeMtow=true", TestContext.Current.CancellationToken))
+        using (var document = JsonDocument.Parse(await asked.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
+        {
+            var types = document.RootElement.GetProperty("aircraftTypes");
+            Assert.Equal(["id", "icaoCode", "iataCode", "manufacturer", "model", "mtowKg"],
+                types[0].EnumerateObject().Select(item => item.Name).ToArray());
+            Assert.Equal(78_000, types[0].GetProperty("mtowKg").GetInt32());
+            Assert.False(types[1].TryGetProperty("mtowKg", out _));
+        }
+
         store.Types = null;
         using var forbidden = await client.GetAsync("/api/v1/ramp/aircraft-types", TestContext.Current.CancellationToken);
         // A refused permission keeps the uncoded 403 of the ramp controllers.
@@ -328,6 +345,47 @@ public sealed class OccTurnaroundsEndpointsTests(ElevantApiFactory factory) : IC
             Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
             Assert.Equal(expected, (await ProblemAsync(refused)).Code);
             Assert.Equal(typeId, commands.Last!.AircraftTypeId);
+        }
+    }
+
+    [Fact]
+    public async Task TheTabletsFlightDataRefusalNamesEachWrongField()
+    {
+        // Hallazgo 3 (15-dic): the 400 keeps invalid_ramp_command, which the deployed APK explains, and names the fields.
+        var commands = new FlightDataStub();
+        await using var application = Application(services =>
+        {
+            Replace<IActorContextResolver>(services, new RampActorResolver());
+            Replace<IRampExecutionCommandStore>(services, commands);
+        });
+        using var client = Authorized(application);
+        var path = $"ramp/operations/{TurnaroundId}/flight-data";
+
+        using var refused = await FlightDataAsync(client, path,
+            new { passengersIn = 1_000, passengersOut = 118, mtowKg = 999, aircraftRegistration = "hi 1055" });
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        using (var problem = JsonDocument.Parse(await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
+        {
+            Assert.Equal("invalid_ramp_command", problem.RootElement.GetProperty("code").GetString());
+            Assert.Equal(["passengers_in_invalid", "mtow_out_of_range", "registration_invalid"],
+                problem.RootElement.GetProperty("reasons").EnumerateArray().Select(item => item.GetString()).ToArray());
+        }
+        Assert.Null(commands.Last);
+
+        // A refusal that is not about a value (an empty installation id) keeps the code without reasons.
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/{path}")
+        {
+            Content = JsonContent.Create(new { passengersIn = 1, passengersOut = 1, mtowKg = 70_000,
+                aircraftRegistration = (string?)null }),
+        };
+        request.Headers.Add("X-Elevant-Installation-Id", Guid.Empty.ToString("D"));
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString("D"));
+        using var empty = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        using (var problem = JsonDocument.Parse(await empty.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)))
+        {
+            Assert.Equal("invalid_ramp_command", problem.RootElement.GetProperty("code").GetString());
+            Assert.False(problem.RootElement.TryGetProperty("reasons", out _));
         }
     }
 

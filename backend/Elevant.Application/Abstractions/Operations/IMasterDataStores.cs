@@ -97,9 +97,16 @@ public sealed record ApplyStandRequiredPermitsInput(Guid StationId, IReadOnlyLis
 /// <summary>The stands a batch of required permits changed, as master data shows them.</summary>
 public sealed record StandRequiredPermitsBatchData(IReadOnlyList<MasterStandData> Stands);
 
-/// <summary>An aircraft type of the shared catalog; its ICAO designator never changes.</summary>
+/// <summary>
+/// An aircraft type of the shared catalog; its ICAO designator never changes. <paramref name="MtowKg"/> is its
+/// maximum take-off weight (hallazgo 3 del 15 de diciembre de 2026): the API writes it only to a read with
+/// <c>includeMtow=true</c> or to a command that carried <c>mtowKg</c>, and never when the type has none, so a client
+/// deployed before it keeps validating the catalog.
+/// </summary>
 public sealed record MasterAircraftTypeData(Guid Id, string IcaoCode, string? IataCode, string Manufacturer, string Model,
-    string? SizeCategory, bool IsActive, string Version);
+    string? SizeCategory, bool IsActive, string Version,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? MtowKg = null);
 
 /// <summary>Terminals and stands of one station, active or not, and the aircraft types (2-A).</summary>
 public sealed record OccMasterData(Guid StationId, string StationCode, IReadOnlyList<MasterTerminalData> Terminals,
@@ -116,11 +123,52 @@ public sealed record CreateStandInput(Guid StationId, Guid TerminalId, string Co
 public sealed record UpdateStandInput(Guid TerminalId, string Code, bool HasBoardingBridge, bool IsRemote,
     string? MaxAircraftSize, bool IsActive, string ExpectedVersion);
 
+/// <summary>A new aircraft type; <see cref="MtowKg"/> is optional (see <see cref="UpdateAircraftTypeInput"/>).</summary>
 public sealed record CreateAircraftTypeInput(string IcaoCode, string? IataCode, string Manufacturer, string Model,
-    string? SizeCategory);
+    string? SizeCategory)
+{
+    private readonly int? mtowKg;
 
+    /// <summary>The type's MTOW in kg; absent or null creates it without one.</summary>
+    public int? MtowKg
+    {
+        get => mtowKg;
+        init
+        {
+            mtowKg = value;
+            HasMtowKg = true;
+        }
+    }
+
+    /// <summary>The request carried <c>mtowKg</c> (a client that knows it): the answer then writes it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasMtowKg { get; private init; }
+}
+
+/// <summary>
+/// The change of an aircraft type. <see cref="MtowKg"/> absent (a client deployed before it) keeps the stored MTOW, an
+/// explicit null clears it and a number replaces it (hallazgo 3 del 15 de diciembre de 2026).
+/// </summary>
 public sealed record UpdateAircraftTypeInput(string? IataCode, string Manufacturer, string Model, string? SizeCategory,
-    bool IsActive, string ExpectedVersion);
+    bool IsActive, string ExpectedVersion)
+{
+    private readonly int? mtowKg;
+
+    /// <summary>The type's MTOW in kg; only read when <see cref="HasMtowKg"/>.</summary>
+    public int? MtowKg
+    {
+        get => mtowKg;
+        init
+        {
+            mtowKg = value;
+            HasMtowKg = true;
+        }
+    }
+
+    /// <summary>The request carried <c>mtowKg</c>, a number or null; without it the stored MTOW stays.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasMtowKg { get; private init; }
+}
 
 /// <summary>
 /// OCC master data (2-A) under <c>operations.master_data.*</c>: terminals and stands of a station in scope and

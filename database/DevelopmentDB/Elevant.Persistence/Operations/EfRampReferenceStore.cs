@@ -16,7 +16,8 @@ internal sealed class EfRampReferenceStore(ElevantDbContext context, IActorConte
         if (actor is null || actor.AccountId != actorId || !RampOperationsAccess.IsAuthorized(actor)) return null;
         return await context.AircraftTypes.AsNoTracking().Where(type => type.IsActive)
             .OrderBy(type => type.Manufacturer).ThenBy(type => type.Model).ThenBy(type => type.IcaoCode)
-            .Select(type => new RampAircraftTypeData(type.PublicId, type.IcaoCode, type.IataCode, type.Manufacturer, type.Model))
+            .Select(type => new RampAircraftTypeData(type.PublicId, type.IcaoCode, type.IataCode, type.Manufacturer, type.Model,
+                type.MtowKg))
             .ToArrayAsync(cancellationToken);
     }
 }

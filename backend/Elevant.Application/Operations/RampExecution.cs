@@ -83,6 +83,10 @@ public static partial class RampExecutionPolicy
 
     public static bool IsValidRegistration(string? value) => value is null || Registration().IsMatch(value);
 
+    /// <summary>A registration as the tablet's command is read: trimmed and in capitals; blank is none.</summary>
+    public static string? NormalizedRegistration(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToUpperInvariant();
+
     /// <summary>
     /// The MTOW ELEVANT takes, as the database and the tablet's answer check keep it. CN-77(a) narrows what the tablet
     /// lets the agent type (5,000 to 600,000 kg, a new or changed MTOW only); ELEVANT keeps this range so a command it
@@ -98,10 +102,40 @@ public static partial class RampExecutionPolicy
     public const int MaxPassengers = 999;
 
     public static bool HasValidFlightData(int? passengersIn, int? passengersOut, int? mtowKg, string? registration) =>
-        passengersIn is null or (>= 0 and <= MaxPassengers) &&
-        passengersOut is null or (>= 0 and <= MaxPassengers) &&
-        mtowKg is null or (>= MtowMinKg and <= MtowMaxKg) &&
-        IsValidRegistration(registration);
+        FlightDataReasons(passengersIn, passengersOut, mtowKg, registration).Count == 0;
+
+    /// <summary>Passengers in outside 0–<see cref="MaxPassengers"/>.</summary>
+    public const string PassengersInInvalid = "passengers_in_invalid";
+
+    /// <summary>Passengers out outside 0–<see cref="MaxPassengers"/>.</summary>
+    public const string PassengersOutInvalid = "passengers_out_invalid";
+
+    /// <summary>An MTOW outside <see cref="MtowMinKg"/>–<see cref="MtowMaxKg"/>.</summary>
+    public const string MtowOutOfRange = "mtow_out_of_range";
+
+    /// <summary>A registration that is not 2 to 10 letters, digits or hyphens.</summary>
+    public const string RegistrationInvalid = "registration_invalid";
+
+    /// <summary>An aircraft type id that is the empty UUID.</summary>
+    public const string AircraftTypeInvalid = "aircraft_type_invalid";
+
+    /// <summary>
+    /// The field of the flight data each wrong value is in, in the card's order (hallazgo 3 del 15 de diciembre de 2026):
+    /// the refusal keeps its <c>invalid_ramp_command</c> code and names them in <c>reasons</c>, so the tablet marks each
+    /// field and an older one keeps explaining the refusal by its code. Empty when the values are valid; the
+    /// registration is read as given (<see cref="NormalizedRegistration"/> first, as the handler does).
+    /// </summary>
+    public static IReadOnlyList<string> FlightDataReasons(int? passengersIn, int? passengersOut, int? mtowKg,
+        string? registration, Guid? aircraftTypeId = null)
+    {
+        var reasons = new List<string>(5);
+        if (passengersIn is not null and (< 0 or > MaxPassengers)) reasons.Add(PassengersInInvalid);
+        if (passengersOut is not null and (< 0 or > MaxPassengers)) reasons.Add(PassengersOutInvalid);
+        if (mtowKg is not null and (< MtowMinKg or > MtowMaxKg)) reasons.Add(MtowOutOfRange);
+        if (!IsValidRegistration(registration)) reasons.Add(RegistrationInvalid);
+        if (aircraftTypeId == Guid.Empty) reasons.Add(AircraftTypeInvalid);
+        return reasons;
+    }
 
     /// <summary>
     /// Why a milestone is refused, or null when it is recorded: the operation takes evidence (live, or late while OCC
@@ -157,7 +191,7 @@ public sealed class RampExecutionHandler(IActorContextResolver actors, IRampExec
         Guid installationId, Guid idempotencyKey, string? requestId, CancellationToken cancellationToken = default)
     {
         if (accountId == Guid.Empty) return (null, RampOperationsFailure.Unauthorized, null);
-        var normalized = string.IsNullOrWhiteSpace(registration) ? null : registration.Trim().ToUpperInvariant();
+        var normalized = RampExecutionPolicy.NormalizedRegistration(registration);
         if (operationId == Guid.Empty || installationId == Guid.Empty || idempotencyKey == Guid.Empty ||
             aircraftTypeId == Guid.Empty ||
             !RampExecutionPolicy.HasValidFlightData(passengersIn, passengersOut, mtowKg, normalized))

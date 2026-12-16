@@ -23,6 +23,7 @@ public sealed class MasterDataAndFlightFeedEndpointsTests(ElevantApiFactory fact
     private static readonly Guid AccountId = Guid.Parse("40000000-0000-7000-8000-000000000007");
     private static readonly Guid StationId = Guid.Parse("20000000-0000-7000-8000-000000000003");
     private static readonly Guid StandId = Guid.Parse("20000000-0000-7000-8000-000000000005");
+    private static readonly Guid AircraftTypeId = Guid.Parse("20000000-0000-7000-8000-000000000009");
 
     [Fact]
     public async Task StationCommandsNeedTheirKeyAndAnswerCodedProblems()
@@ -93,6 +94,66 @@ public sealed class MasterDataAndFlightFeedEndpointsTests(ElevantApiFactory fact
         using var answer = JsonDocument.Parse(await type.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(["id", "icaoCode", "iataCode", "manufacturer", "model", "sizeCategory", "isActive", "version"],
             answer.RootElement.EnumerateObject().Select(item => item.Name).ToArray());
+    }
+
+    [Fact]
+    public async Task OccAircraftTypeMtowTravelsOnlyToTheClientsThatAskOrSendIt()
+    {
+        // Hallazgo 3 (15-dic): the catalog writes mtowKg only to a read with includeMtow=true or a command that carried
+        // it, so the web and tablet deployed before it keep validating their strict keys.
+        var store = new MasterDataStub();
+        await using var application = Application(services => Replace<IOccMasterDataStore>(services, store));
+        using var client = Authorized(application);
+        var ct = TestContext.Current.CancellationToken;
+        static string[] Keys(JsonElement type) => type.EnumerateObject().Select(item => item.Name).ToArray();
+
+        using var plain = await client.GetAsync($"/api/v1/occ/master-data?stationId={StationId}", ct);
+        using (var document = JsonDocument.Parse(await plain.Content.ReadAsStringAsync(ct)))
+            Assert.DoesNotContain("mtowKg", Keys(document.RootElement.GetProperty("aircraftTypes")[0]));
+        using var asked = await client.GetAsync($"/api/v1/occ/master-data?stationId={StationId}&includeMtow=true", ct);
+        using (var document = JsonDocument.Parse(await asked.Content.ReadAsStringAsync(ct)))
+        {
+            var types = document.RootElement.GetProperty("aircraftTypes");
+            Assert.Equal(79_016, types[0].GetProperty("mtowKg").GetInt32());
+            // A type without an MTOW never writes the key, also when it is asked for.
+            Assert.DoesNotContain("mtowKg", Keys(types[1]));
+        }
+
+        using var created = await SendAsync(client, HttpMethod.Post, "occ/aircraft-types", Guid.NewGuid(),
+            new { icaoCode = "B38M", iataCode = "7M8", manufacturer = "Boeing", model = "737 MAX 8", sizeCategory = "Narrowbody",
+                mtowKg = 82_191 });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal((true, 82_191), (store.LastCreate!.HasMtowKg, store.LastCreate.MtowKg));
+        using (var document = JsonDocument.Parse(await created.Content.ReadAsStringAsync(ct)))
+            Assert.Equal(82_191, document.RootElement.GetProperty("mtowKg").GetInt32());
+
+        var update = new { iataCode = "738", manufacturer = "Boeing", model = "737-800", sizeCategory = "Narrowbody",
+            isActive = true, expectedVersion = "AAAAAAAAB9E=" };
+        // Without mtowKg the stored MTOW stays and the answer keeps the keys an older client knows.
+        using var kept = await SendAsync(client, HttpMethod.Put, $"occ/aircraft-types/{AircraftTypeId}", Guid.NewGuid(), update);
+        Assert.Equal(HttpStatusCode.OK, kept.StatusCode);
+        Assert.False(store.LastUpdate!.HasMtowKg);
+        using (var document = JsonDocument.Parse(await kept.Content.ReadAsStringAsync(ct)))
+            Assert.DoesNotContain("mtowKg", Keys(document.RootElement));
+        // An explicit null clears it; a number replaces it and the answer carries it.
+        using var cleared = await SendAsync(client, HttpMethod.Put, $"occ/aircraft-types/{AircraftTypeId}", Guid.NewGuid(),
+            new { update.iataCode, update.manufacturer, update.model, update.sizeCategory, update.isActive,
+                update.expectedVersion, mtowKg = (int?)null });
+        Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
+        Assert.Equal((true, (int?)null), (store.LastUpdate!.HasMtowKg, store.LastUpdate.MtowKg));
+        using var replaced = await SendAsync(client, HttpMethod.Put, $"occ/aircraft-types/{AircraftTypeId}", Guid.NewGuid(),
+            new { update.iataCode, update.manufacturer, update.model, update.sizeCategory, update.isActive,
+                update.expectedVersion, mtowKg = 79_016 });
+        using (var document = JsonDocument.Parse(await replaced.Content.ReadAsStringAsync(ct)))
+            Assert.Equal(79_016, document.RootElement.GetProperty("mtowKg").GetInt32());
+
+        // The store's refusal of an MTOW out of range is a coded 400.
+        store.TypeResult = MasterDataResult<MasterAircraftTypeData>.Failed(MasterDataFailure.Invalid, "invalid_aircraft_type_mtow");
+        using var refused = await SendAsync(client, HttpMethod.Put, $"occ/aircraft-types/{AircraftTypeId}", Guid.NewGuid(),
+            new { update.iataCode, update.manufacturer, update.model, update.sizeCategory, update.isActive,
+                update.expectedVersion, mtowKg = 79 });
+        Assert.Equal((HttpStatusCode.BadRequest, "invalid_aircraft_type_mtow"),
+            (refused.StatusCode, (await ProblemAsync(refused)).Code));
     }
 
     [Fact]
@@ -365,12 +426,22 @@ public sealed class MasterDataAndFlightFeedEndpointsTests(ElevantApiFactory fact
             new MasterStandData(StandId, Guid.NewGuid(), "A01", false, false, null, true, false, "AAAAAAAAB9E="));
         public Guid? LastStation { get; private set; }
         public Guid? LastKey { get; private set; }
+        public CreateAircraftTypeInput? LastCreate { get; private set; }
+        public UpdateAircraftTypeInput? LastUpdate { get; private set; }
+        public MasterDataResult<MasterAircraftTypeData>? TypeResult { get; set; }
 
         public Task<MasterDataResult<OccMasterData>> ReadAsync(Guid actorId, Guid stationId,
             CancellationToken cancellationToken = default)
         {
             LastStation = stationId;
-            return Task.FromResult(MasterDataResult<OccMasterData>.Success(new OccMasterData(stationId, "PUJ", [], [], [], true, true)));
+            // The store reads every MTOW; the controller writes it only to a read that asked for it.
+            return Task.FromResult(MasterDataResult<OccMasterData>.Success(new OccMasterData(stationId, "PUJ", [], [],
+                [
+                    new MasterAircraftTypeData(AircraftTypeId, "B738", "738", "Boeing", "737-800", "Narrowbody", true,
+                        "AAAAAAAAB9E=", 79_016),
+                    new MasterAircraftTypeData(Guid.NewGuid(), "E190", "E90", "Embraer", "190", "Narrowbody", true,
+                        "AAAAAAAAB9E="),
+                ], true, true)));
         }
 
         public Task<MasterDataResult<MasterTerminalData>> CreateTerminalAsync(Guid actorId, CreateTerminalInput input,
@@ -391,13 +462,23 @@ public sealed class MasterDataAndFlightFeedEndpointsTests(ElevantApiFactory fact
         }
 
         public Task<MasterDataResult<MasterAircraftTypeData>> CreateAircraftTypeAsync(Guid actorId, CreateAircraftTypeInput input,
-            Guid idempotencyKey, CancellationToken cancellationToken = default) =>
-            Task.FromResult(MasterDataResult<MasterAircraftTypeData>.Success(new MasterAircraftTypeData(Guid.NewGuid(), input.IcaoCode,
-                input.IataCode, input.Manufacturer, input.Model, input.SizeCategory, true, "AAAAAAAAB9E=")));
+            Guid idempotencyKey, CancellationToken cancellationToken = default)
+        {
+            LastCreate = input;
+            // As the store answers: the type as stored, with an MTOW (the seeded one when the request had none).
+            return Task.FromResult(MasterDataResult<MasterAircraftTypeData>.Success(new MasterAircraftTypeData(Guid.NewGuid(),
+                input.IcaoCode, input.IataCode, input.Manufacturer, input.Model, input.SizeCategory, true, "AAAAAAAAB9E=",
+                input.MtowKg ?? 79_016)));
+        }
 
         public Task<MasterDataResult<MasterAircraftTypeData>> UpdateAircraftTypeAsync(Guid actorId, Guid aircraftTypeId,
-            UpdateAircraftTypeInput input, Guid idempotencyKey, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
+            UpdateAircraftTypeInput input, Guid idempotencyKey, CancellationToken cancellationToken = default)
+        {
+            LastUpdate = input;
+            return Task.FromResult(TypeResult ?? MasterDataResult<MasterAircraftTypeData>.Success(new MasterAircraftTypeData(
+                aircraftTypeId, "B738", input.IataCode, input.Manufacturer, input.Model, input.SizeCategory, input.IsActive,
+                "AAAAAAAAB9F=", input.HasMtowKg ? input.MtowKg : 79_016)));
+        }
 
         public Task<MasterDataResult<MasterStandData>> SetStandRequiredPermitsAsync(Guid actorId, Guid standId,
             SetStandRequiredPermitsInput input, Guid idempotencyKey, CancellationToken cancellationToken = default)
