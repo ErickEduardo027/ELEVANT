@@ -11,8 +11,9 @@ import { assembleExterior, dirOf } from './lib/fgxml.mjs';
 // broken download resumes from its .part file. Nothing fetched is ever run: XML and AC3D are read as data.
 //
 // Usage (from frontend/private-web):
-//   node scripts/models/fetch-aircraft-sources.mjs [--root <dir>] [--pins <file>]
-//     fetches every file of the pins (default <root>/pins-v2.json);
+//   node scripts/models/fetch-aircraft-sources.mjs [--root <dir>] [--pins <file>] [--check]
+//     fetches every file of the pins (default <root>/pins-v2.json); with --check it only checks the copies on disk
+//     (no network, nothing written) and fails when one is missing or does not match its pin;
 //   node scripts/models/fetch-aircraft-sources.mjs --discover <owner>/<repo>@<commit> <set.xml> [--root <dir>]
 //       [--property <path>=<value>]... [--out <file>]
 //     walks the exterior of a -set.xml (lib/fgxml.mjs assembleExterior) and fetches, round after round, the XML it
@@ -24,7 +25,7 @@ export const RAW_BASE = 'https://raw.githubusercontent.com';
 export const API_BASE = 'https://api.github.com';
 const ALLOWED_HOSTS = new Set(['raw.githubusercontent.com', 'api.github.com', 'objects.githubusercontent.com',
   'codeload.github.com']);
-const USER_AGENT = 'elevant-model-sources/2.0 (pinned FlightGear sources; one request per file)';
+const USER_AGENT = 'pinned-sources-fetcher/1.0';
 export const MAX_FILE_BYTES = 64 * 1024 * 1024;
 const LFS_POINTER = 'version https://git-lfs.github.com/spec/';
 export const LICENCE_FILE = /^(?:licen[cs]e|copying|notice|authors|readme|thanks|credits)[^/]*$|copyright/i;
@@ -264,6 +265,24 @@ function verify(bytes, expected, label) {
 }
 
 /**
+ * Check the copy of a pinned file on disk against its pin, touching nothing: "sound", "missing", "mismatch" (with the
+ * reason) or "unpinned" (the pin has no hash to check it by).
+ * @returns {Promise<{ path: string, file: string, status: 'sound' | 'missing' | 'mismatch' | 'unpinned', error?: string,
+ *   bytes?: number, sha256?: string, gitBlobSha1?: string }>}
+ */
+export async function checkPinnedCopy(pin, { root }) {
+  const target = localPath(root, pin.repo, pin.commit, pin.path);
+  if (!fs.existsSync(target)) return { path: pin.path, file: target, status: 'missing' };
+  if (pin.gitBlobSha1 === undefined && pin.sha256 === undefined) return { path: pin.path, file: target, status: 'unpinned' };
+  try {
+    const checked = verify(await readFile(target), pin, `${pin.repo}@${pin.commit.slice(0, 12)}:${pin.path}`);
+    return { path: pin.path, file: target, status: 'sound', ...checked };
+  } catch (error) {
+    return { path: pin.path, file: target, status: 'mismatch', error: error.message };
+  }
+}
+
+/**
  * Fetch one pinned file unless its copy is already sound: a .part left by a broken download resumes with a Range
  * request (206 appends; 200 starts again). The bytes must match the pin and, when given, the commit's tree entry
  * (`tree`: { sha, size }); the file appears under its name only once checked.
@@ -346,8 +365,8 @@ export async function fetchPins(pins, { root, log = () => {}, ...options }) {
  * The files the exterior of a -set.xml needs, fetched round by round: every walk (lib/fgxml.mjs assembleExterior)
  * reads the copies on disk, asks for the XML the commit has but the copy lacks, and those are fetched before the next
  * walk; then the .ac files it places and the licence files of the repository's root and the aircraft's folder.
- * Returns the pins ({ repo, commit, set, aircraftDir, files: [{ path, role, bytes, sha256, gitBlobSha1 }] }) with what
- * the exterior still misses, what lies outside the repository (FGDATA), what was discarded and the unknown
+ * Returns the pins ({ repo, commit, set, aircraftDir, files: [{ path, role, bytes, sha256, gitBlobSha1 }] }) with the
+ * paths found only by ignoring case (caseFixed: [{ asked, path }]), what the exterior still misses, what lies outside the repository (FGDATA), what was discarded and the unknown
  * properties. Roles: "set" (the -set.xml and its includes), "model" (model XML), "ac", "licence".
  */
 export async function discoverExterior(repo, commit, setPath, { root, properties = {}, log = () => {}, maxRounds = 24,
@@ -355,8 +374,22 @@ export async function discoverExterior(repo, commit, setPath, { root, properties
   checkRepo(repo, commit);
   const set = safeRepoPath(setPath);
   const tree = pinnedTree(repo, commit, options);
-  const listed = new Set(await tree.entries());
-  const exists = file => listed.has(file);
+  // FlightGear finds a file whose case differs only on a case-insensitive disk; GitHub's tree is case-sensitive, so a
+  // path the commit lacks is looked up again ignoring case (the fix is reported in caseFixed).
+  const listed = new Set();
+  const byLowerCase = new Map();
+  const remember = file => {
+    listed.add(file);
+    if (!byLowerCase.has(file.toLowerCase())) byLowerCase.set(file.toLowerCase(), file);
+  };
+  for (const file of await tree.entries()) remember(file);
+  const caseFixed = new Map();
+  const actualOf = file => {
+    if (listed.has(file)) return file;
+    const actual = byLowerCase.get(file.toLowerCase()) ?? null;
+    if (actual) caseFixed.set(file, actual);
+    return actual;
+  };
   const fetched = new Map();
   const fetchOne = async file => {
     if (fetched.has(file)) return fetched.get(file);
@@ -379,18 +412,20 @@ export async function discoverExterior(repo, commit, setPath, { root, properties
     const wanted = new Set();
     const unknown = new Set();
     const known = file => {
-      if (listed.has(file)) return true;
-      if (tree.truncated && !checked.has(file)) unknown.add(file);
-      return false;
+      const actual = actualOf(file);
+      if (!actual && tree.truncated && !checked.has(file)) unknown.add(file);
+      return actual;
     };
     const resolver = {
       read(file) {
-        if (fetched.has(file)) return fs.readFileSync(fetched.get(file).file);
-        if (!known(file)) return null;
-        if (/\.xml$/i.test(file)) wanted.add(file);
-        return /\.xml$/i.test(file) ? '<PropertyList/>' : null;
+        const actual = known(file);
+        if (!actual) return null;
+        if (fetched.has(actual)) return fs.readFileSync(fetched.get(actual).file);
+        if (!/\.xml$/i.test(actual)) return null;
+        wanted.add(actual);
+        return '<PropertyList/>';
       },
-      exists: file => fetched.has(file) || known(file),
+      exists: file => known(file) !== null,
     };
     let failure = null;
     try {
@@ -403,7 +438,7 @@ export async function discoverExterior(repo, commit, setPath, { root, properties
     for (const file of unknown) {
       checked.add(file);
       if (await tree.get(file)) {
-        listed.add(file);
+        remember(file);
         found = true;
       }
     }
@@ -415,9 +450,10 @@ export async function discoverExterior(repo, commit, setPath, { root, properties
   }
   const roles = new Map();
   const modelFiles = new Set(exterior.instances.map(instance => instance.file).filter(Boolean));
-  for (const file of exterior.files) roles.set(file, modelFiles.has(file) ? 'model' : 'set');
+  for (const file of exterior.files) roles.set(actualOf(file) ?? file, modelFiles.has(file) ? 'model' : 'set');
   for (const ac of exterior.acs) {
-    if (!roles.has(ac.source) && exists(ac.source)) roles.set(ac.source, 'ac');
+    const actual = actualOf(ac.source);
+    if (actual && !roles.has(actual)) roles.set(actual, 'ac');
   }
   const licenceDirs = new Set(['', dirOf(set)]);
   for (const file of listed) {
@@ -431,6 +467,7 @@ export async function discoverExterior(repo, commit, setPath, { root, properties
   const unique = list => [...new Map(list.map(item => [item.path, item])).values()];
   return {
     repo, commit, set, aircraftDir: exterior.aircraftDir, model: exterior.modelRef, files,
+    caseFixed: [...caseFixed].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([asked, actual]) => ({ asked, path: actual })),
     missing: unique(exterior.missing), external: unique(exterior.external),
     discarded: exterior.discarded.map(({ ref, reason }) => ({ ref, reason })),
     unknownProperties: exterior.unknownProperties,
@@ -449,6 +486,7 @@ function parseArguments(argv) {
     if (flag === '--root') options.root = value();
     else if (flag === '--pins') options.pins = value();
     else if (flag === '--out') options.out = value();
+    else if (flag === '--check') options.check = true;
     else if (flag === '--discover') {
       const target = value();
       const match = /^([^@]+)@([0-9a-f]{40})$/.exec(target);
@@ -481,6 +519,17 @@ async function main() {
   const pinsFile = options.pins ?? path.join(root, 'pins-v2.json');
   const pins = collectPins(JSON.parse(await readFile(pinsFile, 'utf8')));
   log(`${pins.length} pinned files in ${pinsFile}`);
+  if (options.check) {
+    const counts = {};
+    for (const pin of pins) {
+      const result = await checkPinnedCopy(pin, { root });
+      counts[result.status] = (counts[result.status] ?? 0) + 1;
+      if (result.status !== 'sound') log(`${result.status.padEnd(8)} ${pin.repo}@${pin.commit.slice(0, 12)} ${pin.path}${result.error ? `: ${result.error}` : ''}`);
+    }
+    log(Object.entries(counts).map(([status, count]) => `${count} ${status}`).join(', '));
+    if ((counts.sound ?? 0) !== pins.length) process.exitCode = 1;
+    return;
+  }
   const { results, failures } = await fetchPins(pins, { root, log });
   log(`${results.length} sound, ${failures.length} failed`);
   if (failures.length > 0) process.exitCode = 1;

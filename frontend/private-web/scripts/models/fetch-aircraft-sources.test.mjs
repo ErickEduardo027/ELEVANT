@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  collectPins, discoverExterior, fetchPinnedFile, fetchPins, gitBlobSha1, isLfsPointer, localPath, pinnedTree,
+  checkPinnedCopy, collectPins, discoverExterior, fetchPinnedFile, fetchPins, gitBlobSha1, isLfsPointer, localPath, pinnedTree,
   politeFetch, safeRepoPath, sha256,
 } from './fetch-aircraft-sources.mjs';
 
@@ -191,6 +191,25 @@ describe('fetchPinnedFile', () => {
   });
 });
 
+describe('checkPinnedCopy', () => {
+  it('tells sound, missing, mismatched and unpinned copies apart without touching them', async () => {
+    const root = tempRoot();
+    const bytes = Buffer.from('AC3Db\n');
+    const target = localPath(root, REPO, COMMIT, 'Models/a.ac');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes);
+    const pin = { repo: REPO, commit: COMMIT, path: 'Models/a.ac' };
+    expect(await checkPinnedCopy({ ...pin, gitBlobSha1: gitBlobSha1(bytes), sha256: sha256(bytes), bytes: 6 }, { root }))
+      .toMatchObject({ status: 'sound', bytes: 6 });
+    expect(await checkPinnedCopy({ ...pin, sha256: '0'.repeat(64) }, { root }))
+      .toMatchObject({ status: 'mismatch', error: expect.stringMatching(/sha256/) });
+    expect(await checkPinnedCopy(pin, { root })).toMatchObject({ status: 'unpinned' });
+    expect(await checkPinnedCopy({ ...pin, path: 'Models/b.ac', sha256: sha256(bytes) }, { root }))
+      .toMatchObject({ status: 'missing' });
+    expect(fs.readFileSync(target)).toEqual(bytes);
+  });
+});
+
 describe('pinnedTree', () => {
   it('asks a truncated tree folder by folder', async () => {
     const github = fakeGitHub({ 'a.xml': '<PropertyList/>', 'Models/b.xml': '<PropertyList/>' }, { truncated: true });
@@ -216,7 +235,10 @@ describe('discoverExterior', () => {
       <model><name>Gear</name><path>Aircraft/Plane/Models/Gear/gear.xml</path></model>
       <model><name>Cockpit</name><path>Aircraft/Plane/Models/Cockpit/cockpit.xml</path></model>
       <model><name>Beacon</name><path>Aircraft/Plane/Models/Lights/beacon.xml</path></model>
+      <model><name>Strobe</name><path>Aircraft/Plane/Models/lights/strobe.xml</path></model>
     </PropertyList>`,
+    'Models/Lights/strobe.xml': '<PropertyList><path>strobe.ac</path></PropertyList>',
+    'Models/Lights/strobe.ac': 'AC3Db\nstrobe\n',
     'Models/Plane.ac': 'AC3Db\n',
     'Models/Gear/gear.xml': '<PropertyList><path>gear.ac</path></PropertyList>',
     'Models/Gear/gear.ac': 'AC3Db\ngear\n',
@@ -234,7 +256,8 @@ describe('discoverExterior', () => {
     const pins = await discoverExterior(REPO, COMMIT, 'Plane-set.xml', { root, fetchImpl: github.fetchImpl, sleep: noWait });
     expect(pins.files.map(file => [file.path, file.role])).toEqual([
       ['LICENSE', 'licence'], ['Models/Gear/gear.ac', 'ac'], ['Models/Gear/gear.xml', 'model'],
-      ['Models/Plane.ac', 'ac'], ['Models/Plane.xml', 'model'], ['Plane-main.xml', 'set'], ['Plane-set.xml', 'set'],
+      ['Models/Lights/strobe.ac', 'ac'], ['Models/Lights/strobe.xml', 'model'], ['Models/Plane.ac', 'ac'],
+      ['Models/Plane.xml', 'model'], ['Plane-main.xml', 'set'], ['Plane-set.xml', 'set'],
       ['README.md', 'licence'], ['Systems/systems.xml', 'set'],
     ]);
     for (const file of pins.files) {
@@ -242,6 +265,8 @@ describe('discoverExterior', () => {
       expect(file).toMatchObject({ bytes: bytes.length, sha256: sha256(bytes), gitBlobSha1: gitBlobSha1(bytes) });
     }
     expect(pins).toMatchObject({ aircraftDir: 'Plane', model: 'Aircraft/Plane/Models/Plane.xml' });
+    expect(pins.caseFixed).toEqual([{ asked: 'Models/lights/strobe.ac', path: 'Models/Lights/strobe.ac' },
+      { asked: 'Models/lights/strobe.xml', path: 'Models/Lights/strobe.xml' }]);
     expect(pins.missing.map(item => item.path)).toEqual(['Models/Lights/beacon.xml']);
     expect(pins.external.map(item => item.path)).toEqual(['Aircraft/Generic/Human/Include/walker-include.xml']);
     expect(pins.discarded).toEqual([{ ref: 'Aircraft/Plane/Models/Cockpit/cockpit.xml', reason: 'path:Cockpit' }]);
