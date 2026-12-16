@@ -23,6 +23,13 @@ export const DRIVER_CODES = Object.freeze({ gear: 1, flap: 2, spoiler: 3, revers
 /** The pose of the drivers in which a model's geometry is modelled: gear down, everything else stowed, no spin. */
 export const DRIVER_REST = Object.freeze({ gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 0 });
 
+/** The kinds of part of the model contract; a kind's index is its code in a row of the parts' texture. */
+export const PART_KINDS = Object.freeze(['gear-leg', 'gear-door', 'wheel', 'flap', 'slat', 'spoiler', 'reverser', 'fan',
+  'propeller', 'rotor', 'tail-rotor', 'other']);
+
+/** The kinds of a spinning part (driver spin); every other kind follows a chain. */
+export const SPINNING_KINDS = Object.freeze(['fan', 'propeller', 'rotor', 'tail-rotor']);
+
 // A spinning part turns at most this share of the angle between two blades per frame at SPIN_FPS frames per second,
 // so the eye never sees it turn backwards (the wagon-wheel effect).
 export const SPIN_BLADE_SHARE = 0.35;
