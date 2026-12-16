@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { MODEL_LICENCES, modelFileName, validateEntry } from '../../../src/features/maps/aircraft/modelContract.js';
 import {
   GPL_LICENCES, LICENCE_TEXTS, effectiveLicence, licenceTextKey, normaliseLicence, readLicenceText, sourceLicence,
 } from './licence.mjs';
@@ -109,6 +110,44 @@ describe('the licence of a model built from several GPL sources (Modelos 3D v2)'
       expect(readLicenceText('GPL-3.0-only', dir)).toBe(v3);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the licence algebra against the model contract', () => {
+  // A sound entry.json but for its licences: the contract says which model licence each source allows.
+  const sha = 'a'.repeat(64);
+  const entry = (licence, licences) => ({
+    name: 'Test', proxy: false, licence, changeDate: '2026-12-16', dims: { lengthM: 40, spanM: 35, heightM: 12 },
+    gear: 'app', parts: 0, spinParts: 0, lights: 0,
+    files: { l1: { file: modelFileName('l1', sha), bytes: 1000, sha256: sha, triangles: 9000, vertices: 9000 } },
+    sources: licences.map((source, i) => ({ role: 'modelo', repository: `owner/repo-${i}`, commit: 'b'.repeat(40),
+      files: ['model.ac'], licence: source, authors: ['Alguien'], upstream: null })),
+  });
+  const accepted = licences => MODEL_LICENCES.filter(licence => validateEntry(entry(licence, licences), 'A320')
+    .length === 0);
+  // Every list of one to three sources, each under one of the four licences.
+  const lists = [];
+  for (const a of GPL_LICENCES) {
+    lists.push([a]);
+    for (const b of GPL_LICENCES) {
+      lists.push([a, b]);
+      for (const c of GPL_LICENCES) lists.push([a, b, c]);
+    }
+  }
+
+  it('gives the licence the contract accepts that keeps the most freedom, and throws exactly when it accepts none', () => {
+    // The order of freedom among the licences the contract accepts: «or later» keeps the later versions open.
+    const freedom = ['GPL-2.0-or-later', 'GPL-3.0-or-later', 'GPL-2.0-only', 'GPL-3.0-only'];
+    expect(lists).toHaveLength(84);
+    for (const licences of lists) {
+      const allowed = accepted(licences);
+      if (allowed.length === 0) {
+        expect(() => effectiveLicence(licences.map(licence => src(licence))), licences.join(' + ')).toThrow(/cannot join/);
+      } else {
+        const best = freedom.find(licence => allowed.includes(licence));
+        expect(effectiveLicence(licences.map(licence => src(licence))), licences.join(' + ')).toBe(best);
+      }
     }
   });
 });
