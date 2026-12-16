@@ -7,10 +7,10 @@ import { readSource, sourceFilesUnder } from '../../../styles/occSourceScan';
 const AIRCRAFT = 'src/features/maps/aircraft';
 const CHUNK = `${AIRCRAFT}/aircraft3dChunk.js`;
 const LOADER = `${AIRCRAFT}/loadAircraft3d.js`;
-// The modules that take three as a parameter: the models and the layer.
+// The modules that take three as a parameter: the models, the layer and (Modelos 3D v2) the sky the models reflect.
 const LAYER = `${AIRCRAFT}/aircraft3dLayer.js`;
 const PARAMETER_MODULES = [`${AIRCRAFT}/aircraftGeometry.js`, LAYER, `${AIRCRAFT}/gltfModels.js`,
-  `${AIRCRAFT}/liveryMaterial.js`, `${AIRCRAFT}/modelAircraft.js`];
+  `${AIRCRAFT}/liveryMaterial.js`, `${AIRCRAFT}/modelAircraft.js`, `${AIRCRAFT}/skyLight.js`];
 const SCRIPT = /\.(?:js|jsx|mjs)$/;
 const REGEX_CAN_FOLLOW = '(,=:[!&|?{};';
 

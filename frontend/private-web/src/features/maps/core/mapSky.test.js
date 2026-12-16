@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { occColor } from '../../occ-ui/occPalette';
-import { OCC_SKY_BLENDS, SKY_PHASES, SKY_TRANSITION, occSky, skyFor, skyPhaseAt, skyWanted } from './mapSky';
+import { OCC_SKY_BLENDS, SKY_PHASES, SKY_TRANSITION, occSky, occSkyTokens, skyFor, skyPhaseAt, skyWanted } from './mapSky';
 
 describe('the sky of the OCC map (M4, 2026-11-28)', () => {
   it('takes its colours from the palette of the theme and its blends from OCC_SKY_BLENDS', () => {
@@ -83,5 +83,22 @@ describe('the sky of the OCC map (M4, 2026-11-28)', () => {
     expect(skyPhaseAt(Number.NaN, PUJ)).toBe('night');
     expect(skyPhaseAt(Date.parse('2026-11-13T15:00:00Z'), null)).toBe('night');
     expect(skyPhaseAt(Date.parse('2026-11-13T15:00:00Z'), [Number.NaN, 18])).toBe('night');
+  });
+
+  it('names its tokens for the 3D models to reflect the same sky (Modelos 3D v2)', () => {
+    expect(occSkyTokens('light', 'day')).toEqual({ sky: '--occ-accent-soft', horizon: '--occ-panel', fog: '--occ-canvas' });
+    expect(occSkyTokens('dark', 'twilight'))
+      .toEqual({ sky: '--occ-nav', horizon: '--occ-panel-raised', fog: '--occ-canvas' });
+    // Dark at night by default, and for a theme or a part of the day it does not know.
+    expect(occSkyTokens()).toEqual(occSkyTokens('dark', 'night'));
+    expect(occSkyTokens('sepia', 'noon')).toEqual(occSkyTokens('dark', 'night'));
+    for (const theme of ['dark', 'light']) {
+      for (const phase of SKY_PHASES) {
+        const tokens = occSkyTokens(theme, phase);
+        const sky = occSky(theme, { phase });
+        expect([sky['sky-color'], sky['horizon-color'], sky['fog-color']])
+          .toEqual([tokens.sky, tokens.horizon, tokens.fog].map(token => occColor(token.replace('--occ-', ''), theme)));
+      }
+    }
   });
 });

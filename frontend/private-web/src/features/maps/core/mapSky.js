@@ -46,12 +46,20 @@ const SKY_TOKENS = Object.freeze({
 export const SKY_PHASES = Object.freeze(['day', 'twilight', 'night']);
 
 /**
+ * The palette's tokens of the sky in `theme` ('dark' by default, or 'light') at `phase` of the day (the night's for
+ * anything else): `{ sky, horizon, fog }`. Modelos 3D v2: the aircraft reflect the same sky (aircraft/skyLight.js).
+ */
+export function occSkyTokens(theme = 'dark', phase = 'night') {
+  return SKY_TOKENS[theme === 'light' ? 'light' : 'dark'][SKY_PHASES.includes(phase) ? phase : 'night'];
+}
+
+/**
  * The SkySpecification of the OCC map in `theme` ('dark' by default, or 'light') at `phase` of the day ('day',
  * 'twilight' or 'night'; the night's, M4's sky, for anything else); a new object each call.
  */
 export function occSky(theme = 'dark', { phase = 'night' } = {}) {
   const name = theme === 'light' ? 'light' : 'dark';
-  const tokens = SKY_TOKENS[name][SKY_PHASES.includes(phase) ? phase : 'night'];
+  const tokens = occSkyTokens(name, phase);
   return {
     'sky-color': occColor(tokens.sky, name),
     'horizon-color': occColor(tokens.horizon, name),
