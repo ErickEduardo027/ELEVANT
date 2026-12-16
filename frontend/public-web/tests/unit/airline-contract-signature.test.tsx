@@ -13,7 +13,8 @@ const document: ContractDocumentResponse = { contractId: "c-1", versionId: "v-1"
   validity: { renewalMode: "Automatic", renewalTermMonths: 12, renewalNoticeDays: 30, terminationNoticeDays: 60,
     terminationTerms: null, confirmedAt: "2026-11-03T12:00:00Z" } };
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-const session = { getContractDocument: vi.fn(), downloadContractDocument: vi.fn(), signContract: vi.fn() };
+const session = { getContractDocument: vi.fn(), downloadContractDocument: vi.fn(), signContract: vi.fn(),
+  session: null as null | { actor: { displayName: string } } };
 vi.mock("@/components/auth/AirlineSessionProvider", () => ({ useAirlineSession: () => session }));
 
 beforeEach(() => {
@@ -127,4 +128,20 @@ it("tells a user who cannot sign who signs for the airline (2-N20)", async () =>
   // A refused signature is explained by its code, never by the server title.
   expect(contractProblem(new ElevantApiError({ kind: "http", status: 403, title: "Raw title", code: "signer_required" })))
     .toMatch(/Solo los representantes y los firmantes de su aerolínea firman el contrato/);
+});
+
+it("fills the signer with the signed-in representative, says so, and lets it be corrected", async () => {
+  session.session = { actor: { displayName: "Luis Marte" } };
+  try {
+    render(<AirlineContractSignature versionId="v-1" fileName="CTR-2026-0001.pdf" />);
+    const name = await screen.findByLabelText("Nombre completo de quien firma");
+    expect(name).toHaveValue("Luis Marte");
+    expect(name).toHaveAccessibleDescription("Tomado de su sesión; puede corregirlo.");
+    expect(screen.getByLabelText("Cargo")).toHaveValue("");
+    fireEvent.change(name, { target: { value: "Luis A. Marte" } });
+    expect(name).toHaveValue("Luis A. Marte");
+    expect(screen.queryByText("Tomado de su sesión; puede corregirlo.")).not.toBeInTheDocument();
+  } finally {
+    session.session = null;
+  }
 });

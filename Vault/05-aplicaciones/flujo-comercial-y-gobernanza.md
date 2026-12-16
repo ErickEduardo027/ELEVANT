@@ -121,6 +121,11 @@ La fase pre-operativa (ADR-0025) añade el paso de vigencia después de Finanzas
 definitivo `CTR-{año}-{n}`, la firma dibujada en orden (aerolínea y después AVIAM) y el correo con
 el PDF firmado. Ver [solicitudes, contratos y servicios](../03-dominio/solicitudes-contratos-y-servicios.md).
 
+Desde el 15 de diciembre de 2026, el formulario «Firmar por AVIAM» del cajón del contrato
+([cajón](../../frontend/private-web/src/features/contracts/agreements/ContractDetailDrawer.jsx)) trae el
+nombre completo de la persona con la sesión abierta, con la nota «Tomado de tu sesión; puedes corregirlo.»;
+el portal hace lo mismo con el representante de la aerolínea. El cargo se escribe a mano.
+
 ## Revisión de la solicitud
 
 Contratos trabaja desde una bandeja paginada

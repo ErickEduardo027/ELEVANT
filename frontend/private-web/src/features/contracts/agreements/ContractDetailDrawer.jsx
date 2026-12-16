@@ -9,6 +9,7 @@ import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { contractDocumentMessage } from '../../../services/commercialProblems';
 import { isConflict } from '../../../services/problemMessages';
 import SignaturePad from '../../../components/SignaturePad';
+import { useOptionalAuth } from '../../auth/AuthContext';
 import { contractCodeLabel } from '../requests/requestLabels';
 import { airlineCodeLabel, countLabel, validityRange } from './agreementLabels';
 import ContractLifecyclePanel from './ContractLifecyclePanel';
@@ -66,7 +67,9 @@ const versionWord = document => {
 export default function ContractDetailDrawer({ versionId, canSign = false, canManageLifecycle = false, canSetValidity = false,
   canAmend = false, onOpenDrafts, onClose, onSigned }) {
   const [state, setState] = useState({ status: 'loading' });
-  const [form, setForm] = useState({ signerName: '', signerTitle: '', accepted: false, signatureImagePng: null });
+  // 15 December 2026: whoever signs for AVIAM is the person signed in; the name comes from the session and can be corrected.
+  const sessionName = useOptionalAuth()?.session?.name?.trim() ?? '';
+  const [form, setForm] = useState({ signerName: sessionName, signerTitle: '', accepted: false, signatureImagePng: null });
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const requestId = useRef(null);
@@ -227,7 +230,10 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
               <h3 className="font-semibold">Firmar por AVIAM</h3>
               <label className="grid gap-1">Nombre completo
                 <input value={form.signerName} onChange={event => setForm(current => ({ ...current, signerName: event.target.value }))}
+                  aria-describedby={sessionName && form.signerName === sessionName ? `aviam-signer-hint-${versionId}` : undefined}
                   className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10 dark:bg-surface-dark-card" maxLength={160} /></label>
+              {sessionName && form.signerName === sessionName &&
+                <p id={`aviam-signer-hint-${versionId}`} className="text-xs text-text-secondary-light dark:text-text-secondary-dark">Tomado de tu sesión; puedes corregirlo.</p>}
               <label className="grid gap-1">Cargo
                 <input value={form.signerTitle} onChange={event => setForm(current => ({ ...current, signerTitle: event.target.value }))}
                   className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10 dark:bg-surface-dark-card" maxLength={120} /></label>
