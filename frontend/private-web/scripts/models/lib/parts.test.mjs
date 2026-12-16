@@ -1,12 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { validateModelExtras } from '../../../src/features/maps/aircraft/modelContract.js';
 import {
   chainMatrix, identity4, multiply4, rotationAbout, transformPoint, translationAlong,
 } from '../../../src/features/maps/aircraft/partsMath.js';
+import { FIXTURE_EXTRAS } from './fixture.mjs';
 import { createAnimation, createPiece } from './model.mjs';
 import {
   DEFAULT_BLADES, MAX_KEYS, animationOutput, animationStack, buildParts, countBlades, normalizeProperty, partKind,
-  propertyPattern, reduceKeys, simplifyKeys, stepKeys,
+  propertyPattern, reduceKeys, simplifyKeys, stepKeys, transformParts,
 } from './parts.mjs';
 
 // The moving parts of the v2 models from FlightGear's animations: which steps follow a driver and which are baked,
@@ -68,6 +70,9 @@ describe('keys in t', () => {
     const cover = animation({ type: 'rotate', objects: ['C'], factor: 3, offset: 9, table: [[1, 45], [0.9, 0]],
       axis: [1, 0, 0] });
     expect(stepKeys(cover, [[0, 0], [1, 1]])).toEqual([[0, 0], [0.9, 0], [1, 45]]);
+    // Two rows with one input: SGInterpTable keeps the later, so the output ramps up to it (no jump).
+    const twice = animationOutput({ table: [[0, 0], [0.5, 0], [0.5, 10], [1, 10]] });
+    expect([0.25, 0.5, 0.75].map(twice.at)).toEqual([5, 10, 10]);
   });
 
   it('composes the recipe\'s keys from t to the property with the step\'s table (a door that opens in transit)', () => {
@@ -300,6 +305,88 @@ describe('buildParts', () => {
     expect(mapped.report.warnings).toEqual([]);
     expect(mapped.parts.map(p => [p.name, p.driver, p.chain[0].keys])).toEqual([
       ['FlapL1', 'flap', [[0, 0], [1, -40]]], ['SpoilerL1', 'spoiler', [[0, 0], [1, 50]]],
+    ]);
+  });
+
+  it('hands over parts the model contract takes: a pivot on every step, t strictly increasing, 0 at rest', () => {
+    const { pieces, animations } = scene();
+    // A door that snaps open: two table inputs a ten-millionth apart, one t once rounded.
+    animations.push(animation({ type: 'rotate', objects: ['Hatch'], property: 'gear/gear[1]/position-norm',
+      table: [[0, 0], [0.5, 0], [0.5000001, 10], [1, 10]], center: [3, 0, -2], axis: [0, 1, 0] }));
+    animations.push(animation({ type: 'rotate', objects: ['Latch'], property: 'gear/gear[1]/position-norm',
+      table: [[0, 0], [0.9999999, 10], [1, 0]], center: [3, 2, -2], axis: [0, 1, 0] }));
+    pieces.push(box('Hatch', 'Gear/Hatch', [2.5, -0.5, -2.1], [3.5, 0.5, -2]));
+    pieces.push(box('Latch', 'Gear/Latch', [2.5, 1.5, -2.1], [3.5, 2.5, -2]));
+    const built = buildParts(pieces, animations, { recipe });
+    expect(built.errors).toEqual([]);
+    expect(validateModelExtras({ ...FIXTURE_EXTRAS, parts: built.parts })).toEqual([]);
+    expect(built.parts.find(p => p.name === 'Door').chain[0]).toMatchObject({ op: 'translate', pivot: [0, 0, 0],
+      keys: [[0, -0.05], [0.8, 0], [1, 0]] });
+    expect(built.parts.find(p => p.name === 'Hatch').chain[0].keys)
+      .toEqual([[0, -10], [0.5, -10], [0.500001, 0], [1, 0]]);
+    // A latch that snaps shut in the gear's last ten-millionth: its keys step back from t = 1, the rest pose kept.
+    expect(built.parts.find(p => p.name === 'Latch').chain[0].keys).toEqual([[0, 0], [0.999999, 10], [1, 0]]);
+    expect(() => buildParts(pieces, animations, { recipe: { ...recipe, blades: { Fan: 22.5 } } }))
+      .toThrow(/gives Fan 22.5 blades/);
+    // More than a turn from rest: the contract cannot carry it.
+    animations.push(animation({ type: 'rotate', objects: ['Hatch'], property: 'gear/gear[1]/position-norm',
+      factor: 400, center: [3, 0, -2], axis: [1, 0, 0] }));
+    expect(buildParts(pieces, animations, { recipe }).errors)
+      .toEqual([expect.stringMatching(/^Hatch: turns by 400\.0° from its rest pose, more than the contract's one turn/)]);
+  });
+
+  it('places the parts with their model: pivots scaled and moved, a translation\'s metres scaled', () => {
+    const { pieces, animations } = scene();
+    const { parts } = buildParts(pieces, animations, { recipe });
+    const offset = [0.5, -1.25, 4.1];
+    const scale = 1.2;
+    const placed = transformParts(parts, { offset, scale });
+    const move = p => p.map((value, i) => value * scale + offset[i]);
+    for (const [i, part] of parts.entries()) {
+      if (part.driver === 'spin') {
+        expect(placed[i].pivot).toEqual(move(part.pivot).map(v => Number(v.toFixed(6))));
+        continue;
+      }
+      for (const t of [0, 0.3, 0.85, 1]) {
+        for (const p of [[-4, -1.4, -3.6], [-3, -0.4, -0.9], [1, 2, 3]]) {
+          const expected = move(transformPoint(chainMatrix(part.chain, t), p));
+          const actual = transformPoint(chainMatrix(placed[i].chain, t), move(p));
+          expect(Math.hypot(...actual.map((v, k) => v - expected[k])), `${part.name} at ${t}`).toBeLessThan(1e-5);
+        }
+      }
+    }
+    expect(validateModelExtras({ ...FIXTURE_EXTRAS, parts: placed })).toEqual([]);
+    expect(() => transformParts(parts, { scale: 0 })).toThrow(/cannot place/);
+  });
+
+  it('takes the walker\'s stacks, innermost first, with the centre and axis of the frame each animation is read in', () => {
+    const { pieces, animations } = scene();
+    const nested = piece => [...animationStack(piece, animations)].reverse();
+    const plain = buildParts(pieces, animations, { recipe });
+    const given = buildParts(pieces, animations, { recipe, stacks: nested });
+    expect(given.parts).toEqual(plain.parts);
+    expect(given.pieces.map(p => p.part)).toEqual(plain.pieces.map(p => p.part));
+    // The door's turn read in a sub-model's frame 2 m aft: its hinge goes with that frame.
+    const turn = animations.findIndex(a => a.type === 'rotate' && a.objects.includes('Door'));
+    const framed = buildParts(pieces, animations, { recipe, stacks: piece => nested(piece)
+      .map(index => (index === turn ? { animation: index, center: [-4.4, -3.2, -0.95] } : index)) });
+    expect(plain.parts.find(p => p.name === 'Door').chain[1].pivot[1]).toBe(-1.2);
+    expect(framed.parts.find(p => p.name === 'Door').chain[1].pivot[1]).toBe(-3.2);
+    expect(() => buildParts(pieces, animations, { recipe, stacks: () => [99] })).toThrow(/gave 99 for Fuselage/);
+  });
+
+  it('reads an animation without a property at its starting position, and an expression as 0', () => {
+    const pieces = [box('Probe', 'Probe', [0, 0, 0], [1, 1, 1]), box('Vane', 'Vane', [0, 2, 0], [1, 3, 1])];
+    const animations = [
+      Object.assign(animation({ type: 'rotate', objects: ['Probe'], factor: 2, offset: 1, center: [0, 0, 0],
+        axis: [0, 0, 1] }), { start: 10 }),
+      Object.assign(animation({ type: 'rotate', objects: ['Vane'], factor: 2, offset: 1, center: [0, 2, 0],
+        axis: [0, 0, 1] }), { expression: { op: 'property', value: 'orientation/alpha-deg' } }),
+    ];
+    const { report } = buildParts(pieces, animations);
+    expect(report.baked.map(({ objects, value, output, why }) => ({ objects, value, output, why }))).toEqual([
+      { objects: ['Probe'], value: 10, output: 21, why: 'constant' },
+      { objects: ['Vane'], value: 0, output: 0, why: 'expression' },
     ]);
   });
 });

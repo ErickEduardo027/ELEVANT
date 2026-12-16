@@ -19,19 +19,21 @@
 // the identity there, so what the app draws without the parts is the parked aircraft. Pieces with the same chain share
 // a part; ids 1 … 63 go by driver, then by name.
 
+import { MAX_BLADES, MODEL_BUDGETS, PART_DRIVERS } from '../../../src/features/maps/aircraft/modelContract.js';
 import {
-  CHAIN_DRIVERS, DRIVER_REST, PART_KINDS, SPINNING_KINDS, chainMatrix, identity4, keyValue, multiply4, normalize,
-  rotationAbout, transformDirection, transformPoint, translationAlong,
+  CHAIN_DRIVERS, DRIVER_REST, chainMatrix, identity4, keyValue, multiply4, normalize, rotationAbout,
+  transformDirection, transformPoint, translationAlong,
 } from '../../../src/features/maps/aircraft/partsMath.js';
-import { MAX_PART_ID, pathSegments } from './model.mjs';
+import { pathSegments } from './model.mjs';
 
 /** The drivers of the contract, in the order of the part ids. */
 export const DRIVERS = Object.freeze([...CHAIN_DRIVERS, 'spin']);
 
-/** Limits of the contract: spinning parts, steps of a chain and keys of a step. */
-export const MAX_SPINNING = 12;
-export const MAX_STEPS = 4;
-export const MAX_KEYS = 16;
+/** Limits of the contract (MODEL_BUDGETS): parts, spinning parts, steps of a chain and keys of a step. */
+export const MAX_PARTS = MODEL_BUDGETS.maxParts;
+export const MAX_SPINNING = MODEL_BUDGETS.maxSpinParts;
+export const MAX_STEPS = MODEL_BUDGETS.maxChainSteps;
+export const MAX_KEYS = MODEL_BUDGETS.maxKeysPerStep;
 
 /**
  * The properties that drive a step by themselves, as FlightGear names them (normalizeProperty). The first rule that
@@ -95,11 +97,13 @@ function compileRecipe(recipe) {
 /**
  * How a step follows its property: `{ live: true, driver, input, why }` (input: keys from the driver's t to the
  * property's value) or `{ live: false, value, why }`. `why` is `recipe`, `map` (DRIVER_MAP or SPIN_MAP), `constant` (no
- * property), `static` (the shock absorber), `spin` (a spin no driver follows) or `default`.
+ * property: its starting position, `animation.start`, or 0), `expression` (an <expression>, not evaluated: its output
+ * taken as 0), `static` (the shock absorber), `spin` (a spin no driver follows) or `default`.
  */
 function resolveProperty(animation, rules, recipe) {
+  if (animation.expression) return { live: false, value: 0, why: 'expression' };
   const property = normalizeProperty(animation.property);
-  if (!property) return { live: false, value: 0, why: 'constant' };
+  if (!property) return { live: false, value: Number.isFinite(animation.start) ? animation.start : 0, why: 'constant' };
   const bake = rules.bake.find(rule => rule.test.test(property));
   if (bake) return { live: false, value: bake.value, why: 'recipe' };
   const mapped = rules.driverMap.find(rule => rule.test.test(property));
@@ -116,12 +120,13 @@ function resolveProperty(animation, rules, recipe) {
 
 /**
  * The output of an animation for a value of its property, as FlightGear reads it: the interpolation table when there
- * is one (factor, offset and clip ignored, the ends held), else clip(value · factor + offset, min, max). With the
- * property values at which the output bends (`breaks`).
+ * is one (factor, offset and clip ignored, the ends held; SGInterpTable keeps its entries in a map, so of two entries
+ * with one input the later wins), else clip(value · factor + offset, min, max). With the property values at which the
+ * output bends (`breaks`).
  */
 export function animationOutput(animation) {
   const table = Array.isArray(animation.table) && animation.table.length > 0
-    ? [...animation.table].sort((a, b) => a[0] - b[0]) : null;
+    ? [...new Map(animation.table.map(([input, output]) => [input, output]))].sort((a, b) => a[0] - b[0]) : null;
   if (table) return { at: value => keyValue(table, value), breaks: table.map(([input]) => input) };
   const factor = animation.factor ?? 1;
   const offset = animation.offset ?? 0;
@@ -386,11 +391,21 @@ export function countBlades(pieces, pivot, axis) {
 const round = (value, digits) => Number(value.toFixed(digits)) + 0;
 const roundVector = (vector, digits) => vector.map(value => round(value, digits));
 
-// The contract's form of a step: a micrometre for the pivot, 1e-7 of the axis, 1e-5 of a degree or metre, 1e-6 of t.
-const contractStep = ({ op, pivot, axis, keys }) => ({
-  op, ...(op === 'rotate' ? { pivot: roundVector(pivot, 6) } : {}), axis: roundVector(axis, 7),
-  keys: keys.map(([t, value]) => [round(t, 6), round(value, 5)]),
-});
+// The contract's form of a step: a micrometre for the pivot (the origin for a translation, which it does not move),
+// 1e-7 of the axis, 1e-5 of a degree or metre and 1e-6 of t. Its t must increase strictly: a key that the rounding
+// puts on its predecessor's t goes a millionth later (a steep stretch stays steep), and should that pass t = 1, the
+// last keys a millionth earlier each. The keys at t 0 and 1, and so the rest value, stay where they were.
+function contractStep({ op, pivot, axis, keys }) {
+  const out = keys.map(([t, value]) => [round(t, 6), round(value, 5)]);
+  for (let i = 1; i < out.length; i += 1) {
+    if (out[i][0] <= out[i - 1][0]) out[i][0] = round(out[i - 1][0] + 1e-6, 6);
+  }
+  if (out.length > 0 && out[out.length - 1][0] > 1) {
+    out[out.length - 1][0] = 1;
+    for (let i = out.length - 2; i >= 0 && out[i][0] >= out[i + 1][0]; i -= 1) out[i][0] = round(out[i + 1][0] - 1e-6, 6);
+  }
+  return { op, pivot: op === 'rotate' ? roundVector(pivot, 6) : [0, 0, 0], axis: roundVector(axis, 7), keys: out };
+}
 
 // What groups pieces into one part: the same driver and the same steps (or spin).
 const signature = entry => JSON.stringify(entry.driver === 'spin'
@@ -435,32 +450,45 @@ const describeAnimation = (animation, index) => `${animation.xml}#${animation.or
  *   bake       { property: value }: steps fixed at that value of their property, even when a driver could follow them;
  *   staticCompression  the shock absorbers' property value on the ground (0, as modelled, by default);
  *   blades     { object name: blades } of a spinning part; kinds { object name: kind }.
- * Property names may use `*` for any run of characters within a path segment.
+ * Property names may use `*` for any run of characters within a path segment. Other options: `maxParts` and
+ * `maxSpinning` (the contract's budgets by default), and `stacks`, `(piece, i) => [...]`, the animations above
+ * pieces[i] innermost first as SimGear nests them (the walker's animationStacks), each an index into `animations` or
+ * `{ animation, center, axis }` with the centre and axis SimGear reads in the frame of the node it wraps
+ * (placeAnimation); by default animationStack nests them from the pieces' paths and the animations' objects.
  *
  * Returns `{ pieces, parts, report, errors }`: new pieces posed at rest with their part ids (the input is untouched),
  * the contract's parts by id, what was made, baked, ignored and frozen and why, and the readable faults that must stop
  * the build (empty when none).
  */
 export function buildParts(pieces, animations, options = {}) {
-  const { recipe = {}, maxParts = MAX_PART_ID, maxSpinning = MAX_SPINNING } = options;
+  const { recipe = {}, maxParts = MAX_PARTS, maxSpinning = MAX_SPINNING } = options;
   const rules = compileRecipe(recipe);
   const errors = [];
   const warnings = [];
   const baked = new Map();
   const ignored = new Map();
 
-  const resolved = animations.map((animation, index) => {
+  // An animation as a piece sees it: its centre and axis are its own unless the stack gives those SimGear reads in the
+  // frame of the node it wraps (options.stacks); once per animation and frame.
+  const resolvedOnce = new Map();
+  const resolve = (index, center, axis) => {
+    const key = JSON.stringify([index, center, axis]);
+    if (!resolvedOnce.has(key)) resolvedOnce.set(key, resolveAnimation(animations[index], index, center, axis));
+    return resolvedOnce.get(key);
+  };
+
+  function resolveAnimation(animation, index, center, axisIn) {
     const type = animation.type === 'knob' ? 'rotate' : animation.type === 'slider' ? 'translate' : animation.type;
     if (UNSUPPORTED.has(type)) return { type, unsupported: true };
     if (!TRANSFORMS.has(type)) return { type, skip: true };
-    if (!animation.axis || !(Math.hypot(...animation.axis) > 0)) {
+    if (!axisIn || !(Math.hypot(...axisIn) > 0)) {
       warnings.push(`${describeAnimation(animation, index)}: no axis, ignored`);
       return { type, skip: true };
     }
     const how = resolveProperty({ ...animation, type }, rules, recipe);
-    const axis = normalize(animation.axis);
-    const pivot = animation.center ?? [0, 0, 0];
-    if (!animation.center && type !== 'translate') {
+    const axis = normalize(axisIn);
+    const pivot = center ?? [0, 0, 0];
+    if (!center && type !== 'translate') {
       warnings.push(`${describeAnimation(animation, index)}: no center, turned about the origin`);
     }
     if (type === 'spin') {
@@ -489,40 +517,54 @@ export function buildParts(pieces, animations, options = {}) {
       const op = type;
       return { type, live: true, how, step: { op, driver: how.driver, pivot, axis, keys } };
     }
-    const value = animationOutput(animation).at(how.value);
+    const value = how.why === 'expression' ? 0 : animationOutput(animation).at(how.value);
     const matrix = type === 'rotate' ? rotationAbout(pivot, axis, value) : translationAlong(axis, value);
     return { type, live: false, how, value, matrix };
-  });
+  }
+
+  // The animations above a piece, innermost first, each with the centre and axis it is read with.
+  const aboveOf = (piece, i) => {
+    const given = options.stacks ? options.stacks(piece, i) : [...animationStack(piece, animations)].reverse();
+    if (!Array.isArray(given)) throw new Error(`parts: options.stacks gave no list for ${piece.name}`);
+    return given.map(item => {
+      const index = typeof item === 'number' ? item : item?.animation;
+      if (!Number.isInteger(index) || index < 0 || index >= animations.length) {
+        throw new Error(`parts: options.stacks gave ${JSON.stringify(item)} for ${piece.name}, not an animation`);
+      }
+      const own = animations[index];
+      return { index, center: item?.center ?? own.center ?? null, axis: item?.axis ?? own.axis ?? null };
+    });
+  };
 
   // What every piece's stack of animations makes of it, once per distinct stack.
   const stacks = new Map();
-  const stackOf = piece => {
-    const indices = animationStack(piece, animations);
-    const key = indices.join(',');
-    if (!stacks.has(key)) stacks.set(key, { key, indices, ...composeStack(indices) });
+  const stackOf = (piece, i) => {
+    const above = aboveOf(piece, i);
+    const key = JSON.stringify(above);
+    if (!stacks.has(key)) stacks.set(key, { key, ...composeStack(above) });
     return stacks.get(key);
   };
 
-  function composeStack(indices) {
+  function composeStack(above) {
     let matrix = identity4();
     let live = [];
     const sources = [];
-    for (const index of [...indices].reverse()) {
-      const entry = resolved[index];
+    for (const { index, center, axis } of above) {
+      const entry = resolve(index, center, axis);
       if (entry.skip) continue;
       if (entry.unsupported) {
-        sources.push({ index, unsupported: true });
+        sources.push({ index, unsupported: true, entry });
         continue;
       }
       if (!entry.live) {
-        sources.push({ index, live: false });
+        sources.push({ index, live: false, entry });
         if (isIdentity(entry.matrix)) continue;
         live = live.map(step => conjugate(step, entry.matrix));
         matrix = multiply4(entry.matrix, matrix);
         continue;
       }
-      sources.push({ index, live: true });
-      live.push({ ...entry.step, animation: index });
+      sources.push({ index, live: true, entry });
+      live.push({ ...entry.step, animation: index, kind: entry.how.kind });
     }
     const drivers = [...new Set(live.map(step => step.driver))];
     if (drivers.length > 1 || live.filter(step => step.op === 'spin').length > 1) {
@@ -531,9 +573,7 @@ export function buildParts(pieces, animations, options = {}) {
         + `${which.join('; ')}; bake one in the recipe` };
     }
     if (live.length === 0) return { matrix, sources, driver: null };
-    if (drivers[0] === 'spin') {
-      return { matrix, sources, driver: 'spin', spin: live[0], kindHint: resolved[live[0].animation].how.kind ?? null };
-    }
+    if (drivers[0] === 'spin') return { matrix, sources, driver: 'spin', spin: live[0], kindHint: live[0].kind ?? null };
     const driver = drivers[0];
     const rest = DRIVER_REST[driver];
     const restMatrix = chainMatrix(chainOf(live), rest);
@@ -553,12 +593,17 @@ export function buildParts(pieces, animations, options = {}) {
       return { matrix: multiply4(restMatrix, matrix), sources, error: `has ${steps.length} live steps (at most `
         + `${MAX_STEPS} after merging the steps on one line)` };
     }
+    const turns = steps.flatMap(step => (step.op === 'rotate' ? step.keys.map(([, value]) => Math.abs(value)) : []));
+    if (turns.some(value => value > 360 + 1e-6)) {
+      return { matrix: multiply4(restMatrix, matrix), sources, error: `turns by ${Math.max(...turns).toFixed(1)}° from `
+        + 'its rest pose, more than the contract\'s one turn; bake it in the recipe' };
+    }
     return { matrix: multiply4(restMatrix, matrix), sources, driver, steps, notes };
   }
 
   // Every piece: its stack, and its geometry posed at rest.
-  const posed = pieces.map(piece => {
-    const stack = stackOf(piece);
+  const posed = pieces.map((piece, i) => {
+    const stack = stackOf(piece, i);
     return { piece, stack, positions: transformPositions(piece.positions, stack.matrix) };
   });
 
@@ -568,7 +613,7 @@ export function buildParts(pieces, animations, options = {}) {
     if (stack.error) errors.push(`${objects.slice(0, 6).join(', ')}${objects.length > 6 ? '…' : ''}: ${stack.error}`);
     for (const source of stack.sources) {
       const animation = animations[source.index];
-      const entry = resolved[source.index];
+      const { entry } = source;
       const target = source.unsupported ? ignored : source.live ? null : baked;
       if (!target) continue;
       const key = source.index;
@@ -595,7 +640,7 @@ export function buildParts(pieces, animations, options = {}) {
     const names = [...new Set(entries.map(({ piece }) => piece.name))].sort();
     const override = names.map(name => recipe.kinds?.[name]).find(Boolean);
     const kind = override ?? partKind(stack.driver, names, stack.kindHint ?? null);
-    if (!PART_KINDS.includes(kind) || SPINNING_KINDS.includes(kind) !== (stack.driver === 'spin')) {
+    if (!Object.hasOwn(PART_DRIVERS, kind) || !PART_DRIVERS[kind].includes(stack.driver)) {
       errors.push(`${names[0]}: the kind ${kind} does not fit a part of the ${stack.driver} driver`);
     }
     const size = boxDiagonal(entries.map(({ positions }) => ({ positions })));
@@ -624,16 +669,21 @@ export function buildParts(pieces, animations, options = {}) {
   const contractParts = parts.map((part, i) => {
     const id = i + 1;
     for (const entry of part.entries) entry.part = id;
+    // The contract wants a name: the first of its objects that has one.
+    part.name = part.names.find(name => typeof name === 'string' && name.trim() !== '') ?? `part ${id}`;
     if (part.driver !== 'spin') {
-      return { id, name: part.names[0], kind: part.kind, driver: part.driver, chain: part.stack.steps.map(contractStep) };
+      return { id, name: part.name, kind: part.kind, driver: part.driver, chain: part.stack.steps.map(contractStep) };
     }
     const { pivot, axis } = part.stack.spin;
-    const fromRecipe = part.names.map(name => recipe.blades?.[name]).find(Number.isFinite);
+    const fromRecipe = part.names.map(name => recipe.blades?.[name]).find(value => value !== undefined);
+    if (fromRecipe !== undefined && !(Number.isInteger(fromRecipe) && fromRecipe >= 1 && fromRecipe <= MAX_BLADES)) {
+      throw new Error(`parts: the recipe gives ${part.name} ${fromRecipe} blades, not a whole number 1 … ${MAX_BLADES}`);
+    }
     const counted = fromRecipe ?? countBlades(part.entries.map(({ positions, piece }) => ({ positions,
       indices: piece.indices })), pivot, axis);
     const blades = fromRecipe ?? counted ?? DEFAULT_BLADES[part.kind] ?? DEFAULT_BLADES.fan;
     part.blades = { blades, how: fromRecipe ? 'recipe' : counted ? 'counted' : 'default' };
-    return { id, name: part.names[0], kind: part.kind, driver: 'spin', pivot: roundVector(pivot, 6),
+    return { id, name: part.name, kind: part.kind, driver: 'spin', pivot: roundVector(pivot, 6),
       axis: roundVector(axis, 7), blades };
   });
 
@@ -643,7 +693,7 @@ export function buildParts(pieces, animations, options = {}) {
   const report = {
     byDriver,
     parts: parts.map((part, i) => ({
-      id: i + 1, name: part.names[0], kind: part.kind, driver: part.driver, objects: part.names,
+      id: i + 1, name: part.name, kind: part.kind, driver: part.driver, objects: part.names,
       steps: part.driver === 'spin' ? 0 : part.stack.steps.length,
       ...(part.blades ? { blades: part.blades.blades, bladesFrom: part.blades.how } : {}),
       ...(part.stack.notes?.length ? { notes: part.stack.notes } : {}),
@@ -651,7 +701,30 @@ export function buildParts(pieces, animations, options = {}) {
     baked: listOf(baked),
     ignored: listOf(ignored),
     frozen,
-    warnings,
+    // An animation read in several frames speaks once.
+    warnings: [...new Set(warnings)],
   };
-  return { pieces: outPieces, parts: contractParts, report, errors };
+  return { pieces: outPieces, parts: contractParts, report, errors: [...new Set(errors)] };
+}
+
+/**
+ * The parts placed with their model: every pivot scaled by `scale` about the origin, then moved by `offset`; the
+ * metres of a translation scaled; degrees and axes as they were. For the build's last placing of a model (modelContract:
+ * centred on its span and length, the ground at z = 0 with the gear down), applied to the pieces' positions alike.
+ */
+export function transformParts(parts, { offset = [0, 0, 0], scale = 1 } = {}) {
+  if (!(Number.isFinite(scale) && scale > 0) || !Array.isArray(offset) || offset.length !== 3
+    || !offset.every(Number.isFinite)) {
+    throw new Error(`parts: cannot place the parts by ${JSON.stringify(offset)} and scale ${scale}`);
+  }
+  const place = point => point.map((value, i) => round(value * scale + offset[i], 6));
+  return parts.map(part => (part.driver === 'spin'
+    ? { ...part, pivot: place(part.pivot), axis: [...part.axis] }
+    : {
+      ...part,
+      chain: part.chain.map(step => ({
+        op: step.op, pivot: step.op === 'rotate' ? place(step.pivot) : [0, 0, 0], axis: [...step.axis],
+        keys: step.keys.map(([t, value]) => [t, step.op === 'translate' ? round(value * scale, 5) : value]),
+      })),
+    }));
 }
