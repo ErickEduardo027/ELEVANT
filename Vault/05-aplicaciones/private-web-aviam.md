@@ -2780,12 +2780,18 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
   dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atendía
   a las tareas largas, y desde «Siempre fluido» (9 de diciembre de 2026) oye
-  también los cuadros. El orden es: modelo L1 en vez del L2,
-  sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
+  también los cuadros. El orden es: modelo L1 en vez del L2, modelos en
+  Lambert en vez de PBR, sin sombras ni líneas de caída, sin cielo,
+  `pixelRatio` 1 y menos teselas. La
   calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
   3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
-  (Intel UHD o similar) el seguimiento arranca ya con el L1 y `pixelRatio` 1, y
-  sube si sobra. Las lecturas del panel se refrescan cuatro veces por segundo.
+  (Intel UHD o similar) el seguimiento arranca ya con el L1 en Lambert, luego
+  cede el `pixelRatio`, y sube si sobra; fuera del seguimiento esa GPU dibuja
+  los modelos en Lambert. El paso a Lambert (y la vuelta a PBR) espera a que
+  sus programas estén compilados: ningún cuadro se detiene a compilar (Modelos
+  3D v2, 16 de diciembre de 2026, rama `feat/modelos-v2-render`, sin
+  desplegar; antes la GPU integrada arrancaba con el L1 y `pixelRatio` 1).
+  Las lecturas del panel se refrescan cuatro veces por segundo.
   Al seguir en la rampa, los demás aviones se siguen dibujando; antes
   desaparecían y el doble clic no tenía a qué apuntar. Si el avión está a más
   de 5 km, la cámara salta a la órbita sin el vuelo de entrada, porque ese
@@ -2876,6 +2882,29 @@ usan modelos de terceros» para los modelos 3D.
   aviones de AVIAM llevan librea; el resto del tráfico conserva su color tenue
   y el elegido su acento, y la leyenda lo dice en 3D (nota del 28 de noviembre
   en ADR-0043). En L1 las sombras siguen con el modelo procedural.
+- **Sombreado (Modelos 3D v2, 16 de diciembre de 2026, rama
+  `feat/modelos-v2-render`, sin desplegar).** Los modelos L1 y L2 se dibujan
+  con el material PBR de three (`MeshStandardMaterial`) con la misma librea:
+  la pintura es un barniz brillante, el cristal de la cabina casi un espejo y
+  las partes oscuras metal gastado. Reflejan un cielo de tres bandas (cénit,
+  horizonte y suelo) con los colores del cielo del mapa en su tema y su hora, a
+  media saturación
+  ([`skyLight.js`](../../frontend/private-web/src/features/maps/aircraft/skyLight.js));
+  no hay mapa de entorno (ni PMREM ni RoomEnvironment), así que la CSP no
+  cambia. La capa usa el tone mapping Neutral de three con exposición 1, que
+  solo moldea los materiales PBR de los modelos. Las luces, los halos, las
+  etiquetas, las líneas, los anillos, las sombras, el tráfico procedural
+  lejano, el nivel Lambert y el avión detallado procedural (el de los tipos
+  sin modelo, o mientras su modelo carga) quedan fuera de él y conservan su
+  color. El reflejo de los modelos usa el ojo real de cada cámara: la capa
+  pone toda la transformación en la proyección y three apuntaba la vista al
+  origen del marco, no al ojo. El avión detallado procedural no refleja el
+  cielo y sigue con la vista de antes. El sol sube un poco (2,1 → 2,2 de día
+  y 1,9 → 2,0 de noche). Una prueba numérica sigue el camino de color de three
+  y comprueba dos cosas. De día, el lado soleado de cada librea queda a menos
+  de 6 (CIEDE2000) de su color de paleta. De noche, queda a menos de 6 del
+  aspecto de antes. Nada de esto acredita una revisión visual en la GPU real
+  ni un despliegue.
 - **«Créditos y licencias».** Al final de la atribución de cada mapa OCC hay
   un enlace que abre un diálogo
   ([`MapCreditsDialog.jsx`](../../frontend/private-web/src/features/maps/ui/MapCreditsDialog.jsx),
