@@ -42,6 +42,22 @@ describe('StandTurnaround (owner request of 2026-11-15)', () => {
     expect(fact('next')).toHaveTextContent(/ZZ500 · llega \d\d:\d\d · en 120 min/);
   });
 
+  it('«Agente» names the agents assigned to the flight first, then who covers the stand (hallazgo 2)', () => {
+    const agentOf = position => {
+      cleanup();
+      render(<StandTurnaround position={position} />);
+      return screen.getByTestId('stand-turnaround').querySelector('[data-fact="agent"] dd').textContent;
+    };
+    const assigned = agents => ({ ...occupied, display: { ...occupied.display, visit: { ...occupied.display.visit,
+      agents: agents.map(displayName => ({ displayName, employeeNumber: 'DEV-RA-001', assignmentRole: 'RampAgent' })) } } });
+    // Assigned and covering differ: the assigned agents, then «Cubre» with who covers the stand.
+    expect(agentOf(assigned(['Elena Soto']))).toBe('Elena Soto · Cubre Marta');
+    // The agent who covers the stand is the one assigned: named once.
+    expect(agentOf(assigned(['Marta']))).toBe('Marta');
+    // Nobody assigned and nobody covering: said in words, never an empty field.
+    expect(agentOf({ ...assigned([]), coveredBy: [] })).toBe('Sin agente asignado');
+  });
+
   it('«Agente» is who covers the visit (N26): the aircraft on the stand now, the one to come at its chocks', () => {
     const agentOf = position => {
       cleanup();
@@ -51,7 +67,7 @@ describe('StandTurnaround (owner request of 2026-11-15)', () => {
     const live = (now, visit) => ({ live: true, now, visit, ended: [], upcoming: [], windows: [] });
     const marta = { name: 'Marta', isReinforcement: false };
     // Her coverage ended: nobody covers the aircraft on the stand, whatever the names of the day say.
-    expect(agentOf({ ...occupied, display: { ...occupied.display, coverage: live([], []) } })).toBe('Sin agente');
+    expect(agentOf({ ...occupied, display: { ...occupied.display, coverage: live([], []) } })).toBe('Sin agente asignado');
     // The flight to come: who covers the stand when it gets there, not who covers it now.
     const coming = { ...occupied.display, state: 'planned', coverage: live([marta], [{ name: 'Luis Peña', isReinforcement: false }]) };
     expect(agentOf({ ...occupied, coveredBy: ['Marta', 'Luis Peña'], display: coming })).toBe('Luis Peña');

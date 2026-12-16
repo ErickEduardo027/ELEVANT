@@ -839,9 +839,10 @@ export type GetFinancialDocumentOptions = Omit<ElevantRequestInit, "body" | "met
 export type GetHumanResourcesReportOptions = Omit<ElevantRequestInit, "body" | "method">;
 /**
  * A positions board read. `includeCoverage` also asks for each stand's coverage windows of the day (`coverage`: agent,
- * start, end and whether it is a reinforcement, N26); without it the parameter stays out of the URL.
+ * start, end and whether it is a reinforcement, N26), and `includeAgents` the ramp agents assigned to each turnaround
+ * (`agents`: name, employee number and role, hallazgo 2); without them the parameters stay out of the URL.
  */
-export type GetOccPositionsOptions = GetHumanResourcesReportOptions & { includeCoverage?: boolean };
+export type GetOccPositionsOptions = GetHumanResourcesReportOptions & { includeCoverage?: boolean; includeAgents?: boolean };
 /**
  * A coverage board read (G1). `includeAssignment` also asks when and by whom OCC assigned each coverage
  * (`assignedAt`, `assignedByName`) and each stand's open coverages (`coverages`); `includeReleased` does the same and adds
@@ -3647,10 +3648,22 @@ function isDepartmentNotificationListResponse(value: unknown): value is Departme
 
 const OCC_POSITION_STATUSES = new Set<string>(["available", "planned", "occupied"]);
 
-function isOccPositionTurnaround(value: unknown): boolean {
+/** One ramp agent assigned to a turnaround of the positions board (hallazgo 2). */
+function isOccPositionAgent(value: unknown): boolean {
+  return isRecord(value) && hasOnlyKeys(value, ["displayName", "employeeNumber", "assignmentRole"]) &&
+    isNonEmptyString(value.displayName) && isNonEmptyString(value.employeeNumber) && isNonEmptyString(value.assignmentRole);
+}
+
+/**
+ * A turnaround of the positions board. `agents` says whether the read asked for the assigned agents (hallazgo 2): only
+ * then may it carry them, and even then an API that ignores the parameter answers without.
+ */
+function isOccPositionTurnaround(value: unknown, agents = false): boolean {
   return isRecord(value) && hasOnlyKeys(value, ["turnaroundId", "operationCode", "airlineName", "aircraftRegistration",
       "arrivalFlightNumber", "departureFlightNumber", "arrivalScheduledAt", "arrivedAt", "departureScheduledAt",
-      "assignedFrom", "status", "isDemo"]) && isDemoMark(value.isDemo) &&
+      "assignedFrom", "status", "isDemo", ...(agents ? ["agents"] : [])]) && isDemoMark(value.isDemo) &&
+    (value.agents === undefined || (Array.isArray(value.agents) && value.agents.length <= 50 &&
+      value.agents.every(isOccPositionAgent))) &&
     isUuid(value.turnaroundId) && isNonEmptyString(value.operationCode) && isNonEmptyString(value.airlineName) &&
     isOptionalNullable(value.aircraftRegistration, isNonEmptyString) && isOptionalNullable(value.arrivalFlightNumber, isNonEmptyString) &&
     isOptionalNullable(value.departureFlightNumber, isNonEmptyString) && isOptionalNullable(value.arrivalScheduledAt, isDateTimeOffset) &&
@@ -3669,11 +3682,13 @@ function isOccPositionCoverage(value: unknown): boolean {
  * A positions board. `coverage` says whether the read asked for the coverage windows (N26): only then may a stand carry
  * them, and even then an API that ignores the parameter answers without.
  */
-function isOccPositionBoard(value: unknown, stationId?: string, coverage = false): value is OccPositionBoardResponse {
+function isOccPositionBoard(value: unknown, stationId?: string, coverage = false, agents = false):
+  value is OccPositionBoardResponse {
+  const turnaround = (item: unknown) => isOccPositionTurnaround(item, agents);
   return isRecord(value) && hasOnlyKeys(value, ["stationId", "stationCode", "operationDate", "asOf", "positions", "unassigned", "canAssign"]) &&
     isUuid(value.stationId) && (stationId === undefined || value.stationId.toLowerCase() === stationId) &&
     isNonEmptyString(value.stationCode) && isDateOnly(value.operationDate) && isDateTimeOffset(value.asOf) &&
-    typeof value.canAssign === "boolean" && Array.isArray(value.unassigned) && value.unassigned.every(isOccPositionTurnaround) &&
+    typeof value.canAssign === "boolean" && Array.isArray(value.unassigned) && value.unassigned.every(turnaround) &&
     Array.isArray(value.positions) && value.positions.every(position => isRecord(position) &&
       hasOnlyKeys(position, ["standId", "code", "terminalCode", "standType", "status", "turnarounds", "latitude", "longitude",
         "hasBoardingBridge", "isRemote", "maxAircraftSize", "cancelledBy", "narrowbodyOnly", "coveredBy", "requiredPermits",
@@ -3689,7 +3704,7 @@ function isOccPositionBoard(value: unknown, stationId?: string, coverage = false
       (position.latitude == null) === (position.longitude == null) &&
       isUuid(position.standId) && isNonEmptyString(position.code) && isOptionalNullable(position.terminalCode, isNonEmptyString) &&
       isOptionalNullable(position.standType, isNonEmptyString) && typeof position.status === "string" &&
-      OCC_POSITION_STATUSES.has(position.status) && Array.isArray(position.turnarounds) && position.turnarounds.every(isOccPositionTurnaround));
+      OCC_POSITION_STATUSES.has(position.status) && Array.isArray(position.turnarounds) && position.turnarounds.every(turnaround));
 }
 
 const AIRCRAFT_SIZES = new Set<string>(["Narrowbody", "Widebody"]);
@@ -8166,13 +8181,19 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
     async getOccPositions(stationId: string, date: string, options?: GetOccPositionsOptions) {
       const station = validatedUuid(stationId, "stationId");
       if (!isDateOnly(date)) throw new TypeError("date must be an ISO date.");
-      const { includeCoverage, ...init } = options ?? {};
+      const { includeCoverage, includeAgents, ...init } = options ?? {};
       if (includeCoverage !== undefined && typeof includeCoverage !== "boolean")
         throw new TypeError("includeCoverage must be a boolean.");
-      // Without coverage the parameter stays out of the URL, as older clients send it (N26).
-      const query = includeCoverage ? { stationId: station, date, includeCoverage: true } : { stationId: station, date };
+      if (includeAgents !== undefined && typeof includeAgents !== "boolean")
+        throw new TypeError("includeAgents must be a boolean.");
+      // Without them the parameters stay out of the URL, as older clients send it (N26, hallazgo 2).
+      const query = {
+        stationId: station, date, ...(includeCoverage ? { includeCoverage: true } : {}),
+        ...(includeAgents ? { includeAgents: true } : {}),
+      };
       const result = await execute(getGetOccPositionsUrl(query), { ...init, method: "GET" }, true);
-      if (!isOccPositionBoard(result.data, station, includeCoverage === true)) throw malformedResponse(result.status);
+      if (!isOccPositionBoard(result.data, station, includeCoverage === true, includeAgents === true))
+        throw malformedResponse(result.status);
       return result.data;
     },
     async recordOccArrival(turnaroundId: string,

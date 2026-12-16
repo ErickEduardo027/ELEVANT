@@ -494,6 +494,24 @@ internal sealed partial class EfOccPositionStore(ElevantDbContext context, IActo
         var departed = (await StandAvailability.PushedBackTurnarounds(context).Where(id => ids.Contains(id))
             .ToArrayAsync(cancellationToken)).ToHashSet();
         var occupying = assignments.Where(item => !departed.Contains(item.TurnaroundId)).ToArray();
+        // Hallazgo 2 (15 December 2026): who is assigned to each turnaround's operation, the same source as planning.
+        var agents = ids.Length == 0
+            ? Array.Empty<(long TurnaroundId, OccPositionAgentData Agent)>().ToLookup(item => item.TurnaroundId, item => item.Agent)
+            : (await (from operation in context.GroundOperations.AsNoTracking()
+                      join assignment in context.OperationAgentAssignments.AsNoTracking()
+                          on operation.Id equals assignment.GroundOperationId
+                      join agent in context.RampAgents.AsNoTracking() on assignment.RampAgentId equals agent.Id
+                      join person in context.Persons.AsNoTracking() on agent.PersonId equals person.Id
+                      where ids.Contains(operation.TurnaroundId) && assignment.ReleasedAt == null
+                      orderby person.FirstName, person.LastName, agent.PublicId
+                      select new
+                      {
+                          operation.TurnaroundId, Name = (person.FirstName + " " + person.LastName).Trim(),
+                          agent.EmployeeNumber, assignment.AssignmentRole,
+                      })
+                .ToArrayAsync(cancellationToken))
+            .ToLookup(item => item.TurnaroundId,
+                item => new OccPositionAgentData(item.Name, item.EmployeeNumber, item.AssignmentRole));
 
         OccPositionTurnaroundData Map(long id)
         {
@@ -503,7 +521,8 @@ internal sealed partial class EfOccPositionStore(ElevantDbContext context, IActo
             return new OccPositionTurnaroundData(turnaround.PublicId, turnaround.OperationCode, turnaround.Airline,
                 turnaround.AircraftRegistration, arrival?.FlightNumber, departure?.FlightNumber, arrival?.ScheduledAt,
                 arrival?.ActualAt, departure?.ScheduledAt, assignmentOf.GetValueOrDefault(id)?.AssignedFrom,
-                turnaround.CurrentStatus.ToString(), DemoFlightGroups.Mark(turnaround.ExternalProvider));
+                turnaround.CurrentStatus.ToString(), DemoFlightGroups.Mark(turnaround.ExternalProvider),
+                agents[id].ToArray());
         }
 
         var occupiedNow = occupying.Select(item => new OccupiedStand(item.StandId,

@@ -143,6 +143,17 @@ describe('mapOccupancyToRampPositions with OCC locations (ADR-0027)', () => {
   const stand = (code, extra = {}) => ({ standId: `id-${code}`, code, terminalCode: 'A', standType: 'Contact', status: 'available',
     turnarounds: [], ...extra });
 
+  it('keeps the agents assigned to each turnaround (hallazgo 2), and none from an older API', () => {
+    const turnaround = (id, extra = {}) => ({ turnaroundId: id, operationCode: id, airlineName: 'Demo Air', status: 'Planned',
+      ...extra });
+    const [mapped] = mapOccupancyToRampPositions(reference, { positions: [stand('A01', { status: 'planned', turnarounds: [
+      turnaround('t-1', { agents: [{ displayName: 'Elena Soto', employeeNumber: 'DEV-RA-001', assignmentRole: 'RampAgent' }] }),
+      turnaround('t-2'),
+    ] })] });
+    expect(mapped.turnarounds[0].agents[0].displayName).toBe('Elena Soto');
+    expect(mapped.plannedTurnarounds.map(item => item.agents)).toEqual([['Elena Soto'], []]);
+  });
+
   it('prefers the coordinates OCC saved and marks the source', () => {
     const [placed] = mapOccupancyToRampPositions(reference, { positions: [stand('A01', { latitude: 18.6, longitude: -68.4 })] });
     expect(placed).toMatchObject({ id: 'A1', latitude: 18.6, longitude: -68.4, locationSource: 'occ' });

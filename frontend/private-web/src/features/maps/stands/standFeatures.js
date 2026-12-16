@@ -10,6 +10,7 @@ import { standPaint } from './standLayers';
 import { observedAircraftName } from './standObservations';
 import {
   STILL_BELOW_MS, coverageInitials, displayFromStatus, floorToMinute, minutesUntil, standCoverageNames, standStateOf,
+  visitAssignedNames,
 } from './standModel';
 
 // The stands of a screen as the GeoJSON of the stand layers (stands/standLayers.js): the polygons with their state,
@@ -110,7 +111,10 @@ function timeLine(stand, { t, clock, now }) {
     const verb = onStand ? 'departs' : 'arrives';
     if (Number.isFinite(at)) time = minutes > 0 ? t(`stand.${verb}In`, { time: clock(at), minutes }) : t(`stand.${verb}`, { time: clock(at) });
   }
-  const line = [time, coverageInitials(standCoverageNames(stand.position))].filter(Boolean).join(SEPARATOR);
+  // Hallazgo 2: the agents assigned to the flight shown come first; without them, who covers the stand.
+  const assigned = stand.display.visit != null ? visitAssignedNames(stand.position) : [];
+  const names = assigned.length > 0 ? assigned : standCoverageNames(stand.position);
+  const line = [time, coverageInitials(names)].filter(Boolean).join(SEPARATOR);
   return line === '' ? null : line;
 }
 

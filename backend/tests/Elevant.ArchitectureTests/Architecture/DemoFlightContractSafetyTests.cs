@@ -116,10 +116,12 @@ public sealed class DemoFlightContractSafetyTests
             Assert.NotNull(mark);
             Assert.Equal(typeof(bool?), mark.PropertyType);
             Assert.Equal(JsonIgnoreCondition.WhenWritingNull, mark.GetCustomAttribute<JsonIgnoreAttribute>()?.Condition);
-            // The last parameter with a default: every caller that never heard of demo flights still compiles.
-            var parameter = type.GetConstructors().Single().GetParameters()[^1];
-            Assert.Equal(((string?)"IsDemo", true, (object?)null),
-                (parameter.Name, parameter.HasDefaultValue, parameter.DefaultValue));
+            // A parameter with a default, as every one after it (the positions board added `Agents`, hallazgo 2):
+            // every caller that never heard of demo flights still compiles.
+            var parameters = type.GetConstructors().Single().GetParameters();
+            var parameter = Assert.Single(parameters, item => item.Name == "IsDemo");
+            Assert.Equal((true, (object?)null), (parameter.HasDefaultValue, parameter.DefaultValue));
+            Assert.All(parameters[parameter.Position..], item => Assert.True(item.HasDefaultValue, item.Name));
         }
     }
 

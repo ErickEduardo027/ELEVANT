@@ -29221,7 +29221,7 @@
         "tags": [
           "OccPositions"
         ],
-        "summary": "The stands of the station with the turnarounds of the day. With `includeCoverage=true` every stand also\ncarries its coverage windows of the day (`coverage`, N26); without it the board keeps the keys a client\ndeployed before them validates.",
+        "summary": "The stands of the station with the turnarounds of the day. With `includeCoverage=true` every stand also\ncarries its coverage windows of the day (`coverage`, N26), and with `includeAgents=true` every turnaround\ncarries the ramp agents assigned to it (`agents`, hallazgo 2); without them the board keeps the keys a client\ndeployed before them validates.",
         "operationId": "GetOccPositions",
         "parameters": [
           {
@@ -29244,6 +29244,14 @@
           },
           {
             "name": "includeCoverage",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "includeAgents",
             "in": "query",
             "schema": {
               "type": "boolean",
@@ -54899,6 +54907,26 @@
         },
         "additionalProperties": false
       },
+      "OccPositionAgentResponse": {
+        "required": [
+          "assignmentRole",
+          "displayName",
+          "employeeNumber"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "employeeNumber": {
+            "type": "string"
+          },
+          "assignmentRole": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "OccPositionBoardResponse": {
         "required": [
           "asOf",
@@ -55113,6 +55141,13 @@
           },
           "isDemo": {
             "type": "boolean",
+            "nullable": true
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OccPositionAgentResponse"
+            },
             "nullable": true
           }
         },

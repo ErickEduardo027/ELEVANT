@@ -201,7 +201,7 @@ export const mapMessages = {
       departsIn: 'Sale en {minutes} min',
       departedLate: 'Debía salir hace {minutes} min',
       agent: 'Agente',
-      unassigned: 'Sin agente',
+      unassigned: 'Sin agente asignado',
       operation: 'Operación',
       unknown: '—',
       statuses: {
@@ -278,6 +278,8 @@ export const mapMessages = {
       departs: 'Sale {time}',
       departsIn: 'Sale {time} · en {minutes} min',
       coveredBy: 'Cubre {names}',
+      // Hallazgo 2: the ramp agents assigned to the flight the stand shows, before who covers the stand.
+      assignedTo: 'Asignado {names}',
       // Who covers it from the coverage windows of the day (N26), in its drawer: the ones that are not now, dimmed, and
       // on another date each window with its times.
       coverageEnded: 'La cobertura de {name} terminó a las {time}',
@@ -892,7 +894,7 @@ export const mapMessages = {
       departsIn: 'Departs in {minutes} min',
       departedLate: 'Was due out {minutes} min ago',
       agent: 'Agent',
-      unassigned: 'No agent',
+      unassigned: 'No agent assigned',
       operation: 'Operation',
       unknown: '—',
       statuses: {
@@ -956,6 +958,7 @@ export const mapMessages = {
       departs: 'Departs {time}',
       departsIn: 'Departs {time} · in {minutes} min',
       coveredBy: 'Covered by {names}',
+      assignedTo: 'Assigned {names}',
       coverageEnded: 'Coverage by {name} ended at {time}',
       coverageStarts: 'Coverage by {name} starts at {time}',
       coverageWindow: 'Covered by {name} from {from} to {to}',

@@ -51,12 +51,12 @@ describe('positions map adapter (3-N08, 3-N10, 3-B)', () => {
     expect(client.releaseOccStand).toHaveBeenCalledWith(turnaroundId, command);
   });
 
-  it('reads the board with the coverage windows of the day, so the maps tell who covers a stand now (N26)', async () => {
+  it('reads the board with the coverage windows of the day and the assigned agents (N26, hallazgo 2)', async () => {
     const controller = new AbortController();
     const stationId = '20000000-0000-7000-8000-000000000003';
     await loadOccPositions(stationId, '2026-11-16', { signal: controller.signal });
     expect(client.getOccPositions).toHaveBeenCalledWith(stationId, '2026-11-16',
-      { signal: controller.signal, includeCoverage: true });
+      { signal: controller.signal, includeCoverage: true, includeAgents: true });
   });
 
   it('never sends a command without its key and the version it expects (3-N10)', async () => {
