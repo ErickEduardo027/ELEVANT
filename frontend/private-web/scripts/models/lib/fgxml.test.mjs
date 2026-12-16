@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   AC_TO_FG, FG_TO_APP, animationStacks, assembleExterior, discardReason, loadModel, multiply, objectStates,

@@ -1,6 +1,9 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { assembleExterior } from './fgxml.mjs';
-import { LIGHT_KINDS, lightFamily, lightsFromModel, nameWords, sideByName } from './fglights.mjs';
+import {
+  DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightFamily, lightsFromModel, nameWords, sideByName, withLightParts,
+} from './fglights.mjs';
 
 const repo = files => ({ read: path => files[path] ?? null, exists: path => path in files });
 
@@ -71,41 +74,53 @@ const files = {
 
 describe('lightsFromModel', () => {
   const exterior = assembleExterior('P-set.xml', repo(files));
-  const { lights, dropped, unclassified } = lightsFromModel(exterior);
-  const byKind = Object.fromEntries(lights.map(light => [light.kind, light]));
+  const { lights, details, dropped, unclassified } = lightsFromModel(exterior);
+  const byKind = Object.fromEntries(lights.map((light, i) => [light.kind, { ...light, ...details[i], kind: light.kind }]));
 
-  it('gives one light of the contract\'s kinds per place', () => {
+  it('gives one light of the contract\'s kinds per place, with exactly the contract\'s keys', () => {
     expect(lights.map(light => light.kind).sort()).toEqual(['beacon-bottom', 'beacon-top', 'landing-left',
       'logo-left', 'nav-left', 'nav-right', 'strobe-tail', 'taxi', 'turnoff-right']);
-    for (const light of lights) expect(LIGHT_KINDS).toContain(light.kind);
+    for (const light of lights) {
+      expect(LIGHT_KINDS).toContain(light.kind);
+      expect(Object.keys(light)).toEqual(DIRECTED_LIGHT_KINDS.includes(light.kind)
+        ? ['kind', 'pos', 'dir', 'coneDeg', 'part'] : ['kind', 'pos', 'part']);
+    }
+    expect(details).toHaveLength(lights.length);
   });
 
   it('places sub-model lights at their origin and reads FGDATA spotlight parameters', () => {
     expect(byKind['nav-left']).toMatchObject({ name: 'rednav', rgb: [1, 0, 0], part: 0, via: ['submodel'] });
+    expect(byKind['nav-left'].dir).toBeUndefined();
     close(byKind['nav-left'].pos, [-15, -1, 0.5]);
     close(byKind['nav-right'].pos, [15, -1, 0.5]);
     close(byKind['strobe-tail'].pos, [0, -20, 1]);
   });
 
-  it('reads compositor lights: position, direction, cone, range and what switches them', () => {
+  it('reads compositor lights: position, direction, full cone, range and what switches them', () => {
     close(byKind['beacon-top'].pos, [0, -5, 2]);
     close(byKind['beacon-bottom'].pos, [0, -5, -2]);
-    expect(byKind['landing-left']).toMatchObject({ coneDeg: 20, rangeM: 2000, visible: null, part: 0 });
+    expect(byKind['landing-left']).toMatchObject({ coneDeg: 40, rangeM: 2000, visible: null, part: 0 });
     close(byKind['landing-left'].pos, [-4, 1, -1]);
     close(byKind['landing-left'].dir, [0, 1, 0]);
     close(byKind['turnoff-right'].dir, [0, 1, 0]);
+    expect(byKind['turnoff-right'].coneDeg).toBe(DEFAULT_BEAMS['turnoff-right'].coneDeg);
+    expect(byKind['turnoff-right'].notes).toEqual(['cone by kind (the model gives none)']);
     expect(byKind['beacon-top'].dir).toBeUndefined();
   });
 
   it('merges a light sub-model into the compositor light at its place and says what part moves it', () => {
     const rotate = exterior.animations.find(animation => animation.type === 'rotate');
-    expect(byKind.taxi).toMatchObject({ via: ['compositor', 'submodel'], part: null, movedBy: [rotate.id], coneDeg: 30,
+    expect(byKind.taxi).toMatchObject({ via: ['compositor', 'submodel'], part: null, movedBy: [rotate.id], coneDeg: 60,
       visible: true });
     close(byKind.taxi.pos, [0, 12.1, -2]);
+    const filled = withLightParts({ lights, details }, movedBy => (movedBy[0] === rotate.id ? 7 : 0));
+    expect(filled.find(light => light.kind === 'taxi').part).toBe(7);
+    expect(filled.filter(light => light.part === 0)).toHaveLength(lights.length - 1);
+    expect(() => withLightParts({ lights, details }, () => null)).toThrow(/no part/);
   });
 
   it('reads light animations in the frame they sit in', () => {
-    expect(byKind['logo-left']).toMatchObject({ coneDeg: 40, rangeM: 30, rgb: [1, 1, 1], via: ['animation'] });
+    expect(byKind['logo-left']).toMatchObject({ coneDeg: 80, rangeM: 30, rgb: [1, 1, 1], via: ['animation'] });
     close(byKind['logo-left'].pos, [-8, -10, 1]);
     close(byKind['logo-left'].dir, [1, 0, 0]);
   });

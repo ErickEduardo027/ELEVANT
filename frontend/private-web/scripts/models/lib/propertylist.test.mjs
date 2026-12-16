@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
   PropNode, XmlError, atof, atoi, compareValues, conditionProperties, decodeEntities, decodeXml, evaluateCondition,

@@ -1,25 +1,50 @@
-// The lights of a FlightGear model (lib/fgxml.mjs), in the contract's form (plan «Modelos 3D v2»): every place a
-// model declares a light becomes a candidate, candidates closer than `mergeM` are one light, and each gets a kind of
-// the contract by its names, its colour and its place. Three sources, as SimGear builds them:
+// The lights of a FlightGear model (lib/fgxml.mjs), in the form of the contract (src/features/maps/aircraft/
+// modelContract.js, plan «Modelos 3D v2»): every place a model declares a light becomes a candidate, candidates closer
+// than `mergeM` are one light, and each gets a kind of the contract by its names, its colour and its place. Three
+// sources, as SimGear builds them:
 //   - compositor <light> elements (SGLight::appendLight): position x-m/y-m/z-m, direction (x/y/z, pitch/roll/heading
 //     or a look-at point, turning (0, 0, −1)), spot-cutoff (half the cone, degrees), range-m, diffuse colour;
 //   - light sub-models (<model> under a Lights folder or named as a light, among them FGDATA's
 //     Aircraft/Generic/spotlight.xml with its <overlay><params>): their origin, and the overlay's direction and colour;
-//   - light animations (type light, Rembrandt): position/x…, direction/x…, cutoff, far-m, diffuse.
-// A light is dropped when a static variant hides it (a select false, an instance not shown); one whose stack has a
-// moving animation hangs from a part: `part` is null and `movedBy` lists those animations (innermost first) for the
-// part builder to match; a rigid light has part 0. Pure.
+//   - light animations (type light, Rembrandt): position/x…, direction/x…, cutoff (half the cone), far-m, diffuse.
+// The contract's coneDeg is the full angle: twice SimGear's cutoff. Only the directed kinds keep a direction and a cone
+// (the model's, or the kind's default when the model gives none, with a note). A light is dropped when a static
+// variant hides it (a select false, an instance not shown); one whose stack has a moving animation hangs from a part:
+// its `part` is null and its details' `movedBy` lists those animations (innermost first) for the part builder
+// (withLightParts); a rigid light has part 0. Pure.
 
+import { DIRECTED_LIGHT_KINDS, LIGHT_KINDS } from '../../../src/features/maps/aircraft/modelContract.js';
 import {
   TRANSFORM_TYPES, animationStacks, headingPitchRoll, transformDirection, transformPoint, unitVector,
 } from './fgxml.mjs';
 
-/** The light kinds of the contract. */
-export const LIGHT_KINDS = Object.freeze(['nav-left', 'nav-right', 'nav-tail', 'beacon-top', 'beacon-bottom',
-  'strobe-left', 'strobe-right', 'strobe-tail', 'landing-left', 'landing-right', 'landing-nose', 'taxi',
-  'turnoff-left', 'turnoff-right', 'logo-left', 'logo-right', 'wing-left', 'wing-right']);
+export { DIRECTED_LIGHT_KINDS, LIGHT_KINDS };
 
 const LIGHTISH = /light|lamp|beacon|strobe|nav|landing|taxi|turn.?off|logo|anti.?coll/i;
+
+/**
+ * The direction and full cone a directed light takes when its model gives none (app frame: x right, y nose, z up):
+ * landing and taxi lights ahead and a little down, turn-off lights 30° outboard, logo lights up at the fin from the
+ * stabiliser, wing lights outboard along the wing's leading edge.
+ */
+export const DEFAULT_BEAMS = Object.freeze({
+  'landing-left': { dir: [0, 0.995, -0.0998], coneDeg: 40 },
+  'landing-right': { dir: [0, 0.995, -0.0998], coneDeg: 40 },
+  'landing-nose': { dir: [0, 0.995, -0.0998], coneDeg: 40 },
+  taxi: { dir: [0, 0.981, -0.1951], coneDeg: 50 },
+  'turnoff-left': { dir: [-0.5, 0.866, 0], coneDeg: 50 },
+  'turnoff-right': { dir: [0.5, 0.866, 0], coneDeg: 50 },
+  'logo-left': { dir: [0.6, 0, 0.8], coneDeg: 60 },
+  'logo-right': { dir: [-0.6, 0, 0.8], coneDeg: 60 },
+  'wing-left': { dir: [-0.9285, -0.3714, 0], coneDeg: 30 },
+  'wing-right': { dir: [0.9285, -0.3714, 0], coneDeg: 30 },
+});
+
+// SimGear's cutoff (half the cone) as the contract's full cone.
+const fullCone = cutoff => {
+  const value = Number(cutoff);
+  return Number.isFinite(value) && value > 0 ? Math.min(180, 2 * value) : null;
+};
 
 /** Lower-case words of a name: separators, camelCase and letter–digit changes split it. */
 export function nameWords(text) {
@@ -104,9 +129,11 @@ function compositorDirection(config, position) {
  * @param {{ stacks?: ReturnType<typeof animationStacks>, objectsOf?: Function, mergeM?: number, axisZM?: number }}
  *   [options] `stacks` (or `objectsOf` to build them) tell what moves each light; `axisZM` the fuselage axis height
  *   that splits top and bottom beacons (otherwise the beacons' own heights do).
- * @returns {{ lights: object[], candidates: object[], dropped: object[], unclassified: object[] }}
- *   A light: { kind, pos, dir?, coneDeg?, part (0 or null), movedBy?, name, rgb?, rangeM?, visible (true or null when
- *   a state of the flight switches it), via, sources, notes }.
+ * @returns {{ lights: object[], details: object[], candidates: object[], dropped: object[], unclassified: object[] }}
+ *   `lights` hold exactly the contract's keys: { kind, pos, part } or, for DIRECTED_LIGHT_KINDS, { kind, pos, dir,
+ *   coneDeg, part }, with part 0 (rigid) or null (moved: withLightParts fills it). `details[i]` tells of `lights[i]`:
+ *   { name, family, movedBy, visible (true, or null when a state of the flight switches it), rgb?, rangeM?, via,
+ *   sources, notes }.
  */
 export function lightsFromModel(model, options = {}) {
   const { mergeM = 0.3 } = options;
@@ -129,9 +156,12 @@ export function lightsFromModel(model, options = {}) {
     candidates.push({
       via: 'submodel', source: `${instance.label} (${instance.ref})`, texts, instance: instance.id,
       pos: transformPoint(instance.matrix, [0, 0, 0]),
-      dir: direction ? unitVector(transformDirection(instance.matrix, direction)) : null,
+      // FGDATA's spotlight.xml is not pinned; in the models read so far its params point away from the light's sector
+      // (a tail light forward, a left strobe inboard), so they are taken reversed.
+      dir: direction ? unitVector(transformDirection(instance.matrix, direction.map(v => -v))) : null,
+      dirFrom: direction ? 'spotlight params, reversed' : null,
       rgb: rgbOf(params?.diffuse) ?? rgbOf(params?.ambient) ?? rgbOf(params?.specular),
-      coneDeg: params?.['spot-cutoff'] !== undefined ? numberOf(params['spot-cutoff']) : null,
+      coneDeg: params?.['spot-cutoff'] !== undefined ? fullCone(params['spot-cutoff']) : null,
       stack: stacks.instances[instance.id], hidden: instance.shown === false,
     });
   }
@@ -147,7 +177,7 @@ export function lightsFromModel(model, options = {}) {
       pos: transformPoint(instance.matrix, local),
       dir: type === 'spot' ? unitVector(transformDirection(instance.matrix, compositorDirection(config, local))) : null,
       rgb: rgbOf(config.diffuse) ?? rgbOf(config.ambient), type,
-      coneDeg: type === 'spot' && config['spot-cutoff'] !== undefined ? numberOf(config['spot-cutoff']) : null,
+      coneDeg: type === 'spot' && config['spot-cutoff'] !== undefined ? fullCone(config['spot-cutoff']) : null,
       rangeM: config['range-m'] !== undefined ? numberOf(config['range-m']) : null,
       stack: stacks.lights[light.id], hidden: instance.shown === false,
     });
@@ -169,7 +199,7 @@ export function lightsFromModel(model, options = {}) {
       pos: transformPoint(matrix, local),
       dir: direction && unitVector(direction) ? unitVector(transformDirection(matrix, direction)) : null,
       rgb: rgbOf(raw.diffuse) ?? rgbOf(raw.ambient),
-      coneDeg: raw.cutoff !== undefined && numberOf(raw.cutoff) > 0 && numberOf(raw.cutoff) < 180 ? numberOf(raw.cutoff) : null,
+      coneDeg: raw.cutoff !== undefined && numberOf(raw.cutoff) < 180 ? fullCone(raw.cutoff) : null,
       rangeM: raw['far-m'] !== undefined ? numberOf(raw['far-m']) : null,
       stack: placed ?? { stack: [], frames: [], removedBy: null }, hidden: model.instances[animation.instance].shown === false,
     });
@@ -216,7 +246,10 @@ export function lightsFromModel(model, options = {}) {
       near.via.push(candidate.via);
       near.sources.push(candidate.source);
       near.texts.push(...candidate.texts);
-      near.dir ??= candidate.dir;
+      if (!near.dir && candidate.dir) {
+        near.dir = candidate.dir;
+        near.dirFrom = candidate.dirFrom ?? null;
+      }
       near.rgb ??= candidate.rgb;
       near.coneDeg ??= candidate.coneDeg;
       near.rangeM ??= candidate.rangeM;
@@ -236,7 +269,7 @@ export function lightsFromModel(model, options = {}) {
   const beacons = merged.filter(light => light.family === 'beacon');
   const beaconSplit = options.axisZM ?? (beacons.length >= 2
     ? (Math.min(...beacons.map(light => light.pos[2])) + Math.max(...beacons.map(light => light.pos[2]))) / 2 : null);
-  const lights = merged.map(light => {
+  const built = merged.map(light => {
     const notes = [];
     const text = light.texts.join(' ');
     const words = nameWords(text);
@@ -273,18 +306,41 @@ export function lightsFromModel(model, options = {}) {
         if (!side) notes.push('no side by place, name or colour: left');
     }
     const out = { kind, pos: light.pos };
-    if (light.dir) out.dir = light.dir;
-    if (light.coneDeg !== null && light.coneDeg !== undefined) out.coneDeg = light.coneDeg;
+    if (DIRECTED_LIGHT_KINDS.includes(kind)) {
+      const beam = DEFAULT_BEAMS[kind];
+      out.dir = light.dir ?? [...beam.dir];
+      out.coneDeg = light.coneDeg ?? beam.coneDeg;
+      if (!light.dir) notes.push('direction by kind (the model gives none)');
+      else if (light.dirFrom) notes.push(`direction from ${light.dirFrom}`);
+      if (light.coneDeg === null || light.coneDeg === undefined) notes.push('cone by kind (the model gives none)');
+    }
     out.part = light.movedBy.length > 0 ? null : 0;
-    if (light.movedBy.length > 0) out.movedBy = light.movedBy;
-    return Object.assign(out, {
-      name: light.texts[0] ?? '', ...(light.rgb ? { rgb: light.rgb } : {}),
+    const detail = {
+      name: light.texts[0] ?? '', family: light.family, movedBy: light.movedBy, visible: light.visible,
+      ...(light.rgb ? { rgb: light.rgb } : {}),
       ...(light.rangeM !== null && light.rangeM !== undefined ? { rangeM: light.rangeM } : {}),
-      visible: light.visible, via: light.via, sources: light.sources, notes,
-    });
+      via: light.via, sources: light.sources, notes,
+    };
+    return { out, detail };
   });
   const counts = new Map();
-  for (const light of lights) counts.set(light.kind, (counts.get(light.kind) ?? 0) + 1);
-  for (const light of lights) if (counts.get(light.kind) > 1) light.notes.push(`${counts.get(light.kind)} lights of kind ${light.kind}`);
-  return { lights, candidates, dropped, unclassified };
+  for (const { out } of built) counts.set(out.kind, (counts.get(out.kind) ?? 0) + 1);
+  for (const { out, detail } of built) {
+    if (counts.get(out.kind) > 1) detail.notes.push(`${counts.get(out.kind)} lights of kind ${out.kind}`);
+  }
+  return { lights: built.map(({ out }) => out), details: built.map(({ detail }) => detail), candidates, dropped,
+    unclassified };
+}
+
+/**
+ * The lights with every part filled: `partOf(movedBy, light, detail)` gives the id (1–63) of the part whose chain
+ * those animations became, or 0 to keep the light rigid. Throws when a light is still without a part.
+ */
+export function withLightParts({ lights, details }, partOf) {
+  return lights.map((light, i) => {
+    if (light.part !== null) return light;
+    const part = partOf(details[i].movedBy, light, details[i]);
+    if (!Number.isInteger(part) || part < 0 || part > 63) throw new Error(`light ${i} (${light.kind}): no part for it`);
+    return { ...light, part };
+  });
 }
