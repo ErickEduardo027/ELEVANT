@@ -22,6 +22,8 @@
 # Preserve official DGII schema bytes, including upstream whitespace; SHA256 recorded in docs/reference.
 backend/Elevant.Infrastructure/Finance/XmlSchemas/*.xsd -text -whitespace
 
-# 3D models of the OCC maps (frontend/private-web/public/models): the glTF JSON is text, its buffers are binary.
+# 3D models of the OCC maps (frontend/private-web/public/models): the glTF JSON is text, its buffers are binary,
+# and so are the GLB files of the model contract v2 (and its test fixture).
 *.gltf text eol=lf
 *.bin binary
+*.glb binary
