@@ -130,7 +130,8 @@ el portal hace lo mismo con el representante de la aerolínea. El cargo se escri
 
 Contratos trabaja desde una bandeja paginada
 (`GET contracts/commercial-requests/inbox`). Por defecto muestra las
-solicitudes abiertas, de la más antigua a la más reciente, con filtro por
+solicitudes abiertas, de la más reciente a la más antigua (desde el 15 de
+diciembre de 2026; antes, de la más antigua a la más reciente), con filtro por
 estado, búsqueda en el servidor y contadores por estado de toda la bandeja.
 Cada paso de la revisión es un comando con `Idempotency-Key` y la versión que
 mostró la bandeja; un conflicto obliga a releer.

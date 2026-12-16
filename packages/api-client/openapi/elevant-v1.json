@@ -5136,7 +5136,7 @@
         "tags": [
           "CommercialRequestsManagement"
         ],
-        "summary": "Inbox with server-side filter, search and paging, and the counters per status. By default it\nlists the open requests (pending and in review), oldest first.",
+        "summary": "Inbox with server-side filter, search and paging, and the counters per status. By default it\nlists the open requests (pending and in review); every filter shows the latest first.",
         "operationId": "ListCommercialRequestInbox",
         "parameters": [
           {

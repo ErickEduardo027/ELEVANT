@@ -110,27 +110,22 @@ internal sealed class EfCommercialWorkflowStore(
         int CountOf(CommercialRequestStatus status) => counts.Where(item => item.Status == status).Sum(item => item.Count);
 
         var filtered = context.ServiceRequests.AsNoTracking();
-        // Open work is served first come, first served; closed requests show the latest first.
-        var oldestFirst = true;
+        // Every list shows the latest request on top (15 December 2026: «arriba las recientes»).
         if (query.Status == CommercialInboxQuery.Open)
             filtered = filtered.Where(request => request.Status == CommercialRequestStatus.Pending ||
                 request.Status == CommercialRequestStatus.InReview);
-        else if (query.Status == CommercialInboxQuery.All)
-            oldestFirst = false;
-        else
+        else if (query.Status != CommercialInboxQuery.All)
         {
             var status = Enum.Parse<CommercialRequestStatus>(query.Status);
             filtered = filtered.Where(request => request.Status == status);
-            oldestFirst = IsOpen(status);
         }
         if (query.Search?.Trim() is { Length: > 0 } search)
             filtered = filtered.Where(request => request.RequestCode.Contains(search) ||
                 request.RequestedAirlineName.Contains(search) || request.ContactEmail.Contains(search) ||
                 request.ContactName.Contains(search));
         var total = await filtered.CountAsync(cancellationToken);
-        var ordered = oldestFirst
-            ? filtered.OrderBy(request => request.SubmittedAt).ThenBy(request => request.Id)
-            : filtered.OrderByDescending(request => request.SubmittedAt).ThenByDescending(request => request.Id);
+        var ordered = filtered.OrderByDescending(request => request.SubmittedAt)
+            .ThenByDescending(request => request.Id);
         var page = await ordered.Skip((query.Page - 1) * query.Limit).Take(query.Limit)
             .ToArrayAsync(cancellationToken);
 

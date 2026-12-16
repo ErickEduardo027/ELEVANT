@@ -90,7 +90,7 @@ public sealed record CommercialInboxData(int Page, int Limit, int Total, bool Ha
     CommercialInboxCountsData Counts, IReadOnlyList<CommercialInboxRequestData> Requests);
 
 /// <summary>
-/// Inbox filter: <see cref="Open"/> (pending and in review, oldest first), <see cref="All"/> or one
+/// Inbox filter, always latest first: <see cref="Open"/> (pending and in review), <see cref="All"/> or one
 /// status name; <paramref name="Search"/> matches reference, airline, representative name or email.
 /// </summary>
 public sealed record CommercialInboxQuery(string Status, string? Search, int Page, int Limit)
