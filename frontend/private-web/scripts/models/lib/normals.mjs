@@ -16,23 +16,28 @@ const QUANTUM = 127;
 /**
  * Smooth normals with a crease of `creaseDeg` degrees. Returns `{ pos: Float32Array, nor: Float32Array, tri:
  * Uint32Array }` with vertices split only where the shading breaks (positions welded to 0.01 mm first; triangles that
- * collapse are dropped).
+ * collapse or have no area are dropped, so every normal is a unit vector).
  */
 export function smoothNormals(positions, indices, creaseDeg = 35) {
-  const { pos: P, tri: T } = weldPositions(positions, indices, 1e-5);
-  const faces = T.length / 3;
+  const welded = weldPositions(positions, indices, 1e-5);
+  const P = welded.pos;
   const vertexCount = P.length / 3;
-  const unit = new Float64Array(faces * 3);
-  for (let f = 0; f < faces; f += 1) {
-    const a = T[f * 3] * 3; const b = T[f * 3 + 1] * 3; const c = T[f * 3 + 2] * 3;
+  // The faces with an area (one without has no normal and draws nothing) and their unit normals.
+  const kept = [];
+  const normals = [];
+  for (let f = 0; f < welded.tri.length / 3; f += 1) {
+    const a = welded.tri[f * 3] * 3; const b = welded.tri[f * 3 + 1] * 3; const c = welded.tri[f * 3 + 2] * 3;
     const ux = P[b] - P[a]; const uy = P[b + 1] - P[a + 1]; const uz = P[b + 2] - P[a + 2];
     const vx = P[c] - P[a]; const vy = P[c + 1] - P[a + 1]; const vz = P[c + 2] - P[a + 2];
     const nx = uy * vz - uz * vy; const ny = uz * vx - ux * vz; const nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz) || 1;
-    unit[f * 3] = nx / length;
-    unit[f * 3 + 1] = ny / length;
-    unit[f * 3 + 2] = nz / length;
+    const length = Math.hypot(nx, ny, nz);
+    if (!(length > 0)) continue;
+    kept.push(welded.tri[f * 3], welded.tri[f * 3 + 1], welded.tri[f * 3 + 2]);
+    normals.push(nx / length, ny / length, nz / length);
   }
+  const T = Uint32Array.from(kept);
+  const faces = T.length / 3;
+  const unit = Float64Array.from(normals);
   // The faces of every vertex (compressed rows, in face order) and the faces of every edge.
   const start = new Uint32Array(vertexCount + 1);
   for (let i = 0; i < T.length; i += 1) start[T[i] + 1] += 1;

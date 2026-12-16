@@ -83,6 +83,15 @@ describe('normals by smoothing groups (Modelos 3D v2)', () => {
     sum.forEach((value, k) => expect(nor[origin * 3 + k]).toBeCloseTo(value / length, 6));
   });
 
+  it('drops the faces without an area, so no vertex is left without a normal', () => {
+    // A triangle and a sliver on a line through two of its corners and a third point.
+    const positions = Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0]);
+    const { pos, nor, tri } = smoothNormals(positions, Uint32Array.from([0, 1, 2, 0, 1, 3]), 35);
+    expect(tri.length).toBe(3);
+    expect(pos.length / 3).toBe(3);
+    unitLength(nor);
+  });
+
   it('gives the same arrays for the same mesh', () => {
     const mesh = tube(24, 6);
     const a = smoothNormals(mesh.positions, mesh.indices, 35);
