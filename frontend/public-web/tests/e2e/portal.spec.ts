@@ -133,6 +133,31 @@ test("styles the portal forms in AVIAM's signing order without horizontal overfl
   await expectNoHorizontalOverflow(page, "/portal/contratos con el formulario de firma");
 });
 
+test("fills the signer's cargo from the access request and names each invalid field (16-dic)", async ({ page }) => {
+  const headers = { "content-type": "application/json", "access-control-allow-origin": "*" };
+  await page.route(`**/api/v1/contract-versions/${signableContract.versionId}/document`, async (route) => {
+    if (route.request().method() === "OPTIONS") { await route.fallback(); return; }
+    await route.fulfill({ status: 200, headers, body: JSON.stringify(signableContract.document) });
+  });
+  await page.goto("/portal/contratos");
+  const name = page.getByLabel("Nombre completo de quien firma");
+  const title = page.getByLabel("Cargo", { exact: true });
+  await expect(title).toHaveValue("Gerente de operaciones");
+  await expect(title).toHaveAccessibleDescription("Tomado de su solicitud; puede corregirlo.");
+  await name.fill("Casey Airline 2");
+  await title.fill("## $$");
+  await page.getByRole("button", { name: "Acepto y firmo" }).click();
+  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveAccessibleDescription(/solo puede contener letras/);
+  await expect(title).toHaveAttribute("aria-invalid", "true");
+  await expect(title).toHaveAccessibleDescription("Ingrese un cargo válido, sin símbolos especiales.");
+  await name.fill("Casey Airline");
+  await title.fill("Gerente de operaciones");
+  await expect(name).not.toHaveAttribute("aria-invalid");
+  await expect(title).not.toHaveAttribute("aria-invalid");
+  await expectNoHorizontalOverflow(page, "/portal/contratos con errores de firma");
+});
+
 test("portal has no horizontal overflow or serious accessibility blockers", async ({ page }) => {
   for (const path of ["/portal", "/portal/vuelos", "/portal/solicitudes", "/portal/contratos",
     "/portal/documentos", "/portal/finanzas", "/portal/reportes", "/portal/perfil"]) {

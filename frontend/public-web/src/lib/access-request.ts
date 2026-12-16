@@ -53,8 +53,10 @@ export type RepresentativeValidation =
 /** `null` while the country's divisions are still loading or failed to load. */
 export type DivisionsState = readonly GeoDivision[] | null;
 
-const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u;
-const TITLE_PATTERN = /^[\p{L}\p{M}\d][\p{L}\p{M}\d .,'’&/()-]*$/u;
+/** A person's name: letters, marks and only . ' ’ - (also the contract signer's, 16-dic). */
+export const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u;
+/** A cargo: letters, marks, digits and only . , ' ’ & / ( ) - (also the contract signer's, 16-dic). */
+export const TITLE_PATTERN = /^[\p{L}\p{M}\d][\p{L}\p{M}\d .,'’&/()-]*$/u;
 const LETTER = /\p{L}/gu;
 // Mirrors what the API accepts through .NET MailAddress: a dotted local part
 // and a domain made of valid labels ending in an alphabetic TLD.
@@ -64,7 +66,7 @@ export function effectiveTitle(draft: Pick<RepresentativeDraft, "titleOption" | 
   return draft.titleOption === TITLE_OTHER ? draft.titleCustom.trim() : draft.titleOption;
 }
 
-function letterCount(value: string) {
+export function letterCount(value: string) {
   return value.match(LETTER)?.length ?? 0;
 }
 

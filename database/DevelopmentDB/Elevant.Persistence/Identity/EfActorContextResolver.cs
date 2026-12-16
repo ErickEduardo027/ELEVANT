@@ -107,7 +107,19 @@ internal sealed class EfActorContextResolver(
                     organization.Code,
                     organization.DisplayName,
                     organization.Type,
-                    membership.Kind))
+                    membership.Kind,
+                    // 16-dic: the cargo the membership records; AVIAM staff without one show their HR job position.
+                    membership.JobTitle != null && membership.JobTitle != ""
+                        ? membership.JobTitle
+                        : organization.Type == OrganizationType.AviamOperator
+                            ? (from employee in context.Employees.AsNoTracking()
+                               join position in context.JobPositions.AsNoTracking()
+                                   on employee.JobPositionId equals position.Id
+                               where employee.PersonId == account.PersonId &&
+                                     employee.Status == EmployeeStatus.Active
+                               orderby employee.HireDate descending, employee.Id descending
+                               select position.Name).FirstOrDefault()
+                            : null))
             .ToArrayAsync(cancellationToken);
 
         var stationScopes = await (

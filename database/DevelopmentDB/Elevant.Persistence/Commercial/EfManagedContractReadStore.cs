@@ -22,7 +22,7 @@ internal sealed class EfManagedContractReadStore(
             where context.ContractVersions.Any(version => version.ContractId == contract.Id &&
                 (version.Status == ContractVersionStatus.Approved ||
                  version.Status == ContractVersionStatus.Superseded))
-            orderby contract.ContractCode, contract.Id
+            orderby contract.Id descending
             select new { contract.Id, contract.PublicId, contract.ContractCode,
                 contract.Status, contract.SignedOn, contract.TerminatedOn,
                 Airline = airline.Name, AirlineCode = airline.IataCode ?? airline.IcaoCode })

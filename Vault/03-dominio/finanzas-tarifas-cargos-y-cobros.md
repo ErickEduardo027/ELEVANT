@@ -124,7 +124,7 @@ saldo, pero no devuelve efectivo.
 
 ## Tarifas, contratos y paquetes
 
-- Tarifas base y de cargos se publican por versiones y moneda USD/DOP; las publicadas conservan su historia. La tarifa de estación prevalece sobre la general.
+- Tarifas base y de cargos se publican por versiones y moneda USD/DOP; las publicadas conservan su historia. La tarifa de estación prevalece sobre la general. El servidor rechaza al guardar un borrador de tarifa base o de recargos un precio, mínimo o valor negativo (o mayor de 900 000 000; un porcentaje, de 1 000), un inicio vacío y un fin anterior al inicio con 400 `invalid_tariff`; un precio que no es número (`NaN`, `Infinity`, texto) no pasa del enlace del modelo (400 Problem Details). Verificado el 16 de diciembre de 2026 con pruebas ([tarifa base](../../database/DevelopmentDB/Elevant.Persistence/Finance/EfFinanceTariffBookStore.ServiceTariffs.cs), [recargos](../../database/DevelopmentDB/Elevant.Persistence/Finance/EfFinanceTariffBookStore.Charges.cs)).
 - Cargos admiten importe fijo, porcentaje, hora, minuto o unidad; sus reglas de cantidad, gracia, redondeo y mínimo se aplican en el servidor.
 - Contratos puede negociar excepciones; la revisión de Finanzas conserva la comparación. Una enmienda crea otra versión y no cambia ejecución o facturas anteriores.
 - Los paquetes congelan base, componentes incluidos y bloques de excedente por turnaround, tramo o período. El consumo se reserva bajo transacción serializable y no vuelve a cobrar el mismo bloque comenzado.
@@ -210,8 +210,9 @@ visible ni aceptación de la aerolínea.
 
 `GET finance/invoicing/pending-operations` ([controlador](../../backend/Elevant.Api/Controllers/FinanceInvoicingController.cs),
 [lectura](../../database/DevelopmentDB/Elevant.Persistence/Finance/EfFinancePendingOperationsReadStore.cs))
-devuelve una fila por operación pendiente de la estación, de la más antigua a
-la más reciente, con cursor, faceta de aerolíneas y el total pendiente. Lo que
+devuelve una fila por operación pendiente de la estación, de la más reciente a
+la más antigua (desde el 16 de diciembre de 2026; antes, de la más antigua a la
+más reciente; el cursor sigue la misma clave descendente), con cursor, faceta de aerolíneas y el total pendiente. Lo que
 ya retiene una factura o un cierre sin cargo nunca vuelve, y una operación no
 se parte entre páginas. Cada fila trae su versión, las líneas y el neto
 estimados y **todos** sus motivos de bloqueo, incluida la valoración de sus
@@ -238,7 +239,12 @@ fase 4 (`8b61f567`) cambió tres cosas de «Por facturar»:
 - «Toda la aerolínea del período» cuenta todo el período, no solo las filas
   cargadas: limpia la búsqueda y, si quedan páginas, lee antes de elegir las
   pendientes de esa aerolínea. Avisa si no pudo leerlas, si el resto no cabe
-  en una factura o si quedan pendientes sin revisar.
+  en una factura o si quedan pendientes sin revisar. Desde el 16 de diciembre
+  de 2026, con la lista de la más reciente a la más antigua, sigue llenando la
+  factura **desde la más antigua** (decisión de Finanzas): lee todas las
+  páginas de la aerolínea (como mucho 20 de 100) y ordena su propia copia de la
+  más antigua a la más reciente; los avisos no cambian
+  ([hook](../../frontend/private-web/src/features/finance/invoicing/useToInvoiceData.js)).
 - Cambiar de estación, aerolínea o período vacía la tabla y muestra la carga
   y, si falla, el error, nunca los datos anteriores; solo la revalidación de
   los mismos filtros conserva las filas, y si falla las marca como no

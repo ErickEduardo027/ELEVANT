@@ -101,6 +101,8 @@ export const CONTRACT_DOCUMENT_MESSAGES = Object.freeze({
   termination_scheduled: 'La versión empieza en la fecha de terminación programada o después: ya no se firma.',
   signature_invalid: 'Escribe tu nombre completo y cargo y confirma que aceptas el contrato.',
   signature_image_invalid: 'Dibuja tu firma de nuevo: la imagen no es válida.',
+  // 16-dic: the same name and cargo format as the airline access request.
+  signer_format_invalid: "Revisa tu nombre y tu cargo: usa solo letras, espacios y los signos . ' - (el cargo admite también números y , & / ( )).",
   reason_required: 'Escribe el motivo (5 a 500 caracteres).',
   not_found: 'Esta versión ya no tiene documento disponible.',
 });

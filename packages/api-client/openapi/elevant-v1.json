@@ -61844,6 +61844,10 @@
                 "$ref": "#/components/schemas/SessionMembershipKind"
               }
             ]
+          },
+          "jobTitle": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

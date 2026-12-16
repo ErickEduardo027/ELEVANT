@@ -266,7 +266,8 @@ public sealed class AuthenticationController(
                 OrganizationCode: membership.OrganizationCode,
                 OrganizationName: membership.OrganizationName,
                 OrganizationType: MapOrganizationType(membership.OrganizationType),
-                Kind: MapMembershipKind(membership.Kind)))
+                Kind: MapMembershipKind(membership.Kind),
+                JobTitle: membership.JobTitle))
             .ToArray(),
         StationScopes: actor.StationScopes
             .Select(scope => new SessionStationScopeResponse(

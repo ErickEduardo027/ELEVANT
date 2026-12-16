@@ -72,10 +72,13 @@ export function selectionProblem(selected, item, limits = DEFAULT_LIMITS) {
   return null;
 }
 
-/** From the oldest, the candidates that fit together in one invoice, and why the next one does not (null when all fit). */
+/**
+ * From the oldest, the candidates that fit together in one invoice, and why the next one does not (null when all fit).
+ * The list shows the newest first (16-dic); this sorts its own copy from the oldest, as Finance decided.
+ */
 function fitting(candidates, limits) {
   const chosen = [];
-  for (const item of candidates) {
+  for (const item of [...candidates].sort(oldestFirst)) {
     const stop = selectionProblem(chosen, item, limits);
     if (stop) return { chosen, stop };
     chosen.push(item);
@@ -83,19 +86,24 @@ function fitting(candidates, limits) {
   return { chosen, stop: null };
 }
 
-/** The server's order of «Por facturar»: operation date, operation code and operation id. */
-function byPosition(left, right) {
+/** Operation date, operation code and operation id, from the oldest: the key of «Por facturar». */
+function oldestFirst(left, right) {
   if (left.operationDate !== right.operationDate) return left.operationDate < right.operationDate ? -1 : 1;
   if (left.operationCode !== right.operationCode) return left.operationCode < right.operationCode ? -1 : 1;
   if (left.id === right.id) return 0;
   return left.id < right.id ? -1 : 1;
 }
 
+/** The server's order of «Por facturar» (16-dic): the newest first, the same key descending. */
+function newestFirst(left, right) {
+  return oldestFirst(right, left);
+}
+
 /** The rows on screen with the new ones added once each, in the server's order. */
 function merged(rows, more) {
   const byId = new Map(rows.map(item => [item.id, item]));
   for (const item of more) if (!byId.has(item.id)) byId.set(item.id, item);
-  return [...byId.values()].sort(byPosition);
+  return [...byId.values()].sort(newestFirst);
 }
 
 export function useToInvoiceData(initialStationId) {
@@ -222,6 +230,8 @@ export function useToInvoiceData(initialStationId) {
    * «Toda la aerolínea del período»: from the oldest while they fit in one invoice, and says where it stopped (4-N06).
    * The whole period counts, not only the rows loaded: while the server has more pages, the airline's own pages are
    * read first, and the search is cleared so every chosen operation is on screen. Nothing is ever cut silently.
+   * The server lists the newest first (16-dic), so the oldest come on its last pages: they are all read (up to
+   * MAX_AIRLINE_PAGES) before choosing.
    */
   async function selectAirline() {
     const first = selected[0] ?? filtered.find(item => item.ready);
@@ -248,8 +258,6 @@ export function useToInvoiceData(initialStationId) {
             complete = true;
             break;
           }
-          // Once one operation does not fit, no later one does: the invoice is full.
-          if (fitting(fetched.filter(matches), limits).stop) break;
         }
       } catch (error) {
         if (current !== generation.current) return;

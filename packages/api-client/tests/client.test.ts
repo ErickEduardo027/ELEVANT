@@ -226,6 +226,20 @@ describe("createElevantApiClient", () => {
     expect(authorization).toBe(`Bearer ${session.accessToken}`);
   });
 
+  it("accepts the member's cargo when present and refuses one that is not text (16-dic)", async () => {
+    const withTitle = (jobTitle: unknown) => createElevantApiClient({
+      baseUrl: "https://api.example.test",
+      getAccessToken: () => session.accessToken,
+      fetch: async () => jsonResponse({ actor: { ...session.actor,
+        memberships: [{ ...session.actor.memberships[0], jobTitle }] } }),
+    });
+
+    const read = await withTitle("Gerente de operaciones").getCurrentSession();
+    expect(read.actor.memberships[0]?.jobTitle).toBe("Gerente de operaciones");
+    await expect(withTitle(null).getCurrentSession()).resolves.toBeDefined();
+    await expect(withTitle(42).getCurrentSession()).rejects.toBeInstanceOf(Error);
+  });
+
   it("rejects malformed session payloads without retaining credentials", async () => {
     const password = "Synthetic-AccountPassword!2026";
     const client = createElevantApiClient({

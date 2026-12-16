@@ -26,8 +26,16 @@ internal sealed class EfOccReadyContractsStore(ElevantDbContext context, IActorC
         var rows = await (from row in ApplicableContracts.For(context, null, station.Id, date)
                           join airline in context.Airlines.AsNoTracking() on row.AirlineId equals airline.Id
                           join version in context.ContractVersions.AsNoTracking() on row.VersionId equals version.Id
+                          join contract in context.Contracts.AsNoTracking() on row.ContractId equals contract.Id
                           where airline.IsActive
-                          select new { Row = row, airline.PublicId, airline.Name, airline.IataCode, version.RenewalMode })
+                          select new
+                          {
+                              Row = row, airline.PublicId, airline.Name, airline.IataCode, version.RenewalMode,
+                              contract.SignedOn,
+                              // The governing version was ready when its last party signed it (both signatures).
+                              ReadySince = context.ContractSignatures.Where(signature => signature.ContractVersionId == version.Id)
+                                  .Max(signature => (DateTimeOffset?)signature.SignedAt),
+                          })
             .ToArrayAsync(cancellationToken);
         var versionIds = rows.Select(item => item.Row.VersionId).ToArray();
         var services = (await (from rate in context.ContractServiceRates.AsNoTracking()
@@ -47,7 +55,11 @@ internal sealed class EfOccReadyContractsStore(ElevantDbContext context, IActorC
 
         // An airline with two versions covering the same date is a data conflict; OCC sees neither.
         var contracts = rows.GroupBy(item => item.Row.AirlineId).Where(group => group.Count() == 1).Select(group => group.Single())
-            .OrderBy(item => item.Name)
+            // Newest first (16-dic): the contract whose signatures completed last leads; legacy versions without
+            // signatures fall back to the day the contract became active, then the airline name breaks ties.
+            .OrderByDescending(item => item.ReadySince ?? (item.SignedOn is { } signedOn
+                ? new DateTimeOffset(signedOn.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : DateTimeOffset.MinValue))
+            .ThenBy(item => item.Name)
             .Select(item => new OccReadyContractData(item.Row.ContractPublicId, item.Row.ContractCode, item.PublicId, item.Name,
                 item.IataCode, item.Row.VersionPublicId, item.Row.VersionNumber, item.Row.ValidFrom, item.Row.ValidTo,
                 item.RenewalMode?.ToString(),

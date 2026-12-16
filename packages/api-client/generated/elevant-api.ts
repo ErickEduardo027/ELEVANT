@@ -1903,6 +1903,8 @@ export interface SessionMembershipResponse {
   organizationName: string;
   organizationType: SessionOrganizationType;
   kind: SessionMembershipKind;
+  /** @nullable */
+  jobTitle?: string | null;
 }
 
 export interface SessionStationScopeResponse {

@@ -124,7 +124,26 @@ el PDF firmado. Ver [solicitudes, contratos y servicios](../03-dominio/solicitud
 Desde el 15 de diciembre de 2026, el formulario «Firmar por AVIAM» del cajón del contrato
 ([cajón](../../frontend/private-web/src/features/contracts/agreements/ContractDetailDrawer.jsx)) trae el
 nombre completo de la persona con la sesión abierta, con la nota «Tomado de tu sesión; puedes corregirlo.»;
-el portal hace lo mismo con el representante de la aerolínea. El cargo se escribe a mano.
+el portal hace lo mismo con el representante de la aerolínea.
+
+Desde el 16 de diciembre de 2026 el **cargo** también llega lleno y se puede corregir. La sesión
+(`SessionMembershipResponse.jobTitle`, aditivo y opcional) trae el cargo de cada membresía: el de la
+aerolínea es el que el representante escribió en su solicitud de acceso y se copió a
+`OrganizationMembership.JobTitle` al aprovisionar; para el personal de AVIAM sin cargo guardado, el
+nombre de su puesto activo de Gestión Humana (`hr.employees` → `hr.job_positions`); si no hay ninguno,
+`null` ([resolución](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfActorContextResolver.cs)).
+Solo rellena el formulario: nunca autoriza. Las notas son «Tomado de su solicitud; puede corregirlo.»
+en el portal y «Tomado de tu perfil; puedes corregirlo.» en AVIAM Web.
+
+El nombre (3 a 160) y el cargo (2 a 120) de quien firma siguen el formato de la solicitud de acceso:
+el nombre solo letras, espacios, apóstrofos, puntos y guiones; el cargo, además, números y `, & / ( )`;
+ambos con al menos dos letras. Ambas webs marcan cada campo con su error y `aria-invalid`, y la API
+aplica la misma regla ([`ContractSignerRules`](../../backend/Elevant.Application/Commercial/ContractSignerRules.cs)):
+un formato inválido responde 400 `signer_format_invalid`.
+
+Contratos › Contratos (`GET contracts/agreements`) lista desde el 16 de diciembre de 2026 los contratos
+del más reciente al más antiguo según su creación (antes, por código), paginado en el servidor
+([lectura](../../database/DevelopmentDB/Elevant.Persistence/Commercial/EfManagedContractReadStore.cs)).
 
 ## Revisión de la solicitud
 

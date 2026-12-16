@@ -48,13 +48,18 @@ public sealed record SessionRoleResponse(
     SessionPortal Portal,
     string UserType);
 
+/// <param name="JobTitle">
+/// The member's cargo: the one recorded with the membership (from the airline's access request) or, for AVIAM staff
+/// without one, their Human Resources job position. Null when neither exists. Only pre-fills forms.
+/// </param>
 public sealed record SessionMembershipResponse(
     Guid MembershipId,
     Guid OrganizationId,
     string OrganizationCode,
     string OrganizationName,
     SessionOrganizationType OrganizationType,
-    SessionMembershipKind Kind);
+    SessionMembershipKind Kind,
+    string? JobTitle = null);
 
 public sealed record SessionStationScopeResponse(Guid StationId, string StationCode);
 

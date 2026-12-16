@@ -4321,7 +4321,9 @@ function isSessionActorResponse(value: unknown): value is SessionActorResponse {
         ["aviam_operator", "airline_customer"].includes(
           String(membership.organizationType),
         ) &&
-        ["internal_staff", "airline_client"].includes(String(membership.kind)),
+        ["internal_staff", "airline_client"].includes(String(membership.kind)) &&
+        // 16-dic, additive: the member's cargo; older APIs omit it.
+        isOptionalNullable(membership.jobTitle, isString),
     ) &&
     value.stationScopes.every(
       (scope) =>

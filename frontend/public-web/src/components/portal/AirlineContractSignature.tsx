@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ElevantApiError, type ContractDocumentResponse } from "@elevant/api-client";
 import { useAirlineSession } from "@/components/auth/AirlineSessionProvider";
 import { contractProblem } from "@/lib/contract-problems";
+import { validateSigner } from "@/lib/contract-signer";
 import { ContractPdfActions } from "./ContractPdfActions";
 import { SignaturePad } from "./SignaturePad";
 import styles from "./AirlinePortalPage.module.css";
@@ -36,10 +37,15 @@ export function AirlineContractSignature({ versionId, fileName }: { versionId: s
   const { session, getContractDocument, downloadContractDocument, signContract } = useAirlineSession();
   // 15 December 2026: the person signed in signs; the name comes from the session and can be corrected.
   const sessionName = session?.actor.displayName?.trim() ?? "";
+  // 16-dic: the cargo comes from the airline membership, recorded from the access request; it can be corrected too.
+  const sessionTitle = session?.actor.memberships?.find(membership => membership.kind === "airline_client" &&
+    membership.organizationType === "airline_customer" && membership.jobTitle?.trim())?.jobTitle?.trim() ?? "";
   const [document, setDocument] = useState<ContractDocumentResponse | null>(null);
   const [revision, setRevision] = useState(0);
   const [name, setName] = useState(sessionName);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(sessionTitle);
+  // The field errors show once a signature was attempted, and then follow each correction.
+  const [checked, setChecked] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [drawn, setDrawn] = useState<string | null>(null);
   const [busy, setBusy] = useState("");
@@ -56,7 +62,9 @@ export function AirlineContractSignature({ versionId, fileName }: { versionId: s
   async function sign(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!document) return;
-    if (name.trim().length < 3 || title.trim().length < 2 || !accepted || !drawn) {
+    setChecked(true);
+    const invalid = Object.keys(validateSigner(name, title)).length > 0;
+    if (invalid || !accepted || !drawn) {
       setMessage("Escriba su nombre completo y cargo, confirme que acepta el contrato y dibuje su firma.");
       return;
     }
@@ -64,7 +72,8 @@ export function AirlineContractSignature({ versionId, fileName }: { versionId: s
     // A lost response is retried with the same key, so the contract is never signed twice.
     requestId.current ??= crypto.randomUUID();
     try {
-      setDocument(await signContract(versionId, name, title, document.contentSha256, drawn, requestId.current));
+      setDocument(await signContract(versionId, name.trim(), title.trim(), document.contentSha256, drawn,
+        requestId.current));
       requestId.current = null;
       setMessage("Contrato firmado. AVIAM lo contrafirmará y recibirá el PDF firmado por correo.");
     } catch (error) {
@@ -73,6 +82,11 @@ export function AirlineContractSignature({ versionId, fileName }: { versionId: s
       if (error instanceof ElevantApiError && error.status === 409) setRevision(value => value + 1);
     } finally { setBusy(""); }
   }
+
+  const errors = checked ? validateSigner(name, title) : {};
+  const nameHint = sessionName && name === sessionName ? `signer-hint-${versionId}` : null;
+  const titleHint = sessionTitle && title === sessionTitle ? `title-hint-${versionId}` : null;
+  const describedBy = (...ids: (string | null)[]) => ids.filter(Boolean).join(" ") || undefined;
 
   return <div className={styles.contractVersion}>
     <h3>Documento y firmas</h3>
@@ -106,11 +120,16 @@ export function AirlineContractSignature({ versionId, fileName }: { versionId: s
       {document.signableBy === "Airline" && <form onSubmit={sign} noValidate className={styles.draftCommentForm}>
         <label htmlFor={`signer-${versionId}`}>Nombre completo de quien firma</label>
         <input id={`signer-${versionId}`} value={name} maxLength={160} onChange={event => setName(event.target.value)}
-          aria-describedby={sessionName && name === sessionName ? `signer-hint-${versionId}` : undefined} />
-        {sessionName && name === sessionName &&
-          <p id={`signer-hint-${versionId}`} className={styles.note}>Tomado de su sesión; puede corregirlo.</p>}
+          aria-invalid={errors.name ? true : undefined}
+          aria-describedby={describedBy(nameHint, errors.name ? `signer-error-${versionId}` : null)} />
+        {nameHint && <p id={nameHint} className={styles.note}>Tomado de su sesión; puede corregirlo.</p>}
+        {errors.name && <p id={`signer-error-${versionId}`} className={styles.fieldError}>{errors.name}</p>}
         <label htmlFor={`title-${versionId}`}>Cargo</label>
-        <input id={`title-${versionId}`} value={title} maxLength={120} onChange={event => setTitle(event.target.value)} />
+        <input id={`title-${versionId}`} value={title} maxLength={120} onChange={event => setTitle(event.target.value)}
+          aria-invalid={errors.title ? true : undefined}
+          aria-describedby={describedBy(titleHint, errors.title ? `title-error-${versionId}` : null)} />
+        {titleHint && <p id={titleHint} className={styles.note}>Tomado de su solicitud; puede corregirlo.</p>}
+        {errors.title && <p id={`title-error-${versionId}`} className={styles.fieldError}>{errors.title}</p>}
         <label><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} />{" "}
           Acepto este contrato en nombre de mi aerolínea tal como figura en el PDF (huella {document.contentSha256.slice(0, 12)}…).</label>
         <SignaturePad id={`signature-${versionId}`} label="Firma" onChange={setDrawn} />

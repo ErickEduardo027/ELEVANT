@@ -11,7 +11,7 @@ namespace Elevant.Persistence.Finance;
 
 /// <summary>
 /// «Por facturar» (4-N06, 4-N16, 4-N18): one row per pending operation under the account's live station grant, from
-/// the oldest to the newest. What an invoice or a no-charge closure already holds never comes back, so recent
+/// the newest to the oldest (16-dic: the recent work leads the list). What an invoice or a no-charge closure already holds never comes back, so recent
 /// invoiced services cannot hide older pending operations, and an operation is never split between pages. Each row
 /// names every reason the issuance would refuse it with, the valuation of its charges included. An older draft
 /// without invoice blocks nothing: the issuance releases it (4-N01, <see cref="StaleInternalDrafts"/>); only a draft
@@ -82,12 +82,13 @@ internal sealed class EfFinancePendingOperationsReadStore(ElevantDbContext conte
             .Select(group => new FinancePendingAirlineData(group.Key, group.First().AirlineName, group.Count()))
             .OrderBy(item => item.AirlineName, StringComparer.Ordinal).ThenBy(item => item.AirlineId).ToArray();
         var filtered = rows.Where(row => query.AirlineId is null || row.AirlineId == query.AirlineId)
-            .OrderBy(row => row.Key).ToArray();
+            .OrderByDescending(row => row.Key).ToArray();
         IEnumerable<Row> remaining = filtered;
         if (query.Cursor is not null)
         {
             if (!FinancePendingKey.TryDecode(query.Cursor, out var after)) return null;
-            remaining = filtered.Where(row => row.Key.CompareTo(after) > 0);
+            // Descending order: the next page holds the keys strictly below the cursor.
+            remaining = filtered.Where(row => row.Key.CompareTo(after) < 0);
         }
         var window = remaining.Take(query.Limit + 1).ToArray();
         var page = window.Take(query.Limit).ToArray();

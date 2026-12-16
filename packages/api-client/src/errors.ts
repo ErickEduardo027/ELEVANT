@@ -66,9 +66,10 @@ const GOVERNANCE_ACCOUNT_CODES = ["email_has_account", "email_in_use_other_airli
  * (2-N28), the withdrawal of a version both parties have not signed (2-N10), a renewal or an amendment while an
  * approved version waits for its signatures (2-N01), and the termination with notice or an immediate cause and
  * the versions that cannot start on or after it (2-N14, 2-N15). `contract_terminated` is in CONTRACT_DRAFT_CODES.
+ * `signer_format_invalid` (16-dic): the signer's name or cargo has symbols the access request also refuses.
  */
 const CONTRACT_LIFECYCLE_CODES = ["content_changed", "already_signed", "not_approved", "signature_invalid",
-  "invalid_contract_document", "airline_signed_other_content", "version_signed", "version_awaiting_signatures",
+  "signer_format_invalid", "invalid_contract_document", "airline_signed_other_content", "version_signed", "version_awaiting_signatures",
   "termination_scheduled", "termination_not_scheduled", "termination_date_required", "termination_notice_not_met",
   "immediate_cause_invalid", "forbidden"] as const;
 /**
