@@ -33,10 +33,12 @@ const problem = (error: unknown) => contractProblem(error);
 
 /** Download and signature of one approved contract version in the airline portal. */
 export function AirlineContractSignature({ versionId, fileName }: { versionId: string; fileName: string }) {
-  const { getContractDocument, downloadContractDocument, signContract } = useAirlineSession();
+  const { session, getContractDocument, downloadContractDocument, signContract } = useAirlineSession();
+  // 15 December 2026: the person signed in signs; the name comes from the session and can be corrected.
+  const sessionName = session?.actor.displayName?.trim() ?? "";
   const [document, setDocument] = useState<ContractDocumentResponse | null>(null);
   const [revision, setRevision] = useState(0);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(sessionName);
   const [title, setTitle] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [drawn, setDrawn] = useState<string | null>(null);
@@ -103,7 +105,10 @@ export function AirlineContractSignature({ versionId, fileName }: { versionId: s
       {/* N18: AVIAM's order: who signs, the acceptance and then the drawn signature, right above the button. */}
       {document.signableBy === "Airline" && <form onSubmit={sign} noValidate className={styles.draftCommentForm}>
         <label htmlFor={`signer-${versionId}`}>Nombre completo de quien firma</label>
-        <input id={`signer-${versionId}`} value={name} maxLength={160} onChange={event => setName(event.target.value)} />
+        <input id={`signer-${versionId}`} value={name} maxLength={160} onChange={event => setName(event.target.value)}
+          aria-describedby={sessionName && name === sessionName ? `signer-hint-${versionId}` : undefined} />
+        {sessionName && name === sessionName &&
+          <p id={`signer-hint-${versionId}`} className={styles.note}>Tomado de su sesión; puede corregirlo.</p>}
         <label htmlFor={`title-${versionId}`}>Cargo</label>
         <input id={`title-${versionId}`} value={title} maxLength={120} onChange={event => setTitle(event.target.value)} />
         <label><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} />{" "}
