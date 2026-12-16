@@ -116,6 +116,9 @@ export function createTrafficSprites({ three, createCanvas, theme = 'dark', rati
     transparent: true,
     depthTest: false,
     depthWrite: false,
+    // Modelos 3D v2: out of the layer's Neutral tone mapping, so that the silhouettes, rings and plates keep their palette
+    // colours (the shader has no tone-mapping chunk; the flag keeps its program free of one too).
+    toneMapped: false,
   });
 
   let geometry = null;

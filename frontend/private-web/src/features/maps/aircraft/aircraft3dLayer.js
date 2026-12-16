@@ -136,11 +136,14 @@ export const SUN_STEP_DEG = 0.25;
 // at full albedo is fully lit). By day: a white sky over a grey ground and a white sun. By night: a dim slate sky and
 // a slate light from high up in the south-south-east, behind the cameras of the airfield and ramp views (bearing −17°),
 // so the faces they see are lit. Both are the palette's cool greys, never its cyan: the models keep their greys, and
-// the chosen aircraft its cyan, day and night.
-const DAY_LIGHT = Object.freeze({ sky: '--occ-primary-hover', ground: '--occ-line-strong', hemisphere: 1.1,
-  sun: '--occ-primary-hover', directional: 2.1 });
-const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line', ground: '--occ-nav', hemisphere: 1.4,
-  overhead: '--occ-muted', directional: 1.9, azimuthDeg: 163, elevationDeg: 65 });
+// the chosen aircraft its cyan, day and night. Modelos 3D v2 (PR 2): the sun a little stronger (2.1 → 2.2 by day,
+// 1.9 → 2.0 by night), so that under Neutral tone mapping, with the sky's reflection (aircraft/skyLight.js), the
+// sunlit side of a PBR livery keeps its palette colour by day and the night's look of before (CIEDE2000 under 6,
+// aircraft3dLayer.colour.test.js), while the Lambert models, out of the tone mapping, move less than 2.
+export const DAY_LIGHT = Object.freeze({ sky: '--occ-primary-hover', ground: '--occ-line-strong', hemisphere: 1.1,
+  sun: '--occ-primary-hover', directional: 2.2 });
+export const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line', ground: '--occ-nav', hemisphere: 1.4,
+  overhead: '--occ-muted', directional: 2, azimuthDeg: 163, elevationDeg: 65 });
 // A sun on the horizon still lights from a little above it, never from below the ground.
 const LOWEST_SUN_DEG = 3;
 const DROP_LINE_TOKEN = '--occ-line-strong';
@@ -677,7 +680,7 @@ export function createAircraft3dLayer({
 
   // The detailed aircraft's shadow and contact shadow materials: one of each, as one detailed aircraft draws at a time.
   const detailShadowMaterial = () => sharedMaterial('layer:detail-shadow', () => new three.MeshBasicMaterial({
-    color: DETAIL_SHADOW.colour, transparent: true, opacity: DETAIL_SHADOW.opacity, depthWrite: false,
+    color: DETAIL_SHADOW.colour, transparent: true, opacity: DETAIL_SHADOW.opacity, depthWrite: false, toneMapped: false,
   }));
   const detailContactMaterial = () => sharedMaterial('layer:detail-contact', contactShadowMaterial);
 
@@ -941,14 +944,15 @@ export function createAircraft3dLayer({
   function buildScene() {
     scene = new three.Scene();
     camera = new three.Camera();
-    material = new three.MeshLambertMaterial({ color: 0xffffff });
+    // Modelos 3D v2: the far procedural models keep their Lambert program and their colours, out of tone mapping.
+    material = new three.MeshLambertMaterial({ color: 0xffffff, toneMapped: false });
     material.onBeforeCompile = patchLiveryShader;
     material.customProgramCacheKey = () => 'occ-aircraft-livery-zones';
     hemisphere = new three.HemisphereLight();
     // three's lights point along +y by default; up is +z here.
     hemisphere.position.set(0, 0, 1);
     sunLight = new three.DirectionalLight();
-    lineMaterial = new three.LineBasicMaterial({ color: new three.Color().setRGB(...dropLineColour) });
+    lineMaterial = new three.LineBasicMaterial({ color: new three.Color().setRGB(...dropLineColour), toneMapped: false });
     lines = new three.LineSegments(lineGeometry(MIN_LINE_VERTICES), lineMaterial);
     lines.frustumCulled = false;
     lines.matrixAutoUpdate = false;
@@ -986,7 +990,7 @@ export function createAircraft3dLayer({
   // their silhouettes drawn after it cover it.
   function contactShadowMaterial() {
     return new three.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, blending: three.SubtractiveBlending,
-      premultipliedAlpha: true, depthWrite: false });
+      premultipliedAlpha: true, depthWrite: false, toneMapped: false });
   }
 
   // Copies the contact shadows of the plan (each entry's `contacts` with a strength above 0) into the one mesh.
@@ -1585,6 +1589,13 @@ export function createAircraft3dLayer({
     try {
       renderer = createRenderer({ canvas: map.getCanvas(), context: nextContext });
       renderer.autoClear = false;
+      // Modelos 3D v2: Neutral tone mapping (Khronos PBR Neutral), set before any program compiles (it is part of their
+      // keys): it shapes the models' PBR materials, which reflect the sky. What must keep its exact colour (lights,
+      // halos, lines, rings, tags, shadows, the procedural aircraft, the Lambert models) says toneMapped: false.
+      if (three.NeutralToneMapping !== undefined) {
+        renderer.toneMapping = three.NeutralToneMapping;
+        renderer.toneMappingExposure = 1;
+      }
       // HOTFIX-3D: outside development and the tests three reads no program's log, so no draw waits for one.
       if (renderer.debug != null) renderer.debug.checkShaderErrors = checkShaderErrors === true;
     } catch (error) {

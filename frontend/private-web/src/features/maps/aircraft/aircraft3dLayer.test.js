@@ -11,7 +11,7 @@ import {
 import { triangleCount } from './aircraftGeometry';
 import { CONTACT_SHADOW, contactShadowStrength } from './contactShadow';
 import { linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites } from './instancePlan';
-import { LIVERY_ZONES } from './liveries';
+import { LIVERIES, LIVERY_ZONES } from './liveries';
 import { sunPosition } from '../traffic/solar';
 import { billboardClip, createTrafficSprites } from './trafficSprites';
 import { AIRCRAFT_TYPES } from './types';
@@ -1102,5 +1102,48 @@ describe('the sprites of the animated traffic (PR M2)', () => {
     layer.render(fakeContext('gl'), viewOf().input);
     expect(onSpritesFailedChange).toHaveBeenCalledTimes(1);
     expect(createRenderer.mock.results[0].value.calls.filter(call => call === 'render').length).toBeGreaterThan(0);
+  });
+});
+
+// Modelos 3D v2 (PR 2): the models under Neutral tone mapping, and what keeps its exact colour out of it.
+describe("the 3D aircraft layer's tone mapping (Modelos 3D v2)", () => {
+  const materialsIn = scene => {
+    const found = new Set();
+    scene.traverse(node => {
+      if (node.material) found.add(node.material);
+    });
+    return [...found];
+  };
+
+  it('tone maps with Neutral at an exposure of 1, and keeps out of it what must keep its colour', () => {
+    const { createRenderer, made } = fakeRenderers();
+    const [lon, lat] = destinationPoint(ARP, 90, 400);
+    const detail = Object.freeze({ id: 'f:p:followed', key: 'B738|cmp|HP-1', spec: AIRCRAFT_TYPES.B738, code: 'B738',
+      livery: LIVERIES.CMP, registration: 'HP-1', lon, lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0,
+      gearDown: true, lights: { beacon: true, nav: true, strobes: true }, gsMs: 0, onStand: false });
+    const plan = planOf([...GROUND, aircraft('f:p:air', { bearing: 40, metres: 2_000, onGround: false, altM: 300 })]);
+    const layer = createAircraft3dLayer({ three: THREE_PARTS, originLngLat: ARP, createRenderer, createCanvas: () => null,
+      getInstances: () => ({ revision: 1, plan, detail }) });
+    const gl = fakeContext('gl');
+    layer.onAdd(fakeMap(), gl);
+    // Set where the renderer is made, before any program compiles (the tone mapping is part of their keys).
+    expect(made[0].toneMapping).toBe(THREE_PARTS.NeutralToneMapping);
+    expect(made[0].toneMappingExposure).toBe(1);
+    const scenes = [];
+    made[0].render = scene => scenes.push(scene);
+    layer.render(gl, viewOf().input);
+    expect(scenes).toHaveLength(2);
+    const [main, detailScene] = scenes;
+    // The far procedural models keep their Lambert program and their colours, the drop lines and contact shadows theirs.
+    const far = materialsIn(main);
+    expect(far.map(material => material.type)).toEqual(expect.arrayContaining(['MeshLambertMaterial',
+      'LineBasicMaterial', 'MeshBasicMaterial']));
+    for (const material of far) expect(material.toneMapped, material.type).toBe(false);
+    // Nor the procedural detailed aircraft (a type without a model, or one whose model still loads): its lights, their
+    // halos and its shadows keep their colours, and its PBR parts, which reflect no sky, their look of before.
+    const near = materialsIn(detailScene);
+    expect(near.filter(material => material.isMeshStandardMaterial).length).toBeGreaterThanOrEqual(3);
+    expect(near.filter(material => material.isMeshBasicMaterial).length).toBeGreaterThanOrEqual(3);
+    for (const material of near) expect(material.toneMapped, `${material.type} ${material.name}`).toBe(false);
   });
 });

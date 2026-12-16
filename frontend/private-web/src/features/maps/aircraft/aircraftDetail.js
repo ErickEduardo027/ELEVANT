@@ -831,8 +831,13 @@ export function buildDetailedAircraft(three, spec, {
   // A material without a texture of its own comes from the caller's cache when it gives one (`materials`), so a
   // detailed aircraft built again (another aircraft followed, its L2 model loaded) makes no new material and three keeps
   // its programs; a textured one (the painted fuselage and fin) is its own, freed with the model.
+  // Modelos 3D v2: nothing of the procedural aircraft is tone mapped. Its lights and their halos (the basic materials)
+  // keep their exact colours; its PBR parts keep their look of before, as they reflect no sky (only the models'
+  // materials do, liveryMaterial.js: createModelMaterial) and Neutral's toe alone would darken their dark paints (up to
+  // 9 in CIEDE2000).
   const material = (options, { basic = false } = {}) => {
-    const make = () => (basic ? new three.MeshBasicMaterial(options) : new three.MeshStandardMaterial(options));
+    const make = () => (basic ? new three.MeshBasicMaterial({ ...options, toneMapped: false })
+      : new three.MeshStandardMaterial({ ...options, toneMapped: false }));
     if (typeof materials === 'function' && options.map == null) return materials(detailMaterialKey(options, basic), make);
     const made = make();
     owned.push(made);

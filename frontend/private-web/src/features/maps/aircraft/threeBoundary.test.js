@@ -137,6 +137,20 @@ describe('three stays in its own chunk (design J)', () => {
     expect(models).toMatch(/MODELS_BASE_URL = '\/models\/aircraft\/'/);
   });
 
+  it('Modelos 3D v2: the models shade with three\'s Standard material and Neutral tone mapping under an analytic sky, with no environment map', () => {
+    const chunk = stripComments(readSource(CHUNK));
+    const parts = /export const THREE_PARTS = Object\.freeze\(\{([^}]*)\}\)/.exec(chunk)?.[1] ?? '';
+    expect(parts.split(',').map(name => name.trim())).toEqual(expect.arrayContaining(['MeshStandardMaterial',
+      'NeutralToneMapping']));
+    expect(stripComments(readSource(LAYER))).toMatch(/renderer\.toneMapping = three\.NeutralToneMapping;/);
+    expect(stripComments(readSource(`${AIRCRAFT}/liveryMaterial.js`))).toMatch(/new three\.MeshStandardMaterial\(/);
+    // The sky is three bands in the shader (skyLight.js): no PMREM, no RoomEnvironment, no cube or HDR texture.
+    for (const file of [CHUNK, ...PARAMETER_MODULES, `${AIRCRAFT}/aircraftDetail.js`]) {
+      expect(stripComments(readSource(file)), file)
+        .not.toMatch(/PMREMGenerator|RoomEnvironment|\benvMap\b|CubeTexture|RGBELoader|HDRLoader|EXRLoader/);
+    }
+  });
+
   it('the scan reads imports and skips comments, and strings stay whole', () => {
     expect(importsOf([
       "import {\n  LatheGeometry,\n  Matrix4,\n} from 'three';",
