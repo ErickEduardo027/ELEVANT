@@ -143,6 +143,41 @@ describe("OCC master data", () => {
       sizeCategory: null, isActive: true, expectedVersion: aircraftType.version });
   });
 
+  it("reads, sets, keeps and clears an aircraft type's MTOW only when asked (hallazgo 3, 15-dic)", async () => {
+    const calls: Call[] = [];
+    const withMtow = { ...aircraftType, mtowKg: 79_016 };
+    const api = client([
+      Response.json({ ...masterData, aircraftTypes: [withMtow, { ...aircraftType, id: terminalId, icaoCode: "E190" }] }),
+      Response.json({ ...masterData, aircraftTypes: [withMtow] }),
+      Response.json(withMtow, { status: 201 }), Response.json(aircraftType), Response.json({ ...aircraftType }),
+      Response.json(withMtow),
+    ], calls);
+    await expect(api.getOccMasterData(stationId, { includeMtow: true })).resolves.toMatchObject({
+      aircraftTypes: [{ mtowKg: 79_016 }, { icaoCode: "E190" }] });
+    expect(calls[0]!.url).toBe(`/api/v1/occ/master-data?stationId=${stationId}&includeMtow=true`);
+    // A read that did not ask keeps refusing the key, as a client deployed before it would.
+    await expect(api.getOccMasterData(stationId)).rejects.toMatchObject({ kind: "malformed-response" });
+
+    await api.createOccAircraftType({ icaoCode: "b738", manufacturer: "Boeing", model: "737-800", mtowKg: 79_016 }, key);
+    expect(JSON.parse(calls[2]!.body)).toMatchObject({ icaoCode: "B738", mtowKg: 79_016 });
+    const update = { iataCode: "73H", manufacturer: "Boeing", model: "737-800", sizeCategory: "Narrowbody", isActive: true,
+      expectedVersion: aircraftType.version };
+    // Without mtowKg the key stays out of the body and the stored MTOW stays; null clears it.
+    await api.updateOccAircraftType(typeId, update, key);
+    expect(JSON.parse(calls[3]!.body)).not.toHaveProperty("mtowKg");
+    await api.updateOccAircraftType(typeId, { ...update, mtowKg: null }, key);
+    expect(JSON.parse(calls[4]!.body)).toMatchObject({ mtowKg: null });
+    await expect(api.updateOccAircraftType(typeId, { ...update, mtowKg: 79_016 }, key)).resolves.toMatchObject({
+      mtowKg: 79_016 });
+    // An MTOW the tablet would not take never leaves the client.
+    for (const mtowKg of [4_999, 600_001, 79.5, "79016"])
+      await expect(api.updateOccAircraftType(typeId, { ...update, mtowKg: mtowKg as number }, key)).rejects.toThrow(TypeError);
+    expect(calls).toHaveLength(6);
+    expect(isOccMasterData({ ...masterData, aircraftTypes: [{ ...aircraftType, mtowKg: 500 }] }, stationId, true)).toBe(false);
+    await expect(client([problem(400, "invalid_aircraft_type_mtow")]).updateOccAircraftType(typeId,
+      { ...update, mtowKg: 79_016 }, key)).rejects.toMatchObject({ status: 400, code: "invalid_aircraft_type_mtow" });
+  });
+
   it("refuses invalid commands locally, another record in the answer and keeps the in-use codes", async () => {
     const calls: Call[] = [];
     const api = client([Response.json({ ...stand, id: typeId }), problem(409, "stand_in_use"), problem(409, "terminal_in_use"),

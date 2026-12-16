@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Elevant.Contracts.Operations;
 
 public sealed record RampAssignedOperationsResponse(
@@ -36,7 +38,13 @@ public sealed record UpdateRampFlightDataRequest(int? PassengersIn, int? Passeng
     string? AircraftRegistration, Guid? AircraftTypeId = null);
 
 /// <summary>An active aircraft type of the shared catalog, as the tablet offers it (3-B).</summary>
-public sealed record RampAircraftTypeResponse(Guid Id, string IcaoCode, string? IataCode, string Manufacturer, string Model);
+/// <param name="MtowKg">
+/// The type's MTOW in kg, which the tablet offers as the flight's (hallazgo 3 del 15 de diciembre de 2026): written only
+/// to a read with <c>includeMtow=true</c> and only when OCC gave the type one, so a tablet installed before it keeps
+/// validating the list.
+/// </param>
+public sealed record RampAircraftTypeResponse(Guid Id, string IcaoCode, string? IataCode, string Manufacturer, string Model,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MtowKg = null);
 
 /// <summary>The active aircraft types the agent can choose on the ramp, by manufacturer and model.</summary>
 public sealed record RampAircraftTypesResponse(IReadOnlyList<RampAircraftTypeResponse> AircraftTypes);

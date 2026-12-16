@@ -171,4 +171,19 @@ describe("OCC positions headers and the ramp aircraft types (3-N10, 3-B)", () =>
     await expect(client([Response.json({ aircraftTypes: [{ ...types.aircraftTypes[0], sizeCategory: "Narrowbody" }] })])
       .getRampAircraftTypes()).rejects.toMatchObject({ kind: "malformed-response" });
   });
+
+  it("asks the ramp catalog for the MTOW only with includeMtow (hallazgo 3, 15-dic)", async () => {
+    const type = { id: "60000000-0000-7000-8000-000000000001", icaoCode: "A320", iataCode: "320", manufacturer: "Airbus",
+      model: "A320-200" };
+    const types = { aircraftTypes: [{ ...type, mtowKg: 78_000 }, { ...type, id: "60000000-0000-7000-8000-000000000002" }] };
+    const sent: Sent[] = [];
+    await expect(client([Response.json(types)], sent).getRampAircraftTypes({ includeMtow: true })).resolves.toEqual(types);
+    expect(sent[0]!.url).toBe("/api/v1/ramp/aircraft-types?includeMtow=true");
+    // Not asked, the key is refused; asked, an MTOW out of range or not whole is refused.
+    await expect(client([Response.json(types)]).getRampAircraftTypes()).rejects.toMatchObject({ kind: "malformed-response" });
+    for (const mtowKg of [999, 700_001, 78_000.5, "78000", null])
+      await expect(client([Response.json({ aircraftTypes: [{ ...type, mtowKg }] })]).getRampAircraftTypes({ includeMtow: true }))
+        .rejects.toMatchObject({ kind: "malformed-response" });
+    await expect(client([]).getRampAircraftTypes({ includeMtow: "yes" as unknown as boolean })).rejects.toThrow(TypeError);
+  });
 });

@@ -26967,6 +26967,7 @@
         "tags": [
           "OccMasterData"
         ],
+        "summary": "Terminals, stands and aircraft types of the station. With `includeMtow=true` a type with an MTOW also carries\nit (`mtowKg`, hallazgo 3 del 15 de diciembre de 2026); without it the catalog keeps the keys a client deployed\nbefore validates.",
         "operationId": "GetOccMasterData",
         "parameters": [
           {
@@ -26976,6 +26977,14 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "includeMtow",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -27421,6 +27430,7 @@
         "tags": [
           "OccMasterData"
         ],
+        "summary": "A new aircraft type. An optional `mtowKg` (5,000 to 600,000 kg, otherwise 400\n`invalid_aircraft_type_mtow`) gives it its MTOW, and the answer then carries it.",
         "operationId": "CreateOccAircraftType",
         "parameters": [
           {
@@ -27521,6 +27531,7 @@
         "tags": [
           "OccMasterData"
         ],
+        "summary": "Changes an aircraft type. `mtowKg` absent keeps the stored MTOW, null clears it and a number (5,000\nto 600,000 kg, otherwise 400 `invalid_aircraft_type_mtow`) replaces it; the answer carries it only then.",
         "operationId": "UpdateOccAircraftType",
         "parameters": [
           {
@@ -36363,7 +36374,18 @@
         "tags": [
           "RampReference"
         ],
+        "summary": "The active aircraft types. With `includeMtow=true` a type OCC gave an MTOW also carries it (`mtowKg`,\nhallazgo 3 del 15 de diciembre de 2026); without it the list keeps the keys a tablet installed before validates.",
         "operationId": "GetRampAircraftTypes",
+        "parameters": [
+          {
+            "name": "includeMtow",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -43173,6 +43195,11 @@
           },
           "sizeCategory": {
             "type": "string",
+            "nullable": true
+          },
+          "mtowKg": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         },
@@ -51637,6 +51664,11 @@
           },
           "version": {
             "type": "string"
+          },
+          "mtowKg": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -58447,6 +58479,11 @@
           },
           "model": {
             "type": "string"
+          },
+          "mtowKg": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -63225,6 +63262,11 @@
           },
           "expectedVersion": {
             "type": "string"
+          },
+          "mtowKg": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false

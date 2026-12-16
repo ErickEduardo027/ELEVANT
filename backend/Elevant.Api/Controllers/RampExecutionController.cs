@@ -78,7 +78,13 @@ public sealed class RampExecutionController(RampExecutionHandler handler) : Cont
         var (data, failure, code) = await handler.UpdateFlightDataAsync(accountId, operationId, request.PassengersIn,
             request.PassengersOut, request.MtowKg, request.AircraftRegistration, request.AircraftTypeId, installationId,
             idempotencyKey, HttpContext.TraceIdentifier, cancellationToken);
-        return failure is { } error ? RampProblems.Failure(this, error, code) : Ok(Map(data!));
+        if (failure is not { } error) return Ok(Map(data!));
+        // Hallazgo 3 (15-dic): a value refused for its field keeps invalid_ramp_command and names the fields in reasons.
+        var reasons = error == RampOperationsFailure.InvalidRequest && code is null
+            ? RampExecutionPolicy.FlightDataReasons(request.PassengersIn, request.PassengersOut, request.MtowKg,
+                RampExecutionPolicy.NormalizedRegistration(request.AircraftRegistration), request.AircraftTypeId)
+            : null;
+        return RampProblems.Failure(this, error, code, reasons);
     }
 
     private static RampExecutionResponse Map(RampExecutionData data) => new(data.ReceiptId, data.OperationId,

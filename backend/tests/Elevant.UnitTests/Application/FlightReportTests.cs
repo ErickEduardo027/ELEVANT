@@ -70,6 +70,21 @@ public sealed class FlightReportTests
         Assert.Equal(expected, RampExecutionPolicy.HasValidFlightData(passengersIn, passengersOut, mtowKg, registration));
 
     [Fact]
+    public void AFlightDataRefusalNamesEachWrongFieldInTheCardsOrder()
+    {
+        // Hallazgo 3 (15-dic): the tablet marks each field the server refused instead of one general message.
+        Assert.Empty(RampExecutionPolicy.FlightDataReasons(150, 148, 78_000, "HI1055"));
+        Assert.Empty(RampExecutionPolicy.FlightDataReasons(null, null, null, null, Guid.NewGuid()));
+        Assert.Equal(["passengers_in_invalid", "passengers_out_invalid", "mtow_out_of_range", "registration_invalid",
+                "aircraft_type_invalid"],
+            RampExecutionPolicy.FlightDataReasons(1_000, -1, 700_001, "HI 1055", Guid.Empty));
+        Assert.Equal(["mtow_out_of_range"], RampExecutionPolicy.FlightDataReasons(0, 0, 999, null));
+        Assert.Equal(["registration_invalid"], RampExecutionPolicy.FlightDataReasons(0, 0, null, "hi1055"));
+        Assert.Equal("HI1055", RampExecutionPolicy.NormalizedRegistration(" hi1055 "));
+        Assert.Null(RampExecutionPolicy.NormalizedRegistration("   "));
+    }
+
+    [Fact]
     public void ADeviationCarriesAKnownIataDelayCodeAndOtherIncidentsNone()
     {
         Assert.True(RampIncidentPolicy.IsValid("Deviation", IncidentSeverity.Medium, "GPU tarde en la posición", Now, "34"));

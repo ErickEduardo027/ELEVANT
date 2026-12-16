@@ -4539,6 +4539,13 @@ listos (el error) se actualizaron con el texto nuevo y, al 11 de diciembre de
 Planificación ya había pasado en los dos temas ese día con el texto anterior
 ([turnos del OCC](occ-turnos-vuelo.md)). No se revisó en el VPS.
 
+## Datos del avión y errores por campo (16 de diciembre de 2026)
+
+Desde el 16 de diciembre de 2026 (hallazgo 3 del 15 de diciembre; sin desplegar en el VPS), en la rama `feat/datos-del-avion`:
+
+- **«Registrar llegada»** (Mapa de posiciones) trae la matrícula del vuelo cuando la escala ya la tiene, y el tipo actual sigue como opción preseleccionada («Mantener el actual (A320)»). Cada error aparece bajo su campo, con borde rojo y `aria-invalid`, y el foco va al primer campo con error. Los errores posibles son la matrícula, la hora y el motivo. Si ELEVANT rechaza el tipo (`aircraft_type_unavailable`, `aircraft_type_locked`) o pide el motivo (`reason_required`), el mensaje sale bajo ese campo y no en la línea general.
+- **Datos maestros › Tipos de avión** lee el catálogo con `includeMtow=true`. Muestra y edita el MTOW de cada tipo; si se vacía, se borra. Al crear un tipo, el MTOW es opcional. Un valor fuera de 5 000–600 000 kg se explica como `invalid_aircraft_type_mtow` antes de enviarse. Ese MTOW es el que la tablet propone en «Datos del vuelo».
+
 ## Estado de integración
 
 | Capa | Actual | Límite |

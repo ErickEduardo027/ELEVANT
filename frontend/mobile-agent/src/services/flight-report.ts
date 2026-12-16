@@ -546,7 +546,7 @@ async function flushOnce(): Promise<MobileServiceError | undefined> {
     // A refusal, or a photo the device cannot read: sending it again cannot help, it waits for the agent.
     if (isRefusal(issue) || issue.problemCode === WALKAROUND_PHOTO_UNREADABLE) {
       const next = await updateFlightReportItem(accountId, item.idempotencyKey, 'block',
-        refusalMessage(item.command, issue), issue.problemCode);
+        refusalMessage(item.command, issue), issue.problemCode, issue.reasons);
       remember(item.idempotencyKey, { state: 'blocked', issue });
       if (item.command.kind === 'start') held.set(operationId, issue);
       if (item.command.kind === 'damageMark') refusedMarks.add(markOf(item.command));

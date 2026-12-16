@@ -8,7 +8,9 @@ import { asMobileServiceError } from './mobile-service-error';
  * The active aircraft types the agent may choose in «Datos del vuelo» (3-B). The list is shared reference data read
  * from ELEVANT; the device keeps the last copy only as a cache, per account, to keep offering it without signal.
  * `available: false` means there is no list at all (never read and no signal, or an older server without the
- * catalog): the screen then shows the current type read-only.
+ * catalog): the screen then shows the current type read-only. A type may carry the MTOW OCC gave it (`mtowKg`,
+ * hallazgo 3 del 15 de diciembre de 2026), which «Datos del vuelo» offers as the flight's; a copy saved before it, or
+ * an older server, has none.
  */
 export type RampAircraftTypeCatalog = Readonly<{
   types: readonly RampAircraftTypeResponse[];
@@ -27,7 +29,9 @@ function isType(value: unknown): value is RampAircraftTypeResponse {
   const item = value as Record<string, unknown>;
   return typeof item.id === 'string' && uuid.test(item.id) && typeof item.icaoCode === 'string' && item.icaoCode.length > 0 &&
     (item.iataCode === null || item.iataCode === undefined || typeof item.iataCode === 'string') &&
-    typeof item.manufacturer === 'string' && typeof item.model === 'string';
+    typeof item.manufacturer === 'string' && typeof item.model === 'string' &&
+    (item.mtowKg === undefined ||
+      (typeof item.mtowKg === 'number' && Number.isSafeInteger(item.mtowKg) && item.mtowKg >= 1_000 && item.mtowKg <= 700_000));
 }
 
 async function readCache(accountId: string): Promise<readonly RampAircraftTypeResponse[] | null> {
@@ -60,7 +64,7 @@ async function readRampAircraftTypes(options: { signal?: AbortSignal },
   const accountId = context.session.actor.accountId;
   try {
     const response = await createMobileAgentApiClient({ getAccessToken: () => context.accessToken })
-      .getRampAircraftTypes({ signal: options.signal });
+      .getRampAircraftTypes({ signal: options.signal, includeMtow: true });
     const current = await getMobileSessionRequestContext();
     if (current.sessionId !== context.sessionId) throw new MobileServiceError('cancelled');
     const types = response.aircraftTypes.slice(0, MAX_TYPES);

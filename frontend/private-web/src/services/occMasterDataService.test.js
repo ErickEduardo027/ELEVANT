@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const api = vi.hoisted(() => ({ createOccStand: vi.fn(), updateOccTerminal: vi.fn() }));
+const api = vi.hoisted(() => ({ createOccStand: vi.fn(), updateOccTerminal: vi.fn(), updateOccAircraftType: vi.fn(),
+  getOccMasterData: vi.fn() }));
 vi.mock('../features/auth/authService', () => ({ handleUnauthorizedResponse: vi.fn(), readSession: () => null }));
 vi.mock('../config/elevantApiClient', () => ({ createPrivateWebApiClient: () => api }));
 
-const { createOccStand, MASTER_DATA_MESSAGES, masterDataMessage, updateOccTerminal } = await import('./occMasterDataService');
+const { createOccStand, loadOccMasterData, MASTER_DATA_MESSAGES, masterDataMessage, parsedAircraftTypeMtow,
+  updateOccAircraftType, updateOccTerminal } = await import('./occMasterDataService');
 const { handleUnauthorizedResponse } = await import('../features/auth/authService');
 
 const failure = (status, code) => Object.assign(new Error('The terminal is in use.'), { status, code, title: 'The terminal is in use.' });
@@ -31,6 +33,24 @@ describe('OCC master data service (2-A)', () => {
     const command = { code: 'A', name: 'Terminal A', isActive: false, expectedVersion: 'AAAAAAAAB9E=' };
     await expect(updateOccTerminal(terminalId, command, key)).resolves.toEqual({ id: terminalId });
     expect(api.updateOccTerminal).toHaveBeenCalledWith(terminalId, command, key);
+  });
+
+  it('reads the MTOW only when asked and names a wrong MTOW as its own error (hallazgo 3, 15-dic)', async () => {
+    api.getOccMasterData.mockResolvedValue({});
+    await loadOccMasterData(stationId);
+    expect(api.getOccMasterData).toHaveBeenLastCalledWith(stationId, { signal: undefined });
+    await loadOccMasterData(stationId, { includeMtow: true });
+    expect(api.getOccMasterData).toHaveBeenLastCalledWith(stationId, { signal: undefined, includeMtow: true });
+
+    expect([parsedAircraftTypeMtow(''), parsedAircraftTypeMtow('79 016'), parsedAircraftTypeMtow('79,016')])
+      .toEqual([null, 79016, 79016]);
+    for (const text of ['78', '600001', '79016.5x', '-5000']) expect(parsedAircraftTypeMtow(text)).toBeNaN();
+    const input = { iataCode: null, manufacturer: 'Boeing', model: '737-800', sizeCategory: null, isActive: true,
+      expectedVersion: 'v-1' };
+    await expect(updateOccAircraftType(terminalId, { ...input, mtowKg: Number.NaN }, key))
+      .rejects.toMatchObject({ status: 400, code: 'invalid_aircraft_type_mtow' });
+    expect(api.updateOccAircraftType).not.toHaveBeenCalled();
+    expect(masterDataMessage(failure(400, 'invalid_aircraft_type_mtow'))).toMatch(/^El MTOW va en kg/);
   });
 
   it('ends the session on a 401 and rethrows the coded failure', async () => {

@@ -1,5 +1,5 @@
 import {
-  normalizedAircraftTypeCreate, normalizedAircraftTypeUpdate, normalizedStandCreate, normalizedStandUpdate,
+  AIRCRAFT_TYPE_MTOW_MAX_KG, AIRCRAFT_TYPE_MTOW_MIN_KG, normalizedAircraftTypeCreate, normalizedAircraftTypeUpdate, normalizedStandCreate, normalizedStandUpdate,
   normalizedStandRequiredPermits, normalizedStandRequiredPermitsBatch, normalizedTerminalCreate, normalizedTerminalUpdate,
 } from '@elevant/api-client';
 import { createPrivateWebApiClient } from '../config/elevantApiClient';
@@ -24,6 +24,8 @@ export const MASTER_DATA_MESSAGES = Object.freeze({
   invalid_master_data: 'Revisa los datos e intenta de nuevo.',
   invalid_terminal: 'El código de la terminal lleva de 1 a 16 letras, números o guiones, y el nombre de 2 a 120 caracteres.',
   invalid_stand: 'El código de la posición lleva de 1 a 24 letras, números o guiones; elige una terminal de la estación.',
+  // Hallazgo 3 (15-dic): the MTOW the tablet offers the ramp agent.
+  invalid_aircraft_type_mtow: 'El MTOW va en kg, sin decimales, de 5 000 a 600 000 (por ejemplo 79016 para un B738); vacío, el tipo queda sin MTOW.',
   invalid_aircraft_type: 'El tipo de avión necesita el designador OACI de 4 caracteres (por ejemplo B738), el fabricante y el modelo; el código IATA, si lo tiene, es de 3.',
   terminal_code_taken: 'Ya existe una terminal con ese código en la estación.',
   stand_code_taken: 'Ya existe una posición con ese código en la estación.',
@@ -70,9 +72,29 @@ async function guarded(request) {
 /** A command, always with its key: the result of a failed one is not confirmed (masterDataMessage, 10-dic). */
 const sent = request => asWrite(() => guarded(request));
 
-/** Terminals, stands and aircraft types of the station, active or not (`operations.master_data.read`). */
-export const loadOccMasterData = (stationId, { signal } = {}) =>
-  guarded(() => client().getOccMasterData(stationId, { signal }));
+/**
+ * Terminals, stands and aircraft types of the station, active or not (`operations.master_data.read`). With
+ * `includeMtow` each type that has one carries its MTOW (`mtowKg`, hallazgo 3).
+ */
+export const loadOccMasterData = (stationId, { signal, includeMtow = false } = {}) =>
+  guarded(() => client().getOccMasterData(stationId, includeMtow ? { signal, includeMtow: true } : { signal }));
+
+/** The MTOW OCC typed: '' clears it (null); otherwise whole kg in ELEVANT's range, or NaN when it is not. */
+export function parsedAircraftTypeMtow(text) {
+  const value = String(text ?? '').replace(/[\s.,]/g, '');
+  if (!value) return null;
+  if (!/^\d{1,7}$/.test(value)) return Number.NaN;
+  const kg = Number(value);
+  return kg >= AIRCRAFT_TYPE_MTOW_MIN_KG && kg <= AIRCRAFT_TYPE_MTOW_MAX_KG ? kg : Number.NaN;
+}
+
+/** An MTOW that is no number of kg in range is its own error, named so, before the rest of the type is checked. */
+function checkedMtow(input) {
+  const mtow = input?.mtowKg;
+  if (mtow === undefined || mtow === null) return;
+  if (!Number.isSafeInteger(mtow) || mtow < AIRCRAFT_TYPE_MTOW_MIN_KG || mtow > AIRCRAFT_TYPE_MTOW_MAX_KG)
+    throw Object.assign(new Error('invalid_aircraft_type_mtow'), { status: 400, code: 'invalid_aircraft_type_mtow' });
+}
 
 export const createOccTerminal = async (input, idempotencyKey) => {
   validated(normalizedTerminalCreate, input, 'invalid_terminal');
@@ -95,11 +117,13 @@ export const updateOccStand = async (standId, input, idempotencyKey) => {
 };
 
 export const createOccAircraftType = async (input, idempotencyKey) => {
+  checkedMtow(input);
   validated(normalizedAircraftTypeCreate, input, 'invalid_aircraft_type');
   return sent(() => client().createOccAircraftType(input, idempotencyKey));
 };
 
 export const updateOccAircraftType = async (aircraftTypeId, input, idempotencyKey) => {
+  checkedMtow(input);
   validated(normalizedAircraftTypeUpdate, input, 'invalid_aircraft_type');
   return sent(() => client().updateOccAircraftType(aircraftTypeId, input, idempotencyKey));
 };

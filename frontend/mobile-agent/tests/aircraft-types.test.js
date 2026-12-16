@@ -77,3 +77,21 @@ test('a revoked session ends the read and an unexpected failure is not hidden by
   mockApi.getRampAircraftTypes.mockRejectedValueOnce(new ElevantApiError({ status: 500 }));
   await expect(getRampAircraftTypes()).rejects.toBeTruthy();
 });
+
+test('asks for the MTOW and keeps it; a copy saved before it, without MTOW, is still offered (hallazgo 3)', async () => {
+  const withMtow = [{ ...types[0], mtowKg: 78000 }, types[1]];
+  mockApi.getRampAircraftTypes.mockResolvedValueOnce({ aircraftTypes: withMtow });
+  await expect(getRampAircraftTypes()).resolves.toEqual({ types: withMtow, available: true, fromCache: false });
+  expect(mockApi.getRampAircraftTypes).toHaveBeenCalledWith(expect.objectContaining({ includeMtow: true }));
+  mockApi.getRampAircraftTypes.mockRejectedValueOnce(new Error('offline'));
+  await expect(getRampAircraftTypes()).resolves.toEqual({ types: withMtow, available: true, fromCache: true });
+
+  // The copy of a version before the MTOW.
+  mockStore.set(`elevant.rampAircraftTypes.v1.${accountId}`, JSON.stringify(types));
+  mockApi.getRampAircraftTypes.mockRejectedValueOnce(new Error('offline'));
+  await expect(getRampAircraftTypes()).resolves.toEqual({ types, available: true, fromCache: true });
+  // An impossible MTOW makes the copy unreadable, never a wrong suggestion.
+  mockStore.set(`elevant.rampAircraftTypes.v1.${accountId}`, JSON.stringify([{ ...types[0], mtowKg: '78000' }]));
+  mockApi.getRampAircraftTypes.mockRejectedValueOnce(new Error('offline'));
+  await expect(getRampAircraftTypes()).resolves.toMatchObject({ available: false });
+});

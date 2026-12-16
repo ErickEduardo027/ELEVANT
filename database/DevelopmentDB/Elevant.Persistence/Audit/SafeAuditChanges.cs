@@ -24,6 +24,8 @@ internal static class SafeAuditChanges
         "stand.code", "stand.terminal", "stand.bridge", "stand.remote", "stand.max_size", "stand.active",
         "aircraft_type.icao", "aircraft_type.iata", "aircraft_type.manufacturer", "aircraft_type.model",
         "aircraft_type.size", "aircraft_type.active",
+        // The MTOW OCC gives a type, which the tablet offers as the flight's (hallazgo 3 del 15 de diciembre de 2026).
+        "aircraft_type.mtow_kg",
         "flight_proposal.status",
         // Ramp staff (phase 2, block D): what the release path took off an agent (2-N06, 2-N08) and an approved
         // absence Gestión Humana cancelled or shortened (2-N22).

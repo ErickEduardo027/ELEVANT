@@ -844,6 +844,12 @@ export type GetHumanResourcesReportOptions = Omit<ElevantRequestInit, "body" | "
  */
 export type GetOccPositionsOptions = GetHumanResourcesReportOptions & { includeCoverage?: boolean; includeAgents?: boolean };
 /**
+ * A read of an aircraft-type catalog (the tablet's or OCC's master data). `includeMtow` also asks for each type's MTOW
+ * (`mtowKg`, only of a type that has one; hallazgo 3 del 15 de diciembre de 2026); without it the parameter stays out
+ * of the URL, as older clients send it.
+ */
+export type GetAircraftTypeCatalogOptions = GetHumanResourcesReportOptions & { includeMtow?: boolean };
+/**
  * A coverage board read (G1). `includeAssignment` also asks when and by whom OCC assigned each coverage
  * (`assignedAt`, `assignedByName`) and each stand's open coverages (`coverages`); `includeReleased` does the same and adds
  * the released coverages of the date (`releasedCoverages`). 10-dic: `includeEligibility` asks what the screen needs to
@@ -1649,8 +1655,8 @@ export interface ElevantApiClient {
   /** The minimal carrier of a charter (3-N21); 201 the first time, 200 when the key replays it. */
   createOccCharterAirline(command: CreateOccCharterAirlineCommand, idempotencyKey: string,
     options?: GetHumanResourcesReportOptions): Promise<OccCharterAirlineResponse>;
-  /** The active aircraft types the tablet offers in «Datos del vuelo» (3-B). */
-  getRampAircraftTypes(options?: GetHumanResourcesReportOptions): Promise<RampAircraftTypesResponse>;
+  /** The active aircraft types the tablet offers in «Datos del vuelo» (3-B); `includeMtow` adds their MTOW. */
+  getRampAircraftTypes(options?: GetAircraftTypeCatalogOptions): Promise<RampAircraftTypesResponse>;
   /**
    * Position coverage per shift (ADR-0030). A rejected coverage throws 422 with `reasons`. G1: `options.includeAssignment`
    * and `options.includeReleased` ask for who assigned each coverage and when, and for the released ones; 10-dic:
@@ -1763,8 +1769,11 @@ export interface ElevantApiClient {
    */
   prepareDemoStation(stationId: string, idempotencyKey: string,
     options?: GetHumanResourcesReportOptions): Promise<DemoStationLayoutResponse>;
-  /** Terminals, stands and aircraft types of a station in scope (`operations.master_data.read`). */
-  getOccMasterData(stationId: string, options?: GetHumanResourcesReportOptions): Promise<OccMasterData>;
+  /**
+   * Terminals, stands and aircraft types of a station in scope (`operations.master_data.read`); `includeMtow` adds the
+   * types' MTOW.
+   */
+  getOccMasterData(stationId: string, options?: GetAircraftTypeCatalogOptions): Promise<OccMasterData>;
   createOccTerminal(input: CreateTerminalInput, idempotencyKey: string,
     options?: GetHumanResourcesReportOptions): Promise<MasterTerminalData>;
   updateOccTerminal(terminalId: string, input: UpdateTerminalInput, idempotencyKey: string,
@@ -1773,8 +1782,10 @@ export interface ElevantApiClient {
     options?: GetHumanResourcesReportOptions): Promise<MasterStandData>;
   updateOccStand(standId: string, input: UpdateStandInput, idempotencyKey: string,
     options?: GetHumanResourcesReportOptions): Promise<MasterStandData>;
+  /** A new aircraft type; with `mtowKg` the answer carries it too. */
   createOccAircraftType(input: CreateAircraftTypeInput, idempotencyKey: string,
     options?: GetHumanResourcesReportOptions): Promise<MasterAircraftTypeData>;
+  /** Without `mtowKg` the stored MTOW stays; null clears it and a number replaces it (the answer then carries it). */
   updateOccAircraftType(aircraftTypeId: string, input: UpdateAircraftTypeInput, idempotencyKey: string,
     options?: GetHumanResourcesReportOptions): Promise<MasterAircraftTypeData>;
   /** The exact permits a stand requires (ADR-0045), with the stand's version on screen. */
@@ -8247,9 +8258,12 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
       if (created.icaoCode !== body.icaoCode) throw malformedResponse(201);
       return created;
     },
-    async getRampAircraftTypes(options?: GetHumanResourcesReportOptions) {
-      const result = await execute(getGetRampAircraftTypesUrl(), { ...options, method: "GET" }, true);
-      if (!isRampAircraftTypes(result.data)) throw malformedResponse(result.status);
+    async getRampAircraftTypes(options?: GetAircraftTypeCatalogOptions) {
+      const { includeMtow, ...init } = options ?? {};
+      if (includeMtow !== undefined && typeof includeMtow !== "boolean") throw new TypeError("includeMtow must be a boolean.");
+      const url = includeMtow ? getGetRampAircraftTypesUrl({ includeMtow: true }) : getGetRampAircraftTypesUrl();
+      const result = await execute(url, { ...init, method: "GET" }, true);
+      if (!isRampAircraftTypes(result.data, includeMtow === true)) throw malformedResponse(result.status);
       return result.data;
     },
     async locateOccStand(standId: string,
@@ -8484,10 +8498,13 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
       return catalogCommand("POST", getPrepareDemoStationUrl(), { stationId: station }, idempotencyKey, options,
         (value): value is DemoStationLayoutResponse => isDemoStationLayout(value, station));
     },
-    async getOccMasterData(stationId: string, options?: GetHumanResourcesReportOptions) {
+    async getOccMasterData(stationId: string, options?: GetAircraftTypeCatalogOptions) {
       const station = validatedUuid(stationId, "stationId");
-      const result = await execute(getGetOccMasterDataUrl({ stationId: station }), { ...options, method: "GET" }, true);
-      if (!isOccMasterData(result.data, station)) throw malformedResponse(result.status);
+      const { includeMtow, ...init } = options ?? {};
+      if (includeMtow !== undefined && typeof includeMtow !== "boolean") throw new TypeError("includeMtow must be a boolean.");
+      const query = includeMtow ? { stationId: station, includeMtow: true } : { stationId: station };
+      const result = await execute(getGetOccMasterDataUrl(query), { ...init, method: "GET" }, true);
+      if (!isOccMasterData(result.data, station, includeMtow === true)) throw malformedResponse(result.status);
       return result.data;
     },
     async createOccTerminal(input: CreateTerminalInput, idempotencyKey: string, options?: GetHumanResourcesReportOptions) {
@@ -8520,15 +8537,16 @@ export function createElevantApiClient(options: ElevantApiClientOptions): Elevan
       options?: GetHumanResourcesReportOptions) {
       const body = normalizedAircraftTypeCreate(input);
       const created = await masterDataCommand("POST", getCreateOccAircraftTypeUrl(), body, idempotencyKey, options,
-        (value): value is MasterAircraftTypeData => isMasterAircraftType(value));
+        (value): value is MasterAircraftTypeData => isMasterAircraftType(value, undefined, "mtowKg" in body));
       if (created.icaoCode !== body.icaoCode) throw malformedResponse(201);
       return created;
     },
     async updateOccAircraftType(aircraftTypeId: string, input: UpdateAircraftTypeInput, idempotencyKey: string,
       options?: GetHumanResourcesReportOptions) {
       const type = validatedUuid(aircraftTypeId, "aircraftTypeId");
-      return masterDataCommand("PUT", getUpdateOccAircraftTypeUrl(type), normalizedAircraftTypeUpdate(input), idempotencyKey,
-        options, (value): value is MasterAircraftTypeData => isMasterAircraftType(value, type));
+      const body = normalizedAircraftTypeUpdate(input);
+      return masterDataCommand("PUT", getUpdateOccAircraftTypeUrl(type), body, idempotencyKey, options,
+        (value): value is MasterAircraftTypeData => isMasterAircraftType(value, type, "mtowKg" in body));
     },
     async setOccStandRequiredPermits(standId: string, input: SetStandRequiredPermitsInput, idempotencyKey: string,
       options?: GetHumanResourcesReportOptions) {

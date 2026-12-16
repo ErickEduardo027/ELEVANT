@@ -296,3 +296,123 @@ describe('one error per field and nothing typed is lost (S1)', () => {
     expect(texts(tree.root)).toContain('Faltan: pasajeros que salen y MTOW.');
   });
 });
+
+// Hallazgo 3 (15-dic): the MTOW comes from the aircraft type when it is empty, and every refusal of ELEVANT names its
+// field. Passengers stay typed: nothing in ELEVANT knows them before the flight.
+describe('MTOW of the aircraft type and ELEVANT refusals by field (hallazgo 3)', () => {
+  const MTOW = 'MTOW (kg)';
+  const A320_MTOW = { ...A320, mtowKg: 78000 };
+  const B738_MTOW = { ...B738, mtowKg: 79016 };
+  const flight = (data = {}, aircraft = { ...A320, registration: 'HI1055' }) => ({
+    operation: { id: OPERATION_ID, passengersIn: null, passengersOut: null, mtowKg: null, ...data },
+    turnaround: { aircraft },
+  });
+  const input = (tree, label) => tree.root.findAll(node => node.type === TextInput &&
+    node.props.accessibilityLabel === label)[0];
+  const valueOf = (tree, label) => input(tree, label).props.value;
+  const textOf = node => [].concat(node.props.children).filter(child => typeof child === 'string').join('');
+  const texts = scope => scope.findAll(node => node.type === 'Text').map(textOf);
+  const fieldOf = (tree, label) => {
+    let box = input(tree, label).parent;
+    while (box && box.type !== 'View') box = box.parent;
+    return box;
+  };
+  const noteOf = (tree, label) => texts(fieldOf(tree, label)).filter(value => value !== label)[0];
+  const pick = async (tree, current, next) => {
+    await renderer.act(async () => { byLabel(tree, `Tipo de avión: ${current}`).props.onPress(); });
+    await renderer.act(async () => { byLabel(tree, next).props.onPress(); });
+  };
+  const save = async tree => {
+    await renderer.act(async () => { byLabel(tree, 'GUARDAR DATOS DEL VUELO').props.onPress(); });
+  };
+  /** Flight data ELEVANT refused, as the queue keeps it. */
+  const refused = (code, reasons, data = {}) => ({ idempotencyKey: '90000000-0000-4000-8000-000000000003',
+    createdAt: '2026-12-16T12:00:00.000Z', state: 'blocked', attempts: 1, lastError: 'ELEVANT no aceptó el registro.',
+    lastCode: code, ...(reasons ? { lastReasons: reasons } : {}),
+    command: { kind: 'flightData', operationId: OPERATION_ID, passengersIn: 120, passengersOut: 118, mtowKg: 78000,
+      aircraftRegistration: 'HI1055', ...data } });
+
+  beforeEach(() => mockTypes.mockResolvedValue({ types: [A320_MTOW, B738_MTOW], available: true, fromCache: false }));
+
+  test('an empty MTOW takes the type\'s, says so and travels with the next save', async () => {
+    const tree = await render({ operation: flight(), editable: true });
+    expect(valueOf(tree, MTOW)).toBe('78000');
+    expect(noteOf(tree, MTOW)).toBe('Del tipo A320: 78 000 kg · puedes corregirlo.');
+    expect(texts(tree.root)).toContain('Sin guardar');
+    await save(tree);
+    expect(mockSave).toHaveBeenCalledWith(OPERATION_ID, { passengersIn: null, passengersOut: null, mtowKg: 78000,
+      aircraftRegistration: 'HI1055' });
+  });
+
+  test('a saved MTOW is kept, and the agent can correct the suggestion', async () => {
+    let tree = await render({ operation: flight({ mtowKg: 77000 }), editable: true });
+    expect(valueOf(tree, MTOW)).toBe('77000');
+    expect(noteOf(tree, MTOW)).toBeUndefined();
+
+    tree = await render({ operation: flight(), editable: true });
+    await renderer.act(async () => { input(tree, MTOW).props.onChangeText('77500'); });
+    expect(noteOf(tree, MTOW)).toBeUndefined();
+    await save(tree);
+    expect(mockSave).toHaveBeenCalledWith(OPERATION_ID, expect.objectContaining({ mtowKg: 77500 }));
+  });
+
+  test('another type offers its MTOW unless the agent typed one', async () => {
+    let tree = await render({ operation: flight(), editable: true });
+    await pick(tree, 'Airbus A320-200 · A320', 'Boeing 737-800 · B738');
+    expect(valueOf(tree, MTOW)).toBe('79016');
+    expect(noteOf(tree, MTOW)).toBe('Del tipo B738: 79 016 kg · puedes corregirlo.');
+
+    // The saved MTOW was the A320's own: the B738 offers its MTOW instead.
+    tree = await render({ operation: flight({ mtowKg: 78000 }), editable: true });
+    await pick(tree, 'Airbus A320-200 · A320', 'Boeing 737-800 · B738');
+    expect(valueOf(tree, MTOW)).toBe('79016');
+
+    // What the agent typed stays.
+    tree = await render({ operation: flight(), editable: true });
+    await renderer.act(async () => { input(tree, MTOW).props.onChangeText('80000'); });
+    await pick(tree, 'Airbus A320-200 · A320', 'Boeing 737-800 · B738');
+    expect(valueOf(tree, MTOW)).toBe('80000');
+    // And a saved MTOW of the agent's own stays too.
+    tree = await render({ operation: flight({ mtowKg: 70000 }), editable: true });
+    await pick(tree, 'Airbus A320-200 · A320', 'Boeing 737-800 · B738');
+    expect(valueOf(tree, MTOW)).toBe('70000');
+  });
+
+  test('without the type\'s MTOW (older server, no copy) or once the operation ended nothing is offered', async () => {
+    mockTypes.mockResolvedValue({ types: [A320, B738], available: true, fromCache: true });
+    let tree = await render({ operation: flight(), editable: true });
+    expect(valueOf(tree, MTOW)).toBe('');
+    mockTypes.mockResolvedValue({ types: [A320_MTOW, B738_MTOW], available: true, fromCache: false });
+    tree = await render({ operation: flight(), editable: false });
+    expect(valueOf(tree, MTOW)).toBe('');
+    expect(texts(tree.root)).not.toContain('Sin guardar');
+  });
+
+  test('ELEVANT\'s refusal marks each field it names, focuses the first and the summary names them', async () => {
+    mockSnapshot = { ...mockSnapshot, items: [refused('invalid_ramp_command',
+      ['passengers_in_invalid', 'mtow_out_of_range'])] };
+    const tree = await render({ operation: flight(), editable: true });
+    expect(noteOf(tree, 'Pasajeros que llegan')).toBe('ELEVANT no aceptó este valor: debe ser de 0 a 999 pasajeros.');
+    expect(noteOf(tree, MTOW)).toBe('ELEVANT no aceptó este MTOW: escríbelo en kg, de 5,000 a 600,000.');
+    expect(noteOf(tree, 'Pasajeros que salen')).toBeUndefined();
+    expect(StyleSheet.flatten(input(tree, MTOW).props.style).borderColor).toBe(colors.danger);
+    expect(texts(tree.root)).toContain('No se guardó: revisa Pasajeros que llegan y MTOW (kg).');
+    expect(TextInput.prototype.focus.mock.contexts[0]).toBe(input(tree, 'Pasajeros que llegan').instance);
+    // Correcting a field takes its refusal away.
+    await renderer.act(async () => { input(tree, 'Pasajeros que llegan').props.onChangeText('121'); });
+    expect(noteOf(tree, 'Pasajeros que llegan')).toBeUndefined();
+    expect(texts(tree.root)).toContain('No se guardó: revisa MTOW (kg).');
+  });
+
+  test('a refused aircraft type is marked on the type, and a refusal without fields keeps its message', async () => {
+    mockSnapshot = { ...mockSnapshot, items: [refused('aircraft_type_unavailable', undefined, { aircraftTypeId: B738.id })] };
+    let tree = await render({ operation: flight(), editable: true });
+    expect(texts(tree.root)).toContain('Este tipo de avión ya no está activo en ELEVANT: elige otro de la lista.');
+    expect(texts(tree.root)).toContain('No se guardó: revisa Tipo de avión.');
+
+    mockSnapshot = { ...mockSnapshot, items: [refused('invalid_ramp_command')] };
+    tree = await render({ operation: flight(), editable: true });
+    expect(texts(tree.root)).toContain('ELEVANT no aceptó el registro.');
+    expect(texts(tree.root).some(value => value.startsWith('No se guardó'))).toBe(false);
+  });
+});

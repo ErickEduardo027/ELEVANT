@@ -1185,13 +1185,13 @@
     "openapi": [
       {
         "path": "packages/api-client/openapi/elevant-v1.json",
-        "sha256": "a3c4d22daa1f9e7616181c6a660891b75b675b68bcfc4d77d647d75734d53178",
+        "sha256": "48a23d9afae509e82cb42bf1b031c3a3f1c07b640170f3d295afc59d765db0a6",
         "title": "Elevant API",
         "version": "v1"
       },
       {
         "path": "packages/api-client/openapi/source.json",
-        "sha256": "24fb6558b15c547bb7220787a5407d35009065fda213f042d5baa4e45952847f",
+        "sha256": "ad88640cf36b9c588730b86b966839998f5e3cae6beb10749a9068f4d5b20c97",
         "title": null,
         "version": null
       }
@@ -1562,6 +1562,12 @@
         "name": "AddAccountPreferences",
         "path": "database/DevelopmentDB/Elevant.Persistence/Persistence/Migrations/20261210155117_AddAccountPreferences.cs",
         "sha256": "66bb3350086bc14eec6621946d0a69a6596f16733e24c465c7751ae53a030764"
+      },
+      {
+        "id": "20261216051443",
+        "name": "AircraftTypeMtow",
+        "path": "database/DevelopmentDB/Elevant.Persistence/Persistence/Migrations/20261216051443_AircraftTypeMtow.cs",
+        "sha256": "1fbaae855a48cba1d1f514e277ac159098d591a7de86a7349a7e5440bfd0e510"
       }
     ],
     "manifestContracts": [

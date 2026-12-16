@@ -22,9 +22,20 @@ internal static class RampProblems
 
     /// <summary>
     /// The coded Problem Details of a refused ramp command: <c>code</c> is the rule a 409 broke (or the reason a 400 is
-    /// invalid); null uses the status's default code.
+    /// invalid); null uses the status's default code. <paramref name="reasons"/> names what a 400 refused, such as the
+    /// fields of the flight data (hallazgo 3 del 15 de diciembre de 2026); none writes no <c>reasons</c>.
     /// </summary>
-    public static ObjectResult Failure(ControllerBase controller, RampOperationsFailure failure, string? code = null)
+    public static ObjectResult Failure(ControllerBase controller, RampOperationsFailure failure, string? code = null,
+        IReadOnlyList<string>? reasons = null)
+    {
+        var result = Coded(controller, failure, code);
+        if (failure == RampOperationsFailure.InvalidRequest && reasons is { Count: > 0 } &&
+            result.Value is ProblemDetails problem)
+            problem.Extensions["reasons"] = reasons;
+        return result;
+    }
+
+    private static ObjectResult Coded(ControllerBase controller, RampOperationsFailure failure, string? code)
     {
         switch (failure)
         {

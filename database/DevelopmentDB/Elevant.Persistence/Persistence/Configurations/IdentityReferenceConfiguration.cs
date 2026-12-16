@@ -348,7 +348,11 @@ internal static class IdentityReferenceConfiguration
         modelBuilder.Entity<AircraftType>(builder =>
         {
             builder.ToTable("aircraft_types", "ref", table =>
-                table.HasCheckConstraint("ck_aircraft_type_icao", "LEN([icao_code]) = 4"));
+            {
+                table.HasCheckConstraint("ck_aircraft_type_icao", "LEN([icao_code]) = 4");
+                // The same bounds as the MTOW of a ground operation (ck_ground_operation_flight_data).
+                table.HasCheckConstraint("ck_aircraft_type_mtow", "[mtow_kg] IS NULL OR [mtow_kg] BETWEEN 1000 AND 700000");
+            });
             builder.Property(type => type.IcaoCode).HasColumnType("char(4)").IsRequired();
             builder.Property(type => type.IataCode).HasColumnType("char(3)");
             builder.Property(type => type.Manufacturer).HasMaxLength(100).IsRequired();

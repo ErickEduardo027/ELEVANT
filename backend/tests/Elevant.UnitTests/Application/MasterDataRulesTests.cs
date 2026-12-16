@@ -87,6 +87,19 @@ public sealed class MasterDataRulesTests
         Assert.Null(AircraftModelMatcher.Suggest("Airbus A320", []));
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(5_000, true)]
+    [InlineData(79_016, true)]
+    [InlineData(600_000, true)]
+    [InlineData(4_999, false)]
+    [InlineData(600_001, false)]
+    [InlineData(79, false)]
+    [InlineData(0, false)]
+    public void AnAircraftTypeMtowIsOneTheTabletWouldTake(int? mtowKg, bool expected) =>
+        // Hallazgo 3 (15-dic): the MTOW of a type is offered as the flight's, so it fits the tablet's 5,000–600,000 kg.
+        Assert.Equal(expected, MasterDataRules.IsAircraftMtow(mtowKg));
+
     [Fact]
     public void ATieSuggestsNothing()
     {

@@ -55,6 +55,16 @@ describe("Flight Report client (ADR-0031)", () => {
     expect(bodies).toHaveLength(2);
   });
 
+  it("keeps the fields a refused flight data names in reasons (hallazgo 3, 15-dic)", async () => {
+    const client = createElevantApiClient({ baseUrl: "https://api.example.test", fetch: async () => Response.json({
+      title: "La solicitud de rampa no es válida.", status: 400, code: "invalid_ramp_command",
+      reasons: ["mtow_out_of_range", "registration_invalid", "something_else"] },
+    { status: 400, headers: { "content-type": "application/problem+json" } }) });
+    await expect(client.updateRampFlightData(operationId, { passengersIn: 150, passengersOut: 148, mtowKg: 78000,
+      aircraftRegistration: "HI1099" }, installationId, key)).rejects.toMatchObject({ status: 400,
+      code: "invalid_ramp_command", reasons: ["mtow_out_of_range", "registration_invalid"] });
+  });
+
   it("rejects unknown codes, impossible data and deviations without a delay code before calling", async () => {
     const client = createElevantApiClient({ baseUrl: "https://api.example.test",
       fetch: async () => { throw new Error("must not call"); } });

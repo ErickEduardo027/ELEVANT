@@ -75,15 +75,56 @@ function VersionNotice({ version, onRetry }) {
  * «now». Replacing a time already on the flight (OCC's record, or the one the provider reported) needs its reason; the
  * server allows recording and correcting only before the first submission.
  */
-function ArrivalForm({ item, correcting, zone, station, catalog, current, busy, ready, onSubmit, onCancel }) {
+/**
+ * The fields of the arrival form a server refusal names (hallazgo 3, 15-dic): the code alone says which one, so its
+ * message goes under that field instead of the general line. A code that names no single field stays general.
+ */
+const ARRIVAL_FIELD_BY_CODE = Object.freeze({
+  aircraft_type_unavailable: 'aircraftType',
+  aircraft_type_locked: 'aircraftType',
+  reason_required: 'reason',
+});
+
+/** The arrival field a refused arrival names, or null. */
+export function refusedArrivalField(error) {
+  return ARRIVAL_FIELD_BY_CODE[error?.code] ?? null;
+}
+
+const ARRIVAL_FIELDS = ['registration', 'arrived', 'aircraftType', 'reason'];
+
+/**
+ * Hallazgo 3 (15-dic): the registration and the aircraft type come filled with the flight's, and each wrong field says
+ * its own error under it (red edge, `aria-invalid`, the message read with the field) with the focus on the first one;
+ * a refusal of ELEVANT that names a field (`refused`) shows the same way until that field is edited.
+ */
+function ArrivalForm({ item, correcting, zone, station, catalog, current, busy, ready, refused, onSubmit, onCancel }) {
   const { t } = useTranslation(positionsMapMessages);
   const id = useId();
-  const [registration, setRegistration] = useState(item.aircraftRegistration ?? '');
+  const [registration, setRegistration] = useState(item.aircraftRegistration ?? current?.aircraft?.registration ?? '');
   // What OCC typed in the time field; null while untouched.
   const [typed, setTyped] = useState(null);
   const [aircraftTypeId, setAircraftTypeId] = useState('');
   const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
+  const [errors, setErrors] = useState({});
+  // The server's refusal of a field, until that field is edited.
+  const [dismissed, setDismissed] = useState(null);
+  /** The control of a field, by the id its label points at. */
+  const control = field => document.getElementById(`${id}-${field === 'aircraftType' ? 'type' : field}`);
+  const serverError = refused && dismissed !== refused ? { [refused.field]: refused.text } : {};
+  const shownErrors = { ...serverError, ...errors };
+  const edited = field => {
+    setErrors(current => {
+      if (!current[field]) return current;
+      const { [field]: _dropped, ...rest } = current;
+      return rest;
+    });
+    if (refused?.field === field) setDismissed(refused);
+  };
+  useEffect(() => {
+    if (refused) control(refused.field)?.focus();
+    // Only a new refusal moves the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refused]);
   const recorded = item.arrivedAt ?? null;
   const recordedInput = recorded ? utcToStationLocalInput(recorded, zone) : '';
   const now = useClock(!recorded && typed === null);
@@ -96,25 +137,33 @@ function ArrivalForm({ item, correcting, zone, station, catalog, current, busy, 
   function submit(event) {
     event.preventDefault();
     const value = registration.trim().toUpperCase();
-    if (!REGISTRATION.test(value)) {
-      setError(t('actions.registrationInvalid'));
-      return;
-    }
     // Unchanged: the time on the flight as it is, or none so the server records the moment it saves.
     const at = changed && typed ? stationLocalToUtc(typed, zone) : changed ? null : recorded;
-    if (changed && typed && !at) {
-      setError(t('actions.timeInvalid'));
-      return;
-    }
     const note = reason.trim();
-    if (needsReason && (note.length < 5 || note.length > 500)) {
-      setError(t(correcting ? 'actions.correctionReasonInvalid' : 'actions.changeReasonInvalid'));
+    const found = {};
+    if (!REGISTRATION.test(value)) found.registration = t('actions.registrationInvalid');
+    if (changed && typed && !at) found.arrived = t('actions.timeInvalid');
+    if (needsReason && (note.length < 5 || note.length > 500))
+      found.reason = t(correcting ? 'actions.correctionReasonInvalid' : 'actions.changeReasonInvalid');
+    setErrors(found);
+    const first = ARRIVAL_FIELDS.find(field => found[field]);
+    if (first) {
+      control(first)?.focus();
       return;
     }
-    setError('');
+    if (refused) setDismissed(refused);
     onSubmit({ aircraftRegistration: value, arrivedAt: at, aircraftTypeId: aircraftTypeId || null,
       reason: needsReason ? note : null });
   }
+  /** The props of a field that may be wrong: its red edge, its state and its message for the screen reader. */
+  const checked = field => ({
+    'aria-invalid': shownErrors[field] ? true : undefined,
+    'aria-describedby': shownErrors[field] ? `${id}-${field}-error` : undefined,
+  });
+  const fieldError = field => shownErrors[field]
+    ? <p id={`${id}-${field}-error`} role="alert" className="mt-1 text-xs font-medium text-occ-danger">{shownErrors[field]}</p>
+    : null;
+  const invalid = field => (shownErrors[field] ? ' border-occ-danger' : '');
 
   const label = station ? t('actions.arrivedLabelStation', { station }) : t('actions.arrivedLabel');
   const hint = correcting ? null
@@ -125,36 +174,45 @@ function ArrivalForm({ item, correcting, zone, station, catalog, current, busy, 
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
           <label htmlFor={`${id}-registration`} className={LABEL}>{t('actions.registration')}</label>
-          <input id={`${id}-registration`} className={inputClass} value={registration} placeholder="HI1055" maxLength={10}
-            onChange={event => { setRegistration(event.target.value); setError(''); }} />
+          <input id={`${id}-registration`} className={`${inputClass}${invalid('registration')}`} value={registration}
+            placeholder="HI1055" maxLength={10} {...checked('registration')}
+            onChange={event => { setRegistration(event.target.value); edited('registration'); }} />
+          {fieldError('registration')}
         </div>
         <div>
           <label htmlFor={`${id}-arrived`} className={LABEL}>{label}</label>
-          <input id={`${id}-arrived`} type="datetime-local" className={inputClass} value={shown}
-            aria-describedby={hint ? `${id}-hint` : undefined}
-            onChange={event => { setTyped(event.target.value); setError(''); }} />
+          <input id={`${id}-arrived`} type="datetime-local" className={`${inputClass}${invalid('arrived')}`} value={shown}
+            {...checked('arrived')}
+            aria-describedby={[shownErrors.arrived ? `${id}-arrived-error` : '', hint ? `${id}-hint` : ''].filter(Boolean).join(' ') || undefined}
+            onChange={event => { setTyped(event.target.value); edited('arrived'); }} />
+          {fieldError('arrived')}
         </div>
       </div>
       {hint && <p id={`${id}-hint`} className="text-occ-muted">{hint}</p>}
       {catalog.status === 'success' && catalog.types.length > 0 && (
         <div>
           <label htmlFor={`${id}-type`} className={LABEL}>{t('actions.aircraftType')}</label>
-          <select id={`${id}-type`} className={selectClass} value={aircraftTypeId}
-            onChange={event => { setAircraftTypeId(event.target.value); setError(''); }}>
+          <select id={`${id}-type`} className={`${selectClass}${invalid('aircraftType')}`} value={aircraftTypeId}
+            {...checked('aircraftType')}
+            onChange={event => { setAircraftTypeId(event.target.value); edited('aircraftType'); }}>
             <option value="">{current?.aircraft?.icaoCode ? t('actions.keepType', { code: current.aircraft.icaoCode }) : t('actions.noType')}</option>
             {catalog.types.filter(type => type.id !== current?.aircraft?.id).map(type =>
               <option key={type.id} value={type.id}>{type.manufacturer} {type.model} · {type.icaoCode}</option>)}
           </select>
+          {fieldError('aircraftType')}
         </div>
       )}
       {needsReason && (
         <div>
           <label htmlFor={`${id}-reason`} className={LABEL}>{t(correcting ? 'actions.correctionReason' : 'actions.changeReason')}</label>
-          <textarea id={`${id}-reason`} className={textareaClass} rows={2} maxLength={500} value={reason}
-            onChange={event => { setReason(event.target.value); setError(''); }} />
+          <textarea id={`${id}-reason`} className={`${textareaClass}${invalid('reason')}`} rows={2} maxLength={500}
+            value={reason} {...checked('reason')}
+            onChange={event => { setReason(event.target.value); edited('reason'); }} />
+          {fieldError('reason')}
         </div>
       )}
-      {error && <p role="alert" className="text-occ-danger">{error}</p>}
+      {refused && !needsReason && refused.field === 'reason' && dismissed !== refused &&
+        <p role="alert" className="text-occ-danger">{refused.text}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={buttonClass} disabled={Boolean(busy) || !ready}>
           {busy === `${action}:${item.turnaroundId}` ? t('actions.saving')
@@ -179,6 +237,8 @@ export default function PositionActions({ position, candidates = [], onChanged, 
   const [busy, setBusy] = useState('');
   const [correcting, setCorrecting] = useState('');
   const [message, setMessage] = useState({ tone: '', text: '' });
+  // Hallazgo 3: a refused arrival whose code names a field, shown under that field of its flight's form.
+  const [refusedField, setRefusedField] = useState(null);
   const keys = useRef(createCommandKeyHolder());
 
   const parked = position.turnarounds ?? [];
@@ -196,10 +256,11 @@ export default function PositionActions({ position, candidates = [], onChanged, 
    * Sends one intent with its key and the ETag read when it was first tried; a retry repeats both. A flight's command
    * waits for its version: none is sent without its key and the version it expects.
    */
-  async function run(action, body, flightId, command, success) {
+  async function run(action, body, flightId, command, success, fieldOf = null) {
     if (flightId && !ready(flightId)) return false;
     setBusy(action);
     setMessage({ tone: '', text: '' });
+    setRefusedField(null);
     try {
       await keys.current.run(action, body, (idempotencyKey, ifMatch) => command({ ifMatch, idempotencyKey }),
         () => (flightId ? versions[flightId].etag : null));
@@ -209,7 +270,9 @@ export default function PositionActions({ position, candidates = [], onChanged, 
       onChanged?.();
       return true;
     } catch (error) {
-      setMessage({ tone: 'danger', text: error.message });
+      const field = fieldOf?.(error);
+      if (field) setRefusedField({ turnaroundId: flightId, field, text: error.message });
+      else setMessage({ tone: 'danger', text: error.message });
       // The flight moved or the stand was taken meanwhile: read the flight and the board before a new intent.
       if (isStalePosition(error)) {
         reload();
@@ -225,7 +288,7 @@ export default function PositionActions({ position, candidates = [], onChanged, 
     const action = `${correction ? 'correction' : 'arrival'}:${item.turnaroundId}`;
     await run(action, value, item.turnaroundId, headers => recordOccArrival(item.turnaroundId, value, headers),
       t(correction ? 'actions.arrivalCorrected' : 'actions.arrivalRecorded',
-        { registration: value.aircraftRegistration, position: position.id }));
+        { registration: value.aircraftRegistration, position: position.id }), refusedArrivalField);
   }
 
   const selected = turnaroundId ? versions[turnaroundId] : null;
@@ -270,14 +333,16 @@ export default function PositionActions({ position, candidates = [], onChanged, 
             <VersionNotice version={version} onRetry={reload} />
             {shown && recordable(item) &&
               <ArrivalForm item={item} correcting={false} zone={zone} station={station} catalog={catalog} current={current}
-                busy={busy} ready={flightReady} onSubmit={value => void arrival(item, value, false)} />}
+                busy={busy} ready={flightReady} refused={refusedField?.turnaroundId === item.turnaroundId ? refusedField : null}
+                onSubmit={value => void arrival(item, value, false)} />}
             {shown && correctable && correcting !== item.turnaroundId &&
               <button type="button" className={buttonClass} disabled={Boolean(busy) || !flightReady}
                 onClick={() => { setCorrecting(item.turnaroundId); setMessage({ tone: '', text: '' }); }}>
                 {t('actions.correctArrival')}</button>}
             {shown && correctable && correcting === item.turnaroundId &&
               <ArrivalForm item={item} correcting zone={zone} station={station} catalog={catalog} current={current} busy={busy}
-                ready={flightReady} onSubmit={value => void arrival(item, value, true)} onCancel={() => setCorrecting('')} />}
+                ready={flightReady} refused={refusedField?.turnaroundId === item.turnaroundId ? refusedField : null}
+                onSubmit={value => void arrival(item, value, true)} onCancel={() => setCorrecting('')} />}
             {!unavailable && <button type="button" className={buttonClass} disabled={Boolean(busy) || !flightReady}
               onClick={() => void run(`release:${item.turnaroundId}`, { turnaroundId: item.turnaroundId }, item.turnaroundId,
                 headers => releaseOccStand(item.turnaroundId, headers), t('actions.released', { position: position.id }))}>

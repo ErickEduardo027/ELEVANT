@@ -51,6 +51,23 @@ public static partial class MasterDataRules
         return true;
     }
 
+    /// <summary>
+    /// The MTOW OCC may give an aircraft type, in kg (hallazgo 3 del 15 de diciembre de 2026): the range the tablet holds
+    /// a new MTOW to (CN-77(a): a light business jet of about 8,150 kg to the A380's 575,000 kg), so the value it
+    /// offers as the flight's MTOW is always one the agent could have typed. The database keeps the wider range of a
+    /// ground operation's MTOW (1,000 to 700,000 kg).
+    /// </summary>
+    public const int AircraftMtowMinKg = 5_000;
+
+    /// <inheritdoc cref="AircraftMtowMinKg"/>
+    public const int AircraftMtowMaxKg = 600_000;
+
+    /// <summary>The code of an MTOW outside <see cref="AircraftMtowMinKg"/>–<see cref="AircraftMtowMaxKg"/>.</summary>
+    public const string InvalidAircraftMtowCode = "invalid_aircraft_type_mtow";
+
+    /// <summary>No MTOW, or one inside the range OCC may give a type.</summary>
+    public static bool IsAircraftMtow(int? value) => value is null or (>= AircraftMtowMinKg and <= AircraftMtowMaxKg);
+
     /// <summary>An IANA time zone this host knows («America/Santo_Domingo»); Windows identifiers are refused.</summary>
     public static string? IanaTimeZone(string? value)
     {

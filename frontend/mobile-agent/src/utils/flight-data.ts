@@ -132,6 +132,89 @@ export function validateFlightDataDraft(
   return { values: { passengersIn, passengersOut, mtowKg, aircraftRegistration }, errors };
 }
 
+/**
+ * Hallazgo 3 (15-dic): the MTOW the chosen aircraft type offers, or null. It is offered only when the agent would be
+ * allowed to type it (5,000 to 600,000 kg), so a prefilled MTOW is never an error of its own field.
+ */
+export function typeMtowKg(type: Readonly<{ mtowKg?: number | null }> | null | undefined): number | null {
+  const value = type?.mtowKg;
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= MTOW_MIN_KG && value <= MTOW_MAX_KG
+    ? value : null;
+}
+
+/** «79 016 kg»: the thousands grouped as the agent may type them back. */
+const grouped = (value: number) => value.toLocaleString('es-DO').replace(/[.,\u00A0\u202F]/g, ' ');
+
+/** The hint under a prefilled MTOW: «Del tipo B738: 79 016 kg · puedes corregirlo.» */
+export function typeMtowHint(icaoCode: string, mtowKg: number) {
+  return `Del tipo ${icaoCode}: ${grouped(mtowKg)} kg · puedes corregirlo.`;
+}
+
+/**
+ * The MTOW field as the card shows it (hallazgo 3): what the agent typed wins; an empty MTOW, saved or not, takes the
+ * chosen type's; otherwise the saved one. `fromType` says whether the shown value is the type's suggestion (the hint
+ * shows, and it travels with the next save as if the agent had typed it).
+ */
+export function mtowFieldValue(typed: string | undefined, savedMtowKg: number | null | undefined,
+  typeMtow: number | null): Readonly<{ text: string; fromType: boolean }> {
+  if (typed !== undefined) return { text: typed, fromType: false };
+  if (savedMtowKg != null) return { text: String(savedMtowKg), fromType: false };
+  return typeMtow === null ? { text: '', fromType: false } : { text: String(typeMtow), fromType: true };
+}
+
+/** A field ELEVANT refused, or the aircraft type, which is chosen and not typed. */
+export type RefusedFlightDataField = FlightDataField | 'aircraftType';
+
+/** The card's order of what a refusal can name. */
+export const REFUSED_FLIGHT_DATA_FIELDS: readonly RefusedFlightDataField[] = [...FLIGHT_DATA_FIELDS, 'aircraftType'];
+
+const REFUSED_LABELS: Readonly<Record<RefusedFlightDataField, string>> = {
+  ...FLIGHT_DATA_LABELS,
+  aircraftType: 'Tipo de avión',
+};
+
+/** What each reason of a refused flight data says under its field. */
+const REFUSAL_REASONS: Readonly<Record<string, readonly [RefusedFlightDataField, string]>> = {
+  passengers_in_invalid: ['passengersIn', `ELEVANT no aceptó este valor: debe ser de ${PASSENGERS_MIN} a ${PASSENGERS_MAX} pasajeros.`],
+  passengers_out_invalid: ['passengersOut', `ELEVANT no aceptó este valor: debe ser de ${PASSENGERS_MIN} a ${PASSENGERS_MAX} pasajeros.`],
+  mtow_out_of_range: ['mtowKg', `ELEVANT no aceptó este MTOW: escríbelo en kg, de ${kg(MTOW_MIN_KG)} a ${kg(MTOW_MAX_KG)}.`],
+  registration_invalid: ['aircraftRegistration', 'ELEVANT no aceptó la matrícula: usa de 2 a 10 letras, números o guiones, como HI1055.'],
+  aircraft_type_invalid: ['aircraftType', 'ELEVANT no aceptó el tipo de avión: elígelo de nuevo de la lista.'],
+};
+
+/** The refusals whose code alone names the aircraft type (409, 3-B). */
+const REFUSAL_CODES: Readonly<Record<string, readonly [RefusedFlightDataField, string]>> = {
+  aircraft_type_unavailable: ['aircraftType', 'Este tipo de avión ya no está activo en ELEVANT: elige otro de la lista.'],
+  aircraft_type_locked: ['aircraftType', 'El tipo de avión ya no se puede cambiar: la operación ya se entregó a OCC.'],
+};
+
+/**
+ * Hallazgo 3 (15-dic): the fields of a flight data ELEVANT refused, each with what to correct, from the Problem Details
+ * code and its `reasons`. Empty when the refusal names no field (an older server, or another cause): the card then
+ * keeps the refusal's own message.
+ */
+export function refusedFlightDataFields(code: string | undefined,
+  reasons: readonly string[] | undefined): Partial<Record<RefusedFlightDataField, string>> {
+  const fields: Partial<Record<RefusedFlightDataField, string>> = {};
+  const byCode = code ? REFUSAL_CODES[code] : undefined;
+  if (byCode) fields[byCode[0]] = byCode[1];
+  if (code === 'invalid_ramp_command') {
+    for (const reason of reasons ?? []) {
+      const named = REFUSAL_REASONS[reason];
+      if (named && !fields[named[0]]) fields[named[0]] = named[1];
+    }
+  }
+  return fields;
+}
+
+/**
+ * Beside the card's button after a save it refused (S1, hallazgo 3), whether the tablet or ELEVANT refused it:
+ * «No se guardó: revisa Pasajeros que llegan y MTOW (kg).»
+ */
+export function refusedFieldsSummary(fields: readonly RefusedFlightDataField[]) {
+  return fields.length === 0 ? null : `No se guardó: revisa ${joined(fields.map(field => REFUSED_LABELS[field]))}.`;
+}
+
 /** The numbers of the flight data as a form or the card has them; a missing key is no value. */
 export type FlightDataNumbers = Readonly<Partial<Record<FlightDatum, number | null>>>;
 

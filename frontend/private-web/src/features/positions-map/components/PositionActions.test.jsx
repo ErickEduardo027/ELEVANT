@@ -271,3 +271,42 @@ it('offers no command while the flight version cannot be read: it retries a fail
   expect(recordOccArrival).toHaveBeenCalledTimes(1);
   expect(releaseOccStand).not.toHaveBeenCalled();
 });
+
+it('fills the flight’s registration and type, and says each wrong field under it (hallazgo 3, 15-dic)', async () => {
+  getTurnaround.mockImplementation(async id => detail(id, ['reschedule'], { id: 'type-1', icaoCode: 'A320', registration: 'HI1055' }));
+  const reported = { ...waiting, arrivedAt: '2026-08-18T16:02:00Z' };
+  render(<PositionActions position={{ id: 'A1', standId: 's-1', turnarounds: [reported] }} onChanged={vi.fn()} />);
+
+  const registration = await screen.findByLabelText('Matrícula');
+  expect(registration).toHaveValue('HI1055');
+  expect(await screen.findByRole('combobox', { name: 'Tipo de avión (opcional)' })).toHaveDisplayValue('Mantener el actual (A320)');
+
+  // Two wrong fields: each one says its own error, and the first takes the focus.
+  await userEvent.clear(registration);
+  await userEvent.type(registration, 'HI 10');
+  fireEvent.change(screen.getByLabelText('Hora real de llegada (hora local de PUJ)'), { target: { value: '2026-08-18T12:08' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Registrar llegada' }));
+  expect(recordOccArrival).not.toHaveBeenCalled();
+  expect(registration).toHaveAttribute('aria-invalid', 'true');
+  expect(registration).toHaveAccessibleDescription(/^Revisa la matrícula/);
+  expect(screen.getByLabelText('Motivo del cambio de hora')).toHaveAccessibleDescription(/^Indica el motivo del cambio de hora/);
+  expect(registration).toHaveFocus();
+  // Fixing a field takes its error away; the other stays.
+  await userEvent.clear(registration);
+  await userEvent.type(registration, 'HI1055');
+  expect(registration).not.toHaveAttribute('aria-invalid');
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+  // A type ELEVANT no longer takes is said under the type, not in the general line.
+  await userEvent.type(screen.getByLabelText('Motivo del cambio de hora'), 'Hora de calzos');
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: /^Tipo de avión/ }), 'type-3');
+  recordOccArrival.mockRejectedValueOnce(Object.assign(new Error('El tipo de avión ya no está disponible. Elige otro.'),
+    { status: 409, code: 'aircraft_type_unavailable' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Registrar llegada' }));
+  const type = screen.getByRole('combobox', { name: /^Tipo de avión/ });
+  await waitFor(() => expect(type).toHaveAttribute('aria-invalid', 'true'));
+  expect(type).toHaveAccessibleDescription('El tipo de avión ya no está disponible. Elige otro.');
+  expect(type).toHaveFocus();
+  await userEvent.selectOptions(type, '');
+  expect(type).not.toHaveAttribute('aria-invalid');
+});

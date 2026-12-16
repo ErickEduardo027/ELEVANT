@@ -24,6 +24,7 @@ import type {
 import { AIRCRAFT_SIZE_CATEGORIES, type AircraftSizeCategory } from "./operationalClose";
 // ADR-0045: the permits a stand requires and the types OCC may require.
 import { isRequiredPermitList, isStandPermitOption, useMasterStandValidator } from "./permitSettings";
+import { isAircraftTypeMtow } from "./occTurnarounds";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY_UUID = "00000000-0000-0000-0000-000000000000";
@@ -82,10 +83,14 @@ export function isMasterStand(value: unknown, standId?: string): value is Master
 
 useMasterStandValidator(stand => isMasterStand(stand));
 
-/** An aircraft type of the shared catalog; its ICAO designator never changes. */
-export function isMasterAircraftType(value: unknown, aircraftTypeId?: string): value is MasterAircraftTypeData {
+/**
+ * An aircraft type of the shared catalog; its ICAO designator never changes. `mtow` is whether the read or the command
+ * asked for the MTOW (hallazgo 3 del 15 de diciembre de 2026): only then may the type carry `mtowKg`.
+ */
+export function isMasterAircraftType(value: unknown, aircraftTypeId?: string, mtow = false): value is MasterAircraftTypeData {
   return isRecord(value) &&
-    hasOnlyKeys(value, ["id", "icaoCode", "iataCode", "manufacturer", "model", "sizeCategory", "isActive", "version"]) &&
+    hasOnlyKeys(value, ["id", "icaoCode", "iataCode", "manufacturer", "model", "sizeCategory", "isActive", "version",
+      ...(mtow ? ["mtowKg"] : [])]) && isAircraftTypeMtow(value.mtowKg) &&
     isUuid(value.id) && (aircraftTypeId === undefined || sameId(value.id, aircraftTypeId)) &&
     matches(value.icaoCode, /^[A-Z][A-Z0-9]{3}$/) &&
     (value.iataCode === null || value.iataCode === undefined || matches(value.iataCode, /^[A-Z0-9]{3}$/)) &&
@@ -93,8 +98,11 @@ export function isMasterAircraftType(value: unknown, aircraftTypeId?: string): v
     typeof value.isActive === "boolean" && isText(value.version, 64);
 }
 
-/** Terminals and stands of the station of the request (every stand in one of its terminals) and the aircraft types. */
-export function isOccMasterData(value: unknown, stationId: string): value is OccMasterData {
+/**
+ * Terminals and stands of the station of the request (every stand in one of its terminals) and the aircraft types;
+ * with `mtow` (`includeMtow=true`) a type may carry its MTOW.
+ */
+export function isOccMasterData(value: unknown, stationId: string, mtow = false): value is OccMasterData {
   if (!isRecord(value) || !hasOnlyKeys(value, ["stationId", "stationCode", "terminals", "stands", "aircraftTypes",
       "canCreate", "canUpdate", "permitTypes"]) || !isUuid(value.stationId) || !sameId(value.stationId, stationId) ||
       !(value.permitTypes == null || (Array.isArray(value.permitTypes) && value.permitTypes.length <= 1000 &&
@@ -103,7 +111,7 @@ export function isOccMasterData(value: unknown, stationId: string): value is Occ
       !Array.isArray(value.terminals) || value.terminals.length > 500 || !value.terminals.every(item => isMasterTerminal(item)) ||
       !Array.isArray(value.stands) || value.stands.length > 2000 || !value.stands.every(item => isMasterStand(item)) ||
       !Array.isArray(value.aircraftTypes) || value.aircraftTypes.length > 2000 ||
-      !value.aircraftTypes.every(item => isMasterAircraftType(item)))
+      !value.aircraftTypes.every(item => isMasterAircraftType(item, undefined, mtow)))
     return false;
   const terminals = new Set((value.terminals as MasterTerminalData[]).map(item => item.id.toLowerCase()));
   return (value.stands as MasterStandData[]).every(stand => stand.terminalId == null || terminals.has(stand.terminalId.toLowerCase()));
@@ -204,17 +212,42 @@ const iata = (value: unknown) => {
   return text === null ? null : code(text, /^[A-Z0-9]{3}$/, "iataCode");
 };
 
+/** The MTOW OCC may give an aircraft type, in kg: the range the tablet holds a new MTOW to (CN-77(a)). */
+export const AIRCRAFT_TYPE_MTOW_MIN_KG = 5_000;
+export const AIRCRAFT_TYPE_MTOW_MAX_KG = 600_000;
+
+/** An optional MTOW of a command: undefined leaves the key out, null clears it, a whole number in range sets it. */
+const mtow = (value: unknown): number | null | undefined => {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < AIRCRAFT_TYPE_MTOW_MIN_KG ||
+      value > AIRCRAFT_TYPE_MTOW_MAX_KG)
+    throw new TypeError(`mtowKg must be a whole number from ${AIRCRAFT_TYPE_MTOW_MIN_KG} to ${AIRCRAFT_TYPE_MTOW_MAX_KG}.`);
+  return value;
+};
+
+/**
+ * A new aircraft type. An `mtowKg` (hallazgo 3 del 15 de diciembre de 2026) travels only when given, and the answer then
+ * carries it.
+ */
 export function normalizedAircraftTypeCreate(input: CreateAircraftTypeInput): CreateAircraftTypeInput {
-  const value = keys(input, ["icaoCode", "iataCode", "manufacturer", "model", "sizeCategory"], "Aircraft type");
+  const value = keys(input, ["icaoCode", "iataCode", "manufacturer", "model", "sizeCategory", "mtowKg"], "Aircraft type");
+  const kg = mtow(value.mtowKg);
   return { icaoCode: code(value.icaoCode, /^[A-Z][A-Z0-9]{3}$/, "icaoCode"), iataCode: iata(value.iataCode),
     manufacturer: name(value.manufacturer, 100, "manufacturer"), model: name(value.model, 100, "model"),
-    sizeCategory: size(value.sizeCategory, "sizeCategory") };
+    sizeCategory: size(value.sizeCategory, "sizeCategory"), ...(kg === undefined ? {} : { mtowKg: kg }) };
 }
 
+/**
+ * The change of an aircraft type. Without `mtowKg` the stored MTOW stays (as a client deployed before it sends it);
+ * null clears it and a number replaces it.
+ */
 export function normalizedAircraftTypeUpdate(input: UpdateAircraftTypeInput): UpdateAircraftTypeInput {
-  const value = keys(input, ["iataCode", "manufacturer", "model", "sizeCategory", "isActive", "expectedVersion"],
+  const value = keys(input, ["iataCode", "manufacturer", "model", "sizeCategory", "isActive", "expectedVersion", "mtowKg"],
     "Aircraft type");
+  const kg = mtow(value.mtowKg);
   return { iataCode: iata(value.iataCode), manufacturer: name(value.manufacturer, 100, "manufacturer"),
     model: name(value.model, 100, "model"), sizeCategory: size(value.sizeCategory, "sizeCategory"),
-    isActive: flag(value.isActive, "isActive"), expectedVersion: version(value.expectedVersion) };
+    isActive: flag(value.isActive, "isActive"), expectedVersion: version(value.expectedVersion),
+    ...(kg === undefined ? {} : { mtowKg: kg }) };
 }
