@@ -21,15 +21,18 @@
 // bytes.
 
 import { MeshoptSimplifier } from 'meshoptimizer';
+import { AO_OPEN, MODEL_BUDGETS } from '../../../src/features/maps/aircraft/modelContract.js';
 import { aoRayLength, bakeAo, transferAo } from './ao.mjs';
 import { ZONE } from './model.mjs';
 import { smoothNormals } from './normals.mjs';
 
-/** The budgets of the contract (src/features/maps/aircraft/modelContract.js) the levels must meet. */
+/** The budgets of the contract (src/features/maps/aircraft/modelContract.js MODEL_BUDGETS) the levels must meet. */
 export const LEVEL_LIMITS = Object.freeze({
-  l2: Object.freeze({ triangles: 150000, bytes: 2883584 }),
-  l1: Object.freeze({ triangles: 20000, bytes: 419430, minTriangles: 8000 }),
-  primitiveVertices: 65535,
+  l2: Object.freeze({ triangles: MODEL_BUDGETS.l2.maxTriangles, bytes: MODEL_BUDGETS.l2.maxBytes }),
+  l1: Object.freeze({
+    triangles: MODEL_BUDGETS.l1.maxTriangles, bytes: MODEL_BUDGETS.l1.maxBytes, minTriangles: MODEL_BUDGETS.l1.minTriangles,
+  }),
+  primitiveVertices: MODEL_BUDGETS.maxVerticesPerPrimitive,
 });
 
 /** How the levels are made. */
@@ -49,13 +52,22 @@ export const LEVEL_SETTINGS = Object.freeze({
   /** The crease of a smooth piece that does not declare one (AC3D's default). */
   defaultCreaseDeg: 61,
   /** What a vertex and a triangle weigh in the GLB (lib/glb.mjs): POSITION 6 + 2 bytes of padding, NORMAL 3 + 1, _DETAIL
-   * 4; three uint16 indices. And what the rest (JSON, extras, the copies where the hero is cut into primitives) may
-   * take in each level. */
+   * 4; three uint16 indices. */
   glbBytesPerVertex: 16,
   glbBytesPerTriangle: 6,
-  heroReserveBytes: 65536,
-  l1ReserveBytes: 16384,
+  /** What else a GLB takes: its JSON chunk without asset.extras.occ, and in the hero the vertices copied where it is
+   * cut into primitives. */
+  glbJsonBytes: 8192,
+  heroCopyBytes: 32768,
+  /** What asset.extras.occ is taken to weigh when buildLevels is not told (its parts, lights and doors). */
+  extrasBytes: 24576,
 });
+
+/** What a level's GLB takes besides its vertices and triangles, with asset.extras.occ of `extrasBytes`. */
+export function reserveBytes(level, extrasBytes = LEVEL_SETTINGS.extrasBytes) {
+  if (!(Number.isInteger(extrasBytes) && extrasBytes >= 0)) throw new RangeError('levels: extrasBytes is a byte count');
+  return LEVEL_SETTINGS.glbJsonBytes + extrasBytes + (level === 'l2' ? LEVEL_SETTINGS.heroCopyBytes : 0);
+}
 
 const EMPTY_F32 = new Float32Array(0);
 const EMPTY_U32 = new Uint32Array(0);
@@ -123,7 +135,7 @@ function shadePiece(piece, index) {
     : smoothNormals(piece.positions, piece.indices, crease);
   return {
     index, positions: shaded.pos, normals: shaded.nor, indices: shaded.tri, flat: crease === 0,
-    detail: Uint8Array.of(255, piece.part, piece.surface, piece.zone),
+    detail: Uint8Array.of(AO_OPEN, piece.part, piece.surface, piece.zone),
   };
 }
 
@@ -384,7 +396,7 @@ export function partitionPrimitives(mesh, maxVertices = LEVEL_LIMITS.primitiveVe
 }
 
 /** What the GLB of a mesh will weigh at most (lib/glb.mjs), with `reserve` bytes for its JSON and extras. */
-export function estimateGlbBytes(mesh, reserve = LEVEL_SETTINGS.heroReserveBytes) {
+export function estimateGlbBytes(mesh, reserve = reserveBytes('l2')) {
   return (mesh.positions.length / 3) * LEVEL_SETTINGS.glbBytesPerVertex
     + (mesh.indices.length / 3) * LEVEL_SETTINGS.glbBytesPerTriangle + reserve;
 }
@@ -470,13 +482,13 @@ function heroBudgets(groups, items, target) {
 
 /**
  * The hero (l2) of the curated `pieces` (those with keep false are left out). Options: `lengthM` (the model's length;
- * by default the y extent of the pieces), `maxTriangles`, `maxBytes`, `reserveBytes`, `errors` (× length, tried in
+ * by default the y extent of the pieces), `maxTriangles`, `maxBytes`, `reserve` (reserveBytes), `errors` (× length, tried in
  * turn), `engineTriangles` (the cap of each engine). Returns `{ mesh, pieces: [{ index, positions, normals, indices,
  * detail }], stats }`: `mesh` is a level mesh (assembleMesh) with its occlusion still open (255) and one primitive;
  * buildLevels bakes and cuts it.
  */
 export async function buildHero(pieces, { lengthM, maxTriangles = LEVEL_LIMITS.l2.triangles,
-  maxBytes = LEVEL_LIMITS.l2.bytes, reserveBytes = LEVEL_SETTINGS.heroReserveBytes,
+  maxBytes = LEVEL_LIMITS.l2.bytes, reserve = reserveBytes('l2'),
   errors = LEVEL_SETTINGS.heroErrors, engineTriangles = LEVEL_SETTINGS.engineTriangles } = {}) {
   await MeshoptSimplifier.ready;
   if (errors.length === 0) throw new Error('levels: the hero needs at least one error');
@@ -510,7 +522,7 @@ export async function buildHero(pieces, { lengthM, maxTriangles = LEVEL_LIMITS.l
     }
     const heroPieces = result.filter(g => g.indices.length > 0);
     const mesh = assembleMesh(heroPieces);
-    const bytes = estimateGlbBytes(mesh, reserveBytes);
+    const bytes = estimateGlbBytes(mesh, reserve);
     const triangles = mesh.indices.length / 3;
     if (bytes <= maxBytes) {
       return {
@@ -520,7 +532,7 @@ export async function buildHero(pieces, { lengthM, maxTriangles = LEVEL_LIMITS.l
       };
     }
     // Too heavy for the GLB: fewer triangles, in proportion to the excess.
-    target = Math.floor(Math.min(target, triangles) * ((maxBytes - reserveBytes) / (bytes - reserveBytes)) * 0.98);
+    target = Math.floor(Math.min(target, triangles) * ((maxBytes - reserve) / (bytes - reserve)) * 0.98);
   }
   throw new Error(`levels: the hero does not fit in ${maxBytes} bytes`);
 }
@@ -570,18 +582,17 @@ function l1Groups(hero, lengthM, floorTriangles) {
 
 /**
  * L1 from a hero (buildHero; `hero.mesh.detail` with its occlusion baked). Options: `lengthM`, `maxTriangles`,
- * `minTriangles`, `maxBytes`, `reserveBytes` (what the GLB's JSON and extras may take). When the hero fits L1's
+ * `minTriangles`, `maxBytes`, `reserve` (reserveBytes: what the GLB's JSON and extras take). When the hero fits L1's
  * budgets it is L1; if not, L1 is simplified, with fewer triangles until it fits one uint16 primitive and the bytes,
  * never below min(l2, minTriangles). Returns `{ mesh, stats }`, one primitive.
  */
 export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles = LEVEL_LIMITS.l1.triangles,
-  minTriangles = LEVEL_LIMITS.l1.minTriangles, maxBytes = LEVEL_LIMITS.l1.bytes,
-  reserveBytes = LEVEL_SETTINGS.l1ReserveBytes } = {}) {
+  minTriangles = LEVEL_LIMITS.l1.minTriangles, maxBytes = LEVEL_LIMITS.l1.bytes, reserve = reserveBytes('l1') } = {}) {
   await MeshoptSimplifier.ready;
   const heroTriangles = hero.mesh.indices.length / 3;
   const floorTriangles = Math.min(heroTriangles, minTriangles);
   const measure = mesh => ({
-    vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3, bytes: estimateGlbBytes(mesh, reserveBytes),
+    vertices: mesh.positions.length / 3, triangles: mesh.indices.length / 3, bytes: estimateGlbBytes(mesh, reserve),
   });
   const fits = ({ vertices, bytes }) => vertices <= LEVEL_LIMITS.primitiveVertices && bytes <= maxBytes;
   let mesh = null;
@@ -612,7 +623,7 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
       }
       // Too many vertices or bytes: fewer triangles, in proportion to the excess.
       const ratio = Math.min(1, LEVEL_LIMITS.primitiveVertices / size.vertices,
-        (maxBytes - reserveBytes) / (size.bytes - reserveBytes));
+        (maxBytes - reserve) / (size.bytes - reserve));
       const next = Math.floor(Math.min(total, size.triangles) * ratio * 0.98);
       if (next < floorTriangles) {
         throw new Error(`levels: L1 does not fit (${size.vertices} vertices, about ${size.bytes} bytes) with `
@@ -638,24 +649,45 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
 
 /**
  * Both levels of a model from its curated pieces: the hero with its occlusion baked (rays of aoRayLength of
- * `fuselageDiameterM`, or `rayLength`), cut into primitives, and L1 from it. Options: `lengthM`, `workers` (lib/ao.mjs
- * bakeAo) and `reserveBytes: { l2, l1 }` (what each GLB's JSON and extras take); the budgets are the contract's.
- * Returns `{ l2, l1, stats: { l2, l1 } }`, each level a mesh lib/glb.mjs writes.
+ * `fuselageDiameterM`, or `rayLength`) and L1 from it. The hero is l2, cut into primitives, only when the curated
+ * pieces have more triangles than L1 may (the contract: else L1 is the model and the folder has no l2). Options:
+ * `lengthM`, `workers` (lib/ao.mjs bakeAo) and `extrasBytes` (what asset.extras.occ weighs in UTF-8; reserveBytes);
+ * the budgets are the contract's. Returns `{ l2: mesh | null, l1: mesh, stats: { hero, l2 | null, l1 } }`, each mesh
+ * one lib/glb.mjs writes.
  */
-export async function buildLevels(pieces, { fuselageDiameterM, rayLength, lengthM, workers, reserveBytes = {} } = {}) {
+export async function buildLevels(pieces, { fuselageDiameterM, rayLength, lengthM, workers,
+  extrasBytes = LEVEL_SETTINGS.extrasBytes } = {}) {
   const rayLengthM = rayLength ?? aoRayLength(fuselageDiameterM);
-  const hero = await buildHero(pieces, { lengthM, ...(reserveBytes.l2 ? { reserveBytes: reserveBytes.l2 } : {}) });
+  const hero = await buildHero(pieces, { lengthM, reserve: reserveBytes('l2', extrasBytes) });
   const ao = await bakeAo({ positions: hero.mesh.positions, normals: hero.mesh.normals, indices: hero.mesh.indices,
     rayLength: rayLengthM, ...(workers === undefined ? {} : { workers }) });
   for (let v = 0; v < ao.length; v += 1) hero.mesh.detail[v * 4] = ao[v];
-  const l1 = await buildL1(hero, { lengthM: hero.stats.lengthM,
-    ...(reserveBytes.l1 ? { reserveBytes: reserveBytes.l1 } : {}) });
-  const l2 = partitionPrimitives(hero.mesh);
+  const l1 = await buildL1(hero, { lengthM: hero.stats.lengthM, reserve: reserveBytes('l1', extrasBytes) });
+  const withL2 = hero.stats.sourceTriangles > LEVEL_LIMITS.l1.triangles
+    && hero.mesh.indices.length / 3 > LEVEL_LIMITS.l1.triangles;
+  const l2 = withL2 ? partitionPrimitives(hero.mesh) : null;
   return {
     l2, l1: l1.mesh,
     stats: {
-      l2: { ...hero.stats, primitives: l2.primitives.length, vertices: l2.positions.length / 3, rayLengthM },
-      l1: { ...l1.stats, primitives: 1 },
+      hero: { ...hero.stats, rayLengthM, ao: aoSummary(hero.mesh.detail) },
+      l2: l2 && { triangles: l2.indices.length / 3, vertices: l2.positions.length / 3, primitives: l2.primitives.length,
+        estimatedBytes: estimateGlbBytes(l2, reserveBytes('l2', extrasBytes)) },
+      l1: { ...l1.stats, primitives: 1, ao: aoSummary(l1.mesh.detail) },
     },
+  };
+}
+
+// How open a level's vertices are: the mean occlusion and the share of vertices darker than a quarter (0–1).
+function aoSummary(detail) {
+  const count = detail.length / 4;
+  let sum = 0;
+  let dark = 0;
+  for (let v = 0; v < count; v += 1) {
+    sum += detail[v * 4];
+    if (detail[v * 4] < AO_OPEN / 4) dark += 1;
+  }
+  return {
+    mean: count === 0 ? 0 : Math.round(sum / count),
+    darkShare: count === 0 ? 0 : Math.round((1000 * dark) / count) / 1000,
   };
 }

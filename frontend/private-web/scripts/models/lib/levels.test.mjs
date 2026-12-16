@@ -56,9 +56,9 @@ const piece = (name, geometry, fields = {}) => createPiece({ name, ...geometry, 
 
 // A small airliner: a 40 m fuselage, a wing with a flap on its trailing edge (the hinge row shared), an engine with
 // its fan, the gear leg, a tiny rigid antenna and a tiny moving door.
-function airliner() {
+function airliner({ segments = 48, rings = 60 } = {}) {
   return [
-    piece('fuselage', tube({ radius: 2, y0: -20, y1: 20, segments: 48, rings: 60 }), { zone: ZONE.fuselage }),
+    piece('fuselage', tube({ radius: 2, y0: -20, y1: 20, segments, rings }), { zone: ZONE.fuselage }),
     piece('wing', grid([2, -2, 0], [14, 0, 0], [0, 4, 0], 40, 12), { zone: ZONE.wing }),
     piece('flap', grid([2, -4, 0], [14, 0, 0], [0, 2, 0], 40, 6), { zone: ZONE.controlSurface, part: 5 }),
     piece('nacelle', tube({ x: 7, z: -1.5, radius: 1, y0: -1, y1: 3, segments: 32, rings: 16 }), { zone: ZONE.engine }),
@@ -231,17 +231,19 @@ describe('the hero (l2) and traffic (l1) levels (Modelos 3D v2)', () => {
       indexCount: 600 }]);
   });
 
-  it('builds both levels with the occlusion baked, the same bytes every time', async () => {
+  it('builds both levels with the occlusion baked, the same bytes every time; a small model is its own L1', async () => {
     const run = () => buildLevels(airliner(), { fuselageDiameterM: 4, workers: 1 });
     const a = await run();
     const b = await run();
-    for (const level of ['l2', 'l1']) {
-      for (const key of ['positions', 'normals', 'indices', 'detail']) {
-        expect(Buffer.from(a[level][key].buffer).equals(Buffer.from(b[level][key].buffer)), `${level} ${key}`).toBe(true);
-      }
+    // 8 984 triangles: no more than L1 may have, so L1 is the model and there is no l2.
+    expect(a.l2).toBeNull();
+    expect(a.stats.l2).toBeNull();
+    expect(a.stats.l1.simplified).toBe(false);
+    expect(triangles(a.l1)).toBe(a.stats.hero.sourceTriangles);
+    for (const key of ['positions', 'normals', 'indices', 'detail']) {
+      expect(Buffer.from(a.l1[key].buffer).equals(Buffer.from(b.l1[key].buffer)), key).toBe(true);
     }
-    expect(a.stats.l2.rayLengthM).toBe(2);
-    expect(a.l2.primitives).toHaveLength(1);
+    expect(a.stats.hero.rayLengthM).toBe(2);
     expect(a.l1.primitives).toHaveLength(1);
     // The fan inside the nacelle is darker than the top of the fuselage.
     const mean = (mesh, part, test) => {
@@ -255,9 +257,22 @@ describe('the hero (l2) and traffic (l1) levels (Modelos 3D v2)', () => {
       }
       return sum / count;
     };
-    const fan = mean(a.l2, 9, () => true);
-    const top = mean(a.l2, 0, v => a.l2.positions[v * 3 + 2] > 1.9 && Math.abs(a.l2.positions[v * 3 + 1]) < 15);
+    const fan = mean(a.l1, 9, () => true);
+    const top = mean(a.l1, 0, v => a.l1.positions[v * 3 + 2] > 1.9 && Math.abs(a.l1.positions[v * 3 + 1]) < 15);
     expect(fan).toBeLessThan(top);
     expect(top).toBeGreaterThan(200);
+    expect(a.stats.l1.ao.mean).toBeGreaterThan(0);
   }, 60000);
+
+  it('keeps the hero as l2 when the curated model has more triangles than L1 may', async () => {
+    const levels = await buildLevels(airliner({ segments: 96, rings: 120 }), { fuselageDiameterM: 4, workers: 4 });
+    expect(levels.l2).not.toBeNull();
+    expect(levels.stats.l2.triangles).toBe(levels.stats.hero.sourceTriangles);
+    expect(levels.stats.l2.triangles).toBeGreaterThan(LEVEL_LIMITS.l1.triangles);
+    expect(levels.l2.primitives).toHaveLength(1);
+    expect(levels.stats.l1.simplified).toBe(true);
+    expect(triangles(levels.l1)).toBeLessThanOrEqual(LEVEL_LIMITS.l1.triangles);
+    expect(triangles(levels.l1)).toBeGreaterThanOrEqual(LEVEL_LIMITS.l1.minTriangles);
+    expect([...partsOf(levels.l1)].sort((a, b) => a - b)).toEqual([0, 2, 5, 9, 12]);
+  }, 120000);
 });
