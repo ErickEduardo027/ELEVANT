@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   REASONS, SKIN_NAMES, cleanTriangles, curate, curationNotes, hullProfile, insideHull, nameRule, pieceInsideHull,
-  pieceSize, sectionProfile,
+  pieceSize, sectionProfile, sourceIsOutside,
 } from './curate.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 
@@ -70,7 +70,7 @@ describe('curation by names, materials and recipe (curate.mjs, rules 0–2)', ()
     }
     for (const name of [
       'n1.exhaust', 'ExhaustCFM56L', 'apu.exhaust', 'Flexbeam', 'StaticDischarger', 'StaticDiscL', 'BeaconOffX',
-      'Antenna', 'Fuselage', '',
+      'Antenna', 'Fuselage', 'Glareshield_1', '',
     ]) {
       expect(nameRule(name), name).toBeNull();
     }
@@ -79,16 +79,40 @@ describe('curation by names, materials and recipe (curate.mjs, rules 0–2)', ()
   it('drops the interior and keeps the outside pieces whose names say interior, panel or pilot', () => {
     for (const name of [
       'interior.fwd', 'CockpitSeatL', 'overhead.panel', 'Yoke', 'AftLav', 'cabin.windows.inner', 'mcp', 'Galley1',
-      'cinstpanel',
+      'cabin.floor', 'instrument.panel',
     ]) {
       expect(nameRule(name), name).toBe(REASONS.interior);
     }
     for (const name of [
       'n1.interior', 'IntakeInterior', 'n1.panel', 'NLGFittingPanel', 'AccessPanelL', 'CockpitWindows', 'cabin.windows',
-      'gpu.pilot-call', 'SlaveLinkL1',
+      'gpu.pilot-call', 'SlaveLinkL1', 'lowerpanel', 'cabindoor', 'Cabin', 'door_cabin01.001',
     ]) {
       expect(nameRule(name), name).toBeNull();
     }
+  });
+
+  it('lets a source file of the outside and a shader group keep their pieces', () => {
+    expect(sourceIsOutside('Models/CRJ700-engine.ac')).toBe(true);
+    expect(sourceIsOutside('Models\\LWing.ac')).toBe(true);
+    expect(sourceIsOutside('Models/Fuselage/res/A320-216.ac')).toBe(false);
+    expect(sourceIsOutside('')).toBe(false);
+    expect(nameRule('Interior', { outside: true })).toBeNull();
+    expect(nameRule('effect-group', { group: true })).toBeNull();
+    expect(nameRule('effect-group')).toBe(REASONS.effect);
+    const result = curate([
+      createPiece({
+        name: 'Interior', source: 'Models/CRJ700-engine.ac', material: { name: 'skin' }, ...boxMesh([0, 0, 0], 0.2),
+      }),
+      piece('pw.nacelle0', { path: 'effect-group/engine0/pw.nacelle0', at: [1, 0, 0] }),
+      piece('iCone', { path: 'engine.1/shadow/iCone', at: [2, 0, 0] }),
+      piece('Glareshield_1', { path: 'cockpit/Glareshield/Glareshield_1', at: [3, 0, 0] }),
+    ]);
+    expect(outcome(result)).toEqual([
+      ['Interior', true, null],
+      ['pw.nacelle0', true, null],
+      ['iCone', false, REASONS.effect],
+      ['Glareshield_1', false, REASONS.interior],
+    ]);
   });
 
   it('applies the recipe first: an override with keep, then exclude, then include, then the names of the groups', () => {
@@ -172,7 +196,7 @@ describe('the hull (curate.mjs, rule 3)', () => {
     expect(sectionProfile(Float64Array.of(0, 0, 1, 0))).toBeNull();
   });
 
-  it('drops the pieces inside and keeps the skin, the gear, the safe pieces and what reaches the skin', () => {
+  it('drops what is inside, not the skin, the gear, what an opening shows, safe pieces or what reaches the skin', () => {
     const result = curate([
       tube(),
       piece('Object.box', { size: 1 }),
@@ -182,6 +206,7 @@ describe('the hull (curate.mjs, rule 3)', () => {
       piece('Object.fin', { at: [0.6, -8, 3], size: 0.3 }),
       piece('mlg.bay', { at: [0, -1, -1], size: 0.5 }),
       piece('Object.11', { path: 'MLG/Object.11', at: [0, -3, -1], size: 0.5 }),
+      piece('apu.exhaust', { at: [0, -9, 0], size: 0.3 }),
       piece('ULD45', { at: [0, 5, -1], size: 0.5 }),
     ], { include: ['ULD45'] });
     expect(result.dropped.map(p => [p.name, p.reason])).toEqual([

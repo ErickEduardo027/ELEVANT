@@ -7,7 +7,11 @@
 //   1. Names: effects (shadows, halos, light cones, blur discs, pick hot spots, collision and helper objects…) and the
 //      interior (cockpit, cabin, seats, panels…), on the object's name or a group's. An exterior word wins over an
 //      interior one (n1.interior and IntakeInterior are a nacelle's inside, NLGFittingPanel is gear, CockpitWindows
-//      glass); window glass that says inner or interior is the cabin's side of it.
+//      glass), and so does a source file of the outside (CRJ700-engine.ac's Interior, LWing.ac's lowerpanel); window
+//      glass that says inner or interior is the cabin's side of it. Panel, cabin and floor alone say too little (a
+//      wing's lowerpanel, a helicopter's door_cabin01): they need a second interior word, or the hull decides. A group
+//      named effect or reflect gathers the objects of a FlightGear shader (JMaverick16's A330 effect-group holds its
+//      engines and belly fairing), not effects.
 //   2. Materials: a transparency of 0.95 or more, or a material called invisible or null; glass and lenses stay (their
 //      effects draw them in FlightGear: legoboyvdlp's glass materials are fully transparent).
 //   3. The hull: a piece with 98 % of its vertices inside the fuselage, 8 cm or more inside its skin, is the inside of
@@ -15,8 +19,8 @@
 //      along its length; each cut becomes a profile around its centre, the skin's nearest radius in each 5° sector,
 //      and the sectors the skin leaves empty (a door, cargo door or windshield opening: those are other pieces) take
 //      the radius of their neighbours around the circle. The nearest radius keeps the fin (in legoboyvdlp's Fuselage)
-//      and the belly fairing's shell out of the profile. The gear (its wells and bays show when it is down) is never
-//      inside.
+//      and the belly fairing's shell out of the profile. The gear (its wells and bays show when it is down) and what an
+//      opening of the skin shows (an APU's exhaust, an intake, a vent) are never inside.
 //   4. Triangles: degenerate ones (a repeated position, no area) and duplicates (the same three positions in the same
 //      turn as an earlier triangle) go; a piece left without triangles goes with them. A two-sided pair (the same
 //      triangle turned the other way) stays.
@@ -49,6 +53,10 @@ export const INTERIOR_WORDS = Object.freeze([
   'cockpit', 'seat', 'panel', 'pedestal', 'yoke', 'throttle', 'cabin', 'interior', 'overhead', 'instrument', 'pilot',
   'mcp', 'fmc', 'cdu', 'chair', 'floor', 'galley', 'lav',
 ]);
+// The interior words that need another one (overhead.panel, cabin.floor): alone, the outside uses them too.
+const WEAK_INTERIOR_WORDS = new Set(['panel', 'cabin', 'floor']);
+// The effect words that a group's name does not carry to its kids: FlightGear's shader groups.
+const SHADER_GROUP_WORDS = new Set(['effect', 'reflect']);
 
 // A word is found anywhere in a name, whatever its case (FlightGear names glue words: lpropblur, cinstpanel), except a
 // short one, which has to start a word (after a non-letter or at a lower-to-upper turn): «fx» is in Light.fx and
@@ -64,11 +72,12 @@ const EFFECT = wordTests(EFFECT_WORDS);
 const INTERIOR = wordTests(INTERIOR_WORDS);
 // An exhaust is a nozzle (n1.exhaust, ExhaustCFM56L, apu.exhaust: every one in the 254 AC3D files of the v2 sources)
 // unless the name says flame, heat or smoke; a beam is a light's unless it is structure (a rotor's flexbeam); a disc is
-// a blur disc or a brake's, not a static discharger.
+// a blur disc or a brake's, not a static discharger; a glare shield is the cockpit's (the interior rule takes it).
 const NOT_AN_EFFECT = Object.freeze({
   exhaust: name => !/flame|fire|glow|heat|smoke|haze|particle|plume|trail|effect|blur|(^|[^a-z])fx/i.test(name),
   beam: name => /flexbeam|crossbeam|keelbeam/i.test(name),
   disc: name => /disch|static/i.test(name),
+  glare: name => /glare.?shield/i.test(name),
 });
 // Words of the outside: an engine's, the gear's, a wing's or a service panel's (n1.interior, IntakeInterior, n1.panel,
 // NLGFittingPanel, gpu.pilot-call).
@@ -83,19 +92,32 @@ const INNER = /inner|interior|(^|[^a-z])int([^a-z]|$)/i;
 /** The words of a list a name holds (EFFECT_WORDS, INTERIOR_WORDS). */
 const wordsIn = (name, tests) => tests.filter(([, holds]) => holds(name)).map(([word]) => word);
 
-/** Rule 1 on a name: REASONS.effect, REASONS.interior or null. */
-export function nameRule(name) {
+/**
+ * Rule 1 on a name: REASONS.effect, REASONS.interior or null. `group`: the name is a group's, above the piece;
+ * `outside`: the piece comes from a source file of the outside (an engine's, a wing's: sourceIsOutside).
+ */
+export function nameRule(name, { group = false, outside = false } = {}) {
   if (!name) return null;
-  if (wordsIn(name, EFFECT).some(word => !NOT_AN_EFFECT[word]?.(name))) return REASONS.effect;
+  const effects = wordsIn(name, EFFECT).filter(word => !(group && SHADER_GROUP_WORDS.has(word)));
+  if (effects.some(word => !NOT_AN_EFFECT[word]?.(name))) return REASONS.effect;
   if (GLASSY.test(name) && INNER.test(name)) return REASONS.interior;
-  if (wordsIn(name, INTERIOR).length > 0 && !EXTERIOR.test(name) && !GLASSY.test(name)) return REASONS.interior;
+  if (outside || EXTERIOR.test(name) || GLASSY.test(name)) return null;
+  const interior = wordsIn(name, INTERIOR);
+  if (interior.some(word => !WEAK_INTERIOR_WORDS.has(word)) || interior.length > 1) return REASONS.interior;
   return null;
+}
+
+/** Whether a piece's source file is of the outside by its name (CRJ700-engine.ac, LWing.ac, cowling.ac). */
+export function sourceIsOutside(source) {
+  const file = String(source ?? '').split(/[\\/]/).pop().replace(/\.[^.]*$/, '');
+  return file !== '' && EXTERIOR.test(file);
 }
 
 /** The fuselage's skin for the hull, by name: fuselage, belly, nose, radome, tail cone (with .001 or side suffixes). */
 export const SKIN_NAMES = /^(fuselage|fuse|body|skin|hull|belly|nose|radome|tail-?cone)([._ -]?(\d+|[lr]|left|right))*$/i;
-// The gear's pieces are never inside the hull: its wells and bays show with the gear down.
-const HULL_EXEMPT = /gear|mlg|nlg|wheel|well|(^|[^a-z])bay|tyre|tire|strut/i;
+// The gear's pieces are never inside the hull: its wells and bays show with the gear down; nor what is seen through an
+// opening of the skin (an APU's exhaust in the tail cone, an intake, a vent).
+const HULL_EXEMPT = /gear|mlg|nlg|wheel|well|(^|[^a-z])bay|tyre|tire|strut|exhaust|nozzle|intake|inlet|outlet|vent|scoop/i;
 const ANTENNA = /antenn|aerial|whip|vhf|uhf|(^|[^a-z])dme|(^|[^a-z])atc|tcas|gps|satcom|glide.?slope|localizer|marker/i;
 
 /**
@@ -395,7 +417,9 @@ export function curate(pieces, recipe = {}) {
     }
     if (named(piece, exclude)) return { piece: dropPiece(piece, REASONS.exclude) };
     if (named(piece, include)) return { piece, safe: true };
-    const byName = ownAndGroups(piece).map(nameRule).find(Boolean);
+    const outside = sourceIsOutside(piece.source);
+    const byName = [nameRule(piece.name, { outside }), ...groupNames(piece).map(n => nameRule(n, { group: true, outside }))]
+      .find(Boolean);
     if (byName) return { piece: dropPiece(piece, byName) };
     const material = piece.material ?? {};
     if ((material.transparency >= 0.95 || /invisible|(^|[^a-z])null([^a-z]|$)/i.test(material.name ?? ''))
