@@ -1,4 +1,5 @@
 using System.Net.Mail;
+using System.Text.RegularExpressions;
 using Elevant.Application.Abstractions.Identity;
 using Elevant.Domain.Entities.Audit;
 using Elevant.Domain.Enumerations;
@@ -14,6 +15,16 @@ internal static class GovernanceSupport
 {
     public static bool ValidName(string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Trim().Length is >= 2 and <= 100;
+
+    /// <summary>
+    /// A person's first or last name in an employee record (hallazgo 1, 15 December 2026): <see cref="ValidName"/> and only
+    /// letters (accents and ñ included), spaces, hyphens and apostrophes, starting and ending with a letter.
+    /// </summary>
+    public static bool ValidPersonName(string? value) =>
+        ValidName(value) && PersonNamePattern.IsMatch(value!.Trim());
+
+    private static readonly Regex PersonNamePattern = new(@"^\p{L}[\p{L}\p{M} '’\-]*(?<=[\p{L}\p{M}])$",
+        RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 
     public static bool ValidEmail(string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= 256 &&

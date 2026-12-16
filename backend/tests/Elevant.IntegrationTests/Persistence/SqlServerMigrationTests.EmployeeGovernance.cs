@@ -58,6 +58,20 @@ public sealed partial class SqlServerMigrationTests
             "QA-FIN-011", "00112345673", "finance", analyst.Id, null), cancellationToken)).Code);
         Assert.Equal("employee_number_in_use", (await hr.CreateEmployeeAsync(HumanResourcesAccount, NewEmployee("Otra",
             "dev-ra-001", "00299999995", "finance", analyst.Id, null), cancellationToken)).Code);
+        // Hallazgo 1 (15 December 2026): a name takes letters, spaces, hyphens and apostrophes only, and each refusal of
+        // the form names its field.
+        foreach (var firstName in new[] { "Ana2", "Ana_María", "-Ana", "Ana!", " " })
+            Assert.Equal("first_name_invalid", (await hr.CreateEmployeeAsync(HumanResourcesAccount, NewEmployee(firstName,
+                "QA-FIN-031", "40234567895", "finance", analyst.Id, null), cancellationToken)).Code);
+        Assert.Equal("last_name_invalid", (await hr.CreateEmployeeAsync(HumanResourcesAccount, NewEmployee("Ana",
+            "QA-FIN-031", "40234567895", "finance", analyst.Id, null) with { LastName = "Pérez 3" }, cancellationToken)).Code);
+        Assert.Equal("department_invalid", (await hr.CreateEmployeeAsync(HumanResourcesAccount, NewEmployee("Ana",
+            "QA-FIN-031", "40234567895", "nowhere", analyst.Id, null), cancellationToken)).Code);
+        Assert.Equal("stations_invalid", (await hr.CreateEmployeeAsync(HumanResourcesAccount, NewEmployee("Ana",
+            "QA-FIN-031", "40234567895", "finance", analyst.Id, null) with { StationIds = [] }, cancellationToken)).Code);
+        var accented = await hr.CreateEmployeeAsync(HumanResourcesAccount, NewEmployee("José Ángel", "QA-FIN-031",
+            "40234567895", "finance", analyst.Id, null) with { LastName = "Núñez-O'Brien" }, cancellationToken);
+        Assert.True(accented.IsSuccess, accented.Code);
         var requisition = Assert.Single((await hr.ListRequisitionsAsync(HumanResourcesAccount, "finance", null,
             cancellationToken))!, item => item.Id == SeededFinanceRequisition);
         Assert.Equal("InProgress", requisition.Status);

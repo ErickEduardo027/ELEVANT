@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { checkIdentityDocument, DOMINICAN_PASSPORT_PREFIX, normalizePhone } from '@elevant/api-client';
+import {
+  checkIdentityDocument, DOMINICAN_PASSPORT_PREFIX, identityDocumentRequirements, normalizePhone,
+} from '@elevant/api-client';
 import Drawer from '../../components/Drawer';
 import Modal from '../../components/Modal';
 import IdentityDocumentFields from './IdentityDocumentFields';
 import { DEFAULT_IDENTIFICATION_TYPE, identificationForSubmit } from './identityDocumentValue';
 import { formatPhone } from '../../components/inputMasks';
-import { trimmedLengthProblem, withRule } from '../../components/formValidation';
+import { applyRule, trimmedLengthProblem, withRule } from '../../components/formValidation';
 import { DEPARTMENTS, DEPARTMENT_LABELS } from '../../services/departmentGovernanceService';
 import {
   createEmployee, EMPLOYEE_MESSAGES, governanceMessage, registerEmployee, terminateEmployee,
@@ -35,6 +37,99 @@ export function identificationProblem(type, number) {
   return checkIdentityDocument(kind, number, dominican ? 'DO' : null).problem ?? '';
 }
 
+/**
+ * The live checklist of a document number (hallazgo 1): each rule of its type and whether the number meets it, shown
+ * under the field while it is typed and still wrong; `null` when there is nothing to show.
+ */
+export function identificationRequirements(type, number) {
+  const kind = DOCUMENT_KINDS[type];
+  if (!kind || !number.trim() || !identificationProblem(type, number)) return null;
+  const dominican = kind === 'Passport' && number.replace(/[ .-]/g, '').toUpperCase().startsWith(DOMINICAN_PASSPORT_PREFIX);
+  return identityDocumentRequirements(kind, number, dominican ? 'DO' : null);
+}
+
+function RequirementList({ items }) {
+  if (!items) return null;
+  return (
+    <ul aria-label="Requisitos del documento" className="mt-1 space-y-0.5 text-xs font-normal">
+      {items.map(item => (
+        <li key={item.label} className={item.met ? 'text-status-success' : 'text-text-secondary-light dark:text-text-secondary-dark'}>
+          <span aria-hidden="true">{item.met ? '✓ ' : '• '}</span>{item.label}
+          <span className="sr-only">{item.met ? ' (cumple)' : ' (falta)'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Message for a first or last name that is not letters, spaces, hyphens and apostrophes starting and ending with a
+ * letter (accents and ñ included), as the server checks it (hallazgo 1), or ''. An empty value is left to `required`.
+ */
+export function personNameProblem(value, label = 'El nombre') {
+  const trimmed = (value ?? '').trim();
+  if (!trimmed) return '';
+  return /^\p{L}[\p{L}\p{M} '’-]*[\p{L}\p{M}]$/u.test(trimmed)
+    ? '' : `${label} solo admite letras, espacios, guiones y apóstrofos, p. ej. María José o Núñez-Pérez.`;
+}
+
+/** The field of the employee form each refusal of the server belongs to (hallazgo 1). */
+const FIELD_OF_CODE = {
+  first_name_invalid: 'firstName', last_name_invalid: 'lastName',
+  identification_invalid: 'identification', identification_in_use: 'identification', identification_mismatch: 'identification',
+  employee_number_invalid: 'employeeNumber', employee_number_in_use: 'employeeNumber',
+  phone_invalid: 'phone', email_invalid: 'email', email_in_use: 'email', employee_email_locked: 'email',
+  hire_date_invalid: 'hireDate', position_invalid: 'position', department_invalid: 'department',
+  stations_invalid: 'stations', stations_outside_employee: 'stations',
+};
+
+/** The form fields a change of the record's values touches, so their refusal from the server goes away. */
+const FIELDS_OF_VALUE = {
+  firstName: ['firstName'], lastName: ['lastName'], identificationType: ['identification'],
+  identificationNumber: ['identification'], employeeNumber: ['employeeNumber'], phoneNumber: ['phone'],
+  corporateEmail: ['email'], hireDate: ['hireDate'], positionId: ['position'], department: ['department', 'position'],
+  stationIds: ['stations'],
+};
+
+/** The field a server refusal names, or null when it is not about one field (hallazgo 1). */
+export function failureField(failure) {
+  return FIELD_OF_CODE[failure?.code] ?? null;
+}
+
+/**
+ * The refusals of the server next to their field (hallazgo 1): `rule(name, problem)` is the ref of a field, whose
+ * own rule wins and else shows the server's; after a refused save the field is marked, says why and takes the focus.
+ * `clear(patch)` forgets the refusals of the fields a change touched.
+ */
+function useServerFieldErrors() {
+  const [errors, setErrors] = useState({});
+  const fields = useRef({});
+  const rule = (name, problem = '') => field => {
+    if (field) fields.current[name] = field;
+    applyRule(field, problem || errors[name] || '');
+  };
+  const clear = patch => setErrors(current => {
+    const touched = Object.keys(patch).flatMap(key => FIELDS_OF_VALUE[key] ?? []).filter(name => current[name]);
+    if (touched.length === 0) return current;
+    const next = { ...current };
+    for (const name of touched) delete next[name];
+    return next;
+  });
+  /** Puts the refusal next to its field and returns true, or false when it belongs to no field. */
+  const show = (failure, message) => {
+    const name = failureField(failure);
+    if (!name) return false;
+    setErrors({ [name]: message });
+    return true;
+  };
+  useEffect(() => {
+    const [name] = Object.keys(errors);
+    // The layer shows the message under the field and focuses it (components/formValidation.js).
+    if (name) fields.current[name]?.reportValidity?.();
+  }, [errors]);
+  return { errors, rule, clear, show, reset: () => setErrors({}) };
+}
+
 /** Message for a phone that is neither a Dominican number nor an international one, or ''. */
 export function phoneProblem(phone) {
   return phone.trim() && !normalizePhone(phone)
@@ -62,27 +157,33 @@ const hireDateError = () => `La fecha de ingreso va del 01/01/1950 al ${formatDa
 export const reasonProblem = reason => trimmedLengthProblem(reason, 3, 500);
 
 /** The phone input of a record: tel keyboard and autofill, the Dominican mask and the normalizePhone rule. */
-function PhoneInput({ value, onChange }) {
+function PhoneInput({ value, onChange, rule = withRule }) {
   return <input type="tel" inputMode="tel" autoComplete="tel" maxLength={32} placeholder="809-555-0100"
-    ref={withRule(phoneProblem(value ?? ''))} value={value ?? ''} onChange={event => onChange(formatPhone(event.target.value))}
-    className={fieldClass} />;
+    ref={rule(phoneProblem(value ?? ''))} value={value ?? ''}
+    onChange={event => onChange(formatPhone(event.target.value))} className={fieldClass} />;
 }
 
-function HireDateInput({ value, onChange }) {
+function HireDateInput({ value, onChange, rule = withRule }) {
   return <input required type="date" min={EARLIEST_HIRE_DATE} max={latestHireDate()} data-error={hireDateError()}
-    ref={withRule(value && (value < EARLIEST_HIRE_DATE || value > latestHireDate()) ? hireDateError() : '')}
+    ref={rule(value && (value < EARLIEST_HIRE_DATE || value > latestHireDate()) ? hireDateError() : '')}
     value={value} onChange={event => onChange(event.target.value)} className={fieldClass} />;
 }
+
+/** The format of an employee number, said under its field (hallazgo 1). */
+const EMPLOYEE_NUMBER_HINT = 'De 2 a 32 letras, dígitos o guiones, p. ej. QA-FIN-010.';
+const EMPLOYEE_NUMBER_ERROR = 'Usa de 2 a 32 letras, dígitos o guiones, p. ej. QA-FIN-010.';
 
 /**
  * The stations of a record. The server takes 1 to 20: more than 20 is said at once, none once the person unmarked the
  * last one or tried to save (`attempted`), next to the group.
  */
-function StationChecks({ stations, value, onChange, attempted = false }) {
+function StationChecks({ stations, value, onChange, attempted = false, serverProblem = '' }) {
   const [touched, setTouched] = useState(false);
   const messageId = useId();
-  const problem = stationsProblem(value);
-  const visible = problem && (touched || attempted || value.length > MAX_STATIONS);
+  const own = stationsProblem(value);
+  // Hallazgo 1: a refusal of the server about the stations is said here too.
+  const problem = own || serverProblem;
+  const visible = problem && (touched || attempted || value.length > MAX_STATIONS || (!own && serverProblem));
   return (
     <fieldset aria-describedby={visible ? messageId : undefined}>
       <legend className="text-xs font-semibold">Estaciones donde trabaja</legend>
@@ -150,10 +251,14 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved, onPo
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const intent = useRef(createCommandKeyHolder());
+  const server = useServerFieldErrors();
+  const { reset: resetServer } = server;
+  const numberHintId = useId();
   useEffect(() => {
     if (!open) return;
     setError('');
     setAttempted(false);
+    resetServer();
     setForm(employee ? {
       firstName: employee.summary.firstName, lastName: employee.summary.lastName,
       identificationType: employee.identificationIsPlaceholder ? DEFAULT_IDENTIFICATION_TYPE : employee.identificationType,
@@ -163,8 +268,12 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved, onPo
       positionId: employee.summary.position.id, stationIds: employee.summary.stations.map(station => station.id),
       hireDate: employee.summary.hireDate,
     } : blank());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resetServer only clears state; reopening is what counts.
   }, [open, employee]);
-  const set = patch => setForm(current => ({ ...current, ...patch }));
+  const set = patch => {
+    server.clear(patch);
+    setForm(current => ({ ...current, ...patch }));
+  };
   const shortcut = usePositionShortcut(onPositionsChanged, positionId => set({ positionId }));
   const positions = useMemo(() => (options?.positions ?? []).filter(position =>
     position.department === form.department && (position.isActive || position.id === form.positionId)), [options, form.department, form.positionId]);
@@ -192,7 +301,9 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved, onPo
       } else await createEmployee(values);
       onSaved(employee ? 'Expediente actualizado.' : 'Empleado registrado.');
     } catch (failure) {
-      setError(governanceMessage(failure));
+      // Hallazgo 1: a refusal about one field is said under it; the band is for the rest.
+      const message = governanceMessage(failure);
+      if (!server.show(failure, message)) setError(message);
     } finally {
       setBusy(false);
     }
@@ -207,30 +318,38 @@ export function EmployeeDrawer({ open, employee, options, onClose, onSaved, onPo
         <form id="employee-form" onSubmit={submit} className="space-y-4">
           <ErrorLine text={error} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-xs font-semibold">Nombre<input required minLength={2} maxLength={100} value={form.firstName} onChange={event => set({ firstName: event.target.value })} className={fieldClass} /></label>
-            <label className="text-xs font-semibold">Apellido<input required minLength={2} maxLength={100} value={form.lastName} onChange={event => set({ lastName: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Nombre<input required minLength={2} maxLength={100} autoComplete="given-name"
+              ref={server.rule('firstName', personNameProblem(form.firstName, 'El nombre'))} value={form.firstName}
+              onChange={event => set({ firstName: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Apellido<input required minLength={2} maxLength={100} autoComplete="family-name"
+              ref={server.rule('lastName', personNameProblem(form.lastName, 'El apellido'))} value={form.lastName}
+              onChange={event => set({ lastName: event.target.value })} className={fieldClass} /></label>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
             <IdentityDocumentFields type={form.identificationType} number={form.identificationNumber} required
               types={options?.identificationTypes} fieldClass={fieldClass} onChange={set}
-              inputRef={withRule(identificationProblem(form.identificationType, form.identificationNumber))} />
+              hint={<RequirementList items={identificationRequirements(form.identificationType, form.identificationNumber)} />}
+              inputRef={server.rule('identification', identificationProblem(form.identificationType, form.identificationNumber))} />
           </div>
           {employee?.identificationIsPlaceholder && <p className="text-xs text-status-warning">Este expediente tiene una identificación provisional: registre la real.</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold">Correo corporativo{emailLocked ? ' (bloqueado: tiene cuenta)' : ' (necesario para dar acceso)'}
-              <input type="email" maxLength={256} disabled={emailLocked} value={form.corporateEmail} onChange={event => set({ corporateEmail: event.target.value })} className={fieldClass} /></label>
-            <label className="text-xs font-semibold">Teléfono<PhoneInput value={form.phoneNumber} onChange={phoneNumber => set({ phoneNumber })} /></label>
+              <input type="email" maxLength={256} disabled={emailLocked} ref={server.rule('email')} value={form.corporateEmail} onChange={event => set({ corporateEmail: event.target.value })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Teléfono<PhoneInput value={form.phoneNumber} rule={problem => server.rule('phone', problem)} onChange={phoneNumber => set({ phoneNumber })} /></label>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <label className="text-xs font-semibold">Número de empleado<input required pattern="[A-Za-z0-9\-]{2,32}" data-error="Usa de 2 a 32 letras, dígitos o guiones, p. ej. QA-FIN-010." value={form.employeeNumber} onChange={event => set({ employeeNumber: event.target.value.toUpperCase() })} className={fieldClass} /></label>
-            <label className="text-xs font-semibold">Fecha de ingreso<HireDateInput value={form.hireDate} onChange={hireDate => set({ hireDate })} /></label>
-            <label className="text-xs font-semibold">Departamento<select disabled={Boolean(employee)} value={form.department} onChange={event => set({ department: event.target.value, positionId: '' })} className={fieldClass}>
+            <div><label className="block text-xs font-semibold">Número de empleado<input required pattern="[A-Za-z0-9\-]{2,32}" data-error={EMPLOYEE_NUMBER_ERROR}
+              aria-describedby={numberHintId} ref={server.rule('employeeNumber')} value={form.employeeNumber} onChange={event => set({ employeeNumber: event.target.value.toUpperCase() })} className={fieldClass} /></label>
+              <p id={numberHintId} className="mt-1 text-xs text-text-secondary-light dark:text-text-secondary-dark">{EMPLOYEE_NUMBER_HINT}</p></div>
+            <label className="text-xs font-semibold">Fecha de ingreso<HireDateInput value={form.hireDate} rule={problem => server.rule('hireDate', problem)} onChange={hireDate => set({ hireDate })} /></label>
+            <label className="text-xs font-semibold">Departamento<select disabled={Boolean(employee)} ref={server.rule('department')} value={form.department} onChange={event => set({ department: event.target.value, positionId: '' })} className={fieldClass}>
               {Object.values(DEPARTMENTS).map(key => <option key={key} value={key}>{DEPARTMENT_LABELS[key]}</option>)}</select></label>
           </div>
-          <div><label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => set({ positionId: event.target.value })} className={fieldClass}>
+          <div><label className="block text-xs font-semibold">Puesto<select required ref={server.rule('position')} value={form.positionId} onChange={event => set({ positionId: event.target.value })} className={fieldClass}>
             <option value="">Selecciona…</option>{positions.map(position => <option key={position.id} value={position.id}>{position.name}{position.isRampPosition ? ' · rampa' : ''}</option>)}</select></label>
             {shortcut.link(form.department, { ramp: Boolean(employee?.summary.position.isRampPosition), lock: false })}</div>
-          <StationChecks stations={options?.stations ?? []} value={form.stationIds} attempted={attempted} onChange={stationIds => set({ stationIds })} />
+          <StationChecks stations={options?.stations ?? []} value={form.stationIds} attempted={attempted}
+            serverProblem={server.errors.stations} onChange={stationIds => set({ stationIds })} />
         </form>
       )}
     </Drawer>
@@ -352,13 +471,21 @@ export function RegisterDrawer({ person, options, onClose, onSaved, onPositionsC
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [attempted, setAttempted] = useState(false);
-  const shortcut = usePositionShortcut(onPositionsChanged, positionId => setForm(current => ({ ...current, positionId })));
+  const server = useServerFieldErrors();
+  const { reset: resetServer } = server;
+  const update = patch => {
+    server.clear(patch);
+    setForm(current => ({ ...current, ...patch }));
+  };
+  const shortcut = usePositionShortcut(onPositionsChanged, positionId => update({ positionId }));
   useEffect(() => {
     if (!person) return;
     setError('');
     setAttempted(false);
+    resetServer();
     setForm({ identificationType: DEFAULT_IDENTIFICATION_TYPE, identificationNumber: '', employeeNumber: person.employeeNumber ?? '',
       positionId: '', hireDate: today(), phoneNumber: '', stationIds: person.stations.map(station => station.id) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resetServer only clears state; another person is what counts.
   }, [person]);
   const positions = (options?.positions ?? []).filter(position => position.department === person?.department &&
     position.isActive && (!person?.rampAgentId || position.isRampPosition));
@@ -374,7 +501,8 @@ export function RegisterDrawer({ person, options, onClose, onSaved, onPositionsC
         accountId: person.accountId ?? null, rampAgentId: person.accountId ? null : person.rampAgentId });
       onSaved('Expediente registrado.');
     } catch (failure) {
-      setError(governanceMessage(failure));
+      const message = governanceMessage(failure);
+      if (!server.show(failure, message)) setError(message);
     } finally {
       setBusy(false);
     }
@@ -391,20 +519,22 @@ export function RegisterDrawer({ person, options, onClose, onSaved, onPositionsC
             {form.identificationType && (
               <IdentityDocumentFields type={form.identificationType} number={form.identificationNumber ?? ''} required
                 types={options?.identificationTypes ?? []} fieldClass={fieldClass}
-                onChange={patch => setForm(current => ({ ...current, ...patch }))}
-                inputRef={withRule(identificationProblem(form.identificationType, form.identificationNumber ?? ''))} />
+                onChange={update}
+                hint={<RequirementList items={identificationRequirements(form.identificationType, form.identificationNumber ?? '')} />}
+                inputRef={server.rule('identification', identificationProblem(form.identificationType, form.identificationNumber ?? ''))} />
             )}
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="text-xs font-semibold">Número de empleado<input required disabled={Boolean(person.employeeNumber)} pattern="[A-Za-z0-9\-]{2,32}"
-              data-error="Usa de 2 a 32 letras, dígitos o guiones, p. ej. QA-FIN-010." value={form.employeeNumber} onChange={event => setForm(current => ({ ...current, employeeNumber: event.target.value.toUpperCase() }))} className={fieldClass} /></label>
-            <label className="text-xs font-semibold">Fecha de ingreso<HireDateInput value={form.hireDate} onChange={hireDate => setForm(current => ({ ...current, hireDate }))} /></label>
+              data-error={EMPLOYEE_NUMBER_ERROR} ref={server.rule('employeeNumber')} value={form.employeeNumber} onChange={event => update({ employeeNumber: event.target.value.toUpperCase() })} className={fieldClass} /></label>
+            <label className="text-xs font-semibold">Fecha de ingreso<HireDateInput value={form.hireDate} rule={problem => server.rule('hireDate', problem)} onChange={hireDate => update({ hireDate })} /></label>
           </div>
-          <div><label className="block text-xs font-semibold">Puesto<select required value={form.positionId} onChange={event => setForm(current => ({ ...current, positionId: event.target.value }))} className={fieldClass}>
+          <div><label className="block text-xs font-semibold">Puesto<select required ref={server.rule('position')} value={form.positionId} onChange={event => update({ positionId: event.target.value })} className={fieldClass}>
             <option value="">Selecciona…</option>{positions.map(position => <option key={position.id} value={position.id}>{position.name}</option>)}</select></label>
             {shortcut.link(person.department, { ramp: Boolean(person.rampAgentId) })}</div>
-          <label className="block text-xs font-semibold">Teléfono<PhoneInput value={form.phoneNumber} onChange={phoneNumber => setForm(current => ({ ...current, phoneNumber }))} /></label>
-          <StationChecks stations={options?.stations ?? []} value={form.stationIds ?? []} attempted={attempted} onChange={stationIds => setForm(current => ({ ...current, stationIds }))} />
+          <label className="block text-xs font-semibold">Teléfono<PhoneInput value={form.phoneNumber} rule={problem => server.rule('phone', problem)} onChange={phoneNumber => update({ phoneNumber })} /></label>
+          <StationChecks stations={options?.stations ?? []} value={form.stationIds ?? []} attempted={attempted}
+            serverProblem={server.errors.stations} onChange={stationIds => update({ stationIds })} />
         </form>
       )}
     </Drawer>

@@ -66,6 +66,10 @@ const MESSAGES = {
   identification_in_use: 'Ya existe una persona con esa identificación.',
   identification_mismatch: 'La identificación no coincide con la que ya tiene registrada la persona.',
   employee_number_invalid: 'El número de empleado solo admite letras, números y guiones (2 a 32).',
+  // Hallazgo 1 (15 December 2026): the form's refusals name their field.
+  first_name_invalid: 'El nombre solo admite letras, espacios, guiones y apóstrofos (2 a 100), p. ej. María José.',
+  last_name_invalid: 'El apellido solo admite letras, espacios, guiones y apóstrofos (2 a 100), p. ej. Núñez-Pérez.',
+  department_invalid: 'Elija un departamento de la lista.',
   employee_number_in_use: 'Ese número de empleado ya está asignado.',
   phone_invalid: 'El teléfono no es válido: use 10 dígitos dominicanos (809, 829 o 849) o el prefijo internacional.',
   email_invalid: 'El correo no es válido.',
