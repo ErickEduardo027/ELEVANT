@@ -8,6 +8,18 @@ import { getHumanResourcesPermits, recordHumanResourcesPermit } from
   '../../../services/humanResourcesPermitsReadService';
 import usePermitTypeCatalog from './usePermitTypeCatalog';
 import { trimmedLengthProblem, withRule } from '../../../components/formValidation';
+
+/**
+ * Message for a permit's document number that is not 2 to 64 letters, digits and the separators a document carries
+ * (hyphen, slash, dot, space), starting with a letter or digit (hallazgo 1), or ''. Empty is left to `required`.
+ */
+export function permitNumberProblem(value) {
+  const length = trimmedLengthProblem(value, 2, 64);
+  if (length) return length;
+  const trimmed = (value ?? '').trim();
+  return !trimmed || /^[\p{L}\d][\p{L}\d ./-]*$/u.test(trimmed)
+    ? '' : 'Usa letras, dígitos, guiones, barras o puntos, p. ej. IDAC-2026-0145.';
+}
 import { AGENT_PLACEHOLDER, CHOOSE_ACTIVE_AGENT, CHOOSE_AGENT, NO_ACTIVE_AGENTS, rampAgentOptions, rampAgentProblem }
   from '../rampAgentOptions';
 
@@ -190,7 +202,7 @@ export default function PermitRecordForm({ initialPermit, onRecorded, onClose, o
       </p>}
       <label className="text-sm font-semibold">Número de documento
         <input required minLength={2} maxLength={64} value={fields.documentNumber}
-          ref={withRule(trimmedLengthProblem(fields.documentNumber, 2, 64))}
+          ref={withRule(permitNumberProblem(fields.documentNumber))}
           onChange={event => changeField('documentNumber', event.target.value)}
           className="mt-1 w-full rounded-lg border p-2 dark:bg-surface-dark" />
       </label>

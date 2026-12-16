@@ -597,6 +597,26 @@ fuera de él (ADR-0047). Fuentes:
 [formularios](../../frontend/private-web/src/features/employees/EmployeeForms.jsx) y
 [pestañas](../../frontend/private-web/src/features/employees/EmployeesPage.jsx).
 
+*Desde el 16 de diciembre de 2026 (hallazgo 1 del 15 de diciembre; sin
+desplegar en el VPS):* «Registrar empleado», «Editar expediente» y «Registrar
+expediente» validan cada dato en su campo. El nombre y el apellido solo
+admiten letras (con tildes y ñ), espacios, guiones y apóstrofos, empezando y
+terminando con letra; la API aplica la misma regla. Mientras el número de
+documento está incompleto o mal, debajo se listan sus requisitos (largo,
+dígitos, dígito verificador) con lo que ya cumple. El número de empleado dice
+su formato debajo. Un rechazo de la API que corresponde a un campo
+(`first_name_invalid`, `last_name_invalid`, `identification_*`,
+`employee_number_*`, `phone_invalid`, `email_*`, `hire_date_invalid`,
+`position_invalid`, `department_invalid`, `stations_*`) aparece bajo ese campo,
+que se marca y recibe el foco, y se borra al corregirlo; solo lo que no es de un
+campo sigue en la franja de arriba. Antes la API respondía sin código para un
+nombre, un departamento o unas estaciones inválidas; ahora cada uno trae el
+suyo. El número de documento de un permiso solo admite letras, dígitos,
+guiones, barras, puntos y espacios. Fuentes:
+[formularios](../../frontend/private-web/src/features/employees/EmployeeForms.jsx),
+[mensajes](../../frontend/private-web/src/services/humanResourcesEmployeesService.js) y
+[validación en la API](../../database/DevelopmentDB/Elevant.Persistence/Identity/EfDepartmentGovernanceStore.Employees.cs).
+
 ### Contratos y Finanzas
 
 > [!NOTE] Finanzas en la fase 4
