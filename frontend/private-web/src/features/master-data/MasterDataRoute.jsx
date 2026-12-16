@@ -19,7 +19,7 @@ import { createCommandKeyHolder } from '../../services/commandKeys';
 import { isConflict, isForbidden } from '../../services/problemMessages';
 import {
   AIRCRAFT_SIZES, createOccAircraftType, createOccStand, createOccTerminal, loadOccMasterData, masterDataMessage,
-  updateOccAircraftType, updateOccStand, updateOccTerminal,
+  parsedAircraftTypeMtow, updateOccAircraftType, updateOccStand, updateOccTerminal,
 } from '../../services/occMasterDataService';
 import { sortByStandCode } from '../../services/standCodes';
 import { masterDataMessages } from './masterDataMessages';
@@ -392,11 +392,14 @@ function StandForm({ stationId, terminals, onDone, onConflict }) {
 function AircraftTypesTable({ types, canUpdate, onDone, onConflict }) {
   const { t } = useTranslation(masterDataMessages);
   const rows = useRowEdits(type => ({ iataCode: type.iataCode ?? '', manufacturer: type.manufacturer, model: type.model,
-    sizeCategory: type.sizeCategory ?? null, isActive: type.isActive }), onDone, onConflict);
+    sizeCategory: type.sizeCategory ?? null, mtowKg: type.mtowKg == null ? '' : String(type.mtowKg),
+    isActive: type.isActive }), onDone, onConflict);
   const set = (type, key, value) => rows.edit(type, { [key]: value });
   const save = type => {
     const draft = rows.draftOf(type);
-    const body = { ...draft, iataCode: draft.iataCode.trim() || null, expectedVersion: type.version };
+    // The table read the MTOW (includeMtow), so it always travels: empty clears it.
+    const body = { ...draft, iataCode: draft.iataCode.trim() || null, mtowKg: parsedAircraftTypeMtow(draft.mtowKg),
+      expectedVersion: type.version };
     return rows.run(type, 'aircraft_type.update', { id: type.id, ...body }, key => updateOccAircraftType(type.id, body, key),
       saved => t(saved.isActive === type.isActive ? 'aircraftTypes.updated'
         : saved.isActive ? 'aircraftTypes.reactivated' : 'aircraftTypes.deactivated', { code: saved.icaoCode }));
@@ -454,6 +457,17 @@ function AircraftTypesTable({ types, canUpdate, onDone, onConflict }) {
       ),
     },
     {
+      key: 'mtow', header: t('aircraftTypes.columns.mtow'), width: '8rem',
+      render: type => (
+        <Dim active={type.isActive}>
+          <input className={`${CONTROL} w-28 font-mono`} aria-label={t('aircraftTypes.mtow', { code: type.icaoCode })}
+            inputMode="numeric" maxLength={9} placeholder={t('aircraftTypes.form.mtowPlaceholder')}
+            value={rows.draftOf(type).mtowKg} disabled={!canUpdate}
+            onChange={event => set(type, 'mtowKg', event.target.value)} />
+        </Dim>
+      ),
+    },
+    {
       key: 'state', header: t('aircraftTypes.columns.state'), width: '7rem',
       render: type => (
         <Dim active={type.isActive}>
@@ -473,7 +487,7 @@ function AircraftTypesTable({ types, canUpdate, onDone, onConflict }) {
 
 function AircraftTypeForm({ onDone, onConflict }) {
   const { t } = useTranslation(masterDataMessages);
-  const empty = { icaoCode: '', iataCode: '', manufacturer: '', model: '', sizeCategory: null };
+  const empty = { icaoCode: '', iataCode: '', manufacturer: '', model: '', sizeCategory: null, mtowKg: '' };
   const [draft, setDraft] = useState(empty);
   const command = useCommand(onDone, onConflict);
   const set = (key, value) => setDraft(current => ({ ...current, [key]: value }));
@@ -481,6 +495,9 @@ function AircraftTypeForm({ onDone, onConflict }) {
     event.preventDefault();
     const body = { icaoCode: draft.icaoCode.trim(), iataCode: draft.iataCode.trim() || null, manufacturer: draft.manufacturer.trim(),
       model: draft.model.trim(), sizeCategory: draft.sizeCategory };
+    // Hallazgo 3: an MTOW only when OCC typed one, so the body stays the one older versions sent.
+    const mtow = parsedAircraftTypeMtow(draft.mtowKg);
+    if (mtow !== null) body.mtowKg = mtow;
     if (await command.run('aircraft_type.create', body, key => createOccAircraftType(body, key),
       saved => t('aircraftTypes.created', { code: saved.icaoCode }))) setDraft(empty);
   };
@@ -501,6 +518,9 @@ function AircraftTypeForm({ onDone, onConflict }) {
       <option value="">{t('aircraftTypes.unclassified')}</option>
       {SIZES.map(size => <option key={size} value={size}>{t(`sizes.${size}`)}</option>)}
     </OccSelectField>
+    <OccTextField label={t('aircraftTypes.form.mtow')} className="w-32" controlClassName="font-mono" inputMode="numeric"
+      maxLength={9} value={draft.mtowKg} placeholder={t('aircraftTypes.form.mtowPlaceholder')}
+      onChange={event => set('mtowKg', event.target.value)} />
     <OccButton type="submit" variant="primary" busy={command.busy} busyLabel={t('common.creating')}
       disabled={!draft.icaoCode.trim() || !draft.manufacturer.trim() || !draft.model.trim()}>
       {t('aircraftTypes.form.submit')}</OccButton>
@@ -539,7 +559,7 @@ export default function MasterDataRoute() {
   useEffect(() => {
     if (!station.stationId) return undefined;
     const controller = new AbortController();
-    const read = () => loadOccMasterData(station.stationId, { signal: controller.signal })
+    const read = () => loadOccMasterData(station.stationId, { signal: controller.signal, includeMtow: true })
       .then(data => setState({ status: 'success', data }))
       .catch(error => {
         if (error?.name === 'AbortError') return;

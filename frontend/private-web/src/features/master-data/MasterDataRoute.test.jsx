@@ -8,7 +8,8 @@ import { DepartmentPermissionCodes } from '../access/testAccess';
 import { createOccShellValue, OccShellTestProvider } from '../admin-occ/shell/testing/occShellFixtures';
 import { createPrivateWebAccountChangeObserver } from '../../services/accountChangeObserver';
 import {
-  createOccAircraftType, createOccStand, createOccTerminal, loadOccMasterData, updateOccStand, updateOccTerminal,
+  createOccAircraftType, createOccStand, createOccTerminal, loadOccMasterData, updateOccAircraftType, updateOccStand,
+  updateOccTerminal,
 } from '../../services/occMasterDataService';
 
 const stationId = '20000000-0000-7000-8000-000000000003';
@@ -86,6 +87,34 @@ it('lists the station layout and creates a terminal, a stand and an aircraft typ
   expect(createOccAircraftType).toHaveBeenCalledWith({ icaoCode: 'B738', iataCode: null, manufacturer: 'Boeing', model: '737-800',
     sizeCategory: null }, expect.any(String));
   expect(loadOccMasterData).toHaveBeenCalledTimes(4);
+});
+
+it('reads, sets and clears the MTOW of an aircraft type the tablet offers the ramp (hallazgo 3, 15-dic)', async () => {
+  signedIn();
+  loadOccMasterData.mockResolvedValue(data({ aircraftTypes: [{ ...a320, mtowKg: 78000 }] }));
+  updateOccAircraftType.mockResolvedValue({ ...a320, mtowKg: null });
+  createOccAircraftType.mockResolvedValue({ ...a320, id: 'at-b738', icaoCode: 'B738', mtowKg: 79016 });
+  render(<MasterDataRoute />);
+
+  const mtow = await screen.findByLabelText('MTOW en kg de A320');
+  expect(loadOccMasterData).toHaveBeenCalledWith(stationId, expect.objectContaining({ includeMtow: true }));
+  expect(mtow).toHaveValue('78000');
+  // Emptied, it clears the MTOW: the table read it, so it always travels.
+  fireEvent.change(mtow, { target: { value: '' } });
+  const row = mtow.closest('tr');
+  fireEvent.click(within(row).getByRole('button', { name: 'Guardar' }));
+  await waitFor(() => expect(updateOccAircraftType).toHaveBeenCalledWith('at-a320',
+    expect.objectContaining({ mtowKg: null, expectedVersion: 'v-a320' }), expect.any(String)));
+
+  // A new type carries the MTOW typed, grouped or not.
+  const typeForm = screen.getByRole('form', { name: 'Nuevo tipo de avión' });
+  fireEvent.change(within(typeForm).getByLabelText('OACI'), { target: { value: 'B738' } });
+  fireEvent.change(within(typeForm).getByLabelText('Fabricante'), { target: { value: 'Boeing' } });
+  fireEvent.change(within(typeForm).getByLabelText('Modelo'), { target: { value: '737-800' } });
+  fireEvent.change(within(typeForm).getByLabelText('MTOW (kg, opcional)'), { target: { value: '79 016' } });
+  fireEvent.click(within(typeForm).getByRole('button', { name: 'Crear tipo de avión' }));
+  await waitFor(() => expect(createOccAircraftType).toHaveBeenCalledWith(expect.objectContaining({ icaoCode: 'B738',
+    mtowKg: 79016 }), expect.any(String)));
 });
 
 it('explains a stand in use in Spanish, reads the layout again and keeps the key of an uncertain retry', async () => {
