@@ -39,3 +39,13 @@ it('agrees with a single agent', async () => {
   const panel = await screen.findByRole('region', { name: '¿Puede operar?' });
   expect(within(panel).getByText('1 de 1 agente puede operar.')).toBeInTheDocument();
 });
+
+it('lists the agents alphabetically by name, not by the employee number the server orders by (16-dic)', async () => {
+  listRampAgentReadiness.mockResolvedValue([
+    { ...blocked, rampProfileId: 'p-3', agentName: 'zoe Díaz', employeeNumber: 'E-0' },
+    { ...ready, rampProfileId: 'p-4', agentName: 'Álvaro Peña', employeeNumber: 'E-9' }, blocked, ready]);
+  render(<RampReadinessPanel />);
+  const panel = await screen.findByRole('region', { name: '¿Puede operar?' });
+  const names = within(panel).getAllByRole('button', { expanded: false }).map(button => button.textContent.split(' E-')[0]);
+  expect(names).toEqual(['Álvaro Peña', 'Ana Ramp', 'Luis Ramp', 'zoe Díaz']);
+});

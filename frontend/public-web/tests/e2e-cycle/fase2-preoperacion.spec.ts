@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { call, expectCall, login } from "./support/api";
-import { drawSignature, goPrivate, loginPortal, loginPrivate, openModule, snap } from "./support/browser";
+import { chooseShiftAgent, drawSignature, goPrivate, loginPortal, loginPrivate, openModule, snap } from "./support/browser";
 import { API, loadRun, PUBLIC_WEB, saveRun, SHOTS_DIR } from "./support/env";
 import { attachment, waitForEmail } from "./support/mailpit";
 import { pdfFonts, pdfText } from "./support/pdf";
@@ -33,9 +33,15 @@ const localDay = () => new Date().toLocaleDateString("en-CA");
 
 // The shift presets Gestión Humana and OCC share (occShiftPresets.js), as minutes after midnight.
 const PRESETS = [
+  { id: "early-0400", start: 4 * 60, end: 13 * 60 }, { id: "early-0500", start: 5 * 60, end: 14 * 60 },
+  { id: "early-0600", start: 6 * 60, end: 15 * 60 },
   { id: "morning-0700", start: 7 * 60, end: 16 * 60 }, { id: "morning-0800", start: 8 * 60, end: 17 * 60 },
+  { id: "morning-0900", start: 9 * 60, end: 18 * 60 }, { id: "morning-1000", start: 10 * 60, end: 19 * 60 },
   { id: "day-1100", start: 11 * 60, end: 20 * 60 }, { id: "day-1200", start: 12 * 60, end: 21 * 60 },
-  { id: "evening-1500", start: 15 * 60, end: 24 * 60 }, { id: "night-2300", start: 23 * 60, end: 32 * 60 },
+  { id: "day-1300", start: 13 * 60, end: 22 * 60 }, { id: "day-1400", start: 14 * 60, end: 23 * 60 },
+  { id: "evening-1500", start: 15 * 60, end: 24 * 60 }, { id: "evening-1600", start: 16 * 60, end: 25 * 60 },
+  { id: "evening-1800", start: 18 * 60, end: 27 * 60 }, { id: "night-2200", start: 22 * 60, end: 31 * 60 },
+  { id: "night-2300", start: 23 * 60, end: 32 * 60 },
 ];
 
 /**
@@ -246,6 +252,8 @@ test("Gestión Humana programa el turno de hoy del agente", async ({ page }) => 
   await goPrivate(page, "/gestion-humana/schedules");
   const editor = page.getByRole("region", { name: "Editor semanal de turnos" });
   await expect(editor).toBeVisible();
+  // The editor shows one agent's week (16-dic): «Todos» in «Mostrar», then the agent in «Agente».
+  await chooseShiftAgent(editor, AGENT);
   // Wait for the week to load: the agent's day offers either «Quitar» (a shift, e.g. from an earlier run) or «Asignar».
   const remove = editor.getByRole("button", { name: `Quitar turno de ${AGENT} el ${today}` });
   const assign = editor.getByRole("button", { name: `Asignar turno a ${AGENT} el ${today}` });
