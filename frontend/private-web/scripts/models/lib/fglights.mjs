@@ -1,0 +1,290 @@
+// The lights of a FlightGear model (lib/fgxml.mjs), in the contract's form (plan «Modelos 3D v2»): every place a
+// model declares a light becomes a candidate, candidates closer than `mergeM` are one light, and each gets a kind of
+// the contract by its names, its colour and its place. Three sources, as SimGear builds them:
+//   - compositor <light> elements (SGLight::appendLight): position x-m/y-m/z-m, direction (x/y/z, pitch/roll/heading
+//     or a look-at point, turning (0, 0, −1)), spot-cutoff (half the cone, degrees), range-m, diffuse colour;
+//   - light sub-models (<model> under a Lights folder or named as a light, among them FGDATA's
+//     Aircraft/Generic/spotlight.xml with its <overlay><params>): their origin, and the overlay's direction and colour;
+//   - light animations (type light, Rembrandt): position/x…, direction/x…, cutoff, far-m, diffuse.
+// A light is dropped when a static variant hides it (a select false, an instance not shown); one whose stack has a
+// moving animation hangs from a part: `part` is null and `movedBy` lists those animations (innermost first) for the
+// part builder to match; a rigid light has part 0. Pure.
+
+import {
+  TRANSFORM_TYPES, animationStacks, headingPitchRoll, transformDirection, transformPoint, unitVector,
+} from './fgxml.mjs';
+
+/** The light kinds of the contract. */
+export const LIGHT_KINDS = Object.freeze(['nav-left', 'nav-right', 'nav-tail', 'beacon-top', 'beacon-bottom',
+  'strobe-left', 'strobe-right', 'strobe-tail', 'landing-left', 'landing-right', 'landing-nose', 'taxi',
+  'turnoff-left', 'turnoff-right', 'logo-left', 'logo-right', 'wing-left', 'wing-right']);
+
+const LIGHTISH = /light|lamp|beacon|strobe|nav|landing|taxi|turn.?off|logo|anti.?coll/i;
+
+/** Lower-case words of a name: separators, camelCase and letter–digit changes split it. */
+export function nameWords(text) {
+  return String(text ?? '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
+    .replace(/([A-Za-z])([0-9])|([0-9])([A-Za-z])/g, (match, a, b, c, d) => (a ? `${a} ${b}` : `${c} ${d}`))
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+// The family of a light by its words, the first rule that matches.
+const FAMILIES = [
+  ['turnoff', words => words.includes('turnoff') || /turn off|runway turn|rwy turn/.test(words.join(' '))],
+  ['taxi', words => words.some(word => word.startsWith('taxi'))],
+  ['logo', words => words.includes('logo')],
+  ['wing', words => /wing (?:light|lamp|scan|insp|illum|ice)|ice (?:light|insp)|wingscan|winglight/.test(words.join(' '))],
+  ['beacon', words => words.some(word => word.startsWith('beacon')) || /anti ?coll|rotating/.test(words.join(' '))],
+  ['strobe', words => words.some(word => word.startsWith('strobe'))],
+  ['landing', words => words.some(word => word.startsWith('landing') || word === 'ldg' || word === 'lnd')],
+  ['nav', words => words.some(word => /^(?:nav|navlights?|rednav|greennav|whitenav|navigation|position)$/.test(word))
+    || /tail light|white light|pos light/.test(words.join(' '))],
+];
+
+/** The light family a text names ("nav", "beacon", …) or null. */
+export function lightFamily(text) {
+  const words = nameWords(text);
+  return FAMILIES.find(([, test]) => test(words))?.[0] ?? null;
+}
+
+const LEFT = new Set(['left', 'port', 'lh', 'l', 'lt', 'lhs']);
+const RIGHT = new Set(['right', 'starboard', 'stbd', 'rh', 'r', 'rt', 'rhs']);
+
+/** "left", "right" or null, by the words of a text. */
+export function sideByName(text) {
+  const words = nameWords(text);
+  const left = words.some(word => LEFT.has(word));
+  const right = words.some(word => RIGHT.has(word));
+  return left === right ? null : left ? 'left' : 'right';
+}
+
+const colourSide = rgb => {
+  if (!rgb) return null;
+  const [r, g, b] = rgb;
+  if (r > 0.5 && g < 0.5 * r && b < 0.5 * r) return 'left';
+  if (g > 0.5 && r < 0.6 * g) return 'right';
+  return null;
+};
+
+const rgbOf = colour => {
+  if (!colour || typeof colour !== 'object') return null;
+  const values = ['r', 'g', 'b'].map(key => Number(colour[key]));
+  return values.every(Number.isFinite) ? values : null;
+};
+
+const numberOf = value => (typeof value === 'number' && Number.isFinite(value) ? value : Number(value));
+const xyz = (node, keys = ['x', 'y', 'z']) => (node && typeof node === 'object'
+  ? keys.map(key => (node[key] === undefined || node[key] === null || node[key] === '' ? 0 : numberOf(node[key])))
+  : null);
+
+// SGLight::appendLight's direction: a turn of (0, 0, −1) by pitch/roll/heading, toward a point, or toward x/y/z.
+function compositorDirection(config, position) {
+  const node = config.direction;
+  if (!node || typeof node !== 'object') return [0, 0, -1];
+  if (node['pitch-deg'] !== undefined) {
+    return transformDirection(headingPitchRoll(numberOf(node['heading-deg'] ?? 0), numberOf(node['pitch-deg'] ?? 0),
+      numberOf(node['roll-deg'] ?? 0)), [0, 0, -1]);
+  }
+  if (node['lookat-x-m'] !== undefined) {
+    const at = xyz(node, ['lookat-x-m', 'lookat-y-m', 'lookat-z-m']);
+    return [at[0] - position[0], at[1] - position[1], at[2] - position[2]];
+  }
+  if (node.x !== undefined) return xyz(node);
+  return [0, 0, -1];
+}
+
+/**
+ * The lights of a model as the contract wants them.
+ * @param {ReturnType<import('./fgxml.mjs').loadModel>} model A loaded model or assembled exterior (its `visible` and
+ *   `shown` then drop what a static variant hides).
+ * @param {{ stacks?: ReturnType<typeof animationStacks>, objectsOf?: Function, mergeM?: number, axisZM?: number }}
+ *   [options] `stacks` (or `objectsOf` to build them) tell what moves each light; `axisZM` the fuselage axis height
+ *   that splits top and bottom beacons (otherwise the beacons' own heights do).
+ * @returns {{ lights: object[], candidates: object[], dropped: object[], unclassified: object[] }}
+ *   A light: { kind, pos, dir?, coneDeg?, part (0 or null), movedBy?, name, rgb?, rangeM?, visible (true or null when
+ *   a state of the flight switches it), via, sources, notes }.
+ */
+export function lightsFromModel(model, options = {}) {
+  const { mergeM = 0.3 } = options;
+  const stacks = options.stacks ?? animationStacks(model, options.objectsOf ?? null);
+  const candidates = [];
+
+  // Light sub-models: the leaves of the light-ish instances (a light XML that only places FGDATA's spotlight counts
+  // once, with its own and its parent's names).
+  const lightish = instance => instance.via === 'model' && !instance.discarded
+    && (LIGHTISH.test(instance.name) || /(?:^|\/)lights?\//i.test(instance.ref) || LIGHTISH.test(instance.ref.split('/').pop()));
+  for (const instance of model.instances) {
+    if (!lightish(instance)) continue;
+    if (instance.children.some(id => lightish(model.instances[id]))) continue;
+    const params = instance.overlay?.params ?? null;
+    const parent = instance.parent === null ? null : model.instances[instance.parent];
+    const texts = [params?.name, instance.name, parent && lightish(parent) ? parent.name : null,
+      instance.ref.split('/').pop(), parent && lightish(parent) ? parent.ref.split('/').pop() : null, instance.ref]
+      .filter(text => typeof text === 'string' && text !== '');
+    const direction = params?.direction ? xyz(params.direction) : null;
+    candidates.push({
+      via: 'submodel', source: `${instance.label} (${instance.ref})`, texts, instance: instance.id,
+      pos: transformPoint(instance.matrix, [0, 0, 0]),
+      dir: direction ? unitVector(transformDirection(instance.matrix, direction)) : null,
+      rgb: rgbOf(params?.diffuse) ?? rgbOf(params?.ambient) ?? rgbOf(params?.specular),
+      coneDeg: params?.['spot-cutoff'] !== undefined ? numberOf(params['spot-cutoff']) : null,
+      stack: stacks.instances[instance.id], hidden: instance.shown === false,
+    });
+  }
+
+  // Compositor lights.
+  for (const light of model.lights) {
+    const { config } = light;
+    const instance = model.instances[light.instance];
+    const local = xyz(config.position, ['x-m', 'y-m', 'z-m']) ?? [0, 0, 0];
+    const type = String(config.type ?? 'point');
+    candidates.push({
+      via: 'compositor', source: `${light.name || 'light'} (${light.where})`, texts: [light.name], light: light.id,
+      pos: transformPoint(instance.matrix, local),
+      dir: type === 'spot' ? unitVector(transformDirection(instance.matrix, compositorDirection(config, local))) : null,
+      rgb: rgbOf(config.diffuse) ?? rgbOf(config.ambient), type,
+      coneDeg: type === 'spot' && config['spot-cutoff'] !== undefined ? numberOf(config['spot-cutoff']) : null,
+      rangeM: config['range-m'] !== undefined ? numberOf(config['range-m']) : null,
+      stack: stacks.lights[light.id], hidden: instance.shown === false,
+    });
+  }
+
+  // Light animations.
+  for (const animation of model.animations) {
+    if (animation.type !== 'light') continue;
+    const placed = stacks.animations[animation.id];
+    const frame = placed?.placedIn?.[0] ?? animation.instance;
+    const matrix = model.instances[frame].matrix;
+    const raw = animation.raw ?? {};
+    const local = xyz(raw.position) ?? [0, 0, 0];
+    const direction = raw.direction ? xyz(raw.direction) : null;
+    candidates.push({
+      via: 'animation', source: `${animation.name ?? 'light'} (${animation.where})`, animation: animation.id,
+      texts: [animation.name, raw['light-type'], ...animation.objects, animation.xml.split('/').pop()]
+        .filter(text => typeof text === 'string' && text !== ''),
+      pos: transformPoint(matrix, local),
+      dir: direction && unitVector(direction) ? unitVector(transformDirection(matrix, direction)) : null,
+      rgb: rgbOf(raw.diffuse) ?? rgbOf(raw.ambient),
+      coneDeg: raw.cutoff !== undefined && numberOf(raw.cutoff) > 0 && numberOf(raw.cutoff) < 180 ? numberOf(raw.cutoff) : null,
+      rangeM: raw['far-m'] !== undefined ? numberOf(raw['far-m']) : null,
+      stack: placed ?? { stack: [], frames: [], removedBy: null }, hidden: model.instances[animation.instance].shown === false,
+    });
+  }
+
+  // What hides or moves each candidate.
+  const dropped = [];
+  const live = [];
+  for (const candidate of candidates) {
+    const stack = candidate.stack ?? { stack: [], removedBy: null };
+    const hiddenBy = [];
+    let visible = true;
+    if (candidate.hidden) hiddenBy.push('instance not shown');
+    if (stack.removedBy !== null && stack.removedBy !== undefined) hiddenBy.push(`animation ${stack.removedBy}: select without condition`);
+    for (const id of stack.stack) {
+      const animation = model.animations[id];
+      if (animation.visible === false) hiddenBy.push(`animation ${id}: ${animation.type}`);
+      else if (animation.visible === null || (animation.type === 'select' && animation.visible === undefined)) visible = null;
+    }
+    const movedBy = stack.stack.filter(id => {
+      const animation = model.animations[id];
+      return TRANSFORM_TYPES.includes(animation.type) && (animation.property !== null || animation.expression);
+    });
+    const item = { ...candidate, visible, movedBy };
+    delete item.stack;
+    delete item.hidden;
+    if (hiddenBy.length > 0) dropped.push({ ...item, hiddenBy });
+    else live.push(item);
+  }
+
+  // One light per place: a compositor light takes the others closer than mergeM; others merge with their own family.
+  const order = { compositor: 0, animation: 1, submodel: 2 };
+  live.sort((a, b) => order[a.via] - order[b.via]);
+  const merged = [];
+  const unclassified = [];
+  for (const candidate of live) {
+    const family = candidate.texts.map(lightFamily).find(Boolean) ?? null;
+    const near = merged
+      .map(light => ({ light, distance: Math.hypot(...light.pos.map((v, i) => v - candidate.pos[i])) }))
+      .filter(({ light, distance }) => distance <= mergeM
+        && ((light.via.includes('compositor') && candidate.via !== 'compositor') || (family && light.family === family)))
+      .sort((a, b) => a.distance - b.distance)[0]?.light;
+    if (near) {
+      near.via.push(candidate.via);
+      near.sources.push(candidate.source);
+      near.texts.push(...candidate.texts);
+      near.dir ??= candidate.dir;
+      near.rgb ??= candidate.rgb;
+      near.coneDeg ??= candidate.coneDeg;
+      near.rangeM ??= candidate.rangeM;
+      if (near.movedBy.length === 0 && candidate.movedBy.length > 0) near.movedBy = candidate.movedBy;
+      if (candidate.visible === null) near.visible = null;
+      near.family ??= family;
+      continue;
+    }
+    if (!family) {
+      unclassified.push(candidate);
+      continue;
+    }
+    merged.push({ ...candidate, family, via: [candidate.via], sources: [candidate.source], texts: [...candidate.texts] });
+  }
+
+  // Kinds: side by place when clearly off the centre line, else by name, else by colour; tops and bottoms by height.
+  const beacons = merged.filter(light => light.family === 'beacon');
+  const beaconSplit = options.axisZM ?? (beacons.length >= 2
+    ? (Math.min(...beacons.map(light => light.pos[2])) + Math.max(...beacons.map(light => light.pos[2]))) / 2 : null);
+  const lights = merged.map(light => {
+    const notes = [];
+    const text = light.texts.join(' ');
+    const words = nameWords(text);
+    const [x] = light.pos;
+    const named = sideByName(light.texts[0]) ?? sideByName(text);
+    const side = Math.abs(x) > 0.5 ? (x < 0 ? 'left' : 'right') : named ?? (light.family === 'nav' ? colourSide(light.rgb) : null);
+    if (named && Math.abs(x) > 0.5 && named !== side) notes.push(`named ${named} but placed ${side}`);
+    let kind;
+    switch (light.family) {
+      case 'nav':
+      case 'strobe':
+        kind = Math.abs(x) <= 0.5 && !named ? `${light.family}-tail` : `${light.family}-${side ?? 'tail'}`;
+        break;
+      case 'beacon': {
+        const top = words.some(word => ['top', 'upper', 'dorsal'].includes(word));
+        const bottom = words.some(word => ['bottom', 'lower', 'belly', 'ventral'].includes(word));
+        if (top !== bottom) kind = top ? 'beacon-top' : 'beacon-bottom';
+        else if (beaconSplit !== null) kind = light.pos[2] >= beaconSplit ? 'beacon-top' : 'beacon-bottom';
+        else {
+          kind = 'beacon-top';
+          notes.push('one beacon, no height to compare: top');
+        }
+        break;
+      }
+      case 'landing':
+        kind = words.some(word => ['nose', 'nosegear', 'nlg', 'front'].includes(word)) || (Math.abs(x) <= 0.5 && !named)
+          ? 'landing-nose' : `landing-${side ?? 'left'}`;
+        break;
+      case 'taxi':
+        kind = 'taxi';
+        break;
+      default:
+        kind = `${light.family}-${side ?? 'left'}`;
+        if (!side) notes.push('no side by place, name or colour: left');
+    }
+    const out = { kind, pos: light.pos };
+    if (light.dir) out.dir = light.dir;
+    if (light.coneDeg !== null && light.coneDeg !== undefined) out.coneDeg = light.coneDeg;
+    out.part = light.movedBy.length > 0 ? null : 0;
+    if (light.movedBy.length > 0) out.movedBy = light.movedBy;
+    return Object.assign(out, {
+      name: light.texts[0] ?? '', ...(light.rgb ? { rgb: light.rgb } : {}),
+      ...(light.rangeM !== null && light.rangeM !== undefined ? { rangeM: light.rangeM } : {}),
+      visible: light.visible, via: light.via, sources: light.sources, notes,
+    });
+  });
+  const counts = new Map();
+  for (const light of lights) counts.set(light.kind, (counts.get(light.kind) ?? 0) + 1);
+  for (const light of lights) if (counts.get(light.kind) > 1) light.notes.push(`${counts.get(light.kind)} lights of kind ${light.kind}`);
+  return { lights, candidates, dropped, unclassified };
+}
