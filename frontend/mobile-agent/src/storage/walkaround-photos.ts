@@ -12,7 +12,8 @@ export function keepWalkaroundPhoto(sourceUri: string, markId: string, contentTy
   directory.create({ idempotent: true, intermediates: true });
   const target = new File(directory, `${markId}.${contentType === 'image/png' ? 'png' : 'jpg'}`);
   if (target.exists) target.delete();
-  new File(sourceUri).copy(target);
+  // SDK 56: copy() is asynchronous; the photo must be in place before its path is returned.
+  new File(sourceUri).copySync(target);
   return target.uri;
 }
 

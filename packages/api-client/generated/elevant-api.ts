@@ -10358,7 +10358,7 @@ export const getListCommercialRequestInboxUrl = (params?: ListCommercialRequestI
 
 /**
  * @summary Inbox with server-side filter, search and paging, and the counters per status. By default it
-lists the open requests (pending and in review), oldest first.
+lists the open requests (pending and in review); every filter shows the latest first.
  */
 export const listCommercialRequestInbox = async (params?: ListCommercialRequestInboxParams, options?: RequestInit): Promise<CommercialInboxData> => {
 

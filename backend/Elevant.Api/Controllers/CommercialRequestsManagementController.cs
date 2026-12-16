@@ -40,7 +40,7 @@ public sealed class CommercialRequestsManagementController(
 
     /// <summary>
     /// Inbox with server-side filter, search and paging, and the counters per status. By default it
-    /// lists the open requests (pending and in review), oldest first.
+    /// lists the open requests (pending and in review); every filter shows the latest first.
     /// </summary>
     [HttpGet("inbox", Name = "ListCommercialRequestInbox")]
     [ProducesResponseType<CommercialInboxData>(StatusCodes.Status200OK, "application/json")]

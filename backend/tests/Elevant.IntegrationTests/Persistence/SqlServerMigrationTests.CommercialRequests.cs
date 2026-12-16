@@ -54,10 +54,10 @@ public sealed partial class SqlServerMigrationTests
         async Task<int> AuditsAsync(string action, Guid id) =>
             await context.AuditEntries.CountAsync(entry => entry.Action == action && entry.EntityPublicId == id, ct);
 
-        // 1-N23: open requests first come, first served; search and paging run on the server.
+        // 1-N23: open requests too show the latest first (15 December 2026); search and paging run on the server.
         var inbox = (await workflow.ListInboxAsync(ContractsAdministrator,
             new CommercialInboxQuery(CommercialInboxQuery.Open, null, 1, 25), ct))!;
-        Assert.Equal([original, duplicate, rejected], inbox.Requests.Select(item => item.Id));
+        Assert.Equal([rejected, duplicate, original], inbox.Requests.Select(item => item.Id));
         Assert.Equal((3, 3, 0), (inbox.Total, inbox.Counts.Pending, inbox.Counts.InReview));
         var second = (await workflow.ListInboxAsync(ContractsAdministrator,
             new CommercialInboxQuery(CommercialInboxQuery.Open, null, 2, 1), ct))!;
@@ -72,7 +72,7 @@ public sealed partial class SqlServerMigrationTests
         // 1-A, 1-N18: the confirmation is recorded once, replays its key and moves the request to review.
         var originalRow = await context.ServiceRequests.AsNoTracking().SingleAsync(item => item.PublicId == original, ct);
         var confirmKey = Guid.NewGuid();
-        var confirmation = new ConfirmCommercialRepresentativeInput(inbox.Requests[0].Version,
+        var confirmation = new ConfirmCommercialRepresentativeInput(inbox.Requests.Single(item => item.Id == original).Version,
             "Llamada a la central de la aerolínea: confirmó la gerencia comercial.");
         Assert.Equal("confirmation_note_required", (await workflow.ConfirmRepresentativeAsync(ContractsAdministrator,
             original, Guid.NewGuid(), confirmation with { Note = "ok" }, ct)).Code);

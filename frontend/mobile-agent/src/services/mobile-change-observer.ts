@@ -7,7 +7,7 @@ export interface MobileChangeContext {
 }
 
 interface AppStateSource {
-  currentState: string;
+  currentState: string | null | undefined;
   addEventListener(event: 'change', listener: (state: string) => void): { remove(): void };
 }
 

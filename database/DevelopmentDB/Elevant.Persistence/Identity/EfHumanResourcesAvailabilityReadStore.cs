@@ -32,7 +32,8 @@ internal sealed class EfHumanResourcesAvailabilityReadStore(
             join person in context.Persons.AsNoTracking()
                 on agent.PersonId equals person.Id
             where request.StartsOn <= endDate && request.EndsOn >= startDate
-            orderby request.StartsOn, request.Id
+            // Latest request on top (15 December 2026: «arriba las recientes»).
+            orderby request.RequestedAt descending, request.Id descending
             select new
             {
                 Id = request.PublicId,
