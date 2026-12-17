@@ -128,6 +128,35 @@ public sealed class FinancePackageEndpointsTests(ElevantApiFactory factory) : IC
     }
 
     [Fact]
+    public async Task TariffPricesThatAreNotNumbersNeverReachTheTariffBook()
+    {
+        // 16-dic: NaN, Infinity or text as a price or a date is refused by the binding as Problem Details (400);
+        // negative values, a missing start and an end before the start are refused by the store (invalid_tariff).
+        var book = new TariffBookStub();
+        await using var application = Application(services => Replace<IFinanceTariffBookStore>(services, book));
+        using var client = Authorized(application);
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var (path, body) in new[]
+        {
+            ($"/api/v1/finance/service-tariffs/{VersionId}",
+                $$"""{"validFrom":"2027-01-01","expectedVersion":"{{Version}}","rates":[{"serviceId":"{{Guid.NewGuid()}}","billingUnit":"operation","unitPrice":"NaN","minimumBillableQuantity":1}]}"""),
+            ($"/api/v1/finance/service-tariffs/{VersionId}",
+                $$"""{"validFrom":"2027-01-01","expectedVersion":"{{Version}}","rates":[{"serviceId":"{{Guid.NewGuid()}}","billingUnit":"operation","unitPrice":"Infinity","minimumBillableQuantity":1}]}"""),
+            ($"/api/v1/finance/service-tariffs/{VersionId}",
+                $$"""{"validFrom":"no-date","expectedVersion":"{{Version}}","rates":[]}"""),
+            ($"/api/v1/finance/charge-tariffs/{VersionId}",
+                $$"""{"validFrom":"2027-01-01","expectedVersion":"{{Version}}","rates":[{"chargeId":"{{Guid.NewGuid()}}","value":"NaN","minimumAmount":0}]}"""),
+        })
+        {
+            using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+            using var response = await client.PutAsync(path, content, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+        Assert.Null(book.Last);
+    }
+
+    [Fact]
     public async Task TariffBookCommandsForwardTheirOptionalIdempotencyKey()
     {
         var book = new TariffBookStub();

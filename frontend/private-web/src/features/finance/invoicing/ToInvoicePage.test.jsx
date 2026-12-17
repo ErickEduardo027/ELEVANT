@@ -87,11 +87,12 @@ describe('selection limits (4-N06)', () => {
 });
 
 describe('ToInvoicePage', () => {
-  it('lists the oldest first, publishes the limits and names every block in Spanish', async () => {
+  it('lists in the server order (the newest first), publishes the limits and names every block in Spanish', async () => {
+    vi.mocked(getFinancePendingOperations).mockResolvedValue(page([...OPERATIONS].reverse()));
     renderPage();
     const rows = await screen.findAllByRole('checkbox');
-    expect(rows.map(row => row.getAttribute('aria-label'))).toEqual(['Seleccionar DEV-TAT-0001', 'Seleccionar DEV-TAT-0002',
-      'Seleccionar DEV-TAT-0003', 'Seleccionar DEV-TAT-0004']);
+    expect(rows.map(row => row.getAttribute('aria-label'))).toEqual(['Seleccionar DEV-TAT-0004', 'Seleccionar DEV-TAT-0003',
+      'Seleccionar DEV-TAT-0002', 'Seleccionar DEV-TAT-0001']);
     expect(screen.getByRole('region', { name: 'Límites de una factura' })).toHaveTextContent('100 operaciones, 500 líneas');
     expect(screen.getByLabelText('Motivos de DEV-TAT-0004')).toHaveTextContent('Falta la tasa de cambio del día de la operación');
     expect(screen.getByLabelText('Seleccionar DEV-TAT-0004')).toBeDisabled();
@@ -187,10 +188,11 @@ describe('ToInvoicePage', () => {
   });
 
   it('selects a whole airline from the oldest until the limit and says where it stopped', async () => {
+    // 16-dic: the list comes newest first; the airline selection still fills the invoice from the oldest.
     vi.mocked(getFinancePendingOperations).mockResolvedValue(page([
-      operation('op-1', 'DEV-TAT-0001', DEMO, 'Demo Airlines', { lineEstimate: 300, operationDate: '2026-08-01' }),
-      operation('op-2', 'DEV-TAT-0002', DEMO, 'Demo Airlines', { lineEstimate: 150, operationDate: '2026-08-02' }),
       operation('op-3', 'DEV-TAT-0003', DEMO, 'Demo Airlines', { lineEstimate: 100, operationDate: '2026-08-03' }),
+      operation('op-2', 'DEV-TAT-0002', DEMO, 'Demo Airlines', { lineEstimate: 150, operationDate: '2026-08-02' }),
+      operation('op-1', 'DEV-TAT-0001', DEMO, 'Demo Airlines', { lineEstimate: 300, operationDate: '2026-08-01' }),
     ]));
     renderPage();
     fireEvent.click(await screen.findByLabelText('Seleccionar DEV-TAT-0001'));
@@ -208,28 +210,30 @@ describe('ToInvoicePage', () => {
     const demo = (day, extra = {}) => operation(`op-${day}`, `DEV-TAT-00${day}`, DEMO, 'Demo Airlines',
       { operationDate: `2026-08-${day}`, ...extra });
     const other = operation('op-other', 'DEV-TAT-0099', OTHER, 'Other Airline', { operationDate: '2026-08-11' });
+    // 16-dic: every page comes newest first, so the oldest of the airline are on its last page.
     vi.mocked(getFinancePendingOperations)
-      .mockResolvedValueOnce(page([demo('10'), other], { nextCursor: 'cursor-2', totalPending: 5 }))
-      .mockResolvedValueOnce(page([demo('10'), demo('12')], { nextCursor: 'airline-2', totalPending: 4 }))
-      .mockResolvedValueOnce(page([demo('13'), demo('14', { lineEstimate: 499 })], { nextCursor: null, totalPending: 4 }));
+      .mockResolvedValueOnce(page([demo('14', { lineEstimate: 499 }), demo('13'), other], { nextCursor: 'cursor-2', totalPending: 5 }))
+      .mockResolvedValueOnce(page([demo('14', { lineEstimate: 499 }), demo('13')], { nextCursor: 'airline-2', totalPending: 4 }))
+      .mockResolvedValueOnce(page([demo('12'), demo('10')], { nextCursor: null, totalPending: 4 }));
     renderPage();
-    fireEvent.click(await screen.findByLabelText('Seleccionar DEV-TAT-0010'));
-    fireEvent.change(screen.getByLabelText('Buscar operaciones'), { target: { value: '0010' } });
+    fireEvent.click(await screen.findByLabelText('Seleccionar DEV-TAT-0013'));
+    fireEvent.change(screen.getByLabelText('Buscar operaciones'), { target: { value: '0013' } });
     fireEvent.click(screen.getByRole('button', { name: 'Toda la aerolínea del período' }));
     expect(await screen.findByText(/Se eligieron 3 de 4 operaciones de Demo Airlines/))
       .toHaveTextContent('Superaría las 500 líneas');
+    expect(screen.getByLabelText('Seleccionar DEV-TAT-0010')).toBeChecked();
     expect(screen.getByLabelText('Seleccionar DEV-TAT-0012')).toBeChecked();
     expect(screen.getByLabelText('Seleccionar DEV-TAT-0013')).toBeChecked();
     expect(screen.getByLabelText('Seleccionar DEV-TAT-0014')).not.toBeChecked();
     expect(screen.getByRole('region', { name: 'Resumen de la factura' })).toHaveTextContent('3 operaciones · Demo Airlines');
-    // The airline's own pages from the oldest, at the largest page the server takes; the search no longer hides any.
+    // All the airline's own pages, at the largest page the server takes; the search no longer hides any.
     const [, firstRead, secondRead] = vi.mocked(getFinancePendingOperations).mock.calls.map(([query]) => query);
     expect(firstRead).toMatchObject({ stationId: STATION_ID, airlineId: DEMO, cursor: null, limit: 100 });
     expect(secondRead).toMatchObject({ airlineId: DEMO, cursor: 'airline-2', limit: 100 });
     expect(screen.getByLabelText('Buscar operaciones')).toHaveValue('');
     expect(screen.getAllByRole('checkbox').map(row => row.getAttribute('aria-label'))).toEqual([
-      'Seleccionar DEV-TAT-0010', 'Seleccionar DEV-TAT-0099', 'Seleccionar DEV-TAT-0012', 'Seleccionar DEV-TAT-0013',
-      'Seleccionar DEV-TAT-0014']);
+      'Seleccionar DEV-TAT-0014', 'Seleccionar DEV-TAT-0013', 'Seleccionar DEV-TAT-0012', 'Seleccionar DEV-TAT-0099',
+      'Seleccionar DEV-TAT-0010']);
   });
 
   it('says so when the airline pages cannot be read and keeps what it could choose', async () => {

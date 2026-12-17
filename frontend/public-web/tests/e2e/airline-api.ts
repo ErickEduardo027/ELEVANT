@@ -7,7 +7,8 @@ const actor = {
     name: "Airline Client", portal: "airline_portal", userType: "airline_client" }],
   memberships: [{ membershipId: "42000000-0000-7000-8000-000000000003",
     organizationId: "10000000-0000-7000-8000-000000000002", organizationCode: "DEMO-AIR",
-    organizationName: "Demo Airlines", organizationType: "airline_customer", kind: "airline_client" }],
+    organizationName: "Demo Airlines", organizationType: "airline_customer", kind: "airline_client",
+    jobTitle: "Gerente de operaciones" }],
   stationScopes: [],
 };
 

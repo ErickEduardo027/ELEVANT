@@ -85,9 +85,12 @@ internal sealed class EfContractDocumentStore(ElevantDbContext context, IActorCo
         ArgumentNullException.ThrowIfNull(input);
         var name = input.SignerName?.Trim();
         var title = input.SignerTitle?.Trim();
-        if (input.RequestId == Guid.Empty || !input.Accepted || name is not { Length: >= 3 and <= 160 } ||
-            title is not { Length: >= 2 and <= 120 } || input.DocumentSha256 is not { Length: 64 })
+        if (input.RequestId == Guid.Empty || !input.Accepted || !ContractSignerRules.HasValidLength(name, title) ||
+            input.DocumentSha256 is not { Length: 64 })
             return Failed(ContractDocumentFailure.Invalid, "signature_invalid");
+        // 16-dic: the signer's name and cargo follow the access request's format.
+        if (!ContractSignerRules.HasValidFormat(name!, title!))
+            return Failed(ContractDocumentFailure.Invalid, ContractSignerRules.FormatInvalidCode);
         // ADR-0025: every new signature is drawn; the PNG is checked before anything else is read.
         var image = ContractValidity.DecodeSignature(input.SignatureImagePng);
         if (image is null) return Failed(ContractDocumentFailure.Invalid, "signature_image_invalid");

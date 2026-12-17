@@ -422,6 +422,17 @@ public sealed partial class SqlServerMigrationTests
                 .Take(service is null ? copy.Rates.Count : 1).ToArray(), copy.Summary.Version);
         Assert.Equal("Invalid:billing_unit_unknown", Failure(await book.SaveServiceTariffDraftAsync(
             FinanceAccount, copy.Summary.Id, Rates("free-text-unit", new DateOnly(2027, 1, 1)), null, ct)));
+        // 16-dic: a negative price or minimum, a missing start and an end before the start never reach the draft.
+        var valid = Rates("operation", new DateOnly(2027, 1, 1));
+        foreach (var refused in new[]
+                 {
+                     valid with { Rates = valid.Rates.Select(rate => rate with { UnitPrice = -1m }).ToArray() },
+                     valid with { Rates = valid.Rates.Select(rate => rate with { MinimumBillableQuantity = -1m }).ToArray() },
+                     valid with { ValidFrom = default },
+                     valid with { ValidTo = new DateOnly(2026, 12, 31) },
+                 })
+            Assert.Equal("Invalid:invalid_tariff", Failure(await book.SaveServiceTariffDraftAsync(
+                FinanceAccount, copy.Summary.Id, refused, null, ct)));
         Assert.Equal("service_not_found", (await book.SaveServiceTariffDraftAsync(FinanceAccount, copy.Summary.Id,
             Rates("operation", new DateOnly(2027, 1, 1), Guid.NewGuid()), null, ct)).Code);
         Assert.True((await book.SaveServiceTariffDraftAsync(FinanceAccount, copy.Summary.Id,
@@ -545,6 +556,16 @@ public sealed partial class SqlServerMigrationTests
         var chargeVersion = (await book.GetChargeTariffAsync(FinanceAccount, chargeDraft.Id!.Value, ct))!;
         var chargeSave = new SaveChargeTariffDraftInput(new DateOnly(2027, 1, 1), null, null,
             [new ChargeRateInput(chargeCreated.Id!.Value, 25m, 0m)], chargeVersion.Summary.Version);
+        // 16-dic: the server refuses a negative value or minimum, a missing start and an end before the start.
+        foreach (var refused in new[]
+                 {
+                     chargeSave with { Rates = [new ChargeRateInput(chargeCreated.Id!.Value, -1m, 0m)] },
+                     chargeSave with { Rates = [new ChargeRateInput(chargeCreated.Id!.Value, 25m, -0.01m)] },
+                     chargeSave with { ValidFrom = default },
+                     chargeSave with { ValidTo = new DateOnly(2026, 12, 31) },
+                 })
+            Assert.Equal("Invalid:invalid_tariff", Failure(await book.SaveChargeTariffDraftAsync(FinanceAccount,
+                chargeVersion.Summary.Id, refused, Guid.NewGuid(), ct)));
         var chargeSaveKey = Key();
         Assert.True((await book.SaveChargeTariffDraftAsync(FinanceAccount, chargeVersion.Summary.Id, chargeSave, chargeSaveKey,
             ct)).IsSuccess);

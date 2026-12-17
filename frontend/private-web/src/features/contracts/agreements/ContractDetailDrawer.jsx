@@ -15,6 +15,7 @@ import { airlineCodeLabel, countLabel, validityRange } from './agreementLabels';
 import ContractLifecyclePanel from './ContractLifecyclePanel';
 import ContractPdfButtons from './ContractPdfButtons';
 import ContractValidityForm from './ContractValidityForm';
+import { sessionJobTitle, validateSigner } from './signerRules';
 
 const PARTY = { Aviam: 'AVIAM', Airline: 'Aerolínea' };
 
@@ -68,8 +69,14 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
   canAmend = false, onOpenDrafts, onClose, onSigned }) {
   const [state, setState] = useState({ status: 'loading' });
   // 15 December 2026: whoever signs for AVIAM is the person signed in; the name comes from the session and can be corrected.
-  const sessionName = useOptionalAuth()?.session?.name?.trim() ?? '';
-  const [form, setForm] = useState({ signerName: sessionName, signerTitle: '', accepted: false, signatureImagePng: null });
+  const session = useOptionalAuth()?.session;
+  const sessionName = session?.name?.trim() ?? '';
+  // 16-dic: the cargo comes from the AVIAM membership (recorded, or the HR job position) and can be corrected too.
+  const sessionTitle = sessionJobTitle(session);
+  const [form, setForm] = useState({ signerName: sessionName, signerTitle: sessionTitle, accepted: false,
+    signatureImagePng: null });
+  // The field errors show once a signature was attempted, and then follow each correction.
+  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const requestId = useRef(null);
@@ -136,7 +143,9 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
 
   async function sign(event) {
     event.preventDefault();
-    if (form.signerName.trim().length < 3 || form.signerTitle.trim().length < 2 || !form.accepted || !form.signatureImagePng) {
+    setChecked(true);
+    const invalid = Object.keys(validateSigner(form.signerName, form.signerTitle)).length > 0;
+    if (invalid || !form.accepted || !form.signatureImagePng) {
       setError('Escribe tu nombre completo y cargo, dibuja tu firma y confirma que aceptas el contrato.');
       return;
     }
@@ -145,7 +154,8 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
     // The same key is reused if the response is lost, so a retry never signs twice.
     requestId.current ??= crypto.randomUUID();
     try {
-      const signed = await signContractVersion(versionId, { ...form, documentSha256: document.contentSha256 }, requestId.current);
+      const signed = await signContractVersion(versionId, { ...form, signerName: form.signerName.trim(),
+        signerTitle: form.signerTitle.trim(), documentSha256: document.contentSha256 }, requestId.current);
       requestId.current = null;
       setState({ status: 'success', document: signed });
       onSigned?.();
@@ -157,6 +167,11 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
       setBusy('');
     }
   }
+
+  const signerErrors = checked ? validateSigner(form.signerName, form.signerTitle) : {};
+  const nameHint = sessionName && form.signerName === sessionName ? `aviam-signer-hint-${versionId}` : null;
+  const titleHint = sessionTitle && form.signerTitle === sessionTitle ? `aviam-title-hint-${versionId}` : null;
+  const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined;
 
   return (
     <Drawer open={Boolean(versionId)} onClose={onClose} widthClassName="lg:w-[640px]"
@@ -230,13 +245,20 @@ export default function ContractDetailDrawer({ versionId, canSign = false, canMa
               <h3 className="font-semibold">Firmar por AVIAM</h3>
               <label className="grid gap-1">Nombre completo
                 <input value={form.signerName} onChange={event => setForm(current => ({ ...current, signerName: event.target.value }))}
-                  aria-describedby={sessionName && form.signerName === sessionName ? `aviam-signer-hint-${versionId}` : undefined}
+                  aria-invalid={signerErrors.name ? true : undefined}
+                  aria-describedby={describedBy(nameHint, signerErrors.name ? `aviam-signer-error-${versionId}` : null)}
                   className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10 dark:bg-surface-dark-card" maxLength={160} /></label>
-              {sessionName && form.signerName === sessionName &&
-                <p id={`aviam-signer-hint-${versionId}`} className="text-xs text-text-secondary-light dark:text-text-secondary-dark">Tomado de tu sesión; puedes corregirlo.</p>}
+              {nameHint &&
+                <p id={nameHint} className="text-xs text-text-secondary-light dark:text-text-secondary-dark">Tomado de tu sesión; puedes corregirlo.</p>}
+              {signerErrors.name && <p id={`aviam-signer-error-${versionId}`} className="text-xs text-status-danger">{signerErrors.name}</p>}
               <label className="grid gap-1">Cargo
                 <input value={form.signerTitle} onChange={event => setForm(current => ({ ...current, signerTitle: event.target.value }))}
+                  aria-invalid={signerErrors.title ? true : undefined}
+                  aria-describedby={describedBy(titleHint, signerErrors.title ? `aviam-title-error-${versionId}` : null)}
                   className="rounded-lg border border-black/10 px-3 py-2 dark:border-white/10 dark:bg-surface-dark-card" maxLength={120} /></label>
+              {titleHint &&
+                <p id={titleHint} className="text-xs text-text-secondary-light dark:text-text-secondary-dark">Tomado de tu perfil; puedes corregirlo.</p>}
+              {signerErrors.title && <p id={`aviam-title-error-${versionId}`} className="text-xs text-status-danger">{signerErrors.title}</p>}
               <label className="flex items-start gap-2"><input type="checkbox" checked={form.accepted}
                 onChange={event => setForm(current => ({ ...current, accepted: event.target.checked }))} className="mt-1" />
                 Acepto este contrato en nombre de AVIAM tal como se muestra (huella SHA-256 indicada arriba).</label>

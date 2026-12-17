@@ -288,6 +288,11 @@ public sealed partial class SqlServerMigrationTests
             new SignContractInput(Guid.NewGuid(), "Ana Pérez", "Gerente comercial", new string('0', 64), true, SignaturePng), ct)).Failure);
         Assert.Equal(ContractDocumentFailure.Invalid, (await documents.SignAsync(ContractsAccount, versionId,
             new SignContractInput(Guid.NewGuid(), "Ana Pérez", "Gerente comercial", document.ContentSha256, false, SignaturePng), ct)).Failure);
+        // 16-dic: a name or cargo of the right length with symbols or digits is refused with its own code.
+        Assert.Equal("signer_format_invalid", (await documents.SignAsync(airlineAccount, versionId,
+            new SignContractInput(Guid.NewGuid(), "Luis Marte 2", "Director", document.ContentSha256, true, SignaturePng), ct)).Code);
+        Assert.Equal("signer_format_invalid", (await documents.SignAsync(airlineAccount, versionId,
+            new SignContractInput(Guid.NewGuid(), "Luis Marte", "## $$", document.ContentSha256, true, SignaturePng), ct)).Code);
         Assert.Equal("signature_image_invalid", (await documents.SignAsync(airlineAccount, versionId,
             new SignContractInput(Guid.NewGuid(), "Luis Marte", "Director", document.ContentSha256, true), ct)).Code);
         Assert.Equal(ContractDocumentFailure.AirlineSignaturePending, (await documents.SignAsync(ContractsAccount, versionId,

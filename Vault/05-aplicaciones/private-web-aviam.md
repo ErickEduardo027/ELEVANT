@@ -727,7 +727,11 @@ firmado cuya versión aprobada cubre esa fecha en PUJ, con código, versión, vi
 renovación, servicios (sin precios) y vuelos planificados ese día. Es la misma regla
 que usan Planificación, los vuelos manuales y la asignación de agentes. Desde la
 fase 2 esa versión debe estar firmada por ambas partes: ver
-[Pre-operación (fase 2)](#pre-operación-fase-2).
+[Pre-operación (fase 2)](#pre-operación-fase-2). Desde el 16 de diciembre de 2026
+la lista va del contrato listo más reciente al más antiguo: manda el momento de la
+última de las dos firmas de la versión que rige; una versión heredada sin firmas usa
+el día en que el contrato quedó activo, y el nombre de la aerolínea desempata
+([lectura](../../database/DevelopmentDB/Elevant.Persistence/Operations/EfOccReadyContractsStore.cs)).
 
 En el Mapa de posiciones, OCC ubica cada posición con «Ubicar en el mapa» y un clic
 en el punto real, o la quita. Las coordenadas guardadas en `ref.stands` reemplazan a

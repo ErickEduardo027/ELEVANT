@@ -15,13 +15,13 @@ namespace Elevant.IntegrationTests.Persistence;
 public sealed partial class SqlServerMigrationTests
 {
     /// <summary>
-    /// 4-N16 and 4-N18: one row per pending operation from the oldest, in pages that never split an operation, without
+    /// 4-N16 and 4-N18: one row per pending operation from the newest (16-dic), in pages that never split an operation, without
     /// what an invoice holds, and a charge in another currency without that day's rate shows exchange_rate_missing
     /// before anyone issues. 4-N01: an older draft without invoice that holds a service blocks nothing; the issuance
     /// releases it (voided, its lines released, audited) in its own transaction.
     /// </summary>
     [Fact]
-    public async Task PendingOperationsListTheOldestFirstAndNameEveryBlock()
+    public async Task PendingOperationsListTheNewestFirstAndNameEveryBlock()
     {
         var ct = TestContext.Current.CancellationToken;
         var master = ResolveMasterConnection();
@@ -41,19 +41,19 @@ public sealed partial class SqlServerMigrationTests
             return Assert.IsType<FinancePendingOperationsData>(data);
         }
 
-        // From the oldest (DEV-TAT-0001 on 18/08) to the newest, one operation per page here.
+        // 16-dic: from the newest (DEV-TAT-0002) to the oldest (DEV-TAT-0001 on 18/08), one operation per page here.
         var page = await PendingAsync(1);
-        var only = Assert.Single(page.Operations);
-        Assert.Equal((first, 2, true, 2), (only.OperationId, page.TotalPending, only.Ready, only.LineEstimate));
-        Assert.Equal(20m, only.EstimatedNet);
-        Assert.Equal("USD", only.CurrencyCode);
-        Assert.Equal(Convert.ToBase64String((await setup.GroundOperations.AsNoTracking()
-            .SingleAsync(item => item.PublicId == first, ct)).RowVersion), only.Version);
+        Assert.Equal(second, Assert.Single(page.Operations).OperationId);
         var airline = Assert.Single(page.Airlines);
         Assert.Equal(2, airline.PendingCount);
         Assert.NotNull(page.NextCursor);
         var next = await PendingAsync(1, page.NextCursor);
-        Assert.Equal(second, Assert.Single(next.Operations).OperationId);
+        var only = Assert.Single(next.Operations);
+        Assert.Equal((first, 2, true, 2), (only.OperationId, next.TotalPending, only.Ready, only.LineEstimate));
+        Assert.Equal(20m, only.EstimatedNet);
+        Assert.Equal("USD", only.CurrencyCode);
+        Assert.Equal(Convert.ToBase64String((await setup.GroundOperations.AsNoTracking()
+            .SingleAsync(item => item.PublicId == first, ct)).RowVersion), only.Version);
         Assert.Null(next.NextCursor);
         var otherAirline = await PendingAsync(airline: Guid.NewGuid());
         Assert.Empty(otherAirline.Operations);

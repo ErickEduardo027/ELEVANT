@@ -14,7 +14,8 @@ const document: ContractDocumentResponse = { contractId: "c-1", versionId: "v-1"
     terminationTerms: null, confirmedAt: "2026-11-03T12:00:00Z" } };
 const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const session = { getContractDocument: vi.fn(), downloadContractDocument: vi.fn(), signContract: vi.fn(),
-  session: null as null | { actor: { displayName: string } } };
+  session: null as null | { actor: { displayName: string; memberships?: { kind: string; organizationType: string;
+    jobTitle?: string | null }[] } } };
 vi.mock("@/components/auth/AirlineSessionProvider", () => ({ useAirlineSession: () => session }));
 
 beforeEach(() => {
@@ -144,4 +145,51 @@ it("fills the signer with the signed-in representative, says so, and lets it be 
   } finally {
     session.session = null;
   }
+});
+
+it("fills the cargo from the access request through the airline membership, says so, and lets it be corrected", async () => {
+  session.session = { actor: { displayName: "Luis Marte", memberships: [
+    { kind: "internal_staff", organizationType: "aviam_operator", jobTitle: "Otro cargo" },
+    { kind: "airline_client", organizationType: "airline_customer", jobTitle: "Director de estación" }] } };
+  try {
+    render(<AirlineContractSignature versionId="v-1" fileName="CTR-2026-0001.pdf" />);
+    const title = await screen.findByLabelText("Cargo");
+    expect(title).toHaveValue("Director de estación");
+    expect(title).toHaveAccessibleDescription("Tomado de su solicitud; puede corregirlo.");
+    fireEvent.change(title, { target: { value: "Director general" } });
+    expect(screen.queryByText("Tomado de su solicitud; puede corregirlo.")).not.toBeInTheDocument();
+  } finally {
+    session.session = null;
+  }
+});
+
+it("names each invalid field with the access request's rules and marks it aria-invalid (16-dic)", async () => {
+  render(<AirlineContractSignature versionId="v-1" fileName="contrato-CT-001-v1.pdf" />);
+  const name = await screen.findByLabelText("Nombre completo de quien firma");
+  const title = screen.getByLabelText("Cargo");
+  expect(name).not.toHaveAttribute("aria-invalid");
+  fireEvent.click(screen.getByRole("button", { name: "Acepto y firmo" }));
+  expect(name).toHaveAttribute("aria-invalid", "true");
+  expect(name).toHaveAccessibleDescription("Escriba su nombre completo.");
+  expect(title).toHaveAccessibleDescription("Escriba su cargo.");
+
+  fireEvent.change(name, { target: { value: "Lu" } });
+  expect(name).toHaveAccessibleDescription("El nombre debe tener entre 3 y 160 caracteres.");
+  fireEvent.change(name, { target: { value: "Luis Marte 2" } });
+  expect(name).toHaveAccessibleDescription(/solo puede contener letras/);
+  fireEvent.change(title, { target: { value: "## $$" } });
+  expect(title).toHaveAttribute("aria-invalid", "true");
+  expect(title).toHaveAccessibleDescription("Ingrese un cargo válido, sin símbolos especiales.");
+
+  fireEvent.change(name, { target: { value: "María O’Neil-Núñez" } });
+  fireEvent.change(title, { target: { value: "VP Finanzas & Administración" } });
+  expect(name).not.toHaveAttribute("aria-invalid");
+  expect(title).not.toHaveAttribute("aria-invalid");
+  fireEvent.click(screen.getByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Acepto y firmo" }));
+  // Valid fields but no drawn signature: nothing is sent.
+  expect(session.signContract).not.toHaveBeenCalled();
+  // The server applies the same rules and its code is explained in Spanish.
+  expect(contractProblem(new ElevantApiError({ kind: "http", status: 400, title: "Raw", code: "signer_format_invalid" })))
+    .toMatch(/Revise el nombre y el cargo de quien firma/);
 });

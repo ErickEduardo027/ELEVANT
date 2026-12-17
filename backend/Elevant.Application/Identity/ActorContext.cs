@@ -34,14 +34,19 @@ public sealed record ActorRole(
     PortalKind Portal,
     string UserType);
 
-/// <summary>An active organization membership contributing to an actor's tenant scope.</summary>
+/// <summary>
+/// An active organization membership contributing to an actor's tenant scope. <paramref name="JobTitle"/> is the
+/// cargo recorded with the membership (an airline representative's, from the access request) or, for AVIAM staff
+/// without one, the name of their Human Resources job position; it only pre-fills forms and never authorizes.
+/// </summary>
 public sealed record ActorMembership(
     Guid MembershipId,
     Guid OrganizationId,
     string OrganizationCode,
     string OrganizationName,
     OrganizationType OrganizationType,
-    MembershipKind Kind);
+    MembershipKind Kind,
+    string? JobTitle = null);
 
 /// <summary>An active station scope granted to an actor.</summary>
 public sealed record ActorStationScope(Guid StationId, string StationCode);
