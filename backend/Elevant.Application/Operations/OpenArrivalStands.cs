@@ -6,20 +6,24 @@ namespace Elevant.Application.Operations;
 /// An open flight of the provider's feed (a proposal nobody imported) as the stand suggestion reads it: its ids, its
 /// direction, its scheduled and revised times at the station, the gate and terminal the provider announced, the size
 /// of the aircraft type suggested for it and, for an arrival, whether the provider already confirmed its landing (a runway
-/// time it no longer expects, or «Arrived»).
+/// time it no longer expects, or «Arrived»). <paramref name="Priority"/> marks a demo flight (ADR-0041), whose gate is the
+/// stand OCC chose when it fired it (<see cref="StandRequest.Priority"/>).
 /// </summary>
 public sealed record OpenFeedFlight(long Id, Guid PublicId, FlightDirection Direction, DateTimeOffset ScheduledAt,
-    DateTimeOffset? RevisedAt, string? Gate, string? Terminal, AircraftSizeCategory? AircraftSize, bool Landed = false);
+    DateTimeOffset? RevisedAt, string? Gate, string? Terminal, AircraftSizeCategory? AircraftSize, bool Landed = false,
+    bool Priority = false);
 
 /// <summary>
 /// The stands suggested for the open arrivals of the feed (CN-28), one batch for the import form and for the map
 /// (12 December 2026): each open arrival asks for a stand from its arrival (revised, else scheduled) to the departure
 /// suggested with it (an hour when none is, or when that departure is not later; a landed one without it, while the map
 /// still draws it parked: <see cref="LandedStayLimit"/>), and
-/// <see cref="ProposalStandSuggester"/> places them all in one pass, so two flights whose windows overlap are never
+/// <see cref="ProposalStandSuggester"/> places them all in one batch (the demo flights' stands, then the announced gates,
+/// then a free stand, preferring one an agent covers: 17 December 2026), so two flights whose windows overlap are never
 /// suggested the same stand, nor one the stands other flights hold or the combined-stand rules forbid. Pure and
-/// deterministic: the same flights at the same instant give the same stands, in whatever order they come, and a flight
-/// whose window starts later never changes the stand of one that starts before it.
+/// deterministic: the same flights at the same instant give the same stands, in whatever order they come. A flight whose
+/// window starts later only changes the stand of one that starts before it when it claims that stand by its gate (or as a
+/// demo flight) for an overlapping window; the earlier one then gets another free stand.
 /// </summary>
 public static class OpenArrivalStands
 {
@@ -62,7 +66,7 @@ public static class OpenArrivalStands
                     if (stays > end) end = stays;
                 }
                 return new StandRequest(arrival.PublicId.ToString(), arrival.Gate, arrival.Terminal, arrival.AircraftSize,
-                    start, end);
+                    start, end, arrival.Priority);
             }).ToArray();
     }
 
@@ -70,7 +74,16 @@ public static class OpenArrivalStands
     public static IReadOnlyDictionary<string, StandSuggestion> Suggest(IReadOnlyList<StandOption> stands,
         IReadOnlyList<HeldStand> held, IReadOnlyList<StandRule> rules, IReadOnlyList<OpenFeedFlight> flights,
         IReadOnlyDictionary<long, Guid> departures, DateTimeOffset now) =>
-        ProposalStandSuggester.Suggest(stands, held, rules, Requests(flights, departures, now));
+        Suggest(stands, held, rules, [], flights, departures, now);
+
+    /// <summary>
+    /// <see cref="Suggest(IReadOnlyList{StandOption}, IReadOnlyList{HeldStand}, IReadOnlyList{StandRule}, IReadOnlyList{OpenFeedFlight}, IReadOnlyDictionary{long, Guid}, DateTimeOffset)"/>
+    /// with the stands agents cover, which a free suggestion prefers.
+    /// </summary>
+    public static IReadOnlyDictionary<string, StandSuggestion> Suggest(IReadOnlyList<StandOption> stands,
+        IReadOnlyList<HeldStand> held, IReadOnlyList<StandRule> rules, IReadOnlyList<CoveredStand> covered,
+        IReadOnlyList<OpenFeedFlight> flights, IReadOnlyDictionary<long, Guid> departures, DateTimeOffset now) =>
+        ProposalStandSuggester.Suggest(stands, held, rules, Requests(flights, departures, now), covered);
 
     /// <summary>
     /// The suggestion of each open flight of a visit, keyed by its public id: an arrival's own, and the same stand for the

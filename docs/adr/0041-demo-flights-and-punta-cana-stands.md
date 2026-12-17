@@ -166,3 +166,12 @@ En la rama `fix/avisos-y-api-operaciones`, sin desplegar ni verificar en el VPS:
   anuncian `ramp_operations` al agente asignado, y el aterrizaje le deja un aviso
   `flight_changed` una sola vez ([ADR-0029](0029-ramp-realtime-alerts-and-chat-read-state.md),
   actualización del 1 de diciembre de 2026). Pruebas: `SqlServerMigrationTests.FlightChangeNotices.cs`.
+
+## Actualización (17 de diciembre de 2026). La posición del vuelo demo en «Importar vuelos»
+
+En la rama `fix/demo-posicion-sugerida`, sin desplegar: la posición que OCC elige al disparar un vuelo demo (su
+puerta) se sugiere antes que las de cualquier llegada real del lote, así que una llegada real anterior sin puerta o una
+aterrizada que retiene su posición ya no se la quita. La sugerencia libre prefiere una posición que un agente cubre
+durante toda la ventana del vuelo
+(`backend/Elevant.Application/Operations/ProposalStandSuggester.cs`). Pruebas: `FlightImportSuggestionTests`,
+`SqlServerMigrationTests.DemoFlights.cs` y `SqlServerMigrationTests.FlightImportSuggestions.cs`.

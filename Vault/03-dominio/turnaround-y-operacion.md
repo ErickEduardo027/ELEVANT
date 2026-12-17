@@ -311,6 +311,15 @@ la fase 2 del ciclo (`50e7778f`), que esa verificación no cubre
   una propuesta descartada se restaura mientras su vuelo no haya pasado. Para
   el ciclo local hay un proveedor simulado que nunca llama a AeroDataBox; las
   escalas importadas de él guardan `ExternalProvider = Simulated`.
+- **Posición sugerida de una propuesta** (CN-28; orden del 17 de diciembre de
+  2026, rama `fix/demo-posicion-sugerida`, sin desplegar). «Importar vuelos» y
+  el mapa preseleccionan para cada llegada abierta, en este orden: la posición
+  que OCC eligió al disparar un vuelo demo (su puerta), la puerta que anunció el
+  proveedor, y si no, una posición libre de la terminal, primero la que un
+  agente cubre durante toda la ventana del vuelo, luego la del mismo tamaño que
+  el avión y luego el orden natural. Siempre libre en la ventana y permitida por
+  las posiciones combinadas; nada se asigna hasta que OCC importa
+  ([sugerencia](../../backend/Elevant.Application/Operations/ProposalStandSuggester.cs)).
 - **Liberación del agente.** La baja, el traslado fuera de rampa, el paso a
   oficina, la desactivación del perfil y una ausencia aprobada liberan las
   coberturas del agente, sus asignaciones en las operaciones que no empezaron

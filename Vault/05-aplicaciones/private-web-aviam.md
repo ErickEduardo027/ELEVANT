@@ -795,7 +795,7 @@ se importa solo.
      compatible con el tamaño del tipo sugerido. Primero la que tiene el mismo
      tamaño máximo que el avión y luego el orden natural; dos llegadas que se
      solapan nunca reciben la misma. La cobertura por agentes elegibles no se
-     tiene en cuenta.
+     tenía en cuenta (desde el 17 de diciembre de 2026, ver abajo).
 
 No hay llamadas nuevas a AeroDataBox. La respuesta suma campos opcionales que
 solo aparecen con valor: `suggestedAircraftTypeSource` (`Live`,
@@ -818,6 +818,22 @@ una llegada aterrizada sin salida retiene su posición más de una hora. Con
 (`suggestedStandCode`) en cada propuesta abierta y la terminal anunciada
 (`terminalCode`). Ver
 [Vuelos sin importar en su posición sugerida y aterrizajes sin confirmar](#vuelos-sin-importar-en-su-posición-sugerida-y-aterrizajes-sin-confirmar-12-de-diciembre-de-2026).
+
+*Posterior (17 de diciembre de 2026, rama `fix/demo-posicion-sugerida`, sin
+desplegar):* el lote reparte las posiciones en tres pasadas, cada una en el
+orden de las ventanas. Primero las llegadas demo toman la posición que OCC
+eligió al dispararlas (su puerta), si está libre; después las llegadas reales
+toman la puerta anunciada, si está libre; al final, las que siguen sin posición
+reciben una libre de su terminal, y primero la que un agente cubre durante toda
+la ventana del vuelo (una cobertura activa, no liberada, de esa posición), luego
+la del mismo tamaño que el avión y luego el orden natural. Así una llegada real
+anterior sin puerta, o una aterrizada que retiene su posición, ya no se queda con
+la posición del vuelo demo, y este no cae en la primera libre de su terminal sin
+agente. La cobertura es solo una pista: la importación y la asignación siguen
+juzgando al agente completo. Una llegada posterior que reclama por su puerta una
+posición en una ventana que se solapa puede mover la sugerencia libre de una
+anterior. Sin cambios en la API ni en la base: `suggestedStandSource` sigue
+siendo `Gate` o `Free`.
 
 *Posterior al commit verificado (hallazgo N28, 19 de noviembre de 2026):* el
 diálogo escribe sus horas en 24 horas y en la zona de la estación, como la
@@ -1052,7 +1068,7 @@ Posterior al commit verificado de esta nota: esta sección describe el código d
 | Pantalla | Comportamiento |
 | --- | --- |
 | Superadministración → Configuración | El panel «Vuelo demo», encima de «Correo del sistema», dice si el entorno lo permite. «Disparar vuelo demo» pide estación, aerolínea con contrato vigente hoy, origen, destino («El mismo aeropuerto» por defecto), tipo de avión, «Sin posición» o una posición libre, «Llega a la posición en (minutos)» (de 2 a 30, con atajos de 3, 5, 8 y 15) y «Tiempo en tierra (minutos)» (de 20 a 240, 60 por defecto). «Vuelos demo de hoy» muestra cada vuelo con su fase («En aproximación», «Aterrizó, rueda a la posición», «En posición», «Saliendo», «Despegó», «Terminado» o «Cancelado») y su cuenta regresiva, calculadas en el navegador con el reloj del servidor; si OCC ya lo importó, con qué código y en qué posición, y «Cancelar vuelo» antes de tocar pista o «Terminar demo» después, con su confirmación y su `Idempotency-Key`. Se relee cada 5 segundos mientras un avión se mueve y cada 20 si no, nunca con la pestaña oculta. Las opciones del formulario cambian con la hora (el aviso `crosses_local_midnight`, las aerolíneas con contrato vigente hoy y las posiciones libres): se releen con la lista cuando tienen 5 minutos, y al volver a la pestaña o a su ventana (al recuperar el foco) el panel relee las opciones y la lista enseguida. Cada código se explica en español; apagado, el panel dice que los vuelos demo solo funcionan en el entorno de desarrollo. *Posterior al commit verificado (hallazgo N30, 19 de noviembre de 2026):* un vuelo importado cuya operación sigue asignada, en curso o devuelta más de una hora después de que su avión dejó la posición lleva el punto de aviso y dice «Operación en curso, abierta tras la salida», como el pendiente del Panorama ([estado](../../frontend/private-web/src/features/governance/demoFlightStatus.js)). |
-| OCC → Planificación → «Importar vuelos» | Los tramos de un vuelo demo llevan la etiqueta «Demo». El diálogo relee con `occ_planning` sin perder lo elegido; la posición cuyo código normalizado coincide con la puerta de la llegada demo viene preseleccionada («Posición (puerta del aeropuerto)» desde CN-28, también para vuelos reales: `A01` es `A1`), y las posiciones van en orden natural (A1, A2, A10). Un vuelo demo no necesita «Actualizar ahora». |
+| OCC → Planificación → «Importar vuelos» | Los tramos de un vuelo demo llevan la etiqueta «Demo». El diálogo relee con `occ_planning` sin perder lo elegido; la posición cuyo código normalizado coincide con la puerta de la llegada demo viene preseleccionada («Posición (puerta del aeropuerto)» desde CN-28, también para vuelos reales: `A01` es `A1`), y las posiciones van en orden natural (A1, A2, A10). *Desde el 17 de diciembre de 2026 (rama `fix/demo-posicion-sugerida`, sin desplegar):* la llegada demo reclama su posición antes que cualquier llegada real, aunque esta llegue antes y no traiga puerta, así que el diálogo preselecciona la posición elegida al disparar el vuelo. Un vuelo demo no necesita «Actualizar ahora». |
 | OCC → Planificación, Mapa de posiciones y Panorama | La tarjeta del vuelo, el cajón de la posición y la fila del tablero muestran «Demo» cuando la API marca la escala con `isDemo`: la palabra sobre rayas a 45°, sin color ([etiqueta](../../frontend/private-web/src/features/occ-ui/DemoTag.jsx)). |
 
 En ese corte no existían la tarjeta «Posiciones de Punta Cana» ni la posición

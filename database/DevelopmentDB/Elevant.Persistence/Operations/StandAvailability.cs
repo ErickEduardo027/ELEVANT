@@ -151,10 +151,12 @@ internal static class StandAvailability
     /// <summary>
     /// What <see cref="ProposalStandSuggester"/> needs for the flights of [<paramref name="startsAt"/>,
     /// <paramref name="endsAt"/>) (CN-28): the active stands of the station's active terminals with their terminal's code,
-    /// the stands other flights hold in that span with each holder's planned window (<see cref="Occupying"/>), and the
-    /// active combined-stand rules. Three reads, whatever the number of flights.
+    /// the stands other flights hold in that span with each holder's planned window (<see cref="Occupying"/>), the
+    /// active combined-stand rules, and the stands ramp agents cover in that span (the active position coverages, ADR-0030;
+    /// 17 December 2026), which a free suggestion prefers. Four reads, whatever the number of flights.
     /// </summary>
-    public static async Task<(StandOption[] Stands, HeldStand[] Held, StandRule[] Rules)> SuggestionInputsAsync(
+    public static async Task<(StandOption[] Stands, HeldStand[] Held, StandRule[] Rules, CoveredStand[] Covered)>
+        SuggestionInputsAsync(
         ElevantDbContext context, long stationId, DateTimeOffset startsAt, DateTimeOffset endsAt,
         CancellationToken cancellationToken)
     {
@@ -163,19 +165,27 @@ internal static class StandAvailability
                             where item.StationId == stationId && item.IsActive && terminal.IsActive
                             select new { item.Id, item.PublicId, item.Code, TerminalCode = terminal.Code, item.MaxAircraftSize })
             .ToArrayAsync(cancellationToken);
-        if (stands.Length == 0) return ([], [], []);
+        if (stands.Length == 0) return ([], [], [], []);
         var held = await Occupying(context, stationId, startsAt, endsAt, null)
             .Select(item => new { item.StandId, item.StandCode, item.AircraftSize, item.PlannedStartAt, item.PlannedEndAt })
             .ToArrayAsync(cancellationToken);
         var rules = await context.Set<StandConstraint>().AsNoTracking()
             .Where(item => item.StationId == stationId && item.IsActive)
             .Select(item => new { item.StandId, item.AffectedStandId, item.Kind }).ToArrayAsync(cancellationToken);
+        var covered = await (from coverage in context.Set<PositionCoverage>().AsNoTracking()
+                             join stand in context.Set<PositionCoverageStand>().AsNoTracking()
+                                 on coverage.Id equals stand.PositionCoverageId
+                             where coverage.StationId == stationId && coverage.ReleasedAt == null &&
+                                   coverage.StartsAt < endsAt && startsAt < coverage.EndsAt
+                             select new { stand.StandId, coverage.StartsAt, coverage.EndsAt })
+            .ToArrayAsync(cancellationToken);
         return (
             stands.Select(item => new StandOption(item.Id, item.PublicId, item.Code, item.TerminalCode, item.MaxAircraftSize))
                 .ToArray(),
             held.Select(item => new HeldStand(item.StandId, item.StandCode, item.AircraftSize, item.PlannedStartAt,
                 item.PlannedEndAt)).ToArray(),
-            rules.Select(item => new StandRule(item.StandId, item.AffectedStandId, item.Kind)).ToArray());
+            rules.Select(item => new StandRule(item.StandId, item.AffectedStandId, item.Kind)).ToArray(),
+            covered.Select(item => new CoveredStand(item.StandId, item.StartsAt, item.EndsAt)).ToArray());
     }
 
     /// <summary>The stands held in the window and the station's active combined-stand rules.</summary>

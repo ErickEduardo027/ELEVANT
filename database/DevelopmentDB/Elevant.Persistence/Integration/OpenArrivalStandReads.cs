@@ -24,7 +24,8 @@ namespace Elevant.Persistence.Integration;
 /// <item>The size of the type suggested from the provider's model and the airline's history at the station before the
 /// flight's own day (<see cref="AircraftTypeSuggester"/> without the live aircraft, which the map does not read).</item>
 /// <item>One set of suggestion inputs (<see cref="StandAvailability.SuggestionInputsAsync"/>: the station's stands, the
-/// stands other flights hold and the combined-stand rules) and one pass of <see cref="OpenArrivalStands"/>.</item>
+/// stands other flights hold, the combined-stand rules and the stands agents cover) and one batch of
+/// <see cref="OpenArrivalStands"/>, the demo flights' stands first (17 December 2026).</item>
 /// </list>
 /// </summary>
 internal static class OpenArrivalStandReads
@@ -94,15 +95,19 @@ internal static class OpenArrivalStandReads
                 : Flight(proposal, null, false))
             .ToArray();
         var requests = OpenArrivalStands.Requests(flights, departures, now);
-        var (stands, held, rules) = await StandAvailability.SuggestionInputsAsync(context, stationId,
+        var (stands, held, rules, covered) = await StandAvailability.SuggestionInputsAsync(context, stationId,
             requests.Min(item => item.StartsAt), requests.Max(item => item.EndsAt), cancellationToken);
-        return new Batch(flights, departures, ProposalStandSuggester.Suggest(stands, held, rules, requests), stands);
+        return new Batch(flights, departures, ProposalStandSuggester.Suggest(stands, held, rules, requests, covered),
+            stands);
     }
 
-    /// <summary>An open proposal as the suggestion reads it.</summary>
+    /// <summary>
+    /// An open proposal as the suggestion reads it; a demo flight's (ADR-0041) has priority on its gate, the stand OCC chose
+    /// when it fired it.
+    /// </summary>
     public static OpenFeedFlight Flight(ExternalFlightProposal proposal, AircraftSizeCategory? aircraftSize, bool landed) =>
         new(proposal.Id, proposal.PublicId, proposal.Direction, proposal.ScheduledAt, proposal.RevisedAt, proposal.Gate,
-            proposal.Terminal, aircraftSize, landed);
+            proposal.Terminal, aircraftSize, landed, proposal.Provider == DemoFlightProvider.Name);
 
     /// <summary>
     /// Whether the provider confirmed an open arrival's landing: a runway time it no longer expects
