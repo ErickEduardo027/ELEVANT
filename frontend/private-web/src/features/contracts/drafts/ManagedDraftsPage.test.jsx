@@ -489,3 +489,36 @@ it('hides the discard without its permission and the submission while Finance re
   // Contratos still answers while Finance reviews.
   expect(screen.getByLabelText('Responder a la aerolínea')).toBeEnabled();
 });
+
+it('refuses conditions of spaces alone, an end not after the start and a negative or empty price (16-dic)', async () => {
+  await open();
+  const terms = screen.getByLabelText('Condiciones del contrato');
+  await userEvent.clear(terms);
+  await userEvent.type(terms, '   ');
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+  expect(updateManagedDraft).not.toHaveBeenCalled();
+  expect(terms.validationMessage).toBe('Escribe las condiciones del contrato: no puede quedar solo con espacios.');
+  await userEvent.clear(terms);
+  await userEvent.type(terms, 'Condiciones nuevas');
+  expect(terms.validationMessage).toBe('');
+
+  const end = screen.getByLabelText('Hasta (opcional)');
+  expect(end).toHaveAttribute('min', '2026-10-02');
+  await userEvent.type(end, '2026-10-01');
+  expect(end.validationMessage).toBe('La fecha final debe ser posterior a «Vigente desde».');
+  const price = screen.getByLabelText('Precio');
+  expect(price).toHaveAttribute('max', '900000000');
+  await userEvent.clear(price);
+  await userEvent.type(price, '-2');
+  expect(price.validationMessage).toBe('El valor no puede ser negativo.');
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+  expect(updateManagedDraft).not.toHaveBeenCalled();
+
+  await userEvent.clear(end);
+  await userEvent.type(end, '2027-09-30');
+  await userEvent.clear(price);
+  await userEvent.type(price, '25');
+  await userEvent.click(screen.getByRole('button', { name: 'Guardar borrador' }));
+  await waitFor(() => expect(updateManagedDraft).toHaveBeenCalledWith('draft-1', expect.objectContaining({
+    terms: 'Condiciones nuevas', validTo: '2027-09-30', rates: [expect.objectContaining({ unitPrice: 25 })] }), expect.any(String)));
+});

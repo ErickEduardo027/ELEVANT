@@ -44,12 +44,24 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
+/**
+ * Chooses the agent whose week the grid shows (16-dic): «Mostrar» first when given (the agents who can operate by
+ * default), then the agent in «Agente».
+ */
+async function choose(name = 'Ana Ramp', filter) {
+  if (filter) await userEvent.selectOptions(await screen.findByLabelText('Mostrar'), filter);
+  await userEvent.click(await screen.findByRole('combobox', { name: 'Agente' }));
+  await userEvent.click(screen.getByRole('option', { name: new RegExp(`^${name}`) }));
+}
+
 it('shows each agent with readiness, assigns a template and removes a future shift', async () => {
   const onChanged = vi.fn();
   render(<WeeklyShiftEditor weekStart={weekStart} onChanged={onChanged} />);
   const editor = await screen.findByRole('region', { name: 'Editor semanal de turnos' });
-  expect(within(editor).getByText('Puede operar')).toBeInTheDocument();
-  expect(within(editor).getByText('Le falta algo')).toBeInTheDocument();
+  await choose('Luis Ramp', 'all');
+  expect(within(editor).getByText('Le falta algo', { selector: 'span' })).toBeInTheDocument();
+  await choose();
+  expect(within(editor).getByText('Puede operar', { selector: 'span' })).toBeInTheDocument();
   expect(within(editor).getByText('07:00–16:00')).toBeInTheDocument();
 
   // Wednesday night ends on Thursday at 08:00, after Tuesday's shift: nothing overlaps.
@@ -72,6 +84,7 @@ it('copies last week onto the free days only', async () => {
   getAllHumanResourcesShifts.mockResolvedValueOnce([existing])
     .mockResolvedValueOnce([{ ...existing, id: 'old-1', workDate: '2098-12-30' }, { ...existing, id: 'old-2', workDate: '2098-12-29' }]);
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
   // 12-29 → 01-05 is free; 12-30 → 01-06 already has a shift.
   expect(recordHumanResourcesShift).toHaveBeenCalledTimes(1);
@@ -98,6 +111,7 @@ it('marks approved absences, never copies onto them and counts why each shift wa
   recordHumanResourcesShift.mockResolvedValueOnce({ id: 'new' })
     .mockRejectedValueOnce({ status: 409, code: 'shift_on_approved_absence' });
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose('Luis Ramp', 'missing');
   const editor = await screen.findByRole('region', { name: 'Editor semanal de turnos' });
   expect(within(editor).getAllByText('Ausencia aprobada')).toHaveLength(3);
   // A day of the absence takes no new shift from the grid.
@@ -118,12 +132,15 @@ it('explains a shift still worked, reads the week again and lets former agents l
   getAllHumanResourcesShifts.mockResolvedValue([existing, former]);
   removeHumanResourcesShift.mockRejectedValueOnce({ status: 409, code: 'shift_in_use' });
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Quitar turno de Ana Ramp el 2099-01-06' }));
   expect(await screen.findByText(/ya cubre posiciones o tiene operaciones asignadas/)).toBeInTheDocument();
   await vi.waitFor(() => expect(getAllHumanResourcesShifts).toHaveBeenCalledTimes(2));
 
   // A shift of an agent who left the ramp before the release path stays removable.
   const editor = await screen.findByRole('region', { name: 'Editor semanal de turnos' });
+  // An agent who left the ramp is offered under any «Mostrar», in its own group.
+  await choose('Pérez Baja');
   expect(within(editor).getByText('Ya no trabaja en rampa')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Asignar turno a Pérez Baja el 2099-01-09' })).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Quitar turno de Pérez Baja el 2099-01-08' }));
@@ -133,6 +150,7 @@ it('explains a shift still worked, reads the week again and lets former agents l
 it('keeps working when the absences cannot be read and offers a retry when the week fails', async () => {
   getApprovedAbsences.mockRejectedValueOnce({ status: 403 });
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   expect(await screen.findByText(/No pudimos leer las ausencias aprobadas/)).toBeInTheDocument();
   cleanup();
   listRampAgentReadiness.mockRejectedValueOnce(new Error('network'));
@@ -147,6 +165,7 @@ it('adjusts the hours of a future shift with a reason, its version and the inten
     .mockRejectedValueOnce(Object.assign(new Error('HTTP 409'), { status: 409, code: 'shift_uncovers_work' }))
     .mockResolvedValueOnce({ id: 'sh-1', startsAtLocal: '06:00:00', endsAtLocal: '17:30:00', version: 'AAAAAAAAB9I=' });
   render(<WeeklyShiftEditor weekStart={weekStart} onChanged={onChanged} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   expect(within(form).getByText(/Turno actual 07:00–16:00/)).toBeInTheDocument();
@@ -175,6 +194,7 @@ it('adjusts the hours of a future shift with a reason, its version and the inten
 
 it('refuses more than 16 hours on the client, crossing midnight, and counts the reason live (3-E)', async () => {
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   const save = within(form).getByRole('button', { name: 'Guardar horario' });
@@ -212,6 +232,7 @@ it('reads the week again when the shift changed meanwhile (3-E)', async () => {
   adjustHumanResourcesShift.mockRejectedValueOnce(Object.assign(new Error('HTTP 409'), { status: 409,
     code: 'version_conflict' }));
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   await userEvent.type(within(form).getByLabelText('Motivo del ajuste'), 'Refuerzo por vuelos retrasados');
@@ -226,6 +247,7 @@ it('reads the week again when the shift changed meanwhile (3-E)', async () => {
 
 it('a refresh of the same week keeps the grid and the open form on screen while it re-reads them', async () => {
   const { rerender } = render(<WeeklyShiftEditor weekStart={weekStart} revision={0} />);
+  await choose();
   await screen.findByRole('region', { name: 'Editor semanal de turnos' });
   await userEvent.click(screen.getByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-05' }));
   await screen.findByRole('form', { name: 'Asignar turno' });
@@ -244,6 +266,7 @@ it('a refresh of the same week keeps the grid and the open form on screen while 
 
 it('another week starts loading again', async () => {
   const { rerender } = render(<WeeklyShiftEditor weekStart={weekStart} revision={0} />);
+  await choose();
   await screen.findByRole('region', { name: 'Editor semanal de turnos' });
   getAllHumanResourcesShifts.mockImplementationOnce(() => new Promise(() => {}));
   rerender(<WeeklyShiftEditor weekStart={new Date(2099, 0, 12)} revision={0} />);
@@ -252,6 +275,7 @@ it('another week starts loading again', async () => {
 
 it('refuses a template that would overlap the agent\'s next shift, in the list, the field and the button (10-dic)', async () => {
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-05' }));
   const form = await screen.findByRole('form', { name: 'Asignar turno' });
   const template = within(form).getByLabelText('Plantilla');
@@ -289,6 +313,7 @@ it('reads one day around the week, so the Sunday night shift before it counts on
     block: 'Night', version: 'AAAAAAAAB9A=' };
   getAllHumanResourcesShifts.mockResolvedValue([sundayNight, existing]);
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   const editor = await screen.findByRole('region', { name: 'Editor semanal de turnos' });
   expect(getAllHumanResourcesShifts).toHaveBeenCalledWith('2099-01-04', '2099-01-12', expect.anything());
   // The grid shows the week only.
@@ -312,6 +337,7 @@ it('says which neighbouring shift new hours would overlap: the start for the day
   const wednesday = { ...existing, id: 'sh-2', workDate: '2099-01-07', version: 'AAAAAAAAB9C=' };
   getAllHumanResourcesShifts.mockResolvedValue([mondayNight, existing, wednesday]);
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   const start = within(form).getByLabelText('Inicio');
@@ -357,6 +383,7 @@ it('an overlap with a past shift only asks to change the hours: a past shift is 
     block: 'Night', version: 'AAAAAAAAB9A=' };
   getAllHumanResourcesShifts.mockResolvedValue([mondayNight, existing]);
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   await userEvent.clear(within(form).getByLabelText('Inicio'));
@@ -373,6 +400,7 @@ it('saves hours that leave an earlier overlap as it was, telling it: the server 
     block: 'Night', version: 'AAAAAAAAB9A=' };
   getAllHumanResourcesShifts.mockResolvedValue([mondayNight, existing]);
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   await userEvent.clear(within(form).getByLabelText('Fin'));
@@ -397,6 +425,7 @@ it('never reads a lost answer or a server failure as wrong data (10-dic)', async
   adjustHumanResourcesShift.mockRejectedValueOnce(lost())
     .mockRejectedValueOnce(Object.assign(new Error('HTTP 504'), { status: 504, traceId: '00-4bf92f35-01' }));
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-08' }));
   const assign = await screen.findByRole('form', { name: 'Asignar turno' });
   await userEvent.click(within(assign).getByRole('button', { name: 'Asignar turno' }));
@@ -426,6 +455,7 @@ it('counts the copies it could not confirm apart from those without access (10-d
     .mockResolvedValueOnce([{ ...existing, id: 'old-1', workDate: '2098-12-29' }, { ...existing, id: 'old-2', workDate: '2098-12-31' }]);
   recordHumanResourcesShift.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce({ status: 403 });
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
   expect(await screen.findByText('Semana copiada: 0 turnos creados, 2 omitidos (1 sin confirmar porque el servidor falló o no '
     + 'respondió: copia la semana otra vez, 1 sin acceso, sin alcance o agente inactivo).')).toBeInTheDocument();
@@ -436,6 +466,7 @@ it('stops copying at the first 429 and says to wait, never that the access is mi
     '2099-01-02'].map((workDate, index) => ({ ...existing, id: `old-${index}`, workDate })));
   recordHumanResourcesShift.mockRejectedValueOnce({ status: 408 }).mockRejectedValueOnce({ status: 429 });
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
   expect(await screen.findByText('Semana copiada: 0 turnos creados, 4 omitidos (1 sin confirmar porque el servidor falló o no '
     + 'respondió: copia la semana otra vez, 3 sin copiar por demasiadas solicitudes seguidas: espera un minuto y copia la semana '
@@ -456,6 +487,7 @@ it('keeps the week and what the copy said when the read that follows is refused,
     .mockRejectedValueOnce({ status: 429 }).mockRejectedValueOnce({ status: 429 }).mockResolvedValue([existing, copied]);
   recordHumanResourcesShift.mockResolvedValueOnce({ id: 'sh-2' }).mockRejectedValueOnce({ status: 429 });
   render(<Page />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
   expect(await screen.findByText(/^No se pudo volver a leer la semana: puede faltar el último cambio./)).toBeInTheDocument();
   const said = 'Semana copiada: 1 turnos creados, 1 omitidos (1 sin copiar por demasiadas solicitudes seguidas: espera un '
@@ -486,6 +518,7 @@ it('still says that the week could not be read when there is none on screen, or 
 
 it('lists on the save button what «Ajustar horario» still needs, also hours that change nothing (10-dic)', async () => {
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Ajustar horario de Ana Ramp el 2099-01-06' }));
   const form = await screen.findByRole('form', { name: 'Ajustar horario' });
   const save = within(form).getByRole('button', { name: 'Guardar horario' });
@@ -515,6 +548,7 @@ it('a day programmed after the week was read: the form says so, reads the week a
   getHumanResourcesShiftAssignmentOptions.mockResolvedValueOnce({ rampProfileId: 'p-1', workDate: '2099-01-05',
     hasShift: true, stations: [station] });
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-05' }));
   const form = await screen.findByRole('form', { name: 'Asignar turno' });
   expect(await within(form).findByText('Ana Ramp ya tiene un turno el lun, 5 ene: se programó después de cargar la semana. '
@@ -530,6 +564,7 @@ it('while a command runs the week says what it waits for, and so does the save b
   let finish;
   recordHumanResourcesShift.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ id: 'new' }); }));
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-08' }));
   const form = await screen.findByRole('form', { name: 'Asignar turno' });
   const assign = within(form).getByRole('button', { name: 'Asignar turno' });
@@ -560,9 +595,109 @@ it('copies last week without overlapping any shift around the week, nor a copy i
     { ...existing, id: 'old-5', workDate: '2098-12-31' },
   ]);
   render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
   await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
   expect(await screen.findByText('Semana copiada: 2 turnos creados, 3 omitidos (3 por solaparse con otro turno del agente).'))
     .toBeInTheDocument();
   expect(recordHumanResourcesShift.mock.calls.map(call => [call[1].rampProfileId, call[1].workDate]))
     .toEqual([['p-2', '2099-01-05'], ['p-1', '2099-01-07']]);
+});
+
+it('shows one agent\'s week at a time, chosen among those «Mostrar» keeps, and asks for one first (16-dic)', async () => {
+  listRampAgentReadiness.mockResolvedValue([{ ...agent, rampProfileId: 'p-3', agentName: 'Zoe Ramp', employeeNumber: 'E-3' },
+    agent, { ...agent, rampProfileId: 'p-2', agentName: 'Luis Ramp', employeeNumber: 'E-2', ready: false }]);
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  const editor = await screen.findByRole('region', { name: 'Editor semanal de turnos' });
+  expect(within(editor).getByText('Elige un agente en «Agente» para ver y programar su semana.')).toBeInTheDocument();
+  expect(within(editor).queryByRole('table')).not.toBeInTheDocument();
+  const show = within(editor).getByLabelText('Mostrar');
+  expect(show).toHaveValue('ready');
+  expect(within(show).getAllByRole('option').map(option => option.textContent))
+    .toEqual(['Pueden operar (2)', 'Les falta algo (1)', 'Todos (3)']);
+
+  // By default only who can operate, alphabetically; the employee number finds one too.
+  const field = within(editor).getByRole('combobox', { name: 'Agente' });
+  await userEvent.click(field);
+  expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual(['Ana Ramp E-1', 'Zoe Ramp E-3']);
+  await userEvent.type(field, 'E-3');
+  expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.textContent)).toEqual(['Zoe Ramp E-3']);
+  await userEvent.click(screen.getByRole('option', { name: /^Zoe Ramp/ }));
+  const rows = within(within(editor).getByRole('table')).getAllByRole('row');
+  // The header and the chosen agent's single week row.
+  expect(rows).toHaveLength(2);
+  expect(within(rows[1]).getByRole('rowheader')).toHaveTextContent('Zoe Ramp');
+  expect(within(rows[1]).getAllByRole('cell')).toHaveLength(7);
+
+  // A filter that leaves the chosen agent out asks for another one.
+  await userEvent.selectOptions(show, 'missing');
+  expect(within(editor).queryByRole('table')).not.toBeInTheDocument();
+  await choose('Luis Ramp');
+  expect(screen.getByRole('button', { name: 'Asignar turno a Luis Ramp el 2099-01-05' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Ana Ramp/ })).not.toBeInTheDocument();
+});
+
+it('copies last week for every agent, not only the one on screen (16-dic)', async () => {
+  getAllHumanResourcesShifts.mockResolvedValueOnce([existing]).mockResolvedValueOnce([
+    { ...existing, id: 'old-1', rampProfileId: 'p-2', agentName: 'Luis Ramp', workDate: '2098-12-29' },
+    { ...existing, id: 'old-2', workDate: '2098-12-31' }]);
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Copiar semana anterior' }));
+  expect(recordHumanResourcesShift.mock.calls.map(call => [call[1].rampProfileId, call[1].workDate]))
+    .toEqual([['p-2', '2099-01-05'], ['p-1', '2099-01-07']]);
+  expect(await screen.findByText('Semana copiada: 2 turnos creados.')).toBeInTheDocument();
+});
+
+it('fills «Inicio» and «Fin» from the template, takes typed hours as «Personalizado» and checks them (16-dic)', async () => {
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
+  await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-08' }));
+  const form = await screen.findByRole('form', { name: 'Asignar turno' });
+  const template = within(form).getByLabelText('Plantilla');
+  const start = within(form).getByLabelText('Inicio');
+  const end = within(form).getByLabelText('Fin');
+  expect([template.value, start.value, end.value]).toEqual(['morning-0700', '07:00', '16:00']);
+  // The new templates are offered, ordered by their start.
+  expect(within(template).getAllByRole('option').slice(0, 4).map(option => option.textContent))
+    .toEqual(['Personalizado', '04:00–13:00', '05:00–14:00', '06:00–15:00']);
+  await userEvent.selectOptions(template, 'evening-1600');
+  expect([start.value, end.value]).toEqual(['16:00', '01:00']);
+  expect(within(form).getByText('Termina al día siguiente a las 01:00, hora local de la estación.')).toBeInTheDocument();
+
+  // More than 16 hours: the fields say so and the button waits.
+  await userEvent.clear(start);
+  await userEvent.type(start, '06:00');
+  expect(template).toHaveValue('');
+  const assign = within(form).getByRole('button', { name: 'Asignar turno' });
+  expect(start).toHaveAttribute('aria-invalid', 'true');
+  expect(end).toHaveAttribute('aria-invalid', 'true');
+  expect(assign).toBeDisabled();
+  expect(assign).toHaveAccessibleDescription('Corrige las horas: el turno duraría 19 h y el máximo es 16 h.');
+  expect(within(form).getByRole('alert')).toHaveTextContent(/Cambia las horas\.$/);
+
+  await userEvent.clear(end);
+  await userEvent.type(end, '14:30');
+  expect(start).not.toHaveAttribute('aria-invalid');
+  expect(assign).toBeEnabled();
+  await userEvent.click(assign);
+  expect(recordHumanResourcesShift).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    workDate: '2099-01-08', startsAtLocal: '06:00:00', endsAtLocal: '14:30:00' }));
+  expect(await screen.findByText('Turno 06:00–14:30 asignado a Ana Ramp el 2099-01-08.')).toBeInTheDocument();
+});
+
+it('says which typed hours overlap the agent\'s next shift, on «Fin» (16-dic)', async () => {
+  render(<WeeklyShiftEditor weekStart={weekStart} />);
+  await choose();
+  await userEvent.click(await screen.findByRole('button', { name: 'Asignar turno a Ana Ramp el 2099-01-05' }));
+  const form = await screen.findByRole('form', { name: 'Asignar turno' });
+  const start = within(form).getByLabelText('Inicio');
+  const end = within(form).getByLabelText('Fin');
+  await userEvent.clear(start);
+  await userEvent.type(start, '22:30');
+  await userEvent.clear(end);
+  await userEvent.type(end, '07:30');
+  expect(end).toHaveAttribute('aria-invalid', 'true');
+  expect(start).not.toHaveAttribute('aria-invalid');
+  expect(end).toHaveAccessibleDescription(expect.stringContaining('Cambia las horas o ajusta ese turno.'));
+  expect(within(form).getByRole('button', { name: 'Asignar turno' }))
+    .toHaveAccessibleDescription('Cambia las horas: se solapa con el turno del mar, 6 ene.');
 });

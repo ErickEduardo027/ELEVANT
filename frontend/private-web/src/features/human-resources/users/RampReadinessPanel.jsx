@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { listRampAgentReadiness } from '../../../services/humanResourcesShiftsReadService';
+import { sortByName } from './sortByName';
 
 const LABELS = {
   agent_active: 'Perfil de rampa activo',
@@ -34,7 +35,7 @@ export default function RampReadinessPanel() {
     let active = true;
     setState({ status: 'loading' });
     listRampAgentReadiness()
-      .then(rows => { if (active) setState({ status: 'success', rows }); })
+      .then(rows => { if (active) setState({ status: 'success', rows: sortByName(rows, row => row.agentName) }); })
       .catch(error => { if (active) setState({ status: error?.status === 403 ? 'forbidden' : 'error' }); });
     return () => { active = false; };
   }, [revision]);

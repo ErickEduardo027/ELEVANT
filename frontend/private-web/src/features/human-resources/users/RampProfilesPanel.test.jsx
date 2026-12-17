@@ -119,7 +119,7 @@ it('loads persisted terminal and supervisor and clears both on deactivation', as
   saveRampProfile.mockResolvedValue({ id: 'agent-1' });
   render(<RampProfilesPanel canEdit />);
   await screen.findByText('Lucia Ramos');
-  await userEvent.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  await userEvent.click(within(screen.getByText('Lucia Ramos').closest('li')).getByRole('button', { name: 'Editar perfil operativo' }));
   expect(screen.getByRole('checkbox', { name: /Terminal A/ })).toBeChecked();
   // The supervisor field (10-dic) shows the supervisor's name; «Sin supervisor» is an option of its list.
   expect(screen.getByRole('combobox', { name: 'Supervisor' })).toHaveValue('Ana Pérez');
@@ -147,7 +147,7 @@ it('shows an inactive linked supervisor and keeps that relationship on an unrela
   saveRampProfile.mockResolvedValue({ id: 'agent-1' });
   render(<RampProfilesPanel canEdit />);
   await screen.findByText('Lucia Ramos');
-  await userEvent.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  await userEvent.click(within(screen.getByText('Lucia Ramos').closest('li')).getByRole('button', { name: 'Editar perfil operativo' }));
   const supervisor = screen.getByRole('combobox', { name: 'Supervisor' });
   // The linked supervisor is shown, never an empty field, and stays a choice the server keeps.
   expect(supervisor).toHaveValue('Ana Pérez');
@@ -178,7 +178,7 @@ it('finds a supervisor by name or number, says why each other agent cannot super
   const user = userEvent.setup();
   render(<RampProfilesPanel canEdit />);
   await screen.findByText('Lucia Ramos');
-  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  await user.click(within(screen.getByText('Lucia Ramos').closest('li')).getByRole('button', { name: 'Editar perfil operativo' }));
   const field = screen.getByRole('combobox', { name: 'Supervisor' });
   expect(field).toHaveValue('Sin supervisor');
   expect(field).toHaveAttribute('placeholder', 'Busca por nombre o número de empleado');
@@ -218,7 +218,7 @@ it('never saves a supervisor text that names nobody: the field says so and takes
   const user = userEvent.setup();
   render(<RampProfilesPanel canEdit />);
   await screen.findByText('Lucia Ramos');
-  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  await user.click(within(screen.getByText('Lucia Ramos').closest('li')).getByRole('button', { name: 'Editar perfil operativo' }));
   const field = screen.getByRole('combobox', { name: 'Supervisor' });
   await user.clear(field);
   await user.type(field, 'Pedro');
@@ -237,7 +237,7 @@ it('still says why «Guardar perfil» waits once Esc or an emptied text took the
   const user = userEvent.setup();
   render(<><RampProfilesPanel canEdit /><button type="button">Fuera</button></>);
   await screen.findByText('Lucia Ramos');
-  await user.click(screen.getAllByRole('button', { name: 'Editar perfil operativo' })[1]);
+  await user.click(within(screen.getByText('Lucia Ramos').closest('li')).getByRole('button', { name: 'Editar perfil operativo' }));
   const field = screen.getByRole('combobox', { name: 'Supervisor' });
   await user.clear(field);
   await user.type(field, 'Pedro');
@@ -533,4 +533,16 @@ it('follows the English choice inside a language scope', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Save profile' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Select at least one terminal from the authorized stations.');
   expect(saveRampProfile).not.toHaveBeenCalled();
+});
+
+it('lists the registered staff alphabetically by the name it shows, accents and case aside (16-dic)', async () => {
+  getRampProfiles.mockResolvedValue({ availableStations: [], profiles: [
+    { ...agent, id: 'a-1', firstName: 'Zoila', lastName: 'Mena', employeeNumber: 'RA-1' },
+    { ...agent, id: 'a-2', firstName: 'ángel', lastName: 'Ruiz', employeeNumber: 'RA-2' },
+    { ...agent, id: 'a-3', firstName: 'Beatriz', lastName: 'Lora', employeeNumber: 'RA-3' },
+    { ...agent, id: 'a-4', firstName: 'Ana', lastName: 'Zapata', employeeNumber: 'RA-4' }] });
+  render(<RampProfilesPanel />);
+  await screen.findByText('Zoila Mena');
+  const names = screen.getAllByText(/^(Zoila|ángel|Beatriz|Ana) /, { selector: 'strong' }).map(name => name.textContent);
+  expect(names).toEqual(['Ana Zapata', 'ángel Ruiz', 'Beatriz Lora', 'Zoila Mena']);
 });

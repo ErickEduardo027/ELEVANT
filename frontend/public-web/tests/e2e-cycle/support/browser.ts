@@ -122,3 +122,15 @@ export async function drawSignature(page: Page, canvas: Locator) {
     await page.mouse.move(...at(x, y), { steps: 6 });
   await page.mouse.up();
 }
+
+/**
+ * Chooses whose week AVIAM Web's shift editor shows (16-dic): every agent under «Mostrar», then the agent in «Agente»,
+ * an exact list searched by typing.
+ */
+export async function chooseShiftAgent(editor: Locator, agent: string) {
+  await editor.getByRole("combobox", { name: "Mostrar" }).selectOption("all");
+  const field = editor.getByRole("combobox", { name: /^Agente/ });
+  await field.fill(agent);
+  await editor.page().getByRole("option").filter({ hasText: agent }).first().click();
+  await expect(editor.getByRole("rowheader").filter({ hasText: agent })).toBeVisible();
+}

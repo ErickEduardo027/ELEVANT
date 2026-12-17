@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { call, expectCall, login } from "./support/api";
-import { goPrivate, loginPortal, loginPrivate, snap } from "./support/browser";
+import { chooseShiftAgent, goPrivate, loginPortal, loginPrivate, snap } from "./support/browser";
 import { API, loadRun, saveRun } from "./support/env";
 import { shownStandCode } from "./support/operations";
 import { pdfText } from "./support/pdf";
@@ -849,6 +849,7 @@ test("hueco 3-E · OCC ajusta el turno del día de un agente", async ({ page }) 
   await loginPrivate(page, "hr");
   await goPrivate(page, "/gestion-humana/schedules");
   const editor = page.getByRole("region", { name: "Editor semanal de turnos" });
+  await chooseShiftAgent(editor, AGENT);
   await editor.getByRole("button", { name: `Ajustar horario de ${AGENT} el ${shift.workDate}` }).click();
   const restore = page.getByRole("form", { name: "Ajustar horario" });
   await restore.getByLabel("Inicio", { exact: true }).fill(original.start);

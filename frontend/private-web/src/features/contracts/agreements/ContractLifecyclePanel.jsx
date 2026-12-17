@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import DisabledReason from '../../../components/DisabledReason';
+import FieldError, { fieldErrorProps } from '../../../components/FieldError';
+import { dateOrderProblem } from '../../../components/fieldRules';
 import Modal from '../../../components/Modal';
 import ReasonField, { validReason } from '../../../components/ReasonField';
 import StatusBadge from '../../../components/StatusBadge';
@@ -75,6 +77,7 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
   const amendDateErrorId = useId();
   const actionReasonId = useId();
   const amendReasonId = useId();
+  const renewToErrorId = useId();
 
   /**
    * Reads the history again; answers the timeline read, or null when it could not be read (a 403 shows the
@@ -186,11 +189,14 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
   const earliestAmendment = currentVersion?.validFrom ? addDays(currentVersion.validFrom, 1) : undefined;
   const latestAmendment = currentVersion?.validTo ?? undefined;
   // The reason within the bounds the server accepts (5 to 500 characters), plus what the action needs.
-  const ready = validReason(form.reason) && (action !== 'Renew' || form.validFrom) &&
+  // 16-dic: a renewal's end, when given, comes after its start.
+  const renewToProblem = action === 'Renew' ? dateOrderProblem(form.validFrom, form.validTo, { fromLabel: 'Nueva vigencia desde' }) : '';
+  const ready = validReason(form.reason) && (action !== 'Renew' || (form.validFrom && !renewToProblem)) &&
     (!withNotice || (mode === 'immediate' ? form.cause : form.effectiveOn));
   // 10-dic: what «Confirmar» and «Crear enmienda» wait for (never a silent disabled button), the same rules as `ready`.
   const actionWaits = busy || ready ? [] : [
     action === 'Renew' && !form.validFrom && 'Elige la fecha de «Nueva vigencia desde».',
+    renewToProblem && 'Corrige la fecha «Hasta»: debe ser posterior a «Nueva vigencia desde».',
     withNotice && mode === 'immediate' && !form.cause && 'Elige la causa inmediata.',
     withNotice && mode !== 'immediate' && !form.effectiveOn && 'Elige la fecha efectiva.',
     !validReason(form.reason) && 'Escribe el motivo (entre 5 y 500 caracteres).',
@@ -244,7 +250,8 @@ export default function ContractLifecyclePanel({ versionId, canManage = false, c
           {dialogError && <p role="alert" className="rounded-lg bg-status-danger/10 p-2 text-xs text-status-danger">{dialogError}</p>}
           {action === 'Renew' && <div className="grid grid-cols-2 gap-3">
             <label className="text-xs font-semibold">Nueva vigencia desde<input type="date" value={form.validFrom} onChange={event => setForm(current => ({ ...current, validFrom: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 dark:bg-surface-dark" /></label>
-            <label className="text-xs font-semibold">Hasta (opcional)<input type="date" value={form.validTo} onChange={event => setForm(current => ({ ...current, validTo: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 dark:bg-surface-dark" /></label>
+            <div><label className="text-xs font-semibold">Hasta (opcional)<input type="date" min={form.validFrom ? addDays(form.validFrom, 1) : undefined} value={form.validTo} onChange={event => setForm(current => ({ ...current, validTo: event.target.value }))} {...fieldErrorProps(renewToErrorId, renewToProblem)} className={`mt-1 block w-full rounded-lg border px-3 py-2 dark:bg-surface-dark ${renewToProblem ? 'border-status-danger' : ''}`} /></label>
+              <FieldError id={renewToErrorId} message={renewToProblem} /></div>
           </div>}
           {withNotice && <fieldset className="space-y-2">
             <legend className="text-xs font-semibold">Cuándo termina</legend>

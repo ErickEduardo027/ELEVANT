@@ -106,6 +106,23 @@ describe('GovernanceShell', () => {
     expect(notice).not.toHaveTextContent(/Enviamos/);
   });
 
+  it('writes the password policy under the temporary password and says what it still lacks (16-dic)', async () => {
+    getProvisioning.mockResolvedValue([task]);
+    renderShell();
+    await screen.findByRole('button', { name: 'Crear y enviar invitación' });
+    await userEvent.click(screen.getByLabelText(/Entregar una contraseña temporal/));
+    const field = screen.getByLabelText('Contraseña temporal');
+    expect(screen.getByText(/Al menos 14 caracteres con mayúscula, minúscula, número y símbolo/)).toBeInTheDocument();
+    await userEvent.type(field, 'corta1');
+    expect(field.validationMessage).toBe('La contraseña necesita al menos 14 caracteres (tiene 6), una mayúscula sin tilde (A-Z) y un símbolo, como ! # $ % * + - = ? @ _.');
+    await userEvent.click(screen.getByRole('button', { name: 'Generar contraseña' }));
+    expect(field.validationMessage).toBe('');
+    const generated = field.value;
+    await userEvent.click(screen.getByRole('button', { name: 'Crear credenciales' }));
+    expect(provisionAirline).toHaveBeenCalledWith('req-1',
+      { email: 'ana@demo-air.test', temporaryPassword: generated, expectedVersion: 'AAAAAAAAB9E=' }, expect.any(String));
+  });
+
   it('shows a coded request reference whole and shortens a GUID, whole in its title (N35)', async () => {
     const guid = '1cc18541e2a94f3b8c7d6e5f4a3b2c1d';
     getProvisioning.mockResolvedValue([task, { ...task, requestId: 'req-2', reference: guid, airline: 'Otra Air' }]);

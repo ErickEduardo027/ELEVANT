@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import ConfirmDialog from '../../../components/ConfirmDialog';
 import DisabledReason from '../../../components/DisabledReason';
 import EmptyState from '../../../components/EmptyState';
+import FieldError, { fieldErrorProps } from '../../../components/FieldError';
+import { MAX_AMOUNT, amountProblem, dateOrderProblem, hasProblems, requiredDateProblem } from '../../../components/fieldRules';
 import PageHeader from '../../../components/PageHeader';
 import StackedTable from '../../../components/StackedTable';
 import StatusBadge from '../../../components/StatusBadge';
@@ -19,7 +21,7 @@ import {
 import { tariffBookMessage } from '../../../services/financeErrors';
 import { isConflict } from '../../../services/problemMessages';
 import { statusMeta, TARIFF_VERSION_STATUS } from '../financeLabels';
-import { businessToday, formatBusinessDate } from '../../../services/businessDay';
+import { addDays, businessToday, formatBusinessDate } from '../../../services/businessDay';
 import { countLabel } from '../../contracts/agreements/agreementLabels';
 
 const fieldClass = 'mt-1 block w-full rounded-lg border border-black/10 bg-white px-3 py-2 text-sm dark:border-white/10 dark:bg-surface-dark';
@@ -67,6 +69,24 @@ export function VersionFacts({ facts }) {
   );
 }
 
+/**
+ * What a base tariff draft still has wrong before «Guardar» or «Publicar» (16-dic): the buttons are not a form's submit,
+ * so the browser's `min` never stops them. A start date, an end after it, and for every rate a price and a minimum
+ * that are numbers between 0 and MAX_AMOUNT; `rates` is keyed by the rate's key.
+ */
+export function baseTariffProblems(meta, rates) {
+  return {
+    validFrom: requiredDateProblem(meta.validFrom, 'la fecha «Vigente desde»'),
+    validTo: dateOrderProblem(meta.validFrom, meta.validTo),
+    rates: Object.fromEntries(rates.map(rate => [rate.key, {
+      unitPrice: amountProblem(rate.unitPrice), minimumBillableQuantity: amountProblem(rate.minimumBillableQuantity),
+    }])),
+  };
+}
+
+/** The ids of a rate's error messages; a rate's key holds «:» and «*», kept out of the id. */
+const rateErrorId = (base, rate, field) => `${base}-${rate.serviceId}-${rate.stationId ?? 'todas'}-${field}`;
+
 /** Finance base price list: versioned per currency, edited as a draft and published once reviewed. */
 /** Latest start date among non-draft versions; a new version must start after it. */
 export function latestPublishedStart(versions) {
@@ -92,6 +112,9 @@ function BaseTariff() {
   const [detail, setDetail] = useState(null);
   const [rates, setRates] = useState([]);
   const publishReasonId = useId();
+  const errorId = useId();
+  // The fields say what is wrong once «Guardar» or «Publicar» was tried, and keep saying it while they are corrected.
+  const [checked, setChecked] = useState(false);
   const [meta, setMeta] = useState({ validFrom: '', validTo: '', note: '' });
   const [services, setServices] = useState([]);
   const [units, setUnits] = useState([]);
@@ -141,6 +164,7 @@ function BaseTariff() {
       setDetail(result);
       setRates(result.rates.map(rate => ({ ...rate, key: `${rate.serviceId}:${rate.stationId ?? '*'}` })));
       setMeta({ validFrom: result.summary.validFrom, validTo: result.summary.validTo ?? '', note: result.summary.note ?? '' });
+      setChecked(false);
     }).catch(error => active && setMessage({ tone: 'error', text: tariffBookMessage(error, { fallback: LOAD_FAILED }) }));
     return () => { active = false; };
   }, [selectedId, reloads]);
@@ -174,7 +198,19 @@ function BaseTariff() {
     }
   }
 
+  const problems = baseTariffProblems(meta, rates);
+  const shown = checked ? problems : null;
+  /** Checks the draft on screen before a command; a rate hidden by the search is shown again to be corrected. */
+  function validate() {
+    setChecked(true);
+    if (!hasProblems(problems)) return true;
+    if (rates.some(rate => hasProblems(problems.rates[rate.key]) && !visibleRates.includes(rate))) setSearch('');
+    setMessage({ tone: 'error', text: 'Corrige los campos marcados: hay fechas o precios vacíos, negativos o fuera de rango.' });
+    return false;
+  }
+
   function save() {
+    if (!validate()) return Promise.resolve(false);
     const { id } = detail.summary;
     const values = {
       validFrom: meta.validFrom, validTo: meta.validTo || null, note: meta.note || null, expectedVersion: detail.summary.version,
@@ -232,8 +268,10 @@ function BaseTariff() {
             <section className="min-w-0 space-y-3 rounded-xl border border-black/5 bg-white p-4 dark:border-white/5 dark:bg-surface-dark-card">
               {editable ? (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                  <label className="text-xs font-semibold">Vigente desde<input type="date" value={meta.validFrom} onChange={event => setMeta(current => ({ ...current, validFrom: event.target.value }))} className={fieldClass} /></label>
-                  <label className="text-xs font-semibold">Hasta (opcional)<input type="date" value={meta.validTo} onChange={event => setMeta(current => ({ ...current, validTo: event.target.value }))} className={fieldClass} /></label>
+                  <div><label className="text-xs font-semibold">Vigente desde<input type="date" required value={meta.validFrom} onChange={event => setMeta(current => ({ ...current, validFrom: event.target.value }))} {...fieldErrorProps(`${errorId}-from`, shown?.validFrom)} className={fieldClass} /></label>
+                    <FieldError id={`${errorId}-from`} message={shown?.validFrom} /></div>
+                  <div><label className="text-xs font-semibold">Hasta (opcional)<input type="date" min={meta.validFrom ? addDays(meta.validFrom, 1) : undefined} value={meta.validTo} onChange={event => setMeta(current => ({ ...current, validTo: event.target.value }))} {...fieldErrorProps(`${errorId}-to`, shown?.validTo)} className={fieldClass} /></label>
+                    <FieldError id={`${errorId}-to`} message={shown?.validTo} /></div>
                   <label className="text-xs font-semibold">Nota<input maxLength={500} value={meta.note} onChange={event => setMeta(current => ({ ...current, note: event.target.value }))} className={fieldClass} /></label>
                 </div>
               ) : (
@@ -255,8 +293,10 @@ function BaseTariff() {
                             {units.map(unit => <option key={unit.code} value={unit.code}>{unit.name}</option>)}
                             {!units.some(unit => unit.code === rate.billingUnit) && <option value={rate.billingUnit}>{billingUnitLabel(rate.billingUnit)} (no activa)</option>}
                           </select>) : `Por ${billingUnitLabel(rate.billingUnit, units)}`}</td>
-                        <td className="p-2">{editable ? <input aria-label={`Precio de ${rate.serviceCode}`} type="number" min="0" step="0.01" value={rate.unitPrice} onChange={event => update(rate.key, { unitPrice: event.target.value })} className={fieldClass} /> : formatMoney(rate.unitPrice, detail.summary.currencyCode)}</td>
-                        <td className="p-2">{editable ? <input aria-label={`Mínimo de ${rate.serviceCode}`} type="number" min="0" step="0.01" value={rate.minimumBillableQuantity} onChange={event => update(rate.key, { minimumBillableQuantity: event.target.value })} className={fieldClass} /> : rate.minimumBillableQuantity}</td>
+                        <td className="p-2">{editable ? <><input aria-label={`Precio de ${rate.serviceCode}`} type="number" min="0" max={MAX_AMOUNT} step="0.01" value={rate.unitPrice} onChange={event => update(rate.key, { unitPrice: event.target.value })} {...fieldErrorProps(rateErrorId(errorId, rate, 'price'), shown?.rates[rate.key]?.unitPrice)} className={fieldClass} />
+                          <FieldError id={rateErrorId(errorId, rate, 'price')} message={shown?.rates[rate.key]?.unitPrice} /></> : formatMoney(rate.unitPrice, detail.summary.currencyCode)}</td>
+                        <td className="p-2">{editable ? <><input aria-label={`Mínimo de ${rate.serviceCode}`} type="number" min="0" max={MAX_AMOUNT} step="0.01" value={rate.minimumBillableQuantity} onChange={event => update(rate.key, { minimumBillableQuantity: event.target.value })} {...fieldErrorProps(rateErrorId(errorId, rate, 'minimum'), shown?.rates[rate.key]?.minimumBillableQuantity)} className={fieldClass} />
+                          <FieldError id={rateErrorId(errorId, rate, 'minimum')} message={shown?.rates[rate.key]?.minimumBillableQuantity} /></> : rate.minimumBillableQuantity}</td>
                         {editable && <td className="p-2"><button type="button" onClick={() => setRates(current => current.filter(item => item.key !== rate.key))} className="text-xs font-semibold text-status-danger">Quitar</button></td>}
                       </tr>
                     ))}
@@ -281,7 +321,7 @@ function BaseTariff() {
                 <div className="flex flex-wrap justify-end gap-2">
                   {perms.delete && <button type="button" disabled={busy} onClick={() => setConfirm('delete')} className="rounded-lg border border-status-danger/40 px-4 py-2 text-sm font-semibold text-status-danger">Descartar borrador</button>}
                   {perms.update && <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg border border-accent-600 px-4 py-2 text-sm font-semibold text-accent-600">Guardar</button>}
-                  {perms.publish && <button type="button" disabled={busy || rates.length === 0} onClick={() => setConfirm('publish')}
+                  {perms.publish && <button type="button" disabled={busy || rates.length === 0} onClick={() => { if (validate()) setConfirm('publish'); }}
                     aria-describedby={!busy && rates.length === 0 ? publishReasonId : undefined} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Publicar</button>}
                   {/* 10-dic: the disabled «Publicar» says what it waits for. */}
                   {perms.publish && <DisabledReason id={publishReasonId} className="basis-full text-right"

@@ -4546,6 +4546,37 @@ Desde el 16 de diciembre de 2026 (hallazgo 3 del 15 de diciembre; sin desplegar 
 - **«Registrar llegada»** (Mapa de posiciones) trae la matrícula del vuelo cuando la escala ya la tiene, y el tipo actual sigue como opción preseleccionada («Mantener el actual (A320)»). Cada error aparece bajo su campo, con borde rojo y `aria-invalid`, y el foco va al primer campo con error. Los errores posibles son la matrícula, la hora y el motivo. Si ELEVANT rechaza el tipo (`aircraft_type_unavailable`, `aircraft_type_locked`) o pide el motivo (`reason_required`), el mensaje sale bajo ese campo y no en la línea general.
 - **Datos maestros › Tipos de avión** lee el catálogo con `includeMtow=true`. Muestra y edita el MTOW de cada tipo; si se vacía, se borra. Al crear un tipo, el MTOW es opcional. Un valor fuera de 5 000–600 000 kg se explica como `invalid_aircraft_type_mtow` antes de enviarse. Ese MTOW es el que la tablet propone en «Datos del vuelo».
 
+## Contraseñas, validaciones, turnos e importación (hallazgos del 16 de diciembre de 2026)
+
+Desde el 16 de diciembre de 2026, en la rama `fix/hallazgos-16dic-web` (solo AVIAM Web; sin desplegar en el VPS):
+
+- **Contraseña temporal de «Solicitudes aprobadas».** Superadministración usa el mismo campo que los usuarios de departamento ([`GeneratePasswordField`](../../frontend/private-web/src/features/department-users/GeneratePasswordField.jsx)): la política bajo el campo, lo que le falta a la contraseña escrita (por ejemplo «al menos 14 caracteres (tiene 6), una mayúscula sin tilde (A-Z) y un símbolo»), «Generar contraseña» y «Copiar». Si el servidor responde `password_policy`, el mensaje enumera la política: mínimo 14 caracteres, una mayúscula, una minúscula, un número y un símbolo ([mensajes](../../frontend/private-web/src/services/commercialProblems.js)). El cambio de contraseña del primer ingreso también muestra la política bajo «Nueva contraseña», no solo la longitud.
+- **Editores de contratos y tarifas.** Las reglas compartidas están en [`fieldRules.js`](../../frontend/private-web/src/components/fieldRules.js). Antes de enviar se comprueba:
+  - En Borradores, «Hasta» debe ser posterior a «Vigente desde» (el calendario empieza el día siguiente), las condiciones no pueden ser solo espacios, y precios, mínimos e importes negociados deben ser números de 0 a 900 000 000.
+  - En la renovación del ciclo del contrato, el fin debe ser posterior al nuevo inicio.
+  - En la tarifa base y en el tarifario de cargos de Finanzas, «Guardar» y «Publicar» validan antes de enviar porque no son el envío de un formulario: fechas requeridas y en orden, y precios, mínimos e importes no vacíos (en cargos, el importe vacío sigue siendo «Sin importe»), no negativos y dentro del máximo. Cada campo con error se marca con `aria-invalid` y muestra su mensaje debajo.
+
+  El servidor mantiene sus reglas; el borrador acepta allí un fin igual al inicio.
+- **Consulta de perfiles operativos.** «Personal registrado» y «¿Puede operar?» se ordenan alfabéticamente por el nombre mostrado, sin distinguir acentos ni mayúsculas ([`sortByName`](../../frontend/private-web/src/features/human-resources/users/sortByName.js)). El servidor sigue ordenando por número de empleado.
+- **Editor semanal de turnos.** Ahora muestra la semana de un solo agente, en una fila horizontal ([editor](../../frontend/private-web/src/features/human-resources/schedules/WeeklyShiftEditor.jsx)):
+  - «Mostrar» filtra entre «Pueden operar» (por defecto), «Les falta algo» y «Todos», con sus cuentas.
+  - «Agente» es una lista exacta que busca por nombre o número de empleado. Un agente que dejó rampa y aún tiene turnos esa semana se puede elegir en cualquier filtro, en su propio grupo.
+  - Sin agente elegido, el editor pide uno.
+  - «Copiar semana anterior» sigue copiando la semana de todos los agentes.
+  - «Asignar turno» tiene «Inicio» y «Fin», que la plantilla llena y que se pueden editar; al editarlos, la plantilla pasa a «Personalizado». Antes de guardar se aplican las mismas reglas de horas y solapes que en «Ajustar horario» ([`shiftRules.js`](../../frontend/private-web/src/features/schedules/shiftRules.js)), y se envían las horas escritas.
+  - Las plantillas son 16, ordenadas por inicio y compartidas con OCC ([turnos del OCC](occ-turnos-vuelo.md)). La plantilla propuesta sigue siendo 07:00–16:00.
+- **«Importar vuelos».** «Buscar vuelo» filtra llegadas y salidas por:
+  - número de vuelo;
+  - aerolínea (código IATA y nombre; el ICAO solo si el proveedor lo entrega, y hoy la propuesta no lo trae);
+  - origen o destino;
+  - modelo y matrícula;
+  - tipo de avión sugerido;
+  - la salida con la que sale una llegada.
+
+  Los títulos cuentan «n de m» y, si nada coincide, se ofrece «Limpiar búsqueda». La búsqueda libre de Planificación comparte el mismo criterio ([`flightSearch.js`](../../frontend/private-web/src/features/planning/flightSearch.js)): sin mayúsculas ni acentos y con todas las palabras.
+
+El ciclo E2E de Public Web elige al agente en el editor antes de programar o ajustar su turno ([`chooseShiftAgent`](../../frontend/public-web/tests/e2e-cycle/support/browser.ts)).
+
 ## Estado de integración
 
 | Capa | Actual | Límite |

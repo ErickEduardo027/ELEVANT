@@ -9,6 +9,7 @@ import { useTranslation } from '../../../i18n/LanguageScope';
 import { rampProfilesPanelMessages } from './rampProfilesPanelMessages';
 import { NO_SUPERVISOR, supervisorChoiceMessages, supervisorFieldError, supervisorOptions } from './supervisorChoice';
 import { businessToday } from '../../../services/businessDay';
+import { sortByName } from './sortByName';
 import { createCommandKeyHolder } from '../../../services/commandKeys';
 import { isServerFailure, problemReference } from '../../../services/problemMessages';
 
@@ -245,7 +246,7 @@ export default function RampProfilesPanel({ canEdit = false, embedded = false, s
       <section className="rounded-xl border border-black/5 bg-white p-5 dark:bg-surface-dark-card">
         <div className="flex items-center justify-between"><h2 className="font-bold">{t('registered')}</h2><button type="button" onClick={refresh} className="text-xs font-semibold text-accent-600">{t('refresh')}</button></div>
         {!catalog ? !error && <p className="mt-4 text-sm">{t('loading')}</p> : catalog.profiles.length === 0 ? <p className="mt-4 text-sm">{t('empty')}</p> :
-          <ul className="mt-4 divide-y divide-black/5 dark:divide-white/5">{catalog.profiles.map(profile =>
+          <ul className="mt-4 divide-y divide-black/5 dark:divide-white/5">{sortByName(catalog.profiles, profile => `${profile.firstName} ${profile.lastName}`).map(profile =>
             <li key={profile.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
               <div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center overflow-hidden rounded-full bg-accent-600/10 text-xs font-bold text-accent-600"><PrivateMediaImage url={profile.avatarMediaUrl} alt={t('photoOf', { name: `${profile.firstName} ${profile.lastName}` })} className="h-12 w-12 object-cover" />{!profile.avatarMediaUrl && profile.firstName.slice(0, 1)}</div><div><strong>{profile.firstName} {profile.lastName}</strong><p className="text-xs text-text-secondary-light">{profile.employeeNumber} · {profile.category} · {profile.stations.map(station => station.code).join(', ') || t('noActiveStation')}</p><p className="text-xs">{profile.isActive ? t('active') : t('inactive')} · {t(accountStatusKey(profile))}</p></div></div>
               {canEdit && <div className="flex gap-3"><button type="button" onClick={() => edit(profile)} className="min-h-[32px] text-xs font-semibold text-accent-600">{t('edit')}</button></div>}

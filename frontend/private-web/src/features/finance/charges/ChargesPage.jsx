@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import ConfirmDialog from '../../../components/ConfirmDialog';
 import Drawer from '../../../components/Drawer';
 import EmptyState from '../../../components/EmptyState';
+import FieldError, { fieldErrorProps } from '../../../components/FieldError';
+import { MAX_AMOUNT, amountProblem, hasProblems, requiredDateProblem } from '../../../components/fieldRules';
 import PageHeader from '../../../components/PageHeader';
 import StackedTable from '../../../components/StackedTable';
 import StatusBadge from '../../../components/StatusBadge';
@@ -184,6 +186,20 @@ function Catalog({ perms }) {
   );
 }
 
+/**
+ * What a charge tariff draft still has wrong before «Guardar» or «Publicar» (16-dic), which are not a form's submit: a
+ * start date, and for every charge an amount (empty means «Sin importe») and a minimum (empty means 0) that are numbers
+ * between 0 and MAX_AMOUNT. `rates` is keyed by the charge id.
+ */
+export function chargeTariffProblems(validFrom, rates) {
+  return {
+    validFrom: requiredDateProblem(validFrom, 'la fecha «Vigente desde»'),
+    rates: Object.fromEntries(rates.map(rate => [rate.chargeId, {
+      value: amountProblem(rate.value, { required: false }), minimumAmount: amountProblem(rate.minimumAmount, { required: false }),
+    }])),
+  };
+}
+
 function ChargeTariff({ perms }) {
   const [currency, setCurrency] = useState('USD');
   const [versions, setVersions] = useState(null);
@@ -192,6 +208,9 @@ function ChargeTariff({ perms }) {
   const [rates, setRates] = useState([]);
   const [charges, setCharges] = useState([]);
   const [validFrom, setValidFrom] = useState('');
+  const errorId = useId();
+  // The fields say what is wrong once «Guardar» or «Publicar» was tried, and keep saying it while they are corrected.
+  const [checked, setChecked] = useState(false);
   const [confirm, setConfirm] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ tone: '', text: '' });
@@ -226,6 +245,7 @@ function ChargeTariff({ perms }) {
       setDetail(result);
       setRates(result.rates);
       setValidFrom(result.summary.validFrom);
+      setChecked(false);
     }).catch(failure => active && setMessage({ tone: 'error', text: tariffBookMessage(failure, {
       fallback: 'No se pudo cargar la versión. Revisa la conexión e intenta de nuevo.' }) }));
     return () => { active = false; };
@@ -265,7 +285,16 @@ function ChargeTariff({ perms }) {
       copyFromVersionId: versions?.find(version => version.status === 'Published')?.id ?? null };
     return run('create', values, key => createChargeTariffDraft(values, key), 'Borrador creado.');
   }
+  const problems = chargeTariffProblems(validFrom, rates);
+  const shown = checked ? problems : null;
+  function validate() {
+    setChecked(true);
+    if (!hasProblems(problems)) return true;
+    setMessage({ tone: 'error', text: 'Corrige los campos marcados: hay una fecha vacía o importes negativos o fuera de rango.' });
+    return false;
+  }
   function save() {
+    if (!validate()) return Promise.resolve();
     const { id } = detail.summary;
     const values = {
       validFrom, validTo: null, note: detail.summary.note, expectedVersion: detail.summary.version,
@@ -303,7 +332,8 @@ function ChargeTariff({ perms }) {
           <VersionList versions={versions} selectedId={selectedId} onSelect={setSelectedId} />
           {detail && (
             <section className="min-w-0 space-y-3 rounded-xl border border-black/5 bg-white p-4 dark:border-white/5 dark:bg-surface-dark-card">
-              {editable ? <label className="block max-w-xs text-xs font-semibold">Vigente desde<input type="date" value={validFrom} onChange={event => setValidFrom(event.target.value)} className={fieldClass} /></label>
+              {editable ? <div className="max-w-xs"><label className="block text-xs font-semibold">Vigente desde<input type="date" required value={validFrom} onChange={event => setValidFrom(event.target.value)} {...fieldErrorProps(`${errorId}-from`, shown?.validFrom)} className={fieldClass} /></label>
+                <FieldError id={`${errorId}-from`} message={shown?.validFrom} /></div>
                 : <VersionFacts facts={[['Vigente desde', formatBusinessDate(detail.summary.validFrom)]]} />}
               <StackedTable>
                 <table className="table-stack w-full min-w-[560px] text-left text-sm">
@@ -312,9 +342,11 @@ function ChargeTariff({ perms }) {
                     <tr key={charge.id} className="border-t border-black/5 dark:border-white/5">
                       <td className="p-2"><strong>{charge.name}</strong><span className="block text-xs text-text-secondary-light">{charge.code}</span></td>
                       <td className="p-2 text-xs">{METHOD_LABELS[charge.method]}</td>
-                      <td className="p-2">{editable ? <input aria-label={`Importe de ${charge.code}`} type="number" min="0" step="0.01" value={rate?.value ?? ''} placeholder="Sin importe" onChange={event => setRate(charge, { value: event.target.value })} className={fieldClass} />
+                      <td className="p-2">{editable ? <><input aria-label={`Importe de ${charge.code}`} type="number" min="0" max={MAX_AMOUNT} step="0.01" value={rate?.value ?? ''} placeholder="Sin importe" onChange={event => setRate(charge, { value: event.target.value })} {...fieldErrorProps(`${errorId}-${charge.id}-value`, shown?.rates[charge.id]?.value)} className={fieldClass} />
+                        <FieldError id={`${errorId}-${charge.id}-value`} message={shown?.rates[charge.id]?.value} /></>
                         : rate ? (charge.method === 'PercentOfService' ? `${rate.value} %` : formatMoney(rate.value, detail.summary.currencyCode)) : '—'}</td>
-                      <td className="p-2">{editable ? <input aria-label={`Mínimo de ${charge.code}`} type="number" min="0" step="0.01" value={rate?.minimumAmount ?? ''} onChange={event => setRate(charge, { minimumAmount: event.target.value })} className={fieldClass} />
+                      <td className="p-2">{editable ? <><input aria-label={`Mínimo de ${charge.code}`} type="number" min="0" max={MAX_AMOUNT} step="0.01" value={rate?.minimumAmount ?? ''} onChange={event => setRate(charge, { minimumAmount: event.target.value })} {...fieldErrorProps(`${errorId}-${charge.id}-minimum`, shown?.rates[charge.id]?.minimumAmount)} className={fieldClass} />
+                        <FieldError id={`${errorId}-${charge.id}-minimum`} message={shown?.rates[charge.id]?.minimumAmount} /></>
                         : rate ? formatMoney(rate.minimumAmount, detail.summary.currencyCode) : '—'}</td>
                     </tr>
                   ))}</tbody>
@@ -324,7 +356,7 @@ function ChargeTariff({ perms }) {
                 <div className="flex flex-wrap justify-end gap-2">
                   {perms.delete && <button type="button" disabled={busy} onClick={() => setConfirm('delete')} className="rounded-lg border border-status-danger/40 px-4 py-2 text-sm font-semibold text-status-danger">Descartar borrador</button>}
                   {perms.update && <button type="button" disabled={busy} onClick={() => void save()} className="rounded-lg border border-accent-600 px-4 py-2 text-sm font-semibold text-accent-600">Guardar</button>}
-                  {perms.publish && <button type="button" disabled={busy} onClick={() => setConfirm('publish')} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white">Publicar</button>}
+                  {perms.publish && <button type="button" disabled={busy} onClick={() => { if (validate()) setConfirm('publish'); }} className="rounded-lg bg-accent-600 px-4 py-2 text-sm font-semibold text-white">Publicar</button>}
                 </div>
               )}
             </section>
