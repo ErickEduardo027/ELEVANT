@@ -208,6 +208,111 @@ public sealed class FlightImportSuggestionTests
         Assert.False(suggested.ContainsKey("wide"));
     }
 
+    /// <summary>
+    /// 17 December 2026: a demo flight's gate is the stand OCC chose when it fired it. An earlier real arrival without a
+    /// gate, and a landed one that still holds its stand until later, must not take it through the free fallback.
+    /// </summary>
+    [Fact]
+    public void AnEarlierArrivalWithoutAGateNeverTakesTheDemoFlightsStand()
+    {
+        var b1 = Stand(1, "B1", "B");
+        var b2 = Stand(2, "B2", "B");
+        StandOption[] stands = [b1, b2];
+
+        var suggested = ProposalStandSuggester.Suggest(stands, [], [],
+        [
+            Request("real", null, "B", Now, Now.AddHours(1)),
+            Request("demo", "B2", "B", Now.AddMinutes(20), Now.AddHours(2)) with { Priority = true },
+        ]);
+
+        Assert.Equal(new StandSuggestion(b2.PublicId, StandSuggestionSources.Gate), suggested["demo"]);
+        Assert.Equal(new StandSuggestion(b1.PublicId, StandSuggestionSources.Free), suggested["real"]);
+
+        // Whichever stand OCC chose for the demo flight, the real arrival gets another one.
+        var reversed = ProposalStandSuggester.Suggest([b2, b1], [], [],
+        [
+            Request("real", null, "B", Now, Now.AddHours(1)),
+            Request("demo", "B1", "B", Now.AddMinutes(20), Now.AddHours(2)) with { Priority = true },
+        ]);
+        Assert.Equal(new StandSuggestion(b1.PublicId, StandSuggestionSources.Gate), reversed["demo"]);
+        Assert.Equal(new StandSuggestion(b2.PublicId, StandSuggestionSources.Free), reversed["real"]);
+    }
+
+    [Fact]
+    public void ALandedArrivalHoldingItsStandUntilLaterNeverTakesTheDemoFlightsStand()
+    {
+        var b1 = Stand(1, "B1", "B");
+        var b2 = Stand(2, "B2", "B");
+
+        // Landed two hours ago with no departure: it asks for a stand from then to an hour after now.
+        var suggested = ProposalStandSuggester.Suggest([b1, b2], [], [],
+        [
+            Request("landed", null, "B", Now.AddHours(-2), Now.AddHours(1)),
+            Request("demo", "B1", "B", Now.AddMinutes(15), Now.AddHours(1)) with { Priority = true },
+        ]);
+
+        Assert.Equal(new StandSuggestion(b1.PublicId, StandSuggestionSources.Gate), suggested["demo"]);
+        Assert.Equal(new StandSuggestion(b2.PublicId, StandSuggestionSources.Free), suggested["landed"]);
+    }
+
+    [Fact]
+    public void TheDemoFlightWinsItsGateOverARealArrivalAnnouncingIt()
+    {
+        var b1 = Stand(1, "B1", "B");
+        var b2 = Stand(2, "B2", "B");
+
+        // The real arrival announces B2 and comes first; the demo flight's B2 overlaps it.
+        var suggested = ProposalStandSuggester.Suggest([b1, b2], [], [],
+        [
+            Request("real", "B2", "B", Now, Now.AddHours(1)),
+            Request("demo", "B2", "B", Now.AddMinutes(30), Now.AddHours(2)) with { Priority = true },
+        ]);
+
+        Assert.Equal(new StandSuggestion(b2.PublicId, StandSuggestionSources.Gate), suggested["demo"]);
+        Assert.Equal(new StandSuggestion(b1.PublicId, StandSuggestionSources.Free), suggested["real"]);
+
+        // An arrival announcing a gate also keeps it from an earlier arrival without one.
+        var announced = ProposalStandSuggester.Suggest([b1, b2], [], [],
+        [
+            Request("gateless", null, "B", Now, Now.AddHours(1)),
+            Request("announced", "B1", "B", Now.AddMinutes(30), Now.AddHours(2)),
+        ]);
+        Assert.Equal(new StandSuggestion(b1.PublicId, StandSuggestionSources.Gate), announced["announced"]);
+        Assert.Equal(new StandSuggestion(b2.PublicId, StandSuggestionSources.Free), announced["gateless"]);
+    }
+
+    [Fact]
+    public void AFreeStandCoveredByAnAgentForTheWholeVisitComesFirst()
+    {
+        var b1 = Stand(1, "B1", "B");
+        var b2 = Stand(2, "B2", "B");
+        var b3 = Stand(3, "B3", "B", AircraftSizeCategory.Narrowbody);
+        StandOption[] stands = [b1, b2, b3];
+        StandRequest[] requests = [Request("arrival", null, "B", Now, Now.AddHours(2))];
+
+        // Without coverage: the stand of the aircraft's size, as before.
+        Assert.Equal(b3.PublicId, ProposalStandSuggester.Suggest(stands, [], [], requests)["arrival"].StandId);
+        Assert.Equal(b3.PublicId, ProposalStandSuggester.Suggest(stands, [], [], requests, [])["arrival"].StandId);
+
+        // B2 is covered for the whole window, by two contiguous coverages: it comes before the size match.
+        CoveredStand[] covered =
+        [
+            new(b2.Id, Now.AddHours(-1), Now.AddHours(1)),
+            new(b2.Id, Now.AddHours(1), Now.AddHours(3)),
+            // B1 only for part of the visit: it does not count.
+            new(b1.Id, Now, Now.AddHours(1)),
+        ];
+        var suggested = ProposalStandSuggester.Suggest(stands, [], [], requests, covered)["arrival"];
+        Assert.Equal(new StandSuggestion(b2.PublicId, StandSuggestionSources.Free), suggested);
+
+        // Partial coverage only: the first free stand of the size, as without coverage.
+        Assert.Equal(b3.PublicId, ProposalStandSuggester.Suggest(stands, [], [], requests,
+            [new(b1.Id, Now, Now.AddHours(1)), new(b2.Id, Now.AddMinutes(30), Now.AddHours(3))])["arrival"].StandId);
+        // Coverage never overrides an announced gate that is free.
+        Assert.Equal(new StandSuggestion(b1.PublicId, StandSuggestionSources.Gate), ProposalStandSuggester.Suggest(stands,
+            [], [], [Request("arrival", "B1", "B", Now, Now.AddHours(2))], covered)["arrival"]);
+    }
+
     private static StandOption Stand(long id, string code, string terminal, AircraftSizeCategory? max = null) =>
         new(id, Guid.NewGuid(), code, terminal, max);
 

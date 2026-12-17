@@ -523,6 +523,47 @@ public sealed partial class SqlServerMigrationTests
     }
 
     /// <summary>
+    /// 17 December 2026: a real arrival of the feed without a gate, in the same terminal and earlier than the demo flight
+    /// whose window it overlaps, no longer takes the demo flight's stand (A01, the first of the terminal) through the free
+    /// suggestion: the demo flight keeps the stand OCC chose when it fired it and the real arrival gets the next free one.
+    /// </summary>
+    [Fact]
+    public async Task DemoFlightSuggestedStandIsTheChosenOneBeforeAnEarlierGatelessArrival()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var master = ResolveMasterConnection();
+        if (master is null) return;
+        await using var database = await TemporaryDatabase.CreateAsync(master, "Development", ct);
+        await using var demo = await DemoFlightsAsync(database, ct);
+        await demo.Run(async services =>
+        {
+            var sync = services.GetRequiredService<IFlightFeedSyncStore>();
+            var station = Assert.Single(await sync.ListStationsAsync(demo.Now, ct),
+                item => item.StationPublicId == SeededPujStation);
+            var origin = new FeedAirport("XQA", "XQAA", "Synthetic Origin", "Origin City", "DO", "America/Santo_Domingo",
+                18.5m, -69.5m);
+            await sync.RecordAsync(new FlightFeedCall("AeroDataBox", station, demo.Day.ToDateTime(new TimeOnly(6, 0)),
+                    demo.Day.ToDateTime(new TimeOnly(18, 0)), ProviderCallTrigger.Manual, null, demo.Now),
+                new AirportFeedResponse(ProviderCallOutcome.Succeeded, 2, 200, null,
+                [
+                    new(FlightDirection.Arrival, "ZZ771", new FeedAirline("Demo Airlines", "ZZ", null), origin, demo.Now,
+                        null, null, "Expected", null, "Airbus A320", "A", null, false, "IsOperator"),
+                ]), ct);
+            return 0;
+        });
+
+        var flight = await demo.Triggered(minutes: 8, stand: demo.Stands["A01"]);
+
+        var feed = await demo.Feed();
+        var real = feed.Single(item => item.FlightNumber == "ZZ771");
+        var arrival = feed.Single(item => item.FlightNumber == flight.ArrivalFlightNumber);
+        Assert.True(real.ScheduledAt < arrival.ScheduledAt);
+        Assert.Equal((demo.Stands["A01"], StandSuggestionSources.Gate),
+            (arrival.SuggestedStandId, arrival.SuggestedStandSource));
+        Assert.Equal((demo.Stands["A02"], StandSuggestionSources.Free), (real.SuggestedStandId, real.SuggestedStandSource));
+    }
+
+    /// <summary>
     /// The worker never writes a pair nobody imported, so the versions OCC read before the aircraft landed still import
     /// it afterwards; until then the review derives «Arrived» and the runway time from the clock. The first tick after
     /// the import stamps the landing on the proposal and on the leg.
@@ -544,6 +585,9 @@ public sealed partial class SqlServerMigrationTests
         Assert.Equal(("Expected", null, true), (read.Departure.ProviderStatus, read.Departure.RunwayAt, read.Departure.IsDemo));
         Assert.Equal((read.Departure.ProposalId, demo.AircraftType),
             (read.Arrival.SuggestedDepartureId, read.Arrival.SuggestedAircraftTypeId));
+        // The stand OCC chose when it fired the flight is the one «Importar vuelos» preselects (17 December 2026).
+        Assert.Equal((demo.Stands["A03"], StandSuggestionSources.Gate),
+            (read.Arrival.SuggestedStandId, read.Arrival.SuggestedStandSource));
 
         // The aircraft lands. The worker ticks and writes nothing: the review tells the landing from the clock.
         demo.Clock.Now = flight.TouchdownAt.AddSeconds(30);
