@@ -63,6 +63,8 @@ const UNSUPPORTED = new Set(['locked-track', 'track-to', 'scale']);
 const DEGREES_OR_RADIANS = /-(deg|rad)$/;
 const COMPRESSION = /compression/;
 const TINY = 1e-9;
+/** Parts whose sizes differ by at most this (metres) are frozen together past the contract's limits. */
+const FREEZE_TIE_M = 0.005;
 
 /** A property path as FlightGear resolves it: no leading slash, and an index [0] the same as none. */
 export const normalizeProperty = property => String(property ?? '').trim().replace(/^\/+/, '').replace(/\[0\]/g, '');
@@ -647,11 +649,14 @@ export function buildParts(pieces, animations, options = {}) {
     return { stack, entries, names, kind, size, driver: stack.driver };
   });
 
-  // The contract's limits: the smallest parts stay at rest, with the rigid airframe.
+  // The contract's limits: the smallest parts stay at rest, with the rigid airframe. Parts of the same size (within
+  // FREEZE_TIE_M: the two sides of a mirrored model) stay at rest together, so a model never moves one side only.
   const frozen = [];
   const freeze = (candidates, limit, what) => {
     if (candidates.length <= limit) return;
-    const smallest = [...candidates].sort((a, b) => a.size - b.size).slice(0, candidates.length - limit);
+    const sorted = [...candidates].sort((a, b) => a.size - b.size);
+    const cutoff = sorted[candidates.length - limit - 1].size + FREEZE_TIE_M;
+    const smallest = sorted.filter(part => part.size <= cutoff);
     for (const part of smallest) {
       frozen.push({ name: part.names[0], objects: part.names, driver: part.driver, sizeM: round(part.size, 3),
         why: `more than ${limit} ${what}` });

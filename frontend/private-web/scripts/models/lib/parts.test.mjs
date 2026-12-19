@@ -288,6 +288,18 @@ describe('buildParts', () => {
       why: 'more than 2 parts' }]);
   });
 
+  it('keeps both sides of a mirrored pair at rest when the limit falls between them', () => {
+    const pieces = [
+      box('RodL', 'RodL', [-5, 0, 0], [-4.9, 0.1, 0.1]), box('RodR', 'RodR', [4.9, 0, 0], [5, 0.1, 0.1]),
+      box('SpoilerL', 'SpoilerL', [-6, 0, 0], [-4, 1, 0.1]), box('SpoilerR', 'SpoilerR', [4, 0, 0], [6, 1, 0.1]),
+    ];
+    const animations = pieces.map((piece, i) => animation({ type: 'rotate', objects: [piece.name],
+      property: `controls/flight/spoiler-${i}`, factor: 40, center: [i, 0, 0], axis: [0, 1, 0] }));
+    const { parts, report } = buildParts(pieces, animations, { maxParts: 3 });
+    expect(parts.map(p => p.name)).toEqual(['SpoilerL', 'SpoilerR']);
+    expect(report.frozen.map(f => f.name).sort()).toEqual(['RodL', 'RodR']);
+  });
+
   it('follows Nasal and multiplayer properties only through the recipe, and warns of a spoiler in degrees', () => {
     const pieces = [box('FlapL1', 'FlapL1', [0, 0, 0], [1, 1, 1]), box('SpoilerL1', 'SpoilerL1', [0, 2, 0], [1, 3, 1])];
     const animations = [
