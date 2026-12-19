@@ -476,11 +476,12 @@ export function curate(pieces, recipe = {}) {
   result.forEach((piece, i) => {
     if (piece.keep !== false) return;
     const incoming = pieces[i].indices.length / 3;
-    const entry = (byReason[piece.reason] ??= { pieces: 0, triangles: 0, names: [] });
+    const entry = (byReason[piece.reason] ??= { pieces: 0, triangles: 0, names: [], piecesByName: {} });
     entry.pieces += 1;
     entry.triangles += incoming;
     droppedTriangles += incoming;
     if (!entry.names.includes(piece.name)) entry.names.push(piece.name);
+    entry.piecesByName[piece.name] = (entry.piecesByName[piece.name] ?? 0) + 1;
   });
   const kept = result.filter(piece => piece.keep !== false);
   const dropped = result.filter(piece => piece.keep === false);
@@ -517,6 +518,28 @@ const WHY = Object.freeze({
   [REASONS.duplicate]: ['repetida', 'repetidas'],
   [REASONS.tiny]: ['de menos de {size} cm'],
 });
+// What hid a piece in FlightGear (lib/fgsource.mjs: `fg:` and objectStates' `hiddenBy`, joined by «; »), in Spanish.
+function fgCause(cause) {
+  let match = /^animation (\d+): select without condition$/.exec(cause);
+  if (match) return `la animación select n.º ${match[1]} del modelo, sin condición`;
+  match = /^animation (\d+): ([\w-]+)$/.exec(cause);
+  if (match) return `la animación ${match[2]} n.º ${match[1]} del modelo`;
+  match = /^instance (.+)$/.exec(cause);
+  if (match) return `la instancia ${match[1]}, que no se muestra`;
+  return `«${cause}»`;
+}
+
+// Why a rule dropped its pieces, for one piece and for several: WHY's, a FlightGear one, or the rule's own name.
+function whyOf(reason) {
+  if (WHY[reason]) return WHY[reason];
+  if (reason.startsWith('fg:')) {
+    const causes = reason.slice(3).split('; ').filter(cause => cause && cause !== 'hidden').map(fgCause);
+    const by = causes.length > 0 ? ` (${causes.join('; ')})` : '';
+    return [`oculta en FlightGear con los valores que fija la receta${by}`,
+      `ocultas en FlightGear con los valores que fija la receta${by}`];
+  }
+  return [`por la regla «${reason}»`];
+}
 const cm = metres => (metres * 100).toLocaleString('es', { maximumFractionDigits: 1 });
 // «Quitado 1 triángulo degenerado», «Quitados 29 triángulos degenerados» (words.mjs speaks of pieces, feminine).
 const removedTriangles = (n, one, many) => `${n === 1 ? 'Quitado' : 'Quitados'} ${n} `
@@ -532,11 +555,17 @@ export function curationNotes({ stats }, { maxNames = 12 } = {}) {
   for (const reason of reasons) {
     const entry = stats.byReason[reason];
     if (!entry) continue;
-    const [one, many = one] = WHY[reason] ?? [`(${reason})`];
+    const [one, many = one] = whyOf(reason);
     const why = (entry.pieces === 1 ? one : many).replace('{size}', cm(stats.settings?.minSizeM ?? 0.04));
-    const more = entry.names.length > maxNames ? ` y ${counted(entry.names.length - maxNames, 'otra', 'otras')}` : '';
+    // Several pieces may share a name: each name says how many it stands for, and the rest is counted in pieces, so
+    // the list adds up to the pieces of the sentence.
+    const piecesOf = name => entry.piecesByName?.[name] ?? 1;
+    const shown = entry.names.slice(0, maxNames);
+    const rest = entry.pieces - shown.reduce((sum, name) => sum + piecesOf(name), 0);
+    const names = shown.map(name => (piecesOf(name) > 1 ? `${name} (${counted(piecesOf(name), 'pieza', 'piezas')})` : name));
+    const more = rest > 0 ? ` y ${counted(rest, 'pieza más', 'piezas más')}` : '';
     notes.push(`${removed(entry.pieces, 'pieza', 'piezas')} ${why} (${counted(entry.triangles, 'triángulo', 'triángulos')})`
-      + `: ${entry.names.slice(0, maxNames).join(', ')}${more}.`);
+      + `: ${names.join(', ')}${more}.`);
   }
   if (stats.degenerateTriangles > 0) {
     notes.push(`${removedTriangles(stats.degenerateTriangles, 'degenerado', 'degenerados')} (sin área o con dos esquinas `

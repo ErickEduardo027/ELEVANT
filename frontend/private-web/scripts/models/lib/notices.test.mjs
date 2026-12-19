@@ -59,7 +59,7 @@ describe('the v2 notices of a model folder (Modelos 3D v2)', () => {
       '- Procedencia aguas arriba: [FGMEMBERS/777](https://github.com/FGMEMBERS/777).',
       '- Licencia: GPL-2.0-or-later, según el `LICENSE` y el `777-set.xml` del repositorio.',
       '### 2. `tren`: FGMEMBERS/777',
-      '- Licencia: GPL-2.0-or-later.',
+      '- Licencia: GPL-2.0-or-later; evidencia: El archivo dice: GPL-2.0-or-later.',
       '- 2026-12-16: Convertido del AC3D de FlightGear al marco de los mapas.',
       '- 2026-12-17: Otro cambio.',
       '- Piezas: 509 en las fuentes, 476 en el modelo.',
@@ -72,6 +72,18 @@ describe('the v2 notices of a model folder (Modelos 3D v2)', () => {
     const second = text.slice(text.indexOf('### 2.'), text.indexOf('## Cambios'));
     expect(second).not.toContain('aguas arriba');
     expect(text.endsWith('ni marcas de ninguna aerolínea ni fabricante.\n')).toBe(true);
+  });
+
+  it('writes the evidence of a source\'s licence on its «Licencia» line, path, line and quote', () => {
+    const evidenced = sources();
+    evidenced[1] = { ...evidenced[1], licence: 'GPL-2.0-only', licenceEvidence: {
+      path: 'README.copyright.md', line: 3,
+      quote: 'under the terms of version 2 of the\nGNU General Public License',
+    } };
+    evidenced[0] = { ...evidenced[0], licence: 'GPL-2.0-only' };
+    const text = noticeMarkdown({ ...model(), licence: 'GPL-2.0-only', sources: evidenced });
+    expect(text.split('\n')).toContain('- Licencia: GPL-2.0-only; evidencia: `README.copyright.md`, línea 3: '
+      + '«under the terms of version 2 of the GNU General Public License».');
   });
 
   it('names a proxy model and says when the app draws nothing of its own', () => {

@@ -174,6 +174,20 @@ export function sourceFileLayout(repository, commit, filePath) {
   return `${repository.replace('/', '__')}/${commit}/${filePath}`;
 }
 
+// What a source's licenceEvidence says, for its «Licencia» line: a text as written (without a final period), or
+// `{ path | file, line?, quote?, licence? }` as `path`, línea N: «quote» (the quote on one line).
+function evidenceText(evidence) {
+  if (evidence === undefined || evidence === null) return '';
+  if (typeof evidence === 'string') return evidence.trim().replace(/\.$/, '');
+  const where = evidence.path ?? evidence.file;
+  const quote = typeof evidence.quote === 'string' ? evidence.quote.replace(/\s+/g, ' ').trim() : '';
+  const said = [
+    where ? `\`${where}\`${Number.isInteger(evidence.line) ? `, línea ${evidence.line}` : ''}` : '',
+    quote ? `«${quote}»` : '',
+  ].filter(Boolean).join(': ');
+  return said || (evidence.licence ?? evidence.spdx ?? '');
+}
+
 // A v2 source as the notices need it, or an Error naming what is missing.
 function checkSource(source, index) {
   const where = `notices: source ${index + 1}`;
@@ -281,7 +295,8 @@ export function noticeMarkdown({ icao, name, proxy = false, proxyNote, licence, 
   const sourceLines = sources.flatMap((source, i) => {
     const repository = `[${source.repository}](https://github.com/${source.repository})`;
     const own = effectiveLicence([source]);
-    const note = source.licenceNote ? `, ${source.licenceNote}` : '';
+    const evidence = evidenceText(source.licenceEvidence);
+    const note = `${source.licenceNote ? `, ${source.licenceNote}` : ''}${evidence ? `; evidencia: ${evidence}` : ''}`;
     const upstream = source.upstream
       ? [`- Procedencia aguas arriba: ${GITHUB_REPOSITORY.test(source.upstream)
         ? `[${source.upstream}](https://github.com/${source.upstream})` : source.upstream}.`]

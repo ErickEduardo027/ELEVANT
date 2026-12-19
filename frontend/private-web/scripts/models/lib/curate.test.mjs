@@ -166,7 +166,8 @@ describe('curation by names, materials and recipe (curate.mjs, rules 0–2)', ()
   it('leaves a piece that came in dropped as it came', () => {
     const result = curate([dropPiece(piece('gear.select'), 'fg:select'), piece('Object.1', { at: [3, 0, 0] })]);
     expect(outcome(result)).toEqual([['gear.select', false, 'fg:select'], ['Object.1', true, null]]);
-    expect(result.stats.byReason['fg:select']).toEqual({ pieces: 1, triangles: 12, names: ['gear.select'] });
+    expect(result.stats.byReason['fg:select'])
+      .toEqual({ pieces: 1, triangles: 12, names: ['gear.select'], piecesByName: { 'gear.select': 1 } });
   });
 });
 
@@ -212,7 +213,8 @@ describe('the hull (curate.mjs, rule 3)', () => {
     expect(result.dropped.map(p => [p.name, p.reason])).toEqual([
       ['Object.box', REASONS.hull], ['Object.doorway', REASONS.hull],
     ]);
-    expect(result.stats.byReason[REASONS.hull]).toEqual({ pieces: 2, triangles: 24, names: ['Object.box', 'Object.doorway'] });
+    expect(result.stats.byReason[REASONS.hull]).toEqual({ pieces: 2, triangles: 24, names: ['Object.box', 'Object.doorway'],
+      piecesByName: { 'Object.box': 1, 'Object.doorway': 1 } });
     const { axisZM, radiusM, halfWidthM, noseYM, tailYM } = result.fuselage;
     expect(axisZM).toBeCloseTo(0, 1);
     expect(radiusM).toBeCloseTo(2, 1);
@@ -305,10 +307,31 @@ describe('the curation stats and the NOTICE (curate.mjs)', () => {
       'Quitado 1 triángulo repetido de las piezas que quedan.',
     ]);
     expect(curationNotes(result, { maxNames: 1 })[3])
-      .toBe('Quitadas 2 piezas de menos de 4 cm (24 triángulos): Object.bolt y 1 otra.');
+      .toBe('Quitadas 2 piezas de menos de 4 cm (24 triángulos): Object.bolt y 1 pieza más.');
     expect(curationNotes({
       stats: { byReason: { 'fg:select': { pieces: 1, triangles: 4, names: ['gear.select'] } }, degenerateTriangles: 0,
         duplicateTriangles: 0 },
-    })).toEqual(['Quitada 1 pieza (fg:select) (4 triángulos): gear.select.']);
+    })).toEqual(['Quitada 1 pieza oculta en FlightGear con los valores que fija la receta («select») (4 triángulos): '
+      + 'gear.select.']);
+  });
+
+  it('counts the pieces behind each name, never the names, and says in Spanish what hid them in FlightGear', () => {
+    const stats = {
+      byReason: {
+        [REASONS.exclude]: { pieces: 6, triangles: 60, names: ['A', 'B', 'C'], piecesByName: { A: 3, B: 1, C: 2 } },
+        'fg:animation 17: select': { pieces: 3, triangles: 9, names: ['Flap'], piecesByName: { Flap: 3 } },
+        'fg:instance 4; animation 9: select without condition': { pieces: 1, triangles: 2, names: ['X'] },
+        other: { pieces: 2, triangles: 4, names: ['Y'], piecesByName: { Y: 2 } },
+      },
+      degenerateTriangles: 0, duplicateTriangles: 0,
+    };
+    expect(curationNotes({ stats }, { maxNames: 2 })).toEqual([
+      'Quitadas 6 piezas excluidas por la receta (60 triángulos): A (3 piezas), B y 2 piezas más.',
+      'Quitadas 3 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 17 del '
+        + 'modelo) (9 triángulos): Flap (3 piezas).',
+      'Quitada 1 pieza oculta en FlightGear con los valores que fija la receta (la instancia 4, que no se muestra; la '
+        + 'animación select n.º 9 del modelo, sin condición) (2 triángulos): X.',
+      'Quitadas 2 piezas por la regla «other» (4 triángulos): Y (2 piezas).',
+    ]);
   });
 });
