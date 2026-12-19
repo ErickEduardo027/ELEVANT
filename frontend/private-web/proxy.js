@@ -23,6 +23,8 @@ export function proxy(request) {
   return response;
 }
 
+// /models (the 3D models, their notices and the livery logos) is static data with its own headers (next.config.mjs):
+// the proxy's no-store would keep a browser from caching even the GLBs named by their content.
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|assets/|brand/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|assets/|brand/|models/).*)'],
 };
