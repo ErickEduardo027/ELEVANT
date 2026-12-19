@@ -730,17 +730,22 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
  * `fuselageDiameterM`, or `rayLength`) and L1 from it. The hero is l2, cut into primitives, only when the curated
  * pieces have more triangles than L1 may (the contract: else L1 is the model and the folder has no l2). Options:
  * `lengthM`, `workers` (lib/ao.mjs bakeAo) and `extrasBytes` (what asset.extras.occ weighs in UTF-8; reserveBytes);
- * the budgets are the contract's. Returns `{ l2: mesh | null, l1: mesh, stats: { hero, l2 | null, l1 } }`, each mesh
- * one lib/glb.mjs writes.
+ * the budgets are the contract's. Returns `{ l2: mesh | null, l1: mesh, stats: { hero, l2 | null, l1 }, timings: {
+ * heroMs, aoMs, l1Ms } }`, each mesh one lib/glb.mjs writes; the timings are for the build's log, never its files.
  */
 export async function buildLevels(pieces, { fuselageDiameterM, rayLength, lengthM, workers,
   extrasBytes = LEVEL_SETTINGS.extrasBytes } = {}) {
   const rayLengthM = rayLength ?? aoRayLength(fuselageDiameterM);
+  const clock = [performance.now()];
   const hero = await buildHero(pieces, { lengthM, reserve: reserveBytes('l2', extrasBytes) });
+  clock.push(performance.now());
   const ao = await bakeAo({ positions: hero.mesh.positions, normals: hero.mesh.normals, indices: hero.mesh.indices,
     rayLength: rayLengthM, ...(workers === undefined ? {} : { workers }) });
+  clock.push(performance.now());
   for (let v = 0; v < ao.length; v += 1) hero.mesh.detail[v * 4] = ao[v];
   const l1 = await buildL1(hero, { lengthM: hero.stats.lengthM, reserve: reserveBytes('l1', extrasBytes) });
+  clock.push(performance.now());
+  const [heroMs, aoMs, l1Ms] = [1, 2, 3].map(i => Math.round(clock[i] - clock[i - 1]));
   const withL2 = hero.stats.sourceTriangles > LEVEL_LIMITS.l1.triangles
     && hero.mesh.indices.length / 3 > LEVEL_LIMITS.l1.triangles;
   const l2 = withL2 ? partitionPrimitives(hero.mesh) : null;
@@ -752,6 +757,7 @@ export async function buildLevels(pieces, { fuselageDiameterM, rayLength, length
         estimatedBytes: estimateGlbBytes(l2, reserveBytes('l2', extrasBytes)) },
       l1: { ...l1.stats, primitives: 1, ao: aoSummary(l1.mesh.detail) },
     },
+    timings: { heroMs, aoMs, l1Ms },
   };
 }
 

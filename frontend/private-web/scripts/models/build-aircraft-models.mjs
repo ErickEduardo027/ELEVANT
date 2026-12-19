@@ -145,6 +145,13 @@ function fgModel(recipe, spec, sources) {
   };
 }
 
+// How many items of a list fall under each key, in the order the keys first appear.
+function tallyBy(items, keyOf) {
+  const counts = {};
+  for (const item of items) counts[keyOf(item)] = (counts[keyOf(item)] ?? 0) + 1;
+  return counts;
+}
+
 // ── Inspection ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function inspectTable(icao, pieces, dropped, parts) {
@@ -207,6 +214,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const spec = AIRCRAFT_TYPES[icao];
   if (!spec) throw new Error(`${icao}: no row in types.js`);
   const sources = openSources(sourcesDir, pins);
+  const readStarted = performance.now();
   const model = recipe.kind === 'legacy' ? await legacyModel(recipe, spec, sources, io) : fgModel(recipe, spec, sources);
 
   // The frame of the livery, measured on the body (no gear), and the cabin's doors in it.
@@ -215,6 +223,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const doors = cabinDoorsInFrame(cabinLayoutFor(icao), frame.fuselage, { lengthM: spec.lengthM })
     .filter(door => door.yM > frame.fuselage.tailYM && door.yM < frame.fuselage.noseYM);
   const pieces = model.makePieces(frame.fuselage);
+  const readMs = Math.round(performance.now() - readStarted);
   for (const warning of model.warnings ?? []) log(`${icao}: aviso: ${warning}`);
   if (inspect) {
     log(inspectTable(icao, pieces, model.dropped, model.parts));
@@ -233,6 +242,11 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const levels = await buildLevels(pieces, {
     fuselageDiameterM: spec.fuselageDiaM, lengthM: box.max[1] - box.min[1], workers, extrasBytes,
   });
+  // Times and counts for the log only (never in the files, which stay deterministic).
+  const seconds = ms => `${(ms / 1000).toFixed(1)} s`;
+  const byDriver = Object.entries(tallyBy(model.parts, part => part.driver)).map(([d, n]) => `${d} ${n}`).join(', ');
+  log(`${icao}: tiempos: fuentes, curado y partes ${seconds(readMs)}; héroe ${seconds(levels.timings.heroMs)}; oclusión `
+    + `${seconds(levels.timings.aoMs)}; l1 ${seconds(levels.timings.l1Ms)}. Partes por driver: ${byDriver || 'ninguna'}`);
 
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
