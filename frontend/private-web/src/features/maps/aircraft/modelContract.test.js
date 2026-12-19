@@ -426,19 +426,33 @@ describe('the model contract v2: asset.extras.occ', () => {
     })).toEqual([]);
   });
 
-  it('places at most 32 lights of known kinds; the directed ones with a direction and a cone', () => {
+  it('places at most 32 lights of known kinds, any of them with an optional direction and cone', () => {
     const nav = { kind: 'beacon-top', pos: [0, 0, 5.2], part: 0 };
     expect(check(extras => { extras.lights = Array.from({ length: 33 }, () => clone(nav)); }))
       .toEqual(['occ.lights: 33 lights, more than 32']);
     expect(check(extras => { extras.lights = Array.from({ length: 32 }, () => clone(nav)); })).toEqual([]);
     expect(check(extras => { extras.lights[0].kind = 'searchlight'; })).toEqual([expect.stringMatching(/^occ\.lights\[0\]\.kind:/)]);
-    expect(check(extras => { extras.lights[0] = { kind: 'landing-left', pos: [-5, 2, 2], part: 1 }; })).toEqual([
-      'occ.lights[0].dir: is missing', 'occ.lights[0].coneDeg: is missing',
-    ]);
+    // A landing light without its beam, a navigation light with its sector: both are in the contract.
+    expect(check(extras => { extras.lights[0] = { kind: 'landing-left', pos: [-5, 2, 2], part: 1 }; })).toEqual([]);
+    expect(check(extras => {
+      extras.lights[0] = { kind: 'nav-left', pos: [-5, 2, 2], dir: [-1, 0, 0], coneDeg: 110, part: 0 };
+    })).toEqual([]);
     expect(check(extras => {
       extras.lights[0] = { kind: 'taxi', pos: [0, 15, 1.2], dir: [0, 1, 0], coneDeg: 40, part: 1 };
     })).toEqual([]);
-    expect(check(extras => { extras.lights[0].dir = [0, 1, 0]; })).toEqual(['occ.lights[0].dir: is not part of the contract']);
+    expect(check(extras => { extras.lights[0].dir = [0, 1, 0]; })).toEqual([]);
+    expect(check(extras => { extras.lights[0].coneDeg = 180; })).toEqual([]);
+    // Given, they must be valid.
+    expect(check(extras => { extras.lights[0].dir = [0, 2, 0]; }))
+      .toEqual([expect.stringMatching(/^occ\.lights\[0\]\.dir: must be a unit vector/)]);
+    expect(check(extras => { extras.lights[0].dir = null; }))
+      .toEqual([expect.stringMatching(/^occ\.lights\[0\]\.dir: must be a unit vector/)]);
+    for (const coneDeg of [0, -10, 181, Number.NaN, '40', null]) {
+      expect(check(extras => { extras.lights[0].coneDeg = coneDeg; }), String(coneDeg))
+        .toEqual(['occ.lights[0].coneDeg: must be more than 0 and at most 180']);
+    }
+    expect(check(extras => { extras.lights[0].colour = 'red'; }))
+      .toEqual(['occ.lights[0].colour: is not part of the contract']);
     expect(check(extras => { extras.lights[0].part = 3; })).toEqual(['occ.lights[0].part: a light does not ride a spinning part']);
     expect(check(extras => { extras.lights[0].part = 9; })).toEqual(['occ.lights[0].part: 9 is not one of the parts']);
   });

@@ -244,7 +244,7 @@ export const MAX_BLADES = 64;
 
 const REST_TOLERANCE = 1e-6;
 const LIGHT_KEYS = Object.freeze(['kind', 'pos', 'part']);
-const DIRECTED_LIGHT_KEYS = Object.freeze(['kind', 'pos', 'dir', 'coneDeg', 'part']);
+const LIGHT_OPTIONAL_KEYS = Object.freeze(['dir', 'coneDeg']);
 const PART_KEYS = Object.freeze(['id', 'name', 'kind', 'driver', 'chain']);
 const SPIN_PART_KEYS = Object.freeze(['id', 'name', 'kind', 'driver', 'pivot', 'axis', 'blades']);
 const STEP_KEYS = Object.freeze(['op', 'pivot', 'axis', 'keys']);
@@ -334,18 +334,13 @@ export function transformPoint(matrix, [x, y, z]) {
 // ---------------------------------------------------------------------------------------------------------------------
 // The lights and the cabin.
 
-/** The kinds of light a model may place. */
+/**
+ * The kinds of light a model may place. A light is `{ kind, pos, dir?, coneDeg?, part }`: any kind may carry `dir` (a
+ * unit vector, where it shines) and `coneDeg` (the full angle of its cone or sector, more than 0 and at most 180), a
+ * landing light its beam, a navigation light its sector; without them its kind says how it shines.
+ */
 export const LIGHT_KINDS = Object.freeze([
   'nav-left', 'nav-right', 'nav-tail', 'beacon-top', 'beacon-bottom', 'strobe-left', 'strobe-right', 'strobe-tail',
-  'landing-left', 'landing-right', 'landing-nose', 'taxi', 'turnoff-left', 'turnoff-right', 'logo-left', 'logo-right',
-  'wing-left', 'wing-right',
-]);
-
-/**
- * The lights that shine one way: they carry `dir` (a unit vector) and `coneDeg` (the full angle of their cone). The
- * others (navigation, beacons, strobes) carry neither: their kind says how they shine.
- */
-export const DIRECTED_LIGHT_KINDS = Object.freeze([
   'landing-left', 'landing-right', 'landing-nose', 'taxi', 'turnoff-left', 'turnoff-right', 'logo-left', 'logo-right',
   'wing-left', 'wing-right',
 ]);
@@ -584,15 +579,15 @@ function validateLights(lights, path, parts, errors) {
   if (lights.length > maxLights) errors.push(`${path}: ${lights.length} lights, more than ${maxLights}`);
   lights.forEach((light, i) => {
     const where = `${path}[${i}]`;
-    const directed = isObject(light) && DIRECTED_LIGHT_KINDS.includes(light.kind);
-    if (!checkKeys(errors, where, light, directed ? DIRECTED_LIGHT_KEYS : LIGHT_KEYS)) return;
+    if (!checkKeys(errors, where, light, LIGHT_KEYS, LIGHT_OPTIONAL_KEYS)) return;
     if (!LIGHT_KINDS.includes(light.kind)) errors.push(`${where}.kind: must be one of ${LIGHT_KINDS.join(', ')}`);
     if (!isVec3(light.pos)) errors.push(`${where}.pos: must be three finite numbers`);
-    if (directed) {
-      if (!isUnitVec3(light.dir)) errors.push(`${where}.dir: must be a unit vector (±${UNIT_AXIS_TOLERANCE})`);
-      if (!(isFiniteNumber(light.coneDeg) && light.coneDeg > 0 && light.coneDeg <= 180)) {
-        errors.push(`${where}.coneDeg: must be more than 0 and at most 180`);
-      }
+    if (Object.hasOwn(light, 'dir') && !isUnitVec3(light.dir)) {
+      errors.push(`${where}.dir: must be a unit vector (±${UNIT_AXIS_TOLERANCE})`);
+    }
+    const cone = light.coneDeg;
+    if (Object.hasOwn(light, 'coneDeg') && !(isFiniteNumber(cone) && cone > 0 && cone <= 180)) {
+      errors.push(`${where}.coneDeg: must be more than 0 and at most 180`);
     }
     if (!isInteger(light.part, 0, maxParts)) {
       errors.push(`${where}.part: must be 0 (rigid) or a part id from 1 to ${maxParts}`);
@@ -644,8 +639,8 @@ export function modelExtrasOf(json) {
  * The errors of a model's asset.extras.occ (none: []): schema 2; `type` and `level` those of the file (when given);
  * the frame complete and finite; at most 63 parts with ids 1–63, each with a driver its kind allows, a chain of at
  * most 4 steps of unit axes and at most 16 keys with t in [0, 1] strictly increasing and 0 at rest, or (spinning, at
- * most 12) a pivot, a unit axis and blades; at most 32 lights of known kinds, on a rigid or a moving part; the cabin's
- * doors on L or R, inside the fuselage.
+ * most 12) a pivot, a unit axis and blades; at most 32 lights of known kinds, on a rigid or a moving part, with a
+ * unit direction and a cone in (0, 180] where they give them; the cabin's doors on L or R, inside the fuselage.
  */
 export function validateModelExtras(extras, { type, level } = {}) {
   const errors = [];
