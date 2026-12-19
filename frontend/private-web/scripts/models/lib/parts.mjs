@@ -458,9 +458,14 @@ const describeAnimation = (animation, index) => `${animation.xml}#${animation.or
  * `{ animation, center, axis }` with the centre and axis SimGear reads in the frame of the node it wraps
  * (placeAnimation); by default animationStack nests them from the pieces' paths and the animations' objects.
  *
- * Returns `{ pieces, parts, report, errors }`: new pieces posed at rest with their part ids (the input is untouched),
- * the contract's parts by id, what was made, baked, ignored and frozen and why, and the readable faults that must stop
- * the build (empty when none).
+ * `extraStacks`, a list of stacks given as `stacks` gives them, are things that are not pieces (lights) but must be
+ * posed as the pieces are.
+ *
+ * Returns `{ pieces, parts, extra, report, errors }`: new pieces posed at rest with their part ids (the input is
+ * untouched), the contract's parts by id, for every extra stack `{ matrix, part }` (the static pose its pieces would
+ * get, baked steps and the rest pose of its chain, a partsMath column-major matrix; and the id of the part with its
+ * very chain, or 0 when it has none or that part was frozen), what was made, baked, ignored and frozen and why, and
+ * the readable faults that must stop the build (empty when none).
  */
 export function buildParts(pieces, animations, options = {}) {
   const { recipe = {}, maxParts = MAX_PARTS, maxSpinning = MAX_SPINNING } = options;
@@ -525,27 +530,28 @@ export function buildParts(pieces, animations, options = {}) {
   }
 
   // The animations above a piece, innermost first, each with the centre and axis it is read with.
-  const aboveOf = (piece, i) => {
-    const given = options.stacks ? options.stacks(piece, i) : [...animationStack(piece, animations)].reverse();
-    if (!Array.isArray(given)) throw new Error(`parts: options.stacks gave no list for ${piece.name}`);
+  const readAbove = (given, what, option) => {
+    if (!Array.isArray(given)) throw new Error(`parts: options.${option} gave no list for ${what}`);
     return given.map(item => {
       const index = typeof item === 'number' ? item : item?.animation;
       if (!Number.isInteger(index) || index < 0 || index >= animations.length) {
-        throw new Error(`parts: options.stacks gave ${JSON.stringify(item)} for ${piece.name}, not an animation`);
+        throw new Error(`parts: options.${option} gave ${JSON.stringify(item)} for ${what}, not an animation`);
       }
       const own = animations[index];
       return { index, center: item?.center ?? own.center ?? null, axis: item?.axis ?? own.axis ?? null };
     });
   };
+  const aboveOf = (piece, i) => readAbove(
+    options.stacks ? options.stacks(piece, i) : [...animationStack(piece, animations)].reverse(), piece.name, 'stacks');
 
-  // What every piece's stack of animations makes of it, once per distinct stack.
+  // What every stack of animations makes of what it moves, once per distinct stack.
   const stacks = new Map();
-  const stackOf = (piece, i) => {
-    const above = aboveOf(piece, i);
+  const composedOf = above => {
     const key = JSON.stringify(above);
     if (!stacks.has(key)) stacks.set(key, { key, ...composeStack(above) });
     return stacks.get(key);
   };
+  const stackOf = (piece, i) => composedOf(aboveOf(piece, i));
 
   function composeStack(above) {
     let matrix = identity4();
@@ -609,8 +615,14 @@ export function buildParts(pieces, animations, options = {}) {
     return { piece, stack, positions: transformPositions(piece.positions, stack.matrix) };
   });
 
+  // The extra stacks (options.extraStacks: lights), after the pieces' so these keep their order in the report.
+  const extraComposed = (options.extraStacks ?? [])
+    .map((given, i) => composedOf(readAbove(given, `extra stack ${i}`, 'extraStacks')));
+
   for (const stack of stacks.values()) {
     const owners = posed.filter(entry => entry.stack === stack);
+    // A stack only extra things (lights) ride speaks through the pieces of its parts, not by itself.
+    if (owners.length === 0) continue;
     const objects = [...new Set(owners.map(({ piece }) => piece.name))];
     if (stack.error) errors.push(`${objects.slice(0, 6).join(', ')}${objects.length > 6 ? '…' : ''}: ${stack.error}`);
     for (const source of stack.sources) {
@@ -692,6 +704,13 @@ export function buildParts(pieces, animations, options = {}) {
       axis: roundVector(axis, 7), blades };
   });
 
+  // An extra stack rides the part of its own signature (a part that was frozen, or none, leaves it rigid at rest).
+  const partBySignature = new Map(parts.map((part, i) => [signature(part.stack), i + 1]));
+  const extra = extraComposed.map(stack => ({
+    matrix: stack.matrix,
+    part: stack.driver && !stack.error ? partBySignature.get(signature(stack)) ?? 0 : 0,
+  }));
+
   const outPieces = posed.map(({ piece, positions, part = 0 }) => ({ ...piece, positions, part }));
   const byDriver = Object.fromEntries(DRIVERS.map(driver => [driver, contractParts.filter(p => p.driver === driver).length]));
   const listOf = map => [...map.values()].map(item => ({ ...item, objects: [...item.objects].sort() }));
@@ -709,7 +728,7 @@ export function buildParts(pieces, animations, options = {}) {
     // An animation read in several frames speaks once.
     warnings: [...new Set(warnings)],
   };
-  return { pieces: outPieces, parts: contractParts, report, errors: [...new Set(errors)] };
+  return { pieces: outPieces, parts: contractParts, extra, report, errors: [...new Set(errors)] };
 }
 
 /**

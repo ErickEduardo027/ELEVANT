@@ -2,8 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { assembleExterior } from './fgxml.mjs';
 import {
-  DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightFamily, lightsFromModel, nameWords, sideByName, withLightParts,
+  DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightFamily, lightsFromModel, nameWords, poseLights, sideByName,
+  withLightParts,
 } from './fglights.mjs';
+import { identity4, rotationAbout } from '../../../src/features/maps/aircraft/partsMath.js';
 
 const repo = files => ({ read: path => files[path] ?? null, exists: path => path in files });
 
@@ -117,6 +119,30 @@ describe('lightsFromModel', () => {
     expect(filled.find(light => light.kind === 'taxi').part).toBe(7);
     expect(filled.filter(light => light.part === 0)).toHaveLength(lights.length - 1);
     expect(() => withLightParts({ lights, details }, () => null)).toThrow(/no part/);
+  });
+
+  it('gives every light its whole stack and the instance each animation is read in', () => {
+    const rotate = exterior.animations.find(animation => animation.type === 'rotate');
+    expect(byKind.taxi.stack).toEqual([rotate.id]);
+    expect(byKind.taxi.frames).toHaveLength(1);
+    expect(byKind['nav-left']).toMatchObject({ stack: [], frames: [] });
+  });
+
+  it('poses the lights as their pieces: position and direction by the stack\'s matrix, the part of its own chain', () => {
+    // The taxi light's gear swung 90° about the trunnion (app frame: y nose; the trunnion at y 12, z 0, axis x).
+    const swing = rotationAbout([0, 12, 0], [1, 0, 0], 90);
+    const posed = poseLights({ lights, details },
+      detail => (detail.movedBy.length > 0 ? { matrix: swing, part: 5 } : { matrix: identity4(), part: 0 }));
+    const taxi = posed.find(light => light.kind === 'taxi');
+    expect(taxi.part).toBe(5);
+    close(taxi.pos, [0, 14, 0.1]);
+    const before = lights.find(light => light.kind === 'taxi');
+    close(taxi.dir, [before.dir[0], -before.dir[2], before.dir[1]]);
+    posed.forEach((light, i) => {
+      if (light.kind === 'taxi') return;
+      expect(light).toEqual(lights[i]);
+    });
+    expect(() => poseLights({ lights, details }, () => ({ matrix: identity4(), part: null }))).toThrow(/no part/);
   });
 
   it('reads light animations in the frame they sit in', () => {

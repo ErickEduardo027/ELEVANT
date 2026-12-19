@@ -44,6 +44,7 @@ function flightGearPose(piece, animations, values) {
 
 const points = positions => Array.from({ length: positions.length / 3 },
   (_, i) => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]);
+const close3 = (a, b) => a.forEach((value, i) => expect(value).toBeCloseTo(b[i], 5));
 const farthest = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1], p[2] - b[i][2])));
 
 describe('properties and recipe patterns', () => {
@@ -400,6 +401,59 @@ describe('buildParts', () => {
       { objects: ['Probe'], value: 10, output: 21, why: 'constant' },
       { objects: ['Vane'], value: 0, output: 0, why: 'expression' },
     ]);
+  });
+});
+
+describe('extra stacks (lights)', () => {
+  // One gear rotation is the only step of a cable and the outer step of a side stay (under its own inner rotation);
+  // a fixed tilt of the whole gear is baked at a value that is not zero.
+  function scene() {
+    const pieces = [
+      box('Fuselage', 'Fuselage', [-2, -20, -2], [2, 20, 2]),
+      box('Cable', 'Gear/Cable', [-4, -1.4, -3], [-3.8, -1.2, -1]),
+      box('Stay', 'Gear/Stay', [-4.2, -1.4, -3], [-4, -1.2, -1]),
+    ];
+    const animations = [
+      animation({ type: 'rotate', objects: ['Cable', 'Stay'], property: 'gear/gear[1]/position-norm',
+        table: [[0, -90], [1, 0]], center: [-3.8, -1.2, -1], axis: [0, 1, 0] }),
+      animation({ type: 'rotate', objects: ['Stay'], property: 'gear/gear[1]/position-norm',
+        table: [[0, 30], [1, 0]], center: [-4, -1.3, -2], axis: [1, 0, 0] }),
+      animation({ type: 'rotate', objects: ['Cable', 'Stay'], property: 'sim/systems/tilt', factor: 10,
+        center: [0, 0, 0], axis: [0, 1, 0] }),
+    ];
+    const stacks = [[], [0, 2], [1, 0, 2]];
+    return { pieces, animations, stacks };
+  }
+
+  it('gives a stack shared by several parts the part whose chain is its own, whatever the order of the pieces', () => {
+    for (const reverse of [false, true]) {
+      const { pieces, animations, stacks } = scene();
+      const order = reverse ? [0, 2, 1] : [0, 1, 2];
+      const built = buildParts(order.map(i => pieces[i]), animations, {
+        recipe: { bake: { 'sim/systems/tilt': 0.5 } }, stacks: (piece, i) => stacks[order[i]],
+        extraStacks: [[0, 2], [1, 0, 2], [2], []],
+      });
+      expect(built.errors).toEqual([]);
+      const partOf = name => built.pieces.find(piece => piece.name === name).part;
+      expect(partOf('Cable')).not.toBe(partOf('Stay'));
+      expect(built.extra.map(item => item.part)).toEqual([partOf('Cable'), partOf('Stay'), 0, 0]);
+    }
+  });
+
+  it('poses an extra stack as its pieces: the baked steps and the rest of the chain', () => {
+    const { pieces, animations, stacks } = scene();
+    const built = buildParts(pieces, animations, {
+      recipe: { bake: { 'sim/systems/tilt': 0.5 } }, stacks: (piece, i) => stacks[i], extraStacks: [[0, 2], [2], []],
+    });
+    // A point of the cable, carried as the cable's own corner is.
+    const corner = [-4, -1.4, -3];
+    const posed = built.pieces.find(piece => piece.name === 'Cable').positions;
+    close3(transformPoint(built.extra[0].matrix, corner), [posed[0], posed[1], posed[2]]);
+    // Baked at 5°, away from the identity; the empty stack is the identity.
+    close3(transformPoint(built.extra[1].matrix, [1, 0, 0]), transformPoint(rotationAbout([0, 0, 0], [0, 1, 0], 5), [1, 0, 0]));
+    expect(built.extra[2].matrix).toEqual(identity4());
+    // A light-only stack adds nothing to the report.
+    expect(built.report.parts).toHaveLength(2);
   });
 });
 

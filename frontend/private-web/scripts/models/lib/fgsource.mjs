@@ -2,13 +2,13 @@
 // the exterior is walked from its -set.xml as SimGear would (lib/fgxml.mjs, only pinned files, nothing executed),
 // every shown .ac read into the app's frame (lib/ac3d.mjs) with the animations above each object, then curated
 // (lib/curate.mjs), classified (lib/classes.mjs), split into moving parts (lib/parts.mjs) and its lights placed
-// (lib/fglights.mjs), each light riding the part its animations became.
+// (lib/fglights.mjs), each light posed as its pieces are and riding the part whose chain is its own.
 
 import { readAc3dPieces, readAc3dTree } from './ac3d.mjs';
 import { classifyPieces } from './classes.mjs';
 import { curate } from './curate.mjs';
 import { assembleExterior, objectStates, placeAnimation, resolveAxisObjects, transformPoint } from './fgxml.mjs';
-import { lightsFromModel, withLightParts } from './fglights.mjs';
+import { lightsFromModel, poseLights } from './fglights.mjs';
 import { buildParts } from './parts.mjs';
 
 // The pieces of one source: its exterior's shown .ac files, each piece in the app's frame with its object's stack.
@@ -76,25 +76,24 @@ export function readFgModel(recipe, sources) {
   }
   const curation = curate(all, recipe);
   const classified = classifyPieces(curation.pieces, { fuselage: curation.fuselage, overrides: recipe.overrides ?? [] });
+  // The lights are found first so that buildParts poses them with the pieces: each light's whole stack, placed as the
+  // pieces' are, gets the static pose those pieces get and rides the part whose chain is its own.
+  const found = lightsFromModel(first.exterior, { objectsOf: first.objectsOf, axisZM: curation.fuselage?.axisZM });
+  const drop = new Set(recipe.lights?.drop ?? []);
+  const kept = found.lights.map((light, i) => ({ light, detail: found.details[i] }))
+    .filter(({ light }) => !drop.has(light.kind));
+  const lightStacks = kept.map(({ detail }) => detail.stack
+    .map((id, k) => ({ animation: id, ...placeAnimation(first.exterior, id, detail.frames[k]) })));
   const built = buildParts(classified, first.exterior.animations, {
     recipe: {
       driverMap: recipe.driverMap, bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
       kinds: recipe.kinds, staticCompression: recipe.staticCompression,
     },
     stacks: (piece, i) => allStacks[i],
+    extraStacks: lightStacks,
   });
-  // A light rides the part whose chain its innermost animation became.
-  const partOfAnimation = new Map();
-  built.pieces.forEach((piece, i) => {
-    if (piece.part === 0) return;
-    for (const item of allStacks[i] ?? []) partOfAnimation.set(item.animation, piece.part);
-  });
-  const found = lightsFromModel(first.exterior, { objectsOf: first.objectsOf, axisZM: curation.fuselage?.axisZM });
-  const drop = new Set(recipe.lights?.drop ?? []);
-  const kept = found.lights.map((light, i) => ({ light, detail: found.details[i] }))
-    .filter(({ light }) => !drop.has(light.kind));
-  const lights = withLightParts({ lights: kept.map(k => k.light), details: kept.map(k => k.detail) },
-    movedBy => (movedBy ?? []).map(id => partOfAnimation.get(id)).find(Number.isInteger) ?? 0)
+  const lights = poseLights({ lights: kept.map(k => k.light), details: kept.map(k => k.detail) },
+    (detail, i) => built.extra[i])
     .map(light => (recipe.lights?.cone?.[light.kind] && light.coneDeg !== undefined
       ? { ...light, coneDeg: recipe.lights.cone[light.kind] } : light));
   const { pieces: _curated, ...curationStats } = curation;

@@ -11,9 +11,12 @@
 // (the model's, or the kind's default when the model gives none, with a note). A light is dropped when a static
 // variant hides it (a select false, an instance not shown); one whose stack has a moving animation hangs from a part:
 // its `part` is null and its details' `movedBy` lists those animations (innermost first) for the part builder
-// (withLightParts); a rigid light has part 0. Pure.
+// (poseLights, which also puts every light in the pose its pieces get); a rigid light has part 0. Pure.
 
 import { DIRECTED_LIGHT_KINDS, LIGHT_KINDS } from '../../../src/features/maps/aircraft/modelContract.js';
+import {
+  transformDirection as poseDirection, transformPoint as posePoint,
+} from '../../../src/features/maps/aircraft/partsMath.js';
 import {
   TRANSFORM_TYPES, animationStacks, headingPitchRoll, transformDirection, transformPoint, unitVector,
 } from './fgxml.mjs';
@@ -132,8 +135,10 @@ function compositorDirection(config, position) {
  * @returns {{ lights: object[], details: object[], candidates: object[], dropped: object[], unclassified: object[] }}
  *   `lights` hold exactly the contract's keys: { kind, pos, part } or, for DIRECTED_LIGHT_KINDS, { kind, pos, dir,
  *   coneDeg, part }, with part 0 (rigid) or null (moved: withLightParts fills it). `details[i]` tells of `lights[i]`:
- *   { name, family, movedBy, visible (true, or null when a state of the flight switches it), rgb?, rangeM?, via,
- *   sources, notes }.
+ *   { name, family, movedBy, stack and frames (every animation above it, innermost first, and the instance each is
+ *   read in: animationStacks), visible (true, or null when a state of the flight switches it), rgb?, rangeM?, via,
+ *   sources, notes }. Positions and directions are as the model writes them, before any animation: poseLights puts
+ *   them in the pose the pieces get.
  */
 export function lightsFromModel(model, options = {}) {
   const { mergeM = 0.3 } = options;
@@ -209,7 +214,7 @@ export function lightsFromModel(model, options = {}) {
   const dropped = [];
   const live = [];
   for (const candidate of candidates) {
-    const stack = candidate.stack ?? { stack: [], removedBy: null };
+    const stack = candidate.stack ?? { stack: [], frames: [], removedBy: null };
     const hiddenBy = [];
     let visible = true;
     if (candidate.hidden) hiddenBy.push('instance not shown');
@@ -223,7 +228,7 @@ export function lightsFromModel(model, options = {}) {
       const animation = model.animations[id];
       return TRANSFORM_TYPES.includes(animation.type) && (animation.property !== null || animation.expression);
     });
-    const item = { ...candidate, visible, movedBy };
+    const item = { ...candidate, visible, movedBy, placed: { stack: [...stack.stack], frames: [...(stack.frames ?? [])] } };
     delete item.stack;
     delete item.hidden;
     if (hiddenBy.length > 0) dropped.push({ ...item, hiddenBy });
@@ -253,7 +258,10 @@ export function lightsFromModel(model, options = {}) {
       near.rgb ??= candidate.rgb;
       near.coneDeg ??= candidate.coneDeg;
       near.rangeM ??= candidate.rangeM;
-      if (near.movedBy.length === 0 && candidate.movedBy.length > 0) near.movedBy = candidate.movedBy;
+      if (near.movedBy.length === 0 && candidate.movedBy.length > 0) {
+        near.movedBy = candidate.movedBy;
+        near.placed = candidate.placed;
+      }
       if (candidate.visible === null) near.visible = null;
       near.family ??= family;
       continue;
@@ -316,7 +324,8 @@ export function lightsFromModel(model, options = {}) {
     }
     out.part = light.movedBy.length > 0 ? null : 0;
     const detail = {
-      name: light.texts[0] ?? '', family: light.family, movedBy: light.movedBy, visible: light.visible,
+      name: light.texts[0] ?? '', family: light.family, movedBy: light.movedBy, stack: light.placed.stack,
+      frames: light.placed.frames, visible: light.visible,
       ...(light.rgb ? { rgb: light.rgb } : {}),
       ...(light.rangeM !== null && light.rangeM !== undefined ? { rangeM: light.rangeM } : {}),
       via: light.via, sources: light.sources, notes,
@@ -330,6 +339,28 @@ export function lightsFromModel(model, options = {}) {
   }
   return { lights: built.map(({ out }) => out), details: built.map(({ detail }) => detail), candidates, dropped,
     unclassified };
+}
+
+/**
+ * The lights in the pose their pieces get (lib/parts.mjs buildParts posed every piece by its baked steps and the rest
+ * of its chain): `poseOf(detail, i)` gives `{ matrix, part }` for `lights[i]`, the static pose of its stack (buildParts
+ * `extra`, a partsMath column-major matrix) and the part whose chain is its own (0 for none). Its position and
+ * direction move by that matrix; a moved light (part null) takes that part, a rigid one stays 0. Throws when a moved
+ * light is left without a valid part.
+ */
+export function poseLights({ lights, details }, poseOf) {
+  return lights.map((light, i) => {
+    const { matrix, part } = poseOf(details[i], i);
+    const out = { ...light };
+    // The identity leaves the numbers exactly as they were.
+    if (!matrix.every((value, k) => Math.abs(value - (k % 5 === 0 ? 1 : 0)) < 1e-9)) {
+      out.pos = posePoint(matrix, light.pos);
+      if (light.dir) out.dir = unitVector(poseDirection(matrix, light.dir)) ?? light.dir;
+    }
+    if (light.part !== null) return out;
+    if (!Number.isInteger(part) || part < 0 || part > 63) throw new Error(`light ${i} (${light.kind}): no part for it`);
+    return { ...out, part };
+  });
 }
 
 /**
