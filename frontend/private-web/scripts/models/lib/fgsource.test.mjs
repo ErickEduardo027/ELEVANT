@@ -1,0 +1,197 @@
+// @vitest-environment node
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
+import { readFgModel } from './fgsource.mjs';
+import { sourceFileLayout } from './notices.mjs';
+import { openSources, readPins } from './sources.mjs';
+
+// A pinned FlightGear aircraft written to a temporary sources folder (the layout of fetch-aircraft-sources.mjs), read
+// end to end by readFgModel through openSources: the -set.xml, its model XML and AC3D, the gear's animations and a
+// light under them.
+
+const REPO = 'owner/plane';
+const COMMIT = 'a'.repeat(40);
+
+// An AC3D world of triangulated objects, each `{ name, vertices: [[x, y, z]] (AC3D frame), triangles: [[a, b, c]] }`.
+function ac3d(objects) {
+  const lines = ['AC3Db', 'MATERIAL "paint" rgb 0.8 0.8 0.8  amb 0.8 0.8 0.8  emis 0 0 0  spec 0 0 0  shi 0 trans 0',
+    'OBJECT world', `kids ${objects.length}`];
+  for (const object of objects) {
+    lines.push('OBJECT poly', `name "${object.name}"`, `numvert ${object.vertices.length}`,
+      ...object.vertices.map(v => v.join(' ')), `numsurf ${object.triangles.length}`);
+    for (const triangle of object.triangles) {
+      lines.push('SURF 0x10', 'mat 0', 'refs 3', ...triangle.map(i => `${i} 0 0`));
+    }
+    lines.push('kids 0');
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+// A box between two AC3D corners: 8 vertices, 12 triangles facing out.
+function box(name, [x0, y0, z0], [x1, y1, z1]) {
+  return {
+    name,
+    vertices: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1],
+      [x0, y1, z1]],
+    triangles: [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7],
+      [2, 7, 6], [3, 0, 4], [3, 4, 7]],
+  };
+}
+
+// The fuselage: a closed tube along AC3D x (the app's y) from −10 to 10 m, radius 2 m.
+function tube(name) {
+  const sides = 24;
+  const rings = 21;
+  const vertices = [];
+  for (let r = 0; r < rings; r += 1) {
+    for (let s = 0; s < sides; s += 1) {
+      const angle = (2 * Math.PI * s) / sides;
+      vertices.push([-10 + r, 2 * Math.cos(angle), 2 * Math.sin(angle)].map(v => Number(v.toFixed(6))));
+    }
+  }
+  const triangles = [];
+  for (let r = 0; r < rings - 1; r += 1) {
+    for (let s = 0; s < sides; s += 1) {
+      const a = r * sides + s;
+      const b = r * sides + ((s + 1) % sides);
+      triangles.push([a, b, b + sides], [a, b + sides, a + sides]);
+    }
+  }
+  return { name, vertices, triangles };
+}
+
+// The gear leg is modelled retracted, along FlightGear x from −5 to −3 m under the fuselage (z −2 m); a strut beside it
+// shares the leg's rotate but turns first by a rotate of its own. The taxi light hangs at the leg's end and only the
+// shared rotate moves it. Gear down (at rest) is 90° of that rotate: the leg, the strut and the light are posed.
+const FILES = {
+  'Pl-set.xml': '<PropertyList><sim><model><path>Aircraft/Pl/Models/plane.xml</path></model></sim></PropertyList>',
+  'Models/plane.xml': `<PropertyList>
+    <path>plane.ac</path>
+    <model><name>TaxiLight</name><path>Lights/taxi.xml</path><offsets><x-m>-3</x-m><z-m>-2</z-m></offsets></model>
+    <animation><type>rotate</type><object-name>Strut</object-name>
+      <property>gear/gear[0]/position-norm</property><factor>20</factor>
+      <center><x-m>-4</x-m><z-m>-2</z-m></center><axis><y>1</y></axis></animation>
+    <animation><type>rotate</type><object-name>LegL</object-name><object-name>Strut</object-name>
+      <object-name>TaxiLight</object-name>
+      <property>gear/gear[0]/position-norm</property><factor>90</factor>
+      <center><x-m>-5</x-m><z-m>-2</z-m></center><axis><y>1</y></axis></animation>
+  </PropertyList>`,
+  'Models/plane.ac': ac3d([
+    tube('Fuselage'),
+    box('LegL', [-5, -2.15, -0.15], [-3, -1.85, 0.15]),
+    box('Strut', [-4.6, -2.15, 0.35], [-3.4, -1.95, 0.55]),
+  ]),
+  'Models/Lights/taxi.xml': '<PropertyList><path>taxi.ac</path></PropertyList>',
+  'Models/Lights/taxi.ac': 'AC3Db\n',
+  LICENSE: 'GNU GENERAL PUBLIC LICENSE\n',
+};
+
+const RECIPE = {
+  kind: 'fg', icao: 'TEST', name: 'Test plane', gear: 'model', cabin: { source: 'tabla' },
+  sources: [{ role: 'model', repo: REPO, set: 'Pl-set.xml', licence: 'GPL-2.0-or-later', authors: ['Someone'],
+    upstream: null, files: ['LICENSE'] }],
+};
+
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const pinsOf = files => readPins({
+  schema: 2,
+  repositories: [{
+    repo: REPO, commit: COMMIT,
+    files: Object.entries(files).map(([file, text]) => ({
+      path: file, role: 'model', bytes: Buffer.byteLength(text), sha256: sha256(text), licence: 'GPL-2.0-or-later',
+      authors: 'Someone',
+    })),
+  }],
+});
+
+// AC3D → app: (−z, −x, y).
+const acToApp = ([x, y, z]) => [-z, -x, y];
+
+let root;
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'elevant-fgsource-'));
+  for (const [file, text] of Object.entries(FILES)) {
+    const target = path.join(root, ...sourceFileLayout(REPO, COMMIT, file).split('/'));
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
+  }
+});
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+const bounds = positions => {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < positions.length; i += 3) {
+    for (let k = 0; k < 3; k += 1) {
+      min[k] = Math.min(min[k], positions[i + k]);
+      max[k] = Math.max(max[k], positions[i + k]);
+    }
+  }
+  return [min, max];
+};
+
+describe('the pinned sources (sources.mjs openSources)', () => {
+  it('reads a pinned file by its layout and remembers it; refuses an unpinned or a changed one', () => {
+    const sources = openSources(root, pinsOf(FILES));
+    expect(sources.read(REPO, 'LICENSE').toString()).toBe(FILES.LICENSE);
+    expect([...sources.used.keys()]).toEqual([`${REPO}:LICENSE`]);
+    expect(sources.commitOf(REPO)).toBe(COMMIT);
+    expect(() => sources.read(REPO, 'README')).toThrow(/is not pinned/);
+    expect(() => sources.commitOf('owner/other')).toThrow(/no file of owner\/other/);
+    const resolver = sources.resolverOf(REPO);
+    expect([resolver.exists('LICENSE'), resolver.exists('README'), resolver.read('README')]).toEqual([true, false, null]);
+
+    const changed = openSources(root, pinsOf({ ...FILES, LICENSE: 'GNU LESSER GENERAL PUBLIC LICENSE\n' }));
+    expect(() => changed.read(REPO, 'LICENSE')).toThrow(/is not the pinned file/);
+    expect(() => readPins({ schema: 1, repositories: [] })).toThrow(/schema 2/);
+  });
+
+  it('builds nothing from a model whose files do not match their pins', () => {
+    const changed = openSources(root, pinsOf({ ...FILES, 'Models/plane.xml': '<PropertyList/>' }));
+    expect(() => readFgModel(RECIPE, changed)).toThrow(/Models\/plane\.xml is not the pinned file/);
+  });
+});
+
+describe('a FlightGear model end to end (fgsource.mjs readFgModel)', () => {
+  it('reads the pieces in the app frame, posed at rest, with their parts, and the light posed with its own part', () => {
+    const sources = openSources(root, pinsOf(FILES));
+    const model = readFgModel(RECIPE, sources);
+    expect(model.errors).toEqual([]);
+    const byName = Object.fromEntries(model.pieces.filter(p => p.keep !== false).map(p => [p.name, p]));
+    expect(Object.keys(byName).sort()).toEqual(['Fuselage', 'LegL', 'Strut']);
+    expect(byName.Fuselage.part).toBe(0);
+    // The leg and the strut ride two parts: one shared rotate, but the strut turns first by its own.
+    expect(byName.LegL.part).toBeGreaterThan(0);
+    expect(byName.Strut.part).toBeGreaterThan(0);
+    expect(byName.Strut.part).not.toBe(byName.LegL.part);
+    expect(model.parts).toHaveLength(2);
+    for (const part of model.parts) expect(part.driver).toBe('gear');
+
+    // The leg is posed by the shared rotate at rest (gear down: 90°) about its top, (0, 5, −2) in the app frame.
+    const retracted = box('LegL', [-5, -2.15, -0.15], [-3, -1.85, 0.15]).vertices.map(acToApp);
+    const [posedMin, posedMax] = bounds(byName.LegL.positions);
+    const pose = [90, -90].map(angle => rotationAbout([0, 5, -2], [1, 0, 0], angle))
+      .find(matrix => {
+        const [min, max] = bounds(retracted.flatMap(p => transformPoint(matrix, p)));
+        return [...min, ...max].every((v, i) => Math.abs(v - [...posedMin, ...posedMax][i]) < 1e-3);
+      });
+    expect(pose).toBeDefined();
+
+    // The taxi light: at the leg's end, moved as the leg is, riding the leg's part (never the strut's).
+    const taxi = model.lights.filter(light => light.kind === 'taxi');
+    expect(taxi).toHaveLength(1);
+    expect(taxi[0].part).toBe(byName.LegL.part);
+    transformPoint(pose, [0, 3, -2]).forEach((value, i) => expect(taxi[0].pos[i]).toBeCloseTo(value, 3));
+    expect(Math.hypot(taxi[0].pos[0] - 0, taxi[0].pos[1] - 3, taxi[0].pos[2] + 2)).toBeGreaterThan(1);
+
+    // Every file the build read is pinned and remembered (the notices list them).
+    expect([...sources.used.keys()].sort()).toEqual([
+      `${REPO}:Models/Lights/taxi.ac`, `${REPO}:Models/Lights/taxi.xml`, `${REPO}:Models/plane.ac`,
+      `${REPO}:Models/plane.xml`, `${REPO}:Pl-set.xml`,
+    ]);
+  });
+});

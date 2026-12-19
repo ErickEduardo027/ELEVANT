@@ -3,7 +3,7 @@
 // plan «Modelos 3D v2»), reproducibly, from GPL models of FlightGear published on GitHub:
 //
 //   node scripts/models/build-aircraft-models.mjs <sources-dir> [--only A320,B738] [--out <dir>] [--workers n]
-//                                                [--inspect] [--check-determinism]
+//                                                [--inspect] [--check-determinism] [--check-published]
 //
 // <sources-dir> holds the files pinned in scripts/models/aircraft-sources.json at <owner>__<repo>/<commit>/<path>
 // (fetch-aircraft-sources.mjs --pins scripts/models/aircraft-sources.json downloads or checks them); each file's bytes
@@ -23,7 +23,9 @@
 //
 // Then manifest.json is assembled from every folder's entry.json (assemble-manifest.mjs). --inspect prints, per
 // piece, whether it is kept and why, its triangles, part and driver, and writes nothing. --check-determinism builds
-// the types twice in two temporary folders and compares every byte, writing nothing to --out.
+// the types twice in two temporary folders and compares every byte, writing nothing to --out. --check-published builds
+// the types once in a temporary folder and compares every byte with the published folders (public/models/aircraft,
+// and its manifest.json when every type is built): the models in the repository are what the scripts make today.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -321,12 +323,13 @@ function parseArgs(argv) {
     else if (arg === '--workers') args.workers = Number(argv[++i]);
     else if (arg === '--inspect') args.inspect = true;
     else if (arg === '--check-determinism') args.determinism = true;
+    else if (arg === '--check-published') args.published = true;
     else if (!args.sources && !arg.startsWith('--')) args.sources = path.resolve(arg);
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!args.sources) {
     throw new Error('usage: build-aircraft-models.mjs <sources-dir> [--only A320,B738] [--out dir] [--workers n] '
-      + '[--inspect] [--check-determinism]');
+      + '[--inspect] [--check-determinism] [--check-published]');
   }
   return args;
 }
@@ -366,6 +369,42 @@ function listFiles(dir) {
   return files;
 }
 
+// The differences between the files `files` of two folders (none: []).
+function compareFiles(a, b, files) {
+  const differences = [];
+  for (const file of files) {
+    const [fa, fb] = [path.join(a, file), path.join(b, file)];
+    if (!fs.existsSync(fa) || !fs.existsSync(fb)) differences.push(`${file}: only in one build`);
+    else if (!fs.readFileSync(fa).equals(fs.readFileSync(fb))) differences.push(`${file}: the bytes differ`);
+  }
+  return differences;
+}
+
+/**
+ * Build `codes` once in a temporary folder and compare every file of their folders with `published` (and manifest.json
+ * when `codes` are all the types it lists). Returns the differences (none: []).
+ */
+export async function checkPublished(codes, { sourcesDir, workers, published = DEFAULT_OUT, log = console.log }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'elevant-models-'));
+  try {
+    await buildAll(codes, { sourcesDir, out: root, workers, log });
+    const listed = Object.keys(JSON.parse(fs.readFileSync(path.join(published, 'manifest.json'), 'utf8')).aircraft);
+    const all = listed.length === codes.length && listed.every(code => codes.includes(code));
+    const files = new Set(all ? ['manifest.json'] : []);
+    for (const code of codes) {
+      for (const dir of [root, published]) {
+        if (fs.existsSync(path.join(dir, code))) for (const file of listFiles(path.join(dir, code))) files.add(`${code}/${file}`);
+      }
+    }
+    const differences = compareFiles(root, published, [...files].sort());
+    log(`published: ${files.size} files of ${codes.length} types against ${published}, `
+      + `${differences.length === 0 ? 'identical' : 'DIFFERENT'}`);
+    return differences;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 /**
  * Build `codes` twice in two temporary folders (the second time with another number of occlusion threads) and compare
  * every byte. Returns the differences (none: []).
@@ -377,12 +416,7 @@ export async function checkDeterminism(codes, { sourcesDir, workers = defaultAoW
     await buildAll(codes, { sourcesDir, out: a, workers, log });
     await buildAll(codes, { sourcesDir, out: b, workers: workers === 1 ? 2 : 1, log });
     const [listA, listB] = [listFiles(a), listFiles(b)];
-    const differences = [];
-    for (const file of new Set([...listA, ...listB])) {
-      const [fa, fb] = [path.join(a, file), path.join(b, file)];
-      if (!fs.existsSync(fa) || !fs.existsSync(fb)) differences.push(`${file}: only in one build`);
-      else if (!fs.readFileSync(fa).equals(fs.readFileSync(fb))) differences.push(`${file}: the bytes differ`);
-    }
+    const differences = compareFiles(a, b, [...new Set([...listA, ...listB])]);
     const digest = createHash('sha256');
     for (const file of listA) digest.update(file).update(fs.readFileSync(path.join(a, file)));
     log(`determinism: ${listA.length} files in ${root}, ${differences.length === 0 ? 'identical' : 'DIFFERENT'} `
@@ -397,6 +431,12 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const codes = args.only ?? MODEL_TYPE_ORDER.filter(code => RECIPE_TYPES.includes(code));
   for (const code of codes) if (!RECIPE_TYPES.includes(code)) throw new Error(`${code}: no recipe`);
+  if (args.published) {
+    const differences = await checkPublished(codes, { sourcesDir: args.sources, workers: args.workers });
+    for (const difference of differences) console.error(difference);
+    if (differences.length > 0) process.exitCode = 1;
+    return;
+  }
   if (args.determinism) {
     const differences = await checkDeterminism(codes, { sourcesDir: args.sources, workers: args.workers });
     for (const difference of differences) console.error(difference);

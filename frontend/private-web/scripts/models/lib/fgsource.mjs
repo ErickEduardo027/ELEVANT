@@ -18,6 +18,11 @@ function sourcePieces(source, sources, recipe) {
   const exterior = assembleExterior(source.set ?? source.xml, resolver, {
     properties, keep: source.keep ?? [], drop: source.drop ?? [],
   });
+  // The walker keeps a model XML it could not read as an error and goes on without it: a file that is not the pinned
+  // one (or not well formed) would silently leave its geometry out, so it stops the build here.
+  if (exterior.errors.length > 0) {
+    throw new Error(`fgsource: ${source.repo}: ${exterior.errors.map(e => `${e.file}: ${e.message}`).join('; ')}`);
+  }
   const trees = new Map();
   const objectsOf = file => {
     if (!trees.has(file)) {

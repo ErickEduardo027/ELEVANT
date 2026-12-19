@@ -15,6 +15,7 @@ import { classify } from './lib/classes.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
 import { RECIPES, RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
 import { readPins } from './lib/sources.mjs';
+import { integer } from './lib/words.mjs';
 
 // The vendored models (public/models/aircraft), as scripts/models/build-aircraft-models.mjs writes them under the
 // contract v2 (src/features/maps/aircraft/modelContract.js): per type entry.json, l1 (and l2 above 20 000 triangles)
@@ -176,6 +177,31 @@ describe('vendored aircraft models (contract v2)', () => {
     }
   });
 
+  it('draws the followed model of every legacy type with v1\'s triangles (the B788 and B789 within 4 %)', () => {
+    // The l2 triangles of v1's manifest (M5). A legacy type under 20 000 triangles has only l1, which is also the
+    // followed model, so it must fit l1's bytes: the B788 and B789 are simplified by 0,1 cm at most, without 2 pieces
+    // of 22 triangles (their NOTICE.md says so); every other legacy type keeps v1's count exactly.
+    const V1_HERO = {
+      A20N: 23056, A21N: 25550, A319: 22245, A321: 25550, A332: 17648, A333: 17372, A339: 17702, AT76: 24882,
+      B38M: 25983, B39M: 25983, B737: 14230, B738: 14230, B739: 14230, B752: 33454, B772: 17329, B77W: 17661,
+      B788: 14456, B789: 14456, CRJ9: 13755, E190: 20165, E195: 20165,
+    };
+    const SIMPLIFIED = { B788: 13884, B789: 13882 };
+    for (const [icao, entry] of types) {
+      if (recipeFor(icao).kind !== 'legacy') continue;
+      const hero = (entry.files.l2 ?? entry.files.l1).triangles;
+      expect(V1_HERO[icao], icao).toBeDefined();
+      if (SIMPLIFIED[icao]) {
+        expect(hero, icao).toBe(SIMPLIFIED[icao]);
+        expect(hero / V1_HERO[icao], icao).toBeGreaterThan(0.96);
+        expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao)
+          .toContain(`Nivel l1 simplificado a ${integer(hero)} triángulos`);
+      } else {
+        expect(hero, icao).toBe(V1_HERO[icao]);
+      }
+    }
+  });
+
   it('matches the dimensions of types.js, and its entry\'s, within the tolerances of v1', () => {
     for (const l of hero) {
       const spec = AIRCRAFT_TYPES[l.icao];
@@ -258,6 +284,9 @@ describe('vendored aircraft models (contract v2)', () => {
         expect(notice, icao).toContain(item.repository);
         expect(notice, icao).toContain(item.commit);
         for (const author of item.authors) expect(notice, icao).toContain(author);
+        // The evidence that names a source's licence is on its «Licencia» line (GPL-2.0-only is read, not assumed).
+        const evidence = recipeFor(icao).sources.find(own => own.repo === item.repository)?.licenceEvidence;
+        if (evidence?.path) expect(notice, icao).toContain(`; evidencia: \`${evidence.path}\``);
         for (const file of item.files) {
           expect(source, `${icao} ${file}`).toContain(pins.get(`${item.repository}:${file}`).sha256);
         }
@@ -271,5 +300,7 @@ describe('vendored aircraft models (contract v2)', () => {
       .toContain('Quitada 1 primitiva de líneas o puntos.');
     expect(fs.readFileSync(path.join(MODELS, 'B39M', 'NOTICE.md'), 'utf8')).toContain('Original model by omri_ha_muglob');
     expect(fs.readFileSync(path.join(MODELS, 'B77W', 'NOTICE.md'), 'utf8')).toContain('GPLv2');
+    expect(fs.readFileSync(path.join(MODELS, 'A320', 'NOTICE.md'), 'utf8')).toContain('- Licencia: GPL-2.0-only; '
+      + 'evidencia: `README.copyright.md`, línea 3: «This program is free software;');
   });
 });
