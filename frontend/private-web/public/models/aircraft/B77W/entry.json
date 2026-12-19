@@ -1,0 +1,41 @@
+{
+  "name": "Boeing 777-300ER",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 73.86,
+    "spanM": 64.8,
+    "heightM": 18.41
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.786c625b4ee5.glb",
+      "bytes": 357292,
+      "sha256": "786c625b4ee5aeaaa96bf97f4f49c4472d989d14f13baab08041ec6c9137f1d4",
+      "triangles": 17661,
+      "vertices": 15534
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "mbr1376/fr24-3d-models",
+      "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+      "files": [
+        "LICENSE",
+        "README.md",
+        "models/gltf_v2/airplane/b773.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+      ],
+      "upstream": "FGMEMBERS/777"
+    }
+  ]
+}

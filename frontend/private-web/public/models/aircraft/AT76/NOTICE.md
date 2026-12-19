@@ -1,28 +1,46 @@
 # AT76: aviso de origen, licencia y cambios
 
-Modelo 3D del AT76 (ATR 72-600) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de un modelo publicado con licencia GPL-3.0-only y se distribuye con la misma licencia: el texto completo está en `LICENSE`.
-Se construye a partir del modelo del ATR 72-500 (por el ATR 72-600).
+Modelo 3D del AT76 (ATR 72-600) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de la fuente que se lista abajo, modelos de FlightGear, y se distribuye con la licencia GPL-3.0-only (la versión 3 de la Licencia Pública General de GNU, solo esa versión), la que su fuente permite: el texto completo está en `LICENSE`.
 
-## Origen
+## Fuentes
 
-- Archivo: `atr72/glTF2/AT75.glb` del repositorio [Ysurac/FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels) en el commit `0906d9ba1bdd906ce45807e45ed706c09912db19`.
-- URL fijada: https://raw.githubusercontent.com/Ysurac/FlightAirMap-3dmodels/0906d9ba1bdd906ce45807e45ed706c09912db19/atr72/glTF2/AT75.glb
-- SHA-256 del original: `52ec4c85143390e11b00a6c690c4b93189c646800e04d1fd2e3ac1f14f4e347a`.
+### 1. `model`: Ysurac/FlightAirMap-3dmodels
+
+- Repositorio: [Ysurac/FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels), en el commit `0906d9ba1bdd906ce45807e45ed706c09912db19`.
+- Archivos: `README.md`, `atr72/LICENCE.txt` y `atr72/glTF2/AT75.glb` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
 - Autoría: Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24).
 - Procedencia aguas arriba: FlightGear ATR 72-500 (FGMEMBERS), según el README de FlightAirMap.
-- Licencia: GPL-3.0-only, según `atr72/LICENCE.txt` de Ysurac/FlightAirMap-3dmodels.
+- Licencia: GPL-3.0-only.
 
-## Cambios (2026-11-27, ELEVANT / AVIAM)
+## Cambios
 
-Hechos con `frontend/private-web/scripts/models/build-aircraft-models.mjs`; las medidas de destino son las de `src/features/maps/aircraft/types.js` (27,17 × 27,05 × 7,65 m).
+Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose+Z».
-- Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
-- Quitadas 4 piezas (624 triángulos): lpropblur, nav0, nav1, rpropblur.
-- Escalado ×0.9920 a la longitud del AT76 (27,17 m).
-- Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 0,70 m del suelo (z = 0) y la deriva a 7,55 m (7,65 m publicados); el tren lo dibuja la app (est.).
-- Normales recalculadas con el ángulo de pliegue de cada pieza; vértices soldados y cuantizados con KHR_mesh_quantization; materiales unificados en tres clases (cuerpo, vidrio, oscuro) de doble cara.
-- L1 simplificado con meshoptimizer de 24865 a 13676 triángulos (ratio 0.55, error relativo 0.0002), en una primitiva.
+- 2026-11-27: Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose+Z».
+- 2026-11-27: Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
+- 2026-11-27: Quitadas 4 piezas (624 triángulos): lpropblur, nav0, nav1, rpropblur.
+- 2026-11-27: Escalado ×0.9920 a la longitud del AT76 (27,17 m).
+- 2026-11-27: Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 0,70 m del suelo (z = 0) y la deriva a 7,55 m (7,65 m publicados); el tren lo dibuja la app (est.).
+- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 4 puertas de la cabina.
+- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,39 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-19: Nivel l1 simplificado a 19 511 triángulos en una sola primitiva, sin 2 piezas pequeñas (8 triángulos), con un error de 0,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+
+## Curado y niveles
+
+- Piezas: 100 en las fuentes, 100 en el modelo.
+- Triángulos de las piezas en las fuentes: 25 511.
+- `l2.0c2106a82aff.glb` (l2): 24 882 triángulos, 22 375 vértices, 509 388 bytes.
+- `l1.5f6e347bc970.glb` (l1): 19 511 triángulos, 17 777 vértices, 403 596 bytes.
+
+## Lo que dibuja la app
+
+- El tren de aterrizaje: lo dibuja la app (procedural), apoyado en z = 0.
+- La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo no trae texturas.
+- Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos públicos de planificación de aeropuertos o estimadas.
+- Las partes móviles (tren, flaps, spoilers, reversas, fans) no se animan.
 
 ## Marcas
 

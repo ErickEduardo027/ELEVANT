@@ -1,0 +1,41 @@
+{
+  "name": "Airbus A330-200",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 58.82,
+    "spanM": 60.39,
+    "heightM": 17.36
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.6c800184b1bd.glb",
+      "bytes": 369488,
+      "sha256": "6c800184b1bd1d4039393ef8f0e751b5756b480775916a56a4426c6abd488dbb",
+      "triangles": 17648,
+      "vertices": 16310
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "a332/COPYING",
+        "a332/glTF2/A332.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/A330-200"
+    }
+  ]
+}

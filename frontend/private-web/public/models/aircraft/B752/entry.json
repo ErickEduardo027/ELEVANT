@@ -1,0 +1,49 @@
+{
+  "name": "Boeing 757-200",
+  "proxy": false,
+  "licence": "GPL-2.0-or-later",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 47.32,
+    "spanM": 38.05,
+    "heightM": 13.35
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.193e11927681.glb",
+      "bytes": 404108,
+      "sha256": "193e1192768197ea8c6bbc67d042539c03f01d47feb953e421f3f299247b92d4",
+      "triangles": 19133,
+      "vertices": 17909
+    },
+    "l2": {
+      "file": "l2.702cbcfb963c.glb",
+      "bytes": 686804,
+      "sha256": "702cbcfb963cf512ae0cda0fb7d085315205ef84c5532b1c4da18f88ace04d0a",
+      "triangles": 33454,
+      "vertices": 30210,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "b752/LICENSE",
+        "b752/glTF2/B752.glb"
+      ],
+      "licence": "GPL-2.0-or-later",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/757-200"
+    }
+  ]
+}

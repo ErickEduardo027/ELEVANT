@@ -1,0 +1,42 @@
+{
+  "name": "Bombardier CRJ900",
+  "proxy": false,
+  "licence": "GPL-2.0-or-later",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 36.2,
+    "spanM": 24.85,
+    "heightM": 6.66
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.3ec6daacaba6.glb",
+      "bytes": 277504,
+      "sha256": "3ec6daacaba6f4b0c9f1ea2f681babb8802be3e10fb1c79d32ee5f43d51557ad",
+      "triangles": 13755,
+      "vertices": 12040
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "a320/COPYING",
+        "crj9/LICENSE",
+        "crj9/glTF2/CRJ9.glb"
+      ],
+      "licence": "GPL-2.0-or-later",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/CRJ700-family"
+    }
+  ]
+}

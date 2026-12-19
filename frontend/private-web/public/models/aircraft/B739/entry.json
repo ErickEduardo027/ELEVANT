@@ -1,0 +1,41 @@
+{
+  "name": "Boeing 737-900ER",
+  "proxy": true,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 42.11,
+    "spanM": 35.74,
+    "heightM": 12.55
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.e9dce22073bb.glb",
+      "bytes": 273320,
+      "sha256": "e9dce22073bb6c26dfd8739ee3d6b05c86a903ea71f849f36604ec5f0fb2a50b",
+      "triangles": 14230,
+      "vertices": 11574
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "mbr1376/fr24-3d-models",
+      "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+      "files": [
+        "LICENSE",
+        "README.md",
+        "models/gltf_v2/airplane/b738.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+      ],
+      "upstream": "FGMEMBERS/737-800"
+    }
+  ]
+}
