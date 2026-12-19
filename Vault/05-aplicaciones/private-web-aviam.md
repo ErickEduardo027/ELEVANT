@@ -2987,6 +2987,50 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   [`nextConfig.test.js`](../../frontend/private-web/src/config/nextConfig.test.js).
   Nada de esto acredita un despliegue ni una revisión visual en el VPS.
 
+### PR 2 · pintura con reflejos, tone mapping y sombras según el sol
+
+Rama `feat/modelos-v2-render`, sin desplegar. Trabaja sobre los modelos de
+hoy (L1 y L2 de M5 y el tráfico lejano procedural); las ventanillas y
+puertas pintadas, las partes móviles y las luces reales llegan en las PR
+siguientes.
+
+- **Lo que ve el operador.** Los modelos L1 y L2 se ven como pintura con
+  barniz: brillo del sol y reflejo de un cielo con los colores del cielo del
+  mapa en su tema y su hora; el cristal de la cabina casi espeja y las partes
+  oscuras parecen metal gastado. Los colores de cada librea siguen siendo los
+  de su paleta (ver «Sombreado» en el bloque de M5). Las luces, los halos, las
+  etiquetas, las líneas y las sombras conservan su color exacto.
+- **Sombras según el sol.** De día la sombra de cada avión cae en el suelo
+  en la dirección contraria al sol, con su cabeceo y su alabeo, y no recta
+  hacia abajo: un punto a una altura h cae a h/tan(elevación) de su pie
+  ([`instancePlan.js`](../../frontend/private-web/src/features/maps/aircraft/instancePlan.js):
+  `sunShadowMatrix` y `sunShadowPose`). Con el sol por debajo de 15° se
+  proyecta como si estuviera a 15°, para que no salgan sombras de
+  kilómetros; de noche (sol por debajo de 3°) o sin sol vuelve a caer recta,
+  como antes. La sombra del avión seguido o elegido se dibuja en dos pasadas
+  de la misma geometría (primero solo profundidad y luego el color donde esa
+  profundidad coincide), así que oscurece cada píxel una sola vez aunque se
+  solapen alas y fuselaje; se aclara al subir, hasta el 30 % de su oscuridad
+  a 300 m sobre el campo, y se rehace en cada cuadro, también con movimiento
+  reducido. La mancha de contacto bajo el avión sigue como en M4 y se dibuja
+  antes. Las sombras del tráfico (L1 y lejanos) usan la misma proyección por
+  avión, se rehacen cuando el avión o el sol se mueven, y siguen opacas en
+  una sola pasada: al ser opacas no se oscurecen dos veces, y una segunda
+  pasada costaría otra llamada de dibujo por tipo, así que no se aclaran con
+  la altura. `stats().castShadows.elevationDeg` dice desde qué elevación se
+  proyectan (`null`: recta hacia abajo).
+- **Escalera de degradación de «Seguir en 3D».** Con una GPU normal el
+  vigilante quita, en este orden: el L2 del avión seguido (`detail`), la
+  pintura PBR (pasa a Lambert, `shading`), las sombras, el cielo, el
+  `pixelRatio` y las teselas. Con una GPU modesta: `detail`, `shading`,
+  `pixelRatio`, sombras, cielo y teselas, y arranca ya con los dos primeros
+  pasos dados. El cambio de PBR a Lambert y la vuelta esperan a que sus
+  programas estén compilados, así que ningún cuadro se detiene a compilar.
+- **Estado.** Pruebas unitarias en verde (proyección, pose completa,
+  desvanecido, las dos pasadas y la reescritura cuando el sol se mueve). No
+  hay revisión visual en una GPU real ni prueba del laboratorio con
+  Playwright de esta parte, y nada está desplegado.
+
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
 Posterior al commit verificado de esta nota: esta sección describe el carril
