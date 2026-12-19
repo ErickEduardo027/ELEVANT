@@ -254,6 +254,256 @@
           "authors": "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
         }
       ]
+    },
+    {
+      "repo": "legoboyvdlp/A320-family",
+      "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
+      "files": [
+        {
+          "path": "A320-200-CFM-set.xml",
+          "role": "xml",
+          "bytes": 9082,
+          "sha256": "b38ba8785bcf6b98c04329ebf2c6d6e74e7616210432887968de9b6bd247caff",
+          "gitBlobSha1": "09b18b3cdb5cb9385828f9943eeaa93219ae10e2",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "A320-main.xml",
+          "role": "xml",
+          "bytes": 160076,
+          "sha256": "6fa8cea076b9f53137e9fe6ed8860986c55a31dd25b0d3b5a3835a662e77a8b1",
+          "gitBlobSha1": "6bdb01eb2d04c8432fdb654d53a765ee1fc64105",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Docs/THANKS.md",
+          "role": "notice",
+          "bytes": 325,
+          "sha256": "0ba49aea763753e625114479b08ef26bba67032c75e2f89bd7531c54a1b805b5",
+          "gitBlobSha1": "49423e6ba424df01ca7d0f6d98d05b5d01ce135a",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18046,
+          "sha256": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73",
+          "gitBlobSha1": "23cb790338e191e29205d6f4123882c0583ef8eb",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.copyright.md",
+            "line": 3,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of version 2 of the GNU General Public License\nas published by the Free Software Foundation."
+          },
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/A320-200-CFM.xml",
+          "role": "xml",
+          "bytes": 2331,
+          "sha256": "133474f510402e57faee4b9c461ca526bd5b3d42a82fd6e7faba55a02e90f632",
+          "gitBlobSha1": "1149e8a98b4c59845525edb23eb1329c3ec72da4",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/A320-common.xml",
+          "role": "xml",
+          "bytes": 18661,
+          "sha256": "9645eedb5a5c7ff14e119fc8cf9aa91181523ddf37b98875c1bb6cdf08bde56f",
+          "gitBlobSha1": "3e01e3fc01805d5d8eca7fcbac722f5479b07f74",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Fuselage/a320.cfm.xml",
+          "role": "xml",
+          "bytes": 15881,
+          "sha256": "6a23afce46658c418892e9926ffd97b72cbc0960b97b16424bc3a755cf8f3436",
+          "gitBlobSha1": "dc901cfda3d93cdc4044cd0db40120e24591827b",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Fuselage/fuselage.xml",
+          "role": "xml",
+          "bytes": 77550,
+          "sha256": "718a74bbf84d444dd86beed3a8427be2e451ad2246eb50cfaa928e80338b5a6d",
+          "gitBlobSha1": "e2215fd839c88bfa86346f5cc592a6c29b3a3115",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Fuselage/res/A320-216.ac",
+          "role": "model",
+          "bytes": 6764523,
+          "sha256": "0bd775520f9948f24f868ed82dc6852704dac56856696b066f9fe9ac28f8bf30",
+          "gitBlobSha1": "bf2e414df8f5ae9c239856f8a3904b8ac9690288",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Fuselage/res/CFM56.ac",
+          "role": "model",
+          "bytes": 1333232,
+          "sha256": "fe95776240aac63bdbbf33dedf1770c7b2b50b257ac018f788b9f45552dd77e5",
+          "gitBlobSha1": "87581f8b3bdc53a37a840b68beb61fcd5d6b5f07",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 816,
+          "sha256": "48970ef5d4bad5451ff89db72c2000aaa74e2d450d3a3f6f2693f8769f76821a",
+          "gitBlobSha1": "32b1869559da034bd7f396fe03efd5db74cf2cbf",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/greennav.xml",
+          "role": "lights",
+          "bytes": 852,
+          "sha256": "e34c4e9894390e940766f41fb60491cfa5cf1a71298b363d10704767899bc4d5",
+          "gitBlobSha1": "2b630a6a65b5a7bd0bada8a5635d2d17e11085c4",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/landinglightL.xml",
+          "role": "lights",
+          "bytes": 1216,
+          "sha256": "d8ea923f7f553600f0c65f55f68beb0395ba662c0e9b3501460b98f8714a1b45",
+          "gitBlobSha1": "779b2fcd2c0f97ebba51fa042c43c1ab1e177e38",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/landinglightR.xml",
+          "role": "lights",
+          "bytes": 1216,
+          "sha256": "bc40661431e396cc32d99c62bf1e2305b9afec3e9aba0b12218d2b101aa5c17a",
+          "gitBlobSha1": "cf22d0c44b4f371da9a12732c1290fc2a0fb7baf",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/left-strobe.xml",
+          "role": "lights",
+          "bytes": 879,
+          "sha256": "c47af0fed97fb018254b61f286d2d43b23a4f68cb641674b42a7462a44dc842b",
+          "gitBlobSha1": "69e95c82a4e62580a798822a8268fcb05d194fc7",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/rednav.xml",
+          "role": "lights",
+          "bytes": 846,
+          "sha256": "005c24d5f43bdac180b69ad8f1c442d475318455c145c2bbeb0d0e769a02f4e7",
+          "gitBlobSha1": "822ed1ca5a7fc133c26d6f45e07fbdcf08c80669",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/right-strobe.xml",
+          "role": "lights",
+          "bytes": 882,
+          "sha256": "a72f3a280cb91498ea9687a68c01946856741d1d88e4bff28f0a0bd7891c0f7c",
+          "gitBlobSha1": "1f9468f11369710757ff06ef2ddf856ddde3d153",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/tail-strobe.xml",
+          "role": "lights",
+          "bytes": 847,
+          "sha256": "5eccd295d2522fec454946c70318d0810096ac91845ac8d6cb3f7ac794363629",
+          "gitBlobSha1": "5d8ee69e4cd3137bf75086533efd6967d7dd5046",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/tailnav.xml",
+          "role": "lights",
+          "bytes": 850,
+          "sha256": "a55f95d2743d6a0127748ffdb974403648cd8331895f6fcb93e408e925e9d4ce",
+          "gitBlobSha1": "11ecab1237e798e214a94d135724401ad11d75f9",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/taxilight.xml",
+          "role": "lights",
+          "bytes": 1212,
+          "sha256": "322cd028aa47df7139ccd2a9857886d3b76da40947f2a2868c701985a3aabb39",
+          "gitBlobSha1": "fddfeed5b2fa5530f0ca421a7341bc3b275f816a",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/turnoffL.xml",
+          "role": "lights",
+          "bytes": 1216,
+          "sha256": "25f7444e6dc187239163aaad352d38fd633ad002af1075189be9097991975b02",
+          "gitBlobSha1": "37b4137327c94ed23a30cd8d5fa1d75cc0686a31",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/turnoffR.xml",
+          "role": "lights",
+          "bytes": 1215,
+          "sha256": "15e9dc94ec6eb493a8405f0eaa5114bde7e9a62dbdbadd3e5ebb9fb71f129f20",
+          "gitBlobSha1": "993fd2e151342a92c651c67151512e1f55f7e4cc",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/winglightL.xml",
+          "role": "lights",
+          "bytes": 850,
+          "sha256": "6e046982a8c462885fea8108beec3810e455e30513d4cbc67b1cba0a34a09033",
+          "gitBlobSha1": "203e1af78555231ef26649633eed6a4577f32fb4",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/Lights/winglightR.xml",
+          "role": "lights",
+          "bytes": 850,
+          "sha256": "fcb0bec6e38c827ee2c7958efda83208eead09048e33af309b819214ece9f759",
+          "gitBlobSha1": "799be846bba75dc4e0ee5636dcb99ec3cfda11d3",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "Models/empty.ac",
+          "role": "xml",
+          "bytes": 26,
+          "sha256": "6c419cffa7229fefe50bb1c57783f97afc89f19a0386f6eeb34aa950813c03cb",
+          "gitBlobSha1": "4dd7e1f914a4a74a3599692d83d110ded7494b7c",
+          "licence": "GPL-2.0-only",
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        },
+        {
+          "path": "README.copyright.md",
+          "role": "notice",
+          "bytes": 735,
+          "sha256": "bfbb9c4f50fb85a0c64d115fa5d5509d48f8beb60c039d03ea66ef96a22e6446",
+          "gitBlobSha1": "0a3855c440df428bc5151cdafbbe0904429e3b85",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.copyright.md",
+            "line": 3,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of version 2 of the GNU General Public License\nas published by the Free Software Foundation."
+          },
+          "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        }
+      ]
     }
   ]
 }

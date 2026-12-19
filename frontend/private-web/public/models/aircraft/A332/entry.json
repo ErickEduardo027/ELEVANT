@@ -14,9 +14,9 @@
   "lights": 0,
   "files": {
     "l1": {
-      "file": "l1.6c800184b1bd.glb",
+      "file": "l1.2b647e507199.glb",
       "bytes": 369488,
-      "sha256": "6c800184b1bd1d4039393ef8f0e751b5756b480775916a56a4426c6abd488dbb",
+      "sha256": "2b647e5071999f936d538eb240c3644c6b9f2ff3f6302a16f6cee87a01ec0a4a",
       "triangles": 17648,
       "vertices": 16310
     }

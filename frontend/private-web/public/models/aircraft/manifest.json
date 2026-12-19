@@ -150,51 +150,76 @@
     "A320": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 11.76,
-        "lengthM": 37.57,
-        "spanM": 35.87
+        "heightM": 12.24,
+        "lengthM": 37.61,
+        "spanM": 35.77
       },
       "files": {
         "l1": {
-          "bytes": 398856,
-          "file": "l1.52b62d4f92bd.glb",
-          "sha256": "52b62d4f92bd4f7f9000d6b8a2c9cf8e2dbccfdfd82743522719a8749b15d0f2",
-          "triangles": 18255,
-          "vertices": 17916
+          "bytes": 404612,
+          "file": "l1.f3d8f6ab6a78.glb",
+          "sha256": "f3d8f6ab6a78b28517fa6bb41bb63f92e9fbccd57a75965a1f8b58c3c8b27559",
+          "triangles": 14701,
+          "vertices": 18660
         },
         "l2": {
-          "bytes": 511288,
-          "file": "l2.66969d14c2cb.glb",
-          "primitives": 1,
-          "sha256": "66969d14c2cb0ac1534ac693a94c27ee58c67d37a4eba9a2aae25ab676f2b4e1",
-          "triangles": 23056,
-          "vertices": 23144
+          "bytes": 2553500,
+          "file": "l2.5967e8b18deb.glb",
+          "primitives": 2,
+          "sha256": "5967e8b18deb57d0af6f5b402defa4e9bc967ed0066e0881d5ca5ad67862395c",
+          "triangles": 101109,
+          "vertices": 120523
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 16,
       "name": "Airbus A320",
-      "parts": 0,
+      "parts": 61,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Semir Gebran (CaptB): modelo 3D y texturas",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+            "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
           "files": [
-            "README.md",
-            "a320/COPYING",
-            "a320/glTF2/A320.glb"
+            "A320-200-CFM-set.xml",
+            "A320-main.xml",
+            "Docs/THANKS.md",
+            "LICENSE",
+            "Models/A320-200-CFM.xml",
+            "Models/A320-common.xml",
+            "Models/Fuselage/a320.cfm.xml",
+            "Models/Fuselage/fuselage.xml",
+            "Models/Fuselage/res/A320-216.ac",
+            "Models/Fuselage/res/CFM56.ac",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landinglightL.xml",
+            "Models/Lights/landinglightR.xml",
+            "Models/Lights/left-strobe.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/right-strobe.xml",
+            "Models/Lights/tail-strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/taxilight.xml",
+            "Models/Lights/turnoffL.xml",
+            "Models/Lights/turnoffR.xml",
+            "Models/Lights/winglightL.xml",
+            "Models/Lights/winglightR.xml",
+            "Models/empty.ac",
+            "README.copyright.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "legoboyvdlp/A320-family",
           "role": "model",
-          "upstream": "FGMEMBERS/A320-family"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "A321": {
       "changeDate": "2026-12-19",
@@ -255,8 +280,8 @@
       "files": {
         "l1": {
           "bytes": 369488,
-          "file": "l1.6c800184b1bd.glb",
-          "sha256": "6c800184b1bd1d4039393ef8f0e751b5756b480775916a56a4426c6abd488dbb",
+          "file": "l1.2b647e507199.glb",
+          "sha256": "2b647e5071999f936d538eb240c3644c6b9f2ff3f6302a16f6cee87a01ec0a4a",
           "triangles": 17648,
           "vertices": 16310
         }
@@ -296,8 +321,8 @@
       "files": {
         "l1": {
           "bytes": 362904,
-          "file": "l1.c230ac1212d0.glb",
-          "sha256": "c230ac1212d03afa19f840e0011f0d05b3e7bd972f6b3f7aa5cbf273535b036d",
+          "file": "l1.e8d186683398.glb",
+          "sha256": "e8d18668339871c78ebc07a88dec4c415c5c00882ba0379c5d9f101da72e8885",
           "triangles": 17372,
           "vertices": 16002
         }
@@ -337,8 +362,8 @@
       "files": {
         "l1": {
           "bytes": 368756,
-          "file": "l1.5feaaf478b93.glb",
-          "sha256": "5feaaf478b939b48b79970b4378ac87a814179384320ab429f2c5cae9d54894b",
+          "file": "l1.78468ff082c9.glb",
+          "sha256": "78468ff082c96933a1244f3ef099dbd8e27809714252cc9095ed6ee58ed93998",
           "triangles": 17702,
           "vertices": 16244
         }
@@ -427,16 +452,16 @@
       "files": {
         "l1": {
           "bytes": 403420,
-          "file": "l1.baedf9ad31a9.glb",
-          "sha256": "baedf9ad31a9a416f79bf9fa1fb486d4eba8c3093a5cc177c9e55cc63709057a",
+          "file": "l1.57d2fa56b7d3.glb",
+          "sha256": "57d2fa56b7d3adbc89ced88eb648e2a90d0aa6d214b3fffeab413a9c1a63ee6a",
           "triangles": 15722,
           "vertices": 19157
         },
         "l2": {
           "bytes": 624012,
-          "file": "l2.6229c755acc9.glb",
+          "file": "l2.cce858788d1e.glb",
           "primitives": 1,
-          "sha256": "6229c755acc95dcda3fa7407cc630f67b2186c4e8fc5748dec88ab1e62cd81f5",
+          "sha256": "cce858788d1e8b054b06ce05d52696d7289f3e9dd04c94b8d17f705be74dde30",
           "triangles": 25983,
           "vertices": 29096
         }
@@ -476,16 +501,16 @@
       "files": {
         "l1": {
           "bytes": 403616,
-          "file": "l1.ab26a2485ab7.glb",
-          "sha256": "ab26a2485ab743fa60fc0fecfc16109b5b7c972427a6b49820368c9c4dd4391d",
+          "file": "l1.cbf7b6a5877e.glb",
+          "sha256": "cbf7b6a5877ef126761cb673245b57f280c0a4f6d3dfdc7526997c930033d12e",
           "triangles": 15698,
           "vertices": 19177
         },
         "l2": {
           "bytes": 623980,
-          "file": "l2.3a7fcd04d0cb.glb",
+          "file": "l2.1f8430b83c9b.glb",
           "primitives": 1,
-          "sha256": "3a7fcd04d0cb948b3b201f68902eeaa5d37e1ade1fd7d7111856d8820dc06daf",
+          "sha256": "1f8430b83c9bb20b4d12903949cb8ca758393149031e03c356daec6415e676a1",
           "triangles": 25983,
           "vertices": 29094
         }
@@ -697,8 +722,8 @@
       "files": {
         "l1": {
           "bytes": 350524,
-          "file": "l1.07ff565a7342.glb",
-          "sha256": "07ff565a734262173b03a4678460d7a60d6a21ae981666cf29d9c1abc5182653",
+          "file": "l1.430d8bdbcf25.glb",
+          "sha256": "430d8bdbcf25877f9f8a08785d59f808fdef0c4a93467559f0e303be3551e329",
           "triangles": 17329,
           "vertices": 15244
         }
@@ -738,8 +763,8 @@
       "files": {
         "l1": {
           "bytes": 357292,
-          "file": "l1.786c625b4ee5.glb",
-          "sha256": "786c625b4ee5aeaaa96bf97f4f49c4472d989d14f13baab08041ec6c9137f1d4",
+          "file": "l1.67fcfa806da6.glb",
+          "sha256": "67fcfa806da6d154e30abf1723dd14eac9ea5fd1971e943c19e451f866ffb392",
           "triangles": 17661,
           "vertices": 15534
         }
@@ -778,11 +803,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 399280,
-          "file": "l1.8c77e2a66459.glb",
-          "sha256": "8c77e2a6645919d26290b2b75031f118e93de75b3d3804918bff4841b617a9e0",
-          "triangles": 13886,
-          "vertices": 19584
+          "bytes": 399252,
+          "file": "l1.c031b276ec28.glb",
+          "sha256": "c031b276ec2897b63462b6f49d0eff4b1188470653d8a7c30adfe5b8d07815fd",
+          "triangles": 13884,
+          "vertices": 19583
         }
       },
       "gear": "app",
@@ -819,11 +844,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 397524,
-          "file": "l1.dc7be69211a2.glb",
-          "sha256": "dc7be69211a269175873e21c8e1a3c384a7f0257a1773abacb9bf74604d829b8",
-          "triangles": 13884,
-          "vertices": 19474
+          "bytes": 397496,
+          "file": "l1.5f5a5b0d9738.glb",
+          "sha256": "5f5a5b0d973802dc164b988e2dbf95b30ff2b25c693ffadf899cbb04a8a81c51",
+          "triangles": 13882,
+          "vertices": 19473
         }
       },
       "gear": "app",
@@ -1006,5 +1031,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 13883248
+  "totalBytes": 15931160
 }

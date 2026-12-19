@@ -148,8 +148,52 @@ export function legacyFile(local) {
   return { repo, path: rest.join('/') };
 }
 
-/** The FlightGear recipes v2, by type (none yet: the 22 types are built from their v1 sources). */
-export const FG_RECIPES = Object.freeze({});
+// legoboyvdlp/A320-family (dev branch; GPL-2.0-only by README.copyright.md:3-5 and LICENSE): the A320 airframe of
+// Semir Gebran (CaptB), A320-216.ac, with its CFM56 nacelles (A320-214). Evaluated in models-src/v2/EVALUACION-v2.md.
+const LEGOBOYVDLP_A320 = Object.freeze({
+  repo: 'legoboyvdlp/A320-family',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: {
+    path: 'README.copyright.md', line: 3,
+    quote: 'This program is free software; you can redistribute it and/or\nmodify it under the terms of version 2 of the '
+      + 'GNU General Public License\nas published by the Free Software Foundation.',
+  },
+  authors: [
+    'Semir Gebran (CaptB): modelo 3D y texturas',
+    'Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): '
+      + 'A320-family (A320-main.xml)',
+    'Immersive Design Group: el avión en que se basa (Docs/THANKS.md)',
+  ],
+  upstream: null,
+  files: ['LICENSE', 'README.copyright.md', 'Docs/THANKS.md'],
+});
+
+// The main gear doors open while the gear travels and close at both ends (door-left, door-right and door-nose, which
+// the gear's Nasal runs from 0 to 1 and back): open from 16 % to 84 % of the travel, t 1 being the gear down.
+const GEAR_DOOR_KEYS = Object.freeze([[0, 0], [0.16129, 1], [0.83871, 1], [1, 0]]);
+
+/** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
+export const FG_RECIPES = Object.freeze({
+  A320: {
+    name: 'Airbus A320',
+    sources: [{ role: 'model', set: 'A320-200-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
+    // Placards are decals over the skin; the spinning fan disc is FlightGear's blur over the blades.
+    exclude: [/\.Placards$/, /^FanSpinning/],
+    // The sharklet, not the wingtip fence (select int[12] in fuselage.xml); /fdm/jsbsim/zero is JSBSim's constant 0,
+    // which hides the lock stay actuators and the flap mechanisms in FlightGear (fuselage.xml, select after SideStayL1).
+    fixed: { '/options/model-options/sharklet': true, '/fdm/jsbsim/zero': 0 },
+    driverMap: {
+      // Flaps (float[12]) and slats (float[11]) in [0, 1] from the multiplayer properties A320-main.xml fills.
+      'sim/multiplay/generic/float[12]': 'flap',
+      'sim/multiplay/generic/float[11]': 'flap',
+      // The spoilers' surfaces in degrees: 50° fully deployed.
+      'systems/fcs/spoiler-*/final-deg': { driver: 'spoiler', input: [0, 50] },
+      'systems/hydraulic/gear/door-*': { driver: 'gear', keys: GEAR_DOOR_KEYS },
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+});
 
 /** The types the build makes, in the contract's order. */
 export const RECIPE_TYPES = Object.freeze([...new Set([...Object.keys(RECIPES), ...Object.keys(FG_RECIPES)])]);

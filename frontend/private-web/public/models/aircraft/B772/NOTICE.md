@@ -36,7 +36,7 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 - Piezas: 151 en las fuentes, 89 en el modelo.
 - Triángulos de las piezas en las fuentes: 24 089.
-- `l1.07ff565a7342.glb` (l1): 17 329 triángulos, 15 244 vértices, 350 524 bytes.
+- `l1.430d8bdbcf25.glb` (l1): 17 329 triángulos, 15 244 vértices, 350 524 bytes.
 
 ## Lo que dibuja la app
 

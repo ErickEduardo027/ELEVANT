@@ -30,14 +30,14 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 2,89 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 13 884 triángulos en una sola primitiva, sin 2 piezas pequeñas (22 triángulos), con un error de 0,1 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 13 882 triángulos en una sola primitiva, sin 2 piezas pequeñas (22 triángulos), con un error de 0,1 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits.
 
 ## Curado y niveles
 
 - Piezas: 142 en las fuentes, 112 en el modelo.
 - Triángulos de las piezas en las fuentes: 14 878.
-- `l1.dc7be69211a2.glb` (l1): 13 884 triángulos, 19 474 vértices, 397 524 bytes.
+- `l1.5f5a5b0d9738.glb` (l1): 13 882 triángulos, 19 473 vértices, 397 496 bytes.
 
 ## Lo que dibuja la app
 

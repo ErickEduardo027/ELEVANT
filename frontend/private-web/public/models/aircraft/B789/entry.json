@@ -14,11 +14,11 @@
   "lights": 0,
   "files": {
     "l1": {
-      "file": "l1.dc7be69211a2.glb",
-      "bytes": 397524,
-      "sha256": "dc7be69211a269175873e21c8e1a3c384a7f0257a1773abacb9bf74604d829b8",
-      "triangles": 13884,
-      "vertices": 19474
+      "file": "l1.5f5a5b0d9738.glb",
+      "bytes": 397496,
+      "sha256": "5f5a5b0d973802dc164b988e2dbf95b30ff2b25c693ffadf899cbb04a8a81c51",
+      "triangles": 13882,
+      "vertices": 19473
     }
   },
   "sources": [
