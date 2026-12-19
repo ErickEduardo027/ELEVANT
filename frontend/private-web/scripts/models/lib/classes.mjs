@@ -196,14 +196,31 @@ export function zoneByPosition(piece, fuselage) {
 
 /**
  * The zone of a piece: by name; else belly for the gear (its tyres, and its axles and pistons, metal, by their names);
- * else by position (with a fuselage frame); else ZONE.auto, which leaves it to the build.
+ * else by position (with a fuselage frame); else ZONE.auto, which leaves it to the build. A fuselage or belly piece
+ * that reaches far past the fuselage's section is ZONE.auto too (reachesPastFuselage).
  */
 export function zoneOf(piece, fuselage = null, surface = surfaceOf(piece)) {
   const named = zoneByName(piece);
-  if (named !== ZONE.auto) return named;
+  if (named !== ZONE.auto) return reachesPastFuselage(piece, fuselage, named) ? ZONE.auto : named;
   if (surface === SURFACE.gear || surface === SURFACE.tyre) return ZONE.belly;
   if ([text(piece.name), ...groupNames(piece)].some(name => GEAR_NAMES.test(name))) return ZONE.belly;
-  return zoneByPosition(piece, fuselage);
+  const placed = zoneByPosition(piece, fuselage);
+  return reachesPastFuselage(piece, fuselage, placed) ? ZONE.auto : placed;
+}
+
+// A fuselage or belly piece that reaches far past the fuselage's section, up into the fin or out along the wings
+// (legoboyvdlp's A320: «Fuselage» holds the fin, «Static-Elements» the wing-to-body fairing and the wing roots), is no
+// one zone: ZONE.auto lets the livery's frame decide each vertex, instead of painting the fin as fuselage.
+const SPAN_SHARE = 1.6;
+function reachesPastFuselage(piece, fuselage, zone) {
+  if (!fuselage || (zone !== ZONE.fuselage && zone !== ZONE.belly) || piece.indices.length === 0) return false;
+  const { axisZM, radiusM, halfWidthM } = fuselage;
+  for (const v of piece.indices) {
+    const x = piece.positions[v * 3];
+    const z = piece.positions[v * 3 + 2];
+    if (Math.abs(x) > halfWidthM * SPAN_SHARE || z - axisZM > radiusM * SPAN_SHARE) return true;
+  }
+  return false;
 }
 
 /** A SURFACE code from a code or a class name ("glass"); throws on anything else. */

@@ -133,6 +133,17 @@ describe('zones of the v2 pieces (classes.mjs)', () => {
     expect(zoneOf(piece('Object.1', { at: [8, 0, 0] }), FRAME)).toBe(ZONE.wing);
     expect(zoneOf(piece('Object.1', { at: [8, 0, 0] }))).toBe(ZONE.auto);
   });
+
+  it('leaves to the livery\'s frame a fuselage piece that holds the fin or the wing roots', () => {
+    // legoboyvdlp's A320: «Fuselage» reaches 8.7 m up into the fin; «Static-Elements» 13 m out along the wings.
+    expect(zoneOf(piece('Fuselage', { at: [0, -15, 4], size: 8 }), FRAME)).toBe(ZONE.auto);
+    expect(zoneOf(piece('Object.3', { at: [0, 0, 0], size: 12 }), FRAME)).toBe(ZONE.auto);
+    // Within the section it keeps its zone; without a frame, its name.
+    expect(zoneOf(piece('Fuselage', { at: [0, 0, 0], size: 3 }), FRAME)).toBe(ZONE.fuselage);
+    expect(zoneOf(piece('Fuselage', { at: [0, -15, 4], size: 8 }))).toBe(ZONE.fuselage);
+    // The wings and the fin keep theirs, however far they reach.
+    expect(zoneOf(piece('Wings', { at: [10, 0, 0], size: 12 }), FRAME)).toBe(ZONE.wing);
+  });
 });
 
 describe('recipe matchers, codes and classification (classes.mjs)', () => {
