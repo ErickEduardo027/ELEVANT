@@ -38,7 +38,8 @@ import {
 } from './lib/mesh.mjs';
 import { classify } from './lib/classes.mjs';
 import { BASES, RECIPES } from './lib/recipes.mjs';
-import { counted, removed } from './lib/words.mjs';
+import { creditOfV1, licenceTextV1, noticeTextV1, sourceTextV1 } from './lib/notices.mjs';
+import { counted, decimal, removed } from './lib/words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
@@ -141,7 +142,9 @@ async function loadBase(io, sources, baseKey, log) {
 // ── Processing ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
-const fmt = value => round(value).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// What round(value).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) wrote, without the
+// locale data of the Node that runs the build.
+const fmt = value => decimal(value, 2);
 
 function cleanup(parts, base, log) {
   let kept = parts.map(part => cleanPart(part)).flatMap(part => splitBySide(part)).filter(part => part.tri.length > 0);
@@ -331,106 +334,6 @@ function fileRecord(dir, name) {
   return { file: name, bytes: buffer.length, sha256: sha256(buffer) };
 }
 
-// ── Notices ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const SEPARATOR = `\n\n${'-'.repeat(70)}\n\n`;
-
-function licenceText(sources, base) {
-  const texts = base.licenceFiles.map(file => sources.read(file).buffer
-    .toString(/atr72/.test(file) ? 'latin1' : 'utf8').replace(/\r\n/g, '\n').trimEnd());
-  return `${texts.join(SEPARATOR)}\n`;
-}
-
-// A source file's path inside its repository, and a link to a GitHub repository (or the text as it is).
-const inRepo = entry => entry.path.split('/').slice(1).join('/');
-const repoLink = name => (/^[\w.-]+\/[\w.-]+$/.test(name) ? `[${name}](https://github.com/${name})` : name);
-
-function noticeText(icao, sources, base, recipe, log) {
-  const spec = AIRCRAFT_TYPES[icao];
-  const model = sources.entry(base.source);
-  const name = recipe.name ?? base.describe;
-  const licences = base.licenceFiles.map(file => `\`${inRepo(sources.entry(file))}\` de ${sources.entry(file).repo}`);
-  const size = [spec.lengthM, spec.spanM, spec.heightM].map(fmt).join(' × ');
-  const lines = [
-    `# ${icao}: aviso de origen, licencia y cambios`,
-    '',
-    `Modelo 3D del ${icao} (${name}) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de un modelo `
-      + `publicado con licencia ${base.licence} y se distribuye con la misma licencia: el texto completo está en `
-      + '`LICENSE`.',
-    recipe.base !== icao
-      ? `Es un **hermano ajustado**: se construye a partir del modelo del ${base.describe} y no es un modelo propio `
-        + `del ${icao}.`
-      : `Se construye a partir del modelo del ${base.describe}.`,
-    '',
-    '## Origen',
-    '',
-    `- Archivo: \`${inRepo(model)}\` del repositorio ${repoLink(model.repo)} en el commit \`${model.commit}\`.`,
-    `- URL fijada: ${model.url}`,
-    `- SHA-256 del original: \`${model.sha256}\`.`,
-    `- Autoría: ${base.credit}.`,
-    `- Procedencia aguas arriba: ${repoLink(base.upstream)}.`,
-    ...(base.upstreamNote ? [`- Nota: ${base.upstreamNote}.`] : []),
-    `- Licencia: ${base.licence}, según ${licences.join(' y ')}.`,
-    '',
-    `## Cambios (${CHANGE_DATE}, ELEVANT / AVIAM)`,
-    '',
-    'Hechos con `frontend/private-web/scripts/models/build-aircraft-models.mjs`; las medidas de destino son las de '
-      + `\`src/features/maps/aircraft/types.js\` (${size} m).`,
-    '',
-    ...log.map(item => `- ${item}`),
-    '',
-    '## Marcas',
-    '',
-    'Los nombres de fabricantes y de tipos de avión solo identifican el tipo representado. El modelo no lleva librea, '
-      + 'logotipos ni marcas de ninguna aerolínea ni fabricante.',
-    '',
-  ];
-  return lines.join('\n');
-}
-
-// What the map's «Créditos y licencias» shows for a type (ui/MapCreditsDialog.jsx): the model it derives from, its
-// authors, the repository and commit it was taken from (with links), and where the model came from before that.
-function creditOf(sources, base) {
-  const model = sources.entry(base.source);
-  const repoUrl = /^[\w.-]+\/[\w.-]+$/.test(model.repo) ? `https://github.com/${model.repo}` : null;
-  return {
-    baseName: base.describe,
-    authors: base.credit,
-    repository: model.repo,
-    repositoryUrl: repoUrl,
-    commit: model.commit,
-    sourceUrl: repoUrl === null ? model.url : `${repoUrl}/blob/${model.commit}/${inRepo(model)}`,
-    upstream: base.upstream,
-    upstreamUrl: /^[\w.-]+\/[\w.-]+$/.test(base.upstream) ? `https://github.com/${base.upstream}` : null,
-    ...(base.upstreamNote ? { note: base.upstreamNote } : {}),
-  };
-}
-
-function sourceText(icao, sources, base) {
-  const files = [base.source, ...base.licenceFiles, base.readme].filter(Boolean).map(file => sources.entry(file));
-  return [
-    `# ${icao}: cómo reconstruir este modelo`,
-    '',
-    'La forma preferida de modificar esta obra es el modelo original de su repositorio, más el script que la procesa. '
-      + 'Los dos son públicos:',
-    '',
-    ...files.map(file => `- [\`${file.path}\`](${file.url}) (${file.bytes} bytes, SHA-256 \`${file.sha256}\`)`),
-    '- `frontend/private-web/scripts/models/build-aircraft-models.mjs`, con `lib/` y `aircraft-sources.json` (en el '
-      + 'repositorio de ELEVANT).',
-    '',
-    '## Pasos',
-    '',
-    '1. Descarga cada archivo de la lista anterior desde su URL a `<fuentes>/<ruta>` (la ruta de la lista).',
-    '2. Desde `frontend/private-web`, instala las dependencias con `npm ci`.',
-    `3. Ejecuta \`node scripts/models/build-aircraft-models.mjs <fuentes> --only ${icao}\`.`,
-    '',
-    'El script comprueba el SHA-256 de cada archivo antes de usarlo y escribe `l2.gltf`, `l2.bin`, `l1.gltf`, '
-      + `\`l1.bin\`, \`LICENSE\`, \`NOTICE.md\` y este archivo en \`public/models/aircraft/${icao}/\`. El resultado es `
-      + 'determinista: con las mismas fuentes salen los mismos bytes.',
-    '',
-  ].join('\n');
-}
-
 // ── Main ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function parseArgs(argv) {
@@ -496,9 +399,11 @@ async function main() {
     if (l1Triangles > LIMITS.l1) throw new Error(`${icao}: L1 has ${l1Triangles} triangles (> ${LIMITS.l1})`);
     await writeLevel(io, path.join(dir, 'l1.gltf'), icao, base.licence, [['body', l1]]);
 
-    fs.writeFileSync(path.join(dir, 'LICENSE'), licenceText(sources, base));
-    fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeText(icao, sources, base, recipe, log));
-    fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceText(icao, sources, base));
+    fs.writeFileSync(path.join(dir, 'LICENSE'), licenceTextV1(sources, base));
+    fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeTextV1({
+      icao, spec: AIRCRAFT_TYPES[icao], sources, base, recipe, log, changeDate: CHANGE_DATE,
+    }));
+    fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceTextV1(icao, sources, base));
 
     const box = bounds(parts);
     const size = extent(box);
@@ -519,7 +424,7 @@ async function main() {
       },
       groundClearanceM: round(groundM),
       sources: [base.source, ...base.licenceFiles],
-      credit: creditOf(sources, base),
+      credit: creditOfV1(sources, base),
       changes: log,
     };
     console.log(`${icao}: L2 ${l2Triangles} △, L1 ${l1Triangles} △, ${size.map(v => v.toFixed(2)).join(' × ')} m, `
