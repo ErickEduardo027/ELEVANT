@@ -14,8 +14,10 @@
 //   exits: windowRuns cuts it around the doors of a side. No cockpit windows: the cockpit's glass is the model's
 //   (_DETAIL surface "glass") or the livery's cockpit zone.
 // - `registration`: `{ fromTailM (its centre, from the tail's end), heightM (of the letters), centreAboveAxisM }`.
-// Heights are measured from the fuselage's axis: the middle of its height at the cabin (for the 747, of its main deck's
-// section, below the hump). The cabin floors of the A320, the A330, the A350, the A380 and the 737 come from the ground
+// Heights are measured from the fuselage's axis as liveryMaterial.js's liveryFrame measures it, the one
+// asset.extras.occ.frame.fuselage.axisZM carries: the middle of the fuselage's height between 0.68 and 0.80 of its
+// length from the tail, at the forward cabin. For the 747 those sections cut the hump, so its heights are from an axis
+// B744_HUMP_AXIS_RISE_M above its main section's (see b744Main). The cabin floors of the A320, the A330, the A350, the A380 and the 737 come from the ground
 // clearances of their planning documents (door sills, fuselage top and bottom); the other floors, the windows and the
 // registrations are estimates for every type (frame pitch and window size of the family).
 
@@ -221,10 +223,15 @@ const a350Deck = deck(-0.41);
 // the hold doors' tops 0.35 m under the main deck (its ground clearances).
 const a380Main = deck(-1.45, 0.35);
 const a380Upper = deck(1.33);
-// The 747-400 (estimated): main deck floor 0.6 m below the axis of its main section (Ø 6.5 m), upper deck floor 2.2 m
-// above it, in the hump.
-const b744Main = deck(-0.6);
-const b744Upper = deck(2.2);
+/**
+ * How far the 747-400's frame axis (liveryFrame's, measured where the hump is) stands above the axis of its main
+ * section (Ø 6.5 m), estimated: the hump's crown rises about 1.3 m above the main section's, its belly does not.
+ */
+export const B744_HUMP_AXIS_RISE_M = 0.65;
+// The 747-400 (estimated): main deck floor 0.6 m below the axis of its main section, upper deck floor 2.2 m above it,
+// in the hump; both from the frame axis, B744_HUMP_AXIS_RISE_M higher.
+const b744Main = deck(millimetres(-0.6 - B744_HUMP_AXIS_RISE_M));
+const b744Upper = deck(millimetres(2.2 - B744_HUMP_AXIS_RISE_M));
 const b767Deck = deck(-0.5);
 const a220Deck = deck(-0.4, 0.3);
 const crjDeck = deck(-0.5);
@@ -398,7 +405,7 @@ export const CABIN_LAYOUTS = deepFreeze({
       b744Main.hold('C3', 'R', 51.5, [1.12, 1.19]),
     ],
     windows: [b744Main.windows(WINDOWS.boeingWide, [[7.6, 60.4]]), b744Upper.windows(WINDOWS.boeingWide, [[8.6, 24]])],
-    registration: registration(8.2, 0.6, 0.45),
+    registration: registration(8.2, 0.6, millimetres(0.45 - B744_HUMP_AXIS_RISE_M)),
   },
   E190: ejet({ overwing: [15, 15.6], aft: 30.9, aftHold: 26.5, lastWindowM: 29.95 }),
   E195: ejet({ overwing: [16.2, 16.8], aft: 33.3, aftHold: 28.9, lastWindowM: 32.4 }),

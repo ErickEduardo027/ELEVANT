@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-  CABIN_DOOR_SIDES, CABIN_LAYOUTS, CABIN_TYPES, WINDOW_CLEARANCE_M, cabinDoorsInFrame, cabinLayoutFor, doorsOnSide,
-  windowRuns,
+  B744_HUMP_AXIS_RISE_M, CABIN_DOOR_SIDES, CABIN_LAYOUTS, CABIN_TYPES, WINDOW_CLEARANCE_M, cabinDoorsInFrame,
+  cabinLayoutFor, doorsOnSide, windowRuns,
 } from './cabinLayouts.js';
 import { liveryFrame } from './liveryMaterial';
 import {
@@ -211,6 +211,41 @@ describe('cabinDoorsInFrame', () => {
     const twice = { ...fuselage, noseYM: 37.57, tailYM: -37.57 };
     const [first] = cabinDoorsInFrame(CABIN_LAYOUTS.A320, twice, { lengthM: 37.57 });
     expect(first).toEqual({ side: 'L', kind: 'pax', yM: 27.49, zM: 3.725, widthM: 0.81, heightM: 1.85 });
+  });
+
+  it("measures the 747's heights from the axis liveryFrame finds in its hump, not its main section's", () => {
+    const spec = AIRCRAFT_TYPES.B744;
+    const radius = spec.fuselageDiaM / 2;
+    const mainAxisZ = 4.2;
+    const humpRise = 2 * B744_HUMP_AXIS_RISE_M;
+    // A fuselage of rings along y (the nose at +L/2): a circle of the main section, its upper half raised by the hump
+    // over the first 30 m from the nose (the upper deck's windows run to 24 m).
+    const steps = 24;
+    const ring = y => Array.from({ length: steps }, (_, k) => {
+      const angle = (2 * Math.PI * k) / steps;
+      const up = Math.sin(angle);
+      const hump = spec.lengthM / 2 - y <= 30 && up > 0 ? humpRise * up : 0;
+      return [radius * Math.cos(angle), y, mainAxisZ + radius * up + hump];
+    });
+    const rings = Array.from({ length: Math.ceil(spec.lengthM) + 1 },
+      (_, i) => ring(Math.min(-spec.lengthM / 2 + i, spec.lengthM / 2)));
+    const positions = [];
+    for (let i = 0; i + 1 < rings.length; i += 1) {
+      for (let k = 0; k < steps; k += 1) {
+        const [a, b, c, d] = [rings[i][k], rings[i][(k + 1) % steps], rings[i + 1][k], rings[i + 1][(k + 1) % steps]];
+        positions.push(...a, ...b, ...c, ...b, ...d, ...c);
+      }
+    }
+    const frame = frameFromLivery(liveryFrame(new Float32Array(positions), spec));
+    expect(frame.fuselage.axisZM).toBeCloseTo(mainAxisZ + B744_HUMP_AXIS_RISE_M, 2);
+    const doors = cabinDoorsInFrame(CABIN_LAYOUTS.B744, frame.fuselage, { lengthM: spec.lengthM });
+    // Door 1: a 1.93 m door on the main deck, its floor 0.6 m below the main section's axis.
+    expect(doors[0].zM).toBeCloseTo(mainAxisZ - 0.6 + 1.93 / 2, 2);
+    // U1: the upper deck's exit, its floor 2.2 m above that axis and its sill 0.1 m above the floor.
+    const upper = doors.find(door => door.heightM === 1.22);
+    expect(upper.zM).toBeCloseTo(mainAxisZ + 2.2 + 0.1 + 1.22 / 2, 2);
+    expect(upper.zM + upper.heightM / 2).toBeLessThan(mainAxisZ + radius + humpRise);
+    expect(upper.zM - upper.heightM / 2).toBeGreaterThan(mainAxisZ + radius - 1.5);
   });
 
   it.each(TYPES.filter(type => MODEL_TYPE_ORDER.includes(type)))(
