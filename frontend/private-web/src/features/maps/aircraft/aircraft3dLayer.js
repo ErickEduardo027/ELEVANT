@@ -10,7 +10,7 @@ import {
 } from './instancePlan';
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
   tintLogo } from './liveryMaterial';
-import { buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
+import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
 import { skyUniforms, writeSkyUniforms } from './skyLight';
 import { createTrafficLabels } from './trafficLabels';
@@ -672,9 +672,11 @@ export function createAircraft3dLayer({
 
   // Whether a type's loaded L2 model can be the detailed aircraft's airframe: once a probe of it compiled in the
   // detailed aircraft's scene (its materials, of `tier`, are the shared ones the airframe then uses).
+  // Its key is the airframe's own (airframeMaterialKey): an L1 model's probe here is never the traffic's (l1Ready), and
+  // the L1 traffic of the type compiled does not make its airframe, another program, count as compiled.
   function l2Ready(model, detail, tier = appliedShading) {
     if (!canPrecompile()) return true;
-    const key = modelMaterialKey(model, tier);
+    const key = airframeMaterialKey(model, tier);
     if (readyAirframes.has(key)) return true;
     let probe = probes.get(key);
     if (probe === undefined) {
@@ -843,7 +845,10 @@ export function createAircraft3dLayer({
           const model = models.get(code, level);
           if (model === null) return;
           // The probes are those the map's own draws use (l1Ready, l2Ready): what is made here is not made again.
-          const ready = level === 'l2' ? l2Ready(model, { spec, livery: DEFAULT_LIVERY }, tier) : l1Ready(model, spec, tier);
+          // The L1 model is warmed both as the traffic's and as the followed aircraft's airframe (the watchdog's
+          // 'detail' step, and a modest GPU from the start): two programs, compiled together.
+          const airframe = l2Ready(model, { spec, livery: DEFAULT_LIVERY }, tier);
+          const ready = level === 'l2' ? airframe : l1Ready(model, spec, tier) && airframe;
           queueLiveryUploads();
           if (ready) warmDone.add(id);
           else warmWaiting.add(id);

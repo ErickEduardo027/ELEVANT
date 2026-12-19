@@ -83,6 +83,13 @@ export function writeLiveryInstances(three, geometry, { capacity, count, liverie
  */
 export const modelMaterialKey = (model, tier = 'pbr') => `model:livery:${model.code}:${model.level}:${tier}`;
 
+/**
+ * The key of the detailed aircraft's body material (buildModelAirframe), per tier. Its own, never the instanced
+ * traffic's (modelMaterialKey): the airframe's one-instance body has no instance colour, so three compiles it to
+ * another program, and a material shared with the traffic would count as compiled when only the traffic's was.
+ */
+export const airframeMaterialKey = (model, tier = 'pbr') => `${modelMaterialKey(model, tier)}:airframe`;
+
 /** The key of a plain surface's material (glass, dark) of the L2 models in a cache of shared materials, per tier. */
 export const plainMaterialKey = (surface, tier = 'pbr') => `model:plain:${surface}:${tier}`;
 
@@ -121,7 +128,7 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
       geometry.setAttribute('liveryPart', partAttribute(three, geometry.getAttribute('position').count, 0));
       writeLiveryInstances(three, geometry, { capacity: 1, count: 1, liveries: [livery.id], gear: [1] });
       geometries.push(geometry);
-      const material = tier => materialOf(modelMaterialKey(model, tier),
+      const material = tier => materialOf(airframeMaterialKey(model, tier),
         () => createModelMaterial(three, { tier, frame, textures, uniforms }));
       const mesh = new three.InstancedMesh(geometry, material(shading), 1);
       mesh.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);

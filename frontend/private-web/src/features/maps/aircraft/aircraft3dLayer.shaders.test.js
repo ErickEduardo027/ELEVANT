@@ -641,4 +641,41 @@ describe('the 3D layer moves its models between shading tiers without waiting on
     expect(fuselage().material.isMeshStandardMaterial).toBe(true);
     expect(renderer().compiledObjects.length).toBe(compiled);
   });
+
+  it('compiles an L1 model as the followed aircraft\'s airframe on its own, even with its L1 traffic compiled', async () => {
+    // A modest GPU (Lambert, the L1 airframe) and the watchdog's 'shading' step after 'detail': the type's L1 traffic
+    // compiled in Lambert says nothing of its airframe, a one-instance body without instance colour (another program).
+    const { layer, answer, models, frame, renderer, mainScene } = setup();
+    layer.setQuality({ shading: 'lambert', detail: 'l1' });
+    models.state.load('A320:l1');
+    for (let round = 0; round < 3; round += 1) {
+      frame();
+      await compileAll(renderer());
+    }
+    frame();
+    expect(layer.stats()).toMatchObject({ models: 1, shading: 'lambert' });
+    const [traffic] = typeMeshes(mainScene());
+    const compiledBefore = renderer().compiledObjects.length;
+
+    answer.detail = detailOf('d', { livery: LIVERIES.UAL, registration: 'N2' });
+    answer.revision += 1;
+    frame();
+    // Not drawn in L1 before its own program compiled, in the detailed aircraft's scene.
+    expect(layer.stats().detail?.level).toBeUndefined();
+    const probes = renderer().compiledObjects.slice(compiledBefore)
+      .filter(({ object }) => materialsIn(object).some(item => item.customProgramCacheKey?.() === 'occ-model-v2-lambert'));
+    expect(probes).toHaveLength(1);
+    const [probe] = probes;
+    const body = probe.object.getObjectByName('fuselage');
+    expect(body.isInstancedMesh && body.instanceColor).toBeNull();
+    expect(body.material).not.toBe(traffic.material);
+    expect(body.material.isMeshLambertMaterial).toBe(true);
+    expect(probe.target.children.some(child => child.isHemisphereLight)).toBe(true);
+    await compileAll(renderer());
+    frame();
+    expect(layer.stats().detail).toMatchObject({ key: 'd', level: 'l1' });
+    const fuselage = renderer().renders.at(-1).getObjectByName('fuselage');
+    expect(fuselage.material).toBe(body.material);
+    expect(fuselage.instanceColor).toBeNull();
+  });
 });

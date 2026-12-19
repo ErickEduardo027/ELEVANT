@@ -7,7 +7,8 @@ import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { LIVERIES } from './liveries';
 import { MODEL_PROGRAM_KEYS, MODEL_SURFACES, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
 import {
-  buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, plainMaterialKey, writeLiveryInstances,
+  airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, plainMaterialKey,
+  writeLiveryInstances,
 } from './modelAircraft';
 import { AIRCRAFT_TYPES } from './types';
 
@@ -118,7 +119,7 @@ describe('modelAircraft', () => {
     const airframe = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.CMP, textures, materials, uniforms });
     expect(airframe.shading).toBe('pbr');
     const [body, ...plain] = airframe.meshes;
-    expect(body.material).toBe(cache.get(modelMaterialKey(model, 'pbr')));
+    expect(body.material).toBe(cache.get(airframeMaterialKey(model, 'pbr')));
     expect(body.material.isMeshStandardMaterial && body.material.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
     // The glass is glass, any other part dark: each a model material of its surface.
     for (const mesh of plain) {
@@ -133,7 +134,7 @@ describe('modelAircraft', () => {
     expect(airframe.shading).toBe('lambert');
     // The same meshes, each in its part's material of the tier.
     expect(airframe.meshes.every((mesh, index) => mesh === [body, ...plain][index])).toBe(true);
-    expect(body.material).toBe(cache.get(modelMaterialKey(model, 'lambert')));
+    expect(body.material).toBe(cache.get(airframeMaterialKey(model, 'lambert')));
     for (const mesh of airframe.meshes) {
       expect(mesh.material.isMeshLambertMaterial && mesh.material.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.lambert);
     }
@@ -147,6 +148,11 @@ describe('modelAircraft', () => {
     expect(again.meshes[0].material).toBe(body.material);
     expect(cache.size).toBe(made);
     expect([modelMaterialKey(model), plainMaterialKey('glass')]).toEqual(['model:livery:A320:l2:pbr', 'model:plain:glass:pbr']);
+    // The body's material is the airframe's own, never the instanced traffic's of the same model: the one-instance
+    // body has no instance colour, another program than the traffic's.
+    expect(airframeMaterialKey(model)).toBe('model:livery:A320:l2:pbr:airframe');
+    expect(cache.has(modelMaterialKey(model, 'pbr'))).toBe(false);
+    expect(body.instanceColor).toBeNull();
     // Without a cache, the airframe's own materials of every tier it was put in, disposed with it.
     const alone = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.CMP, textures });
     const own = new Set(alone.meshes.map(mesh => mesh.material));
