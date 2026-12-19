@@ -2912,6 +2912,52 @@ usan modelos de terceros» para los modelos 3D.
   Ver la nota del 29 de noviembre de
   [ADR-0044](../../docs/adr/0044-occ-noc-visual-system.md).
 
+## Modelos 3D v2 (en curso)
+
+Posterior al commit verificado de esta nota: esta sección describe la rama
+`feat/modelos-v2-contrato`, la PR 1 del plan «Modelos 3D v2» aprobado el 16
+de diciembre de 2026, en revisión y sin desplegar. Las decisiones están en la
+actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
+
+- **Estado.** Nada visible cambia todavía: los mapas siguen leyendo los 22
+  modelos v1 de M5 y su `manifest.json`
+  ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
+  El render PBR, las ventanillas y puertas pintadas, la tubería v2, las partes
+  móviles y los lotes de modelos son plan en curso (PR 2 a 12), no
+  comportamiento actual.
+- **Contrato.**
+  [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
+  un módulo puro que leen la app y `scripts/models`, fija los 32 tipos que
+  tendrán modelo, los presupuestos (L1 de hasta 20 000 triángulos en una
+  primitiva para el tráfico; L2 de hasta 150 000 solo para el avión seguido),
+  los GLB nombrados por su SHA-256 (`l1|l2.<12 hex>.glb`), el atributo por
+  vértice `_DETAIL` (oclusión, parte, superficie y zona de librea), los
+  metadatos `asset.extras.occ` (marco de la librea, partes, luces y puertas) y
+  el manifiesto v2, que un runtime v1 rechaza. Un GLB de prueba determinista
+  ([`occ-v2-fixture.glb`](../../frontend/private-web/tests/fixtures/models/occ-v2-fixture.glb),
+  rehecho por
+  [`build-fixture.mjs`](../../frontend/private-web/scripts/models/build-fixture.mjs))
+  lo ejercita.
+- **Cabinas.**
+  [`cabinLayouts.js`](../../frontend/private-web/src/features/maps/aircraft/cabinLayouts.js)
+  guarda puertas, ventanillas y matrícula de 32 tipos de ala fija, con la cita
+  del documento público de planificación de aeropuertos donde se leyó y
+  «estimado» (±0,3 m) en los demás. Nada la usa todavía.
+- **Caché de `/models`.** El proxy ya no corre en `/models`
+  ([`proxy.js`](../../frontend/private-web/proxy.js)); sus cabeceras salen de
+  [`next.config.mjs`](../../frontend/private-web/next.config.mjs). Todo
+  `/models` se revalida (`no-cache`, con ETag) en lugar del `no-store` de
+  antes, con `nosniff`, `Cross-Origin-Resource-Policy: same-origin`, una CSP
+  que lo bloquea todo, `X-Frame-Options: DENY` y `Referrer-Policy:
+  no-referrer`. Los GLB con hash salen como `model/gltf-binary` (comprimible) y
+  se guardan un año (`immutable`); `LICENSE` sigue en texto plano. Los
+  archivos v1 que se sirven hoy solo pasan de `no-store` a `no-cache`.
+- **Pruebas.** `modelContract.test.js`, `cabinLayouts.test.js`,
+  `scripts/models/fixture.test.mjs` y
+  [`nextConfig.test.js`](../../frontend/private-web/src/config/nextConfig.test.js).
+  Nada de esto acredita un despliegue ni una revisión visual en el VPS.
+
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
 Posterior al commit verificado de esta nota: esta sección describe el carril
