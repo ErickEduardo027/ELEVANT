@@ -109,3 +109,88 @@ export const RECIPES = Object.freeze({
   CRJ9: { base: 'CRJ9' },
   AT76: { base: 'AT76', name: 'ATR 72-600' },
 });
+
+// ── Recipes v2 ────────────────────────────────────────────────────────────────────────────────────────────────────
+//
+// The v2 build (build-aircraft-models.mjs) reads every type from `recipeFor(icao)`. Two forms:
+//
+// - `kind: 'legacy'`: a type of the v1 above, from the same sources and with the same steps (base model, drops,
+//   plugs, span, nacelles, wingtips, scale and lift): the same geometry as v1, now as v2 pieces with their surface
+//   class and zone, no parts or lights of their own and the app's gear (`gear: 'app'`).
+// - `kind: 'fg'`: a FlightGear model (AC3D + XML) from the v2 pins, as FG_RECIPES describes it:
+//     {
+//       name, proxy?, proxyNote?,
+//       sources: [{ role ('model', 'engines', 'gear', …), repo, set (the -set.xml, repo-relative) | xml (the root
+//                   model XML), properties? ({ '/sim/…': value } the walker reads), keep?/drop? (lib/fgxml.mjs
+//                   discardReason words), licence, licenceEvidence?, licenceNote?, authors: [..], upstream,
+//                   files?: [extra pinned paths the notices list, e.g. the LICENSE] }],
+//       include?, exclude?, overrides? ([{ match, keep?, reason?, surface?, zone? }]), skin?, minSizeM?, … (lib/curate.mjs
+//                   and lib/classes.mjs),
+//       driverMap?, bake?, blades?, kinds?, staticCompression? (lib/parts.mjs),
+//       fixed?: { property: value } (values of FlightGear properties the walker and the parts read: switches,
+//                   variants),
+//       plugs?, stretch?, nacelles?, tips? (as v1; in metres of the model),
+//       lights?: { drop?: [kinds], cone?: { kind: degrees } }, cabin?: { source: 'modelo' | 'tabla', doors? },
+//       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
+//     }
+//   Every path is relative to its repository; every file read must be pinned (aircraft-sources.json).
+
+/** The repository each v1 folder of the sources stands for (the v1 paths above start with it). */
+export const LEGACY_REPOSITORIES = Object.freeze({
+  mbr1376: 'mbr1376/fr24-3d-models', fam: 'Ysurac/FlightAirMap-3dmodels', rexo: 'REXO-77/737-MAX',
+});
+
+/** A v1 path of the sources (`fam/a320/COPYING`) as `{ repo, path }` (`Ysurac/FlightAirMap-3dmodels`, `a320/COPYING`). */
+export function legacyFile(local) {
+  const [folder, ...rest] = String(local).split('/');
+  const repo = LEGACY_REPOSITORIES[folder];
+  if (!repo || rest.length === 0) throw new Error(`recipes: ${local} is not a v1 source path`);
+  return { repo, path: rest.join('/') };
+}
+
+/** The FlightGear recipes v2, by type (none yet: the 22 types are built from their v1 sources). */
+export const FG_RECIPES = Object.freeze({});
+
+/** The types the build makes, in the contract's order. */
+export const RECIPE_TYPES = Object.freeze([...new Set([...Object.keys(RECIPES), ...Object.keys(FG_RECIPES)])]);
+
+/** The v2 recipe of a v1 type: its base model, licence files and readme as one source, and the v1 steps. */
+export function legacyRecipe(icao) {
+  const recipe = RECIPES[icao];
+  if (!recipe) throw new Error(`recipes: ${icao} has no v1 recipe`);
+  const base = BASES[recipe.base];
+  const model = legacyFile(base.source);
+  const files = [base.source, ...base.licenceFiles, ...(base.readme ? [base.readme] : [])].map(legacyFile);
+  if (files.some(file => file.repo !== model.repo)) throw new Error(`recipes: ${icao} reads from two repositories`);
+  return {
+    kind: 'legacy',
+    icao,
+    name: recipe.name ?? base.describe,
+    proxy: recipe.base !== icao,
+    proxyNote: recipe.base !== icao
+      ? `el modelo del ${base.describe} adaptado a las medidas del ${recipe.name ?? icao} (tramos de fuselaje, `
+        + 'envergadura, góndolas o puntas de ala estimados; véanse los cambios).'
+      : undefined,
+    sources: [{
+      role: 'model',
+      repo: model.repo,
+      model: model.path,
+      frame: base.frame,
+      files: [...new Set(files.map(file => file.path))],
+      licence: base.licence,
+      licenceNote: base.upstreamNote ? `según su origen: ${base.upstreamNote}` : undefined,
+      authors: [base.credit],
+      upstream: base.upstream ?? null,
+    }],
+    base: recipe.base,
+    legacy: { ...recipe, drop: base.drop ?? [] },
+    gear: 'app',
+    cabin: { source: 'tabla' },
+  };
+}
+
+/** The v2 recipe of a type (FG_RECIPES first, else its v1 recipe). Throws for a type without one. */
+export function recipeFor(icao) {
+  if (FG_RECIPES[icao]) return { kind: 'fg', icao, gear: 'model', cabin: { source: 'tabla' }, ...FG_RECIPES[icao] };
+  return legacyRecipe(icao);
+}
