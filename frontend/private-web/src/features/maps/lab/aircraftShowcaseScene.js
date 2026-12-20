@@ -1,3 +1,4 @@
+import manifest from '../../../../public/models/aircraft/manifest.json';
 import { destinationPoint, METRES_PER_NM } from '../airport/geo';
 import { runwayEnd } from '../airport/runwayInUse';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
@@ -61,11 +62,26 @@ export const SHOWCASE_SCENARIO = Object.freeze({
 // of one never has another row between it and its aircraft; the types follow one another 160 m apart along the row.
 // Invented addresses (the f0d1 block) and ZZ- registrations. Pure data.
 
-/** The types with a model of their own (public/models/aircraft/manifest.json), in the order of the gallery. */
-export const GALLERY_TYPES = Object.freeze([
+/** The order of the gallery by family: a type of the manifest not named here follows them, by its ICAO code. */
+export const GALLERY_ORDER = Object.freeze([
   'A319', 'A320', 'A20N', 'A321', 'A21N', 'A332', 'A333', 'A339', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752',
   'B772', 'B77W', 'B788', 'B789', 'E190', 'E195', 'CRJ9', 'AT76',
 ]);
+
+/** The types of a manifest v2's `aircraft` in the order of the gallery (GALLERY_ORDER, then the rest by code). */
+export function galleryTypes(aircraft) {
+  const types = Object.keys(aircraft ?? {});
+  return [
+    ...GALLERY_ORDER.filter(type => types.includes(type)),
+    ...types.filter(type => !GALLERY_ORDER.includes(type)).sort(),
+  ];
+}
+
+/**
+ * Modelos 3D v2 (PR 4): the types with a model of their own, from public/models/aircraft/manifest.json itself, so a
+ * batch of new models joins the gallery without another list.
+ */
+export const GALLERY_TYPES = Object.freeze(galleryTypes(manifest.aircraft));
 // The ICAO callsign prefixes of liveries.js in turn, and null for the generic livery.
 const GALLERY_AIRLINES = Object.freeze([
   'CMP', 'AAL', 'DAL', 'UAL', 'JBU', 'SWA', 'ACA', 'WJA', 'SWG', 'TSC', 'AFR', 'AEA', 'AVA', 'RPB', 'DWI', 'NKS', 'FFT',

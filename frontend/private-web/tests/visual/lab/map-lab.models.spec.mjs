@@ -13,11 +13,15 @@ import { expect, production, test } from '../support/test.mjs';
 // test-results/visual/models, or in the folder OCC_MODELS_SHOTS names. One test per type: --grep B738 reruns one.
 
 const manifest = JSON.parse(readFileSync(path.resolve('public/models/aircraft/manifest.json'), 'utf8'));
-// The gallery's aircraft, as lab/aircraftShowcaseScene.js lays them out: three per type, in the order of GALLERY_TYPES.
-const GALLERY_TYPES = Object.freeze([
+// The gallery's aircraft, as lab/aircraftShowcaseScene.js lays them out: three per type, in the order of GALLERY_TYPES
+// (its GALLERY_ORDER, then any other type of the manifest v2 by its code).
+const GALLERY_ORDER = Object.freeze([
   'A319', 'A320', 'A20N', 'A321', 'A21N', 'A332', 'A333', 'A339', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752',
   'B772', 'B77W', 'B788', 'B789', 'E190', 'E195', 'CRJ9', 'AT76',
 ]);
+const MODEL_TYPES = Object.keys(manifest.aircraft);
+const GALLERY_TYPES = Object.freeze([...GALLERY_ORDER.filter(type => MODEL_TYPES.includes(type)),
+  ...MODEL_TYPES.filter(type => !GALLERY_ORDER.includes(type)).sort()]);
 const TRACK = 73.8;
 // The views: from the right side, three quarters ahead on the left, and high up behind on the right.
 const VIEWS = Object.freeze([
@@ -57,7 +61,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
   test.use({ deviceScaleFactor: SCALE });
 
   test('the gallery names every type of the models manifest', () => {
-    expect([...GALLERY_TYPES].sort()).toEqual(Object.keys(manifest.types).sort());
+    expect([...GALLERY_TYPES].sort()).toEqual(Object.keys(manifest.aircraft).sort());
   });
 
   for (const [index, type] of GALLERY_TYPES.entries()) {
@@ -69,7 +73,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
       const dir = shotsDir(testInfo);
       await mkdir(dir, { recursive: true });
       // The longer the aircraft, the further back the camera stays (zoom levels below the view's).
-      const length = manifest.types[type]?.dimensionsM?.length ?? 38;
+      const length = manifest.aircraft[type]?.dims?.lengthM ?? 38;
       const back = Math.max(0, Math.log2(length / 40));
       const map = await openLab(page, `scene=airfield-3d-models&t=${NOON}`);
       await expect(map).toHaveAttribute('data-occ-3d', 'ready');
@@ -102,7 +106,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
         }
       }
       expect(errors).toEqual([]);
-      await contactSheet(page, files, `${type} — ${manifest.types[type]?.name ?? ''} (filas: libreas 1-3; columnas: lado, tres cuartos, alto)`,
+      await contactSheet(page, files, `${type} — ${manifest.aircraft[type]?.name ?? ''} (filas: libreas 1-3; columnas: lado, tres cuartos, alto)`,
         path.join(dir, `sheet-${type}.png`));
     });
   }
