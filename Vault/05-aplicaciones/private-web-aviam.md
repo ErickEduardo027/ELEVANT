@@ -3183,8 +3183,10 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
   aproximar, arriba pasados 25 m tras despegar), flaps 0,35 al rodar a
   despegar y 0,3 / 0,6 / 1,0 al aproximar, spoilers al tocar pista,
   reversas solo en jets por encima de 30 m/s en el aterrizaje y motores que
-  arrancan y se detienen con rampa. Luces de aterrizaje, rodaje, logo y
-  cabina por fase. Todo se mueve cada frame, también con movimiento
+  arrancan y se detienen con rampa. Luces de aterrizaje, rodaje y logo
+  por fase. La cabina atenuada para despegar y aterrizar está pendiente:
+  la fase calcula su bit, pero el material todavía no lo lee y el brillo
+  de las ventanillas depende solo de la hora. Todo se mueve cada frame, también con movimiento
   reducido.
 - **Luces del modelo.** [`aircraftLights.js`](../../frontend/private-web/src/features/maps/aircraft/aircraftLights.js) dibuja
   destellos aditivos sin tone mapping donde el modelo pone sus luces
