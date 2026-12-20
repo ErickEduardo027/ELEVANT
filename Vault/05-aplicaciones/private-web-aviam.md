@@ -3123,7 +3123,7 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
   arma el manifiesto v2. `--check-determinism` y `--check-published`
   comprueban que los mismos datos dan los mismos bytes y que lo publicado es
   lo que hacen los scripts hoy.
-- **Los modelos.** Los 22 tipos de M5 pasan a GLB v2 (15 931 160 B en total)
+- **Los modelos.** Los 22 tipos de M5 pasan a GLB v2 (15 931 068 B en total)
   y se borran los `.gltf`/`.bin` de v1. Por tipo, desde el manifiesto
   («Proxy»: dibujado con el modelo de un tipo hermano):
 
@@ -3132,7 +3132,7 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
 | A20N | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 318 | 23 056 | 912 196 | 0 | 0 | sí |
 | A21N | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 539 | 25 550 | 956 768 | 0 | 0 | sí |
 | A319 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 209 | 22 245 | 893 424 | 0 | 0 | no |
-| A320 | legoboyvdlp/A320-family | GPL-2.0-only | 14 701 | 101 109 | 2 958 112 | 61 (2 giran) | 16 | no |
+| A320 | legoboyvdlp/A320-family | GPL-2.0-only | 14 691 | 101 109 | 2 958 020 | 61 (2 giran) | 16 | no |
 | A321 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 425 | 25 550 | 955 852 | 0 | 0 | no |
 | A332 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 17 648 | — | 369 488 | 0 | 0 | no |
 | A333 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 17 372 | — | 362 904 | 0 | 0 | no |
@@ -3154,7 +3154,10 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
 
 - **Qué es real.** Solo el A320 (`legoboyvdlp/A320-family`, GPL-2.0-only):
   tren, flaps, slats, spoilers, reversas y fans como partes (61, 2 giran) y
-  16 luces. Los otros 21 siguen siendo equivalentes a v1: la misma geometría
+  16 luces. Su receta mueve cinco piezas del tren (la riostra de nariz, los
+  tirantes laterales y los de bloqueo, que FlightGear anima con
+  `locked-track`) con la parte de otra pieza (`ride`), así que con el tren
+  arriba ya no sobresalen (antes hasta 0,44 m). Los otros 21 siguen siendo equivalentes a v1: la misma geometría
   en GLB con `_DETAIL` y oclusión, sin partes ni luces propias; su tren lo
   pone la app y sus luces son las estimadas por código. Los modelos reales
   de los demás tipos llegan con las PR 5 y 6.
@@ -3165,9 +3168,24 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
   `asset.extras.occ` y une las primitivas en una geometría indexada con
   `_detail` en tareas idle de 8 ms como mucho. El material
   ([`liveryMaterial.js`](../../frontend/private-web/src/features/maps/aircraft/liveryMaterial.js)) toma de `_DETAIL` la clase de
-  superficie, la zona de la librea y la oclusión horneada. Mientras carga el
-  héroe (L2) el avión seguido se dibuja con su L1. Los créditos y la galería
-  del laboratorio salen del manifiesto v2.
+  superficie, la zona de la librea y la oclusión horneada. El avión seguido
+  pide y muestra primero su L1, y solo cuando el L1 ya se ve pide el héroe
+  (L2), que lo sustituye al estar listo. Antes los dos se pedían juntos y, en
+  frío, el L2 retenía al L1 y se veía el modelo por código de 0,6 a 0,9 s. Un
+  héroe ya hecho se ve al instante. Los créditos y la galería del
+  laboratorio salen del manifiesto v2.
+- **Tren de la app.** Los tipos con `gear: "app"` y el avión procedural
+  cuelgan el tren del ala y la panza reales:
+  [`gearAnchor.js`](../../frontend/private-web/src/features/maps/aircraft/gearAnchor.js)
+  mide la cara inferior de la malla sobre cada pata y ancla allí su tope (o
+  la corre hacia la raíz del ala, sobre el pozo, si el ala real no está
+  encima). Antes salía del ala estimada con las medidas del tipo y la pata
+  quedaba flotando. La medida se hace una vez al cargar el modelo, en su
+  propia tarea idle. Cada pata tiene amortiguador con pistón cromado, tirante
+  lateral (o de arrastre en la de nariz) anclado también a la malla, eje y
+  bujes de otro tono en las ruedas, con proporciones del tipo. Se recoge
+  como antes. Para cada tipo y nivel con `gear: "app"`, y para cada avión
+  procedural, el tope de cada pata queda a menos de 5 cm de la malla.
 - **Partes móviles.** El sombreador de vértices de la misma cadena mueve cada
   vértice con su parte
   ([`partsTexture.js`](../../frontend/private-web/src/features/maps/aircraft/partsTexture.js), una textura de floats por
@@ -3207,9 +3225,9 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
   `build-aircraft-models.mjs <fuentes> --only A320 --check-determinism` (y
   `--check-published`), `assemble-manifest.mjs`, y las pruebas de
   `scripts/models` y `src/features/maps` con vitest.
-- **Pendiente.** Piezas rígidas del tren del A320 sobresalen hasta 0,44 m con
-  el tren arriba (aviso de la tubería), así que se ven en vuelo hasta que la
-  tubería las asigne a su parte. Faltan las fuentes legacy v1 en
+- **Pendiente.** En tránsito, los tirantes del A320 que montan en otra pieza
+  se mueven con ella y no se doblan como en FlightGear. Faltan las fuentes
+  legacy v1 en
   `models-src/v2`, y `--check-published` solo se corrió para el A320.
 - **Estado.** Pruebas de la tubería y de los mapas en verde, el manifiesto
   re-armado da los mismos bytes y el A320 se construye de forma
