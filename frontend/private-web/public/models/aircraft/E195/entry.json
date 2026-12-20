@@ -1,0 +1,49 @@
+{
+  "name": "Embraer E195",
+  "proxy": true,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 38.65,
+    "spanM": 28.53,
+    "heightM": 10.64
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.1c7d816ecbfd.glb",
+      "bytes": 368104,
+      "sha256": "1c7d816ecbfd211b95d1bd98beb51397ef0664c93cd2a23b2b991c19e2b0288c",
+      "triangles": 19999,
+      "vertices": 15345
+    },
+    "l2": {
+      "file": "l2.51522d1544bb.glb",
+      "bytes": 378460,
+      "sha256": "51522d1544bb4368fd6f1e38cefb0a762984cac33c5d272f8fc8499582b3b549",
+      "triangles": 20165,
+      "vertices": 15930,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "e190/License.txt",
+        "e190/glTF2/E190.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/E-jet-family"
+    }
+  ]
+}

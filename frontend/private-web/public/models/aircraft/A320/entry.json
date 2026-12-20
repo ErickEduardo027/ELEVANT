@@ -1,0 +1,74 @@
+{
+  "name": "Airbus A320",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 37.61,
+    "spanM": 35.77,
+    "heightM": 12.24
+  },
+  "gear": "model",
+  "parts": 61,
+  "spinParts": 2,
+  "lights": 16,
+  "files": {
+    "l1": {
+      "file": "l1.f3d8f6ab6a78.glb",
+      "bytes": 404612,
+      "sha256": "f3d8f6ab6a78b28517fa6bb41bb63f92e9fbccd57a75965a1f8b58c3c8b27559",
+      "triangles": 14701,
+      "vertices": 18660
+    },
+    "l2": {
+      "file": "l2.5967e8b18deb.glb",
+      "bytes": 2553500,
+      "sha256": "5967e8b18deb57d0af6f5b402defa4e9bc967ed0066e0881d5ca5ad67862395c",
+      "triangles": 101109,
+      "vertices": 120523,
+      "primitives": 2
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "legoboyvdlp/A320-family",
+      "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
+      "files": [
+        "A320-200-CFM-set.xml",
+        "A320-main.xml",
+        "Docs/THANKS.md",
+        "LICENSE",
+        "Models/A320-200-CFM.xml",
+        "Models/A320-common.xml",
+        "Models/Fuselage/a320.cfm.xml",
+        "Models/Fuselage/fuselage.xml",
+        "Models/Fuselage/res/A320-216.ac",
+        "Models/Fuselage/res/CFM56.ac",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/landinglightL.xml",
+        "Models/Lights/landinglightR.xml",
+        "Models/Lights/left-strobe.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/right-strobe.xml",
+        "Models/Lights/tail-strobe.xml",
+        "Models/Lights/tailnav.xml",
+        "Models/Lights/taxilight.xml",
+        "Models/Lights/turnoffL.xml",
+        "Models/Lights/turnoffR.xml",
+        "Models/Lights/winglightL.xml",
+        "Models/Lights/winglightR.xml",
+        "Models/empty.ac",
+        "README.copyright.md"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Semir Gebran (CaptB): modelo 3D y texturas",
+        "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+        "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
+      ],
+      "upstream": null
+    }
+  ]
+}

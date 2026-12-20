@@ -1,0 +1,49 @@
+{
+  "name": "Airbus A319",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 33.84,
+    "spanM": 35.87,
+    "heightM": 11.93
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.5123bcd32420.glb",
+      "bytes": 398740,
+      "sha256": "5123bcd32420e8689661363173ac14cd9d608f8054e1dc5c7169a05a9c355ff2",
+      "triangles": 18209,
+      "vertices": 17932
+    },
+    "l2": {
+      "file": "l2.956f607c6df6.glb",
+      "bytes": 494684,
+      "sha256": "956f607c6df6da10aa5918be087bf44c3d393270d04490146f43fb5b3e3603a6",
+      "triangles": 22245,
+      "vertices": 22415,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "a320/COPYING",
+        "a320/glTF2/A319.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/A320-family"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "name": "Boeing 787-8",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 56.72,
+    "spanM": 59.58,
+    "heightM": 16.03
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.c031b276ec28.glb",
+      "bytes": 399252,
+      "sha256": "c031b276ec2897b63462b6f49d0eff4b1188470653d8a7c30adfe5b8d07815fd",
+      "triangles": 13884,
+      "vertices": 19583
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "b788/COPYING",
+        "b788/glTF2/B788.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/787-8"
+    }
+  ]
+}

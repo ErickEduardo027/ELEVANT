@@ -1,29 +1,49 @@
 # A320: aviso de origen, licencia y cambios
 
-Modelo 3D del A320 (Airbus A320) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de un modelo publicado con licencia GPL-2.0-only y se distribuye con la misma licencia: el texto completo está en `LICENSE`.
-Se construye a partir del modelo del Airbus A320.
+Modelo 3D del A320 (Airbus A320) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de la fuente que se lista abajo, modelos de FlightGear, y se distribuye con la licencia GPL-2.0-only (la versión 2 de la Licencia Pública General de GNU, solo esa versión), la que su fuente permite: el texto completo está en `LICENSE`.
 
-## Origen
+## Fuentes
 
-- Archivo: `a320/glTF2/A320.glb` del repositorio [Ysurac/FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels) en el commit `0906d9ba1bdd906ce45807e45ed706c09912db19`.
-- URL fijada: https://raw.githubusercontent.com/Ysurac/FlightAirMap-3dmodels/0906d9ba1bdd906ce45807e45ed706c09912db19/a320/glTF2/A320.glb
-- SHA-256 del original: `e0972773364e17e7a94fe6823e82e7c2aef7d90c3b12e608e0e38dd057fdcbc7`.
-- Autoría: Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24).
-- Procedencia aguas arriba: [FGMEMBERS/A320-family](https://github.com/FGMEMBERS/A320-family).
-- Licencia: GPL-2.0-only, según `a320/COPYING` de Ysurac/FlightAirMap-3dmodels.
+### 1. `model`: legoboyvdlp/A320-family
 
-## Cambios (2026-11-27, ELEVANT / AVIAM)
+- Repositorio: [legoboyvdlp/A320-family](https://github.com/legoboyvdlp/A320-family), en el commit `098c98403c0ddd126681ecf3cb10c1761494153d`.
+- Archivos: `A320-200-CFM-set.xml`, `A320-main.xml`, `Docs/THANKS.md`, `LICENSE`, `Models/A320-200-CFM.xml`, `Models/A320-common.xml`, `Models/Fuselage/a320.cfm.xml`, `Models/Fuselage/fuselage.xml`, `Models/Fuselage/res/A320-216.ac`, `Models/Fuselage/res/CFM56.ac`, `Models/Lights/beacon.xml`, `Models/Lights/greennav.xml`, `Models/Lights/landinglightL.xml`, `Models/Lights/landinglightR.xml`, `Models/Lights/left-strobe.xml`, `Models/Lights/rednav.xml`, `Models/Lights/right-strobe.xml`, `Models/Lights/tail-strobe.xml`, `Models/Lights/tailnav.xml`, `Models/Lights/taxilight.xml`, `Models/Lights/turnoffL.xml`, `Models/Lights/turnoffR.xml`, `Models/Lights/winglightL.xml`, `Models/Lights/winglightR.xml`, `Models/empty.ac` y `README.copyright.md` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
+- Autoría: Semir Gebran (CaptB): modelo 3D y texturas, Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml) y Immersive Design Group: el avión en que se basa (Docs/THANKS.md).
+- Licencia: GPL-2.0-only; evidencia: `README.copyright.md`, línea 3: «This program is free software; you can redistribute it and/or modify it under the terms of version 2 of the GNU General Public License as published by the Free Software Foundation.».
 
-Hechos con `frontend/private-web/scripts/models/build-aircraft-models.mjs`; las medidas de destino son las de `src/features/maps/aircraft/types.js` (37,57 × 35,80 × 11,76 m).
+## Cambios
 
-- Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose+X».
-- Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
-- Escalado ×0.9817 a la longitud del A320 (37,57 m).
-- Envergadura llevada de 33,29 a 34,10 m fuera del fuselaje (alas, motores y estabilizador).
-- Añadidos sharklets procedurales (forma estimada): envergadura de 34,10 a 35,80 m.
-- Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 0,34 m del suelo (z = 0) y la deriva a 11,76 m (11,76 m publicados); el tren lo dibuja la app (est.).
-- Normales recalculadas con el ángulo de pliegue de cada pieza; vértices soldados y cuantizados con KHR_mesh_quantization; materiales unificados en tres clases (cuerpo, vidrio, oscuro) de doble cara.
-- L1 simplificado con meshoptimizer de 23056 a 12512 triángulos (ratio 0.54, error relativo 0.0003), en una primitiva.
+Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
+
+- 2026-12-19: Quitadas 32 piezas excluidas por la receta (969 triángulos): DoorL1.Placards, DoorL4.Placards, DoorR1.Placards, DoorR4.Placards, Fuselage.Placards, MLGFittingL.Placards, MLGFittingR.Placards, NLGFitting.Placards, NLGFittingLower.Placards, Wings.Placards, EngineCFM56.Placards (2 piezas), FanSpinningCFM56L (2 piezas) y 18 piezas más.
+- 2026-12-19: Quitadas 2 piezas dentro del fuselaje, que no se ven desde fuera (108 triángulos): CargoDoorActuators, ULD45.
+- 2026-12-19: Quitadas 10 piezas de menos de 4 cm (140 triángulos): SpoilerActuatorRodL1, SpoilerActuatorRodL2, SpoilerActuatorRodL3, SpoilerActuatorRodL4, SpoilerActuatorRodL5, SpoilerActuatorRodR1, SpoilerActuatorRodR2, SpoilerActuatorRodR3, SpoilerActuatorRodR4, SpoilerActuatorRodR5.
+- 2026-12-19: Quitada 1 pieza oculta en FlightGear con los valores que fija la receta (la animación select n.º 185 del modelo) (174 triángulos): Antenna1.
+- 2026-12-19: Quitada 1 pieza oculta en FlightGear con los valores que fija la receta (la animación select n.º 186 del modelo) (176 triángulos): Antenna2.
+- 2026-12-19: Quitadas 7 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 17 del modelo) (732 triángulos): FlapMechanismL, MLGLockstayActuatorL1 (2 piezas), MLGLockstayActuatorL2, MLGLockstayActuatorR1 (2 piezas), MLGLockstayActuatorR2.
+- 2026-12-19: Quitadas 6 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 184 del modelo) (3782 triángulos): navglass, WingtipFence (5 piezas).
+- 2026-12-19: Quitados 29 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-19: Quitados 255 triángulos repetidos de las piezas que quedan.
+- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-19: 61 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-19: 16 luces colocadas.
+- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,98 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-19: Nivel l1 simplificado a 14 701 triángulos en una sola primitiva, sin 8 piezas pequeñas (250 triángulos), con un error de 14,8 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
+
+## Curado y niveles
+
+- Piezas: 328 en las fuentes, 269 en el modelo.
+- Triángulos de las piezas en las fuentes: 107 474.
+- `l2.5967e8b18deb.glb` (l2): 101 109 triángulos, 120 523 vértices, 2 553 500 bytes.
+- `l1.f3d8f6ab6a78.glb` (l1): 14 701 triángulos, 18 660 vértices, 404 612 bytes.
+
+## Lo que dibuja la app
+
+- La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo no trae texturas.
+- Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos públicos de planificación de aeropuertos o estimadas.
 
 ## Marcas
 
