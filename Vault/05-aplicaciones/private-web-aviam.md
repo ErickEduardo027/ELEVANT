@@ -2947,7 +2947,8 @@ usan modelos de terceros» para los modelos 3D.
 
 Posterior al commit verificado de esta nota: esta sección describe las ramas
 `feat/modelos-v2-contrato` (PR 1), `feat/modelos-v2-render` (PR 2, apilada
-sobre la PR 1) y `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2) del
+sobre la PR 1), `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2) y
+`feat/modelos-v2-formato` (PR 4, apilada sobre la PR 3) del
 plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026, en revisión y sin
 desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
@@ -2958,8 +2959,9 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
   La PR 1 sola no cambia nada visible; la pintura con reflejos y las sombras
   según el sol son de la PR 2 y las ventanillas, puertas, juntas y la
-  matrícula pintadas de la PR 3 (las dos, abajo). La tubería v2, las partes
-  móviles, las luces reales y los lotes de modelos son plan en curso, no
+  matrícula pintadas de la PR 3 (las dos, abajo). La tubería v2 y los 22
+  tipos en GLB entran con la PR 4 (abajo); el runtime v2 (partes móviles y
+  luces del modelo) y los lotes de modelos son plan en curso, no
   comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
@@ -3096,6 +3098,44 @@ siguientes.
   (RTX 3060 de portátil) sin caída de cuadros por la cabina ni tareas largas
   nuevas al seguir en 3D. Falta la revisión visual de una persona, y nada
   está desplegado.
+
+### PR 4 · formato v2: la tubería, los 22 tipos en GLB y el A320 real
+
+Rama `feat/modelos-v2-formato`, apilada sobre la PR 3, sin desplegar. Entrega
+el formato v2 completo; por ahora tiene la tubería y los modelos, y el
+runtime v2 que los carga es plan en curso dentro de la misma PR. Mientras
+tanto los mapas de esta rama leen el manifiesto como v1, lo ven incompatible
+y dibujan todos los aviones por código; la rama no se integra así.
+
+- **La tubería.**
+  [`build-aircraft-models.mjs`](../../frontend/private-web/scripts/models/build-aircraft-models.mjs)
+  hace cada tipo desde fuentes fijadas por commit y SHA-256
+  ([`aircraft-sources.json`](../../frontend/private-web/scripts/models/aircraft-sources.json),
+  bajadas o comprobadas con
+  [`fetch-aircraft-sources.mjs`](../../frontend/private-web/scripts/models/fetch-aircraft-sources.mjs)).
+  Las fuentes se leen como datos (XML y AC3D) y nada de ellas se ejecuta. Lee
+  el exterior de un modelo de FlightGear como SimGear, lo cura (cada
+  descarte con su regla en el NOTICE), convierte sus animaciones en las
+  partes móviles del contrato y sus luces en las luces del contrato, hace el
+  L2 y el L1, hornea la oclusión por vértice y escribe los GLB con hash,
+  `entry.json`, `LICENSE`, `NOTICE.md` y `SOURCE.md`;
+  [`assemble-manifest.mjs`](../../frontend/private-web/scripts/models/assemble-manifest.mjs)
+  arma el manifiesto v2. `--check-determinism` y `--check-published`
+  comprueban que los mismos datos dan los mismos bytes y que lo publicado es
+  lo que hacen los scripts hoy.
+- **Los modelos.** Los 22 tipos de M5 pasan a GLB v2 (15,9 MB en total) y
+  se borran los `.gltf`/`.bin` de v1. 21 son la geometría de v1 con
+  `_DETAIL` y oclusión, sin partes ni luces (el tren lo sigue poniendo la
+  app). El A320 es el primer modelo real (`legoboyvdlp/A320-family`,
+  GPL-2.0-only): tren, 61 partes, 16 luces, 101 109 triángulos en L2 y
+  14 701 en L1. Los demás modelos reales llegan con las PR 5 y 6.
+- **Para el runtime.**
+  [`partsTexture.js`](../../frontend/private-web/src/features/maps/aircraft/partsTexture.js)
+  empaqueta las partes en una textura de floats y da el código del
+  sombreador que mueve cada vértice con su parte; todavía nada lo usa.
+- **Estado.** Pruebas de la tubería en verde, el manifiesto re-armado da
+  los mismos bytes y el A320 se construye de forma determinista. Nada está
+  desplegado ni revisado en una GPU real.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
