@@ -5,13 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  COMPONENT_TYPES, DETAIL_CHANNELS, DIRECTED_LIGHT_KINDS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
+  COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
   MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, assembleManifest, inspectModelGlb, modelExtrasOf,
   modelFolderFiles, readAccessor, readGlb, validateManifest, validateModelExtras,
 } from '../../src/features/maps/aircraft/modelContract.js';
 import { AIRCRAFT_TYPES } from '../../src/features/maps/aircraft/types.js';
 import { readEntries } from './assemble-manifest.mjs';
 import { classify } from './lib/classes.mjs';
+import { DIRECTED_LIGHT_KINDS } from './lib/fglights.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
 import { RECIPES, RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
 import { readPins } from './lib/sources.mjs';

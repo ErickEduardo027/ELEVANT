@@ -13,7 +13,7 @@
 // its `part` is null and its details' `movedBy` lists those animations (innermost first) for the part builder
 // (poseLights, which also puts every light in the pose its pieces get); a rigid light has part 0. Pure.
 
-import { DIRECTED_LIGHT_KINDS, LIGHT_KINDS } from '../../../src/features/maps/aircraft/modelContract.js';
+import { LIGHT_KINDS } from '../../../src/features/maps/aircraft/modelContract.js';
 import {
   transformDirection as poseDirection, transformPoint as posePoint,
 } from '../../../src/features/maps/aircraft/partsMath.js';
@@ -21,7 +21,17 @@ import {
   TRANSFORM_TYPES, animationStacks, headingPitchRoll, transformDirection, transformPoint, unitVector,
 } from './fgxml.mjs';
 
-export { DIRECTED_LIGHT_KINDS, LIGHT_KINDS };
+export { LIGHT_KINDS };
+
+/**
+ * The lights the pipeline gives a direction and a cone: they shine one way. The contract allows `dir` and `coneDeg` on
+ * any light and checks them only when present; which kinds carry them is the pipeline's choice. The others
+ * (navigation, beacons, strobes) carry neither: their kind says how they shine.
+ */
+export const DIRECTED_LIGHT_KINDS = Object.freeze([
+  'landing-left', 'landing-right', 'landing-nose', 'taxi', 'turnoff-left', 'turnoff-right', 'logo-left', 'logo-right',
+  'wing-left', 'wing-right',
+]);
 
 const LIGHTISH = /light|lamp|beacon|strobe|nav|landing|taxi|turn.?off|logo|anti.?coll/i;
 
