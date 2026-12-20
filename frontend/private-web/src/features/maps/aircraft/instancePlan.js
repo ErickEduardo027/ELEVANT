@@ -8,6 +8,7 @@ import { TRAFFIC_SCALES, altitudeFeet, drawnRadius, isDrawn, tagTextOf } from '.
 import { OUTSIDE_FILTER_OPACITY, TAG_DECLUTTER_UNTIL_ZOOM, TAG_STYLE } from '../traffic/trafficLayers';
 import { gearDown } from './attitude';
 import { LIVERY_ZONES, liveryZones, resolveLivery } from './liveries';
+import { normalizeRegistration } from './registrationAtlas';
 import { SPRITE_CELLS, cellUv } from './spriteAtlas';
 import { resolveAircraftType } from './types';
 import { contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
@@ -415,8 +416,7 @@ const byId = (a, b) => {
  * `{ id, lon, lat, headingDeg, typeIcao, model, sizeCategory, kind? }`, each owning the aircraft of the map with its id.
  *
  * Answers `Map<key, { spec, approximate, aircraftCount, count, matrices, colors, zoneColors, floorLengths, ids, liveries,
- * gear, dropLines, contacts, contactStrengths }>`, the keys
- * dropLines }>`, the keys
+ * registrations, gear, dropLines, contacts, contactStrengths }>`, the keys
  * (instanceKey) sorted, empty below `minZoom` (the caller's 3D threshold: the airfield fit − 0.3, contracts 2.3):
  * - only aircraft within AIRCRAFT_3D_RADIUS_NM of `originLngLat` (the ARP) that the 2D layers draw (isDrawn); other
  *   traffic on the ground stays 2D, and so does an aircraft in the air without an altitude;
@@ -441,6 +441,8 @@ const byId = (a, b) => {
  *   the chosen aircraft (it keeps the selection's accent), for other traffic without `livery` (it keeps its plain
  *   colour, so the livery itself marks AVIAM's aircraft) and for a shadow; `gear` 1 where the landing gear is down (on
  *   a stand, on the ground, or as aircraft/attitude.js eased it) and 0 where it is up, a shadow as its aircraft;
+ * - Modelos 3D v2 (PR 3): `registrations` holds per instance the registration its model paints (the traffic's,
+ *   aircraft/registrationAtlas.js: normalizeRegistration) where it wears a livery, and null otherwise and for a shadow;
  * - `spec` and `approximate` come from resolveAircraftType: a type the table lacks takes its category's generic
  *   airframe under the category's own key, approximate.
  * - CN-30: `attitudes` (`Map<id, { heightM, pitchDeg, bankDeg }>`, aircraft/attitude.js) pitch and bank an aircraft of
@@ -514,6 +516,7 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
         vrateMs: finite(entry.item.vrateMs) ? entry.item.vrateMs : null }));
     group.members.push({ id: entry.item.id, x, y, z, headingDeg: heading, onStand: entry.onStand === true,
       livery: selected || !(entry.aviam || livery === true) ? null : resolveLivery(entry.item).id, gearDown: down,
+      registration: normalizeRegistration(entry.item.registration),
       pitchDeg: finite(attitude?.pitchDeg) ? attitude.pitchDeg : 0, bankDeg: finite(attitude?.bankDeg) ? attitude.bankDeg : 0,
       pivot: pivotOf(resolved.spec),
       zones: paintOf(entry) });
@@ -532,6 +535,7 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
     const floorLengths = new Float32Array(2 * aircraftCount);
     const ids = [];
     const liveries = [];
+    const registrations = [];
     const gear = new Float32Array(2 * aircraftCount);
     const drops = [];
     // M4: the soft contact shadow under each aircraft (contactShadow.js), fading with its height.
@@ -552,6 +556,8 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
       ids[aircraftCount + index] = null;
       liveries[index] = member.livery;
       liveries[aircraftCount + index] = null;
+      registrations[index] = member.livery === null ? null : member.registration;
+      registrations[aircraftCount + index] = null;
       gear[index] = member.gearDown ? 1 : 0;
       gear[aircraftCount + index] = gear[index];
       const floor = member.onStand ? 0 : resolved.spec.lengthM;
@@ -576,6 +582,7 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
       floorLengths,
       ids: Object.freeze(ids),
       liveries: Object.freeze(liveries),
+      registrations: Object.freeze(registrations),
       gear,
       dropLines: Float32Array.from(drops),
       contacts,

@@ -376,6 +376,24 @@ describe('liveries and gear (PR M5)', () => {
     expect(parked.liveries).toEqual(['DAL', null]);
   });
 
+  it('gives each aircraft that wears a livery its registration, normalised, and none to the rest (Modelos 3D v2, PR 3)', () => {
+    const list = [
+      aircraft('f:a', { airlineIcao: 'CMP', registration: ' hp-1234cmp ' }),
+      aircraft('f:b', { bearing: 90, metres: 300, airlineIcao: 'JBU', registration: 'N123JB' }),
+      aircraft('h:c', { kind: 'other', bearing: 180, metres: 900, onGround: false, altM: 1_200, airlineIcao: 'UAL',
+        registration: 'N456UA' }),
+      aircraft('f:d', { bearing: 270, metres: 300, registration: '***' }),
+    ];
+    const entry = planInstances(list, [], { ...OPTIONS, selectedId: 'f:b' }).get('A320');
+    expect(entry.ids).toEqual(['f:a', 'f:b', 'f:d', 'h:c', null, null, null, null]);
+    // The chosen aircraft and other traffic wear no livery, so no registration; nor does an unreadable one or a shadow.
+    expect(entry.registrations).toEqual(['HP-1234C', null, null, null, null, null, null, null]);
+    expect(Object.isFrozen(entry.registrations)).toBe(true);
+    // With the liveries of Mapa de posiciones every aircraft but the chosen one paints its own.
+    const all = planInstances(list, [], { ...OPTIONS, selectedId: 'f:b', livery: true }).get('A320');
+    expect(all.registrations.slice(0, 4)).toEqual(['HP-1234C', null, null, 'N456UA']);
+  });
+
   it("puts the gear down on a stand and on the ground, up in a climb, and gives each shadow its aircraft's gear", () => {
     const list = [
       aircraft('f:a'),
