@@ -259,6 +259,8 @@ export function cabinSample(texels, { station, heightM, side, radiusM, pxM = [0.
   let door = null;
   for (let i = 0; i < CABIN_LIMITS.doors && i < counts[0]; i += 1) {
     const d = texel(base + i);
+    // As the shader: a door farther along the fuselage alone than the nearest so far is never the nearest.
+    if (Math.abs(uv[0] - d[0]) - d[2] >= doorD) continue;
     const shape = [d[0], arcOf(d[1], radius), d[2], d[3]];
     const dist = box([uv[0] - shape[0], uv[1] - shape[1]], [shape[2], shape[3]],
       Math.min(shape[2], shape[3]) * CABIN_LOOK.doorCorner);
@@ -385,6 +387,9 @@ vec3 cabinPaint(vec3 colour, vec3 p, float radius) {
   for (int i = 0; i < ${CABIN_LIMITS.doors}; i++) {
     if (float(i) >= counts.x) break;
     vec4 d = cabinTexel(base + i);
+    // A box is never nearer than its distance along the fuselage alone: a door that far cannot be the nearest, so
+    // most fragments skip the asin and the box of all but one or two doors (the same door wins either way).
+    if (abs(uv.x - d.x) - d.z >= doorD) continue;
     vec4 shape = vec4(d.x, cabinArc(d.y, radius), d.z, d.w);
     float dist = cabinBox(uv - shape.xy, shape.zw, min(shape.z, shape.w) * ${f(CABIN_LOOK.doorCorner)});
     if (dist < doorD) {

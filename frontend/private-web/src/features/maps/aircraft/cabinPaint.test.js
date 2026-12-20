@@ -245,6 +245,8 @@ describe('the cabin in the models\' shader', () => {
     expect(CABIN_GLSL).toContain(`for (int i = 0; i < ${CABIN_LIMITS.runs}; i++)`);
     expect(CABIN_GLSL).toContain(`int base = ${CABIN_TEXELS.side0} + side * ${CABIN_TEXELS.block};`);
     // A model whose own glass holds the windows (cabinWindows 0): no window run, no window in a door.
+    // A door farther along the fuselage alone than the nearest so far is skipped before its asin and its box.
+    expect(CABIN_GLSL).toContain('if (abs(uv.x - d.x) - d.z >= doorD) continue;');
     expect(CABIN_GLSL).toContain('uniform float cabinWindows;');
     expect(CABIN_GLSL).toContain('if (cabinWindows < 0.5 || float(i) >= counts.y) break;');
     expect(CABIN_GLSL).toContain('if (cabinWindows > 0.5 && kind < ');
