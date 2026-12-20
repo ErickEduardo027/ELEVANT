@@ -190,6 +190,14 @@ export const FG_RECIPES = Object.freeze({
       'systems/fcs/spoiler-*/final-deg': { driver: 'spoiler', input: [0, 50] },
       'systems/hydraulic/gear/door-*': { driver: 'gear', keys: GEAR_DOOR_KEYS },
     },
+    // Modelos 3D v2 (PR 4): the side stays, the main gear's lock stays and the nose gear's lower drag strut fold in
+    // FlightGear by locked-track (fuselage.xml), which the parts cannot follow: left rigid they hang up to 0.44 m out
+    // of the fuselage, wings and nacelles with the gear up. Each rides its leg's part and folds with it into the bay.
+    ride: {
+      NLGDragStrutAssembly2: 'NLGFitting',
+      SideStayL1: 'SideStayL2', MLGLockStayL2: 'MLGFittingL',
+      SideStayR1: 'SideStayR2', MLGLockStayR2: 'MLGFittingR',
+    },
     gear: 'model',
     cabin: { source: 'tabla' },
   },

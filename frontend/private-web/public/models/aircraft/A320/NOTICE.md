@@ -27,18 +27,19 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
 - 2026-12-19: 61 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-19: 5 piezas que FlightGear mueve con locked-track (que las partes no siguen) se mueven con la parte de otra para plegarse con el tren: NLGDragStrutAssembly2 con NLGFitting, SideStayL1 con SideStayL2, MLGLockStayL2 con MLGFittingL, SideStayR1 con SideStayR2, MLGLockStayR2 con MLGFittingR.
 - 2026-12-19: 16 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,98 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 14 701 triángulos en una sola primitiva, sin 8 piezas pequeñas (250 triángulos), con un error de 14,8 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 14 691 triángulos en una sola primitiva, sin 8 piezas pequeñas (250 triángulos), con un error de 14,8 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
 - Piezas: 328 en las fuentes, 269 en el modelo.
 - Triángulos de las piezas en las fuentes: 107 474.
-- `l2.5967e8b18deb.glb` (l2): 101 109 triángulos, 120 523 vértices, 2 553 500 bytes.
-- `l1.f3d8f6ab6a78.glb` (l1): 14 701 triángulos, 18 660 vértices, 404 612 bytes.
+- `l2.ff831c02f6cc.glb` (l2): 101 109 triángulos, 120 523 vértices, 2 553 508 bytes.
+- `l1.9f6e4be585f0.glb` (l1): 14 691 triángulos, 18 657 vértices, 404 512 bytes.
 
 ## Lo que dibuja la app
 

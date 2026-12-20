@@ -156,17 +156,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 404612,
-          "file": "l1.f3d8f6ab6a78.glb",
-          "sha256": "f3d8f6ab6a78b28517fa6bb41bb63f92e9fbccd57a75965a1f8b58c3c8b27559",
-          "triangles": 14701,
-          "vertices": 18660
+          "bytes": 404512,
+          "file": "l1.9f6e4be585f0.glb",
+          "sha256": "9f6e4be585f07657723afd32666383d7814cd909647fb236c7763982f266697b",
+          "triangles": 14691,
+          "vertices": 18657
         },
         "l2": {
-          "bytes": 2553500,
-          "file": "l2.5967e8b18deb.glb",
+          "bytes": 2553508,
+          "file": "l2.ff831c02f6cc.glb",
           "primitives": 2,
-          "sha256": "5967e8b18deb57d0af6f5b402defa4e9bc967ed0066e0881d5ca5ad67862395c",
+          "sha256": "ff831c02f6cc601f543b60639890d11b3139db50016c9271632ba88276349b4f",
           "triangles": 101109,
           "vertices": 120523
         }
@@ -1031,5 +1031,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 15931160
+  "totalBytes": 15931068
 }
