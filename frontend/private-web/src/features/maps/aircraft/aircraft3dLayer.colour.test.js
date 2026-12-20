@@ -239,7 +239,8 @@ describe('the colour path of the models (Modelos 3D v2)', () => {
   });
 
   it('by day keeps the sunlit side of every livery close to its palette colour, in PBR as in Lambert, in both themes', () => {
-    expect(DAY_LIGHT).toMatchObject({ hemisphere: 1.1, directional: 2.2 });
+    // The day's lights are those of before PR 2: the Lambert level, out of the tone mapping, burns no more white.
+    expect(DAY_LIGHT).toMatchObject({ hemisphere: V1.day.hemisphere, directional: V1.day.directional });
     for (const elevationDeg of [30, 45, 60]) {
       const sun = { azimuthDeg: 120, elevationDeg };
       const lighting = sceneLighting(sun);

@@ -168,12 +168,14 @@ export const SUN_STEP_DEG = 0.25;
 // at full albedo is fully lit). By day: a white sky over a grey ground and a white sun. By night: a dim slate sky and
 // a slate light from high up in the south-south-east, behind the cameras of the airfield and ramp views (bearing −17°),
 // so the faces they see are lit. Both are the palette's cool greys, never its cyan: the models keep their greys, and
-// the chosen aircraft its cyan, day and night. Modelos 3D v2 (PR 2): the sun a little stronger (2.1 → 2.2 by day,
-// 1.9 → 2.0 by night), so that under Neutral tone mapping, with the sky's reflection (aircraft/skyLight.js), the
-// sunlit side of a PBR livery keeps its palette colour by day and the night's look of before (CIEDE2000 under 6,
-// aircraft3dLayer.colour.test.js), while the Lambert models, out of the tone mapping, move less than 2.
+// the chosen aircraft its cyan, day and night. Modelos 3D v2 (PR 2): the night's light a little stronger (1.9 → 2.0),
+// so that under Neutral tone mapping, with the sky's reflection (aircraft/skyLight.js), the sunlit side of a PBR livery
+// keeps its palette colour by day and the night's look of before (CIEDE2000 under 6, aircraft3dLayer.colour.test.js),
+// while the Lambert models, out of the tone mapping, move less than 2. The sun stays at 2.1 by day: at 2.2 the Lambert
+// level (a modest GPU's, SwiftShader's), which nothing compresses, burnt the top of a white fuselage to full white in
+// almost twice as many pixels as before.
 export const DAY_LIGHT = Object.freeze({ sky: '--occ-primary-hover', ground: '--occ-line-strong', hemisphere: 1.1,
-  sun: '--occ-primary-hover', directional: 2.2 });
+  sun: '--occ-primary-hover', directional: 2.1 });
 export const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line', ground: '--occ-nav', hemisphere: 1.4,
   overhead: '--occ-muted', directional: 2, azimuthDeg: 163, elevationDeg: 65 });
 // A sun on the horizon still lights from a little above it, never from below the ground. Under it the shadows fall
