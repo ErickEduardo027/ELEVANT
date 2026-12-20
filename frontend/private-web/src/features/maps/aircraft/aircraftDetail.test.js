@@ -5,6 +5,8 @@ import {
   BLINK, FUSELAGE_TEXTURE, LIGHT_LOOK, PROPELLER_BLADES, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft,
   lightScales, mainWheelsOf, nextBlinkInMs, paintFuselage, paintTail, strobeOn,
 } from './aircraftDetail';
+import { cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
+import { CABIN_LOOK } from './cabinPaint';
 import { DEFAULT_LIVERY, LIVERIES } from './liveries';
 import { AIRCRAFT_TYPES } from './types';
 
@@ -194,6 +196,35 @@ describe('the detailed 3D aircraft (CN-30)', () => {
     paintTail(context, { ...TAIL_TEXTURE, livery: LIVERIES.CMP, shape, logo: { width: 10, height: 10 } });
     expect(calls.filter(([name]) => name === 'drawImage')).toHaveLength(2);
     expect(calls.filter(([name]) => name === 'fillText')).toHaveLength(0);
+  });
+
+  it('paints the cabin of its type\'s table: its windows, its doors with their windows, its hold doors and joints (Modelos 3D v2)', () => {
+    const calls = [];
+    const context = new Proxy({}, {
+      get: (target, key) => (key in target ? target[key] : (...args) => calls.push([key, ...args])),
+      set: (target, key, value) => {
+        calls.push([`set:${String(key)}`, value]);
+        target[key] = value;
+        return true;
+      },
+    });
+    const cabin = cabinLayoutFor('A320');
+    paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, spec: AIRCRAFT_TYPES.A320, cabin });
+    const windows = ['L', 'R'].flatMap(side => windowRuns(cabin, side)).flatMap(row => row.runs)
+      .reduce((sum, run) => sum + run.count, 0);
+    const doors = ['L', 'R'].flatMap(side => doorsOnSide(cabin, side));
+    const doorWindows = doors.filter(door => door.kind !== 'cargo').length;
+    // Every window of the table, a window in every door but the hold's, and the cockpit's three panes a side.
+    expect(calls.filter(([name]) => name === 'fill')).toHaveLength(windows + doorWindows + 6);
+    // A seam around every door, and the joints in one stroke a side.
+    expect(calls.filter(([name]) => name === 'stroke')).toHaveLength(doors.length + 2);
+    expect(calls.filter(([name]) => name === 'set:fillStyle').map(([, colour]) => colour)).toContain(CABIN_LOOK.glass);
+    // The first window of the right side (upper half), at the table's station from the nose: u toward the nose.
+    const [row] = windowRuns(cabin, 'R');
+    const x = FUSELAGE_TEXTURE.width * (1 - row.runs[0].fromNoseM / AIRCRAFT_TYPES.A320.lengthM);
+    const halfWidth = (row.widthM / 2) * (FUSELAGE_TEXTURE.width / AIRCRAFT_TYPES.A320.lengthM);
+    const moves = calls.filter(([name]) => name === 'moveTo').map(([, mx]) => mx);
+    expect(moves.some(mx => mx > x - halfWidth - 1e-6 && mx < x + halfWidth + 1e-6)).toBe(true);
   });
 
   it('wears canvas textures when it has canvases, and the plain livery colours otherwise', () => {

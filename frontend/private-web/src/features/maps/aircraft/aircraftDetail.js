@@ -1,4 +1,6 @@
 import { TUBE_FRAMES, buildAircraftGeometry } from './aircraftGeometry';
+import { cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
+import { CABIN_LOOK } from './cabinPaint';
 import { liveryName } from './liveries';
 import { fuselageHalfWidth, fuselageProfile, nacelles, tailplanePlanform, wingPlanform } from './silhouette';
 
@@ -559,9 +561,12 @@ function roundedRect(context, x, y, width, height, radius) {
  * Paints a fuselage texture (FUSELAGE_TEXTURE): the right side on the upper half, the left side on the lower half,
  * each from the crown (its top row) to the belly; along the body toward the nose on the right side and toward the tail
  * on the left. The livery's body and belly colours, its cheatlines, the cabin windows and the doors, the cockpit
- * windows, the airline's name and the registration near the tail. Pure drawing on the given 2D context.
+ * windows, the airline's name and the registration near the tail. Pure drawing on the given 2D context. Modelos 3D
+ * v2 (PR 3): with its type's `cabin` (aircraft/cabinLayouts.js) the windows, doors, exits, hold doors and joints are
+ * the table's (paintCabin), as the models' shader paints them; without one, the generic ones of before.
  */
-export function paintFuselage(context, { width, height, livery, registration = null, spec, wingRootAlong = 0.6 }) {
+export function paintFuselage(context, { width, height, livery, registration = null, spec, wingRootAlong = 0.6,
+  cabin = null }) {
   const panel = height / 2;
   const L = spec.lengthM;
   const R = spec.fuselageDiaM / 2;
@@ -590,34 +595,8 @@ export function paintFuselage(context, { width, height, livery, registration = n
       context.fillStyle = livery.cheatline2;
       context.fillRect(0, offset + rowOf(-0.22), width, rowOf(-0.34) - rowOf(-0.22));
     }
-    // Cabin windows: about 0.25 m × 0.36 m every 0.53 m, from behind the forward door to before the aft one.
-    const windowRow = offset + rowOf(0.3);
-    const windowH = 0.36 / around;
-    const windowW = 0.25 / along;
-    const pitch = 0.53 / along;
-    context.fillStyle = '#1b222b';
-    const doors = [0.875, 0.115];
-    const exits = [wingRootAlong - 0.07, wingRootAlong - 0.03];
-    for (let a = 0.15; a < 0.86; a += pitch / width) {
-      if (doors.some(door => Math.abs(a - door) < 0.025) || exits.some(exit => Math.abs(a - exit) < 0.01)) continue;
-      roundedRect(context, xOf(a) - windowW / 2, windowRow - windowH / 2, windowW, windowH, windowW * 0.45);
-      context.fill();
-    }
-    // Doors and over-wing exits: outlines.
-    context.strokeStyle = 'rgba(30, 38, 48, 0.55)';
-    context.lineWidth = 2;
-    for (const door of doors) {
-      const w = 0.82 / along;
-      const h = 1.85 / around;
-      roundedRect(context, xOf(door) - w / 2, offset + rowOf(0.48), w, h, w * 0.12);
-      context.stroke();
-    }
-    for (const exit of exits) {
-      const w = 0.5 / along;
-      const h = 0.95 / around;
-      roundedRect(context, xOf(exit) - w / 2, offset + rowOf(0.42), w, h, w * 0.15);
-      context.stroke();
-    }
+    if (cabin) paintCabin(context, { cabin, right, offset, xOf, rowOf, panel, width, spec });
+    else paintGenericCabin(context, { width, offset, xOf, rowOf, along, around, wingRootAlong });
     // The cockpit windows: four dark panes over the nose, the front pair raked.
     context.fillStyle = '#141a21';
     const paneTop = offset + rowOf(0.66);
@@ -661,6 +640,107 @@ export function paintFuselage(context, { width, height, livery, registration = n
       context.restore();
     }
     context.restore();
+  }
+}
+
+// Without a cabin of the table (aircraft/cabinLayouts.js): cabin windows about 0.25 m × 0.36 m every 0.53 m, from
+// behind the forward door to before the aft one, and two doors and two exits, as before.
+function paintGenericCabin(context, { width, offset, xOf, rowOf, along, around, wingRootAlong }) {
+  const windowRow = offset + rowOf(0.3);
+  const windowH = 0.36 / around;
+  const windowW = 0.25 / along;
+  const pitch = 0.53 / along;
+  context.fillStyle = '#1b222b';
+  const doors = [0.875, 0.115];
+  const exits = [wingRootAlong - 0.07, wingRootAlong - 0.03];
+  for (let a = 0.15; a < 0.86; a += pitch / width) {
+    if (doors.some(door => Math.abs(a - door) < 0.025) || exits.some(exit => Math.abs(a - exit) < 0.01)) continue;
+    roundedRect(context, xOf(a) - windowW / 2, windowRow - windowH / 2, windowW, windowH, windowW * 0.45);
+    context.fill();
+  }
+  // Doors and over-wing exits: outlines.
+  context.strokeStyle = 'rgba(30, 38, 48, 0.55)';
+  context.lineWidth = 2;
+  for (const door of doors) {
+    const w = 0.82 / along;
+    const h = 1.85 / around;
+    roundedRect(context, xOf(door) - w / 2, offset + rowOf(0.48), w, h, w * 0.12);
+    context.stroke();
+  }
+  for (const exit of exits) {
+    const w = 0.5 / along;
+    const h = 0.95 / around;
+    roundedRect(context, xOf(exit) - w / 2, offset + rowOf(0.42), w, h, w * 0.15);
+    context.stroke();
+  }
+}
+
+/**
+ * Paints a side's cabin of the table (aircraft/cabinLayouts.js) on the fuselage texture: soft panel joints, the
+ * windows of windowRuns as dark rounded panes, the doors' and exits' seams with their windows (none on a hold door),
+ * at the stations and heights of the table (a height above the axis is the cosine row of the texture; a size along the
+ * skin shrinks by the slope there). The look of the models' shader (cabinPaint.js: CABIN_LOOK).
+ */
+function paintCabin(context, { cabin, right, offset, xOf, rowOf, panel, width, spec }) {
+  const side = right ? 'R' : 'L';
+  const L = spec.lengthM;
+  const tall = (SECTION_TALL * spec.fuselageDiaM) / 2;
+  const cOf = h => Math.min(0.99, Math.max(-0.99, h / tall));
+  const yOf = h => offset + rowOf(cOf(h));
+  // Half a size along the skin at a height, in rows; along the body, in columns.
+  const rowsOf = (h, halfM) => (((halfM * Math.sqrt(1 - cOf(h) ** 2)) / tall) * panel) / 2;
+  const columnsOf = halfM => (halfM * width) / L;
+  const xAt = station => xOf(1 - station / L);
+  const doors = doorsOnSide(cabin, side);
+  const rows = windowRuns(cabin, side);
+  const pane = (x, y, hw, hh) => {
+    roundedRect(context, x - hw, y - hh, 2 * hw, 2 * hh, 2 * CABIN_LOOK.windowCorner * Math.min(hw, hh));
+    context.fill();
+  };
+  // The joints, under everything: a ring every few frames between two windows, laps above and under the windows.
+  const first = rows[0]?.runs[0];
+  if (first) {
+    const row = rows[0];
+    const pitch = row.pitchM * CABIN_LOOK.jointFrames;
+    const last = Math.max(...rows.flatMap(item => item.runs.map(run => run.toNoseM)));
+    context.strokeStyle = `rgba(0, 0, 0, ${CABIN_LOOK.jointDark})`;
+    context.lineWidth = 1;
+    context.beginPath();
+    for (let station = first.fromNoseM + row.pitchM / 2; station < last; station += pitch) {
+      if (doors.some(door => Math.abs(station - door.fromNoseM) < door.widthM / 2 + CABIN_LOOK.seamM)) continue;
+      context.moveTo(xAt(station), offset);
+      context.lineTo(xAt(station), offset + panel);
+    }
+    for (const h of [row.centreAboveAxisM + row.heightM / 2 + CABIN_LOOK.beltGapM,
+      row.centreAboveAxisM - row.heightM / 2 - CABIN_LOOK.beltGapM, CABIN_LOOK.lowerLapC * tall]) {
+      context.moveTo(xAt(first.fromNoseM - CABIN_LOOK.jointMarginM), yOf(h));
+      context.lineTo(xAt(last + CABIN_LOOK.jointMarginM), yOf(h));
+    }
+    context.stroke();
+  }
+  context.fillStyle = CABIN_LOOK.glass;
+  for (const row of rows) {
+    const y = yOf(row.centreAboveAxisM);
+    const hw = columnsOf(row.widthM / 2);
+    const hh = rowsOf(row.centreAboveAxisM, row.heightM / 2);
+    for (const run of row.runs) {
+      for (let k = 0; k < run.count; k += 1) pane(xAt(run.fromNoseM + k * row.pitchM), y, hw, hh);
+    }
+  }
+  context.strokeStyle = `rgba(20, 26, 34, ${CABIN_LOOK.seamDark})`;
+  context.lineWidth = Math.max(1.5, columnsOf(CABIN_LOOK.seamM));
+  for (const door of doors) {
+    const x = xAt(door.fromNoseM);
+    const y = yOf(door.centreAboveAxisM);
+    const hw = columnsOf(door.widthM / 2);
+    const hh = rowsOf(door.centreAboveAxisM, door.heightM / 2);
+    roundedRect(context, x - hw, y - hh, 2 * hw, 2 * hh, 2 * CABIN_LOOK.doorCorner * Math.min(hw, hh));
+    context.stroke();
+    if (door.kind === 'cargo') continue;
+    const overwing = door.kind === 'overwing';
+    const [wx, wy] = overwing ? CABIN_LOOK.overwingWindow : CABIN_LOOK.doorWindow;
+    const centre = door.centreAboveAxisM + (overwing ? 0 : (CABIN_LOOK.doorWindowRise * door.heightM) / 2);
+    pane(x, yOf(centre), columnsOf(wx), rowsOf(centre, wy));
   }
 }
 
@@ -884,7 +964,7 @@ export function buildDetailedAircraft(three, spec, {
   // The fuselage and the fin wear their painted textures; without a canvas, the livery's colours.
   const wingRootAlong = (wingPlanform(spec)[0][1] - air.bottom) / air.L;
   const body = canvasTexture(three, createCanvas, FUSELAGE_TEXTURE, context => paintFuselage(context, {
-    ...FUSELAGE_TEXTURE, livery, registration, spec, wingRootAlong,
+    ...FUSELAGE_TEXTURE, livery, registration, spec, wingRootAlong, cabin: cabinLayoutFor(code),
   }));
   const fin = canvasTexture(three, createCanvas, TAIL_TEXTURE, context => paintTail(context, {
     ...TAIL_TEXTURE, livery, shape: tail.shape, logo,
