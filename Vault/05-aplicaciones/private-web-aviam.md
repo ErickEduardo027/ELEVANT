@@ -2899,8 +2899,10 @@ usan modelos de terceros» para los modelos 3D.
   color. El reflejo de los modelos usa el ojo real de cada cámara: la capa
   pone toda la transformación en la proyección y three apuntaba la vista al
   origen del marco, no al ojo. El avión detallado procedural no refleja el
-  cielo y sigue con la vista de antes. El sol sube un poco (2,1 → 2,2 de día
-  y 1,9 → 2,0 de noche). Una prueba numérica sigue el camino de color de three
+  cielo y sigue con la vista de antes. La luz de noche sube un poco (1,9 →
+  2,0); el sol de día sigue en 2,1, porque con 2,2 el nivel Lambert (el de
+  una GPU modesta), que no pasa por el tone mapping, quemaba a blanco el
+  lomo de los fuselajes blancos. Una prueba numérica sigue el camino de color de three
   y comprueba dos cosas. De día, el lado soleado de cada librea queda a menos
   de 6 (CIEDE2000) de su color de paleta. De noche, queda a menos de 6 del
   aspecto de antes. Nada de esto acredita una revisión visual en la GPU real
@@ -3019,8 +3021,15 @@ siguientes.
   avión, se rehacen cuando el avión o el sol se mueven, y siguen opacas en
   una sola pasada: al ser opacas no se oscurecen dos veces, y una segunda
   pasada costaría otra llamada de dibujo por tipo, así que no se aclaran con
-  la altura. `stats().castShadows.elevationDeg` dice desde qué elevación se
-  proyectan (`null`: recta hacia abajo).
+  la altura. Por eso un avión del tráfico a más de 300 m sobre el campo no
+  tiene sombra (`trafficShadowPose`): con el sol a 15° la de un avión a
+  1 000 m caería opaca a unos 3,7 km. Tienen el mismo color que la sombra
+  plana de antes: el shader las reconoce por su matriz aplastada
+  (`isShadowInstance`) y las ilumina como una superficie que mira hacia
+  arriba, porque three no admite cizalla en las normales de una instancia y
+  la proyección inclinada las dejaba casi negras con triángulos claros.
+  `stats().castShadows.elevationDeg` dice desde qué elevación se proyectan
+  (`null`: recta hacia abajo).
 - **Escalera de degradación de «Seguir en 3D».** Con una GPU normal el
   vigilante quita, en este orden: el L2 del avión seguido (`detail`), la
   pintura PBR (pasa a Lambert, `shading`), las sombras, el cielo, el
