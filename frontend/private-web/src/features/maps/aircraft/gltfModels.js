@@ -15,13 +15,15 @@
 //   it is. Each file's asset.extras.occ (frame, parts, lights, cabin) is checked against the contract
 //   (validateModelExtras) before the loader sees it.
 // - «Siempre fluido»: the parse and the merge of the primitives into one indexed geometry (positions and normals as
-//   floats, `_detail` kept as its four bytes) run in idle tasks of at most IDLE_SLICE_MS, so no load freezes a frame.
+//   floats, `_detail` kept as its four bytes) run in idle tasks of at most IDLE_SLICE_MS, and the texels of its moving
+//   parts in one more (`partsData`), so no load freezes a frame.
 //
 // `three` is a parameter (THREE_PARTS of the chunk, with its GLTFLoader and BufferAttribute), as for the other models.
 import {
   DETAIL_THREE_ATTRIBUTE, MODEL_FILE_PATTERN, MODEL_LEVELS as CONTRACT_LEVELS, liveryFrameOf, modelExtrasOf, readGlb,
   validateManifest, validateModelExtras,
 } from './modelContract';
+import { partTextureData } from './partsTexture';
 
 /** Where the models are served, under the application's own origin. */
 export const MODELS_BASE_URL = '/models/aircraft/';
@@ -214,9 +216,10 @@ const defaultFetch = (url, init = {}) => fetch(url, { credentials: 'same-origin'
  *   origin; the manifest with `{ cache: 'no-cache' }`); `onLoad({ code, level })` hears each model that becomes ready
  *   (the layer then draws again); `now()` for the retries; `schedule(task)` and `clock()` the idle tasks (runSliced).
  * - `get(code, level)` answers the model of a type `{ code, level, geometry, triangles, vertices, extras, frame,
- *   entry }` once it is loaded, else null, and starts reading it the first time (the manifest first): a type the
+ *   entry, partsData }` once it is loaded, else null, and starts reading it the first time (the manifest first): a type the
  *   manifest lacks answers null for good. `geometry` is indexed, with `position`, `normal` and `_detail`; `extras` its
- *   asset.extras.occ (validated); `frame` the livery's frame (modelContract.js: liveryFrameOf). `status(code, level)` →
+ *   asset.extras.occ (validated); `frame` the livery's frame (modelContract.js: liveryFrameOf); `partsData` the texels of its moving parts
+ *   (partsTexture.js: partTextureData; null without parts). `status(code, level)` →
  *   'none' (no model), 'unknown' (manifest not read yet), 'idle' (not asked yet), 'loading', 'ready' or 'failed'.
  *   `entry(code)` is the type's manifest entry (name, licence, dims, gear, parts, lights, files, sources…).
  * - `ready()` → Promise of the manifest (or null when it cannot be read, is v1 or breaks the contract);
@@ -339,8 +342,12 @@ export function createGltfModels({
     try {
       const merger = sceneMerger(three, gltf.scene);
       await runSliced(merger.step, { schedule, clock });
+      // The texels of its moving parts (partsTexture.js), in their own idle task: the frame that first draws the model
+      // only wraps them in a texture.
+      const partsData = Array.isArray(extras.parts) && extras.parts.length > 0
+        ? await inIdle(() => partTextureData(extras.parts)) : null;
       return Object.freeze({
-        code, level, ...merger.result(), extras, frame: liveryFrameOf(extras.frame), entry: entry(code),
+        code, level, ...merger.result(), extras, frame: liveryFrameOf(extras.frame), entry: entry(code), partsData,
       });
     } finally {
       // What the loader built is copied: its own geometries are freed.

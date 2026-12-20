@@ -8,6 +8,7 @@ import {
   IDLE_SLICE_MS, MODELS_BASE_URL, MODEL_RETRY_MS, createGltfModels, runSliced, sceneMerger,
 } from './gltfModels';
 import { DETAIL_THREE_ATTRIBUTE, liveryFrameOf, modelFileName, readGlb } from './modelContract';
+import { partTextureData } from './partsTexture';
 
 // Modelos 3D v2 (PR 4): the loader reads the published manifest v2 and the A320's real GLB files, as the app serves them.
 const PUBLIC = path.resolve(process.cwd(), 'public/models/aircraft');
@@ -280,8 +281,10 @@ describe('createGltfModels (contract v2)', () => {
     expect(model.vertices).toBe(l2.vertices);
     // Two primitives merged into one geometry: more than 65 535 vertices, so 32-bit indices.
     expect(model.geometry.getIndex().array).toBeInstanceOf(Uint32Array);
-    // The extras' check, the parse and more than one task of the merge.
-    expect(tasks.length).toBeGreaterThan(3);
+    // The extras' check, the parse, more than one task of the merge and the parts' texels in one more task.
+    expect(tasks.length).toBeGreaterThan(4);
+    expect(model.partsData).toEqual(partTextureData(model.extras.parts));
+    expect(model.partsData.data).toBeInstanceOf(Float32Array);
   });
 });
 

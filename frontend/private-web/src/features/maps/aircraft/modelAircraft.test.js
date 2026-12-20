@@ -314,6 +314,9 @@ describe('modelAircraft', () => {
     expect(between).toBeLessThan(0.005);
     // One texture per model, shared; none for a model without parts.
     expect(modelPartsTexture(THREE_PARTS, model)).toBe(modelPartsTexture(THREE_PARTS, model));
+    // The texels the loader computed in its idle task, only wrapped: the same array, nothing sampled again.
+    expect(model.partsData).not.toBeNull();
+    expect(modelPartsTexture(THREE_PARTS, model).image.data).toBe(model.partsData.data);
     expect(modelPartsTexture(THREE_PARTS, { extras: { parts: [] } })).toBeNull();
     expect(modelSpins(model)).toBe(true);
   }, 30_000);

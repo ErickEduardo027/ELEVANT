@@ -78,7 +78,14 @@ export function partTextureData(parts, samples = PART_SAMPLES) {
  * mipmaps). Bind it to the uniform `occParts` of PARTS_GLSL.
  */
 export function buildPartTexture(three, parts, samples = PART_SAMPLES) {
-  const { data, width, height } = partTextureData(parts, samples);
+  return partTextureOf(three, partTextureData(parts, samples));
+}
+
+/**
+ * The parts' texture of texels partTextureData already computed (the models' loader does it in an idle task, so the
+ * frame that first draws a model only wraps them): a DataTexture as buildPartTexture's.
+ */
+export function partTextureOf(three, { data, width, height }) {
   const texture = new three.DataTexture(data, width, height, three.RGBAFormat, three.FloatType);
   texture.name = 'occ-parts';
   texture.magFilter = three.NearestFilter;

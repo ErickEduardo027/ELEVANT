@@ -1,7 +1,7 @@
 import { buildGearGeometry } from './aircraftDetail';
 import { createModelMaterial, liveryRow } from './liveryMaterial';
 import { DETAIL_THREE_ATTRIBUTE, SURFACE, encodeDetail, liveryFrameOf } from './modelContract';
-import { SPIN_PHASE_WRAP_S, buildPartTexture } from './partsTexture';
+import { SPIN_PHASE_WRAP_S, buildPartTexture, partTextureOf } from './partsTexture';
 
 // The 3D models of the types (aircraft/gltfModels.js) made ready to draw: the L1 model as the geometry of an instanced
 // mesh, the L2 model (or the L1 while it loads) as the airframe of the detailed aircraft (aircraft/aircraftDetail.js:
@@ -182,7 +182,8 @@ export function modelPartsTexture(three, model) {
   if (!Array.isArray(parts) || parts.length === 0 || typeof three?.DataTexture !== 'function') return null;
   let texture = partTextures.get(model);
   if (texture === undefined) {
-    texture = buildPartTexture(three, parts);
+    // The texels the loader computed in an idle task (gltfModels.js: partsData), else computed here.
+    texture = model.partsData != null ? partTextureOf(three, model.partsData) : buildPartTexture(three, parts);
     partTextures.set(model, texture);
   }
   return texture;
