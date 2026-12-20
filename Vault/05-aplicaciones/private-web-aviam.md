@@ -2946,9 +2946,10 @@ usan modelos de terceros» para los modelos 3D.
 ## Modelos 3D v2 (en curso)
 
 Posterior al commit verificado de esta nota: esta sección describe las ramas
-`feat/modelos-v2-contrato` (PR 1) y `feat/modelos-v2-render` (PR 2, apilada
-sobre la PR 1) del plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026,
-en revisión y sin desplegar. Las decisiones están en la
+`feat/modelos-v2-contrato` (PR 1), `feat/modelos-v2-render` (PR 2, apilada
+sobre la PR 1) y `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2) del
+plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026, en revisión y sin
+desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
 [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
@@ -2956,8 +2957,9 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   `manifest.json`
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
   La PR 1 sola no cambia nada visible; la pintura con reflejos y las sombras
-  según el sol son de la PR 2 (abajo) y la cabina pintada de la PR 3. La
-  matrícula pintada, la tubería v2, las partes móviles y los lotes de modelos son plan en curso, no
+  según el sol son de la PR 2 y las ventanillas, puertas, juntas y la
+  matrícula pintadas de la PR 3 (las dos, abajo). La tubería v2, las partes
+  móviles, las luces reales y los lotes de modelos son plan en curso, no
   comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
@@ -2976,7 +2978,7 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   [`cabinLayouts.js`](../../frontend/private-web/src/features/maps/aircraft/cabinLayouts.js)
   guarda puertas, ventanillas y matrícula de 32 tipos de ala fija, con la cita
   del documento público de planificación de aeropuertos donde se leyó y
-  «estimado» (±0,3 m) en los demás. Nada la usa todavía.
+  «estimado» (±0,3 m) en los demás. La pinta la PR 3 (abajo).
 - **Caché de `/models`.** El proxy ya no corre en `/models`
   ([`proxy.js`](../../frontend/private-web/proxy.js)); sus cabeceras salen de
   [`next.config.mjs`](../../frontend/private-web/next.config.mjs). Todo
@@ -2986,15 +2988,6 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   no-referrer`. Los GLB con hash salen como `model/gltf-binary` (comprimible) y
   se guardan un año (`immutable`); `LICENSE` sigue en texto plano. Los
   archivos v1 que se sirven hoy solo pasan de `no-store` a `no-cache`.
-- **Cabina pintada (PR 3, rama `feat/modelos-v2-cabina`, sin desplegar).**
-  [`cabinPaint.js`](../../frontend/private-web/src/features/maps/aircraft/cabinPaint.js)
-  pinta en el shader de los modelos L1 y L2 las ventanillas, puertas, salidas
-  sobre el ala, puertas de bodega y juntas de panel de la tabla de cabinas,
-  con distancias con signo y `fwidth`; de lejos las ventanillas se funden en
-  una banda y luego desaparecen, y de noche brillan cálidas. Una textura
-  pequeña con una fila por tipo la comparten todos los materiales: no hay
-  programas ni llamadas de dibujo nuevas. El avión detallado procedural pinta
-  la misma tabla en su canvas. La matrícula pintada sigue pendiente.
 - **Pruebas.** `modelContract.test.js`, `cabinLayouts.test.js`,
   `scripts/models/fixture.test.mjs` y
   [`nextConfig.test.js`](../../frontend/private-web/src/config/nextConfig.test.js).
@@ -3050,6 +3043,51 @@ siguientes.
   desvanecido, las dos pasadas y la reescritura cuando el sol se mueve). No
   hay revisión visual en una GPU real ni prueba del laboratorio con
   Playwright de esta parte, y nada está desplegado.
+
+### PR 3 · ventanillas, puertas, juntas y matrícula pintadas
+
+Rama `feat/modelos-v2-cabina`, apilada sobre la PR 2, sin desplegar. Trabaja
+sobre los modelos de hoy (L1 y L2 de M5) y el avión detallado procedural; el
+formato v2, las partes móviles y las luces reales llegan en las PR
+siguientes.
+
+- **Lo que ve el operador.** En el tráfico en L1 y en el avión seguido
+  aparecen las ventanillas de cada cubierta, las puertas y las salidas sobre
+  el ala con su junta y su ventanilla, las puertas de bodega, juntas de panel
+  suaves y, en los aviones que visten librea (los de AVIAM, y todos salvo el
+  elegido en Mapa de posiciones), la matrícula del vuelo junto a la cola,
+  legible desde los dos lados. De lejos las ventanillas se funden en una
+  banda y luego desaparecen, y la matrícula se desvanece antes de que sus
+  letras midan 4 píxeles, así que nada centellea. De noche las ventanillas
+  brillan cálidas (desde la puesta del sol; no depende de AeroDataBox). El
+  avión detallado procedural pinta lo mismo en su textura, sin el brillo de
+  noche.
+- **De dónde salen las medidas.**
+  [`cabinLayouts.js`](../../frontend/private-web/src/features/maps/aircraft/cabinLayouts.js)
+  (PR 1): estaciones de puertas de los documentos públicos de planificación
+  de aeropuertos de Airbus y Boeing donde se pudieron leer, citados en cada
+  tipo, y «estimado» (±0,3 m) en los demás; ventanillas y matrícula
+  estimadas por familia.
+- **Cómo se pinta.**
+  [`cabinPaint.js`](../../frontend/private-web/src/features/maps/aircraft/cabinPaint.js)
+  lo dibuja en el shader de los modelos con distancias con signo y `fwidth`,
+  leyendo una textura pequeña con una fila por tipo que comparten todos los
+  materiales: no hay programas ni llamadas de dibujo nuevas.
+- **La matrícula.** Sale del tráfico (también la del vuelo demo cuando su
+  operación tiene una); no hay llamadas nuevas. Se normaliza (A–Z, 0–9 y
+  guion, 8 caracteres como máximo) y sin matrícula no se pinta nada.
+  [`registrationAtlas.js`](../../frontend/private-web/src/features/maps/aircraft/registrationAtlas.js)
+  la escribe en un atlas de 1024 × 1024 con 128 casillas que se prestan por
+  LRU; como máximo se escribe una matrícula nueva por cuadro y las demás
+  esperan sin matrícula visible (primero la del avión seguido), y cada
+  casilla nueva sube sola a la GPU. Con más de 128 matrículas a la vez, las
+  que sobran esperan. La tinta es oscura o clara según la pintura de debajo.
+  `stats().registrationSlots` dice cuántas casillas están prestadas.
+- **Estado.** Pruebas unitarias en verde (cabina: puntos conocidos en los 32
+  tipos; matrícula: LRU, límite por cuadro, normalización, que no se espeja
+  en ningún lado e instancias sin matrícula) y el laboratorio con Playwright
+  en tema oscuro. No hay revisión visual en una GPU real ni Playwright en
+  tema claro, y nada está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
