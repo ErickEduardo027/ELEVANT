@@ -9,7 +9,8 @@ import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
   FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
   MODEL_PROGRAM_KEYS, MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
-  frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryPaletteData, liveryRow, liveryZone,
+  frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryHintZone, liveryPaletteData, liveryRow,
+  liveryZone,
   nacelleSection, paintLiveryAtlas, sliceModel, tintLogo,
 } from './liveryMaterial';
 import { linearRgb } from './instancePlan';
@@ -389,10 +390,52 @@ describe('the palette and the GLSL', () => {
     expect(LIVERY_GLSL).toContain(`if (hint < ${glsl(ZONE_HINT.stabiliser - 0.5)}) return liveryFinZone(p);`);
     expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.engine)}) < 0.5) return 6.0;`);
     expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.propeller)}) < 0.5) return ${glsl(FIXED_ZONES.cockpit)};`);
+    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.controlSurface)}) < 0.5) {\n    float zone = liveryZone(p);\n`
+      + `    return zone == ${glsl(FIXED_ZONES.cockpit)} ? 7.0 : zone;`);
     expect(PAINT_ZONES.indexOf('belly')).toBe(1);
     expect(PAINT_ZONES.indexOf('engine')).toBe(6);
     expect(PAINT_ZONES.indexOf('wing')).toBe(7);
+
+    // What each hint paints (liveryHintZone, the GLSL's mirror), on the frame by hand.
+    const zoneOf = (point, hint) => PAINT_ZONES[liveryHintZone(point, hint, FRAME)] ?? 'fixed';
+    const crown = [0, 0, FRAME.axisZM + 0.9 * FRAME.radiusM];
+    const keel = [0, 0, FRAME.axisZM - 0.9 * FRAME.radiusM];
+    const finHigh = [0, -18, 11];
+    const wingTip = [10, 0, 2];
+    expect(liveryHintZone(keel, ZONE_HINT.auto, FRAME)).toBe(liveryZone(keel, FRAME));
+    expect(zoneOf(crown, ZONE_HINT.fuselage)).toBe('fuselage');
+    expect(zoneOf(keel, ZONE_HINT.nose)).toBe('belly');
+    expect(zoneOf(crown, ZONE_HINT.belly)).toBe('belly');
+    expect(zoneOf(finHigh, ZONE_HINT.fin)).toBe('tail');
+    expect(zoneOf([0, -19.5, FRAME.fin.rootZM + 0.1], ZONE_HINT.fin)).toBe('tailAccent');
+    expect(zoneOf(crown, ZONE_HINT.engine)).toBe('engine');
+    expect(liveryHintZone(wingTip, ZONE_HINT.propeller, FRAME)).toBe(FIXED_ZONES.cockpit);
+    for (const hint of [ZONE_HINT.stabiliser, ZONE_HINT.wing, ZONE_HINT.pylon]) expect(zoneOf(finHigh, hint)).toBe('wing');
+    // A control surface paints where it hangs: the rudder high on the fin as the fin, an aileron in the wing grey, and
+    // one by the cockpit's panes never as glass.
+    expect(zoneOf(finHigh, ZONE_HINT.controlSurface)).toBe('tail');
+    expect(zoneOf(wingTip, ZONE_HINT.controlSurface)).toBe('wing');
+    const pane = [0, FRAME.halfLengthM * (LIVERY_BANDS.cockpitT0 + LIVERY_BANDS.cockpitT1) / 2,
+      FRAME.axisZM + FRAME.radiusM * (LIVERY_BANDS.cockpitC0 + LIVERY_BANDS.cockpitC1) / 2];
+    expect(liveryZone(pane, FRAME)).toBe(FIXED_ZONES.cockpit);
+    expect(zoneOf(pane, ZONE_HINT.controlSurface)).toBe('wing');
   });
+
+  it('paints the real A320\'s rudder (its control surface high on the fin) as the fin, never the wing grey', async () => {
+    const model = await loadModel('A320', 'l2');
+    const { frame, geometry } = model;
+    const positions = positionsOf(model);
+    const detail = geometry.getAttribute('_detail');
+    const rudder = [];
+    for (let vertex = 0; vertex < detail.count; vertex += 1) {
+      const point = [positions[3 * vertex], positions[3 * vertex + 1], positions[3 * vertex + 2]];
+      if (detail.getZ(vertex) === SURFACE.paint && detail.getW(vertex) === ZONE_HINT.controlSurface
+        && Math.abs(point[0]) < 0.5 && point[2] > frame.fin.rootZM + 1) rudder.push(point);
+    }
+    expect(rudder.length).toBeGreaterThan(50);
+    const zones = new Set(rudder.map(point => PAINT_ZONES[liveryHintZone(point, ZONE_HINT.controlSurface, frame)]));
+    expect([...zones].every(zone => zone === 'tail' || zone === 'tailAccent')).toBe(true);
+  }, 30_000);
 
   it('hooks only into code three has, once each, and finds there what it builds on (a three upgrade fails here first)', () => {
     for (const tier of SHADING_TIERS) {

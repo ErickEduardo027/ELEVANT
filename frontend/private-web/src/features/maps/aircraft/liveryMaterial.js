@@ -367,15 +367,39 @@ export function liveryZone([x, y, z], frame) {
   if (ax > LIVERY_BANDS.outside * frame.halfWidthM) return 7;
   const t = (y - frame.yMinM) / frame.halfLengthM - 1;
   const c = (z - frame.axisZM) / frame.radiusM;
-  if (c > LIVERY_BANDS.finC && t < LIVERY_BANDS.finT) {
-    const v = clamp((z - frame.fin.rootZM) / Math.max(1e-3, frame.fin.topZM - frame.fin.rootZM), 0, 1);
-    const reach = LIVERY_BANDS.accentChord * frame.fin.rootChordM * (1 - v / LIVERY_BANDS.accentV);
-    return v < LIVERY_BANDS.accentV && y - frame.fin.aftYM < reach ? 5 : 4;
-  }
+  if (c > LIVERY_BANDS.finC && t < LIVERY_BANDS.finT) return finZone(y, z, frame);
   if (t > LIVERY_BANDS.cockpitT0 && t < LIVERY_BANDS.cockpitT1 && c > LIVERY_BANDS.cockpitC0 && c < LIVERY_BANDS.cockpitC1) {
     return FIXED_ZONES.cockpit;
   }
   return liveryBodyZone(c);
+}
+
+// The fin (4) or its accent swept across the lower trailing corner (5); the GLSL's liveryFinZone.
+function finZone(y, z, frame) {
+  const v = clamp((z - frame.fin.rootZM) / Math.max(1e-3, frame.fin.topZM - frame.fin.rootZM), 0, 1);
+  const reach = LIVERY_BANDS.accentChord * frame.fin.rootChordM * (1 - v / LIVERY_BANDS.accentV);
+  return v < LIVERY_BANDS.accentV && y - frame.fin.aftYM < reach ? 5 : 4;
+}
+
+/**
+ * The zone the livery paints at a point `[x, y, z]` of a model whose _DETAIL w gives the zone hint `hint` (ZONE_HINT):
+ * the geometric zones (liveryZone) for auto, the body by height for the fuselage and the nose, the belly, the fin's
+ * own zones, the engine, the propellers dark (the cockpit's fixed zone), a control surface where it hangs (the rudder
+ * on the fin, the rest in the wing grey) and the wing grey for the stabiliser, the wing and the pylon. The material's
+ * GLSL (liveryHintZone in LIVERY_GLSL) does the same per pixel.
+ */
+export function liveryHintZone(point, hint, frame) {
+  if (hint === ZONE_HINT.auto) return liveryZone(point, frame);
+  if (hint === ZONE_HINT.fuselage || hint === ZONE_HINT.nose) return liveryBodyZone((point[2] - frame.axisZM) / frame.radiusM);
+  if (hint === ZONE_HINT.belly) return 1;
+  if (hint === ZONE_HINT.fin) return finZone(point[1], point[2], frame);
+  if (hint === ZONE_HINT.engine) return 6;
+  if (hint === ZONE_HINT.propeller) return FIXED_ZONES.cockpit;
+  if (hint === ZONE_HINT.controlSurface) {
+    const zone = liveryZone(point, frame);
+    return zone === FIXED_ZONES.cockpit ? 7 : zone;
+  }
+  return 7;
 }
 
 /**
@@ -508,6 +532,12 @@ float liveryHintZone(vec3 p, float hint) {
   if (hint < ${f(ZONE_HINT.stabiliser - 0.5)}) return liveryFinZone(p);
   if (abs(hint - ${f(ZONE_HINT.engine)}) < 0.5) return 6.0;
   if (abs(hint - ${f(ZONE_HINT.propeller)}) < 0.5) return ${f(FIXED_ZONES.cockpit)};
+  // A control surface takes the paint of where it hangs: the rudder the fin's, the ailerons, flaps and elevators the
+  // wing grey; never the cockpit's panes.
+  if (abs(hint - ${f(ZONE_HINT.controlSurface)}) < 0.5) {
+    float zone = liveryZone(p);
+    return zone == ${f(FIXED_ZONES.cockpit)} ? 7.0 : zone;
+  }
   return 7.0;
 }
 
