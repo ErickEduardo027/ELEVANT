@@ -1675,15 +1675,41 @@ export function createAircraft3dLayer({
     return holds(detailHeld) || holds(detailSpare) || l2Ready(loaded, detail) ? level : null;
   }
 
+  // Whether the detailed aircraft's hero (its type's L2 model) can draw it now without reading or compiling anything:
+  // loaded, and held already or its airframe's programs compiled (l2Ready).
+  function heroMade(detail) {
+    if (models.status(detail.code, 'l2') !== 'ready') return false;
+    const holds = held => held?.level === 'l2' && held.code === detail.code;
+    if (holds(detailHeld) || holds(detailSpare) || !canPrecompile()) return true;
+    const loaded = models.get(detail.code, 'l2');
+    return loaded !== null && readyAirframes.has(airframeMaterialKey(loaded, appliedShading));
+  }
+
+  // The level of the model that draws the detailed aircraft now, or null (the procedural one). Lightened
+  // (quality.detail 'l1'): its type's L1 model, and the L2 one until that is ready. Modelos 3D v2 (PR 4, G5): the L1
+  // model is asked for, made and compiled first, and the hero (L2) only once the L1 shows (or the type has none, or it
+  // failed), so the hero's reading and compiling never hold back the L1 of a cold selection; a hero made already shows
+  // at once. Models without status() (no manifest to ask) ask both at once, the hero first.
+  function detailLevelOf(detail) {
+    if (quality.detail === 'l1') return usableLevel(detail, 'l1') ?? usableLevel(detail, 'l2');
+    if (typeof models?.status !== 'function' || typeof detail.code !== 'string') {
+      return usableLevel(detail, 'l2') ?? usableLevel(detail, 'l1');
+    }
+    if (heroMade(detail)) return 'l2';
+    const first = usableLevel(detail, 'l1');
+    if (first === null && !['none', 'failed'].includes(models.status(detail.code, 'l1'))) return null;
+    return usableLevel(detail, 'l2') ?? first;
+  }
+
   // The detailed aircraft's model for `detail` (built once per type, livery and registration), with its logo once it
   // loads.
   function detailModel(detail, time) {
     // PR M5: its type's L2 model once it has loaded, else the procedural one. HOTFIX-3D: a model replaces the
     // procedural airframe only once its programs are ready (l2Ready, which compiles any level's airframe).
     // ANTICONGELAMIENTO-3D: lightened (quality.detail 'l1'), its type's L1 model, and the L2 one until that is ready.
-    // Modelos 3D v2 (PR 4, G5): the L1 model, too, while the hero (L2) loads, so a model shows from the first moment.
-    const wanted = quality.detail === 'l1' ? 'l1' : 'l2';
-    const found = usableLevel(detail, wanted) ?? usableLevel(detail, wanted === 'l1' ? 'l2' : 'l1');
+    // Modelos 3D v2 (PR 4, G5): the L1 model, first, while the hero (L2) loads, so a model shows from the first moment
+    // (detailLevelOf).
+    const found = detailLevelOf(detail);
     const level = detailLevel({ hasModel: found !== null, level: found ?? 'l2' });
     if (detailHeld !== null && detailHeld.key === detail.key && detailHeld.level === level) return detailHeld;
     // The other level of the same aircraft, held from the last step: swapped in, made and compiled already.

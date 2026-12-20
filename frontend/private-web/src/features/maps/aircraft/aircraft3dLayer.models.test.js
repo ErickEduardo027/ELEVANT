@@ -58,17 +58,27 @@ beforeAll(async () => {
 });
 
 // The models of the layer: `loaded` are those get() answers; load(key) makes one ready and calls the layer's onLoad.
-function fakeModels(loaded = []) {
-  const state = { onLoad: null, loaded: new Set(loaded), asked: [] };
+// With `status`, they also answer status() as gltfModels.js does ('ready', 'loading' once asked, else 'idle').
+function fakeModels(loaded = [], { status = false } = {}) {
+  const state = { onLoad: null, loaded: new Set(loaded), asked: [], statusOf: {} };
   const createModels = onLoad => {
     state.onLoad = onLoad;
-    return {
+    const models = {
       get(code, level) {
         const key = `${code}:${level}`;
         state.asked.push(key);
         return state.loaded.has(key) ? MODELS[key] ?? null : null;
       },
     };
+    if (status) {
+      models.status = (code, level) => {
+        const key = `${code}:${level}`;
+        if (state.statusOf[key] !== undefined) return state.statusOf[key];
+        if (state.loaded.has(key)) return 'ready';
+        return state.asked.includes(key) ? 'loading' : 'idle';
+      };
+    }
+    return models;
   };
   state.load = key => {
     state.loaded.add(key);
@@ -125,8 +135,8 @@ const flush = async () => {
 };
 const meshesOf = layer => layer._scene().children.filter(child => child.isInstancedMesh);
 
-function setup({ list = [aircraft('f:a')], zoom = zoomFor(80), loaded = [], detail = null, ...options } = {}) {
-  const models = fakeModels(loaded);
+function setup({ list = [aircraft('f:a')], zoom = zoomFor(80), loaded = [], detail = null, status = false, ...options } = {}) {
+  const models = fakeModels(loaded, { status });
   const canvases = fakeCanvases();
   const answer = { revision: 1, plan: planOf(list), detail };
   let scene = null;
@@ -349,6 +359,74 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     expect(built[0].model.dispose).not.toHaveBeenCalled();
     expect(built[0].model.object.visible).toBe(false);
     layer.onRemove();
+  });
+
+  // Modelos 3D v2 (PR 4, G5): cold, the L1 model is asked for and shown first; the hero (L2) is asked for only then, so
+  // its reading and compiling never hold back the L1.
+  it('asks for the hero (L2) only once the L1 model shows the detailed aircraft', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const built = [];
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      const model = { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false,
+        textured: false };
+      built.push({ options, model });
+      return model;
+    };
+    const { layer, models, frame } = setup({ list: [], detail, buildDetail, status: true,
+      loadImage: () => new Promise(() => {}) });
+    frame();
+    frame();
+    expect(models.state.asked).toContain('A320:l1');
+    expect(models.state.asked).not.toContain('A320:l2');
+    expect(built).toHaveLength(1);
+    expect(built[0].options.airframe).toBeNull();
+    models.state.load('A320:l1');
+    frame();
+    // The L1 shows; only from that frame on is the hero asked for.
+    const firstHeroAsk = models.state.asked.indexOf('A320:l2');
+    const firstL1Ask = models.state.asked.indexOf('A320:l1');
+    expect(firstHeroAsk).toBeGreaterThan(firstL1Ask);
+    expect(layer.stats().detail.level).toBe('l1');
+    expect(built).toHaveLength(2);
+    models.state.load('A320:l2');
+    frame();
+    expect(layer.stats().detail.level).toBe('l2');
+    expect(built).toHaveLength(3);
+    layer.onRemove();
+  });
+
+  it('shows a hero made already at once, and asks for the hero at once when the type has no L1 to show', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      return { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false, textured: false };
+    };
+    const ready = setup({ list: [], detail, buildDetail, status: true, loaded: ['A320:l2'],
+      loadImage: () => new Promise(() => {}) });
+    ready.frame();
+    expect(ready.layer.stats().detail.level).toBe('l2');
+    expect(ready.models.state.asked).not.toContain('A320:l1');
+    ready.layer.onRemove();
+
+    const lacking = setup({ list: [], detail, buildDetail, status: true, loadImage: () => new Promise(() => {}) });
+    const state = lacking.models.state;
+    lacking.frame();
+    expect(state.asked).not.toContain('A320:l2');
+    // The L1 failed (or the manifest names none): the hero is asked for on the next frame, and shows once loaded.
+    state.statusOf['A320:l1'] = 'failed';
+    lacking.frame();
+    expect(state.asked).toContain('A320:l2');
+    state.load('A320:l2');
+    lacking.frame();
+    expect(lacking.layer.stats().detail.level).toBe('l2');
+    lacking.layer.onRemove();
   });
 
   it('lightened by the watchdog, draws the L1 model and swaps back to the L2 one it kept, building neither again', () => {
