@@ -2943,17 +2943,19 @@ usan modelos de terceros» para los modelos 3D.
 
 ## Modelos 3D v2 (en curso)
 
-Posterior al commit verificado de esta nota: esta sección describe la rama
-`feat/modelos-v2-contrato`, la PR 1 del plan «Modelos 3D v2» aprobado el 16
-de diciembre de 2026, en revisión y sin desplegar. Las decisiones están en la
+Posterior al commit verificado de esta nota: esta sección describe las ramas
+`feat/modelos-v2-contrato` (PR 1) y `feat/modelos-v2-render` (PR 2, apilada
+sobre la PR 1) del plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026,
+en revisión y sin desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
 [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
-- **Estado.** Nada visible cambia todavía: los mapas siguen leyendo los 22
-  modelos v1 de M5 y su `manifest.json`
+- **Estado.** Los mapas siguen leyendo los 22 modelos v1 de M5 y su
+  `manifest.json`
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
-  El render PBR, las ventanillas y puertas pintadas, la tubería v2, las partes
-  móviles y los lotes de modelos son plan en curso (PR 2 a 12), no
+  La PR 1 sola no cambia nada visible; la pintura con reflejos y las sombras
+  según el sol son de la PR 2 (abajo). Las ventanillas y puertas pintadas, la
+  tubería v2, las partes móviles y los lotes de modelos son plan en curso, no
   comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
