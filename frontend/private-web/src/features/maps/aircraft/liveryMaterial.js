@@ -6,6 +6,7 @@ import { CABIN_COORDS, CABIN_EMISSIVE, CABIN_GLSL, CABIN_ROUGHNESS, CABIN_TEXELS
 } from './cabinPaint';
 import { REGISTRATION_GLSL, createRegistrationAtlas } from './registrationAtlas';
 import { SKY_GLSL, createSkyUniforms } from './skyLight';
+import { PARTS_BEGINNORMAL_GLSL, PARTS_BEGIN_GLSL, PARTS_GLSL } from './partsTexture';
 
 // The liveries of the 3D models (PR M5) without a hand-made segmentation or a texture per airline: a material paints
 // each point of a model by the zone it falls in, from its coordinates in the model's own frame (x to the right, y
@@ -549,8 +550,9 @@ function glslColour(hex) {
 /**
  * The per-instance state of a model's aircraft (PR 4; modelAircraft.js: writeInstanceState): `occLivery` the palette's
  * row (−1 the plain instance colour), `occState` the drivers of its moving parts (x gear, 1 down; y flap; z spoiler;
- * w reverser; each 0 to 1) and `occMisc` (x spin of its fans and propellers, 0 or 1; y its lights, LIGHT_BITS; z its
- * registration's cell of the atlas, −1 none; w 1 on the ground). Per vertex, `_detail` (modelContract.js: _DETAIL).
+ * w reverser; each 0 to 1) and `occMisc` (x the speed of its fans and propellers, 0 to 1; y its lights, LIGHT_BITS, and
+ * GROUND_BIT on the ground; z its registration's cell of the atlas, −1 none; w the phase offset of its spin, seconds at
+ * full speed). Per vertex, `_detail` (modelContract.js: _DETAIL).
  */
 export const MODEL_ATTRIBUTES_GLSL = `
 attribute vec4 _detail;
@@ -567,11 +569,13 @@ varying vec3 vLiveryPos;
 varying float vLiveryIndex;
 varying vec4 vOccDetail;
 varying float vLiveryRegistration;
-`;
+${PARTS_GLSL}`;
 
 // The app's own gear (merged into a model whose manifest entry says gear "app": `occAppGear` 1), rigid gear and tyre
 // surfaces, folds to a point while its instance's gear is up: its triangles draw nothing. A material without a frame
-// (`liveryEnabled` 0) paints none of the livery.
+// (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y) takes its pose
+// (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by occMisc), after the
+// livery read its place, so the paint moves with the part; the normal took the same pose at <beginnormal_vertex>.
 const VERTEX_BODY = `
 vLiveryPos = transformed;
 vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;
@@ -579,7 +583,7 @@ vOccDetail = _detail;
 vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;
 if (occAppGear > 0.5 && _detail.y < 0.5 && _detail.z > ${f(SURFACE.gear - 0.5)} && _detail.z < ${f(SURFACE.tyre + 0.5)}
   && occState.x < 0.5) transformed = vec3(0.0);
-`;
+${PARTS_BEGIN_GLSL}`;
 
 // Modelos 3D v2: three puts the eye at the origin of the view (vViewPosition = − mvPosition), but the layer's camera
 // has an identity view and the whole transform in its projection, so the origin is the frame's (the ARP, or the
@@ -649,6 +653,7 @@ const SKY_FRAGMENT = `
 export const MODEL_HOOKS = Object.freeze({
   common: Object.freeze([
     Object.freeze(['vertex', '#include <common>', 'after']),
+    Object.freeze(['vertex', '#include <beginnormal_vertex>', 'after']),
     Object.freeze(['vertex', '#include <begin_vertex>', 'after']),
     Object.freeze(['vertex', '#include <worldpos_vertex>', 'after']),
     Object.freeze(['fragment', '#include <common>', 'after']),
@@ -663,7 +668,8 @@ export const MODEL_HOOKS = Object.freeze({
 });
 
 const CODE = Object.freeze({
-  vertex: Object.freeze({ '#include <common>': VERTEX_HEAD, '#include <begin_vertex>': VERTEX_BODY,
+  vertex: Object.freeze({ '#include <common>': VERTEX_HEAD, '#include <beginnormal_vertex>': PARTS_BEGINNORMAL_GLSL,
+    '#include <begin_vertex>': VERTEX_BODY,
     '#include <worldpos_vertex>': EYE_VERTEX }),
   fragment: Object.freeze({ '#include <common>': `${LIVERY_GLSL}${SURFACES_GLSL}`,
     '#include <color_fragment>': COLOUR_FRAGMENT, '#include <emissivemap_fragment>': CABIN_EMISSIVE, '#include <aomap_fragment>': OCCLUSION_FRAGMENT,
@@ -834,13 +840,32 @@ export function createLiveryTextures(three, { createCanvas = null, font = LIVERY
   };
 }
 
+// The parts texture of a model without moving parts: only the rigid row (partsTexture.js), one per three.
+const EMPTY_PARTS = new WeakMap();
+function emptyParts(three) {
+  if (typeof three?.DataTexture !== 'function') return null;
+  let texture = EMPTY_PARTS.get(three);
+  if (texture === undefined) {
+    texture = new three.DataTexture(new Float32Array(4 * 3), 3, 1, three.RGBAFormat, three.FloatType);
+    texture.name = 'occ-parts-rigid';
+    texture.magFilter = three.NearestFilter;
+    texture.minFilter = three.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    EMPTY_PARTS.set(three, texture);
+  }
+  return texture;
+}
+
 /**
  * The uniforms every model material of a layer shares, written before each draw: `occEye`, the eye in the frame of the
  * camera drawing (instancePlan.js: eyeInFrame), the sky's (aircraft/skyLight.js: createSkyUniforms) and
- * `occCabinLight`, how lit the cabins look from outside (cabinPaint.js: cabinLightLevel; 0 by day).
+ * `occCabinLight`, how lit the cabins look from outside (cabinPaint.js: cabinLightLevel; 0 by day), and PR 4 `occTime`,
+ * the map's clock in seconds wrapped every OCC_TIME_WRAP_S (partsTexture.js), which turns the spinning parts.
  */
 export function createModelUniforms(three) {
-  return { occEye: { value: new three.Vector3(0, 0, 1e5) }, occCabinLight: { value: 0 }, ...createSkyUniforms(three) };
+  return { occEye: { value: new three.Vector3(0, 0, 1e5) }, occCabinLight: { value: 0 }, occTime: { value: 0 },
+    ...createSkyUniforms(three) };
 }
 
 /**
@@ -856,10 +881,13 @@ export function createModelUniforms(three) {
  * the procedural models do. PR 3: the paint of a `type` with a cabin (cabinPaint.js) paints its row of the shared
  * cabin texture, stretched from its `spec`'s length to the model's, and the registration of each instance's cell
  * (`occMisc.z`, registrationAtlas.js; −1 none) where the table puts it; `cabinWindows` false leaves the cabin's
- * windows out (a model whose own glass holds them: modelAircraft.js, modelHasCabinWindows).
+ * windows out (a model whose own glass holds them: modelAircraft.js, modelHasCabinWindows). PR 4: `parts` the model's
+ * parts texture (partsTexture.js: buildPartTexture, modelAircraft.js: modelPartsTexture), which poses each vertex of a
+ * moving part in the vertex shader by its instance's drivers; without one, a texture of only the rigid row (nothing
+ * moves). Same chain, same program: no draw call and no program more.
  */
 export function createModelMaterial(three, { tier = 'pbr', frame = null, textures = null, uniforms = null, type = null,
-  spec = null, cabinWindows = true, appGear = false } = {}) {
+  spec = null, cabinWindows = true, appGear = false, parts = null } = {}) {
   if (!SHADING_TIERS.includes(tier)) throw new RangeError(`No shading tier ${String(tier)}`);
   const look = MODEL_SURFACES.paint;
   const livery = frame != null;
@@ -876,6 +904,7 @@ export function createModelMaterial(three, { tier = 'pbr', frame = null, texture
     liveryRows: { value: textures?.rows ?? 1 },
     liveryEnabled: { value: livery ? 1 : 0 },
     occAppGear: { value: appGear ? 1 : 0 },
+    occParts: { value: parts ?? emptyParts(three) },
     occRegistrationAtlas: { value: textures?.registrations?.texture ?? textures?.palette ?? null },
     ...cabinUniforms({ type: livery ? type : null, frame: livery ? frame : null, spec, texture: textures?.cabin ?? null,
       fallback: textures?.palette ?? null, windows: cabinWindows }),

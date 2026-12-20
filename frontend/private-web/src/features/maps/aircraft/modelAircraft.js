@@ -1,6 +1,7 @@
 import { buildGearGeometry } from './aircraftDetail';
 import { createModelMaterial, liveryRow } from './liveryMaterial';
 import { DETAIL_THREE_ATTRIBUTE, SURFACE, encodeDetail, liveryFrameOf } from './modelContract';
+import { SPIN_PHASE_WRAP_S, buildPartTexture } from './partsTexture';
 
 // The 3D models of the types (aircraft/gltfModels.js) made ready to draw: the L1 model as the geometry of an instanced
 // mesh, the L2 model (or the L1 while it loads) as the airframe of the detailed aircraft (aircraft/aircraftDetail.js:
@@ -109,8 +110,22 @@ export function instancedModelGeometry(three, model, spec, code = null) {
 /** Whether a loaded model's instanced geometry carries the app's gear (instancedModelGeometry). */
 export const modelHasAppGear = model => model?.entry?.gear === 'app';
 
-/** The bits of `occMisc.y`, the lights an instance shows (the model's own lights, from its extras). */
-export const LIGHT_BITS = Object.freeze({ nav: 1, beacon: 2, strobe: 4, landing: 8, taxi: 16, logo: 32, wing: 64 });
+/**
+ * The bits of `occMisc.y`, the lights an instance shows (the model's own lights, from its extras; `cabin` the cabin lit,
+ * not dimmed for take-off or landing).
+ */
+export const LIGHT_BITS = Object.freeze({ nav: 1, beacon: 2, strobe: 4, landing: 8, taxi: 16, logo: 32, wing: 64,
+  cabin: 128 });
+
+/** The bit of `occMisc.y` of an instance on the ground. */
+export const GROUND_BIT = 256;
+
+/**
+ * The lights of aircraft/attitude.js (`{ nav, beacon, strobes, landing, taxi, logo, cabin }`) in LIGHT_BITS' names, for
+ * lightBits: its `strobes` is the bit `strobe`.
+ */
+export const lightsOfAttitude = lights => (lights == null ? {} : { ...lights, strobe: lights.strobes === true
+  || lights.strobe === true });
 
 /** The lights `{ nav, beacon, strobe, landing, taxi, logo, wing }` (each true or not) as the bits of LIGHT_BITS. */
 export function lightBits(lights) {
@@ -122,14 +137,67 @@ export function lightBits(lights) {
 const unit = (value, fallback) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback);
 
 /** An instance's state when nothing says otherwise: gear down, flaps, spoilers and reversers in, on the ground. */
-export const INSTANCE_REST = Object.freeze({ gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 0, lights: 0, ground: 1 });
+export const INSTANCE_REST = Object.freeze({ gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 0, spinPhase: 0, lights: 0,
+  ground: 1 });
+
+/**
+ * The phase offsets of the spinning parts per aircraft (PR 4; partsTexture.js: PARTS_GLSL turns a part by
+ * (occTime · spin + phase)): `phase(id, spin, clockS)` answers the offset (seconds at full spin, wrapped every
+ * SPIN_PHASE_WRAP_S) that keeps the angle of the aircraft `id` continuous when its spin's speed changes at `clockS` (the
+ * occTime of that frame); `retain(ids)` forgets the others; `size()` counts. A steady spin needs no new offset.
+ */
+export function createSpinPhases() {
+  const held = new Map();
+  const wrap = value => ((value % SPIN_PHASE_WRAP_S) + SPIN_PHASE_WRAP_S) % SPIN_PHASE_WRAP_S;
+  return {
+    phase(id, spin, clockS) {
+      const speed = Number.isFinite(spin) ? Math.min(1, Math.max(0, spin)) : 0;
+      const last = held.get(id);
+      if (last === undefined) {
+        held.set(id, { spin: speed, offset: 0 });
+        return 0;
+      }
+      if (last.spin !== speed && Number.isFinite(clockS)) {
+        last.offset = wrap(last.offset + (last.spin - speed) * clockS);
+        last.spin = speed;
+      }
+      return last.offset;
+    },
+    retain(ids) {
+      for (const id of [...held.keys()]) if (!ids.has(id)) held.delete(id);
+    },
+    size: () => held.size,
+  };
+}
+
+// The parts texture of each loaded model with moving parts (PR 4).
+const partTextures = new WeakMap();
+
+/**
+ * The parts texture of a loaded model (partsTexture.js: buildPartTexture of its asset.extras.occ.parts), one per model
+ * and shared by its materials; null for a model without moving parts.
+ */
+export function modelPartsTexture(three, model) {
+  const parts = model?.extras?.parts;
+  if (!Array.isArray(parts) || parts.length === 0 || typeof three?.DataTexture !== 'function') return null;
+  let texture = partTextures.get(model);
+  if (texture === undefined) {
+    texture = buildPartTexture(three, parts);
+    partTextures.set(model, texture);
+  }
+  return texture;
+}
+
+/** Whether a loaded model has spinning parts (its fans or propellers): the map draws again while one turns. */
+export const modelSpins = model => Array.isArray(model?.extras?.parts) && model.extras.parts.some(part => part.driver === 'spin');
 
 /**
  * Writes the per-instance attributes of a model mesh's geometry for `capacity` instances (liveryMaterial.js:
  * MODEL_ATTRIBUTES_GLSL), no draw call more: `occLivery` (the palette's row, −1 for the plain instance colour) from
- * `liveries` (livery ids, or null); `occState` (gear, flap, spoiler, reverser, each 0 to 1) and `occMisc` (spin 0 or 1,
- * the lights' bits, the registration's cell, 1 on the ground) from `states` (`{ gear, flap, spoiler, reverser, spin,
- * lights, ground }` each, or null: INSTANCE_REST), `gear` (0 or 1 each, or null: overrides the state's gear) and
+ * `liveries` (livery ids, or null); `occState` (gear, flap, spoiler, reverser, each 0 to 1) and `occMisc` (the spin's
+ * speed 0 to 1, the lights' bits with GROUND_BIT on the ground, the registration's cell, the spin's phase offset) from
+ * `states` (`{ gear, flap, spoiler, reverser, spin, spinPhase, lights, ground }` each, or null: INSTANCE_REST), `gear`
+ * (0 or 1 each, or null: overrides the state's gear) and
  * `slots` (cells of the registration atlas, registrationAtlas.js, or null: −1).
  */
 export function writeInstanceState(three, geometry, { capacity, count, liveries = null, gear = null, states = null,
@@ -155,9 +223,10 @@ export function writeInstanceState(three, geometry, { capacity, count, liveries 
     let down = unit(own.gear, INSTANCE_REST.gear);
     if (gear) down = gear[at] > 0.5 ? 1 : 0;
     state.array.set([down, unit(own.flap, 0), unit(own.spoiler, 0), unit(own.reverser, 0)], 4 * at);
-    const bits = Number.isInteger(own.lights) && own.lights >= 0 ? own.lights : 0;
-    const ground = own.ground === false || own.ground === 0 ? 0 : 1;
-    misc.array.set([own.spin > 0.5 ? 1 : 0, bits, slots?.[at] ?? -1, ground], 4 * at);
+    const bits = Number.isInteger(own.lights) && own.lights >= 0 ? own.lights % GROUND_BIT : 0;
+    const ground = own.ground === false || own.ground === 0 ? 0 : GROUND_BIT;
+    const phase = Number.isFinite(own.spinPhase) ? own.spinPhase : 0;
+    misc.array.set([unit(own.spin, 0), bits + ground, slots?.[at] ?? -1, phase], 4 * at);
   }
   livery.needsUpdate = true;
   state.needsUpdate = true;
@@ -198,7 +267,8 @@ export const airframeMaterialKey = (model, tier = 'pbr') => `${modelMaterialKey(
 
 /**
  * The airframe of the detailed aircraft from a type's model (its L2, or its L1 while the L2 loads), in `livery`:
- * `{ meshes, frame, gear, shading, setShading, setRegistration, setState, dispose, refreshLogo }`. PR 4: one
+ * `{ meshes, frame, gear, spins, lights, shading, setShading, setRegistration, setState, dispose, refreshLogo }` (PR 4:
+ * `spins` whether it has spinning parts, `lights` its own lights, asset.extras.occ.lights). PR 4: one
  * one-instance mesh with one material over the whole model (its glass, dark parts, metal, gear and tyres by the class
  * of each vertex's surface), the livery's row of the shared `textures` on its paint, in the shading tier `shading`
  * ('pbr' or 'lambert') with the layer's shared `uniforms` (liveryMaterial.js: createModelUniforms). `gear` says who
@@ -227,7 +297,7 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
   };
   const material = tier => materialOf(airframeMaterialKey(model, tier),
     () => createModelMaterial(three, { tier, frame, textures, uniforms, type: model.code, spec,
-      cabinWindows: !modelHasCabinWindows(model, frame) }));
+      cabinWindows: !modelHasCabinWindows(model, frame), parts: modelPartsTexture(three, model) }));
   const geometry = ownCopy(three, model);
   let state = { ...INSTANCE_REST };
   let slot = -1;
@@ -242,6 +312,8 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
     meshes: [mesh],
     frame,
     gear: model.entry?.gear === 'model' ? 'model' : 'app',
+    spins: modelSpins(model),
+    lights: Array.isArray(model.extras?.lights) ? model.extras.lights : [],
     shading,
     setShading(tier) {
       if (tier === airframe.shading) return;

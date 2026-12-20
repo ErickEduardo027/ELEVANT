@@ -90,13 +90,25 @@ export function buildPartTexture(three, parts, samples = PART_SAMPLES) {
 }
 
 /**
+ * The clock of the parts' spin wraps every this many seconds (occTime), so that fract keeps its precision.
+ */
+export const OCC_TIME_WRAP_S = 3600;
+
+/**
+ * A spinning part's phase offset wraps every this many seconds at full spin: 21 blade angles a second
+ * (SPIN_BLADE_SHARE · SPIN_FPS) times 40 s is 840, a whole number of turns for 1 to 8, 10, 12, 14 and 15 blades.
+ */
+export const SPIN_PHASE_WRAP_S = 40;
+
+/**
  * The GLSL of the parts (vertex shader, WebGL 2): the uniforms `occParts` (buildPartTexture) and `occTime` (seconds of
- * the map's clock; the caller wraps it, say every hour, so that fract keeps its precision), and
- * `occPartPose(part, state, spin)`, which sets the pose of a vertex's part for `occPartPoint` and `occPartNormal`. A
- * chain blends its two samples about t and makes the blend rigid again about the row's pivot (one Newton–Schulz step,
- * as interpolateSamples in partsMath.js); a spinning part turns by Rodrigues' formula,
- * 2π · fract(occTime · turns per second · spin), at most SPIN_BLADE_SHARE of a blade per frame. `spin` is meant to
- * switch (0 or 1): a change of it jumps the angle.
+ * the map's clock, wrapped every OCC_TIME_WRAP_S), and `occPartPose(part, state, spin, phase)`, which sets the pose of
+ * a vertex's part for `occPartPoint` and `occPartNormal`. A chain blends its two samples about t and makes the blend
+ * rigid again about the row's pivot (one Newton–Schulz step, as interpolateSamples in partsMath.js); a spinning part
+ * turns by Rodrigues' formula, 2π · fract((occTime · spin + phase) · turns per second), at most SPIN_BLADE_SHARE of a
+ * blade per frame at full spin. Modelos 3D v2 (PR 4): `spin` is the engines' speed in [0, 1], which ramps, and `phase`
+ * the instance's offset (seconds at full spin, createSpinPhases in modelAircraft.js) that keeps the angle continuous
+ * when the speed changes; the GPU turns a steady spin with no write.
  */
 export const PARTS_GLSL = `
 uniform highp sampler2D occParts;
@@ -109,7 +121,7 @@ vec4 occPartTexel(int column, int row) {
   return texelFetch(occParts, ivec2(column, row), 0);
 }
 
-void occPartPose(float part, vec4 state, float spin) {
+void occPartPose(float part, vec4 state, float spin, float phase) {
   occPartPosed = true;
   occPartLinear = mat3(1.0);
   occPartShift = vec3(0.0);
@@ -120,7 +132,7 @@ void occPartPose(float part, vec4 state, float spin) {
   vec3 axis = occPartTexel(2, row).xyz;
   int driver = int(head.x + 0.5);
   if (driver == ${DRIVER_CODES.spin}) {
-    float turns = occTime * head.w * clamp(spin, 0.0, 1.0);
+    float turns = (occTime * clamp(spin, 0.0, 1.0) + phase) * head.w;
     float angle = 6.283185307179586 * fract(turns);
     float cosine = cos(angle);
     float sine = sin(angle);
@@ -154,7 +166,10 @@ vec3 occPartNormal(vec3 normal) {
 }
 `;
 
-/** The instance attributes the parts read: the chain drivers (gear, flap, spoiler, reverser) and, in x, the spin. */
+/**
+ * The instance attributes the parts read: the chain drivers (gear, flap, spoiler, reverser) and, in occMisc x, the
+ * spin's speed and, in w, its phase offset.
+ */
 export const PARTS_ATTRIBUTES_GLSL = `
 attribute vec4 occState;
 attribute vec4 occMisc;
@@ -162,7 +177,7 @@ attribute vec4 occMisc;
 
 /** After three's `#include <beginnormal_vertex>`: the pose of the vertex's part (its `_detail.y`), on its normal. */
 export const PARTS_BEGINNORMAL_GLSL = `
-occPartPose(_detail.y, occState, occMisc.x);
+occPartPose(_detail.y, occState, occMisc.x, occMisc.w);
 objectNormal = occPartNormal(objectNormal);
 `;
 
@@ -171,7 +186,7 @@ objectNormal = occPartNormal(objectNormal);
  * `<beginnormal_vertex>` out, as three's basic material does without an environment map).
  */
 export const PARTS_BEGIN_GLSL = `
-if (!occPartPosed) occPartPose(_detail.y, occState, occMisc.x);
+if (!occPartPosed) occPartPose(_detail.y, occState, occMisc.x, occMisc.w);
 transformed = occPartPoint(transformed);
 `;
 
@@ -195,7 +210,7 @@ export function injectParts(vertexShader, { declareDetail = true, declareState =
 /**
  * What PARTS_GLSL computes for one vertex, in JavaScript (tests and picking): the pose `{ linear, shift }` (linear a
  * column-major 3 × 3) of row `part` of `texture` (partTextureData) for the drivers `state` (`{ gear, flap, spoiler,
- * reverser, spin }`, missing ones at DRIVER_REST), `seconds` into the map's clock.
+ * reverser, spin, spinPhase }`, missing ones at DRIVER_REST, spinPhase 0), `seconds` into the map's clock.
  */
 export function partPoseFromTexture({ data, width, height }, part, state = DRIVER_REST, seconds = 0) {
   const at = driver => (Number.isFinite(state?.[driver]) ? state[driver] : DRIVER_REST[driver]);
@@ -209,7 +224,8 @@ export function partPoseFromTexture({ data, width, height }, part, state = DRIVE
   const apply = (m, [x, y, z]) => [m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z,
     m[2] * x + m[5] * y + m[8] * z];
   if (Math.round(code) === DRIVER_CODES.spin) {
-    const turns = seconds * turnsPerSecond * Math.min(Math.max(at('spin'), 0), 1);
+    const phase = Number.isFinite(state?.spinPhase) ? state.spinPhase : 0;
+    const turns = (seconds * Math.min(Math.max(at('spin'), 0), 1) + phase) * turnsPerSecond;
     const angle = 2 * Math.PI * (turns - Math.floor(turns));
     const c = Math.cos(angle);
     const s = Math.sin(angle);

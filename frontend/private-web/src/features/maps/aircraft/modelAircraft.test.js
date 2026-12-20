@@ -7,10 +7,14 @@ import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { LIVERIES } from './liveries';
 import { MODEL_PROGRAM_KEYS, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
 import {
-  INSTANCE_REST, LIGHT_BITS, airframeMaterialKey, buildModelAirframe, instancedModelGeometry, lightBits, modelFrame,
+  GROUND_BIT, INSTANCE_REST, LIGHT_BITS, airframeMaterialKey, createSpinPhases, modelPartsTexture, modelSpins, buildModelAirframe, instancedModelGeometry, lightBits, modelFrame,
   modelHasAppGear, modelHasCabinWindows, modelMaterialKey, writeInstanceState, writeRegistrationSlots,
 } from './modelAircraft';
 import { DETAIL_THREE_ATTRIBUTE, SURFACE, liveryFrameOf } from './modelContract';
+import {
+  DRIVER_REST, chainPivot, interpolateSamples, partMatrix, sampleChain, sampleTimes, transformPoint,
+} from './partsMath';
+import { SPIN_PHASE_WRAP_S, applyPose, partPoseFromTexture, partTextureData } from './partsTexture';
 import { AIRCRAFT_TYPES } from './types';
 
 // The 3D models made ready to draw (PR M5; Modelos 3D v2, PR 4): L1 for the instanced meshes, with the app's gear only
@@ -106,7 +110,7 @@ describe('modelAircraft', () => {
     expect([...geometry.getAttribute('occLivery').array]).toEqual([liveryRow('CMP'), -1, -1, 0]);
     expect([...geometry.getAttribute('occState').array].slice(0, 12)).toEqual([1, 0.5, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0]);
     expect([...geometry.getAttribute('occMisc').array].slice(0, 12)).toEqual([
-      1, LIGHT_BITS.nav + LIGHT_BITS.beacon, 7, 0, 0, 0, -1, 1, 0, 0, 2, 1]);
+      1, LIGHT_BITS.nav + LIGHT_BITS.beacon, 7, 0, 0, GROUND_BIT, -1, 0, 0, GROUND_BIT, 2, 0]);
     const attribute = geometry.getAttribute('occLivery');
     expect(attribute.isInstancedBufferAttribute && geometry.getAttribute('occState').itemSize).toBe(4);
     writeInstanceState(THREE_PARTS, geometry, { capacity: 2, count: 2 });
@@ -114,7 +118,7 @@ describe('modelAircraft', () => {
     expect([...attribute.array].slice(0, 2)).toEqual([-1, -1]);
     // Nothing said: gear down, everything in, on the ground, no registration.
     expect([...geometry.getAttribute('occState').array].slice(0, 4)).toEqual([INSTANCE_REST.gear, 0, 0, 0]);
-    expect([...geometry.getAttribute('occMisc').array].slice(0, 4)).toEqual([0, 0, -1, 1]);
+    expect([...geometry.getAttribute('occMisc').array].slice(0, 4)).toEqual([0, GROUND_BIT, -1, 0]);
     writeInstanceState(THREE_PARTS, geometry, { capacity: 8, count: 1, liveries: ['DAL'] });
     expect(geometry.getAttribute('occLivery').count).toBe(8);
     expect(geometry.getAttribute('occLivery').array[0]).toBe(liveryRow('DAL'));
@@ -238,4 +242,98 @@ describe('modelAircraft', () => {
     expect(modelHasCabinWindows(null, null)).toBe(false);
     textures.dispose();
   }, 120_000);
+
+  // PR 4: the moving parts of the real A320 on the GPU, against the pipeline's exact arithmetic (partsMath.js).
+  it('poses every part of the A320 within 1 mm of the pipeline\'s chain, and the rest pose is the identity', async () => {
+    const model = await loadModel('A320', 'l2');
+    const { parts } = model.extras;
+    expect(parts.length).toBeGreaterThan(0);
+    const texture = partTextureData(parts);
+    const position = model.geometry.getAttribute('position');
+    const detail = model.geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
+    // Up to 24 vertices of each part, spread over its vertices.
+    const vertices = new Map(parts.map(part => [part.id, []]));
+    const all = new Map(parts.map(part => [part.id, 0]));
+    for (let i = 0; i < position.count; i += 1) {
+      const id = detail.getY(i);
+      if (all.has(id)) all.set(id, all.get(id) + 1);
+    }
+    const seen = new Map(parts.map(part => [part.id, 0]));
+    for (let i = 0; i < position.count; i += 1) {
+      const id = detail.getY(i);
+      if (!vertices.has(id)) continue;
+      const k = seen.get(id);
+      seen.set(id, k + 1);
+      if (k % Math.max(1, Math.floor(all.get(id) / 24)) === 0 && vertices.get(id).length < 24) {
+        vertices.get(id).push([position.getX(i), position.getY(i), position.getZ(i)]);
+      }
+    }
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    let worst = 0;
+    let mirror = 0;
+    let between = 0;
+    let posed = 0;
+    for (const part of parts) {
+      const points = vertices.get(part.id);
+      if (points.length === 0) continue;
+      posed += 1;
+      // The rest pose (the geometry as modelled): no vertex moves.
+      const rest = partPoseFromTexture(texture, part.id, DRIVER_REST, 0);
+      for (const point of points) expect(distance(applyPose(rest, point), point), part.name).toBeLessThan(0.001);
+      const states = part.driver === 'spin'
+        ? [0.4, 3.3, 17.9].map(seconds => [{ spin: 1 }, seconds])
+        : sampleTimes().map(t => [{ ...DRIVER_REST, [part.driver]: t }, 0]);
+      for (const [state, seconds] of states) {
+        const pose = partPoseFromTexture(texture, part.id, state, seconds);
+        const exact = partMatrix(part, state, seconds);
+        for (const point of points) worst = Math.max(worst, distance(applyPose(pose, point), transformPoint(exact, point)));
+        if (part.driver === 'spin') continue;
+        // The pipeline's own arithmetic of the browser (interpolateSamples) everywhere, within a tenth of a millimetre.
+        const { pivot } = chainPivot(part.chain);
+        const browser = interpolateSamples(sampleChain(part.chain), state[part.driver], pivot);
+        for (const point of points) {
+          mirror = Math.max(mirror, distance(applyPose(pose, point), transformPoint(browser, point)));
+        }
+      }
+    }
+    expect(posed).toBeGreaterThan(parts.length / 2);
+    // At the 32 sample times: the exact chain, within 1 mm (and the spin at any time).
+    expect(worst).toBeLessThan(0.001);
+    expect(mirror).toBeLessThan(1e-4);
+    // Between two samples a key's corner (a flap's stage at t 0.5, say) is rounded by the sampling: a few millimetres.
+    for (const part of parts) {
+      if (part.driver === 'spin' || vertices.get(part.id).length === 0) continue;
+      for (const t of [0.13, 0.31, 0.5, 0.66, 0.87]) {
+        const state = { ...DRIVER_REST, [part.driver]: t };
+        const pose = partPoseFromTexture(texture, part.id, state, 0);
+        for (const point of vertices.get(part.id)) {
+          between = Math.max(between, distance(applyPose(pose, point), transformPoint(partMatrix(part, state, 0), point)));
+        }
+      }
+    }
+    expect(between).toBeLessThan(0.005);
+    // One texture per model, shared; none for a model without parts.
+    expect(modelPartsTexture(THREE_PARTS, model)).toBe(modelPartsTexture(THREE_PARTS, model));
+    expect(modelPartsTexture(THREE_PARTS, { extras: { parts: [] } })).toBeNull();
+    expect(modelSpins(model)).toBe(true);
+  }, 30_000);
+
+  it('keeps a spinning part\'s angle continuous when its speed changes (createSpinPhases)', () => {
+    const phases = createSpinPhases();
+    // The shader's turns: occTime · spin + phase. Change the speed at 100 s: the same phase just before and after.
+    const turnsAt = (clock, spin, phase) => clock * spin + phase;
+    let phase = phases.phase('a', 0.2, 90);
+    expect(phase).toBe(0);
+    const before = turnsAt(100, 0.2, phase);
+    phase = phases.phase('a', 0.7, 100);
+    const after = turnsAt(100, 0.7, phase);
+    // Equal modulo the wrap of the offset (a whole number of blade angles at any blade count it divides).
+    const gap = ((after - before) % SPIN_PHASE_WRAP_S + SPIN_PHASE_WRAP_S) % SPIN_PHASE_WRAP_S;
+    expect(Math.min(gap, SPIN_PHASE_WRAP_S - gap)).toBeLessThan(1e-9);
+    // A steady speed keeps its offset; retain forgets the others.
+    expect(phases.phase('a', 0.7, 500)).toBe(phase);
+    phases.phase('b', 1, 0);
+    phases.retain(new Set(['b']));
+    expect(phases.size()).toBe(1);
+  });
 });

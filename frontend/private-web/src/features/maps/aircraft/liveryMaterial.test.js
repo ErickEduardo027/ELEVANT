@@ -323,6 +323,11 @@ describe('the palette and the GLSL', () => {
       expect(shader.vertexShader).toContain(`if (occAppGear > 0.5 && _detail.y < 0.5 && _detail.z > ${glsl(SURFACE.gear - 0.5)
       } && _detail.z < ${glsl(SURFACE.tyre + 0.5)}\n  && occState.x < 0.5) transformed = vec3(0.0);`);
       expect(shader.vertexShader).not.toMatch(/liveryPart|liveryGear|attribute float liveryIndex/);
+      // PR 4: the moving parts pose the normal at <beginnormal_vertex> and the position after the livery read its place.
+      expect(shader.vertexShader).toContain('uniform highp sampler2D occParts;');
+      expect(shader.vertexShader).toMatch(/#include <beginnormal_vertex>\s+occPartPose\(_detail\.y, occState, occMisc\.x, occMisc\.w\);/);
+      expect(shader.vertexShader.indexOf('transformed = occPartPoint(transformed);'))
+        .toBeGreaterThan(shader.vertexShader.indexOf('vLiveryPos = transformed;'));
       expect(shader.fragmentShader).toContain(LIVERY_GLSL);
       // The class of the surface (_DETAIL z) picks the colour; only the paint wears the livery, by its zone hint (w).
       expect(shader.fragmentShader).toContain('float occSurface = floor(vOccDetail.z + 0.5);');
@@ -440,7 +445,7 @@ describe('the palette and the GLSL', () => {
     expect(textures.palette.image.width).toBe(PAINT_ZONES.length);
     expect(textures.palette.image.height).toBe(LIVERY_ROWS.length);
     const uniforms = createModelUniforms(THREE_PARTS);
-    expect(Object.keys(uniforms).sort()).toEqual(['occCabinLight', 'occEye', 'occSkyGround', 'occSkyHorizon', 'occSkyZenith']);
+    expect(Object.keys(uniforms).sort()).toEqual(['occCabinLight', 'occEye', 'occSkyGround', 'occSkyHorizon', 'occSkyZenith', 'occTime']);
 
     const pbr = createModelMaterial(THREE_PARTS, { frame: FRAME, textures, uniforms });
     expect(pbr.isMeshStandardMaterial).toBe(true);
