@@ -2337,4 +2337,4 @@ Rama `feat/modelos-v2-cabina`, apilada sobre la PR 2. Sin desplegar. Sin cambios
 - *Avión detallado procedural.* La pinta en su textura de canvas en el lugar de la tabla, con la misma letra y la misma regla de tinta; un tipo sin tabla la conserva junto a la cola como antes.
 - `stats()` de la capa suma `registrationSlots` (las casillas prestadas) cuando el atlas existe.
 
-**Pendiente.** La revisión visual en una GPU real (aspecto de la banda lejana, las juntas, el brillo de noche y la matrícula), Playwright en tema claro y el despliegue. Las ventanillas del avión detallado procedural no brillan de noche.
+**Pendiente.** La revisión visual de una persona en una GPU real (aspecto de la banda lejana, las juntas, el brillo de noche y la matrícula) y el despliegue. Playwright pasa en los dos temas; en la GPU real (RTX 3060 de portátil, 165 Hz) seguir en 3D dibuja lo mismo con la cabina y la matrícula que sin ellas en la misma máquina y a la misma hora, y el recorrido de «Seguir en 3D» no suma tareas largas. Las ventanillas del avión detallado procedural no brillan de noche.

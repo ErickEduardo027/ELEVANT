@@ -3091,9 +3091,11 @@ siguientes.
   `stats().registrationSlots` dice cuántas casillas están prestadas.
 - **Estado.** Pruebas unitarias en verde (cabina: puntos conocidos en los 32
   tipos; matrícula: LRU, límite por cuadro, normalización, que no se espeja
-  en ningún lado e instancias sin matrícula) y el laboratorio con Playwright
-  en tema oscuro. No hay revisión visual en una GPU real ni Playwright en
-  tema claro, y nada está desplegado.
+  en ningún lado e instancias sin matrícula), el laboratorio y el Mapa de
+  posiciones con Playwright en los dos temas y una medida corta en la GPU real
+  (RTX 3060 de portátil) sin caída de cuadros por la cabina ni tareas largas
+  nuevas al seguir en 3D. Falta la revisión visual de una persona, y nada
+  está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
