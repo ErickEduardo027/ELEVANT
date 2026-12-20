@@ -995,7 +995,9 @@ export function buildDetailedAircraft(three, spec, {
       mesh.frustumCulled = false;
       object.add(mesh);
     }
-    addGearAndLights({ withGear: airframe.gear !== 'model' });
+    // PR 4: a model that places its own lights (asset.extras.occ.lights) shows those (the layer's flares,
+    // aircraftLights.js); the lamps estimated here from the type's dimensions stay for the models without them.
+    addGearAndLights({ withGear: airframe.gear !== 'model', withLights: !(airframe.lights?.length > 0) });
     return finish({ air, gearGeometry, engineCount: (nacelles(spec) ?? []).length * 2, refresh: null });
   }
 
@@ -1093,7 +1095,7 @@ export function buildDetailedAircraft(three, spec, {
   addGearAndLights();
   return finish({ air, gearGeometry, engineCount, refresh: { fin, tail, livery } });
 
-  function addGearAndLights({ withGear = true } = {}) {
+  function addGearAndLights({ withGear = true, withLights = true } = {}) {
     // The gear.
     if (withGear) {
       add(gear, gearGeometry.metal, material({ color: '#8a9099', roughness: 0.45, metalness: 0.6 }), 'gear');
@@ -1103,6 +1105,7 @@ export function buildDetailedAircraft(three, spec, {
       gearGeometry.tyres.dispose();
     }
     object.add(gear);
+    if (!withLights) return;
 
     // The lights: steady red and green at the wingtips and white at the tail, red beacons on the crown and the belly,
     // white strobes at the wingtips and the tail; each with a faint halo while it shines (LIGHT_LOOK), but for the tail
@@ -1170,11 +1173,13 @@ export function buildDetailedAircraft(three, spec, {
       textured: textures.length > 0,
       modelled: airframe !== null,
       setState({ gearDown: down = true, lights: on = {}, timeMs = 0, propellerRpm = 0, night: dark = night,
-        viewDistanceM = null, viewEye = null } = {}) {
-        gear.visible = down !== false;
+        viewDistanceM = null, viewEye = null, parts = null } = {}) {
         // PR 4: a model's own gear and its fans or propellers are moving parts, driven by its instance's state
-        // (modelAircraft.js: writeInstanceState).
-        airframe?.setState?.({ gear: down !== false ? 1 : 0, spin: finite(propellerRpm) && propellerRpm > 0 ? 1 : 0 });
+        // (modelAircraft.js: writeInstanceState): `parts` the drivers (attitude.js: partsAt, with `spinPhase`), else
+        // the gear down or up and the spin on or off as before. The app's gear follows the drivers' gear.
+        const drivers = parts ?? { gear: down !== false ? 1 : 0, spin: finite(propellerRpm) && propellerRpm > 0 ? 1 : 0 };
+        gear.visible = parts === null ? down !== false : parts.gear >= 0.5;
+        airframe?.setState?.(drivers);
         const whole = lightScales(viewDistanceM, lampRadiusM);
         // SEG-12 (1-dic): with the eye in the model's own frame each lamp shrinks for its own distance (the tail light
         // seen from behind the tail is much nearer than the model's origin).
@@ -1204,6 +1209,8 @@ export function buildDetailedAircraft(three, spec, {
         }
         lastTimeMs = timeMs;
       },
+      /** PR 4: the model's own lights (asset.extras.occ.lights), shown by the layer's flares; empty for the others. */
+      modelLights: airframe?.lights ?? [],
       /** Paints the fin again with a logo that loaded after the model was built. */
       refreshLogo(image) {
         if (airframe !== null) return airframe.refreshLogo?.(image) === true;

@@ -16,6 +16,8 @@ import { LIVERY_ATLAS, LIVERY_ROWS, liveryRow } from './liveryMaterial';
 import { L1_HYSTERESIS, L1_MIN_PX, metresPerPixel } from './modelLevels';
 import { skyUniforms } from './skyLight';
 import { AIRCRAFT_TYPES } from './types';
+import { createAttitudeTracker } from './attitude';
+import { GROUND_BIT, LIGHT_BITS } from './modelAircraft';
 
 // The 3D layer's levels of detail (PR M5): the L1 model of a type up close, its shadows, the detailed aircraft's L2
 // model and the livery logos, with the vendored A320 model of public/models/aircraft, injected models, canvases and
@@ -522,5 +524,81 @@ describe('the 3D layer\'s models under the sky (Modelos 3D v2)', () => {
     expect(meshesOf(layer).find(mesh => mesh.material.userData.shading).material).toBe(pbr);
     expect(new Set(tiers(built[1].options.airframe))).toEqual(new Set(['pbr']));
     expect(layer.setQuality({ shading: 'phong' })).toMatchObject({ shading: 'pbr' });
+  });
+});
+
+// Modelos 3D v2 (PR 4): the real A320's moving parts and its own lights in the layer.
+describe('the 3D layer moves the models\' parts and shows their own lights (Modelos 3D v2, PR 4)', () => {
+  const FIELD = 0;
+  // An A320 2 s after its lift-off, its gear on its way up, through the attitude tracker as the map feeds it.
+  function climbing(clock) {
+    const tracker = createAttitudeTracker();
+    const item = aircraft('f:a', { altM: 20, onGround: false, gsMs: 75, vrateMs: 10, phase: 'climb' });
+    tracker.update('f:a', { ...item, altM: 5, vrateMs: 10 }, { nowMs: clock.t - 1500, fieldElevationM: FIELD });
+    const attitude = tracker.update('f:a', { ...item, altM: 30 }, { nowMs: clock.t, fieldElevationM: FIELD });
+    return { item, attitudes: new Map([['f:a', attitude]]) };
+  }
+
+  it('writes each aircraft\'s drivers and lights, moves its parts every frame on its own and forces them for the lab', () => {
+    const clock = { t: 10_000 };
+    const { item, attitudes } = climbing(clock);
+    const plan = planInstances([item], [], { zoom: 18, minZoom: 14, originLngLat: ARP, attitudes });
+    const { layer, frame, map, answer } = setup({ list: [], loaded: ['A320:l1'], now: () => clock.t });
+    answer.plan = plan;
+    answer.revision += 1;
+    // Two seconds after the plan was written: the layer moves the gear on from the plan's drivers by itself.
+    clock.t += 2000;
+    frame();
+    const l1 = meshesOf(layer).find(mesh => mesh.name === 'A320');
+    const state = () => [...l1.geometry.getAttribute('occState').array.slice(0, 4)];
+    const misc = () => [...l1.geometry.getAttribute('occMisc').array.slice(0, 4)];
+    const gear0 = state()[0];
+    expect(gear0).toBeGreaterThan(0);
+    expect(gear0).toBeLessThan(1);
+    expect(misc()[0]).toBe(1);
+    expect(misc()[1] & LIGHT_BITS.nav).toBeTruthy();
+    expect(misc()[1] & LIGHT_BITS.landing).toBeTruthy();
+    expect(misc()[1] & GROUND_BIT).toBe(0);
+    // A second later, the same plan: the gear went on up and the map draws again («siempre fluido»).
+    const repaints = map.triggerRepaint.mock.calls.length;
+    clock.t += 1000;
+    frame();
+    expect(state()[0]).toBeLessThan(gear0);
+    expect(map.triggerRepaint.mock.calls.length).toBeGreaterThan(repaints);
+    // The flares of its own lights (16 on the A320) in one draw call, and its parts counted.
+    expect(layer.stats()).toMatchObject({ parts: MODELS['A320:l1'].extras.parts.length });
+    expect(layer.stats().flares).toBeGreaterThan(3);
+    // The laboratory forces the gear down, the flaps out and the reversers deployed.
+    layer.setPartsOverride({ gear: 1, flap: 1, spoiler: 0, reverser: 1, spin: 0, lights: { nav: true } });
+    frame();
+    expect(state()).toEqual([1, 1, 0, 1]);
+    expect(misc()[0]).toBe(0);
+    expect(misc()[1] & LIGHT_BITS.landing).toBe(0);
+    layer.setPartsOverride(null);
+    frame();
+    expect(state()[0]).toBeLessThan(1);
+  });
+
+  it('shows the hero\'s own lights as flares in its frame instead of the estimated lamps, and by night pools of light', () => {
+    const clock = { t: 50_000 };
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const tracker = createAttitudeTracker();
+    const taxiing = { id: 'f:d', altM: 0, onGround: true, gsMs: 8, trackDeg: 0, phase: 'taxiOut' };
+    const attitude = tracker.update('f:d', taxiing, { nowMs: clock.t, fieldElevationM: FIELD });
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon, lat,
+      headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 8, lights: attitude.lights, gearDown: true,
+      drivers: attitude.drivers, onStand: false };
+    const { layer, frame } = setup({ list: [], detail, loaded: ['A320:l2'], now: () => clock.t,
+      loadImage: () => new Promise(() => {}), getSun: () => ({ altitudeDeg: -30, azimuthDeg: 0 }) });
+    frame();
+    frame();
+    const stats = layer.stats();
+    expect(stats.detail).toMatchObject({ level: 'l2', heroTriangles: MODELS['A320:l2'].triangles,
+      parts: MODELS['A320:l2'].extras.parts.length });
+    expect(stats.heroTriangles).toBe(MODELS['A320:l2'].triangles);
+    const hero = layer._detailScene?.() ?? null;
+    expect(hero === null || hero.isScene === true).toBe(true);
+    // Taxiing by night: the taxi lamps throw a pool ahead.
+    expect(stats.pools).toBeGreaterThan(0);
   });
 });

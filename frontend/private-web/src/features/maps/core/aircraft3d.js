@@ -1,6 +1,6 @@
 import { mapStandCode } from '../../positions-map/positionsMapMappers';
 import { METRES_PER_NM, haversineM } from '../airport/geo';
-import { createAttitudeTracker } from '../aircraft/attitude';
+import { createAttitudeTracker, partsAt } from '../aircraft/attitude';
 import {
   AIRCRAFT_3D_RADIUS_NM, GROUND_TRAFFIC_3D_RADIUS_M, aircraft3dColors, instanceKey, planInstances, planLabels,
   planSprites,
@@ -154,8 +154,9 @@ export function warmTypesOf(aircraft = [], parked = [], { followedId = null, sel
 
 /**
  * What the layer draws of the detailed aircraft (CN-30): `{ id, lon, lat, spec, code, key, livery, registration,
- * headingDeg, heightM, pitchDeg, bankDeg, gearDown, lights, onStand, followed }`, frozen; `null` for one in the air
- * without an altitude. `key` names its model: its type, its livery and its registration.
+ * headingDeg, heightM, pitchDeg, bankDeg, gearDown, lights, drivers, onStand, followed }`, frozen; `null` for one in the
+ * air without an altitude. PR 4: `drivers` its moving parts' drivers (aircraft/attitude.js; the layer evaluates them each
+ * frame with partsAt), null on its stand. `key` names its model: its type, its livery and its registration.
  */
 export function detailOf(found, attitude, { followed = false } = {}) {
   if (found === null || attitude === null) return null;
@@ -173,6 +174,7 @@ export function detailOf(found, attitude, { followed = false } = {}) {
     key: `${instanceKey(resolved)}|${livery.id}|${registration ?? ''}`, livery, registration, headingDeg: heading,
     heightM: onStand ? 0 : attitude.heightM, pitchDeg: onStand ? 0 : attitude.pitchDeg,
     bankDeg: onStand ? 0 : attitude.bankDeg, gearDown: onStand ? true : attitude.gearDown, lights: attitude.lights,
+    drivers: onStand ? null : attitude.drivers ?? null,
     gsMs: finite(item.gsMs) ? item.gsMs : 0, onStand, followed,
   });
 }
@@ -1063,6 +1065,7 @@ export function createAircraft3dController({
       return frameCache.answer;
     }
     const states = interpolate(animation.keyframes, t, { include: zone ? point => isInBounds(point, zone) : null });
+    const partsNow = now();
     const items = [];
     const frameEased = new Map();
     const zoom = camera?.zoom;
@@ -1078,7 +1081,10 @@ export function createAircraft3dController({
       const attitude = animation.eased.get(id);
       if (attitude !== undefined) {
         const climb = finite(item.altM) && finite(base.altM) && item.onGround !== true ? item.altM - base.altM : 0;
-        frameEased.set(id, { ...attitude, heightM: Math.max(0, attitude.heightM + climb) });
+        // PR 4: the moving parts' drivers at this frame (partsAt, on the tracker's clock); the layer moves a model's own
+        // parts every frame from `drivers` (aircraft3dLayer.js: animateParts), even while the plan rests.
+        frameEased.set(id, { ...attitude, heightM: Math.max(0, attitude.heightM + climb),
+          parts: attitude.drivers ? partsAt(attitude.drivers, partsNow) : attitude.parts });
       }
     }
     // The detailed aircraft where this frame draws it; the followed one is posed by the follow camera (poseFollowed).
