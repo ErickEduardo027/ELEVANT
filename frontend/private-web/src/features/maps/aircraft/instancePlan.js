@@ -243,8 +243,9 @@ export function poseMatrix({
  *   shadow falls straight down, as before this PR;
  * - `depthShare`: the share of its height each point keeps above the plane, so the depth test still tells the nearer of
  *   two overlapping triangles (the detailed aircraft's shadow is blended once per pixel: aircraft3dLayer.js);
- * - `fadeM` and `minStrength`: the shadow lightens as the aircraft climbs, to `minStrength` of its darkness at `fadeM`
- *   above the field and higher.
+ * - `fadeM` and `minStrength`: the detailed aircraft's shadow lightens as it climbs, to `minStrength` of its darkness
+ *   at `fadeM` above the field and higher; an aircraft of the traffic, whose shadow is opaque, has none above `fadeM`
+ *   (trafficShadowPose).
  */
 export const SUN_SHADOW = Object.freeze({ minElevationDeg: 15, nightBelowDeg: 3, depthShare: SHADOW.flatten,
   fadeM: 300, minStrength: 0.3 });
@@ -300,6 +301,18 @@ export function sunShadowPose(shadow, pose, target = new Float32Array(16), offse
 
 // The shadow straight down, as at night: what the plan writes (the layer casts it along the sun).
 const VERTICAL_SHADOW = sunShadowMatrix(null);
+
+/**
+ * The shadow of an aircraft of the traffic (Modelos 3D v2, PR 2): its pose (`pose` from `poseOffset`) cast by `shadow`
+ * (sunShadowPose) up to SUN_SHADOW.fadeM above the field, the height by which the detailed aircraft's has lightened
+ * most; higher, none, its 16 numbers 0 (no triangle is drawn), because an opaque shadow cannot lighten and from a low sun
+ * it would fall kilometres away. The aircraft's height is its pose's (element 14). Written into `target` at `offset`
+ * and answered; allocates nothing given a target.
+ */
+export function trafficShadowPose(shadow, pose, target = new Float32Array(16), offset = 0, poseOffset = 0) {
+  if (pose[poseOffset + 14] > SUN_SHADOW.fadeM) return target.fill(0, offset, offset + 16);
+  return sunShadowPose(shadow, pose, target, offset, poseOffset);
+}
 
 /**
  * How dark the cast shadow of an aircraft `heightM` above the field is, as a share of its darkness on the ground: 1 on
@@ -433,7 +446,8 @@ const byId = (a, b) => {
  * - CN-30: `attitudes` (`Map<id, { heightM, pitchDeg, bankDeg }>`, aircraft/attitude.js) pitch and bank an aircraft of
  *   the traffic (poseMatrix) and set its height; its shadow (Modelos 3D v2, PR 2) is its whole pose, pitch and bank
  *   included, projected straight down on the ground (sunShadowPose with sunShadowMatrix(null)), which the layer casts
- *   along the sun instead by day. `excludeId` is left out of the plan: the
+ *   along the sun instead by day; an aircraft more than SUN_SHADOW.fadeM above the field has none, its shadow's matrix
+ *   zero (trafficShadowPose). `excludeId` is left out of the plan: the
  *   aircraft the detailed model draws (core/aircraft3d.js).
  * - M4 (2026-11-28): `contacts` holds the matrix of each aircraft's soft contact shadow (contactShadow.js: 16 floats,
  *   in the aircraft's order) and `contactStrengths` its strength, 1 on the ground and 0 from CONTACT_SHADOW.fadeM up
@@ -525,8 +539,9 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
     const contactStrengths = new Float32Array(aircraftCount);
     members.forEach((member, index) => {
       writeMatrix(matrices, 16 * index, { ...member, flatten: 1 });
-      // Modelos 3D v2 (PR 2): its whole pose straight down; the layer turns it toward the sun (sunShadowMatrix).
-      sunShadowPose(VERTICAL_SHADOW, matrices, matrices, 16 * (aircraftCount + index), 16 * index);
+      // Modelos 3D v2 (PR 2): its whole pose straight down, none above SUN_SHADOW.fadeM (trafficShadowPose); the layer
+      // turns it toward the sun (sunShadowMatrix).
+      trafficShadowPose(VERTICAL_SHADOW, matrices, matrices, 16 * (aircraftCount + index), 16 * index);
       instanceColors.set(member.zones.fuselage, 3 * index);
       instanceColors.set(shadowZones.fuselage, 3 * (aircraftCount + index));
       for (const zone of EXTRA_ZONES) {

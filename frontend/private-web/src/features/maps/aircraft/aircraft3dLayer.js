@@ -7,6 +7,7 @@ import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
 import {
   SUN_SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix, sunShadowMatrix, sunShadowPose, sunShadowStrength,
+  trafficShadowPose,
 } from './instancePlan';
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
   tintLogo } from './liveryMaterial';
@@ -97,9 +98,34 @@ const LIVERY_COLOR_VERTEX = ['#include <color_vertex>', '#ifdef USE_INSTANCING_C
   '#endif'].join('\n');
 
 /**
+ * Modelos 3D v2 (PR 2): an instance of the traffic is a shadow when the length of the up row of its 3 × 3 matrix is
+ * less than this share of its east row's. A shadow is its aircraft's pose cast on the ground (instancePlan.js:
+ * sunShadowPose), its heights SUN_SHADOW.depthShare (a hundredth) of the aircraft's, and its east row no shorter than
+ * the aircraft's; an aircraft's rows are as long as each other (a rotation and one scale).
+ */
+export const SHADOW_INSTANCE_UP_SHARE = 0.1;
+
+/** Whether the instance matrix in `elements` from `offset` (column-major) is a shadow's (SHADOW_INSTANCE_UP_SHARE). */
+export function isShadowInstance(elements, offset = 0) {
+  const up = elements[offset + 2] ** 2 + elements[offset + 6] ** 2 + elements[offset + 10] ** 2;
+  const east = elements[offset] ** 2 + elements[offset + 4] ** 2 + elements[offset + 8] ** 2;
+  return up < SHADOW_INSTANCE_UP_SHARE ** 2 * east;
+}
+
+// three turns the normals by the instance matrix (defaultnormal_vertex: «shear transforms are not supported»), so the
+// sun's shear of a shadow turned its normals away from the light (a black shadow) and some toward it (lit triangles).
+// A shadow's normal is up instead, the light of the flat vertical shadow of before: the same program, no draw call more.
+const SHADOW_NORMAL_VERTEX = ['#include <defaultnormal_vertex>', '#ifdef USE_INSTANCING',
+  '  vec3 occUpRow = vec3( instanceMatrix[ 0 ].z, instanceMatrix[ 1 ].z, instanceMatrix[ 2 ].z );',
+  '  vec3 occEastRow = vec3( instanceMatrix[ 0 ].x, instanceMatrix[ 1 ].x, instanceMatrix[ 2 ].x );',
+  `  if ( dot( occUpRow, occUpRow ) < ${(SHADOW_INSTANCE_UP_SHARE ** 2).toFixed(4)} * dot( occEastRow, occEastRow ) ) {`,
+  '    transformedNormal = normalMatrix * vec3( 0.0, 0.0, 1.0 );', '  }', '#endif'].join('\n');
+
+/**
  * The instanced models' material reads the livery (M9): `shader` (three's onBeforeCompile argument) gets the
  * `liveryZone` vertex attribute and the instance attributes of LIVERY_ZONE_ATTRIBUTES, and its vertex colour is the
- * instance colour of the vertex's zone (0 the fuselage, instanceColor). A shader without three's colour chunks throws,
+ * instance colour of the vertex's zone (0 the fuselage, instanceColor). Modelos 3D v2 (PR 2): a shadow's instance
+ * (isShadowInstance) has its normal up (SHADOW_NORMAL_VERTEX). A shader without three's colour or normal chunks throws,
  * so an upgrade of three that renames them fails the tests, not the map. Answers the shader.
  */
 export function patchLiveryShader(shader) {
@@ -108,8 +134,12 @@ export function patchLiveryShader(shader) {
     || !source.includes('#include <color_vertex>')) {
     throw new Error('The 3D aircraft shader has no colour chunks to paint the livery with');
   }
+  if (!source.includes('#include <defaultnormal_vertex>')) {
+    throw new Error('The 3D aircraft shader has no normal chunk to light the shadows with');
+  }
   shader.vertexShader = source.replace('#include <color_pars_vertex>', LIVERY_PARS_VERTEX)
-    .replace('#include <color_vertex>', LIVERY_COLOR_VERTEX);
+    .replace('#include <color_vertex>', LIVERY_COLOR_VERTEX)
+    .replace('#include <defaultnormal_vertex>', SHADOW_NORMAL_VERTEX);
   return shader;
 }
 
@@ -1175,8 +1205,9 @@ export function createAircraft3dLayer({
 
   // Modelos 3D v2 (PR 2): the shadows of a type's aircraft cast along the sun (castShadow), from the aircraft's matrices
   // as drawn (the floor of the zoom included): after them in its procedural mesh, or in its L1 shadow mesh. The
-  // traffic's shadows are opaque, in the procedural material, so they need no second pass to darken once. `marked`: the
-  // target's matrices are already marked for upload this frame.
+  // traffic's shadows are opaque, in the procedural material lit as if flat (SHADOW_NORMAL_VERTEX), so they need no
+  // second pass to darken once; an aircraft above SUN_SHADOW.fadeM has none (trafficShadowPose). `marked`: the target's
+  // matrices are already marked for upload this frame.
   function writeCastShadows(held, marked = false) {
     if (held.mesh === null) return;
     const n = held.aircraftCount;
@@ -1187,7 +1218,7 @@ export function createAircraft3dLayer({
     const array = target.instanceMatrix.array;
     const first = l1 ? 0 : n;
     for (let index = 0; index < n; index += 1) {
-      sunShadowPose(castShadow, source, array, 16 * (first + index), 16 * index);
+      trafficShadowPose(castShadow, source, array, 16 * (first + index), 16 * index);
     }
     if (!marked) target.instanceMatrix.needsUpdate = true;
     target.boundingSphere = null;

@@ -8,7 +8,7 @@ import { thresholdsFromFits } from '../core/cameraPresets';
 import {
   AIRCRAFT_3D_COLORS, AIRCRAFT_3D_RADIUS_NM, DROP_LINE_MIN_M, GROUND_TRAFFIC_3D_RADIUS_M, SHADOW, SUN_SHADOW,
   TYPE_MEMO_LIMIT, eyeInFrame, eyeInModel, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances,
-  planLabels, planSprites, sunShadowMatrix, sunShadowPose, sunShadowStrength, typeMemoSizeForTests, pivotOf, poseMatrix,
+  planLabels, planSprites, sunShadowMatrix, sunShadowPose, sunShadowStrength, trafficShadowPose, typeMemoSizeForTests, pivotOf, poseMatrix,
 } from './instancePlan';
 import { contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { DEFAULT_LIVERY, LIVERIES, LIVERY_ZONES } from './liveries';
@@ -903,6 +903,29 @@ describe('the shadow cast along the sun (Modelos 3D v2)', () => {
     poses.set(pose, 16);
     expect(sunShadowPose(shadow, poses, target, 32, 16)).toBe(target);
     expect([...target.slice(32)]).toEqual([...cast]);
+  });
+
+  it("casts the traffic's opaque shadow up to fadeM above the field and none higher, in the plan too", () => {
+    const shadow = sunShadowMatrix(toward(135, 15), SHADOW.heightM);
+    for (const z of [0, 120, SUN_SHADOW.fadeM]) {
+      const pose = poseMatrix({ x: 10, y: 20, z, headingDeg: 30, pitchDeg: 5 });
+      expect(Array.from(trafficShadowPose(shadow, pose)), `${z} m`).toEqual(Array.from(sunShadowPose(shadow, pose)));
+    }
+    const target = new Float32Array(32).fill(7);
+    const poses = new Float32Array(32);
+    poses.set(poseMatrix({ z: 1000 }), 16);
+    expect(trafficShadowPose(shadow, poses, target, 16, 16)).toBe(target);
+    expect(Array.from(target.slice(16))).toEqual(new Array(16).fill(0));
+    expect(Array.from(target.slice(0, 16))).toEqual(new Array(16).fill(7));
+    // An aircraft at 1 000 m above the field has no shadow in the plan either (its matrix 0: no triangle drawn).
+    const [lon, lat] = destinationPoint(MDPC_LAYOUT.meta.arp, 90, 1500);
+    const field = 12;
+    const high = { id: 'f:high', kind: 'aviam', lon, lat, altM: field + 1000, onGround: false, trackDeg: 0,
+      typeIcao: 'A320' };
+    const { matrices } = planInstances([high], [], { zoom: 16, minZoom: 15, originLngLat: MDPC_LAYOUT.meta.arp,
+      fieldElevationM: field }).get('A320');
+    expect(matrices[14]).toBeGreaterThan(SUN_SHADOW.fadeM);
+    expect(Array.from(matrices.slice(16, 32))).toEqual(new Array(16).fill(0));
   });
 
   it('lightens as the aircraft climbs, to minStrength at fadeM', () => {

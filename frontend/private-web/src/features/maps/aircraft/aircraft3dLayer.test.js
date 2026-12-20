@@ -6,13 +6,13 @@ import { destinationPoint } from '../airport/geo';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
   AIRCRAFT_3D_LAYER_ID, LIVERY_ZONE_ATTRIBUTES, MAX_MODEL_SCALE, SUN_STEP_DEG, UNUSED_MESH_MS, createAircraft3dLayer,
-  patchLiveryShader, sceneLighting,
+  SHADOW_INSTANCE_UP_SHARE, isShadowInstance, patchLiveryShader, sceneLighting,
 } from './aircraft3dLayer';
 import { triangleCount } from './aircraftGeometry';
 import { CONTACT_SHADOW, contactShadowStrength } from './contactShadow';
 import {
   SUN_SHADOW, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites, sunShadowMatrix,
-  sunShadowPose, sunShadowStrength,
+  poseMatrix, sunShadowPose, sunShadowStrength, trafficShadowPose,
 } from './instancePlan';
 import { LIVERIES, LIVERY_ZONES } from './liveries';
 import { sunPosition } from '../traffic/solar';
@@ -882,6 +882,12 @@ describe("the 3D aircraft layer's liveries (M9)", () => {
     expect(source).toContain('vColor.rgb = liveryZone < 0.5 ? instanceColor.rgb : liveryZone < 1.5 ? instanceBelly : '
       + 'liveryZone < 2.5 ? instanceTail : liveryZone < 3.5 ? instanceEngine : instanceWing;');
     expect(() => patchLiveryShader({ vertexShader: 'void main() {}' })).toThrow(/colour chunks/);
+    // Modelos 3D v2 (PR 2): a shadow's normal is up, after three's own normal chunk.
+    expect(source.indexOf('#include <defaultnormal_vertex>'))
+      .toBeLessThan(source.indexOf('transformedNormal = normalMatrix * vec3( 0.0, 0.0, 1.0 );'));
+    expect(source).toContain('if ( dot( occUpRow, occUpRow ) < 0.0100 * dot( occEastRow, occEastRow ) ) {');
+    const noNormal = ShaderLib.lambert.vertexShader.replace('#include <defaultnormal_vertex>', '');
+    expect(() => patchLiveryShader({ vertexShader: noNormal })).toThrow(/normal chunk/);
   });
 
   it("gives each model its zones and copies the plan's zone colours into the instance attributes", () => {
@@ -1160,17 +1166,19 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     const e = (elevationDeg * Math.PI) / 180;
     return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)];
   };
-  // The shadows a mesh should hold: each aircraft's matrix as drawn, cast with `shadow`.
+  // The shadows a mesh should hold: each aircraft's matrix as drawn, cast with `shadow` (none above fadeM).
   const castOf = (shadow, aircraftMatrices, count) => {
     const out = new Float32Array(16 * count);
-    for (let index = 0; index < count; index += 1) sunShadowPose(shadow, aircraftMatrices, out, 16 * index, 16 * index);
+    for (let index = 0; index < count; index += 1) trafficShadowPose(shadow, aircraftMatrices, out, 16 * index, 16 * index);
     return Array.from(out);
   };
 
   it("casts the traffic's shadows along the sun, again when the sun moves, and straight down at night", () => {
     const { createRenderer, made } = fakeRenderers();
     const climbing = aircraft('f:p:climb', { bearing: 60, metres: 900, onGround: false, altM: 120, trackDeg: 70 });
-    const state = { revision: 1, plan: planOf([...GROUND, climbing]) };
+    // Higher than SUN_SHADOW.fadeM: no shadow, by day or by night (from a 15° sun it would fall 3.7 km away).
+    const high = aircraft('f:p:high', { bearing: 200, metres: 1200, onGround: false, altM: 1000, trackDeg: 20 });
+    const state = { revision: 1, plan: planOf([...GROUND, climbing, high]) };
     let sun = { azimuthDeg: 135, elevationDeg: 40 };
     const layer = createAircraft3dLayer({ three: THREE_PARTS, originLngLat: ARP, createRenderer,
       getSun: () => sun, getInstances: () => state });
@@ -1181,8 +1189,11 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     const a320 = meshOf(made[0].scene, 'A320');
     const entry = state.plan.get('A320');
     const n = entry.aircraftCount;
-    expect(n).toBe(3);
+    expect(n).toBe(4);
     const shadowsOf = () => Array.from(a320.instanceMatrix.array.slice(16 * n, 32 * n));
+    const highIndex = entry.ids.indexOf('f:p:high');
+    expect(entry.matrices[16 * highIndex + 14]).toBeGreaterThan(SUN_SHADOW.fadeM);
+    const highShadow = () => shadowsOf().slice(16 * highIndex, 16 * highIndex + 16);
     // The aircraft as planned; their shadows their whole poses cast toward the north-west, away from a south-east sun.
     expect(Array.from(a320.instanceMatrix.array.slice(0, 16 * n))).toEqual(Array.from(entry.matrices.slice(0, 16 * n)));
     expect(shadowsOf()).toEqual(castOf(sunShadowMatrix(toward(sun)), entry.matrices, n));
@@ -1195,11 +1206,13 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     expect(sy).toBeGreaterThan(y);
     expect(sz).toBeCloseTo(0.05, 6);
     expect(layer.stats().castShadows).toEqual({ elevationDeg: 40 });
+    expect(highShadow()).toEqual(new Array(16).fill(0));
 
     // The sun moves: the shadows are cast again with no new plan.
     sun = { azimuthDeg: 250, elevationDeg: 8 };
     layer.render(gl, input);
     expect(shadowsOf()).toEqual(castOf(sunShadowMatrix(toward(sun)), entry.matrices, n));
+    expect(highShadow()).toEqual(new Array(16).fill(0));
     // A sun under 15° casts from 15°.
     expect(layer.stats().castShadows).toEqual({ elevationDeg: SUN_SHADOW.minElevationDeg });
 
@@ -1207,7 +1220,67 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     sun = { azimuthDeg: 300, elevationDeg: -20 };
     layer.render(gl, input);
     expect(shadowsOf()).toEqual(Array.from(entry.matrices.slice(16 * n, 32 * n)));
+    expect(highShadow()).toEqual(new Array(16).fill(0));
     expect(layer.stats().castShadows).toEqual({ elevationDeg: null });
+  });
+
+  // three's normal of an instance (defaultnormal_vertex: each column's squared length divides, then the matrix turns),
+  // and the one the patched shader gives (SHADOW_NORMAL_VERTEX: a shadow's is up).
+  const threeNormal = (m, n) => {
+    const columns = [0, 4, 8].map(at => new Vector3(m[at], m[at + 1], m[at + 2]));
+    const scaled = n.map((value, axis) => value / columns[axis].lengthSq());
+    return columns.reduce((sum, column, axis) => sum.addScaledVector(column, scaled[axis]), new Vector3()).normalize();
+  };
+  const patchedNormal = (m, n) => (isShadowInstance(m) ? new Vector3(0, 0, 1) : threeNormal(m, n));
+  // Lambert's irradiance (three's hemisphere and directional lights), the sum of its channels.
+  const irradiance = (lighting, normal) => {
+    const { hemisphere, directional } = lighting;
+    const share = 0.5 * normal.z + 0.5;
+    const sun = Math.max(0, normal.dot(new Vector3(...directional.direction)));
+    return [0, 1, 2].reduce((sum, channel) => sum + hemisphere.intensity * (hemisphere.groundColor[channel]
+      + (hemisphere.skyColor[channel] - hemisphere.groundColor[channel]) * share)
+      + directional.intensity * directional.color[channel] * sun, 0);
+  };
+
+  it("lights the traffic's cast shadows as the flat vertical shadow of before, under a low sun and a high one", () => {
+    const pose = poseMatrix({ x: 40, y: -30, z: 0, headingDeg: 70, pitchDeg: 4, bankDeg: -6, pivotY: -2, pivotZ: 2,
+      scale: 2.5 });
+    // Only aircraft are aircraft: whatever their attitude or scale. Every shadow is a shadow.
+    expect(SUN_SHADOW.depthShare).toBeLessThan(SHADOW_INSTANCE_UP_SHARE / 5);
+    expect(isShadowInstance(pose)).toBe(false);
+    expect(isShadowInstance(poseMatrix({ headingDeg: 200, pitchDeg: 25, bankDeg: 45, scale: 0.3 }))).toBe(false);
+    expect(isShadowInstance(sunShadowPose(sunShadowMatrix(null), pose))).toBe(true);
+    // The vertical shadow of before under an aircraft on the ground (level): three flattened its normals up.
+    const level = poseMatrix({ x: 40, y: -30, headingDeg: 70, scale: 2.5 });
+    const vertical = sunShadowPose(sunShadowMatrix(null), level);
+    expect(isShadowInstance(vertical)).toBe(true);
+    // The faces a shadow shows from above (the fuselage's back, the wings' tops), and the faces the shear turned.
+    const normals = [[0, 0, 1], [0.6, 0, 0.8], [-0.6, 0.3, 0.74], [0, -0.85, 0.53], [0.7, 0.7, 0.14], [-1, 0, 0]]
+      .map(n => new Vector3(...n).normalize().toArray());
+    for (const elevationDeg of [15, 70]) {
+      const sun = { azimuthDeg: 135, elevationDeg };
+      const lighting = sceneLighting(sun);
+      const before = irradiance(lighting, threeNormal(vertical, [0, 0, 1]));
+      expect(threeNormal(vertical, [0, 0, 1]).z).toBeCloseTo(1, 6);
+      for (const source of [level, pose]) {
+        const cast = sunShadowPose(sunShadowMatrix(toward(sun)), source);
+        expect(isShadowInstance(cast), `${elevationDeg}°`).toBe(true);
+        for (const n of normals) {
+          // Every face of the cast shadow takes the light of the vertical shadow's (up, as three flattened it).
+          expect(irradiance(lighting, patchedNormal(cast, n)), `${elevationDeg}° ${n}`).toBeCloseTo(before, 9);
+          if (n[2] >= 0.5 && source === level) {
+            expect(Math.abs(irradiance(lighting, threeNormal(vertical, n)) - before) / before).toBeLessThan(0.03);
+          }
+        }
+      }
+      // What three alone did: the shear turned some faces away from the light (darker) and some toward it.
+      const cast = sunShadowPose(sunShadowMatrix(toward(sun)), level);
+      const sheared = normals.map(n => irradiance(lighting, threeNormal(cast, n)));
+      expect(Math.min(...sheared), `${elevationDeg}°`).toBeLessThan(0.8 * before);
+    }
+    // The aircraft keep three's normals.
+    const n = new Vector3(0.6, 0, 0.8).toArray();
+    expect(patchedNormal(pose, n).toArray()).toEqual(threeNormal(pose, n).toArray());
   });
 
   it('casts the shadows from the models as drawn at a far zoom (minModelPx)', () => {
