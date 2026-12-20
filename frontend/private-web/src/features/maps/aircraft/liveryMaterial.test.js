@@ -7,12 +7,13 @@ import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
-  FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_HOOKS, MODEL_PROGRAM_KEYS,
-  MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
+  FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
+  MODEL_PROGRAM_KEYS, MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
   frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryPaletteData, liveryRow, liveryZone,
   nacelleSection, paintLiveryAtlas, sliceModel, tintLogo,
 } from './liveryMaterial';
 import { linearRgb } from './instancePlan';
+import { AO_OPEN, SURFACE, ZONE_HINT } from './modelContract';
 import { nacelles } from './silhouette';
 import { SKY_GLSL } from './skyLight';
 import { AIRCRAFT_TYPES } from './types';
@@ -46,7 +47,12 @@ async function loadModel(code, level) {
   return models.get(code, level);
 }
 
-// A model's whole geometry (every part, as modelFrame reads it): its positions and triangles.
+// Modelos 3D v2 (PR 4): a type's most detailed model (its L2, else its L1), with the livery frame its file gives
+// (asset.extras.occ.frame, measured by the pipeline with liveryFrame), which is the one the runtime paints with.
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'models/aircraft/manifest.json'), 'utf8'));
+const loadBest = code => loadModel(code, MANIFEST.aircraft[code].files.l2 ? 'l2' : 'l1');
+
+// A model's whole geometry: its positions and triangles.
 const positionsOf = model => model.geometry.getAttribute('position').array;
 const indexOf = model => model.geometry.getIndex()?.array ?? null;
 
@@ -163,17 +169,17 @@ describe('sliceModel and nacelleSection (pure)', () => {
   });
 });
 
-describe('liveryFrame and the zones of the vendored models', () => {
+describe('the livery frames of the models and their zones', () => {
   it('reads the A320\'s fuselage, fin and nacelles from its L2 model, close to types.js', async () => {
     const model = await loadModel('A320', 'l2');
     const spec = AIRCRAFT_TYPES.A320;
-    const frame = liveryFrame(positionsOf(model), spec, indexOf(model));
+    const frame = model.frame;
     expect(2 * frame.halfLengthM).toBeCloseTo(spec.lengthM, 0);
     expect(2 * frame.radiusM).toBeGreaterThan(0.85 * spec.fuselageDiaM);
     expect(2 * frame.radiusM).toBeLessThan(1.15 * spec.fuselageDiaM);
     expect(frame.axisZM - frame.radiusM).toBeGreaterThan(0);
-    expect(frame.fin.topZM).toBeGreaterThan(0.9 * model.entry.dimensionsM.height);
-    expect(frame.fin.topZM).toBeLessThanOrEqual(model.entry.dimensionsM.height + 0.05);
+    expect(frame.fin.topZM).toBeGreaterThan(0.9 * model.entry.dims.heightM);
+    expect(frame.fin.topZM).toBeLessThanOrEqual(model.entry.dims.heightM + 0.05);
     expect(frame.fin.rootChordM).toBeGreaterThan(2);
     expect(frame.engines).toHaveLength(1);
     expect(frame.engines[0].z).toBeLessThan(frame.axisZM);
@@ -208,10 +214,10 @@ describe('liveryFrame and the zones of the vendored models', () => {
   // QA of 2026-11-28: Wingo's lime and Avianca's white marks vanished on an accent of their colour, and a swept leading
   // edge cut the mark's top corner.
   it.each(['A21N', 'B738', 'B789', 'CRJ9', 'AT76'])('sets the %s fin\'s mark above the accent and inside the fin', async icao => {
-    const model = await loadModel(icao, 'l2');
+    const model = await loadBest(icao);
     const positions = positionsOf(model);
     const index = indexOf(model);
-    const frame = liveryFrame(positions, AIRCRAFT_TYPES[icao], index);
+    const frame = model.frame;
     const { fin } = frame;
     const half = { y: fin.markWidthM / 2, z: (fin.markWidthM * LIVERY_ATLAS.rowHeight) / LIVERY_ATLAS.markWidth / 2 };
     expect(fin.markWidthM).toBeGreaterThan(0.25 * fin.rootChordM);
@@ -228,10 +234,10 @@ describe('liveryFrame and the zones of the vendored models', () => {
 
   // QA of 2026-11-28: the A330's intakes stand ~3 m ahead of silhouette.js's nacelle and took the wing's grey.
   it('paints the A330\'s nacelle from its intake back, where the model has it', async () => {
-    const model = await loadModel('A332', 'l2');
+    const model = await loadBest('A332');
     const positions = positionsOf(model);
     const spec = AIRCRAFT_TYPES.A332;
-    const frame = liveryFrame(positions, spec, indexOf(model));
+    const frame = model.frame;
     const [engine] = frame.engines;
     const [nacelle] = nacelles(spec);
     expect(engine.y1M).toBeGreaterThan(nacelle.frontY + 1);
@@ -244,9 +250,9 @@ describe('liveryFrame and the zones of the vendored models', () => {
 
   // QA of 2026-11-28: the reach of the CRJ900's rear pods painted the fuselage beside them in the engine colour.
   it('paints the CRJ900\'s rear pods in the engine colour and not the fuselage beside them', async () => {
-    const model = await loadModel('CRJ9', 'l2');
+    const model = await loadBest('CRJ9');
     const positions = positionsOf(model);
-    const frame = liveryFrame(positions, AIRCRAFT_TYPES.CRJ9, indexOf(model));
+    const frame = model.frame;
     const [engine] = frame.engines;
     const near = ([, y, z]) => y > engine.y0M && y < engine.y1M && Math.abs(z - engine.z) < engine.reachM;
     const side = pointsOf(positions, point => near(point) && Math.abs(point[0]) < frame.halfWidthM);
@@ -260,17 +266,18 @@ describe('liveryFrame and the zones of the vendored models', () => {
 
   // QA of 2026-11-28: the ATR 72's name stood behind its propeller.
   it('sets the name ahead of a nacelle at its height (ATR 72) and leaves it after the wing root of a jet', async () => {
-    const atr = await loadModel('AT76', 'l2');
-    const frame = liveryFrame(positionsOf(atr), AIRCRAFT_TYPES.AT76, indexOf(atr));
+    const atr = await loadBest('AT76');
+    const frame = atr.frame;
     const length = 2 * frame.halfLengthM;
     for (const engine of frame.engines) expect(frame.name.y0M).toBeGreaterThan(engine.y1M);
-    expect(frame.name.y0M + frame.name.lengthM).toBeLessThanOrEqual(frame.yMinM + NAME_PLACE.end * length + 1e-6);
+    // The file's frame is rounded to the millimetre (modelContract.js: frameFromLivery).
+    expect(frame.name.y0M + frame.name.lengthM).toBeLessThanOrEqual(frame.yMinM + NAME_PLACE.end * length + 2e-3);
     expect(frame.name.lengthM).toBeGreaterThan(0.1 * length);
-    expect(frame.name.lengthM / frame.name.heightM).toBeCloseTo(LIVERY_ATLAS.nameWidth / LIVERY_ATLAS.rowHeight, 6);
+    expect(frame.name.lengthM / frame.name.heightM).toBeCloseTo(LIVERY_ATLAS.nameWidth / LIVERY_ATLAS.rowHeight, 2);
     for (const icao of ['A320', 'CRJ9']) {
       const model = await loadModel(icao, 'l1');
-      const jet = liveryFrame(positionsOf(model), AIRCRAFT_TYPES[icao], indexOf(model));
-      expect(jet.name.y0M, icao).toBeCloseTo(jet.yMinM + NAME_PLACE.start * 2 * jet.halfLengthM, 6);
+      const jet = model.frame;
+      expect(jet.name.y0M, icao).toBeCloseTo(jet.yMinM + NAME_PLACE.start * 2 * jet.halfLengthM, 2);
     }
   }, 30_000);
 
@@ -308,12 +315,23 @@ describe('the palette and the GLSL', () => {
     expect(SHADING_TIERS).toEqual(['pbr', 'lambert']);
     for (const tier of SHADING_TIERS) {
       const shader = injectModel(sourcesOf(tier), { tier });
-      expect(shader.vertexShader).toMatch(/attribute float liveryIndex;/);
-      expect(shader.vertexShader)
-        .toContain('if (liveryEnabled > 0.5 && liveryPart > 0.5 && liveryGear < 0.5) transformed = vec3(0.0);');
+      // PR 4: _DETAIL per vertex and the instance's state (occLivery, occState, occMisc), the app's gear folding.
+      expect(shader.vertexShader).toContain(MODEL_ATTRIBUTES_GLSL);
+      expect(shader.vertexShader).toMatch(/attribute vec4 _detail;\s+attribute float occLivery;\s+attribute vec4 occState;/);
+      expect(shader.vertexShader).toContain('vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;');
+      expect(shader.vertexShader).toContain('vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;');
+      expect(shader.vertexShader).toContain(`if (occAppGear > 0.5 && _detail.y < 0.5 && _detail.z > ${glsl(SURFACE.gear - 0.5)
+      } && _detail.z < ${glsl(SURFACE.tyre + 0.5)}\n  && occState.x < 0.5) transformed = vec3(0.0);`);
+      expect(shader.vertexShader).not.toMatch(/liveryPart|liveryGear|attribute float liveryIndex/);
       expect(shader.fragmentShader).toContain(LIVERY_GLSL);
+      // The class of the surface (_DETAIL z) picks the colour; only the paint wears the livery, by its zone hint (w).
+      expect(shader.fragmentShader).toContain('float occSurface = floor(vOccDetail.z + 0.5);');
+      expect(shader.fragmentShader).toContain(`float occAo = clamp(vOccDetail.x / ${glsl(AO_OPEN)}, 0.0, 1.0);`);
+      expect(shader.fragmentShader).toMatch(/if \(occSurface > 0\.5\) \{\s+diffuseColor\.rgb = occSurfaceColour\(occSurface\);/);
       expect(shader.fragmentShader)
-        .toContain('if (vLiveryIndex > -0.5) diffuseColor.rgb = liveryColour(vLiveryPos, vLiveryIndex, vLiveryPart, occSurface);');
+        .toContain('if (vLiveryIndex > -0.5) diffuseColor.rgb = liveryColour(vLiveryPos, vLiveryIndex, vOccDetail.w, occSurface);');
+      // The baked occlusion on the indirect light, after three's own (aomap) place.
+      expect(shader.fragmentShader).toMatch(/#include <aomap_fragment>\s+reflectedLight\.indirectDiffuse \*= occAo;/);
       expect(shader.fragmentShader).not.toContain('#include <color_fragment>');
       // Modelos 3D v2: the view vector toward the real eye (the layer's view is the identity), over three's own.
       expect(shader.vertexShader).toContain('uniform vec3 occEye;');
@@ -329,11 +347,15 @@ describe('the palette and the GLSL', () => {
     // PBR: each surface's roughness and metalness once three's are read, the sky's reflection after the environment's.
     const pbr = injectModel(sourcesOf('pbr'), { tier: 'pbr' });
     expect(pbr.fragmentShader).toContain(SKY_GLSL);
-    expect(pbr.fragmentShader).toMatch(/#include <metalnessmap_fragment>\s+if \(vLiveryIndex > -0\.5\) \{\s+roughnessFactor = /);
-    for (const key of ['roughness', 'metalness']) {
-      expect(pbr.fragmentShader).toContain(`${key}Factor = occSurface > 1.5 ? ${glsl(MODEL_SURFACES.dark[key])} : (occSurface > 0.5 ? ${
-        glsl(MODEL_SURFACES.glass[key])} : ${glsl(MODEL_SURFACES.paint[key])});`);
-    }
+    expect(pbr.fragmentShader).toMatch(/#include <metalnessmap_fragment>\s+roughnessFactor = occSurfaceRoughness\(occSurface\);\s+metalnessFactor = occSurfaceMetalness\(occSurface\);/);
+    // One table entry per class of the contract, in its order.
+    const names = Object.keys(SURFACE).sort((a, b) => SURFACE[a] - SURFACE[b]);
+    expect(Object.keys(MODEL_SURFACES).sort()).toEqual([...names].sort());
+    expect(pbr.fragmentShader).toContain(`const float table[${names.length}] = float[${names.length}](${
+      names.map(name => glsl(MODEL_SURFACES[name].roughness)).join(', ')});`);
+    expect(pbr.fragmentShader).toContain(`const float table[${names.length}] = float[${names.length}](${
+      names.map(name => glsl(MODEL_SURFACES[name].metalness)).join(', ')});`);
+    expect(pbr.fragmentShader).toMatch(/reflectedLight\.indirectDiffuse \*= occAo;\s+#if defined\( RE_IndirectSpecular \)\s+reflectedLight\.indirectSpecular \*= occAo;/);
     expect(pbr.fragmentShader).toMatch(/#include <lights_fragment_maps>\s+#if defined\( RE_IndirectSpecular \)\s+radiance \+= occSkyRadiance\(reflect\(-geometryViewDir, geometryNormal\), material\.roughness\);\s+#endif/);
     // Lambert has neither: no roughness, no metalness, no specular term.
     const lambert = injectModel(sourcesOf('lambert'), { tier: 'lambert' });
@@ -353,6 +375,20 @@ describe('the palette and the GLSL', () => {
     expect(frameUniforms(null).liveryBody.value).toEqual([0, 1, 0, 1]);
   });
 
+  it('maps each zone hint of _DETAIL w to the zone the livery paints, 0 to the geometric zones', () => {
+    // The GLSL (liveryHintZone) in order: auto, the body by height (fuselage and nose), the belly, the fin's own zones,
+    // the engine, the propellers dark and the rest (stabiliser, wing, pylon, control surfaces) in the wing grey.
+    expect(LIVERY_GLSL).toContain('if (hint < 0.5) return liveryZone(p);');
+    expect(LIVERY_GLSL).toContain(`if (hint < ${glsl(ZONE_HINT.belly - 0.5)} || abs(hint - ${glsl(ZONE_HINT.nose)}) < 0.5) {`);
+    expect(LIVERY_GLSL).toContain(`if (hint < ${glsl(ZONE_HINT.fin - 0.5)}) return 1.0;`);
+    expect(LIVERY_GLSL).toContain(`if (hint < ${glsl(ZONE_HINT.stabiliser - 0.5)}) return liveryFinZone(p);`);
+    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.engine)}) < 0.5) return 6.0;`);
+    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.propeller)}) < 0.5) return ${glsl(FIXED_ZONES.cockpit)};`);
+    expect(PAINT_ZONES.indexOf('belly')).toBe(1);
+    expect(PAINT_ZONES.indexOf('engine')).toBe(6);
+    expect(PAINT_ZONES.indexOf('wing')).toBe(7);
+  });
+
   it('hooks only into code three has, once each, and finds there what it builds on (a three upgrade fails here first)', () => {
     for (const tier of SHADING_TIERS) {
       const hooks = tier === 'pbr' ? [...MODEL_HOOKS.common, ...MODEL_HOOKS.pbr] : MODEL_HOOKS.common;
@@ -370,6 +406,12 @@ describe('the palette and the GLSL', () => {
       const own = vertex.indexOf('vViewPosition = - mvPosition.xyz;');
       expect(own).toBeGreaterThan(vertex.indexOf('#include <project_vertex>'));
       expect(vertex.indexOf('#include <worldpos_vertex>')).toBeGreaterThan(own);
+    }
+    // PR 4: the baked occlusion, where three's aoMap darkens the indirect light, after the lights and in both tiers.
+    expect(ShaderChunk.aomap_fragment).toContain('reflectedLight.indirectDiffuse *= ambientOcclusion;');
+    for (const tier of SHADING_TIERS) {
+      const fragment = SOURCES[tier].fragmentShader;
+      expect(fragment.indexOf('#include <aomap_fragment>')).toBeGreaterThan(fragment.indexOf('#include <lights_fragment_end>'));
     }
     // The colours: three's colour chunk, which the chain replaces, multiplies by a vec4 vColor.
     expect(ShaderChunk.color_fragment).toContain('diffuseColor *= vColor;');
@@ -391,7 +433,7 @@ describe('the palette and the GLSL', () => {
     expect(order.every((at, index) => at > -1 && (index === 0 || at > order[index - 1])), String(order)).toBe(true);
   });
 
-  it('makes a material per tier and surface, both sides, one program per tier, sharing the layer\'s eye and sky', () => {
+  it('makes one material per tier for a whole model, both sides, one program per tier, sharing the layer\'s eye and sky', () => {
     const textures = createLiveryTextures(THREE_PARTS);
     expect(textures.atlas).toBeNull();
     expect(textures.refresh(new Map())).toBe(false);
@@ -404,7 +446,7 @@ describe('the palette and the GLSL', () => {
     expect(pbr.isMeshStandardMaterial).toBe(true);
     expect(pbr).toMatchObject({ name: 'livery', side: THREE_PARTS.DoubleSide, toneMapped: true,
       roughness: MODEL_SURFACES.paint.roughness, metalness: MODEL_SURFACES.paint.metalness });
-    expect(pbr.userData).toMatchObject({ shading: 'pbr', surface: 'paint' });
+    expect(pbr.userData).toMatchObject({ shading: 'pbr' });
     expect(pbr.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
     const shader = { uniforms: {}, ...sourcesOf('pbr') };
     pbr.onBeforeCompile(shader);
@@ -412,6 +454,10 @@ describe('the palette and the GLSL', () => {
     expect(shader.uniforms.liveryHasAtlas.value).toBe(0);
     expect(shader.uniforms.liveryRows.value).toBe(LIVERY_ROWS.length);
     expect(shader.uniforms.liveryEnabled.value).toBe(1);
+    // PR 4: the app's gear folds only in a model whose entry says gear "app".
+    expect(shader.uniforms.occAppGear.value).toBe(0);
+    expect(createModelMaterial(THREE_PARTS, { frame: FRAME, textures, uniforms, appGear: true })
+      .userData.liveryUniforms.occAppGear.value).toBe(1);
     // The layer's eye and sky by reference: written once before each draw, read by every material.
     expect(shader.uniforms.occEye).toBe(uniforms.occEye);
     expect(shader.uniforms.occSkyZenith).toBe(uniforms.occSkyZenith);
@@ -428,27 +474,28 @@ describe('the palette and the GLSL', () => {
     expect(flat.uniforms.occEye).toBe(uniforms.occEye);
     expect(flat.fragmentShader).not.toContain('occSkyRadiance');
 
-    // The plain parts of an L2 model: their own colour, roughness and metalness, no livery, the tier's one program.
-    for (const surface of ['glass', 'dark']) {
-      const plain = createModelMaterial(THREE_PARTS, { surface, uniforms });
-      expect(plain.isMeshStandardMaterial).toBe(true);
-      expect(plain).toMatchObject({ name: `model-${surface}`, roughness: MODEL_SURFACES[surface].roughness,
-        metalness: MODEL_SURFACES[surface].metalness });
-      expect(`#${plain.color.getHexString()}`).toBe(MODEL_SURFACES[surface].color);
-      expect(plain.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
-      const plainShader = { uniforms: {}, ...sourcesOf('pbr') };
-      plain.onBeforeCompile(plainShader);
-      expect(plainShader.uniforms.liveryEnabled.value).toBe(0);
-      plain.dispose();
-    }
-    // The cockpit's glass a near mirror, the paint a glossy clear coat, the dark parts worn metal.
+    // Without a frame: no livery, the same program of the tier.
+    const plain = createModelMaterial(THREE_PARTS, { uniforms });
+    expect(plain.name).toBe('model');
+    expect(plain.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
+    const plainShader = { uniforms: {}, ...sourcesOf('pbr') };
+    plain.onBeforeCompile(plainShader);
+    expect(plainShader.uniforms.liveryEnabled.value).toBe(0);
+    plain.dispose();
+    // The glass and the lenses near mirrors, the paint a glossy clear coat, the dark parts worn metal, the tyres rubber,
+    // bare metal metallic: every class but the paint with its own colour.
     expect(MODEL_SURFACES.glass.roughness).toBeLessThan(MODEL_SURFACES.paint.roughness);
+    expect(MODEL_SURFACES.lens.roughness).toBeLessThan(MODEL_SURFACES.paint.roughness);
     expect(MODEL_SURFACES.paint.roughness).toBeLessThan(MODEL_SURFACES.dark.roughness);
+    expect(MODEL_SURFACES.tyre.roughness).toBeGreaterThan(MODEL_SURFACES.dark.roughness);
+    expect(MODEL_SURFACES.metal.metalness).toBeGreaterThan(0.5);
+    for (const [name, look] of Object.entries(MODEL_SURFACES)) {
+      if (name !== 'paint') expect(look.color, name).toMatch(/^#[0-9a-f]{6}$/);
+    }
     // Without the layer's uniforms, a material has its own.
-    const alone = createModelMaterial(THREE_PARTS, { tier: 'lambert', surface: 'dark' });
+    const alone = createModelMaterial(THREE_PARTS, { tier: 'lambert' });
     expect(alone.userData.liveryUniforms.occEye.value.toArray()).toEqual([0, 0, 1e5]);
     expect(() => createModelMaterial(THREE_PARTS, { tier: 'phong' })).toThrow(RangeError);
-    expect(() => createModelMaterial(THREE_PARTS, { surface: 'chrome' })).toThrow(RangeError);
     for (const material of [pbr, lambert, alone]) material.dispose();
     textures.dispose();
   });
