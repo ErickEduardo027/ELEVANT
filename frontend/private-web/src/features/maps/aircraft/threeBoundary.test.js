@@ -9,9 +9,11 @@ const CHUNK = `${AIRCRAFT}/aircraft3dChunk.js`;
 const LOADER = `${AIRCRAFT}/loadAircraft3d.js`;
 // The modules that take three as a parameter: the models, the layer and (Modelos 3D v2) the sky the models reflect.
 const LAYER = `${AIRCRAFT}/aircraft3dLayer.js`;
-// Modelos 3D v2 (PR 3): the cabin's texture (cabinPaint.js) takes three as a parameter too.
+// Modelos 3D v2 (PR 3): the cabin's texture (cabinPaint.js) and the registration atlas (registrationAtlas.js) take
+// three as a parameter too.
 const PARAMETER_MODULES = [`${AIRCRAFT}/aircraftGeometry.js`, LAYER, `${AIRCRAFT}/cabinPaint.js`,
-  `${AIRCRAFT}/gltfModels.js`, `${AIRCRAFT}/liveryMaterial.js`, `${AIRCRAFT}/modelAircraft.js`, `${AIRCRAFT}/skyLight.js`];
+  `${AIRCRAFT}/gltfModels.js`, `${AIRCRAFT}/liveryMaterial.js`, `${AIRCRAFT}/modelAircraft.js`,
+  `${AIRCRAFT}/registrationAtlas.js`, `${AIRCRAFT}/skyLight.js`];
 const SCRIPT = /\.(?:js|jsx|mjs)$/;
 const REGEX_CAN_FOLLOW = '(,=:[!&|?{};';
 

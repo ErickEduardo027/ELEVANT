@@ -36,16 +36,18 @@ const ROWS = 1;
 const COUNTS = ROWS + CABIN_LIMITS.rows;
 const SIDE0 = COUNTS + 2;
 const BLOCK = 2 * CABIN_LIMITS.doors + CABIN_LIMITS.runs;
+const REGISTRATION = SIDE0 + 2 * BLOCK;
 
 /**
  * The layout of a type's row in the cabin texture, in texels: `header` (window rows, joints from, joints to, first
  * joint: stations in metres from the nose), `rows` (pitch, half width, half height, centre above the axis), `counts`
  * (per side: doors, runs), `side0` and `block` (side s starts at side0 + s · block: its doors' boxes (station, centre
  * above the axis, half width, half height), their kinds (index of DOOR_KINDS), its runs (first window's station,
- * windows, window row)); `width` the row's texels.
+ * windows, window row)), `registration` (where the type's registration reads, cabinLayouts.js: from the tail, centre
+ * above the axis, letters' height, 1; zeros for none: registrationAtlas.js); `width` the row's texels.
  */
 export const CABIN_TEXELS = Object.freeze({ header: HEADER, rows: ROWS, counts: COUNTS, side0: SIDE0, block: BLOCK,
-  width: SIDE0 + 2 * BLOCK });
+  registration: REGISTRATION, width: REGISTRATION + 1 });
 
 /** The sides in the order of the texture: L (x < 0) then R. */
 export const CABIN_SIDES = Object.freeze(['L', 'R']);
@@ -127,6 +129,8 @@ export function cabinTexels(layout) {
       if (run.row === 0 && (origin === null || run.fromNoseM < origin)) origin = run.fromNoseM;
     });
   });
+  const place = layout.registration;
+  if (place && place.heightM > 0) set(REGISTRATION, [place.fromTailM, place.centreAboveAxisM, place.heightM, 1]);
   if (layout.windows.length > 0 && Number.isFinite(first) && Number.isFinite(last)) {
     const pitch = layout.windows[0].pitchM;
     set(HEADER, [layout.windows.length, first - CABIN_LOOK.jointMarginM, last + CABIN_LOOK.jointMarginM,

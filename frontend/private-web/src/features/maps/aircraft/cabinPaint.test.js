@@ -46,7 +46,8 @@ describe('the cabin texture', () => {
     const row = cabinRow('B744');
     expect([...data.subarray(4 * CABIN_TEXELS.width * row, 4 * CABIN_TEXELS.width * (row + 1))])
       .toEqual([...cabinTexels(CABIN_LAYOUTS.B744)]);
-    expect(CABIN_TEXELS.width).toBe(CABIN_TEXELS.side0 + 2 * CABIN_TEXELS.block);
+    expect(CABIN_TEXELS.registration).toBe(CABIN_TEXELS.side0 + 2 * CABIN_TEXELS.block);
+    expect(CABIN_TEXELS.width).toBe(CABIN_TEXELS.registration + 1);
     expect(() => cabinTexels({ ...A320, windows: [...A320.windows, ...A320.windows, ...A320.windows] })).toThrow(RangeError);
     expect([...cabinTexels(null)].every(value => value === 0)).toBe(true);
   });
@@ -240,7 +241,7 @@ describe('the cabin in the models\' shader', () => {
       expect(coords).toBeGreaterThan(main);
       expect(colour).toBeGreaterThan(coords);
       // The cabin over the body's paint zones only, before the lettering, which keeps its glass and glow off.
-      expect(shader.fragmentShader).toContain('if (zone < 3.5) colour = cabinPaint(colour, p, liveryFin.w);');
+      expect(shader.fragmentShader).toMatch(/if \(zone < 3\.5\) \{\s+colour = cabinPaint\(colour, p, liveryFin\.w\);/);
       expect(shader.fragmentShader.indexOf('colour = cabinPaint(')).toBeLessThan(
         shader.fragmentShader.indexOf('vec4 letter = liveryLettering(p, zone, row);', shader.fragmentShader.indexOf('colour = cabinPaint(')));
       expect(shader.fragmentShader).toContain('occCabinGlow *= 1.0 - letter.a;');

@@ -54,27 +54,53 @@ export function instancedModelGeometry(three, model, spec, code = null) {
 
 /**
  * Writes the per-instance attributes of a livery mesh's geometry for `capacity` instances: `liveryIndex` (the
- * palette's row, −1 for the plain instance colour) and `liveryGear` (1 down, 0 up), from `liveries` (livery ids, or
- * null) and `gear` (0 or 1 each); what is not given takes −1 and 1.
+ * palette's row, −1 for the plain instance colour), `liveryGear` (1 down, 0 up) and `liveryRegistration` (Modelos 3D
+ * v2, PR 3: the cell of the registration atlas, registrationAtlas.js, −1 none), from `liveries` (livery ids, or null),
+ * `gear` (0 or 1 each) and `slots` (cells, or null); what is not given takes −1, 1 and −1.
  */
-export function writeLiveryInstances(three, geometry, { capacity, count, liveries = null, gear = null }) {
+export function writeLiveryInstances(three, geometry, { capacity, count, liveries = null, gear = null, slots = null }) {
   let index = geometry.getAttribute('liveryIndex');
   let down = geometry.getAttribute('liveryGear');
-  if (!index || !down || index.count < capacity) {
-    index = new three.InstancedBufferAttribute(new Float32Array(capacity), 1);
-    index.setUsage(three.DynamicDrawUsage);
-    geometry.setAttribute('liveryIndex', index);
-    down = new three.InstancedBufferAttribute(new Float32Array(capacity), 1);
-    down.setUsage(three.DynamicDrawUsage);
-    geometry.setAttribute('liveryGear', down);
+  let registration = geometry.getAttribute('liveryRegistration');
+  if (!index || !down || !registration || index.count < capacity) {
+    const attribute = name => {
+      const made = new three.InstancedBufferAttribute(new Float32Array(capacity), 1);
+      made.setUsage(three.DynamicDrawUsage);
+      geometry.setAttribute(name, made);
+      return made;
+    };
+    index = attribute('liveryIndex');
+    down = attribute('liveryGear');
+    registration = attribute('liveryRegistration');
   }
   for (let at = 0; at < count; at += 1) {
     const id = liveries?.[at] ?? null;
     index.array[at] = id === null ? -1 : liveryRow(id);
     down.array[at] = gear && !(gear[at] > 0.5) ? 0 : 1;
+    registration.array[at] = slots?.[at] ?? -1;
   }
   index.needsUpdate = true;
   down.needsUpdate = true;
+  registration.needsUpdate = true;
+}
+
+/**
+ * Writes the registration cells (registrationAtlas.js) of a livery mesh's first `count` instances, `slotOf(at)` each
+ * (−1 none), and answers whether one changed (then only is it uploaded again).
+ */
+export function writeRegistrationSlots(geometry, count, slotOf) {
+  const attribute = geometry.getAttribute('liveryRegistration');
+  if (!attribute) return false;
+  let changed = false;
+  for (let at = 0; at < count && at < attribute.count; at += 1) {
+    const slot = slotOf(at);
+    if (attribute.array[at] !== slot) {
+      attribute.array[at] = slot;
+      changed = true;
+    }
+  }
+  if (changed) attribute.needsUpdate = true;
+  return changed;
 }
 
 /**
@@ -95,7 +121,8 @@ export const plainMaterialKey = (surface, tier = 'pbr') => `model:plain:${surfac
 
 /**
  * The airframe of the detailed aircraft from a type's L2 model, in `livery`: `{ meshes, frame, shading, setShading,
- * dispose, refreshLogo }`. The body is a one-instance mesh with the livery material (its row of the shared
+ * setRegistration, dispose, refreshLogo }`; `setRegistration(slot)` (Modelos 3D v2, PR 3) paints the registration of
+ * that cell of the shared atlas (registrationAtlas.js; −1 none) on its body. The body is a one-instance mesh with the livery material (its row of the shared
  * `textures`), the glass and dark parts plain meshes, all in the shading tier `shading` ('pbr' or 'lambert') with the
  * layer's shared `uniforms` (liveryMaterial.js: createModelUniforms); `setShading(tier)` puts every part in the
  * materials of another tier (made the first time). The model's own geometries are shared with its cache and never
@@ -120,6 +147,8 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
   };
   const geometries = [];
   const meshes = [];
+  // The body's geometry, whose one instance carries the registration's cell.
+  let bodyGeometry = null;
   // Each mesh and the material of its part in a tier.
   const parts = [];
   for (const part of model.parts) {
@@ -128,6 +157,7 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
       geometry.setAttribute('liveryPart', partAttribute(three, geometry.getAttribute('position').count, 0));
       writeLiveryInstances(three, geometry, { capacity: 1, count: 1, liveries: [livery.id], gear: [1] });
       geometries.push(geometry);
+      bodyGeometry = geometry;
       const material = tier => materialOf(airframeMaterialKey(model, tier),
         () => createModelMaterial(three, { tier, frame, textures, uniforms, type: model.code, spec }));
       const mesh = new three.InstancedMesh(geometry, material(shading), 1);
@@ -154,6 +184,9 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
       if (tier === airframe.shading) return;
       for (const part of parts) part.mesh.material = part.material(tier);
       airframe.shading = tier;
+    },
+    setRegistration(slot) {
+      return bodyGeometry === null ? false : writeRegistrationSlots(bodyGeometry, 1, () => (slot >= 0 ? slot : -1));
     },
     // The lettering lives in the shared atlas: the layer paints it again when a logo loads.
     refreshLogo: () => false,
