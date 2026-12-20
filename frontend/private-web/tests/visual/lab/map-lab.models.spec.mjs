@@ -24,6 +24,9 @@ const GALLERY_ORDER = Object.freeze([
   'B772', 'B77W', 'B788', 'B789', 'E190', 'E195', 'CRJ9', 'AT76',
 ]);
 const MODEL_TYPES = Object.keys(manifest.aircraft);
+// The level the followed aircraft of a type draws: its L2 model when the manifest names one, else its L1 (v2: some
+// types have no L2 yet).
+const heroLevel = type => (manifest.aircraft[type]?.files?.l2 ? 'l2' : 'l1');
 const GALLERY_TYPES = Object.freeze([...GALLERY_ORDER.filter(type => MODEL_TYPES.includes(type)),
   ...MODEL_TYPES.filter(type => !GALLERY_ORDER.includes(type)).sort()]);
 const TRACK = 73.8;
@@ -110,8 +113,9 @@ test.describe('map lab 3D models of every type (M5)', () => {
             { center: at, zoom: zoom - back, pitch, bearing: bearingOf(TRACK) });
           await expect.poll(async () => {
             const detail = (await state3d(page))?.stats?.detail ?? null;
-            return detail?.level === 'l2' && detail.key.startsWith(`${type}|`) && detail.key.endsWith(`|${registration}`);
-          }, `${type} ${hex} draws its L2 model`).toBe(true);
+            return detail?.level === heroLevel(type) && detail.key.startsWith(`${type}|`)
+              && detail.key.endsWith(`|${registration}`);
+          }, `${type} ${hex} draws its ${heroLevel(type).toUpperCase()} model`).toBe(true);
           const state = await state3d(page);
           expect(state.stats).toMatchObject({ failed: false, lost: false });
           await labIdle(page);
@@ -159,8 +163,9 @@ test.describe('map lab 3D models of every type (M5)', () => {
           { center: at, zoom: zoom - back, pitch, bearing: bearingOf(TRACK) });
         await expect.poll(async () => {
           const detail = (await state3d(page))?.stats?.detail ?? null;
-          return detail?.level === 'l2' && detail.key.startsWith(`${type}|`) && detail.key.endsWith(`|${registration}`);
-        }, `${type} ${hex} draws its L2 model (${pose})`).toBe(true);
+          return detail?.level === heroLevel(type) && detail.key.startsWith(`${type}|`)
+            && detail.key.endsWith(`|${registration}`);
+        }, `${type} ${hex} draws its ${heroLevel(type).toUpperCase()} model (${pose})`).toBe(true);
         const state = await state3d(page);
         expect(state.stats).toMatchObject({ failed: false, lost: false });
         await labIdle(page);
