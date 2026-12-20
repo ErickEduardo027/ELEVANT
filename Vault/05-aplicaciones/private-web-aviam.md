@@ -2956,8 +2956,8 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   `manifest.json`
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
   La PR 1 sola no cambia nada visible; la pintura con reflejos y las sombras
-  según el sol son de la PR 2 (abajo). Las ventanillas y puertas pintadas, la
-  tubería v2, las partes móviles y los lotes de modelos son plan en curso, no
+  según el sol son de la PR 2 (abajo) y la cabina pintada de la PR 3. La
+  matrícula pintada, la tubería v2, las partes móviles y los lotes de modelos son plan en curso, no
   comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
@@ -2986,6 +2986,15 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   no-referrer`. Los GLB con hash salen como `model/gltf-binary` (comprimible) y
   se guardan un año (`immutable`); `LICENSE` sigue en texto plano. Los
   archivos v1 que se sirven hoy solo pasan de `no-store` a `no-cache`.
+- **Cabina pintada (PR 3, rama `feat/modelos-v2-cabina`, sin desplegar).**
+  [`cabinPaint.js`](../../frontend/private-web/src/features/maps/aircraft/cabinPaint.js)
+  pinta en el shader de los modelos L1 y L2 las ventanillas, puertas, salidas
+  sobre el ala, puertas de bodega y juntas de panel de la tabla de cabinas,
+  con distancias con signo y `fwidth`; de lejos las ventanillas se funden en
+  una banda y luego desaparecen, y de noche brillan cálidas. Una textura
+  pequeña con una fila por tipo la comparten todos los materiales: no hay
+  programas ni llamadas de dibujo nuevas. El avión detallado procedural pinta
+  la misma tabla en su canvas. La matrícula pintada sigue pendiente.
 - **Pruebas.** `modelContract.test.js`, `cabinLayouts.test.js`,
   `scripts/models/fixture.test.mjs` y
   [`nextConfig.test.js`](../../frontend/private-web/src/config/nextConfig.test.js).
