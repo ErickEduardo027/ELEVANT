@@ -2,11 +2,12 @@ import { Box3, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
-  BLINK, FUSELAGE_TEXTURE, LIGHT_LOOK, PROPELLER_BLADES, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft,
+  BLINK, FUSELAGE_TEXTURE, LIGHT_LOOK, PROPELLER_BLADES, SECTION_TALL, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft,
   lightScales, mainWheelsOf, nextBlinkInMs, paintFuselage, paintTail, strobeOn,
 } from './aircraftDetail';
 import { cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
 import { CABIN_LOOK } from './cabinPaint';
+import { REGISTRATION_FONT } from './registrationAtlas';
 import { DEFAULT_LIVERY, LIVERIES } from './liveries';
 import { AIRCRAFT_TYPES } from './types';
 
@@ -223,6 +224,21 @@ describe('the detailed 3D aircraft (CN-30)', () => {
     expect(translations.at(-1)).toBeCloseTo((1 - share) * FUSELAGE_TEXTURE.width, 6);
     const scales = calls.filter(([name]) => name === 'scale');
     expect(scales.every(([, x, y]) => x > 0 && y > 0)).toBe(true);
+    // Its capitals the table's height along the skin: in the cosine rows of the texture, a metre at its height c is
+    // √(1 − c²) · panel / (2 · tall) rows (as the windows), and the letters as wide as in metres.
+    const tall = (SECTION_TALL * spec.fuselageDiaM) / 2;
+    const c = cabin.registration.centreAboveAxisM / tall;
+    const panel = FUSELAGE_TEXTURE.height / 2;
+    const caps = (cabin.registration.heightM * Math.sqrt(1 - c * c) * panel) / (2 * tall);
+    const fonts = calls.filter(([name, value], index) => name === 'set:font'
+      && calls.slice(index).find(([next]) => next === 'fillText')?.[1] === 'HP-1829C').map(([, value]) => value);
+    expect(fonts.at(-1)).toBe(`600 ${Math.round(caps / 0.72)}px ${REGISTRATION_FONT}`);
+    const along = spec.lengthM / FUSELAGE_TEXTURE.width;
+    const last = scales.at(-1);
+    // One row of the letters is cabin.registration.heightM / caps metres, drawn that many metres wide.
+    expect(last[1] * along).toBeCloseTo(cabin.registration.heightM / caps, 6);
+    // Their height in metres on the skin: the rows back through the local slope.
+    expect(((caps * 2 * tall) / (Math.sqrt(1 - c * c) * panel))).toBeCloseTo(cabin.registration.heightM, 9);
     // No registration, no letters.
     calls.length = 0;
     paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, registration: '***', spec, cabin });
@@ -256,6 +272,20 @@ describe('the detailed 3D aircraft (CN-30)', () => {
     const halfWidth = (row.widthM / 2) * (FUSELAGE_TEXTURE.width / AIRCRAFT_TYPES.A320.lengthM);
     const moves = calls.filter(([name]) => name === 'moveTo').map(([, mx]) => mx);
     expect(moves.some(mx => mx > x - halfWidth - 1e-6 && mx < x + halfWidth + 1e-6)).toBe(true);
+    // Corners as the shader's: a share of the smaller half size (CABIN_LOOK), the windows' and the doors'. A rounded
+    // rectangle is four arcTo: the first (x + w, y, x + w, y + h, r) gives its height, the second (x + w, y + h, x,
+    // y + h, r) its width.
+    const rects = [];
+    calls.forEach(([name, ...args], index) => {
+      if (name !== 'arcTo' || calls.slice(0, index).filter(([n]) => n === 'arcTo').length % 4 !== 0) return;
+      const second = calls.slice(index + 1).find(([n]) => n === 'arcTo');
+      const height = args[3] - args[1];
+      const width = second[1] - second[3];
+      rects.push(args[4] / (Math.min(width, height) / 2));
+    });
+    expect(rects.some(ratio => Math.abs(ratio - CABIN_LOOK.windowCorner) < 1e-6)).toBe(true);
+    expect(rects.some(ratio => Math.abs(ratio - CABIN_LOOK.doorCorner) < 1e-6)).toBe(true);
+    expect(rects.every(ratio => ratio <= Math.max(CABIN_LOOK.windowCorner, CABIN_LOOK.doorCorner) + 1e-6)).toBe(true);
   });
 
   it('wears canvas textures when it has canvases, and the plain livery colours otherwise', () => {

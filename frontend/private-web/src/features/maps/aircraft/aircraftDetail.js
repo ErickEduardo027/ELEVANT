@@ -45,7 +45,7 @@ const WINGLET_SHAPES = Object.freeze({
 const WHEEL = Object.freeze({ narrow: 0.145, wide: 0.12, nose: 0.62, minM: 0.28, maxM: 0.72 });
 // The fuselage's section is this much taller than wide; the nose drops its tip this share of the radius below the axis;
 // the tail cone's roof drops this share of what the cone loses of its radius.
-const SECTION_TALL = 1.04;
+export const SECTION_TALL = 1.04;
 const NOSE_DROOP = 0.42;
 const TAIL_ROOF_DROP = 0.1;
 // The textures: the fuselage's two sides stacked (crown to belly each), the fin's two sides side by side.
@@ -632,7 +632,7 @@ export function paintFuselage(context, { width, height, livery, registration = n
       context.fillText(name, 0, 0);
       context.restore();
     }
-    if (letters !== null) paintRegistration(context, { letters, place, right, offset, xOf, rowOf, along, around, spec, livery });
+    if (letters !== null) paintRegistration(context, { letters, place, right, offset, xOf, rowOf, panel, along, spec, livery });
     context.restore();
   }
 }
@@ -648,26 +648,31 @@ function paintAt(livery, c) {
 }
 
 /**
- * Paints the registration on a side of the fuselage texture: its capitals `place.heightM` high (the table's, else
- * GENERIC_REGISTRATION), centred `place.fromTailM` from the tail at `place.centreAboveAxisM` over the axis, in the
- * models' condensed sans and in their ink for the paint under it (registrationAtlas.js: registrationInkOn). The canvas
+ * Paints the registration on a side of the fuselage texture: its capitals `place.heightM` high along the skin (the
+ * table's, else GENERIC_REGISTRATION; the rows are the cosine of the angle around the body, so a metre of skin at a
+ * height `c` is `√(1 − c²) · panel / (2 · tall)` rows, as paintCabin measures its windows) and as wide as they would be
+ * in metres, centred `place.fromTailM` from the tail at `place.centreAboveAxisM` over the axis, in the models'
+ * condensed sans and in their ink for the paint under it (registrationAtlas.js: registrationInkOn). The canvas
  * is never flipped: each side's panel already runs so that text written left to right reads so from outside, as the
  * airline's name does.
  */
-function paintRegistration(context, { letters, place, right, offset, xOf, rowOf, along, around, spec, livery }) {
+function paintRegistration(context, { letters, place, right, offset, xOf, rowOf, panel, along, spec, livery }) {
   const tall = (SECTION_TALL * spec.fuselageDiaM) / 2;
   const c = place ? Math.min(0.99, Math.max(-0.99, place.centreAboveAxisM / tall)) : GENERIC_REGISTRATION.c;
   const a = place ? place.fromTailM / spec.lengthM : GENERIC_REGISTRATION.along;
-  const caps = (place?.heightM ?? GENERIC_REGISTRATION.heightM) / around;
+  const heightM = place?.heightM ?? GENERIC_REGISTRATION.heightM;
+  // The letters' height in rows where they stand (the slope of the cosine rows there), and the metres of a row there.
+  const caps = (heightM * Math.sqrt(1 - c * c) * panel) / (2 * tall);
+  const rowM = heightM / caps;
   context.save();
   context.translate(xOf(a), offset + rowOf(c) + caps / 2);
-  context.scale(around / along, 1);
+  context.scale(rowM / along, 1);
   context.font = `600 ${Math.round(caps / 0.72)}px ${REGISTRATION_FONT}`;
   if ('fontStretch' in context) context.fontStretch = 'condensed';
   context.textBaseline = 'alphabetic';
   context.textAlign = 'center';
   context.fillStyle = registrationInkOn(paintAt(livery, c));
-  // No wider than the atlas's cell would be on the models (its width in rows, here where a row is `around` metres).
+  // No wider than the atlas's cell would be on the models (its width in rows, here where a row is `rowM` metres).
   context.fillText(letters, 0, 0, (REGISTRATION_ATLAS.cellWidth / REGISTRATION_ATLAS.cellHeight)
     * (caps / REGISTRATION_ATLAS.letterShare));
   context.restore();
@@ -724,7 +729,8 @@ function paintCabin(context, { cabin, right, offset, xOf, rowOf, panel, width, s
   const doors = doorsOnSide(cabin, side);
   const rows = windowRuns(cabin, side);
   const pane = (x, y, hw, hh) => {
-    roundedRect(context, x - hw, y - hh, 2 * hw, 2 * hh, 2 * CABIN_LOOK.windowCorner * Math.min(hw, hh));
+    // Corners as the shader's (cabinPaint.js: a share of the smaller half size).
+    roundedRect(context, x - hw, y - hh, 2 * hw, 2 * hh, CABIN_LOOK.windowCorner * Math.min(hw, hh));
     context.fill();
   };
   // The joints, under everything: a ring every few frames between two windows, laps above and under the windows.
@@ -764,7 +770,7 @@ function paintCabin(context, { cabin, right, offset, xOf, rowOf, panel, width, s
     const y = yOf(door.centreAboveAxisM);
     const hw = columnsOf(door.widthM / 2);
     const hh = rowsOf(door.centreAboveAxisM, door.heightM / 2);
-    roundedRect(context, x - hw, y - hh, 2 * hw, 2 * hh, 2 * CABIN_LOOK.doorCorner * Math.min(hw, hh));
+    roundedRect(context, x - hw, y - hh, 2 * hw, 2 * hh, CABIN_LOOK.doorCorner * Math.min(hw, hh));
     context.stroke();
     if (door.kind === 'cargo') continue;
     const overwing = door.kind === 'overwing';
