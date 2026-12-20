@@ -168,6 +168,8 @@ export const MAX_MODEL_SCALE = 4;
 const METRES_PER_PIXEL_Z0 = 40_075_016.686 / 512;
 // A floor that moved less than this share is not written again.
 const FLOOR_STEP = 0.01;
+// Modelos 3D v2 (PR 4): a spin at or under this share of its speed is still (its last steps of a spool-down).
+const SPIN_STILL = 1e-3;
 
 /** How far the sun moves, in degrees, before the lights are set again. */
 export const SUN_STEP_DEG = 0.25;
@@ -1453,7 +1455,9 @@ export function createAircraft3dLayer({
 
   // Modelos 3D v2 (PR 4): the moving parts of the L1 models that have them, every frame while a driver is on its way
   // (attitude.js: partsAt on the drivers of the plan), even while the plan rests; only occState and occMisc's spin
-  // (x) and phase (w) are written again, the registration's cell (z) stays. Answers whether one moved.
+  // (x) and phase (w) are written again, the registration's cell (z) stays; the frame its drivers arrive is written
+  // once more (held.settled keeps the drivers already written at rest), so a part ends on its target and a fan spooled
+  // down ends still. Answers whether one moved.
   function animateParts(time) {
     let moved = false;
     for (const held of meshes.values()) {
@@ -1463,9 +1467,13 @@ export function createAircraft3dLayer({
       const misc = held.geometry.getAttribute('occMisc');
       if (!state || !misc) continue;
       let changed = false;
+      if (!Array.isArray(held.settled)) held.settled = [];
       for (let at = 0; at < held.aircraftCount && at < held.planStates.length; at += 1) {
         const planned = held.planStates[at];
-        if (planned?.drivers == null || partsOverride !== null || !driversMoving(planned.drivers, time)) continue;
+        if (planned?.drivers == null || partsOverride !== null) continue;
+        const moving = driversMoving(planned.drivers, time);
+        if (!moving && held.settled[at] === planned.drivers) continue;
+        held.settled[at] = moving ? null : planned.drivers;
         const next = instanceStateOf({ ...planned, ...partsAt(planned.drivers, time) });
         held.states[at] = next;
         const unit = value => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
@@ -1497,7 +1505,7 @@ export function createAircraft3dLayer({
       const array = held.mesh.instanceMatrix.array;
       for (let at = 0; at < held.aircraftCount && at < held.states.length; at += 1) {
         const state = held.states[at];
-        if (spins && state.spin > 0) spinning = true;
+        if (spins && state.spin > SPIN_STILL) spinning = true;
         if (lights.length === 0 || state.lights === 0) continue;
         const matrix = array.subarray(16 * at, 16 * at + 16);
         modelFlareRows(lights, state.lights, { matrix, parts, state, out: rows });
@@ -2246,8 +2254,11 @@ export function createAircraft3dLayer({
       const contacts = contactMesh?.count ?? 0;
       if (contacts > 0) drawCalls += 1;
       // PR 4: the L1 models' flares and the pools of light (one draw call each), and their moving parts.
-      const flares = l1Flares?.count ?? 0;
-      if (flares > 0) drawCalls += 1;
+      const l1FlareCount = l1Flares?.count ?? 0;
+      if (l1FlareCount > 0) drawCalls += 1;
+      // The hero's flares are drawn with it (its draw call is counted with the detailed aircraft's, below).
+      const heroFlares = detailDrawn?.flares?.object?.visible ? detailDrawn.flares.count : 0;
+      const flares = l1FlareCount + heroFlares;
       const pools = (l1Pools?.count ?? 0) + (heroPools?.count ?? 0);
       if ((l1Pools?.count ?? 0) > 0) drawCalls += 1;
       if ((heroPools?.count ?? 0) > 0) drawCalls += 1;
@@ -2266,6 +2277,11 @@ export function createAircraft3dLayer({
         let detailTriangles = 0;
         let detailCalls = 0;
         detailDrawn.model.object.traverseVisible(node => {
+          // PR 4: its own lights' flares (a Points object in its frame) are one draw call more, without triangles.
+          if (node.isPoints) {
+            detailCalls += 1;
+            return;
+          }
           if (!node.isMesh) return;
           const index = node.geometry.getIndex();
           detailTriangles += (index === null ? node.geometry.getAttribute('position').count : index.count) / 3;
@@ -2293,7 +2309,7 @@ export function createAircraft3dLayer({
         // light and the flares of the models' own lights.
         ...(detail?.heroTriangles > 0 ? { heroTriangles: detail.heroTriangles } : {}),
         ...(parts + (detail?.parts ?? 0) > 0 ? { parts: parts + (detail?.parts ?? 0) } : {}),
-        ...(l1Flares === null && l1Pools === null && heroPools === null ? {} : { pools, flares }),
+        ...(l1Flares === null && l1Pools === null && heroPools === null && heroFlares === 0 ? {} : { pools, flares }),
         ...(Array.isArray(programs) ? { programs: programs.length } : {}),
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),

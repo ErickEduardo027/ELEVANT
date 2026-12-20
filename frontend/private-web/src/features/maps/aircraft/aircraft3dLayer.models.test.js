@@ -579,6 +579,39 @@ describe('the 3D layer moves the models\' parts and shows their own lights (Mode
     expect(state()[0]).toBeLessThan(1);
   });
 
+  it('writes the frame its drivers arrive, so a fan spooled down while the plan rests ends still and the map stops drawing', () => {
+    const clock = { t: 20_000 };
+    const tracker = createAttitudeTracker();
+    const taxiing = aircraft('f:a', { altM: 0, onGround: true, gsMs: 8, phase: 'taxiIn' });
+    tracker.update('f:a', taxiing, { nowMs: clock.t - 1000, fieldElevationM: FIELD });
+    const parked = { ...taxiing, gsMs: 0, phase: 'parked' };
+    const attitude = tracker.update('f:a', parked, { nowMs: clock.t, fieldElevationM: FIELD });
+    expect(attitude.drivers.targets.spin).toBe(0);
+    expect(attitude.drivers.values.spin).toBeGreaterThan(0.9);
+    const plan = planInstances([parked], [], { zoom: 18, minZoom: 14, originLngLat: ARP,
+      attitudes: new Map([['f:a', attitude]]) });
+    const { layer, frame, map, answer } = setup({ list: [], loaded: ['A320:l1'], now: () => clock.t });
+    answer.plan = plan;
+    answer.revision += 1;
+    frame();
+    const l1 = meshesOf(layer).find(mesh => mesh.name === 'A320');
+    const misc = () => [...l1.geometry.getAttribute('occMisc').array.slice(0, 4)];
+    expect(misc()[0]).toBeGreaterThan(0);
+    // The spool-down at 60 fps over the plan that rests, past its 15 s: the last frame writes the fan still.
+    for (let step = 0; step < 20 * 60; step += 1) {
+      clock.t += 1000 / 60;
+      frame();
+    }
+    expect(misc()[0]).toBe(0);
+    expect([...l1.geometry.getAttribute('occState').array.slice(0, 4)]).toEqual([1, 0, 0, 0]);
+    // At rest nothing asks the map to draw again.
+    const repaints = map.triggerRepaint.mock.calls.length;
+    clock.t += 1000;
+    frame();
+    frame();
+    expect(map.triggerRepaint.mock.calls.length).toBe(repaints);
+  });
+
   it('shows the hero\'s own lights as flares in its frame instead of the estimated lamps, and by night pools of light', () => {
     const clock = { t: 50_000 };
     const [lon, lat] = destinationPoint(ARP, 45, 300);
@@ -600,5 +633,12 @@ describe('the 3D layer moves the models\' parts and shows their own lights (Mode
     expect(hero === null || hero.isScene === true).toBe(true);
     // Taxiing by night: the taxi lamps throw a pool ahead.
     expect(stats.pools).toBeGreaterThan(0);
+    // Its own flares are counted, and drawn: one draw call of the hero's, gone with its lights off.
+    expect(stats.flares).toBeGreaterThan(3);
+    layer.setPartsOverride({ gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 0, lights: {} });
+    frame();
+    const dark = layer.stats();
+    expect(dark.detail.drawCalls).toBe(stats.detail.drawCalls - 1);
+    expect(dark.drawCalls).toBeLessThan(stats.drawCalls);
   });
 });
