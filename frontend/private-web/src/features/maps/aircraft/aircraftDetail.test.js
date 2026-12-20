@@ -198,6 +198,37 @@ describe('the detailed 3D aircraft (CN-30)', () => {
     expect(calls.filter(([name]) => name === 'fillText')).toHaveLength(0);
   });
 
+  it('paints the registration normalised where its type\'s table puts it, unmirrored on both sides (Modelos 3D v2, PR 3)', () => {
+    const calls = [];
+    const context = new Proxy({}, {
+      get: (target, key) => (key in target ? target[key] : (...args) => calls.push([key, ...args])),
+      set: (target, key, value) => {
+        calls.push([`set:${String(key)}`, value]);
+        target[key] = value;
+        return true;
+      },
+    });
+    const spec = AIRCRAFT_TYPES.A320;
+    const cabin = cabinLayoutFor('A320');
+    paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, registration: ' hp-1829 cmp', spec, cabin });
+    const at = calls.findIndex(([name, text]) => name === 'fillText' && text === 'HP-1829C');
+    expect(at).toBeGreaterThan(0);
+    expect(calls.filter(([name, text]) => name === 'fillText' && text === 'HP-1829C')).toHaveLength(2);
+    // Each side's registration: translated to the table's station (from the tail, a share of the length), scaled with
+    // a positive factor only (never mirrored), centred.
+    const share = cabin.registration.fromTailM / spec.lengthM;
+    const translations = calls.filter(([name], index) => name === 'translate'
+      && calls.slice(index).find(([next]) => next === 'fillText')?.[1] === 'HP-1829C').map(([, x]) => x);
+    expect(translations.at(-2)).toBeCloseTo(share * FUSELAGE_TEXTURE.width, 6);
+    expect(translations.at(-1)).toBeCloseTo((1 - share) * FUSELAGE_TEXTURE.width, 6);
+    const scales = calls.filter(([name]) => name === 'scale');
+    expect(scales.every(([, x, y]) => x > 0 && y > 0)).toBe(true);
+    // No registration, no letters.
+    calls.length = 0;
+    paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, registration: '***', spec, cabin });
+    expect(calls.filter(([name, text]) => name === 'fillText' && text !== 'COPA')).toEqual([]);
+  });
+
   it('paints the cabin of its type\'s table: its windows, its doors with their windows, its hold doors and joints (Modelos 3D v2)', () => {
     const calls = [];
     const context = new Proxy({}, {

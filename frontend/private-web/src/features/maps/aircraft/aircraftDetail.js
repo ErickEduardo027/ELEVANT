@@ -2,6 +2,7 @@ import { TUBE_FRAMES, buildAircraftGeometry } from './aircraftGeometry';
 import { cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
 import { CABIN_LOOK } from './cabinPaint';
 import { liveryName } from './liveries';
+import { REGISTRATION_ATLAS, REGISTRATION_FONT, normalizeRegistration, registrationInkOn } from './registrationAtlas';
 import { fuselageHalfWidth, fuselageProfile, nacelles, tailplanePlanform, wingPlanform } from './silhouette';
 
 // The detailed 3D model of one aircraft (CN-30): the one the map follows, or the one chosen up close. The instanced
@@ -576,6 +577,10 @@ export function paintFuselage(context, { width, height, livery, registration = n
   // A height on the side (−1 belly to 1 crown, the cosine of the angle around the body) as a row of the panel.
   const rowOf = c => ((1 - c) / 2) * panel;
   const name = liveryName(livery);
+  // Modelos 3D v2 (PR 3): the registration as the models paint it (registrationAtlas.js), where its type's table puts
+  // it (cabinLayouts.js), else near the tail as before.
+  const letters = normalizeRegistration(registration);
+  const place = cabin?.registration ?? null;
   for (const right of [true, false]) {
     const offset = right ? 0 : panel;
     const xOf = a => (right ? a : 1 - a) * width;
@@ -627,20 +632,45 @@ export function paintFuselage(context, { width, height, livery, registration = n
       context.fillText(name, 0, 0);
       context.restore();
     }
-    if (registration) {
-      const rows = 0.42 / around;
-      context.save();
-      context.translate(xOf(0.1), offset + rowOf(0.36));
-      context.scale(around / along, 1);
-      context.font = `700 ${Math.round(rows)}px ${FONT}`;
-      context.textBaseline = 'middle';
-      context.textAlign = 'center';
-      context.fillStyle = livery.fuselage === livery.text ? '#1d2833' : livery.text;
-      context.fillText(registration, 0, 0);
-      context.restore();
-    }
+    if (letters !== null) paintRegistration(context, { letters, place, right, offset, xOf, rowOf, along, around, spec, livery });
     context.restore();
   }
+}
+
+/** Where the registration stands on a fuselage texture without a table's place: shares of the length and height. */
+export const GENERIC_REGISTRATION = Object.freeze({ along: 0.1, c: 0.36, heightM: 0.42 });
+
+// The colour of the livery's paint at a height on the side (`c`, −1 belly to 1 crown), as paintFuselage lays it.
+function paintAt(livery, c) {
+  if (c < -0.22) return c > -0.34 && livery.cheatline2 ? livery.cheatline2 : livery.belly ?? livery.fuselage;
+  if (c > -0.2 && c < -0.05 && livery.cheatline) return livery.cheatline;
+  return livery.fuselage;
+}
+
+/**
+ * Paints the registration on a side of the fuselage texture: its capitals `place.heightM` high (the table's, else
+ * GENERIC_REGISTRATION), centred `place.fromTailM` from the tail at `place.centreAboveAxisM` over the axis, in the
+ * models' condensed sans and in their ink for the paint under it (registrationAtlas.js: registrationInkOn). The canvas
+ * is never flipped: each side's panel already runs so that text written left to right reads so from outside, as the
+ * airline's name does.
+ */
+function paintRegistration(context, { letters, place, right, offset, xOf, rowOf, along, around, spec, livery }) {
+  const tall = (SECTION_TALL * spec.fuselageDiaM) / 2;
+  const c = place ? Math.min(0.99, Math.max(-0.99, place.centreAboveAxisM / tall)) : GENERIC_REGISTRATION.c;
+  const a = place ? place.fromTailM / spec.lengthM : GENERIC_REGISTRATION.along;
+  const caps = (place?.heightM ?? GENERIC_REGISTRATION.heightM) / around;
+  context.save();
+  context.translate(xOf(a), offset + rowOf(c) + caps / 2);
+  context.scale(around / along, 1);
+  context.font = `600 ${Math.round(caps / 0.72)}px ${REGISTRATION_FONT}`;
+  if ('fontStretch' in context) context.fontStretch = 'condensed';
+  context.textBaseline = 'alphabetic';
+  context.textAlign = 'center';
+  context.fillStyle = registrationInkOn(paintAt(livery, c));
+  // No wider than the atlas's cell would be on the models (its width in rows, here where a row is `around` metres).
+  context.fillText(letters, 0, 0, (REGISTRATION_ATLAS.cellWidth / REGISTRATION_ATLAS.cellHeight)
+    * (caps / REGISTRATION_ATLAS.letterShare));
+  context.restore();
 }
 
 // Without a cabin of the table (aircraft/cabinLayouts.js): cabin windows about 0.25 m × 0.36 m every 0.53 m, from
