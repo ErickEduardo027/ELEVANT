@@ -451,7 +451,10 @@ const describeAnimation = (animation, index) => `${animation.xml}#${animation.or
  *              for properties DRIVER_MAP does not know (Nasal, multiplayer, a spoiler in degrees, door sequences);
  *   bake       { property: value }: steps fixed at that value of their property, even when a driver could follow them;
  *   staticCompression  the shock absorbers' property value on the ground (0, as modelled, by default);
- *   blades     { object name: blades } of a spinning part; kinds { object name: kind }.
+ *   blades     { object name: blades } of a spinning part; kinds { object name: kind };
+ *   ride       { object name: object name }: pieces FlightGear moves by animations the parts cannot follow (a gear's
+ *              side stays and drag struts, by locked-track), each moved by the whole stack of the other object's first
+ *              piece instead of its own, so it folds with that part (a leg) and never hangs out with the gear up.
  * Property names may use `*` for any run of characters within a path segment. Other options: `maxParts` and
  * `maxSpinning` (the contract's budgets by default), and `stacks`, `(piece, i) => [...]`, the animations above
  * pieces[i] innermost first as SimGear nests them (the walker's animationStacks), each an index into `animations` or
@@ -609,9 +612,22 @@ export function buildParts(pieces, animations, options = {}) {
     return { matrix: multiply4(restMatrix, matrix), sources, driver, steps, notes };
   }
 
-  // Every piece: its stack, and its geometry posed at rest.
+  // Every piece: its stack (or, riding another object, that object's: recipe.ride), and its geometry posed at rest.
+  const rides = recipe.ride ?? {};
+  const firstNamed = new Map();
+  pieces.forEach((piece, i) => {
+    if (!firstNamed.has(piece.name)) firstNamed.set(piece.name, i);
+  });
+  const ridden = new Map();
+  for (const [rider, host] of Object.entries(rides)) {
+    if (!firstNamed.has(rider)) errors.push(`${rider}: the recipe has it ride ${host}, but no piece has its name`);
+    else if (!firstNamed.has(host)) errors.push(`${rider}: the recipe has it ride ${host}, which no piece is named`);
+    else if (Object.hasOwn(rides, host)) errors.push(`${rider}: the recipe has it ride ${host}, which rides another`);
+    else ridden.set(rider, host);
+  }
   const posed = pieces.map((piece, i) => {
-    const stack = stackOf(piece, i);
+    const host = ridden.has(piece.name) ? firstNamed.get(ridden.get(piece.name)) : null;
+    const stack = host === null ? stackOf(piece, i) : stackOf(pieces[host], host);
     return { piece, stack, positions: transformPositions(piece.positions, stack.matrix) };
   });
 
@@ -725,6 +741,8 @@ export function buildParts(pieces, animations, options = {}) {
     baked: listOf(baked),
     ignored: listOf(ignored),
     frozen,
+    // The objects that ride another's part (recipe.ride).
+    ridden: [...ridden].map(([object, rides]) => ({ object, rides })),
     // An animation read in several frames speaks once.
     warnings: [...new Set(warnings)],
   };

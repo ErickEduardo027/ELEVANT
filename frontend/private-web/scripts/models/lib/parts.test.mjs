@@ -206,6 +206,35 @@ describe('buildParts', () => {
     expect(pieces[1].positions).not.toBe(built.pieces[1].positions);
   });
 
+  // Modelos 3D v2 (PR 4): a gear's side stay, moved in FlightGear by a locked-track the parts cannot follow, rides its
+  // leg's part (recipe.ride), so it folds with the leg instead of hanging out of the airframe with the gear up.
+  it('moves a piece the recipe has ride another object exactly as that object, in its part', () => {
+    const { pieces, animations } = scene();
+    pieces.push(box('Stay', 'Gear/Stay', [-3.6, -1.3, -2], [-2.4, -1.1, -1.8]));
+    animations.push(animation({ type: 'locked-track', objects: ['Stay'], center: [-2.4, -1.2, -1.8] }));
+    const alone = buildParts(pieces, animations, { recipe });
+    expect(alone.pieces.find(p => p.name === 'Stay').part).toBe(0);
+    expect(alone.report.ignored.map(item => item.type)).toContain('locked-track');
+    const built = buildParts(pieces, animations, { recipe: { ...recipe, ride: { Stay: 'Leg' } } });
+    expect(built.errors).toEqual([]);
+    const leg = built.pieces.find(p => p.name === 'Leg');
+    const stay = built.pieces.find(p => p.name === 'Stay');
+    expect(stay.part).toBe(leg.part);
+    expect(stay.part).toBeGreaterThan(0);
+    expect(built.report.ridden).toEqual([{ object: 'Stay', rides: 'Leg' }]);
+    // With the gear up it turns about the leg's trunnion as the leg does.
+    const part = built.parts.find(p => p.id === stay.part);
+    const up = chainMatrix(part.chain, 0);
+    const legUp = flightGearPose(pieces[1], animations, { 'gear/gear[1]/position-norm': 0,
+      'sim/multiplay/generic/float[1]': 0.5, 'sim/systems/wingflexer/z-m': 0.1 });
+    expect(farthest(points(leg.positions).map(p => transformPoint(up, p)), legUp)).toBeLessThan(2e-5);
+    // A ride the recipe cannot honour stops the build.
+    expect(buildParts(pieces, animations, { recipe: { ...recipe, ride: { Stay: 'Nothing' } } }).errors)
+      .toEqual(['Stay: the recipe has it ride Nothing, which no piece is named']);
+    expect(buildParts(pieces, animations, { recipe: { ...recipe, ride: { Ghost: 'Leg' } } }).errors)
+      .toEqual(['Ghost: the recipe has it ride Leg, but no piece has its name']);
+  });
+
   it('shares a part between pieces with one chain and numbers the parts by driver, then by name', () => {
     const { pieces, animations } = scene();
     const { parts, pieces: out, report } = buildParts(pieces, animations, { recipe });

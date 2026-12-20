@@ -138,6 +138,7 @@ function fgModel(recipe, spec, sources) {
   const poses = parts.length > 0 ? checkPoses(pieces, parts) : { errors: [] };
   return {
     warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
+    ridden: read.report.ridden ?? [],
     log: curationNotes({ stats: read.curation.stats }), parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
     counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
     dropped: read.pieces.filter(piece => piece.keep === false)
@@ -272,6 +273,12 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
       + `${tally(doors.length, 'puerta', 'puertas')} de la cabina.`,
     ...(model.parts.length > 0
       ? [`${tally(model.parts.length, 'parte móvil', 'partes móviles')} con su cadena de giros y traslaciones en t.`]
+      : []),
+    // Modelos 3D v2 (PR 4): the pieces the recipe has ride another's part (lib/parts.mjs: recipe.ride).
+    ...((model.ridden ?? []).length > 0
+      ? [`${tally(model.ridden.length, 'pieza', 'piezas')} que FlightGear mueve con locked-track (que las partes no `
+        + 'siguen) se mueven con la parte de otra para plegarse con el tren: '
+        + `${model.ridden.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
       : []),
     ...(model.lights.length > 0 ? [`${tally(model.lights.length, 'luz colocada', 'luces colocadas')}.`] : []),
     ...levelChanges(levels.stats),

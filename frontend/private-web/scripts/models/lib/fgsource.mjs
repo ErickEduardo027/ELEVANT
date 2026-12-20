@@ -92,7 +92,7 @@ export function readFgModel(recipe, sources) {
   const built = buildParts(classified, first.exterior.animations, {
     recipe: {
       driverMap: recipe.driverMap, bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
-      kinds: recipe.kinds, staticCompression: recipe.staticCompression,
+      kinds: recipe.kinds, staticCompression: recipe.staticCompression, ride: recipe.ride,
     },
     stacks: (piece, i) => allStacks[i],
     extraStacks: lightStacks,
