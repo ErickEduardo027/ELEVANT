@@ -55,7 +55,7 @@ it('ends the attribution with «Créditos y licencias», which opens the dialog 
   // The page never follows the hash.
   expect(click.defaultPrevented).toBe(true);
   const dialog = screen.getByRole('dialog', { name: 'Créditos y licencias' });
-  expect(within(dialog).getAllByRole('article')).toHaveLength(22);
+  expect(within(dialog).getAllByRole('article')).toHaveLength(Object.keys(manifest.aircraft).length);
   expect(fetch).toHaveBeenCalledTimes(2);
   // The dialog is outside the map: its keys never reach the map's shortcuts, and Esc closes the dialog alone.
   expect(screen.getByTestId('occ-map').contains(dialog)).toBe(false);
