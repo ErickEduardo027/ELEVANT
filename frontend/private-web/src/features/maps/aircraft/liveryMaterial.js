@@ -1,6 +1,7 @@
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES, liveryName, liveryPaint } from './liveries';
 import { nacelles } from './silhouette';
 import { linearRgb } from './instancePlan';
+import { CABIN_COORDS, CABIN_EMISSIVE, CABIN_GLSL, CABIN_ROUGHNESS, cabinUniforms, createCabinTexture } from './cabinPaint';
 import { SKY_GLSL, createSkyUniforms } from './skyLight';
 
 // The liveries of the 3D models (PR M5) without a hand-made segmentation or a texture per airline: a material paints
@@ -418,7 +419,7 @@ uniform vec2 liveryEngineY[${MAX_ENGINES}];
 varying vec3 vLiveryPos;
 varying float vLiveryIndex;
 varying float vLiveryPart;
-
+${CABIN_GLSL}
 float liveryZone(vec3 p) {
   float ax = abs(p.x);
   for (int i = 0; i < ${MAX_ENGINES}; i++) {
@@ -477,7 +478,11 @@ vec3 liveryColour(vec3 p, float row, float part, out float surface) {
   if (zone == ${f(FIXED_ZONES.cockpit)}) return ${glslColour(FIXED_COLOURS.cockpit)};
   surface = ${f(SURFACE_CLASS.paint)};
   vec3 colour = texelFetch(liveryPalette, ivec2(int(zone), int(row + 0.5)), 0).rgb;
+  // Modelos 3D v2 (PR 3): the cabin over the body's paint zones (cabinPaint.js), under the name.
+  if (zone < 3.5) colour = cabinPaint(colour, p, liveryFin.w);
   vec4 letter = liveryLettering(p, zone, row);
+  occCabinGlass *= 1.0 - letter.a;
+  occCabinGlow *= 1.0 - letter.a;
   return mix(colour, letter.rgb, letter.a);
 }
 `;
@@ -514,7 +519,7 @@ const EYE_VERTEX = `
 vViewPosition = occEye - mvPosition.xyz;
 `;
 
-const COLOUR_FRAGMENT = `
+const COLOUR_FRAGMENT = `${CABIN_COORDS}
 float occSurface = ${f(SURFACE_CLASS.paint)};
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
   if (vLiveryIndex < -0.5) diffuseColor *= vColor;
@@ -529,6 +534,7 @@ const SURFACE_FRAGMENT = `
 if (vLiveryIndex > -0.5) {
   roughnessFactor = ${surfaceValue('roughness')};
   metalnessFactor = ${surfaceValue('metalness')};
+  ${CABIN_ROUGHNESS}
 }
 `;
 
@@ -551,6 +557,7 @@ export const MODEL_HOOKS = Object.freeze({
     Object.freeze(['vertex', '#include <worldpos_vertex>', 'after']),
     Object.freeze(['fragment', '#include <common>', 'after']),
     Object.freeze(['fragment', '#include <color_fragment>', 'replace']),
+    Object.freeze(['fragment', '#include <emissivemap_fragment>', 'after']),
   ]),
   pbr: Object.freeze([
     Object.freeze(['fragment', '#include <metalnessmap_fragment>', 'after']),
@@ -562,13 +569,15 @@ const CODE = Object.freeze({
   vertex: Object.freeze({ '#include <common>': VERTEX_HEAD, '#include <begin_vertex>': VERTEX_BODY,
     '#include <worldpos_vertex>': EYE_VERTEX }),
   fragment: Object.freeze({ '#include <common>': LIVERY_GLSL, '#include <color_fragment>': COLOUR_FRAGMENT,
+    '#include <emissivemap_fragment>': CABIN_EMISSIVE,
     '#include <metalnessmap_fragment>': SURFACE_FRAGMENT, '#include <lights_fragment_maps>': SKY_FRAGMENT }),
 });
 
 /**
  * The model chain (Modelos 3D v2, PR 2) on the GLSL of three's material of a shading `tier` ('pbr' for
  * MeshStandardMaterial, 'lambert' for MeshLambertMaterial): the livery (zones, colours, lettering) and the gear that
- * folds, the view vector toward the real eye, and in PBR each surface's roughness and metalness and the sky's
+ * folds, the view vector toward the real eye, the cabin (PR 3, cabinPaint.js: its windows, doors and joints, and the
+ * windows' glow by night), and in PBR each surface's roughness and metalness (the cabin's glass smooth) and the sky's
  * reflection (SKY_GLSL). One chain for every model material, so the same program key means the same program. Throws
  * when a hook of MODEL_HOOKS is missing.
  */
@@ -682,8 +691,8 @@ export function paintLiveryAtlas(context, { rows = LIVERY_ROWS, logos = new Map(
 }
 
 /**
- * The textures every livery material shares: `{ palette, atlas, rows, refresh(logos), dispose }`. `palette` a
- * DataTexture of liveryPaletteData; `atlas` a CanvasTexture of paintLiveryAtlas, or null without a canvas (Node: the
+ * The textures every livery material shares: `{ palette, atlas, cabin, rows, refresh(logos), dispose }`. `palette` a
+ * DataTexture of liveryPaletteData; `cabin` the cabins' (cabinPaint.js: createCabinTexture, a row per type); `atlas` a CanvasTexture of paintLiveryAtlas, or null without a canvas (Node: the
  * models then wear their colours without lettering); `refresh(logos)` paints the atlas again with the logos loaded
  * since (Map of logoTexture → image) and answers whether it did.
  */
@@ -693,6 +702,7 @@ export function createLiveryTextures(three, { createCanvas = null, font = LIVERY
   palette.magFilter = three.NearestFilter;
   palette.minFilter = three.NearestFilter;
   palette.needsUpdate = true;
+  const cabin = createCabinTexture(three);
   const canvas = typeof createCanvas === 'function' ? createCanvas(LIVERY_ATLAS.width, rows.length * LIVERY_ATLAS.rowHeight) : null;
   const context = canvas?.getContext?.('2d') ?? null;
   let atlas = null;
@@ -705,6 +715,7 @@ export function createLiveryTextures(three, { createCanvas = null, font = LIVERY
   return {
     palette,
     atlas,
+    cabin,
     rows: rows.length,
     refresh(logos) {
       if (atlas === null) return false;
@@ -714,6 +725,7 @@ export function createLiveryTextures(three, { createCanvas = null, font = LIVERY
     },
     dispose() {
       palette.dispose();
+      cabin.dispose();
       atlas?.dispose();
     },
   };
@@ -721,10 +733,11 @@ export function createLiveryTextures(three, { createCanvas = null, font = LIVERY
 
 /**
  * The uniforms every model material of a layer shares, written before each draw: `occEye`, the eye in the frame of the
- * camera drawing (instancePlan.js: eyeInFrame), and the sky's (aircraft/skyLight.js: createSkyUniforms).
+ * camera drawing (instancePlan.js: eyeInFrame), the sky's (aircraft/skyLight.js: createSkyUniforms) and
+ * `occCabinLight`, how lit the cabins look from outside (cabinPaint.js: cabinLightLevel; 0 by day).
  */
 export function createModelUniforms(three) {
-  return { occEye: { value: new three.Vector3(0, 0, 1e5) }, ...createSkyUniforms(three) };
+  return { occEye: { value: new three.Vector3(0, 0, 1e5) }, occCabinLight: { value: 0 }, ...createSkyUniforms(three) };
 }
 
 /**
@@ -735,10 +748,11 @@ export function createModelUniforms(three) {
  * geometry also carries `liveryPart` (0 the airframe, 1 the gear's legs, 2 its tyres) and its instances `liveryGear`
  * (1 down, 0 up: the gear folds away). `uniforms` the layer's shared ones (createModelUniforms; else the material's
  * own). Lambert is not tone mapped: without a specular term nothing balances Neutral's toe, so it keeps the colours
- * the lights were calibrated for, as the procedural models do.
+ * the lights were calibrated for, as the procedural models do. PR 3: the paint of a `type` with a cabin
+ * (cabinPaint.js) paints its row of the shared cabin texture, stretched from its `spec`'s length to the model's.
  */
 export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', frame = null, textures = null,
-  uniforms = null } = {}) {
+  uniforms = null, type = null, spec = null } = {}) {
   if (!SHADING_TIERS.includes(tier)) throw new RangeError(`No shading tier ${String(tier)}`);
   const look = MODEL_SURFACES[surface];
   if (look === undefined) throw new RangeError(`No model surface ${String(surface)}`);
@@ -755,6 +769,8 @@ export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', fr
     liveryHasAtlas: { value: textures?.atlas ? 1 : 0 },
     liveryRows: { value: textures?.rows ?? 1 },
     liveryEnabled: { value: livery ? 1 : 0 },
+    ...cabinUniforms({ type: livery ? type : null, frame: livery ? frame : null, spec, texture: textures?.cabin ?? null,
+      fallback: textures?.palette ?? null }),
     ...(uniforms ?? createModelUniforms(three)),
   };
   material.userData.liveryUniforms = own;

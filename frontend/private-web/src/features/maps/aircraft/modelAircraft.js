@@ -129,7 +129,7 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
       writeLiveryInstances(three, geometry, { capacity: 1, count: 1, liveries: [livery.id], gear: [1] });
       geometries.push(geometry);
       const material = tier => materialOf(airframeMaterialKey(model, tier),
-        () => createModelMaterial(three, { tier, frame, textures, uniforms }));
+        () => createModelMaterial(three, { tier, frame, textures, uniforms, type: model.code, spec }));
       const mesh = new three.InstancedMesh(geometry, material(shading), 1);
       mesh.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       mesh.name = 'fuselage';

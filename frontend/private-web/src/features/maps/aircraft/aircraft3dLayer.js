@@ -2,6 +2,7 @@ import { OCC_PALETTE, occPaletteFor } from '../../occ-ui/occPalette';
 import { CIVIL_TWILIGHT_DEG, dayPhase } from '../traffic/solar';
 import { buildDetailedAircraft, nextBlinkInMs } from './aircraftDetail';
 import { buildAircraftGeometry, triangleCount, withLiveryZones } from './aircraftGeometry';
+import { cabinLightLevel } from './cabinPaint';
 import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
@@ -588,7 +589,7 @@ export function createAircraft3dLayer({
   // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
   const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
     () => createModelMaterial(three, { tier, frame: modelFrame(model, spec), textures: sharedLiveryTextures(),
-      uniforms: modelUniforms }));
+      uniforms: modelUniforms, type: model.code, spec }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
 
@@ -1634,6 +1635,8 @@ export function createAircraft3dLayer({
     night = lighting.phase !== 'day';
     // Modelos 3D v2: the sky the models reflect, the map's at the same sun (aircraft/skyLight.js).
     writeSkyUniforms(modelUniforms, skyUniforms(sun, skyPalette, { theme }));
+    // Modelos 3D v2 (PR 3): the cabins' windows glow from sunset on (aircraft/cabinPaint.js).
+    modelUniforms.occCabinLight.value = cabinLightLevel(sun);
     // Modelos 3D v2 (PR 2): the shadows cast along this sun, the traffic's written again (the detailed aircraft's are
     // every frame).
     castShadow = sunShadowMatrix(direction);
