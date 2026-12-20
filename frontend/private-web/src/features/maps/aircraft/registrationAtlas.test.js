@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { cabinLayoutFor } from './cabinLayouts';
 import { CABIN_TEXELS, cabinTexels } from './cabinPaint';
-import { createLiveryTextures, createModelMaterial, injectModel, liveryFrame } from './liveryMaterial';
+import {
+  LIVERY_BANDS, createLiveryTextures, createModelMaterial, injectModel, liveryBodyZone, liveryFrame,
+} from './liveryMaterial';
 import { writeLiveryInstances, writeRegistrationSlots } from './modelAircraft';
 import {
   REGISTRATION_ATLAS, REGISTRATION_GLSL, REGISTRATION_LOOK, createRegistrationAtlas, createRegistrationSlots,
@@ -122,6 +124,8 @@ describe('the cells of the atlas', () => {
     expect(atlas.texture).toBeInstanceOf(DataTexture);
     expect([atlas.texture.image.width, atlas.texture.image.height]).toEqual([1024, 1024]);
     expect(atlas.texture.generateMipmaps).toBe(true);
+    // Once on the GPU (three calls onUpdate after an upload), a cell written goes up alone.
+    atlas.texture.onUpdate(atlas.texture);
     const version = atlas.texture.version;
     atlas.update(['ZZ-CMP1', 'N123AB', 'HK4955'], { frame: 1 });
     atlas.update(['ZZ-CMP1', 'N123AB', 'HK4955'], { frame: 1 });
@@ -142,6 +146,31 @@ describe('the cells of the atlas', () => {
     expect(atlas.slotOf('N123AB')).toBe(1);
     // Slot 1 is the second column: its rows start 256 texels in.
     expect(atlas.texture.updateRanges.at(-1).start % (4 * size)).toBe(4 * 256);
+    atlas.dispose();
+  });
+
+  it('uploads the whole atlas to a renderer that has none of it: first, and after a context restored', () => {
+    const atlas = createRegistrationAtlas(THREE_PARTS, { createCanvas: (width, height) => fakeContext(width, height) });
+    // Written before its first upload: no ranges, so that upload carries every cell.
+    atlas.update(['ZZ-CMP1'], { frame: 1 });
+    expect(atlas.texture.updateRanges).toHaveLength(0);
+    atlas.texture.onUpdate(atlas.texture);
+    atlas.update(['ZZ-CMP1', 'N123AB'], { frame: 2 });
+    expect(atlas.texture.updateRanges).toHaveLength(REGISTRATION_ATLAS.cellHeight);
+    // A new renderer (the context restored): its ranges dropped and the atlas uploaded whole, even with a cell written
+    // before that upload; the cells written before keep their slots and their texels.
+    const version = atlas.texture.version;
+    atlas.restart();
+    expect(atlas.texture.updateRanges).toHaveLength(0);
+    expect(atlas.texture.version).toBeGreaterThan(version);
+    atlas.update(['ZZ-CMP1', 'N123AB', 'HK4955'], { frame: 3 });
+    expect(atlas.slotOf('HK4955')).toBe(2);
+    expect(atlas.texture.updateRanges).toHaveLength(0);
+    expect(atlas.texture.image.data[4 * (REGISTRATION_ATLAS.cellHeight - 1) * REGISTRATION_ATLAS.size + 3]).toBe(255);
+    // Up again: a cell goes alone once more.
+    atlas.texture.onUpdate(atlas.texture);
+    atlas.update(['ZZ-CMP1', 'N123AB', 'HK4955', 'PT-MXA'], { frame: 4 });
+    expect(atlas.texture.updateRanges).toHaveLength(REGISTRATION_ATLAS.cellHeight);
     atlas.dispose();
   });
 
@@ -237,6 +266,22 @@ describe('where a point of a model reads in its cell (the shader\'s twin)', () =
 });
 
 describe('the registration in the models\' material', () => {
+  it('takes one ink for all its letters even where they cross a cheatline (the CRJ900\'s)', () => {
+    const place = cabinLayoutFor('CRJ9').registration;
+    const radius = AIRCRAFT_TYPES.CRJ9.fuselageDiaM / 2;
+    const zoneAt = heightM => liveryBodyZone(heightM / radius);
+    // Its letters' bottom and top fall in different zones of the side…
+    const low = zoneAt(place.centreAboveAxisM - place.heightM / 2);
+    const high = zoneAt(place.centreAboveAxisM + place.heightM / 2);
+    expect(low).not.toBe(high);
+    // …and the shader inks them by the zone at their centre alone, the same as liveryZone's on the side.
+    expect(liveryBodyZone(place.centreAboveAxisM / radius)).toBe(zoneAt(place.centreAboveAxisM));
+    expect(liveryBodyZone(LIVERY_BANDS.belly - 0.01)).toBe(3);
+    expect(liveryBodyZone(LIVERY_BANDS.cheatline2 - 0.01)).toBe(1);
+    expect(liveryBodyZone((LIVERY_BANDS.cheatlineLow + LIVERY_BANDS.cheatlineHigh) / 2)).toBe(2);
+    expect(liveryBodyZone(0.5)).toBe(0);
+  });
+
   it('packs every type\'s place in its cabin row', () => {
     const texels = cabinTexels(A320);
     const at = 4 * CABIN_TEXELS.registration;
@@ -257,12 +302,26 @@ describe('the registration in the models\' material', () => {
     expect(shader.vertexShader).toContain('attribute float liveryRegistration;');
     expect(shader.vertexShader).toContain('vLiveryRegistration = liveryEnabled > 0.5 ? liveryRegistration : -1.0;');
     expect(shader.fragmentShader).toContain(REGISTRATION_GLSL);
-    expect(shader.fragmentShader).toContain(`registrationPaint(colour, vLiveryRegistration, p, liveryFin.w, cabinTexel(${
-      CABIN_TEXELS.registration}))`);
+    expect(shader.fragmentShader).toContain(`vec4 place = cabinTexel(${CABIN_TEXELS.registration});`);
+    expect(shader.fragmentShader).toContain('registrationPaint(colour, vLiveryRegistration, p, liveryFin.w, place, under)');
     // No implicit derivatives inside the livery's branches: the atlas is read at an explicit level.
     expect(REGISTRATION_GLSL).toContain('textureLod(occRegistrationAtlas');
     expect(REGISTRATION_GLSL).not.toMatch(/\btexture\(/);
     expect(REGISTRATION_GLSL).toContain('if (slot < -0.5 || place.w < 0.5) return colour;');
+    // One ink for the whole registration: chosen by the paint at its centre's height (liveryBodyZone of the place),
+    // never by the paint under each of its letters.
+    expect(REGISTRATION_GLSL).toContain('vec3 ink = dot(under, vec3(');
+    expect(REGISTRATION_GLSL).not.toContain('dot(colour,');
+    expect(shader.fragmentShader).toContain(
+      'texelFetch(liveryPalette, ivec2(int(liveryBodyZone(place.y / max(liveryFin.w, 0.001))),');
+    // The shader's own direction and flip, the twin's (never mirrored): u toward the tail on the left (x < 0), toward
+    // the nose on the right; v up the side; the cell's rows from the bottom of the atlas, as slotRect lays them.
+    expect(REGISTRATION_GLSL).toContain('float toward = p.x < 0.0 ? 1.0 : -1.0;');
+    expect(REGISTRATION_GLSL).toContain('vec2 cell = vec2(0.5 + toward * (occCabinUv.x - (typeLength - place.x)) / cellW,');
+    expect(REGISTRATION_GLSL).toContain('0.5 + (occCabinUv.y - cabinArc(place.y, radius)) / cellH);');
+    expect(REGISTRATION_GLSL).toContain(`floor(s / ${REGISTRATION_ATLAS.columns}.0) * ${REGISTRATION_ATLAS.cellHeight}.0);`);
+    expect(REGISTRATION_GLSL).toContain(`vec2 uv = (origin + cell * vec2(${REGISTRATION_ATLAS.cellWidth}.0, ${
+      REGISTRATION_ATLAS.cellHeight}.0))`);
     // Lambert paints it too, in the same chain.
     expect(injectModel({ vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader },
       { tier: 'lambert' }).fragmentShader).toContain('registrationPaint(');

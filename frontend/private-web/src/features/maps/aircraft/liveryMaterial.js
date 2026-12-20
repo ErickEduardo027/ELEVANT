@@ -366,6 +366,15 @@ export function liveryZone([x, y, z], frame) {
   if (t > LIVERY_BANDS.cockpitT0 && t < LIVERY_BANDS.cockpitT1 && c > LIVERY_BANDS.cockpitC0 && c < LIVERY_BANDS.cockpitC1) {
     return FIXED_ZONES.cockpit;
   }
+  return liveryBodyZone(c);
+}
+
+/**
+ * The paint zone of the fuselage's side at a height `c` over its axis (a share of its radius): the belly (1), the
+ * second cheatline (3), the first (2) or the body (0); liveryZone's last step. The registration's ink is chosen once,
+ * by the zone at its centre (registrationAtlas.js), so letters across a cheatline keep one ink.
+ */
+export function liveryBodyZone(c) {
   if (c < LIVERY_BANDS.belly) return c > LIVERY_BANDS.cheatline2 ? 3 : 1;
   if (c > LIVERY_BANDS.cheatlineLow && c < LIVERY_BANDS.cheatlineHigh) return 2;
   return 0;
@@ -424,6 +433,12 @@ varying float vLiveryPart;
 varying float vLiveryRegistration;
 ${CABIN_GLSL}
 ${REGISTRATION_GLSL}
+float liveryBodyZone(float c) {
+  if (c < ${f(LIVERY_BANDS.belly)}) return c > ${f(LIVERY_BANDS.cheatline2)} ? 3.0 : 1.0;
+  if (c > ${f(LIVERY_BANDS.cheatlineLow)} && c < ${f(LIVERY_BANDS.cheatlineHigh)}) return 2.0;
+  return 0.0;
+}
+
 float liveryZone(vec3 p) {
   float ax = abs(p.x);
   for (int i = 0; i < ${MAX_ENGINES}; i++) {
@@ -443,9 +458,7 @@ float liveryZone(vec3 p) {
   }
   if (t > ${f(LIVERY_BANDS.cockpitT0)} && t < ${f(LIVERY_BANDS.cockpitT1)} && c > ${f(LIVERY_BANDS.cockpitC0)}
     && c < ${f(LIVERY_BANDS.cockpitC1)}) return ${f(FIXED_ZONES.cockpit)};
-  if (c < ${f(LIVERY_BANDS.belly)}) return c > ${f(LIVERY_BANDS.cheatline2)} ? 3.0 : 1.0;
-  if (c > ${f(LIVERY_BANDS.cheatlineLow)} && c < ${f(LIVERY_BANDS.cheatlineHigh)}) return 2.0;
-  return 0.0;
+  return liveryBodyZone(c);
 }
 
 vec4 liveryLettering(vec3 p, float zone, float row) {
@@ -487,7 +500,11 @@ vec3 liveryColour(vec3 p, float row, float part, out float surface) {
   if (zone < 3.5) {
     colour = cabinPaint(colour, p, liveryFin.w);
     if (cabinRow > -0.5) {
-      colour = registrationPaint(colour, vLiveryRegistration, p, liveryFin.w, cabinTexel(${CABIN_TEXELS.registration}));
+      // One ink for the whole registration: the paint at its centre's height, never the paint under each letter.
+      vec4 place = cabinTexel(${CABIN_TEXELS.registration});
+      vec3 under = texelFetch(liveryPalette, ivec2(int(liveryBodyZone(place.y / max(liveryFin.w, 0.001))),
+        int(row + 0.5)), 0).rgb;
+      colour = registrationPaint(colour, vLiveryRegistration, p, liveryFin.w, place, under);
       occCabinGlass *= 1.0 - occRegistrationCover;
       occCabinGlow *= 1.0 - occRegistrationCover;
     }
@@ -770,10 +787,12 @@ export function createModelUniforms(three) {
  * own). Lambert is not tone mapped: without a specular term nothing balances Neutral's toe, so it keeps the colours
  * the lights were calibrated for, as the procedural models do. PR 3: the paint of a `type` with a cabin
  * (cabinPaint.js) paints its row of the shared cabin texture, stretched from its `spec`'s length to the model's, and the
- * registration of each instance's `liveryRegistration` cell (registrationAtlas.js; −1 none) where the table puts it.
+ * registration of each instance's `liveryRegistration` cell (registrationAtlas.js; −1 none) where the table puts it;
+ * `cabinWindows` false leaves the cabin's windows out (a model whose own glass holds them: modelAircraft.js,
+ * modelHasCabinWindows).
  */
 export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', frame = null, textures = null,
-  uniforms = null, type = null, spec = null } = {}) {
+  uniforms = null, type = null, spec = null, cabinWindows = true } = {}) {
   if (!SHADING_TIERS.includes(tier)) throw new RangeError(`No shading tier ${String(tier)}`);
   const look = MODEL_SURFACES[surface];
   if (look === undefined) throw new RangeError(`No model surface ${String(surface)}`);
@@ -792,7 +811,7 @@ export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', fr
     liveryEnabled: { value: livery ? 1 : 0 },
     occRegistrationAtlas: { value: textures?.registrations?.texture ?? textures?.palette ?? null },
     ...cabinUniforms({ type: livery ? type : null, frame: livery ? frame : null, spec, texture: textures?.cabin ?? null,
-      fallback: textures?.palette ?? null }),
+      fallback: textures?.palette ?? null, windows: cabinWindows }),
     ...(uniforms ?? createModelUniforms(three)),
   };
   material.userData.liveryUniforms = own;

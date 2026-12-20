@@ -1756,6 +1756,8 @@ export function createAircraft3dLayer({
     warmDone = new Set();
     warmWaiting = new Set();
     stopModelWarm();
+    // Modelos 3D v2 (PR 3): the new renderer has none of the registration atlas; its first upload carries it whole.
+    liveryTextures?.registrations?.restart();
     if (renderer !== null) {
       scheduleWarmUp();
       scheduleModelWarm();

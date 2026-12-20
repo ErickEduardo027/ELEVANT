@@ -158,10 +158,12 @@ export function paintRegistrationCell(context, text, { font = REGISTRATION_FONT 
 }
 
 /**
- * The registration atlas of a layer: `{ texture, update(wanted, { frame }), slotOf, used, pending, dispose }`, or null
- * without a 2D canvas (Node: no registration is painted). `texture` a DataTexture (RGBA8, mipmapped) whose alpha is
- * the letters' cover; `update` lends the cells (createRegistrationSlots) and writes the one new registration of the
- * frame, if any, uploading only its cell.
+ * The registration atlas of a layer: `{ texture, update(wanted, { frame }), slotOf, used, pending, restart, dispose }`,
+ * or null without a 2D canvas (Node: no registration is painted). `texture` a DataTexture (RGBA8, mipmapped) whose
+ * alpha is the letters' cover; `update` lends the cells (createRegistrationSlots) and writes the one new registration
+ * of the frame, if any, uploading only its cell once the atlas is on the GPU (before its first upload to a renderer the
+ * whole atlas goes up, every cell written so far with it). `restart()` says a new renderer (a context restored) has
+ * none of it: the next upload carries the whole atlas again, never only the cells written since.
  */
 export function createRegistrationAtlas(three, { createCanvas = null, font = REGISTRATION_FONT } = {}) {
   const { size, cellWidth, cellHeight } = REGISTRATION_ATLAS;
@@ -175,6 +177,13 @@ export function createRegistrationAtlas(three, { createCanvas = null, font = REG
   texture.generateMipmaps = true;
   texture.name = 'occ-registrations';
   texture.needsUpdate = true;
+  // Whether the atlas is on the current renderer's GPU (three r187 calls onUpdate after each upload). Until it is, the
+  // first upload must be the whole atlas: with update ranges three would upload only those rows into a texture it has
+  // just allocated empty (texStorage2D), and the cells written before would never come back.
+  let uploaded = false;
+  texture.onUpdate = () => {
+    uploaded = true;
+  };
   const slots = createRegistrationSlots();
 
   function write(text, slot) {
@@ -191,7 +200,7 @@ export function createRegistrationAtlas(three, { createCanvas = null, font = REG
         data[at + 2] = 255;
         data[at + 3] = pixels[4 * (row * cellWidth + column) + 3];
       }
-      texture.addUpdateRange(start, 4 * cellWidth);
+      if (uploaded) texture.addUpdateRange(start, 4 * cellWidth);
     }
     texture.needsUpdate = true;
   }
@@ -205,6 +214,11 @@ export function createRegistrationAtlas(three, { createCanvas = null, font = REG
     },
     slotOf: slots.slotOf,
     used: slots.used,
+    restart() {
+      uploaded = false;
+      texture.clearUpdateRanges();
+      texture.needsUpdate = true;
+    },
     get pending() {
       return slots.pending;
     },
@@ -251,9 +265,10 @@ const glslColour = hex => `vec3(${linearOf(hex).map(value => value.toFixed(5)).j
 
 /**
  * The registration's GLSL (the same arithmetic as registrationSample): the shared atlas `occRegistrationAtlas`, and
- * `registrationPaint(colour, slot, p, radius, place)`, which paints the letters of the instance's cell `slot` (−1: none)
- * over the colour of a point `p` at the type's `place` (`[fromTailM, centreAboveAxisM, heightM, has]`, the cabin
- * texture's), leaving their cover in `occRegistrationCover`. Needs cabinPaint.js's CABIN_GLSL (occCabinUv, occCabinPx,
+ * `registrationPaint(colour, slot, p, radius, place, under)`, which paints the letters of the instance's cell `slot`
+ * (−1: none) over the colour of a point `p` at the type's `place` (`[fromTailM, centreAboveAxisM, heightM, has]`, the
+ * cabin texture's), in the ink for `under` (the paint at the registration's centre, so one ink for all its letters, as
+ * the procedural aircraft's paintAt), leaving their cover in `occRegistrationCover`. Needs cabinPaint.js's CABIN_GLSL (occCabinUv, occCabinPx,
  * cabinArc, cabinScale) and liveryMaterial.js's liveryBody declared before. The mip level is set from occCabinPx
  * (textureLod), since derivatives are not defined inside the livery's branches.
  */
@@ -261,7 +276,7 @@ export const REGISTRATION_GLSL = `
 uniform sampler2D occRegistrationAtlas;
 float occRegistrationCover = 0.0;
 
-vec3 registrationPaint(vec3 colour, float slot, vec3 p, float radius, vec4 place) {
+vec3 registrationPaint(vec3 colour, float slot, vec3 p, float radius, vec4 place, vec3 under) {
   occRegistrationCover = 0.0;
   if (slot < -0.5 || place.w < 0.5) return colour;
   radius = max(radius, 0.001);
@@ -283,7 +298,7 @@ vec3 registrationPaint(vec3 colour, float slot, vec3 p, float radius, vec4 place
   float texels = max(occCabinPx.x * ${f(REGISTRATION_ATLAS.cellWidth)} / cellW,
     occCabinPx.y * ${f(REGISTRATION_ATLAS.cellHeight)} / cellH);
   float cover = textureLod(occRegistrationAtlas, uv, max(log2(max(texels, 0.0001)), 0.0)).a * show;
-  vec3 ink = dot(colour, vec3(${LUMA.map(f).join(', ')})) > ${f(REGISTRATION_LOOK.threshold)}
+  vec3 ink = dot(under, vec3(${LUMA.map(f).join(', ')})) > ${f(REGISTRATION_LOOK.threshold)}
     ? ${glslColour(REGISTRATION_LOOK.dark)} : ${glslColour(REGISTRATION_LOOK.light)};
   occRegistrationCover = cover;
   return mix(colour, ink, cover);

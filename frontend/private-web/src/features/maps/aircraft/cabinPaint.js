@@ -194,14 +194,17 @@ export function cabinLayoutFromModel(layout, cabin, fuselage, { lengthM } = {}) 
 
 /**
  * The cabin's uniforms of a type's model material: `cabinRow` (its row, −1 none or no texture), `cabinScale` (the
- * model's length over the type's, from the livery frame) and `cabinData` (the shared texture, or `fallback` so the
- * sampler is bound).
+ * model's length over the type's, from the livery frame), `cabinData` (the shared texture, or `fallback` so the
+ * sampler is bound) and `cabinWindows` (1, or 0 with `windows` false: a model whose own glass already holds its cabin
+ * windows, modelAircraft.js: modelHasCabinWindows, gets its doors, exits and joints painted but none of the windows).
  */
-export function cabinUniforms({ type = null, frame = null, spec = null, texture = null, fallback = null } = {}) {
+export function cabinUniforms({ type = null, frame = null, spec = null, texture = null, fallback = null,
+  windows = true } = {}) {
   const row = texture && frame ? cabinRow(type) : -1;
   const modelLength = 2 * (frame?.halfLengthM ?? 0);
   const scale = spec?.lengthM > 0 && modelLength > 0 ? modelLength / spec.lengthM : 1;
-  return { cabinData: { value: texture ?? fallback }, cabinRow: { value: row }, cabinScale: { value: scale } };
+  return { cabinData: { value: texture ?? fallback }, cabinRow: { value: row }, cabinScale: { value: scale },
+    cabinWindows: { value: windows === false ? 0 : 1 } };
 }
 
 /**
@@ -238,10 +241,11 @@ const line = (d, width, aa) => {
 /**
  * The cabin at one point, the same arithmetic as the shader's cabinPaint (CABIN_GLSL), for the tests: `texels` a row
  * (cabinTexels), the point by its `station` from the nose and its `heightM` above the axis on a `side` (L or R) of a
- * fuselage of `radiusM`, a pixel covering `pxM` `[along, around]` metres. Answers `{ glass, rim, seam, joint, door }`
- * (each 0 to 1; `door` the kind of the door the point is on, or null).
+ * fuselage of `radiusM`, a pixel covering `pxM` `[along, around]` metres; `windows` false paints no window (the
+ * cabinWindows uniform at 0). Answers `{ glass, rim, seam, joint, door }` (each 0 to 1; `door` the kind of the door
+ * the point is on, or null).
  */
-export function cabinSample(texels, { station, heightM, side, radiusM, pxM = [0.001, 0.001] }) {
+export function cabinSample(texels, { station, heightM, side, radiusM, pxM = [0.001, 0.001], windows = true }) {
   const texel = i => texels.subarray(4 * i, 4 * i + 4);
   const radius = Math.max(radiusM, 1e-3);
   const uv = [station, arcOf(heightM, radius)];
@@ -272,7 +276,7 @@ export function cabinSample(texels, { station, heightM, side, radiusM, pxM = [0.
   if (doorAt >= 0 && doorD < 0) {
     const code = texel(base + CABIN_LIMITS.doors + doorAt)[0];
     kind = DOOR_KINDS[Math.round(code)] ?? null;
-    if (code < KIND.cargo - 0.5) {
+    if (windows && code < KIND.cargo - 0.5) {
       const overwing = code > KIND.overwing - 0.5;
       const size = overwing ? CABIN_LOOK.overwingWindow : CABIN_LOOK.doorWindow;
       const centre = [door[0], door[1] + (overwing ? 0 : CABIN_LOOK.doorWindowRise * door[3])];
@@ -280,7 +284,7 @@ export function cabinSample(texels, { station, heightM, side, radiusM, pxM = [0.
       glass = fill(wd, aa) * doorShow;
     }
   }
-  for (let i = 0; i < CABIN_LIMITS.runs && i < counts[1]; i += 1) {
+  for (let i = 0; windows && i < CABIN_LIMITS.runs && i < counts[1]; i += 1) {
     const run = texel(base + 2 * CABIN_LIMITS.doors + i);
     const row = texel(ROWS + Math.round(run[2]));
     const centre = arcOf(row[3], radius);
@@ -329,6 +333,7 @@ export const CABIN_GLSL = `
 uniform sampler2D cabinData;
 uniform float cabinRow;
 uniform float cabinScale;
+uniform float cabinWindows;
 uniform float occCabinLight;
 float occCabinGlass = 0.0;
 vec3 occCabinGlow = vec3(0.0);
@@ -394,7 +399,7 @@ vec3 cabinPaint(vec3 colour, vec3 p, float radius) {
   float rim = 0.0;
   if (doorAt >= 0 && doorD < 0.0) {
     float kind = cabinTexel(base + ${CABIN_LIMITS.doors} + doorAt).x;
-    if (kind < ${f(KIND.cargo - 0.5)}) {
+    if (cabinWindows > 0.5 && kind < ${f(KIND.cargo - 0.5)}) {
       bool overwing = kind > ${f(KIND.overwing - 0.5)};
       vec2 size = overwing ? ${vec2(CABIN_LOOK.overwingWindow)} : ${vec2(CABIN_LOOK.doorWindow)};
       vec2 centre = door.xy + vec2(0.0, overwing ? 0.0 : ${f(CABIN_LOOK.doorWindowRise)} * door.w);
@@ -403,7 +408,7 @@ vec3 cabinPaint(vec3 colour, vec3 p, float radius) {
     }
   }
   for (int i = 0; i < ${CABIN_LIMITS.runs}; i++) {
-    if (float(i) >= counts.y) break;
+    if (cabinWindows < 0.5 || float(i) >= counts.y) break;
     vec4 run = cabinTexel(base + ${2 * CABIN_LIMITS.doors} + i);
     vec4 row = cabinTexel(${ROWS} + int(run.z + 0.5));
     float centre = cabinArc(row.w, radius);

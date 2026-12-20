@@ -7,8 +7,8 @@ import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { LIVERIES } from './liveries';
 import { MODEL_PROGRAM_KEYS, MODEL_SURFACES, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
 import {
-  airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, plainMaterialKey,
-  writeLiveryInstances,
+  airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelHasCabinWindows, modelMaterialKey,
+  plainMaterialKey, writeLiveryInstances,
 } from './modelAircraft';
 import { AIRCRAFT_TYPES } from './types';
 
@@ -164,4 +164,28 @@ describe('modelAircraft', () => {
     expect(freed).toBe(own.size);
     textures.dispose();
   }, 30_000);
+
+  it('leaves the painted cabin windows out of an L2 whose own glass holds them, never doubled (Modelos 3D v2, PR 3)', async () => {
+    // The vendored L2 models: some model their cabin windows in their glass, others only the cockpit's.
+    const modelled = ['A319', 'A320', 'A321', 'A20N', 'A21N', 'B752', 'B772', 'B77W', 'B788', 'B789', 'CRJ9'];
+    const cockpitOnly = ['B737', 'B738', 'B739', 'B38M', 'E190', 'A332'];
+    for (const code of [...modelled, ...cockpitOnly]) {
+      const model = await loadModel(code, 'l2');
+      expect(modelHasCabinWindows(model, modelFrame(model, AIRCRAFT_TYPES[code])), code).toBe(modelled.includes(code));
+    }
+    const textures = createLiveryTextures(THREE_PARTS);
+    for (const [code, windows] of [['A320', 0], ['B739', 1]]) {
+      const model = await loadModel(code, 'l2');
+      const airframe = buildModelAirframe(THREE_PARTS, model, { spec: AIRCRAFT_TYPES[code], livery: LIVERIES.CMP, textures });
+      // The doors, exits and joints are still painted: the cabin's row stays, only its windows go.
+      const uniforms = airframe.meshes[0].material.userData.liveryUniforms;
+      expect(uniforms.cabinWindows.value, code).toBe(windows);
+      airframe.dispose();
+    }
+    // The L1 models have no glass: the traffic paints every window.
+    const l1 = await loadModel('A320', 'l1');
+    expect(modelHasCabinWindows(l1, modelFrame(l1, AIRCRAFT_TYPES.A320))).toBe(false);
+    expect(modelHasCabinWindows(null, null)).toBe(false);
+    textures.dispose();
+  }, 120_000);
 });

@@ -14,6 +14,44 @@ const PLAIN_SURFACES = Object.freeze(['glass', 'dark']);
 // One livery frame per loaded model: its positions do not change.
 const frames = new WeakMap();
 
+// Modelos 3D v2 (PR 3): whether an L2 model's glass already holds its cabin windows, per loaded model.
+const cabinGlass = new WeakMap();
+
+/**
+ * When a model's own glass counts as cabin windows (modelHasCabinWindows): at least `minVertices` of its vertices on
+ * the fuselage's sides (between `sideShare` and `outsideShare` of its half width from the middle, within its radius of
+ * the axis) more than `behindShare` of its length behind the nose, where only a cockpit's glass never reaches.
+ */
+export const CABIN_GLASS = Object.freeze({ behindShare: 0.25, sideShare: 0.5, outsideShare: 1.2, minVertices: 48 });
+
+/**
+ * Whether a loaded model's own `glass` part already holds its cabin windows (some vendored L2 models model them, the
+ * A320 family's, the 757's, 777's, 787's and CRJ900's; others only the cockpit's): then the cabin painted by the
+ * models' shader (cabinPaint.js) leaves its windows out and paints only the doors, the exits and the joints, so the
+ * windows are never doubled. `frame` its livery frame (modelFrame). Read once per model.
+ */
+export function modelHasCabinWindows(model, frame) {
+  if (model == null || frame == null) return false;
+  let answer = cabinGlass.get(model);
+  if (answer !== undefined) return answer;
+  const glass = (model.parts ?? []).find(part => part.name === 'glass')?.geometry?.getAttribute?.('position') ?? null;
+  let count = 0;
+  if (glass !== null) {
+    const behind = frame.yMinM + 2 * frame.halfLengthM * (1 - CABIN_GLASS.behindShare);
+    const inner = CABIN_GLASS.sideShare * frame.halfWidthM;
+    const outer = CABIN_GLASS.outsideShare * frame.halfWidthM;
+    for (let i = 0; i < glass.count; i += 1) {
+      const ax = Math.abs(glass.getX(i));
+      if (glass.getY(i) < behind && ax > inner && ax < outer && Math.abs(glass.getZ(i) - frame.axisZM) < frame.radiusM) {
+        count += 1;
+      }
+    }
+  }
+  answer = count >= CABIN_GLASS.minVertices;
+  cabinGlass.set(model, answer);
+  return answer;
+}
+
 /** The livery frame (aircraft/liveryMaterial.js: liveryFrame) of a loaded model, read once. */
 export function modelFrame(model, spec) {
   let frame = frames.get(model);
@@ -159,7 +197,8 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
       geometries.push(geometry);
       bodyGeometry = geometry;
       const material = tier => materialOf(airframeMaterialKey(model, tier),
-        () => createModelMaterial(three, { tier, frame, textures, uniforms, type: model.code, spec }));
+        () => createModelMaterial(three, { tier, frame, textures, uniforms, type: model.code, spec,
+          cabinWindows: !modelHasCabinWindows(model, frame) }));
       const mesh = new three.InstancedMesh(geometry, material(shading), 1);
       mesh.instanceMatrix.array.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       mesh.name = 'fuselage';

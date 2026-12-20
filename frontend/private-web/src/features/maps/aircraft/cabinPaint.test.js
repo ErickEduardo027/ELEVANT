@@ -146,6 +146,22 @@ describe('the cabin\'s distances (cabinSample, the shader\'s twin)', () => {
       pxM: CLOSE }).door).toBeNull();
   });
 
+  it('without its windows (a model whose own glass holds them) keeps the doors, seams and joints, no glass', () => {
+    const plain = { windows: false };
+    for (const station of centres.slice(0, 5)) expect(sample(station, row.centreAboveAxisM, plain).glass).toBe(0);
+    const door = doorsOnSide(A320, 'R')[0];
+    const high = sample(door.fromNoseM, door.centreAboveAxisM + (CABIN_LOOK.doorWindowRise * door.heightM) / 2, plain);
+    expect(high).toMatchObject({ door: 'pax', glass: 0 });
+    expect(sample(door.fromNoseM + door.widthM / 2, door.centreAboveAxisM, plain).seam).toBeGreaterThan(0.9);
+    const exit = doorsOnSide(A320, 'R').find(item => item.kind === 'overwing');
+    expect(sample(exit.fromNoseM, exit.centreAboveAxisM, plain)).toMatchObject({ door: 'overwing', glass: 0 });
+    const [, , , origin] = texel(A320_TEXELS, CABIN_TEXELS.header);
+    expect(sample(origin + 2 * row.pitchM * CABIN_LOOK.jointFrames, 0, plain).joint).toBeGreaterThan(0.5);
+    expect(cabinUniforms({ type: 'A320', frame: { halfLengthM: 19 }, texture: 'cabin', windows: false }).cabinWindows.value)
+      .toBe(0);
+    expect(cabinUniforms({ type: 'A320', frame: { halfLengthM: 19 }, texture: 'cabin' }).cabinWindows.value).toBe(1);
+  });
+
   it('never puts a cabin window on a door, in any type, on either side', () => {
     for (const type of CABIN_TYPES) {
       const layout = cabinLayoutFor(type);
@@ -228,6 +244,10 @@ describe('the cabin in the models\' shader', () => {
     expect(CABIN_GLSL).toContain(`for (int i = 0; i < ${CABIN_LIMITS.doors}; i++)`);
     expect(CABIN_GLSL).toContain(`for (int i = 0; i < ${CABIN_LIMITS.runs}; i++)`);
     expect(CABIN_GLSL).toContain(`int base = ${CABIN_TEXELS.side0} + side * ${CABIN_TEXELS.block};`);
+    // A model whose own glass holds the windows (cabinWindows 0): no window run, no window in a door.
+    expect(CABIN_GLSL).toContain('uniform float cabinWindows;');
+    expect(CABIN_GLSL).toContain('if (cabinWindows < 0.5 || float(i) >= counts.y) break;');
+    expect(CABIN_GLSL).toContain('if (cabinWindows > 0.5 && kind < ');
     // The derivatives at the top of main, before any branch; the antialiasing by fwidth.
     expect(CABIN_COORDS).toContain('occCabinPx = fwidth(occCabinUv);');
     // No reserved word of GLSL ES 3.0 as a name.
