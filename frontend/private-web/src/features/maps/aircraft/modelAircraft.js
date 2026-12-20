@@ -1,7 +1,9 @@
 import { buildGearGeometry } from './aircraftDetail';
-import { createModelMaterial, liveryRow } from './liveryMaterial';
-import { DETAIL_THREE_ATTRIBUTE, SURFACE, encodeDetail, liveryFrameOf } from './modelContract';
+import { createUndersideProbe } from './gearAnchor';
+import { APP_GEAR_CHROME_ZONE, createModelMaterial, liveryRow } from './liveryMaterial';
+import { DETAIL_THREE_ATTRIBUTE, SURFACE, ZONE_HINT, encodeDetail, liveryFrameOf } from './modelContract';
 import { SPIN_PHASE_WRAP_S, buildPartTexture, partTextureOf } from './partsTexture';
+import { AIRCRAFT_TYPES } from './types';
 
 // The 3D models of the types (aircraft/gltfModels.js) made ready to draw: the L1 model as the geometry of an instanced
 // mesh, the L2 model (or the L1 while it loads) as the airframe of the detailed aircraft (aircraft/aircraftDetail.js:
@@ -71,15 +73,51 @@ function ownCopy(three, model) {
   return geometry;
 }
 
+// The surfaces and zones of a model's mesh that a gear never hangs from: its moving parts (_detail y), its own gear,
+// lenses and fans, and its engines, pylons and propellers.
+const NOT_HUNG_FROM = Object.freeze({
+  surfaces: new Set([SURFACE.gear, SURFACE.tyre, SURFACE.lens, SURFACE.fan]),
+  zones: new Set([ZONE_HINT.engine, ZONE_HINT.pylon, ZONE_HINT.propeller]),
+});
+
+// What modelUndersides answered, per loaded model and points asked.
+const undersides = new WeakMap();
+
+/**
+ * The undersides of a loaded model straight above `points` (gearAnchor.js: createUndersideProbe), measured on its own
+ * rigid airframe (no moving part, gear, lens, fan, engine, pylon or propeller): where the app's gear hangs from it
+ * (Modelos 3D v2, PR 4). One pass over its triangles the first time a set of points is asked; then remembered.
+ */
+export function modelUndersides(model, points) {
+  let answers = undersides.get(model);
+  if (answers === undefined) {
+    answers = new Map();
+    undersides.set(model, answers);
+  }
+  const key = JSON.stringify(points.map(({ x, y, above = null }) => [x, y, above]));
+  let found = answers.get(key);
+  if (found === undefined) {
+    const detail = model.geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
+    const keep = vertex => detail.getY(vertex) === 0 && !NOT_HUNG_FROM.surfaces.has(detail.getZ(vertex))
+      && !NOT_HUNG_FROM.zones.has(detail.getW(vertex));
+    const probe = createUndersideProbe([{ position: model.geometry.getAttribute('position'),
+      index: model.geometry.getIndex(), keep }]);
+    found = Object.freeze(probe(points));
+    answers.set(key, found);
+  }
+  return [...found];
+}
+
 // A copy of a geometry of the app's gear, indexed, with only positions, normals and the `_detail` of its `surface`
-// (rigid, open, no zone).
-function gearPiece(three, geometry, surface) {
+// (rigid, open; `zone` APP_GEAR_CHROME_ZONE for its chrome pistons, which the material folds with the gear).
+function gearPiece(three, geometry, surface, zone = 0) {
   const count = geometry.getAttribute('position').count;
   const piece = new three.BufferGeometry();
   piece.setAttribute('position', geometry.getAttribute('position').clone());
   piece.setAttribute('normal', geometry.getAttribute('normal').clone());
   const bytes = new Uint8Array(4 * count);
   const detail = encodeDetail({ surface });
+  detail[3] = zone;
   for (let at = 0; at < count; at += 1) bytes.set(detail, 4 * at);
   piece.setAttribute(DETAIL_THREE_ATTRIBUTE, new three.BufferAttribute(bytes, 4, false));
   const index = geometry.getIndex();
@@ -88,19 +126,41 @@ function gearPiece(three, geometry, surface) {
 }
 
 /**
+ * The app's gear for a loaded model whose entry says gear "app" (aircraftDetail.js: buildGearGeometry), each leg
+ * anchored to the model's own wing or belly (modelUndersides): `{ metal, chrome, tyres, legs, … }`, or null.
+ */
+export function modelAppGear(three, model, spec, code = null) {
+  return buildGearGeometry(three, spec, code, { underside: points => modelUndersides(model, points) });
+}
+
+/**
+ * Measures, once, where the app's gear hangs from a loaded model whose entry says gear "app" (modelUndersides of its
+ * legs and braces, remembered with the model), so drawing it later only builds its geometry: the loader calls it in an
+ * idle task of its own (gltfModels.js). Answers whether it measured.
+ */
+export function measureAppGear(three, model) {
+  const spec = AIRCRAFT_TYPES[model?.code];
+  if (model?.entry?.gear !== 'app' || spec === undefined) return false;
+  const gear = modelAppGear(three, model, spec, model.code);
+  if (gear === null) return false;
+  for (const part of [gear.metal, gear.chrome, gear.tyres]) part.dispose();
+  return true;
+}
+
+/**
  * The geometry of a type's L1 model for its instanced mesh: the model's own (indexed: positions, normals and
- * `_detail`) and, only when its manifest entry says gear "app", the app's gear (aircraftDetail.js: buildGearGeometry)
- * merged in as rigid gear and tyre surfaces, which the material folds away for an instance whose gear is up
- * (createModelMaterial: appGear). A new geometry the caller owns.
+ * `_detail`) and, only when its manifest entry says gear "app", the app's gear (modelAppGear, anchored to the model)
+ * merged in as rigid gear, metal (its chrome pistons) and tyre surfaces, which the material folds away for an instance
+ * whose gear is up (createModelMaterial: appGear). A new geometry the caller owns.
  */
 export function instancedModelGeometry(three, model, spec, code = null) {
   const airframe = ownCopy(three, model);
   if (model.entry?.gear !== 'app') return airframe;
-  const gear = buildGearGeometry(three, spec, code);
+  const gear = modelAppGear(three, model, spec, code);
   if (gear === null) return airframe;
-  const pieces = [gearPiece(three, gear.metal, SURFACE.gear), gearPiece(three, gear.tyres, SURFACE.tyre)];
-  gear.metal.dispose();
-  gear.tyres.dispose();
+  const pieces = [gearPiece(three, gear.metal, SURFACE.gear),
+    gearPiece(three, gear.chrome, SURFACE.metal, APP_GEAR_CHROME_ZONE), gearPiece(three, gear.tyres, SURFACE.tyre)];
+  for (const part of [gear.metal, gear.chrome, gear.tyres]) part.dispose();
   const merged = three.mergeGeometries([airframe, ...pieces], false);
   airframe.dispose();
   for (const piece of pieces) piece.dispose();
@@ -313,6 +373,8 @@ export function buildModelAirframe(three, model, { spec, livery, textures, mater
     meshes: [mesh],
     frame,
     gear: model.entry?.gear === 'model' ? 'model' : 'app',
+    // Modelos 3D v2 (PR 4): where the app's gear hangs from this model (aircraftDetail.js anchors its legs to it).
+    underside: points => modelUndersides(model, points),
     spins: modelSpins(model),
     lights: Array.isArray(model.extras?.lights) ? model.extras.lights : [],
     shading,

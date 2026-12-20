@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { LIVERIES } from './liveries';
-import { MODEL_PROGRAM_KEYS, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
+import { APP_GEAR_CHROME_ZONE, MODEL_PROGRAM_KEYS, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
 import {
-  GROUND_BIT, INSTANCE_REST, LIGHT_BITS, airframeMaterialKey, createSpinPhases, modelPartsTexture, modelSpins, buildModelAirframe, instancedModelGeometry, lightBits, modelFrame,
+  GROUND_BIT, INSTANCE_REST, LIGHT_BITS, airframeMaterialKey, modelAppGear, modelUndersides, createSpinPhases, modelPartsTexture, modelSpins, buildModelAirframe, instancedModelGeometry, lightBits, modelFrame,
   modelHasAppGear, modelHasCabinWindows, modelMaterialKey, writeInstanceState, writeRegistrationSlots,
 } from './modelAircraft';
 import { DETAIL_THREE_ATTRIBUTE, SURFACE, liveryFrameOf } from './modelContract';
@@ -82,6 +82,59 @@ describe('modelAircraft', () => {
     expect(model.geometry.getAttribute('position').count).toBe(model.vertices);
     expect(geometry.getAttribute('position').array).not.toBe(model.geometry.getAttribute('position').array);
     geometry.dispose();
+  }, 30_000);
+
+  // Modelos 3D v2 (PR 4): the app's gear hangs from the model's own wing and belly, never from the procedural wing
+  // estimated from the type's dimensions, so no leg floats under a real model.
+  it('anchors the top of every leg of the app\'s gear within 5 cm of the model\'s own mesh, for every type and level with gear "app"', async () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'models/aircraft/manifest.json'), 'utf8'));
+    const appTypes = Object.entries(manifest.aircraft).filter(([, entry]) => entry.gear === 'app');
+    expect(appTypes.length).toBeGreaterThan(10);
+    const material = new THREE_PARTS.MeshBasicMaterial({ side: THREE_PARTS.DoubleSide });
+    for (const [code, entry] of appTypes) {
+      for (const level of Object.keys(entry.files)) {
+        const model = await loadModel(code, level);
+        const gear = modelAppGear(THREE_PARTS, model, AIRCRAFT_TYPES[code], code);
+        const mesh = new THREE_PARTS.Mesh(model.geometry, material);
+        const raycaster = new THREE_PARTS.Raycaster();
+        expect(gear.legs.map(leg => leg.kind)).toContain('nose');
+        expect(gear.legs.map(leg => leg.kind)).toContain('main');
+        for (const leg of gear.legs) {
+          expect(leg.anchored, `${code} ${level} ${leg.kind}`).toBe(true);
+          for (const side of leg.x === 0 ? [1] : [-1, 1]) {
+            // The model straight above the leg, from the height of its wheels up: its first surface is where the leg
+            // ends.
+            raycaster.set(new THREE_PARTS.Vector3(side * leg.x, leg.y, 0.05), new THREE_PARTS.Vector3(0, 0, 1));
+            const hits = raycaster.intersectObject(mesh, false);
+            expect(hits.length, `${code} ${level} ${leg.kind} ${side}`).toBeGreaterThan(0);
+            const surface = Math.min(...hits.map(hit => hit.point.z));
+            expect(Math.abs(leg.top - surface), `${code} ${level} ${leg.kind} ${side}`).toBeLessThan(0.05);
+          }
+        }
+        for (const part of [gear.metal, gear.chrome, gear.tyres]) part.dispose();
+      }
+    }
+    material.dispose();
+  }, 120_000);
+
+  it('gives the app\'s gear chrome pistons (metal of the zone the material folds with the gear) and hub discs', async () => {
+    const model = await loadModel('B738', 'l1');
+    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.B738, 'B738');
+    const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
+    let chrome = 0;
+    for (let at = model.vertices; at < detail.count; at += 1) {
+      if (detail.getZ(at) === SURFACE.metal) {
+        expect(detail.getW(at)).toBe(APP_GEAR_CHROME_ZONE);
+        chrome += 1;
+      }
+    }
+    expect(chrome).toBeGreaterThan(0);
+    // No vertex of the model itself carries the chrome's zone.
+    for (let at = 0; at < model.vertices; at += 1) expect(detail.getW(at)).not.toBe(APP_GEAR_CHROME_ZONE);
+    geometry.dispose();
+    // The measurement is remembered with the model: asked again, the same answers.
+    const points = [{ x: 3, y: 0, above: 0.5 }];
+    expect(modelUndersides(model, points)).toEqual(modelUndersides(model, points));
   }, 30_000);
 
   it('keeps the model alone when its entry says gear "model" (the A320\'s gear is its own moving parts)', async () => {

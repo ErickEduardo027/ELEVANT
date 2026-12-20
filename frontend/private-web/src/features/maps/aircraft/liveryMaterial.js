@@ -48,6 +48,12 @@ export const MODEL_SURFACES = Object.freeze({
   fan: Object.freeze({ roughness: 0.4, metalness: 0.7, color: '#3a3f45' }),
 });
 
+/**
+ * The zone (_DETAIL w) of the app's gear's chrome pistons (modelAircraft.js: instancedModelGeometry), a metal surface
+ * that folds away with the gear (VERTEX_BODY): beyond the contract's zones (ZONE_HINT), so no model's file has it.
+ */
+export const APP_GEAR_CHROME_ZONE = 255;
+
 // The class of each surface in the shader (occSurface): the contract's _DETAIL z, in its order.
 const SURFACE_CLASS = SURFACE;
 const SURFACE_NAMES = Object.keys(SURFACE).sort((a, b) => SURFACE[a] - SURFACE[b]);
@@ -602,7 +608,8 @@ varying float vLiveryRegistration;
 ${PARTS_GLSL}`;
 
 // The app's own gear (merged into a model whose manifest entry says gear "app": `occAppGear` 1), rigid gear and tyre
-// surfaces, folds to a point while its instance's gear is up: its triangles draw nothing. A material without a frame
+// surfaces and its chrome pistons (metal of the zone APP_GEAR_CHROME_ZONE), folds to a point while its instance's gear
+// is up: its triangles draw nothing. A material without a frame
 // (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y) takes its pose
 // (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by occMisc), after the
 // livery read its place, so the paint moves with the part; the normal took the same pose at <beginnormal_vertex>.
@@ -611,8 +618,9 @@ vLiveryPos = transformed;
 vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;
 vOccDetail = _detail;
 vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;
-if (occAppGear > 0.5 && _detail.y < 0.5 && _detail.z > ${f(SURFACE.gear - 0.5)} && _detail.z < ${f(SURFACE.tyre + 0.5)}
-  && occState.x < 0.5) transformed = vec3(0.0);
+if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${f(SURFACE.gear - 0.5)}
+  && _detail.z < ${f(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${f(SURFACE.metal)}) < 0.5
+  && _detail.w > ${f(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);
 ${PARTS_BEGIN_GLSL}`;
 
 // Modelos 3D v2: three puts the eye at the origin of the view (vViewPosition = − mvPosition), but the layer's camera

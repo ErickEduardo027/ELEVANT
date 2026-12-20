@@ -1,4 +1,4 @@
-import { Box3, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
@@ -84,6 +84,27 @@ describe('the detailed 3D aircraft (CN-30)', () => {
       return box.max.z / AIRCRAFT_TYPES[code].spanM;
     };
     expect(tipTop('A320')).toBeGreaterThan(tipTop('BCS3') + 0.04);
+  });
+
+  // Modelos 3D v2 (PR 4): the procedural aircraft's gear hangs from its own wing and fuselage too, measured on their
+  // meshes: no leg floats under the wing.
+  it.each(AIRLINERS)('%s hangs every leg of its gear from its own wing or fuselage, within 5 cm', code => {
+    const model = build(code);
+    expect(model.gearLegs.length).toBeGreaterThanOrEqual(2);
+    expect(meshNamed(model, 'gear-piston')).not.toBeNull();
+    model.object.updateMatrixWorld(true);
+    const surfaces = ['wing', 'fuselage'].map(name => meshNamed(model, name));
+    const raycaster = new Raycaster();
+    for (const leg of model.gearLegs) {
+      expect(leg.anchored, `${code} ${leg.kind}`).toBe(true);
+      for (const side of leg.x === 0 ? [1] : [-1, 1]) {
+        raycaster.set(new Vector3(side * leg.x, leg.y, 0.05), new Vector3(0, 0, 1));
+        const hits = raycaster.intersectObjects(surfaces, false);
+        expect(hits.length, `${code} ${leg.kind} ${side}`).toBeGreaterThan(0);
+        const surface = Math.min(...hits.map(hit => hit.point.z));
+        expect(Math.abs(leg.top - surface), `${code} ${leg.kind} ${side}`).toBeLessThan(0.05);
+      }
+    }
   });
 
   it('shows or hides its gear, blinks its beacons and strobes and turns its propellers', () => {

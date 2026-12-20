@@ -1,6 +1,7 @@
 import { TUBE_FRAMES, buildAircraftGeometry } from './aircraftGeometry';
 import { cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
 import { CABIN_LOOK } from './cabinPaint';
+import { GEAR_TOP_INSET_M, anchorLegs, createUndersideProbe } from './gearAnchor';
 import { liveryName } from './liveries';
 import { REGISTRATION_ATLAS, REGISTRATION_FONT, normalizeRegistration, registrationInkOn } from './registrationAtlas';
 import { fuselageHalfWidth, fuselageProfile, nacelles, tailplanePlanform, wingPlanform } from './silhouette';
@@ -474,71 +475,170 @@ function propellerGeometry(three, { blades, radius }) {
   return three.mergeGeometries(parts, false);
 }
 
-// The landing gear: the nose leg with two wheels and the main legs, on bogies for a wide body, each wheel on the ground.
-function gearParts(three, spec, air, wing, code) {
-  const { frame, D, L, top } = air;
+// The gear's proportions, from the type's dimensions (fuselage diameter D and the main wheel's radius r): the lowest a
+// leg's top may be (over its wheel's radius: the axle under the surface it hangs from, as a high wing's sponson), the
+// shock absorber's body and its chrome piston (the piston's share of the leg below the body), the side stay's and the
+// drag brace's radius and where they leave the leg, the hub's disc on each wheel and the axle.
+export const GEAR_LOOK = Object.freeze({
+  above: 1.4, strut: 0.045, strutMinM: 0.1, noseStrut: 0.75, piston: 0.6, pistonShare: 0.42, brace: 0.42, braceAt: 0.66,
+  braceReach: 0.55, hub: 0.58, axle: 0.38, tyreWidth: 0.32, tyreWidthM: 0.1,
+});
+
+// The places a leg may move to when it is anchored to the mesh it hangs from (gearAnchor.js: anchorLegs), nearest
+// first: its own, then a little fore and aft, then step by step toward `rootX` (the wing's root over the wheel well).
+function legCandidates({ x, y, rootX = x, spanY, yAt = () => y }) {
+  const offsets = [0, -0.08, 0.08, -0.16, 0.16, -0.25, 0.25];
+  const xs = rootX < x ? [0, 0.25, 0.5, 0.75, 1].map(share => x + (rootX - x) * share) : [x];
+  return xs.flatMap(at => offsets.map(offset => [at, yAt(at) + offset * spanY]));
+}
+
+// The legs of the gear where the type's dimensions put them: the nose leg on the axis, the main legs (the right one;
+// mirrored) under the wing or under the fuselage (a high wing), the body gear of a 747 or an A380, each with its
+// wheels' radius, its procedural top and what anchorLegs needs to move it under a real mesh.
+function gearLegs(spec, air, wing) {
+  const { frame, D, L, R, top } = air;
   const wide = isWide(spec);
   const main = clamp((wide ? WHEEL.wide : WHEEL.narrow) * D, WHEEL.minM, WHEEL.maxM);
   const nose = main * WHEEL.nose;
-  const metal = [];
-  const tyres = [];
-  const wheel = (x, y, radius) => tyres.push(cylinder(three, { radius, length: 0.32 * radius + 0.1, x, y, z: radius,
-    axis: 'x', segments: SEGMENTS.wheel }));
-  // The nose leg.
-  const noseY = top - frame.noseGear * L;
-  const noseTop = air.floorAt(noseY) + 0.05 * D;
-  metal.push(cylinder(three, { radius: 0.03 * D + 0.03, length: noseTop - nose, y: noseY, z: (noseTop + nose) / 2,
-    axis: 'z', segments: 10 }));
-  for (const side of [-1, 1]) wheel(side * (0.045 * D + 0.1), noseY, nose);
-  // The main legs, under the wing or under the fuselage (a high wing).
   const legs = [];
+  const noseY = top - frame.noseGear * L;
+  legs.push({ kind: 'nose', x: 0, y: noseY, top: air.floorAt(noseY) + 0.05 * D, wheel: nose,
+    candidates: legCandidates({ x: 0, y: noseY, spanY: 0.25 * L }), above: GEAR_LOOK.above * nose, below: air.axisAt(noseY) });
   if (typeof frame.mainGear === 'number') {
     const x = frame.mainGear * (spec.spanM / 2);
-    const y = wing.leadingAt(x) - 0.62 * wing.chordAt(x);
-    legs.push({ x, y, top: wing.undersideAt(x) + 0.05 * D });
+    const yAt = at => wing.leadingAt(at) - 0.62 * wing.chordAt(at);
+    const rootX = Math.min(x, R + 0.5 * main + 0.25);
+    legs.push({ kind: 'main', x, y: yAt(x), top: wing.undersideAt(x) + 0.05 * D, wheel: main,
+      candidates: legCandidates({ x, y: yAt(x), rootX, spanY: wing.chordAt(x), yAt }), above: GEAR_LOOK.above * main,
+      below: air.axisAt(yAt(x)) });
   } else {
     const y = -0.04 * L;
-    legs.push({ x: 0.75 * air.R, y, top: air.floorAt(y) + 0.1 * D });
+    legs.push({ kind: 'main', x: 0.75 * R, y, top: air.floorAt(y) + 0.1 * D, wheel: main,
+      candidates: legCandidates({ x: 0.75 * R, y, rootX: 0.45 * R, spanY: 0.25 * L }), above: GEAR_LOOK.above * main,
+      below: air.axisAt(y) });
   }
   if (spec.family === 'quadUnderwing') {
     // The body gear of a 747 or an A380, under the fuselage behind the wing gear.
-    legs.push({ x: 0.28 * D, y: legs[0].y - 0.06 * L, top: air.floorAt(legs[0].y) + 0.05 * D });
+    const y = legs[1].y - 0.06 * L;
+    legs.push({ kind: 'body', x: 0.28 * D, y, top: air.floorAt(legs[1].y) + 0.05 * D, wheel: main,
+      candidates: legCandidates({ x: 0.28 * D, y, spanY: 0.25 * L }), above: GEAR_LOOK.above * main, below: air.axisAt(y) });
   }
+  return { legs, main };
+}
+
+// A round strut from point `a` to point `b` (`[x, y, z]` each) of `radius`.
+function strut(three, a, b, radius, segments = 10) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const length = Math.hypot(...d);
+  const axis = d.map(value => value / length);
+  const ref = Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  const side = cross(ref, axis);
+  const sideLength = Math.hypot(...side);
+  const across = side.map(value => value / sideLength);
+  const up = cross(across, axis);
+  const geometry = new three.CylinderGeometry(radius, radius, length, segments, 1, false);
+  const basis = new three.Matrix4().makeBasis(new three.Vector3(...across), new three.Vector3(...axis),
+    new three.Vector3(...up));
+  basis.setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  geometry.applyMatrix4(basis);
+  return flat(three, geometry);
+}
+
+// The landing gear: the nose leg with two wheels and the main legs, on bogies for a wide body, each wheel on the
+// ground. Modelos 3D v2 (PR 4): given `underside` (gearAnchor.js: a probe of the mesh it hangs from, the type's 3D model
+// or the procedural wing and fuselage), each leg's top is anchored to that mesh straight above it, moved toward the
+// wing's root where the real wing is not above its own place, and its side stay (the main legs) or drag brace (the
+// nose leg) reaches the mesh too. Each leg is a shock absorber's body with its chrome piston below; each wheel has its
+// hub's disc. `{ metal, chrome, tyres, mainWheelM, pivotY, legs }`: `legs` where each leg stands (`{ kind, x, y, top,
+// underside, anchored }`, the right side's) for the tests.
+function gearParts(three, spec, air, wing, code, underside = null) {
+  const { D } = air;
+  const layout = gearLegs(spec, air, wing);
+  const { main } = layout;
+  const legs = underside === null ? layout.legs.map(leg => ({ ...leg, anchored: false }))
+    : anchorLegs(layout.legs, underside);
+  const strutRadius = Math.max(GEAR_LOOK.strutMinM, GEAR_LOOK.strut * D);
+  // The braces' upper ends: inboard of a main leg (toward the fuselage), ahead of the nose leg; on the mesh when there
+  // is one, else at the leg's own top.
+  const braces = legs.map(leg => {
+    const h = leg.top - leg.wheel;
+    const at = leg.wheel + GEAR_LOOK.braceAt * h;
+    const reach = clamp(GEAR_LOOK.braceReach * h, 0.3, leg.kind === 'nose' ? 0.05 * air.L : Math.max(0.3, 0.6 * leg.x));
+    const end = leg.kind === 'nose' ? [leg.x, leg.y + reach] : [leg.x - reach, leg.y];
+    return { from: at, end, top: leg.top };
+  });
+  if (underside !== null) {
+    const found = underside(braces.map(brace => ({ x: brace.end[0], y: brace.end[1], above: brace.from + 0.05 })));
+    braces.forEach((brace, at) => {
+      if (found[at] !== null && found[at] <= brace.top + 0.5) brace.top = found[at] + GEAR_TOP_INSET_M;
+    });
+  }
+  const metal = [];
+  const chrome = [];
+  const tyres = [];
+  const wheel = (x, y, radius) => {
+    const width = GEAR_LOOK.tyreWidth * radius + GEAR_LOOK.tyreWidthM;
+    tyres.push(cylinder(three, { radius, length: width, x, y, z: radius, axis: 'x', segments: SEGMENTS.wheel }));
+    metal.push(cylinder(three, { radius: GEAR_LOOK.hub * radius, length: width + 0.03, x, y, z: radius, axis: 'x',
+      segments: SEGMENTS.wheel }));
+  };
   const wheels = mainWheelsOf(code, spec);
-  for (const leg of legs) {
-    for (const side of [-1, 1]) {
+  legs.forEach((leg, at) => {
+    const isNose = leg.kind === 'nose';
+    const radius = isNose ? GEAR_LOOK.noseStrut * strutRadius : strutRadius;
+    const rows = isNose ? 1 : wheels / 2;
+    const pitch = 2.3 * main;
+    const brace = braces[at];
+    for (const side of isNose ? [1] : [-1, 1]) {
       const x = side * leg.x;
-      metal.push(cylinder(three, { radius: 0.035 * D + 0.04, length: leg.top - main, x, y: leg.y, z: (leg.top + main) / 2,
-        axis: 'z', segments: 10 }));
-      const rows = wheels / 2;
-      const pitch = 2.3 * main;
+      const r = leg.wheel;
+      const h = leg.top - r;
+      const split = r + GEAR_LOOK.pistonShare * h;
+      // The shock absorber's body from the top, its chrome piston down to the axle (or the bogie's beam).
+      metal.push(cylinder(three, { radius, length: leg.top - split, x, y: leg.y, z: (leg.top + split) / 2, axis: 'z',
+        segments: 12 }));
+      chrome.push(cylinder(three, { radius: GEAR_LOOK.piston * radius, length: split + 0.08 - r, x, y: leg.y,
+        z: (split + 0.08 + r) / 2, axis: 'z', segments: 12 }));
+      // Its side stay (a main leg, toward the fuselage) or its drag brace (the nose leg, forward).
+      const endX = isNose ? brace.end[0] : side * brace.end[0];
+      metal.push(strut(three, [x, leg.y, brace.from], [endX, brace.end[1], brace.top], GEAR_LOOK.brace * radius, 8));
+      // The wheels, on an axle; a bogie's beam under a wide body's leg.
+      const across = isNose ? 0.045 * D + 0.1 : 0.28 * main + 0.12;
       for (let row = 0; row < rows; row += 1) {
         const y = leg.y + (row - (rows - 1) / 2) * pitch;
-        for (const across of [-1, 1]) wheel(x + across * (0.28 * main + 0.12), y, main);
+        for (const way of [-1, 1]) wheel(x + way * across, y, r);
+        metal.push(cylinder(three, { radius: GEAR_LOOK.axle * radius, length: 2 * across, x, y, z: r, axis: 'x',
+          segments: 8 }));
       }
       if (rows > 1) {
         metal.push(box(three, { width: 0.12, depth: (rows - 1) * pitch + 0.3, height: 0.14, x, y: leg.y, z: main }));
       }
     }
-  }
+  });
+  const mainLeg = legs.find(leg => leg.kind === 'main');
   return {
-    metal: three.mergeGeometries(metal, false), tyres: three.mergeGeometries(tyres, false), mainWheelM: main,
-    pivotY: legs[0].y,
+    metal: three.mergeGeometries(metal, false), chrome: three.mergeGeometries(chrome, false),
+    tyres: three.mergeGeometries(tyres, false), mainWheelM: main, pivotY: mainLeg.y,
+    legs: legs.map(({ kind, x, y, top, underside: under = null, anchored }) => ({ kind, x, y, top, underside: under,
+      anchored })),
   };
 }
 
 /**
  * The landing gear of a type on its own (PR M5), for a 3D model that has none (public/models/aircraft/manifest.json:
- * the entry's `gear: "app"`): `{ metal, tyres, mainWheelM, pivotY }`, the legs and the tyres as two geometries in the models'
- * frame, the wheels on the ground at z = 0, sized and placed from the type's dimensions as the detailed model's own
- * gear; null for a family without a tube (helicopters, light singles, the dart).
+ * the entry's `gear: "app"`): `{ metal, chrome, tyres, mainWheelM, pivotY, legs }`, the legs and their hubs, their
+ * pistons and the tyres as three geometries in the models' frame, the wheels on the ground at z = 0, sized and placed
+ * from the type's dimensions as the detailed model's own gear; null for a family without a tube (helicopters, light
+ * singles, the dart). Modelos 3D v2 (PR 4): `underside` (gearAnchor.js: createUndersideProbe of the model) anchors each
+ * leg to the model's own wing or belly (gearParts).
  */
-export function buildGearGeometry(three, spec, code = null) {
+export function buildGearGeometry(three, spec, code = null, { underside = null } = {}) {
   if (!(spec?.lengthM > 0) || !(spec?.spanM > 0) || !(spec?.fuselageDiaM > 0)) return null;
   if (!Object.hasOwn(TUBE_FRAMES, spec.family) || spec.family === 'pistonSingle') return null;
   const air = airframeOf(spec);
   const wing = wingParts(three, spec, air, code);
-  const gear = gearParts(three, spec, air, wing, code);
+  const gear = gearParts(three, spec, air, wing, code, underside);
   wing.geometry.dispose();
   return gear;
 }
@@ -984,7 +1084,14 @@ export function buildDetailedAircraft(three, spec, {
   const air = airframeOf(spec);
   const wing = wingParts(three, spec, air, code);
   const tail = tailParts(three, spec, air);
-  const gearGeometry = gearParts(three, spec, air, wing, code);
+  // Modelos 3D v2 (PR 4): the gear hangs from the airframe drawn, measured on its mesh (gearAnchor.js): the model's
+  // (airframe.underside) or the procedural wing and fuselage; a model with its own gear needs none.
+  const fuselage = airframe === null ? fuselageGeometry(three, spec, air) : null;
+  const underside = airframe !== null ? airframe.underside ?? null : createUndersideProbe([
+    { position: wing.geometry.getAttribute('position') }, { position: fuselage.getAttribute('position') }]);
+  const gearGeometry = airframe?.gear === 'model'
+    ? { pivotY: gearLegs(spec, air, wing).legs.find(leg => leg.kind === 'main').y, metal: null }
+    : gearParts(three, spec, air, wing, code, underside);
 
   if (airframe !== null) {
     // PR M5: the type's 3D model (aircraft/modelAircraft.js) instead of the procedural airframe, and no code-made
@@ -1014,7 +1121,7 @@ export function buildDetailedAircraft(three, spec, {
   // The fuselage and the fin are closed: their back faces never show. The wings, the tailplane and the nacelles are
   // open where they meet the fuselage or fold into their intakes: both sides.
   const paint = { roughness: 0.38, metalness: 0.08 };
-  add(object, fuselageGeometry(three, spec, air),
+  add(object, fuselage,
     material(body ? { ...paint, map: body.texture } : { ...paint, color: livery.fuselage }), 'fuselage');
   add(object, tail.fin, material(fin ? { ...paint, map: fin.texture } : { ...paint, color: livery.tail }), 'fin');
   const wingMaterial = material({ color: livery.wing, roughness: 0.5, metalness: 0.18, side: three.DoubleSide });
@@ -1097,12 +1204,12 @@ export function buildDetailedAircraft(three, spec, {
 
   function addGearAndLights({ withGear = true, withLights = true } = {}) {
     // The gear.
-    if (withGear) {
+    if (withGear && gearGeometry.metal !== null) {
       add(gear, gearGeometry.metal, material({ color: '#8a9099', roughness: 0.45, metalness: 0.6 }), 'gear');
+      add(gear, gearGeometry.chrome, material({ color: '#c9ced4', roughness: 0.18, metalness: 0.95 }), 'gear-piston');
       add(gear, gearGeometry.tyres, material({ color: '#141414', roughness: 0.9, metalness: 0 }), 'tyres');
-    } else {
-      gearGeometry.metal.dispose();
-      gearGeometry.tyres.dispose();
+    } else if (gearGeometry.metal !== null) {
+      for (const part of [gearGeometry.metal, gearGeometry.chrome, gearGeometry.tyres]) part.dispose();
     }
     object.add(gear);
     if (!withLights) return;
@@ -1172,6 +1279,8 @@ export function buildDetailedAircraft(three, spec, {
       drawCalls,
       textured: textures.length > 0,
       modelled: airframe !== null,
+      /** Modelos 3D v2 (PR 4): where the app's gear's legs stand (gearParts' `legs`), empty when it draws none. */
+      gearLegs: gearInfo?.legs ?? [],
       setState({ gearDown: down = true, lights: on = {}, timeMs = 0, propellerRpm = 0, night: dark = night,
         viewDistanceM = null, viewEye = null, parts = null } = {}) {
         // PR 4: a model's own gear and its fans or propellers are moving parts, driven by its instance's state

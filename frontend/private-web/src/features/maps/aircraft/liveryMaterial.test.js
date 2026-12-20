@@ -7,6 +7,7 @@ import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
+  APP_GEAR_CHROME_ZONE,
   FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
   MODEL_PROGRAM_KEYS, MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
   frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryHintZone, liveryPaletteData, liveryRow,
@@ -321,8 +322,9 @@ describe('the palette and the GLSL', () => {
       expect(shader.vertexShader).toMatch(/attribute vec4 _detail;\s+attribute float occLivery;\s+attribute vec4 occState;/);
       expect(shader.vertexShader).toContain('vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;');
       expect(shader.vertexShader).toContain('vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;');
-      expect(shader.vertexShader).toContain(`if (occAppGear > 0.5 && _detail.y < 0.5 && _detail.z > ${glsl(SURFACE.gear - 0.5)
-      } && _detail.z < ${glsl(SURFACE.tyre + 0.5)}\n  && occState.x < 0.5) transformed = vec3(0.0);`);
+      expect(shader.vertexShader).toContain(`if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${
+        glsl(SURFACE.gear - 0.5)}\n  && _detail.z < ${glsl(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${glsl(SURFACE.metal)
+      }) < 0.5\n  && _detail.w > ${glsl(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);`);
       expect(shader.vertexShader).not.toMatch(/liveryPart|liveryGear|attribute float liveryIndex/);
       // PR 4: the moving parts pose the normal at <beginnormal_vertex> and the position after the livery read its place.
       expect(shader.vertexShader).toContain('uniform highp sampler2D occParts;');
