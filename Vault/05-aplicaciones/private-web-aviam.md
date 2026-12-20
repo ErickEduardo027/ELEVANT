@@ -2954,14 +2954,15 @@ desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
 [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
-- **Estado.** Los mapas siguen leyendo los 22 modelos v1 de M5 y su
-  `manifest.json`
+- **Estado.** En `Development` los mapas siguen leyendo los 22 modelos v1 de
+  M5 y su `manifest.json`
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
   La PR 1 sola no cambia nada visible; la pintura con reflejos y las sombras
   según el sol son de la PR 2 y las ventanillas, puertas, juntas y la
-  matrícula pintadas de la PR 3 (las dos, abajo). La tubería v2 y los 22
-  tipos en GLB entran con la PR 4 (abajo); el runtime v2 (partes móviles y
-  luces del modelo) y los lotes de modelos son plan en curso, no
+  matrícula pintadas de la PR 3 (las dos, abajo). Con la PR 4 (abajo) los
+  mapas de su rama leen el manifiesto v2 de los 22 tipos en GLB, mueven las
+  partes y muestran las luces del modelo (hoy solo el A320 las trae); los
+  lotes de modelos reales (PR 5 en adelante) son plan en curso, no
   comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
@@ -3099,13 +3100,12 @@ siguientes.
   nuevas al seguir en 3D. Falta la revisión visual de una persona, y nada
   está desplegado.
 
-### PR 4 · formato v2: la tubería, los 22 tipos en GLB y el A320 real
+### PR 4 · formato v2: tubería, partes móviles y luces del modelo
 
-Rama `feat/modelos-v2-formato`, apilada sobre la PR 3, sin desplegar. Entrega
-el formato v2 completo; por ahora tiene la tubería y los modelos, y el
-runtime v2 que los carga es plan en curso dentro de la misma PR. Mientras
-tanto los mapas de esta rama leen el manifiesto como v1, lo ven incompatible
-y dibujan todos los aviones por código; la rama no se integra así.
+Rama `feat/modelos-v2-formato`, apilada sobre la PR 3, sin desplegar. Sin
+cambios en la API, el esquema, el cliente compartido ni la CSP. Entrega el
+formato v2 completo: la tubería, los 22 tipos en GLB con el A320 real, el
+runtime que los carga, las partes móviles y las luces del propio modelo.
 
 - **La tubería.**
   [`build-aircraft-models.mjs`](../../frontend/private-web/scripts/models/build-aircraft-models.mjs)
@@ -3123,19 +3123,95 @@ y dibujan todos los aviones por código; la rama no se integra así.
   arma el manifiesto v2. `--check-determinism` y `--check-published`
   comprueban que los mismos datos dan los mismos bytes y que lo publicado es
   lo que hacen los scripts hoy.
-- **Los modelos.** Los 22 tipos de M5 pasan a GLB v2 (15,9 MB en total) y
-  se borran los `.gltf`/`.bin` de v1. 21 son la geometría de v1 con
-  `_DETAIL` y oclusión, sin partes ni luces (el tren lo sigue poniendo la
-  app). El A320 es el primer modelo real (`legoboyvdlp/A320-family`,
-  GPL-2.0-only): tren, 61 partes, 16 luces, 101 109 triángulos en L2 y
-  14 701 en L1. Los demás modelos reales llegan con las PR 5 y 6.
-- **Para el runtime.**
-  [`partsTexture.js`](../../frontend/private-web/src/features/maps/aircraft/partsTexture.js)
-  empaqueta las partes en una textura de floats y da el código del
-  sombreador que mueve cada vértice con su parte; todavía nada lo usa.
-- **Estado.** Pruebas de la tubería en verde, el manifiesto re-armado da
-  los mismos bytes y el A320 se construye de forma determinista. Nada está
-  desplegado ni revisado en una GPU real.
+- **Los modelos.** Los 22 tipos de M5 pasan a GLB v2 (15 931 160 B en total)
+  y se borran los `.gltf`/`.bin` de v1. Por tipo, desde el manifiesto
+  («Proxy»: dibujado con el modelo de un tipo hermano):
+
+| Tipo | Fuente (rol modelo) | Licencia | Triángulos L1 | Triángulos L2 | Bytes | Partes | Luces | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
+| A20N | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 318 | 23 056 | 912 196 | 0 | 0 | sí |
+| A21N | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 539 | 25 550 | 956 768 | 0 | 0 | sí |
+| A319 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 209 | 22 245 | 893 424 | 0 | 0 | no |
+| A320 | legoboyvdlp/A320-family | GPL-2.0-only | 14 701 | 101 109 | 2 958 112 | 61 (2 giran) | 16 | no |
+| A321 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 18 425 | 25 550 | 955 852 | 0 | 0 | no |
+| A332 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 17 648 | — | 369 488 | 0 | 0 | no |
+| A333 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 17 372 | — | 362 904 | 0 | 0 | no |
+| A339 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 17 702 | — | 368 756 | 0 | 0 | sí |
+| AT76 | Ysurac/FlightAirMap-3dmodels | GPL-3.0-only | 19 511 | 24 882 | 912 984 | 0 | 0 | no |
+| B38M | REXO-77/737-MAX | GPL-2.0-only | 15 722 | 25 983 | 1 027 432 | 0 | 0 | sí |
+| B39M | REXO-77/737-MAX | GPL-2.0-only | 15 698 | 25 983 | 1 027 596 | 0 | 0 | no |
+| B737 | mbr1376/fr24-3d-models | GPL-2.0-only | 14 230 | — | 273 212 | 0 | 0 | sí |
+| B738 | mbr1376/fr24-3d-models | GPL-2.0-only | 14 230 | — | 273 172 | 0 | 0 | no |
+| B739 | mbr1376/fr24-3d-models | GPL-2.0-only | 14 230 | — | 273 320 | 0 | 0 | sí |
+| B752 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-or-later | 19 133 | 33 454 | 1 090 912 | 0 | 0 | no |
+| B772 | mbr1376/fr24-3d-models | GPL-2.0-only | 17 329 | — | 350 524 | 0 | 0 | sí |
+| B77W | mbr1376/fr24-3d-models | GPL-2.0-only | 17 661 | — | 357 292 | 0 | 0 | no |
+| B788 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 13 884 | — | 399 252 | 0 | 0 | no |
+| B789 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 13 882 | — | 397 496 | 0 | 0 | sí |
+| CRJ9 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-or-later | 13 755 | — | 277 504 | 0 | 0 | no |
+| E190 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 19 997 | 20 165 | 746 400 | 0 | 0 | no |
+| E195 | Ysurac/FlightAirMap-3dmodels | GPL-2.0-only | 19 999 | 20 165 | 746 564 | 0 | 0 | sí |
+
+- **Qué es real.** Solo el A320 (`legoboyvdlp/A320-family`, GPL-2.0-only):
+  tren, flaps, slats, spoilers, reversas y fans como partes (61, 2 giran) y
+  16 luces. Los otros 21 siguen siendo equivalentes a v1: la misma geometría
+  en GLB con `_DETAIL` y oclusión, sin partes ni luces propias; su tren lo
+  pone la app y sus luces son las estimadas por código. Los modelos reales
+  de los demás tipos llegan con las PR 5 y 6.
+- **Runtime v2.**
+  [`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js) lee el manifiesto schema 2 sin caché
+  y lo valida (un v1 o uno roto dibujan por código y se releen a los 60 s),
+  comprueba tamaño y SHA-256 de cada GLB antes de parsearlo, valida
+  `asset.extras.occ` y une las primitivas en una geometría indexada con
+  `_detail` en tareas idle de 8 ms como mucho. El material
+  ([`liveryMaterial.js`](../../frontend/private-web/src/features/maps/aircraft/liveryMaterial.js)) toma de `_DETAIL` la clase de
+  superficie, la zona de la librea y la oclusión horneada. Mientras carga el
+  héroe (L2) el avión seguido se dibuja con su L1. Los créditos y la galería
+  del laboratorio salen del manifiesto v2.
+- **Partes móviles.** El sombreador de vértices de la misma cadena mueve cada
+  vértice con su parte
+  ([`partsTexture.js`](../../frontend/private-web/src/features/maps/aircraft/partsTexture.js), una textura de floats por
+  modelo) según los motores de su avión: tren, flap, spoiler, reversa y giro
+  por instancia, sin llamadas de dibujo ni programas nuevos. Los fans giran
+  con la velocidad visual limitada (sin efecto estroboscópico) y arrancan y
+  se detienen sin saltos. Contra la aritmética de la tubería, en el A320
+  real: menos de 1 mm en las 32 muestras de cada cadena y menos de 0,1 mm de
+  la interpolación del navegador; entre muestras, una esquina de las claves
+  se redondea hasta 4,5 mm. El reposo es la identidad.
+- **Curvas por fase.** [`attitude.js`](../../frontend/private-web/src/features/maps/aircraft/attitude.js) cambia el tren
+  binario por curvas suaves: tren unos 9 s (abajo por debajo de 610 m al
+  aproximar, arriba pasados 25 m tras despegar), flaps 0,35 al rodar a
+  despegar y 0,3 / 0,6 / 1,0 al aproximar, spoilers al tocar pista,
+  reversas solo en jets por encima de 30 m/s en el aterrizaje y motores que
+  arrancan y se detienen con rampa. Luces de aterrizaje, rodaje, logo y
+  cabina por fase. Todo se mueve cada frame, también con movimiento
+  reducido.
+- **Luces del modelo.** [`aircraftLights.js`](../../frontend/private-web/src/features/maps/aircraft/aircraftLights.js) dibuja
+  destellos aditivos sin tone mapping donde el modelo pone sus luces
+  (navegación, beacon y strobe con su parpadeo; aterrizaje, rodaje y viraje
+  solo dentro de su cono) y, de noche, charcos de luz en el suelo para los 8
+  aviones más cercanos. El avión seguido usa las luces de su modelo; los
+  tipos sin luces propias conservan las estimadas por código.
+- **Laboratorio.** `window.__occMapLab.setPartsOverride(...)` fuerza tren,
+  flaps, spoilers, reversas, giro y luces; la escena
+  `airfield-3d-models-night` es la galería de noche, y
+  [`map-lab.models.spec.mjs`](../../frontend/private-web/tests/visual/lab/map-lab.models.spec.mjs)
+  saca por tipo una segunda hoja de contacto (tren abajo y flaps, tren en
+  tránsito, limpio y de noche) en la carpeta de `OCC_MODELS_SHOTS`.
+  `stats()` suma `heroTriangles`, `parts`, `pools` y `flares`.
+- **Cómo reconstruir.** Desde `frontend/private-web` y siempre con el
+  cerrojo de comandos pesados (`pesado.mjs`):
+  `fetch-aircraft-sources.mjs --root <fuentes> --check`,
+  `build-aircraft-models.mjs <fuentes> --only A320 --check-determinism` (y
+  `--check-published`), `assemble-manifest.mjs`, y las pruebas de
+  `scripts/models` y `src/features/maps` con vitest.
+- **Pendiente.** Piezas rígidas del tren del A320 sobresalen hasta 0,44 m con
+  el tren arriba (aviso de la tubería), así que se ven en vuelo hasta que la
+  tubería las asigne a su parte. Faltan las fuentes legacy v1 en
+  `models-src/v2`, y `--check-published` solo se corrió para el A320.
+- **Estado.** Pruebas de la tubería y de los mapas en verde, el manifiesto
+  re-armado da los mismos bytes y el A320 se construye de forma
+  determinista. Nada está desplegado ni revisado en una GPU real.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
