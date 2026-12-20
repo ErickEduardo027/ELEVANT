@@ -3072,7 +3072,10 @@ siguientes.
   [`cabinPaint.js`](../../frontend/private-web/src/features/maps/aircraft/cabinPaint.js)
   lo dibuja en el shader de los modelos con distancias con signo y `fwidth`,
   leyendo una textura pequeña con una fila por tipo que comparten todos los
-  materiales: no hay programas ni llamadas de dibujo nuevas.
+  materiales: no hay programas ni llamadas de dibujo nuevas. Los L2 cuyo
+  propio cristal ya trae las ventanillas de cabina (la familia A320, el 757,
+  el 777, el 787 y el CRJ900) solo reciben pintadas las puertas, las salidas
+  y las juntas, para que las ventanillas no salgan dobles.
 - **La matrícula.** Sale del tráfico (también la del vuelo demo cuando su
   operación tiene una); no hay llamadas nuevas. Se normaliza (A–Z, 0–9 y
   guion, 8 caracteres como máximo) y sin matrícula no se pinta nada.
@@ -3080,8 +3083,11 @@ siguientes.
   la escribe en un atlas de 1024 × 1024 con 128 casillas que se prestan por
   LRU; como máximo se escribe una matrícula nueva por cuadro y las demás
   esperan sin matrícula visible (primero la del avión seguido), y cada
-  casilla nueva sube sola a la GPU. Con más de 128 matrículas a la vez, las
-  que sobran esperan. La tinta es oscura o clara según la pintura de debajo.
+  casilla nueva sube sola a la GPU (la primera subida a cada renderer, y la
+  que sigue a un contexto restaurado, lleva el atlas entero). Con más de 128
+  matrículas a la vez, las que sobran esperan. La tinta es oscura o clara
+  según la pintura a la altura del centro de la matrícula, una sola para
+  todas sus letras aunque crucen una franja.
   `stats().registrationSlots` dice cuántas casillas están prestadas.
 - **Estado.** Pruebas unitarias en verde (cabina: puntos conocidos en los 32
   tipos; matrícula: LRU, límite por cuadro, normalización, que no se espeja
