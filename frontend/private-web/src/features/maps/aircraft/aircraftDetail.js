@@ -529,7 +529,7 @@ function gearParts(three, spec, air, wing, code) {
 
 /**
  * The landing gear of a type on its own (PR M5), for a 3D model that has none (public/models/aircraft/manifest.json:
- * `hasGear: false`): `{ metal, tyres, mainWheelM, pivotY }`, the legs and the tyres as two geometries in the models'
+ * the entry's `gear: "app"`): `{ metal, tyres, mainWheelM, pivotY }`, the legs and the tyres as two geometries in the models'
  * frame, the wheels on the ground at z = 0, sized and placed from the type's dimensions as the detailed model's own
  * gear; null for a family without a tube (helicopters, light singles, the dart).
  */
@@ -926,8 +926,9 @@ export function detailMaterialKey(options, basic = false) {
  *   blinks the lights at `timeMs`, turns the propellers and, SEG-12, shrinks the lamps and their halos seen from
  *   `viewDistanceM` metres (lightScales), or, given `viewEye` (the eye `[x, y, z]` in the model's own frame and metres),
  *   each lamp and halo for its own distance to that eye.
- * - PR M5: `airframe` `{ meshes, dispose, refreshLogo }` (aircraft/modelAircraft.js) is the type's 3D model in its
- *   livery, drawn instead of the procedural airframe; the gear (the model has none) and the lights stay the app's own.
+ * - PR M5: `airframe` `{ meshes, gear, setState, dispose, refreshLogo }` (aircraft/modelAircraft.js) is the type's 3D
+ *   model in its livery, drawn instead of the procedural airframe, without propellers of code; the lights stay the
+ *   app's own, and the gear too unless the model has its own (`gear` 'model', PR 4: then setState drives it).
  * - HOTFIX-3D: `materials(key, make)` answers the shared material of a key (detailMaterialKey), made by `make()` the
  *   first time: the materials without a texture of their own come from it and dispose() leaves them to their cache.
  * A family without a tube (helicopters, light singles, the dart) is its instanced model in the livery's colour.
@@ -986,14 +987,15 @@ export function buildDetailedAircraft(three, spec, {
   const gearGeometry = gearParts(three, spec, air, wing, code);
 
   if (airframe !== null) {
-    // PR M5: the type's 3D model (aircraft/modelAircraft.js) instead of the procedural airframe; the gear and the
-    // lights stay the app's own, placed from the type's dimensions as the model is.
+    // PR M5: the type's 3D model (aircraft/modelAircraft.js) instead of the procedural airframe, and no code-made
+    // propellers: a model draws its own (Modelos 3D v2). The lights stay the app's own, placed from the type's
+    // dimensions as the model is, and so does the gear unless the model has its own (PR 4: its entry's gear "model").
     for (const part of [wing.geometry, tail.fin, tail.tailplane]) part.dispose();
     for (const mesh of airframe.meshes) {
       mesh.frustumCulled = false;
       object.add(mesh);
     }
-    addGearAndLights();
+    addGearAndLights({ withGear: airframe.gear !== 'model' });
     return finish({ air, gearGeometry, engineCount: (nacelles(spec) ?? []).length * 2, refresh: null });
   }
 
@@ -1091,10 +1093,15 @@ export function buildDetailedAircraft(three, spec, {
   addGearAndLights();
   return finish({ air, gearGeometry, engineCount, refresh: { fin, tail, livery } });
 
-  function addGearAndLights() {
+  function addGearAndLights({ withGear = true } = {}) {
     // The gear.
-    add(gear, gearGeometry.metal, material({ color: '#8a9099', roughness: 0.45, metalness: 0.6 }), 'gear');
-    add(gear, gearGeometry.tyres, material({ color: '#141414', roughness: 0.9, metalness: 0 }), 'tyres');
+    if (withGear) {
+      add(gear, gearGeometry.metal, material({ color: '#8a9099', roughness: 0.45, metalness: 0.6 }), 'gear');
+      add(gear, gearGeometry.tyres, material({ color: '#141414', roughness: 0.9, metalness: 0 }), 'tyres');
+    } else {
+      gearGeometry.metal.dispose();
+      gearGeometry.tyres.dispose();
+    }
     object.add(gear);
 
     // The lights: steady red and green at the wingtips and white at the tail, red beacons on the crown and the belly,
@@ -1165,6 +1172,9 @@ export function buildDetailedAircraft(three, spec, {
       setState({ gearDown: down = true, lights: on = {}, timeMs = 0, propellerRpm = 0, night: dark = night,
         viewDistanceM = null, viewEye = null } = {}) {
         gear.visible = down !== false;
+        // PR 4: a model's own gear and its fans or propellers are moving parts, driven by its instance's state
+        // (modelAircraft.js: writeInstanceState).
+        airframe?.setState?.({ gear: down !== false ? 1 : 0, spin: finite(propellerRpm) && propellerRpm > 0 ? 1 : 0 });
         const whole = lightScales(viewDistanceM, lampRadiusM);
         // SEG-12 (1-dic): with the eye in the model's own frame each lamp shrinks for its own distance (the tail light
         // seen from behind the tail is much nearer than the model's origin).

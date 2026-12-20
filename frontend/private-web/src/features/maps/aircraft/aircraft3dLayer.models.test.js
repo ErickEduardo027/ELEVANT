@@ -176,7 +176,7 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     expect(l1).not.toBe(procedural);
     expect(oldOnes.has(procedural.geometry)).toBe(true);
     expect(l1.material).not.toBe(procedural.material);
-    expect(l1.geometry.getAttribute('liveryIndex').array[0]).toBe(liveryRow('UAL'));
+    expect(l1.geometry.getAttribute('occLivery').array[0]).toBe(liveryRow('UAL'));
     expect(layer.stats().models).toBe(1);
     frame();
     expect(meshesOf(layer).find(mesh => mesh.name === 'A320')).toBe(l1);
@@ -248,7 +248,7 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     const grown = meshesOf(layer).find(mesh => mesh.name === 'A320');
     expect(grown.count).toBe(5);
     expect(meshesOf(layer).find(mesh => mesh.name === 'A320:shadow').count).toBe(5);
-    const index = grown.geometry.getAttribute('liveryIndex');
+    const index = grown.geometry.getAttribute('occLivery');
     expect(index.count).toBeGreaterThanOrEqual(8);
     expect([...index.array.slice(0, 5)]).toEqual(['f:a', 'f:b', 'f:c', 'f:d', 'f:e']
       .map(id => liveryRow(id === 'f:d' || id === 'f:e' ? 'DAL' : 'UAL')));
@@ -316,6 +316,37 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     // The same detail on the next frame keeps its model.
     frame();
     expect(built).toHaveLength(2);
+  });
+
+  // Modelos 3D v2 (PR 4, G5): a followed aircraft shows its type's model from the first moment, the L1 while the hero
+  // loads, and the L1 airframe waits hidden for the step back.
+  it('draws the detailed aircraft from its L1 model while its L2 hero loads, then from the hero', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const built = [];
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      const model = { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false,
+        textured: false };
+      built.push({ options, model });
+      return model;
+    };
+    const { layer, models, frame } = setup({ list: [], detail, buildDetail, loaded: ['A320:l1'],
+      loadImage: () => new Promise(() => {}) });
+    frame();
+    expect(models.state.asked).toContain('A320:l2');
+    expect(built).toHaveLength(1);
+    expect(built[0].options.airframe).not.toBeNull();
+    expect(layer.stats().detail.level).toBe('l1');
+    models.state.load('A320:l2');
+    frame();
+    expect(built).toHaveLength(2);
+    expect(layer.stats().detail.level).toBe('l2');
+    expect(built[0].model.dispose).not.toHaveBeenCalled();
+    expect(built[0].model.object.visible).toBe(false);
+    layer.onRemove();
   });
 
   it('lightened by the watchdog, draws the L1 model and swaps back to the L2 one it kept, building neither again', () => {

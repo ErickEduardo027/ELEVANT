@@ -12,8 +12,8 @@ import {
 } from './instancePlan';
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
   tintLogo } from './liveryMaterial';
-import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances,
-  writeRegistrationSlots } from './modelAircraft';
+import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelHasAppGear, modelMaterialKey,
+  writeInstanceState, writeRegistrationSlots } from './modelAircraft';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
 import { normalizeRegistration } from './registrationAtlas';
 import { skyUniforms, writeSkyUniforms } from './skyLight';
@@ -595,8 +595,8 @@ export function createAircraft3dLayer({
 
   // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
   const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
-    () => createModelMaterial(three, { tier, frame: modelFrame(model, spec), textures: sharedLiveryTextures(),
-      uniforms: modelUniforms, type: model.code, spec }));
+    () => createModelMaterial(three, { tier, frame: modelFrame(model), textures: sharedLiveryTextures(),
+      uniforms: modelUniforms, type: model.code, spec, appGear: modelHasAppGear(model) }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
 
@@ -1375,7 +1375,7 @@ export function createAircraft3dLayer({
       held.mesh.instanceMatrix.needsUpdate = true;
       held.mesh.instanceColor.needsUpdate = true;
       if (l1) {
-        writeLiveryInstances(three, held.geometry, { capacity: held.capacity, count: need,
+        writeInstanceState(three, held.geometry, { capacity: held.capacity, count: need,
           liveries: entry.liveries ?? null, gear: entry.gear ?? null });
         writeShadows(key, held, entry);
       }
@@ -1530,8 +1530,9 @@ export function createAircraft3dLayer({
     // PR M5: its type's L2 model once it has loaded, else the procedural one. HOTFIX-3D: a model replaces the
     // procedural airframe only once its programs are ready (l2Ready, which compiles any level's airframe).
     // ANTICONGELAMIENTO-3D: lightened (quality.detail 'l1'), its type's L1 model, and the L2 one until that is ready.
+    // Modelos 3D v2 (PR 4, G5): the L1 model, too, while the hero (L2) loads, so a model shows from the first moment.
     const wanted = quality.detail === 'l1' ? 'l1' : 'l2';
-    const found = usableLevel(detail, wanted) ?? (wanted === 'l1' ? usableLevel(detail, 'l2') : null);
+    const found = usableLevel(detail, wanted) ?? usableLevel(detail, wanted === 'l1' ? 'l2' : 'l1');
     const level = detailLevel({ hasModel: found !== null, level: found ?? 'l2' });
     if (detailHeld !== null && detailHeld.key === detail.key && detailHeld.level === level) return detailHeld;
     // The other level of the same aircraft, held from the last step: swapped in, made and compiled already.
