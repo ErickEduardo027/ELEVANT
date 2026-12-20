@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { haversineM } from '../airport/geo';
 import { resolveLivery } from '../aircraft/liveries';
 import { AIRCRAFT_TYPES } from '../aircraft/types';
-import { GALLERY_AIRCRAFT, GALLERY_ORDER, GALLERY_SCENARIO, GALLERY_TYPES, galleryTypes } from './aircraftShowcaseScene';
+import {
+  GALLERY_AIRCRAFT, GALLERY_NIGHT_SCENARIO, GALLERY_ORDER, GALLERY_SCENARIO, GALLERY_TYPES, galleryTypes,
+} from './aircraftShowcaseScene';
 import { findScene } from './scenes';
 
 const manifest = JSON.parse(readFileSync(path.resolve(process.cwd(), 'public/models/aircraft/manifest.json'), 'utf8'));
@@ -44,5 +46,17 @@ describe('the gallery of the 3D models (M5)', () => {
     const scene = findScene('airfield-3d-models');
     expect(scene).toMatchObject({ view: 'airfield', pitchMode: '3d', traffic: GALLERY_SCENARIO });
     expect(GALLERY_SCENARIO.picture.aircraft.map(item => item.typeIcaoCode)).toEqual(GALLERY_AIRCRAFT.map(item => item.type));
+  });
+
+  it('reads the same gallery by night with every instant of its picture moved to 22:00 (Modelos 3D v2, PR 4)', () => {
+    const night = findScene('airfield-3d-models-night');
+    expect(night).toMatchObject({ view: 'airfield', pitchMode: '3d', traffic: GALLERY_NIGHT_SCENARIO });
+    expect(GALLERY_NIGHT_SCENARIO.at).toBe('2026-11-14T02:00:00.000Z');
+    const shift = Date.parse(GALLERY_NIGHT_SCENARIO.at) - Date.parse(GALLERY_SCENARIO.at);
+    GALLERY_NIGHT_SCENARIO.picture.aircraft.forEach((item, index) => {
+      const noon = GALLERY_SCENARIO.picture.aircraft[index];
+      expect(Date.parse(item.positionAt) - Date.parse(noon.positionAt)).toBe(shift);
+      expect([item.hex, item.latitude, item.longitude]).toEqual([noon.hex, noon.latitude, noon.longitude]);
+    });
   });
 });

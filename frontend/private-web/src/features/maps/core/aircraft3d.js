@@ -694,6 +694,8 @@ export function createAircraft3dController({
   // CN-30: the eased attitude of every aircraft the 3D draws, the followed aircraft («Seguir en 3D»: always in 3D, its
   // detailed model, even while the 3D is off or paused for the rest) and what the last plan drew in detail.
   const attitudes = createAttitudeTracker();
+  // Modelos 3D v2 (PR 4): the laboratory's forced moving parts and lights (setPartsOverride), or null.
+  let partsOverride = null;
   let followedId = null;
   let followingCamera = false;
   let detailFound = null;
@@ -927,6 +929,7 @@ export function createAircraft3dController({
       failedAt = null;
       try {
         layer = createLayer();
+        if (partsOverride !== null) layer?.setPartsOverride?.(partsOverride);
       } catch (error) {
         console.warn('The 3D aircraft could not be drawn; the map keeps its 2D aircraft.', error);
         modules = null;
@@ -1312,6 +1315,16 @@ export function createAircraft3dController({
     pause() {
       if (!enabled) return;
       pauseNow();
+    },
+
+    /**
+     * Modelos 3D v2 (PR 4), the laboratory: forces the moving parts and the lights of every model (the layer's
+     * setPartsOverride), kept for a layer made later; null lets the aircraft drive them again. Answers true.
+     */
+    setPartsOverride(override) {
+      partsOverride = override == null ? null : { ...override };
+      layer?.setPartsOverride?.(partsOverride);
+      return true;
     },
 
     resume() {

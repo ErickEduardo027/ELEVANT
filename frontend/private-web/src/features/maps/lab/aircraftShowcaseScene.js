@@ -105,6 +105,27 @@ export const GALLERY_AIRCRAFT = Object.freeze(GALLERY_TYPES.flatMap((type, index
   });
 })));
 
+// Every ISO 8601 instant of a fixture moved by `ms` (strings only; the rest kept as it is).
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+function shifted(value, ms) {
+  if (typeof value === 'string') return ISO.test(value) ? new Date(Date.parse(value) + ms).toISOString() : value;
+  if (Array.isArray(value)) return value.map(item => shifted(item, ms));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shifted(item, ms)]));
+  }
+  return value;
+}
+
+/**
+ * A traffic scenario of the showcase read at another instant (`atIso`): every instant of its picture moved with it,
+ * so its aircraft are as fresh then as at noon (Modelos 3D v2, PR 4: the gallery by night).
+ */
+export function scenarioAt(scenario, atIso) {
+  const ms = Date.parse(atIso) - Date.parse(scenario.at);
+  return Object.freeze({ ...scenario, at: atIso, picture: shifted(scenario.picture, ms),
+    flights: shifted(scenario.flights, ms) });
+}
+
 /** The scenario of the gallery scene, as lab/trafficScenes.js reads one. */
 export const GALLERY_SCENARIO = Object.freeze({
   at: TRAFFIC_NOON,
@@ -115,3 +136,6 @@ export const GALLERY_SCENARIO = Object.freeze({
   tracks: {},
   showcase: true,
 });
+
+/** Modelos 3D v2 (PR 4): the gallery at 22:00 in Punta Cana (scenes.js: NIGHT_INSTANT), for the lights by night. */
+export const GALLERY_NIGHT_SCENARIO = scenarioAt(GALLERY_SCENARIO, '2026-11-14T02:00:00.000Z');
