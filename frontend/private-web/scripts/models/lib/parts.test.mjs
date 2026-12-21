@@ -221,7 +221,12 @@ describe('buildParts', () => {
     const stay = built.pieces.find(p => p.name === 'Stay');
     expect(stay.part).toBe(leg.part);
     expect(stay.part).toBeGreaterThan(0);
-    expect(built.report.ridden).toEqual([{ object: 'Stay', rides: 'Leg' }]);
+    expect(built.report.ridden).toEqual([{ object: 'Stay', rides: 'Leg', moved: true }]);
+    // PR 5: a rider FlightGear leaves static is told apart (the NOTICE does not say it moves by locked-track).
+    const still = scene();
+    still.pieces.push(box('Stay', 'Gear/Stay', [-3.6, -1.3, -2], [-2.4, -1.1, -1.8]));
+    expect(buildParts(still.pieces, still.animations, { recipe: { ...recipe, ride: { Stay: 'Leg' } } }).report.ridden)
+      .toEqual([{ object: 'Stay', rides: 'Leg', moved: false }]);
     // With the gear up it turns about the leg's trunnion as the leg does.
     const part = built.parts.find(p => p.id === stay.part);
     const up = chainMatrix(part.chain, 0);

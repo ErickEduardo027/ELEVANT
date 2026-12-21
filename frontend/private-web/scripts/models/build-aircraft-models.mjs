@@ -394,11 +394,20 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     ...(model.parts.length > 0
       ? [`${tally(model.parts.length, 'parte móvil', 'partes móviles')} con su cadena de giros y traslaciones en t.`]
       : []),
-    // Modelos 3D v2 (PR 4): the pieces the recipe has ride another's part (lib/parts.mjs: recipe.ride).
-    ...((model.ridden ?? []).length > 0
-      ? [`${tally(model.ridden.length, 'pieza', 'piezas')} que FlightGear mueve con locked-track (que las partes no `
-        + 'siguen) se mueven con la parte de otra para plegarse con el tren: '
-        + `${model.ridden.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
+    // Modelos 3D v2 (PR 4): the pieces the recipe has ride another's part (lib/parts.mjs: recipe.ride). PR 5: those
+    // FlightGear leaves static (moved: false) are told apart from those it moves by locked-track.
+    ...((model.ridden ?? []).some(item => item.moved !== false)
+      ? [`${tally(model.ridden.filter(item => item.moved !== false).length, 'pieza', 'piezas')} que FlightGear mueve `
+        + 'con locked-track (que las partes no siguen) se mueven con la parte de otra para plegarse con el tren: '
+        + `${model.ridden.filter(item => item.moved !== false)
+          .map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
+      : []),
+    ...((model.ridden ?? []).some(item => item.moved === false)
+      ? [(still => `${tally(still.length, 'pieza', 'piezas')} que FlightGear deja ${still.length === 1 ? 'quieta' : 'quietas'} `
+        + `(con el tren recogido ${still.length === 1 ? 'colgaría' : 'colgarían'} bajo sus compuertas) `
+        + `${still.length === 1 ? 'se mueve' : 'se mueven'} con la parte de otra para plegarse con el tren: `
+        + `${still.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`)(
+        model.ridden.filter(item => item.moved === false))]
       : []),
     // Modelos 3D v2 (PR 5): the animations the recipe adds (recipe.addAnimations), each with its reason.
     ...(recipe.addAnimations ?? []).map(item => `Añadida una animación que la fuente no tiene: ${item.why}.`),

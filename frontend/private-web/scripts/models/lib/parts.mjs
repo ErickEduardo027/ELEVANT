@@ -625,6 +625,11 @@ export function buildParts(pieces, animations, options = {}) {
     else if (Object.hasOwn(rides, host)) errors.push(`${rider}: the recipe has it ride ${host}, which rides another`);
     else ridden.set(rider, host);
   }
+  // Whether FlightGear moves a rider by its own animation the parts cannot follow (locked-track, track-to, scale).
+  const movedUnfollowed = name => {
+    const i = firstNamed.get(name);
+    return aboveOf(pieces[i], i).some(({ index }) => UNSUPPORTED.has(animations[index].type));
+  };
   const posed = pieces.map((piece, i) => {
     const host = ridden.has(piece.name) ? firstNamed.get(ridden.get(piece.name)) : null;
     const stack = host === null ? stackOf(piece, i) : stackOf(pieces[host], host);
@@ -741,8 +746,9 @@ export function buildParts(pieces, animations, options = {}) {
     baked: listOf(baked),
     ignored: listOf(ignored),
     frozen,
-    // The objects that ride another's part (recipe.ride).
-    ridden: [...ridden].map(([object, rides]) => ({ object, rides })),
+    // The objects that ride another's part (recipe.ride), and whether FlightGear moves them by an animation the parts
+    // cannot follow (locked-track and the like) or leaves them static (moved: false).
+    ridden: [...ridden].map(([object, rides]) => ({ object, rides, moved: movedUnfollowed(object) })),
     // An animation read in several frames speaks once.
     warnings: [...new Set(warnings)],
   };
