@@ -368,6 +368,33 @@ const FGMEMBERS_757 = Object.freeze({
 // The 757-200's light billboards (757-200.xml: select'ed by multiplayer switches, placed by constant translations).
 const B752_LIGHT_OBJECTS = /^(rednav|greennav|strobelight_\d|beacon_\d|light_wing\d|winglight[LR]|center_light\d|rwy_turnoff\d|taxi_light)$/;
 
+// YV3399/E-jet-family-YV (GPL-2.0-or-later declared by COPYING.md:1-2): the E-jet airframes of Semir Gebran (CaptB),
+// Stefan Frank and legoboyvdlp. Shipped as GPL-2.0-only, the version its «or later» lets a recipient choose: its
+// README.md:14 acknowledges material taken from legoboyvdlp's A320 (GPL-2.0-only), and COPYING.md:16 keeps a font
+// under GPL 2.0 «but not "or later"» (Modelos 3D v2, PR 5; the owner's decision of 2026-12-19).
+const YV3399_EJET = Object.freeze({
+  repo: 'YV3399/E-jet-family-YV',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: {
+    path: 'COPYING.md', line: 1,
+    quote: 'Unless stated otherwise, the contents of this package are released under the\nterms of the GNU General '
+      + 'Public License (GPL) version 2.0 or later.',
+  },
+  licenceNote: 'que el repositorio declara GPL-2.0-or-later y aquí se toma en su versión 2 sola, como permite la '
+    + 'cláusula «or later»: su `README.md` (línea 14) reconoce material del A320 de legoboyvdlp, que es GPL-2.0-only, '
+    + 'y su `COPYING.md` (línea 16) deja una fuente tipográfica en la GPL 2.0 «but not "or later"» (decisión del '
+    + 'dueño del 19 de diciembre de 2026)',
+  authors: [
+    'Semir Gebran (CaptB): modelo 3D',
+    'Stefan Frank: modelo 3D',
+    'Jonathan Redpath (legoboyvdlp): modelo 3D y sistemas',
+    'Gabriel Hernandez (YV3399), D-ECHO y Tobias Dammers (mantenedor): E-jet-family-YV',
+    'Narendran Muraleedharan y otros: la versión original (README.md)',
+  ],
+  upstream: null,
+  files: ['COPYING.md', 'License.txt', 'README.md'],
+});
+
 // FGMEMBERS/CRJ700-family (GPL-2.0-or-later by LICENSE:1-2): Ryan Miller's CRJ900, the GPL copy the owner chose on
 // 2026-12-16 (the author later relabelled the model CC-BY in another repository, which is not used).
 const FGMEMBERS_CRJ = Object.freeze({
@@ -560,6 +587,14 @@ export const FG_RECIPES = Object.freeze({
           + '7,6 m por delante del ala, donde no hay nada',
       })),
     },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  E190: {
+    name: 'Embraer E190',
+    sources: [{ role: 'model', set: 'Embraer190-set.xml', ...YV3399_EJET }],
+    driverMap: { 'surface-positions/mfs*-pos-norm': 'spoiler' },
+    fit: 'length',
     gear: 'model',
     cabin: { source: 'tabla' },
   },
