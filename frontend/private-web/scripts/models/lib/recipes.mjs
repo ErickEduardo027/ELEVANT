@@ -427,6 +427,24 @@ const FGMEMBERS_ATR72 = Object.freeze({
   files: ['README'],
 });
 
+// FGMEMBERS/Q400 (GPL-2.0-only by README.txt:8): the Q400 of Alex Park (MaverickAlex), remodelled by Florian K and
+// D-ECHO. Its README.md says the repository is outdated; the current copy on GitHub (Umoxfo/QSeries) has the same mesh.
+const FGMEMBERS_Q400 = Object.freeze({
+  repo: 'FGMEMBERS/Q400',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: {
+    path: 'README.txt', line: 8, quote: 'As the dhc8-400 before, it is licensed under GPL v2.0 (see LICENSE.txt)',
+  },
+  authors: [
+    'Alex Park (MaverickAlex): el dhc8-400 original',
+    'Florian K: remodelado de la cabina y el exterior',
+    'D-ECHO: exterior y sistemas',
+  ],
+  upstream: 'dhc8-400 de MaverickAlex; su README.md declara obsoleto el repositorio: la copia vigente en GitHub, '
+    + 'Umoxfo/QSeries, tiene la misma malla',
+  files: ['LICENSE.txt', 'README.md', 'README.txt'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B737: {
@@ -622,6 +640,33 @@ export const FG_RECIPES = Object.freeze({
     kinds: { lprop1: 'propeller', rprop1: 'propeller', box: 'gear-door' },
     blades: { lprop1: 6, rprop1: 6 },
     fit: 'length',
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  DH8D: {
+    name: 'De Havilland Canada Dash 8-400',
+    sources: [{ role: 'model', set: 'q400-set.xml', ...FGMEMBERS_Q400 }],
+    // The airstair and its handrail, folded behind the closed front door.
+    exclude: ['stairs', 'stairhandle1'],
+    // Six-bladed propellers (engines/engine[n]/n2 spins them): spinning surfaces, not gear.
+    overrides: [{ match: /^prop[LR]$/, surface: 'fan', zone: 'engine' }],
+    kinds: { propL: 'propeller', propR: 'propeller' },
+    blades: { propL: 6, propR: 6 },
+    fit: 'length',
+    // q400.xml puts a red beacon and a white strobe at each of its five anti-collision places («we use beacon for red
+    // and strobe for white»): the Dash 8-400 flashes white at the wingtips and the tail and red on the fuselage, so
+    // the beacons go from the wingtips and the fin and the strobes from the fuselage.
+    lights: {
+      remove: [
+        ...[-14.38, 14.38].map(x => ({
+          kinds: ['beacon-top'], nearM: [x, 1.21, 4.26],
+          note: `Quitado el beacon rojo de la punta del ala ${x < 0 ? 'izquierda' : 'derecha'}`,
+        })),
+        { kinds: ['beacon-top'], nearM: [0, -14.37, 8.37], note: 'Quitado el beacon rojo del tope de la deriva' },
+        { kinds: ['strobe-tail'], nearM: [0, 2.37, 3.94], note: 'Quitado el estrobo blanco del lomo del fuselaje' },
+        { kinds: ['strobe-tail'], nearM: [0, 2.21, 0.89], note: 'Quitado el estrobo blanco de la panza del fuselaje' },
+      ],
+    },
     gear: 'model',
     cabin: { source: 'tabla' },
   },
