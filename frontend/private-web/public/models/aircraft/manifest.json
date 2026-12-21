@@ -545,51 +545,56 @@
     "B38M": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.33,
-        "lengthM": 39.52,
-        "spanM": 36.25
+        "heightM": 12.88,
+        "lengthM": 39.35,
+        "spanM": 36.17
       },
       "files": {
         "l1": {
-          "bytes": 403420,
-          "file": "l1.57d2fa56b7d3.glb",
-          "sha256": "57d2fa56b7d3adbc89ced88eb648e2a90d0aa6d214b3fffeab413a9c1a63ee6a",
-          "triangles": 15722,
-          "vertices": 19157
+          "bytes": 409296,
+          "file": "l1.ac0284c7e853.glb",
+          "sha256": "ac0284c7e8535f6a3af2481cfa08e0416179b5eca34e536f1c0bf2953b685ceb",
+          "triangles": 16095,
+          "vertices": 18953
         },
         "l2": {
-          "bytes": 624012,
-          "file": "l2.cce858788d1e.glb",
+          "bytes": 1276320,
+          "file": "l2.b921de2cf9de.glb",
           "primitives": 1,
-          "sha256": "cce858788d1e8b054b06ce05d52696d7289f3e9dd04c94b8d17f705be74dde30",
-          "triangles": 25983,
-          "vertices": 29096
+          "sha256": "b921de2cf9de110d8861bb9a2e2c9b83b554b58d48fcf7cb02877773ec75b5d0",
+          "triangles": 56252,
+          "vertices": 58085
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 10,
       "name": "Boeing 737 MAX 8",
-      "parts": 0,
-      "proxy": true,
+      "parts": 27,
+      "proxy": false,
       "sources": [
         {
           "authors": [
-            "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+            "omri_ha_muglob: modelo 3D original (README.md:3)",
+            "Austin Tallent (falconbird16), Braindamage, Captain Jake, Semir Gebran (CaptB) y SP-NTX: modelado 3D; Israel Emmanuel (naviat): sistemas y animaciones; Josh Davidson (Octal450): FDM; Marsdolphin: sistemas (README.md)"
           ],
-          "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6",
+          "commit": "8c2614073878c63eced268d80c4db7647a17a3d8",
           "files": [
+            "737-8-set.xml",
+            "737-MAX-common.xml",
             "LICENSE",
-            "Models/737-9.ac",
+            "Models/737-8.ac",
+            "Models/737-8.xml",
+            "Models/737-common.xml",
             "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "REXO-77/737-MAX",
+          "repository": "naviat-dev/737-family",
           "role": "model",
-          "upstream": "REXO-77/737-MAX"
+          "upstream": "el README de este repositorio dice «Original 3D model by omri_ha_muglob» (README.md:3) y nadie documenta la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la procedencia es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1); además, la rama fde es la única que conserva el 3D (el commit f1af12a lo retiró de dev) y el modelo está en construcción"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B39M": {
       "changeDate": "2026-12-19",
@@ -1205,5 +1210,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 27802588
+  "totalBytes": 28460772
 }
