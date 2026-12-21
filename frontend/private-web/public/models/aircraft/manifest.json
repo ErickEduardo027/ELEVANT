@@ -594,51 +594,73 @@
     "B39M": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.33,
+        "heightM": 12.87,
         "lengthM": 42.16,
-        "spanM": 36.25
+        "spanM": 36.17
       },
       "files": {
         "l1": {
-          "bytes": 403616,
-          "file": "l1.cbf7b6a5877e.glb",
-          "sha256": "cbf7b6a5877ef126761cb673245b57f280c0a4f6d3dfdc7526997c930033d12e",
-          "triangles": 15698,
-          "vertices": 19177
+          "bytes": 405464,
+          "file": "l1.3f4f96b6b0dd.glb",
+          "sha256": "3f4f96b6b0dde97ad6fc82c7f7c6f2bda878c2d6644bbd159b061d5b37440ea8",
+          "triangles": 14683,
+          "vertices": 18955
         },
         "l2": {
-          "bytes": 623980,
-          "file": "l2.1f8430b83c9b.glb",
+          "bytes": 1080204,
+          "file": "l2.bdad98e08c13.glb",
           "primitives": 1,
-          "sha256": "1f8430b83c9bb20b4d12903949cb8ca758393149031e03c356daec6415e676a1",
-          "triangles": 25983,
-          "vertices": 29094
+          "sha256": "bdad98e08c1363386a32effd02f7adcea24a7ab8a164e3c17a8ec06c7cca6e9f",
+          "triangles": 42599,
+          "vertices": 50660
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 15,
       "name": "Boeing 737 MAX 9",
-      "parts": 0,
+      "parts": 46,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+            "omri_ha_muglob: modelo 3D original (README.md:3)",
+            "Israel Emmanuel (naviat): sistemas y animaciones; SP-NTX, Captain Jake y Semir Gebran (CaptB): modelado 3D; Marsdolphin: sistemas (README.md)",
+            "Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp y RenanMsV (BR-RVD): la base 737-800YV"
           ],
           "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6",
           "files": [
+            "737-9-set.xml",
+            "737-MAX-common.xml",
             "LICENSE",
             "Models/737-9.ac",
+            "Models/737-9.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/green-navlight.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/red-navlight.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/tail-strobe.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/Retractable-landinglight.xml",
+            "Models/Lights/TaxiLight.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-stbd.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/animation-common.xml",
             "README.md"
           ],
           "licence": "GPL-2.0-only",
           "repository": "REXO-77/737-MAX",
           "role": "model",
-          "upstream": "REXO-77/737-MAX"
+          "upstream": "el README de este repositorio dice «Original model by omri_ha_muglob» (README.md:3) y nadie documenta la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la procedencia es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B737": {
       "changeDate": "2026-12-19",
@@ -684,43 +706,85 @@
     "B738": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.55,
-        "lengthM": 39.47,
-        "spanM": 35.74
+        "heightM": 12.89,
+        "lengthM": 39.42,
+        "spanM": 35.87
       },
       "files": {
         "l1": {
-          "bytes": 273172,
-          "file": "l1.d3c34817e1de.glb",
-          "sha256": "d3c34817e1dedd6be01883208e920deb4b53f88a02a7316ba057f5951ae86dd4",
-          "triangles": 14230,
-          "vertices": 11575
+          "bytes": 409276,
+          "file": "l1.26be0ddaa852.glb",
+          "sha256": "26be0ddaa85265adb554d2b923e20f84213e8b91ce89f402b70484131b0e24d2",
+          "triangles": 17614,
+          "vertices": 18172
+        },
+        "l2": {
+          "bytes": 1455736,
+          "file": "l2.b224f36a1add.glb",
+          "primitives": 1,
+          "sha256": "b224f36a1addce04459c9c65fadc0fbeea6ab96a4cee8bce87fffbcad3f58434",
+          "triangles": 77239,
+          "vertices": 61216
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 12,
       "name": "Boeing 737-800",
-      "parts": 0,
+      "parts": 41,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+            "Innis Cunningham: modelo 3D (2011, THANKS)",
+            "ACJZA: modelos 3D; D-ECHO: mejoras 3D (THANKS)",
+            "Michael Soitanen, Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD), Xavier Del Campo Romero, Fil0s0v y Zeke (Clash/KJ7NLL): 737-800YV (737ng-common.xml:6)"
           ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+          "commit": "2bc7d18907d4b9037d6e2eb38df6e1ab6e217abe",
           "files": [
+            "737-800YV-set.xml",
+            "737ng-common.xml",
             "LICENSE",
+            "Models/737-800.ac",
+            "Models/737-800.xml",
+            "Models/HorzStab.ac",
+            "Models/HorzStab.xml",
+            "Models/LWing.ac",
+            "Models/LWing.xml",
+            "Models/NoseGear.xml",
+            "Models/RWing.ac",
+            "Models/RWing.xml",
+            "Models/VertStab.ac",
+            "Models/VertStab.xml",
+            "Models/lights/ALS/beacon.xml",
+            "Models/lights/ALS/green-navlight.xml",
+            "Models/lights/ALS/landinglightL.xml",
+            "Models/lights/ALS/landinglightR.xml",
+            "Models/lights/ALS/left-strobe.xml",
+            "Models/lights/ALS/red-navlight.xml",
+            "Models/lights/ALS/right-strobe.xml",
+            "Models/lights/ALS/tail-strobe.xml",
+            "Models/lights/ALS/taxilight.xml",
+            "Models/lights/Retractable-landinglight.xml",
+            "Models/lights/TaxiLight.xml",
+            "Models/lights/beacon.xml",
+            "Models/lights/greennav.xml",
+            "Models/lights/landing-stbd.xml",
+            "Models/lights/rednav.xml",
+            "Models/lights/strobe.xml",
+            "Models/nosegear.ac",
+            "Models/winglet2.ac",
+            "Models/winglet2.xml",
             "README.md",
-            "models/gltf_v2/airplane/b738.glb"
+            "THANKS"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
+          "repository": "YV3399/737-800YV",
           "role": "model",
-          "upstream": "FGMEMBERS/737-800"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B739": {
       "changeDate": "2026-12-19",
@@ -1131,5 +1195,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 24274808
+  "totalBytes": 26324720
 }

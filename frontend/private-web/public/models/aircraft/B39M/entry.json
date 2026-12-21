@@ -5,27 +5,27 @@
   "changeDate": "2026-12-19",
   "dims": {
     "lengthM": 42.16,
-    "spanM": 36.25,
-    "heightM": 12.33
+    "spanM": 36.17,
+    "heightM": 12.87
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 46,
+  "spinParts": 2,
+  "lights": 15,
   "files": {
     "l1": {
-      "file": "l1.cbf7b6a5877e.glb",
-      "bytes": 403616,
-      "sha256": "cbf7b6a5877ef126761cb673245b57f280c0a4f6d3dfdc7526997c930033d12e",
-      "triangles": 15698,
-      "vertices": 19177
+      "file": "l1.3f4f96b6b0dd.glb",
+      "bytes": 405464,
+      "sha256": "3f4f96b6b0dde97ad6fc82c7f7c6f2bda878c2d6644bbd159b061d5b37440ea8",
+      "triangles": 14683,
+      "vertices": 18955
     },
     "l2": {
-      "file": "l2.1f8430b83c9b.glb",
-      "bytes": 623980,
-      "sha256": "1f8430b83c9bb20b4d12903949cb8ca758393149031e03c356daec6415e676a1",
-      "triangles": 25983,
-      "vertices": 29094,
+      "file": "l2.bdad98e08c13.glb",
+      "bytes": 1080204,
+      "sha256": "bdad98e08c1363386a32effd02f7adcea24a7ab8a164e3c17a8ec06c7cca6e9f",
+      "triangles": 42599,
+      "vertices": 50660,
       "primitives": 1
     }
   },
@@ -35,15 +35,37 @@
       "repository": "REXO-77/737-MAX",
       "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6",
       "files": [
+        "737-9-set.xml",
+        "737-MAX-common.xml",
         "LICENSE",
         "Models/737-9.ac",
+        "Models/737-9.xml",
+        "Models/Lights/ALS/beacon.xml",
+        "Models/Lights/ALS/green-navlight.xml",
+        "Models/Lights/ALS/landinglightL.xml",
+        "Models/Lights/ALS/landinglightR.xml",
+        "Models/Lights/ALS/left-strobe.xml",
+        "Models/Lights/ALS/red-navlight.xml",
+        "Models/Lights/ALS/right-strobe.xml",
+        "Models/Lights/ALS/tail-strobe.xml",
+        "Models/Lights/ALS/taxilight.xml",
+        "Models/Lights/Retractable-landinglight.xml",
+        "Models/Lights/TaxiLight.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/landing-stbd.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/strobe.xml",
+        "Models/animation-common.xml",
         "README.md"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+        "omri_ha_muglob: modelo 3D original (README.md:3)",
+        "Israel Emmanuel (naviat): sistemas y animaciones; SP-NTX, Captain Jake y Semir Gebran (CaptB): modelado 3D; Marsdolphin: sistemas (README.md)",
+        "Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp y RenanMsV (BR-RVD): la base 737-800YV"
       ],
-      "upstream": "REXO-77/737-MAX"
+      "upstream": "el README de este repositorio dice «Original model by omri_ha_muglob» (README.md:3) y nadie documenta la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la procedencia es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1)"
     }
   ]
 }
