@@ -598,6 +598,23 @@ export const FG_RECIPES = Object.freeze({
     gear: 'model',
     cabin: { source: 'tabla' },
   },
+  E195: {
+    name: 'Embraer E195',
+    sources: [{ role: 'model', set: 'Embraer195-set.xml', ...YV3399_EJET }],
+    driverMap: { 'surface-positions/mfs*-pos-norm': 'spoiler' },
+    fit: 'length',
+    // E195.xml places the nose gear's landing and taxi lights where the E190's nose gear is (x −12.93 m): they go to
+    // the E195's nose gear, 0.87 m forward (its leg 15.22 m ahead of the centre, as the E190's light trails its own).
+    lights: {
+      shift: [{
+        kinds: ['landing-nose', 'taxi'], nearM: [0, 14.3, 1.05], byM: [0, 0.87, 0],
+        note: 'Las luces de aterrizaje y de rodaje del tren de morro, que E195.xml deja donde está el tren de morro '
+          + 'del E190, se llevan al del E195',
+      }],
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
 });
 
 /** The types the build makes, in the contract's order. */
