@@ -3335,7 +3335,8 @@ laboratorio.
   principal. `__occMapLab.lowSideView` libera la cámara como «Seguir en 3D»
   (85°, zoom 22, centro bajo el suelo) y la pone con
   [`lowSideCamera.js`](../../frontend/private-web/src/features/maps/lab/lowSideCamera.js);
-  `null` devuelve los límites del mapa.
+  `null` devuelve los límites del mapa, y la hoja sube su recorte lo que
+  la vista dice (`lowSideOffsetPx`) para que el avión quede centrado.
 - **Pendiente.** Nada se revisó en una GPU real. La receta todavía no aplica
   `budgets`, que hace falta para bajar un héroe. Los tirantes del tren que
   montan en otra pieza no se doblan en tránsito como en FlightGear. Las
