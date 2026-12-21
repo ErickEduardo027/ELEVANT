@@ -268,12 +268,47 @@ const A321_PLUGS = Object.freeze([
 const PLUG_NOTE = 'tapones de fuselaje sobre la célula del A320 con las estaciones de los fuselajes reales de '
   + 'FGMEMBERS/A320-family (referencia de datos, no geometría); las puertas y ventanillas las pinta la app';
 
+// The 737 MAX models of FlightGear go back to one of omri_ha_muglob, whose licence nobody documents (README.md:3 of
+// both repositories): weak provenance, accepted by AVIAM on 19-dic-2026 with this note in the NOTICE.
+const OMRI_PROVENANCE = 'el README de este repositorio dice «Original model by omri_ha_muglob» (README.md:3) y nadie '
+  + 'documenta la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la '
+  + 'procedencia es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1)';
+
+// REXO-77/737-MAX (GPL-2.0-only by LICENSE:1-2): the 737-9, built on the 737-800YV of YV3399.
+const REXO_737_MAX = Object.freeze({
+  repo: 'REXO-77/737-MAX',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'omri_ha_muglob: modelo 3D original (README.md:3)',
+    'Israel Emmanuel (naviat): sistemas y animaciones; SP-NTX, Captain Jake y Semir Gebran (CaptB): modelado 3D; '
+      + 'Marsdolphin: sistemas (README.md)',
+    'Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp y RenanMsV (BR-RVD): la base 737-800YV',
+  ],
+  upstream: OMRI_PROVENANCE,
+  files: ['LICENSE', 'README.md'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B738: {
     name: 'Boeing 737-800',
     sources: [{ role: 'model', set: '737-800YV-set.xml', ...YV3399_737 }],
     ...YV3399_737_RECIPE,
+  },
+  B39M: {
+    name: 'Boeing 737 MAX 9',
+    sources: [{ role: 'model', set: '737-9-set.xml', ...REXO_737_MAX }],
+    // Decals over the skin (they z-fight): the door and engine overlays and the fuselage's «Plane».
+    exclude: [/^overlay\./, /^Plane$/],
+    overrides: [{ match: /^mlg\.(cover[LR]\d|bay)$/, zone: 'belly' }],
+    // One sliver of each lower scissor link reaches the other main gear (and flies away with its leg).
+    strays: [{ match: /^mlg\.scissorL[LR]$/ }],
+    // The nose gear's lower drag brace, static in FlightGear, would hang 4 cm under the closed doors: it folds with
+    // the leg.
+    ride: { 'nlg.arm': 'nlg.axle' },
+    gear: 'model',
+    cabin: { source: 'tabla' },
   },
   A320: {
     ...A320_FAMILY,
