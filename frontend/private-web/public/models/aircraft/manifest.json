@@ -830,51 +830,61 @@
     "B752": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 13.35,
-        "lengthM": 47.32,
-        "spanM": 38.05
+        "heightM": 13.89,
+        "lengthM": 47.24,
+        "spanM": 37.74
       },
       "files": {
         "l1": {
-          "bytes": 404108,
-          "file": "l1.193e11927681.glb",
-          "sha256": "193e1192768197ea8c6bbc67d042539c03f01d47feb953e421f3f299247b92d4",
-          "triangles": 19133,
-          "vertices": 17909
+          "bytes": 404560,
+          "file": "l1.b947a0aec087.glb",
+          "sha256": "b947a0aec08724945e3b73ea4f5d8e0e393e891a4e3d2336d66ca4fdc7b81397",
+          "triangles": 15805,
+          "vertices": 18294
         },
         "l2": {
-          "bytes": 686804,
-          "file": "l2.702cbcfb963c.glb",
-          "primitives": 1,
-          "sha256": "702cbcfb963cf512ae0cda0fb7d085315205ef84c5532b1c4da18f88ace04d0a",
-          "triangles": 33454,
-          "vertices": 30210
+          "bytes": 2164220,
+          "file": "l2.3cd28bc75d27.glb",
+          "primitives": 2,
+          "sha256": "3cd28bc75d2765ca163a4c22fb04f16caf296dc31b83857c01aa170c07a1bb36",
+          "triangles": 99043,
+          "vertices": 97019
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-or-later",
-      "lights": 0,
+      "lights": 16,
       "name": "Boeing 757-200",
-      "parts": 0,
+      "parts": 46,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Liam Gathercole, Skyop e Isais Prestes: el modelo 757-200 original (AUTHORS)",
+            "Juuso Tapaninen: el exterior rehecho; John Williams (tikibar): variantes y modelos adicionales; evaair214: winglets; Jaap Keuter: correcciones (AUTHORS)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "873a9a12ec1a2451ece37dff3bc1fbc888615042",
           "files": [
-            "README.md",
-            "b752/LICENSE",
-            "b752/glTF2/B752.glb"
+            "757-200-RB211-set.xml",
+            "757-main.xml",
+            "AUTHORS",
+            "LICENSE",
+            "Models/757-200-PWengines.xml",
+            "Models/757-200-RRengines.xml",
+            "Models/757-200.ac",
+            "Models/757-200.xml",
+            "Models/757-200PWengines.ac",
+            "Models/757-200RB211engines.ac",
+            "Models/winglets.ac",
+            "README"
           ],
           "licence": "GPL-2.0-or-later",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "FGMEMBERS/757-200",
           "role": "model",
-          "upstream": "FGMEMBERS/757-200"
+          "upstream": "dogsaysmoo/757-200 (el mismo LICENSE y los mismos .ac)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 4
     },
     "B772": {
       "changeDate": "2026-12-19",
@@ -1195,5 +1205,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 26324720
+  "totalBytes": 27802588
 }
