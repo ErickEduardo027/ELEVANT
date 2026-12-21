@@ -44,6 +44,7 @@ import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib
 import { buildLevels } from './lib/levels.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
 import { SURFACE, ZONE, piecesBounds, triangleCount } from './lib/model.mjs';
+import { makePlugs } from './lib/plugs.mjs';
 import { checkPoses } from './lib/poses.mjs';
 import { entrySources, levelChanges, noticeMarkdown, sourceMarkdown } from './lib/notices.mjs';
 import { RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
@@ -116,7 +117,11 @@ async function legacyModel(recipe, spec, sources, io) {
 function fgModel(recipe, spec, sources) {
   const read = readFgModel(recipe, sources);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
-  const kept = read.pieces.filter(piece => piece.keep !== false);
+  // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
+  const plugged = plugModel(recipe, spec, {
+    pieces: read.pieces.filter(piece => piece.keep !== false), parts: read.parts, lights: read.lights,
+  });
+  const kept = plugged.pieces;
   const box = piecesBounds(kept);
   const isGear = piece => piece.surface === SURFACE.tyre || piece.surface === SURFACE.gear;
   const wheels = kept.filter(isGear);
@@ -128,10 +133,10 @@ function fgModel(recipe, spec, sources) {
     for (let i = 0; i < p.length; i += 3) p.set(move([p[i], p[i + 1], p[i + 2]]), i);
     return { ...piece, positions: p };
   });
-  const parts = read.parts.map(part => (part.driver === 'spin'
+  const parts = plugged.parts.map(part => (part.driver === 'spin'
     ? { ...part, pivot: move(part.pivot).map(v => round(v, 6)) }
     : { ...part, chain: part.chain.map(step => ({ ...step, pivot: move(step.pivot).map(v => round(v, 6)) })) }));
-  const lights = read.lights.map(light => ({ ...light, pos: move(light.pos).map(v => round(v, 3)) }));
+  const lights = plugged.lights.map(light => ({ ...light, pos: move(light.pos).map(v => round(v, 3)) }));
   const body = pieces.filter(piece => !isGear(piece));
   // The poses of the parts (gear up inside the airframe, flaps near their hinges, nothing flung away) are reported,
   // not fatal: some sources move struts with animations the contract cannot hold (locked-track).
@@ -139,13 +144,31 @@ function fgModel(recipe, spec, sources) {
   return {
     warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
     ridden: read.report.ridden ?? [],
-    log: curationNotes({ stats: read.curation.stats }), parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
+    log: [...curationNotes({ stats: read.curation.stats }), ...plugged.log], parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
     counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
     dropped: read.pieces.filter(piece => piece.keep === false)
       .map(piece => ({ name: piece.path, reason: piece.reason, triangles: piece.indices.length / 3 })),
     makePieces: () => pieces,
     positionsOf: () => joinGeometry(body, piece => piece.positions, piece => piece.indices),
   };
+}
+
+// The fuselage plugs of a recipe (`plugs`), made on the kept pieces, the parts and the lights, with a dated change for
+// the NOTICE per plug (dated CHANGE_DATE). Without plugs, the model as it was.
+function plugModel(recipe, spec, model) {
+  if (!recipe.plugs?.length) return { ...model, log: [] };
+  const bandHalfWidthM = (spec.fuselageDiaM / 2) * 1.2;
+  const made = makePlugs(model, recipe.plugs, { bandHalfWidthM });
+  const log = made.report.map(plug => {
+    if (plug.torn > 0) throw new Error(`${recipe.icao}: the plug ${plug.fromM}–${plug.toM} m tears ${plug.torn} triangles`);
+    const what = plug.deltaM >= 0 ? 'Alargado' : 'Acortado';
+    const along = plug.stretched.length > 0 ? ` (con ${plug.stretched.join(', ')} en el tramo)` : '';
+    return `${what} el fuselaje ${decimal(Math.abs(plug.deltaM), 3)} m en el tramo de ${decimal(plug.fromM, 2)} a `
+      + `${decimal(plug.toM, 2)} m desde la nariz${along}; fuera del fuselaje nada se estira: lo que está delante de `
+      + `${decimal(plug.outerM, 2)} m se mueve entero con la nariz y lo demás se queda (tapón estimado con las `
+      + 'estaciones de la referencia).';
+  });
+  return { pieces: made.pieces, parts: made.parts, lights: made.lights, log };
 }
 
 // How many items of a list fall under each key, in the order the keys first appear.
