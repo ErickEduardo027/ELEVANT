@@ -298,7 +298,7 @@ describe('vendored aircraft models (contract v2)', () => {
       expect(notice, icao).not.toMatch(/\bQuitadas 1 |\b1 (piezas|primitivas|triángulos)\b/);
     }
     expect(fs.readFileSync(path.join(MODELS, 'B738', 'NOTICE.md'), 'utf8'))
-      .toContain('Quitada 1 primitiva de líneas o puntos.');
+      .toContain('Quitada 1 pieza de menos de 4 cm (32 triángulos): dorrhfront_0.');
     expect(fs.readFileSync(path.join(MODELS, 'B39M', 'NOTICE.md'), 'utf8')).toContain('Original model by omri_ha_muglob');
     expect(fs.readFileSync(path.join(MODELS, 'B77W', 'NOTICE.md'), 'utf8')).toContain('GPLv2');
     expect(fs.readFileSync(path.join(MODELS, 'A320', 'NOTICE.md'), 'utf8')).toContain('- Licencia: GPL-2.0-only; '
