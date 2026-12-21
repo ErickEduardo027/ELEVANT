@@ -219,18 +219,78 @@ function fgModel(recipe, spec, sources) {
   const box = piecesBounds(kept);
   const isGear = piece => piece.surface === SURFACE.tyre || piece.surface === SURFACE.gear;
   const wheels = kept.filter(isGear);
-  const groundZ = recipe.gear === 'model' && wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3;
+  // Modelos 3D v2 (PR 5): adjustments of a source to its type (lib/recipes.mjs), in this order:
+  // - `fit: 'length'` scales the whole model alike (about the ground under its centre) to the length of types.js, for
+  //   a source a little shorter or longer than its type; shapes, angles and parts stay the same;
+  // - `span: { fromM, alongM: [min, max] }` stretches across the span what lies beyond `fromM` of the centre line
+  //   within `alongM` of the length (the wing, never the tail or engines on the fuselage) to the span of types.js;
+  //   the parts' pivots, axes and travels and the lights go with it;
+  // - `lights.shift` (`[{ kinds, nearM, byM, note }]`) moves the lights of those kinds within 0.3 m of `nearM` by
+  //   `byM`, and `lights.remove` (`[{ kinds, nearM, note }]`) takes them out, both in the model's final metres, for a
+  //   light a source copied from a sibling or placed where there is no airframe.
+  if (recipe.fit !== undefined && recipe.fit !== 'length') throw new Error(`${recipe.icao}: unknown fit ${recipe.fit}`);
+  const sourceLengthM = box.max[1] - box.min[1];
+  const scale = recipe.fit === 'length' ? spec.lengthM / sourceLengthM : 1;
+  const groundZ = recipe.gear === 'model' && wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3 / scale;
   const offset = [-(box.min[0] + box.max[0]) / 2, -(box.min[1] + box.max[1]) / 2, -groundZ];
-  const move = ([x, y, z]) => [x + offset[0], y + offset[1], z + offset[2]];
+  const fitted = ([x, y, z]) => [(x + offset[0]) * scale, (y + offset[1]) * scale, (z + offset[2]) * scale];
+  const span = recipe.span;
+  const sourceSpanM = (box.max[0] - box.min[0]) * scale;
+  const stretch = span ? (spec.spanM / 2 - span.fromM) / (sourceSpanM / 2 - span.fromM) : 1;
+  const stretched = ([x, y]) => stretch !== 1 && Math.abs(x) > span.fromM && y >= span.alongM[0] && y <= span.alongM[1];
+  const move = point => {
+    const p = fitted(point);
+    return stretched(p) ? [Math.sign(p[0]) * (span.fromM + (Math.abs(p[0]) - span.fromM) * stretch), p[1], p[2]] : p;
+  };
+  // A direction at a point (before the move): its new direction (unit) and how much a length along it grows.
+  const turn = (point, dir) => {
+    const v = stretched(fitted(point)) ? [dir[0] * stretch, dir[1], dir[2]] : [...dir];
+    const length = Math.hypot(...v);
+    return { dir: v.map(c => c / length), grows: length / Math.hypot(...dir) };
+  };
   const pieces = kept.map(piece => {
     const p = Float32Array.from(piece.positions);
     for (let i = 0; i < p.length; i += 3) p.set(move([p[i], p[i + 1], p[i + 2]]), i);
     return { ...piece, positions: p };
   });
+  const moveStep = step => {
+    const { dir, grows } = turn(step.pivot, step.axis);
+    return {
+      ...step, pivot: move(step.pivot).map(v => round(v, 6)),
+      ...(grows !== 1 ? { axis: dir.map(v => round(v, 7)) } : {}),
+      ...(step.op === 'translate' && (scale !== 1 || grows !== 1)
+        ? { keys: step.keys.map(([t, value]) => [t, round(value * scale * grows, 6)]) } : {}),
+    };
+  };
   const parts = plugged.parts.map(part => (part.driver === 'spin'
-    ? { ...part, pivot: move(part.pivot).map(v => round(v, 6)) }
-    : { ...part, chain: part.chain.map(step => ({ ...step, pivot: move(step.pivot).map(v => round(v, 6)) })) }));
-  const lights = plugged.lights.map(light => ({ ...light, pos: move(light.pos).map(v => round(v, 3)) }));
+    ? { ...part, ...moveStep({ pivot: part.pivot, axis: part.axis }) }
+    : { ...part, chain: part.chain.map(moveStep) }));
+  const nearLight = (rule, light, pos) => rule.kinds.includes(light.kind)
+    && Math.hypot(...pos.map((v, k) => v - rule.nearM[k])) <= 0.3;
+  const shifts = recipe.lights?.shift ?? [];
+  const removals = recipe.lights?.remove ?? [];
+  const matched = new Set();
+  const lights = plugged.lights.flatMap(light => {
+    const pos = move(light.pos);
+    const removal = removals.find(rule => nearLight(rule, light, pos));
+    if (removal) {
+      matched.add(removal);
+      return [];
+    }
+    const shift = shifts.find(rule => nearLight(rule, light, pos));
+    if (shift) matched.add(shift);
+    return [{
+      ...light, pos: (shift ? pos.map((v, k) => v + shift.byM[k]) : pos).map(v => round(v, 3)),
+      ...(light.dir && stretched(fitted(light.pos))
+        ? { dir: turn(light.pos, light.dir).dir.map(v => round(v, 6)) } : {}),
+    }];
+  });
+  const unused = [...shifts, ...removals].filter(rule => !matched.has(rule));
+  if (unused.length > 0) throw new Error(`${recipe.icao}: a light rule matches no light (${JSON.stringify(unused)})`);
+  // Modelos 3D v2 (PR 5): the parts whose two slides were joined into one (the recipe's mergeSlides).
+  const joined = read.report.parts.flatMap(part => (part.notes ?? [])
+    .map(note => /^two slides joined into one \(off by up to ([\d.]+) m/.exec(note))
+    .filter(Boolean).map(match => ({ name: part.name, errorM: Number(match[1]) })));
   const body = pieces.filter(piece => !isGear(piece));
   // The poses of the parts (gear up inside the airframe, flaps near their hinges, nothing flung away) are reported,
   // not fatal: some sources move struts with animations the contract cannot hold (locked-track).
@@ -240,8 +300,31 @@ function fgModel(recipe, spec, sources) {
   return {
     warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
     ridden: read.report.ridden ?? [],
-    log: [...curationNotes({ stats: read.curation.stats }), ...taken.map(cutNote), ...plugged.log], parts, lights,
-    groundM: recipe.gear === 'model' ? 0 : 0.3,
+    log: [
+      ...recipe.sources.filter(source => source.note).map(source => source.note),
+      ...curationNotes({ stats: read.curation.stats }),
+      ...taken.map(cutNote),
+      ...plugged.log,
+      ...(scale !== 1
+        ? [`Escalado todo el modelo ×${decimal(scale, 4)} (forma, partes y luces por igual) para que mida los `
+          + `${decimal(spec.lengthM, 2)} m de largo del tipo: la fuente mide ${decimal(sourceLengthM, 2)} m.`]
+        : []),
+      ...(stretch !== 1
+        ? [`${span.note} Envergadura de ${decimal(sourceSpanM, 2)} a ${decimal(spec.spanM, 2)} m: lo que queda a `
+          + `más de ${decimal(span.fromM, 2)} m del eje se estira ×${decimal(stretch, 4)} hacia fuera, con sus partes `
+          + 'y luces.']
+        : []),
+      ...shifts.map(rule => `${rule.note}, con un desplazamiento de `
+        + `(${rule.byM.map(v => decimal(v, 2)).join('; ')}) m.`),
+      ...removals.map(rule => `${rule.note}.`),
+      ...(joined.length > 0
+        ? [`En ${tally(joined.length, 'parte', 'partes')} (${[...new Set(joined.map(item => item.name))].join(', ')}) `
+          + 'dos traslaciones seguidas se unen en una sola, porque el contrato admite cuatro pasos por cadena: la pose '
+          + 'es exacta abajo y arriba y se aparta como mucho '
+          + `${decimal(Math.max(...joined.map(item => item.errorM)) * 100, 1)} cm durante el recorrido.`]
+        : []),
+    ],
+    parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
     counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
     dropped: read.pieces.filter(piece => piece.keep === false)
       .map(piece => ({ name: piece.path, reason: piece.reason, triangles: piece.indices.length / 3 })),
@@ -298,7 +381,10 @@ function inspectTable(icao, pieces, dropped, parts) {
 // The sources as the notices take them: every pinned file of the source's repository that the build read or that the
 // recipe lists, with its bytes and SHA-256.
 function noticeSources(recipe, sources) {
-  return recipe.sources.map(source => {
+  // A repository read in several roles' groups (a donor's wing, tail and gear) is listed once per role.
+  const once = recipe.sources.filter((source, i) => recipe.sources
+    .findIndex(other => other.repo === source.repo && other.role === source.role) === i);
+  return once.map(source => {
     const listed = new Set(source.files ?? []);
     for (const pin of sources.used.values()) if (pin.repo === source.repo) listed.add(pin.path);
     const files = [...listed].sort().map(file => {

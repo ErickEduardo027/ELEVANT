@@ -5,7 +5,7 @@
 // (lib/fglights.mjs), each light posed as its pieces are and riding the part whose chain is its own.
 
 import { readAc3dPieces, readAc3dTree } from './ac3d.mjs';
-import { classifyPieces } from './classes.mjs';
+import { classifyPieces, nameMatches } from './classes.mjs';
 import { curate } from './curate.mjs';
 import { assembleExterior, objectStates, placeAnimation, resolveAxisObjects, transformPoint } from './fgxml.mjs';
 import { DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightsFromModel, poseLights } from './fglights.mjs';
@@ -63,8 +63,41 @@ function sourcePieces(source, sources, recipe) {
       stacks.push(object.stack.map((id, k) => ({ animation: id, ...placeAnimation(exterior, id, object.frames[k]) })));
     }
   }
-  return { exterior, pieces, stacks, objectsOf };
+  return takeAndPlace(source, { exterior, pieces, stacks, objectsOf });
 }
+
+// Modelos 3D v2 (PR 5): a source may give only some of its objects (`objects`: names or RegExps, as the recipe's
+// include) and be moved as a whole by `offsetM` (metres in the app's frame), its animations' centres with it, so a
+// donor's wing, tail or gear sits on another source's fuselage. The objects it does not give are not read at all.
+function takeAndPlace(source, read) {
+  const offset = source.offsetM ?? [0, 0, 0];
+  if (!Array.isArray(offset) || offset.length !== 3 || !offset.every(Number.isFinite)) {
+    throw new Error(`fgsource: ${source.repo}: offsetM is [x, y, z] in metres`);
+  }
+  const take = source.objects ? read.pieces.map(piece => nameMatchesAny(piece, source.objects)) : null;
+  if (take && !take.some(Boolean)) {
+    throw new Error(`fgsource: ${source.repo}: none of its objects is ${source.objects}`);
+  }
+  const moved = offset.some(v => v !== 0);
+  const shift = point => point.map((v, k) => v + offset[k]);
+  const pieces = [];
+  const stacks = [];
+  read.pieces.forEach((piece, i) => {
+    if (take && !take[i]) return;
+    if (moved) {
+      const p = Float32Array.from(piece.positions);
+      for (let j = 0; j < p.length; j += 3) p.set(shift([p[j], p[j + 1], p[j + 2]]), j);
+      pieces.push({ ...piece, positions: p });
+    } else {
+      pieces.push(piece);
+    }
+    stacks.push(moved ? read.stacks[i].map(entry => ({ ...entry, center: entry.center ? shift(entry.center) : offset }))
+      : read.stacks[i]);
+  });
+  return { ...read, pieces, stacks, offset, moved, shift };
+}
+
+const nameMatchesAny = (piece, list) => list.some(matcher => nameMatches(piece, matcher));
 
 // The fixed properties a step may be baked at: numbers, and switches as 1 or 0 (text is only for the walker).
 function numericValues(fixed = {}) {
@@ -155,15 +188,20 @@ export function addAnimations(recipe, pieces, animations, stacks) {
 export function readFgModel(recipe, sources) {
   const all = [];
   const allStacks = [];
+  // The animations of every source, one list (a source's stacks point past those of the sources before it).
+  const animations = [];
   let first = null;
   // A source without a set or model XML only lends files to another (its `donors`).
   for (const source of recipe.sources.filter(own => own.set || own.xml)) {
     const read = sourcePieces(source, sources, recipe);
     first ??= read;
+    const base = animations.length;
+    animations.push(...read.exterior.animations);
     all.push(...read.pieces);
-    allStacks.push(...read.stacks);
+    allStacks.push(...read.stacks.map(stack => (base === 0 ? stack
+      : stack.map(entry => ({ ...entry, animation: entry.animation + base })))));
   }
-  const extended = addAnimations(recipe, all, first.exterior.animations, allStacks);
+  const extended = addAnimations(recipe, all, animations, allStacks);
   const curation = curate(all, recipe);
   const classified = classifyPieces(curation.pieces, { fuselage: curation.fuselage, overrides: recipe.overrides ?? [] });
   // The lights are found first so that buildParts poses them with the pieces: each light's whole stack, placed as the
@@ -172,15 +210,21 @@ export function readFgModel(recipe, sources) {
     objectsOf: first.objectsOf, axisZM: curation.fuselage?.axisZM, families: recipe.lights?.families,
   });
   const drop = new Set(recipe.lights?.drop ?? []);
-  const kept = found.lights.map((light, i) => ({ light, detail: found.details[i] }))
+  // The first source's lights move with it (offsetM).
+  const kept = found.lights.map((light, i) => ({ light: first.moved ? { ...light, pos: first.shift(light.pos) } : light,
+    detail: found.details[i] }))
     .filter(({ light }) => !drop.has(light.kind));
-  const lightStacks = kept.map(({ detail }) => detail.stack
-    .map((id, k) => ({ animation: id, ...placeAnimation(first.exterior, id, detail.frames[k]) })));
+  const lightStacks = kept.map(({ detail }) => detail.stack.map((id, k) => {
+    const placed = placeAnimation(first.exterior, id, detail.frames[k]);
+    const center = placed.center ? first.shift(placed.center) : first.offset;
+    return { animation: id, ...placed, ...(first.moved ? { center } : {}) };
+  }));
   const built = buildParts(classified, extended.animations, {
     recipe: {
       driverMap: recipe.driverMap,
       bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
       kinds: recipe.kinds, staticCompression: recipe.staticCompression, ride: recipe.ride,
+      mergeSlides: recipe.mergeSlides,
     },
     stacks: (piece, i) => extended.stacks[i],
     extraStacks: lightStacks,

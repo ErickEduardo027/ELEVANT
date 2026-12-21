@@ -124,15 +124,21 @@ export const RECIPES = Object.freeze({
 //                   model XML), properties? ({ '/sim/…': value } the walker reads), keep?/drop? (lib/fgxml.mjs
 //                   discardReason words), licence, licenceEvidence?, licenceNote?, authors: [..], upstream,
 //                   files?: [extra pinned paths the notices list, e.g. the LICENSE], donors?: [repos whose pinned
-//                   files it reads when it lacks them] }; a source with neither set nor xml only lends its files],
+//                   files it reads when it lacks them], objects? (only these objects, names or RegExps), offsetM?
+//                   ([x, y, z] in the app's frame, the group moved with its animations and, for the first source, its
+//                   lights), note? (the NOTICE's line about what the source gives) }; a source with neither set nor xml
+//                   only lends its files],
 //       include?, exclude?, overrides? ([{ match, keep?, reason?, surface?, zone? }]), skin?, minSizeM?, … (lib/curate.mjs
 //                   and lib/classes.mjs),
-//       driverMap?, bake?, blades?, kinds?, staticCompression? (lib/parts.mjs),
+//       driverMap?, bake?, blades?, kinds?, staticCompression?, ride?, mergeSlides? (lib/parts.mjs),
 //       fixed?: { property: value } (values of FlightGear properties the walker and the parts read: switches,
 //                   variants),
 //       plugs? ([{ fromM, toM, deltaM, outerM }] fuselage plugs in metres from the model's nose: lib/plugs.mjs),
+//       fit?: 'length' (the whole model scaled alike to the length of types.js), span?: { fromM, alongM: [min,
+//                   max], note } (the wing beyond fromM stretched to types.js's span; build-aircraft-models.mjs),
 //       lights?: { drop?: [kinds], cone?: { kind: degrees }, objects?: { object: kind } (lib/fgsource.mjs
-//                   objectLights), families?: { light name: family } (lib/fglights.mjs), add?: [{ kind, pos, why }] },
+//                   objectLights), families?: { light name: family } (lib/fglights.mjs), add?: [{ kind, pos, why }],
+//                   shift?: [{ kinds, nearM, byM, note }], remove?: [{ kinds, nearM, note }] },
 //       cabin?: { source: 'modelo' | 'tabla', doors? },
 //       strays? (lib/curate.mjs), scale? (the whole model, about its origin), poses?: { fillM } (lib/poses.mjs),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),

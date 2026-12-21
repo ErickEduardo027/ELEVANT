@@ -285,6 +285,45 @@ function mergeSteps(steps) {
   return out;
 }
 
+// Modelos 3D v2 (PR 5): two neighbouring slides along different axes (they commute) as one slide along the line of
+// their largest joint travel, for a chain one step over the contract's limit (the recipe's mergeSlides). Exact where
+// one of them is still or both keep their ratio; elsewhere off by `error` metres at most (sampled every 1/200 of t).
+export function joinSlides(a, b) {
+  const sum = t => {
+    const [va, vb] = [keyValue(a.keys, t), keyValue(b.keys, t)];
+    return [0, 1, 2].map(i => a.axis[i] * va + b.axis[i] * vb);
+  };
+  const times = [...new Set([...a.keys.map(([t]) => t), ...b.keys.map(([t]) => t)])].sort((x, y) => x - y);
+  const far = times.map(sum).reduce((best, v) => (Math.hypot(...v) > Math.hypot(...best) ? v : best), [0, 0, 0]);
+  const axis = normalize(far);
+  const along = v => v[0] * axis[0] + v[1] * axis[1] + v[2] * axis[2];
+  const keys = simplifyKeys(times.map(t => [t, along(sum(t))]));
+  let error = 0;
+  for (let k = 0; k <= 200; k += 1) {
+    const v = sum(k / 200);
+    const merged = keyValue(keys, k / 200);
+    error = Math.max(error, Math.hypot(...v.map((c, i) => c - axis[i] * merged)));
+  }
+  return { step: { op: 'translate', pivot: a.pivot, axis, keys }, error };
+}
+
+// The chain with neighbouring slides joined (joinSlides), the least costly pair first, until it fits the contract.
+function joinSlidesToFit(steps, notes) {
+  let out = steps;
+  while (out.length > MAX_STEPS) {
+    let best = null;
+    for (let i = 0; i + 1 < out.length; i += 1) {
+      if (out[i].op !== 'translate' || out[i + 1].op !== 'translate') continue;
+      const joined = joinSlides(out[i], out[i + 1]);
+      if (!best || joined.error < best.joined.error) best = { i, joined };
+    }
+    if (!best) break;
+    notes.push(`two slides joined into one (off by up to ${best.joined.error.toFixed(3)} m between their keys)`);
+    out = [...out.slice(0, best.i), best.joined.step, ...out.slice(best.i + 2)];
+  }
+  return out;
+}
+
 /**
  * A chain re-based at `rest`: the chain that moves the geometry posed at rest (chainMatrix(steps, rest) applied) as
  * `steps` moved the geometry before. Step j turns or slides by its value less its value at rest, about its pivot and
@@ -452,6 +491,8 @@ const describeAnimation = (animation, index) => `${animation.xml}#${animation.or
  *   bake       { property: value }: steps fixed at that value of their property, even when a driver could follow them;
  *   staticCompression  the shock absorbers' property value on the ground (0, as modelled, by default);
  *   blades     { object name: blades } of a spinning part; kinds { object name: kind };
+ *   mergeSlides  true: a chain over the contract's steps joins neighbouring slides along different axes into one
+ *              (joinSlides; approximate between their keys, the error in the report's notes);
  *   ride       { object name: object name }: pieces FlightGear moves by animations the parts cannot follow (a gear's
  *              side stays and drag struts, by locked-track), each moved by the whole stack of the other object's first
  *              piece instead of its own, so it folds with that part (a leg) and never hangs out with the gear up.
@@ -591,6 +632,7 @@ export function buildParts(pieces, animations, options = {}) {
     let steps = mergeSteps(rebaseChain(chainOf(live), rest))
       .filter(step => step.keys.some(([, value]) => Math.abs(value) > 1e-7));
     const notes = [];
+    if (recipe.mergeSlides && steps.length > MAX_STEPS) steps = joinSlidesToFit(steps, notes);
     steps = steps.map(step => {
       const keys = simplifyKeys(step.keys, 1e-7);
       if (keys.length <= MAX_KEYS) return { ...step, keys };

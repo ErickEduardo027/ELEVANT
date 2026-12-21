@@ -262,3 +262,44 @@ describe('lights the recipe adds (lights.add) and donor repositories (layeredRes
       .toEqual([true, false, null]);
   });
 });
+
+describe('a model assembled from groups of objects (Modelos 3D v2, PR 5: sources with objects and offsetM)', () => {
+  it('takes only the named objects of each source and moves a group with its animations and lights', () => {
+    const sources = openSources(root, pinsOf(FILES));
+    const whole = readFgModel(RECIPE, openSources(root, pinsOf(FILES)));
+    const [own] = RECIPE.sources;
+    const recipe = {
+      ...RECIPE,
+      sources: [
+        { ...own, objects: ['LegL', 'Strut'], offsetM: [0, 2, 0] },
+        { ...own, objects: ['Fuselage'] },
+      ],
+    };
+    const model = readFgModel(recipe, sources);
+    expect(model.errors).toEqual([]);
+    const kept = model.pieces.filter(p => p.keep !== false);
+    expect(kept.map(p => p.name).sort()).toEqual(['Fuselage', 'LegL', 'Strut']);
+    const byName = list => Object.fromEntries(list.filter(p => p.keep !== false).map(p => [p.name, p]));
+    const [before, after] = [byName(whole.pieces), byName(model.pieces)];
+    // The legs, posed at rest about their moved centres, are where they were, 2 m toward the nose; the fuselage stays.
+    for (const name of ['LegL', 'Strut']) {
+      const [[min0, max0], [min1, max1]] = [before[name], after[name]].map(piece => bounds(piece.positions));
+      [0, 1, 2].forEach(k => {
+        expect(min1[k]).toBeCloseTo(min0[k] + (k === 1 ? 2 : 0), 4);
+        expect(max1[k]).toBeCloseTo(max0[k] + (k === 1 ? 2 : 0), 4);
+      });
+    }
+    expect(bounds(after.Fuselage.positions)).toEqual(bounds(before.Fuselage.positions));
+    expect(model.parts).toHaveLength(2);
+    // The first source's light moves with it and still rides the leg's part.
+    const [taxi] = model.lights.filter(light => light.kind === 'taxi');
+    const [was] = whole.lights.filter(light => light.kind === 'taxi');
+    expect(taxi.part).toBe(after.LegL.part);
+    taxi.pos.forEach((value, k) => expect(value).toBeCloseTo(was.pos[k] + (k === 1 ? 2 : 0), 3));
+  });
+
+  it('stops when a source names no object it has', () => {
+    const recipe = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['Wing'] }] };
+    expect(() => readFgModel(recipe, openSources(root, pinsOf(FILES)))).toThrow(/none of its objects/);
+  });
+});

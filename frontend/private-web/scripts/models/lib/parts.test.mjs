@@ -7,7 +7,7 @@ import {
 import { FIXTURE_EXTRAS } from './fixture.mjs';
 import { createAnimation, createPiece } from './model.mjs';
 import {
-  DEFAULT_BLADES, MAX_KEYS, animationOutput, animationStack, buildParts, countBlades, normalizeProperty, partKind,
+  DEFAULT_BLADES, MAX_KEYS, animationOutput, animationStack, buildParts, countBlades, joinSlides, normalizeProperty, partKind,
   propertyPattern, reduceKeys, simplifyKeys, stepKeys, transformParts,
 } from './parts.mjs';
 
@@ -532,5 +532,53 @@ describe('kinds and blades', () => {
     // A disc is no fan: no credible count.
     const disc = createPiece({ name: 'Disc', positions: [1, 0, 0, 0, 0, 1, -1, 0, 0, 0, 0, -1], indices: [0, 1, 2, 0, 2, 3] });
     expect(countBlades([disc], [0, 0, 0], [0, 1, 0])).toBeNull();
+  });
+});
+
+describe('slides joined to fit the contract (Modelos 3D v2, PR 5: recipe.mergeSlides)', () => {
+  // An ATR-like main gear: down 0.5 m, swung 80°, aft 0.65 m (held to 0.3), down 0.1 m and turned 45°: five live steps.
+  function gear() {
+    const pieces = [box('Leg', 'Gear/Leg', [2, 0, -1], [2.2, 0.2, 0])];
+    const along = (axis, table) => animation({ type: 'translate', objects: ['Leg'], property: 'gear/gear[1]/position-norm',
+      table, axis });
+    const turn = (axis, table, center) => animation({ type: 'rotate', objects: ['Leg'],
+      property: 'gear/gear[1]/position-norm', table, center, axis });
+    const animations = [
+      along([0, 0, 1], [[0, 0.5], [1, 0]]),
+      turn([0, 1, 0], [[0, -80], [0.2, -80], [1, 0]], [2, 0.1, 0]),
+      along([0, 1, 0], [[0, -0.65], [0.3, -0.65], [1, 0]]),
+      along([0, 0, 1], [[0, -0.1], [1, 0]]),
+      turn([1, 0, 0], [[0, -45], [0.3, -45], [1, 0]], [2.1, 0, -0.5]),
+    ];
+    return { pieces, animations };
+  }
+
+  it('stops at five steps, and with mergeSlides joins the two neighbouring slides, exact down and up', () => {
+    const { pieces, animations } = gear();
+    expect(buildParts(pieces, animations).errors.join()).toMatch(/has 5 live steps/);
+    const built = buildParts(pieces, animations, { recipe: { mergeSlides: true } });
+    expect(built.errors).toEqual([]);
+    const [part] = built.parts;
+    expect(part.chain).toHaveLength(4);
+    expect(built.report.parts[0].notes.join()).toMatch(/two slides joined into one \(off by up to 0\.0\d\d m/);
+    for (const t of [0, 1]) {
+      const values = { 'gear/gear[1]/position-norm': t };
+      const app = points(built.pieces[0].positions).map(p => transformPoint(chainMatrix(part.chain, t), p));
+      expect(farthest(app, flightGearPose(pieces[0], animations, values)), `t ${t}`).toBeLessThan(2e-5);
+    }
+  });
+
+  it('joins two slides along the line of their largest travel, with the distance it is off', () => {
+    const a = { op: 'translate', pivot: [0, 0, 0], axis: [1, 0, 0], keys: [[0, 2], [0.5, 2], [1, 0]] };
+    const b = { op: 'translate', pivot: [0, 0, 0], axis: [0, 0, 1], keys: [[0, 1], [1, 0]] };
+    const { step, error } = joinSlides(a, b);
+    close3(step.axis, [2 / Math.sqrt(5), 0, 1 / Math.sqrt(5)]);
+    expect(step.keys[0]).toEqual([0, expect.closeTo(Math.sqrt(5), 9)]);
+    expect(step.keys.at(-1)).toEqual([1, 0]);
+    // At t 0.5 the slides stand at (2, 0, 0.5), 0.45 m off the joined line (1.8, 0, 0.9).
+    expect(error).toBeGreaterThan(0.3);
+    expect(error).toBeLessThan(0.5);
+    // Proportional slides join exactly.
+    expect(joinSlides(a, { ...b, keys: [[0, 1], [0.5, 1], [1, 0]] }).error).toBeLessThan(1e-12);
   });
 });
