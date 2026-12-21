@@ -3,51 +3,76 @@
     "A20N": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 11.89,
-        "lengthM": 37.57,
-        "spanM": 35.87
+        "heightM": 12.24,
+        "lengthM": 37.61,
+        "spanM": 35.77
       },
       "files": {
         "l1": {
-          "bytes": 400772,
-          "file": "l1.e8b129b78437.glb",
-          "sha256": "e8b129b78437a00eb369a36559913dcb9f98267d9eec4f485e4e9f20eef0fe6c",
-          "triangles": 18318,
-          "vertices": 18013
+          "bytes": 409504,
+          "file": "l1.c004c1d6c16a.glb",
+          "sha256": "c004c1d6c16af745b79db042db2820917031bacd118bf6021ef1424ab36f6449",
+          "triangles": 15135,
+          "vertices": 18706
         },
         "l2": {
-          "bytes": 511424,
-          "file": "l2.cac2583180a2.glb",
-          "primitives": 1,
-          "sha256": "cac2583180a22824c2adeb7a1e4314b414344bd4f1e1d703a2960058dbb9b6e4",
-          "triangles": 23056,
-          "vertices": 23152
+          "bytes": 2662288,
+          "file": "l2.815ce314d529.glb",
+          "primitives": 2,
+          "sha256": "815ce314d529c16b59c964c017988d9b3f21da91ad24924264daefed7062c2f9",
+          "triangles": 108267,
+          "vertices": 124541
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 16,
       "name": "Airbus A320neo",
-      "parts": 0,
-      "proxy": true,
+      "parts": 62,
+      "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Semir Gebran (CaptB): modelo 3D y texturas",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+            "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
           "files": [
-            "README.md",
-            "a320/COPYING",
-            "a320/glTF2/A320.glb"
+            "A320-main.xml",
+            "A320neo-CFM-set.xml",
+            "Docs/THANKS.md",
+            "LICENSE",
+            "Models/A320-common.xml",
+            "Models/A320neo-CFM.xml",
+            "Models/Fuselage/a320.cfm.leap.xml",
+            "Models/Fuselage/fuselage.xml",
+            "Models/Fuselage/res/A320-216.ac",
+            "Models/Fuselage/res/CFMLEAP1A.ac",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landinglightL.xml",
+            "Models/Lights/landinglightR.xml",
+            "Models/Lights/left-strobe.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/right-strobe.xml",
+            "Models/Lights/tail-strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/taxilight.xml",
+            "Models/Lights/turnoffL.xml",
+            "Models/Lights/turnoffR.xml",
+            "Models/Lights/winglightL.xml",
+            "Models/Lights/winglightR.xml",
+            "Models/empty.ac",
+            "README.copyright.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "legoboyvdlp/A320-family",
           "role": "model",
-          "upstream": "FGMEMBERS/A320-family"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "A21N": {
       "changeDate": "2026-12-19",
@@ -1031,5 +1056,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 15931068
+  "totalBytes": 18090664
 }

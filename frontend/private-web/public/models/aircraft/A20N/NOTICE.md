@@ -2,50 +2,49 @@
 
 Modelo 3D del A20N (Airbus A320neo) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de la fuente que se lista abajo, modelos de FlightGear, y se distribuye con la licencia GPL-2.0-only (la versión 2 de la Licencia Pública General de GNU, solo esa versión), la que su fuente permite: el texto completo está en `LICENSE`.
 
-Es un **modelo sustituto**: el modelo del Airbus A320 adaptado a las medidas del Airbus A320neo (tramos de fuselaje, envergadura, góndolas o puntas de ala estimados; véanse los cambios).
-
 ## Fuentes
 
-### 1. `model`: Ysurac/FlightAirMap-3dmodels
+### 1. `model`: legoboyvdlp/A320-family
 
-- Repositorio: [Ysurac/FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels), en el commit `0906d9ba1bdd906ce45807e45ed706c09912db19`.
-- Archivos: `README.md`, `a320/COPYING` y `a320/glTF2/A320.glb` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
-- Autoría: Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24).
-- Procedencia aguas arriba: [FGMEMBERS/A320-family](https://github.com/FGMEMBERS/A320-family).
-- Licencia: GPL-2.0-only.
+- Repositorio: [legoboyvdlp/A320-family](https://github.com/legoboyvdlp/A320-family), en el commit `098c98403c0ddd126681ecf3cb10c1761494153d`.
+- Archivos: `A320-main.xml`, `A320neo-CFM-set.xml`, `Docs/THANKS.md`, `LICENSE`, `Models/A320-common.xml`, `Models/A320neo-CFM.xml`, `Models/Fuselage/a320.cfm.leap.xml`, `Models/Fuselage/fuselage.xml`, `Models/Fuselage/res/A320-216.ac`, `Models/Fuselage/res/CFMLEAP1A.ac`, `Models/Lights/beacon.xml`, `Models/Lights/greennav.xml`, `Models/Lights/landinglightL.xml`, `Models/Lights/landinglightR.xml`, `Models/Lights/left-strobe.xml`, `Models/Lights/rednav.xml`, `Models/Lights/right-strobe.xml`, `Models/Lights/tail-strobe.xml`, `Models/Lights/tailnav.xml`, `Models/Lights/taxilight.xml`, `Models/Lights/turnoffL.xml`, `Models/Lights/turnoffR.xml`, `Models/Lights/winglightL.xml`, `Models/Lights/winglightR.xml`, `Models/empty.ac` y `README.copyright.md` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
+- Autoría: Semir Gebran (CaptB): modelo 3D y texturas, Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml) y Immersive Design Group: el avión en que se basa (Docs/THANKS.md).
+- Licencia: GPL-2.0-only; evidencia: `README.copyright.md`, línea 3: «This program is free software; you can redistribute it and/or modify it under the terms of version 2 of the GNU General Public License as published by the Free Software Foundation.».
 
 ## Cambios
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-11-27: Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose+X».
-- 2026-11-27: Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
-- 2026-11-27: Escalado ×0.9817 a la longitud del A320 (37,57 m).
-- 2026-11-27: Envergadura llevada de 33,29 a 34,10 m fuera del fuselaje (alas, motores y estabilizador).
-- 2026-11-27: Góndola izquierda de Ø 2,26 a Ø 2,60 m y alargada ×1.12 (15 piezas; forma estimada).
-- 2026-11-27: Góndola derecha de Ø 2,26 a Ø 2,60 m y alargada ×1.12 (15 piezas; forma estimada).
-- 2026-11-27: Añadidos sharklets procedurales (forma estimada): envergadura de 34,10 a 35,80 m.
-- 2026-11-27: Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 0,30 m del suelo (z = 0) y la deriva a 11,89 m (11,76 m publicados); el tren lo dibuja la app (est.).
+- 2026-12-19: Quitadas 13 piezas excluidas por la receta (1275 triángulos): DoorL1.Placards, DoorL4.Placards, DoorR1.Placards, DoorR4.Placards, Fuselage.Placards, MLGFittingL.Placards, MLGFittingR.Placards, NLGFitting.Placards, NLGFittingLower.Placards, Wings.Placards, EngineLEAP.Placards, FanSpinningLEAPL y 1 pieza más.
+- 2026-12-19: Quitadas 2 piezas dentro del fuselaje, que no se ven desde fuera (108 triángulos): CargoDoorActuators, ULD45.
+- 2026-12-19: Quitadas 10 piezas de menos de 4 cm (140 triángulos): SpoilerActuatorRodL1, SpoilerActuatorRodL2, SpoilerActuatorRodL3, SpoilerActuatorRodL4, SpoilerActuatorRodL5, SpoilerActuatorRodR1, SpoilerActuatorRodR2, SpoilerActuatorRodR3, SpoilerActuatorRodR4, SpoilerActuatorRodR5.
+- 2026-12-19: Quitada 1 pieza oculta en FlightGear con los valores que fija la receta (la animación select n.º 185 del modelo) (174 triángulos): Antenna1.
+- 2026-12-19: Quitada 1 pieza oculta en FlightGear con los valores que fija la receta (la animación select n.º 186 del modelo) (176 triángulos): Antenna2.
+- 2026-12-19: Quitadas 7 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 17 del modelo) (732 triángulos): FlapMechanismL, MLGLockstayActuatorL1 (2 piezas), MLGLockstayActuatorL2, MLGLockstayActuatorR1 (2 piezas), MLGLockstayActuatorR2.
+- 2026-12-19: Quitadas 6 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 184 del modelo) (3782 triángulos): navglass, WingtipFence (5 piezas).
+- 2026-12-19: Quitados 29 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-19: Quitados 299 triángulos repetidos de las piezas que quedan.
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-19: 62 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-19: 5 piezas que FlightGear mueve con locked-track (que las partes no siguen) se mueven con la parte de otra para plegarse con el tren: NLGDragStrutAssembly2 con NLGFitting, SideStayL1 con SideStayL2, MLGLockStayL2 con MLGFittingL, SideStayR1 con SideStayR2, MLGLockStayR2 con MLGFittingR.
+- 2026-12-19: 16 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,98 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 18 318 triángulos en una sola primitiva, con un error de 0,4 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-19: Nivel l1 simplificado a 15 135 triángulos en una sola primitiva, sin 9 piezas pequeñas (252 triángulos), con un error de 18,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
-- Piezas: 107 en las fuentes, 116 en el modelo.
-- Triángulos de las piezas en las fuentes: 22 724.
-- `l2.cac2583180a2.glb` (l2): 23 056 triángulos, 23 152 vértices, 511 424 bytes.
-- `l1.e8b129b78437.glb` (l1): 18 318 triángulos, 18 013 vértices, 400 772 bytes.
+- Piezas: 302 en las fuentes, 262 en el modelo.
+- Triángulos de las piezas en las fuentes: 114 982.
+- `l2.815ce314d529.glb` (l2): 108 267 triángulos, 124 541 vértices, 2 662 288 bytes.
+- `l1.c004c1d6c16a.glb` (l1): 15 135 triángulos, 18 706 vértices, 409 504 bytes.
 
 ## Lo que dibuja la app
 
-- El tren de aterrizaje: lo dibuja la app (procedural), apoyado en z = 0.
 - La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo no trae texturas.
 - Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos públicos de planificación de aeropuertos o estimadas.
-- Las partes móviles (tren, flaps, spoilers, reversas, fans) no se animan.
 
 ## Marcas
 
