@@ -90,6 +90,35 @@ export function objectLights(pieces, recipe) {
 }
 
 /**
+ * The animations the recipe adds to a model that lacks them (`addAnimations`: [{ objects: [names], type: 'rotate' |
+ * 'translate', property, factor? | table?, center, axis, why }], centre and axis in the app's frame: naviat's 737 MAX 8,
+ * whose nose gear never retracts). Each joins `animations` (a copy) and goes outermost on the stack of every piece of
+ * its objects, as SimGear would nest an animation of the model's root XML written after the rest. Returns the
+ * animations and the stacks; throws for an object no piece is named.
+ */
+export function addAnimations(recipe, pieces, animations, stacks) {
+  const added = recipe.addAnimations ?? [];
+  if (added.length === 0) return { animations, stacks };
+  const allAnimations = [...animations];
+  const allStacks = [...stacks];
+  added.forEach((item, k) => {
+    const index = allAnimations.length;
+    const { objects, why: _why, ...rest } = item;
+    allAnimations.push({ ...rest, objects: [...objects], xml: 'recipe.addAnimations', order: k, written: null });
+    const names = new Set(objects);
+    const seen = new Set();
+    pieces.forEach((piece, i) => {
+      if (!names.has(piece.name)) return;
+      seen.add(piece.name);
+      allStacks[i] = [...allStacks[i], { animation: index, center: [...item.center], axis: [...item.axis] }];
+    });
+    const missing = objects.filter(name => !seen.has(name));
+    if (missing.length > 0) throw new Error(`fgsource: the recipe animates ${missing.join(', ')}, but no piece has that name`);
+  });
+  return { animations: allAnimations, stacks: allStacks };
+}
+
+/**
  * A FlightGear recipe's model: `{ pieces (classified, posed at rest, with their parts; dropped ones keep: false with
  * their reason), parts, lights, curation (lib/curate.mjs result without its pieces), report (lib/parts.mjs), lightReport,
  * errors }`. Several sources are joined in the order of the recipe (their parts and lights from the first only).
@@ -104,6 +133,7 @@ export function readFgModel(recipe, sources) {
     all.push(...read.pieces);
     allStacks.push(...read.stacks);
   }
+  const extended = addAnimations(recipe, all, first.exterior.animations, allStacks);
   const curation = curate(all, recipe);
   const classified = classifyPieces(curation.pieces, { fuselage: curation.fuselage, overrides: recipe.overrides ?? [] });
   // The lights are found first so that buildParts poses them with the pieces: each light's whole stack, placed as the
@@ -114,13 +144,13 @@ export function readFgModel(recipe, sources) {
     .filter(({ light }) => !drop.has(light.kind));
   const lightStacks = kept.map(({ detail }) => detail.stack
     .map((id, k) => ({ animation: id, ...placeAnimation(first.exterior, id, detail.frames[k]) })));
-  const built = buildParts(classified, first.exterior.animations, {
+  const built = buildParts(classified, extended.animations, {
     recipe: {
       driverMap: recipe.driverMap,
       bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
       kinds: recipe.kinds, staticCompression: recipe.staticCompression, ride: recipe.ride,
     },
-    stacks: (piece, i) => allStacks[i],
+    stacks: (piece, i) => extended.stacks[i],
     extraStacks: lightStacks,
   });
   const lights = poseLights({ lights: kept.map(k => k.light), details: kept.map(k => k.detail) },

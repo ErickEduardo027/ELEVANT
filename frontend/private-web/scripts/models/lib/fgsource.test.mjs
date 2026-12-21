@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { objectLights, readFgModel } from './fgsource.mjs';
+import { addAnimations, objectLights, readFgModel } from './fgsource.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
@@ -215,5 +215,28 @@ describe('lights on objects of the model (objectLights, recipe.lights.objects)',
     expect(objectLights(pieces, {})).toEqual([]);
     expect(() => objectLights(pieces, { lights: { objects: { rednav: 'red' } } })).toThrow(/of kind red/);
     expect(() => objectLights(pieces, { lights: { objects: { greennav: 'nav-right' } } })).toThrow(/no piece/);
+  });
+});
+
+describe('animations the recipe adds (addAnimations)', () => {
+  it('joins each to the animations and puts it outermost on the stacks of its objects', () => {
+    const pieces = [{ name: 'leg' }, { name: 'bay' }, { name: 'tire' }];
+    const stacks = [[{ animation: 0, center: [0, 0, 0], axis: [0, 0, 1] }], [], []];
+    const animations = [{ type: 'rotate', objects: ['leg'] }];
+    const recipe = { addAnimations: [{ objects: ['leg', 'tire'], type: 'rotate', property: 'gear/gear[0]/position-norm',
+      factor: 90, offset: -90, center: [0, 1, -1], axis: [1, 0, 0], why: 'pliega el tren' }] };
+    const out = addAnimations(recipe, pieces, animations, stacks);
+    expect(out.animations).toHaveLength(2);
+    expect(out.animations[1]).toEqual({ type: 'rotate', objects: ['leg', 'tire'], property: 'gear/gear[0]/position-norm',
+      factor: 90, offset: -90, center: [0, 1, -1], axis: [1, 0, 0], xml: 'recipe.addAnimations', order: 0, written: null });
+    expect(out.stacks[0].map(item => item.animation)).toEqual([0, 1]);
+    expect(out.stacks[1]).toEqual([]);
+    expect(out.stacks[2]).toEqual([{ animation: 1, center: [0, 1, -1], axis: [1, 0, 0] }]);
+    // The inputs stay as they were.
+    expect(animations).toHaveLength(1);
+    expect(stacks[0]).toHaveLength(1);
+    expect(addAnimations({}, pieces, animations, stacks)).toEqual({ animations, stacks });
+    expect(() => addAnimations({ addAnimations: [{ ...recipe.addAnimations[0], objects: ['wing'] }] }, pieces,
+      animations, stacks)).toThrow(/animates wing, but no piece/);
   });
 });
