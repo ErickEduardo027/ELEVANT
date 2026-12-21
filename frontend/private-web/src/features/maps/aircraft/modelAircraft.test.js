@@ -58,11 +58,12 @@ const surfaceCounts = geometry => {
 
 describe('modelAircraft', () => {
   it('gives an L1 model whose entry says gear "app" the app\'s gear, indexed, as rigid gear and tyre surfaces', async () => {
-    const model = await loadModel('E190', 'l1');
+    // PR 5: the single-aisle and regional types carry their own gear; the wide bodies still take the app's.
+    const model = await loadModel('B788', 'l1');
     expect(model.entry.gear).toBe('app');
     expect(modelHasAppGear(model)).toBe(true);
-    const spec = AIRCRAFT_TYPES.E190;
-    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'E190');
+    const spec = AIRCRAFT_TYPES.B788;
+    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'B788');
     expect(Object.keys(geometry.attributes).sort()).toEqual(['_detail', 'normal', 'position']);
     expect(geometry.getIndex()).not.toBeNull();
     const own = surfaceCounts(model.geometry);
@@ -89,7 +90,8 @@ describe('modelAircraft', () => {
   it('anchors the top of every leg of the app\'s gear within 5 cm of the model\'s own mesh, for every type and level with gear "app"', async () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'models/aircraft/manifest.json'), 'utf8'));
     const appTypes = Object.entries(manifest.aircraft).filter(([, entry]) => entry.gear === 'app');
-    expect(appTypes.length).toBeGreaterThan(10);
+    // PR 5: the 16 single-aisle and regional types carry their own gear; the wide bodies still take the app's.
+    expect(appTypes.length).toBeGreaterThan(0);
     const material = new THREE_PARTS.MeshBasicMaterial({ side: THREE_PARTS.DoubleSide });
     for (const [code, entry] of appTypes) {
       for (const level of Object.keys(entry.files)) {
@@ -118,8 +120,8 @@ describe('modelAircraft', () => {
   }, 120_000);
 
   it('gives the app\'s gear chrome pistons (metal of the zone the material folds with the gear) and hub discs', async () => {
-    const model = await loadModel('E190', 'l1');
-    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.E190, 'E190');
+    const model = await loadModel('B788', 'l1');
+    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.B788, 'B788');
     const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
     let chrome = 0;
     for (let at = model.vertices; at < detail.count; at += 1) {
