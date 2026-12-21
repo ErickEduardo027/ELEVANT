@@ -131,10 +131,85 @@ export function scaleFgModel(read, factor) {
   return { ...read, pieces, parts, lights };
 }
 
+/**
+ * A FlightGear model shortened by the recipe's `cuts` ([{ fromM, lengthM, wing: 'behind' | 'ahead' }], fromM metres
+ * from the nose to the cut's forward face): each takes out a slab of fuselage of constant section, lengthM long, as a
+ * shorter sibling lacks it (the 737-700 from the 737-800). Within the fuselage band (|x| up to 1.2 times its
+ * half-width), what lies ahead of the slab moves aft by lengthM and what lies in it closes onto its aft face, so the
+ * skin stays whole; outside it (wings, engines) what lies across the slab moves with the wing, by lengthM when the wing
+ * is ahead of the cut and not at all when it is behind. Pieces wholly in the slab and band go (keep: false, reason
+ * 'recipe:cut'), the triangles the slab flattens too; the parts' pivots and the lights move as the points they sit on.
+ * The aft cut runs first; each one's stations are from the nose as the cuts before it leave it. Returns the model and, per cut, the pieces it took.
+ */
+export function cutFgModel(read, cuts = []) {
+  if (cuts.length === 0) return { read, taken: [] };
+  const halfWidth = read.curation.fuselage?.halfWidthM;
+  if (!Number.isFinite(halfWidth)) throw new Error('cut: the model has no fuselage to measure its band');
+  const band = halfWidth * 1.2;
+  let { pieces, parts, lights } = read;
+  const taken = [];
+  for (const cut of [...cuts].sort((a, b) => b.fromM - a.fromM)) {
+    if (!(cut.lengthM > 0) || !(cut.fromM > 0)) throw new Error(`cut: ${JSON.stringify(cut)} is not a slab`);
+    if (cut.wing !== 'behind' && cut.wing !== 'ahead') throw new Error(`cut: say where the wing is (${cut.wing})`);
+    // Stations from the nose as it is now: an aft cut moves the nose and everything ahead of it alike.
+    const nose = piecesBounds(pieces.filter(piece => piece.keep !== false)).max[1];
+    const top = nose - cut.fromM;
+    const bottom = top - cut.lengthM;
+    const across = cut.wing === 'ahead' ? cut.lengthM : 0;
+    const inSlab = (x, y) => y > bottom && y < top && Math.abs(x) <= band;
+    const map = ([x, y, z]) => {
+      if (y <= bottom) return [x, y, z];
+      if (y >= top) return [x, y - cut.lengthM, z];
+      return Math.abs(x) <= band ? [x, bottom, z] : [x, y - across, z];
+    };
+    const names = [];
+    pieces = pieces.map(piece => {
+      if (piece.keep === false) return piece;
+      const p = piece.positions;
+      let inside = 0;
+      for (let i = 0; i < p.length; i += 3) if (inSlab(p[i], p[i + 1])) inside += 1;
+      if (inside === 0) {
+        const out = Float32Array.from(p);
+        for (let i = 0; i < out.length; i += 3) out.set(map([out[i], out[i + 1], out[i + 2]]), i);
+        return { ...piece, positions: out };
+      }
+      if (inside === p.length / 3) {
+        names.push(piece.path);
+        return { ...piece, keep: false, reason: 'recipe:cut' };
+      }
+      const out = Float32Array.from(p);
+      for (let i = 0; i < out.length; i += 3) out.set(map([out[i], out[i + 1], out[i + 2]]), i);
+      // The triangles the slab flattens (all their corners on its face, or two in one point).
+      const indices = [];
+      for (let t = 0; t < piece.indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => piece.indices[t + k] * 3);
+        const u = [0, 1, 2].map(k => out[b + k] - out[a + k]);
+        const v = [0, 1, 2].map(k => out[c + k] - out[a + k]);
+        const area = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+        if (area > 1e-10) indices.push(piece.indices[t], piece.indices[t + 1], piece.indices[t + 2]);
+      }
+      return { ...piece, positions: out, indices: Uint32Array.from(indices) };
+    });
+    const mapped = v => map(v).map(value => round(value, 6));
+    parts = parts.map(part => (part.driver === 'spin' ? { ...part, pivot: mapped(part.pivot) } : {
+      ...part, chain: part.chain.map(step => ({ ...step, pivot: step.op === 'rotate' ? mapped(step.pivot) : step.pivot })),
+    }));
+    lights = lights.map(light => ({ ...light, pos: mapped(light.pos) }));
+    taken.push({ ...cut, pieces: names.sort() });
+  }
+  return { read: { ...read, pieces, parts, lights }, taken: taken.reverse() };
+}
+
+// A cut in the NOTICE.
+function cutNote({ fromM, lengthM, pieces }) {
+  return `Retirado un tramo de fuselaje de ${decimal(lengthM)} m a ${decimal(fromM)} m de la nariz (sección constante)`
+    + `${pieces.length > 0 ? `, con ${tally(pieces.length, 'pieza', 'piezas')} que quedaban dentro (${pieces.join(', ')})` : ''}.`;
+}
+
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  const read = scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1);
+  const { read, taken } = cutFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.cuts);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
   // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
   const plugged = plugModel(recipe, spec, {
@@ -165,7 +240,8 @@ function fgModel(recipe, spec, sources) {
   return {
     warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
     ridden: read.report.ridden ?? [],
-    log: [...curationNotes({ stats: read.curation.stats }), ...plugged.log], parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
+    log: [...curationNotes({ stats: read.curation.stats }), ...taken.map(cutNote), ...plugged.log], parts, lights,
+    groundM: recipe.gear === 'model' ? 0 : 0.3,
     counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
     dropped: read.pieces.filter(piece => piece.keep === false)
       .map(piece => ({ name: piece.path, reason: piece.reason, triangles: piece.indices.length / 3 })),
