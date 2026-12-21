@@ -445,6 +445,43 @@ const FGMEMBERS_Q400 = Object.freeze({
   files: ['LICENSE.txt', 'README.md', 'README.txt'],
 });
 
+// GodBoyBr/CSeries (GPL-2.0-or-later by README.md:23-28): the C Series of ACJZA and others, with its history
+// re-imported (its CS300.ac is byte for byte ACJZA's and FGMEMBERS's). A weak provenance the owner accepted on
+// 2026-12-19 with a note in the NOTICE.
+const GODBOYBR_CSERIES = Object.freeze({
+  repo: 'GodBoyBr/CSeries',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: {
+    path: 'README.md', line: 23,
+    quote: 'License: GPL2+\n\nThis program is free software; you can redistribute it and/or\nmodify it under the terms of '
+      + 'the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, '
+      + 'or (at your option) any later version.',
+  },
+  licenceNote: 'procedencia débil aceptada por el dueño el 19 de diciembre de 2026: GodBoyBr/CSeries es una copia de '
+    + 'ACJZA/CSeries con la historia reimportada (su CS300.ac es el mismo archivo, byte a byte, que el de ACJZA y el de '
+    + 'FGMEMBERS), así que la autoría y la licencia se toman de su README',
+  authors: [
+    'ACJZA: CSeries (modelo 3D)',
+    'Joshua Davidson (Octal450 / it0uchpods), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez y Wesley Ou '
+      + '(C-FWES): colaboradores (README.md)',
+  ],
+  upstream: 'ACJZA/CSeries, del que es una copia con la historia reimportada; respaldo con la misma licencia y sin '
+    + 'reversas: ACJZA/CSeries en b2d4548a5b24ab7b2822b247397f08a77da97396',
+  files: ['COPYING', 'README.md'],
+});
+// The CS100 lends the A220-300 what its own CS300.ac lacks or merges (the wing with its flaps, slats-less leading
+// edge, spoilers and ailerons, the engines with their reversers, the tail and the gear with its doors), each group
+// moved onto the CS300's fuselage: the wing by its belly fairing (+0.05 m), the tail by the end of the tail cone
+// (−1.40 m: the CS300's aft plug) and the nose gear onto the CS300's own (+1.81 m: its forward plug).
+const CS100_WING = Object.freeze([
+  'wings', 'winglts', 'Circle', /^aileron[LR]$/, /^flap/, /^spoiler/, /^engine[LR]/, 'enginefix.', /^nacelle[LR]$/,
+  /^fan[LR]$/, /^spinner[LR]$/, /^eng\.\d\.reverser$/, /^gear[LR]/, /^wheel[LR]$/,
+]);
+const CS100_TAIL = Object.freeze(['hstab', /^elevator[LR]$/, 'vstab', 'rudder']);
+const CS100_NOSE_GEAR = Object.freeze([/^gearF/, 'wheelF', /^geardoorF\d$/]);
+const CS300_FUSELAGE = Object.freeze(['body', 'body.002', /^door[FR][LR]$/, 'apu.chrome', 'windows', 'fuselage',
+  'fuselage.001']);
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B737: {
@@ -667,6 +704,36 @@ export const FG_RECIPES = Object.freeze({
         { kinds: ['strobe-tail'], nearM: [0, 2.21, 0.89], note: 'Quitado el estrobo blanco de la panza del fuselaje' },
       ],
     },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  BCS3: {
+    name: 'Airbus A220-300',
+    sources: [
+      { role: 'donor', set: 'CS100-set.xml', objects: CS100_WING, offsetM: [0, 0.05, 0], ...GODBOYBR_CSERIES,
+        note: 'Del CS100 (CS100.ac) se toman el ala con sus flaps, carenados, spoilers y alerones, los winglets, el '
+          + 'carenado ventral, los motores con sus reversas y el tren principal con sus compuertas, 0,05 m hacia el '
+          + 'morro para que su carenado ventral caiga sobre el del CS300.' },
+      { role: 'donor', set: 'CS100-set.xml', objects: CS100_TAIL, offsetM: [0, -1.4, 0], ...GODBOYBR_CSERIES,
+        note: 'Del CS100 se toman los estabilizadores, el timón y los elevadores, 1,40 m hacia la cola (el tapón trasero '
+          + 'del CS300).' },
+      { role: 'donor', set: 'CS100-set.xml', objects: CS100_NOSE_GEAR, offsetM: [0, 1.81, 0], ...GODBOYBR_CSERIES,
+        note: 'Del CS100 se toman el tren de morro y sus compuertas, 1,81 m hacia el morro, donde está el del CS300.' },
+      { role: 'model', set: 'CS300-set.xml', objects: CS300_FUSELAGE, ...GODBOYBR_CSERIES,
+        note: 'Del CS300 (CS300.ac) se toman el fuselaje con sus ventanillas, las cuatro puertas, el parabrisas y la '
+          + 'APU; su ala, sus motores, su cola y su tren, de otro diseño y sin partes móviles separadas, no se usan.' },
+    ],
+    lights: {
+      // CS100.xml places the nose gear's landing light on the CS100's nose gear: it goes with the gear.
+      shift: [{
+        kinds: ['landing-nose'], nearM: [0, 14.49, 1.36], byM: [0, 1.785, 0],
+        note: 'La luz de aterrizaje del tren de morro, que CS100.xml pone en el tren del CS100, se lleva con él',
+      }],
+    },
+    // The CS300's cabin windows are body.002 (80 islands) and its cockpit windows «windows».
+    // The CS100's winglets are painted (their material reads as glass).
+    overrides: [{ match: 'body.002', surface: 'glass' }, { match: 'winglts', surface: 'paint' }],
+    fit: 'length',
     gear: 'model',
     cabin: { source: 'tabla' },
   },

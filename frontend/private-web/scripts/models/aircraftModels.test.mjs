@@ -74,6 +74,31 @@ function boxOf(list) {
 const hero = levels.filter(l => l.level === (l.entry.files.l2 ? 'l2' : 'l1'));
 
 describe('vendored aircraft models (contract v2)', () => {
+  it('builds the regional types of PR 5 from FlightGear with their parts, lights and notes', () => {
+    // Modelos 3D v2 (PR 5): CRJ9, E190, E195, AT76, DH8D and BCS3 come from their FlightGear models with the model's gear.
+    for (const icao of ['CRJ9', 'E190', 'E195', 'AT76', 'DH8D', 'BCS3']) {
+      const entry = manifest.aircraft[icao];
+      expect(recipeFor(icao).kind, icao).toBe('fg');
+      expect([entry.gear, entry.parts > 0, entry.lights > 0], icao).toEqual(['model', true, true]);
+    }
+    // The turboprops' propellers spin; the Dash 8-400's curated source has fewer than 20 000 triangles: no l2.
+    expect([manifest.aircraft.AT76.spinParts, manifest.aircraft.DH8D.spinParts]).toEqual([2, 2]);
+    expect(manifest.aircraft.DH8D.files.l2).toBeUndefined();
+    const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
+    expect(notice('E190')).toContain('como permite la cláusula «or later»');
+    expect(notice('BCS3')).toContain('procedencia débil aceptada por el dueño');
+    expect(notice('AT76')).toContain('GPL-3.0-only');
+    // The E195's nose-gear lights stand at its own nose gear, not at the E190's.
+    const e195 = levels.find(l => l.icao === 'E195' && l.level === 'l2');
+    const noseGear = vertices(e195).filter(v => v.surface === SURFACE.tyre && v.p[1] > 10);
+    const { min, max } = boxOf(noseGear);
+    for (const light of modelExtrasOf(e195.json).lights
+      .filter(l => ['landing-nose', 'taxi'].includes(l.kind) && Math.abs(l.pos[0]) < 0.1)) {
+      expect(light.pos[1], light.kind).toBeGreaterThan(min[1] - 0.5);
+      expect(light.pos[1], light.kind).toBeLessThan(max[1] + 0.5);
+    }
+  });
+
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
     for (const names of [['EngineL', 'FANCOWL.L2_8 - De.004'], ['Intake.001', 'FANCOWL.L2_8 - De.001'],
       ['Nacelle', 'FANCOWL.L2_8 - Defaul'], ['LReverserTurbofan', 'Paint.004'], ['Reverser', 'DefaultWhite']]) {
@@ -272,6 +297,10 @@ describe('vendored aircraft models (contract v2)', () => {
     expect([manifest.aircraft.CRJ9.licence, manifest.aircraft.B752.licence])
       .toEqual(['GPL-2.0-or-later', 'GPL-2.0-or-later']);
     expect(manifest.aircraft.B39M.licence).toBe('GPL-2.0-only');
+    // Modelos 3D v2 (PR 5): the E-jets are shipped as GPL-2.0-only (their «or later» lets the recipient choose version 2,
+    // the owner's decision of 2026-12-19); the Dash 8-400 is GPL-2.0-only and the A220-300 «version 2 or later».
+    expect(['E190', 'E195', 'DH8D', 'BCS3'].map(icao => manifest.aircraft[icao].licence))
+      .toEqual(['GPL-2.0-only', 'GPL-2.0-only', 'GPL-2.0-only', 'GPL-2.0-or-later']);
   });
 
   it('ships each model with its origin, authors and dated changes, and how to rebuild it', () => {

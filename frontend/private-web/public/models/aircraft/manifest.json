@@ -1153,6 +1153,96 @@
       ],
       "spinParts": 0
     },
+    "BCS3": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 11.76,
+        "lengthM": 38.71,
+        "spanM": 35.08
+      },
+      "files": {
+        "l1": {
+          "bytes": 403836,
+          "file": "l1.4c7ab5dc00c6.glb",
+          "sha256": "4c7ab5dc00c6ce8c8d48acf0922909dec375d8373210d6624b881e619231aeee",
+          "triangles": 18903,
+          "vertices": 17671
+        },
+        "l2": {
+          "bytes": 705700,
+          "file": "l2.74b3941de1ed.glb",
+          "primitives": 1,
+          "sha256": "74b3941de1ed332fd60d73cd4698fd845d8b3dc58d5024daeff8197789543a79",
+          "triangles": 33036,
+          "vertices": 31239
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-or-later",
+      "lights": 9,
+      "name": "Airbus A220-300",
+      "parts": 25,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "ACJZA: CSeries (modelo 3D)",
+            "Joshua Davidson (Octal450 / it0uchpods), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez y Wesley Ou (C-FWES): colaboradores (README.md)"
+          ],
+          "commit": "867b3cc7bb062e1f2634aeb3abb3aea99374f641",
+          "files": [
+            "COPYING",
+            "CS100-set.xml",
+            "CS300-set.xml",
+            "Models/CS100.ac",
+            "Models/CS100.xml",
+            "Models/CS300.ac",
+            "Models/CS300.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-left.xml",
+            "Models/Lights/landing-right.xml",
+            "Models/Lights/landing.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "GodBoyBr/CSeries",
+          "role": "donor",
+          "upstream": "ACJZA/CSeries, del que es una copia con la historia reimportada; respaldo con la misma licencia y sin reversas: ACJZA/CSeries en b2d4548a5b24ab7b2822b247397f08a77da97396"
+        },
+        {
+          "authors": [
+            "ACJZA: CSeries (modelo 3D)",
+            "Joshua Davidson (Octal450 / it0uchpods), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez y Wesley Ou (C-FWES): colaboradores (README.md)"
+          ],
+          "commit": "867b3cc7bb062e1f2634aeb3abb3aea99374f641",
+          "files": [
+            "COPYING",
+            "CS100-set.xml",
+            "CS300-set.xml",
+            "Models/CS100.ac",
+            "Models/CS100.xml",
+            "Models/CS300.ac",
+            "Models/CS300.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-left.xml",
+            "Models/Lights/landing-right.xml",
+            "Models/Lights/landing.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "GodBoyBr/CSeries",
+          "role": "model",
+          "upstream": "ACJZA/CSeries, del que es una copia con la historia reimportada; respaldo con la misma licencia y sin reversas: ACJZA/CSeries en b2d4548a5b24ab7b2822b247397f08a77da97396"
+        }
+      ],
+      "spinParts": 2
+    },
     "CRJ9": {
       "changeDate": "2026-12-19",
       "dims": {
@@ -1454,5 +1544,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 34674508
+  "totalBytes": 35784044
 }
