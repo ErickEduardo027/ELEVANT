@@ -3233,6 +3233,40 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
   re-armado da los mismos bytes y el A320 se construye de forma
   determinista. Nada está desplegado ni revisado en una GPU real.
 
+### PR 5 · lote 1: pasillo único y regionales
+
+Rama `feat/modelos-v2-lote1`, apilada sobre la PR 4, en revisión y sin
+desplegar; el detalle está en la sección «PR 5» de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md). Cambia los modelos
+equivalentes a v1 de los tipos de pasillo único y regionales por los reales o
+ajustados que eligió el dueño el 19 de diciembre de 2026.
+
+- **Familia A320.** El A319, el A20N, el A321 y el A21N salen de la célula
+  del A320 de `legoboyvdlp/A320-family` con su curación, su tren del modelo,
+  sus partes y sus 16 luces (`A320_FAMILY` en
+  [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)).
+  El A20N es el A320neo real (LEAP-1A, reversa de manga y fans que giran). El
+  A319, el A321 y el A21N son ajustados (proxy con nota): la célula se acorta
+  o se alarga con tapones de fuselaje
+  ([`plugs.mjs`](../../frontend/private-web/scripts/models/lib/plugs.mjs))
+  en las estaciones medidas sobre los fuselajes reales de FGMEMBERS, que son
+  solo referencia. Fuera del fuselaje nada se estira: el ala, los motores y
+  el tren se mueven enteros con su lado.
+
+| Tipo | Fuente | Licencia | L1 △ | L2 △ | Bytes | Partes | Luces | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
+| A319 | legoboyvdlp/A320-family (A320 acortado) | GPL-2.0-only | 14 692 | 101 109 | 2 959 104 | 61 (2 giran) | 16 | sí |
+| A20N | legoboyvdlp/A320-family (A320neo) | GPL-2.0-only | 15 135 | 108 267 | 3 071 792 | 62 (2 giran) | 16 | no |
+| A321 | legoboyvdlp/A320-family (A320 alargado) | GPL-2.0-only | 14 700 | 101 109 | 2 958 516 | 61 (2 giran) | 16 | sí |
+| A21N | legoboyvdlp/A320-family (A320neo alargado) | GPL-2.0-only | 15 086 | 108 267 | 3 072 568 | 62 (2 giran) | 16 | sí |
+
+- **Estado.** Construidos con `--check-determinism` (mismos bytes) y
+  `--check-published`, sin avisos de pose. Las cuatro suman 12 061 980 B y el
+  manifiesto queda en 24 274 808 B. Pendiente: el presupuesto de 80 MiB para
+  los 31 tipos (los héroes de la familia pesan cerca de 3 MB cada uno) y las
+  variantes de motor PW1100G y V2500, que no se construyen. Nada está
+  desplegado ni revisado en una GPU real.
+
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
 Posterior al commit verificado de esta nota: esta sección describe el carril
