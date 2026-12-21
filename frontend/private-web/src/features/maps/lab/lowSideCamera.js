@@ -38,3 +38,14 @@ export function lowSideEye({ center, zoom, pitch, elevation }, { heightPx, fovDe
   const sightM = centreDistancePx(heightPx, fovDeg) * metresPerPx(zoom, center[1]);
   return { distanceM: sightM * Math.sin(rad(pitch)), eyeM: elevation + sightM * Math.cos(rad(pitch)) };
 }
+
+/**
+ * How far above the centre of a viewport `heightPx` tall a point `targetM` over the ground beside the aircraft shows in
+ * the low side view, in CSS px. At 85° of tilt the line of sight to the centre runs 5° below the horizon, so the
+ * aircraft stands well above the middle of the picture: a cut round it goes up by this much.
+ */
+export function lowSideOffsetPx({ distanceM, eyeM, targetM, heightPx, pitch = 85, fovDeg = MAPLIBRE_FOV_DEG }) {
+  const below = rad(90 - pitch);
+  const above = Math.atan2(targetM - eyeM, distanceM);
+  return centreDistancePx(heightPx, fovDeg) * Math.tan(below + above);
+}

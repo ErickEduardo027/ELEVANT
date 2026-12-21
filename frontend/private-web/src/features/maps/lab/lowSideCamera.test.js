@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lowSideCamera, lowSideEye } from './lowSideCamera';
+import { lowSideCamera, lowSideEye, lowSideOffsetPx } from './lowSideCamera';
 
 describe('lowSideCamera (Modelos 3D v2, PR 5: the low view of the parts sheet)', () => {
   const PUJ = [-68.3634, 18.5674];
@@ -34,5 +34,17 @@ describe('lowSideCamera (Modelos 3D v2, PR 5: the low view of the parts sheet)',
     expect(() => lowSideCamera({ center: PUJ, bearing: 0, distanceM: 40, eyeM: 1.5, heightPx: 0 })).toThrow();
     expect(() => lowSideCamera({ center: PUJ, bearing: 0, distanceM: 40, eyeM: 1.5, heightPx: 900, pitch: 90 }))
       .toThrow();
+  });
+});
+
+describe('lowSideOffsetPx (where the aircraft shows in the low view)', () => {
+  it('puts a point at the eye\'s height 5° above the centre, and a higher one further up', () => {
+    const level = lowSideOffsetPx({ distanceM: 45, eyeM: 1, targetM: 1, heightPx: 900 });
+    expect(level).toBeCloseTo(1350 * Math.tan((5 * Math.PI) / 180), 3);
+    const belly = lowSideOffsetPx({ distanceM: 45, eyeM: 1, targetM: 2.5, heightPx: 900 });
+    expect(belly).toBeGreaterThan(level);
+    // A cut 360 px tall round it still fits in a 900 px viewport.
+    expect(450 - belly - 180).toBeGreaterThanOrEqual(0);
+    expect(lowSideOffsetPx({ distanceM: 90, eyeM: 1, targetM: 2.5, heightPx: 900 })).toBeLessThan(belly);
   });
 });

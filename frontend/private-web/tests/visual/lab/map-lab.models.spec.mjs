@@ -51,7 +51,9 @@ const NIGHT = '2026-11-14T02:00:00.000Z';
 // type (the low wings of the regional jets start a little over a metre up at the root; the ATR and the Dash 8 carry
 // theirs on top), and the aircraft's length and a little more across the ground, so the main gear shows whole near
 // the middle of the picture.
-const LOW = Object.freeze({ eyeM: 1, minPitch: 80 });
+// The cut goes up to keep the belly (`targetM` over the ground) in its middle: at 85° the aircraft shows above the
+// centre of the map.
+const LOW = Object.freeze({ eyeM: 1, targetM: 2.5, minPitch: 80 });
 const lowDistanceM = lengthM => Math.min(80, Math.max(35, lengthM * 1.2));
 // The second sheet: [name, scene, instant, the parts and lights forced, the camera ('three-quarter' or 'low')].
 const POSES = Object.freeze([
@@ -186,10 +188,14 @@ test.describe('map lab 3D models of every type (M5)', () => {
         const at = await page.evaluate(id => window.__occMapLab.aircraftAt(id), `h:${hex}`);
         expect(at, `where ${hex} is`).not.toBeNull();
         expect(await page.evaluate(next => window.__occMapLab.setPartsOverride(next), override)).toBe(true);
+        let liftPx = 0;
         if (view === 'low') {
-          expect(await page.evaluate(next => window.__occMapLab.lowSideView(next), {
+          const placed = await page.evaluate(next => window.__occMapLab.lowSideView(next), {
             center: at, bearing: sideBearingOf(TRACK), distanceM: lowDistanceM(length), eyeM: LOW.eyeM,
-          })).toBe(true);
+            targetM: LOW.targetM,
+          });
+          expect(placed?.offsetPx, `${type} ${pose} low view`).toBeGreaterThan(0);
+          liftPx = Math.min(placed.offsetPx, (canvas.height - CUT.height) / 2);
           // The camera tilts past the map's own 65°, so it looks across from under the wing.
           expect((await page.evaluate(() => window.__occMapLab.getCamera()))?.pitch, `${type} ${pose} pitch`)
             .toBeGreaterThan(LOW.minPitch);
@@ -209,7 +215,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
         const file = path.join(dir, `${type}-parts-${pose}.png`);
         await page.screenshot({
           path: file, style: 'nextjs-portal { display: none !important; }',
-          clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2,
+          clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2 - liftPx,
             width: CUT.width, height: CUT.height },
         });
         files.push(file);
