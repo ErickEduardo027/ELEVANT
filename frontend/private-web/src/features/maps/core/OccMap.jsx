@@ -1571,6 +1571,16 @@ const OccMapView = forwardRef(function OccMapView({
     engineRef.current.jumpTo(camera);
     return true;
   }, []);
+  // The map lab's free camera (Modelos 3D v2, PR 5: the low view of the models' parts sheet): `true` lets the camera
+  // tilt to 85°, come to zoom 22 and look at a centre off the ground, as «Seguir en 3D» does (mapEngine.js
+  // setOrbitMode); `false` gives the map its limits back. False without a map or while «Seguir en 3D» holds the camera.
+  const setFreeCamera = useCallback(on => {
+    const engine = engineRef.current;
+    if (!engine?.map || appliedRef.current.follow3d?.on) return false;
+    engine.setOrbitMode(on === true);
+    return true;
+  }, []);
+  const getViewport = useCallback(() => engineRef.current?.getViewport() ?? null, []);
   // The pixel of `[lng, lat]` inside the map, as `{ x, y }` from its top-left corner, or null without a map (the
   // visual suite clicks a stand where the map draws it).
   const project = useCallback(lngLat => {
@@ -3888,10 +3898,10 @@ const OccMapView = forwardRef(function OccMapView({
   useImperativeHandle(ref, () => ({
     flyToPreset, flyToStand, flyToFlight, flyToBounds, flyToAll, flyToPuj, resetNorth, getCamera, jumpTo, project, whenIdle,
     aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, frameMeter: readFrameMeter,
-    projectionBlend, trailEnd,
+    projectionBlend, trailEnd, setFreeCamera, getViewport,
   }), [flyToPreset, flyToStand, flyToFlight, flyToBounds, flyToAll, flyToPuj, resetNorth, getCamera, jumpTo, project, whenIdle,
     aircraft3d, drawnPosition, framePosition, onRender, rendererInfo, renderStats, readFrameMeter, projectionBlend,
-    trailEnd]);
+    trailEnd, setFreeCamera, getViewport]);
 
   // The overlays read only these: the tooltip, which changes with the pointer, renders here and re-renders none of them.
   const {
