@@ -1149,44 +1149,71 @@
     "CRJ9": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 6.66,
+        "heightM": 7.05,
         "lengthM": 36.2,
         "spanM": 24.85
       },
       "files": {
         "l1": {
-          "bytes": 277504,
-          "file": "l1.3ec6daacaba6.glb",
-          "sha256": "3ec6daacaba6f4b0c9f1ea2f681babb8802be3e10fb1c79d32ee5f43d51557ad",
-          "triangles": 13755,
-          "vertices": 12040
+          "bytes": 403412,
+          "file": "l1.40a0e70dae74.glb",
+          "sha256": "40a0e70dae7449c4c741b9426a8f584daba9ce96f9ac90f56addf16b840f3e3d",
+          "triangles": 18844,
+          "vertices": 17523
+        },
+        "l2": {
+          "bytes": 720920,
+          "file": "l2.4fb7c33a99bf.glb",
+          "primitives": 1,
+          "sha256": "4fb7c33a99bf4b891931cb9bf622ab331217f9c77b9ca229c83aaa0bca83863d",
+          "triangles": 33999,
+          "vertices": 31684
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-or-later",
-      "lights": 0,
+      "lights": 12,
       "name": "Bombardier CRJ900",
-      "parts": 0,
+      "parts": 32,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Ryan Miller: modelo 3D y FDM (README.md, CRJ900-set.xml)",
+            "Zbyszek, SP-LEC, 07-BUT, Roland Hader (Quix0r), Robert Maheu y Thomas Ito-haigh: libreas y modelos (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "4862db2fe6e4ebab817ccf387c63f847bcf49c5a",
           "files": [
-            "README.md",
-            "a320/COPYING",
-            "crj9/LICENSE",
-            "crj9/glTF2/CRJ9.glb"
+            "CRJ700-main.xml",
+            "CRJ900-set.xml",
+            "Docs/Authors.html",
+            "LICENSE",
+            "Models/CRJ700-engine.ac",
+            "Models/CRJ700-engine.xml",
+            "Models/CRJ700-main.xml",
+            "Models/CRJ700-maingear.ac",
+            "Models/CRJ700-maingear.xml",
+            "Models/CRJ700-nosegear.ac",
+            "Models/CRJ700-nosegear.xml",
+            "Models/CRJ900.ac",
+            "Models/CRJ900.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-nose.xml",
+            "Models/Lights/landing-wing-inside.xml",
+            "Models/Lights/landing-wing.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/taxi.xml",
+            "README.md"
           ],
           "licence": "GPL-2.0-or-later",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "FGMEMBERS/CRJ700-family",
           "role": "model",
-          "upstream": "FGMEMBERS/CRJ700-family"
+          "upstream": "CRJ700-family de Ryan Miller; el autor la reetiquetó después como CC-BY en otro repositorio, que no se usa: esta es la copia GPL anterior (decisión del dueño del 16 de diciembre de 2026)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "E190": {
       "changeDate": "2026-12-19",
@@ -1301,5 +1328,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 31607476
+  "totalBytes": 32454304
 }

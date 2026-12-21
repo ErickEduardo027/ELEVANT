@@ -368,6 +368,24 @@ const FGMEMBERS_757 = Object.freeze({
 // The 757-200's light billboards (757-200.xml: select'ed by multiplayer switches, placed by constant translations).
 const B752_LIGHT_OBJECTS = /^(rednav|greennav|strobelight_\d|beacon_\d|light_wing\d|winglight[LR]|center_light\d|rwy_turnoff\d|taxi_light)$/;
 
+// FGMEMBERS/CRJ700-family (GPL-2.0-or-later by LICENSE:1-2): Ryan Miller's CRJ900, the GPL copy the owner chose on
+// 2026-12-16 (the author later relabelled the model CC-BY in another repository, which is not used).
+const FGMEMBERS_CRJ = Object.freeze({
+  repo: 'FGMEMBERS/CRJ700-family',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: {
+    path: 'LICENSE', line: 1,
+    quote: 'All models, textures, markup and scripts licensed under the GNU General Public\nLicense, version 2 or above.',
+  },
+  authors: [
+    'Ryan Miller: modelo 3D y FDM (README.md, CRJ900-set.xml)',
+    'Zbyszek, SP-LEC, 07-BUT, Roland Hader (Quix0r), Robert Maheu y Thomas Ito-haigh: libreas y modelos (README.md)',
+  ],
+  upstream: 'CRJ700-family de Ryan Miller; el autor la reetiquetó después como CC-BY en otro repositorio, que no se '
+    + 'usa: esta es la copia GPL anterior (decisión del dueño del 16 de diciembre de 2026)',
+  files: ['LICENSE', 'README.md', 'Docs/Authors.html'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B737: {
@@ -517,6 +535,33 @@ export const FG_RECIPES = Object.freeze({
     proxyNote: `el A320neo de legoboyvdlp alargado a las medidas del A321neo (${PLUG_NOTE}).`,
     sources: [{ role: 'model', set: 'A320neo-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
     plugs: A321_PLUGS,
+  },
+  CRJ9: {
+    name: 'Bombardier CRJ900',
+    sources: [{ role: 'model', set: 'CRJ900-set.xml', ...FGMEMBERS_CRJ }],
+    // The ram air turbine, stowed in the nose, and the boarding stairs folded behind the closed doors.
+    exclude: [/^RAT/, /^Stair/],
+    // The engines' fan (params/n1), not a propeller.
+    kinds: { Blades: 'fan' },
+    fit: 'length',
+    // The CRJ900's wing is longer than the CRJ700's, which the model keeps (23.9 m over the winglets): the wing beyond
+    // the nacelles (3.2 m from the centre line), between the nose of its root and the trailing edge of its winglets,
+    // is stretched to the 24.85 m of types.js.
+    span: {
+      fromM: 3.2, alongM: [-10, 3],
+      note: 'El ala del modelo es la del CRJ700 (23,9 m de envergadura con los winglets), más corta que la del CRJ900.',
+    },
+    lights: {
+      // CRJ900.xml puts its «inside» landing lights 7.6 m ahead of the wing at 7.2 m from the centre line (x and y
+      // swapped against the wing), where there is nothing: they go; the root's landing lights stay.
+      remove: [-7.19, 7.19].map(x => ({
+        kinds: ['landing-left', 'landing-right'], nearM: [x, 7.55, 1.89],
+        note: `Quitada la luz de aterrizaje «inside» del lado ${x < 0 ? 'izquierdo' : 'derecho'}, que CRJ900.xml pone `
+          + '7,6 m por delante del ala, donde no hay nada',
+      })),
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
   },
 });
 
