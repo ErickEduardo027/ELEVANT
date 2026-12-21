@@ -23,7 +23,9 @@
 //      opening of the skin shows (an APU's exhaust, an intake, a vent) are never inside.
 //   4. Triangles: degenerate ones (a repeated position, no area) and duplicates (the same three positions in the same
 //      turn as an earlier triangle) go; a piece left without triangles goes with them. A two-sided pair (the same
-//      triangle turned the other way) stays.
+//      triangle turned the other way) stays. In the pieces the recipe's `strays` name, a stray triangle (one with a
+//      corner farther than its `maxM` from the piece's median point: REXO's 737-9 mlg.scissorLL reaches the other
+//      main gear with one sliver) goes first.
 //   5. Size: a piece smaller than 4 cm in every direction, unless it is an antenna or a light.
 
 import { GLASS_NAMES, LENS_NAMES, groupNames, nameMatches, pieceNames } from './classes.mjs';
@@ -137,6 +139,8 @@ const ANTENNA = /antenn|aerial|whip|vhf|uhf|(^|[^a-z])dme|(^|[^a-z])atc|tcas|gps
  * @property {number} [hullShare] The share of a piece's vertices that have to be inside, 0.98.
  * @property {number} [minSizeM] The smallest piece kept, 0.04 m.
  * @property {number} [weldM] Positions closer than this are one for rule 4, 1e-4 m.
+ * @property {Array<{ match: *, maxM?: number }>} [strays] Pieces whose stray triangles go (rule 4): those with a corner
+ *   farther than `maxM` (1 m) from the piece's median point.
  */
 
 // ── The hull ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -366,6 +370,29 @@ export function cleanTriangles(piece, seen = new Set(), { weldM = 1e-4, minArea 
   return { positions: Float32Array.from(positions), indices, degenerate, duplicate, added };
 }
 
+/**
+ * The piece without its stray triangles: those with a corner farther than `maxM` from the median point of the
+ * piece's vertices (each axis's median). Returns `{ piece, stray }` (the same piece when none is stray).
+ */
+export function dropStrayTriangles(piece, maxM = 1) {
+  const p = piece.positions;
+  const count = p.length / 3;
+  if (count === 0) return { piece, stray: 0 };
+  const median = [0, 1, 2].map(k => {
+    const values = Float64Array.from({ length: count }, (_, v) => p[v * 3 + k]).sort();
+    return values[Math.floor(count / 2)];
+  });
+  const far = v => Math.hypot(p[v * 3] - median[0], p[v * 3 + 1] - median[1], p[v * 3 + 2] - median[2]) > maxM;
+  const kept = [];
+  let stray = 0;
+  for (let t = 0; t < piece.indices.length; t += 3) {
+    const corners = [piece.indices[t], piece.indices[t + 1], piece.indices[t + 2]];
+    if (corners.some(far)) stray += 1;
+    else kept.push(...corners);
+  }
+  return stray === 0 ? { piece, stray } : { piece: { ...piece, indices: Uint32Array.from(kept) }, stray };
+}
+
 /** The largest side of the box of a piece's vertices, in metres. */
 export function pieceSize(piece) {
   const p = piece.positions;
@@ -405,7 +432,7 @@ const isGlassOrLight = piece => isLight(piece) || pieceNames(piece).some(name =>
 export function curate(pieces, recipe = {}) {
   const {
     include = [], exclude = [], overrides = [], skin = null, stationM = 0.25, hullMarginM = 0.08, hullShare = 0.98,
-    minSizeM = 0.04, weldM = 1e-4,
+    minSizeM = 0.04, weldM = 1e-4, strays = [],
   } = recipe;
   const decided = overrides.filter(override => typeof override.keep === 'boolean');
   // Rule 0, 1 and 2: one state per piece.
@@ -449,15 +476,18 @@ export function curate(pieces, recipe = {}) {
   const seen = new Set();
   let degenerateTriangles = 0;
   let duplicateTriangles = 0;
+  let strayTriangles = 0;
   for (const s of state) {
     const { piece } = s;
     if (piece.keep === false) continue;
-    const clean = cleanTriangles(piece, seen, { weldM });
+    const strayRule = strays.find(rule => nameMatches(piece, rule.match));
+    const { piece: unstrayed, stray } = strayRule ? dropStrayTriangles(piece, strayRule.maxM ?? 1) : { piece, stray: 0 };
+    const clean = cleanTriangles(unstrayed, seen, { weldM });
     if (clean.indices.length === 0) {
       s.piece = dropPiece(piece, clean.duplicate > 0 ? REASONS.duplicate : REASONS.degenerate);
       continue;
     }
-    const cleaned = clean.degenerate + clean.duplicate > 0
+    const cleaned = clean.degenerate + clean.duplicate + stray > 0
       ? { ...piece, positions: clean.positions, indices: clean.indices } : piece;
     if (!s.safe && pieceSize(cleaned) < minSizeM && !isLight(piece) && !ownAndGroups(piece).some(n => ANTENNA.test(n))) {
       s.piece = dropPiece(piece, REASONS.tiny);
@@ -466,6 +496,7 @@ export function curate(pieces, recipe = {}) {
     for (const turn of clean.added) seen.add(turn);
     degenerateTriangles += clean.degenerate;
     duplicateTriangles += clean.duplicate;
+    strayTriangles += stray;
     s.piece = cleaned;
   }
 
@@ -497,6 +528,7 @@ export function curate(pieces, recipe = {}) {
       byReason,
       degenerateTriangles,
       duplicateTriangles,
+      ...(strayTriangles > 0 ? { strayTriangles } : {}),
       settings: { stationM, hullMarginM, hullShare, minSizeM, weldM },
     },
     hull,
@@ -570,6 +602,10 @@ export function curationNotes({ stats }, { maxNames = 12 } = {}) {
   if (stats.degenerateTriangles > 0) {
     notes.push(`${removedTriangles(stats.degenerateTriangles, 'degenerado', 'degenerados')} (sin área o con dos esquinas `
       + 'en el mismo punto) de las piezas que quedan.');
+  }
+  if (stats.strayTriangles > 0) {
+    notes.push(`${removedTriangles(stats.strayTriangles, 'suelto', 'sueltos')} (con una esquina lejos del resto de su pieza: `
+      + 'astillas que cruzan el avión) de las piezas que la receta nombra.');
   }
   if (stats.duplicateTriangles > 0) {
     notes.push(`${removedTriangles(stats.duplicateTriangles, 'repetido', 'repetidos')} de las piezas que quedan.`);

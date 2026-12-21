@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  REASONS, SKIN_NAMES, cleanTriangles, curate, curationNotes, hullProfile, insideHull, nameRule, pieceInsideHull,
+  REASONS, SKIN_NAMES, cleanTriangles, curate, curationNotes, dropStrayTriangles, hullProfile, insideHull, nameRule, pieceInsideHull,
   pieceSize, sectionProfile, sourceIsOutside,
 } from './curate.mjs';
 import { createPiece, dropPiece } from './model.mjs';
@@ -265,6 +265,21 @@ describe('triangles and size (curate.mjs, rules 4 and 5)', () => {
       ['plate', true, null, 3],
     ]);
     expect([result.stats.degenerateTriangles, result.stats.duplicateTriangles]).toEqual([2, 1]);
+  });
+
+  it('drops the stray triangles of the pieces the recipe names, and tells them in Spanish', () => {
+    // A scissor link of two triangles and a sliver to the other side's gear, 5.6 m away (REXO's mlg.scissorLL).
+    const scissor = () => mesh('mlg.scissorLL', [-3, 0, 0, -2.8, 0, 0, -2.8, 0.3, 0, -3, 0.3, 0, 2.8, 0.01, 0],
+      [0, 1, 2, 0, 2, 3, 1, 4, 2]);
+    expect(dropStrayTriangles(scissor()).stray).toBe(1);
+    expect(Array.from(dropStrayTriangles(scissor(), 10).piece.indices)).toHaveLength(9);
+    const plain = curate([scissor()]);
+    expect([plain.kept[0].indices.length / 3, plain.stats.strayTriangles]).toEqual([3, undefined]);
+    const result = curate([scissor()], { strays: [{ match: /^mlg\.scissor/ }] });
+    expect([result.kept[0].indices.length / 3, result.kept[0].positions.length / 3]).toEqual([2, 4]);
+    expect(result.stats.strayTriangles).toBe(1);
+    expect(curationNotes(result)).toContain('Quitado 1 triángulo suelto (con una esquina lejos del resto de su pieza: '
+      + 'astillas que cruzan el avión) de las piezas que la receta nombra.');
   });
 
   it('drops the pieces under 4 cm, but not antennas, lights or what the recipe keeps', () => {
