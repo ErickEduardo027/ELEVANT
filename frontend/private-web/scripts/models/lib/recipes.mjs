@@ -413,6 +413,20 @@ const FGMEMBERS_CRJ = Object.freeze({
   files: ['LICENSE', 'README.md', 'Docs/Authors.html'],
 });
 
+// FGMEMBERS/ATR72 (GPL-3.0-only by README:13, «released under the GNU GPL v3 License», with no text of the licence in
+// the repository: the official one of scripts/models/licences goes with the model): the ATR 72-500 of Narendran
+// Muraleedharan and others, standing for the ATR 72-600. A single source: nothing GPL-2.0-only may join it.
+const FGMEMBERS_ATR72 = Object.freeze({
+  repo: 'FGMEMBERS/ATR72',
+  licence: 'GPL-3.0-only',
+  licenceEvidence: { path: 'README', line: 13, quote: 'LICENSE: This aircraft is released under the GNU GPL v3 License' },
+  licenceNote: 'sin «or later»; el repositorio no trae el texto de la licencia, así que se acompaña el texto oficial de '
+    + 'la GPL-3.0',
+  authors: ['Narendran Muraleedharan, Donald Belcham, Dwayne Gable, Oliver (ot-666) y camelon (README)'],
+  upstream: 'el proyecto ATR 72-500 C de Narendran Muraleedharan en Bitbucket (atr72-500-c-project, README)',
+  files: ['README'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B737: {
@@ -587,6 +601,27 @@ export const FG_RECIPES = Object.freeze({
           + '7,6 m por delante del ala, donde no hay nada',
       })),
     },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  AT76: {
+    name: 'ATR 72-600',
+    proxy: true,
+    proxyNote: 'el ATR 72-500 de FlightGear dibuja el ATR 72-600, de las mismas medidas (sin cambios de forma).',
+    sources: [{ role: 'model', set: 'ATR72-500-set.xml', ...FGMEMBERS_ATR72 }],
+    driverMap: { 'engines/engine*/thruster/prop_rpm': 'spin' },
+    // The main gear folds in five steps (ATR72-500.xml: down 0.52 m, swung 80°, aft 0.65 m, down 0.1 m and turned
+    // 45°): its two last slides become one, so the chain fits the contract's four.
+    mergeSlides: true,
+    // The tail stand set under a parked ATR, the navigation lights' meshes and the taxi lamp's (the app draws the
+    // lights), as the evaluation says; the propellers' blurred discs go by name.
+    exclude: ['tailsupport', 'nav0', 'nav1', 'light.taxi'],
+    // The six blades of each propeller spin: the surface of a spinning part.
+    overrides: [{ match: /^[lr]prop\d$/, surface: 'fan' }],
+    // The nose gear's four doors are boxes (ngeardr.lf, .lr, .rf and .rr).
+    kinds: { lprop1: 'propeller', rprop1: 'propeller', box: 'gear-door' },
+    blades: { lprop1: 6, rprop1: 6 },
+    fit: 'length',
     gear: 'model',
     cabin: { source: 'tabla' },
   },
