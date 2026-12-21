@@ -88,10 +88,10 @@ describe('MapCreditsDialog (PR M5)', () => {
     ]);
 
     // A proxy says it is adapted from a sibling's model; an upstream that is no repository stays text.
-    const a20n = within(models).getByRole('article', { name: /^A20N · / });
-    expect(a20n).toHaveTextContent('Adaptado del modelo de un tipo hermano.');
-    expect(within(a20n).getByRole('link', { name: 'FGMEMBERS/A320-family' }))
-      .toHaveAttribute('href', 'https://github.com/FGMEMBERS/A320-family');
+    const a339 = within(models).getByRole('article', { name: /^A339 · / });
+    expect(a339).toHaveTextContent('Adaptado del modelo de un tipo hermano.');
+    expect(within(a339).getByRole('link', { name: 'FGMEMBERS/A330-300' }))
+      .toHaveAttribute('href', 'https://github.com/FGMEMBERS/A330-300');
     const at76 = within(models).getByRole('article', { name: /^AT76 · / });
     expect(at76).toHaveTextContent(manifest.aircraft.AT76.licence);
     expect(within(at76).queryByRole('link', { name: /ATR 72/ })).toBeNull();
@@ -188,9 +188,9 @@ describe('MapCreditsDialog (PR M5)', () => {
     expect(within(at76).getByText(manifest.aircraft.AT76.name)).toHaveAttribute('lang', 'es');
     expect(within(at76).getByText(manifest.aircraft.AT76.sources[0].upstream)).toHaveAttribute('lang', 'es');
     expect(within(at76).getByText('3D model')).toBeInTheDocument();
-    const a20n = within(dialog).getByRole('article', { name: /^A20N/ });
-    expect(within(a20n).getByText(/^Ysurac, repositorio/)).toHaveAttribute('lang', 'es');
-    expect(a20n).toHaveTextContent('Adapted from the model of a sibling type.');
+    const a339 = within(dialog).getByRole('article', { name: /^A339/ });
+    expect(within(a339).getByText(/^Ysurac, repositorio/)).toHaveAttribute('lang', 'es');
+    expect(a339).toHaveTextContent('Adapted from the model of a sibling type.');
     // The licence the API names in Spanish is said in English (PAN-14).
     const data = within(dialog).getByRole('region', { name: 'Data and base maps' });
     expect(within(data).getByRole('link', { name: 'Personal and non-commercial use' })).toBeInTheDocument();

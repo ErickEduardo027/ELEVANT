@@ -275,15 +275,17 @@ describe('modelAircraft', () => {
   it('leaves the painted cabin windows out of a model whose own glass holds them, never doubled (Modelos 3D v2, PR 3)', async () => {
     // The models v2: some model their cabin windows in their glass (_detail z glass along the cabin), others only the
     // cockpit's, and some have no glass at all.
-    const modelled = [['A319', 'l2'], ['A20N', 'l1'], ['A321', 'l2'], ['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1']];
-    const cockpitOnly = [['A320', 'l2'], ['A320', 'l1'], ['B738', 'l1'], ['E190', 'l2'], ['B788', 'l1'], ['A332', 'l1']];
+    // Since the PR 5, the A320 family of legoboyvdlp (A319, A20N, A321, A21N) paints its cabin windows like the A320.
+    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1']];
+    const cockpitOnly = [['A320', 'l2'], ['A320', 'l1'], ['A319', 'l2'], ['A20N', 'l1'], ['A321', 'l2'], ['A21N', 'l1'],
+      ['B738', 'l1'], ['E190', 'l2'], ['B788', 'l1'], ['A332', 'l1']];
     for (const [code, level] of [...modelled, ...cockpitOnly]) {
       const model = await loadModel(code, level);
       expect(modelHasCabinWindows(model, modelFrame(model)), `${code} ${level}`)
         .toBe(modelled.some(([item]) => item === code));
     }
     const textures = createLiveryTextures(THREE_PARTS);
-    for (const [code, level, windows] of [['A319', 'l2', 0], ['A320', 'l2', 1]]) {
+    for (const [code, level, windows] of [['B752', 'l2', 0], ['A320', 'l2', 1]]) {
       const model = await loadModel(code, level);
       const airframe = buildModelAirframe(THREE_PARTS, model, { spec: AIRCRAFT_TYPES[code], livery: LIVERIES.CMP,
         textures });
