@@ -252,6 +252,186 @@
           "gitBlobSha1": "4712dded2be286909673e9810e2f2b02dde2c58f",
           "licence": "GPL-2.0-only",
           "authors": "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+        },
+        {
+          "path": "737-9-set.xml",
+          "role": "xml",
+          "bytes": 16438,
+          "sha256": "83808f267e2189177467ac3a81622b4fcf6faf88187b40c0d3f1fdb9b0f19cb5",
+          "gitBlobSha1": "8e32f1270d80661881d9f22a56407f307fbce9ed",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "737-MAX-common.xml",
+          "role": "xml",
+          "bytes": 49743,
+          "sha256": "c153b565704d752da7a142980b5abaebf84a230134cc442ea80ef1e726534e17",
+          "gitBlobSha1": "ecdd5523f64c26c173e5217369a83157fddde7de",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/737-9.xml",
+          "role": "xml",
+          "bytes": 35610,
+          "sha256": "48c688ca4d3c16cec44b38b8eb3e02c17b18996dbae4bef882eca4838838b513",
+          "gitBlobSha1": "6559c778bc9ad410b9d0ee0e6e1a41644bab319a",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/beacon.xml",
+          "role": "lights",
+          "bytes": 869,
+          "sha256": "1e5389d277025a1016c8c6652931990fa95498db819375e1fec7f7fbe76d7895",
+          "gitBlobSha1": "5a7defbb842c85c4df7a393b9ba3499e8f7360df",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/green-navlight.xml",
+          "role": "lights",
+          "bytes": 907,
+          "sha256": "eb502a61b0fca61b13f9dd0ac2a793a5595670e16671356cb94ea907eaa83886",
+          "gitBlobSha1": "604aab5d86273f3463c493ad1fc63e30ae038505",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightL.xml",
+          "role": "lights",
+          "bytes": 1308,
+          "sha256": "53f805951c9839a76f9a33d1e10583eebdb9012fee38902ee3605a3d4525443a",
+          "gitBlobSha1": "793818da474d4b44176db25098b05b7e0b12fb5f",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightR.xml",
+          "role": "lights",
+          "bytes": 1308,
+          "sha256": "3d94092c85330fcd74c6cd3ef5bdaf05eae5669077c43399ef1b14e2e4ba0570",
+          "gitBlobSha1": "7d7174b128ca66e0db09aea42e30a3f9fc410c96",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/left-strobe.xml",
+          "role": "lights",
+          "bytes": 900,
+          "sha256": "be1e96ea0acb86d90055e60e0d51222e85b473613d95dcee54edeb60475f07dd",
+          "gitBlobSha1": "a589e5b6758dbe216849c452507dd254399f6fc2",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/red-navlight.xml",
+          "role": "lights",
+          "bytes": 902,
+          "sha256": "ac393a0dafe55a706e2b102e7c7a9461f509ee8cda659b31c5496251724a7a4d",
+          "gitBlobSha1": "697edd8ab9af2f4420566ddb0632468b610585fc",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/right-strobe.xml",
+          "role": "lights",
+          "bytes": 903,
+          "sha256": "fff8b76b6c6a687bbddee200346e60b9729d3653373cacea6987f8d6977e1082",
+          "gitBlobSha1": "f89c6d531156354ee2df16228c6f15cc44f5a91f",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/tail-strobe.xml",
+          "role": "lights",
+          "bytes": 899,
+          "sha256": "5e09df93f3bbde34ee660746c8bdf367c8dff3e226e25c267665df02e2393e10",
+          "gitBlobSha1": "70788dce19f81756301b0b1eef269505308e685a",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/ALS/taxilight.xml",
+          "role": "lights",
+          "bytes": 1302,
+          "sha256": "966d340ac6276f338dbc7713743cc7cbb81e47e53116df7c6b5a3ac64f050b55",
+          "gitBlobSha1": "1ca6843904a46d126a242ff02b5fb10c0bab5de7",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/Retractable-landinglight.xml",
+          "role": "lights",
+          "bytes": 1131,
+          "sha256": "501526a7b44ca7af8a93bc6059be28815ae88d3c3615727fce44dd0b1178560a",
+          "gitBlobSha1": "94c5d17dd7df7d56037d2aa75a17a0bc28b5f6f2",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/TaxiLight.xml",
+          "role": "lights",
+          "bytes": 1133,
+          "sha256": "49e7dfae467378dee46a96e9f6a80c8454e8da9b1cd4584b666a8328f256233a",
+          "gitBlobSha1": "c4e509ff75877a3777d4083c5d1684251326ff53",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1143,
+          "sha256": "edd031d0108edabfc66ad8a4867dd9d2873af61b451abd5ddb6045476c427ff6",
+          "gitBlobSha1": "db7c305b29df24c6863891ebef1772812d6496f4",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/greennav.xml",
+          "role": "lights",
+          "bytes": 683,
+          "sha256": "8eb7fc430963de1bd09d8e7d6d62219ea9f24b7de04499016de1f048e3b39195",
+          "gitBlobSha1": "fc228c80c3d73cda24399a8df7e4fc63a0d57896",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/landing-stbd.xml",
+          "role": "lights",
+          "bytes": 1137,
+          "sha256": "0ece898cdc6cd97d98297aed297c4a532a9ae0f694aaf6fbd28df45a65fa89f4",
+          "gitBlobSha1": "9d884b703820a975024e759862bb11ea863faeb5",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/rednav.xml",
+          "role": "lights",
+          "bytes": 681,
+          "sha256": "7287f7cd136d7ac3fc04526b3428c3b02ac2f08c397a95346a3e4a857f3ada93",
+          "gitBlobSha1": "24a63a6f98f3ff55cdbc57f8664726e2fc528abd",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/Lights/strobe.xml",
+          "role": "lights",
+          "bytes": 568,
+          "sha256": "b4971e0157cd6e1c5334934a8184a0462e95022be443c7d8732009ee274d7c36",
+          "gitBlobSha1": "80d4d33021ee59dc4ba3a4ee7bb6c894240b57a8",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
+        },
+        {
+          "path": "Models/animation-common.xml",
+          "role": "xml",
+          "bytes": 47246,
+          "sha256": "7438a0494dd37707a58094ca6e0cd2d92364ce039aefbe33b40f4add794c5a99",
+          "gitBlobSha1": "d63afb23a9b34c37e51f5cf985312359f7e783c7",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo original); Israel Emmanuel (naviat); SP-NTX; Captain Jake; Semir Gebran (CaptB); Marsdolphin; Gabriel Hernandez (YV3399), Joshua Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD) (base 737-800YV)"
         }
       ]
     },
@@ -538,6 +718,669 @@
             "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of version 2 of the GNU General Public License\nas published by the Free Software Foundation."
           },
           "authors": "Semir Gebran (CaptB) - modelo 3D exterior; Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); merspieler; Matthew Maring; Thorsten Herrmann (TH-555); Immersive Design Group (base, Docs/THANKS.md)"
+        }
+      ]
+    },
+    {
+      "repo": "YV3399/737-800YV",
+      "commit": "2bc7d18907d4b9037d6e2eb38df6e1ab6e217abe",
+      "files": [
+        {
+          "path": "737-800YV-set.xml",
+          "role": "xml",
+          "bytes": 10960,
+          "sha256": "55dda978b0c2e374633f32f3df8ef7353feed00004c64371ee4510fbd71ffd14",
+          "gitBlobSha1": "10b2fb6dd55df943665de9583f2471b9b1e4c65b",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "737ng-common.xml",
+          "role": "xml",
+          "bytes": 29983,
+          "sha256": "9987dddde5dd5397ca19feb5b9ebaf034bcd44de004da0e977049e1db4aaeeb8",
+          "gitBlobSha1": "869ccac6c90a76cc632bd396e4bd1a15fad79446",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18047,
+          "sha256": "c03cea027b4b40e4402fabd08557736727ec3d5bc54ad64ab6472de432198cad",
+          "gitBlobSha1": "8cdb8451d9b90c1d4000c6f22eb86471a4568be6",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/737-800.ac",
+          "role": "model",
+          "bytes": 786376,
+          "sha256": "c45133b549293f780e19e7645cce1a3a9084fb1fde65febc040d2f8d01e53452",
+          "gitBlobSha1": "d5fcf25244d12b46d9fd8d6b8d9c8cb40e8dfb55",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/737-800.xml",
+          "role": "xml",
+          "bytes": 25940,
+          "sha256": "5cd21df22c77462c0965901e4147e4fe85d01bb09b90bd62898cd0045409608c",
+          "gitBlobSha1": "ae7d8e16db67f11d63ff392fbd8d9df02a582681",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/HorzStab.ac",
+          "role": "model",
+          "bytes": 19517,
+          "sha256": "3dbdf2a9b3567e6959af77c98afe8ebbb217d6e794102d89388393fa3df540df",
+          "gitBlobSha1": "bde424d55e0c9adfb577f2fd4c027cbb0e7b9811",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/HorzStab.xml",
+          "role": "xml",
+          "bytes": 1875,
+          "sha256": "cbe0a168d119827b7feeb1904b40a070ca2d0df791abcfea75741d47714090e3",
+          "gitBlobSha1": "1696cb9841bd074fb5b6c32e9e4c71ac5b484ea7",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/LWing.ac",
+          "role": "model",
+          "bytes": 2749401,
+          "sha256": "29ba73a65f804875655ac3f913cdf60ac83b1b597e860e43bf7a2cc6d02c8689",
+          "gitBlobSha1": "6beddc524c5c7fac0e7a986e9c68a017343a7ba0",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/LWing.xml",
+          "role": "xml",
+          "bytes": 16536,
+          "sha256": "126287d4fed395a48eb3c2c4cfa81c5c49a61a6067130f2ff0fbe4c05961eba3",
+          "gitBlobSha1": "8f36081af5580503a9c3aaf6f8fa30f0e476c6cc",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/NoseGear.xml",
+          "role": "xml",
+          "bytes": 4626,
+          "sha256": "b0baa4442beda232086a125637f4307d8d2a5a5799ba885c556ad0a12b93938f",
+          "gitBlobSha1": "57156d2df73ed285d34c94d07a9cf1a8aa9e9562",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/RWing.ac",
+          "role": "model",
+          "bytes": 2743401,
+          "sha256": "fa148c1ee75073ab09360c363a7f83cea8cf4669e2dcfcce6ab382557de1db40",
+          "gitBlobSha1": "4af4b0f3b15a374dcf449a7ca184d0185d61f94e",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/RWing.xml",
+          "role": "xml",
+          "bytes": 16579,
+          "sha256": "46c77fa2523a061cfc1abb60a40e5313d5ebb2fe62c5ef88c0b8cf0fe6183f7e",
+          "gitBlobSha1": "d03cfc7375d44227e88f5893c1b37c7803f5c752",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/VertStab.ac",
+          "role": "model",
+          "bytes": 18189,
+          "sha256": "5ed38c938bd5715f47da7ba2cb46b3eda85323961587e71fac7ed958d49c9035",
+          "gitBlobSha1": "496b5e43348f61f9fae8effa6112247202981e85",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/VertStab.xml",
+          "role": "xml",
+          "bytes": 833,
+          "sha256": "b4d92fd4ce199b3fe89ed335748d6429d541163c44dc65e7e2cfc2cb4fa4650c",
+          "gitBlobSha1": "b74f32fe9166a018130dac243d4374934ce5ed2a",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/beacon.xml",
+          "role": "lights",
+          "bytes": 665,
+          "sha256": "d8dea822149e3223f349f51bbb1db3718a23f3d46bc7e22db468dbc245074b45",
+          "gitBlobSha1": "f9408d4943f073e5f922fb0e3aa2fc9364b3e744",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/green-navlight.xml",
+          "role": "lights",
+          "bytes": 702,
+          "sha256": "a2d0c5fde5bb417e69ebc0570037c31bede5a3c58ee9db2878856d0dd130c365",
+          "gitBlobSha1": "1a49f77af8d3de5e98ccf17ecdff56b7d139752e",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/landinglightL.xml",
+          "role": "lights",
+          "bytes": 1198,
+          "sha256": "06cacd377e3d45550d9a67c2ff3e5667d3ffd328b67f00a9d3cff857482e6123",
+          "gitBlobSha1": "ccd2c329f4316c63600398b83577c4b274482080",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/landinglightR.xml",
+          "role": "lights",
+          "bytes": 1198,
+          "sha256": "966fca1d2c389fb7fe2912c03104c42178bfecec81e0ee3623eda968263e2cde",
+          "gitBlobSha1": "dc6f0d5baec2bf4339bde296a19ff1eeb0d8b00b",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/left-strobe.xml",
+          "role": "lights",
+          "bytes": 698,
+          "sha256": "f0633e44e845b2f2b28f6b1a6ce7af0c112eac30479850d7182a6cf3c6fa16be",
+          "gitBlobSha1": "33c5c9e8b260a3906d126ea8e920cc71af6e5032",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/red-navlight.xml",
+          "role": "lights",
+          "bytes": 697,
+          "sha256": "9da74d1c94762e7b82087aefbfb58681773a80c72febb093d652603d0d302762",
+          "gitBlobSha1": "25d1a8f4ead93c54bb4d79464c2ced72b8cfec7a",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/right-strobe.xml",
+          "role": "lights",
+          "bytes": 701,
+          "sha256": "1c0219ced07d3999d2f4fdc28ab6e67ec4f180b9ff81c8cb5572f57b27340606",
+          "gitBlobSha1": "e72a880858c755161480405b188e20963a7164b0",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/tail-strobe.xml",
+          "role": "lights",
+          "bytes": 697,
+          "sha256": "5f7a4e0a8cb5d937d6e96dd8af841266663afdeb025d2329e55268e466dd5287",
+          "gitBlobSha1": "4f8533f01eeb9be7abbdca172c41f3a7f0adec2b",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/ALS/taxilight.xml",
+          "role": "lights",
+          "bytes": 1192,
+          "sha256": "c24209280aba331e90cfc782e6c84563b4e9db20beaf415d3b8a45e7cc66a18d",
+          "gitBlobSha1": "cd4069e65b0a8177becf2a66934fb467521dedda",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/Retractable-landinglight.xml",
+          "role": "lights",
+          "bytes": 1026,
+          "sha256": "aab8f7e05e9caa400d0282d0a38a34fa422fdf48faff0de771ec86cde3b64ba8",
+          "gitBlobSha1": "fa4aaa0f5975c9a08af1f7743c9639487bdc5940",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/TaxiLight.xml",
+          "role": "lights",
+          "bytes": 1028,
+          "sha256": "950a1fbc8d2909457f217df67af3c81499eb1f87f8c7d2265a9b3658bf9da4b2",
+          "gitBlobSha1": "fcfb382a44458de8d6f1c9fc862abf49fac531ee",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1071,
+          "sha256": "a7b2a22b339a01ba3b4fdca03fd48816823c3f1db738c4d948db7f5c38605d9c",
+          "gitBlobSha1": "66d1e0ed0f62b9fffdbf7dc4ea98d05a29bbf99f",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/greennav.xml",
+          "role": "lights",
+          "bytes": 606,
+          "sha256": "aeab654ea0c0beebc2c1565e7d817ed2ba667d5c1797b7a9723a94ee0f69f952",
+          "gitBlobSha1": "dec98b257d552374ac79ceef26599accb0af7ec8",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/landing-stbd.xml",
+          "role": "lights",
+          "bytes": 1032,
+          "sha256": "0dfdbf80be8262917aa408ef9fb2f5a8ffaf63277931529b08a97397a723efe6",
+          "gitBlobSha1": "83f4572fdd45bffc9f5f1cfa39dc0427b9108f1a",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/rednav.xml",
+          "role": "lights",
+          "bytes": 605,
+          "sha256": "053ced16c1fa12f9605084aadbb1fd6d88ba6b5452089cebb4e45edfdcdf185e",
+          "gitBlobSha1": "bc3471392818d0d1df2326e54b2a8e3d7fe12844",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/lights/strobe.xml",
+          "role": "lights",
+          "bytes": 489,
+          "sha256": "14afa39538738fac504c661e8535efbd4b6c83ee68615009437175fb96105e14",
+          "gitBlobSha1": "27515333645e654372252943561cf6481247a340",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/nosegear.ac",
+          "role": "model",
+          "bytes": 147866,
+          "sha256": "459209e49de8053e2aefbc40d9a88dd5c8f331c135fe921c83756eca688b73e7",
+          "gitBlobSha1": "73b127a44878a9f45f2b2563236f139ee9046d43",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/winglet2.ac",
+          "role": "model",
+          "bytes": 30737,
+          "sha256": "aa777539def13813fbd62f4b2639798722c76792794c8e5cef5ad0d185597f2f",
+          "gitBlobSha1": "9fb0b475046c152eb9e779847617ce6fbeafbbd2",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "Models/winglet2.xml",
+          "role": "xml",
+          "bytes": 544,
+          "sha256": "187b4dd437eafbe34e2dd1bf1efa910bf0a0c07dfd8158179bfdf69eb49b34ce",
+          "gitBlobSha1": "c2c18d11cef5b80da82cafd18a4fd42cfcd7fc64",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 283,
+          "sha256": "6813d328fc1f7d9bb1f4fbf284933bdc97c12d1d7c8f81c2ce27a16f3b9dcaa5",
+          "gitBlobSha1": "0f629e6c4b445f853fd1bca04c036f82ffb5b373",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        },
+        {
+          "path": "THANKS",
+          "role": "notice",
+          "bytes": 644,
+          "sha256": "d9af93ebb3094c25a506fc93a07efd6f92ff49429a5a982ee58ca72b4e72c818",
+          "gitBlobSha1": "5374b918be0a776ee063ac985c72b9339f567076",
+          "licence": "GPL-2.0-only",
+          "authors": "Gabriel Hernandez (YV3399); Michael Soitanen; Josh Davidson (Octal450); legoboyvdlp; RenanMsV (BR-RVD); Xavier Del Campo Romero; Fil0s0v; Zeke (Clash/KJ7NLL); Innis Cunningham (3D 2011, THANKS); ACJZA (modelos 3D, THANKS); D-ECHO (mejoras 3D, THANKS)"
+        }
+      ]
+    },
+    {
+      "repo": "omega13a/737-Next-Generation",
+      "commit": "f0cbdc58213a4a29e3a7b48d87dc8bdabab96458",
+      "files": [
+        {
+          "path": "737NG-900-24-set.xml",
+          "role": "xml",
+          "bytes": 465,
+          "sha256": "e2edb8aaeaa2d20f2f430b88781a0e856052b6966f346ccec2ee543be40e8ddb",
+          "gitBlobSha1": "204c647887c4b9417ceac4ad78800116bef97529",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "737NG-900-common.xml",
+          "role": "xml",
+          "bytes": 11694,
+          "sha256": "140bb974357bc532c6eede8fbf6012e4ce18bf7b0ee275788a9ae42f80f0e4d2",
+          "gitBlobSha1": "ef77a2c7bed956ab6d4aaf92e629746d290c78e5",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "737ng-common.xml",
+          "role": "xml",
+          "bytes": 26611,
+          "sha256": "d31a1798b8b56a93a802d9a9a0d8283b8bacf728a26d70c8c14f19adbee2c831",
+          "gitBlobSha1": "f44c8bc11aa9c3c763b0afe859a1fb6430155b52",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18047,
+          "sha256": "c03cea027b4b40e4402fabd08557736727ec3d5bc54ad64ab6472de432198cad",
+          "gitBlobSha1": "8cdb8451d9b90c1d4000c6f22eb86471a4568be6",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/737-700.ac",
+          "role": "reference",
+          "bytes": 640564,
+          "sha256": "b5e26c7fc8c5031153fed7c7c72ec855ae735933b932f462f7e73a76e4e97947",
+          "gitBlobSha1": "380bd429ebdffc930766befa9410dbeb4404e1ac",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/737-700.xml",
+          "role": "reference",
+          "bytes": 2794,
+          "sha256": "241ffb8a02d8ef74b17027a26e12dea0150118e90a9ff68ec0c37135cd1e3cfc",
+          "gitBlobSha1": "95e1f0774a3085279c3e739e47832e1b3ad877f3",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/737-900.ac",
+          "role": "model",
+          "bytes": 737050,
+          "sha256": "6174b24ef19bdbd249330fabd67e283f028f1e8d6492a1ab7a8cecdef70dfd6f",
+          "gitBlobSha1": "c1c68bd32436b253b1946fa59dca56b6346898ee",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/737-900.xml",
+          "role": "xml",
+          "bytes": 1756,
+          "sha256": "5a2ca3b25c65f65392cec5c054ebed12c34da6bc201514ab6cd8565201dc217e",
+          "gitBlobSha1": "5d2e3efa33574471c8b8f7343279dee4909c54b2",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/737-model-common.xml",
+          "role": "reference",
+          "bytes": 6403,
+          "sha256": "d3f537e82ef32d1433ac0a439f41a1f889299bc598fd62d0e5144f3e89a9a062",
+          "gitBlobSha1": "04ec1364858d2b0c3448e0ee37432b0fc7402692",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/lights/GreenLight.xml",
+          "role": "lights",
+          "bytes": 874,
+          "sha256": "211d3e87b91c364102d422b00fd882a39cbf82f3ef03d6b608ed8f741c62ec9d",
+          "gitBlobSha1": "b9071bfefec7337d7d6b4274849415c6f4394cc1",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/lights/RedLight.xml",
+          "role": "lights",
+          "bytes": 872,
+          "sha256": "66a980fa3767a694b6230db73fa618613782ba370ed309cd99b24669d1781de7",
+          "gitBlobSha1": "1f26bf406bc31749756410b61e8cbc0e2946b1f8",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1071,
+          "sha256": "b695f11c64063c6f3428c1b3bdfe1feeada6bb620449367c60087a70947b5850",
+          "gitBlobSha1": "d23d9e56387cb83c52c18fb17cff8877e98de158",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/lights/flash.xml",
+          "role": "lights",
+          "bytes": 882,
+          "sha256": "8e2d703689066444468ecb082aed09d19bcd0a7229abe720fac472b0b09abbf6",
+          "gitBlobSha1": "a050ccb80d56b5c1f49c204108a112aa0f1caf3e",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "Models/lights/landinglight.xml",
+          "role": "lights",
+          "bytes": 1080,
+          "sha256": "a0686c91bb56905ef4dc146ae4d3acbd5938317dd96fc1f84ccfed4b95ac2754",
+          "gitBlobSha1": "7a6cb9b7b3f42d5e09d8e5ddfff7f245557d2b7b",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 778,
+          "sha256": "5f012abb9ee9aed78accf40bca48cf5f624d44f1fdd182605a16873dc02b2e82",
+          "gitBlobSha1": "ad2ed7832368eb4ad1562e283a2564e728b92888",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        },
+        {
+          "path": "THANKS",
+          "role": "notice",
+          "bytes": 527,
+          "sha256": "e01e64e05868abde7939983de5a9e17c0a27876aa71a0c117278076269e8d3a0",
+          "gitBlobSha1": "8540e23c597a29cfb2a80e3f63e77a1c844ecfa9",
+          "licence": "GPL-2.0-only",
+          "authors": "Brandon Amaro (omega13a); Gabriel Hernandez (YV3399); Joshua Davidson (it0uchpods); Jonanthan Redpath (legoboyvdlp); RenanMsV (BR-RVD); Innis Cunningham (3D 2011, THANKS); ACJZA (THANKS); D-ECHO (THANKS)"
+        }
+      ]
+    },
+    {
+      "repo": "naviat-dev/737-family",
+      "commit": "8c2614073878c63eced268d80c4db7647a17a3d8",
+      "files": [
+        {
+          "path": "737-8-set.xml",
+          "role": "xml",
+          "bytes": 11145,
+          "sha256": "18044a74a8eb330a47a87488513cb7ea7995bb60ccc2a6d115895b1c183bdad9",
+          "gitBlobSha1": "9055c7f460d1f6818b17fad45f11b07a1dd95544",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        },
+        {
+          "path": "737-MAX-common.xml",
+          "role": "xml",
+          "bytes": 51966,
+          "sha256": "aa3d9ae50d99d53f82bee51c24160e75e2e8a13166cc755704a7be562a0d2359",
+          "gitBlobSha1": "8873c4e2e07bc637cf5b637fb9e1da5fbfdd970d",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        },
+        {
+          "path": "Models/737-8.ac",
+          "role": "model",
+          "bytes": 7616813,
+          "sha256": "4b3ea8f7e39faff3449b42f69ed547f830a7bc2dba6ed2513f77c8613d8ef172",
+          "gitBlobSha1": "b86e846c71fba41b9687b2db9ba48b23681e21d5",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        },
+        {
+          "path": "Models/737-8.xml",
+          "role": "xml",
+          "bytes": 14250,
+          "sha256": "2b671b7f99c48f999005d4cc149e1876c1a40f078ef6f16b5689728daec9d64d",
+          "gitBlobSha1": "2bd76ad69a3ef70ec8197223691612964b3cbd7a",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        },
+        {
+          "path": "Models/737-common.xml",
+          "role": "xml",
+          "bytes": 51423,
+          "sha256": "b8a034a941c51bec7b06ba6462ebb34d81da6bd959e22775bb825c73466c8d5d",
+          "gitBlobSha1": "2650e21d6641673ccac567b9ba2e858aeeccdcb9",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 1419,
+          "sha256": "5b98d0d8ae618ec699f7586020fdd830ceab2053ac2755d58a3a1019ba348d4d",
+          "gitBlobSha1": "ca0694924d9a47193c773bdc223866493d9d8b57",
+          "licence": "GPL-2.0-only",
+          "authors": "omri_ha_muglob (modelo 3D original); Austin Tallent (falconbird16); Braindamage; Captain Jake; Israel Emmanuel (naviat); Josh Davidson (Octal450); Marsdolphin; Semir Gebran (CaptB); SP-NTX"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/757-200",
+      "commit": "873a9a12ec1a2451ece37dff3bc1fbc888615042",
+      "files": [
+        {
+          "path": "757-200-PW2040-set.xml",
+          "role": "xml",
+          "bytes": 1853,
+          "sha256": "3cefb00a62aa18cbe4f629fb00a69fbc695d9645c235d5d305b26bd8d3c9472e",
+          "gitBlobSha1": "2d26c319decacf1138e67b3444409da5988e1ccf",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "757-200-RB211-set.xml",
+          "role": "xml",
+          "bytes": 1811,
+          "sha256": "0cafe1cd045fa116911d08ab38ad086fe31edfb5977ec0d99eded5f2f1a6b697",
+          "gitBlobSha1": "6922c9a71525aa52443e1b5102bd1417ec97c01f",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "757-main.xml",
+          "role": "xml",
+          "bytes": 26036,
+          "sha256": "95bd02dade47e73c5cb62ae1a7659d6ebe6c6c71e63acafa3615c4ca1d0b5ed1",
+          "gitBlobSha1": "5ff4daaa655d1207960be263dba7d19da90a90b3",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "AUTHORS",
+          "role": "notice",
+          "bytes": 824,
+          "sha256": "46171fc8e6b5eaf35b78ff201c439c1a15fb92a20519edf2b9541f13843de11b",
+          "gitBlobSha1": "e74cf5299a654d1c877072dc5767d07fc140462e",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 19187,
+          "sha256": "f9c5933bb189067c5484cc0315b32a20b6d67d9eb34f1ff9a9c3a8db448ae43e",
+          "gitBlobSha1": "93e9f14746f9b356b9f4e170a998c2578fd8de4d",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/757-200-PWengines.xml",
+          "role": "xml",
+          "bytes": 4585,
+          "sha256": "f36166af7c64c54c4ec0f2702e596c3cbf7c35587a6a3e260771383dc81cd635",
+          "gitBlobSha1": "3f176d3832112ed1ee47d0267f7cb401ae368547",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/757-200-RRengines.xml",
+          "role": "xml",
+          "bytes": 5238,
+          "sha256": "3d2de9f203795606076ed4a6f19e12e163330994102e54a5fb9ea0d0bac3741e",
+          "gitBlobSha1": "56fa87e6e8962265becafca0ba3a795c4662f93e",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/757-200.ac",
+          "role": "model",
+          "bytes": 6816252,
+          "sha256": "5a93e64c3a2e2b027f3fa9aaaf77d688cf43f946acc15fde1307a43c283a4ca6",
+          "gitBlobSha1": "972b6679d050f35763820d3c72a330553beec9da",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/757-200.xml",
+          "role": "xml",
+          "bytes": 82106,
+          "sha256": "f99b85183dd1cbf4982174a9add3065e20739f54c3219cbdd1b8078f366f3839",
+          "gitBlobSha1": "9e903b9c2cc3612b9477af3ca7361c5956a8211c",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/757-200PWengines.ac",
+          "role": "variant",
+          "bytes": 399734,
+          "sha256": "b967538d4eed1c9e68b3b43a6cd5b24dc63dfa0d71c540167e2f93dc5363c675",
+          "gitBlobSha1": "49e616029c32a4d8bc15585cb1d60b3d7ee10268",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/757-200RB211engines.ac",
+          "role": "model",
+          "bytes": 1395106,
+          "sha256": "06396c19b903a2612b68a4c39c842f899808dd78f4ffe99681cce6d66ee8bda5",
+          "gitBlobSha1": "69615f47fe2abbc5f33a91fb7196f78d85eb558a",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "Models/winglets.ac",
+          "role": "variant",
+          "bytes": 66141,
+          "sha256": "8bca1ff44de800e93b69e5bb218520ca11b0d88513bdb5be3c5b65e79023b755",
+          "gitBlobSha1": "87ea5a6f310bf596dd28f1ca3dd7f11988c72aff",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
+        },
+        {
+          "path": "README",
+          "role": "notice",
+          "bytes": 32,
+          "sha256": "b450c063f43494d60bfc44d6784a8b0a209898f0fc76a9ad03ed055163f23a8d",
+          "gitBlobSha1": "ab7699d71e92453612791223c93e316be994e22a",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Liam Gathercole; Skyop; Isais Prestes; Juuso Tapaninen; John Williams (tikibar); evaair214 (winglets); Jaap Keuter (correcciones)"
         }
       ]
     }
