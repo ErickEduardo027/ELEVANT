@@ -685,6 +685,9 @@ export const FG_RECIPES = Object.freeze({
     sources: [{ role: 'model', set: 'q400-set.xml', ...FGMEMBERS_Q400 }],
     // The airstair and its handrail, folded behind the closed front door.
     exclude: ['stairs', 'stairhandle1'],
+    // q400.xml turns the front airstair door 140° out and down at passengerF position 0 and leaves it as the AC3D
+    // draws it, shut in the fuselage, at 1: baked shut (at 0 it hung open under the forward cabin).
+    bake: { 'sim/model/door-positions/passengerF/position-norm': 1 },
     // Six-bladed propellers (engines/engine[n]/n2 spins them): spinning surfaces, not gear.
     overrides: [{ match: /^prop[LR]$/, surface: 'fan', zone: 'engine' }],
     kinds: { propL: 'propeller', propR: 'propeller' },
@@ -720,8 +723,9 @@ export const FG_RECIPES = Object.freeze({
       { role: 'donor', set: 'CS100-set.xml', objects: CS100_NOSE_GEAR, offsetM: [0, 1.81, 0], ...GODBOYBR_CSERIES,
         note: 'Del CS100 se toman el tren de morro y sus compuertas, 1,81 m hacia el morro, donde está el del CS300.' },
       { role: 'model', set: 'CS300-set.xml', objects: CS300_FUSELAGE, ...GODBOYBR_CSERIES,
-        note: 'Del CS300 (CS300.ac) se toman el fuselaje con sus ventanillas, las cuatro puertas, el parabrisas y la '
-          + 'APU; su ala, sus motores, su cola y su tren, de otro diseño y sin partes móviles separadas, no se usan.' },
+        note: 'Del CS300 (CS300.ac) se toman el fuselaje, las cuatro puertas, el parabrisas y la APU (sus ventanillas de '
+          + 'cabina no: las pinta la app); su ala, sus motores, su cola y su tren, de otro diseño y sin partes móviles '
+          + 'separadas, no se usan.' },
     ],
     lights: {
       // CS100.xml places the nose gear's landing light on the CS100's nose gear: it goes with the gear.
@@ -730,9 +734,12 @@ export const FG_RECIPES = Object.freeze({
         note: 'La luz de aterrizaje del tren de morro, que CS100.xml pone en el tren del CS100, se lleva con él',
       }],
     },
-    // The CS300's cabin windows are body.002 (80 islands) and its cockpit windows «windows».
+    // The CS300's cabin windows are body.002 (80 islands), its cockpit windows «windows». body.002 lies on the
+    // fuselage skin: drawn, each window flickered speckled through the paint (lab contact sheet, 2026-12-20). Left
+    // out, the app paints the cabin's windows from its table (cabinLayouts.js), as on the E-jets.
+    exclude: ['body.002'],
     // The CS100's winglets are painted (their material reads as glass).
-    overrides: [{ match: 'body.002', surface: 'glass' }, { match: 'winglts', surface: 'paint' }],
+    overrides: [{ match: 'winglts', surface: 'paint' }],
     fit: 'length',
     gear: 'model',
     cabin: { source: 'tabla' },
@@ -740,6 +747,12 @@ export const FG_RECIPES = Object.freeze({
   E190: {
     name: 'Embraer E190',
     sources: [{ role: 'model', set: 'Embraer190-set.xml', ...YV3399_EJET }],
+    // Its passenger windows (PassengerWindow*) sit up to 10 cm inside the fuselage skin, which has openings for only
+    // some of them (aft of the wing and a few ahead): drawn as glass, only scraps showed through, uneven and missing
+    // along the cabin; left out, the livery's colour beyond showed through those openings (lab contact sheet,
+    // 2026-12-20). Painted, they close the openings and the app paints every cabin window from its table (on the skin
+    // and, through an opening, on them), as on the A320.
+    overrides: [{ match: /^PassengerWindow/, surface: 'paint', zone: 'fuselage' }],
     driverMap: { 'surface-positions/mfs*-pos-norm': 'spoiler' },
     fit: 'length',
     gear: 'model',
@@ -748,6 +761,8 @@ export const FG_RECIPES = Object.freeze({
   E195: {
     name: 'Embraer E195',
     sources: [{ role: 'model', set: 'Embraer195-set.xml', ...YV3399_EJET }],
+    // Its passenger windows, as the E190's but named cylinder.003 and .004 (and .005 in its plugs), are painted too.
+    overrides: [{ match: /^cylinder\.00[3-5]$/, surface: 'paint', zone: 'fuselage' }],
     driverMap: { 'surface-positions/mfs*-pos-norm': 'spoiler' },
     fit: 'length',
     // E195.xml places the nose gear's landing and taxi lights where the E190's nose gear is (x −12.93 m): they go to

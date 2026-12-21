@@ -97,6 +97,12 @@ describe('vendored aircraft models (contract v2)', () => {
       expect(light.pos[1], light.kind).toBeGreaterThan(min[1] - 0.5);
       expect(light.pos[1], light.kind).toBeLessThan(max[1] + 0.5);
     }
+    // The Dash 8-400's front airstair door is shut in the fuselage (baked at passengerF 1), not hanging open beside the
+    // forward cabin: no fixed paint ahead of the wing stands out of the fuselage's 1.42 m half-width.
+    const dash = levels.find(l => l.icao === 'DH8D' && l.level === 'l1');
+    const outside = vertices(dash).filter(v => v.part === 0 && v.surface === SURFACE.paint && v.p[1] > 7
+      && Math.abs(v.p[0]) > 1.6);
+    expect(outside.length).toBe(0);
   });
 
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {

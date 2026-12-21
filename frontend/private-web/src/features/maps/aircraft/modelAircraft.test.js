@@ -277,12 +277,11 @@ describe('modelAircraft', () => {
     // cockpit's, and some have no glass at all.
     // Since the PR 5, the A320 family of legoboyvdlp (A319, A20N, A321, A21N) paints its cabin windows like the A320.
     // PR 5: the 737-900's windows are holes in its skin over one glass strip a side (few vertices, the whole cabin long);
-    // the 737 MAX models have only the cockpit's. The E190 from FlightGear models its passenger windows in glass
-    // (PassengerWindow).
-    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1'], ['B738', 'l1'], ['B739', 'l2'], ['B739', 'l1'],
-      ['E190', 'l2']];
+    // the 737 MAX models have only the cockpit's. The E-jets and the A220-300 from FlightGear leave out their passenger
+    // windows (inside or on the skin, they showed only in scraps), so the app paints them.
+    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1'], ['B738', 'l1'], ['B739', 'l2'], ['B739', 'l1']];
     const cockpitOnly = [['A320', 'l2'], ['A320', 'l1'], ['A319', 'l2'], ['A20N', 'l1'], ['A321', 'l2'], ['A21N', 'l1'],
-      ['B788', 'l1'], ['A332', 'l1'], ['B38M', 'l2'], ['B39M', 'l2']];
+      ['E190', 'l2'], ['E195', 'l2'], ['BCS3', 'l2'], ['B788', 'l1'], ['A332', 'l1'], ['B38M', 'l2'], ['B39M', 'l2']];
     for (const [code, level] of [...modelled, ...cockpitOnly]) {
       const model = await loadModel(code, level);
       expect(modelHasCabinWindows(model, modelFrame(model)), `${code} ${level}`)
