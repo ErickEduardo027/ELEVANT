@@ -130,7 +130,9 @@ export const RECIPES = Object.freeze({
 //       fixed?: { property: value } (values of FlightGear properties the walker and the parts read: switches,
 //                   variants),
 //       plugs? ([{ fromM, toM, deltaM, outerM }] fuselage plugs in metres from the model's nose: lib/plugs.mjs),
-//       lights?: { drop?: [kinds], cone?: { kind: degrees } }, cabin?: { source: 'modelo' | 'tabla', doors? },
+//       lights?: { drop?: [kinds], cone?: { kind: degrees }, objects?: { object: kind } (lib/fgsource.mjs
+//                   objectLights) }, cabin?: { source: 'modelo' | 'tabla', doors? },
+//       strays? (lib/curate.mjs), scale? (the whole model, about its origin), poses?: { fillM } (lib/poses.mjs),
 //       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
 //     }
 //   Every path is relative to its repository; every file read must be pinned (aircraft-sources.json).
@@ -289,6 +291,29 @@ const REXO_737_MAX = Object.freeze({
   files: ['LICENSE', 'README.md'],
 });
 
+// FGMEMBERS/757-200 (GPL-2.0-or-later by LICENSE:4-7; GitHub reads it as NOASSERTION): the 757-200 of Liam Gathercole,
+// Skyop and Isais Prestes, reworked by Juuso Tapaninen, with the Rolls-Royce RB211 nacelles. Evaluated in
+// models-src/v2/EVALUACION-v2.md (B752).
+const FGMEMBERS_757 = Object.freeze({
+  repo: 'FGMEMBERS/757-200',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: {
+    path: 'LICENSE', line: 4,
+    quote: 'This program is free software: you can redistribute it and/or modify\nit under the terms of the GNU General '
+      + 'Public License as published by\nthe Free Software Foundation, either version 2 of the License, or any\nlater '
+      + 'version.',
+  },
+  authors: [
+    'Liam Gathercole, Skyop e Isais Prestes: el modelo 757-200 original (AUTHORS)',
+    'Juuso Tapaninen: el exterior rehecho; John Williams (tikibar): variantes y modelos adicionales; evaair214: '
+      + 'winglets; Jaap Keuter: correcciones (AUTHORS)',
+  ],
+  upstream: 'dogsaysmoo/757-200 (el mismo LICENSE y los mismos .ac)',
+  files: ['LICENSE', 'AUTHORS', 'README'],
+});
+// The 757-200's light billboards (757-200.xml: select'ed by multiplayer switches, placed by constant translations).
+const B752_LIGHT_OBJECTS = /^(rednav|greennav|strobelight_\d|beacon_\d|light_wing\d|winglight[LR]|center_light\d|rwy_turnoff\d|taxi_light)$/;
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B738: {
@@ -307,6 +332,46 @@ export const FG_RECIPES = Object.freeze({
     // The nose gear's lower drag brace, static in FlightGear, would hang 4 cm under the closed doors: it folds with
     // the leg.
     ride: { 'nlg.arm': 'nlg.axle' },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  B752: {
+    name: 'Boeing 757-200',
+    sources: [{ role: 'model', set: '757-200-RB211-set.xml', ...FGMEMBERS_757 }],
+    // The Rolls-Royce RB211 (variant 1 of the set), without the winglets the livery may ask for.
+    fixed: { '/sim/model/variant': 1, '/sim/model/livery/winglets': false },
+    // 757-200.xml scales the whole model by 1.01936 (a scale animation without objects), which the walker does not read.
+    scale: 1.01936,
+    // The lights are billboards and ground splashes (the landing lights' spots are quads up to 34 m long): effects, out
+    // of the geometry; their objects place the model's lights (lights.objects).
+    exclude: [B752_LIGHT_OBJECTS, /^(LH|RH|CTR)LND\.spot$/],
+    driverMap: {
+      // The speed brakes (left and right, 0–1) and the thrust reversers' translating sleeves (0–1, 0.7 m) through the
+      // multiplayer properties 757-main.xml fills.
+      'sim/multiplay/generic/float[4]': 'spoiler',
+      'sim/multiplay/generic/float[5]': 'spoiler',
+      'sim/multiplay/generic/float[6]': 'reverser',
+      'sim/multiplay/generic/float[7]': 'reverser',
+    },
+    overrides: [
+      // The gear's doors are skin; its links, arms and the main gear's oleo are gear.
+      { match: /Dr\d$/, surface: 'paint', zone: 'belly' },
+      { match: /^(compression(_2)?|first\.arm\d|second\.arm\d|Third\.arm\d)$/, surface: 'gear', zone: 'belly' },
+      // The RB211's nacelle and its insides (757-200RB211engines.ac), under the wing and named for no zone.
+      { match: /^(Cylinder\.0[0-2]\d|Cube\.0(0[236]|1[347]|2[02])|center\.[12])$/, zone: 'engine' },
+      { match: /^center\.[12]$/, surface: 'fan' },
+    ],
+    lights: {
+      objects: {
+        rednav: 'nav-left', greennav: 'nav-right', light_wing1: 'nav-tail', light_wing2: 'nav-tail',
+        strobelight_1: 'strobe-left', strobelight_2: 'strobe-right', beacon_1: 'beacon-top', beacon_2: 'beacon-bottom',
+        light_wing4: 'landing-left', light_wing3: 'landing-right', center_light1: 'landing-nose', taxi_light: 'taxi',
+        rwy_turnoff1: 'turnoff-left', rwy_turnoff2: 'turnoff-right', winglightL: 'wing-left', winglightR: 'wing-right',
+      },
+    },
+    // The main gear's body doors (MainGearDr2 and MainGearDr3, 1.6 m wide) are the belly's skin with the gear up: the
+    // pose check closes the holes they cover (2.5 m, over the 2 m it closes by default).
+    poses: { fillM: 1.25 },
     gear: 'model',
     cabin: { source: 'tabla' },
   },
