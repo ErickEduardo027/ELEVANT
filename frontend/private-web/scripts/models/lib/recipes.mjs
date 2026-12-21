@@ -133,6 +133,7 @@ export const RECIPES = Object.freeze({
 //       lights?: { drop?: [kinds], cone?: { kind: degrees }, objects?: { object: kind } (lib/fgsource.mjs
 //                   objectLights) }, cabin?: { source: 'modelo' | 'tabla', doors? },
 //       strays? (lib/curate.mjs), scale? (the whole model, about its origin), poses?: { fillM } (lib/poses.mjs),
+//       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
 //       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
 //     }
 //   Every path is relative to its repository; every file read must be pinned (aircraft-sources.json).
@@ -291,6 +292,34 @@ const REXO_737_MAX = Object.freeze({
   files: ['LICENSE', 'README.md'],
 });
 
+// naviat-dev/737-family (GPL-2.0-only by LICENSE:1-2), branch fde: the 737 MAX 8 (commit f1af12a took the 3D out of
+// dev; only fde keeps it), from the same omri_ha_muglob model as REXO-77/737-MAX. Evaluated in
+// models-src/v2/EVALUACION-v2.md (B38M).
+const NAVIAT_737_FAMILY = Object.freeze({
+  repo: 'naviat-dev/737-family',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'omri_ha_muglob: modelo 3D original (README.md:3)',
+    'Austin Tallent (falconbird16), Braindamage, Captain Jake, Semir Gebran (CaptB) y SP-NTX: modelado 3D; '
+      + 'Israel Emmanuel (naviat): sistemas y animaciones; Josh Davidson (Octal450): FDM; Marsdolphin: sistemas '
+      + '(README.md)',
+  ],
+  upstream: 'el README de este repositorio dice «Original 3D model by omri_ha_muglob» (README.md:3) y nadie documenta '
+    + 'la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la procedencia '
+    + 'es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1); además, la rama '
+    + 'fde es la única que conserva el 3D (el commit f1af12a lo retiró de dev) y el modelo está en construcción',
+  files: ['LICENSE', 'README.md'],
+});
+
+// The pieces of naviat's 737 MAX 8 nose gear leg (not its bay or its doors).
+const B38M_NOSE_GEAR = Object.freeze([
+  'nlg.armL', 'nlg.armU', 'nlg.axle', 'nlg.scissorL', 'nlg.scissorU', 'nlg.steer', 'nlg.steer-pistonL1',
+  'nlg.steer-pistonL2', 'nlg.steer-pistonR1', 'nlg.steer-pistonR2', 'nlg.steerL', 'nlg.steerR', 'nlg.strut1',
+  'nlg.strut2', 'nlg.strut3', 'nlg.strut4', 'nlg.strut5', 'nlg.strut6', 'nlg.taxi-cable1', 'nlg.taxi-cable2',
+  'nlg.taxi-cable3', 'nlg.tire',
+]);
+
 // FGMEMBERS/757-200 (GPL-2.0-or-later by LICENSE:4-7; GitHub reads it as NOASSERTION): the 757-200 of Liam Gathercole,
 // Skyop and Isais Prestes, reworked by Juuso Tapaninen, with the Rolls-Royce RB211 nacelles. Evaluated in
 // models-src/v2/EVALUACION-v2.md (B752).
@@ -320,6 +349,22 @@ export const FG_RECIPES = Object.freeze({
     name: 'Boeing 737-800',
     sources: [{ role: 'model', set: '737-800YV-set.xml', ...YV3399_737 }],
     ...YV3399_737_RECIPE,
+  },
+  B38M: {
+    name: 'Boeing 737 MAX 8',
+    sources: [{ role: 'model', set: '737-8-set.xml', ...NAVIAT_737_FAMILY }],
+    // The placards (62 522 △ of decals), the ground power panel and the cabin and hold, unseen from outside.
+    exclude: [/^placards\./, /^gpu\./, /^(cabin|cargo\.bay)$/],
+    // The model turns and compresses its nose gear and closes its doors with gear[0], but never retracts the leg: it
+    // folds forward into its bay about the trunnion (nlg.strut3 and nlg.strut4, 1.05 m under the axis), as the 737's.
+    addAnimations: [{
+      objects: B38M_NOSE_GEAR, type: 'rotate', property: 'gear/gear[0]/position-norm', factor: 94, offset: -94,
+      center: [0, 15.95, -1.05], axis: [1, 0, 0],
+      why: 'el tren de morro (nlg.*) se pliega hacia delante, 94° sobre su muñón (y 15,95 m, z −1,05 m), con '
+        + 'gear/gear[0]/position-norm; el modelo lo gira y lo comprime, y cierra sus compuertas, pero nunca lo retrae',
+    }],
+    gear: 'model',
+    cabin: { source: 'tabla' },
   },
   B39M: {
     name: 'Boeing 737 MAX 9',
