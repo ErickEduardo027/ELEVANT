@@ -2434,7 +2434,7 @@ Las cuatro suman 12 061 980 B (8 343 740 B más que sus modelos equivalentes a v
 
 ### PR 5 · lote 1: los Boeing 737, 737 MAX y 757 reales
 
-Rama `mv2-lote1-boeing` (carril del lote 1 de la PR 5), sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, el runtime ni la CSP: cambian las recetas, la tubería de `scripts/models` y los modelos publicados de seis tipos. Las fuentes nuevas (91 archivos de `YV3399/737-800YV`, `omega13a/737-Next-Generation`, `naviat-dev/737-family`, `REXO-77/737-MAX` y `FGMEMBERS/757-200`) se fijaron en `aircraft-sources.json` desde los pines de la evaluación (`models-src/v2/EVALUACION-v2.md`), y `fetch-aircraft-sources.mjs --check` las da todas por buenas; siguen faltando solo los 20 archivos legacy v1 que ya conocía la PR 4.
+Rama `mv2-lote1-boeing` (carril del lote 1 de la PR 5), sin desplegar. Sin cambios en la API, el esquema, el cliente compartido ni la CSP: cambian las recetas, la tubería de `scripts/models`, los modelos publicados de seis tipos y, en el runtime, solo la medida de las ventanillas propias (`modelHasCabinWindows`, abajo). Las fuentes nuevas (91 archivos de `YV3399/737-800YV`, `omega13a/737-Next-Generation`, `naviat-dev/737-family`, `REXO-77/737-MAX` y `FGMEMBERS/757-200`) se fijaron en `aircraft-sources.json` desde los pines de la evaluación (`models-src/v2/EVALUACION-v2.md`), y `fetch-aircraft-sources.mjs --check` las da todas por buenas; siguen faltando solo los 20 archivos legacy v1 que ya conocía la PR 4.
 
 **Los seis tipos.** Todos llevan su propio tren (`gear: "model"`), partes móviles y luces del modelo, y se construyeron con `--check-determinism` (mismos bytes en dos construcciones) sin avisos de pose. La tabla sale de cada `entry.json`; los bytes son L1 + L2:
 
@@ -2466,17 +2466,17 @@ Los seis pasan de 3 965 644 B a 11 298 312 B (+7,0 MiB); el manifiesto queda en 
 - *B39M:* sin las calcomanías. El brazo de la pata de nariz, que en FlightGear es estático, va con el eje (`ride`).
 - *B752:* la variante RB211. Spoilers y reversas por las propiedades multijugador de `757-main.xml`, y la góndola RB211 en zona motor.
 - *B38M:* sin placards (62 522 △), panel GPU, cabina ni bodega. Los flaps de salida y los spoilers existen como objetos, pero la fuente no los anima: quedan fijos.
-- *B739:* las clases del B738, las luces de omega13a y la de aterrizaje izquierda añadida.
+- *B739:* las clases del B738, las luces de omega13a y la de aterrizaje izquierda añadida. Sus ventanillas de cabina son huecos en la piel sobre una franja de cristal oscuro por lado (`dorrhfront/windowslh` y `windowsrh`, cinco cuadriláteros largos): pocos vértices para la regla de 48 de la PR 3, así que la app pintaba además las suyas a otro paso y la fila salía doble. `modelHasCabinWindows` cuenta ahora también como ventanillas propias el cristal de los costados cuyos triángulos, llegando por detrás del primer cuarto, abarcan el 40 % del largo o más; entre los 22 tipos solo cambia el B739 (L1 y L2).
 - *B737 (proxy):* ninguna fuente real queda dentro de tolerancia. El 737-700 de omega13a mide un 2,91 % más y deja el estabilizador 0,27 m fuera de sitio. Se usa el 737-800 de YV3399 sin dos tramos:
   - 3,38 m delante del ala, entre la bodega delantera y las puertas de entrada;
   - 2,41 m detrás del ala, antes de la bodega trasera.
   - El resultado son 33,63 m. Las salidas sobre el ala del 737-800 siguen en la piel porque tapan sus huecos. Las puertas que dibuja la app son las del 737-700 (`cabinLayouts.js`).
 
-**Pruebas.** Las de `scripts/models` y `src/features/maps` (206 archivos, 2 321 pruebas). `modelAircraft.test.js` toma ahora el E190 para el tren de la app y cuenta el B738 entre los modelos con ventanillas propias. También se corrió el lint de lo tocado. Nada de esto acredita un despliegue ni una revisión visual en una GPU real.
+**Pruebas.** Las de `scripts/models` y `src/features/maps` (206 archivos, 2 321 pruebas). `modelAircraft.test.js` toma ahora el E190 para el tren de la app y cuenta el B738 y el B739 entre los modelos con ventanillas propias, y el B38M y el B39M entre los que no las tienen. También se corrió el lint de lo tocado. Nada de esto acredita un despliegue ni una revisión visual en una GPU real.
 
 **Pendiente conocido.**
 - `budgets` de la receta sigue sin aplicarse: el héroe es la malla curada cuando cabe.
-- El NOTICE describe `ride` como una pieza que FlightGear mueve con `locked-track`, pero el brazo de nariz del B39M es estático en FlightGear.
+- (Resuelto en la revisión.) El NOTICE distingue ahora las piezas de `ride` que FlightGear deja quietas, como el brazo de nariz del B39M, de las que mueve con `locked-track`; el del A320 no cambia.
 - La retracción del tren de morro del B38M y la luz izquierda del B739 son añadidos de ELEVANT, no del modelo.
 - El B38M no mueve flaps de salida ni spoilers.
 - El B752 mide 13,89 m de alto frente a 13,56 m (+2,4 %).

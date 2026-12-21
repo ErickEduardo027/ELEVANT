@@ -3270,7 +3270,8 @@ ajustados que eligió el dueño el 19 de diciembre de 2026.
 ### PR 5 · lote 1: los Boeing 737, 737 MAX y 757 reales
 
 Rama `mv2-lote1-boeing`, sin desplegar. Sin cambios en la API, el esquema, el
-cliente compartido, el runtime ni la CSP. Seis tipos pasan a modelos reales
+cliente compartido ni la CSP; en el runtime solo cambia la medida de las
+ventanillas propias (abajo). Seis tipos pasan a modelos reales
 de FlightGear, cada uno con su propio tren (`gear: "model"`), sus partes
 móviles y sus luces. Se construyeron con `--check-determinism` (mismos bytes)
 y sin avisos de pose. Las fuentes nuevas (91 archivos) se fijaron en
@@ -3309,6 +3310,11 @@ desde los pines de la evaluación.
 - **El B737 es un sustituto.** Es el 737-800 de YV3399 sin dos tramos: uno
   de 3,38 m delante del ala y otro de 2,41 m detrás, para llegar a 33,63 m.
   Las puertas las dibuja la app con la tabla del 737-700.
+- **Ventanillas del B739.** El 737-900 de omega13a recorta sus ventanillas
+  en la piel sobre una franja de cristal oscuro por lado, con pocos
+  vértices, y la app pintaba encima las suyas: la fila salía doble.
+  `modelHasCabinWindows` cuenta ahora también el cristal de los costados que
+  abarca el 40 % del largo; solo cambia el B739.
 - **Pendiente.**
   - La receta todavía no aplica `budgets`.
   - El B38M no mueve flaps de salida ni spoilers, porque la fuente no los
