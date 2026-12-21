@@ -21,9 +21,13 @@ const cabinGlass = new WeakMap();
  * When a model's own glass counts as cabin windows (modelHasCabinWindows): at least `minVertices` of its glass vertices
  * (`_detail.z` glass) on the fuselage's sides (between `sideShare` and `outsideShare` of its half width from the
  * middle, within its radius of the axis) more than `behindShare` of its length behind the nose, where only a cockpit's
- * glass never reaches.
+ * glass never reaches. PR 5: or, with fewer, a side's glass triangles that reach behind there span `spanShare` of its
+ * length or more: omega13a's 737-900 cuts its windows out of the skin over one dark glass strip a side
+ * (dorrhfront/windowslh and windowsrh, a few long quads), while a cockpit's glass or a door's window spans a metre or two.
  */
-export const CABIN_GLASS = Object.freeze({ behindShare: 0.25, sideShare: 0.5, outsideShare: 1.2, minVertices: 48 });
+export const CABIN_GLASS = Object.freeze({
+  behindShare: 0.25, sideShare: 0.5, outsideShare: 1.2, minVertices: 48, spanShare: 0.4,
+});
 
 /**
  * Whether a loaded model's own glass already holds its cabin windows (some models model them; others only the
@@ -38,18 +42,34 @@ export function modelHasCabinWindows(model, frame) {
   const position = model.geometry?.getAttribute?.('position') ?? null;
   const detail = model.geometry?.getAttribute?.(DETAIL_THREE_ATTRIBUTE) ?? null;
   let count = 0;
+  let first = Infinity;
+  let last = -Infinity;
   if (position !== null && detail !== null) {
     const behind = frame.yMinM + 2 * frame.halfLengthM * (1 - CABIN_GLASS.behindShare);
     const inner = CABIN_GLASS.sideShare * frame.halfWidthM;
     const outer = CABIN_GLASS.outsideShare * frame.halfWidthM;
-    for (let i = 0; i < position.count; i += 1) {
-      if (detail.getZ(i) !== SURFACE.glass) continue;
+    // A glass vertex on a side of the fuselage, wherever along it.
+    const side = i => {
+      if (detail.getZ(i) !== SURFACE.glass) return false;
       const ax = Math.abs(position.getX(i));
-      if (position.getY(i) < behind && ax > inner && ax < outer
-        && Math.abs(position.getZ(i) - frame.axisZM) < frame.radiusM) count += 1;
+      return ax > inner && ax < outer && Math.abs(position.getZ(i) - frame.axisZM) < frame.radiusM;
+    };
+    for (let i = 0; i < position.count; i += 1) {
+      if (position.getY(i) < behind && side(i)) count += 1;
+    }
+    const index = model.geometry.getIndex?.() ?? null;
+    if (count > 0 && count < CABIN_GLASS.minVertices && index !== null) {
+      for (let t = 0; t + 2 < index.count; t += 3) {
+        const corners = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
+        if (!corners.every(side) || !corners.some(i => position.getY(i) < behind)) continue;
+        for (const i of corners) {
+          first = Math.min(first, position.getY(i));
+          last = Math.max(last, position.getY(i));
+        }
+      }
     }
   }
-  answer = count >= CABIN_GLASS.minVertices;
+  answer = count >= CABIN_GLASS.minVertices || last - first >= CABIN_GLASS.spanShare * 2 * frame.halfLengthM;
   cabinGlass.set(model, answer);
   return answer;
 }
