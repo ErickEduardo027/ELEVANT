@@ -112,10 +112,29 @@ async function legacyModel(recipe, spec, sources, io) {
   };
 }
 
+// A FlightGear model scaled by `factor` about its origin, as SimGear's scale animation without objects scales the whole
+// model (FGMEMBERS' 757-200.xml: 1.01936, every axis): the pieces in their pose, the parts' pivots and translations
+// and the lights. The same model when the factor is 1.
+export function scaleFgModel(read, factor) {
+  if (factor === 1) return read;
+  if (!(Number.isFinite(factor) && factor > 0)) throw new Error(`the recipe's scale ${factor} is not a positive number`);
+  const scaled = v => v.map(value => round(value * factor, 6));
+  const pieces = read.pieces.map(piece => ({ ...piece, positions: piece.positions.map(value => value * factor) }));
+  const parts = read.parts.map(part => (part.driver === 'spin' ? { ...part, pivot: scaled(part.pivot) } : {
+    ...part,
+    chain: part.chain.map(step => ({
+      ...step, pivot: scaled(step.pivot),
+      ...(step.op === 'translate' ? { keys: step.keys.map(([t, value]) => [t, round(value * factor, 6)]) } : {}),
+    })),
+  }));
+  const lights = read.lights.map(light => ({ ...light, pos: scaled(light.pos) }));
+  return { ...read, pieces, parts, lights };
+}
+
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  const read = readFgModel(recipe, sources);
+  const read = scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
   // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
   const plugged = plugModel(recipe, spec, {
@@ -140,7 +159,9 @@ function fgModel(recipe, spec, sources) {
   const body = pieces.filter(piece => !isGear(piece));
   // The poses of the parts (gear up inside the airframe, flaps near their hinges, nothing flung away) are reported,
   // not fatal: some sources move struts with animations the contract cannot hold (locked-track).
-  const poses = parts.length > 0 ? checkPoses(pieces, parts) : { errors: [] };
+  // A recipe may close wider holes of the underside (recipe.poses.fillM: the 757's main gear bays, under body doors
+  // 1.6 m wide).
+  const poses = parts.length > 0 ? checkPoses(pieces, parts, recipe.poses ?? {}) : { errors: [] };
   return {
     warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
     ridden: read.report.ridden ?? [],
@@ -302,6 +323,11 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
       ? [`${tally(model.ridden.length, 'pieza', 'piezas')} que FlightGear mueve con locked-track (que las partes no `
         + 'siguen) se mueven con la parte de otra para plegarse con el tren: '
         + `${model.ridden.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
+      : []),
+    // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
+    ...((recipe.scale ?? 1) !== 1
+      ? [`Escalado entero × ${decimal(recipe.scale, 5)} desde su origen, como lo escala su XML con una animación scale `
+        + 'sin objetos (el recorrido de FlightGear de la tubería no la lee).']
       : []),
     ...(model.lights.length > 0 ? [`${tally(model.lights.length, 'luz colocada', 'luces colocadas')}.`] : []),
     ...levelChanges(levels.stats),

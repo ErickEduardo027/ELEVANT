@@ -180,11 +180,13 @@ const poseOf = (part, t) => (part.driver === 'spin'
 /**
  * Check the parts' poses. `pieces` are posed at rest with their part ids, `parts` the contract's parts (lib/parts.mjs,
  * buildParts). Returns `{ errors, checked }`: one sentence per failing part and check, and how many pieces and parts
- * each check saw.
+ * each check saw. Options: the margins and samples of the checks (this file's head), and `fillM`, the holes of the
+ * underside the envelope closes (ENVELOPE_FILL_M).
  */
 export function checkPoses(pieces, parts, options = {}) {
   const {
     envelopeMarginM = ENVELOPE_MARGIN_M, flapHingeM = FLAP_HINGE_M, boxFactor = BOX_FACTOR, samples = PART_SAMPLES,
+    fillM = ENVELOPE_FILL_M,
   } = options;
   const errors = [];
   const kept = pieces.filter(piece => piece.keep !== false && piece.indices.length > 0);
@@ -197,7 +199,7 @@ export function checkPoses(pieces, parts, options = {}) {
   const gear = kept.filter(isGear);
   if (gear.length > 0) {
     const envelope = heightField(kept.filter(piece => !isGear(piece) && ENVELOPE_ZONES.has(piece.zone)
-      && (piece.part === 0 || byId.get(piece.part)?.driver !== 'spin')));
+      && (piece.part === 0 || byId.get(piece.part)?.driver !== 'spin')), { fillM });
     const reach = Math.max(1, Math.ceil(envelopeMarginM / ENVELOPE_CELL_M));
     const worst = new Map();
     for (const piece of gear) {

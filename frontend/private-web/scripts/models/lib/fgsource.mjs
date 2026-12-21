@@ -8,7 +8,8 @@ import { readAc3dPieces, readAc3dTree } from './ac3d.mjs';
 import { classifyPieces } from './classes.mjs';
 import { curate } from './curate.mjs';
 import { assembleExterior, objectStates, placeAnimation, resolveAxisObjects, transformPoint } from './fgxml.mjs';
-import { lightsFromModel, poseLights } from './fglights.mjs';
+import { DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightsFromModel, poseLights } from './fglights.mjs';
+import { piecesBounds } from './model.mjs';
 import { buildParts } from './parts.mjs';
 
 // The pieces of one source: its exterior's shown .ac files, each piece in the app's frame with its object's stack.
@@ -65,6 +66,30 @@ function numericValues(fixed = {}) {
 }
 
 /**
+ * The lights the recipe places on objects of the model (`lights.objects`: { object name: kind }), for a model that
+ * draws its lights as billboards and declares none of the three kinds lib/fglights.mjs reads (FGMEMBERS' 757-200: rednav,
+ * strobelight_1, beacon_1… placed by constant translations, select'ed by multiplayer switches): each one at the centre
+ * of its object's pieces in the rest pose (kept or dropped: the billboards themselves are effects the recipe excludes),
+ * riding their part; a directed kind takes the kind's direction and cone (DEFAULT_BEAMS, or the recipe's cone). Throws
+ * for a kind the contract does not have or an object no piece is named.
+ */
+export function objectLights(pieces, recipe) {
+  return Object.entries(recipe.lights?.objects ?? {}).map(([name, kind]) => {
+    if (!LIGHT_KINDS.includes(kind)) throw new Error(`fgsource: the recipe makes ${name} a light of kind ${kind}`);
+    const own = pieces.filter(piece => piece.name === name && piece.indices.length > 0);
+    if (own.length === 0) throw new Error(`fgsource: the recipe makes ${name} a light, but no piece has its name`);
+    const box = piecesBounds(own);
+    const pos = box.min.map((v, k) => Math.round(((v + box.max[k]) / 2) * 1e6) / 1e6 + 0);
+    const beam = DIRECTED_LIGHT_KINDS.includes(kind) ? DEFAULT_BEAMS[kind] : null;
+    return {
+      kind, pos,
+      ...(beam ? { dir: [...beam.dir], coneDeg: recipe.lights?.cone?.[kind] ?? beam.coneDeg } : {}),
+      part: own[0].part,
+    };
+  });
+}
+
+/**
  * A FlightGear recipe's model: `{ pieces (classified, posed at rest, with their parts; dropped ones keep: false with
  * their reason), parts, lights, curation (lib/curate.mjs result without its pieces), report (lib/parts.mjs), lightReport,
  * errors }`. Several sources are joined in the order of the recipe (their parts and lights from the first only).
@@ -91,7 +116,8 @@ export function readFgModel(recipe, sources) {
     .map((id, k) => ({ animation: id, ...placeAnimation(first.exterior, id, detail.frames[k]) })));
   const built = buildParts(classified, first.exterior.animations, {
     recipe: {
-      driverMap: recipe.driverMap, bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
+      driverMap: recipe.driverMap,
+      bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
       kinds: recipe.kinds, staticCompression: recipe.staticCompression, ride: recipe.ride,
     },
     stacks: (piece, i) => allStacks[i],
@@ -100,7 +126,8 @@ export function readFgModel(recipe, sources) {
   const lights = poseLights({ lights: kept.map(k => k.light), details: kept.map(k => k.detail) },
     (detail, i) => built.extra[i])
     .map(light => (recipe.lights?.cone?.[light.kind] && light.coneDeg !== undefined
-      ? { ...light, coneDeg: recipe.lights.cone[light.kind] } : light));
+      ? { ...light, coneDeg: recipe.lights.cone[light.kind] } : light))
+    .concat(objectLights(built.pieces, recipe));
   const { pieces: _curated, ...curationStats } = curation;
   return {
     pieces: built.pieces,

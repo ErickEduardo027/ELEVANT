@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { readFgModel } from './fgsource.mjs';
+import { objectLights, readFgModel } from './fgsource.mjs';
+import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
 
@@ -193,5 +194,26 @@ describe('a FlightGear model end to end (fgsource.mjs readFgModel)', () => {
       `${REPO}:Models/Lights/taxi.ac`, `${REPO}:Models/Lights/taxi.xml`, `${REPO}:Models/plane.ac`,
       `${REPO}:Models/plane.xml`, `${REPO}:Pl-set.xml`,
     ]);
+  });
+});
+
+describe('lights on objects of the model (objectLights, recipe.lights.objects)', () => {
+  // A billboard quad (two triangles) centred at (x, y, z).
+  const quad = (name, [x, y, z], part = 0) => createPiece({
+    name, material: { name: 'emit' }, part,
+    positions: [x - 0.1, y, z - 0.1, x + 0.1, y, z - 0.1, x + 0.1, y, z + 0.1, x - 0.1, y, z + 0.1],
+    indices: [0, 1, 2, 0, 2, 3],
+  });
+
+  it('places each at the centre of its object, dropped or not, riding its part; directed kinds take their beam', () => {
+    const pieces = [dropPiece(quad('rednav', [-18, -3, 1]), 'recipe:exclude'), quad('taxi_light', [0, 15, -2], 4)];
+    const recipe = { lights: { objects: { rednav: 'nav-left', taxi_light: 'taxi' }, cone: { taxi: 30 } } };
+    expect(objectLights(pieces, recipe)).toEqual([
+      { kind: 'nav-left', pos: [-18, -3, 1], part: 0 },
+      { kind: 'taxi', pos: [0, 15, -2], dir: [0, 0.981, -0.1951], coneDeg: 30, part: 4 },
+    ]);
+    expect(objectLights(pieces, {})).toEqual([]);
+    expect(() => objectLights(pieces, { lights: { objects: { rednav: 'red' } } })).toThrow(/of kind red/);
+    expect(() => objectLights(pieces, { lights: { objects: { greennav: 'nav-right' } } })).toThrow(/no piece/);
   });
 });
