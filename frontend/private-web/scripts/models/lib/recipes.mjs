@@ -200,6 +200,47 @@ const A320_FAMILY = Object.freeze({
   cabin: { source: 'tabla' },
 });
 
+// YV3399/737-800YV (GPL-2.0-only by LICENSE:1-2; lines 293-299 are the GPL's blank template): the 737-800 of Innis
+// Cunningham (2011) with the 3D of ACJZA and D-ECHO (THANKS), its wings with the CFM56-7 and the main gear, tail, nose
+// gear and winglets. Evaluated in models-src/v2/EVALUACION-v2.md (B738).
+const YV3399_737 = Object.freeze({
+  repo: 'YV3399/737-800YV',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Innis Cunningham: modelo 3D (2011, THANKS)',
+    'ACJZA: modelos 3D; D-ECHO: mejoras 3D (THANKS)',
+    'Michael Soitanen, Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD), Xavier Del '
+      + 'Campo Romero, Fil0s0v y Zeke (Clash/KJ7NLL): 737-800YV (737ng-common.xml:6)',
+  ],
+  upstream: null,
+  files: ['LICENSE', 'README.md', 'THANKS'],
+});
+
+// YV3399's wings, gear and nacelles as the v2 classes take them: the gear's struts, links, axles and doors share the
+// material «Flightdesk», which reads as a light; the wheel hubs are «Bearing»; the nacelle pieces (engnose: the intake
+// lip, engnose.001: the fan cowl, engcore, ductinner, tailpipe) sit under the wing and are named for no zone.
+const YV3399_737_OVERRIDES = Object.freeze([
+  { match: { material: 'Flightdesk' }, surface: 'gear', zone: 'belly' },
+  { match: /^(geardoor|geardoorrh|lhgdmid|rhgdmid)$/, surface: 'paint', zone: 'belly' },
+  { match: /^(mglhaxle|mgrhaxle|mglhlowerstrut|mgrhlowerstrut|nlowerstrut)$/, surface: 'metal' },
+  { match: 'Bearing', surface: 'gear' },
+  { match: /^(lhww|rhww|ngww)$/, surface: 'dark', zone: 'belly' },
+  { match: /^(engnose\.001|lreverserib_[01])$/, surface: 'paint', zone: 'engine' },
+  { match: /^engnose$/, surface: 'metal', zone: 'engine' },
+  { match: /^(engcore|ductinner)$/, surface: 'dark', zone: 'engine' },
+  { match: /^tailpipe$/, surface: 'metal', zone: 'engine' },
+]);
+
+// What every 737 NG of YV3399 shares: the default blended winglets (.002), not the split scimitar (.001) the livery
+// may ask for; the classes above; and its gear, animated in the model.
+const YV3399_737_RECIPE = Object.freeze({
+  fixed: { '/sim/model/livery/newwinglets': false },
+  overrides: YV3399_737_OVERRIDES,
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
 // Modelos 3D v2 (PR 5): the A319 and the A321 are the A320 of legoboyvdlp with fuselage plugs (lib/plugs.mjs), as
 // models-src/v2/EVALUACION-v2.md recommends and the owner accepted on 19 December: measured on the real fuselages of
 // FGMEMBERS/A320-family (a reference for the stations, never geometry), the A319 is 1.600 m shorter ahead of the wing
@@ -229,6 +270,11 @@ const PLUG_NOTE = 'tapones de fuselaje sobre la célula del A320 con las estacio
 
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
+  B738: {
+    name: 'Boeing 737-800',
+    sources: [{ role: 'model', set: '737-800YV-set.xml', ...YV3399_737 }],
+    ...YV3399_737_RECIPE,
+  },
   A320: {
     ...A320_FAMILY,
     name: 'Airbus A320',
