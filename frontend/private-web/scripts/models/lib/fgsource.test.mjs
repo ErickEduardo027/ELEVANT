@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { addAnimations, objectLights, readFgModel } from './fgsource.mjs';
+import { addAnimations, addedLights, layeredResolver, objectLights, readFgModel } from './fgsource.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
@@ -238,5 +238,27 @@ describe('animations the recipe adds (addAnimations)', () => {
     expect(addAnimations({}, pieces, animations, stacks)).toEqual({ animations, stacks });
     expect(() => addAnimations({ addAnimations: [{ ...recipe.addAnimations[0], objects: ['wing'] }] }, pieces,
       animations, stacks)).toThrow(/animates wing, but no piece/);
+  });
+});
+
+describe('lights the recipe adds (lights.add) and donor repositories (layeredResolver)', () => {
+  it('adds rigid lights, a directed kind with its default beam', () => {
+    expect(addedLights({ lights: { add: [{ kind: 'landing-left', pos: [-2, 5, -0.5], why: 'x' },
+      { kind: 'nav-tail', pos: [0, -20, 1], why: 'y' }], cone: { 'landing-left': 30 } } })).toEqual([
+      { kind: 'landing-left', pos: [-2, 5, -0.5], dir: [0, 0.995, -0.0998], coneDeg: 30, part: 0 },
+      { kind: 'nav-tail', pos: [0, -20, 1], part: 0 },
+    ]);
+    expect(addedLights({})).toEqual([]);
+    expect(() => addedLights({ lights: { add: [{ kind: 'lamp', pos: [0, 0, 0] }] } })).toThrow(/of kind lamp/);
+  });
+
+  it('reads a path from the first repository that pins it', () => {
+    const files = { 'a/x': { 'Models/plane.ac': 'A', 'LICENSE': 'LA' }, 'b/y': { 'Models/wing.ac': 'B', 'LICENSE': 'LB' } };
+    const sources = { resolverOf: repo => ({ exists: p => p in files[repo], read: p => files[repo][p] ?? null }) };
+    const resolver = layeredResolver(sources, ['a/x', 'b/y']);
+    expect([resolver.read('Models/plane.ac'), resolver.read('Models/wing.ac'), resolver.read('LICENSE')])
+      .toEqual(['A', 'B', 'LA']);
+    expect([resolver.exists('Models/wing.ac'), resolver.exists('Models/tail.ac'), resolver.read('Models/tail.ac')])
+      .toEqual([true, false, null]);
   });
 });

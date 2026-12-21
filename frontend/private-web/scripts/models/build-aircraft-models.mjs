@@ -326,6 +326,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
       : []),
     // Modelos 3D v2 (PR 5): the animations the recipe adds (recipe.addAnimations), each with its reason.
     ...(recipe.addAnimations ?? []).map(item => `Añadida una animación que la fuente no tiene: ${item.why}.`),
+    ...(recipe.lights?.add ?? []).map(item => `Añadida una luz ${item.kind}: ${item.why}.`),
     // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
     ...((recipe.scale ?? 1) !== 1
       ? [`Escalado entero × ${decimal(recipe.scale, 5)} desde su origen, como lo escala su XML con una animación scale `

@@ -156,6 +156,17 @@ describe('lightsFromModel', () => {
     expect(dropped[0].hiddenBy).toEqual(['instance not shown']);
     expect(unclassified.map(light => light.texts[0])).toEqual(['Glow']);
   });
+
+  it('takes the family the recipe gives a light whose names do not tell it (options.families)', () => {
+    const named = lightsFromModel(exterior, { families: { Glow: 'strobe', 'Left nav': 'beacon' } });
+    expect(named.unclassified).toEqual([]);
+    // Glow, on the centre line 3 m behind the origin, is one more tail strobe.
+    const glow = named.lights.findIndex((light, i) => named.details[i].name === 'Glow');
+    expect(named.lights[glow].kind).toBe('strobe-tail');
+    close(named.lights[glow].pos, [0, -3, 0]);
+    // Only the first name counts: "Left nav" is the name of the rednav sub-model, which stays a navigation light.
+    expect(named.lights.map(light => light.kind)).toContain('nav-left');
+  });
 });
 
 describe('light names', () => {
