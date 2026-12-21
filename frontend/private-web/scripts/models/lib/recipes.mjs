@@ -123,7 +123,8 @@ export const RECIPES = Object.freeze({
 //       sources: [{ role ('model', 'engines', 'gear', …), repo, set (the -set.xml, repo-relative) | xml (the root
 //                   model XML), properties? ({ '/sim/…': value } the walker reads), keep?/drop? (lib/fgxml.mjs
 //                   discardReason words), licence, licenceEvidence?, licenceNote?, authors: [..], upstream,
-//                   files?: [extra pinned paths the notices list, e.g. the LICENSE] }],
+//                   files?: [extra pinned paths the notices list, e.g. the LICENSE], donors?: [repos whose pinned
+//                   files it reads when it lacks them] }; a source with neither set nor xml only lends its files],
 //       include?, exclude?, overrides? ([{ match, keep?, reason?, surface?, zone? }]), skin?, minSizeM?, … (lib/curate.mjs
 //                   and lib/classes.mjs),
 //       driverMap?, bake?, blades?, kinds?, staticCompression? (lib/parts.mjs),
@@ -131,7 +132,8 @@ export const RECIPES = Object.freeze({
 //                   variants),
 //       plugs? ([{ fromM, toM, deltaM, outerM }] fuselage plugs in metres from the model's nose: lib/plugs.mjs),
 //       lights?: { drop?: [kinds], cone?: { kind: degrees }, objects?: { object: kind } (lib/fgsource.mjs
-//                   objectLights) }, cabin?: { source: 'modelo' | 'tabla', doors? },
+//                   objectLights), families?: { light name: family } (lib/fglights.mjs), add?: [{ kind, pos, why }] },
+//       cabin?: { source: 'modelo' | 'tabla', doors? },
 //       strays? (lib/curate.mjs), scale? (the whole model, about its origin), poses?: { fillM } (lib/poses.mjs),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
 //       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
@@ -271,6 +273,22 @@ const A321_PLUGS = Object.freeze([
 const PLUG_NOTE = 'tapones de fuselaje sobre la célula del A320 con las estaciones de los fuselajes reales de '
   + 'FGMEMBERS/A320-family (referencia de datos, no geometría); las puertas y ventanillas las pinta la app';
 
+// omega13a/737-Next-Generation (GPL-2.0-only by LICENSE:1-2): the 737 NG family of YV3399's 737-800 with the
+// fuselages of the -600, -700 and -900; its model XML names YV3399's wings, tail, nose gear and winglets, which it does
+// not have (the donor, YV3399/737-800YV). Evaluated in models-src/v2/EVALUACION-v2.md (B739).
+const OMEGA13A_737NG = Object.freeze({
+  repo: 'omega13a/737-Next-Generation',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Gabriel Hernandez (YV3399): el 737-800 de base; Joshua Davidson (it0uchpods), Jonathan Redpath (legoboyvdlp) y '
+      + 'RenanMsV (BR-RVD): FDM, sistemas, cabina e instrumentos (README.md)',
+    'Innis Cunningham (3D, 2011), ACJZA (modelos 3D), D-ECHO (mejoras 3D) y omega13a (libreas) (THANKS)',
+  ],
+  upstream: null,
+  files: ['LICENSE', 'README.md', 'THANKS'],
+});
+
 // The 737 MAX models of FlightGear go back to one of omri_ha_muglob, whose licence nobody documents (README.md:3 of
 // both repositories): weak provenance, accepted by AVIAM on 19-dic-2026 with this note in the NOTICE.
 const OMRI_PROVENANCE = 'el README de este repositorio dice «Original model by omri_ha_muglob» (README.md:3) y nadie '
@@ -365,6 +383,24 @@ export const FG_RECIPES = Object.freeze({
     }],
     gear: 'model',
     cabin: { source: 'tabla' },
+  },
+  B739: {
+    name: 'Boeing 737-900',
+    sources: [
+      { role: 'model', set: '737NG-900-24-set.xml', donors: ['YV3399/737-800YV'], ...OMEGA13A_737NG },
+      { role: 'donor', ...YV3399_737 },
+    ],
+    ...YV3399_737_RECIPE,
+    lights: {
+      // omega13a's light XMLs, named for their colour or their flash, not their kind.
+      families: { Greenlight: 'nav', Redlight: 'nav', flashleft: 'strobe', flashright: 'strobe', flashtail: 'strobe' },
+      add: [{
+        kind: 'landing-left', pos: [-2.14, 4.83, -0.51],
+        why: 'la de aterrizaje izquierda que 737-model-common.xml coloca (LeftWingLandinglight: x −4,83, y −2,14, '
+          + 'z −0,51 m), simétrica de la derecha; FlightGear la pierde porque la numeración de SimGear le da el índice '
+          + '202 y el Beaconlight.bottom del mismo archivo (n="202") la sobrescribe',
+      }],
+    },
   },
   B39M: {
     name: 'Boeing 737 MAX 9',
