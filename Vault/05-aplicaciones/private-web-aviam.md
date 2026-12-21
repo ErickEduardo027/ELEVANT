@@ -2947,8 +2947,9 @@ usan modelos de terceros» para los modelos 3D.
 
 Posterior al commit verificado de esta nota: esta sección describe las ramas
 `feat/modelos-v2-contrato` (PR 1), `feat/modelos-v2-render` (PR 2, apilada
-sobre la PR 1), `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2) y
-`feat/modelos-v2-formato` (PR 4, apilada sobre la PR 3) del
+sobre la PR 1), `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2),
+`feat/modelos-v2-formato` (PR 4, apilada sobre la PR 3) y
+`mv2-lote1-regional` (carril C de la PR 5, apilado sobre la PR 4) del
 plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026, en revisión y sin
 desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
@@ -2961,9 +2962,9 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   según el sol son de la PR 2 y las ventanillas, puertas, juntas y la
   matrícula pintadas de la PR 3 (las dos, abajo). Con la PR 4 (abajo) los
   mapas de su rama leen el manifiesto v2 de los 22 tipos en GLB, mueven las
-  partes y muestran las luces del modelo (hoy solo el A320 las trae); los
-  lotes de modelos reales (PR 5 en adelante) son plan en curso, no
-  comportamiento actual.
+  partes y muestran las luces del modelo (en la PR 4 solo el A320 las trae); con la PR 5
+  (lote 1, abajo) seis regionales son modelos reales de FlightGear; los
+  lotes siguientes son plan en curso, no comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
   un módulo puro que leen la app y `scripts/models`, fija los 32 tipos que
@@ -3323,6 +3324,58 @@ desde los pines de la evaluación.
     añadidos de ELEVANT, no del modelo.
   - Detalle completo en
     [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), «PR 5 · lote 1».
+
+### PR 5 · lote 1: modelos reales de FlightGear (regionales)
+
+Rama `mv2-lote1-regional` (carril C del lote 1), apilada sobre la PR 4, sin
+desplegar. Sin cambios en la API, el esquema, el cliente compartido, el
+runtime ni la CSP: solo la tubería, sus fuentes fijadas y los modelos. Seis
+regionales pasan a ser modelos reales de FlightGear con su tren
+(`gear: "model"`), partes móviles y luces: CRJ9, E190, E195 y AT76
+sustituyen a sus modelos equivalentes a v1, y DH8D y BCS3 son tipos nuevos
+(el manifiesto queda en 24 tipos y 20 107 636 B, 4 176 568 B más).
+
+- **Recetas.**
+  [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)
+  suma lo que estas fuentes necesitan: `fit: 'length'` escala todo el modelo
+  al largo del tipo (las fuentes medían del −2,1 % al +0,8 %); `span` estira
+  el ala a la envergadura del tipo (solo el CRJ900, cuya fuente trae el ala
+  del CRJ700); `lights.shift` y `lights.remove` mueven o quitan las luces que
+  la fuente copió de un hermano o puso donde no hay avión; cada fuente puede
+  tomar solo sus `objects` y moverse `offsetM` con sus animaciones (así se
+  arma el A220-300); y `mergeSlides` une dos traslaciones seguidas cuando una
+  pieza pasa de cuatro pasos (exacta abajo y arriba; en el tren del ATR se
+  aparta como mucho 3 cm en tránsito). Todo queda contado en el NOTICE de
+  cada tipo. El A320 se reconstruye con los mismos bytes.
+- **Los seis tipos.** Construidos con `--check-determinism` (idénticos).
+  Bytes = L1 + L2:
+
+| Tipo | Fuente (rol modelo) | Licencia | Triángulos L1 | Triángulos L2 | Bytes | Partes | Luces | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
+| AT76 | FGMEMBERS/ATR72 | GPL-3.0-only | 19 541 | 31 427 | 1 035 892 | 14 (2 giran) | 10 | sí |
+| BCS3 | GodBoyBr/CSeries | GPL-2.0-or-later | 18 903 | 33 036 | 1 109 536 | 25 (2 giran) | 9 | no |
+| CRJ9 | FGMEMBERS/CRJ700-family | GPL-2.0-or-later | 18 844 | 33 999 | 1 124 332 | 32 (2 giran) | 12 | no |
+| DH8D | FGMEMBERS/Q400 | GPL-2.0-only | 18 379 | — | 333 432 | 20 (2 giran) | 12 | no |
+| E190 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 986 | 72 940 | 1 624 272 | 19 (2 giran) | 12 | no |
+| E195 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 989 | 73 215 | 1 632 556 | 19 (2 giran) | 12 | no |
+
+- **Decisiones por tipo.** Los E-Jets se publican GPL-2.0-only, como permite
+  la cláusula «or later» de su repositorio, porque su README reconoce
+  material del A320 de legoboyvdlp (GPL-2.0-only). El ATR 72-600 es un proxy
+  del ATR 72-500, GPL-3.0-only y de una sola fuente, sin mezclar con
+  GPL-2.0-only; sus hélices de seis palas giran, como las del Dash 8-400. El
+  Dash 8-400 no tiene L2 porque su fuente curada no llega a 20 000
+  triángulos. El CRJ900 sale de la copia GPL anterior de CRJ700-family. El
+  A220-300 junta el fuselaje del CS300 con el ala, los motores, el tren y la
+  cola del CS100 de `GodBoyBr/CSeries`, con procedencia débil aceptada por el
+  dueño el 19 de diciembre y anotada en su NOTICE.
+- **Pendiente.** Nada se revisó en una GPU real ni con las hojas del
+  laboratorio: el ajuste del A220-300 y las partes de los seis tipos se
+  comprobaron solo con números. El estirado del ala del CRJ900 es una
+  aproximación. Los otros carriles del lote 1 tocan los mismos archivos de
+  la tubería y el manifiesto, así que al juntarlos hay que rearmarlo.
+- **Estado.** Pruebas de `scripts/models` y `src/features/maps` en verde
+  (205 archivos, 2 316 pruebas) y lint de lo tocado. Nada está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

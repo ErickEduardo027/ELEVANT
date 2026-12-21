@@ -2480,3 +2480,41 @@ Los seis pasan de 3 965 644 B a 11 298 312 B (+7,0 MiB); el manifiesto queda en 
 - La retracción del tren de morro del B38M y la luz izquierda del B739 son añadidos de ELEVANT, no del modelo.
 - El B38M no mueve flaps de salida ni spoilers.
 - El B752 mide 13,89 m de alto frente a 13,56 m (+2,4 %).
+
+### PR 5 · lote 1: modelos reales de FlightGear (regionales)
+
+Rama `mv2-lote1-regional` (carril C del lote 1), apilada sobre la PR 4. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, el runtime ni la CSP: solo la tubería (`scripts/models`), sus fuentes fijadas y los modelos publicados. Seis tipos regionales pasan a ser modelos reales de FlightGear con su tren (`gear: "model"`), sus partes móviles y sus luces: CRJ9, E190, E195 y AT76 sustituyen a sus modelos equivalentes a v1, y DH8D y BCS3 son tipos nuevos en el manifiesto (24 tipos).
+
+**Recetas nuevas (`lib/recipes.mjs`).** Cada tipo tiene su receta `fg` con la fuente fijada por commit y SHA-256 en `aircraft-sources.json` (solo los archivos que la construcción lee y los de licencia). Lo que la PR 4 no tenía y estas fuentes necesitan:
+- `fit: 'length'` escala todo el modelo (forma, partes, pasos de las partes y luces) al largo de `types.js`; las fuentes medían del −2,1 % (E195) al +0,8 % (AT76) y la prueba de los modelos admite 0,5 %. El NOTICE lo cuenta con el factor y los dos largos.
+- `span: { fromM, alongM, note }` estira hacia fuera lo que queda a más de `fromM` del eje dentro de `alongM`, con sus partes y luces, hasta la envergadura del tipo. Solo el CRJ900 lo usa: su fuente trae el ala del CRJ700 (23,80 m), y se estira ×1,0606 desde 3,2 m del eje hasta los 24,85 m del CRJ900.
+- `lights.shift` y `lights.remove` mueven o quitan, en metros del modelo final y a menos de 0,3 m de `nearM`, las luces que la fuente copió de un hermano o puso donde no hay avión; una regla que no encuentra su luz detiene la construcción. E195: las luces de aterrizaje y rodaje del tren de morro que `E195.xml` deja en el sitio del E190 van 0,87 m adelante, a su tren. A220-300: la luz de aterrizaje del morro va con el tren de morro del CS100, ya movido. CRJ900: fuera las dos luces de aterrizaje «inside» que `CRJ900.xml` pone 7,6 m por delante del ala. Dash 8-400: fuera los beacons y estrobos repetidos que `q400.xml` pone también en las puntas del ala, el tope de la deriva y el lomo y la panza.
+- Cada fuente puede tomar solo sus `objects` (nombres o expresiones; lo demás no se lee) y moverse `offsetM` con sus animaciones y, la primera, sus luces; su `note` va al NOTICE. Así se arma el A220-300 (abajo).
+- `mergeSlides` une dos traslaciones seguidas de una pieza en una sola cuando pasa de los cuatro pasos vivos del contrato: exacta abajo y arriba y, en tránsito, a la distancia que el NOTICE dice (en el tren principal del ATR, 3,0 cm como mucho). Sin `mergeSlides` la construcción se detiene como antes.
+
+El A320 se reconstruye con los mismos bytes.
+
+**Los seis tipos.** Construidos con `--check-determinism` (idénticos) y `--check-published`. Bytes = L1 + L2. Partes = las del contrato, con las que giran entre paréntesis:
+
+| Tipo | Fuente (rol modelo) | Licencia | Triángulos L1 | Triángulos L2 | Bytes | Partes | Luces | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
+| AT76 | FGMEMBERS/ATR72 | GPL-3.0-only | 19 541 | 31 427 | 1 035 892 | 14 (2 giran) | 10 | sí |
+| BCS3 | GodBoyBr/CSeries | GPL-2.0-or-later | 18 903 | 33 036 | 1 109 536 | 25 (2 giran) | 9 | no |
+| CRJ9 | FGMEMBERS/CRJ700-family | GPL-2.0-or-later | 18 844 | 33 999 | 1 124 332 | 32 (2 giran) | 12 | no |
+| DH8D | FGMEMBERS/Q400 | GPL-2.0-only | 18 379 | — | 333 432 | 20 (2 giran) | 12 | no |
+| E190 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 986 | 72 940 | 1 624 272 | 19 (2 giran) | 12 | no |
+| E195 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 989 | 73 215 | 1 632 556 | 19 (2 giran) | 12 | no |
+
+Los seis suman 6 860 020 B; quitando los 2 683 452 B de los cuatro modelos equivalentes a v1 que sustituyen, el manifiesto crece 4 176 568 B y queda en 20 107 636 B (24 tipos).
+
+- *CRJ9.* `CRJ900-set.xml` sin la RAT ni las escaleras: tren, flaps, slats, spoilers, dos reversas y el giro de los fans. Licencia GPL-2.0-or-later por el `LICENSE` del repositorio (el NOTICE anota que su autor la reetiquetó después como CC BY en otro repositorio, que no se usa: esta es la copia GPL anterior).
+- *E190 y E195.* `Embraer190-set.xml` y `Embraer195-set.xml`: tren, flaps, spoilers (también los de tierra, `mfs*-pos-norm`, que la receta lleva al conductor de spoiler), reversa y el giro de los fans. El repositorio es GPL-2.0-or-later y se publica GPL-2.0-only, como permite la cláusula «or later», porque su README reconoce material del A320 de legoboyvdlp, que es GPL-2.0-only; el NOTICE lo explica. El E190 trae sus ventanillas de cabina en el vidrio, así que la librea ya no las pinta.
+- *AT76.* Proxy: el ATR 72-500 de `FGMEMBERS/ATR72`, GPL-3.0-only y sola (no se mezcla con ninguna fuente GPL-2.0-only); el repositorio no trae el texto de la licencia y se acompaña el oficial. Tren, flaps y las dos hélices de seis palas que giran (`propeller`, `prop_rpm`); sin el soporte de cola ni las piezas de luz que la receta excluye (`nav0`, `nav1`, `light.taxi`). Las dos patas principales tenían cinco pasos y unen dos traslaciones con `mergeSlides`.
+- *DH8D.* `q400-set.xml` sin la escalera: tren, flaps y las dos hélices de seis palas. La fuente curada no llega a 20 000 triángulos, así que no tiene L2 (el héroe es su L1).
+- *BCS3.* El A220-300 se arma de las dos variantes de `GodBoyBr/CSeries`: del CS300 (rol modelo) el fuselaje con sus ventanillas, las cuatro puertas, el parabrisas y la APU; del CS100 (rol donante) el ala con flaps, spoilers, alerones, winglets, carenado ventral, motores, reversas y tren principal (0,05 m hacia el morro), la cola (1,40 m hacia atrás, al tapón del CS300) y el tren de morro con sus compuertas (1,81 m hacia el morro). El ajuste se comprobó solo en geometría: la raíz de la deriva, del estabilizador y del ala y el tope de la pata de morro quedan dentro del fuselaje. GPL-2.0-or-later por la cita del README; procedencia débil (un repositorio que reimporta la historia de ACJZA/CSeries), aceptada por el dueño el 19 de diciembre y anotada en el NOTICE.
+
+**Cómo reconstruir.** Como en la PR 4, con `--only CRJ9,E190,E195,AT76,DH8D,BCS3` y después `assemble-manifest.mjs`.
+
+**Pendiente conocido.** Nada se revisó en una GPU real ni con las hojas de contacto del laboratorio (el ajuste del A220-300 y las partes de los seis tipos solo se comprobaron con números). El Dash 8-400 usa las luces de `q400.xml` con las repetidas quitadas, no las de otra fuente. Las ventanillas del ATR quedan en la clase que les da su material. El estirado del ala del CRJ900 es una aproximación: el winglet y los flaps exteriores se alargan con el ala. En los otros carriles del lote 1 se editan también `aircraft-sources.json`, `lib/recipes.mjs` y el manifiesto, así que juntar las ramas pide rearmar el manifiesto.
+
+**Pruebas.** Las de `scripts/models` y `src/features/maps` (205 archivos, 2 316 pruebas, entre ellas las nuevas de `objects`/`offsetM` en `fgsource.test.mjs`, de `mergeSlides` en `parts.test.mjs` y la de los seis regionales en `aircraftModels.test.mjs`) y el lint de lo tocado. Nada de esto acredita un despliegue.
