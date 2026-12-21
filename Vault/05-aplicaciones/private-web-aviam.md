@@ -3333,7 +3333,7 @@ runtime ni la CSP: solo la tubería, sus fuentes fijadas y los modelos. Seis
 regionales pasan a ser modelos reales de FlightGear con su tren
 (`gear: "model"`), partes móviles y luces: CRJ9, E190, E195 y AT76
 sustituyen a sus modelos equivalentes a v1, y DH8D y BCS3 son tipos nuevos
-(el manifiesto queda en 24 tipos y 20 107 636 B, 4 176 568 B más).
+(el manifiesto queda en 24 tipos y 20 047 400 B, 4 116 332 B más).
 
 - **Recetas.**
   [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)
@@ -3353,11 +3353,11 @@ sustituyen a sus modelos equivalentes a v1, y DH8D y BCS3 son tipos nuevos
 | Tipo | Fuente (rol modelo) | Licencia | Triángulos L1 | Triángulos L2 | Bytes | Partes | Luces | Proxy |
 | --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
 | AT76 | FGMEMBERS/ATR72 | GPL-3.0-only | 19 541 | 31 427 | 1 035 892 | 14 (2 giran) | 10 | sí |
-| BCS3 | GodBoyBr/CSeries | GPL-2.0-or-later | 18 903 | 33 036 | 1 109 536 | 25 (2 giran) | 9 | no |
+| BCS3 | GodBoyBr/CSeries | GPL-2.0-or-later | 18 224 | 30 460 | 1 049 668 | 25 (2 giran) | 9 | no |
 | CRJ9 | FGMEMBERS/CRJ700-family | GPL-2.0-or-later | 18 844 | 33 999 | 1 124 332 | 32 (2 giran) | 12 | no |
 | DH8D | FGMEMBERS/Q400 | GPL-2.0-only | 18 379 | — | 333 432 | 20 (2 giran) | 12 | no |
-| E190 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 986 | 72 940 | 1 624 272 | 19 (2 giran) | 12 | no |
-| E195 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 989 | 73 215 | 1 632 556 | 19 (2 giran) | 12 | no |
+| E190 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 986 | 72 940 | 1 624 320 | 19 (2 giran) | 12 | no |
+| E195 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 989 | 73 215 | 1 632 140 | 19 (2 giran) | 12 | no |
 
 - **Decisiones por tipo.** Los E-Jets se publican GPL-2.0-only, como permite
   la cláusula «or later» de su repositorio, porque su README reconoce
@@ -3369,9 +3369,16 @@ sustituyen a sus modelos equivalentes a v1, y DH8D y BCS3 son tipos nuevos
   A220-300 junta el fuselaje del CS300 con el ala, los motores, el tren y la
   cola del CS100 de `GodBoyBr/CSeries`, con procedencia débil aceptada por el
   dueño el 19 de diciembre y anotada en su NOTICE.
-- **Pendiente.** Nada se revisó en una GPU real ni con las hojas del
-  laboratorio: el ajuste del A220-300 y las partes de los seis tipos se
-  comprobaron solo con números. El estirado del ala del CRJ900 es una
+- **Revisión con las hojas del laboratorio (20 de diciembre).** Se miraron
+  las de los seis tipos. Las ventanillas de pasaje de los E-Jets quedan
+  dentro del revestimiento, que tiene aberturas solo para algunas: la receta
+  las deja como pintura del fuselaje para tapar esas aberturas, y la app
+  pinta todas las de su tabla. Las del A220-300 (`body.002`) parpadeaban
+  sobre la pintura: se excluyen y también las pinta la app. La puerta
+  delantera del Dash 8-400 se hornea cerrada (colgaba abierta).
+- **Pendiente.** Nada se revisó en una GPU real. Las ventanillas del ATR
+  son huecos del fuselaje que de día se ven como manchas oscuras junto a
+  las pintadas. El estirado del ala del CRJ900 es una
   aproximación. Los otros carriles del lote 1 tocan los mismos archivos de
   la tubería y el manifiesto, así que al juntarlos hay que rearmarlo.
 - **Estado.** Pruebas de `scripts/models` y `src/features/maps` en verde
