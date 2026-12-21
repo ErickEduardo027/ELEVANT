@@ -129,7 +129,7 @@ export const RECIPES = Object.freeze({
 //       driverMap?, bake?, blades?, kinds?, staticCompression? (lib/parts.mjs),
 //       fixed?: { property: value } (values of FlightGear properties the walker and the parts read: switches,
 //                   variants),
-//       plugs?, stretch?, nacelles?, tips? (as v1; in metres of the model),
+//       plugs? ([{ fromM, toM, deltaM, outerM }] fuselage plugs in metres from the model's nose: lib/plugs.mjs),
 //       lights?: { drop?: [kinds], cone?: { kind: degrees } }, cabin?: { source: 'modelo' | 'tabla', doors? },
 //       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
 //     }
@@ -200,6 +200,33 @@ const A320_FAMILY = Object.freeze({
   cabin: { source: 'tabla' },
 });
 
+// Modelos 3D v2 (PR 5): the A319 and the A321 are the A320 of legoboyvdlp with fuselage plugs (lib/plugs.mjs), as
+// models-src/v2/EVALUACION-v2.md recommends and the owner accepted on 19 December: measured on the real fuselages of
+// FGMEMBERS/A320-family (a reference for the stations, never geometry), the A319 is 1.600 m shorter ahead of the wing
+// and 2.130 m behind it, the A321 4.274 m and 2.670 m longer (their wheelbases: 11.04, 12.64 and 16.91 m). Stations
+// are metres from the nose of the A320 model, each run in a stretch of its fuselage with no door, hatch, antenna or
+// wing inside the band (|x| ≤ 1.2 fuselage radii); the aftmost run goes first so the stations ahead keep their place.
+// Behind the wing, what lies outside the band ahead of s 26 m (the wing, its sharklet, flaps, engines and gear; the
+// stabiliser starts past s 34 m) moves whole with the nose.
+const A319_PLUGS = Object.freeze([
+  // Behind the wing 2.130 m, as FGMEMBERS spreads it: 0.55 m between the belly fairing and the cargo door 2 and the
+  // rest about the bulk cargo door 3 (25.85–26.71 m), up to the outflow valves (28.66 m).
+  Object.freeze({ fromM: 26.75, toM: 28.60, deltaM: -0.73, outerM: 26 }),
+  Object.freeze({ fromM: 23.65, toM: 25.80, deltaM: -0.85, outerM: 26 }),
+  Object.freeze({ fromM: 19.00, toM: 21.72, deltaM: -0.55, outerM: 26 }),
+  // Ahead of the wing 1.600 m, in the clean barrel between the cargo door 1 (9.08 m) and the engines' intakes.
+  Object.freeze({ fromM: 9.15, toM: 11.60, deltaM: -1.60, outerM: 9.15 }),
+]);
+const A321_PLUGS = Object.freeze([
+  // Behind the wing 2.670 m, between the end of the belly fairing and the cargo door 2 (s ≈ 21.5 m, as the evaluation
+  // has it): the cargo door 2 ends where it is on the A321 and its door 3, painted by the app, needs no hole.
+  Object.freeze({ fromM: 21.60, toM: 21.66, deltaM: 2.67, outerM: 26 }),
+  // Ahead of the wing 4.274 m, between two rings of the clean barrel behind the cargo door 1.
+  Object.freeze({ fromM: 9.30, toM: 10.05, deltaM: 4.274, outerM: 9.30 }),
+]);
+const PLUG_NOTE = 'tapones de fuselaje sobre la célula del A320 con las estaciones de los fuselajes reales de '
+  + 'FGMEMBERS/A320-family (referencia de datos, no geometría); las puertas y ventanillas las pinta la app';
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   A320: {
@@ -213,6 +240,32 @@ export const FG_RECIPES = Object.freeze({
     ...A320_FAMILY,
     name: 'Airbus A320neo',
     sources: [{ role: 'model', set: 'A320neo-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
+  },
+  A319: {
+    ...A320_FAMILY,
+    name: 'Airbus A319',
+    proxy: true,
+    proxyNote: `el A320 de legoboyvdlp acortado a las medidas del A319 (${PLUG_NOTE}).`,
+    sources: [{ role: 'model', set: 'A320-200-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
+    plugs: A319_PLUGS,
+  },
+  A321: {
+    ...A320_FAMILY,
+    name: 'Airbus A321',
+    proxy: true,
+    proxyNote: `el A320 de legoboyvdlp alargado a las medidas del A321 (${PLUG_NOTE}).`,
+    sources: [{ role: 'model', set: 'A320-200-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
+    plugs: A321_PLUGS,
+  },
+  // The A321neo: the A321's plugs on the A320neo (CFM LEAP-1A, as the A321-251N). The Airbus Cabin Flex doors vary by
+  // fleet; the app paints the classic four pairs.
+  A21N: {
+    ...A320_FAMILY,
+    name: 'Airbus A321neo',
+    proxy: true,
+    proxyNote: `el A320neo de legoboyvdlp alargado a las medidas del A321neo (${PLUG_NOTE}).`,
+    sources: [{ role: 'model', set: 'A320neo-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
+    plugs: A321_PLUGS,
   },
 });
 
