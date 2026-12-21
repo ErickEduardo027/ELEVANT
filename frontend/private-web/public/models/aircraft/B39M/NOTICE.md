@@ -21,6 +21,10 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Quitados 2 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
 - 2026-12-19: Quitados 2 triángulos sueltos (con una esquina lejos del resto de su pieza: astillas que cruzan el avión) de las piezas que la receta nombra.
 - 2026-12-19: Quitados 30 triángulos repetidos de las piezas que quedan.
+- 2026-12-19: La luz de navegación izquierda, que su XML pone 0,6 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (0,36; -0,56; -0,33) m.
+- 2026-12-19: El estrobo izquierdo, que su XML pone 1,1 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (-0,18; -1,73; -0,16) m.
+- 2026-12-19: La luz de navegación derecha, que su XML pone 0,6 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (-0,36; -0,56; -0,33) m.
+- 2026-12-19: El estrobo derecho, que su XML pone 1,1 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (0,18; -1,73; -0,16) m.
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
 - 2026-12-19: 46 partes móviles con su cadena de giros y traslaciones en t.
@@ -35,8 +39,8 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 - Piezas: 217 en las fuentes, 204 en el modelo.
 - Triángulos de las piezas en las fuentes: 43 916.
-- `l2.bdad98e08c13.glb` (l2): 42 599 triángulos, 50 660 vértices, 1 080 204 bytes.
-- `l1.3f4f96b6b0dd.glb` (l1): 14 683 triángulos, 18 955 vértices, 405 464 bytes.
+- `l2.00cb86fd6a60.glb` (l2): 42 599 triángulos, 50 660 vértices, 1 080 208 bytes.
+- `l1.104c2ac38586.glb` (l1): 14 683 triángulos, 18 955 vértices, 405 464 bytes.
 
 ## Lo que dibuja la app
 

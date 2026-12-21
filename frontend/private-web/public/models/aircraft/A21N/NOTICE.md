@@ -26,7 +26,7 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Quitadas 6 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 184 del modelo) (3782 triángulos): navglass, WingtipFence (5 piezas).
 - 2026-12-19: Quitados 29 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
 - 2026-12-19: Quitados 299 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Alargado el fuselaje 2,670 m en el tramo de 21,60 a 21,66 m desde la nariz; fuera del fuselaje nada se estira: lo que está delante de 26,00 m se mueve entero con la nariz y lo demás se queda (tapón estimado con las estaciones de la referencia).
+- 2026-12-19: Alargado el fuselaje 2,670 m en el tramo de 19,10 a 19,60 m desde la nariz; fuera del fuselaje nada se estira: lo que está delante de 26,00 m se mueve entero con la nariz y lo demás se queda (tapón estimado con las estaciones de la referencia).
 - 2026-12-19: Alargado el fuselaje 4,274 m en el tramo de 9,30 a 10,05 m desde la nariz; fuera del fuselaje nada se estira: lo que está delante de 9,30 m se mueve entero con la nariz y lo demás se queda (tapón estimado con las estaciones de la referencia).
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 13 puertas de la cabina.
@@ -35,15 +35,15 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: 16 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,98 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 15 086 triángulos en una sola primitiva, sin 9 piezas pequeñas (252 triángulos), con un error de 22,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 15 091 triángulos en una sola primitiva, sin 9 piezas pequeñas (252 triángulos), con un error de 22,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
 - Piezas: 302 en las fuentes, 262 en el modelo.
 - Triángulos de las piezas en las fuentes: 114 982.
-- `l2.27d7409bae60.glb` (l2): 108 267 triángulos, 124 550 vértices, 2 662 744 bytes.
-- `l1.ec0462ed3565.glb` (l1): 15 086 triángulos, 18 725 vértices, 409 824 bytes.
+- `l2.aafa7168e31c.glb` (l2): 108 267 triángulos, 124 545 vértices, 2 662 664 bytes.
+- `l1.b4a98647253d.glb` (l1): 15 091 triángulos, 18 725 vértices, 409 856 bytes.
 
 ## Lo que dibuja la app
 

@@ -83,19 +83,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 409824,
-          "file": "l1.ec0462ed3565.glb",
-          "sha256": "ec0462ed3565688a05b9f776005332432731a874ff9aaa13dee8b7d7ac416f58",
-          "triangles": 15086,
+          "bytes": 409856,
+          "file": "l1.b4a98647253d.glb",
+          "sha256": "b4a98647253d48e0b0ececfb36c275a147356e7df277c5dc0b9a1ab6aec290b9",
+          "triangles": 15091,
           "vertices": 18725
         },
         "l2": {
-          "bytes": 2662744,
-          "file": "l2.27d7409bae60.glb",
+          "bytes": 2662664,
+          "file": "l2.aafa7168e31c.glb",
           "primitives": 2,
-          "sha256": "27d7409bae606b707890995505c1aa9395f67817d2cd1898bec5ba00ed45988b",
+          "sha256": "aafa7168e31c5adcbf10b32cc04fdd008a850ed93da803b886c7132242347572",
           "triangles": 108267,
-          "vertices": 124550
+          "vertices": 124545
         }
       },
       "gear": "model",
@@ -305,19 +305,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 405024,
-          "file": "l1.bffb28f6f956.glb",
-          "sha256": "bffb28f6f956507aadd321e73bc35eb09fb1a01e267183f73d40e690d71607a8",
+          "bytes": 404784,
+          "file": "l1.0e1e85ab50e4.glb",
+          "sha256": "0e1e85ab50e48fbf7eac3a581390d0401c8d4cdb323c600147081b5e0dc89824",
           "triangles": 14700,
-          "vertices": 18680
+          "vertices": 18665
         },
         "l2": {
-          "bytes": 2553492,
-          "file": "l2.f0763e00b4cb.glb",
+          "bytes": 2553412,
+          "file": "l2.1a118e3be82f.glb",
           "primitives": 2,
-          "sha256": "f0763e00b4cbe416441971d3ae73608480ff4d17005d1f7d687f4f31aa4ef352",
+          "sha256": "1a118e3be82f2e98db6a45b2641bafef441db6a803099ae89080556da251562f",
           "triangles": 101109,
-          "vertices": 120516
+          "vertices": 120511
         }
       },
       "gear": "model",
@@ -613,16 +613,16 @@
       "files": {
         "l1": {
           "bytes": 405464,
-          "file": "l1.3f4f96b6b0dd.glb",
-          "sha256": "3f4f96b6b0dde97ad6fc82c7f7c6f2bda878c2d6644bbd159b061d5b37440ea8",
+          "file": "l1.104c2ac38586.glb",
+          "sha256": "104c2ac385863c000a3313ce0d67d5358a77bf4adbfe41cf5323d45755ba9c8e",
           "triangles": 14683,
           "vertices": 18955
         },
         "l2": {
-          "bytes": 1080204,
-          "file": "l2.bdad98e08c13.glb",
+          "bytes": 1080208,
+          "file": "l2.00cb86fd6a60.glb",
           "primitives": 1,
-          "sha256": "bdad98e08c1363386a32effd02f7adcea24a7ab8a164e3c17a8ec06c7cca6e9f",
+          "sha256": "00cb86fd6a60348bc19366b29f449fd45455c69ca7f03c34b63381670e95096f",
           "triangles": 42599,
           "vertices": 50660
         }
@@ -1162,19 +1162,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 403136,
-          "file": "l1.8bfc756eb365.glb",
-          "sha256": "8bfc756eb365150e4dc85aa965932b90a6d98ce3280837999cb5f8bc8523edb9",
-          "triangles": 18224,
-          "vertices": 17882
+          "bytes": 403256,
+          "file": "l1.210796bd5c83.glb",
+          "sha256": "210796bd5c8328f047247822bbf2647ab11c3116c6522ba2039bfd3e38814d00",
+          "triangles": 18628,
+          "vertices": 17738
         },
         "l2": {
-          "bytes": 646532,
-          "file": "l2.133bb7eba42f.glb",
+          "bytes": 705700,
+          "file": "l2.9f8bdd032675.glb",
           "primitives": 1,
-          "sha256": "133bb7eba42f4a254c7a82901472f277db4b133937311d6cc328f5183bb308eb",
-          "triangles": 30460,
-          "vertices": 28507
+          "sha256": "9f8bdd0326753f900bfb78993188ff806ce8ae2d7a1a2e99227bba844b2c78cb",
+          "triangles": 33036,
+          "vertices": 31239
         }
       },
       "gear": "model",
@@ -1184,34 +1184,6 @@
       "parts": 25,
       "proxy": false,
       "sources": [
-        {
-          "authors": [
-            "ACJZA: CSeries (modelo 3D)",
-            "Joshua Davidson (Octal450 / it0uchpods), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez y Wesley Ou (C-FWES): colaboradores (README.md)"
-          ],
-          "commit": "867b3cc7bb062e1f2634aeb3abb3aea99374f641",
-          "files": [
-            "COPYING",
-            "CS100-set.xml",
-            "CS300-set.xml",
-            "Models/CS100.ac",
-            "Models/CS100.xml",
-            "Models/CS300.ac",
-            "Models/CS300.xml",
-            "Models/Lights/beacon.xml",
-            "Models/Lights/greennav.xml",
-            "Models/Lights/landing-left.xml",
-            "Models/Lights/landing-right.xml",
-            "Models/Lights/landing.xml",
-            "Models/Lights/rednav.xml",
-            "Models/Lights/strobe.xml",
-            "README.md"
-          ],
-          "licence": "GPL-2.0-or-later",
-          "repository": "GodBoyBr/CSeries",
-          "role": "donor",
-          "upstream": "ACJZA/CSeries, del que es una copia con la historia reimportada; respaldo con la misma licencia y sin reversas: ACJZA/CSeries en b2d4548a5b24ab7b2822b247397f08a77da97396"
-        },
         {
           "authors": [
             "ACJZA: CSeries (modelo 3D)",
@@ -1544,5 +1516,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 35723808
+  "totalBytes": 35782732
 }

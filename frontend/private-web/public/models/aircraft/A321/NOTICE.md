@@ -26,7 +26,7 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Quitadas 6 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 184 del modelo) (3782 triángulos): navglass, WingtipFence (5 piezas).
 - 2026-12-19: Quitados 29 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
 - 2026-12-19: Quitados 255 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Alargado el fuselaje 2,670 m en el tramo de 21,60 a 21,66 m desde la nariz; fuera del fuselaje nada se estira: lo que está delante de 26,00 m se mueve entero con la nariz y lo demás se queda (tapón estimado con las estaciones de la referencia).
+- 2026-12-19: Alargado el fuselaje 2,670 m en el tramo de 19,10 a 19,60 m desde la nariz; fuera del fuselaje nada se estira: lo que está delante de 26,00 m se mueve entero con la nariz y lo demás se queda (tapón estimado con las estaciones de la referencia).
 - 2026-12-19: Alargado el fuselaje 4,274 m en el tramo de 9,30 a 10,05 m desde la nariz; fuera del fuselaje nada se estira: lo que está delante de 9,30 m se mueve entero con la nariz y lo demás se queda (tapón estimado con las estaciones de la referencia).
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
@@ -42,8 +42,8 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 - Piezas: 328 en las fuentes, 269 en el modelo.
 - Triángulos de las piezas en las fuentes: 107 474.
-- `l2.f0763e00b4cb.glb` (l2): 101 109 triángulos, 120 516 vértices, 2 553 492 bytes.
-- `l1.bffb28f6f956.glb` (l1): 14 700 triángulos, 18 680 vértices, 405 024 bytes.
+- `l2.1a118e3be82f.glb` (l2): 101 109 triángulos, 120 511 vértices, 2 553 412 bytes.
+- `l1.0e1e85ab50e4.glb` (l1): 14 700 triángulos, 18 665 vértices, 404 784 bytes.
 
 ## Lo que dibuja la app
 

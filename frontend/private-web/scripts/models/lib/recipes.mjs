@@ -271,9 +271,11 @@ const A319_PLUGS = Object.freeze([
   Object.freeze({ fromM: 9.15, toM: 11.60, deltaM: -1.60, outerM: 9.15 }),
 ]);
 const A321_PLUGS = Object.freeze([
-  // Behind the wing 2.670 m, between the end of the belly fairing and the cargo door 2 (s ≈ 21.5 m, as the evaluation
-  // has it): the cargo door 2 ends where it is on the A321 and its door 3, painted by the app, needs no hole.
-  Object.freeze({ fromM: 21.60, toM: 21.66, deltaM: 2.67, outerM: 26 }),
+  // Behind the wing 2.670 m, in the belly fairing's constant section (its bottom level from 18.6 to 21.3 m), ahead of
+  // the cargo door 2 (21.77 m), which keeps its place on the A321 (the app's C2, 29.62 m). The run first chosen,
+  // 21.60–21.66 m, cut the fairing's aft taper (21.3 to 21.97 m), which it stretched into a sliver 2.7 m long under
+  // the fuselage (the lab's low view, 21 December); here the fairing grows by the plug, with its taper whole.
+  Object.freeze({ fromM: 19.10, toM: 19.60, deltaM: 2.67, outerM: 26 }),
   // Ahead of the wing 4.274 m, between two rings of the clean barrel behind the cargo door 1.
   Object.freeze({ fromM: 9.30, toM: 10.05, deltaM: 4.274, outerM: 9.30 }),
 ]);
@@ -517,7 +519,8 @@ export const FG_RECIPES = Object.freeze({
       objects: B38M_NOSE_GEAR, type: 'rotate', property: 'gear/gear[0]/position-norm', factor: 94, offset: -94,
       center: [0, 15.95, -1.05], axis: [1, 0, 0],
       why: 'el tren de morro (nlg.*) se pliega hacia delante, 94° sobre su muñón (y 15,95 m, z −1,05 m), con '
-        + 'gear/gear[0]/position-norm; el modelo lo gira y lo comprime, y cierra sus compuertas, pero nunca lo retrae',
+        + 'gear/gear[0]/position-norm; la fuente lo gira y lo comprime y cierra sus compuertas, pero no lo pliega '
+        + 'en su pozo',
     }],
     gear: 'model',
     cabin: { source: 'tabla' },
@@ -551,6 +554,21 @@ export const FG_RECIPES = Object.freeze({
     // The nose gear's lower drag brace, static in FlightGear, would hang 4 cm under the closed doors: it folds with
     // the leg.
     ride: { 'nlg.arm': 'nlg.axle' },
+    // Its light XMLs put the navigation lights 0.6 m and the strobes 1.1 m off the wingtips (above and ahead of them,
+    // where there is no wing; the lab review of 21 December): they go where the 737 MAX 8 of the same 3D has them, on
+    // the tip's edge.
+    lights: {
+      shift: [-1, 1].flatMap(side => [
+        { kinds: [side < 0 ? 'nav-left' : 'nav-right'], nearM: [side * 17.18, -2.811, 4.563],
+          byM: [side * -0.363, -0.557, -0.329],
+          note: `La luz de navegación ${side < 0 ? 'izquierda' : 'derecha'}, que su XML pone 0,6 m fuera de la punta del ala, `
+            + 'se lleva a la punta' },
+        { kinds: [side < 0 ? 'strobe-left' : 'strobe-right'], nearM: [side * 17.01, -2.201, 4.353],
+          byM: [side * 0.175, -1.729, -0.161],
+          note: `El estrobo ${side < 0 ? 'izquierdo' : 'derecho'}, que su XML pone 1,1 m fuera de la punta del ala, se lleva `
+            + 'a la punta' },
+      ]),
+    },
     gear: 'model',
     cabin: { source: 'tabla' },
   },
@@ -734,12 +752,12 @@ export const FG_RECIPES = Object.freeze({
         note: 'La luz de aterrizaje del tren de morro, que CS100.xml pone en el tren del CS100, se lleva con él',
       }],
     },
-    // The CS300's cabin windows are body.002 (80 islands), its cockpit windows «windows». body.002 lies on the
-    // fuselage skin: drawn, each window flickered speckled through the paint (lab contact sheet, 2026-12-20). Left
-    // out, the app paints the cabin's windows from its table (cabinLayouts.js), as on the E-jets.
-    exclude: ['body.002'],
+    // The CS300's cabin windows are body.002 (80 islands), its cockpit windows «windows». Drawn as glass, each window
+    // flickered speckled through the paint (lab contact sheet, 2026-12-20); left out, the holes they fill in the skin
+    // (every window, both sides) showed the far side through (the lab's low view, 21 December). Painted, as the
+    // E-jets' windows, they close the holes and the app paints the cabin's windows from its table (cabinLayouts.js).
     // The CS100's winglets are painted (their material reads as glass).
-    overrides: [{ match: 'winglts', surface: 'paint' }],
+    overrides: [{ match: 'winglts', surface: 'paint' }, { match: 'body.002', surface: 'paint', zone: 'fuselage' }],
     fit: 'length',
     gear: 'model',
     cabin: { source: 'tabla' },

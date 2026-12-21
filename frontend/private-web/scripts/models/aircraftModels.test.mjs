@@ -87,6 +87,33 @@ describe('vendored aircraft models (contract v2)', () => {
     const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
     expect(notice('E190')).toContain('como permite la cláusula «or later»');
     expect(notice('BCS3')).toContain('procedencia débil aceptada por el dueño');
+    // A repository read in several groups is credited once (the A220-300's GodBoyBr/CSeries, as its model).
+    for (const [icao, entry] of Object.entries(manifest.aircraft)) {
+      const repositories = entry.sources.map(source => source.repository);
+      expect(new Set(repositories).size, icao).toBe(repositories.length);
+    }
+    expect(manifest.aircraft.BCS3.sources.map(source => [source.role, source.repository]))
+      .toEqual([['model', 'GodBoyBr/CSeries']]);
+    // The A220-300's skin has a hole at every cabin window, which its windows (body.002, painted) close: left out, the
+    // far side showed through them (2 763 open edges along the cabin's sides; the A320's has 197, the E190's 8).
+    const bcs3 = levels.find(l => l.icao === 'BCS3' && l.level === 'l2');
+    const { fuselage } = modelExtrasOf(bcs3.json).frame;
+    const at = vertices(bcs3).map(v => v.p);
+    const indices = readAccessor(bcs3.json, bcs3.bin, bcs3.json.meshes[0].primitives[0].indices);
+    const key = v => at[v].map(c => c.toFixed(3)).join(',');
+    const uses = new Map();
+    for (let t = 0; t < indices.length; t += 3) {
+      for (let k = 0; k < 3; k += 1) {
+        const ends = [key(indices[t + k]), key(indices[t + (k + 1) % 3])].sort().join('|');
+        uses.set(ends, (uses.get(ends) ?? 0) + 1);
+      }
+    }
+    const onCabinSide = ([x, y, z]) => Math.abs(x) > 0.6 * fuselage.radiusM && Math.abs(x) < 1.1 * fuselage.radiusM
+      && Math.abs(z - fuselage.axisZM) < 0.6 * fuselage.radiusM && y < fuselage.noseYM - 6 && y > fuselage.tailYM + 8;
+    const open = [...uses].filter(([ends, count]) => count === 1
+      && ends.split('|').every(end => onCabinSide(end.split(',').map(Number))));
+    expect(bcs3.json.meshes[0].primitives).toHaveLength(1);
+    expect(open.length).toBeLessThan(100);
     expect(notice('AT76')).toContain('GPL-3.0-only');
     // The E195's nose-gear lights stand at its own nose gear, not at the E190's.
     const e195 = levels.find(l => l.icao === 'E195' && l.level === 'l2');
@@ -283,6 +310,18 @@ describe('vendored aircraft models (contract v2)', () => {
       // Every vertex names a rigid part (0) or one of the parts.
       const ids = new Set([0, ...extras.parts.map(p => p.id)]);
       expect(vertices(l).filter(v => !ids.has(v.part)), where).toEqual([]);
+    }
+  });
+
+  // PR 5 (the lab review of 21 December): the 737 MAX 9's light XMLs put its wingtip lights 0.6 to 1.1 m off the wing.
+  it('puts the navigation lights and strobes of the wingtips on the model\'s own wing, within 0.3 m', () => {
+    for (const l of hero) {
+      const points = vertices(l).map(v => v.p);
+      for (const light of modelExtrasOf(l.json).lights.filter(item => /^(nav|strobe)-(left|right)$/.test(item.kind))) {
+        const nearest = points.reduce((best, p) => Math.min(best, Math.hypot(p[0] - light.pos[0],
+          p[1] - light.pos[1], p[2] - light.pos[2])), Infinity);
+        expect(nearest, `${l.icao} ${light.kind}`).toBeLessThan(0.3);
+      }
     }
   });
 

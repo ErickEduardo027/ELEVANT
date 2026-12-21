@@ -5,7 +5,7 @@ import { THREE_PARTS } from './aircraft3dChunk';
 import { CABIN_LAYOUTS, CABIN_TYPES, cabinDoorsInFrame, cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
 import {
   CABIN_COORDS, CABIN_EMISSIVE, CABIN_GLSL, CABIN_LIMITS, CABIN_LOOK, CABIN_ROUGHNESS, CABIN_SIDES, CABIN_SURFACES,
-  CABIN_TEXELS, cabinLayoutFromModel, cabinLightLevel, cabinRow, cabinSample, cabinTextureData, cabinTexels,
+  CABIN_TEXELS, cabinLayoutFromModel, cabinLightLevel, cabinOwnGlass, cabinRow, cabinSample, cabinTextureData, cabinTexels,
   cabinUniforms, createCabinTexture, writeCabinRow,
 } from './cabinPaint';
 import {
@@ -326,6 +326,30 @@ describe('the cabin in the models\' shader', () => {
       .toBeCloseTo(38 / 37.57, 6);
     expect(cabinUniforms({ type: 'A320', frame, spec: null, texture: null, fallback: 'palette' }))
       .toMatchObject({ cabinRow: { value: -1 }, cabinScale: { value: 1 }, cabinData: { value: 'palette' } });
+  });
+
+  // PR 5: a model whose own glass holds its cabin windows (cabinWindows 0) has that glass glow by night.
+  it('glows a model\'s own glass along the cabin\'s windows on the fuselage, never the cockpit\'s, and only for those models', () => {
+    const [row] = windowRuns(A320, 'R');
+    const first = row.runs[0].fromNoseM;
+    const own = (station, xM, heightM, windows = false) => cabinOwnGlass(A320_TEXELS, { station, xM, heightM,
+      radiusM: RADIUS, windows });
+    expect(own(first, RADIUS, row.centreAboveAxisM)).toBe(1);
+    expect(own(first - row.pitchM / 2 + 0.01, -RADIUS, row.centreAboveAxisM)).toBe(1);
+    expect(own(windowCentres(row).at(-1), RADIUS, row.centreAboveAxisM)).toBe(1);
+    // The cockpit's glass, a wing's glass off the fuselage, and a model whose windows the cabin paints.
+    expect(own(2, 1.5, 0.8)).toBe(0);
+    expect(own(first + 3, 8, 0)).toBe(0);
+    expect(own(first, RADIUS, row.centreAboveAxisM, true)).toBe(0);
+    expect(cabinOwnGlass(cabinTexels(null), { station: first, xM: RADIUS, heightM: 0, radiusM: RADIUS, windows: false }))
+      .toBe(0);
+    // The shader: the same function, called for the glass surface of a livery's model, in both tiers.
+    expect(CABIN_GLSL).toContain('float cabinOwnGlass(vec3 p, float radius) {');
+    expect(CABIN_GLSL).toContain(glsl(CABIN_LOOK.ownGlassReach));
+    for (const tier of SHADING_TIERS) {
+      const shader = injectModel(sourcesOf(tier), { tier }).fragmentShader;
+      expect(shader).toMatch(/diffuseColor\.rgb = occSurfaceColour\(occSurface\);\s+\/\/[^\n]*\n\s+if \(vLiveryIndex > -0\.5 && abs\(occSurface - 1\.0\) < 0\.5\) cabinOwnGlow\(vLiveryPos, liveryFin\.w\);/);
+    }
   });
 
   it('lights the cabins from sunset to the end of the civil twilight, and at night without a sun', () => {

@@ -381,9 +381,13 @@ function inspectTable(icao, pieces, dropped, parts) {
 // The sources as the notices take them: every pinned file of the source's repository that the build read or that the
 // recipe lists, with its bytes and SHA-256.
 function noticeSources(recipe, sources) {
-  // A repository read in several roles' groups (a donor's wing, tail and gear) is listed once per role.
-  const once = recipe.sources.filter((source, i) => recipe.sources
-    .findIndex(other => other.repo === source.repo && other.role === source.role) === i);
+  // A repository read in several groups (a donor's wing, tail and gear) is listed once: its files, authors and licence
+  // are the same, so in its «model» role when it has one (PR 5: the A220-300 listed GodBoyBr/CSeries twice, as donor
+  // and as model, word for word).
+  const roleOf = source => (recipe.sources.some(other => other.repo === source.repo && other.role === 'model')
+    ? 'model' : source.role);
+  const once = recipe.sources.filter((source, i) => recipe.sources.findIndex(other => other.repo === source.repo) === i)
+    .map(source => ({ ...source, role: roleOf(source) }));
   return once.map(source => {
     const listed = new Set(source.files ?? []);
     for (const pin of sources.used.values()) if (pin.repo === source.repo) listed.add(pin.path);

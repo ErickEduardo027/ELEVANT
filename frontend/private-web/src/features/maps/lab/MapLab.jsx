@@ -335,7 +335,11 @@ function LabScene({
         if (!map?.setFreeCamera?.(view !== null && view !== undefined)) return false;
         if (view === null || view === undefined) return true;
         const viewport = map.getViewport();
-        if (!viewport || !map.jumpTo(lowSideCamera({ ...view, heightPx: viewport.height }))) return false;
+        if (!viewport || !map.jumpTo(lowSideCamera({ ...view, heightPx: viewport.height }))) {
+          // A view that cannot be put gives the map its limits back, as null does.
+          map.setFreeCamera(false);
+          return false;
+        }
         return { offsetPx: lowSideOffsetPx({ ...view, targetM: view.targetM ?? view.eyeM, heightPx: viewport.height }) };
       },
     };

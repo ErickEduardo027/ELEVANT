@@ -3269,7 +3269,7 @@ laboratorio.
 | BCS3 | GodBoyBr/CSeries (CS300 + CS100 donante) | GPL-2.0-or-later | 18 224 | 30 460 | 1 049 668 | 25 (2 giran) | 9 | modelo | no |
 
 - **Peso.** Los 16 tipos suman 30 160 076 B (L1 + L2). El manifiesto pasa de
-  15 931 068 B (PR 4) a 35 723 808 B (34,07 MiB), 19 792 740 B más, dentro
+  15 931 068 B (PR 4) a 35 782 732 B (34,13 MiB), 19 851 664 B más, dentro
   de los ~30 MiB del lote; quedan 45,9 MiB de los 80 MiB para los siete tipos
   reales que faltan.
 - **Familia A320.** El A319, el A20N, el A321 y el A21N salen de la célula
@@ -3343,7 +3343,23 @@ laboratorio.
   variantes de motor PW1100G y V2500 no se construyen. Los tapones y tramos
   son estimados. La retracción del morro del B38M y la luz izquierda del B739
   son añadidos de ELEVANT. Las ventanillas del ATR se ven de día como manchas
-  oscuras, y las del CRJ9 y el DH8D no se encienden de noche.
+  oscuras, y las del DH8D no se encienden de noche. La losa amarilla del
+  DH8D, la luz del ala lejana dibujada sobre el avión en la vista baja y el
+  charco de luz grande del CRJ9 y el DH8D siguen abiertos.
+- **Revisión del laboratorio (21 de diciembre).** Las hojas del lote 1
+  dejaron estas correcciones:
+  - El tapón trasero del A321 y del A21N pasa a 19,10–19,60 m: el de
+    21,60–21,66 m estiraba la cola del carenado ventral en una astilla.
+  - El A220-300 vuelve a llevar `body.002` como pintura, porque su piel
+    tiene un hueco en cada ventanilla y por ahí se veía el otro lado.
+  - El cristal propio de la cabina (B737, B738, B739, B752 y CRJ9) se
+    enciende de noche (`cabinOwnGlass` en `cabinPaint.js`).
+  - Las luces de las puntas de ala del B39M van a la punta.
+  - El BCS3 nombra su fuente una sola vez.
+  - `lowSideView` devuelve los límites del mapa si falla.
+
+  Cada corrección tiene su prueba, y las hojas de los tipos tocados se
+  revisaron otra vez.
 - **Estado.** `fetch-aircraft-sources.mjs --check` da los 249 archivos
   fijados por buenos y `--check-published` reconstruye los 24 tipos con los
   mismos bytes (137 archivos). Pruebas de `scripts/models` y
