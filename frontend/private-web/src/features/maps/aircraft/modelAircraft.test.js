@@ -58,11 +58,11 @@ const surfaceCounts = geometry => {
 
 describe('modelAircraft', () => {
   it('gives an L1 model whose entry says gear "app" the app\'s gear, indexed, as rigid gear and tyre surfaces', async () => {
-    const model = await loadModel('B738', 'l1');
+    const model = await loadModel('E190', 'l1');
     expect(model.entry.gear).toBe('app');
     expect(modelHasAppGear(model)).toBe(true);
-    const spec = AIRCRAFT_TYPES.B738;
-    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'B738');
+    const spec = AIRCRAFT_TYPES.E190;
+    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'E190');
     expect(Object.keys(geometry.attributes).sort()).toEqual(['_detail', 'normal', 'position']);
     expect(geometry.getIndex()).not.toBeNull();
     const own = surfaceCounts(model.geometry);
@@ -118,8 +118,8 @@ describe('modelAircraft', () => {
   }, 120_000);
 
   it('gives the app\'s gear chrome pistons (metal of the zone the material folds with the gear) and hub discs', async () => {
-    const model = await loadModel('B738', 'l1');
-    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.B738, 'B738');
+    const model = await loadModel('E190', 'l1');
+    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.E190, 'E190');
     const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
     let chrome = 0;
     for (let at = model.vertices; at < detail.count; at += 1) {
@@ -276,9 +276,9 @@ describe('modelAircraft', () => {
     // The models v2: some model their cabin windows in their glass (_detail z glass along the cabin), others only the
     // cockpit's, and some have no glass at all.
     // Since the PR 5, the A320 family of legoboyvdlp (A319, A20N, A321, A21N) paints its cabin windows like the A320.
-    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1']];
+    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1'], ['B738', 'l1']];
     const cockpitOnly = [['A320', 'l2'], ['A320', 'l1'], ['A319', 'l2'], ['A20N', 'l1'], ['A321', 'l2'], ['A21N', 'l1'],
-      ['B738', 'l1'], ['E190', 'l2'], ['B788', 'l1'], ['A332', 'l1']];
+      ['E190', 'l2'], ['B788', 'l1'], ['A332', 'l1']];
     for (const [code, level] of [...modelled, ...cockpitOnly]) {
       const model = await loadModel(code, level);
       expect(modelHasCabinWindows(model, modelFrame(model)), `${code} ${level}`)
