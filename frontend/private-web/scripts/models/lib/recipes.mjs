@@ -136,6 +136,7 @@ export const RECIPES = Object.freeze({
 //       cabin?: { source: 'modelo' | 'tabla', doors? },
 //       strays? (lib/curate.mjs), scale? (the whole model, about its origin), poses?: { fillM } (lib/poses.mjs),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
+//       cuts?: [{ fromM, lengthM, wing }] (build-aircraft-models.mjs cutFgModel: slabs of fuselage taken out),
 //       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
 //     }
 //   Every path is relative to its repository; every file read must be pinned (aircraft-sources.json).
@@ -363,6 +364,23 @@ const B752_LIGHT_OBJECTS = /^(rednav|greennav|strobelight_\d|beacon_\d|light_win
 
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
+  B737: {
+    name: 'Boeing 737-700',
+    proxy: true,
+    proxyNote: 'el 737-800 de YV3399/737-800YV acortado a las medidas del 737-700 (sin un tramo de fuselaje de 3,38 m '
+      + 'delante del ala y otro de 2,41 m detrás; sus dos pares de salidas sobre el ala siguen en la piel, porque tapan '
+      + 'sus huecos, pero las puertas que dibuja la app son las del 737-700): ninguna fuente real '
+      + 'de FlightGear lo da dentro de tolerancia (el 737-700 de omega13a mide un 2,91 % más y deja el estabilizador '
+      + '0,27 m fuera de sitio; models-src/v2/EVALUACION-v2.md, B737).',
+    sources: [{ role: 'model', set: '737-800YV-set.xml', ...YV3399_737 }],
+    ...YV3399_737_RECIPE,
+    // The overwing exits (EexitLF…) stay: they fill their holes in the skin. The doors the app draws come from the
+    // 737-700's own table (cabinLayouts.js), with one pair.
+    // The 737-800's plugs (3,43 m ahead of the wing and 2,44 m behind it on the real aircraft), out between its doors:
+    // ahead of the wing, between the forward cargo door and the forward entry doors; behind it, ahead of the aft cargo
+    // door, clear of the wing-to-body fairing. 39,42 m − 5,79 m = 33,63 m, the 737-700's length.
+    cuts: [{ fromM: 6.16, lengthM: 3.38, wing: 'behind' }, { fromM: 23.65, lengthM: 2.41, wing: 'ahead' }],
+  },
   B738: {
     name: 'Boeing 737-800',
     sources: [{ role: 'model', set: '737-800YV-set.xml', ...YV3399_737 }],
