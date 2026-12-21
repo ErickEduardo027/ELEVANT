@@ -1,49 +1,74 @@
 {
   "name": "Airbus A321",
-  "proxy": false,
+  "proxy": true,
   "licence": "GPL-2.0-only",
   "changeDate": "2026-12-19",
   "dims": {
-    "lengthM": 44.51,
-    "spanM": 35.87,
-    "heightM": 11.76
+    "lengthM": 44.55,
+    "spanM": 35.77,
+    "heightM": 12.24
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 61,
+  "spinParts": 2,
+  "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.b6d29139b5df.glb",
-      "bytes": 398184,
-      "sha256": "b6d29139b5df92a938223ae93570457c04983ac944da643afe65f7edd1f3ecaa",
-      "triangles": 18425,
-      "vertices": 17811
+      "file": "l1.bffb28f6f956.glb",
+      "bytes": 405024,
+      "sha256": "bffb28f6f956507aadd321e73bc35eb09fb1a01e267183f73d40e690d71607a8",
+      "triangles": 14700,
+      "vertices": 18680
     },
     "l2": {
-      "file": "l2.289c37ceeddf.glb",
-      "bytes": 557668,
-      "sha256": "289c37ceeddf28831d33c05ce41b542dbd5e9e44f1f711efdbedf97187fbd058",
-      "triangles": 25550,
-      "vertices": 25107,
-      "primitives": 1
+      "file": "l2.f0763e00b4cb.glb",
+      "bytes": 2553492,
+      "sha256": "f0763e00b4cbe416441971d3ae73608480ff4d17005d1f7d687f4f31aa4ef352",
+      "triangles": 101109,
+      "vertices": 120516,
+      "primitives": 2
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "Ysurac/FlightAirMap-3dmodels",
-      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "repository": "legoboyvdlp/A320-family",
+      "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
       "files": [
-        "README.md",
-        "a320/COPYING",
-        "a320/glTF2/A321.glb"
+        "A320-200-CFM-set.xml",
+        "A320-main.xml",
+        "Docs/THANKS.md",
+        "LICENSE",
+        "Models/A320-200-CFM.xml",
+        "Models/A320-common.xml",
+        "Models/Fuselage/a320.cfm.xml",
+        "Models/Fuselage/fuselage.xml",
+        "Models/Fuselage/res/A320-216.ac",
+        "Models/Fuselage/res/CFM56.ac",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/landinglightL.xml",
+        "Models/Lights/landinglightR.xml",
+        "Models/Lights/left-strobe.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/right-strobe.xml",
+        "Models/Lights/tail-strobe.xml",
+        "Models/Lights/tailnav.xml",
+        "Models/Lights/taxilight.xml",
+        "Models/Lights/turnoffL.xml",
+        "Models/Lights/turnoffR.xml",
+        "Models/Lights/winglightL.xml",
+        "Models/Lights/winglightR.xml",
+        "Models/empty.ac",
+        "README.copyright.md"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+        "Semir Gebran (CaptB): modelo 3D y texturas",
+        "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+        "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
       ],
-      "upstream": "FGMEMBERS/A320-family"
+      "upstream": null
     }
   ]
 }
