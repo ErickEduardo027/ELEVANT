@@ -172,34 +172,47 @@ const LEGOBOYVDLP_A320 = Object.freeze({
 // the gear's Nasal runs from 0 to 1 and back): open from 16 % to 84 % of the travel, t 1 being the gear down.
 const GEAR_DOOR_KEYS = Object.freeze([[0, 0], [0.16129, 1], [0.83871, 1], [1, 0]]);
 
+// The A320 family of legoboyvdlp (Modelos 3D v2): the A320's curation, switches, drivers and rides (PR 4), shared by
+// the types built from its airframe.
+const A320_FAMILY = Object.freeze({
+  // Placards are decals over the skin; the spinning fan disc is FlightGear's blur over the blades.
+  exclude: [/\.Placards$/, /^FanSpinning/],
+  // The sharklet, not the wingtip fence (select int[12] in fuselage.xml); /fdm/jsbsim/zero is JSBSim's constant 0,
+  // which hides the lock stay actuators and the flap mechanisms in FlightGear (fuselage.xml, select after SideStayL1).
+  fixed: { '/options/model-options/sharklet': true, '/fdm/jsbsim/zero': 0 },
+  driverMap: {
+    // Flaps (float[12]) and slats (float[11]) in [0, 1] from the multiplayer properties A320-main.xml fills.
+    'sim/multiplay/generic/float[12]': 'flap',
+    'sim/multiplay/generic/float[11]': 'flap',
+    // The spoilers' surfaces in degrees: 50° fully deployed.
+    'systems/fcs/spoiler-*/final-deg': { driver: 'spoiler', input: [0, 50] },
+    'systems/hydraulic/gear/door-*': { driver: 'gear', keys: GEAR_DOOR_KEYS },
+  },
+  // Modelos 3D v2 (PR 4): the side stays, the main gear's lock stays and the nose gear's lower drag strut fold in
+  // FlightGear by locked-track (fuselage.xml), which the parts cannot follow: left rigid they hang up to 0.44 m out
+  // of the fuselage, wings and nacelles with the gear up. Each rides its leg's part and folds with it into the bay.
+  ride: {
+    NLGDragStrutAssembly2: 'NLGFitting',
+    SideStayL1: 'SideStayL2', MLGLockStayL2: 'MLGFittingL',
+    SideStayR1: 'SideStayR2', MLGLockStayR2: 'MLGFittingR',
+  },
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   A320: {
+    ...A320_FAMILY,
     name: 'Airbus A320',
     sources: [{ role: 'model', set: 'A320-200-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
-    // Placards are decals over the skin; the spinning fan disc is FlightGear's blur over the blades.
-    exclude: [/\.Placards$/, /^FanSpinning/],
-    // The sharklet, not the wingtip fence (select int[12] in fuselage.xml); /fdm/jsbsim/zero is JSBSim's constant 0,
-    // which hides the lock stay actuators and the flap mechanisms in FlightGear (fuselage.xml, select after SideStayL1).
-    fixed: { '/options/model-options/sharklet': true, '/fdm/jsbsim/zero': 0 },
-    driverMap: {
-      // Flaps (float[12]) and slats (float[11]) in [0, 1] from the multiplayer properties A320-main.xml fills.
-      'sim/multiplay/generic/float[12]': 'flap',
-      'sim/multiplay/generic/float[11]': 'flap',
-      // The spoilers' surfaces in degrees: 50° fully deployed.
-      'systems/fcs/spoiler-*/final-deg': { driver: 'spoiler', input: [0, 50] },
-      'systems/hydraulic/gear/door-*': { driver: 'gear', keys: GEAR_DOOR_KEYS },
-    },
-    // Modelos 3D v2 (PR 4): the side stays, the main gear's lock stays and the nose gear's lower drag strut fold in
-    // FlightGear by locked-track (fuselage.xml), which the parts cannot follow: left rigid they hang up to 0.44 m out
-    // of the fuselage, wings and nacelles with the gear up. Each rides its leg's part and folds with it into the bay.
-    ride: {
-      NLGDragStrutAssembly2: 'NLGFitting',
-      SideStayL1: 'SideStayL2', MLGLockStayL2: 'MLGFittingL',
-      SideStayR1: 'SideStayR2', MLGLockStayR2: 'MLGFittingR',
-    },
-    gear: 'model',
-    cabin: { source: 'tabla' },
+  },
+  // Modelos 3D v2 (PR 5): the A320neo of legoboyvdlp, the A320 airframe with the sharklet and the CFM LEAP-1A
+  // (A320-251N, A320neo-CFM-set.xml); the PW1100G is a variant the build does not take.
+  A20N: {
+    ...A320_FAMILY,
+    name: 'Airbus A320neo',
+    sources: [{ role: 'model', set: 'A320neo-CFM-set.xml', ...LEGOBOYVDLP_A320 }],
   },
 });
 
