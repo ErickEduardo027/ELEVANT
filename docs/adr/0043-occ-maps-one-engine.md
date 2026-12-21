@@ -2431,3 +2431,52 @@ Rama `feat/modelos-v2-lote1`, apilada sobre la PR 4. Sin desplegar. Sin cambios 
 Las cuatro suman 12 061 980 B (8 343 740 B más que sus modelos equivalentes a v1) y el manifiesto queda en 24 274 808 B. Sin avisos de pose: el tren arriba queda dentro del avión y los flaps cerca de sus bisagras también con los tapones. `--check-published` da los mismos bytes para el A320, el A20N, el A319, el A321 y el A21N. Las pruebas de los mapas que tomaban al A319, el A20N y el A321 como modelos equivalentes a v1 (ventanillas de cabina en su vidrio y proxy con upstream de GitHub en los créditos) pasan a tomar el B752, el B77W, el CRJ9 y el A339.
 
 **Pendiente del lote (familia A320).** El presupuesto del repositorio: las cuatro pesan cerca de 3 MB cada una por su héroe de 101 000 a 108 000 triángulos; si los 31 tipos reales no caben en 80 MiB habrá que bajar el L2 de los ajustados; la cabecera de las recetas nombra `budgets`, pero `build-aircraft-models.mjs` todavía no lo pasa a `buildLevels`. La variante PW1100G del A20N y el A21N y la V2500 de los ceo no se construyen. Nada de esto acredita una revisión visual en una GPU real.
+
+### PR 5 · lote 1: los Boeing 737, 737 MAX y 757 reales
+
+Rama `mv2-lote1-boeing` (carril del lote 1 de la PR 5), sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, el runtime ni la CSP: cambian las recetas, la tubería de `scripts/models` y los modelos publicados de seis tipos. Las fuentes nuevas (91 archivos de `YV3399/737-800YV`, `omega13a/737-Next-Generation`, `naviat-dev/737-family`, `REXO-77/737-MAX` y `FGMEMBERS/757-200`) se fijaron en `aircraft-sources.json` desde los pines de la evaluación (`models-src/v2/EVALUACION-v2.md`), y `fetch-aircraft-sources.mjs --check` las da todas por buenas; siguen faltando solo los 20 archivos legacy v1 que ya conocía la PR 4.
+
+**Los seis tipos.** Todos llevan su propio tren (`gear: "model"`), partes móviles y luces del modelo, y se construyeron con `--check-determinism` (mismos bytes en dos construcciones) sin avisos de pose. La tabla sale de cada `entry.json`; los bytes son L1 + L2:
+
+| Tipo | Fuente | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
+| B737 | YV3399/737-800YV (737-800 acortado) | GPL-2.0-only | 17 621 | 76 945 | 1 859 564 | 41 (2 giran) | 12 | sí |
+| B738 | YV3399/737-800YV | GPL-2.0-only | 17 614 | 77 239 | 1 865 012 | 41 (2 giran) | 12 | no |
+| B739 | omega13a/737-Next-Generation + donantes de YV3399/737-800YV | GPL-2.0-only | 17 580 | 75 905 | 1 833 672 | 41 (2 giran) | 10 | no |
+| B38M | naviat-dev/737-family (rama `fde`) | GPL-2.0-only | 16 095 | 56 252 | 1 685 616 | 27 (2 giran) | 10 | no |
+| B39M | REXO-77/737-MAX | GPL-2.0-only | 14 683 | 42 599 | 1 485 668 | 46 (2 giran) | 15 | no |
+| B752 | FGMEMBERS/757-200 (RB211) | GPL-2.0-or-later | 15 805 | 99 043 | 2 568 780 | 46 (4 giran) | 16 | no |
+
+Los seis pasan de 3 965 644 B a 11 298 312 B (+7,0 MiB); el manifiesto queda en 23 263 736 B con los 22 tipos. Medidas: B737 33,63 × 35,87 × 12,89 m; B738 39,42 × 35,87 × 12,89; B739 41,99 × 35,87 × 12,89; B38M 39,35 × 36,17 × 12,88; B39M 42,16 × 36,17 × 12,87; B752 47,24 × 37,74 × 13,89.
+
+**Procedencia débil aceptada.** El B38M y el B39M vienen del modelo original de omri_ha_muglob, cuya licencia nadie documenta (`README.md:3` de los dos repositorios); los repositorios lo publican como GPL-2.0-only (`LICENSE:1-2`). AVIAM lo aceptó el 19 de diciembre con una nota, y el NOTICE de cada uno la lleva en «Procedencia aguas arriba», con la evidencia. El B38M sale de la rama `fde` de naviat, la única que conserva el 3D (el commit `f1af12a` lo retiró de `dev`), y su modelo está en construcción.
+
+**Lo que la tubería suma (todo en la receta, contado en el NOTICE y con pruebas).**
+- `strays` (`lib/curate.mjs`): quita los triángulos sueltos de las piezas que la receta nombra (una astilla del tijeral del B39M cruzaba al otro tren y lo dejaba 2,08 m fuera con el tren arriba).
+- `lights.objects` (`lib/fgsource.mjs`): pone una luz en el centro de un objeto del modelo. El 757 dibuja sus luces como billboards que la receta excluye; sus posiciones dan sus 16 luces.
+- `scale`: escala el modelo entero como la animación `scale` sin objetos de SimGear (757-200.xml: × 1,01936), que el recorrido no leía.
+- `poses.fillM` (`lib/poses.mjs`): la comprobación del tren cierra huecos del vientre más anchos (las puertas del tren del 757, de 1,6 m).
+- `addAnimations`: una animación que la fuente no tiene, con su motivo. El tren de morro del B38M gira y se comprime en el modelo, pero nunca se retrae: la receta lo pliega 94° hacia delante sobre su muñón con `gear[0]`.
+- `donors` en una fuente: lee de otro repositorio fijado lo que el primero no tiene. El 737-900 de omega13a nombra las alas, los motores, el tren, la cola y los winglets de YV3399; una fuente sin `set` ni `xml` solo presta sus archivos y figura en el NOTICE.
+- `lights.families` y `lights.add` (`lib/fglights.mjs`): la familia de luces cuyo nombre no la dice (Greenlight, flashleft) y una luz fija que el XML coloca pero FlightGear pierde. La de aterrizaje izquierda del B739 recibe en SimGear el índice 202 y el `Beaconlight.bottom` del mismo archivo (`n="202"`) la sobrescribe.
+- `cuts` (`cutFgModel`): retira tramos de fuselaje de sección constante. Cada tramo se cierra sobre su cara de popa dentro de la banda del fuselaje, así que la piel no se abre. Lo que lo cruza fuera de la banda se mueve con el ala, los pivotes y las luces se mueven con lo que tocan, y las piezas que quedaban dentro se van.
+
+**Cada receta.**
+- *B738:* el `737-800YV-set.xml` sin winglets nuevos. Clases corregidas por nombre: el tren leía «lens» por el material `Flightdesk`, y la góndola leía «ala».
+- *B39M:* sin las calcomanías. El brazo de la pata de nariz, que en FlightGear es estático, va con el eje (`ride`).
+- *B752:* la variante RB211. Spoilers y reversas por las propiedades multijugador de `757-main.xml`, y la góndola RB211 en zona motor.
+- *B38M:* sin placards (62 522 △), panel GPU, cabina ni bodega. Los flaps de salida y los spoilers existen como objetos, pero la fuente no los anima: quedan fijos.
+- *B739:* las clases del B738, las luces de omega13a y la de aterrizaje izquierda añadida.
+- *B737 (proxy):* ninguna fuente real queda dentro de tolerancia. El 737-700 de omega13a mide un 2,91 % más y deja el estabilizador 0,27 m fuera de sitio. Se usa el 737-800 de YV3399 sin dos tramos:
+  - 3,38 m delante del ala, entre la bodega delantera y las puertas de entrada;
+  - 2,41 m detrás del ala, antes de la bodega trasera.
+  - El resultado son 33,63 m. Las salidas sobre el ala del 737-800 siguen en la piel porque tapan sus huecos. Las puertas que dibuja la app son las del 737-700 (`cabinLayouts.js`).
+
+**Pruebas.** Las de `scripts/models` y `src/features/maps` (206 archivos, 2 321 pruebas). `modelAircraft.test.js` toma ahora el E190 para el tren de la app y cuenta el B738 entre los modelos con ventanillas propias. También se corrió el lint de lo tocado. Nada de esto acredita un despliegue ni una revisión visual en una GPU real.
+
+**Pendiente conocido.**
+- `budgets` de la receta sigue sin aplicarse: el héroe es la malla curada cuando cabe.
+- El NOTICE describe `ride` como una pieza que FlightGear mueve con `locked-track`, pero el brazo de nariz del B39M es estático en FlightGear.
+- La retracción del tren de morro del B38M y la luz izquierda del B739 son añadidos de ELEVANT, no del modelo.
+- El B38M no mueve flaps de salida ni spoilers.
+- El B752 mide 13,89 m de alto frente a 13,56 m (+2,4 %).

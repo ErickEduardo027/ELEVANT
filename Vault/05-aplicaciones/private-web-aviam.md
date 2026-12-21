@@ -3267,6 +3267,57 @@ ajustados que eligió el dueño el 19 de diciembre de 2026.
   variantes de motor PW1100G y V2500, que no se construyen. Nada está
   desplegado ni revisado en una GPU real.
 
+### PR 5 · lote 1: los Boeing 737, 737 MAX y 757 reales
+
+Rama `mv2-lote1-boeing`, sin desplegar. Sin cambios en la API, el esquema, el
+cliente compartido, el runtime ni la CSP. Seis tipos pasan a modelos reales
+de FlightGear, cada uno con su propio tren (`gear: "model"`), sus partes
+móviles y sus luces. Se construyeron con `--check-determinism` (mismos bytes)
+y sin avisos de pose. Las fuentes nuevas (91 archivos) se fijaron en
+[`aircraft-sources.json`](../../frontend/private-web/scripts/models/aircraft-sources.json)
+desde los pines de la evaluación.
+
+| Tipo | Fuente | Licencia | △ L1 / L2 | Bytes | Partes | Luces | Proxy |
+| --- | --- | --- | --- | ---: | --- | ---: | --- |
+| B737 | YV3399/737-800YV, acortado | GPL-2.0-only | 17 621 / 76 945 | 1 859 564 | 41 (2 giran) | 12 | sí |
+| B738 | YV3399/737-800YV | GPL-2.0-only | 17 614 / 77 239 | 1 865 012 | 41 (2 giran) | 12 | no |
+| B739 | omega13a/737-Next-Generation + YV3399 | GPL-2.0-only | 17 580 / 75 905 | 1 833 672 | 41 (2 giran) | 10 | no |
+| B38M | naviat-dev/737-family (rama `fde`) | GPL-2.0-only | 16 095 / 56 252 | 1 685 616 | 27 (2 giran) | 10 | no |
+| B39M | REXO-77/737-MAX | GPL-2.0-only | 14 683 / 42 599 | 1 485 668 | 46 (2 giran) | 15 | no |
+| B752 | FGMEMBERS/757-200 (RB211) | GPL-2.0-or-later | 15 805 / 99 043 | 2 568 780 | 46 (4 giran) | 16 | no |
+
+- **Peso.** Los seis pasan de 3,8 MiB a 10,8 MiB (+7,0 MiB). El manifiesto
+  queda en 23 263 736 B.
+- **Procedencia débil aceptada.** El B38M y el B39M vienen del modelo de
+  omri_ha_muglob, sin licencia documentada. AVIAM lo aceptó el 19 de
+  diciembre, y el NOTICE de cada uno lleva la nota y la evidencia.
+- **Lo que suma la tubería.** Todo va en la receta, se cuenta en el NOTICE y
+  tiene pruebas:
+  - `strays`: quita astillas sueltas de una pieza.
+  - `lights.objects`: pone luces en objetos del modelo (los billboards del
+    757).
+  - `scale`: la escala entera del 757, × 1,01936.
+  - `poses.fillM`: cierra los pozos del tren del 757 en la comprobación del
+    tren.
+  - `addAnimations`: el B38M no retrae su tren de morro, así que la receta
+    lo pliega 94° hacia delante.
+  - `donors`: el 737-900 de omega13a lee de YV3399 las alas, la cola y el
+    tren.
+  - `lights.families` y `lights.add`: las luces de omega13a, más la de
+    aterrizaje izquierda que SimGear sobrescribe.
+  - `cuts`: retira tramos de fuselaje sin abrir la piel.
+- **El B737 es un sustituto.** Es el 737-800 de YV3399 sin dos tramos: uno
+  de 3,38 m delante del ala y otro de 2,41 m detrás, para llegar a 33,63 m.
+  Las puertas las dibuja la app con la tabla del 737-700.
+- **Pendiente.**
+  - La receta todavía no aplica `budgets`.
+  - El B38M no mueve flaps de salida ni spoilers, porque la fuente no los
+    anima.
+  - La retracción del morro del B38M y la luz izquierda del B739 son
+    añadidos de ELEVANT, no del modelo.
+  - Detalle completo en
+    [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md), «PR 5 · lote 1».
+
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
 Posterior al commit verificado de esta nota: esta sección describe el carril
