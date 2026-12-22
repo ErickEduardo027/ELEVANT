@@ -245,7 +245,7 @@ export function readFgModel(recipe, sources) {
       driverMap: recipe.driverMap,
       bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
       kinds: recipe.kinds, staticCompression: recipe.staticCompression, ride: recipe.ride,
-      mergeSlides: recipe.mergeSlides,
+      mergeSlides: recipe.mergeSlides, bakeAnimations: recipe.bakeAnimations,
     },
     stacks: (piece, i) => extended.stacks[i],
     extraStacks: lightStacks,

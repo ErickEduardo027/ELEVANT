@@ -93,7 +93,15 @@ function compileRecipe(recipe) {
     if (!ascending) throw new Error(`parts: the recipe's keys for ${glob} are not [t, value] in ascending t of [0, 1]`);
     return { glob, test: propertyPattern(glob), driver: rule.driver, input };
   });
-  return { bake, driverMap };
+  // Modelos 3D v2 (PR 6): `bakeAnimations` fixes one animation of some objects (not every animation of its property,
+  // as `bake` does) at a value of its property.
+  const bakeAnimations = (recipe.bakeAnimations ?? []).map(rule => {
+    if (!Array.isArray(rule.objects) || rule.objects.length === 0 || !rule.property || !Number.isFinite(rule.value)) {
+      throw new Error(`parts: the recipe bakes an animation without objects, property or value (${JSON.stringify(rule)})`);
+    }
+    return { objects: new Set(rule.objects), test: propertyPattern(rule.property), value: rule.value };
+  });
+  return { bake, driverMap, bakeAnimations };
 }
 
 /**
@@ -105,6 +113,12 @@ function compileRecipe(recipe) {
 function resolveProperty(animation, rules, recipe) {
   if (animation.expression) return { live: false, value: 0, why: 'expression' };
   const property = normalizeProperty(animation.property);
+  const fixed = property && rules.bakeAnimations.find(rule => rule.test.test(property)
+    && (animation.objects ?? []).some(object => rule.objects.has(object)));
+  if (fixed) {
+    fixed.used = true;
+    return { live: false, value: fixed.value, why: 'recipe' };
+  }
   if (!property) return { live: false, value: Number.isFinite(animation.start) ? animation.start : 0, why: 'constant' };
   const bake = rules.bake.find(rule => rule.test.test(property));
   if (bake) return { live: false, value: bake.value, why: 'recipe' };
@@ -489,6 +503,8 @@ const describeAnimation = (animation, index) => `${animation.xml}#${animation.or
  *   driverMap  { property: driver | { driver, input: [value at t 0, value at t 1] } | { driver, keys: [[t, value]] } }
  *              for properties DRIVER_MAP does not know (Nasal, multiplayer, a spoiler in degrees, door sequences);
  *   bake       { property: value }: steps fixed at that value of their property, even when a driver could follow them;
+ *   bakeAnimations  [{ objects: [names], property, value }]: the animations of that property naming one of those
+ *              objects fixed at that value (one animation of a property, where `bake` fixes them all);
  *   staticCompression  the shock absorbers' property value on the ground (0, as modelled, by default);
  *   blades     { object name: blades } of a spinning part; kinds { object name: kind };
  *   mergeSlides  true: a chain over the contract's steps joins neighbouring slides along different axes into one
@@ -794,6 +810,11 @@ export function buildParts(pieces, animations, options = {}) {
     // An animation read in several frames speaks once.
     warnings: [...new Set(warnings)],
   };
+  (recipe.bakeAnimations ?? []).forEach((rule, i) => {
+    if (!rules.bakeAnimations[i].used) {
+      errors.push(`the recipe bakes ${rule.property} of ${rule.objects.join(', ')}, but no animation of those objects has it`);
+    }
+  });
   return { pieces: outPieces, parts: contractParts, extra, report, errors: [...new Set(errors)] };
 }
 
