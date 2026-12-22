@@ -100,6 +100,25 @@ function boxOf(list) {
   return { min, max };
 }
 const hero = levels.filter(l => l.level === (l.entry.files.l2 ? 'l2' : 'l1'));
+// PR 6: a helicopter's box holds the disc its main rotor sweeps (scripts/models/lib/model.mjs: sweptBounds), as
+// types.js measures it: span = the rotor's diameter, length from the forward blade tip to the tail.
+function sweptBoxOf(l) {
+  const list = vertices(l);
+  const box = boxOf(list);
+  for (const part of modelExtrasOf(l.json).parts.filter(p => p.driver === 'spin' && p.kind === 'rotor')) {
+    const radius = list.filter(v => v.part === part.id).reduce((best, { p }) => {
+      const d = p.map((value, k) => value - part.pivot[k]);
+      const along = d[0] * part.axis[0] + d[1] * part.axis[1] + d[2] * part.axis[2];
+      return Math.max(best, Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - along ** 2)));
+    }, 0);
+    for (let k = 0; k < 2; k += 1) {
+      const reach = radius * Math.sqrt(Math.max(0, 1 - part.axis[k] ** 2));
+      box.min[k] = Math.min(box.min[k], part.pivot[k] - reach);
+      box.max[k] = Math.max(box.max[k], part.pivot[k] + reach);
+    }
+  }
+  return box;
+}
 
 describe('vendored aircraft models (contract v2)', () => {
   it('builds the regional types of PR 5 from FlightGear with their parts, lights and notes', () => {
@@ -300,7 +319,9 @@ describe('vendored aircraft models (contract v2)', () => {
       const list = vertices(l);
       const where = `${l.icao} ${l.level}`;
       if (l.entry.gear === 'model') {
-        const wheels = list.filter(v => v.surface === SURFACE.tyre);
+        // PR 6: a helicopter stands on its skids (SURFACE.gear), not on tyres.
+        const helicopter = AIRCRAFT_TYPES[l.icao].family === 'helicopter';
+        const wheels = list.filter(v => v.surface === (helicopter ? SURFACE.gear : SURFACE.tyre));
         expect(wheels.length, where).toBeGreaterThan(0);
         const low = boxOf(wheels).min[2];
         expect(low, where).toBeGreaterThanOrEqual(-0.005);
@@ -340,7 +361,7 @@ describe('vendored aircraft models (contract v2)', () => {
     for (const l of hero) {
       const spec = AIRCRAFT_TYPES[l.icao];
       const { dims } = l.entry;
-      const box = boxOf(vertices(l));
+      const box = sweptBoxOf(l);
       expect(Math.abs(box.max[1] - box.min[1] - dims.lengthM), l.icao).toBeLessThan(0.05);
       expect(Math.abs(box.max[0] - box.min[0] - dims.spanM), l.icao).toBeLessThan(0.05);
       expect(Math.abs(box.max[2] - dims.heightM), l.icao).toBeLessThan(0.05);

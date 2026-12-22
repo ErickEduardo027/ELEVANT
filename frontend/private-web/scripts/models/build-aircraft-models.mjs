@@ -44,7 +44,7 @@ import { writeModelGlb } from './lib/glb.mjs';
 import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib/legacy.mjs';
 import { LEVEL_LIMITS, buildLevels } from './lib/levels.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
-import { SURFACE, ZONE, piecesBounds, triangleCount } from './lib/model.mjs';
+import { SURFACE, ZONE, piecesBounds, sweptBounds, triangleCount } from './lib/model.mjs';
 import { makePlugs } from './lib/plugs.mjs';
 import { checkPoses } from './lib/poses.mjs';
 import { entrySources, levelChanges, noticeMarkdown, sourceMarkdown } from './lib/notices.mjs';
@@ -212,6 +212,37 @@ export function pitchFgModel(read, degrees) {
 }
 
 /**
+ * Modelos 3D v2 (PR 6): a FlightGear model stretched along its length by `factor` about y = 0, its spinning parts
+ * whole (each moves with its pivot, so a rotor stays round): for a helicopter whose airframe is shorter than its type
+ * while its rotor and height are not (the EC135's, 2.3 % short from the tail to the rotor's tip and 13 % tall at the
+ * fin, so that a uniform fit would make it taller still). The lights' beams turn with the stretch. A part that is not
+ * spinning stops it: its turns would no longer be rigid. The same model at 1.
+ */
+export function stretchFgModel(read, factor) {
+  if (factor === undefined || factor === 1) return read;
+  if (!Number.isFinite(factor) || factor < 0.9 || factor > 1.1) throw new Error(`the recipe's stretch ${factor} is not small`);
+  const chains = read.parts.filter(part => part.driver !== 'spin').map(part => part.name);
+  if (chains.length > 0) throw new Error(`stretch: the parts ${chains.join(', ')} would not stay rigid`);
+  const shiftOf = new Map(read.parts.map(part => [part.id, part.pivot[1] * (factor - 1)]));
+  const pieces = read.pieces.map(piece => {
+    const p = Float32Array.from(piece.positions);
+    const shift = shiftOf.get(piece.part);
+    for (let i = 1; i < p.length; i += 3) p[i] = shift === undefined ? p[i] * factor : p[i] + shift;
+    return { ...piece, positions: p };
+  });
+  const parts = read.parts.map(part => ({ ...part, pivot: [part.pivot[0], round(part.pivot[1] * factor, 6), part.pivot[2]] }));
+  const lights = read.lights.map(light => {
+    const shift = shiftOf.get(light.part);
+    const pos = [light.pos[0], round(shift === undefined ? light.pos[1] * factor : light.pos[1] + shift, 6), light.pos[2]];
+    if (!light.dir || shift !== undefined) return { ...light, pos };
+    const dir = [light.dir[0], light.dir[1] * factor, light.dir[2]];
+    const length = Math.hypot(...dir);
+    return { ...light, pos, dir: dir.map(v => round(v / length, 7) + 0) };
+  });
+  return { ...read, pieces, parts, lights };
+}
+
+/**
  * A FlightGear model shortened by the recipe's `cuts` ([{ fromM, lengthM, wing: 'behind' | 'ahead' }], fromM metres
  * from the nose to the cut's forward face): each takes out a slab of fuselage of constant section, lengthM long, as a
  * shorter sibling lacks it (the 737-700 from the 737-800). Within the fuselage band (|x| up to 1.2 times its
@@ -289,10 +320,11 @@ function cutNote({ fromM, lengthM, pieces }) {
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  // Modelos 3D v2 (PR 6): some pieces resized about a point (recipe.resize), the whole model pitched
-  // (recipe.pitchDeg) after its scale and before the cuts.
+  // Modelos 3D v2 (PR 6), after the scale and before the cuts, in this order: some pieces resized about a point
+  // (recipe.resize), the whole model pitched (recipe.pitchDeg) and stretched along its length with its spinning parts
+  // whole (recipe.stretch).
   const sized = resizeFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.resize);
-  const pitched = pitchFgModel(sized.read, recipe.pitchDeg ?? 0);
+  const pitched = stretchFgModel(pitchFgModel(sized.read, recipe.pitchDeg ?? 0), recipe.stretch?.factor);
   const { read, taken } = cutFgModel(pitched, recipe.cuts);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
   // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
@@ -300,7 +332,7 @@ function fgModel(recipe, spec, sources) {
     pieces: read.pieces.filter(piece => piece.keep !== false), parts: read.parts, lights: read.lights,
   });
   const kept = plugged.pieces;
-  const box = piecesBounds(kept);
+  const box = sweptBounds(kept, plugged.parts);
   const isGear = piece => piece.surface === SURFACE.tyre || piece.surface === SURFACE.gear;
   const wheels = kept.filter(isGear);
   // Modelos 3D v2 (PR 5): adjustments of a source to its type (lib/recipes.mjs), in this order:
@@ -387,6 +419,11 @@ function fgModel(recipe, spec, sources) {
     log: [
       ...recipe.sources.filter(source => source.note).map(source => source.note),
       ...(recipe.panes ?? []).map(rule => `${rule.note}.`),
+      // Modelos 3D v2 (PR 6): the files the recipe rescales (recipe.rescale), and the islands split off into pieces of their own (recipe.splits).
+      ...(recipe.rescale ?? []).map(item => `Escaladas ×${decimal(item.factor, 2)} las piezas de ${item.label} `
+        + `sobre su centro: ${item.why}.`),
+      ...(read.splits ?? []).map(({ as, triangles }) => `Separados en la pieza ${as} ${integer(triangles)} triángulos `
+        + `que la fuente modela dentro de otros objetos: ${recipe.splits.find(rule => rule.as === as).why}.`),
       ...curationNotes({ stats: read.curation.stats }),
       ...sized.resized.map(rule => `${rule.note} Escaladas × ${decimal(rule.scale, 2)} alrededor de `
         + `(${rule.aboutM.map(v => decimal(v, 2)).join('; ')}) m, con sus partes: ${rule.pieces.join(', ')}.`),
@@ -538,7 +575,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const extrasErrors = validateModelExtras(probe, { type: icao, level: 'l2' });
   if (extrasErrors.length > 0) throw new Error(`${icao}: asset.extras.occ breaks the contract: ${extrasErrors.join('; ')}`);
   const extrasBytes = Math.ceil(Buffer.byteLength(JSON.stringify(probe)) / 1024) * 1024 + 1024;
-  const box = piecesBounds(pieces);
+  const box = sweptBounds(pieces, model.parts);
   const levels = await buildLevels(pieces, {
     fuselageDiameterM: spec.fuselageDiaM, lengthM: box.max[1] - box.min[1], workers, extrasBytes,
     withHero: recipe.hero !== false,
@@ -616,6 +653,10 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     ...(recipe.pitchDeg
       ? [`Girado todo el modelo ${decimal(Math.abs(recipe.pitchDeg), 2)}° con el morro hacia ${recipe.pitchDeg < 0 ? 'abajo' : 'arriba'} `
         + `(forma, partes y luces por igual): ${recipe.pitchWhy}.`]
+      : []),
+    ...(recipe.stretch
+      ? [`Estirado a lo largo ×${decimal(recipe.stretch.factor, 3)}, con los rotores enteros (cada uno se mueve con su eje): `
+        + `${recipe.stretch.why}.`]
       : []),
     // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
     ...((recipe.scale ?? 1) !== 1

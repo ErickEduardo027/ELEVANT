@@ -6,7 +6,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
 import {
-  addAnimations, addedLights, layeredResolver, objectLights, placeOf, readFgModel, skipAnimations,
+  addAnimations, addedLights, layeredResolver, objectLights, placeOf, readFgModel, rescalePieces, skipAnimations,
+  splitPieces,
 } from './fgsource.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
@@ -343,5 +344,44 @@ describe('a donor\'s piece fitted onto another wing (placeOf, a source\'s placeM
     const keptOf = model => model.pieces.filter(p => p.keep !== false).map(p => [p.name, Array.from(p.positions)]);
     expect(keptOf(placed)).toEqual(keptOf(moved));
     expect(placed.parts).toEqual(moved.parts);
+  });
+});
+
+describe('islands split off into pieces of their own (splitPieces, recipe.splits)', () => {
+  // A body triangle above, and two skid triangles below sharing a corner: one island.
+  const body = createPiece({
+    name: 'fuselage_0', path: 'grp/fuselage_0',
+    positions: [0, 0, 1, 1, 0, 1, 0, 1, 1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 2, -1.2],
+    indices: [0, 1, 2, 3, 4, 5, 3, 5, 6],
+  });
+  const rule = { match: /^fuselage_/, as: 'Skids', box: { min: [-2, -2, -2], max: [2, 3, 0] }, why: 'test' };
+
+  it('moves the islands wholly inside the box, keeping the material and the stack', () => {
+    const { pieces, stacks, moved } = splitPieces({ splits: [rule] }, [body], [['stack']]);
+    expect(pieces.map(piece => [piece.name, piece.path, piece.indices.length / 3]))
+      .toEqual([['fuselage_0', 'grp/fuselage_0', 1], ['Skids', 'grp/Skids', 2]]);
+    expect(Array.from(pieces[1].positions)).toEqual([-1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 2, Math.fround(-1.2)]);
+    expect(stacks).toEqual([['stack'], ['stack']]);
+    expect(moved).toEqual([{ as: 'Skids', triangles: 2 }]);
+  });
+
+  it('leaves an island that crosses the box and refuses a rule that moves nothing', () => {
+    expect(() => splitPieces({ splits: [{ ...rule, box: { min: [-2, -2, -2], max: [2, 1.5, 0] } }] }, [body], [[]]))
+      .toThrow(/no island lies in its box/);
+    expect(splitPieces({}, [body], [[]]).pieces).toEqual([body]);
+  });
+});
+
+describe('the pieces of a file rescaled about a centre (rescalePieces, recipe.rescale)', () => {
+  it('scales the pieces of the matching files only, and refuses a rule no piece matches', () => {
+    const tail = createPiece({ name: 'blade', source: 'Models/TailRotor/blade.ac', positions: [1, 2, 3, 3, 2, 1, 1, 1, 1],
+      indices: [0, 1, 2] });
+    const body = createPiece({ name: 'body', source: 'Models/body.ac', positions: [1, 2, 3, 3, 2, 1, 1, 1, 1],
+      indices: [0, 1, 2] });
+    const rule = { file: /^Models\/TailRotor\//, factor: 0.5, center: [1, 1, 1] };
+    const [scaled, same] = rescalePieces({ rescale: [rule] }, [tail, body]);
+    expect(Array.from(scaled.positions)).toEqual([1, 1.5, 2, 2, 1.5, 1, 1, 1, 1]);
+    expect(same).toBe(body);
+    expect(() => rescalePieces({ rescale: [rule] }, [body])).toThrow(/no piece comes from it/);
   });
 });

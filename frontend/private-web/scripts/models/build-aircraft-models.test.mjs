@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { cutFgModel, pitchFgModel, resizeFgModel, scaleFgModel } from './build-aircraft-models.mjs';
+import {
+  cutFgModel, pitchFgModel, resizeFgModel, scaleFgModel, stretchFgModel,
+} from './build-aircraft-models.mjs';
 import { createPiece } from './lib/model.mjs';
 
 describe('a FlightGear model scaled whole (scaleFgModel, recipe.scale)', () => {
@@ -142,5 +144,37 @@ describe('a FlightGear model pitched whole (pitchFgModel, recipe.pitchDeg)', () 
     const model = read();
     expect(pitchFgModel(model, 0)).toBe(model);
     expect(() => pitchFgModel(model, 12)).toThrow(/not small/);
+  });
+});
+
+describe('a FlightGear model stretched along its length (stretchFgModel, recipe.stretch)', () => {
+  const read = () => ({
+    pieces: [
+      createPiece({ name: 'Boom', positions: [0, -10, 0, 0, 2, 0, 1, 0, 0], indices: [0, 1, 2] }),
+      createPiece({ name: 'Blades', part: 1, positions: [0, 1, 2, 0, -7, 2, 4, -3, 2], indices: [0, 1, 2] }),
+    ],
+    parts: [{ id: 1, name: 'Blades', driver: 'spin', kind: 'rotor', pivot: [0, -3, 2], axis: [0, 0, 1] }],
+    lights: [{ kind: 'taxi', pos: [0, 2, 0], dir: [0, 1, -1], part: 0 }, { kind: 'beacon-top', pos: [0, -3, 3], part: 1 }],
+    errors: [],
+  });
+
+  it('stretches the airframe about y = 0 and moves each spinning part whole with its pivot', () => {
+    const stretched = stretchFgModel(read(), 1.1);
+    expect(Array.from(stretched.pieces[0].positions)).toEqual([0, -11, 0, 0, Math.fround(2.2), 0, 1, 0, 0]);
+    expect(Array.from(stretched.pieces[1].positions).map(v => Number(v.toFixed(5))))
+      .toEqual([0, 0.7, 2, 0, -7.3, 2, 4, -3.3, 2]);
+    expect(stretched.parts[0].pivot).toEqual([0, -3.3, 2]);
+    expect(stretched.lights[0].pos).toEqual([0, 2.2, 0]);
+    expect(stretched.lights[0].dir.map(v => Number(v.toFixed(5)))).toEqual([0, 0.73994, -0.67267]);
+    expect(stretched.lights[1].pos).toEqual([0, -3.3, 3]);
+  });
+
+  it('leaves the model as it is at 1, and refuses a big stretch or a part that is not spinning', () => {
+    const model = read();
+    expect(stretchFgModel(model, 1)).toBe(model);
+    expect(stretchFgModel(model, undefined)).toBe(model);
+    expect(() => stretchFgModel(model, 1.5)).toThrow(/not small/);
+    expect(() => stretchFgModel({ ...model, parts: [{ id: 2, name: 'Door', driver: 'gear', chain: [] }] }, 1.05))
+      .toThrow(/Door would not stay rigid/);
   });
 });

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FRAMES, SURFACE, ZONE, acToApp, acToFg, animationErrors, assertPiece, createAnimation, createPiece, dropPiece,
-  fgToApp, isUnder, keepPiece, pieceErrors, piecesBounds, transformPositions, triangleCount,
+  fgToApp, isUnder, keepPiece, pieceErrors, piecesBounds, sweptBounds, transformPositions, triangleCount,
 } from './model.mjs';
 
 const det = ([[a, b, c], [d, e, f], [g, h, k]]) => a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g);
@@ -89,5 +89,19 @@ describe('the common format of the model pipeline v2', () => {
     expect(() => createAnimation({ type: 'rotate', axis: [0, 0, 2], xml: 'a.xml' })).toThrow(/axis is not a unit vector/);
     expect(animationErrors({ ...animation, table: [[0, 1, 2]], order: -1 }))
       .toEqual(['table is not a list of [input, output]', 'order is not a position']);
+  });
+});
+
+describe('the bounds with the disc a main rotor sweeps (sweptBounds)', () => {
+  it('reaches the rotor\'s radius all around its pivot, and is piecesBounds without a rotor', () => {
+    const body = createPiece({ name: 'body', positions: [-1, -6, 0, 1, 2, 0, 0, 0, 2], indices: [0, 1, 2] });
+    // Three blades 5 m long about (0, -1, 2), one of them forward: at rest they reach neither the span nor the nose.
+    const blades = createPiece({ name: 'blades', part: 1,
+      positions: [0, 4, 2, -4.33, -3.5, 2, 4.33, -3.5, 2], indices: [0, 1, 2] });
+    const rotor = { id: 1, driver: 'spin', kind: 'rotor', pivot: [0, -1, 2], axis: [0, 0, 1] };
+    const box = sweptBounds([body, blades], [rotor]);
+    expect(box.min.map(v => Number(v.toFixed(3)))).toEqual([-5, -6, 0]);
+    expect(box.max.map(v => Number(v.toFixed(3)))).toEqual([5, 4, 2]);
+    expect(sweptBounds([body, blades], [{ ...rotor, kind: 'tail-rotor' }])).toEqual(piecesBounds([body, blades]));
   });
 });

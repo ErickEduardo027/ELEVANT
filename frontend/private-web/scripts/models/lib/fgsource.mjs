@@ -216,6 +216,122 @@ export function skipAnimations(recipe, animations, stacks) {
 }
 
 /**
+ * Modelos 3D v2 (PR 6): the pieces with the islands the recipe splits off (`splits`: [{ match, as, box: { min, max },
+ * why }]), for a part the source modelled inside another object: the AS350's skids and cross tubes are islands of its
+ * fuselage objects. An island (triangles joined by shared corners) of a piece `match` names whose bounds lie wholly in
+ * `box` (the app's frame, metres, before any fit) becomes a piece of its own named `as`, with the piece's material,
+ * flags and stack; the rules run in order. Returns { pieces, stacks, moved: [{ as, triangles }] }; throws for a rule
+ * that moves nothing.
+ */
+export function splitPieces(recipe, pieces, stacks) {
+  const moved = [];
+  let current = { pieces, stacks };
+  for (const rule of recipe.splits ?? []) {
+    const { triangles, ...next } = splitOff(rule, current.pieces, current.stacks);
+    if (triangles === 0) throw new Error(`fgsource: the recipe splits off ${rule.as}, but no island lies in its box`);
+    moved.push({ as: rule.as, triangles });
+    current = next;
+  }
+  return { ...current, moved };
+}
+
+// One rule of splitPieces, in order: the rules after it see its pieces.
+function splitOff({ match, box, as }, pieces, stacks) {
+  const outPieces = [];
+  const outStacks = [];
+  let triangles = 0;
+  pieces.forEach((piece, i) => {
+    if (!nameMatches(piece, match)) {
+      outPieces.push(piece);
+      outStacks.push(stacks[i]);
+      return;
+    }
+    const { positions, indices } = piece;
+    const vertices = positions.length / 3;
+    const parent = Uint32Array.from({ length: vertices }, (_, v) => v);
+    const find = v => {
+      let root = v;
+      while (parent[root] !== root) root = parent[root];
+      while (parent[v] !== root) [parent[v], v] = [root, parent[v]];
+      return root;
+    };
+    const join = (a, b) => {
+      const ra = find(a);
+      const rb = find(b);
+      if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+    };
+    const corner = new Map();
+    for (let v = 0; v < vertices; v += 1) {
+      const key = `${positions[v * 3]} ${positions[v * 3 + 1]} ${positions[v * 3 + 2]}`;
+      if (corner.has(key)) join(v, corner.get(key));
+      else corner.set(key, v);
+    }
+    for (let t = 0; t < indices.length; t += 3) {
+      join(indices[t], indices[t + 1]);
+      join(indices[t], indices[t + 2]);
+    }
+    const inside = new Map();
+    for (let v = 0; v < vertices; v += 1) {
+      const root = find(v);
+      const ok = [0, 1, 2].every(a => positions[v * 3 + a] >= box.min[a] && positions[v * 3 + a] <= box.max[a]);
+      inside.set(root, (inside.get(root) ?? true) && ok);
+    }
+    const halves = [[], []];
+    for (let t = 0; t < indices.length; t += 3) {
+      halves[inside.get(find(indices[t])) ? 1 : 0].push(indices[t], indices[t + 1], indices[t + 2]);
+    }
+    const pieceOf = (list, extra) => {
+      const map = new Map();
+      const pos = [];
+      const idx = list.map(v => {
+        if (!map.has(v)) {
+          map.set(v, map.size);
+          pos.push(positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]);
+        }
+        return map.get(v);
+      });
+      return { ...piece, ...extra, positions: Float32Array.from(pos), indices: Uint32Array.from(idx) };
+    };
+    if (halves[1].length === 0) {
+      outPieces.push(piece);
+      outStacks.push(stacks[i]);
+      return;
+    }
+    triangles += halves[1].length / 3;
+    if (halves[0].length > 0) {
+      outPieces.push(pieceOf(halves[0], {}));
+      outStacks.push(stacks[i]);
+    }
+    const parentPath = piece.path.split('/').slice(0, -1);
+    outPieces.push(pieceOf(halves[1], { name: as, path: [...parentPath, as].join('/') }));
+    outStacks.push(stacks[i]);
+  });
+  return { pieces: outPieces, stacks: outStacks, triangles };
+}
+
+/**
+ * Modelos 3D v2 (PR 6): the pieces of the files the recipe rescales (`rescale`: [{ file, factor, center, why }]), for a
+ * static <scale> animation the parts cannot hold: the AS350 draws its tail rotor (TailRotor/*.ac) at 0.76 by an
+ * <overlay> of its include. Every piece whose source file `file` (a RegExp) matches is scaled by `factor` about
+ * `center` (the app's frame, metres, before any fit); throws for a rule no piece matches.
+ */
+export function rescalePieces(recipe, pieces) {
+  const rules = recipe.rescale ?? [];
+  if (rules.length === 0) return pieces;
+  const used = new Set();
+  const out = pieces.map(piece => {
+    const rule = rules.find(item => item.file.test(piece.source));
+    if (!rule) return piece;
+    used.add(rule);
+    const { center, factor } = rule;
+    return { ...piece, positions: Float32Array.from(piece.positions, (v, k) => center[k % 3] + (v - center[k % 3]) * factor) };
+  });
+  const unused = rules.filter(rule => !used.has(rule)).map(rule => String(rule.file));
+  if (unused.length > 0) throw new Error(`fgsource: the recipe rescales ${unused.join(', ')}, but no piece comes from it`);
+  return out;
+}
+
+/**
  * A FlightGear recipe's model: `{ pieces (classified, posed at rest, with their parts; dropped ones keep: false with
  * their reason), parts, lights, curation (lib/curate.mjs result without its pieces), report (lib/parts.mjs), lightReport,
  * errors }`. Several sources are joined in the order of the recipe (their parts and lights from the first only); a source
@@ -242,8 +358,9 @@ export function readFgModel(recipe, sources) {
     all.push(piece);
     allStacks.push(allStacks[of]);
   }
-  const extended = addAnimations(recipe, all, animations, skipAnimations(recipe, animations, allStacks));
-  const curation = curate(all, recipe);
+  const split = splitPieces(recipe, rescalePieces(recipe, all), skipAnimations(recipe, animations, allStacks));
+  const extended = addAnimations(recipe, split.pieces, animations, split.stacks);
+  const curation = curate(split.pieces, recipe);
   const classified = classifyPieces(curation.pieces, { fuselage: curation.fuselage, overrides: recipe.overrides ?? [] });
   // The lights are found first so that buildParts poses them with the pieces: each light's whole stack, placed as the
   // pieces' are, gets the static pose those pieces get and rides the part whose chain is its own.
@@ -281,6 +398,7 @@ export function readFgModel(recipe, sources) {
     parts: built.parts,
     lights,
     curation: curationStats,
+    splits: split.moved,
     report: built.report,
     lightReport: { dropped: found.dropped, unclassified: found.unclassified, details: kept.map(k => k.detail) },
     errors: built.errors,
