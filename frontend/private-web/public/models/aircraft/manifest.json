@@ -822,16 +822,16 @@
       "files": {
         "l1": {
           "bytes": 404700,
-          "file": "l1.634da3a331c9.glb",
-          "sha256": "634da3a331c92912d6a7e001c180ed3db25bc84a9a480ff0d2a4e66393622029",
+          "file": "l1.dc9d6313216d.glb",
+          "sha256": "dc9d6313216d411504d76984ccd757700cc230b2e303996108c66f3c6484a146",
           "triangles": 14740,
           "vertices": 19625
         },
         "l2": {
           "bytes": 942740,
-          "file": "l2.ff1221fa93cf.glb",
+          "file": "l2.dc6267ca1948.glb",
           "primitives": 1,
-          "sha256": "ff1221fa93cf703862332271a5aec8fc6520049eb7032558881d729820baa78b",
+          "sha256": "dc6267ca1948a7c9e6806d18e14460f515d58fee7ad90ed28c9ac80a2e7185c0",
           "triangles": 35479,
           "vertices": 45475
         }
@@ -939,19 +939,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 368592,
-          "file": "l1.068846c0d29a.glb",
-          "sha256": "068846c0d29a5283bdf682779589134c94246af7ccfd20586193229379027109",
-          "triangles": 19948,
-          "vertices": 15284
+          "bytes": 367472,
+          "file": "l1.afcb6b801c73.glb",
+          "sha256": "afcb6b801c739468e072cdd5df48d7936e2d3180dcd725db60b92c8d2b180576",
+          "triangles": 19975,
+          "vertices": 15204
         },
         "l2": {
-          "bytes": 976760,
-          "file": "l2.754e3d8b49da.glb",
+          "bytes": 876260,
+          "file": "l2.422698d4ecd3.glb",
           "primitives": 1,
-          "sha256": "754e3d8b49dacfc04cd6828e91c338844a33822163f5fe24b14c48319bbe19cd",
-          "triangles": 52971,
-          "vertices": 40912
+          "sha256": "422698d4ecd38c7f896d9849feee249c287004910bde8e5dae820d98c8340dd5",
+          "triangles": 48160,
+          "vertices": 36435
         }
       },
       "gear": "model",
@@ -1824,17 +1824,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 384508,
-          "file": "l1.b8ed8b6c8bea.glb",
-          "sha256": "b8ed8b6c8bea0daa9a8e9cbc68c36e63e1181c49d26e66c10f44bd2151af8e5a",
+          "bytes": 384264,
+          "file": "l1.d6047c1769db.glb",
+          "sha256": "d6047c1769db816f8d060d4c526601566fe4e09c7c6c5123d172a5ab8ad212cf",
           "triangles": 19992,
-          "vertices": 16363
+          "vertices": 16348
         },
         "l2": {
-          "bytes": 575576,
-          "file": "l2.30f893afd6ff.glb",
+          "bytes": 575572,
+          "file": "l2.921e30244604.glb",
           "primitives": 1,
-          "sha256": "30f893afd6ff17977051866484cc93c1ec50c03cb548fa3d8ed5842562ab2fbf",
+          "sha256": "921e30244604f8588e920323ef81c0059553741eb9e5b9822dc8e154f4f4d79b",
           "triangles": 30346,
           "vertices": 24422
         }
@@ -2172,17 +2172,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 395436,
-          "file": "l1.06062397675d.glb",
-          "sha256": "06062397675d33faee610fc04c734c58ca3d972b1d5a5f15c0cb86c529405e60",
+          "bytes": 395432,
+          "file": "l1.d306d2b51ae4.glb",
+          "sha256": "d306d2b51ae42dbd639e4a3e41239547d76579d7551f77ba073b7a0d8c1f8485",
           "triangles": 19995,
           "vertices": 17054
         },
         "l2": {
-          "bytes": 520512,
-          "file": "l2.a4db23030302.glb",
+          "bytes": 520508,
+          "file": "l2.798cd3b3d7d6.glb",
           "primitives": 1,
-          "sha256": "a4db2303030262cb5e9dd540e49beacc8d333acf95b9585d6d49830a77af6b44",
+          "sha256": "798cd3b3d7d6bf33659fcbd08c9a90a38358bcb2717b603017fda30c1d7d5ff1",
           "triangles": 27073,
           "vertices": 22217
         }
@@ -2233,8 +2233,8 @@
       "files": {
         "l1": {
           "bytes": 399224,
-          "file": "l1.46a543577c8e.glb",
-          "sha256": "46a543577c8e4588bdb3869f6d4c1e0770a54406d0025cd9ae5889e7bc29d621",
+          "file": "l1.147062954e03.glb",
+          "sha256": "147062954e036088af24ecddbcba06913c240b62ca46cd9f37765ff015795502",
           "triangles": 14352,
           "vertices": 19272
         }
@@ -2285,5 +2285,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 57285092
+  "totalBytes": 57183216
 }

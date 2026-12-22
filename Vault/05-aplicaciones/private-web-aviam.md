@@ -3508,14 +3508,14 @@ la CSP ni el runtime.
 
 | Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
 | --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 960 084 | 2 (1 gira) | 8 | modelo (fijo) | no |
-| B350 | FGMEMBERS/KingAir-350 (alfa) | GPL-2.0-or-later | 19 948 | 52 971 | 1 345 352 | 10 (2 giran) | 10 | modelo | no |
+| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 959 836 | 2 (1 gira) | 8 | modelo (fijo) | no |
+| B350 | FGMEMBERS/KingAir-350 (alfa) | GPL-2.0-or-later | 19 975 | 48 160 | 1 243 732 | 10 (2 giran) | 10 | modelo | no |
 | GLF5 | FGMEMBERS/GulfstreamG550 | GPL-2.0-only | 14 352 | — | 399 224 | 13 (4 giran) | 8 | modelo | sí |
 | AS50 | FGMEMBERS/AS350 (FGUK) | GPL-2.0-only | 14 740 | 35 479 | 1 347 440 | 2 (2 giran) | 4 | modelo (patines) | no |
-| EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 948 | 3 (3 giran) | 7 | modelo (patines) | no |
+| EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 940 | 3 (3 giran) | 7 | modelo (patines) | no |
 
-- **Peso.** Los cinco suman 4 968 048 B; el manifiesto (29 tipos con los del
-  lote 1) queda en 40 750 780 B, dentro de los 80 MiB.
+- **Peso.** Los cinco suman 4 866 172 B; el manifiesto (29 tipos con los del
+  lote 1) queda en 40 648 904 B, dentro de los 80 MiB.
 - **Aviación general y ejecutivos.** El C172 es el de c172p-team sin
   interior, con tren fijo y la hélice de dos palas que gira. El B350 es el
   King Air 350 de FGMEMBERS, en estado alfa, con tren, compuertas animadas
@@ -3537,10 +3537,24 @@ la CSP ni el runtime.
   pruebas: `pitchDeg`, `stretch`, `splits`, `rescale`, `skipAnimations` y
   `poses.fixedGear`; además `sweptBounds` para los helicópteros y la lectura
   de `<!-->` como comentario, como hace expat.
-- **Pendiente.** Nada se revisó en una GPU real ni en las hojas del
-  laboratorio. El fuselaje del GLF5 es el de pocos polígonos de su fuente. El
-  alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar. Las cajas
-  de `splits` del AS50 son medidas a mano.
+- **Revisión del laboratorio (22 de diciembre).** Las hojas de contacto
+  mostraron defectos, ya corregidos: de cerca, el C172, el AS50 y el EC35
+  dibujaban el avión procedural y no su modelo (las familias sin tubo
+  ignoraban el modelo del tipo; ahora lo dibujan con su tren y sus luces); la
+  marca de la deriva del EC35, combada y entera a un lado del eje, salía
+  espejada (en la deriva el lado del texto sale ahora de la normal de la
+  superficie); y los faros de aterrizaje del C172 y del EC35 traían conos de
+  120° y 170° de sus fuentes, que la receta deja en 40° (50° el de rodaje).
+  Los flaps del GLF5 se descolgaban del ala (la bisagra de su XML queda 5 m
+  por delante) y ahora bajan 35° sobre su borde de ataque. La deriva del GLF5,
+  el estabilizador y las hélices del B350, los flaps del B350 y del C172 y la
+  cola del AS50 tomaban el color de otra pieza. El B350 ya no lleva los
+  asientos de la cabina. La hoja acerca y recorta los tipos de menos de 20 m.
+- **Pendiente.** Nada se revisó en una GPU real. El fuselaje del GLF5 es el
+  de pocos polígonos de su fuente. El nombre de la aerolínea queda en parte
+  bajo las ventanillas del C172 y del B350.
+  El alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar. Las
+  cajas de `splits` del AS50 son medidas a mano.
 - **Estado.** Cada tipo se construyó dos veces con los mismos bytes
   (`--check-determinism`) y `--check-published` reconstruye los 29 tipos con
   los mismos bytes; pruebas de `scripts/models` y

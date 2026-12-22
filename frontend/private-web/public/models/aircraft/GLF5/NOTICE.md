@@ -18,6 +18,8 @@ Es un **modelo sustituto**: el G550 de FlightGear dibuja el Gulfstream V, de la 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
+- 2026-12-19: Separados en la pieza RHFlap0 140 triángulos que la fuente modela dentro de otros objetos: el flap interior derecho, que la fuente nombra como el izquierdo (LHFlap0).
+- 2026-12-19: Separados en la pieza LHFlap0 103 triángulos que la fuente modela dentro de otros objetos: el flap interior izquierdo con su canto, que la fuente nombra «object».
 - 2026-12-19: Quitadas 31 piezas excluidas por la receta (2104 triángulos): landing_cone_r, landing_cone_l, Beacon1, Cabin (2 piezas), Strobe1, Fdeck, disk, disk2, noselight2, noselight1, LndLight (2 piezas), Recog (2 piezas) y 16 piezas más.
 - 2026-12-19: Quitadas 43 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (6047 triángulos): Cabin.seats, cabin_0, cabin_1 (2 piezas), Panel, cabin.001, Seat.001, Glareshield_0, Glareshield_1, reverser.unlock, reverser.deploy, reverser.arm, placard y 30 piezas más.
 - 2026-12-19: Quitada 1 pieza repetida (4 triángulos): wings.
@@ -31,6 +33,13 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Añadida una animación que la fuente no tiene: la pata principal izquierda se pliega 5° más (90° en lugar de 85°) sobre la misma bisagra: con 85° quedaba hasta 8 cm por debajo de la raíz del ala de la fuente.
 - 2026-12-19: Añadida una animación que la fuente no tiene: la pata principal derecha se pliega 5° más (90° en lugar de 85°) sobre la misma bisagra: con 85° quedaba hasta 8 cm por debajo de la raíz del ala de la fuente.
 - 2026-12-19: Añadida una animación que la fuente no tiene: la compuerta del tren principal derecho se cierra 3° más (93° en lugar de 90°) sobre la misma bisagra: con 90° quedaba 4 cm fuera de la panza.
+- 2026-12-19: Añadida una animación que la fuente no tiene: el flap LHFlap0 baja 35° (el último punto de `<flaps>` de GulfstreamG550-set.xml) sobre el canto superior de su propio borde de ataque.
+- 2026-12-19: Añadida una animación que la fuente no tiene: el flap RHFlap0 baja 35° (el último punto de `<flaps>` de GulfstreamG550-set.xml) sobre el canto superior de su propio borde de ataque.
+- 2026-12-19: Añadida una animación que la fuente no tiene: el flap LHFlap1 baja 35° (el último punto de `<flaps>` de GulfstreamG550-set.xml) sobre el canto superior de su propio borde de ataque.
+- 2026-12-19: Añadida una animación que la fuente no tiene: el flap RHFlap1 baja 35° (el último punto de `<flaps>` de GulfstreamG550-set.xml) sobre el canto superior de su propio borde de ataque.
+- 2026-12-19: Sin las animaciones de LHFlap0: su XML gira el flap de 3 a 4° sobre una bisagra 5 m por delante de él y lo descolgaba del ala.
+- 2026-12-19: Sin las animaciones de LHFlap1: su XML gira el flap de 3 a 4° sobre una bisagra 5 m por delante de él y lo descolgaba del ala.
+- 2026-12-19: Sin las animaciones de RHFlap1: su XML gira el flap de 3 a 4° sobre una bisagra 5 m por delante de él y lo descolgaba del ala.
 - 2026-12-19: Girado todo el modelo 1,98° con el morro hacia abajo (forma, partes y luces por igual): con las ruedas principales en el suelo, la de morro de la fuente queda 0,44 m en el aire.
 - 2026-12-19: 8 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
@@ -41,7 +50,7 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 - Piezas: 138 en las fuentes, 63 en el modelo.
 - Triángulos de las piezas en las fuentes: 23 122.
-- `l1.46a543577c8e.glb` (l1): 14 352 triángulos, 19 272 vértices, 399 224 bytes.
+- `l1.147062954e03.glb` (l1): 14 352 triángulos, 19 272 vértices, 399 224 bytes.
 
 ## Lo que dibuja la app
 

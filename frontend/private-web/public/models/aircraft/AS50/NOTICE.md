@@ -19,6 +19,8 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Escaladas ×0,76 las piezas de Models/TailRotor/ sobre su centro: el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), que FlightGear aplica con una animación de escala que las partes no admiten.
 - 2026-12-19: Separados en la pieza Skids 5595 triángulos que la fuente modela dentro de otros objetos: los patines y sus travesaños, que van a la pieza del tren.
 - 2026-12-19: Separados en la pieza Interior 11 376 triángulos que la fuente modela dentro de otros objetos: la cabina (asientos, panel, consolas, piso y tapizado), mezclada con trozos del forro en esos objetos, que se quita como interior.
+- 2026-12-19: Separados en la pieza Tailplane 234 triángulos que la fuente modela dentro de otros objetos: el estabilizador, que la librea pinta como tal y no como fuselaje.
+- 2026-12-19: Separados en la pieza TailFin 212 triángulos que la fuente modela dentro de otros objetos: la deriva superior, que la librea pinta como tal y no como fuselaje.
 - 2026-12-19: Quitadas 6 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (3864 triángulos): blurred (2 piezas), propblur (2 piezas), propdisc (2 piezas).
 - 2026-12-19: Quitadas 10 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (11376 triángulos): Interior (10 piezas).
 - 2026-12-19: Quitada 1 pieza invisible (material transparente o nulo) (32 triángulos): mirrors_2.
@@ -36,10 +38,10 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 ## Curado y niveles
 
-- Piezas: 63 en las fuentes, 46 en el modelo.
+- Piezas: 65 en las fuentes, 48 en el modelo.
 - Triángulos de las piezas en las fuentes: 50 771.
-- `l2.ff1221fa93cf.glb` (l2): 35 479 triángulos, 45 475 vértices, 942 740 bytes.
-- `l1.634da3a331c9.glb` (l1): 14 740 triángulos, 19 625 vértices, 404 700 bytes.
+- `l2.dc6267ca1948.glb` (l2): 35 479 triángulos, 45 475 vértices, 942 740 bytes.
+- `l1.dc9d6313216d.glb` (l1): 14 740 triángulos, 19 625 vértices, 404 700 bytes.
 
 ## Lo que dibuja la app
 

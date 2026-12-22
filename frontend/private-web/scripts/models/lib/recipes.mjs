@@ -1090,7 +1090,9 @@ export const FG_RECIPES = Object.freeze({
     },
     // RembrandtLights.xml puts the navigation lights 0.6 m under the tailplane's end plates that carry them
     // (navlight_left, navlight_right): there instead.
-    lights: { drop: ['nav-left', 'nav-right'], objects: { navlight_left: 'nav-left', navlight_right: 'nav-right' } },
+    // Its landing light's Rembrandt cone is 170° (cutoff 85), a floodlight round the nose: the landing beam's 40°.
+    lights: { drop: ['nav-left', 'nav-right'], objects: { navlight_left: 'nav-left', navlight_right: 'nav-right' },
+      cone: { 'landing-nose': 40 } },
     gear: 'model',
     cabin: { source: 'tabla' },
   },
@@ -1106,8 +1108,20 @@ export const FG_RECIPES = Object.freeze({
       // islands within the cabin, inside the skin (|x| 0.93 m), go.
       match: /^fuselage_([1-5]|8|9|1[015])$/, as: 'Interior', box: { min: [-0.9, 0.3, -0.3], max: [0.9, 3.45, 1.3] },
       why: 'la cabina (asientos, panel, consolas, piso y tapizado), mezclada con trozos del forro en esos objetos, que se quita como interior',
+    }, {
+      // The tail boom, its fins and its tailplane are one object: by height the livery's stripe ran over the tailplane
+      // and the fin stayed in the fuselage's colour.
+      match: 'fuselage_tail', as: 'Tailplane', box: { min: [-1.3, -5.1, 0.35], max: [1.3, -4.5, 0.5] },
+      why: 'el estabilizador, que la librea pinta como tal y no como fuselaje',
+    }, {
+      match: 'fuselage_tail', as: 'TailFin', box: { min: [-0.1, -7.5, 0.55], max: [0.1, -6.1, 2.05] },
+      why: 'la deriva superior, que la librea pinta como tal y no como fuselaje',
     }],
-    overrides: [{ match: 'Skids', surface: 'gear', zone: 'belly' }],
+    overrides: [
+      { match: 'Skids', surface: 'gear', zone: 'belly' },
+      { match: 'Tailplane', surface: 'paint', zone: 'stabiliser' },
+      { match: 'TailFin', surface: 'paint', zone: 'fin' },
+    ],
     // The tail rotor at the 0.76 of the <overlay> that includes it (AS350-Squirrel.xml:598-606), about its hub.
     rescale: [{
       file: /^Models\/TailRotor\//, label: 'Models/TailRotor/', factor: 0.76, center: [0.373, -6.1, 0.7],
@@ -1136,10 +1150,34 @@ export const FG_RECIPES = Object.freeze({
       // The cabin and flight deck shells inside the fuselage, and the engines' blurred fan discs.
       'Cabin', 'Fdeck', /^disk2?$/,
     ],
+    overrides: [
+      // The fin's skin hangs from the tailplane's groups (HStab/LHStab, HStab/RHStab): fin, not wing grey. The elevators
+      // meet over it: tailplane, or the fin's paint would take their roots.
+      { match: /^(LHStab|RHStab)$/, zone: 'fin' },
+      { match: /^([LR]Elebase|[LR]Helevator)$/, zone: 'stabiliser' },
+      // The legs' struts, dampers and arms are named for no gear, so they took the fuselage's paint.
+      { match: /^(F[LU]damper|frtshock|[LR]Hshock(\.001)?|[LR]HTarm[LU])$/, surface: 'gear', zone: 'belly' },
+      // The engines' intake lips, one named fuselage and the other wings; the right winglet's root (RF) is wing.
+      { match: /^(fuselage|wings)$/, surface: 'metal', zone: 'engine' },
+      { match: 'RF', surface: 'paint', zone: 'wing' },
+      { match: /^[LR]HFlap[01]$/, zone: 'wing' },
+    ],
     // The nose wheel stands 0.44 m above the ground with the main wheels on it (12.5 m behind): the model is pitched
     // nose down, as the evaluation measured.
     pitchDeg: -1.98,
     pitchWhy: 'con las ruedas principales en el suelo, la de morro de la fuente queda 0,44 m en el aire',
+    // The XML turns the flaps 3 to 6° about hinges 5 m ahead of them (the source's older coordinates): they sank whole up
+    // to 0.55 m under the wing. Their right inner flap is named LHFlap0 too, so it is split off by its side; each one turns
+    // 35° (the last <flaps> setting of the -set.xml) about the upper edge of its own nose.
+    splits: [
+      { match: 'LHFlap0', as: 'RHFlap0', box: { min: [3, -8, -2], max: [6, -5, 0] },
+        why: 'el flap interior derecho, que la fuente nombra como el izquierdo (LHFlap0)' },
+      { match: 'LHFlap0', as: 'LHFlap0', box: { min: [-6, -8, -2], max: [-3, -5, 0] },
+        why: 'el flap interior izquierdo con su canto, que la fuente nombra «object»' },
+    ],
+    skipAnimations: ['LHFlap0', 'LHFlap1', 'RHFlap1'].map(object => ({
+      object, why: 'su XML gira el flap de 3 a 4° sobre una bisagra 5 m por delante de él y lo descolgaba del ala',
+    })),
     // Folded 85° inward, the main legs hang up to 8 cm under the source's thin wing root: they fold 5° more, about the
     // same hinge (the right gear door, 4 cm out, 3° more).
     addAnimations: [
@@ -1156,6 +1194,15 @@ export const FG_RECIPES = Object.freeze({
         why: 'la compuerta del tren principal derecho se cierra 3° más (93° en lugar de 90°) sobre la misma bisagra: con '
           + '90° quedaba 4 cm fuera de la panza',
       },
+      ...[
+        ['LHFlap0', [-4.2, -6.26, -0.96], [2.2, 0.54, -0.04]], ['RHFlap0', [4.2, -6.26, -0.96], [2.2, -0.54, 0.04]],
+        ['LHFlap1', [-6.5, -6.82, -0.9], [2.35, 0.57, -0.07]], ['RHFlap1', [6.5, -6.82, -0.9], [2.35, -0.57, 0.07]],
+      ].map(([object, center, axis]) => ({
+        objects: [object], type: 'rotate', property: 'surface-positions/flap-pos-norm', table: [[0, 0], [1, 35]],
+        center, axis,
+        why: `el flap ${object} baja 35° (el último punto de \`<flaps>\` de GulfstreamG550-set.xml) sobre el canto superior de `
+          + 'su propio borde de ataque',
+      })),
     ],
     // The G550's wing (31.6 m) brought in to the GV's span from beyond the engines (2.9 m from the centre line), from
     // its trailing tip to its root's leading edge.
@@ -1179,7 +1226,18 @@ export const FG_RECIPES = Object.freeze({
     name: 'Beechcraft King Air 350',
     sources: [{ role: 'model', set: 'KingAir-350-set.xml', ...FGMEMBERS_KINGAIR }],
     // The propellers' blurred discs (fast and slow), FlightGear's stand-ins for the turning blades.
-    exclude: [/^(LH|RH)(Fast|Slow)prop$/],
+    // The cabin's seats (materials seat and seat.000) are named for nothing: Circle.005, Cube.002.
+    exclude: [/^(LH|RH)(Fast|Slow)prop$/, 'Circle.005', 'Cube.002'],
+    overrides: [
+      // Horstab reads as a fin and the elevators meet over the fin: the T-tail's plane is no fin, whatever its paint.
+      { match: /^(Horstab|Elevators(Left|Right))$/, zone: 'stabiliser' },
+      // The inner flaps end behind the nacelles, whose paint they would take: wing.
+      { match: /^Flap(s|strips)(Left|Right)$/, zone: 'wing' },
+      // The propellers' blades and cones lie where the wing does, and the legs' trunnions read as skin.
+      { match: /^Prop(Left|Right)$/, surface: 'fan', zone: 'rotor' },
+      { match: /^PropCone(Left|Right)$/, surface: 'metal', zone: 'engine' },
+      { match: /^Trunnion(Front|Left|Right)$/, surface: 'gear', zone: 'belly' },
+    ],
     // The four-bladed propellers spin with thruster/rpm, which SPIN_MAP does not read.
     driverMap: { 'engines/engine*/thruster/rpm': 'spin' },
     kinds: { PropLeft: 'propeller', PropRight: 'propeller' },
@@ -1241,7 +1299,13 @@ export const FG_RECIPES = Object.freeze({
         + 'las mismas rpm; el buje gira con las palas (Propeller)',
     }],
     // The main gear's spring steel legs are named for their wheels.
-    overrides: [{ match: /^(Left|Right)WheelStrut$|^NoseWheelStrut$/, surface: 'gear' }],
+    // The elevators meet at the tail cone, whose paint their roots would take: tailplane.
+    overrides: [
+      { match: /^(Left|Right)WheelStrut$|^NoseWheelStrut$/, surface: 'gear' },
+      { match: /^elevator(left|right|trim)$/, zone: 'stabiliser' },
+      // The flaps' roots reach the cabin's sides: wing.
+      { match: 'flaps', zone: 'wing' },
+    ],
     // The nose leg's oleo at the static stroke the evaluation measured (0.128 m: compression-norm × 0.30 m); the main
     // legs are spring steel, drawn unloaded.
     bake: { 'gear/gear[0]/compression-norm': 0.427 },
@@ -1255,7 +1319,9 @@ export const FG_RECIPES = Object.freeze({
       note: 'El ala del 172P, escalado al largo del 172S, mide más que la envergadura de este (11,00 m).',
     },
     // The beacon's light comes from its flash billboard, 1 m behind the lamp on the fin: it is placed on the lamp.
-    lights: { drop: ['beacon-top'], objects: { Beacon: 'beacon-top' } },
+    // The wing's landing and taxi lamps of Effects/lights spread 120° (spot-cutoff 60): their pools would light the
+    // apron 20 m round the aircraft by night; they take the cones of their kinds' beams (fglights.mjs: DEFAULT_BEAMS).
+    lights: { drop: ['beacon-top'], objects: { Beacon: 'beacon-top' }, cone: { 'landing-left': 40, taxi: 50 } },
     gear: 'model',
     cabin: { source: 'tabla' },
   },

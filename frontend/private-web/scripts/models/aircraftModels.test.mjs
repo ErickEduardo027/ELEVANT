@@ -226,6 +226,50 @@ describe('vendored aircraft models (contract v2)', () => {
     expect(notice('A388')).toContain('las seis ventanas de la cabina de mando');
   });
 
+  it('paints the fin of the PR 6 T-tails as a fin and their tailplane as a tailplane, whatever the source groups them in', () => {
+    // The G550's fin hangs from its HStab group and the King Air's Horstab is painted as its fin: by their names the
+    // fin came out in the wing grey and the tailplane in the fin's colour.
+    for (const icao of ['GLF5', 'B350']) {
+      for (const l of levels.filter(level => level.icao === icao)) {
+        const { fin, fuselage } = modelExtrasOf(l.json).frame;
+        const paint = vertices(l).filter(v => v.surface === SURFACE.paint && v.part === 0);
+        const mid = paint.filter(({ p }) => Math.abs(p[0]) < 0.3 && p[1] < fuselage.tailYM + 0.35 * l.entry.dims.lengthM
+          && p[2] > fin.rootZM + 0.2 && p[2] < fin.topZM - 0.6);
+        expect(mid.length, `${icao} ${l.level} fin`).toBeGreaterThan(4);
+        expect(mid.filter(v => ![ZONE_HINT.fin, ZONE_HINT.controlSurface].includes(v.zone)), `${icao} ${l.level} fin`)
+          .toEqual([]);
+        const plane = paint.filter(({ p }) => Math.abs(p[0]) > 0.6 && p[2] > fin.topZM - 0.6);
+        expect(plane.length, `${icao} ${l.level} tailplane`).toBeGreaterThan(4);
+        expect(new Set(plane.map(v => v.zone)), `${icao} ${l.level} tailplane`).toEqual(new Set([ZONE_HINT.stabiliser]));
+      }
+    }
+    // The G550's legs are gear, not painted as the fuselage.
+    const [glf5] = levels.filter(l => l.icao === 'GLF5');
+    const legs = modelExtrasOf(glf5.json).parts.filter(part => part.driver === 'gear').map(part => part.id);
+    const painted = vertices(glf5).filter(v => legs.includes(v.part) && v.surface === SURFACE.paint);
+    expect(new Set(painted.map(v => v.zone))).toEqual(new Set([ZONE_HINT.belly]));
+    expect(Math.min(...painted.map(v => Math.abs(v.p[0])))).toBeGreaterThan(3);
+    // Its flaps turn about their own noses (its XML's hinges lay 5 m ahead of them: they sank whole under the wing).
+    const flaps = modelExtrasOf(glf5.json).parts.filter(part => part.driver === 'flap');
+    expect(flaps).toHaveLength(4);
+    for (const { id, name, chain } of flaps) {
+      const own = vertices(glf5).filter(v => v.part === id);
+      const { min, max } = boxOf(own);
+      expect(chain, name).toHaveLength(1);
+      for (let k = 0; k < 3; k += 1) {
+        expect(chain[0].pivot[k], `${name} ${k}`).toBeGreaterThan(min[k] - 0.02);
+        expect(chain[0].pivot[k], `${name} ${k}`).toBeLessThan(max[k] + 0.02);
+      }
+      // Full flaps lower the trailing edge: a positive turn about +x.
+      const [, degrees] = chain[0].keys.at(-1);
+      expect(degrees * Math.sign(chain[0].axis[0]), name).toBeCloseTo(35, 3);
+      // Each side's flap is one part, none of it on the other wing.
+      expect(Math.sign(min[0]), name).toBe(Math.sign(max[0]));
+    }
+    // The King Air's cabin seats stay out.
+    expect(fs.readFileSync(path.join(MODELS, 'B350', 'NOTICE.md'), 'utf8')).toMatch(/Circle\.005|Cube\.002/);
+  });
+
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
     for (const names of [['EngineL', 'FANCOWL.L2_8 - De.004'], ['Intake.001', 'FANCOWL.L2_8 - De.001'],
       ['Nacelle', 'FANCOWL.L2_8 - Defaul'], ['LReverserTurbofan', 'Paint.004'], ['Reverser', 'DefaultWhite']]) {

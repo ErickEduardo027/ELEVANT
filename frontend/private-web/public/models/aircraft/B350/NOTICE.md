@@ -16,10 +16,10 @@ Modelo 3D del B350 (Beechcraft King Air 350) para los mapas del OCC de ELEVANT (
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 4 piezas excluidas por la receta (64 triángulos): LHFastprop, LHSlowprop, RHFastprop, RHSlowprop.
+- 2026-12-19: Quitadas 6 piezas excluidas por la receta (4880 triángulos): Circle.005, Cube.002, LHFastprop, LHSlowprop, RHFastprop, RHSlowprop.
 - 2026-12-19: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (6804 triángulos): interior (2 piezas).
 - 2026-12-19: Quitadas 3 piezas dentro del fuselaje, que no se ven desde fuera (4400 triángulos): Circle.000, Circle.001, Circle.003.
-- 2026-12-19: Quitados 14 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-19: Quitados 9 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
 - 2026-12-19: Escalado todo el modelo ×1,0075 (forma, partes y luces por igual) para que mida los 14,22 m de largo del tipo: la fuente mide 14,11 m.
 - 2026-12-19: El ala del modelo, escalado al largo del tipo, mide más que la envergadura del King Air 350 (17,65 m). Envergadura de 18,12 a 17,65 m: lo que queda a más de 3,35 m del eje se estira ×0,9586 hacia fuera, con sus partes y luces.
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
@@ -35,15 +35,15 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: 10 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 0,80 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 19 948 triángulos en una sola primitiva, con un error de 0,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 19 975 triángulos en una sola primitiva, con un error de 0,4 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
-- Piezas: 98 en las fuentes, 89 en el modelo.
+- Piezas: 98 en las fuentes, 87 en el modelo.
 - Triángulos de las piezas en las fuentes: 64 253.
-- `l2.754e3d8b49da.glb` (l2): 52 971 triángulos, 40 912 vértices, 976 760 bytes.
-- `l1.068846c0d29a.glb` (l1): 19 948 triángulos, 15 284 vértices, 368 592 bytes.
+- `l2.422698d4ecd3.glb` (l2): 48 160 triángulos, 36 435 vértices, 876 260 bytes.
+- `l1.afcb6b801c73.glb` (l1): 19 975 triángulos, 15 204 vértices, 367 472 bytes.
 
 ## Lo que dibuja la app
 

@@ -73,9 +73,12 @@ const POSES = Object.freeze([
 ]);
 
 // How many zoom levels the camera stays back from a type of `lengthM` (below the view's): the longer the aircraft, the
-// further back. PR 6: a type under 20 m (the light single, the King Air, the helicopters) comes up to 1.5 levels
-// nearer, so its model fills the picture as an airliner's does.
+// further back. PR 6: a type under 20 m (the light single, the King Air, the helicopters) comes as near as the map goes
+// (mapEngine.js: ENGINE_MAX_ZOOM, 19.5), and its pictures from above are cut to half the size (cutOf), so its model fills
+// them as an airliner's does.
 const backOf = lengthM => (lengthM < 20 ? Math.max(-1.5, Math.log2(lengthM / 20)) : Math.max(0, Math.log2(lengthM / 40)));
+
+const cutOf = lengthM => (lengthM < 20 ? { width: CUT.width / 2, height: CUT.height / 2 } : CUT);
 
 const shotsDir = testInfo => process.env.OCC_MODELS_SHOTS ?? path.join(testInfo.project.outputDir, 'models');
 const hexOf = (index, row) => `f0d1${(index * 3 + row).toString(16).padStart(2, '0')}`;
@@ -129,6 +132,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
       await mkdir(dir, { recursive: true });
       const length = manifest.aircraft[type]?.dims?.lengthM ?? 38;
       const back = backOf(length);
+      const cut = cutOf(length);
       const map = await openLab(page, `scene=airfield-3d-models&t=${NOON}`);
       await expect(map).toHaveAttribute('data-occ-3d', 'ready');
       await foldLegend(page);
@@ -154,8 +158,8 @@ test.describe('map lab 3D models of every type (M5)', () => {
           const file = path.join(dir, `${type}-${row + 1}-${view}.png`);
           await page.screenshot({
             path: file, style: 'nextjs-portal { display: none !important; }',
-            clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2,
-              width: CUT.width, height: CUT.height },
+            clip: { x: canvas.x + (canvas.width - cut.width) / 2, y: canvas.y + (canvas.height - cut.height) / 2,
+              width: cut.width, height: cut.height },
           });
           files.push(file);
         }
@@ -192,6 +196,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
         const at = await page.evaluate(id => window.__occMapLab.aircraftAt(id), `h:${hex}`);
         expect(at, `where ${hex} is`).not.toBeNull();
         expect(await page.evaluate(next => window.__occMapLab.setPartsOverride(next), override)).toBe(true);
+        const cut = view === 'low' ? CUT : cutOf(length);
         let liftPx = 0;
         if (view === 'low') {
           const placed = await page.evaluate(next => window.__occMapLab.lowSideView(next), {
@@ -219,8 +224,8 @@ test.describe('map lab 3D models of every type (M5)', () => {
         const file = path.join(dir, `${type}-parts-${pose}.png`);
         await page.screenshot({
           path: file, style: 'nextjs-portal { display: none !important; }',
-          clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2 - liftPx,
-            width: CUT.width, height: CUT.height },
+          clip: { x: canvas.x + (canvas.width - cut.width) / 2, y: canvas.y + (canvas.height - cut.height) / 2 - liftPx,
+            width: cut.width, height: cut.height },
         });
         files.push(file);
       }
