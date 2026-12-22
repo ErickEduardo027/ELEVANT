@@ -1,0 +1,58 @@
+{
+  "name": "Beechcraft King Air 350",
+  "proxy": false,
+  "licence": "GPL-2.0-or-later",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 14.22,
+    "spanM": 17.65,
+    "heightM": 4.63
+  },
+  "gear": "model",
+  "parts": 10,
+  "spinParts": 2,
+  "lights": 10,
+  "files": {
+    "l1": {
+      "file": "l1.068846c0d29a.glb",
+      "bytes": 368592,
+      "sha256": "068846c0d29a5283bdf682779589134c94246af7ccfd20586193229379027109",
+      "triangles": 19948,
+      "vertices": 15284
+    },
+    "l2": {
+      "file": "l2.754e3d8b49da.glb",
+      "bytes": 976760,
+      "sha256": "754e3d8b49dacfc04cd6828e91c338844a33822163f5fe24b14c48319bbe19cd",
+      "triangles": 52971,
+      "vertices": 40912,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "FGMEMBERS/KingAir-350",
+      "commit": "e13255f4c965b033b0d85dfe48490d942bd07f7c",
+      "files": [
+        "COPYING",
+        "KingAir-350-set.xml",
+        "Models/KingAir.ac",
+        "Models/KingAir.xml",
+        "Models/lights/Greennav.xml",
+        "Models/lights/Rednav.xml",
+        "Models/lights/beacon.xml",
+        "Models/lights/flash.xml",
+        "Models/lights/landinglight.xml",
+        "Models/lights/taxilight.xml",
+        "README.md"
+      ],
+      "licence": "GPL-2.0-or-later",
+      "authors": [
+        "JWocky, it0uchpods, IAHM-COL, SM y GabrielYV (KingAir-350-set.xml)",
+        "D-ECHO, Lesbof y Bomber (README.md, 2016-2017)"
+      ],
+      "upstream": "ninguna fuera de este repositorio; el modelo está en estado alfa (KingAir-350-set.xml, línea 22: «Alpha»): flaps de 18 triángulos y puertas sin animar"
+    }
+  ]
+}
