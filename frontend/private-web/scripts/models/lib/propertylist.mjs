@@ -79,8 +79,9 @@ export function readXml(source, { start, text, end }) {
     at = to;
   };
   const fail = message => { throw new XmlError(message, line); };
-  const skipPast = (token, what) => {
-    const end = xml.indexOf(token, at);
+  // A comment's text starts after «<!--» (XML 1.0 §2.5): «<!-->» opens one, as expat reads it (AS350's LightPack.xml).
+  const skipPast = (token, what, from = at) => {
+    const end = xml.indexOf(token, from);
     if (end < 0) fail(`unterminated ${what}`);
     move(end + token.length);
   };
@@ -94,7 +95,7 @@ export function readXml(source, { start, text, end }) {
       move(stop);
       if (lt < 0) break;
     }
-    if (xml.startsWith('<!--', at)) skipPast('-->', 'comment');
+    if (xml.startsWith('<!--', at)) skipPast('-->', 'comment', at + 4);
     else if (xml.startsWith('<![CDATA[', at)) {
       const end = xml.indexOf(']]>', at + 9);
       if (end < 0) fail('unterminated CDATA section');

@@ -50,6 +50,12 @@ describe('readXml', () => {
     expect(() => readXml('<a><!-- open', {})).toThrow(/unterminated comment/);
   });
 
+  it('reads a comment from after its «<!--», so «<!-->» opens one (FGMEMBERS/AS350 LightPack.xml)', () => {
+    const events = [];
+    readXml('<a><!--><b/><--><c/></a>', { start: name => events.push(name) });
+    expect(events).toEqual(['a', 'c']);
+  });
+
   it('decodes Latin-1 when the declaration says so, UTF-8 otherwise', () => {
     const latin = Uint8Array.from([...Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><a>'), 0xe9, ...Buffer.from('</a>')]);
     expect(decodeXml(latin)).toContain('<a>é</a>');
