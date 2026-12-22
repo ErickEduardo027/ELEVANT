@@ -427,10 +427,13 @@ export function liveryBodyZone(c) {
  * Where a point of the side of the body or of the fin reads in the atlas of its livery's row (`row` of `rows`):
  * `[u, v]` in the texture (three flips a canvas texture: its top row is v = 1), or null outside the name's or the
  * mark's cell. The name reads from the tail toward the nose on the right side (x > 0) and from the nose toward the
- * tail on the left, so it reads on both; the fin's mark the same way.
+ * tail on the left, so it reads on both; the fin's mark the same way. Modelos 3D v2 (PR 6): the fin's side is its
+ * face's, from `faceX` (the x of the surface's normal) where that faces a side (FIN_FACE_SIDE): a fin off the centre
+ * line (the H135's cambered fin stands wholly at x < 0) shows its mark unmirrored on both faces.
  */
-export function letteringUv([x, y, z], zone, frame, row, rows) {
-  const right = x >= 0;
+export function letteringUv([x, y, z], zone, frame, row, rows, faceX = null) {
+  const onFin = zone === 4 || zone === 5;
+  const right = onFin && Math.abs(faceX ?? 0) > FIN_FACE_SIDE ? faceX > 0 : x >= 0;
   let u;
   let v;
   let u0;
@@ -454,6 +457,9 @@ export function letteringUv([x, y, z], zone, frame, row, rows) {
   return [(u0 + u * width) / LIVERY_ATLAS.width, 1 - (row + 1 - v) / rows];
 }
 
+/** The |x| of a fin surface's normal from which its side is its face's, not its place (letteringUv). */
+export const FIN_FACE_SIDE = 0.35;
+
 // --------------------------------------------------------------------------------------------------------------- GLSL
 
 const f = value => (Number.isInteger(value) ? `${value}.0` : String(value));
@@ -474,6 +480,7 @@ varying vec3 vLiveryPos;
 varying float vLiveryIndex;
 varying vec4 vOccDetail;
 varying float vLiveryRegistration;
+varying float vOccFaceX;
 ${CABIN_GLSL}
 ${REGISTRATION_GLSL}
 float liveryBodyZone(float c) {
@@ -527,7 +534,8 @@ vec4 liveryLettering(vec3 p, float zone, float row) {
   } else {
     return vec4(0.0);
   }
-  if (p.x < 0.0) u = 1.0 - u;
+  float side = zone > 3.5 && abs(vOccFaceX) > ${f(FIN_FACE_SIDE)} ? vOccFaceX : p.x;
+  if (side < 0.0) u = 1.0 - u;
   if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return vec4(0.0);
   return texture(liveryAtlas, vec2((u0 + u * width) / ${f(LIVERY_ATLAS.width)}, 1.0 - (row + 1.0 - v) / liveryRows));
 }
@@ -610,6 +618,7 @@ varying vec3 vLiveryPos;
 varying float vLiveryIndex;
 varying vec4 vOccDetail;
 varying float vLiveryRegistration;
+varying float vOccFaceX;
 ${PARTS_GLSL}`;
 
 // The app's own gear (merged into a model whose manifest entry says gear "app": `occAppGear` 1), rigid gear and tyre
@@ -623,6 +632,7 @@ vLiveryPos = transformed;
 vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;
 vOccDetail = _detail;
 vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;
+vOccFaceX = objectNormal.x;
 if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${f(SURFACE.gear - 0.5)}
   && _detail.z < ${f(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${f(SURFACE.metal)}) < 0.5
   && _detail.w > ${f(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);

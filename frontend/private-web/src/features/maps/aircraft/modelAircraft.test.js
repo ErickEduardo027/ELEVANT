@@ -17,6 +17,7 @@ import {
   DRIVER_REST, chainPivot, interpolateSamples, partMatrix, sampleChain, sampleTimes, transformPoint,
 } from './partsMath';
 import { SPIN_PHASE_WRAP_S, applyPose, partPoseFromTexture, partTextureData } from './partsTexture';
+import { buildDetailedAircraft } from './aircraftDetail';
 import { AIRCRAFT_TYPES } from './types';
 
 // The 3D models made ready to draw (PR M5; Modelos 3D v2, PR 4): L1 for the instanced meshes, with the app's gear only
@@ -252,6 +253,26 @@ describe('modelAircraft', () => {
     });
     airframe.dispose();
     expect(disposed).toBe(0);
+    textures.dispose();
+  }, 30_000);
+
+  // Modelos 3D v2 (PR 6): the light single and the helicopters, families without a tube, draw their model up close.
+  it.each(['C172', 'AS50', 'EC35'])('%s: the detailed aircraft draws its 3D model, not the procedural airframe', async code => {
+    const model = await loadModel(code, 'l2');
+    const spec = AIRCRAFT_TYPES[code];
+    const textures = createLiveryTextures(THREE_PARTS);
+    const airframe = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.CMP, textures });
+    const detail = buildDetailedAircraft(THREE_PARTS, spec, { code, livery: LIVERIES.CMP, airframe });
+    const meshes = [];
+    detail.object.traverse(node => {
+      if (node.isMesh) meshes.push(node);
+    });
+    expect(meshes).toEqual(airframe.meshes);
+    expect(detail.modelled).toBe(true);
+    expect(detail.modelLights.length).toBeGreaterThan(0);
+    expect(detail.triangles).toBe(model.triangles);
+    detail.setState({ parts: { gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 1 } });
+    detail.dispose();
     textures.dispose();
   }, 30_000);
 

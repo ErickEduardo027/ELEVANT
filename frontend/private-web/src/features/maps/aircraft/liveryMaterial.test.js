@@ -8,7 +8,7 @@ import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
   APP_GEAR_CHROME_ZONE,
-  FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
+  FIN_FACE_SIDE, FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
   MODEL_PROGRAM_KEYS, MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
   frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryHintZone, liveryPaletteData, liveryRow,
   liveryZone,
@@ -583,6 +583,21 @@ describe('the lettering', () => {
     expect(uMark).toBeCloseTo((LIVERY_ATLAS.nameWidth + 0.5 * LIVERY_ATLAS.markWidth) / LIVERY_ATLAS.width, 6);
     expect(letteringUv([2, FRAME.name.y0M - 1, point[2]], 0, FRAME, row, rows)).toBeNull();
     expect(letteringUv(point, 1, FRAME, row, rows)).toBeNull();
+  });
+
+  it('reads the fin\'s mark by the side its face looks to, so a fin off the centre line is never mirrored (PR 6)', () => {
+    const rows = LIVERY_ROWS.length;
+    const at = side => [side, FRAME.fin.markYM + 0.1 * FRAME.fin.markWidthM, FRAME.fin.markZM];
+    const [uRight] = letteringUv(at(0.2), 4, FRAME, 0, rows);
+    const [uLeft] = letteringUv(at(-0.2), 4, FRAME, 0, rows);
+    // The H135's fin stands wholly at x < 0: its right face (normal +x) reads as the right side does, and the body's
+    // name keeps its side by place.
+    expect(letteringUv(at(-0.05), 4, FRAME, 0, rows, 0.98)[0]).toBeCloseTo(uRight, 9);
+    expect(letteringUv(at(-0.05), 4, FRAME, 0, rows, -0.98)[0]).toBeCloseTo(uLeft, 9);
+    expect(letteringUv(at(-0.05), 4, FRAME, 0, rows, FIN_FACE_SIDE / 2)[0]).toBeCloseTo(uLeft, 9);
+    const name = [-2, FRAME.name.y0M + 0.25 * FRAME.name.lengthM, FRAME.name.z0M + 0.5 * FRAME.name.heightM];
+    expect(letteringUv(name, 0, FRAME, 0, rows, 0.98)).toEqual(letteringUv(name, 0, FRAME, 0, rows));
+    expect(LIVERY_GLSL).toContain(`abs(vOccFaceX) > ${FIN_FACE_SIDE}`);
   });
 
   it('paints each row\'s name and, on the fin, its logo when loaded or else its IATA code', () => {

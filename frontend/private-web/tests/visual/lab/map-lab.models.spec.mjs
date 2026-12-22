@@ -72,6 +72,11 @@ const POSES = Object.freeze([
   'three-quarter'],
 ]);
 
+// How many zoom levels the camera stays back from a type of `lengthM` (below the view's): the longer the aircraft, the
+// further back. PR 6: a type under 20 m (the light single, the King Air, the helicopters) comes up to 1.5 levels
+// nearer, so its model fills the picture as an airliner's does.
+const backOf = lengthM => (lengthM < 20 ? Math.max(-1.5, Math.log2(lengthM / 20)) : Math.max(0, Math.log2(lengthM / 40)));
+
 const shotsDir = testInfo => process.env.OCC_MODELS_SHOTS ?? path.join(testInfo.project.outputDir, 'models');
 const hexOf = (index, row) => `f0d1${(index * 3 + row).toString(16).padStart(2, '0')}`;
 const state3d = page => page.evaluate(() => window.__occMapLab.aircraft3d());
@@ -122,9 +127,8 @@ test.describe('map lab 3D models of every type (M5)', () => {
       await page.setViewportSize({ width: 1440, height: 900 });
       const dir = shotsDir(testInfo);
       await mkdir(dir, { recursive: true });
-      // The longer the aircraft, the further back the camera stays (zoom levels below the view's).
       const length = manifest.aircraft[type]?.dims?.lengthM ?? 38;
-      const back = Math.max(0, Math.log2(length / 40));
+      const back = backOf(length);
       const map = await openLab(page, `scene=airfield-3d-models&t=${NOON}`);
       await expect(map).toHaveAttribute('data-occ-3d', 'ready');
       await foldLegend(page);
@@ -169,7 +173,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
       const dir = shotsDir(testInfo);
       await mkdir(dir, { recursive: true });
       const length = manifest.aircraft[type]?.dims?.lengthM ?? 38;
-      const back = Math.max(0, Math.log2(length / 40));
+      const back = backOf(length);
       const hex = hexOf(index, 0);
       const registration = `ZZ-G${hex.slice(4).toUpperCase()}`;
       const [, bearingOf, pitch, zoom] = VIEWS[1];
