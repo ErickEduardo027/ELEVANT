@@ -922,6 +922,35 @@ const FGMEMBERS_G550 = Object.freeze({
   files: ['COPYING', 'README.md', 'Readme_First.txt'],
 });
 
+// FGMEMBERS/AS350 (GPL-2.0-only by AS350-set.xml:8 and COPYING:1-2): the AS350 «Squirrel» of StuartC and FGUK, with
+// Maik Justus' FDM. The «or later» of AS350-passenger-set.xml:6-7 covers only that file, which is not used. Evaluated
+// in models-src/v2/EVALUACION-v2.md (AS50).
+const FGMEMBERS_AS350 = Object.freeze({
+  repo: 'FGMEMBERS/AS350',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'AS350-set.xml', line: 8, quote: '<license>GPL v2</license>' },
+  authors: ['StuartC: modelo 3D', 'Maik Justus: FDM', 'FGUK (fguk.eu)'],
+  upstream: 'FGUK (README.md:4)',
+  files: ['COPYING', 'README.md'],
+});
+
+// FGMEMBERS/ec135 (GPL-2.0-only by README.txt:3 and ec135p2-set.xml:23): the EC135 P2 of Heiko Schulz. Evaluated in
+// models-src/v2/EVALUACION-v2.md (EC35).
+const FGMEMBERS_EC135 = Object.freeze({
+  repo: 'FGMEMBERS/ec135',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: {
+    path: 'README.txt', line: 3,
+    quote: 'This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2.',
+  },
+  authors: [
+    'Heiko Schulz: autor principal y del modelo 3D', 'Maik Justus: FDM', 'Melchior Franz: Nasal',
+    'Oliver Thurau: partículas', 'sanni: animación del piloto', 'f-sig: instrumentos', 'Sebastian Dietrich: GTX330',
+  ],
+  upstream: 'el EC135 de Heiko Schulz (README.txt:19)',
+  files: ['LICENSE', 'README.txt'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B772: {
@@ -1021,6 +1050,71 @@ export const FG_RECIPES = Object.freeze({
         })),
       ],
     },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  EC35: {
+    name: 'Airbus Helicopters H135 (EC135)',
+    sources: [{ role: 'model', set: 'ec135p2-set.xml', ...FGMEMBERS_EC135 }],
+    // The default configuration of ec135p2-set.xml (lines 115 to 166): one of each set of variants the .ac holds.
+    fixed: Object.fromEntries(Object.entries({
+      BigRadom: false, nose: false, smallradom: false, nosefl: true, searchlight_front: false,
+      searchlight_left: false, FLIR: false, windscreen_tri: true, windscreen: false, mirror: false,
+      wirecutter_up: false, wirecutter_down: false, sandfilter: false, IBF: true, nonIBF: false, winch: false,
+      SLLightR: false, SLLightL: true, loudspeaker: false, hellas: false, lowskid: 1, snowboard_lowskid: false,
+      wirecutter_skid: false, longskid_floats: 0, emergfloats: 0, midskid: 0, snowboard_midskid: false,
+      wirecutter_midskid: false, highskid: 0, snowboard_highskid: false, wirecutter_highskid: false,
+      standardstep: true, multifunctioncarrier: false, roundstep: false, DoubleCargoHook: false, buckle: true,
+      reardoor_winR: false, reardoor_winL: false, reardoorL: true, reardoorR: true,
+    }).map(([name, value]) => [`/sim/model/ec135/${name}`, value])),
+    // The rotors turn by their blade's position (rotoranimation.xml and ec135.xml), not by an rpm spin.
+    driverMap: { 'rotors/main/blade/position-deg': 'spin', 'rotors/tail/blade/position-deg': 'spin' },
+    // The main rotor (its hub's first object, Cylinder.001) with its cap, and the fenestron's ten blades.
+    kinds: { 'Cylinder.001': 'rotor', rotorcap: 'rotor', Tblade: 'tail-rotor' },
+    blades: { 'Cylinder.001': 4, rotorcap: 4, Tblade: 10 },
+    // The Rembrandt light planes (strobes, beacon).
+    exclude: [/^Plane\.00\dX\d?$/],
+    overrides: [{ match: 'lowskid', surface: 'gear', zone: 'belly' }],
+    // Fixed skids: no gear-up pose.
+    poses: { fixedGear: true },
+    // From the tail to the forward tip of the rotor's disc the source measures 11.88 m, 2.3 % less than the H135, while
+    // its rotor is within 1 % and it stands 13 % tall at the fin: a uniform fit would make it taller still.
+    stretch: {
+      factor: 1.043,
+      why: 'de la cola a la punta delantera del rotor la fuente mide 11,88 m, un 2,3 % menos que el H135, con el rotor '
+        + 'a menos del 1 % y un 13 % más de alto en la deriva: escalarlo entero lo haría más alto todavía',
+    },
+    // RembrandtLights.xml puts the navigation lights 0.6 m under the tailplane's end plates that carry them
+    // (navlight_left, navlight_right): there instead.
+    lights: { drop: ['nav-left', 'nav-right'], objects: { navlight_left: 'nav-left', navlight_right: 'nav-right' } },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  AS50: {
+    name: 'Airbus Helicopters H125 (AS350)',
+    sources: [{ role: 'model', set: 'AS350-set.xml', ...FGMEMBERS_AS350 }],
+    // The skids and their cross tubes are islands of the fuselage objects: split off as the model's own gear.
+    splits: [{
+      match: /^fuselage(-main|-mid|_\d+)$/, as: 'Skids', box: { min: [-1.3, -1.3, -1.2], max: [1.3, 2.35, -0.1] },
+      why: 'los patines y sus travesaños, que van a la pieza del tren',
+    }, {
+      // The cabin (seats, panel, consoles, floor and trim) is mixed into these objects with bits of the skin: the
+      // islands within the cabin, inside the skin (|x| 0.93 m), go.
+      match: /^fuselage_([1-5]|8|9|1[015])$/, as: 'Interior', box: { min: [-0.9, 0.3, -0.3], max: [0.9, 3.45, 1.3] },
+      why: 'la cabina (asientos, panel, consolas, piso y tapizado), mezclada con trozos del forro en esos objetos, que se quita como interior',
+    }],
+    overrides: [{ match: 'Skids', surface: 'gear', zone: 'belly' }],
+    // The tail rotor at the 0.76 of the <overlay> that includes it (AS350-Squirrel.xml:598-606), about its hub.
+    rescale: [{
+      file: /^Models\/TailRotor\//, label: 'Models/TailRotor/', factor: 0.76, center: [0.373, -6.1, 0.7],
+      why: 'el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), '
+        + 'que FlightGear aplica con una animación de escala que las partes no admiten',
+    }],
+    // Fixed skids: no gear-up pose.
+    poses: { fixedGear: true },
+    // From the tail to the forward tip of the rotor's disc the source measures 12.83 m, 0.9 % short of the H125.
+    fit: 'length',
+    lights: { families: { GreenLightFlare: 'nav', GreenLightRemb: 'nav', RedLightFlare: 'nav', RedLightRemb: 'nav' } },
     gear: 'model',
     cabin: { source: 'tabla' },
   },
