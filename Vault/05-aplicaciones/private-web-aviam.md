@@ -3434,6 +3434,63 @@ esquema, el cliente compartido ni la CSP.
   de aterrizaje en su fuente y es de pocos polígonos. Las variantes GE y PW
   del A330 no se construyen. Nada está desplegado.
 
+### PR 6 · lote 2: Boeing de fuselaje ancho
+
+Rama `mv2-lote2-boeing`, en revisión y sin desplegar. El detalle está en la
+sección «PR 6» de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md). Es el carril Boeing
+del lote 2:
+
+- Cambia el 777 y el 787 equivalentes a v1 por los modelos reales que eligió
+  el dueño el 19 de diciembre de 2026.
+- Suma el B744, que no estaba en el manifiesto (25 tipos).
+
+No hay cambios en la API, el esquema, el cliente compartido, la CSP ni el
+runtime de los mapas.
+
+| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 050 | 127 951 | 3 237 996 | 54 (4 giran) | 18 | modelo | no |
+| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 15 737 | 126 186 | 3 241 172 | 54 (4 giran) | 18 | modelo | no |
+| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 249 | 122 318 | 3 031 496 | 45 (2 giran) | 18 | modelo | no |
+| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 211 | 122 868 | 3 045 512 | 45 (2 giran) | 18 | modelo | no |
+| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 992 | 24 050 | 885 316 | 47 (4 giran) | 16 | modelo | no |
+
+- **Peso.** Los 5 tipos suman 13 441 492 B. El manifiesto pasa de
+  35 782 732 B a 47 719 660 B (45,51 MiB): quedan 34,5 MiB de los 80 MiB.
+  No hizo falta bajar ningún héroe.
+- **777.** Una receta para los dos (`B777_RECIPE` en
+  [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)):
+  - Sin la cabina ni las tuberías internas de las góndolas.
+  - Reversas y spoilers por las propiedades multijugador (spoilers a 45°,
+    estimado).
+  - Los tirantes laterales del tren montan en su tirante de bloqueo.
+  - El bogie de seis ruedas se recoge nivelado con `bakeAnimations`, nuevo
+    en
+    [`parts.mjs`](../../frontend/private-web/scripts/models/lib/parts.mjs):
+    fija una sola animación de unos objetos, con su motivo en el NOTICE.
+  - 18 luces.
+  - Ajuste al largo del tipo.
+- **787.** Sin las etapas internas del GEnx (151 200 △ que no se ven), así
+  que cada motor queda en unos 12 600 △. Las luces de los XML más las
+  lentes del AC3D (cola, viraje, logotipo y alas).
+- **747-400.** Un modelo de bajo detalle, el único GPL. Las ruedas y las patas
+  del tren pasan de pintura a neumático y metal de tren. Los spoilers en
+  grados van al conductor de spoiler. Ajuste al largo. Las luces:
+  - fuera las copias de la luz de navegación que la fuente pone en estrobos
+    y balizas;
+  - la luz izquierda del logotipo apunta a la deriva;
+  - las de aterrizaje, rodaje y viraje van en los sitios del XML.
+- **Pruebas.** El tren de la app queda solo en el A332, el A333 y el A339, y
+  su prueba toma el A332. El 777 y el 787 cuentan con ventanillas propias; el
+  B744 no tiene y las pinta la app.
+- **Pendiente.** Nada se revisó en una GPU real. Siguen abiertos:
+  - los 45° estimados de los spoilers;
+  - los tirantes del 777 no se doblan en tránsito;
+  - el detalle bajo del B744 y sus luces añadidas en los sitios del XML;
+  - la variante Trent 1000 del 787 no se construye;
+  - `budgets` sin conectar.
+
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
 Posterior al commit verificado de esta nota: esta sección describe el carril

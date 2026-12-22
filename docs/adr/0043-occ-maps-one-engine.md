@@ -2577,3 +2577,43 @@ Medidas (largo × envergadura × alto): A332 58,82 × 60,52 × 17,54 m; A333 63,
 La góndola del A332 tiene 2,8 m de ancho y el marco de la librea mide un corte más estrecho (radio 1,15 m). Su parte baja la pinta el color del motor por la pista de zona de cada vértice (`liveryHintZone`), como hace el material, y la prueba de la toma del A330 usa ahora esa pista. Se corrieron las pruebas de `scripts/models` y `src/features/maps` (209 archivos) y el lint de lo tocado.
 
 **Pendiente.** Nada se revisó en una GPU real. La piel del ala del A359 tiene unas abolladuras leves de sombreado junto a los spoilers (normales de la fuente suavizadas entre paneles). El Trent 7000 y los sharklets del A339 son estimados. El A359 mide un 4,2 % más de alto que su tipo y tiene una sola reversa. Al A388 le faltan luces de aterrizaje: la fuente no coloca ninguna, porque `landinglight.xml` y los conos no se usan. Su luz de rodaje es un añadido de ELEVANT. El A388 es de pocos polígonos (fuselaje de unos 1 700 △). Las variantes GE y PW del A330 no se construyen.
+
+### PR 6 · lote 2: Boeing de fuselaje ancho (B772, B77W, B788, B789 y B744)
+
+Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, la CSP ni el runtime de los mapas. Es el carril Boeing del lote 2: cambia los modelos equivalentes a v1 del 777 y el 787 por los reales que eligió el dueño el 19 de diciembre (`models-src/v2/EVALUACION-v2.md`, con los pines de `pins-v2.json` tal cual) y suma el B744, que no estaba en el manifiesto. `aircraft-sources.json` fija los 64 archivos nuevos de `franck-vmd/Boeing-777-Flightgear`, `IskenderWang/787-family` y `Gijsrooy/747-400`, y `fetch-aircraft-sources.mjs --check` da los 313 archivos fijados por buenos. Cada tipo se construye con `build-aircraft-models.mjs --only <ICAO> --check-determinism` (mismos bytes en las dos construcciones), se borran sus GLB anteriores y el manifiesto se rearma con `assemble-manifest.mjs`.
+
+**Los 5 tipos.** Los bytes son L1 + L2 y las partes, las del contrato con las que giran entre paréntesis. Todos llevan el tren del modelo, sin avisos de pose, y todos son GPL-2.0-only (cada uno de una sola fuente con el texto de la GPL versión 2 en su `LICENSE` o `COPYING`).
+
+| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 050 | 127 951 | 3 237 996 | 54 (4 giran) | 18 | modelo | no |
+| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 15 737 | 126 186 | 3 241 172 | 54 (4 giran) | 18 | modelo | no |
+| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 249 | 122 318 | 3 031 496 | 45 (2 giran) | 18 | modelo | no |
+| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 211 | 122 868 | 3 045 512 | 45 (2 giran) | 18 | modelo | no |
+| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 992 | 24 050 | 885 316 | 47 (4 giran) | 16 | modelo | no |
+
+**Peso.** Los 5 tipos suman 13 441 492 B (12,82 MiB). El manifiesto pasa de 35 782 732 B (PR 5, 24 tipos) a 47 719 660 B (45,51 MiB, 25 tipos), 11 936 928 B más, porque los cuatro GLB equivalentes a v1 que se borran pesaban 1,5 MB. Quedan 34,5 MiB de los 80 MiB para los tipos que faltan. No hizo falta bajar ningún héroe: el del 777 queda por bytes en unos 127 000 △ (2,83 MB, el 98 % del tope de 2,75 MiB de `MODEL_BUDGETS.l2`), y `budgets` de la receta sigue sin conectarse a `buildLevels`.
+
+**Lo que la tubería suma.**
+- `bakeAnimations: [{ objects, property, value, why }]` (`lib/parts.mjs`): fija en un valor una sola animación de esos objetos; `bake` fija todas las de la propiedad. Una regla que no encuentra su animación detiene la construcción, y el NOTICE cuenta cada una con su motivo. Tiene prueba en `parts.test.mjs`.
+- `poses.flapHingeM` y `poses.envelopeMarginM` (`lib/poses.mjs`) se documentan en la cabecera de `lib/recipes.mjs`; ya existían como opciones de la comprobación.
+
+**Cada receta.**
+- *B772 y B77W (`B777_RECIPE`).* La misma curación para los dos: fuera la cabina (paredes, suelo, mamparos, cortinas y descansos), las tuberías internas de las góndolas (`LHEngChrome1.001`, 107 440 △ que no se ven), las puertas de bloqueo de las reversas (`clapet*`) y los destellos de las luces. La góndola es pintura de motor. Las reversas y los spoilers van por las propiedades multijugador de la fuente; los spoilers se toman a 45° como máximo, un valor estimado porque el FCS no está fijado. Los tirantes laterales del tren principal montan en su tirante de bloqueo (`ride`). El bogie de seis ruedas se recoge nivelado (`bakeAnimations`): FlightGear lo inclina 18° y lo vuelve a nivelar con una expresión de la compresión que la tubería no evalúa, y sin eso las ruedas salían 0,68 m del pozo. La comprobación cierra los huecos de 5,2 m de los pozos (`fillM` 2,6) y admite 1,2 m de traslación en los flaps Fowler. Las 18 luces salen del compositor y de los objetos del AC3D. Se quita la luz de aterrizaje que el submodelo `LandingLights` dejaba en el origen del modelo. Las fuentes medían un 1,1 % y un 1,2 % más que `types.js`, así que se ajustan al largo (`fit: 'length'`).
+- *B788 y B789 (`B787_RECIPE`).* Fuera las etapas internas del GEnx (`lhfans` y `rhfans`, 151 200 △ que no se ven) y los discos borrosos de los fanes por encima del 25 % de N1. Con eso cada motor queda en unos 12 600 △ y el héroe entero entra sin simplificar. La comprobación cierra los pozos del tren de 5 m y admite 17 cm bajo la piel en las compuertas delanteras del tren de morro, que en la fuente quedan 16 cm hundidas. A las luces de los XML (`b787Lights`) se suman las lentes de cola, del estrobo de cola y de viraje del AC3D, y una luz en cada extremo de las lentes del logotipo y de las alas, que son un objeto para los dos lados.
+- *B744.* Un modelo de bajo detalle, el único 747-400 GPL en GitHub. Su material leía como pintura las ruedas y las patas del tren del cuerpo y de las alas, que con una librea roja salían rojas: pasan a neumático y metal de tren. Los doce spoilers van en grados al conductor de spoiler, con 45° estimados. La comprobación usa `fillM` 2,6, 27 cm de margen (los tirantes plegados del tren de ala atraviesan 26 cm la piel de bajo detalle) y 1,9 m de traslación para los Fowler de tres ranuras. Se ajusta al largo, porque la fuente medía un 1,5 % más de envergadura. Las luces se arreglan así:
+  - Se quitan las copias de la luz de navegación `LightNavStbd` que cada XML de `Lights/` repite en los estrobos y las balizas.
+  - La luz izquierda del logotipo, que el mismo XML sin girar apuntaba hacia fuera, se coloca de nuevo hacia la deriva.
+  - Las de aterrizaje, rodaje y viraje se ponen en los sitios de los submodelos `light-cone.xml` de `747-400.xml`, de los que la tubería no lee ninguna luz.
+
+**Pruebas.** `modelAircraft.test.js` toma el A332 para el tren de la app, porque los Boeing de fuselaje ancho traen el suyo, y el tren de la app queda solo en el A332, el A333 y el A339. Las de ventanillas cuentan con ventanillas propias el B772, el B77W, el B788 y el B789, y sin ellas el B744, que pinta la app. `aircraftModels.test.mjs` pide en el NOTICE del B77W su bogie fijado, en lugar de la nota de licencia del modelo equivalente a v1. Las pruebas de `scripts/models` y `src/features/maps` (208 archivos, 2 342 pruebas) y el lint de lo tocado pasan.
+
+**Hojas de contacto.** Se miraron las del laboratorio (`map-lab.models.spec.mjs`) del B772, el B77W, el B788 y el B744. De ellas sale el arreglo de las ruedas rojas del B744.
+
+**Pendiente conocido.**
+- Nada se revisó en una GPU real.
+- El 45° de los spoilers del 777 y el 747 es estimado.
+- Los tirantes del 777 que montan en otra pieza no se doblan en tránsito.
+- El B744 es de bajo detalle: sin ventanillas ni puertas propias, con 27 cm de margen en el tren plegado. Sus luces de aterrizaje, rodaje y viraje son añadidos de la receta en los sitios del XML.
+- La variante Trent 1000 del 787 (fijada en `aircraft-sources.json`) no se construye.
+- `budgets` de la receta sigue sin conectarse.
