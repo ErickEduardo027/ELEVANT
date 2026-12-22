@@ -1,0 +1,73 @@
+{
+  "name": "Airbus A380-800",
+  "proxy": false,
+  "licence": "GPL-2.0-or-later",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 72.72,
+    "spanM": 79.45,
+    "heightM": 24.07
+  },
+  "gear": "model",
+  "parts": 63,
+  "spinParts": 4,
+  "lights": 12,
+  "files": {
+    "l1": {
+      "file": "l1.6236917f2d09.glb",
+      "bytes": 409280,
+      "sha256": "6236917f2d09558aa35ebb7519ca5ac1e18dfcde8498d7745ec98c729c1243a6",
+      "triangles": 16405,
+      "vertices": 18276
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "FGMEMBERS/A380",
+      "commit": "715e972134a2a708115419d2d301b14e8323922a",
+      "files": [
+        "A380-set.xml",
+        "COPYING",
+        "Engines/Models/high.3ds",
+        "Engines/XML/engine1.xml",
+        "Engines/XML/engine2.xml",
+        "Engines/XML/engine3.xml",
+        "Engines/XML/engine4.xml",
+        "Models/Wings/bathtub.3ds",
+        "Models/Wings/cascade.ac",
+        "Models/Wings/cowling.ac",
+        "Models/Wings/pylon1.3ds",
+        "Models/Wings/pylon2.3ds",
+        "Models/Wings/pylon3.3ds",
+        "Models/Wings/pylon4.3ds",
+        "Models/Wings/wings.ac",
+        "Models/a380.ac",
+        "Models/htp.3ds",
+        "XML/A380.xml",
+        "XML/Lights/GreenLight.xml",
+        "XML/Lights/RedLight.xml",
+        "XML/Lights/beacon.xml",
+        "XML/Lights/flash.xml",
+        "XML/Lights/position.xml",
+        "XML/Wings/bathtub.xml",
+        "XML/Wings/cascade.xml",
+        "XML/Wings/cowling14.xml",
+        "XML/Wings/cowlingl.xml",
+        "XML/Wings/cowlingr.xml",
+        "XML/Wings/pylon1.xml",
+        "XML/Wings/pylon2.xml",
+        "XML/Wings/pylon3.xml",
+        "XML/Wings/pylon4.xml",
+        "XML/Wings/wings.xml",
+        "XML/htp.xml"
+      ],
+      "licence": "GPL-2.0-or-later",
+      "authors": [
+        "Ampere K. (Ampere.K), Innis Cunningham (fuselaje, 2008), Fahim Dalvi y Scott Hamilton (A380-set.xml: «Ampere.K, I.Cunningham, F.Dalvi, S.Hamilton, et al»)",
+        "Gijs de Rooy (ala, 2010), Curtis Olson (revisión inicial, 2005) y d-laser (posiciones de puertas, 2015)"
+      ],
+      "upstream": "el A380 de FGData (FlightGear.org, 2005-2013); no es el A380-omega, que tiene aportes CC-BY-NC-3.0 y no se usa"
+    }
+  ]
+}

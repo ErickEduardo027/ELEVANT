@@ -132,6 +132,46 @@ describe('vendored aircraft models (contract v2)', () => {
     expect(outside.length).toBe(0);
   });
 
+  it('builds the wide bodies of PR 6 (lote 2) from FlightGear with their gear, parts, lights and notes', () => {
+    // Modelos 3D v2 (PR 6): the A330-200/-300 of JMaverick16, the A330-900 as their proxy, the A350-900 of FGMEMBERS
+    // and the A380 of FGData, each with its own gear.
+    for (const icao of ['A332', 'A333', 'A339', 'A359', 'A388']) {
+      const entry = manifest.aircraft[icao];
+      expect(recipeFor(icao).kind, icao).toBe('fg');
+      expect([entry.gear, entry.parts > 0, entry.lights > 0], icao).toEqual(['model', true, true]);
+    }
+    expect(['A332', 'A333', 'A339', 'A359', 'A388'].map(icao => manifest.aircraft[icao].proxy))
+      .toEqual([false, false, true, false, false]);
+    expect(['A332', 'A333', 'A339', 'A359', 'A388'].map(icao => manifest.aircraft[icao].spinParts)).toEqual([2, 2, 2, 2, 4]);
+    const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
+    // The A330-900: the A330-300 with its Trent grown and the A350's winglets as sharklets, whose weak provenance the
+    // owner accepted.
+    expect(notice('A339')).toContain('Escaladas × 1,21');
+    expect(notice('A339')).toContain('como sharklet del A330-900');
+    expect(notice('A339')).toContain('procedencia débil aceptada por el dueño');
+    expect(manifest.aircraft.A339.sources.map(source => [source.role, source.repository])).toEqual([
+      ['model', 'JMaverick16/Airbus_A330'], ['provenance', 'FGMEMBERS/A330-300'], ['donor', 'FGMEMBERS/A350XWB'],
+    ]);
+    expect(notice('A359')).toContain('procedencia débil aceptada por el dueño');
+    // The A380 is FGData's, never the A380-omega (CC-BY-NC contributions), and has no l2: its curated source is barely
+    // over L1's budget.
+    expect(manifest.aircraft.A388.sources.map(source => source.repository)).toEqual(['FGMEMBERS/A380']);
+    expect(manifest.aircraft.A388.files.l2).toBeUndefined();
+    expect(notice('A388')).toContain('Sin nivel l2');
+    // Its tail plane, pylons, belly fairing and engines are .3ds files (lib/threeds.mjs), pinned like the rest.
+    expect(manifest.aircraft.A388.sources[0].files.filter(file => file.endsWith('.3ds')).sort()).toEqual([
+      'Engines/Models/high.3ds', 'Models/Wings/bathtub.3ds', 'Models/Wings/pylon1.3ds', 'Models/Wings/pylon2.3ds',
+      'Models/Wings/pylon3.3ds', 'Models/Wings/pylon4.3ds', 'Models/htp.3ds',
+    ]);
+    // Its tail plane (htp.3ds) stands at the tail, and both of its rear position lights are white, at the wingtips.
+    const a388 = levels.find(l => l.icao === 'A388' && l.level === 'l1');
+    const lights = modelExtrasOf(a388.json).lights;
+    expect(lights.filter(light => light.kind === 'nav-tail').map(light => Math.round(Math.abs(light.pos[0]))))
+      .toEqual([40, 40]);
+    const tail = vertices(a388).filter(v => v.p[1] < -28 && Math.abs(v.p[0]) > 10);
+    expect(tail.length).toBeGreaterThan(20);
+  });
+
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
     for (const names of [['EngineL', 'FANCOWL.L2_8 - De.004'], ['Intake.001', 'FANCOWL.L2_8 - De.001'],
       ['Nacelle', 'FANCOWL.L2_8 - Defaul'], ['LReverserTurbofan', 'Paint.004'], ['Reverser', 'DefaultWhite']]) {
