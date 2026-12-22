@@ -132,6 +132,8 @@ export const RECIPES = Object.freeze({
 //       include?, exclude?, overrides? ([{ match, keep?, reason?, surface?, zone? }]), skin?, minSizeM?, … (lib/curate.mjs
 //                   and lib/classes.mjs),
 //       driverMap?, bake?, blades?, kinds?, staticCompression?, ride?, mergeSlides? (lib/parts.mjs),
+//       bakeAnimations?: [{ objects, property, value, why }] (lib/parts.mjs: one animation of those objects fixed at
+//                   that value, with its reason for the NOTICE),
 //       fixed?: { property: value } (values of FlightGear properties the walker and the parts read: switches,
 //                   variants),
 //       plugs? ([{ fromM, toM, deltaM, outerM }] fuselage plugs in metres from the model's nose: lib/plugs.mjs),
@@ -627,8 +629,117 @@ const A330_RECIPE = Object.freeze({
   cabin: { source: 'tabla' },
 });
 
+// franck-vmd/Boeing-777-Flightgear (GPL-2.0-only by LICENSE:1-2): the 777-VMD of Franck VMD, rebuilt from the
+// FGAddon 777 of Syd Adams and others (777-VMD/AUTHORS), the source the owner chose on 2026-12-16 (the FGMEMBERS copy
+// has no licence file). Evaluated in models-src/v2/EVALUACION-v2.md (B772, B77W).
+const FRANCK_777 = Object.freeze({
+  repo: 'franck-vmd/Boeing-777-Flightgear',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)',
+    'Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin '
+      + 'Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)',
+  ],
+  upstream: 'el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de '
+    + 'licencia, esta sí (GPL-2.0)',
+  files: ['LICENSE', 'README.md', '777-VMD/AUTHORS'],
+});
+
+// What the 777-200 and the 777-300ER of franck-vmd share (777-200-v2.xml and 777-300ER-v2.xml are the same model
+// with their own fuselage, doors and wingtips): the curation, the classes, the drivers, the rides and the bogies.
+const B777_RECIPE = Object.freeze({
+  // The cabin (walls, floor, partitions, curtains, rest areas and their lamps), seen only through the windows; the
+  // nacelles' internal piping (LHEngChrome1.001, 107 448 △ unseen inside both nacelles, as the evaluation says); the
+  // reversers' blocker doors (clapet*: one mesh per engine side that FlightGear turns into a ring of seven, inside the
+  // duct).
+  exclude: [
+    /^(mur(\.001)?|cloison|plancher|plancher eclairage|repos|rideau|porterepos|portecloison\d|sortiewclumiere)$/,
+    'window mix interieur', 'LHEngChrome1.001', /^clapet/,
+    // The lights' billboards (the flashes and halos FlightGear shows when a light is on) and the floodlights' quads
+    // (spot ext, over the whole airframe): effects, not geometry. Their objects place the lights (lights.objects).
+    /^(Beacon0[12]|Strobe0[1-3]|redflash|greenflash|whiteflash[12]?)$/, 'spot ext',
+  ],
+  overrides: [
+    // The nacelles' skin (AFR7, a livery sheet), which its name («chrome») would make metal.
+    { match: 'LHEngChrome1', surface: 'paint', zone: 'engine' },
+  ],
+  // The fans and the spinners (Inlets) turn with engines/engine[n]/rpm: fans, not propellers.
+  kinds: { Lfan: 'fan', Rfan: 'fan', LInlets: 'fan', RInlets: 'fan' },
+  driverMap: {
+    // The reversers' translating sleeves (Reversers*, 0.7 m aft) by the multiplayer aliases of reverser-norm.
+    'sim/multiplay/generic/float[6]': 'reverser',
+    'sim/multiplay/generic/float[76]': 'reverser',
+    // The spoilers in degrees (/fcs/spoilers/*-final-deg): 45° fully deployed, as estimated (the FCS is not pinned).
+    'sim/multiplay/generic/float[50]': { driver: 'spoiler', input: [0, 45] },
+    'sim/multiplay/generic/float[51]': { driver: 'spoiler', input: [0, 45] },
+    'sim/multiplay/generic/float[60]': { driver: 'spoiler', input: [0, 45] },
+    'sim/multiplay/generic/float[61]': { driver: 'spoiler', input: [0, 45] },
+  },
+  // The main gear's side braces fold up along the leg in FlightGear by four nested turns under the leg's own three:
+  // more steps than a chain holds. Each rides its lock brace (Llockbrace and Llockbrace.001 on the left), which folds
+  // with the leg, so with the gear up they lie in the bay.
+  ride: Object.fromEntries(['L', 'R'].flatMap(side => ['lbrace', 'lbrace1', 'lockbrace1']
+    .flatMap(name => [[`${side}${name}`, `${side}lockbrace`], [`${side}${name}.001`, `${side}lockbrace.001`]]))),
+  // FlightGear tilts each six-wheel bogie 18° for the retraction (LHaxle, gear/gear[1]: -18° below 0.95) and levels it
+  // again in the air by an expression of the struts' compression (-19°), which the parts do not evaluate: left alone
+  // the bogie would retract tilted and its forward wheels would hang 0.5 m out of the bay. It is held level.
+  bakeAnimations: [1, 2].map(gear => ({
+    objects: [gear === 1 ? 'LHaxle' : 'RHaxle'], property: `gear/gear[${gear}]/position-norm`, value: 1,
+    why: `el bogie ${gear === 1 ? 'izquierdo' : 'derecho'} (${gear === 1 ? 'LHaxle' : 'RHaxle'}) se recoge nivelado: `
+      + 'FlightGear lo inclina 18° para recogerlo (gear/gear[' + gear + ']/position-norm por debajo de 0,95) y lo '
+      + 'vuelve a nivelar con una expresión de la compresión de los amortiguadores que la tubería no evalúa',
+  })),
+  poses: {
+    // The main gear bays are a hole in the belly about 5 m wide (the bogie, 3 m long, under doors that close only part
+    // of it): the gear check closes holes up to 5.2 m.
+    fillM: 2.6,
+    // The flaps are Fowler flaps: FlightGear moves them up to 0.6 m aft and 1.4 m on their tracks before it turns them
+    // about a fixed hinge line, so at full flap they end up to 1.17 m farther from it than at rest.
+    flapHingeM: 1.2,
+  },
+  // The sources measure 1.1 % (777-200) and 1.2 % (777-300ER) longer than types.js: scaled alike to its length.
+  fit: 'length',
+  lights: {
+    // The compositor lights of Lights/light-200.xml (light-300.xml), named for their place: the centre landing light
+    // and the taxi light under the nose, the wing-root landing lights, the runway turn-off lights, the wing and the logo
+    // lights.
+    families: {
+      'CTRLND.spot': 'landing', 'CTRLND.spot2': 'taxi', 'LHLND.spot': 'landing', 'RHLND.spot': 'landing',
+      'Run.spotL': 'turnoff', 'Run.spotR': 'turnoff', WingL: 'wing', WingR: 'wing', TailL: 'logo', TailR: 'logo',
+    },
+    // The navigation, strobe and beacon lights are billboards and lenses of the AC3D model, switched by selects.
+    objects: {
+      rednav: 'nav-left', greennav: 'nav-right', rlight: 'nav-tail', Strobe02: 'strobe-left', Strobe01: 'strobe-right',
+      Strobe03: 'strobe-tail', Beacon01: 'beacon-top', Beacon02: 'beacon-bottom',
+    },
+  },
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
+// The sub-model that holds the compositor lights (LandingLights, Lights/light-200.xml at the model's origin) reads as a
+// landing light of its own at the origin, nearM in the model's final metres: it goes.
+const b777LandingLightsModel = nearM => ({
+  kinds: ['landing-nose'], nearM,
+  note: 'Quitada la luz de aterrizaje que el submodelo LandingLights (el que trae las luces de Lights/light-*.xml) dejaba '
+    + 'en el origen del modelo, donde no hay ninguna',
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
+  B772: {
+    name: 'Boeing 777-200',
+    sources: [{ role: 'model', set: '777-VMD/777-200-v2-set.xml', ...FRANCK_777 }],
+    ...B777_RECIPE,
+    lights: { ...B777_RECIPE.lights, remove: [b777LandingLightsModel([0.01, 6.77, 5.69])] },
+  },
+  B77W: {
+    name: 'Boeing 777-300ER',
+    sources: [{ role: 'model', set: '777-VMD/777-300ER-v2-set.xml', ...FRANCK_777 }],
+    ...B777_RECIPE,
+    lights: { ...B777_RECIPE.lights, remove: [b777LandingLightsModel([0, 6.57, 5.67])] },
+  },
   B737: {
     name: 'Boeing 737-700',
     proxy: true,
