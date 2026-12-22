@@ -700,6 +700,22 @@ function b787Lights(logoY) {
   };
 }
 
+// Gijsrooy/747-400 (GPL-2.0-only by COPYING:1-2): the 747-400 of Gijs de Rooy, the author's own repository (the
+// FGMEMBERS/747-400 mirror has the same mesh). Low detail: the only GPL 747-400 on GitHub. Evaluated in
+// models-src/v2/EVALUACION-v2.md (B744).
+const GIJSROOY_747 = Object.freeze({
+  repo: 'Gijsrooy/747-400',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'COPYING', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Gijs de Rooy: desarrollador principal y modelo 3D (747-400-set.xml)',
+    'Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), Ivan Ngeow, Alexander Barrett y Ron Jensen: sistemas, '
+      + 'FDM y otros aportes (747-400-set.xml)',
+  ],
+  upstream: 'el repositorio del autor; el espejo FGMEMBERS/747-400 (887ff47) tiene la misma geometría',
+  files: ['COPYING', 'README.md'],
+});
+
 // What the 777-200 and the 777-300ER of franck-vmd share (777-200-v2.xml and 777-300ER-v2.xml are the same model
 // with their own fuselage, doors and wingtips): the curation, the classes, the drivers, the rides and the bogies.
 const B777_RECIPE = Object.freeze({
@@ -806,7 +822,65 @@ export const FG_RECIPES = Object.freeze({
     ...B787_RECIPE,
     lights: b787Lights(-29.06),
   },
-
+  B744: {
+    name: 'Boeing 747-400',
+    sources: [{ role: 'model', set: '747-400-set.xml', ...GIJSROOY_747 }],
+    // The material of the body and wing gear reads as paint (red wheels in a red livery): the wheels are tyres, the
+    // legs, struts and braces gear metal; their doors stay paint.
+    overrides: [
+      { match: /^[bw]lg\.[lr][fr]$/, surface: 'tyre', zone: 'belly' },
+      { match: /^([bw]lg_(left|right)_(main|poly\d|strut\d|lower|upper|support)(_\d)?|Mesh(6|8|20|22|25))$/, surface: 'gear',
+        zone: 'belly' },
+    ],
+    driverMap: {
+      // The twelve spoiler panels in degrees (the JSBSim FCS is not pinned): 45° fully deployed, as estimated.
+      'fdm/jsbsim/fcs/spoiler/pos-deg': { driver: 'spoiler', input: [0, 45] },
+      'fdm/jsbsim/fcs/spoiler[*]/pos-deg': { driver: 'spoiler', input: [0, 45] },
+    },
+    poses: {
+      // The body and wing gear bays are holes in the belly wider than the default 2 m the check closes.
+      fillM: 2.6,
+      // A low-detail model: folded, the wing gear's side braces and the body gear's top reach 26 cm through the skin of
+      // the wing root and the belly (0.11 m past the default margin).
+      envelopeMarginM: 0.27,
+      // Triple-slotted Fowler flaps: they run aft along their tracks, up to 1.8 m, before they turn.
+      flapHingeM: 1.9,
+    },
+    // The source measures 0.4 % longer and 1.5 % wider than types.js: scaled to its length.
+    fit: 'length',
+    lights: {
+      // Every light XML of the source (Lights/*.xml) carries a copy of one Rembrandt light, LightNavStbd: on the strobes
+      // and the beacons it reads as a navigation light. And the logo XML is one, unturned, for both sides of the
+      // stabiliser: on the left it shines outboard, away from the fin.
+      remove: [
+        ...[[32.07, -12.88, 6.95], [-32.07, -12.88, 6.95], [0, -32.85, 8.14], [0, 11.23, 2.42], [0, 21.34, 10.73]]
+          .map(nearM => ({ kinds: ['nav-left', 'nav-right'], nearM,
+            note: 'Quitada la copia de la luz de navegación LightNavStbd que la fuente pone en cada estroboscópica y '
+              + 'cada baliza (Lights/strobe.xml y Lights/beacon.xml)' })),
+      ],
+      // The XML's left logo light (re-added below, towards the fin).
+      drop: ['logo-left'],
+      // The light-cone.xml sub-models (landing, taxi and turn-off lights) give no light the pipeline reads: placed at
+      // their <offsets> in 747-400.xml.
+      add: [
+        { kind: 'logo-left', pos: [-8.72, -36.94, 3.61],
+          why: 'luz izquierda del logotipo en su sitio de 747-400.xml, hacia la deriva: Lights/light-logo.xml, '
+            + 'el mismo a los dos lados sin girar, la apuntaba hacia fuera' },
+        ...[['Outbd', 6, 6.5], ['Inbd', 4.9, 7.5]].flatMap(([where, x, y]) => [-1, 1].map(side => ({
+          kind: side < 0 ? 'landing-left' : 'landing-right', pos: [side * x, y, -1],
+          why: `luz de aterrizaje LandingLight.${where}.${side < 0 ? 'Left' : 'Right'} de 747-400.xml (Lights/light-cone.xml)`,
+        }))),
+        { kind: 'taxi', pos: [0, 21.995, -2.65],
+          why: 'las dos luces de rodaje LandingLight.Taxi de 747-400.xml, a 0,22 m del eje, como una' },
+        ...[-1, 1].map(side => ({
+          kind: side < 0 ? 'turnoff-left' : 'turnoff-right', pos: [side * 0.19, 22.349, -3.221],
+          why: `luz de viraje LandingLight.Turnoff.${side < 0 ? 'Left' : 'Right'} de 747-400.xml`,
+        })),
+      ],
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
   B737: {
     name: 'Boeing 737-700',
     proxy: true,
