@@ -1249,6 +1249,65 @@
       ],
       "spinParts": 2
     },
+    "B744": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 19.9,
+        "lengthM": 70.66,
+        "spanM": 65.16
+      },
+      "files": {
+        "l1": {
+          "bytes": 407900,
+          "file": "l1.0a7f9f314fbf.glb",
+          "sha256": "0a7f9f314fbfd7d6c9883f461cc1d9b114717397a3e5e51611f74543df615b1d",
+          "triangles": 19992,
+          "vertices": 16999
+        },
+        "l2": {
+          "bytes": 477416,
+          "file": "l2.39376f35f939.glb",
+          "primitives": 1,
+          "sha256": "39376f35f93970cc75348101d4c4041eb6da310c2cf34109b73d12e66f1434c4",
+          "triangles": 24050,
+          "vertices": 19822
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 16,
+      "name": "Boeing 747-400",
+      "parts": 47,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Gijs de Rooy: desarrollador principal y modelo 3D (747-400-set.xml)",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), Ivan Ngeow, Alexander Barrett y Ron Jensen: sistemas, FDM y otros aportes (747-400-set.xml)"
+          ],
+          "commit": "fce72d24adb6dd47075cc9dfa40f8bed6ea00e0e",
+          "files": [
+            "747-400-set.xml",
+            "COPYING",
+            "Models/747-400.ac",
+            "Models/747-400.xml",
+            "Models/GE_CF6-80C2B1F.ac",
+            "Models/GE_CF6-80C2B1F.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/light-green.xml",
+            "Models/Lights/light-logo.xml",
+            "Models/Lights/light-red.xml",
+            "Models/Lights/strobe.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "Gijsrooy/747-400",
+          "role": "model",
+          "upstream": "el repositorio del autor; el espejo FGMEMBERS/747-400 (887ff47) tiene la misma geometría"
+        }
+      ],
+      "spinParts": 4
+    },
     "B752": {
       "changeDate": "2026-12-19",
       "dims": {
@@ -1937,5 +1996,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 51497144
+  "totalBytes": 52382460
 }
