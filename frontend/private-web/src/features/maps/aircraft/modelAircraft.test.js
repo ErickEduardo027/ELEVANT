@@ -92,9 +92,10 @@ describe('modelAircraft', () => {
   it('anchors the top of every leg of the app\'s gear within 5 cm of the model\'s own mesh, for every type and level with gear "app"', async () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'models/aircraft/manifest.json'), 'utf8'));
     const appTypes = Object.entries(manifest.aircraft).filter(([, entry]) => entry.gear === 'app');
-    // PR 5: the 16 single-aisle and regional types carry their own gear; the wide bodies still take the app's, all of
-    // them and only them (a type that turns from one gear to the other shows here).
-    expect(appTypes.map(([code]) => code).sort()).toEqual(['A332', 'A333', 'A339', 'B772', 'B77W', 'B788', 'B789']);
+    // PR 5: the 16 single-aisle and regional types carry their own gear; PR 6 (lote 2): so do the A330s, the A350-900
+    // and the A380. The other wide bodies still take the app's, all of them and only them (a type that turns from one
+    // gear to the other shows here).
+    expect(appTypes.map(([code]) => code).sort()).toEqual(['B772', 'B77W', 'B788', 'B789']);
     const material = new THREE_PARTS.MeshBasicMaterial({ side: THREE_PARTS.DoubleSide });
     for (const [code, entry] of appTypes) {
       for (const level of Object.keys(entry.files)) {

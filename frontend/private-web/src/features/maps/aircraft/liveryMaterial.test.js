@@ -244,10 +244,17 @@ describe('the livery frames of the models and their zones', () => {
     const [nacelle] = nacelles(spec);
     expect(engine.y1M).toBeGreaterThan(nacelle.frontY + 1);
     expect(engine.y1M - engine.y0M).toBeLessThan(2 * (nacelle.frontY - nacelle.backY));
-    const intake = pointsOf(positions, ([x, y, z]) => Math.abs(Math.abs(x) - engine.x) < 0.3 && y > engine.y1M - 2.5
-      && y < engine.y1M && z < engine.z - 0.4 * engine.reachM);
+    // PR 6 of Modelos 3D v2: JMaverick16's Trent 772 is 2.8 m across, wider than the section the frame measures; its
+    // skin's zone hint (_DETAIL w, engine) paints it, as the material does (liveryHintZone).
+    const hint = model.geometry.getAttribute('_detail');
+    const intake = [];
+    for (let v = 0; v < positions.length / 3; v += 1) {
+      const [x, y, z] = [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]];
+      if (Math.abs(Math.abs(x) - engine.x) < 0.3 && y > engine.y1M - 2.5 && y < engine.y1M
+        && z < engine.z - 0.4 * engine.reachM) intake.push({ point: [x, y, z], hint: hint.getW(v) });
+    }
     expect(intake.length).toBeGreaterThan(3);
-    expect(intake.filter(point => liveryZone(point, frame) === 6)).toHaveLength(intake.length);
+    expect(intake.filter(({ point, hint: w }) => liveryHintZone(point, w, frame) === 6)).toHaveLength(intake.length);
   }, 30_000);
 
   // QA of 2026-11-28: the reach of the CRJ900's rear pods painted the fuselage beside them in the engine colour.
