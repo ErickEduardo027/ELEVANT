@@ -5,7 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { addAnimations, addedLights, layeredResolver, objectLights, placeOf, readFgModel } from './fgsource.mjs';
+import {
+  addAnimations, addedLights, layeredResolver, objectLights, placeOf, readFgModel, skipAnimations,
+} from './fgsource.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
@@ -238,6 +240,24 @@ describe('animations the recipe adds (addAnimations)', () => {
     expect(addAnimations({}, pieces, animations, stacks)).toEqual({ animations, stacks });
     expect(() => addAnimations({ addAnimations: [{ ...recipe.addAnimations[0], objects: ['wing'] }] }, pieces,
       animations, stacks)).toThrow(/animates wing, but no piece/);
+  });
+});
+
+describe('animations the recipe skips (skipAnimations)', () => {
+  it('takes every animation that names a left-out object off every stack', () => {
+    // The c172p: the blurred disc spins the spinner a second time with the blades.
+    const animations = [
+      { type: 'spin', objects: ['Propeller', 'Spinner'] },
+      { type: 'spin', objects: ['Propeller.Fast', 'Spinner'] },
+      { type: 'blend', objects: ['Propeller.Fast'] },
+    ];
+    const stacks = [[{ animation: 0 }], [{ animation: 0 }, { animation: 1 }], [{ animation: 1 }, { animation: 2 }]];
+    const recipe = { skipAnimations: [{ object: 'Propeller.Fast', why: 'el disco borroso' }] };
+    expect(skipAnimations(recipe, animations, stacks)).toEqual([[{ animation: 0 }], [{ animation: 0 }], []]);
+    expect(stacks[1]).toHaveLength(2);
+    expect(skipAnimations({}, animations, stacks)).toBe(stacks);
+    expect(() => skipAnimations({ skipAnimations: [{ object: 'Rotor', why: '' }] }, animations, stacks))
+      .toThrow(/skips the animations of Rotor, but none names it/);
   });
 });
 

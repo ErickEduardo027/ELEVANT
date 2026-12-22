@@ -148,6 +148,8 @@ export const RECIPES = Object.freeze({
 //                   aboutM: build-aircraft-models.mjs resizeFgModel), poses?: { fillM, flapHingeM, envelopeMarginM }
 //                   (lib/poses.mjs),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
+//       skipAnimations? ([{ object, why }] lib/fgsource.mjs: the animations of a left-out object taken off the stacks
+//                   of the kept ones they also move, each with its reason for the NOTICE),
 //       cuts?: [{ fromM, lengthM, wing }] (build-aircraft-models.mjs cutFgModel: slabs of fuselage taken out),
 //       tessellate?: true (lib/polygon.mjs: the concave polygons cut by their ears, as OpenSceneGraph does; without
 //                   it they are fanned, as the types built before the PR 6),
@@ -865,6 +867,23 @@ const b777LandingLightsModel = nearM => ({
     + 'en el origen del modelo, donde no hay ninguna',
 });
 
+// c172p-team/c172p (GPL-2.0-only by LICENSE:1-2): the Cessna 172P of David Megginson and the c172p team, whose
+// propeller comes from Syd Adams' and Heiko Schulz's c182s (Thanks:9, «GNU GPL V2.0»). Evaluated in
+// models-src/v2/EVALUACION-v2.md (C172).
+const C172P_TEAM = Object.freeze({
+  repo: 'c172p-team/c172p',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'David Megginson: el modelo original',
+    'Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, '
+      + 'Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp) y dg-505: equipo c172p (c172p-set.xml)',
+    'Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)',
+  ],
+  upstream: 'la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)',
+  files: ['LICENSE', 'README.md', 'Thanks'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B772: {
@@ -964,6 +983,39 @@ export const FG_RECIPES = Object.freeze({
         })),
       ],
     },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  C172: {
+    name: 'Cessna 172',
+    // Its navigation lights and strobes are light XMLs under Models/Effects/lights (the walker leaves «Effects» out):
+    // they place the lights; their procedural_light.ac, a halo, is not pinned and never read.
+    sources: [{ role: 'model', set: 'c172p-set.xml', keep: [/^Effects\/lights\/procedural_light_/], ...C172P_TEAM }],
+    // Propeller.Fast is FlightGear's blurred disc over the turning blades; PropellerCowlPlugs, the parked propeller with
+    // the cowl plugs in (the same blades, shown by a Nasal switch instead of Propeller); BeaconOffX, the beacon's
+    // flash billboard (a quad 1.6 m high over the fin), and landinglight and taxilight, the lamps' light cones.
+    exclude: ['Propeller.Fast', 'PropellerCowlPlugs', 'BeaconOffX', 'landinglight', 'taxilight'],
+    skipAnimations: [{
+      object: 'Propeller.Fast',
+      why: 'el disco borroso de la hélice (Propeller.Fast), que no se usa, gira el buje (Spinner) una segunda vez con '
+        + 'las mismas rpm; el buje gira con las palas (Propeller)',
+    }],
+    // The main gear's spring steel legs are named for their wheels.
+    overrides: [{ match: /^(Left|Right)WheelStrut$|^NoseWheelStrut$/, surface: 'gear' }],
+    // The nose leg's oleo at the static stroke the evaluation measured (0.128 m: compression-norm × 0.30 m); the main
+    // legs are spring steel, drawn unloaded.
+    bake: { 'gear/gear[0]/compression-norm': 0.427 },
+    blades: { Propeller: 2 },
+    // The 172P measures 8.17 × 11.32 m against the 172S's 8.28 × 11.00 m (types.js): scaled to the length, its wing
+    // (and the struts and main gear under it, 0.48 to 2.15 m ahead of the centre) is brought in to the span from the
+    // cabin's side (0.6 m).
+    fit: 'length',
+    span: {
+      fromM: 0.6, alongM: [0.3, 2.3],
+      note: 'El ala del 172P, escalado al largo del 172S, mide más que la envergadura de este (11,00 m).',
+    },
+    // The beacon's light comes from its flash billboard, 1 m behind the lamp on the fin: it is placed on the lamp.
+    lights: { drop: ['beacon-top'], objects: { Beacon: 'beacon-top' } },
     gear: 'model',
     cabin: { source: 'tabla' },
   },

@@ -3895,6 +3895,820 @@
           "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
         }
       ]
+    },
+    {
+      "repo": "c172p-team/c172p",
+      "commit": "66ae50bd092ab2487caea3f53fbee7640920cdb9",
+      "files": [
+        {
+          "path": "c172p-main.xml",
+          "role": "xml",
+          "bytes": 57711,
+          "sha256": "1fdad02a1d9ac92edad942b1bf7b9dbaeeb6bf13f979167efe26fa5e22dabc1c",
+          "gitBlobSha1": "243d1752e257eae90bf8ec05ceed5d1e36ee6288",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "c172p-set.xml",
+          "role": "xml",
+          "bytes": 13974,
+          "sha256": "fcbf294120301c5aad89b388feaf32d608a73667e1425d06dff8dae8dc96db1a",
+          "gitBlobSha1": "50afb962309b61954815832ef509668ec6f4f08f",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/c172-common.ac",
+          "role": "model",
+          "bytes": 3202165,
+          "sha256": "2026d777964edf0efd41db950392d19eccd503bf9f14288e1c6930a84072239b",
+          "gitBlobSha1": "8943150251ba772e13ca329629440e88e3f33e84",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/c172p.xml",
+          "role": "xml",
+          "bytes": 307265,
+          "sha256": "e800842f304f289b3f8f5996ffba5766cf595575f8ea7d61e04a1eede04d208a",
+          "gitBlobSha1": "fa2d5a044633c1b1fc111daf94758044f33195ad",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_left_strobe.xml",
+          "role": "lights",
+          "bytes": 874,
+          "sha256": "3e82cd398237f7e917aae8af19160c0b1c0a54ea42ccb4d222fbb3838967840a",
+          "gitBlobSha1": "146b70fed9862b5dfc027ad1b0ef386c294c791e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_nav_left.xml",
+          "role": "lights",
+          "bytes": 884,
+          "sha256": "ce2bfbdec5d810e21671d8001040805271cdb7ea93f9ac2876402db4c2704f8b",
+          "gitBlobSha1": "e9663052655628509296d36e165ec671348978a7",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_nav_right.xml",
+          "role": "lights",
+          "bytes": 885,
+          "sha256": "cf4f8bdd1499adf4822b3ef2fa5613283805f2ee2c4b04cb0e628601dc6eef35",
+          "gitBlobSha1": "f963b0b41ddfdb93160b5f7faf6d8e8e041262b1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_nav_tail.xml",
+          "role": "lights",
+          "bytes": 884,
+          "sha256": "c176a1b078451878c450b56f4b55bfb5af34ae02189654ca26588a637aedaf17",
+          "gitBlobSha1": "9cf2b48ba78e74ada9c840e7d104dec78c55c644",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_right_strobe.xml",
+          "role": "lights",
+          "bytes": 875,
+          "sha256": "4b59c3bd72d7cd8f3c5612944c90c9e8b34f39975df148018eca2bb87e92f07c",
+          "gitBlobSha1": "dd1ac400d2409d35f1690891f7c83926c83d2d5b",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/GearScissorInterpolation.xml",
+          "role": "xml",
+          "bytes": 1648,
+          "sha256": "1d268afb8f5dcdcc608e048603dc2e93121900cc5df1fa37b742892507802b5d",
+          "gitBlobSha1": "3d669850c1fb0de14171c85d627335e1fcacc15e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/MainRotationInterpolation.xml",
+          "role": "xml",
+          "bytes": 1660,
+          "sha256": "5d2d5e3461760caffb9c994389f27f1df59737d403b34fc6856862e3cc899e87",
+          "gitBlobSha1": "5b1879bc3df7a333b81907413a9ba4e87b37ee70",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 3188,
+          "sha256": "3f66140aaeb26fc29f8633676efae9e278f106a1dc95b384f01db8fe965c3707",
+          "gitBlobSha1": "d1608c4c2347549ee1c4467faccdeb5da9343720",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Thanks",
+          "role": "notice",
+          "bytes": 1674,
+          "sha256": "645f698d7823ff7161993409610bdcee9cbfe39167ba12165db1564e3fe9c92a",
+          "gitBlobSha1": "c2786d66850ec9e2e0943553dbacb816d34b6ec4",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/KingAir-350",
+      "commit": "e13255f4c965b033b0d85dfe48490d942bd07f7c",
+      "files": [
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 17992,
+          "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670",
+          "gitBlobSha1": "d60c31a97a544b53039088d14fe9114583c0efc3",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "KingAir-350-set.xml",
+          "role": "xml",
+          "bytes": 26193,
+          "sha256": "6c28086619dda975b6951e3446417e55314701d7dcdabb68ac3728bfb4a8977a",
+          "gitBlobSha1": "041d332cc97eb9a23d5342444538de3cfb2f51b9",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/KingAir.ac",
+          "role": "model",
+          "bytes": 6446133,
+          "sha256": "e61fec26d41c80ee506189796e3b9f3ce99a111843c9c49d951850a6d55c865f",
+          "gitBlobSha1": "fb4151ba38a68d95baf84d7122fd046949ee340c",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/KingAir.xml",
+          "role": "xml",
+          "bytes": 23484,
+          "sha256": "27771b25221c770c67d4afbba274e8b7a858f5810a5c3ff8c92c8be99d05ca7d",
+          "gitBlobSha1": "01afa9844173f98c7e811359f1930fefe46e181f",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1072,
+          "sha256": "6274ad2d878237d60b967c6a778a0d7bf5c06394dc1420199e67163f4ea36d36",
+          "gitBlobSha1": "78ad1e514e5d95491435844e67c25b4aad48bd88",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/flash.xml",
+          "role": "lights",
+          "bytes": 883,
+          "sha256": "45c74582a7bf7ddc752745e6478054b50b8aa974315621c60274e3d046beb273",
+          "gitBlobSha1": "f9021858b326da7ee0fddb58b35d80f819b6fdb9",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/Greennav.xml",
+          "role": "lights",
+          "bytes": 606,
+          "sha256": "aeab654ea0c0beebc2c1565e7d817ed2ba667d5c1797b7a9723a94ee0f69f952",
+          "gitBlobSha1": "dec98b257d552374ac79ceef26599accb0af7ec8",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/landinglight.xml",
+          "role": "lights",
+          "bytes": 1188,
+          "sha256": "57701d692d6bb217adbff8e2f769fd84c769ce88c285e893acba3aa0b9d85767",
+          "gitBlobSha1": "bdd32eb9836cb57594043465388cd85d3f7dede0",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/Rednav.xml",
+          "role": "lights",
+          "bytes": 605,
+          "sha256": "053ced16c1fa12f9605084aadbb1fd6d88ba6b5452089cebb4e45edfdcdf185e",
+          "gitBlobSha1": "bc3471392818d0d1df2326e54b2a8e3d7fe12844",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/taxilight.xml",
+          "role": "lights",
+          "bytes": 1178,
+          "sha256": "faec4a62ded0fed80b2fdcbb858b840d918e73fd4f5e8276726bbca30c3bc47d",
+          "gitBlobSha1": "1af26dfa9b4063d497c0ce51e2ee8131d730e1d3",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 1280,
+          "sha256": "05c17cc0f0833c5ccbe74b3f2123d9aa24a459844a7ba24eb1761feab1aeb5ab",
+          "gitBlobSha1": "a7a84422e89f8b5bd36446072eae73d2c7b9b8cf",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/GulfstreamG550",
+      "commit": "f9d89993ce6a8319a5573b14d840344765f86ce2",
+      "files": [
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18007,
+          "sha256": "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+          "gitBlobSha1": "60549be514af76c5db0c17ce6bbe01b2f81e2d9e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "GulfstreamG550-set.xml",
+          "role": "xml",
+          "bytes": 13949,
+          "sha256": "e0fa94968bb6e09864902d10ab0fbc9c5f8a545eced92d337d9a1c21e8ce0c2b",
+          "gitBlobSha1": "e8ec69883d15ddb933b653a5619ea0da50c67d9b",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/GulfstreamG550.ac",
+          "role": "model",
+          "bytes": 1969329,
+          "sha256": "e02bccf2c961dbbd31fd7759d3cf5df2230dc85e194811f8857793394984625a",
+          "gitBlobSha1": "fcbc090d240d96c620e5574b86399ceb01e6d0e1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/GulfstreamG550.xml",
+          "role": "xml",
+          "bytes": 48428,
+          "sha256": "b228f15b49acf6936036e0b9cb990e8a670e36f1a00f425f292243e271b1dad6",
+          "gitBlobSha1": "f9d0ba7f309c41fd09cc9898c906a2ebb8f45adc",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/strobe.xml",
+          "role": "lights",
+          "bytes": 948,
+          "sha256": "4b422404527f3ee7904ac90169a3f7eaf1c7cf8b2d7489a105d36917b72ada0f",
+          "gitBlobSha1": "103c7b287c0f52a3ffc9c521922eb63f4ca372b5",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/strobeG.xml",
+          "role": "lights",
+          "bytes": 953,
+          "sha256": "ad58081ac78ec3d928a11bc5849cbf0c892d8a32d724da180d775300a10aace9",
+          "gitBlobSha1": "ffab4e0ca9c4d7a4983cb22a7282155a1ba80c54",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/strobeR.xml",
+          "role": "lights",
+          "bytes": 953,
+          "sha256": "8ffaaea3c49a4cc70e5f7dd4767457d54b55d0614b9a902d63870c78ceeb2fcf",
+          "gitBlobSha1": "d7ae4e0b0aa7ebc49f898a47635fe645dd7ee8b6",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Readme_First.txt",
+          "role": "notice",
+          "bytes": 2567,
+          "sha256": "5eb4fa8d44c6cdef637380d46307f6e246aa5eaacb13f3744b9830f65beee4b4",
+          "gitBlobSha1": "71550d759475d0103676f1d4ca44c039b3352a15",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 16,
+          "sha256": "864b2f6320211002e8af8e8f2c90e42df0757727bcc65235bd43ebd9dc528603",
+          "gitBlobSha1": "a0bdbd721f8a8b8943d98d48f598bcc3f75b2244",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/AS350",
+      "commit": "d52b1d8e1d30eec8a9f6a33b8c74ec7f1dcb1386",
+      "files": [
+        {
+          "path": "AS350-set.xml",
+          "role": "xml",
+          "bytes": 12307,
+          "sha256": "9664b27663c911f9cca619af84f11f4d918d43d9a21999a9ed2ed6d3852358f9",
+          "gitBlobSha1": "4eb051d2dc532f1f9e358df3de1b82bd7696f3c0",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/AS350-Squirrel.xml",
+          "role": "xml",
+          "bytes": 21478,
+          "sha256": "461ee2e85ed045d96d4081380f4ef9705b7f525707541cc48a4526a9fc98288e",
+          "gitBlobSha1": "af87bf249b3cad33b55105e7d33ee6d97b18899a",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/as350a-test.ac",
+          "role": "model",
+          "bytes": 4918199,
+          "sha256": "6932c34586411f92938cadb6f7d5f473c0231f842954cd7dc9c90c4c2f3d6bdc",
+          "gitBlobSha1": "1110d859ede4129e214d2f7a2cbade461d4541a9",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/Beacon.xml",
+          "role": "lights",
+          "bytes": 624,
+          "sha256": "3b9d42c7e7d5aacc6f2d614ca1ab471004e87a322af3b78f14662fbf417dcc5f",
+          "gitBlobSha1": "b6a4b86473d0552867bed616c670e3cb54723f7b",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/GreenLight.xml",
+          "role": "lights",
+          "bytes": 648,
+          "sha256": "1097913248ab1ebc544bd27f361eea8e0dfac767e4a5628edf031ef420f12967",
+          "gitBlobSha1": "289388c9ec8cfb5456a6a841f940f04a8742e05a",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/LandingLight.xml",
+          "role": "lights",
+          "bytes": 945,
+          "sha256": "6069d5140410075c7c4d6007162ab44234cc65bcbd529441e4b713b7867291c1",
+          "gitBlobSha1": "96014ef22a964fc923553cd72132c6ec2b4304aa",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/LightPack.xml",
+          "role": "lights",
+          "bytes": 4584,
+          "sha256": "8a09476f3faf6b0bf30b6b687573958fee846fdd261ca11ccbdd173cff0fa4a6",
+          "gitBlobSha1": "b8cba8f6ee309e4b95ee19e006117d7b344cf6d3",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/RedLight.xml",
+          "role": "lights",
+          "bytes": 636,
+          "sha256": "fc298995af2c65ec87e2e316a300885b857950244f71d6bd44d5752bcfd12898",
+          "gitBlobSha1": "0d0db8d55184a34e03934d0a338152d22df1e7c1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/blade.ac",
+          "role": "model",
+          "bytes": 7476,
+          "sha256": "5ce135ce433c2f3bb699d87c19bd68f90ce45a2f3fb157e96530c6955881fc58",
+          "gitBlobSha1": "c6efb0cba7803b66fc8d2a4bb0d268e48505415e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/blade.xml",
+          "role": "xml",
+          "bytes": 1695,
+          "sha256": "1141833b6341e57a4eba48ace351ab751577dd0131a372c949a26f7efa0f122c",
+          "gitBlobSha1": "0ce80e77984ebb56b3ffb92fcef3142ad22bd994",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/tailrotor.ac",
+          "role": "model",
+          "bytes": 144455,
+          "sha256": "dd2aeba6804a3cb3118f628b996fdd496fb03393930d19a873ba07de14ea3726",
+          "gitBlobSha1": "bfd63fc382937a6a34512670a564d1fad7219ad1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/tailrotor.xml",
+          "role": "xml",
+          "bytes": 2165,
+          "sha256": "6d537265eb92f22a2379b5781f71461d173588f1fecbcbeedccfca5db792c188",
+          "gitBlobSha1": "541906001b6602fa1fcbb05c78575b09155e1ce7",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 881,
+          "sha256": "1fc59f539c057b923ac8b5cfd7d8f776f77d410121348db1a01f9698de3381ce",
+          "gitBlobSha1": "dfdfa31a4ac0adcda5837bc7473b02d01a34c48c",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/ec135",
+      "commit": "6c649b38108170cf91bc2ed14c20606a0640fa42",
+      "files": [
+        {
+          "path": "ec135p2-set.xml",
+          "role": "xml",
+          "bytes": 31795,
+          "sha256": "73c7f7487cf22d581061deda8dd726014b8714f658747cfca1277b88efdd49fe",
+          "gitBlobSha1": "ac09bc0bf8c2dcfc8c0cbf4ec9f54fb49f34c8b5",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18387,
+          "sha256": "ab3fe34d3c62e3348015a4dd0128b09a5da2024d1467a478311003373c18a3f0",
+          "gitBlobSha1": "ece019f0a2ba41b3e753d904e2c3d706944ec310",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/ec135.ac",
+          "role": "model",
+          "bytes": 4355927,
+          "sha256": "ad60ed85c9a9c782de7190fc9349c49b973534f266ed7c653812cb1b38e20651",
+          "gitBlobSha1": "607da287aeddd1c5f29da300921e210e16cd803e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/ec135.xml",
+          "role": "xml",
+          "bytes": 37868,
+          "sha256": "313283e21b732ebcff6ee1b984ea98eebdfaaae62a323fff2ec84793971cb35a",
+          "gitBlobSha1": "35d43b0567e2a727f103463e1f210e18f3121614",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/RembrandtLights.xml",
+          "role": "lights",
+          "bytes": 8562,
+          "sha256": "76c51861f2ca23c841ad6f55e110cc07e4c6277541c1a7d0384c5fe08f292691",
+          "gitBlobSha1": "faf618bd765434440a94dba36dbe7c3a27c6b931",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/rotors/mainrotor.ac",
+          "role": "model",
+          "bytes": 496293,
+          "sha256": "119e5e51545b949946519a2f1db27a992cddace2213e07ec883109da4f99f8e4",
+          "gitBlobSha1": "587676653aef9dc1cc789fa90871add2a3598f0c",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/rotors/rotoranimation.xml",
+          "role": "xml",
+          "bytes": 23701,
+          "sha256": "8b2a9a925833592565f6604e3799dd9c5f4d90207674cbc7b6ea37ad0d09d698",
+          "gitBlobSha1": "e40ff5949a9167e4370074f3932858827c2e9c95",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "README.txt",
+          "role": "notice",
+          "bytes": 6571,
+          "sha256": "b490cb24575580b4a960be9967e58d5f3eb311fa4e0fa191f335e2b8b8bbb586",
+          "gitBlobSha1": "a467b4f61129ad022b7f00dcf753d48bab3ad91f",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        }
+      ]
     }
   ]
 }

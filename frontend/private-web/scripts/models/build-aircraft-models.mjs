@@ -572,6 +572,8 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
       + 'ennegrecían los vértices que tapan.'] : []),
     ...(recipe.notes ?? []),
     ...(recipe.bakeAnimations ?? []).map(item => `Fijada una animación de la fuente: ${item.why}.`),
+    // Modelos 3D v2 (PR 6): the animations of a left-out object that also move kept ones (recipe.skipAnimations).
+    ...(recipe.skipAnimations ?? []).map(item => `Sin las animaciones de ${item.object}: ${item.why}.`),
     ...(recipe.lights?.add ?? []).map(item => `Añadida una luz ${item.kind}: ${item.why}.`),
     // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
     ...((recipe.scale ?? 1) !== 1

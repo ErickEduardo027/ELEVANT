@@ -198,6 +198,24 @@ export function addAnimations(recipe, pieces, animations, stacks) {
 }
 
 /**
+ * Modelos 3D v2 (PR 6): the stacks without the animations the recipe skips (`skipAnimations`: [{ object, why }]), every
+ * animation that names one of those objects, for an object the recipe leaves out whose animations also move kept ones
+ * (the c172p's blurred disc, Propeller.Fast, spins with the Spinner a second time). Throws for a rule no animation
+ * names.
+ */
+export function skipAnimations(recipe, animations, stacks) {
+  const rules = recipe.skipAnimations ?? [];
+  if (rules.length === 0) return stacks;
+  const skipped = new Set();
+  for (const rule of rules) {
+    const named = animations.flatMap((animation, i) => (animation.objects.includes(rule.object) ? [i] : []));
+    if (named.length === 0) throw new Error(`fgsource: the recipe skips the animations of ${rule.object}, but none names it`);
+    for (const index of named) skipped.add(index);
+  }
+  return stacks.map(stack => stack.filter(entry => !skipped.has(entry.animation)));
+}
+
+/**
  * A FlightGear recipe's model: `{ pieces (classified, posed at rest, with their parts; dropped ones keep: false with
  * their reason), parts, lights, curation (lib/curate.mjs result without its pieces), report (lib/parts.mjs), lightReport,
  * errors }`. Several sources are joined in the order of the recipe (their parts and lights from the first only); a source
@@ -224,7 +242,7 @@ export function readFgModel(recipe, sources) {
     all.push(piece);
     allStacks.push(allStacks[of]);
   }
-  const extended = addAnimations(recipe, all, animations, allStacks);
+  const extended = addAnimations(recipe, all, animations, skipAnimations(recipe, animations, allStacks));
   const curation = curate(all, recipe);
   const classified = classifyPieces(curation.pieces, { fuselage: curation.fuselage, overrides: recipe.overrides ?? [] });
   // The lights are found first so that buildParts poses them with the pieces: each light's whole stack, placed as the
