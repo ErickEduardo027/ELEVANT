@@ -312,6 +312,21 @@ describe('the hero (l2) and traffic (l1) levels (Modelos 3D v2)', () => {
     expect(triangles(levels.l1)).toBeLessThanOrEqual(LEVEL_LIMITS.l1.triangles);
   }, 60000);
 
+  it('keeps every point of a locked piece in L1 (PR 6: the panes of the A380\'s cockpit)', async () => {
+    const pieces = airliner({ segments: 192, rings: 240 });
+    // A flat pane of 800 triangles, 1 m across: a simplifier takes it down to a few.
+    const pane = createPiece({ name: 'pane', part: 0, surface: SURFACE.glass, zone: ZONE.nose,
+      ...grid([0, 5, 9], [1, 0, 0], [0, 1, 0], 20) });
+    const glassOf = async piece => {
+      const { l1 } = await buildLevels([...pieces, piece], { fuselageDiameterM: 4, workers: 4, withHero: false });
+      let count = 0;
+      for (let i = 0; i < l1.indices.length; i += 3) if (l1.detail[4 * l1.indices[i] + 2] === SURFACE.glass) count += 1;
+      return count;
+    };
+    expect(await glassOf(pane)).toBeLessThan(400);
+    expect(await glassOf({ ...pane, locked: true })).toBe(800);
+  }, 120000);
+
   it('keeps the hero as l2 when the curated model has more triangles than L1 may', async () => {
     const levels = await buildLevels(airliner({ segments: 96, rings: 120 }), { fuselageDiameterM: 4, workers: 4 });
     expect(levels.l2).not.toBeNull();

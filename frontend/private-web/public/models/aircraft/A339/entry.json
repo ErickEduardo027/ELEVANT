@@ -14,16 +14,16 @@
   "lights": 14,
   "files": {
     "l1": {
-      "file": "l1.d58e1ad68e05.glb",
-      "bytes": 406948,
-      "sha256": "d58e1ad68e05b37e314ecce07f59bf47d7f1b607b9ef88b8fbe89c43c29049ab",
-      "triangles": 17039,
-      "vertices": 18120
+      "file": "l1.22fde5f662c0.glb",
+      "bytes": 406920,
+      "sha256": "22fde5f662c0cdd6593ff1d84619ccd543b1a0db5a3fece09c8e59e323048427",
+      "triangles": 17040,
+      "vertices": 18118
     },
     "l2": {
-      "file": "l2.0c3ccaac4fec.glb",
+      "file": "l2.9c2e4fef10da.glb",
       "bytes": 738540,
-      "sha256": "0c3ccaac4fec32ecc0b64471a27608f3de225f244631393ece4c9155abbd4585",
+      "sha256": "9c2e4fef10dad19fd329d9350b0d54f6d2bb198e24ac27757089d27622fa6ff0",
       "triangles": 32486,
       "vertices": 33055,
       "primitives": 1

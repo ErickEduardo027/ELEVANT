@@ -80,4 +80,4 @@ La forma preferida de modificar esta obra son los modelos originales de sus repo
 2. Desde `frontend/private-web`, instala las dependencias con `npm ci`.
 3. Ejecuta `node scripts/models/build-aircraft-models.mjs <fuentes> --only A333`.
 
-El script comprueba el SHA-256 de cada archivo antes de usarlo y escribe `l1.6c57b8368236.glb`, `l2.96e5f1003459.glb`, `entry.json`, `LICENSE`, `NOTICE.md` y este archivo en `public/models/aircraft/A333/`. El resultado es determinista: con las mismas fuentes y las mismas versiones de las dependencias (`package-lock.json`) salen los mismos bytes.
+El script comprueba el SHA-256 de cada archivo antes de usarlo y escribe `l1.b3d6ed37bdaf.glb`, `l2.72b870ecae5f.glb`, `entry.json`, `LICENSE`, `NOTICE.md` y este archivo en `public/models/aircraft/A333/`. El resultado es determinista: con las mismas fuentes y las mismas versiones de las dependencias (`package-lock.json`) salen los mismos bytes.

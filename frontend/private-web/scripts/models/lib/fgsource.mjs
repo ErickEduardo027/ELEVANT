@@ -10,6 +10,7 @@ import { curate } from './curate.mjs';
 import { assembleExterior, objectStates, placeAnimation, resolveAxisObjects, transformPoint } from './fgxml.mjs';
 import { DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightsFromModel, poseLights } from './fglights.mjs';
 import { piecesBounds } from './model.mjs';
+import { makePanes } from './panes.mjs';
 import { buildParts } from './parts.mjs';
 
 // The pieces of one source: its exterior's shown .ac files, each piece in the app's frame with its object's stack.
@@ -215,6 +216,11 @@ export function readFgModel(recipe, sources) {
     all.push(...read.pieces);
     allStacks.push(...read.stacks.map(stack => (base === 0 ? stack
       : stack.map(entry => ({ ...entry, animation: entry.animation + base })))));
+  }
+  // Modelos 3D v2 (PR 6): the panes of the holes a source leaves in its skin, moving as the skin does (lib/panes.mjs).
+  for (const { piece, of } of makePanes(all, recipe.panes)) {
+    all.push(piece);
+    allStacks.push(allStacks[of]);
   }
   const extended = addAnimations(recipe, all, animations, allStacks);
   const curation = curate(all, recipe);

@@ -399,7 +399,8 @@ describe('the palette and the GLSL', () => {
     expect(LIVERY_GLSL).toContain(`if (hint < ${glsl(ZONE_HINT.stabiliser - 0.5)}) return liveryFinZone(p);`);
     expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.engine)}) < 0.5) return 6.0;`);
     expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.propeller)}) < 0.5) return ${glsl(FIXED_ZONES.cockpit)};`);
-    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.controlSurface)}) < 0.5) {\n    float zone = liveryZone(p);\n`
+    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.controlSurface)}) < 0.5) {\n`
+      + `    if (abs(p.x) > ${glsl(LIVERY_BANDS.rudder)} * liveryBody.w) return 7.0;\n    float zone = liveryZone(p);\n`
       + `    return zone == ${glsl(FIXED_ZONES.cockpit)} ? 7.0 : zone;`);
     expect(PAINT_ZONES.indexOf('belly')).toBe(1);
     expect(PAINT_ZONES.indexOf('engine')).toBe(6);
@@ -424,6 +425,15 @@ describe('the palette and the GLSL', () => {
     // one by the cockpit's panes never as glass.
     expect(zoneOf(finHigh, ZONE_HINT.controlSurface)).toBe('tail');
     expect(zoneOf(wingTip, ZONE_HINT.controlSurface)).toBe('wing');
+    // PR 6: an elevator's root beside the tail cone and a flap behind a nacelle are the wing's grey too, not the
+    // fuselage's or the engine's colour (the A330's, the A350's and the A380's, lab review of 22 December).
+    const elevatorRoot = [0.5 * FRAME.halfWidthM, -18, FRAME.axisZM];
+    expect(zoneOf(elevatorRoot, ZONE_HINT.auto)).toBe('fuselage');
+    expect(zoneOf(elevatorRoot, ZONE_HINT.controlSurface)).toBe('wing');
+    const [engine] = FRAME.engines;
+    const flap = [engine.x, (engine.y0M + engine.y1M) / 2, engine.z];
+    expect(zoneOf(flap, ZONE_HINT.auto)).toBe('engine');
+    expect(zoneOf(flap, ZONE_HINT.controlSurface)).toBe('wing');
     const pane = [0, FRAME.halfLengthM * (LIVERY_BANDS.cockpitT0 + LIVERY_BANDS.cockpitT1) / 2,
       FRAME.axisZM + FRAME.radiusM * (LIVERY_BANDS.cockpitC0 + LIVERY_BANDS.cockpitC1) / 2];
     expect(liveryZone(pane, FRAME)).toBe(FIXED_ZONES.cockpit);

@@ -16,6 +16,7 @@ Modelo 3D del A388 (Airbus A380-800) para los mapas del OCC de ELEVANT (AVIAM). 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
+- 2026-12-19: Cerradas con vidrio las seis ventanas de la cabina de mando, que en la fuente son agujeros de la piel (A380.xml tiene su cristal, windshield.3ds, comentado, y solo trae cuatro de los seis).
 - 2026-12-19: Quitadas 5 piezas excluidas por la receta (87 triángulos): wing-light-right, ohpanel, ohpanel.001, logo-light-left, wing-light-left.
 - 2026-12-19: Quitadas 4 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (64 triángulos): shadow (4 piezas).
 - 2026-12-19: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (24 triángulos): centreconsole.
@@ -36,15 +37,15 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: 12 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 3,00 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 16 405 triángulos en una sola primitiva, sin 2 piezas pequeñas (12 triángulos), con un error de 6,0 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 16 346 triángulos en una sola primitiva, sin 2 piezas pequeñas (12 triángulos), con un error de 6,0 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits.
-- 2026-12-19: Sin nivel l2: las piezas curadas tienen 20 067 triángulos, apenas por encima de los 20 000 del l1, y un l2 no mostraría nada que el l1 no tenga.
+- 2026-12-19: Sin nivel l2: las piezas curadas tienen 20 127 triángulos, apenas por encima de los 20 000 del l1, y un l2 no mostraría nada que el l1 no tenga.
 
 ## Curado y niveles
 
-- Piezas: 346 en las fuentes, 335 en el modelo.
-- Triángulos de las piezas en las fuentes: 20 375.
-- `l1.6236917f2d09.glb` (l1): 16 405 triángulos, 18 276 vértices, 409 280 bytes.
+- Piezas: 347 en las fuentes, 336 en el modelo.
+- Triángulos de las piezas en las fuentes: 20 435.
+- `l1.8064bc952b4b.glb` (l1): 16 346 triángulos, 18 193 vértices, 407 596 bytes.
 
 ## Lo que dibuja la app
 

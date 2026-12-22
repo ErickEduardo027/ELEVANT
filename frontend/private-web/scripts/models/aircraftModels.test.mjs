@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
-  MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, assembleManifest, inspectModelGlb, modelExtrasOf,
+  MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, ZONE_HINT, assembleManifest, inspectModelGlb, modelExtrasOf,
   modelFolderFiles, readAccessor, readGlb, validateManifest, validateModelExtras,
 } from '../../src/features/maps/aircraft/modelContract.js';
 import { AIRCRAFT_TYPES } from '../../src/features/maps/aircraft/types.js';
@@ -54,6 +54,7 @@ function vertices(l) {
         p: [0, 1, 2].map(k => translation[k] + scale[k] * Math.max(position[v * 3 + k] / 32767, -1)),
         surface: detail[v * 4 + DETAIL_CHANNELS.surface],
         part: detail[v * 4 + DETAIL_CHANNELS.part],
+        zone: detail[v * 4 + DETAIL_CHANNELS.zone],
       });
     }
   }
@@ -170,6 +171,13 @@ describe('vendored aircraft models (contract v2)', () => {
       .toEqual([40, 40]);
     const tail = vertices(a388).filter(v => v.p[1] < -28 && Math.abs(v.p[0]) > 10);
     expect(tail.length).toBeGreaterThan(20);
+    // The lab review of 22 December: the tail plane is stabiliser throughout, the cockpit's six holes are closed with
+    // glass on both sides of the nose, and the body gear's inner doors are painted belly, not dark slabs.
+    expect([...new Set(tail.filter(v => v.surface === SURFACE.paint).map(v => v.zone))]).toEqual([ZONE_HINT.stabiliser]);
+    const nose = manifest.aircraft.A388.dims.lengthM / 2;
+    const panes = vertices(a388).filter(v => v.surface === SURFACE.glass && v.p[1] > nose - 6);
+    for (const side of [-1, 1]) expect(panes.filter(v => side * v.p[0] > 0.1).length).toBeGreaterThan(20);
+    expect(notice('A388')).toContain('las seis ventanas de la cabina de mando');
   });
 
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {

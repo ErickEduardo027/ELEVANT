@@ -358,6 +358,7 @@ function fgModel(recipe, spec, sources) {
     ridden: read.report.ridden ?? [],
     log: [
       ...recipe.sources.filter(source => source.note).map(source => source.note),
+      ...(recipe.panes ?? []).map(rule => `${rule.note}.`),
       ...curationNotes({ stats: read.curation.stats }),
       ...sized.resized.map(rule => `${rule.note} Escaladas × ${decimal(rule.scale, 2)} alrededor de `
         + `(${rule.aboutM.map(v => decimal(v, 2)).join('; ')}) m, con sus partes: ${rule.pieces.join(', ')}.`),

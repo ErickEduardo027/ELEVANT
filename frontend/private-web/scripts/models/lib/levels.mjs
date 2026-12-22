@@ -136,6 +136,7 @@ function shadePiece(piece, index) {
   return {
     index, positions: shaded.pos, normals: shaded.nor, indices: shaded.tri, flat: crease === 0,
     detail: Uint8Array.of(AO_OPEN, piece.part, piece.surface, piece.zone),
+    ...(piece.locked ? { locked: true } : {}),
   };
 }
 
@@ -239,6 +240,23 @@ function lockSharedBorders(groups) {
       }
     });
     group.lock = any ? lock : null;
+  }
+}
+
+// Modelos 3D v2 (PR 6): lock every point of the `locked` geometries among `geometries` too (a recipe's panes,
+// lib/panes.mjs): L1 simplified the A380's six cockpit windows down to slivers of the two at the sides.
+function lockPieces(groups, geometries) {
+  const cells = new Set();
+  for (const g of geometries.filter(geometry => geometry.locked)) {
+    for (let v = 0; v < g.positions.length / 3; v += 1) cells.add(cellOf(g.positions, v, LEVEL_SETTINGS.weldM));
+  }
+  if (cells.size === 0) return;
+  for (const group of groups) {
+    group.cells.forEach((cell, v) => {
+      if (!cells.has(cell)) return;
+      group.lock ??= new Uint8Array(group.cells.length);
+      group.lock[v] = 1;
+    });
   }
 }
 
@@ -463,6 +481,7 @@ function heroGroups(shaded, pieces, boxes, lengthM, engineTriangles) {
   }
   for (const group of groups) Object.assign(group, prepareGroup(group.pieces.map(i => shaded[i]), LEVEL_SETTINGS.weldM));
   lockSharedBorders(groups);
+  lockPieces(groups, shaded);
   return { groups, items };
 }
 
@@ -574,6 +593,7 @@ function l1Groups(hero, lengthM, floorTriangles) {
     ...prepareGroup([{ ...assembleMesh(parts.get(part)), flat: false }], LEVEL_SETTINGS.weldM),
   }));
   lockSharedBorders(groups);
+  lockPieces(groups, kept);
   return { groups, dropped };
 }
 

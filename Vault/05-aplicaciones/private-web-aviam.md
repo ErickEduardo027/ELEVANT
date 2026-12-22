@@ -3376,15 +3376,15 @@ esquema, el cliente compartido ni la CSP.
 
 | Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
 | --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| A332 | JMaverick16/Airbus_A330 (A330-200, Trent 772B) | GPL-2.0-only | 16 855 | 31 076 | 1 121 916 | 47 (2 giran) | 14 | modelo | no |
-| A333 | JMaverick16/Airbus_A330 (A330-300, Trent 772B) | GPL-2.0-only | 16 889 | 31 282 | 1 126 460 | 47 (2 giran) | 14 | modelo | no |
-| A339 | el A333 con el Trent × 1,21 y sharklets del A350 de FGMEMBERS | GPL-2.0-only | 17 039 | 32 486 | 1 145 488 | 47 (2 giran) | 14 | modelo | sí |
+| A332 | JMaverick16/Airbus_A330 (A330-200, Trent 772B) | GPL-2.0-only | 16 855 | 31 076 | 1 121 868 | 47 (2 giran) | 14 | modelo | no |
+| A333 | JMaverick16/Airbus_A330 (A330-300, Trent 772B) | GPL-2.0-only | 16 893 | 31 282 | 1 126 404 | 47 (2 giran) | 14 | modelo | no |
+| A339 | el A333 con el Trent × 1,21 y sharklets del A350 de FGMEMBERS | GPL-2.0-only | 17 040 | 32 486 | 1 145 460 | 47 (2 giran) | 14 | modelo | sí |
 | A359 | FGMEMBERS/A350XWB (con su bogie) | GPL-2.0-or-later | 16 959 | 74 324 | 1 962 620 | 45 (2 giran) | 13 | modelo | no |
-| A388 | FGMEMBERS/A380 (el de FGData, .ac y .3ds) | GPL-2.0-or-later | 16 405 | — | 409 280 | 63 (4 giran) | 12 | modelo | no |
+| A388 | FGMEMBERS/A380 (el de FGData, .ac y .3ds) | GPL-2.0-or-later | 16 346 | — | 407 596 | 63 (4 giran) | 12 | modelo | no |
 
-- **Peso.** Los cinco suman 5 765 764 B y sustituyen a los L1 equivalentes a
+- **Peso.** Los cinco suman 5 763 948 B y sustituyen a los L1 equivalentes a
   v1 del A332, el A333 y el A339. El manifiesto pasa de 35 782 732 B a
-  40 447 348 B (38,57 MiB, 26 tipos: A359 y A388 son nuevos).
+  40 445 532 B (38,57 MiB, 26 tipos: A359 y A388 son nuevos).
 - **Procedencia.** La geometría de los A330 es de TheOmegaHangar, publicada
   bajo la GPL en FGMEMBERS/A330-200 y A330-300, que van como fuentes de
   procedencia; el modelo no lleva texturas. El A359 y el winglet que el A339
@@ -3399,7 +3399,7 @@ esquema, el cliente compartido ni la CSP.
   - `resize`: agranda unas piezas con sus partes (el Trent 7000 del A339).
   - `placeM`: encaja las piezas de una fuente donante en otro sitio (los
     sharklets del A339).
-  - `hero: false`: deja solo el L1. El A388 tiene 20 067 △, apenas por
+  - `hero: false`: deja solo el L1. El A388 tiene 20 127 △, apenas por
     encima del tope.
   - `poses.envelopeMarginM`: el margen de la comprobación del tren (las
     compuertas de morro del A359).
@@ -3409,13 +3409,27 @@ esquema, el cliente compartido ni la CSP.
   dejan las fuentes Rembrandt, y se suman las de aterrizaje del morro y de
   las raíces del ala. En el A388 las luces blancas de las puntas son las de
   posición traseras, y la de rodaje de morro se añade.
+- **Revisión del laboratorio (22 de diciembre).** Se miraron las hojas de
+  contacto de los cinco tipos (tres libreas, partes móviles y noche) y se
+  corrigió lo que mostraban:
+  - La raíz de los elevadores salía del color del fuselaje, y los flaps del
+    A388 detrás de una góndola, del color del motor. Una superficie de
+    control lejos del eje va ahora siempre en el gris del ala, en todos los
+    tipos.
+  - El timón del A330 y el del A388 es deriva de arriba abajo.
+  - En el A388, las seis ventanas de la cabina de mando eran agujeros: se
+    cierran con vidrio
+    ([`panes.mjs`](../../frontend/private-web/scripts/models/lib/panes.mjs)).
+    El labio de las tomas ya no hace dientes de sierra. Las compuertas
+    interiores del tren de fuselaje dejan de ser dos placas negras, y las
+    varillas de la pata de morro son metal.
 - **Pruebas.** Hay pruebas del lector 3DS, de `resize`, `placeM` y
   `hero: false`, y una de los cinco tipos. El tren de la app queda solo en
   el B772, el B77W, el B788 y el B789. La prueba de la toma del A330 usa la
   pista de zona de cada vértice, como el material. Pruebas de
   `scripts/models` y `src/features/maps` en verde y lint de lo tocado.
-- **Pendiente.** Nada se revisó en una GPU real ni en las hojas del
-  laboratorio. El Trent 7000 y los sharklets del A339 son estimados. El A359
+- **Pendiente.** Nada se revisó en una GPU real. La piel del ala del A359
+  tiene unas abolladuras leves de sombreado junto a los spoilers. El Trent 7000 y los sharklets del A339 son estimados. El A359
   mide un 4,2 % más de alto y tiene una sola reversa. El A388 no tiene luces
   de aterrizaje en su fuente y es de pocos polígonos. Las variantes GE y PW
   del A330 no se construyen. Nada está desplegado.

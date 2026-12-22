@@ -71,6 +71,9 @@ export const MODEL_PROGRAM_KEYS = Object.freeze({ pbr: 'occ-model-v2-pbr', lambe
 export const LIVERY_BANDS = Object.freeze({
   // Outside the fuselage's width by this share: a wing, a tailplane, a pylon.
   outside: 1.08,
+  // A control surface this share of the half width off the middle is no rudder: an elevator's root beside the tail cone,
+  // a flap or a slat behind or over a nacelle (Modelos 3D v2, PR 6: they took the fuselage's and the engine's colour).
+  rudder: 0.25,
   // The fin: above the crown by this share of the radius, behind this share of the half length.
   finC: 1.08, finT: -0.3,
   // The belly under this height, the second cheatline above the belly down to this one, the first between these.
@@ -402,6 +405,7 @@ export function liveryHintZone(point, hint, frame) {
   if (hint === ZONE_HINT.engine) return 6;
   if (hint === ZONE_HINT.propeller) return FIXED_ZONES.cockpit;
   if (hint === ZONE_HINT.controlSurface) {
+    if (Math.abs(point[0]) > LIVERY_BANDS.rudder * frame.halfWidthM) return 7;
     const zone = liveryZone(point, frame);
     return zone === FIXED_ZONES.cockpit ? 7 : zone;
   }
@@ -541,6 +545,7 @@ float liveryHintZone(vec3 p, float hint) {
   // A control surface takes the paint of where it hangs: the rudder the fin's, the ailerons, flaps and elevators the
   // wing grey; never the cockpit's panes.
   if (abs(hint - ${f(ZONE_HINT.controlSurface)}) < 0.5) {
+    if (abs(p.x) > ${f(LIVERY_BANDS.rudder)} * liveryBody.w) return 7.0;
     float zone = liveryZone(p);
     return zone == ${f(FIXED_ZONES.cockpit)} ? 7.0 : zone;
   }

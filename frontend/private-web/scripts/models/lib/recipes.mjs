@@ -610,6 +610,8 @@ const A330_RECIPE = Object.freeze({
     { match: /^(flap\.inner(\.support)?[01]|aileron\.inner[01])$/, surface: 'paint', zone: 'controlSurface' },
     // The doors over the main gear's legs, in the wing root's underside.
     { match: /^(Left|Right)GearRodDoor$/, surface: 'paint', zone: 'belly' },
+    // The rudder reaches below the crown, where a control surface takes the fuselage's colour: it is the fin's, whole.
+    { match: 'rudder', zone: 'fin' },
   ],
   // The nose gear carries two lamps A330-243-main.xml names «Nosegear landing light»: the first is the taxi light (its
   // XML is taxilight.xml), the second the take-off light.
@@ -996,12 +998,31 @@ export const FG_RECIPES = Object.freeze({
   A388: {
     name: 'Airbus A380-800',
     sources: [{ role: 'model', set: 'A380-set.xml', ...FGMEMBERS_A380 }],
-    // Its curated source has 20 067 triangles, 67 over L1's budget: an l2 would show nothing L1 does not (the plan's
+    // Its curated source has 20 127 triangles, 127 over L1's budget: an l2 would show nothing L1 does not (the plan's
     // decision: no hero for the A380).
     hero: false,
     // The Rembrandt light volumes (the logo light's cone, 15 m over the fin, and the wing lights' 19 m ones: the lights
     // stay, read from their animations) and the leftovers of the cockpit (its overhead panel).
     exclude: ['logo-light-left', 'wing-light-left', 'wing-light-right', 'ohpanel', 'ohpanel.001'],
+    // The cockpit's six windows are holes in the nose's frame (ac3dmat1.001): A380.xml has their glass commented out
+    // («Temorary hack»), and windshield.3ds has four of the six, a little small. Through them the livery showed on the
+    // inside of the skin (the lab review of 22 December).
+    panes: [{
+      object: 'Fuselage', material: 'ac3dmat1.001', count: 6, name: 'cockpit.windshield',
+      note: 'Cerradas con vidrio las seis ventanas de la cabina de mando, que en la fuente son agujeros de la piel '
+        + '(A380.xml tiene su cristal, windshield.3ds, comentado, y solo trae cuatro de los seis)',
+    }],
+    overrides: [
+      // The horizontal tail (htp.3ds), named elev1–4, leading and tips: by their place, parts of it read as fuselage.
+      { match: /^(elev[1-4]|leading|tips)$/, zone: 'stabiliser' },
+      { match: /^(lower|upper)rudder$/, zone: 'fin' },
+      // The intake's lip: read as the wing's grey, its edge against the cowl was a sawtooth of facets.
+      { match: 'rim', zone: 'engine' },
+      // «inner» reads as an inside (dark): the body gear's inner doors, open with the gear down, were two black slabs.
+      { match: /^(rh)?innerbgdoor$/, surface: 'paint', zone: 'belly' },
+      // The nose leg's collar, links and steering cylinders are its metal, not painted skin.
+      { match: /^(collar|link(upper|lower)|[lr]hsteercyl)$/, surface: 'gear', zone: 'belly' },
+    ],
     fit: 'length',
     // The body gear's bay is 5.5 m across under a belly fairing with no floor: its closed-over holes reach 3 m.
     poses: { fillM: 3 },

@@ -50,15 +50,15 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: 14 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 2,82 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 17 039 triángulos en una sola primitiva, sin 2 piezas pequeñas (120 triángulos), con un error de 2,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 17 040 triángulos en una sola primitiva, sin 2 piezas pequeñas (120 triángulos), con un error de 2,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 219 en las fuentes, 210 en el modelo.
 - Triángulos de las piezas en las fuentes: 33 567.
-- `l2.0c3ccaac4fec.glb` (l2): 32 486 triángulos, 33 055 vértices, 738 540 bytes.
-- `l1.d58e1ad68e05.glb` (l1): 17 039 triángulos, 18 120 vértices, 406 948 bytes.
+- `l2.9c2e4fef10da.glb` (l2): 32 486 triángulos, 33 055 vértices, 738 540 bytes.
+- `l1.22fde5f662c0.glb` (l1): 17 040 triángulos, 18 118 vértices, 406 920 bytes.
 
 ## Lo que dibuja la app
 
