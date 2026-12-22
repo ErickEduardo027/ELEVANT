@@ -2100,6 +2100,53 @@
         }
       ],
       "spinParts": 2
+    },
+    "GLF5": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 7.66,
+        "lengthM": 29.39,
+        "spanM": 28.5
+      },
+      "files": {
+        "l1": {
+          "bytes": 399224,
+          "file": "l1.46a543577c8e.glb",
+          "sha256": "46a543577c8e4588bdb3869f6d4c1e0770a54406d0025cd9ae5889e7bc29d621",
+          "triangles": 14352,
+          "vertices": 19272
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 8,
+      "name": "Gulfstream V",
+      "parts": 13,
+      "proxy": true,
+      "sources": [
+        {
+          "authors": [
+            "xsaint (2009): el G550 (GulfstreamG550-set.xml, Readme_First.txt)"
+          ],
+          "commit": "f9d89993ce6a8319a5573b14d840344765f86ce2",
+          "files": [
+            "COPYING",
+            "GulfstreamG550-set.xml",
+            "Models/GulfstreamG550.ac",
+            "Models/GulfstreamG550.xml",
+            "Models/strobe.xml",
+            "Models/strobeG.xml",
+            "Models/strobeR.xml",
+            "README.md",
+            "Readme_First.txt"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/GulfstreamG550",
+          "role": "model",
+          "upstream": "xsaint (2009), distribuido primero en UnitedFreeWorld (Readme_First.txt:7-8); la GPL descansa en el COPYING de FGMEMBERS"
+        }
+      ],
+      "spinParts": 4
     }
   },
   "description": "Modelos 3D de aviones de los mapas del OCC (contrato v2). Lo arma scripts/models con el entry.json de cada carpeta: no se edita a mano.",
@@ -2116,5 +2163,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 54622480
+  "totalBytes": 55021704
 }
