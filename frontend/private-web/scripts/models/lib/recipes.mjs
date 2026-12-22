@@ -646,6 +646,60 @@ const FRANCK_777 = Object.freeze({
   files: ['LICENSE', 'README.md', '777-VMD/AUTHORS'],
 });
 
+// IskenderWang/787-family (GPL-2.0-only by LICENSE:1-2): the 787 family of FlightGear, from the FGAddon 787-8 of
+// Omega95 and others with the 3D of Joshua W; the 787-9 by Jonathan Redpath and MSA-S23 (Authors.md). Evaluated in
+// models-src/v2/EVALUACION-v2.md (B788, B789).
+const ISKENDERWANG_787 = Object.freeze({
+  repo: 'IskenderWang/787-family',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán y Naviat: mantenedores (Authors.md)',
+    'Joshua W: modelo del 787-8 original; Thomas Albrecht (radi): flexión del ala y luces ALS; Omega95, Redneck y otros: '
+      + 'cabina, FDM y sistemas (Authors.md)',
+    'MSA-S23 y Jonathan Redpath: 3D del 787-9 y el 787-10 (Authors.md)',
+  ],
+  upstream: 'el 787-8 de FGAddon (README); el 787-9 de Jonathan Redpath venía de legoboyvdlp/787-9, que hoy da 404: su '
+    + 'autoría consta solo en Authors.md',
+  files: ['LICENSE', 'README', 'README.md', 'Authors.md'],
+});
+
+// What the 787-8 and the 787-9 of IskenderWang share (787-8-GEnx.xml and 787-9-GEnx.xml: one airframe each, the same
+// GEnx-1B nacelles, gear, lights and animation-common.xml).
+const B787_RECIPE = Object.freeze({
+  // The GEnx's inner stages (lhfans and rhfans, 75 600 △ each, unseen inside the nacelles, as the evaluation says) and
+  // the fans' blurred discs FlightGear shows above 25 % N1 (eng1fan1, eng2fan1).
+  exclude: ['lhfans', 'rhfans', /^eng[12]fan1$/],
+  poses: {
+    // The main gear bays are a hole in the belly about 5 m wide, under doors that close at both ends of the travel:
+    // the gear check closes holes up to 5.2 m.
+    fillM: 2.6,
+    // The nose gear's forward doors, shut, sit 16 cm under the skin line in the source (0.01 m past the margin).
+    envelopeMarginM: 0.17,
+  },
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
+// The 787's lights: the light XMLs and, by name, the lenses of the AC3D model. `logoY`: where the type's logolts lens
+// sits along the fuselage (its stabiliser is 2.5 m further aft on the 787-9).
+function b787Lights(logoY) {
+  return {
+    // The tail, strobe and turn-off lights are lenses of the AC3D model the light XMLs do not place.
+    objects: { tlight: 'nav-tail', 'lights.001': 'strobe-tail', lhturnoffl: 'turnoff-left', rhturnoffl: 'turnoff-right' },
+    // The logo and wing lights are one lens object for both sides (logolts on the stabiliser, 9.4 m across; winglts on
+    // the fuselage, 5.8 m across): a light at each end.
+    add: [-1, 1].flatMap(side => [
+      { kind: side < 0 ? 'logo-left' : 'logo-right', pos: [side * 4.6, logoY, 2.63],
+        why: `en el extremo ${side < 0 ? 'izquierdo' : 'derecho'} de logolts, la lente de las luces del logotipo sobre el `
+          + 'estabilizador, un solo objeto para los dos lados' },
+      { kind: side < 0 ? 'wing-left' : 'wing-right', pos: [side * 2.8, 8.98, 1.26],
+        why: `en el extremo ${side < 0 ? 'izquierdo' : 'derecho'} de winglts, la lente de las luces de inspección del `
+          + 'ala en el fuselaje, un solo objeto para los dos lados' },
+    ]),
+  };
+}
+
 // What the 777-200 and the 777-300ER of franck-vmd share (777-200-v2.xml and 777-300ER-v2.xml are the same model
 // with their own fuselage, doors and wingtips): the curation, the classes, the drivers, the rides and the bogies.
 const B777_RECIPE = Object.freeze({
@@ -740,6 +794,19 @@ export const FG_RECIPES = Object.freeze({
     ...B777_RECIPE,
     lights: { ...B777_RECIPE.lights, remove: [b777LandingLightsModel([0, 6.57, 5.67])] },
   },
+  B788: {
+    name: 'Boeing 787-8',
+    sources: [{ role: 'model', set: '787-8-GEnx-set.xml', ...ISKENDERWANG_787 }],
+    ...B787_RECIPE,
+    lights: b787Lights(-26.53),
+  },
+  B789: {
+    name: 'Boeing 787-9',
+    sources: [{ role: 'model', set: '787-9-GEnx-set.xml', ...ISKENDERWANG_787 }],
+    ...B787_RECIPE,
+    lights: b787Lights(-29.06),
+  },
+
   B737: {
     name: 'Boeing 737-700',
     proxy: true,
