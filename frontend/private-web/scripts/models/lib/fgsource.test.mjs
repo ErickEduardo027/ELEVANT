@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { addAnimations, addedLights, layeredResolver, objectLights, readFgModel } from './fgsource.mjs';
+import { addAnimations, addedLights, layeredResolver, objectLights, placeOf, readFgModel } from './fgsource.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
@@ -301,5 +301,27 @@ describe('a model assembled from groups of objects (Modelos 3D v2, PR 5: sources
   it('stops when a source names no object it has', () => {
     const recipe = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['Wing'] }] };
     expect(() => readFgModel(recipe, openSources(root, pinsOf(FILES)))).toThrow(/none of its objects/);
+  });
+});
+
+describe('a donor\'s piece fitted onto another wing (placeOf, a source\'s placeM: PR 6, the A330-900\'s sharklets)', () => {
+  it('takes fromM to toM and scales each axis about it', () => {
+    const place = placeOf({ fromM: [30, -9, 4], toM: [29, -13, 0.5], scale: [1, 0.5, 2] });
+    expect(place([30, -9, 4])).toEqual([29, -13, 0.5]);
+    expect(place([31, -7, 5])).toEqual([30, -12, 2.5]);
+    expect(placeOf(undefined)).toBeNull();
+    expect(() => placeOf({ fromM: [0, 0, 0], toM: [0, 0, 0], scale: [1, 0, 1] })).toThrow(/placeM/);
+    expect(() => placeOf({ fromM: [0, 0], toM: [0, 0, 0], scale: [1, 1, 1] })).toThrow(/placeM/);
+  });
+
+  it('moves a source\'s objects with their animations, before its offset', () => {
+    const recipe = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['LegL', 'Strut'],
+      placeM: { fromM: [0, 0, 0], toM: [0, 0, 0], scale: [1, 1, 1] }, offsetM: [0, 2, 0] }] };
+    const offsetOnly = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['LegL', 'Strut'], offsetM: [0, 2, 0] }] };
+    const [placed, moved] = [recipe, offsetOnly].map(r => readFgModel(r, openSources(root, pinsOf(FILES))));
+    expect(placed.errors).toEqual([]);
+    const keptOf = model => model.pieces.filter(p => p.keep !== false).map(p => [p.name, Array.from(p.positions)]);
+    expect(keptOf(placed)).toEqual(keptOf(moved));
+    expect(placed.parts).toEqual(moved.parts);
   });
 });

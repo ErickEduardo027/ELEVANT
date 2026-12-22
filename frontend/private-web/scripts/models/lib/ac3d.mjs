@@ -9,6 +9,7 @@
 // the AC3D frame or, on request, in FlightGear's or the app's; parseAc3d is the reader of the v1 build.
 
 import { acToApp, acToFg, createMaterial, createPiece } from './model.mjs';
+import { isThreeDs, readThreeDsTree } from './threeds.mjs';
 
 const unquote = value => {
   const match = /^"(.*)"$/.exec(value.trim());
@@ -90,9 +91,11 @@ function cursor(text) {
 
 /**
  * Parse an AC3D text (or its bytes, read as Latin-1, so a `data` count of bytes stays a count of characters). Returns
- * `{ materials: [{ name, rgb, trans }], objects: AcObject[] }`.
+ * `{ materials: [{ name, rgb, trans }], objects: AcObject[] }`. Modelos 3D v2 (PR 6): the bytes of a 3D Studio file
+ * (.3ds) are read by lib/threeds.mjs into the same shape, so a model's .3ds pieces walk as its .ac ones.
  */
 export function readAc3dTree(input) {
+  if (isThreeDs(input)) return readThreeDsTree(input);
   const text = decode(input);
   const lines = cursor(text);
   if (!/^AC3D/.test(lines.line())) throw new Error('ac3d: the file does not start with AC3D');

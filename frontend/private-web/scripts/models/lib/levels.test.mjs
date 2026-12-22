@@ -304,6 +304,14 @@ describe('the hero (l2) and traffic (l1) levels (Modelos 3D v2)', () => {
     expect(a.stats.l1.ao.mean).toBeGreaterThan(0);
   }, 60000);
 
+  it('keeps L1 alone above its budget when asked (withHero: false, a recipe\'s hero: false: PR 6, the A380)', async () => {
+    const levels = await buildLevels(airliner({ segments: 96, rings: 120 }), { fuselageDiameterM: 4, workers: 4,
+      withHero: false });
+    expect(levels.stats.hero.sourceTriangles).toBeGreaterThan(LEVEL_LIMITS.l1.triangles);
+    expect([levels.l2, levels.stats.l2]).toEqual([null, null]);
+    expect(triangles(levels.l1)).toBeLessThanOrEqual(LEVEL_LIMITS.l1.triangles);
+  }, 60000);
+
   it('keeps the hero as l2 when the curated model has more triangles than L1 may', async () => {
     const levels = await buildLevels(airliner({ segments: 96, rings: 120 }), { fuselageDiameterM: 4, workers: 4 });
     expect(levels.l2).not.toBeNull();

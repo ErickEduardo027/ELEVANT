@@ -69,6 +69,20 @@ function sourcePieces(source, sources, recipe) {
 // Modelos 3D v2 (PR 5): a source may give only some of its objects (`objects`: names or RegExps, as the recipe's
 // include) and be moved as a whole by `offsetM` (metres in the app's frame), its animations' centres with it, so a
 // donor's wing, tail or gear sits on another source's fuselage. The objects it does not give are not read at all.
+// Modelos 3D v2 (PR 6): a donor's piece may also be fitted onto another wing (`placeM: { fromM, toM, scale }`, metres
+// in the app's frame): each point p goes to toM + scale × (p − fromM), scale one factor per axis (the A350's winglet,
+// brought to the A330's wingtip as the A330-900's sharklet). Only for pieces the build leaves rigid: the centres of
+// their animations move with them, their axes stay.
+export function placeOf(placeM) {
+  if (!placeM) return null;
+  const { fromM, toM, scale } = placeM;
+  const triple = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+  if (!triple(fromM) || !triple(toM) || !triple(scale) || !scale.every(v => v > 0)) {
+    throw new Error('fgsource: placeM is { fromM: [x, y, z], toM: [x, y, z], scale: [sx, sy, sz] > 0 }');
+  }
+  return point => point.map((v, k) => toM[k] + scale[k] * (v - fromM[k]));
+}
+
 function takeAndPlace(source, read) {
   const offset = source.offsetM ?? [0, 0, 0];
   if (!Array.isArray(offset) || offset.length !== 3 || !offset.every(Number.isFinite)) {
@@ -78,8 +92,9 @@ function takeAndPlace(source, read) {
   if (take && !take.some(Boolean)) {
     throw new Error(`fgsource: ${source.repo}: none of its objects is ${source.objects}`);
   }
-  const moved = offset.some(v => v !== 0);
-  const shift = point => point.map((v, k) => v + offset[k]);
+  const place = placeOf(source.placeM);
+  const moved = offset.some(v => v !== 0) || place !== null;
+  const shift = point => (place ? place(point) : point).map((v, k) => v + offset[k]);
   const pieces = [];
   const stacks = [];
   read.pieces.forEach((piece, i) => {
@@ -91,7 +106,7 @@ function takeAndPlace(source, read) {
     } else {
       pieces.push(piece);
     }
-    stacks.push(moved ? read.stacks[i].map(entry => ({ ...entry, center: entry.center ? shift(entry.center) : offset }))
+    stacks.push(moved ? read.stacks[i].map(entry => ({ ...entry, center: shift(entry.center ?? [0, 0, 0]) }))
       : read.stacks[i]);
   });
   return { ...read, pieces, stacks, offset, moved, shift };
@@ -216,7 +231,7 @@ export function readFgModel(recipe, sources) {
     .filter(({ light }) => !drop.has(light.kind));
   const lightStacks = kept.map(({ detail }) => detail.stack.map((id, k) => {
     const placed = placeAnimation(first.exterior, id, detail.frames[k]);
-    const center = placed.center ? first.shift(placed.center) : first.offset;
+    const center = first.shift(placed.center ?? [0, 0, 0]);
     return { animation: id, ...placed, ...(first.moved ? { center } : {}) };
   }));
   const built = buildParts(classified, extended.animations, {

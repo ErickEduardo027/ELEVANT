@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { cutFgModel, scaleFgModel } from './build-aircraft-models.mjs';
+import { cutFgModel, resizeFgModel, scaleFgModel } from './build-aircraft-models.mjs';
 import { createPiece } from './lib/model.mjs';
 
 describe('a FlightGear model scaled whole (scaleFgModel, recipe.scale)', () => {
@@ -68,5 +68,46 @@ describe('a FlightGear model shortened by slabs of fuselage (cutFgModel, recipe.
     expect(cutFgModel(read(), []).read).toEqual(read());
     expect(() => cutFgModel(read(), [{ fromM: 3, lengthM: 1 }])).toThrow(/where the wing is/);
     expect(() => cutFgModel({ ...read(), curation: {} }, [{ fromM: 3, lengthM: 1, wing: 'ahead' }])).toThrow(/band/);
+  });
+});
+
+describe('pieces of a FlightGear model resized in place (resizeFgModel, recipe.resize: PR 6, the A330-900\'s engines)', () => {
+  const read = () => ({
+    pieces: [
+      createPiece({ name: 'engine0/nacelle', positions: [0, 0, 0, 2, 0, 0, 0, 2, 0], indices: [0, 1, 2], part: 0 }),
+      createPiece({ name: 'engine0/fan', positions: [0, 1, 0, 1, 1, 0, 0, 1, 1], indices: [0, 1, 2], part: 2 }),
+      createPiece({ name: 'engine0/pylon', positions: [0, 0, 2, 1, 0, 2, 0, 1, 2], indices: [0, 1, 2], part: 0 }),
+      createPiece({ name: 'reverser', positions: [0, -1, 0, 1, -1, 0, 0, -1, 1], indices: [0, 1, 2], part: 1 }),
+    ],
+    parts: [
+      { id: 1, name: 'reverser', driver: 'reverser',
+        chain: [{ op: 'translate', pivot: [0, -1, 0], axis: [0, -1, 0], keys: [[0, 0], [1, 0.5]] }] },
+      { id: 2, name: 'fan', driver: 'spin', pivot: [0, 1, 0] },
+    ],
+    lights: [],
+    errors: [],
+  });
+  const rule = { objects: [/^engine0/], except: [/pylon/], scale: 2, aboutM: [0, 1, 0], note: 'The engine grows.' };
+
+  it('scales the matching pieces about aboutM, and the parts wholly theirs; the others stay', () => {
+    const { read: sized, resized } = resizeFgModel(read(), [rule]);
+    expect(Array.from(sized.pieces[0].positions)).toEqual([0, -1, 0, 4, -1, 0, 0, 3, 0]);
+    expect(Array.from(sized.pieces[1].positions)).toEqual([0, 1, 0, 2, 1, 0, 0, 1, 2]);
+    expect(Array.from(sized.pieces[2].positions)).toEqual(Array.from(read().pieces[2].positions));
+    expect(sized.parts[1].pivot).toEqual([0, 1, 0]);
+    expect(sized.parts[0]).toEqual(read().parts[0]);
+    expect(resized).toEqual([{ ...rule, pieces: ['engine0/fan', 'engine0/nacelle'] }]);
+  });
+
+  it('moves the pivots and stretches the translations of a part it resizes, and refuses a part it would split', () => {
+    const { read: sized } = resizeFgModel(read(), [{ ...rule, objects: ['reverser'], except: [] }]);
+    expect(sized.parts[0].chain).toEqual([{ op: 'translate', pivot: [0, -3, 0], axis: [0, -1, 0], keys: [[0, 0], [1, 1]] }]);
+    const split = read();
+    split.pieces[2] = { ...split.pieces[2], part: 2 };
+    expect(() => resizeFgModel(split, [rule])).toThrow(/only partly resized/);
+    expect(() => resizeFgModel(read(), [{ ...rule, objects: ['nothing'] }])).toThrow(/no piece is/);
+    expect(() => resizeFgModel(read(), [{ ...rule, scale: 0 }])).toThrow(/positive scale/);
+    const model = read();
+    expect(resizeFgModel(model).read).toBe(model);
   });
 });

@@ -37,11 +37,12 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import './lib/appModules.mjs';
 import { assembleFolder } from './assemble-manifest.mjs';
 import { defaultAoWorkers } from './lib/ao.mjs';
+import { nameMatches } from './lib/classes.mjs';
 import { curationNotes } from './lib/curate.mjs';
 import { readFgModel } from './lib/fgsource.mjs';
 import { writeModelGlb } from './lib/glb.mjs';
 import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib/legacy.mjs';
-import { buildLevels } from './lib/levels.mjs';
+import { LEVEL_LIMITS, buildLevels } from './lib/levels.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
 import { SURFACE, ZONE, piecesBounds, triangleCount } from './lib/model.mjs';
 import { makePlugs } from './lib/plugs.mjs';
@@ -49,7 +50,7 @@ import { checkPoses } from './lib/poses.mjs';
 import { entrySources, levelChanges, noticeMarkdown, sourceMarkdown } from './lib/notices.mjs';
 import { RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
 import { loadPins, openSources } from './lib/sources.mjs';
-import { decimal, tally } from './lib/words.mjs';
+import { decimal, integer, tally } from './lib/words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
@@ -132,6 +133,59 @@ export function scaleFgModel(read, factor) {
 }
 
 /**
+ * Modelos 3D v2 (PR 6): some pieces of a FlightGear model scaled alike about a point, as a sibling's bigger engine
+ * (the A330-900's Trent 7000 from the A330-300's Trent 772B): the recipe's `resize` ([{ objects, except?, scale,
+ * aboutM, note }], names or RegExps as the recipe's include, aboutM in the app's frame of the source). The parts whose
+ * pieces are all resized move with them (pivots about the same point, slides scaled; the axes stay); a part only partly
+ * resized stops the build. Returns the model and, per rule, the names of the pieces it resized.
+ */
+export function resizeFgModel(read, rules = []) {
+  if (rules.length === 0) return { read, resized: [] };
+  let { pieces, parts } = read;
+  const resized = [];
+  for (const rule of rules) {
+    const { objects, except = [], scale, aboutM } = rule;
+    if (!(Number.isFinite(scale) && scale > 0) || !Array.isArray(aboutM) || aboutM.length !== 3) {
+      throw new Error(`resize: ${JSON.stringify(rule)} needs a positive scale and aboutM [x, y, z]`);
+    }
+    const hit = piece => piece.keep !== false && objects.some(m => nameMatches(piece, m))
+      && !except.some(m => nameMatches(piece, m));
+    const move = point => point.map((v, k) => round(aboutM[k] + scale * (v - aboutM[k]), 6));
+    const names = new Set();
+    const touched = new Map();
+    pieces = pieces.map(piece => {
+      if (piece.keep === false) return piece;
+      const inside = hit(piece);
+      const counts = touched.get(piece.part) ?? { inside: 0, outside: 0 };
+      counts[inside ? 'inside' : 'outside'] += 1;
+      touched.set(piece.part, counts);
+      if (!inside) return piece;
+      names.add(piece.name);
+      const p = Float32Array.from(piece.positions);
+      for (let i = 0; i < p.length; i += 3) {
+        for (let k = 0; k < 3; k += 1) p[i + k] = aboutM[k] + scale * (p[i + k] - aboutM[k]);
+      }
+      return { ...piece, positions: p };
+    });
+    if (names.size === 0) throw new Error(`resize: no piece is ${objects.join(', ')}`);
+    parts = parts.map(part => {
+      const counts = touched.get(part.id);
+      if (!counts?.inside) return part;
+      if (counts.outside > 0) throw new Error(`resize: the part ${part.name} is only partly resized`);
+      return part.driver === 'spin' ? { ...part, pivot: move(part.pivot) } : {
+        ...part,
+        chain: part.chain.map(step => ({
+          ...step, pivot: move(step.pivot),
+          ...(step.op === 'translate' ? { keys: step.keys.map(([t, value]) => [t, round(value * scale, 6)]) } : {}),
+        })),
+      };
+    });
+    resized.push({ ...rule, pieces: [...names].sort() });
+  }
+  return { read: { ...read, pieces, parts }, resized };
+}
+
+/**
  * A FlightGear model shortened by the recipe's `cuts` ([{ fromM, lengthM, wing: 'behind' | 'ahead' }], fromM metres
  * from the nose to the cut's forward face): each takes out a slab of fuselage of constant section, lengthM long, as a
  * shorter sibling lacks it (the 737-700 from the 737-800). Within the fuselage band (|x| up to 1.2 times its
@@ -209,7 +263,9 @@ function cutNote({ fromM, lengthM, pieces }) {
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  const { read, taken } = cutFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.cuts);
+  // Modelos 3D v2 (PR 6): pieces resized about a point (recipe.resize) before the cuts and plugs.
+  const sized = resizeFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.resize);
+  const { read, taken } = cutFgModel(sized.read, recipe.cuts);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
   // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
   const plugged = plugModel(recipe, spec, {
@@ -303,6 +359,8 @@ function fgModel(recipe, spec, sources) {
     log: [
       ...recipe.sources.filter(source => source.note).map(source => source.note),
       ...curationNotes({ stats: read.curation.stats }),
+      ...sized.resized.map(rule => `${rule.note} Escaladas × ${decimal(rule.scale, 2)} alrededor de `
+        + `(${rule.aboutM.map(v => decimal(v, 2)).join('; ')}) m, con sus partes: ${rule.pieces.join(', ')}.`),
       ...taken.map(cutNote),
       ...plugged.log,
       ...(scale !== 1
@@ -454,6 +512,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const box = piecesBounds(pieces);
   const levels = await buildLevels(pieces, {
     fuselageDiameterM: spec.fuselageDiaM, lengthM: box.max[1] - box.min[1], workers, extrasBytes,
+    withHero: recipe.hero !== false,
   });
   // Times and counts for the log only (never in the files, which stay deterministic).
   const seconds = ms => `${(ms / 1000).toFixed(1)} s`;
@@ -509,6 +568,11 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
       : []),
     ...(model.lights.length > 0 ? [`${tally(model.lights.length, 'luz colocada', 'luces colocadas')}.`] : []),
     ...levelChanges(levels.stats),
+    // Modelos 3D v2 (PR 6): a recipe's hero: false keeps l1 alone (lib/levels.mjs buildLevels withHero).
+    ...(recipe.hero === false && levels.l2 === null && levels.stats.hero.sourceTriangles > LEVEL_LIMITS.l1.triangles
+      ? [`Sin nivel l2: las piezas curadas tienen ${integer(levels.stats.hero.sourceTriangles)} triángulos, apenas por `
+        + `encima de los ${integer(LEVEL_LIMITS.l1.triangles)} del l1, y un l2 no mostraría nada que el l1 no tenga.`]
+      : []),
   ];
   const changes = recipe.kind === 'legacy'
     ? [...model.log.map(text => ({ date: CHANGE_DATE_V1, text })), ...v2Changes]

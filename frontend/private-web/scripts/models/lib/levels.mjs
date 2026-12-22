@@ -732,9 +732,11 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
  * `lengthM`, `workers` (lib/ao.mjs bakeAo) and `extrasBytes` (what asset.extras.occ weighs in UTF-8; reserveBytes);
  * the budgets are the contract's. Returns `{ l2: mesh | null, l1: mesh, stats: { hero, l2 | null, l1 }, timings: {
  * heroMs, aoMs, l1Ms } }`, each mesh one lib/glb.mjs writes; the timings are for the build's log, never its files.
+ * `withHero: false` (a recipe's `hero: false`, Modelos 3D v2 PR 6) keeps L1 alone even above that budget, for a
+ * source barely over it, whose l2 would show nothing L1 does not.
  */
 export async function buildLevels(pieces, { fuselageDiameterM, rayLength, lengthM, workers,
-  extrasBytes = LEVEL_SETTINGS.extrasBytes } = {}) {
+  extrasBytes = LEVEL_SETTINGS.extrasBytes, withHero = true } = {}) {
   const rayLengthM = rayLength ?? aoRayLength(fuselageDiameterM);
   const clock = [performance.now()];
   const hero = await buildHero(pieces, { lengthM, reserve: reserveBytes('l2', extrasBytes) });
@@ -746,7 +748,7 @@ export async function buildLevels(pieces, { fuselageDiameterM, rayLength, length
   const l1 = await buildL1(hero, { lengthM: hero.stats.lengthM, reserve: reserveBytes('l1', extrasBytes) });
   clock.push(performance.now());
   const [heroMs, aoMs, l1Ms] = [1, 2, 3].map(i => Math.round(clock[i] - clock[i - 1]));
-  const withL2 = hero.stats.sourceTriangles > LEVEL_LIMITS.l1.triangles
+  const withL2 = withHero && hero.stats.sourceTriangles > LEVEL_LIMITS.l1.triangles
     && hero.mesh.indices.length / 3 > LEVEL_LIMITS.l1.triangles;
   const l2 = withL2 ? partitionPrimitives(hero.mesh) : null;
   return {
