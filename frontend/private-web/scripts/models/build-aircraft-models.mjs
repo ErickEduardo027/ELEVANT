@@ -537,6 +537,9 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   }
 
   const notice = noticeSources(recipe, sources);
+  // Whether a riding piece rides a part of the gear (its host's part, by the host's first piece).
+  const driverOfPart = new Map(model.parts.map(part => [part.id, part.driver]));
+  const ridesGear = ({ rides }) => driverOfPart.get(pieces.find(piece => piece.name === rides)?.part) === 'gear';
   const licence = effectiveLicence(notice);
   const v2Changes = [
     'Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, '
@@ -554,12 +557,19 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
         + `${model.ridden.filter(item => item.moved !== false)
           .map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
       : []),
-    ...((model.ridden ?? []).some(item => item.moved === false)
+    ...((model.ridden ?? []).some(item => item.moved === false && ridesGear(item))
       ? [(still => `${tally(still.length, 'pieza', 'piezas')} que FlightGear deja ${still.length === 1 ? 'quieta' : 'quietas'} `
         + `(con el tren recogido ${still.length === 1 ? 'colgaría' : 'colgarían'} bajo sus compuertas) `
         + `${still.length === 1 ? 'se mueve' : 'se mueven'} con la parte de otra para plegarse con el tren: `
         + `${still.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`)(
-        model.ridden.filter(item => item.moved === false))]
+        model.ridden.filter(item => item.moved === false && ridesGear(item)))]
+      : []),
+    // Modelos 3D v2 (PR 6): those FlightGear leaves static on a part that is not the gear (the King Air's flap strips).
+    ...((model.ridden ?? []).some(item => item.moved === false && !ridesGear(item))
+      ? [(still => `${tally(still.length, 'pieza', 'piezas')} que FlightGear deja ${still.length === 1 ? 'quieta' : 'quietas'} `
+        + `${still.length === 1 ? 'se mueve' : 'se mueven'} con la parte de otra, a la que ${still.length === 1 ? 'pertenece' : 'pertenecen'}: `
+        + `${still.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`)(
+        model.ridden.filter(item => item.moved === false && !ridesGear(item)))]
       : []),
     // Modelos 3D v2 (PR 5): the animations the recipe adds (recipe.addAnimations), each with its reason.
     ...(recipe.addAnimations ?? []).map(item => `Añadida una animación que la fuente no tiene: ${item.why}.`),

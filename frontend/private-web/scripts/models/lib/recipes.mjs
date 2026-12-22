@@ -884,6 +884,26 @@ const C172P_TEAM = Object.freeze({
   files: ['LICENSE', 'README.md', 'Thanks'],
 });
 
+// FGMEMBERS/KingAir-350 (GPL-2.0-or-later by README.md:6 and 18-21): the Super King Air 350 of JWocky and others, in
+// alpha (KingAir-350-set.xml:22). Evaluated in models-src/v2/EVALUACION-v2.md (B350).
+const FGMEMBERS_KINGAIR = Object.freeze({
+  repo: 'FGMEMBERS/KingAir-350',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: {
+    path: 'README.md', line: 18,
+    quote: 'This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General '
+      + 'Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your '
+      + 'option) any later version.',
+  },
+  authors: [
+    'JWocky, it0uchpods, IAHM-COL, SM y GabrielYV (KingAir-350-set.xml)',
+    'D-ECHO, Lesbof y Bomber (README.md, 2016-2017)',
+  ],
+  upstream: 'ninguna fuera de este repositorio; el modelo está en estado alfa (KingAir-350-set.xml, línea 22: «Alpha»): '
+    + 'flaps de 18 triángulos y puertas sin animar',
+  files: ['COPYING', 'README.md'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B772: {
@@ -982,6 +1002,57 @@ export const FG_RECIPES = Object.freeze({
           why: `luz de viraje LandingLight.Turnoff.${side < 0 ? 'Left' : 'Right'} de 747-400.xml`,
         })),
       ],
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  B350: {
+    name: 'Beechcraft King Air 350',
+    sources: [{ role: 'model', set: 'KingAir-350-set.xml', ...FGMEMBERS_KINGAIR }],
+    // The propellers' blurred discs (fast and slow), FlightGear's stand-ins for the turning blades.
+    exclude: [/^(LH|RH)(Fast|Slow)prop$/],
+    // The four-bladed propellers spin with thruster/rpm, which SPIN_MAP does not read.
+    driverMap: { 'engines/engine*/thruster/rpm': 'spin' },
+    kinds: { PropLeft: 'propeller', PropRight: 'propeller' },
+    blades: { PropLeft: 4, PropRight: 4 },
+    // The flaps' trailing strips, static in KingAir.xml, would stay up when the flaps go down: they go with them.
+    ride: { FlapstripsLeft: 'FlapsLeft', FlapstripsRight: 'FlapsRight' },
+    // KingAir.xml swaps the gear's doors by selects at 10 % of each leg's travel: open ones with the gear down
+    // (GearDoor*.Open1/2), closed ones with it up (GearsDoor*.Closed). The parts cannot hide a piece, so each door
+    // slides into its nacelle or the nose between 8 and 12 % of the travel: the open ones in with the gear up, the
+    // closed ones in with the gear down.
+    addAnimations: [['Front', 0, 0.5, 0.35], ['Left', 1, 0.4, 0.3], ['Right', 2, 0.4, 0.3]].flatMap(
+      ([side, leg, openM, closedM]) => {
+        const where = { Front: 'del tren de morro', Left: 'del tren principal izquierdo',
+          Right: 'del tren principal derecho' }[side];
+        const bay = side === 'Front' ? 'del morro' : 'de su góndola';
+        const closed = `GearsDoor${side}.Closed`;
+        const metres = value => String(value).replace('.', ',');
+        const property = `gear/gear[${leg}]/position-norm`;
+        return [
+          { objects: [`GearDoor${side}.Open1`, `GearDoor${side}.Open2`], type: 'translate', property,
+            table: [[0.08, openM], [0.12, 0]], center: [0, 0, 0], axis: [0, 0, 1],
+            why: `las compuertas abiertas ${where} (GearDoor${side}.Open1 y .Open2) suben ${metres(openM)} m dentro `
+              + `${bay} al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las `
+              + 'cerradas con un select al 10 %' },
+          { objects: [closed], type: 'translate', property,
+            table: [[0.08, 0], [0.12, closedM]], center: [0, 0, 0], axis: [0, 0, 1],
+            why: `las compuertas cerradas ${where} (${closed}) quedan ${metres(closedM)} m dentro ${bay} con el tren `
+              + 'abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido' },
+        ];
+      }),
+    // The King Air 350 measures 14.11 × 17.98 m against 14.22 × 17.65 m (types.js): scaled to the length, its wing
+    // beyond the flaps (3.35 m from the centre line), from its trailing edge to its leading edge, is brought in.
+    fit: 'length',
+    span: {
+      fromM: 3.35, alongM: [0.5, 3.5],
+      note: 'El ala del modelo, escalado al largo del tipo, mide más que la envergadura del King Air 350 (17,65 m).',
+    },
+    lights: {
+      // flash.xml, the strobes of the wingtips and the fin, is named for no kind; the tail's white navigation light
+      // is the model's TailLight, which no light XML places.
+      families: { 'flash.xml': 'strobe' },
+      objects: { TailLight: 'nav-tail' },
     },
     gear: 'model',
     cabin: { source: 'tabla' },
