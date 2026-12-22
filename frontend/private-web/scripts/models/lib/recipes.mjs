@@ -147,6 +147,8 @@ export const RECIPES = Object.freeze({
 //                   aboutM, note }] (the kept pieces whose names match, with the parts entirely theirs, scaled about
 //                   aboutM: build-aircraft-models.mjs resizeFgModel), poses?: { fillM, flapHingeM, envelopeMarginM }
 //                   (lib/poses.mjs),
+//       pitchDeg?, pitchWhy? (build-aircraft-models.mjs pitchFgModel: the whole model turned about x, nose down
+//                   when negative, with its reason for the NOTICE),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
 //       skipAnimations? ([{ object, why }] lib/fgsource.mjs: the animations of a left-out object taken off the stacks
 //                   of the kept ones they also move, each with its reason for the NOTICE),
@@ -904,6 +906,22 @@ const FGMEMBERS_KINGAIR = Object.freeze({
   files: ['COPYING', 'README.md'],
 });
 
+// FGMEMBERS/GulfstreamG550 (GPL-2.0-only by COPYING:1-2): the G550 of xsaint (2009), first shipped by UnitedFreeWorld
+// (Readme_First.txt:7-8); the GPL rests on FGMEMBERS' COPYING, a weak provenance the owner accepted on 2026-12-16. It
+// stands for the Gulfstream V (GLF5), of the same airframe. Evaluated in models-src/v2/EVALUACION-v2.md (GLF5).
+const FGMEMBERS_G550 = Object.freeze({
+  repo: 'FGMEMBERS/GulfstreamG550',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'COPYING', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  licenceNote: 'procedencia débil aceptada por el dueño el 16 de diciembre de 2026: el autor (xsaint, 2009; '
+    + '`GulfstreamG550-set.xml`, línea 11) lo publicó primero en UnitedFreeWorld (`Readme_First.txt`, líneas 7-8) sin '
+    + 'licencia escrita, y la GPL descansa en el `COPYING` del espejo de FGMEMBERS',
+  authors: ['xsaint (2009): el G550 (GulfstreamG550-set.xml, Readme_First.txt)'],
+  upstream: 'xsaint (2009), distribuido primero en UnitedFreeWorld (Readme_First.txt:7-8); la GPL descansa en el COPYING '
+    + 'de FGMEMBERS',
+  files: ['COPYING', 'README.md', 'Readme_First.txt'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
   B772: {
@@ -1002,6 +1020,59 @@ export const FG_RECIPES = Object.freeze({
           why: `luz de viraje LandingLight.Turnoff.${side < 0 ? 'Left' : 'Right'} de 747-400.xml`,
         })),
       ],
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  GLF5: {
+    name: 'Gulfstream V',
+    proxy: true,
+    proxyNote: 'el G550 de FlightGear dibuja el Gulfstream V, de la misma célula: el ala del G550, más larga, se lleva a '
+      + 'la envergadura del GV (28,50 m) y el fuselaje queda como el de la fuente, de pocos polígonos; las ventanillas '
+      + 'las pinta la app (decisión del dueño del 16 de diciembre de 2026; models-src/v2/EVALUACION-v2.md, GLF5).',
+    sources: [{ role: 'model', set: 'GulfstreamG550-set.xml', ...FGMEMBERS_G550 }],
+    exclude: [
+      // The landing lights' cones (up to 73 m ahead), the billboards of the lights (Beacon1, Strobe1, LndLight, Recog,
+      // noselight) and the cabin's night panels (windowlights: the app paints the windows).
+      /^landing_cone_[lr]$/, 'Beacon1', 'Strobe1', /^LndLight/, /^Recog/, /^noselight[12]$/, 'windowlights',
+      // The cabin and flight deck shells inside the fuselage, and the engines' blurred fan discs.
+      'Cabin', 'Fdeck', /^disk2?$/,
+    ],
+    // The nose wheel stands 0.44 m above the ground with the main wheels on it (12.5 m behind): the model is pitched
+    // nose down, as the evaluation measured.
+    pitchDeg: -1.98,
+    pitchWhy: 'con las ruedas principales en el suelo, la de morro de la fuente queda 0,44 m en el aire',
+    // Folded 85° inward, the main legs hang up to 8 cm under the source's thin wing root: they fold 5° more, about the
+    // same hinge (the right gear door, 4 cm out, 3° more).
+    addAnimations: [
+      ...[['L', -3.05, 5], ['R', 3.05, -5]].map(([side, x, degrees]) => ({
+        objects: [`${side}Hwheel`, `${side}Hshock`, `${side}Hshock.001`, `${side}HTarmU`, `${side}HTarmL`], type: 'rotate',
+        property: `gear/gear[${side === 'L' ? 1 : 2}]/position-norm`, table: [[0, degrees], [1, 0]],
+        center: [x, -4.42, -1.22], axis: [0, -1, 0],
+        why: `la pata principal ${side === 'L' ? 'izquierda' : 'derecha'} se pliega 5° más (90° en lugar de 85°) sobre la `
+          + 'misma bisagra: con 85° quedaba hasta 8 cm por debajo de la raíz del ala de la fuente',
+      })),
+      {
+        objects: ['RGeardoor'], type: 'rotate', property: 'gear/gear[2]/position-norm', table: [[0, 3], [1, 0]],
+        center: [3.2, -4.4, -1.28], axis: [0, 1, 0],
+        why: 'la compuerta del tren principal derecho se cierra 3° más (93° en lugar de 90°) sobre la misma bisagra: con '
+          + '90° quedaba 4 cm fuera de la panza',
+      },
+    ],
+    // The G550's wing (31.6 m) brought in to the GV's span from beyond the engines (2.9 m from the centre line), from
+    // its trailing tip to its root's leading edge.
+    fit: 'length',
+    span: {
+      fromM: 2.9, alongM: [-6.6, 4.0],
+      note: 'El ala del G550 es más larga que la del Gulfstream V.',
+    },
+    lights: {
+      // The model's strobes come from its light XMLs; its navigation lights, beacon and landing lights are meshes
+      // (rednav, greennav, the beacon on the fin and the landing lights' billboards at the wing roots).
+      objects: {
+        rednav: 'nav-left', greennav: 'nav-right', beacon: 'beacon-top', noselight1: 'landing-left',
+        noselight2: 'landing-right',
+      },
     },
     gear: 'model',
     cabin: { source: 'tabla' },

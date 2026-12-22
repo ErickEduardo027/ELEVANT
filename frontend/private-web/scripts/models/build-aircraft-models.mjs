@@ -186,6 +186,32 @@ export function resizeFgModel(read, rules = []) {
 }
 
 /**
+ * Modelos 3D v2 (PR 6): a FlightGear model pitched by `degrees` about the x axis through its origin (negative: nose
+ * down), for a source whose wheels do not touch the ground together (the G550's nose wheel 0.44 m up): the pieces, the
+ * parts' pivots and axes and the lights' places and beams. The same model at 0.
+ */
+export function pitchFgModel(read, degrees) {
+  if (!degrees) return read;
+  if (!Number.isFinite(degrees) || Math.abs(degrees) > 10) throw new Error(`the recipe's pitch ${degrees}° is not small`);
+  const a = (degrees * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const turn = ([x, y, z]) => [x, y * c - z * s, y * s + z * c];
+  const exact = (v, digits = 6) => turn(v).map(value => round(value, digits) + 0);
+  const pieces = read.pieces.map(piece => {
+    const p = Float32Array.from(piece.positions);
+    for (let i = 0; i < p.length; i += 3) p.set(turn([p[i], p[i + 1], p[i + 2]]), i);
+    return { ...piece, positions: p };
+  });
+  const parts = read.parts.map(part => (part.driver === 'spin'
+    ? { ...part, pivot: exact(part.pivot), axis: exact(part.axis, 7) }
+    : { ...part, chain: part.chain.map(step => ({ ...step, pivot: exact(step.pivot), axis: exact(step.axis, 7) })) }));
+  const lights = read.lights.map(light => ({
+    ...light, pos: exact(light.pos), ...(light.dir ? { dir: exact(light.dir) } : {}),
+  }));
+  return { ...read, pieces, parts, lights };
+}
+
+/**
  * A FlightGear model shortened by the recipe's `cuts` ([{ fromM, lengthM, wing: 'behind' | 'ahead' }], fromM metres
  * from the nose to the cut's forward face): each takes out a slab of fuselage of constant section, lengthM long, as a
  * shorter sibling lacks it (the 737-700 from the 737-800). Within the fuselage band (|x| up to 1.2 times its
@@ -263,9 +289,11 @@ function cutNote({ fromM, lengthM, pieces }) {
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  // Modelos 3D v2 (PR 6): pieces resized about a point (recipe.resize) before the cuts and plugs.
+  // Modelos 3D v2 (PR 6): some pieces resized about a point (recipe.resize), the whole model pitched
+  // (recipe.pitchDeg) after its scale and before the cuts.
   const sized = resizeFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.resize);
-  const { read, taken } = cutFgModel(sized.read, recipe.cuts);
+  const pitched = pitchFgModel(sized.read, recipe.pitchDeg ?? 0);
+  const { read, taken } = cutFgModel(pitched, recipe.cuts);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
   // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
   const plugged = plugModel(recipe, spec, {
@@ -585,6 +613,10 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     // Modelos 3D v2 (PR 6): the animations of a left-out object that also move kept ones (recipe.skipAnimations).
     ...(recipe.skipAnimations ?? []).map(item => `Sin las animaciones de ${item.object}: ${item.why}.`),
     ...(recipe.lights?.add ?? []).map(item => `Añadida una luz ${item.kind}: ${item.why}.`),
+    ...(recipe.pitchDeg
+      ? [`Girado todo el modelo ${decimal(Math.abs(recipe.pitchDeg), 2)}° con el morro hacia ${recipe.pitchDeg < 0 ? 'abajo' : 'arriba'} `
+        + `(forma, partes y luces por igual): ${recipe.pitchWhy}.`]
+      : []),
     // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
     ...((recipe.scale ?? 1) !== 1
       ? [`Escalado entero × ${decimal(recipe.scale, 5)} desde su origen, como lo escala su XML con una animación scale `

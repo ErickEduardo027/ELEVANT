@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { cutFgModel, resizeFgModel, scaleFgModel } from './build-aircraft-models.mjs';
+import { cutFgModel, pitchFgModel, resizeFgModel, scaleFgModel } from './build-aircraft-models.mjs';
 import { createPiece } from './lib/model.mjs';
 
 describe('a FlightGear model scaled whole (scaleFgModel, recipe.scale)', () => {
@@ -109,5 +109,38 @@ describe('pieces of a FlightGear model resized in place (resizeFgModel, recipe.r
     expect(() => resizeFgModel(read(), [{ ...rule, scale: 0 }])).toThrow(/positive scale/);
     const model = read();
     expect(resizeFgModel(model).read).toBe(model);
+  });
+});
+
+describe('a FlightGear model pitched whole (pitchFgModel, recipe.pitchDeg)', () => {
+  const read = () => ({
+    pieces: [createPiece({ name: 'Nose', positions: [0, 10, 0, 1, 0, 0, 0, 0, 1], indices: [0, 1, 2] })],
+    parts: [
+      { id: 1, driver: 'gear', chain: [{ op: 'rotate', pivot: [0, 10, -1], axis: [1, 0, 0], keys: [[0, 90], [1, 0]] }] },
+      { id: 2, driver: 'spin', pivot: [2, 0, 0], axis: [0, 1, 0] },
+    ],
+    lights: [{ kind: 'taxi', pos: [0, 10, 0], dir: [0, 1, 0], coneDeg: 50, part: 0 }],
+    errors: [],
+  });
+
+  it('turns the pieces, the pivots, the axes and the lights about the x axis (negative: nose down)', () => {
+    // 2° nose down: the nose 10 m ahead goes 0.349 m down.
+    const [c, s] = [Math.cos(Math.PI / 90), Math.sin(Math.PI / 90)];
+    const pitched = pitchFgModel(read(), -2);
+    const p = Array.from(pitched.pieces[0].positions);
+    [0, 10 * c, -10 * s, 1, 0, 0, 0, s, c].forEach((value, i) => expect(p[i]).toBeCloseTo(value, 5));
+    const step = pitched.parts[0].chain[0];
+    expect(step.axis).toEqual([1, 0, 0]);
+    [0, 10 * c - s, -10 * s - c].forEach((value, i) => expect(step.pivot[i]).toBeCloseTo(value, 6));
+    [0, c, -s].forEach((value, i) => expect(pitched.parts[1].axis[i]).toBeCloseTo(value, 6));
+    expect(pitched.parts[1].pivot).toEqual([2, 0, 0]);
+    [0, 10 * c, -10 * s].forEach((value, i) => expect(pitched.lights[0].pos[i]).toBeCloseTo(value, 6));
+    [0, c, -s].forEach((value, i) => expect(pitched.lights[0].dir[i]).toBeCloseTo(value, 6));
+  });
+
+  it('leaves the model as it is at 0 and refuses a turn that is not small', () => {
+    const model = read();
+    expect(pitchFgModel(model, 0)).toBe(model);
+    expect(() => pitchFgModel(model, 12)).toThrow(/not small/);
   });
 });
