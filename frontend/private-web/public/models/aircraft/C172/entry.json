@@ -1,0 +1,62 @@
+{
+  "name": "Cessna 172",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 8.28,
+    "spanM": 11,
+    "heightM": 2.71
+  },
+  "gear": "model",
+  "parts": 2,
+  "spinParts": 1,
+  "lights": 8,
+  "files": {
+    "l1": {
+      "file": "l1.b8ed8b6c8bea.glb",
+      "bytes": 384508,
+      "sha256": "b8ed8b6c8bea0daa9a8e9cbc68c36e63e1181c49d26e66c10f44bd2151af8e5a",
+      "triangles": 19992,
+      "vertices": 16363
+    },
+    "l2": {
+      "file": "l2.30f893afd6ff.glb",
+      "bytes": 575576,
+      "sha256": "30f893afd6ff17977051866484cc93c1ec50c03cb548fa3d8ed5842562ab2fbf",
+      "triangles": 30346,
+      "vertices": 24422,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "c172p-team/c172p",
+      "commit": "66ae50bd092ab2487caea3f53fbee7640920cdb9",
+      "files": [
+        "LICENSE",
+        "Models/Effects/lights/procedural_light_left_strobe.xml",
+        "Models/Effects/lights/procedural_light_nav_left.xml",
+        "Models/Effects/lights/procedural_light_nav_right.xml",
+        "Models/Effects/lights/procedural_light_nav_tail.xml",
+        "Models/Effects/lights/procedural_light_right_strobe.xml",
+        "Models/GearScissorInterpolation.xml",
+        "Models/MainRotationInterpolation.xml",
+        "Models/c172-common.ac",
+        "Models/c172p.xml",
+        "README.md",
+        "Thanks",
+        "c172p-main.xml",
+        "c172p-set.xml"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "David Megginson: el modelo original",
+        "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp) y dg-505: equipo c172p (c172p-set.xml)",
+        "Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)"
+      ],
+      "upstream": "la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)"
+    }
+  ]
+}
