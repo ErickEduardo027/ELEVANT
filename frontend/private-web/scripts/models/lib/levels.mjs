@@ -749,22 +749,40 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
  * Both levels of a model from its curated pieces: the hero with its occlusion baked (rays of aoRayLength of
  * `fuselageDiameterM`, or `rayLength`) and L1 from it. The hero is l2, cut into primitives, only when the curated
  * pieces have more triangles than L1 may (the contract: else L1 is the model and the folder has no l2). Options:
- * `lengthM`, `workers` (lib/ao.mjs bakeAo) and `extrasBytes` (what asset.extras.occ weighs in UTF-8; reserveBytes);
+ * `lengthM`, `workers` (lib/ao.mjs bakeAo), `open` (whether a piece bakes no occlusion: a low-detail fin whose few
+ * vertices are buried in the fuselage would darken from root to tip), `decal` (whether a piece casts none: panes laid
+ * over the skin would blacken the skin's own vertices under them) and `extrasBytes` (what asset.extras.occ weighs in UTF-8; reserveBytes);
  * the budgets are the contract's. Returns `{ l2: mesh | null, l1: mesh, stats: { hero, l2 | null, l1 }, timings: {
  * heroMs, aoMs, l1Ms } }`, each mesh one lib/glb.mjs writes; the timings are for the build's log, never its files.
  * `withHero: false` (a recipe's `hero: false`, Modelos 3D v2 PR 6) keeps L1 alone even above that budget, for a
  * source barely over it, whose l2 would show nothing L1 does not.
  */
 export async function buildLevels(pieces, { fuselageDiameterM, rayLength, lengthM, workers,
-  extrasBytes = LEVEL_SETTINGS.extrasBytes, withHero = true } = {}) {
+  extrasBytes = LEVEL_SETTINGS.extrasBytes, withHero = true, open = () => false, decal = () => false } = {}) {
   const rayLengthM = rayLength ?? aoRayLength(fuselageDiameterM);
   const clock = [performance.now()];
   const hero = await buildHero(pieces, { lengthM, reserve: reserveBytes('l2', extrasBytes) });
   clock.push(performance.now());
-  const ao = await bakeAo({ positions: hero.mesh.positions, normals: hero.mesh.normals, indices: hero.mesh.indices,
+  // assembleMesh keeps the triangles piece by piece, in the order of the pieces.
+  let from = 0;
+  const occluders = hero.pieces.flatMap(piece => {
+    const own = hero.mesh.indices.subarray(from, from + piece.indices.length);
+    from += piece.indices.length;
+    return decal(pieces[piece.index]) ? [] : [own];
+  });
+  const indices = new Uint32Array(occluders.reduce((sum, own) => sum + own.length, 0));
+  occluders.reduce((at, own) => { indices.set(own, at); return at + own.length; }, 0);
+  const ao = await bakeAo({ positions: hero.mesh.positions, normals: hero.mesh.normals, indices,
     rayLength: rayLengthM, ...(workers === undefined ? {} : { workers }) });
   clock.push(performance.now());
   for (let v = 0; v < ao.length; v += 1) hero.mesh.detail[v * 4] = ao[v];
+  // The hero's vertices run piece by piece (assembleMesh).
+  let first = 0;
+  for (const piece of hero.pieces) {
+    const count = piece.positions.length / 3;
+    if (open(pieces[piece.index])) for (let v = first; v < first + count; v += 1) hero.mesh.detail[v * 4] = AO_OPEN;
+    first += count;
+  }
   const l1 = await buildL1(hero, { lengthM: hero.stats.lengthM, reserve: reserveBytes('l1', extrasBytes) });
   clock.push(performance.now());
   const [heroMs, aoMs, l1Ms] = [1, 2, 3].map(i => Math.round(clock[i] - clock[i - 1]));

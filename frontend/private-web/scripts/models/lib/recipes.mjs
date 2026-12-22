@@ -149,6 +149,11 @@ export const RECIPES = Object.freeze({
 //                   (lib/poses.mjs),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
 //       cuts?: [{ fromM, lengthM, wing }] (build-aircraft-models.mjs cutFgModel: slabs of fuselage taken out),
+//       tessellate?: true (lib/polygon.mjs: the concave polygons cut by their ears, as OpenSceneGraph does; without
+//                   it they are fanned, as the types built before the PR 6),
+//       notes?: [sentences for the NOTICE's changes],
+//       openAo?: [names] (lib/levels.mjs: pieces that bake no occlusion),
+//       decalAo?: [names] (lib/levels.mjs: pieces that cast no occlusion on the skin they lie on),
 //       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } }, hero?: false (no l2
 //                   even above L1's budget, for a source barely over it: lib/levels.mjs buildLevels withHero),
 //     }
@@ -664,12 +669,40 @@ const ISKENDERWANG_787 = Object.freeze({
   files: ['LICENSE', 'README', 'README.md', 'Authors.md'],
 });
 
+// The elevators and the rudder take the stabiliser's and the fin's paint whole: as control surfaces, what lies within
+// the fuselage's width or under its crown came out in the body's colour (a red elevator root, a white rudder foot).
+const BOEING_TAIL_OVERRIDES = Object.freeze([
+  { match: /^([lr]stab|[lr]helevator|[LR]Helevator|elevator_(left|right))$/, zone: 'stabiliser' },
+  { match: /^(rudder|LRudder|Rudder)$/, zone: 'fin' },
+]);
+
 // What the 787-8 and the 787-9 of IskenderWang share (787-8-GEnx.xml and 787-9-GEnx.xml: one airframe each, the same
 // GEnx-1B nacelles, gear, lights and animation-common.xml).
 const B787_RECIPE = Object.freeze({
   // The GEnx's inner stages (lhfans and rhfans, 75 600 △ each, unseen inside the nacelles, as the evaluation says) and
   // the fans' blurred discs FlightGear shows above 25 % N1 (eng1fan1, eng2fan1).
   exclude: ['lhfans', 'rhfans', /^eng[12]fan1$/],
+  tessellate: true,
+  overrides: BOEING_TAIL_OVERRIDES,
+  // The cabin windows are panes laid over a skin without holes: its vertices under them came out black, and the smear
+  // ran to the next window or the door.
+  decalAo: ['windows-bright'],
+  // Parked: the main struts 0.32 compressed (1.2 m of travel: 0.38 m up) and the nose's not, which brings the main
+  // wheels level with the nose wheel's; as modelled, unloaded, the nose wheel hung 0.64 m over the ground.
+  staticCompression: 0.32,
+  bake: { 'gear/gear[0]/compression-norm': 0 },
+  notes: ['La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,38 m, con '
+    + 'todas las ruedas en el suelo.'],
+  // The ram air turbine stays stowed (RAT.xml shows it by this switch): it hung under the belly of every aircraft.
+  fixed: { '/controls/electric/ram-air-turbine': false },
+  // FlightGear hangs each bogie 20° toes up in the air and levels it with the first 0.15 of the strut's compression.
+  // The app shows the gear down mostly on the ground, so the bogie is level all the way: this turn held at its end,
+  // against the compression's own 20°.
+  bakeAnimations: [1, 2].map(gear => ({
+    objects: [gear === 1 ? 'LeftGearBaseRod' : 'RightGearBaseRod'], property: `gear/gear[${gear}]/position-norm`, value: 1,
+    why: `el bogie ${gear === 1 ? 'izquierdo' : 'derecho'} (${gear === 1 ? 'LeftGearBaseRod' : 'RightGearBaseRod'}) va `
+      + 'nivelado: FlightGear lo cuelga 20° en vuelo y lo nivela al comprimirse el amortiguador, como en plataforma',
+  })),
   poses: {
     // The main gear bays are a hole in the belly about 5 m wide, under doors that close at both ends of the travel:
     // the gear check closes holes up to 5.2 m.
@@ -729,8 +762,16 @@ const B777_RECIPE = Object.freeze({
     // The lights' billboards (the flashes and halos FlightGear shows when a light is on) and the floodlights' quads
     // (spot ext, over the whole airframe): effects, not geometry. Their objects place the lights (lights.objects).
     /^(Beacon0[12]|Strobe0[1-3]|redflash|greenflash|whiteflash[12]?)$/, 'spot ext',
+    // More of them: the glow on the forward belly by night (a glass band 13 m long over the skin) and the diamonds of
+    // the navigation lights, 1.3 m across the wingtips.
+    /^Fuselagelumiere-[lr]$/, 'rednav', 'greennav',
+    // What the 777-300ER keeps of its cabin under other names: the ceiling, its placards and exit signs, door lamps.
+    /^(plafond|placar|sortiewc|lumiere auto porte( eteint)?)$/,
   ],
+  // The skin is one ring per panel run round its windows: fanned, it covered them.
+  tessellate: true,
   overrides: [
+    ...BOEING_TAIL_OVERRIDES,
     // The nacelles' skin (AFR7, a livery sheet), which its name («chrome») would make metal.
     { match: 'LHEngChrome1', surface: 'paint', zone: 'engine' },
   ],
@@ -746,6 +787,11 @@ const B777_RECIPE = Object.freeze({
     'sim/multiplay/generic/float[60]': { driver: 'spoiler', input: [0, 45] },
     'sim/multiplay/generic/float[61]': { driver: 'spoiler', input: [0, 45] },
   },
+  // The main struts' compression in metres (LHstrut, RHstrut), parked: the main wheels level with the nose wheel's, which
+  // hung 0.15 m over the ground.
+  bake: { 'sim/multiplay/generic/float[1]': 0.15, 'sim/multiplay/generic/float[2]': 0.15 },
+  notes: ['La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,15 m, con '
+    + 'todas las ruedas en el suelo.'],
   // The main gear's side braces fold up along the leg in FlightGear by four nested turns under the leg's own three:
   // more steps than a chain holds. Each rides its lock brace (Llockbrace and Llockbrace.001 on the left), which folds
   // with the leg, so with the gear up they lie in the bay.
@@ -781,11 +827,34 @@ const B777_RECIPE = Object.freeze({
     // The navigation, strobe and beacon lights are billboards and lenses of the AC3D model, switched by selects.
     objects: {
       rednav: 'nav-left', greennav: 'nav-right', rlight: 'nav-tail', Strobe02: 'strobe-left', Strobe01: 'strobe-right',
-      Strobe03: 'strobe-tail', Beacon01: 'beacon-top', Beacon02: 'beacon-bottom',
+      Strobe03: 'strobe-tail', Beacon02: 'beacon-bottom',
     },
   },
   gear: 'model',
   cabin: { source: 'tabla' },
+});
+
+// The compositor's spots light the airframe from the air (the logo ones 4 m over the stabiliser, the landing ones 5.6 m
+// ahead of the wing, the wing ones 0.4 m under it), and the 777-300ER's top beacon billboard sits in its cabin: as
+// lamps they floated. Each goes on the airframe. `aftM`: how much further aft the type's stabiliser is.
+const b777Lights = (landingModelM, aftM) => ({
+  ...B777_RECIPE.lights,
+  remove: [b777LandingLightsModel(landingModelM)],
+  drop: ['logo-left', 'logo-right', 'landing-left', 'landing-right', 'wing-left', 'wing-right'],
+  add: [
+    { kind: 'beacon-top', pos: [0, 6.116, 3.15], why: 'en su lente (redlight), sobre el lomo' },
+    ...[-1, 1].flatMap(side => {
+      const where = side < 0 ? 'izquierda' : 'derecha';
+      return [
+        { kind: side < 0 ? 'logo-left' : 'logo-right', pos: [side * 5, -32.5 - aftM, 1.81],
+          why: `la luz ${where} del logotipo sobre el estabilizador: Lights/light-*.xml pone su foco 4 m en el aire` },
+        { kind: side < 0 ? 'landing-left' : 'landing-right', pos: [side * 4.1, 3.24, -1.45],
+          why: `la luz ${where} de aterrizaje en la raíz del ala: su foco está 5,6 m por delante, en el aire` },
+        { kind: side < 0 ? 'wing-left' : 'wing-right', pos: [side * 3.75, 3.45, -1.5],
+          why: `la luz ${where} de inspección del ala en su lente (WingsLight): su foco está 0,4 m bajo el ala` },
+      ];
+    }),
+  ],
 });
 
 // The sub-model that holds the compositor lights (LandingLights, Lights/light-200.xml at the model's origin) reads as a
@@ -802,13 +871,13 @@ export const FG_RECIPES = Object.freeze({
     name: 'Boeing 777-200',
     sources: [{ role: 'model', set: '777-VMD/777-200-v2-set.xml', ...FRANCK_777 }],
     ...B777_RECIPE,
-    lights: { ...B777_RECIPE.lights, remove: [b777LandingLightsModel([0.01, 6.77, 5.69])] },
+    lights: b777Lights([0.01, 6.77, 5.69], 0),
   },
   B77W: {
     name: 'Boeing 777-300ER',
     sources: [{ role: 'model', set: '777-VMD/777-300ER-v2-set.xml', ...FRANCK_777 }],
     ...B777_RECIPE,
-    lights: { ...B777_RECIPE.lights, remove: [b777LandingLightsModel([0, 6.57, 5.67])] },
+    lights: b777Lights([0, 6.57, 5.67], 4.95),
   },
   B788: {
     name: 'Boeing 787-8',
@@ -831,7 +900,18 @@ export const FG_RECIPES = Object.freeze({
       { match: /^[bw]lg\.[lr][fr]$/, surface: 'tyre', zone: 'belly' },
       { match: /^([bw]lg_(left|right)_(main|poly\d|strut\d|lower|upper|support)(_\d)?|Mesh(6|8|20|22|25))$/, surface: 'gear',
         zone: 'belly' },
+      // Their name («inner») reads as the inside of something: black flaps on a grey wing.
+      { match: /^flap_(left|right)_inner\./, surface: 'paint' },
+      ...BOEING_TAIL_OVERRIDES,
     ],
+    tessellate: true,
+    // Parked: the nose strut compressed 0.47 m, so the sixteen main wheels stand on the ground with the nose's.
+    bake: { 'gear/gear[0]/compression-ft': 1.567 },
+    notes: ['La pose de reposo es la del avión estacionado: el amortiguador de morro comprimido 0,47 m, con todas las '
+      + 'ruedas en el suelo.'],
+    // The fin and the rudder have 67 triangles, their feet inside the fuselage: the occlusion baked there blackened
+    // them halfway up.
+    openAo: ['vstab', 'rudder'],
     driverMap: {
       // The twelve spoiler panels in degrees (the JSBSim FCS is not pinned): 45° fully deployed, as estimated.
       'fdm/jsbsim/fcs/spoiler/pos-deg': { driver: 'spoiler', input: [0, 45] },
@@ -853,10 +933,16 @@ export const FG_RECIPES = Object.freeze({
       // and the beacons it reads as a navigation light. And the logo XML is one, unturned, for both sides of the
       // stabiliser: on the left it shines outboard, away from the fin.
       remove: [
-        ...[[32.07, -12.88, 6.95], [-32.07, -12.88, 6.95], [0, -32.85, 8.14], [0, 11.23, 2.42], [0, 21.34, 10.73]]
+        ...[[32.07, -12.88, 6.48], [-32.07, -12.88, 6.48], [0, -32.85, 7.67], [0, 11.23, 1.95], [0, 21.34, 10.26]]
           .map(nearM => ({ kinds: ['nav-left', 'nav-right'], nearM,
             note: 'Quitada la copia de la luz de navegación LightNavStbd que la fuente pone en cada estroboscópica y '
               + 'cada baliza (Lights/strobe.xml y Lights/beacon.xml)' })),
+      ],
+      shift: [
+        { kinds: ['beacon-top'], nearM: [0, 21.34, 10.26], byM: [0, 0, -0.3],
+          note: 'La baliza superior, que 747-400.xml deja 0,3 m sobre la piel, se lleva a ella' },
+        { kinds: ['beacon-bottom'], nearM: [0, 11.23, 1.95], byM: [0, 0, 0.42],
+          note: 'La baliza inferior, que 747-400.xml deja 0,5 m bajo la piel, se lleva a ella' },
       ],
       // The XML's left logo light (re-added below, towards the fin).
       drop: ['logo-left'],

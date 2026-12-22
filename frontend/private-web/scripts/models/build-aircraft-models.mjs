@@ -514,6 +514,8 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const levels = await buildLevels(pieces, {
     fuselageDiameterM: spec.fuselageDiaM, lengthM: box.max[1] - box.min[1], workers, extrasBytes,
     withHero: recipe.hero !== false,
+    decal: piece => (recipe.decalAo ?? []).some(matcher => nameMatches(piece, matcher)),
+    open: piece => (recipe.openAo ?? []).some(matcher => nameMatches(piece, matcher)),
   });
   // Times and counts for the log only (never in the files, which stay deterministic).
   const seconds = ms => `${(ms / 1000).toFixed(1)} s`;
@@ -562,6 +564,13 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     // Modelos 3D v2 (PR 5): the animations the recipe adds (recipe.addAnimations), each with its reason.
     ...(recipe.addAnimations ?? []).map(item => `Añadida una animación que la fuente no tiene: ${item.why}.`),
     // Modelos 3D v2 (PR 6): one animation of some objects fixed at a value (recipe.bakeAnimations), with its reason.
+    ...(recipe.tessellate ? ['Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en '
+      + 'triángulos sin tapar sus huecos, como los dibuja FlightGear.'] : []),
+    ...(recipe.openAo ? [`Sin oclusión precalculada en ${recipe.openAo.join(' y ')}: con tan pocos vértices, los del `
+      + 'pie, dentro del fuselaje, oscurecían la pieza entera.'] : []),
+    ...(recipe.decalAo ? [`${recipe.decalAo.join(' y ')} no da oclusión precalculada: son láminas sobre la piel y `
+      + 'ennegrecían los vértices que tapan.'] : []),
+    ...(recipe.notes ?? []),
     ...(recipe.bakeAnimations ?? []).map(item => `Fijada una animación de la fuente: ${item.why}.`),
     ...(recipe.lights?.add ?? []).map(item => `Añadida una luz ${item.kind}: ${item.why}.`),
     // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).

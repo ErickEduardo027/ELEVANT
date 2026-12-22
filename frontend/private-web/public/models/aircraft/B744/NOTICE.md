@@ -20,6 +20,8 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Quitados 26 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
 - 2026-12-19: Quitados 2 triángulos repetidos de las piezas que quedan.
 - 2026-12-19: Escalado todo el modelo ×0,9960 (forma, partes y luces por igual) para que mida los 70,66 m de largo del tipo: la fuente mide 70,94 m.
+- 2026-12-19: La baliza superior, que 747-400.xml deja 0,3 m sobre la piel, se lleva a ella, con un desplazamiento de (0,00; 0,00; -0,30) m.
+- 2026-12-19: La baliza inferior, que 747-400.xml deja 0,5 m bajo la piel, se lleva a ella, con un desplazamiento de (0,00; 0,00; 0,42) m.
 - 2026-12-19: Quitada la copia de la luz de navegación LightNavStbd que la fuente pone en cada estroboscópica y cada baliza (Lights/strobe.xml y Lights/beacon.xml).
 - 2026-12-19: Quitada la copia de la luz de navegación LightNavStbd que la fuente pone en cada estroboscópica y cada baliza (Lights/strobe.xml y Lights/beacon.xml).
 - 2026-12-19: Quitada la copia de la luz de navegación LightNavStbd que la fuente pone en cada estroboscópica y cada baliza (Lights/strobe.xml y Lights/beacon.xml).
@@ -28,6 +30,9 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 15 puertas de la cabina.
 - 2026-12-19: 47 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-19: Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en triángulos sin tapar sus huecos, como los dibuja FlightGear.
+- 2026-12-19: Sin oclusión precalculada en vstab y rudder: con tan pocos vértices, los del pie, dentro del fuselaje, oscurecían la pieza entera.
+- 2026-12-19: La pose de reposo es la del avión estacionado: el amortiguador de morro comprimido 0,47 m, con todas las ruedas en el suelo.
 - 2026-12-19: Añadida una luz logo-left: luz izquierda del logotipo en su sitio de 747-400.xml, hacia la deriva: Lights/light-logo.xml, el mismo a los dos lados sin girar, la apuntaba hacia fuera.
 - 2026-12-19: Añadida una luz landing-left: luz de aterrizaje LandingLight.Outbd.Left de 747-400.xml (Lights/light-cone.xml).
 - 2026-12-19: Añadida una luz landing-right: luz de aterrizaje LandingLight.Outbd.Right de 747-400.xml (Lights/light-cone.xml).
@@ -39,15 +44,15 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-19: 16 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 3,00 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 19 992 triángulos en una sola primitiva, sin 1 pieza pequeña (4 triángulos), con un error de 4,1 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 19 991 triángulos en una sola primitiva, sin 1 pieza pequeña (4 triángulos), con un error de 4,1 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 211 en las fuentes, 205 en el modelo.
 - Triángulos de las piezas en las fuentes: 24 207.
-- `l2.39376f35f939.glb` (l2): 24 050 triángulos, 19 822 vértices, 477 416 bytes.
-- `l1.0a7f9f314fbf.glb` (l1): 19 992 triángulos, 16 999 vértices, 407 900 bytes.
+- `l2.77368ca27184.glb` (l2): 24 050 triángulos, 19 820 vértices, 477 380 bytes.
+- `l1.a2d1f7f3f3f6.glb` (l1): 19 991 triángulos, 16 988 vértices, 407 736 bytes.
 
 ## Lo que dibuja la app
 

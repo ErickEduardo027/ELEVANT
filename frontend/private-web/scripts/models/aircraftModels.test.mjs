@@ -61,6 +61,33 @@ function vertices(l) {
   vertexCache.set(key, out);
   return out;
 }
+// How far a point is from a level's surface, in metres: over each triangle's face, or else its nearest edge.
+function surfaceDistance(l, point) {
+  const all = vertices(l);
+  const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const turn = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let best = Infinity;
+  let base = 0;
+  for (const primitive of l.json.meshes[0].primitives) {
+    const indices = readAccessor(l.json, l.bin, primitive.indices);
+    for (let t = 0; t < indices.length; t += 3) {
+      const corners = [0, 1, 2].map(k => all[base + indices[t + k]].p);
+      const normal = turn(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
+      let over = dot(normal, normal) > 0;
+      corners.forEach((a, k) => {
+        const edge = minus(corners[(k + 1) % 3], a);
+        const to = minus(point, a);
+        if (dot(turn(edge, to), normal) < 0) over = false;
+        const along = Math.min(1, Math.max(0, dot(to, edge) / (dot(edge, edge) || 1)));
+        best = Math.min(best, Math.hypot(...to.map((value, axis) => value - along * edge[axis])));
+      });
+      if (over) best = Math.min(best, Math.abs(dot(minus(point, corners[0]), normal)) / Math.hypot(...normal));
+    }
+    base += readAccessor(l.json, l.bin, primitive.attributes.POSITION).length / 3;
+  }
+  return best;
+}
 function boxOf(list) {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
@@ -372,6 +399,30 @@ describe('vendored aircraft models (contract v2)', () => {
       }
     }
   });
+
+  // PR 6 (review of 22 December): the 777's logo lights hung 4 m over its stabiliser and its landing lights 5.6 m ahead
+  // of its wing; the 747's main wheels and the 787's nose wheel, 0.5 m over the ground.
+  it('stands the Boeing wide bodies on all their wheels, with every lamp on the airframe', () => {
+    for (const l of hero.filter(item => ['B772', 'B77W', 'B788', 'B789', 'B744'].includes(item.icao))) {
+      const all = vertices(l);
+      const extras = modelExtrasOf(l.json);
+      const middle = (extras.frame.fuselage.noseYM + extras.frame.fuselage.tailYM) / 2;
+      const tyres = all.filter(v => v.surface === SURFACE.tyre).map(v => v.p);
+      for (const [where, own] of [['nose', tyres.filter(p => p[1] > middle + 10)],
+        ['left', tyres.filter(p => p[0] < -3 && p[1] < middle + 10)],
+        ['right', tyres.filter(p => p[0] > 3 && p[1] < middle + 10)]]) {
+        expect(own.length, `${l.icao} ${where}`).toBeGreaterThan(0);
+        expect(Math.min(...own.map(p => p[2])), `${l.icao} ${where}`).toBeLessThan(0.05);
+      }
+      for (const light of extras.lights) {
+        // The 787's tail lamps stand in the open mouth of its tail cone, 0.7 m from the rim.
+        expect(surfaceDistance(l, light.pos), `${l.icao} ${light.kind}`).toBeLessThan(/-tail$/.test(light.kind) ? 0.75 : 0.35);
+      }
+      // The glass is windows and lenses, never a band of the belly (the 777's «Fuselagelumiere»).
+      const { axisZM, radiusM } = extras.frame.fuselage;
+      expect(all.filter(v => v.surface === SURFACE.glass && v.p[2] < axisZM - 0.6 * radiusM), l.icao).toEqual([]);
+    }
+  }, 60000);
 
   it('pins every source file, and carries the licence all its sources allow, with its official text', () => {
     for (const [icao, entry] of types) {

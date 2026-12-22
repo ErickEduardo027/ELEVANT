@@ -1,7 +1,8 @@
 // A reader for AC3D (.ac), the text format of FlightGear models (scripts/models/build-aircraft-models.mjs and the v2
 // pipeline). It reads the text as data and executes nothing: MATERIAL lines, then OBJECT blocks with `name`, `data`,
 // `texture`, `texrep`, `texoff`, `url`, `crease`, `subdiv`, `loc`, `rot`, `hidden`, `locked`, `folded`, `numvert`,
-// `numsurf` (SURF, `mat`, `refs`) and `kids`. Textures are ignored. Polygons are fan-triangulated; closed and open
+// `numsurf` (SURF, `mat`, `refs`) and `kids`. Textures are ignored. Polygons are fan-triangulated (the concave ones by
+// their ears when readAc3dPieces is asked to, lib/polygon.mjs); closed and open
 // lines (SURF types 1 and 2) are skipped. Each object's vertices go to the file's frame with its parents' `loc` and
 // `rot`: world = parent · T(loc) · R(rot), R row-major as written (what OpenSceneGraph's AC3D loader does). Pure.
 //
@@ -10,6 +11,7 @@
 
 import { acToApp, acToFg, createMaterial, createPiece } from './model.mjs';
 import { isThreeDs, readThreeDsTree } from './threeds.mjs';
+import { concaveTriangles } from './polygon.mjs';
 
 const unquote = value => {
   const match = /^"(.*)"$/.exec(value.trim());
@@ -243,16 +245,19 @@ const clampUnit = value => (Number.isFinite(value) ? Math.min(1, Math.max(0, val
  * y toward the nose, z up). A piece's path runs from the top object under the file's world (named after its exporter)
  * down to its own; unnamed objects leave no name in it. Every piece is kept, rigid, class paint and zone auto: curation
  * and classes come later.
+ * `tessellate` cuts the concave polygons as OpenSceneGraph does (lib/polygon.mjs) instead of fanning them; the recipe
+ * asks for it, so the types built before it keep their bytes; `stats.concave` counts them.
  * Returns `{ materials, objects, pieces, stats }`; `stats` counts objects, polygons, triangles, the line surfaces and
  * the other non-polygon surfaces skipped, polygons of fewer than three vertices, triangles with a vertex out of range
  * or not finite, and the pieces whose material the file does not declare (they take AC3D's white).
  */
-export function readAc3dPieces(input, { source = '', frame = 'ac' } = {}) {
+export function readAc3dPieces(input, { source = '', frame = 'ac', tessellate = false } = {}) {
   const turn = FRAME_TURNS[frame];
   if (!turn) throw new Error(`ac3d: unknown frame ${frame}`);
   const { materials, objects } = readAc3dTree(input);
   const stats = { objects: objects.length, polygons: 0, triangles: 0, lines: 0, otherSurfaces: 0, shortPolygons: 0,
-    badTriangles: 0, missingMaterials: 0 };
+    badTriangles: 0, missingMaterials: 0,
+    ...(tessellate ? { concave: 0 } : {}) };
   // A piece's path starts below the file's world, whose name is the exporter's («Blender_exporter_v3.3__737-9.ac»).
   const pathOf = node => {
     const names = [];
@@ -288,6 +293,12 @@ export function readAc3dPieces(input, { source = '', frame = 'ac' } = {}) {
           twoSided: Boolean(surface.flags & TWO_SIDED), tri: [] });
       }
       const { tri } = groups.get(key);
+      const cut = tessellate && refs.length > 3 && refs.every(usable) ? concaveTriangles(Array.from(refs, place)) : null;
+      if (cut) {
+        stats.concave += 1;
+        for (const k of cut) tri.push(refs[k]);
+        continue;
+      }
       for (let t = 1; t < refs.length - 1; t += 1) {
         if (usable(refs[0]) && usable(refs[t]) && usable(refs[t + 1])) tri.push(refs[0], refs[t], refs[t + 1]);
         else stats.badTriangles += 1;

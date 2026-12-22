@@ -16,34 +16,43 @@ Modelo 3D del B772 (Boeing 777-200) para los mapas del OCC de ELEVANT (AVIAM). E
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 57 piezas excluidas por la receta (170425 triángulos): Beacon01, Beacon02, clapetDD1, clapetDD2, clapetDD3, clapetDD4, clapetDD5, clapetDD6, clapetDD7, clapetGG1, clapetGG2, clapetGG3 y 45 piezas más.
+- 2026-12-19: Quitadas 63 piezas excluidas por la receta (170701 triángulos): Beacon01, Beacon02, clapetDD1, clapetDD2, clapetDD3, clapetDD4, clapetDD5, clapetDD6, clapetDD7, clapetGG1, clapetGG2, clapetGG3 y 51 piezas más.
 - 2026-12-19: Quitadas 6 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (60 triángulos): CTRLND.flareL, CTRLND.flareR, LHLND.flare, RHLND.flare, Taxi.flareL, Taxi.flareR.
-- 2026-12-19: Quitadas 33 piezas dentro del fuselaje, que no se ven desde fuera (3214 triángulos): entry1lP, porte automatique L1, porte automatique L1b, entry1rP, porte automatique R1, porte automatique R1b, entry1rC, entry2lP, porte automatique L2, porte automatique L2b, entry2lC, entry2rP y 21 piezas más.
+- 2026-12-19: Quitadas 30 piezas dentro del fuselaje, que no se ven desde fuera (3128 triángulos): entry1lP, porte automatique L1, porte automatique L1b, entry1rP, porte automatique R1, porte automatique R1b, entry2lP, porte automatique L2, porte automatique L2b, entry2lC, entry2rP, porte automatique R2 y 18 piezas más.
 - 2026-12-19: Quitadas 9 piezas repetidas (512 triángulos): FrtGearVerinL1.001, FrtGearVerinR1.001, HeliRat.001, Lbrakea, LInlets.001, Lslath, Rbrakea, RInlets.001, Rslath.
 - 2026-12-19: Quitada 1 pieza de menos de 4 cm (12 triángulos): Cube.002.
-- 2026-12-19: Quitados 139 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 421 triángulos repetidos de las piezas que quedan.
+- 2026-12-19: Quitados 39 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-19: Quitados 474 triángulos repetidos de las piezas que quedan.
 - 2026-12-19: Escalado todo el modelo ×0,9888 (forma, partes y luces por igual) para que mida los 63,73 m de largo del tipo: la fuente mide 64,45 m.
 - 2026-12-19: Quitada la luz de aterrizaje que el submodelo LandingLights (el que trae las luces de Lights/light-*.xml) dejaba en el origen del modelo, donde no hay ninguna.
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
-- 2026-12-19: 54 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-19: 56 partes móviles con su cadena de giros y traslaciones en t.
 - 2026-12-19: 12 piezas que FlightGear deja quietas (con el tren recogido colgarían bajo sus compuertas) se mueven con la parte de otra para plegarse con el tren: Llbrace con Llockbrace, Llbrace.001 con Llockbrace.001, Llbrace1 con Llockbrace, Llbrace1.001 con Llockbrace.001, Llockbrace1 con Llockbrace, Llockbrace1.001 con Llockbrace.001, Rlbrace con Rlockbrace, Rlbrace.001 con Rlockbrace.001, Rlbrace1 con Rlockbrace, Rlbrace1.001 con Rlockbrace.001, Rlockbrace1 con Rlockbrace, Rlockbrace1.001 con Rlockbrace.001.
+- 2026-12-19: Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en triángulos sin tapar sus huecos, como los dibuja FlightGear.
+- 2026-12-19: La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,15 m, con todas las ruedas en el suelo.
 - 2026-12-19: Fijada una animación de la fuente: el bogie izquierdo (LHaxle) se recoge nivelado: FlightGear lo inclina 18° para recogerlo (gear/gear[1]/position-norm por debajo de 0,95) y lo vuelve a nivelar con una expresión de la compresión de los amortiguadores que la tubería no evalúa.
 - 2026-12-19: Fijada una animación de la fuente: el bogie derecho (RHaxle) se recoge nivelado: FlightGear lo inclina 18° para recogerlo (gear/gear[2]/position-norm por debajo de 0,95) y lo vuelve a nivelar con una expresión de la compresión de los amortiguadores que la tubería no evalúa.
+- 2026-12-19: Añadida una luz beacon-top: en su lente (redlight), sobre el lomo.
+- 2026-12-19: Añadida una luz logo-left: la luz izquierda del logotipo sobre el estabilizador: Lights/light-*.xml pone su foco 4 m en el aire.
+- 2026-12-19: Añadida una luz landing-left: la luz izquierda de aterrizaje en la raíz del ala: su foco está 5,6 m por delante, en el aire.
+- 2026-12-19: Añadida una luz wing-left: la luz izquierda de inspección del ala en su lente (WingsLight): su foco está 0,4 m bajo el ala.
+- 2026-12-19: Añadida una luz logo-right: la luz derecha del logotipo sobre el estabilizador: Lights/light-*.xml pone su foco 4 m en el aire.
+- 2026-12-19: Añadida una luz landing-right: la luz derecha de aterrizaje en la raíz del ala: su foco está 5,6 m por delante, en el aire.
+- 2026-12-19: Añadida una luz wing-right: la luz derecha de inspección del ala en su lente (WingsLight): su foco está 0,4 m bajo el ala.
 - 2026-12-19: 18 luces colocadas.
-- 2026-12-19: Simplificado con meshoptimizer de 220 657 triángulos a 127 951 triángulos para el nivel l2, parte por parte y sin mover el borde entre partes, con un error de 6,6 cm como mucho.
+- 2026-12-19: Simplificado con meshoptimizer de 220 514 triángulos a 129 705 triángulos para el nivel l2, parte por parte y sin mover el borde entre partes, con un error de 4,7 cm como mucho.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 3,00 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 16 050 triángulos en una sola primitiva, sin 2 piezas pequeñas (24 triángulos), con un error de 30,0 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Nivel l1 simplificado a 16 390 triángulos en una sola primitiva, sin 2 piezas pequeñas (24 triángulos), con un error de 25,3 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
 - 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
-- Piezas: 480 en las fuentes, 374 en el modelo.
+- Piezas: 480 en las fuentes, 371 en el modelo.
 - Triángulos de las piezas en las fuentes: 395 440.
-- `l2.f95059dcd8e2.glb` (l2): 127 951 triángulos, 127 566 vértices, 2 829 412 bytes.
-- `l1.255e7989c5aa.glb` (l1): 16 050 triángulos, 18 268 vértices, 408 584 bytes.
+- `l2.46ad780ba23b.glb` (l2): 129 705 triángulos, 126 729 vértices, 2 827 072 bytes.
+- `l1.89370e08064d.glb` (l1): 16 390 triángulos, 18 254 vértices, 410 948 bytes.
 
 ## Lo que dibuja la app
 

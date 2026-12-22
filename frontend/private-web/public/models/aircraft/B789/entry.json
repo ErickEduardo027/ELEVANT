@@ -6,26 +6,26 @@
   "dims": {
     "lengthM": 62.75,
     "spanM": 59.54,
-    "heightM": 17.67
+    "heightM": 17.03
   },
   "gear": "model",
-  "parts": 45,
+  "parts": 43,
   "spinParts": 2,
   "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.201aa1f8c9c8.glb",
-      "bytes": 407548,
-      "sha256": "201aa1f8c9c8ed0d3885f2cf91306adbf4a4ab21bdc4027bcb37b1963239aeec",
-      "triangles": 18211,
-      "vertices": 17814
+      "file": "l1.a205be29cfcf.glb",
+      "bytes": 405292,
+      "sha256": "a205be29cfcf12877097ad139c142ef173c63703e72e758cf7fa38e381e39402",
+      "triangles": 18245,
+      "vertices": 17697
     },
     "l2": {
-      "file": "l2.1e850efec8bf.glb",
-      "bytes": 2637964,
-      "sha256": "1e850efec8bf47e035b648479d0d954d946a2e7a460669a33f71fa591ab24640",
-      "triangles": 122868,
-      "vertices": 117927,
+      "file": "l2.c386b2690665.glb",
+      "bytes": 2610560,
+      "sha256": "c386b2690665bfedeaf9bb3db401b2bc9e9e293f42d6618108d757901827ebe6",
+      "triangles": 121802,
+      "vertices": 116651,
       "primitives": 2
     }
   },

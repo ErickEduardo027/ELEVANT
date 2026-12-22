@@ -327,6 +327,26 @@ describe('the hero (l2) and traffic (l1) levels (Modelos 3D v2)', () => {
     expect(await glassOf({ ...pane, locked: true })).toBe(800);
   }, 120000);
 
+  it('leaves the pieces the caller names without occlusion', async () => {
+    const pieces = airliner();
+    const levels = await buildLevels(pieces, { fuselageDiameterM: 4, workers: 1, open: piece => piece.part === 9 });
+    const shades = part => Array.from({ length: levels.l1.detail.length / 4 }, (_, v) => v)
+      .filter(v => levels.l1.detail[v * 4 + 1] === part).map(v => levels.l1.detail[v * 4]);
+    expect(shades(9).length).toBeGreaterThan(0);
+    expect(shades(9).every(shade => shade === 255)).toBe(true);
+    expect(shades(0).some(shade => shade < 255)).toBe(true);
+  }, 60000);
+
+  it('casts no occlusion from the pieces the caller calls decals', async () => {
+    const levels = decal => buildLevels(airliner(), { fuselageDiameterM: 4, workers: 1, ...(decal ? { decal } : {}) });
+    const mean = ({ l1 }) => {
+      const own = Array.from({ length: l1.detail.length / 4 }, (_, v) => v).filter(v => l1.detail[v * 4 + 1] === 9);
+      return own.reduce((sum, v) => sum + l1.detail[v * 4], 0) / own.length;
+    };
+    const dark = mean(await levels());
+    expect(mean(await levels(piece => piece.part !== 9))).toBeGreaterThan(dark);
+  }, 60000);
+
   it('keeps the hero as l2 when the curated model has more triangles than L1 may', async () => {
     const levels = await buildLevels(airliner({ segments: 96, rings: 120 }), { fuselageDiameterM: 4, workers: 4 });
     expect(levels.l2).not.toBeNull();

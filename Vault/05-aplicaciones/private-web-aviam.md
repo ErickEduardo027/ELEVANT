@@ -3450,15 +3450,21 @@ runtime de los mapas.
 
 | Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
 | --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 050 | 127 951 | 3 237 996 | 54 (4 giran) | 18 | modelo | no |
-| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 15 737 | 126 186 | 3 241 172 | 54 (4 giran) | 18 | modelo | no |
-| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 249 | 122 318 | 3 031 496 | 45 (2 giran) | 18 | modelo | no |
-| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 211 | 122 868 | 3 045 512 | 45 (2 giran) | 18 | modelo | no |
-| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 992 | 24 050 | 885 316 | 47 (4 giran) | 16 | modelo | no |
+| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 390 | 129 705 | 3 238 020 | 56 (4 giran) | 18 | modelo | no |
+| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 16 317 | 128 468 | 3 233 348 | 56 (4 giran) | 18 | modelo | no |
+| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 279 | 121 252 | 3 003 740 | 43 (2 giran) | 18 | modelo | no |
+| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 245 | 121 802 | 3 015 852 | 43 (2 giran) | 18 | modelo | no |
+| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 991 | 24 050 | 885 116 | 47 (4 giran) | 16 | modelo | no |
 
-- **Peso.** Los 5 tipos suman 13 441 492 B. El manifiesto pasa de
-  35 782 732 B a 47 719 660 B (45,51 MiB): quedan 34,5 MiB de los 80 MiB.
+- **Peso.** Los 5 tipos suman 13 376 076 B. El manifiesto pasa de
+  35 782 732 B a 47 654 244 B (45,45 MiB): quedan 34,5 MiB de los 80 MiB.
   No hizo falta bajar ningún héroe.
+- **Revisión visual (22 de diciembre).** Corregidas las ventanillas tapadas del
+  777 (`tessellate`, en
+  [`polygon.mjs`](../../frontend/private-web/scripts/models/lib/polygon.mjs)),
+  las ruedas que flotaban (la pose de reposo es la del avión estacionado), las
+  luces en el aire del 777 y el 747, los flaps negros del 747, la turbina de
+  aire desplegada del 787 y las puertas dobles del 777.
 - **777.** Una receta para los dos (`B777_RECIPE` en
   [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)):
   - Sin la cabina ni las tuberías internas de las góndolas.

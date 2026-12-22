@@ -54,7 +54,9 @@ function sourcePieces(source, sources, recipe) {
   const stacks = [];
   for (const ac of exterior.acs) {
     if (exterior.instances[ac.instance].shown === false) continue;
-    const read = readAc3dPieces(resolver.read(ac.source), { source: ac.source, frame: 'ac' });
+    const read = readAc3dPieces(resolver.read(ac.source), {
+      source: ac.source, frame: 'ac', tessellate: recipe.tessellate === true,
+    });
     for (const piece of read.pieces) {
       const p = piece.positions;
       for (let i = 0; i < p.length; i += 3) p.set(transformPoint(ac.matrix, [p[i], p[i + 1], p[i + 2]]), i);

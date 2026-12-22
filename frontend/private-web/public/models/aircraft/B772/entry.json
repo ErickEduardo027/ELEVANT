@@ -5,27 +5,27 @@
   "changeDate": "2026-12-19",
   "dims": {
     "lengthM": 63.73,
-    "spanM": 60.32,
-    "heightM": 17.91
+    "spanM": 60.05,
+    "heightM": 17.77
   },
   "gear": "model",
-  "parts": 54,
+  "parts": 56,
   "spinParts": 4,
   "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.255e7989c5aa.glb",
-      "bytes": 408584,
-      "sha256": "255e7989c5aa495030d4af727034d6c7e3836962ca18aa6a1b953d4384633528",
-      "triangles": 16050,
-      "vertices": 18268
+      "file": "l1.89370e08064d.glb",
+      "bytes": 410948,
+      "sha256": "89370e08064d3793ddaa83706669be98b9be4e94fdb0dd866307daba7fe1f293",
+      "triangles": 16390,
+      "vertices": 18254
     },
     "l2": {
-      "file": "l2.f95059dcd8e2.glb",
-      "bytes": 2829412,
-      "sha256": "f95059dcd8e294775cf1b522b532dd40fa9d0f8044f7ef9df43c874edc8e0539",
-      "triangles": 127951,
-      "vertices": 127566,
+      "file": "l2.46ad780ba23b.glb",
+      "bytes": 2827072,
+      "sha256": "46ad780ba23b61380c21a16ba2599e2846802b4cecdc4ad4c7a42e27fe622e69",
+      "triangles": 129705,
+      "vertices": 126729,
       "primitives": 2
     }
   },

@@ -1252,25 +1252,25 @@
     "B744": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 19.9,
+        "heightM": 19.44,
         "lengthM": 70.66,
         "spanM": 65.16
       },
       "files": {
         "l1": {
-          "bytes": 407900,
-          "file": "l1.0a7f9f314fbf.glb",
-          "sha256": "0a7f9f314fbfd7d6c9883f461cc1d9b114717397a3e5e51611f74543df615b1d",
-          "triangles": 19992,
-          "vertices": 16999
+          "bytes": 407736,
+          "file": "l1.a2d1f7f3f3f6.glb",
+          "sha256": "a2d1f7f3f3f6a5a2186745f31379f1e05ab50de5c1cc9623454f7cd98d152689",
+          "triangles": 19991,
+          "vertices": 16988
         },
         "l2": {
-          "bytes": 477416,
-          "file": "l2.39376f35f939.glb",
+          "bytes": 477380,
+          "file": "l2.77368ca27184.glb",
           "primitives": 1,
-          "sha256": "39376f35f93970cc75348101d4c4041eb6da310c2cf34109b73d12e66f1434c4",
+          "sha256": "77368ca27184e6d6f277cc629127161818fb014da83830ebe7b1cff96f917ab2",
           "triangles": 24050,
-          "vertices": 19822
+          "vertices": 19820
         }
       },
       "gear": "model",
@@ -1370,32 +1370,32 @@
     "B772": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 17.91,
+        "heightM": 17.77,
         "lengthM": 63.73,
-        "spanM": 60.32
+        "spanM": 60.05
       },
       "files": {
         "l1": {
-          "bytes": 408584,
-          "file": "l1.255e7989c5aa.glb",
-          "sha256": "255e7989c5aa495030d4af727034d6c7e3836962ca18aa6a1b953d4384633528",
-          "triangles": 16050,
-          "vertices": 18268
+          "bytes": 410948,
+          "file": "l1.89370e08064d.glb",
+          "sha256": "89370e08064d3793ddaa83706669be98b9be4e94fdb0dd866307daba7fe1f293",
+          "triangles": 16390,
+          "vertices": 18254
         },
         "l2": {
-          "bytes": 2829412,
-          "file": "l2.f95059dcd8e2.glb",
+          "bytes": 2827072,
+          "file": "l2.46ad780ba23b.glb",
           "primitives": 2,
-          "sha256": "f95059dcd8e294775cf1b522b532dd40fa9d0f8044f7ef9df43c874edc8e0539",
-          "triangles": 127951,
-          "vertices": 127566
+          "sha256": "46ad780ba23b61380c21a16ba2599e2846802b4cecdc4ad4c7a42e27fe622e69",
+          "triangles": 129705,
+          "vertices": 126729
         }
       },
       "gear": "model",
       "licence": "GPL-2.0-only",
       "lights": 18,
       "name": "Boeing 777-200",
-      "parts": 54,
+      "parts": 56,
       "proxy": false,
       "sources": [
         {
@@ -1425,32 +1425,32 @@
     "B77W": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 17.88,
+        "heightM": 17.75,
         "lengthM": 73.86,
         "spanM": 64.02
       },
       "files": {
         "l1": {
-          "bytes": 409308,
-          "file": "l1.1dda2404e4b0.glb",
-          "sha256": "1dda2404e4b0d56ad2c4acbe34ceaccb27b1a882233c4e164bf3f5c01f99fac5",
-          "triangles": 15737,
-          "vertices": 18434
+          "bytes": 408928,
+          "file": "l1.d5756b67fca0.glb",
+          "sha256": "d5756b67fca0fe3aad55ac59f712e15ba23b52c931e95f8ca62d8f01e4142b76",
+          "triangles": 16317,
+          "vertices": 18163
         },
         "l2": {
-          "bytes": 2831864,
-          "file": "l2.4115d3da2390.glb",
+          "bytes": 2824420,
+          "file": "l2.3377806e2f80.glb",
           "primitives": 2,
-          "sha256": "4115d3da2390c2412fbf8d03fdf9eac1d9f3f3b4ba0913402633bc5d917eddc0",
-          "triangles": 126186,
-          "vertices": 128386
+          "sha256": "3377806e2f803d75a813e3f7fb6cec532a83fd79fd9084cc1de7a8d76602fac3",
+          "triangles": 128468,
+          "vertices": 127035
         }
       },
       "gear": "model",
       "licence": "GPL-2.0-only",
       "lights": 18,
       "name": "Boeing 777-300ER",
-      "parts": 54,
+      "parts": 56,
       "proxy": false,
       "sources": [
         {
@@ -1480,32 +1480,32 @@
     "B788": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 17.67,
+        "heightM": 17.03,
         "lengthM": 56.97,
         "spanM": 59.54
       },
       "files": {
         "l1": {
-          "bytes": 405944,
-          "file": "l1.c297405c8025.glb",
-          "sha256": "c297405c8025fd4500226bb8bbea554a5742f8911887bbaed6bd78da58d62498",
-          "triangles": 18249,
-          "vertices": 17697
+          "bytes": 405556,
+          "file": "l1.eee0e88c634b.glb",
+          "sha256": "eee0e88c634b3c166e4e6ef99496bba3960d3b855539bdedfd176063aebc8e3e",
+          "triangles": 18279,
+          "vertices": 17701
         },
         "l2": {
-          "bytes": 2625552,
-          "file": "l2.38ee1e827811.glb",
+          "bytes": 2598184,
+          "file": "l2.9189beff7489.glb",
           "primitives": 2,
-          "sha256": "38ee1e827811e22f6a18a360ddd2bd211611056f0db52105118da88591b13469",
-          "triangles": 122318,
-          "vertices": 117358
+          "sha256": "9189beff74890aa60ae17f7600bd98abc96f4effecf2b5191c1238fa2f64553b",
+          "triangles": 121252,
+          "vertices": 116084
         }
       },
       "gear": "model",
       "licence": "GPL-2.0-only",
       "lights": 18,
       "name": "Boeing 787-8",
-      "parts": 45,
+      "parts": 43,
       "proxy": false,
       "sources": [
         {
@@ -1558,32 +1558,32 @@
     "B789": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 17.67,
+        "heightM": 17.03,
         "lengthM": 62.75,
         "spanM": 59.54
       },
       "files": {
         "l1": {
-          "bytes": 407548,
-          "file": "l1.201aa1f8c9c8.glb",
-          "sha256": "201aa1f8c9c8ed0d3885f2cf91306adbf4a4ab21bdc4027bcb37b1963239aeec",
-          "triangles": 18211,
-          "vertices": 17814
+          "bytes": 405292,
+          "file": "l1.a205be29cfcf.glb",
+          "sha256": "a205be29cfcf12877097ad139c142ef173c63703e72e758cf7fa38e381e39402",
+          "triangles": 18245,
+          "vertices": 17697
         },
         "l2": {
-          "bytes": 2637964,
-          "file": "l2.1e850efec8bf.glb",
+          "bytes": 2610560,
+          "file": "l2.c386b2690665.glb",
           "primitives": 2,
-          "sha256": "1e850efec8bf47e035b648479d0d954d946a2e7a460669a33f71fa591ab24640",
-          "triangles": 122868,
-          "vertices": 117927
+          "sha256": "c386b2690665bfedeaf9bb3db401b2bc9e9e293f42d6618108d757901827ebe6",
+          "triangles": 121802,
+          "vertices": 116651
         }
       },
       "gear": "model",
       "licence": "GPL-2.0-only",
       "lights": 18,
       "name": "Boeing 787-9",
-      "parts": 45,
+      "parts": 43,
       "proxy": false,
       "sources": [
         {
@@ -1996,5 +1996,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 52382460
+  "totalBytes": 52317044
 }

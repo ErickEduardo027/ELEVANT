@@ -2586,13 +2586,13 @@ Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desp
 
 | Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
 | --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 050 | 127 951 | 3 237 996 | 54 (4 giran) | 18 | modelo | no |
-| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 15 737 | 126 186 | 3 241 172 | 54 (4 giran) | 18 | modelo | no |
-| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 249 | 122 318 | 3 031 496 | 45 (2 giran) | 18 | modelo | no |
-| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 211 | 122 868 | 3 045 512 | 45 (2 giran) | 18 | modelo | no |
-| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 992 | 24 050 | 885 316 | 47 (4 giran) | 16 | modelo | no |
+| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 390 | 129 705 | 3 238 020 | 56 (4 giran) | 18 | modelo | no |
+| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 16 317 | 128 468 | 3 233 348 | 56 (4 giran) | 18 | modelo | no |
+| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 279 | 121 252 | 3 003 740 | 43 (2 giran) | 18 | modelo | no |
+| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 245 | 121 802 | 3 015 852 | 43 (2 giran) | 18 | modelo | no |
+| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 991 | 24 050 | 885 116 | 47 (4 giran) | 16 | modelo | no |
 
-**Peso.** Los 5 tipos suman 13 441 492 B (12,82 MiB). El manifiesto pasa de 35 782 732 B (PR 5, 24 tipos) a 47 719 660 B (45,51 MiB, 25 tipos), 11 936 928 B más, porque los cuatro GLB equivalentes a v1 que se borran pesaban 1,5 MB. Quedan 34,5 MiB de los 80 MiB para los tipos que faltan. No hizo falta bajar ningún héroe: el del 777 queda por bytes en unos 127 000 △ (2,83 MB, el 98 % del tope de 2,75 MiB de `MODEL_BUDGETS.l2`), y `budgets` de la receta sigue sin conectarse a `buildLevels`.
+**Peso.** Los 5 tipos suman 13 376 076 B (12,76 MiB). El manifiesto pasa de 35 782 732 B (PR 5, 24 tipos) a 47 654 244 B (45,45 MiB, 25 tipos), 11 871 512 B más, porque los cuatro GLB equivalentes a v1 que se borran pesaban 1,5 MB. Quedan 34,5 MiB de los 80 MiB para los tipos que faltan. No hizo falta bajar ningún héroe: el del 777 queda por bytes en unos 129 000 △ (2,83 MB, el 98 % del tope de 2,75 MiB de `MODEL_BUDGETS.l2`), y `budgets` de la receta sigue sin conectarse a `buildLevels`.
 
 **Lo que la tubería suma.**
 - `bakeAnimations: [{ objects, property, value, why }]` (`lib/parts.mjs`): fija en un valor una sola animación de esos objetos; `bake` fija todas las de la propiedad. Una regla que no encuentra su animación detiene la construcción, y el NOTICE cuenta cada una con su motivo. Tiene prueba en `parts.test.mjs`.
@@ -2608,6 +2608,14 @@ Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desp
 
 **Pruebas.** `modelAircraft.test.js` toma el A332 para el tren de la app, porque los Boeing de fuselaje ancho traen el suyo, y el tren de la app queda solo en el A332, el A333 y el A339. Las de ventanillas cuentan con ventanillas propias el B772, el B77W, el B788 y el B789, y sin ellas el B744, que pinta la app. `aircraftModels.test.mjs` pide en el NOTICE del B77W su bogie fijado, en lugar de la nota de licencia del modelo equivalente a v1. Las pruebas de `scripts/models` y `src/features/maps` (208 archivos, 2 342 pruebas) y el lint de lo tocado pasan.
 
+**Revisión visual (22 de diciembre).** Una segunda lectura de las hojas encontró y corrigió:
+- *Ventanillas del 777.* La piel es un anillo por panel que rodea sus huecos; el abanico de triángulos los tapaba. `tessellate: true` (`lib/polygon.mjs`) parte los polígonos cóncavos por sus orejas, con los mismos triángulos y sin tapar huecos. Es una opción de la receta, encendida en estos 5 tipos: los demás guardan sus bytes.
+- *Ruedas.* El morro del 787 flotaba 0,64 m con los bogies colgados a 20°; el tren principal del 747, 0,47 m; el morro del 777, 0,15 m. La pose de reposo pasa a ser la del avión estacionado, con los amortiguadores comprimidos y el bogie del 787 nivelado.
+- *Piezas de más.* Fuera el resplandor `Fuselagelumiere-*` (una banda de vidrio de 13 m en la panza del 777), los rombos `rednav` y `greennav` de sus puntas, los restos de cabina del B77W y la turbina de aire (RAT) del 787, que en la fuente solo sale en emergencia.
+- *Luces.* Las del logotipo, aterrizaje e inspección del ala del 777 y las balizas del 747 van sobre el avión: flotaban entre 0,3 y 5,6 m.
+- *Pintura.* Los flaps interiores del 747 eran negros, y el pie de los timones tomaba el color del fuselaje. La deriva del 747 no lleva oclusión precalculada (`openAo`), que la manchaba de negro. Las ventanillas del 787 son láminas sobre la piel y no dan oclusión (`decalAo`): dejaban borrones negros junto a las puertas.
+- *Puertas del 777.* La tabla de la app tiene las estaciones medidas en el modelo: antes se veían dos puertas por cada una. La matrícula del 777 y del 787 va delante del estabilizador.
+
 **Hojas de contacto.** Se miraron las del laboratorio (`map-lab.models.spec.mjs`) del B772, el B77W, el B788 y el B744. De ellas sale el arreglo de las ruedas rojas del B744.
 
 **Pendiente conocido.**
@@ -2615,5 +2623,7 @@ Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desp
 - El 45° de los spoilers del 777 y el 747 es estimado.
 - Los tirantes del 777 que montan en otra pieza no se doblan en tránsito.
 - El B744 es de bajo detalle: sin ventanillas ni puertas propias, con 27 cm de margen en el tren plegado. Sus luces de aterrizaje, rodaje y viraje son añadidos de la receta en los sitios del XML.
+- Las puertas pintadas del 787 siguen el documento de Boeing y sus ventanillas de puerta, el modelo: hay entre 0,4 y 1 m de diferencia.
+- Los tipos anteriores no usan `tessellate`, y sus timones conservan el color del fuselaje en el pie.
 - La variante Trent 1000 del 787 (fijada en `aircraft-sources.json`) no se construye.
 - `budgets` de la receta sigue sin conectarse.
