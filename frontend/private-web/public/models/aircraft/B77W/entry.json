@@ -5,37 +5,51 @@
   "changeDate": "2026-12-19",
   "dims": {
     "lengthM": 73.86,
-    "spanM": 64.8,
-    "heightM": 18.41
+    "spanM": 64.02,
+    "heightM": 17.88
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 54,
+  "spinParts": 4,
+  "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.67fcfa806da6.glb",
-      "bytes": 357292,
-      "sha256": "67fcfa806da6d154e30abf1723dd14eac9ea5fd1971e943c19e451f866ffb392",
-      "triangles": 17661,
-      "vertices": 15534
+      "file": "l1.1dda2404e4b0.glb",
+      "bytes": 409308,
+      "sha256": "1dda2404e4b0d56ad2c4acbe34ceaccb27b1a882233c4e164bf3f5c01f99fac5",
+      "triangles": 15737,
+      "vertices": 18434
+    },
+    "l2": {
+      "file": "l2.4115d3da2390.glb",
+      "bytes": 2831864,
+      "sha256": "4115d3da2390c2412fbf8d03fdf9eac1d9f3f3b4ba0913402633bc5d917eddc0",
+      "triangles": 126186,
+      "vertices": 128386,
+      "primitives": 2
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "mbr1376/fr24-3d-models",
-      "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+      "repository": "franck-vmd/Boeing-777-Flightgear",
+      "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
       "files": [
+        "777-VMD/777-300ER-v2-set.xml",
+        "777-VMD/777-v2-set-common.xml",
+        "777-VMD/AUTHORS",
+        "777-VMD/Models/777-300ER-v2.xml",
+        "777-VMD/Models/Lights/light-300.xml",
+        "777-VMD/Models/Liveries-300ER/777-300.ac",
         "LICENSE",
-        "README.md",
-        "models/gltf_v2/airplane/b773.glb"
+        "README.md"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+        "Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)",
+        "Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)"
       ],
-      "upstream": "FGMEMBERS/777"
+      "upstream": "el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0)"
     }
   ]
 }

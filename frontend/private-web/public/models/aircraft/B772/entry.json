@@ -1,41 +1,55 @@
 {
   "name": "Boeing 777-200",
-  "proxy": true,
+  "proxy": false,
   "licence": "GPL-2.0-only",
   "changeDate": "2026-12-19",
   "dims": {
     "lengthM": 63.73,
-    "spanM": 60.29,
-    "heightM": 18.2
+    "spanM": 60.32,
+    "heightM": 17.91
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 54,
+  "spinParts": 4,
+  "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.430d8bdbcf25.glb",
-      "bytes": 350524,
-      "sha256": "430d8bdbcf25877f9f8a08785d59f808fdef0c4a93467559f0e303be3551e329",
-      "triangles": 17329,
-      "vertices": 15244
+      "file": "l1.255e7989c5aa.glb",
+      "bytes": 408584,
+      "sha256": "255e7989c5aa495030d4af727034d6c7e3836962ca18aa6a1b953d4384633528",
+      "triangles": 16050,
+      "vertices": 18268
+    },
+    "l2": {
+      "file": "l2.f95059dcd8e2.glb",
+      "bytes": 2829412,
+      "sha256": "f95059dcd8e294775cf1b522b532dd40fa9d0f8044f7ef9df43c874edc8e0539",
+      "triangles": 127951,
+      "vertices": 127566,
+      "primitives": 2
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "mbr1376/fr24-3d-models",
-      "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+      "repository": "franck-vmd/Boeing-777-Flightgear",
+      "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
       "files": [
+        "777-VMD/777-200-v2-set.xml",
+        "777-VMD/777-v2-set-common.xml",
+        "777-VMD/AUTHORS",
+        "777-VMD/Models/777-200-v2.xml",
+        "777-VMD/Models/Lights/light-200.xml",
+        "777-VMD/Models/Liveries-200/777-200.ac",
         "LICENSE",
-        "README.md",
-        "models/gltf_v2/airplane/b773.glb"
+        "README.md"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+        "Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)",
+        "Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)"
       ],
-      "upstream": "FGMEMBERS/777"
+      "upstream": "el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0)"
     }
   ]
 }

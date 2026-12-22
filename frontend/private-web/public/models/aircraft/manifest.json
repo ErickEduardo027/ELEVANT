@@ -1311,84 +1311,112 @@
     "B772": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 18.2,
+        "heightM": 17.91,
         "lengthM": 63.73,
-        "spanM": 60.29
+        "spanM": 60.32
       },
       "files": {
         "l1": {
-          "bytes": 350524,
-          "file": "l1.430d8bdbcf25.glb",
-          "sha256": "430d8bdbcf25877f9f8a08785d59f808fdef0c4a93467559f0e303be3551e329",
-          "triangles": 17329,
-          "vertices": 15244
+          "bytes": 408584,
+          "file": "l1.255e7989c5aa.glb",
+          "sha256": "255e7989c5aa495030d4af727034d6c7e3836962ca18aa6a1b953d4384633528",
+          "triangles": 16050,
+          "vertices": 18268
+        },
+        "l2": {
+          "bytes": 2829412,
+          "file": "l2.f95059dcd8e2.glb",
+          "primitives": 2,
+          "sha256": "f95059dcd8e294775cf1b522b532dd40fa9d0f8044f7ef9df43c874edc8e0539",
+          "triangles": 127951,
+          "vertices": 127566
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 18,
       "name": "Boeing 777-200",
-      "parts": 0,
-      "proxy": true,
-      "sources": [
-        {
-          "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
-          ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
-          "files": [
-            "LICENSE",
-            "README.md",
-            "models/gltf_v2/airplane/b773.glb"
-          ],
-          "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
-          "role": "model",
-          "upstream": "FGMEMBERS/777"
-        }
-      ],
-      "spinParts": 0
-    },
-    "B77W": {
-      "changeDate": "2026-12-19",
-      "dims": {
-        "heightM": 18.41,
-        "lengthM": 73.86,
-        "spanM": 64.8
-      },
-      "files": {
-        "l1": {
-          "bytes": 357292,
-          "file": "l1.67fcfa806da6.glb",
-          "sha256": "67fcfa806da6d154e30abf1723dd14eac9ea5fd1971e943c19e451f866ffb392",
-          "triangles": 17661,
-          "vertices": 15534
-        }
-      },
-      "gear": "app",
-      "licence": "GPL-2.0-only",
-      "lights": 0,
-      "name": "Boeing 777-300ER",
-      "parts": 0,
+      "parts": 54,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+            "Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)",
+            "Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)"
           ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+          "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
           "files": [
+            "777-VMD/777-200-v2-set.xml",
+            "777-VMD/777-v2-set-common.xml",
+            "777-VMD/AUTHORS",
+            "777-VMD/Models/777-200-v2.xml",
+            "777-VMD/Models/Lights/light-200.xml",
+            "777-VMD/Models/Liveries-200/777-200.ac",
             "LICENSE",
-            "README.md",
-            "models/gltf_v2/airplane/b773.glb"
+            "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
+          "repository": "franck-vmd/Boeing-777-Flightgear",
           "role": "model",
-          "upstream": "FGMEMBERS/777"
+          "upstream": "el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 4
+    },
+    "B77W": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 17.88,
+        "lengthM": 73.86,
+        "spanM": 64.02
+      },
+      "files": {
+        "l1": {
+          "bytes": 409308,
+          "file": "l1.1dda2404e4b0.glb",
+          "sha256": "1dda2404e4b0d56ad2c4acbe34ceaccb27b1a882233c4e164bf3f5c01f99fac5",
+          "triangles": 15737,
+          "vertices": 18434
+        },
+        "l2": {
+          "bytes": 2831864,
+          "file": "l2.4115d3da2390.glb",
+          "primitives": 2,
+          "sha256": "4115d3da2390c2412fbf8d03fdf9eac1d9f3f3b4ba0913402633bc5d917eddc0",
+          "triangles": 126186,
+          "vertices": 128386
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 18,
+      "name": "Boeing 777-300ER",
+      "parts": 54,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)",
+            "Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)"
+          ],
+          "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
+          "files": [
+            "777-VMD/777-300ER-v2-set.xml",
+            "777-VMD/777-v2-set-common.xml",
+            "777-VMD/AUTHORS",
+            "777-VMD/Models/777-300ER-v2.xml",
+            "777-VMD/Models/Lights/light-300.xml",
+            "777-VMD/Models/Liveries-300ER/777-300.ac",
+            "LICENSE",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "franck-vmd/Boeing-777-Flightgear",
+          "role": "model",
+          "upstream": "el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0)"
+        }
+      ],
+      "spinParts": 4
     },
     "B788": {
       "changeDate": "2026-12-19",
@@ -1835,5 +1863,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 40445532
+  "totalBytes": 46216884
 }
