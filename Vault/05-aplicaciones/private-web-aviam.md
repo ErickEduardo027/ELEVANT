@@ -3497,6 +3497,55 @@ runtime de los mapas.
   - la variante Trent 1000 del 787 no se construye;
   - `budgets` sin conectar.
 
+### PR 6 · lote 2: aviación general, ejecutivos y helicópteros
+
+Rama `mv2-lote2-ga` (carril de aviación general y helicópteros), apilada
+sobre la PR 5, en revisión y sin desplegar; el detalle está en la sección
+«PR 6» de [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md). Suma cinco
+tipos nuevos al manifiesto con las fuentes y decisiones de la evaluación v2 y
+sus pines tal cual. Sin cambios en la API, el esquema, el cliente compartido,
+la CSP ni el runtime.
+
+| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 960 084 | 2 (1 gira) | 8 | modelo (fijo) | no |
+| B350 | FGMEMBERS/KingAir-350 (alfa) | GPL-2.0-or-later | 19 948 | 52 971 | 1 345 352 | 10 (2 giran) | 10 | modelo | no |
+| GLF5 | FGMEMBERS/GulfstreamG550 | GPL-2.0-only | 14 352 | — | 399 224 | 13 (4 giran) | 8 | modelo | sí |
+| AS50 | FGMEMBERS/AS350 (FGUK) | GPL-2.0-only | 14 740 | 35 479 | 1 347 440 | 2 (2 giran) | 4 | modelo (patines) | no |
+| EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 948 | 3 (3 giran) | 7 | modelo (patines) | no |
+
+- **Peso.** Los cinco suman 4 968 048 B; el manifiesto (29 tipos con los del
+  lote 1) queda en 40 750 780 B, dentro de los 80 MiB.
+- **Aviación general y ejecutivos.** El C172 es el de c172p-team sin
+  interior, con tren fijo y la hélice de dos palas que gira. El B350 es el
+  King Air 350 de FGMEMBERS, en estado alfa, con tren, compuertas animadas
+  por la receta, flaps y dos hélices de cuatro palas. El GLF5 es un proxy:
+  el G550 de FlightGear con su nota de procedencia débil (decisión del 16 de
+  diciembre), girado 1,98° con el morro abajo para apoyar las tres ruedas, el
+  ala llevada a los 28,50 m del GV y sin L2 (la fuente curada no llega a
+  20 000 △).
+- **Helicópteros.** El AS50 (AS350 de FGUK) y el EC35 (EC135 de Heiko
+  Schulz) llevan el rotor principal y el de cola (o el fenestron) como partes
+  que giran y los patines como tren fijo. Para medirlos como `types.js`, la
+  caja de un modelo con rotor incluye el disco que barre (envergadura =
+  diámetro; largo desde la punta delantera de la pala). El AS50 separa de
+  sus objetos de fuselaje los patines y la cabina, que se quita, y escala su
+  rotor de cola a 0,76 como el XML; el EC35 usa la configuración por defecto
+  de su `-set.xml` y se estira un 4,3 % solo a lo largo, con los rotores
+  enteros, porque escalado entero quedaba un 16 % más alto que su tipo.
+- **Lo que suma la tubería.** En la receta, contado en el NOTICE y con
+  pruebas: `pitchDeg`, `stretch`, `splits`, `rescale`, `skipAnimations` y
+  `poses.fixedGear`; además `sweptBounds` para los helicópteros y la lectura
+  de `<!-->` como comentario, como hace expat.
+- **Pendiente.** Nada se revisó en una GPU real ni en las hojas del
+  laboratorio. El fuselaje del GLF5 es el de pocos polígonos de su fuente. El
+  alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar. Las cajas
+  de `splits` del AS50 son medidas a mano.
+- **Estado.** Cada tipo se construyó dos veces con los mismos bytes
+  (`--check-determinism`) y `--check-published` reconstruye los 29 tipos con
+  los mismos bytes; pruebas de `scripts/models` y
+  `src/features/maps` en verde y lint de lo tocado. Nada está desplegado.
+
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
 Posterior al commit verificado de esta nota: esta sección describe el carril

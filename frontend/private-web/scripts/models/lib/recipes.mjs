@@ -145,14 +145,18 @@ export const RECIPES = Object.freeze({
 //       cabin?: { source: 'modelo' | 'tabla', doors? },
 //       strays? (lib/curate.mjs), scale? (the whole model, about its origin), resize?: [{ objects, except?, scale,
 //                   aboutM, note }] (the kept pieces whose names match, with the parts entirely theirs, scaled about
-//                   aboutM: build-aircraft-models.mjs resizeFgModel), poses?: { fillM, flapHingeM, envelopeMarginM }
-//                   (lib/poses.mjs),
+//                   aboutM: build-aircraft-models.mjs resizeFgModel), poses?: { fillM, flapHingeM, envelopeMarginM,
+//                   fixedGear } (lib/poses.mjs; fixedGear: skids that never retract),
 //       pitchDeg?, pitchWhy? (build-aircraft-models.mjs pitchFgModel: the whole model turned about x, nose down
 //                   when negative, with its reason for the NOTICE),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
 //       skipAnimations? ([{ object, why }] lib/fgsource.mjs: the animations of a left-out object taken off the stacks
 //                   of the kept ones they also move, each with its reason for the NOTICE),
 //       cuts?: [{ fromM, lengthM, wing }] (build-aircraft-models.mjs cutFgModel: slabs of fuselage taken out),
+//       stretch?: { factor, why } (build-aircraft-models.mjs stretchFgModel: the airframe along its length, the
+//                   spinning parts whole),
+//       splits?: [{ match, as, box, why }] (lib/fgsource.mjs splitPieces: islands of objects made pieces of their own),
+//       rescale?: [{ file, label, factor, center, why }] (lib/fgsource.mjs rescalePieces: the pieces of some files),
 //       tessellate?: true (lib/polygon.mjs: the concave polygons cut by their ears, as OpenSceneGraph does; without
 //                   it they are fanned, as the types built before the PR 6),
 //       notes?: [sentences for the NOTICE's changes],

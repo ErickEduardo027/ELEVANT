@@ -2627,3 +2627,38 @@ Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desp
 - Los tipos anteriores no usan `tessellate`, y sus timones conservan el color del fuselaje en el pie.
 - La variante Trent 1000 del 787 (fijada en `aircraft-sources.json`) no se construye.
 - `budgets` de la receta sigue sin conectarse.
+
+### PR 6 · lote 2: aviación general, ejecutivos y helicópteros
+
+Rama `mv2-lote2-ga` (carril de aviación general y helicópteros), apilada sobre la PR 5. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, la CSP ni el runtime. Cinco tipos nuevos en el manifiesto con las fuentes y decisiones de `models-src/v2/EVALUACION-v2.md` y los pines de `pins-v2.json` tal cual (56 pines nuevos en `aircraft-sources.json`). Cada tipo se construye con `build-aircraft-models.mjs --only <ICAO>` y `--check-determinism` (mismos bytes en las dos construcciones) y se publica con sus GLB nombrados por hash, `entry.json`, `NOTICE.md`, `SOURCE.md`, `LICENSE` y el manifiesto.
+
+| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes (L1 + L2) | Partes | Luces | Tren | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 960 084 | 2 (1 gira: la hélice de 2 palas) | 8 | modelo (fijo) | no |
+| B350 | FGMEMBERS/KingAir-350 (estado alfa) | GPL-2.0-or-later | 19 948 | 52 971 | 1 345 352 | 10 (2 giran: hélices de 4 palas) | 10 | modelo | no |
+| GLF5 | FGMEMBERS/GulfstreamG550 | GPL-2.0-only | 14 352 | — | 399 224 | 13 (4 giran) | 8 | modelo | sí |
+| AS50 | FGMEMBERS/AS350 (FGUK) | GPL-2.0-only | 14 740 | 35 479 | 1 347 440 | 2 (rotor de 3 palas y rotor de cola de 2) | 4 | modelo (patines) | no |
+| EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 948 | 3 (rotor de 4 palas con su tapa y fenestron de 10) | 7 | modelo (patines) | no |
+
+Los cinco suman 4 968 048 B; el manifiesto (29 tipos con los del lote 1) queda en 40 750 780 B, dentro de los 80 MiB.
+
+- *C172.* `c172p-set.xml` de c172p-team sin el interior, el disco borroso de la hélice (`Propeller.Fast`, cuyas animaciones también movían el cono: `skipAnimations`), los tapones de la capota, el billboard de la baliza ni los conos de luz. El tren es fijo (pintado como tren) con la compresión estática horneada; la hélice de dos palas gira; las luces de navegación y estrobos vienen de los efectos procedurales que el recorrido de la tubería descartaba (`keep` en la fuente) y la baliza va en su objeto. Ajustado al largo y con el ala llevada a los 11 m del tipo.
+- *B350.* El King Air 350 de FGMEMBERS, en estado alfa (anotado en el NOTICE como procedencia aguas arriba), GPL-2.0-or-later. Tren con sus compuertas (que la fuente no anima: `addAnimations` con tabla), flaps con sus tiras (`ride`) y las dos hélices de cuatro palas que giran por las rpm del motor; sin los discos de hélice rápida y lenta. Estrobos de `flash.xml` y la luz de cola en su objeto.
+- *GLF5.* Proxy del Gulfstream G550 de FlightGear con la nota de procedencia débil que el dueño aceptó el 16 de diciembre (xsaint, 2009, publicado primero en UnitedFreeWorld sin licencia escrita; la GPL descansa en el `COPYING` de FGMEMBERS). El modelo entero se gira 1,98° con el morro abajo (`pitchDeg`, nuevo) para que la rueda de morro toque el suelo; las patas principales se pliegan 5° más y la compuerta derecha 3° más (`addAnimations`) para que no asomen con el tren arriba. El ala del G550 se lleva a los 28,50 m del GV (`span`). La fuente curada no llega a 20 000 △: no tiene L2. El fuselaje de la fuente es de pocos polígonos (346 △) y no se rehízo.
+- *AS50.* El AS350 de FGUK (`as350a-test.ac`) con el rotor de cola de `TailRotor/` a la escala 0,76 del `<overlay>` que lo incluye (`rescale`, nuevo: SimGear lo escala con una animación que las partes no admiten). Los patines, sus travesaños y la cabina estaban mezclados en los objetos del fuselaje: `splits` (nuevo) separa en piezas propias las islas de triángulos que caen enteras en una caja, `Skids` como tren y `Interior` (11 376 △) que se quita. Rotor principal de 3 palas y rotor de cola de 2 como partes que giran; luces de `LightPack.xml` (el XML trae un comentario `<!-->` que ahora se lee como lo lee expat).
+- *EC35.* El EC135 P2 de Heiko Schulz en la configuración por defecto de `ec135p2-set.xml` (`fixed` con las 40 opciones: patín bajo, morro con faro, IBF, escalón normal…), sin los planos de luz de Rembrandt. Rotor de 4 palas (con su tapa, que gira aparte) y fenestron de 10 palas como partes que giran por la posición de sus palas (`driverMap`). Las luces de navegación de `RembrandtLights.xml` quedaban 0,6 m bajo las placas del estabilizador: van en sus objetos. La fuente mide 2,3 % menos de largo y es un 13 % más alta en la deriva que los 3,51 m de `types.js`: escalarla entera la habría dejado un 16 % más alta, así que se estira solo a lo largo ×1,043 con los rotores enteros (`stretch`, nuevo).
+
+**Lo que suma la tubería.** Todo va en la receta, se cuenta en el NOTICE y tiene pruebas:
+- `pitchDeg` y `pitchWhy` giran el modelo entero sobre x (forma, pivotes, ejes y luces) antes de los tramos (`pitchFgModel`).
+- `stretch: { factor, why }` estira la célula a lo largo y mueve cada parte que gira entera con su eje, para que un rotor siga redondo (`stretchFgModel`); una parte que no gira la detiene.
+- `splits: [{ match, as, box, why }]` separa en una pieza propia las islas de una pieza que caen enteras en la caja (`splitPieces`), en orden.
+- `rescale: [{ file, label, factor, center, why }]` escala las piezas de unos archivos sobre un centro (`rescalePieces`).
+- `skipAnimations: [{ object, why }]` quita de las pilas las animaciones de un objeto que se deja fuera y que también mueven piezas que se quedan.
+- `poses.fixedGear` deja fuera de la comprobación del tren arriba las piezas rígidas de un tren que no se recoge (patines).
+- Helicópteros: la caja de un modelo con rotor principal incluye el disco que barre (`sweptBounds` en `lib/model.mjs`), como mide `types.js` (envergadura = diámetro del rotor; largo de la punta delantera de la pala a la cola); la prueba de dimensiones mide igual, y la del suelo pide los patines (clase tren) en z = 0.
+- `readXml` empieza un comentario después de `<!--`, así que `<!-->` abre uno (XML 1.0 §2.5).
+- El NOTICE separa las piezas quietas en FlightGear que montan en una parte que no es el tren (las tiras de flap del King Air).
+
+**Pruebas.** Las de `scripts/models` y `src/features/maps` (208 archivos, 2 351 pruebas) en verde y el lint de lo tocado; `fetch-aircraft-sources.mjs --check` da por buenos los 486 archivos de `pins-v2.json` y `--check-published` reconstruye los 29 tipos con los mismos bytes (166 archivos).
+
+**Pendiente del carril.** Nada se revisó en una GPU real ni en las hojas de contacto del laboratorio. El fuselaje del GLF5 es el de la fuente, de pocos polígonos (la evaluación proponía rehacerlo en torno). El alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar; con 3,51 el modelo queda un 13,4 % más alto. Las cajas de `splits` del AS50 son medidas a mano: alguna pieza menor de la panza puede quedar como tren, y `fuselage_11` (el forro interior del morro) se queda. El cono de la luz de aterrizaje del EC35 es el de su XML (170°).
