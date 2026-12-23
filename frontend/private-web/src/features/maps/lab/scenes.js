@@ -611,7 +611,7 @@ export const SCENES = deepFreeze([
   // M5: every type with a 3D model of its own, three times with three liveries (lab/aircraftShowcaseScene.js).
   { ...scene('airfield-3d-models', {
     title: 'Modelos 3D de cada tipo con tres libreas',
-    description: 'Los 22 tipos con modelo 3D propio, cada uno tres veces con libreas distintas, detenidos en tres filas '
+    description: 'Los tipos con modelo 3D propio, cada uno tres veces con libreas distintas, detenidos en tres filas '
       + 'junto a la pista 08/26: elegido y de cerca, cada uno se dibuja con su modelo detallado.',
     view: 'airfield',
     pitchMode: '3d',
@@ -619,7 +619,7 @@ export const SCENES = deepFreeze([
   // Modelos 3D v2 (PR 4): the same gallery by night, for the models' own lights and their pools of light.
   { ...scene('airfield-3d-models-night', {
     title: 'Modelos 3D de cada tipo de noche',
-    description: 'La galería de los 22 tipos a las 22:00, con el sol bajo el horizonte: elegido y de cerca, cada uno '
+    description: 'La galería de todos los tipos a las 22:00, con el sol bajo el horizonte: elegido y de cerca, cada uno '
       + 'muestra sus luces de navegación, beacon, strobes y lámparas donde su modelo las pone.',
     view: 'airfield',
     pitchMode: '3d',
