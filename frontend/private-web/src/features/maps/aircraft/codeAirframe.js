@@ -22,12 +22,13 @@ import { AIRCRAFT_TYPES } from './types';
 /**
  * How finely each level is cut: `around` the fuselage, `rows` of the hero's rows along it, `chord` points on each side of
  * an airfoil, `span` stations per ten metres of a surface, `lathe` segments of a nacelle, `wheel` of a wheel, `tube`
- * of a strut, `patch` of a windscreen's pane, `blade` rows of a blade, `lines` whether the seams of the control
+ * of a strut, `patch` of a windscreen's pane, `glass` how far its frame and its pane stand off the measured skin
+ * (further over a coarse skin, whose facets rise over it where the nose is hollow), `blade` rows of a blade, `lines` whether the seams of the control
  * surfaces and the aerials show.
  */
 export const DETAIL = Object.freeze({
-  l1: Object.freeze({ around: 36, rows: 0.55, chord: 9, span: 5, lathe: 26, wheel: 16, tube: 6, patch: 4, blade: 2, lines: false }),
-  l2: Object.freeze({ around: 80, rows: 1.25, chord: 22, span: 14, lathe: 64, wheel: 40, tube: 14, patch: 12, blade: 7, lines: true }),
+  l1: Object.freeze({ around: 36, rows: 0.55, chord: 9, span: 5, lathe: 26, wheel: 16, tube: 6, patch: 6, glass: [0.024, 0.042], blade: 2, lines: false }),
+  l2: Object.freeze({ around: 80, rows: 1.25, chord: 22, span: 14, lathe: 64, wheel: 40, tube: 14, patch: 12, glass: [0.008, 0.016], blade: 7, lines: true }),
 });
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -77,7 +78,7 @@ function* fuselageParts(air) {
   builder.grid({ rows: 2, cols: 12, wrap: true, face: [0, -1, 0], look: { ...LOOK.dark, ao: 0.6 },
     at: (i, j) => (i === 0 ? body.point(end, (2 * Math.PI * j) / 12) : [0, noseY - end.s + 0.02, (end.top + end.bottom) / 2]) });
   yield;
-  // The cockpit's glass: each pane over a slightly larger dark frame, both a few millimetres off the skin.
+  // The cockpit's glass: each pane over a slightly larger dark frame, both a little off the skin (DETAIL's `glass`).
   const { front, side: panes, frameM } = spec.panes;
   const mix = ([a, b, c, d], u, v) => [0, 1].map(k => lerp(lerp(a[k], b[k], v), lerp(d[k], c[k], v), u));
   const grown = corners => {
@@ -85,6 +86,15 @@ function* fuselageParts(air) {
     return corners.map(corner => corner.map((value, k) => value + Math.sign(value - middle[k]) * frameM));
   };
   const n = q.patch;
+  // A point of the windscreen `offset` metres off the skin along its normal, seen from ahead at x, z.
+  const forward = (x, z, offset) => {
+    const step = 0.01;
+    const s = body.ahead(x, z);
+    const slope = [(body.ahead(x + step, z) - body.ahead(Math.max(0, x - step), z)) / (x + step - Math.max(0, x - step)),
+      (body.ahead(x, z + step) - body.ahead(x, z - step)) / (2 * step)];
+    const [nx, ny, nz] = unit([slope[0], 1, slope[1]]);
+    return [x + offset * nx, noseY - s + offset * ny, z + offset * nz];
+  };
   // The windscreen's outer edge stands a post's width inside the first side pane's front edge.
   const [inner, low, high] = front;
   const [outerLow, outerHigh] = panes[0].slice(0, 2).map(([s, z]) => {
@@ -93,12 +103,12 @@ function* fuselageParts(air) {
   });
   const windscreen = [[inner, low], [inner, high], outerHigh, outerLow];
   for (const side of BOTH) {
-    for (const [offset, look, shape] of [[0.006, { ...LOOK.dark, ao: 0.9 }, grown], [0.014, LOOK.glass, corners => corners]]) {
+    for (const [offset, look, shape] of [[q.glass[0], { ...LOOK.dark, ao: 0.9 }, grown], [q.glass[1], LOOK.glass, corners => corners]]) {
       const corners = shape(windscreen).map(([x, z]) => [Math.max(0.004, x), z]);
       builder.grid({ rows: n + 1, cols: n + 1, face: [0, 1, 0.4], look, at(i, j) {
         const [x, z] = mix(corners, i / n, j / n);
-        const s = body.ahead(x, z);
-        return [side * x, noseY - s + offset, z + 0.5 * offset];
+        const [px, py, pz] = forward(x, z, offset);
+        return [side * px, py, pz];
       } });
       for (const pane of panes) {
         const edge = shape(pane);
@@ -108,9 +118,9 @@ function* fuselageParts(air) {
           return body.point(section, side * body.heightAngle(section, z), offset);
         } });
       }
+      yield;
     }
   }
-  yield;
   if (air.fairing !== null) {
     const { fairing } = air;
     const count = Math.max(10, Math.round(30 * q.rows));
@@ -785,7 +795,9 @@ function frameOf({ type, spec, fin, noseY }) {
     return [noseY - s - chord, noseY - s];
   };
   const root = chordAt(rootZ + 0.12 * height);
-  const mark = finMark(chordAt, root, rootZ, height);
+  // Under a T-tail the mark ends below the tailplane's root.
+  const [tail] = spec.stab;
+  const mark = finMark(chordAt, root, rootZ, height, spec.bullet ? tail.z - 0.6 * tail.thick * tail.chord : Infinity);
   const engine = spec.turbofan ?? spec.propeller;
   const [front, back] = spec.turbofan ? [engine.s, engine.s + engine.cowlM + engine.core[2]]
     : [engine.nacelle[0][0], engine.nacelle[engine.nacelle.length - 1][0]];

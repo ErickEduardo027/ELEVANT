@@ -329,12 +329,13 @@ export const MARK_PLACE = Object.freeze({ chord: 0.9, accentGap: 0.03, tipGap: 0
 /**
  * Where the fin's mark stands (QA of 2026-11-28): above the accent, so a mark in the colour of the accent (Wingo's lime,
  * Avianca's white) does not vanish on it, and inside the fin's chord at both its bottom and its top, so the swept
- * leading edge does not cut it. `chordAt(z)` the fin's `[aft, fore]` at a height, or null. Answers `{ y, z, width }`.
+ * leading edge does not cut it. `chordAt(z)` the fin's `[aft, fore]` at a height, or null; `ceiling` a height it stays
+ * under (the tailplane of a T-tail, which would cross it). Answers `{ y, z, width }`.
  */
-export function finMark(chordAt, root, finRoot, finHeight) {
+export function finMark(chordAt, root, finRoot, finHeight, ceiling = Infinity) {
   const ratio = LIVERY_ATLAS.rowHeight / LIVERY_ATLAS.markWidth;
   const low = finRoot + (LIVERY_BANDS.accentV + MARK_PLACE.accentGap) * finHeight;
-  const high = finRoot + (1 - MARK_PLACE.tipGap) * finHeight;
+  const high = Math.min(ceiling, finRoot + (1 - MARK_PLACE.tipGap) * finHeight);
   const fallback = height => {
     const v = (height - finRoot) / finHeight;
     return [root[0] + 0.3 * v * (root[1] - root[0]), root[1] - 0.45 * v * (root[1] - root[0])];

@@ -1437,17 +1437,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 403232,
-          "file": "l1.2c8936e07271.glb",
-          "sha256": "2c8936e07271d574800fc3090279ea4bd8b6c083fc7e2a5b993433da460b7c33",
+          "bytes": 403216,
+          "file": "l1.82582b803463.glb",
+          "sha256": "82582b803463394b10893ff9dd37b394b83ed578cd89035248cb45db0c000491",
           "triangles": 15820,
-          "vertices": 18207
+          "vertices": 18206
         },
         "l2": {
           "bytes": 2164280,
-          "file": "l2.f537c192980d.glb",
+          "file": "l2.d52cd20c9813.glb",
           "primitives": 2,
-          "sha256": "f537c192980d73376b5bde51f46d8d6f16a9e4263de48d2db64fb81a27521b24",
+          "sha256": "d52cd20c98136f2dd7b0bc669078f80d83546850188ab4430021a40779ec8c73",
           "triangles": 99043,
           "vertices": 97024
         }
@@ -2172,17 +2172,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 395428,
-          "file": "l1.f588f4676747.glb",
-          "sha256": "f588f467674703f66f81bd01fb17a7c6f336360b1bce4b45b2b910731ae896d5",
+          "bytes": 395432,
+          "file": "l1.2e9cbd22a2f6.glb",
+          "sha256": "2e9cbd22a2f6715bd840996c84d326676933c66accf7c54c55d2d01f828186e0",
           "triangles": 19995,
           "vertices": 17054
         },
         "l2": {
-          "bytes": 520504,
-          "file": "l2.3effdd4081a8.glb",
+          "bytes": 520508,
+          "file": "l2.a15179a3ceb2.glb",
           "primitives": 1,
-          "sha256": "3effdd4081a8872ed825cf51d6447fceab57d2e166f7d69dfa2e626ffd059fe2",
+          "sha256": "a15179a3ceb269b88c06fbef1d64ba2121f3cfff58dcc8b3c8a89d90ad5e1536",
           "triangles": 27073,
           "vertices": 22217
         }
@@ -2285,5 +2285,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 57189440
+  "totalBytes": 57189432
 }

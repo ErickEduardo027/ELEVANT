@@ -4,7 +4,7 @@ import { cabinLayoutFor } from './cabinLayouts';
 import { DETAIL, buildCodeAirframe, codeAirframeSteps } from './codeAirframe';
 import { createBody, createSurface } from './codeShapes';
 import { CODE_AIRCRAFT, CODE_TYPES } from './codeSpecs';
-import { liveryFrame } from './liveryMaterial';
+import { LIVERY_ATLAS, liveryFrame } from './liveryMaterial';
 import {
   MODEL_BUDGETS, SURFACE, chainMatrixAt, frameFromLivery, transformPoint, validateModelExtras,
 } from './modelContract';
@@ -28,7 +28,59 @@ const posed = (mesh, part, t) => {
   const matrix = chainMatrixAt(part.chain, t);
   return vertices(mesh, v => partOf(mesh, v) === part.id).map(v => transformPoint(matrix, point(mesh, v)));
 };
+// Which samples of the cockpit's glass and of its dark frames have something else of the fuselage's first `noseM` metres over them: `[surface, x, y, z]`.
+function coveredGlass(mesh, noseM) {
+  const front = Math.max(...vertices(mesh, () => true).map(v => point(mesh, v)[1])) - noseM;
+  const faces = { skin: [], frame: [], glass: [] };
+  for (let t = 0; t < mesh.index.length; t += 3) {
+    const corners = [0, 1, 2].map(k => mesh.index[t + k]);
+    if (corners.some(v => partOf(mesh, v) !== 0 || point(mesh, v)[1] < front
+      || Math.abs(point(mesh, v)[0]) > 1.05 * mesh.extras.frame.fuselage.halfWidthM)) continue;
+    const kind = { [SURFACE.paint]: 'skin', [SURFACE.dark]: 'frame', [SURFACE.glass]: 'glass' }[surfaceOf(mesh, corners[0])];
+    if (kind) faces[kind].push({ at: corners.map(v => point(mesh, v)), normal: [0, 1, 2].map(k => mesh.normals[3 * corners[0] + k]) });
+  }
+  const minus = (a, b) => a.map((value, k) => value - b[k]);
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // How far along `way` a ray from `from` meets a triangle, or null (Möller and Trumbore).
+  const hit = (from, way, [a, b, c]) => {
+    const [e, f] = [minus(b, a), minus(c, a)];
+    const p = cross(way, f);
+    const det = dot(e, p);
+    if (Math.abs(det) < 1e-12) return null;
+    const s = minus(from, a);
+    const u = dot(s, p) / det;
+    const q = cross(s, e);
+    const v = dot(way, q) / det;
+    return u < 0 || v < 0 || u + v > 1 ? null : dot(f, q) / det;
+  };
+  const covered = [];
+  for (const [kind, over] of [['glass', [...faces.skin, ...faces.frame]], ['frame', faces.skin]]) {
+    for (const { at: [a, b, c], normal } of faces[kind]) {
+      for (const [i, j, k] of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]]) {
+        const from = a.map((value, axis) => i * value + j * b[axis] + k * c[axis]);
+        const near = ({ at }) => [0, 1, 2].every(axis => Math.min(at[0][axis], at[1][axis], at[2][axis]) < from[axis] + 0.12
+          && Math.max(at[0][axis], at[1][axis], at[2][axis]) > from[axis] - 0.12);
+        if (over.some(face => {
+          if (!near(face)) return false;
+          const far = hit(from, normal, face.at);
+          return far !== null && far > 0 && far < 0.12;
+        })) covered.push([kind, ...from.map(value => Number(value.toFixed(3)))]);
+      }
+    }
+  }
+  return covered;
+}
 const partsOf = (mesh, kind) => mesh.extras.parts.filter(part => part.kind === kind);
+
+// What the documents named in codeSpecs.js place, in metres from the nose: `gear` the nose wheels, the wheelbase and the
+// track, `engine` its front (the 1900D's propeller) and its distance from the centre line, `wing` an x and the trailing
+// edge there, `fuselageM` its end. The 1900D's and the Challenger's stations are read off drawings to scale (±0.1 m).
+const DOCUMENTED = {
+  B763: { gear: [4.55, 22.76, 9.3], engine: [18.54, 7.92], wing: [23.5, 35.7], fuselageM: 53.67 },
+  B190: { gear: [0.4, 7.248, 5.232], engine: [4.75, 2.616], wing: [8.3, 7.71], fuselageM: 16.42 },
+  CL35: { gear: [2.3, 8.49, 3.2], engine: [12.35, 1.83], wing: [9.35, 13.6], fuselageM: 18.62 },
+};
 
 describe('the aircraft drawn by code (codeAirframe.js)', () => {
   it('are the three types with no usable model, and no other', () => {
@@ -69,6 +121,49 @@ describe('the aircraft drawn by code (codeAirframe.js)', () => {
       }
     });
 
+    it('keeps its cockpit\'s glass over the skin and its frames at both levels, in panes and not in slivers', () => {
+      for (const level of LEVELS) expect(coveredGlass(airframe(code, level), 5), level).toHaveLength(0);
+      // The windscreen's outer edge stands well out from the centre post up to its top, where the first side pane begins.
+      const body = createBody({ stations: own.body, noseY: spec.lengthM / 2 });
+      const [low, high] = own.panes.side[0];
+      for (const [s, z] of [low, high]) {
+        const section = body.section(s);
+        expect(section.top - z, `the crown over ${s}`).toBeGreaterThan(0.1);
+        expect(body.point(section, body.heightAngle(section, z))[0], `the edge at ${s}`).toBeGreaterThan(0.35 * section.half);
+      }
+    }, 20_000);
+
+    it('stands on the wheels its documents place, ahead of and under the wing they draw', () => {
+      const mesh = airframe(code, 'l2');
+      const noseY = spec.lengthM / 2;
+      const wheels = name => {
+        const { id } = mesh.extras.parts.find(part => part.name === name);
+        const { min, max } = boxOf(vertices(mesh, v => partOf(mesh, v) === id && surfaceOf(mesh, v) === SURFACE.tyre).map(v => point(mesh, v)));
+        return { s: noseY - (min[1] + max[1]) / 2, x: (min[0] + max[0]) / 2 };
+      };
+      const [nose, main] = [wheels('tren de morro'), wheels('tren principal derecho')];
+      const [noseM, baseM, trackM] = DOCUMENTED[code].gear;
+      expect(Math.abs(nose.s - noseM)).toBeLessThan(0.1);
+      expect(Math.abs(main.s - nose.s - baseM)).toBeLessThan(0.02);
+      expect(Math.abs(2 * main.x - trackM)).toBeLessThan(0.01);
+      const engine = own.turbofan ?? own.propeller;
+      const [engineS, engineX] = DOCUMENTED[code].engine;
+      expect(Math.abs(engine.s - engineS)).toBeLessThan(0.1);
+      expect(Math.abs(engine.x - engineX)).toBeLessThan(0.01);
+      const last = own.body[own.body.length - 1][0];
+      expect(Math.abs(last - DOCUMENTED[code].fuselageM)).toBeLessThan(0.1);
+      const widest = Math.max(...own.body.map(station => station[4]));
+      expect(Math.abs((2 * widest) / spec.fuselageDiaM - 1)).toBeLessThan(0.005);
+      // The wing's trailing edge out by the tip, and what reaches furthest aft: the fin's tip on the 767.
+      const wing = createSurface({ stations: own.wing, noseY, camber: own.camber });
+      const tip = wing.at(wing.u(DOCUMENTED[code].wing[0]));
+      expect(Math.abs(tip.s + tip.chord - DOCUMENTED[code].wing[1])).toBeLessThan(0.15);
+      if (code === 'B763') {
+        const fin = own.fin[own.fin.length - 1];
+        expect(fin.s + fin.chord).toBeCloseTo(spec.lengthM, 1);
+      }
+    });
+
     it('turns its faces the way of their normals, and the fuselage\'s outward', () => {
       const mesh = airframe(code, 'l2');
       let against = 0;
@@ -100,10 +195,16 @@ describe('the aircraft drawn by code (codeAirframe.js)', () => {
       const glass = boxOf(vertices(mesh, v => surfaceOf(mesh, v) === SURFACE.glass).map(v => point(mesh, v)));
       expect(frame.name.y0M + frame.name.lengthM).toBeLessThan(glass.min[1]);
       expect(frame.name.y0M).toBeGreaterThan(frame.fin.aftYM + frame.fin.rootChordM);
+      // Over the windows, whatever a letter hangs under its line; and the fin's mark under a T-tail's tailplane.
+      const [windows] = cabinLayoutFor(code).windows;
+      expect(frame.name.z0M).toBeGreaterThan(frame.fuselage.axisZM + windows.centreAboveAxisM + windows.heightM / 2);
+      const ratio = LIVERY_ATLAS.rowHeight / LIVERY_ATLAS.markWidth;
+      if (own.bullet) expect(frame.fin.markZM + 0.5 * ratio * frame.fin.markWidthM).toBeLessThan(own.stab[0].z);
+      expect(frame.fin.markWidthM).toBeGreaterThan(0.6);
       expect(frame.name.z0M + frame.name.heightM).toBeLessThan(frame.fuselage.axisZM + frame.fuselage.radiusM);
     });
 
-    it('holds its whole gear inside the airframe once up, and off the ground on the way', () => {
+    it('holds its whole gear inside the airframe once up, and no more than 9 cm under its parked wheels on the way', () => {
       const mesh = airframe(code, 'l2');
       const noseY = spec.lengthM / 2;
       const bodies = [createBody({ stations: own.body, noseY }), createBody({ stations: own.fairing, noseY, power: own.fairingPower })];
@@ -122,6 +223,7 @@ describe('the aircraft drawn by code (codeAirframe.js)', () => {
       for (const part of gear) {
         const outside = posed(mesh, part, 0).filter(p => !inWing(p) && !bodies.some(body => body.holds(p, 0.03)));
         expect(outside, `${part.name}, recogida`).toHaveLength(0);
+        // The legs are rigid, so the outer wheels of a pair swing under the parked ones as they fold inward (in flight).
         for (let t = 0; t <= 1; t += 0.05) {
           expect(Math.min(...posed(mesh, part, t).map(p => p[2])), `${part.name} en ${t.toFixed(2)}`).toBeGreaterThan(-0.09);
         }
@@ -177,6 +279,15 @@ describe('the aircraft drawn by code (codeAirframe.js)', () => {
       const [root] = own.stab;
       const beside = to > root.s && from < root.s + root.chord && z - heightM / 2 < root.z + 0.5;
       expect(beside && own.bullet === undefined).toBe(false);
+      // On an upright side at the fuselage's full width, or nearly: on a tail cone the letters wrap under the belly.
+      const body = createBody({ stations: own.body, noseY: spec.lengthM / 2 });
+      for (const s of [from, to]) {
+        const section = body.section(s);
+        for (const edge of [z - heightM / 2, z + heightM / 2]) {
+          expect(body.point(section, body.heightAngle(section, edge))[0], `the skin at ${s}, ${edge}`)
+            .toBeGreaterThan(0.75 * airframe(code, 'l1').extras.frame.fuselage.halfWidthM);
+        }
+      }
     });
   });
 

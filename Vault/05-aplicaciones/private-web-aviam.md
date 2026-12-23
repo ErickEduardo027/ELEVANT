@@ -2864,6 +2864,8 @@ usan modelos de terceros» para los modelos 3D.
   [`build-aircraft-models.mjs`](../../frontend/private-web/scripts/models/build-aircraft-models.mjs)
   de forma reproducible. El B763, los tipos sin modelo y los modelos que aún
   cargan siguen con el modelo propio procedural, y el tráfico lejano también.
+  (Sustituido en «Modelos 3D v2»: con la PR 7, abajo, el B763, el B190 y el
+  CL35 tienen modelo propio dibujado por código.)
 - **Niveles y carga.** `GLTFLoader` va en el trozo perezoso de three
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
   L1 entra cuando un tipo se ve grande (unos 17 de zoom para un A320) y L2 en
@@ -3179,7 +3181,9 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
   frío, el L2 retenía al L1 y se veía el modelo por código de 0,6 a 0,9 s. Un
   héroe ya hecho se ve al instante. Los créditos y la galería del
   laboratorio salen del manifiesto v2.
-- **Tren de la app.** Los tipos con `gear: "app"` y el avión procedural
+- **Tren de la app.** (Retirado en la PR 7 para los modelos: el contrato solo
+  admite `gear: "model"`. Sigue vigente para el avión procedural.) Los tipos
+  con `gear: "app"` y el avión procedural
   cuelgan el tren del ala y la panza reales:
   [`gearAnchor.js`](../../frontend/private-web/src/features/maps/aircraft/gearAnchor.js)
   mide la cara inferior de la malla sobre cada pata y ancla allí su tope (o
@@ -3580,18 +3584,22 @@ el esquema, el cliente compartido ni la CSP.
   [`codeAirframe.js`](../../frontend/private-web/src/features/maps/aircraft/codeAirframe.js) y
   [`codeSpecs.js`](../../frontend/private-web/src/features/maps/aircraft/codeSpecs.js))
   por el camino de los modelos v2, con partes móviles, luces, librea y
-  matrícula. No están en el manifiesto. △ de L1 y L2: 18 504 y 77 016 el B763,
-  12 054 y 52 106 el B190, 15 120 y 59 682 el CL35. `codeSpecs.js` dice qué
-  medidas son publicadas (escritas de memoria, por confirmar) y cuáles
-  estimadas.
+  matrícula. No están en el manifiesto. △ de L1 y L2: 19 644 y 77 456 el B763,
+  13 050 y 53 250 el B190, 15 972 y 59 454 el CL35. Las medidas se
+  contrastaron con documentos públicos: Boeing D6-58328 rev. I (B763), el plano
+  del 1900D del TAR 98/07 de la CAA de Nueva Zelanda (B190), y el TCDS
+  IM.A.080 de la EASA con el manual del Challenger 300, de la misma familia
+  (CL35). `codeSpecs.js` y el ADR-0043 separan lo confirmado, lo leído a escala
+  sobre los dibujos (±0,1 m) y lo estimado: espesores, compuertas, recorridos,
+  luces, la flecha del B763, el alto del B190 y los winglets del CL35.
 - **Ruta v1.** Se retiraron las recetas y fuentes v1 de `scripts/models` y el
   tren de la app colgado de un modelo. El contrato admite solo
   `gear: "model"`; el avión procedural conserva su tren. Un manifiesto v1
   sigue quedando `incompatible`.
 - **Corregido.** Cada uno de los 32 tipos lleva en su NOTICE la fecha real de
   su último GLB. El B752 aparca con los bogies nivelados. El acento del C172 no
-  hace diente y la deriva del AS50 lleva su color. El nombre del EC35 ya no
-  llega al parabrisas.
+  hace diente, el pie del timón del B752 ya no queda blanco y la deriva del
+  AS50 lleva su color. El nombre del EC35 ya no llega al parabrisas.
 - **Pendiente.** El doble clic para seguir en 3D bloquea 146 ms en oscuro en
   una RTX 3060 (la meta es menos de 100): es una pasada síncrona de React, no
   el modelo. Las ruedas del tren de ala del A388 cuelgan 0,5 m más en tránsito,

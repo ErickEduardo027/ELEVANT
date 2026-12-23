@@ -52,7 +52,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
 const DEFAULT_OUT = path.join(APP, 'public/models/aircraft');
 export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
-/** The date of the changes of the v2 build (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
 // GPLv2 § 2a asks for the date of the change: the day the type's last published GLB was built (git log of its folder).
 // A rebuild that changes a GLB changes it here; the build refuses a type without one.
 export const CHANGE_DATES = Object.freeze({

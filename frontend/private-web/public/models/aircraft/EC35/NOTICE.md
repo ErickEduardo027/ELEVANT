@@ -57,7 +57,7 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-23: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-23: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 0 puertas de la cabina.
 - 2026-12-23: 3 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-23: El nombre de la aerolínea se pinta en otro sitio del que mide la app: sobre la cabina, más pequeño, en vez de llegar al parabrisas.
+- 2026-12-23: El nombre de la aerolínea se pinta en otro sitio del que mide la app: sobre la cabina, más pequeño, entre la toma de aire y la rejilla del carenado, en vez de llegar al parabrisas.
 - 2026-12-23: Estirado a lo largo ×1,043, con los rotores enteros (cada uno se mueve con su eje): de la cola a la punta delantera del rotor la fuente mide 11,88 m, un 2,3 % menos que el H135, con el rotor a menos del 1 % y un 13 % más de alto en la deriva: escalarlo entero lo haría más alto todavía.
 - 2026-12-23: 7 luces colocadas.
 - 2026-12-23: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
@@ -69,8 +69,8 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 - Piezas: 167 en las fuentes, 77 en el modelo.
 - Triángulos de las piezas en las fuentes: 48 644.
-- `l2.3effdd4081a8.glb` (l2): 27 073 triángulos, 22 217 vértices, 520 504 bytes.
-- `l1.f588f4676747.glb` (l1): 19 995 triángulos, 17 054 vértices, 395 428 bytes.
+- `l2.a15179a3ceb2.glb` (l2): 27 073 triángulos, 22 217 vértices, 520 508 bytes.
+- `l1.2e9cbd22a2f6.glb` (l1): 19 995 triángulos, 17 054 vértices, 395 432 bytes.
 
 ## Lo que dibuja la app
 

@@ -339,6 +339,17 @@ describe('vendored aircraft models (contract v2)', () => {
     }
   });
 
+  // Modelos 3D v2 (PR 7): its foot, below the height over which a control surface is the fin's, was white on the accent.
+  it('paints the 757\'s rudder as its fin down to the fuselage', () => {
+    for (const l of levels.filter(({ icao }) => icao === 'B752')) {
+      const { rootZM } = modelExtrasOf(l.json).frame.fin;
+      const foot = vertices(l).filter(v => Math.abs(v.p[0]) < 0.4 && v.p[1] < -18 && Math.abs(v.p[2] - rootZM) < 1.2
+        && v.surface === SURFACE.paint);
+      expect(foot.filter(v => v.zone === ZONE_HINT.fin).length, l.level).toBeGreaterThan(5);
+      expect(foot.filter(v => v.zone === ZONE_HINT.controlSurface), l.level).toHaveLength(0);
+    }
+  });
+
   it('dates the changes of every type on the day its GLBs were built, in its entry and in its NOTICE', () => {
     // GPLv2 § 2a: the date of the change. All 32 types carried one date, 19 December, before any of today's was built.
     expect(Object.keys(CHANGE_DATES).sort()).toEqual(Object.keys(manifest.aircraft).sort());

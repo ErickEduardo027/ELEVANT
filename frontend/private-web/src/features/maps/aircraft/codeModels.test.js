@@ -76,6 +76,43 @@ describe('codeModels', () => {
     expect(heard).not.toHaveBeenCalled();
   });
 
+  it('frees its geometries, one that ends after the map closed too, and the files\' models with them', async () => {
+    const freed = vi.spyOn(THREE_PARTS.BufferGeometry.prototype, 'dispose');
+    const { models } = await loaded('CL35', 'l1');
+    const held = models.get('CL35', 'l1').geometry;
+    const files = { dispose: vi.fn() };
+    withCodeModels(files, models).dispose();
+    expect(files.dispose).toHaveBeenCalledOnce();
+    expect(freed.mock.contexts).toEqual([held]);
+
+    // The map closes while the last piece, its geometry, is on its way.
+    freed.mockClear();
+    let late = null;
+    class LateGeometry extends THREE_PARTS.BufferGeometry {
+      constructor() {
+        super();
+        late.dispose();
+      }
+    }
+    late = createCodeModels({ three: { BufferAttribute: THREE_PARTS.BufferAttribute, BufferGeometry: LateGeometry } });
+    late.get('CL35', 'l1');
+    await vi.waitFor(() => expect(freed).toHaveBeenCalledOnce(), { timeout: 8000 });
+  }, 20_000);
+
+  it('gives up on a type whose build fails, once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const models = createCodeModels({ three: { BufferAttribute: THREE_PARTS.BufferAttribute, BufferGeometry: class {
+      constructor() {
+        throw new Error('no geometry');
+      }
+    } } });
+    models.get('CL35', 'l1');
+    await vi.waitFor(() => expect(models.status('CL35', 'l1')).toBe('failed'), { timeout: 8000 });
+    expect(models.get('CL35', 'l1')).toBeNull();
+    expect(models.status('CL35', 'l1')).toBe('failed');
+    expect(warn).toHaveBeenCalledOnce();
+  }, 20_000);
+
   it('draws its types with a v1 manifest too, which leaves the others without a model', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const fetchResource = async () => ({ ok: true, json: async () => ({ schema: 1, types: { B763: {}, A320: {} } }) });

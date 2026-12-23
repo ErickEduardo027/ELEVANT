@@ -326,6 +326,8 @@ function LabScene({
       // reverser, spin, lights }` (drivers 0 to 1; lights as aircraft/attitude.js gives them), or null to let the
       // aircraft drive them again (the contact sheets of map-lab.models.spec.mjs).
       setPartsOverride: override => mapRef.current?.aircraft3d?.()?.setPartsOverride?.(override ?? null) ?? false,
+      // Modelos 3D v2 (PR 7): draws the chosen aircraft at a level, 'l1' or 'l2', or null as the app would.
+      setDetailOverride: level => mapRef.current?.aircraft3d?.()?.setDetailOverride?.(level ?? null) ?? false,
       // Modelos 3D v2 (PR 5): the low view of the parts sheet, `{ center, bearing, distanceM, eyeM }` (lowSideCamera.js):
       // the map's camera freed (85° of tilt, zoom 22, a centre under the ground) and put beside the aircraft under its
       // wing; null gives the map its limits back. Answers `{ offsetPx }`, how far above the centre of the map a point

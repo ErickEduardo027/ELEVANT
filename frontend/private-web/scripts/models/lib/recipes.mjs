@@ -979,8 +979,8 @@ export const FG_RECIPES = Object.freeze({
     // The Rembrandt light planes (strobes, beacon).
     exclude: [/^Plane\.00\dX\d?$/],
     overrides: [{ match: 'lowskid', surface: 'gear', zone: 'belly' }],
-    namePlace: { y0M: -0.7, lengthM: 3, heightM: 0.25,
-      why: 'sobre la cabina, más pequeño, en vez de llegar al parabrisas' },
+    namePlace: { y0M: -1.34, lengthM: 2.76, heightM: 0.23,
+      why: 'sobre la cabina, más pequeño, entre la toma de aire y la rejilla del carenado, en vez de llegar al parabrisas' },
     // Fixed skids: no gear-up pose.
     poses: { fixedGear: true },
     // From the tail to the forward tip of the rotor's disc the source measures 11.88 m, 2.3 % less than the H135, while
@@ -1353,6 +1353,8 @@ export const FG_RECIPES = Object.freeze({
       // The RB211's nacelle and its insides (757-200RB211engines.ac), under the wing and named for no zone.
       { match: /^(Cylinder\.0[0-2]\d|Cube\.0(0[236]|1[347]|2[02])|center\.[12])$/, zone: 'engine' },
       { match: /^center\.[12]$/, surface: 'fan' },
+      // The rudder's foot, under the height over which a control surface is the fin's, took the fuselage's white.
+      { match: 'Rudder', zone: 'fin' },
     ],
     lights: {
       objects: {

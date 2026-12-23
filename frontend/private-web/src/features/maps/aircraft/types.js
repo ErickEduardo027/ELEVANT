@@ -81,9 +81,12 @@ export const AIRCRAFT_TYPES = deepFreeze({
   // De Havilland APM Dash 8-400 (length and height unconfirmed: 32.83 or 32.84 m, 8.34 or 8.36 m).
   DH8D: spec('turbopropHigh', 'turboprop', 32.83, 28.42, 8.34, 2.69, 3, 2, 1.1),
   B350: spec('turbopropLow', 'turboprop', 14.22, 17.65, 4.37, 1.6, 2, 2, 0.8), // Textron King Air 350 specification
-  B190: spec('turbopropLow', 'turboprop', 17.63, 17.67, 4.72, 1.7, 2, 2, 0.8), // Beechcraft 1900D specification
-  // Bombardier Challenger 350 specification (length unconfirmed: 20.92 or 20.93 m).
-  CL35: spec('bizjet', 'bizjet', 20.92, 21, 6.1, 2.4, 27, 2, 1.2),
+  // Beechcraft 1900D: length and span of the three views of the CAA of New Zealand's TAR 98/07 (17.628 and 17.657 m), the
+  // cabin's width worked out from its figures; height unconfirmed (4.72 m; those views give 4.54 m, tilted 3°).
+  B190: spec('turbopropLow', 'turboprop', 17.63, 17.66, 4.72, 1.58, 2, 2, 0.8),
+  // Bombardier Challenger 350: length and span of the EASA TCDS IM.A.080 (20.9 and 21.1 m; 68 ft 8 in is 20.92 m, 69 ft
+  // 21.03 m); height (6.1 m empty; the TCDS, 6.2 m) and fuselage width of the Challenger 300's operating manual.
+  CL35: spec('bizjet', 'bizjet', 20.92, 21, 6.1, 2.34, 27, 2, 1.2),
   GLF5: spec('bizjet', 'bizjet', 29.39, 28.5, 7.87, 2.5, 27, 2, 1.6), // Gulfstream APM G550
   C172: spec('pistonSingle', 'light', 8.28, 11, 2.72, 1.2, 0, 1, 0), // Cessna 172S pilot's operating handbook
   AS50: spec('helicopter', 'heli', 12.94, 10.69, 3.34, 1.8, 0, 1, 0), // Airbus Helicopters H125 technical data
