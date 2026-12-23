@@ -979,6 +979,8 @@ export const FG_RECIPES = Object.freeze({
     // The Rembrandt light planes (strobes, beacon).
     exclude: [/^Plane\.00\dX\d?$/],
     overrides: [{ match: 'lowskid', surface: 'gear', zone: 'belly' }],
+    namePlace: { y0M: -0.7, lengthM: 3, heightM: 0.25,
+      why: 'sobre la cabina, más pequeño, en vez de llegar al parabrisas' },
     // Fixed skids: no gear-up pose.
     poses: { fixedGear: true },
     // From the tail to the forward tip of the rotor's disc the source measures 11.88 m, 2.3 % less than the H135, while
@@ -1027,6 +1029,9 @@ export const FG_RECIPES = Object.freeze({
       why: 'el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), '
         + 'que FlightGear aplica con una animación de escala que las partes no admiten',
     }],
+    finPlace: { rootZM: 1.7, topZM: 3.14, aftYM: -5.78, rootChordM: 0.63,
+      why: 'queda bajo la altura desde la que la app busca una deriva (la del techo '
+      + 'de la cabina), y entera tomaba el color de acento' },
     // Fixed skids: no gear-up pose.
     poses: { fixedGear: true },
     // From the tail to the forward tip of the rotor's disc the source measures 12.83 m, 0.9 % short of the H125.
@@ -1206,11 +1211,16 @@ export const FG_RECIPES = Object.freeze({
     overrides: [
       { match: /^(Left|Right)WheelStrut$|^NoseWheelStrut$/, surface: 'gear' },
       { match: /^elevator(left|right|trim)$/, zone: 'stabiliser' },
+      // The rudder hangs below the height over which the livery takes a tail for a fin: with the fin all the way down.
+      { match: 'rudder_1', zone: 'fin' },
       // The flaps' roots reach the cabin's sides: wing.
       { match: 'flaps', zone: 'wing' },
       // The main wheels' fairings stand out of the fuselage's section, white beside the nose wheel's: the same paint.
       { match: /^fairing[23]$/, zone: 'fuselage' },
     ],
+    finPlace: { rootZM: 1.3, topZM: 2.71, aftYM: -3.69, rootChordM: 1.35,
+      why: 'empieza bajo la altura desde la que la app busca una deriva (la del '
+      + 'techo de la cabina), y el acento se cortaba en ella con un diente en el timón' },
     namePlace: { y0M: -2.79, lengthM: 2.88, z0M: 1.12, heightM: 0.24,
       why: 'en el cono de cola en vez de en la cabina, donde las ventanillas lo cortaban' },
     // The nose leg's oleo at the static stroke the evaluation measured (0.128 m: compression-norm × 0.30 m); the main
@@ -1322,6 +1332,9 @@ export const FG_RECIPES = Object.freeze({
     fixed: { '/sim/model/variant': 1, '/sim/model/livery/winglets': false },
     // 757-200.xml scales the whole model by 1.01936 (a scale animation without objects), which the walker does not read.
     scale: 1.01936,
+    // Parked: 757-200.xml levels the main bogies, hung 20° toe down in flight, from 0.09 of the oleos' compression on;
+    // at 0.25 (0.2 m) its nose wheels, unloaded, stand on the ground too.
+    bake: { 'gear/gear[1]/compression-norm': 0.25, 'gear/gear[2]/compression-norm': 0.25 },
     // The lights are billboards and ground splashes (the landing lights' spots are quads up to 34 m long): effects, out
     // of the geometry; their objects place the model's lights (lights.objects).
     exclude: [B752_LIGHT_OBJECTS, /^(LH|RH|CTR)LND\.spot$/],

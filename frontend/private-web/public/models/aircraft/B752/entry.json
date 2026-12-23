@@ -2,11 +2,11 @@
   "name": "Boeing 757-200",
   "proxy": false,
   "licence": "GPL-2.0-or-later",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 47.24,
     "spanM": 37.74,
-    "heightM": 13.89
+    "heightM": 13.47
   },
   "gear": "model",
   "parts": 46,
@@ -14,18 +14,18 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.b947a0aec087.glb",
-      "bytes": 404560,
-      "sha256": "b947a0aec08724945e3b73ea4f5d8e0e393e891a4e3d2336d66ca4fdc7b81397",
-      "triangles": 15805,
-      "vertices": 18294
+      "file": "l1.2c8936e07271.glb",
+      "bytes": 403232,
+      "sha256": "2c8936e07271d574800fc3090279ea4bd8b6c083fc7e2a5b993433da460b7c33",
+      "triangles": 15820,
+      "vertices": 18207
     },
     "l2": {
-      "file": "l2.3cd28bc75d27.glb",
-      "bytes": 2164220,
-      "sha256": "3cd28bc75d2765ca163a4c22fb04f16caf296dc31b83857c01aa170c07a1bb36",
+      "file": "l2.f537c192980d.glb",
+      "bytes": 2164280,
+      "sha256": "f537c192980d73376b5bde51f46d8d6f16a9e4263de48d2db64fb81a27521b24",
       "triangles": 99043,
-      "vertices": 97019,
+      "vertices": 97024,
       "primitives": 2
     }
   },

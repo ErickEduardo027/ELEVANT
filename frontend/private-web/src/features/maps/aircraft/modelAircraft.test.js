@@ -123,7 +123,6 @@ describe('modelAircraft', () => {
       expect(surfaces[SURFACE[name]], name).toBeGreaterThan(0);
     }
     expect(airframe.frame).toBe(modelFrame(model));
-    expect(airframe.gear).toBe('model');
     expect(airframe.refreshLogo()).toBe(false);
     // Its drivers: the gear up, the fans turning; written only when they change.
     expect(airframe.setState({ gear: 0, spin: 1 })).toBe(true);

@@ -16,21 +16,21 @@ Modelo 3D del CRJ9 (Bombardier CRJ900) para los mapas del OCC de ELEVANT (AVIAM)
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 7 piezas excluidas por la receta (1416 triángulos): RAT, RATBlades (2 piezas), StairHandles, Stairs (3 piezas).
-- 2026-12-19: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (78 triángulos): NGUpperActuator.
-- 2026-12-19: Quitados 98 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Escalado todo el modelo ×0,9952 (forma, partes y luces por igual) para que mida los 36,20 m de largo del tipo: la fuente mide 36,37 m.
-- 2026-12-19: El ala del modelo es la del CRJ700 (23,9 m de envergadura con los winglets), más corta que la del CRJ900. Envergadura de 23,80 a 24,85 m: lo que queda a más de 3,20 m del eje se estira ×1,0606 hacia fuera, con sus partes y luces.
-- 2026-12-19: Quitada la luz de aterrizaje «inside» del lado izquierdo, que CRJ900.xml pone 7,6 m por delante del ala, donde no hay nada.
-- 2026-12-19: Quitada la luz de aterrizaje «inside» del lado derecho, que CRJ900.xml pone 7,6 m por delante del ala, donde no hay nada.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 7 puertas de la cabina.
-- 2026-12-19: 32 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 12 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,35 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 18 844 triángulos en una sola primitiva, sin 7 piezas pequeñas (200 triángulos), con un error de 4,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-20: Quitadas 7 piezas excluidas por la receta (1416 triángulos): RAT, RATBlades (2 piezas), StairHandles, Stairs (3 piezas).
+- 2026-12-20: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (78 triángulos): NGUpperActuator.
+- 2026-12-20: Quitados 98 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-20: Escalado todo el modelo ×0,9952 (forma, partes y luces por igual) para que mida los 36,20 m de largo del tipo: la fuente mide 36,37 m.
+- 2026-12-20: El ala del modelo es la del CRJ700 (23,9 m de envergadura con los winglets), más corta que la del CRJ900. Envergadura de 23,80 a 24,85 m: lo que queda a más de 3,20 m del eje se estira ×1,0606 hacia fuera, con sus partes y luces.
+- 2026-12-20: Quitada la luz de aterrizaje «inside» del lado izquierdo, que CRJ900.xml pone 7,6 m por delante del ala, donde no hay nada.
+- 2026-12-20: Quitada la luz de aterrizaje «inside» del lado derecho, que CRJ900.xml pone 7,6 m por delante del ala, donde no hay nada.
+- 2026-12-20: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-20: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 7 puertas de la cabina.
+- 2026-12-20: 32 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-20: 12 luces colocadas.
+- 2026-12-20: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-20: Oclusión ambiental horneada en cada vértice (rayos de 1,35 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-20: Nivel l1 simplificado a 18 844 triángulos en una sola primitiva, sin 7 piezas pequeñas (200 triángulos), con un error de 4,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-20: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 

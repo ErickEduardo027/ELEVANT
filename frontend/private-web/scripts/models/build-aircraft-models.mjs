@@ -53,15 +53,21 @@ const APP = path.resolve(HERE, '../..');
 const DEFAULT_OUT = path.join(APP, 'public/models/aircraft');
 export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
 /** The date of the changes of the v2 build (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
-export const CHANGE_DATE = '2026-12-19';
-/** The types changed on another day (PR 6), each with the day of its last change: a new recipe changes it here. */
+// GPLv2 § 2a asks for the date of the change: the day the type's last published GLB was built (git log of its folder).
+// A rebuild that changes a GLB changes it here; the build refuses a type without one.
 export const CHANGE_DATES = Object.freeze({
-  ...Object.fromEntries(['A332', 'A333', 'A339', 'A359', 'AS50', 'EC35'].map(icao => [icao, '2026-12-22'])),
-  ...Object.fromEntries(['A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5']
+  ...Object.fromEntries(['A319', 'A320', 'A20N', 'AT76', 'B38M', 'B737', 'B738', 'B739', 'CRJ9', 'DH8D', 'E190', 'E195']
+    .map(icao => [icao, '2026-12-20'])),
+  ...Object.fromEntries(['A321', 'A21N', 'B39M', 'BCS3'].map(icao => [icao, '2026-12-21'])),
+  ...Object.fromEntries(['A332', 'A333', 'A339', 'A359'].map(icao => [icao, '2026-12-22'])),
+  ...Object.fromEntries(['A388', 'B752', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5', 'AS50', 'EC35']
     .map(icao => [icao, '2026-12-23'])),
 });
 /** The day of a type's last change, which its entry.json and its NOTICE.md give. */
-export const changeDateOf = icao => CHANGE_DATES[icao] ?? CHANGE_DATE;
+export function changeDateOf(icao) {
+  if (!Object.hasOwn(CHANGE_DATES, icao)) throw new Error(`${icao}: no change date (CHANGE_DATES)`);
+  return CHANGE_DATES[icao];
+}
 
 const aircraft = path.join(APP, 'src/features/maps/aircraft');
 const { AIRCRAFT_TYPES } = await import(pathToFileURL(path.join(aircraft, 'types.js')).href);
@@ -549,7 +555,7 @@ export async function buildType(icao, { sourcesDir, pins, dir, workers = default
 
   // The frame of the livery, measured on the body (no gear), and the cabin's doors in it.
   const { positions, index } = model.positionsOf();
-  const frame = placedName(frameFromLivery(liveryFrame(positions, spec, index)), recipe.namePlace);
+  const frame = placedName(frameFromLivery(liveryFrame(positions, spec, index, recipe.finPlace)), recipe.namePlace);
   const doors = cabinDoorsInFrame(cabinLayoutFor(icao), frame.fuselage, { lengthM: spec.lengthM })
     .filter(door => door.yM > frame.fuselage.tailYM && door.yM < frame.fuselage.noseYM);
   const pieces = model.makePieces(frame.fuselage);
@@ -639,6 +645,7 @@ export async function buildType(icao, { sourcesDir, pins, dir, workers = default
     ...(recipe.decalAo ? [`${recipe.decalAo.join(' y ')} no da oclusión precalculada: son láminas sobre la piel y `
       + 'ennegrecían los vértices que tapan.'] : []),
     ...(recipe.notes ?? []),
+    ...(recipe.finPlace ? [`La deriva que pinta la librea se fija a mano, no se mide: ${recipe.finPlace.why}.`] : []),
     ...(recipe.namePlace ? [`El nombre de la aerolínea se pinta en otro sitio del que mide la app: ${recipe.namePlace.why}.`]
       : []),
     ...(recipe.bakeAnimations ?? []).map(item => `Fijada una animación de la fuente: ${item.why}.`),

@@ -16,24 +16,24 @@ Modelo 3D del B39M (Boeing 737 MAX 9) para los mapas del OCC de ELEVANT (AVIAM).
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 11 piezas excluidas por la receta (543 triángulos): overlay.cdoor.aftO, overlay.cdoor.fwd, overlay.doorAL, overlay.doorAR, overlay.doorFL, overlay.doorFR, overlay.engine1, overlay.engine2, overlay.engine3, overlay.fuse1, Plane.
-- 2026-12-19: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (740 triángulos): interior.aft, interior.fwd.
-- 2026-12-19: Quitados 2 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 2 triángulos sueltos (con una esquina lejos del resto de su pieza: astillas que cruzan el avión) de las piezas que la receta nombra.
-- 2026-12-19: Quitados 30 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: La luz de navegación izquierda, que su XML pone 0,6 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (0,36; -0,56; -0,33) m.
-- 2026-12-19: El estrobo izquierdo, que su XML pone 1,1 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (-0,18; -1,73; -0,16) m.
-- 2026-12-19: La luz de navegación derecha, que su XML pone 0,6 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (-0,36; -0,56; -0,33) m.
-- 2026-12-19: El estrobo derecho, que su XML pone 1,1 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (0,18; -1,73; -0,16) m.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
-- 2026-12-19: 46 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 1 pieza que FlightGear deja quieta (con el tren recogido colgaría bajo sus compuertas) se mueve con la parte de otra para plegarse con el tren: nlg.arm con nlg.axle.
-- 2026-12-19: 15 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 14 683 triángulos en una sola primitiva, sin 3 piezas pequeñas (58 triángulos), con un error de 11,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-21: Quitadas 11 piezas excluidas por la receta (543 triángulos): overlay.cdoor.aftO, overlay.cdoor.fwd, overlay.doorAL, overlay.doorAR, overlay.doorFL, overlay.doorFR, overlay.engine1, overlay.engine2, overlay.engine3, overlay.fuse1, Plane.
+- 2026-12-21: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (740 triángulos): interior.aft, interior.fwd.
+- 2026-12-21: Quitados 2 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-21: Quitados 2 triángulos sueltos (con una esquina lejos del resto de su pieza: astillas que cruzan el avión) de las piezas que la receta nombra.
+- 2026-12-21: Quitados 30 triángulos repetidos de las piezas que quedan.
+- 2026-12-21: La luz de navegación izquierda, que su XML pone 0,6 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (0,36; -0,56; -0,33) m.
+- 2026-12-21: El estrobo izquierdo, que su XML pone 1,1 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (-0,18; -1,73; -0,16) m.
+- 2026-12-21: La luz de navegación derecha, que su XML pone 0,6 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (-0,36; -0,56; -0,33) m.
+- 2026-12-21: El estrobo derecho, que su XML pone 1,1 m fuera de la punta del ala, se lleva a la punta, con un desplazamiento de (0,18; -1,73; -0,16) m.
+- 2026-12-21: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-21: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
+- 2026-12-21: 46 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-21: 1 pieza que FlightGear deja quieta (con el tren recogido colgaría bajo sus compuertas) se mueve con la parte de otra para plegarse con el tren: nlg.arm con nlg.axle.
+- 2026-12-21: 15 luces colocadas.
+- 2026-12-21: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-21: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-21: Nivel l1 simplificado a 14 683 triángulos en una sola primitiva, sin 3 piezas pequeñas (58 triángulos), con un error de 11,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-21: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 

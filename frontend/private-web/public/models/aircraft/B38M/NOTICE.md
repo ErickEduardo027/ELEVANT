@@ -16,19 +16,19 @@ Modelo 3D del B38M (Boeing 737 MAX 8) para los mapas del OCC de ELEVANT (AVIAM).
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 21 piezas excluidas por la receta (76056 triángulos): cabin (2 piezas), cargo.bay (2 piezas), gpu.cover, gpu.ext-conn, gpu.ext-disc, gpu.misc, gpu.pilot-call, gpu.receptacle, gpu.well-light, placards.fuselage, placards.slatL1, placards.slatL2 y 7 piezas más.
-- 2026-12-19: Quitadas 2 piezas de menos de 4 cm (108 triángulos): wing.hookL, wing.hookR.
-- 2026-12-19: Quitados 43 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 176 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
-- 2026-12-19: 27 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: Añadida una animación que la fuente no tiene: el tren de morro (nlg.*) se pliega hacia delante, 94° sobre su muñón (y 15,95 m, z −1,05 m), con gear/gear[0]/position-norm; la fuente lo gira y lo comprime y cierra sus compuertas, pero no lo pliega en su pozo.
-- 2026-12-19: 10 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 16 095 triángulos en una sola primitiva, sin 8 piezas pequeñas (3092 triángulos), con un error de 16,3 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-20: Quitadas 21 piezas excluidas por la receta (76056 triángulos): cabin (2 piezas), cargo.bay (2 piezas), gpu.cover, gpu.ext-conn, gpu.ext-disc, gpu.misc, gpu.pilot-call, gpu.receptacle, gpu.well-light, placards.fuselage, placards.slatL1, placards.slatL2 y 7 piezas más.
+- 2026-12-20: Quitadas 2 piezas de menos de 4 cm (108 triángulos): wing.hookL, wing.hookR.
+- 2026-12-20: Quitados 43 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-20: Quitados 176 triángulos repetidos de las piezas que quedan.
+- 2026-12-20: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-20: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
+- 2026-12-20: 27 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-20: Añadida una animación que la fuente no tiene: el tren de morro (nlg.*) se pliega hacia delante, 94° sobre su muñón (y 15,95 m, z −1,05 m), con gear/gear[0]/position-norm; la fuente lo gira y lo comprime y cierra sus compuertas, pero no lo pliega en su pozo.
+- 2026-12-20: 10 luces colocadas.
+- 2026-12-20: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-20: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-20: Nivel l1 simplificado a 16 095 triángulos en una sola primitiva, sin 8 piezas pequeñas (3092 triángulos), con un error de 16,3 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-20: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 

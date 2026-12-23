@@ -26,6 +26,7 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 - 2026-12-23: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-23: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 0 puertas de la cabina.
 - 2026-12-23: 2 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-23: La deriva que pinta la librea se fija a mano, no se mide: empieza bajo la altura desde la que la app busca una deriva (la del techo de la cabina), y el acento se cortaba en ella con un diente en el timón.
 - 2026-12-23: El nombre de la aerolínea se pinta en otro sitio del que mide la app: en el cono de cola en vez de en la cabina, donde las ventanillas lo cortaban.
 - 2026-12-23: Sin las animaciones de Propeller.Fast: el disco borroso de la hélice (Propeller.Fast), que no se usa, gira el buje (Spinner) una segunda vez con las mismas rpm; el buje gira con las palas (Propeller).
 - 2026-12-23: 8 luces colocadas.
@@ -38,8 +39,8 @@ Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models
 
 - Piezas: 154 en las fuentes, 111 en el modelo.
 - Triángulos de las piezas en las fuentes: 48 968.
-- `l2.fef71f035950.glb` (l2): 30 346 triángulos, 24 422 vértices, 575 568 bytes.
-- `l1.904f57f17d3e.glb` (l1): 19 992 triángulos, 16 348 vértices, 384 260 bytes.
+- `l2.49f9b592bfc4.glb` (l2): 30 346 triángulos, 24 422 vértices, 575 564 bytes.
+- `l1.177f4f570ad4.glb` (l1): 19 992 triángulos, 16 352 vértices, 384 320 bytes.
 
 ## Lo que dibuja la app
 

@@ -99,6 +99,10 @@ const TREE = [
 ].join('\r\n');
 
 describe('AC3D reader v2: the tree', () => {
+  it('refuses a text that is not AC3D', () => {
+    expect(() => readAc3dTree('OBJECT poly')).toThrow('does not start with AC3D');
+  });
+
   it('keeps names, paths, flags, kids and the accumulated loc and rot of every object', () => {
     const { materials, objects } = readAc3dTree(TREE);
     expect(materials.map(m => [m.name, m.trans])).toEqual([['skin', 0], ['glass', 0.5], ['halo', 1]]);

@@ -323,14 +323,29 @@ describe('vendored aircraft models (contract v2)', () => {
     expect(modelExtrasOf(of('A388')[0].json).lights.filter(light => /^landing-(left|right)$/.test(light.kind))).toHaveLength(2);
   });
 
-  it('dates the changes of every type of PR 6 on the day they were made, none on an earlier batch\'s', () => {
-    // GPLv2 § 2a: the date of the change. All 32 types carried one date, three days before batch 2 was built.
-    const batch2 = ['A332', 'A333', 'A339', 'A359', 'A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5',
-      'AS50', 'EC35'];
-    expect(Object.keys(CHANGE_DATES).sort()).toEqual([...batch2].sort());
-    for (const icao of batch2) {
-      expect(manifest.aircraft[icao].changeDate >= '2026-12-22', icao).toBe(true);
-      expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao).not.toContain('2026-12-19:');
+  // Modelos 3D v2 (PR 7): 757-200.xml levels the bogie from 0.09 of the oleo's compression on; built with none, it stood
+  // parked on its forward wheels, 20° down.
+  it('parks the 757 on the eight wheels of its main gear and on its nose\'s', () => {
+    for (const l of levels.filter(({ icao }) => icao === 'B752')) {
+      const tyres = vertices(l).filter(v => v.surface === SURFACE.tyre && v.p[1] < 10).map(v => v.p);
+      for (const side of [-1, 1]) {
+        const own = tyres.filter(([x]) => Math.sign(x) === side);
+        const middle = (Math.min(...own.map(p => p[1])) + Math.max(...own.map(p => p[1]))) / 2;
+        const lowest = axle => Math.min(...own.filter(p => (p[1] > middle) === axle).map(p => p[2]));
+        for (const axle of [true, false]) expect(Math.abs(lowest(axle)), `${l.level} ${side} ${axle}`).toBeLessThan(0.05);
+      }
+      const nose = vertices(l).filter(v => v.surface === SURFACE.tyre && v.p[1] > 10).map(v => v.p[2]);
+      expect(Math.abs(Math.min(...nose)), `${l.level} nose`).toBeLessThan(0.05);
+    }
+  });
+
+  it('dates the changes of every type on the day its GLBs were built, in its entry and in its NOTICE', () => {
+    // GPLv2 § 2a: the date of the change. All 32 types carried one date, 19 December, before any of today's was built.
+    expect(Object.keys(CHANGE_DATES).sort()).toEqual(Object.keys(manifest.aircraft).sort());
+    expect(() => changeDateOf('B763')).toThrow('no change date');
+    for (const [icao, entry] of types) {
+      expect(entry.changeDate > '2026-12-19', icao).toBe(true);
+      expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao).toContain(`${entry.changeDate}:`);
     }
     for (const [icao, entry] of types) expect(entry.changeDate, icao).toBe(changeDateOf(icao));
   });

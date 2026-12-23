@@ -16,28 +16,28 @@ Modelo 3D del B752 (Boeing 757-200) para los mapas del OCC de ELEVANT (AVIAM). E
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 20 piezas excluidas por la receta (68 triángulos): beacon_1, beacon_2, center_light1, center_light2, CTRLND.spot, greennav, LHLND.spot, light_wing1, light_wing2, light_wing3, light_wing4, rednav y 8 piezas más.
-- 2026-12-19: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (32 triángulos): Light.
-- 2026-12-19: Quitadas 15 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 15 del modelo) (5324 triángulos): Cylinder.050, EngineL, EngineR, IntakeL, IntakeR, keskiosa_1, keskiosa_2, LReverserTurbofan, PylonL, PylonR, RReverserTurbofan, turbofan_1 y 3 piezas más.
-- 2026-12-19: Quitadas 2 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 16 del modelo) (892 triángulos): WingletL, WingletR.
-- 2026-12-19: Quitados 259 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 5910 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 12 puertas de la cabina.
-- 2026-12-19: 46 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: Escalado entero × 1,01936 desde su origen, como lo escala su XML con una animación scale sin objetos (el recorrido de FlightGear de la tubería no la lee).
-- 2026-12-19: 16 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 15 805 triángulos en una sola primitiva, sin 6 piezas pequeñas (1139 triángulos), con un error de 19,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
+- 2026-12-23: Quitadas 20 piezas excluidas por la receta (68 triángulos): beacon_1, beacon_2, center_light1, center_light2, CTRLND.spot, greennav, LHLND.spot, light_wing1, light_wing2, light_wing3, light_wing4, rednav y 8 piezas más.
+- 2026-12-23: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (32 triángulos): Light.
+- 2026-12-23: Quitadas 15 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 15 del modelo) (5324 triángulos): Cylinder.050, EngineL, EngineR, IntakeL, IntakeR, keskiosa_1, keskiosa_2, LReverserTurbofan, PylonL, PylonR, RReverserTurbofan, turbofan_1 y 3 piezas más.
+- 2026-12-23: Quitadas 2 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 16 del modelo) (892 triángulos): WingletL, WingletR.
+- 2026-12-23: Quitados 259 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-23: Quitados 5910 triángulos repetidos de las piezas que quedan.
+- 2026-12-23: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-23: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 12 puertas de la cabina.
+- 2026-12-23: 46 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-23: Escalado entero × 1,01936 desde su origen, como lo escala su XML con una animación scale sin objetos (el recorrido de FlightGear de la tubería no la lee).
+- 2026-12-23: 16 luces colocadas.
+- 2026-12-23: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-23: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-23: Nivel l1 simplificado a 15 820 triángulos en una sola primitiva, sin 6 piezas pequeñas (1139 triángulos), con un error de 19,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-23: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
 - Piezas: 209 en las fuentes, 171 en el modelo.
 - Triángulos de las piezas en las fuentes: 111 528.
-- `l2.3cd28bc75d27.glb` (l2): 99 043 triángulos, 97 019 vértices, 2 164 220 bytes.
-- `l1.b947a0aec087.glb` (l1): 15 805 triángulos, 18 294 vértices, 404 560 bytes.
+- `l2.f537c192980d.glb` (l2): 99 043 triángulos, 97 024 vértices, 2 164 280 bytes.
+- `l1.2c8936e07271.glb` (l1): 15 820 triángulos, 18 207 vértices, 403 232 bytes.
 
 ## Lo que dibuja la app
 

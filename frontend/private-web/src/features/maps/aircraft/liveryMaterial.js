@@ -215,9 +215,11 @@ const median = values => {
  * markYM, markZM, markWidthM }, name: { y0M, lengthM, z0M, heightM }, engines: [{ x, z, reachM, y0M, y1M }] }`. The
  * model is cut by planes (sliceModel), so a sparse mesh reads as well as a dense one: the fuselage in sections ahead of
  * the wing, the fin's chords near its root and at its middle, each nacelle across its intake where silhouette.js
- * places it; what the model lacks is taken from the dimensions.
+ * places it; what the model lacks is taken from the dimensions. `finPlace` (`{ rootZM, topZM,
+ * aftYM, rootChordM }`) says where the fin stands when it does not rise from the height this looks for it at (finC of
+ * the radius over the axis): a light aircraft's or a helicopter's fin starts below the cabin's roof.
  */
-export function liveryFrame(positions, spec, index = null) {
+export function liveryFrame(positions, spec, index = null, finPlace = null) {
   const L = spec.lengthM;
   const D = spec.fuselageDiaM;
   const count = Math.floor((positions?.length ?? 0) / 3);
@@ -256,9 +258,9 @@ export function liveryFrame(positions, spec, index = null) {
   const axisZ = (belly + crown) / 2;
   const radius = (crown - belly) / 2;
   // The fin: above the crown, near the middle, behind the rear third.
-  const finRoot = axisZ + LIVERY_BANDS.finC * radius;
-  let finTop = -Infinity;
-  for (let i = 0; i < count; i += 1) {
+  const finRoot = finPlace?.rootZM ?? axisZ + LIVERY_BANDS.finC * radius;
+  let finTop = finPlace?.topZM ?? -Infinity;
+  for (let i = 0; i < count && !finPlace; i += 1) {
     const [x, y, z] = [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
     if (z > finRoot && Math.abs(x) < 0.5 * halfWidth && y < at(0.35)) finTop = Math.max(finTop, z);
   }
@@ -269,7 +271,7 @@ export function liveryFrame(positions, spec, index = null) {
     const ys = slice(2, height).filter(([x, y]) => Math.abs(x) < 0.5 * halfWidth && y < at(0.35)).map(point => point[1]);
     return ys.length >= 2 ? [Math.min(...ys), Math.max(...ys)] : null;
   };
-  const root = chordAt(finRoot + 0.05 * finHeight) ?? [yMin, yMin + 0.16 * L];
+  const root = (finPlace ? [finPlace.aftYM, finPlace.aftYM + finPlace.rootChordM] : chordAt(finRoot + 0.05 * finHeight)) ?? [yMin, yMin + 0.16 * L];
   const mark = finMark(chordAt, root, finRoot, finHeight);
   // The nacelles: each one where silhouette.js places it, found in the model by its cross-section (nacelleSection).
   const engines = [];

@@ -289,6 +289,37 @@ describe('the livery frames of the models and their zones', () => {
     }
   }, 30_000);
 
+  // Modelos 3D v2 (PR 7): the H125's fin is under the height the frame looks for one at, so it took the accent whole;
+  // the C172's was cut by that height, with a tooth where the rudder kept the fuselage's colour below it.
+  it('sweeps the accent over the whole fin of the C172 and the H125, rudder and all', async () => {
+    for (const [icao, aft] of [['C172', -2.9], ['AS50', -5.8]]) {
+      const model = await loadBest(icao);
+      const { frame } = model;
+      const { fin } = frame;
+      const hint = model.geometry.getAttribute('_detail');
+      const surface = pointsOf(positionsOf(model), () => true).map((point, v) => ({ point, zone: hint.getW(v), paint: hint.getZ(v) === 0 }))
+        .filter(({ point: [x, y, z], paint }) => paint && Math.abs(x) < 0.12 && y < aft && z > fin.rootZM + 0.05 && z <= fin.topZM);
+      expect(surface.length, icao).toBeGreaterThan(20);
+      const painted = surface.map(({ point, zone }) => ({ point, zone: liveryHintZone(point, zone, frame) }));
+      // Nothing of the fin or its rudder keeps a colour of the fuselage.
+      expect(painted.filter(({ zone }) => zone !== 4 && zone !== 5), icao).toEqual([]);
+      // Its top is the fin's own colour, its lower trailing corner the accent.
+      const height = fin.topZM - fin.rootZM;
+      expect(painted.filter(({ point: [, , z], zone }) => z > fin.rootZM + 0.65 * height && zone !== 4), icao).toEqual([]);
+      expect(liveryHintZone([0, fin.aftYM + 0.05, fin.rootZM + 0.1], 3, frame), icao).toBe(5);
+      expect(fin.markZM, icao).toBeLessThan(fin.topZM);
+    }
+  }, 30_000);
+
+  it('takes where the fin stands from the recipe that says it', () => {
+    const measured = liveryFrame([], AIRCRAFT_TYPES.C172);
+    const placed = liveryFrame([], AIRCRAFT_TYPES.C172, null,
+      { rootZM: 1.3, topZM: 2.71, aftYM: -3.7, rootChordM: 1.35, why: 'x' });
+    expect(placed.fin).toMatchObject({ rootZM: 1.3, topZM: 2.71, aftYM: -3.7 });
+    expect(placed.fin.rootChordM).toBeCloseTo(1.35);
+    expect(placed.name).toEqual(measured.name);
+  });
+
   it('finds two nacelles a side on a four-engined type only, and the rear pods of a T-tail jet', () => {
     expect(liveryFrame([], AIRCRAFT_TYPES.A320).engines).toHaveLength(1);
     expect(liveryFrame([], AIRCRAFT_TYPES.CRJ9).engines.length).toBeGreaterThan(0);
