@@ -5,10 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { LIVERIES } from './liveries';
-import { APP_GEAR_CHROME_ZONE, MODEL_PROGRAM_KEYS, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
+import { MODEL_PROGRAM_KEYS, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
 import {
-  GROUND_BIT, INSTANCE_REST, LIGHT_BITS, airframeMaterialKey, modelAppGear, modelUndersides, createSpinPhases, modelPartsTexture, modelSpins, buildModelAirframe, instancedModelGeometry, lightBits, modelFrame,
-  modelHasAppGear, modelHasCabinWindows, modelMaterialKey, writeInstanceState, writeRegistrationSlots,
+  GROUND_BIT, INSTANCE_REST, LIGHT_BITS, airframeMaterialKey, buildModelAirframe, createSpinPhases,
+  instancedModelGeometry, lightBits, modelFrame, modelHasCabinWindows, modelPartsTexture, modelSpins,
+  modelMaterialKey, writeInstanceState, writeRegistrationSlots,
 } from './modelAircraft';
 import { cabinLayoutFor } from './cabinLayouts';
 import { cabinOwnGlass, cabinTexels } from './cabinPaint';
@@ -20,8 +21,8 @@ import { SPIN_PHASE_WRAP_S, applyPose, partPoseFromTexture, partTextureData } fr
 import { buildDetailedAircraft } from './aircraftDetail';
 import { AIRCRAFT_TYPES } from './types';
 
-// The 3D models made ready to draw (PR M5; Modelos 3D v2, PR 4): L1 for the instanced meshes, with the app's gear only
-// where the manifest says so, and the detailed aircraft's airframe, both from the GLB files in public/models/aircraft.
+// The 3D models made ready to draw (PR M5; Modelos 3D v2, PR 4): L1 for the instanced meshes,
+// and the detailed aircraft's airframe, both from the GLB files in public/models/aircraft.
 const PUBLIC = path.resolve(process.cwd(), 'public');
 
 const cache = new Map();
@@ -51,41 +52,6 @@ async function loadModel(code, level) {
   return model;
 }
 
-// A model without its own gear that asks for the app's, as an entry with gear "app": since lote 2 (PR 6) every published
-// type carries its own, so the app's gear (the contract still allows it) is proved on a real airframe with its moving
-// parts and its gear taken out.
-async function loadAppGearModel(code, level) {
-  const model = await loadModel(code, level);
-  const { geometry } = model;
-  const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
-  const index = geometry.getIndex();
-  const airframe = at => detail.getY(at) === 0 && detail.getZ(at) !== SURFACE.gear && detail.getZ(at) !== SURFACE.tyre;
-  const vertexOf = new Map();
-  const corners = [];
-  for (let at = 0; at < index.count; at += 3) {
-    const triangle = [index.getX(at), index.getX(at + 1), index.getX(at + 2)];
-    if (!triangle.every(airframe)) continue;
-    for (const vertex of triangle) {
-      if (!vertexOf.has(vertex)) vertexOf.set(vertex, vertexOf.size);
-      corners.push(vertexOf.get(vertex));
-    }
-  }
-  const bare = new THREE_PARTS.BufferGeometry();
-  for (const [name, attribute] of Object.entries(geometry.attributes)) {
-    const { itemSize, normalized } = attribute;
-    const array = new attribute.array.constructor(vertexOf.size * itemSize);
-    const copy = new THREE_PARTS.BufferAttribute(array, itemSize, normalized);
-    for (const [from, to] of vertexOf) {
-      for (let k = 0; k < itemSize; k += 1) copy.setComponent(to, k, attribute.getComponent(from, k));
-    }
-    bare.setAttribute(name, copy);
-  }
-  bare.setIndex(new THREE_PARTS.BufferAttribute(Uint32Array.from(corners), 1));
-  return {
-    ...model, geometry: bare, vertices: vertexOf.size, triangles: corners.length / 3, entry: { ...model.entry, gear: 'app' },
-  };
-}
-
 // How many vertices of a geometry are of each surface class (_detail z).
 const surfaceCounts = geometry => {
   const counts = {};
@@ -95,91 +61,10 @@ const surfaceCounts = geometry => {
 };
 
 describe('modelAircraft', () => {
-  it('gives an L1 model whose entry says gear "app" the app\'s gear, indexed, as rigid gear and tyre surfaces', async () => {
-    const model = await loadAppGearModel('A332', 'l1');
-    expect(model.entry.gear).toBe('app');
-    expect(modelHasAppGear(model)).toBe(true);
-    const spec = AIRCRAFT_TYPES.A332;
-    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'A332');
-    expect(Object.keys(geometry.attributes).sort()).toEqual(['_detail', 'normal', 'position']);
-    expect(geometry.getIndex()).not.toBeNull();
-    const own = surfaceCounts(model.geometry);
-    const merged = surfaceCounts(geometry);
-    expect(own[SURFACE.gear] ?? 0).toBe(0);
-    expect(merged[SURFACE.gear]).toBeGreaterThan(0);
-    expect(merged[SURFACE.tyre]).toBeGreaterThan(0);
-    expect(merged[SURFACE.paint]).toBe(own[SURFACE.paint]);
-    // The app's gear is rigid (part 0) and open (no occlusion).
-    const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
-    const last = detail.count - 1;
-    expect([detail.getX(last), detail.getY(last), detail.getW(last)]).toEqual([255, 0, 0]);
-    // The wheels stand on the ground.
-    geometry.computeBoundingBox();
-    expect(Math.abs(geometry.boundingBox.min.z)).toBeLessThan(0.1);
-    // The model's own geometry is not touched, and a copy is the caller's.
-    expect(model.geometry.getAttribute('position').count).toBe(model.vertices);
-    expect(geometry.getAttribute('position').array).not.toBe(model.geometry.getAttribute('position').array);
-    geometry.dispose();
-  }, 30_000);
-
-  // Modelos 3D v2 (PR 4): the app's gear hangs from the model's own wing and belly, never from the procedural wing
-  // estimated from the type's dimensions, so no leg floats under a real model.
-  it('anchors the top of every leg of the app\'s gear within 5 cm of the model\'s own mesh, which no published type needs any more', async () => {
-    const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'models/aircraft/manifest.json'), 'utf8'));
-    // PR 5 and 6: every type carries its own gear (a type that turns to the app's shows here).
-    expect(Object.entries(manifest.aircraft).filter(([, entry]) => entry.gear !== 'model').map(([code]) => code)).toEqual([]);
-    const material = new THREE_PARTS.MeshBasicMaterial({ side: THREE_PARTS.DoubleSide });
-    for (const code of ['A320', 'A332', 'B788']) {
-      for (const level of ['l1', 'l2']) {
-        const model = await loadAppGearModel(code, level);
-        const gear = modelAppGear(THREE_PARTS, model, AIRCRAFT_TYPES[code], code);
-        const mesh = new THREE_PARTS.Mesh(model.geometry, material);
-        const raycaster = new THREE_PARTS.Raycaster();
-        expect(gear.legs.map(leg => leg.kind)).toContain('nose');
-        expect(gear.legs.map(leg => leg.kind)).toContain('main');
-        for (const leg of gear.legs) {
-          expect(leg.anchored, `${code} ${level} ${leg.kind}`).toBe(true);
-          for (const side of leg.x === 0 ? [1] : [-1, 1]) {
-            // The model straight above the leg, from the height of its wheels up: its first surface is where the leg
-            // ends.
-            raycaster.set(new THREE_PARTS.Vector3(side * leg.x, leg.y, 0.05), new THREE_PARTS.Vector3(0, 0, 1));
-            const hits = raycaster.intersectObject(mesh, false);
-            expect(hits.length, `${code} ${level} ${leg.kind} ${side}`).toBeGreaterThan(0);
-            const surface = Math.min(...hits.map(hit => hit.point.z));
-            expect(Math.abs(leg.top - surface), `${code} ${level} ${leg.kind} ${side}`).toBeLessThan(0.05);
-          }
-        }
-        for (const part of [gear.metal, gear.chrome, gear.tyres]) part.dispose();
-      }
-    }
-    material.dispose();
-  }, 120_000);
-
-  it('gives the app\'s gear chrome pistons (metal of the zone the material folds with the gear) and hub discs', async () => {
-    const model = await loadAppGearModel('A332', 'l1');
-    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.A332, 'A332');
-    const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
-    let chrome = 0;
-    for (let at = model.vertices; at < detail.count; at += 1) {
-      if (detail.getZ(at) === SURFACE.metal) {
-        expect(detail.getW(at)).toBe(APP_GEAR_CHROME_ZONE);
-        chrome += 1;
-      }
-    }
-    expect(chrome).toBeGreaterThan(0);
-    // No vertex of the model itself carries the chrome's zone.
-    for (let at = 0; at < model.vertices; at += 1) expect(detail.getW(at)).not.toBe(APP_GEAR_CHROME_ZONE);
-    geometry.dispose();
-    // The measurement is remembered with the model: asked again, the same answers.
-    const points = [{ x: 3, y: 0, above: 0.5 }];
-    expect(modelUndersides(model, points)).toEqual(modelUndersides(model, points));
-  }, 30_000);
-
-  it('keeps the model alone when its entry says gear "model" (the A320\'s gear is its own moving parts)', async () => {
+  it('gives the instanced mesh a copy of the model alone, its gear its own moving parts', async () => {
     const model = await loadModel('A320', 'l1');
     expect(model.entry.gear).toBe('model');
-    expect(modelHasAppGear(model)).toBe(false);
-    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.A320, 'A320');
+    const geometry = instancedModelGeometry(THREE_PARTS, model);
     expect(geometry.getAttribute('position').count).toBe(model.vertices);
     expect(geometry.getIndex().count).toBe(3 * model.triangles);
     expect([...geometry.getAttribute(DETAIL_THREE_ATTRIBUTE).array])
@@ -292,8 +177,6 @@ describe('modelAircraft', () => {
     expect(body.material).toBe(shared.get(airframeMaterialKey(model, 'pbr')));
     expect(body.material.isMeshStandardMaterial && body.material.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
     expect(body.material.userData.liveryUniforms.occEye).toBe(uniforms.occEye);
-    // The hero merges no app gear (aircraftDetail.js adds the app's own where the model has none).
-    expect(body.material.userData.liveryUniforms.occAppGear.value).toBe(0);
 
     airframe.setShading('lambert');
     expect(airframe.shading).toBe('lambert');

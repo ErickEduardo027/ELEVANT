@@ -24,7 +24,7 @@ import { fuselageHalfWidth, fuselageProfile, nacelles, tailplanePlanform, wingPl
 /** The wingtip of each type: its kind and its height as a share of the span (types.js holds the span with it). */
 export const WINGTIPS = Object.freeze({
   A319: 'sharklet', A320: 'sharklet', A321: 'sharklet', A20N: 'sharklet', A21N: 'sharklet', A339: 'sharklet',
-  A359: 'sharklet', B737: 'blended', B738: 'blended', B739: 'blended', B752: 'blended', B763: 'blended', B38M: 'split',
+  A359: 'sharklet', B737: 'blended', B738: 'blended', B739: 'blended', B752: 'blended', B763: 'none', B38M: 'split',
   B39M: 'split', B772: 'raked', B77W: 'raked', B788: 'raked', B789: 'raked', A332: 'small', A333: 'small', B744: 'small',
   A388: 'small', E190: 'small', E195: 'small', CRJ9: 'small', CL35: 'small', GLF5: 'small', BCS3: 'none',
   AT76: 'none', DH8D: 'none', B350: 'small', B190: 'none',
@@ -546,8 +546,8 @@ function strut(three, a, b, radius, segments = 10) {
 }
 
 // The landing gear: the nose leg with two wheels and the main legs, on bogies for a wide body, each wheel on the
-// ground. Modelos 3D v2 (PR 4): given `underside` (gearAnchor.js: a probe of the mesh it hangs from, the type's 3D model
-// or the procedural wing and fuselage), each leg's top is anchored to that mesh straight above it, moved toward the
+// ground. Modelos 3D v2 (PR 4): given `underside` (gearAnchor.js: a probe of the mesh it hangs from, the procedural
+// wing and fuselage), each leg's top is anchored to that mesh straight above it, moved toward the
 // wing's root where the real wing is not above its own place, and its side stay (the main legs) or drag brace (the
 // nose leg) reaches the mesh too. Each leg is a shock absorber's body with its chrome piston below; each wheel has its
 // hub's disc. `{ metal, chrome, tyres, mainWheelM, pivotY, legs }`: `legs` where each leg stands (`{ kind, x, y, top,
@@ -623,24 +623,6 @@ function gearParts(three, spec, air, wing, code, underside = null) {
     legs: legs.map(({ kind, x, y, top, underside: under = null, anchored }) => ({ kind, x, y, top, underside: under,
       anchored })),
   };
-}
-
-/**
- * The landing gear of a type on its own (PR M5), for a 3D model that has none (public/models/aircraft/manifest.json:
- * the entry's `gear: "app"`): `{ metal, chrome, tyres, mainWheelM, pivotY, legs }`, the legs and their hubs, their
- * pistons and the tyres as three geometries in the models' frame, the wheels on the ground at z = 0, sized and placed
- * from the type's dimensions as the detailed model's own gear; null for a family without a tube (helicopters, light
- * singles, the dart). Modelos 3D v2 (PR 4): `underside` (gearAnchor.js: createUndersideProbe of the model) anchors each
- * leg to the model's own wing or belly (gearParts).
- */
-export function buildGearGeometry(three, spec, code = null, { underside = null } = {}) {
-  if (!(spec?.lengthM > 0) || !(spec?.spanM > 0) || !(spec?.fuselageDiaM > 0)) return null;
-  if (!Object.hasOwn(TUBE_FRAMES, spec.family) || spec.family === 'pistonSingle') return null;
-  const air = airframeOf(spec);
-  const wing = wingParts(three, spec, air, code);
-  const gear = gearParts(three, spec, air, wing, code, underside);
-  wing.geometry.dispose();
-  return gear;
 }
 
 // --------------------------------------------------------------------------------------------------------- textures
@@ -1026,9 +1008,9 @@ export function detailMaterialKey(options, basic = false) {
  *   blinks the lights at `timeMs`, turns the propellers and, SEG-12, shrinks the lamps and their halos seen from
  *   `viewDistanceM` metres (lightScales), or, given `viewEye` (the eye `[x, y, z]` in the model's own frame and metres),
  *   each lamp and halo for its own distance to that eye.
- * - PR M5: `airframe` `{ meshes, gear, setState, dispose, refreshLogo }` (aircraft/modelAircraft.js) is the type's 3D
- *   model in its livery, drawn instead of the procedural airframe, without propellers of code; the lights stay the
- *   app's own, and the gear too unless the model has its own (`gear` 'model', PR 4: then setState drives it).
+ * - PR M5: `airframe` `{ meshes, lights, setState, dispose, refreshLogo }` (aircraft/modelAircraft.js) is the type's 3D
+ *   model in its livery, drawn instead of the procedural airframe, without propellers or gear of code (setState drives
+ *   the model's own); the lights are the app's own only for a model that places none.
  * - HOTFIX-3D: `materials(key, make)` answers the shared material of a key (detailMaterialKey), made by `make()` the
  *   first time: the materials without a texture of their own come from it and dispose() leaves them to their cache.
  * A family without a tube (helicopters, light singles, the dart) is its instanced model in the livery's colour; PR 6:
@@ -1096,19 +1078,17 @@ export function buildDetailedAircraft(three, spec, {
   const air = airframeOf(spec);
   const wing = wingParts(three, spec, air, code);
   const tail = tailParts(three, spec, air);
-  // Modelos 3D v2 (PR 4): the gear hangs from the airframe drawn, measured on its mesh (gearAnchor.js): the model's
-  // (airframe.underside) or the procedural wing and fuselage; a model with its own gear needs none.
+  // Modelos 3D v2 (PR 4): the gear hangs from the airframe drawn, measured on its mesh (gearAnchor.js): the procedural
+  // wing and fuselage; a 3D model has its own.
   const fuselage = airframe === null ? fuselageGeometry(three, spec, air) : null;
-  const underside = airframe !== null ? airframe.underside ?? null : createUndersideProbe([
-    { position: wing.geometry.getAttribute('position') }, { position: fuselage.getAttribute('position') }]);
-  const gearGeometry = airframe?.gear === 'model'
-    ? { pivotY: gearLegs(spec, air, wing).legs.find(leg => leg.kind === 'main').y, metal: null }
-    : gearParts(three, spec, air, wing, code, underside);
+  const gearGeometry = airframe === null
+    ? gearParts(three, spec, air, wing, code, createUndersideProbe([
+      { position: wing.geometry.getAttribute('position') }, { position: fuselage.getAttribute('position') }]))
+    : { pivotY: gearLegs(spec, air, wing).legs.find(leg => leg.kind === 'main').y, metal: null };
 
   if (airframe !== null) {
     // PR M5: the type's 3D model (aircraft/modelAircraft.js) instead of the procedural airframe, and no code-made
-    // propellers: a model draws its own (Modelos 3D v2). The lights stay the app's own, placed from the type's
-    // dimensions as the model is, and so does the gear unless the model has its own (PR 4: its entry's gear "model").
+    // propellers or gear: a model draws its own (Modelos 3D v2).
     for (const part of [wing.geometry, tail.fin, tail.tailplane]) part.dispose();
     for (const mesh of airframe.meshes) {
       mesh.frustumCulled = false;
@@ -1116,7 +1096,7 @@ export function buildDetailedAircraft(three, spec, {
     }
     // PR 4: a model that places its own lights (asset.extras.occ.lights) shows those (the layer's flares,
     // aircraftLights.js); the lamps estimated here from the type's dimensions stay for the models without them.
-    addGearAndLights({ withGear: airframe.gear !== 'model', withLights: !(airframe.lights?.length > 0) });
+    addGearAndLights({ withGear: false, withLights: !(airframe.lights?.length > 0) });
     return finish({ air, gearGeometry, engineCount: (nacelles(spec) ?? []).length * 2, refresh: null });
   }
 

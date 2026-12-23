@@ -85,9 +85,16 @@ function* fuselageParts(air) {
     return corners.map(corner => corner.map((value, k) => value + Math.sign(value - middle[k]) * frameM));
   };
   const n = q.patch;
+  // The windscreen's outer edge stands a post's width inside the first side pane's front edge.
+  const [inner, low, high] = front;
+  const [outerLow, outerHigh] = panes[0].slice(0, 2).map(([s, z]) => {
+    const section = body.section(s);
+    return [body.point(section, body.heightAngle(section, z))[0] - 1.4 * frameM, z];
+  });
+  const windscreen = [[inner, low], [inner, high], outerHigh, outerLow];
   for (const side of BOTH) {
     for (const [offset, look, shape] of [[0.006, { ...LOOK.dark, ao: 0.9 }, grown], [0.014, LOOK.glass, corners => corners]]) {
-      const corners = shape(front).map(([x, z]) => [Math.max(0.004, x), z]);
+      const corners = shape(windscreen).map(([x, z]) => [Math.max(0.004, x), z]);
       builder.grid({ rows: n + 1, cols: n + 1, face: [0, 1, 0.4], look, at(i, j) {
         const [x, z] = mix(corners, i / n, j / n);
         const s = body.ahead(x, z);
@@ -119,9 +126,9 @@ function* fuselageParts(air) {
       const section = body.section(s);
       const inFairing = up < 0 && air.fairing !== null && s > air.fairing.first && s < air.fairing.last;
       const root = up > 0 ? section.top : Math.min(section.bottom, inFairing ? air.fairing.section(s).bottom : Infinity);
-      const tall = 0.055 * spec.body[Math.floor(spec.body.length / 2)][4] + 0.17;
-      const blade = createSurface({ noseY, stations: [{ z: root - 0.02 * up, s, chord: 0.36, thick: 0.1, cantDeg: 90 },
-        { z: root + tall * up, s: s + 0.17, chord: 0.2, thick: 0.1, cantDeg: 90 }] });
+      const tall = 0.05 * section.half + 0.12;
+      const blade = createSurface({ noseY, stations: [{ z: root - 0.02 * up, s, chord: 0.3, thick: 0.1, cantDeg: 90 },
+        { z: root + tall * up, s: s + 0.13, chord: 0.17, thick: 0.1, cantDeg: 90 }] });
       addSkin(builder, blade, { from: 0, to: 1, rows: 3, chord: 6, look: LOOK.body, cap: true });
     }
     yield;
@@ -609,7 +616,7 @@ function addLeg(air, { name, x, spec: leg, axis, angle, stay }) {
 
 // A pair of doors under a body between `from` and `to`, hinged at their outer edges `half` metres from its middle, over a
 // dark bay: closed with the gear down, or left open (`open`). The bay's roof sinks into the body while they are shut.
-function addDoors(air, { name, body, x0 = 0, s: [from, to], half, open, angle = 86, look = LOOK.body }) {
+function addDoors(air, { name, body, s: [from, to], half, open, angle = 86, look = LOOK.body }) {
   const { builder, q, parts } = air;
   const n = Math.max(3, Math.round(q.patch * 0.8));
   const sections = Array.from({ length: n + 1 }, (_, k) => body.section(lerp(from, to, k / n)));
@@ -631,7 +638,6 @@ function addDoors(air, { name, body, x0 = 0, s: [from, to], half, open, angle = 
       at: (i, j) => skin(i, side * lerp(0.004, half, j / n), 0.012) });
   }
   addBay(air, { name, open, at: (i, j) => skin(i, lerp(-half, half, j / n), open ? 0.005 : -0.18), rows: n + 1, cols: n + 1 });
-  void x0;
 }
 
 // A bay's dark mouth: just under the doors while they are open, 18 cm inside the skin while they are shut.
@@ -642,7 +648,7 @@ function addBay(air, { name, open, at, rows, cols }) {
 }
 
 function* gearParts(air) {
-  const { builder, spec, q, parts, body } = air;
+  const { builder, spec, body } = air;
   const { nose, main } = spec.gear;
   const ahead = nose.retractDeg > 0 ? 1 : -1;
   // The nose leg swings ahead (or aft) about the span.
@@ -674,9 +680,6 @@ function* gearParts(air) {
     else addDoors(air, { name: `principal ${nameOf(side)}`, body: air.nacelles[side], s: main.door.s, half: main.door.half, open: true, look: LOOK.engine });
     yield;
   }
-  void builder;
-  void q;
-  void parts;
 }
 
 // The door of a main gear's bay in the belly's fairing, hinged beside the keel: open only while the gear travels.
@@ -696,7 +699,7 @@ function addBellyDoor(air, { side, door }) {
   const axis = unit(minus(b, a));
   const outer = skin(0, side * far, 0.012);
   const sign = poser([turn(a, axis, [[0, 0], [1, 10]])], 1)(outer)[2] < outer[2] ? 1 : -1;
-  const id = parts.chain(`compuerta principal ${nameOf(side)}`, 'gear-door', 'gear', [turn(a, axis, DOOR_KEYS(sign * 82))]);
+  const id = parts.chain(`compuerta principal ${nameOf(side)}`, 'gear-door', 'gear', [turn(a, axis, DOOR_KEYS(sign * door.angleDeg))]);
   builder.grid({ rows: n + 1, cols: n + 1, face: [0, 0, -1], look: { ...LOOK.belly, part: id },
     at: (i, j) => skin(i, side * lerp(near, far, j / n), 0.012) });
   addBay(air, { name: `principal ${nameOf(side)}`, open: false, rows: n + 1, cols: n + 1,
@@ -706,7 +709,7 @@ function addBellyDoor(air, { side, door }) {
 // ---------------------------------------------------------------------------------------------------------- lights
 
 function lightList(air) {
-  const { builder, spec, q, body, noseY, fin } = air;
+  const { builder, spec, q, body, noseY } = air;
   const lights = [];
   const add = (kind, pos, { dir = null, coneDeg = null, part = 0 } = {}) => lights.push({ kind, pos,
     ...(dir === null ? {} : { dir: unit(dir) }), ...(coneDeg === null ? {} : { coneDeg }), part });
@@ -763,14 +766,13 @@ function lightList(air) {
   addLathe(builder, { profile: [[0.6, -0.8], [1, -0.1], [1, 0], [0.7, 0.12], [0, 0.18]].map(([a, b]) => [a * 0.09, b * 0.09]), centre: lamp,
     segments: Math.max(10, q.tube), look: { ...LOOK.lens, part: id } });
   add('taxi', plus(lamp, [0, 0.03, 0]), { dir: [0, 1, -0.05], coneDeg: 60, part: id });
-  void fin;
   return lights;
 }
 
 // ----------------------------------------------------------------------------------------------------------- frame
 
 // The livery's frame (liveryMaterial.js: liveryFrame's shape) from the measures themselves instead of cuts of the mesh.
-function frameOf({ type, spec, body, fin, noseY }) {
+function frameOf({ type, spec, fin, noseY }) {
   const L = type.lengthM;
   const widest = spec.body.reduce((best, station) => (station[4] > best[4] ? station : best));
   const radius = (widest[1] - widest[2]) / 2;
@@ -789,11 +791,10 @@ function frameOf({ type, spec, body, fin, noseY }) {
     : [engine.nacelle[0][0], engine.nacelle[engine.nacelle.length - 1][0]];
   const radiusM = spec.turbofan ? engine.radius : 0.55;
   const engines = [{ x: engine.x, z: engine.z, reachM: 2 * LIVERY_BANDS.engineReach * radiusM, y0M: noseY - back, y1M: noseY - front }];
-  void body;
   return {
     halfLengthM: L / 2, yMinM: -L / 2, axisZM: axisZ, radiusM: radius, halfWidthM: widest[4],
     fin: { rootZM: rootZ, topZM: topZ, aftYM: root[0], rootChordM: root[1] - root[0], markYM: mark.y, markZM: mark.z, markWidthM: mark.width },
-    name: namePlace({ yMin: -L / 2, length: L, axisZ, radius }, engines), engines,
+    name: spec.titles ?? namePlace({ yMin: -L / 2, length: L, axisZ, radius }, engines), engines,
   };
 }
 

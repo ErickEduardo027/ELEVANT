@@ -12,8 +12,8 @@ import { findScene } from './scenes';
 const manifest = JSON.parse(readFileSync(path.resolve(process.cwd(), 'public/models/aircraft/manifest.json'), 'utf8'));
 
 describe('the gallery of the 3D models (M5)', () => {
-  it('names every type of the models manifest once, each a type of types.js', () => {
-    expect([...GALLERY_TYPES].sort()).toEqual(Object.keys(manifest.aircraft).sort());
+  it('names every type of the models manifest and every one drawn by code once, each a type of types.js', () => {
+    expect([...GALLERY_TYPES].sort()).toEqual([...Object.keys(manifest.aircraft), 'B190', 'B763', 'CL35'].sort());
     for (const type of GALLERY_TYPES) expect(AIRCRAFT_TYPES[type], type).toBeTruthy();
   });
 
@@ -21,7 +21,7 @@ describe('the gallery of the 3D models (M5)', () => {
     expect(galleryTypes({ B738: {}, ZZ99: {}, A320: {}, AA11: {} })).toEqual(['A320', 'B738', 'AA11', 'ZZ99']);
     expect(galleryTypes(undefined)).toEqual([]);
     expect(GALLERY_TYPES).toEqual(GALLERY_ORDER.filter(type => type in manifest.aircraft)
-      .concat(Object.keys(manifest.aircraft).filter(type => !GALLERY_ORDER.includes(type)).sort()));
+      .concat([...Object.keys(manifest.aircraft), 'B190', 'B763', 'CL35'].filter(type => !GALLERY_ORDER.includes(type)).sort()));
   });
 
   it('draws each type three times with three different liveries, at invented addresses', () => {

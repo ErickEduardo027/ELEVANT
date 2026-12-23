@@ -4,8 +4,8 @@
 // parts, the lights, the cabin's doors) and the manifest v2, assembled from the folders' entry.json.
 //
 // Pure ESM without imports: no three, no DOM, no Node APIs (TextDecoder, a web standard, reads a GLB's JSON chunk).
-// The app's loader and the pipeline of scripts/models read the same rules from here. Until the loader moves to v2, the
-// runtime keeps reading the v1 manifest (aircraft/gltfModels.js), which validateManifest answers as `incompatible`.
+// The app's loader and the pipeline of scripts/models read the same rules from here. A v1 manifest is `incompatible`
+// (validateManifest): the types drawn from files then keep the app's procedural model.
 //
 // - Folder: LICENSE, NOTICE.md, SOURCE.md, entry.json, l1.<h12>.glb and, when the curated source has more than 20 000
 //   triangles, l2.<h12>.glb (h12: the first 12 hex digits of the file's SHA-256), unless its recipe leaves l2 out (the
@@ -358,8 +358,8 @@ export const DOOR_SIDES = Object.freeze(['L', 'R']);
 /** The most doors asset.extras.occ.cabin may list (both sides). */
 export const MAX_CABIN_DOORS = 64;
 
-/** Who draws the landing gear: the model (its parts) or the app (its procedural gear). */
-export const GEAR_SOURCES = Object.freeze(['model', 'app']);
+/** Who draws the landing gear: the model, its parts. The app's own under a model went with v1 (PR 7). */
+export const GEAR_SOURCES = Object.freeze(['model']);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The frame of the livery, precomputed.
@@ -1079,7 +1079,7 @@ function validateSources(sources, licence, errors) {
 /**
  * The errors of a type's entry.json (the manifest's aircraft[icao]), none: []. Each error's path starts at `entry`.
  * `{ name, proxy (true: another type's model, adapted), licence, changeDate (YYYY-MM-DD), dims: { lengthM, spanM,
- * heightM }, gear: "model"|"app", parts, spinParts, lights, files: { l1, l2? }, sources: [{ role, repository, commit,
+ * heightM }, gear: "model", parts, spinParts, lights, files: { l1, l2? }, sources: [{ role, repository, commit,
  * files, licence, authors, upstream }] }`, within MODEL_BUDGETS and with each file named by its SHA-256.
  */
 export function validateEntry(entry, icao) {

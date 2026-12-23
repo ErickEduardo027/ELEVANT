@@ -1,6 +1,6 @@
-// Where the app's own landing gear (aircraft/aircraftDetail.js: buildGearGeometry) meets the airframe it hangs from
-// (Modelos 3D v2, PR 4): the underside of a mesh straight above a point, measured on the geometry itself (the type's
-// 3D model, or the procedural wing and fuselage), so each leg's top is anchored to the real wing or belly and never
+// Where the app's own landing gear (aircraft/aircraftDetail.js: gearParts) meets the airframe it hangs from
+// (Modelos 3D v2, PR 4): the underside of a mesh straight above a point, measured on the geometry itself (the
+// procedural wing and fuselage), so each leg's top is anchored to the real wing or belly and never
 // floats under an estimated one. No three: it reads the attributes' getX/getY/getZ (quantized or not) and the index.
 
 /**

@@ -19,8 +19,9 @@ function deepFreeze(value) {
  * The aircraft drawn by code by ICAO designator:
  * - `body`: the fuselage's stations `[s, top, bottom, widest line, half width]` (codeShapes.js: createBody), `rows` how
  *   its skin is cut along (`[from, to, count]` of the hero); `fairing` the wing's, alike, `fairingPower` its squareness;
- * - `panes`: the cockpit's glass on the right side: `front` corners `[x, z]` seen from ahead, `side` corners `[s, z]`
- *   seen from the side, lower ahead, upper ahead, upper behind, lower behind; `frameM` the posts' width;
+ * - `panes`: the cockpit's glass on the right side: `front` the windscreen, `[x, bottom, top]` of its edge beside the
+ *   centre post (its outer edge meets the first side pane), `side` the panes' corners `[s, z]` seen from the side: lower
+ *   ahead, upper ahead, upper behind, lower behind; `frameM` the posts' width;
  * - `wing`, `stab` (`stations` of codeShapes.js: createSurface), `fin` (its stations climb z), `camber`;
  * - `slats` `[fromX, toX]`, `flaps` `{ span, from, travelM, angleDeg }` (`from` the share of the chord), `aileron`,
  *   `spoilers` `{ span, count }`, `tracks` the x of the flap tracks' fairings;
@@ -45,12 +46,12 @@ export const CODE_AIRCRAFT = deepFreeze({
     ],
     rows: [[0, 8.5, 34], [8.5, 33.5, 16], [33.5, 53.67, 26]],
     fairing: [
-      [16.8, 2.75, 2.3, 2.6, 0.5], [18.5, 3.2, 2.06, 2.8, 2.2], [20.5, 3.5, 1.93, 2.9, 2.75], [24, 3.6, 1.9, 2.95, 2.9],
-      [30.5, 3.5, 1.9, 2.95, 2.9], [32.8, 3.3, 2.02, 2.9, 2.5], [35.2, 2.9, 2.3, 2.7, 0.6],
+      [16.8, 2.75, 2.3, 2.6, 0.5], [18.5, 3.3, 2.06, 2.8, 2.2], [20.5, 3.7, 1.93, 2.9, 2.75], [24, 3.9, 1.9, 2.95, 3.08],
+      [30.5, 3.85, 1.9, 2.95, 3.08], [32.8, 3.45, 2.02, 2.9, 2.5], [35.2, 2.9, 2.3, 2.7, 0.6],
     ],
     fairingPower: 3.4,
     panes: {
-      front: [[0.05, 5.62], [0.05, 6.32], [0.78, 6.3], [0.98, 5.55]],
+      front: [0.05, 5.6, 6.3],
       side: [
         [[2.62, 5.52], [3, 6.24], [3.62, 6.3], [3.5, 5.47]],
         [[3.62, 5.47], [3.74, 6.3], [4.2, 6.16], [4.3, 5.52]],
@@ -95,8 +96,8 @@ export const CODE_AIRCRAFT = deepFreeze({
     gear: {
       nose: { s: 5.95, pivotZ: 3.3, wheelM: 0.47, widthM: 0.34, across: [-0.3, 0.3], retractDeg: 91, strutM: 0.11,
         bay: [2.45, 6.35], bayHalf: 0.6, openFrom: 5.3 },
-      main: { x: 4.65, s: 28.71, pivotZ: 3.27, wheelM: 0.585, widthM: 0.46, across: [-0.57, 0.57], along: [-0.71, 0.71],
-        retractDeg: 88, strutM: 0.19, door: { s: [27.25, 30.15], x: [0.12, 2.35] }, legDoor: { x: 0.36, z: [1.5, 3.1], half: 0.55 } },
+      main: { x: 4.65, s: 28.71, pivotZ: 3.24, wheelM: 0.585, widthM: 0.46, across: [-0.57, 0.57], along: [-0.71, 0.71],
+        retractDeg: 82, strutM: 0.16, door: { s: [27.25, 30.15], x: [0.95, 2.5], angleDeg: 80 }, legDoor: { x: 0.21, z: [1.5, 3.1], half: 0.55 } },
     },
     lights: { landing: [2.95, 3.12], beaconS: [21.5, 24.5], logo: [5.6, 0.45], wingLight: [17.6, 5.1] },
     aerials: [[11.5, 'top'], [31, 'top'], [12.5, 'bottom'], [35, 'bottom']],
@@ -122,8 +123,10 @@ export const CODE_AIRCRAFT = deepFreeze({
       [11, 1.05, 0.88, 0.97, 0.25],
     ],
     fairingPower: 3,
+    // Its titles over the windows: the measured place, clear of the propellers, falls on the cockpit.
+    titles: { y0M: -0.7, lengthM: 3.4, z0M: 2.4, heightM: 0.28 },
     panes: {
-      front: [[0.035, 2.2], [0.035, 2.54], [0.33, 2.51], [0.44, 2.16]],
+      front: [0.035, 2.16, 2.5],
       side: [
         [[2.68, 2.13], [2.86, 2.46], [3.18, 2.46], [3.18, 2.04]],
       ],
@@ -202,12 +205,12 @@ export const CODE_AIRCRAFT = deepFreeze({
     ],
     rows: [[0, 4.8, 34], [4.8, 12.6, 10], [12.6, 19.55, 22]],
     fairing: [
-      [7.9, 1.05, 0.88, 0.98, 0.25], [8.9, 1.3, 0.7, 1, 1], [10, 1.42, 0.62, 1.02, 1.26], [13.4, 1.4, 0.62, 1.02, 1.26],
+      [7.9, 1.05, 0.88, 0.98, 0.25], [8.9, 1.36, 0.7, 1, 1], [10, 1.6, 0.62, 1.06, 1.3], [13.2, 1.6, 0.62, 1.06, 1.3],
       [14.6, 1.3, 0.76, 1.02, 0.95], [15.7, 1.2, 1.02, 1.1, 0.25],
     ],
     fairingPower: 3.2,
     panes: {
-      front: [[0.035, 2.44], [0.035, 2.85], [0.5, 2.82], [0.66, 2.38]],
+      front: [0.035, 2.4, 2.84],
       side: [
         [[2.02, 2.36], [2.32, 2.8], [2.62, 2.79], [2.62, 2.26]],
       ],
@@ -252,9 +255,9 @@ export const CODE_AIRCRAFT = deepFreeze({
     gear: {
       nose: { s: 2.95, pivotZ: 1.4, wheelM: 0.22, widthM: 0.13, across: [-0.13, 0.13], retractDeg: 93, strutM: 0.05,
         bay: [1.4, 3.25], bayHalf: 0.25, openFrom: 2.55 },
-      main: { x: 1.62, s: 12.15, pivotZ: 1.1, wheelM: 0.33, widthM: 0.19, across: [-0.17, 0.17], along: [0.0],
-        retractDeg: 90, strutM: 0.07, trailingM: 0.26, door: { s: [11.95, 12.85], x: [0.06, 1.05] },
-        legDoor: { x: 0.33, z: [0.42, 1.02], half: 0.24 } },
+      main: { x: 1.62, s: 12.15, pivotZ: 1.05, wheelM: 0.33, widthM: 0.19, across: [-0.17, 0.17], along: [0.0],
+        retractDeg: 90, strutM: 0.07, trailingM: 0.26, door: { s: [11.95, 12.85], x: [0.48, 1.02], angleDeg: 62 },
+        legDoor: { x: 0.2, z: [0.69, 1], half: 0.24 } },
     },
     lights: { landing: [1.4, 1.62], beaconS: [6.8, 9.4], logo: null, wingLight: [8.2, 2], tailTop: true },
     aerials: [[6, 'top'], [8.8, 'top'], [7.2, 'bottom']],

@@ -14,7 +14,7 @@ import {
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
   tintLogo } from './liveryMaterial';
 import { airframeMaterialKey, buildModelAirframe, createSpinPhases, instancedModelGeometry, lightBits, lightsOfAttitude,
-  modelFrame, modelHasAppGear, modelMaterialKey, modelPartsTexture, modelSpins, writeInstanceState,
+  modelFrame, modelMaterialKey, modelPartsTexture, modelSpins, writeInstanceState,
   writeRegistrationSlots } from './modelAircraft';
 import { driversMoving, partsAt } from './attitude';
 import { createFlareMaterial, createLightFlares, createLightPools, lightStyle, modelFlareRows, nearestPools,
@@ -48,10 +48,8 @@ import { AIRCRAFT_TYPES } from './types';
 // - Models (PR M5, aircraft/modelLevels.js): a type whose aircraft are drawn large enough on screen and that has a 3D
 //   model (aircraft/gltfModels.js, read on demand from public/models/aircraft/) draws its L1 model instead of its
 //   procedural one, still one InstancedMesh, in each AVIAM aircraft's airline livery (aircraft/liveryMaterial.js; other
-//   traffic keeps its plain colour; with the plan's `livery`, M9, every aircraft but the chosen one) with the app's gear
-//   folded per instance: the same colours (aircraft/liveries.js: liveryPaint) as the procedural models' zones. Its
-//   shadows stay in its procedural model, in a second mesh, so a shadow never costs a model's triangles. The detailed aircraft draws its type's L2 model with
-//   the app's gear and lights. Until a model loads, and for a type without one, the procedural model stays.
+//   traffic keeps its plain colour; with the plan's `livery`, M9, every aircraft but the chosen one): the same colours (aircraft/liveries.js: liveryPaint) as the procedural models' zones. Its
+//   shadows stay in its procedural model, in a second mesh, so a shadow never costs a model's triangles. The detailed aircraft draws its type's L2 model. Until a model loads, and for a type without one, the procedural model stays.
 // - Picking: a ray from the inverse projection through the meshes; a hit names the aircraft, a shadow names nothing.
 // - Context loss: MapLibre 6.16 removes its custom layers when it loses the context (its style's destroy() calls
 //   onRemove, then the map fires `webglcontextlost`), and the engine adds the layer again once the style is back, so
@@ -619,7 +617,7 @@ export function createAircraft3dLayer({
   // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
   const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
     () => createModelMaterial(three, { tier, frame: modelFrame(model), textures: sharedLiveryTextures(),
-      uniforms: modelUniforms, type: model.code, spec, appGear: modelHasAppGear(model),
+      uniforms: modelUniforms, type: model.code, spec,
       parts: modelPartsTexture(three, model) }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
@@ -1034,7 +1032,7 @@ export function createAircraft3dLayer({
   function heldOf(key, spec) {
     const model = instancedModel(key, spec, 'procedural');
     if (model !== null) {
-      const geometry = instancedModelGeometry(three, model, spec, key);
+      const geometry = instancedModelGeometry(three, model);
       // HOTFIX-3D: the type's one livery material, kept when its level changes (its program with it).
       return { geometry, triangles: triangleCount(geometry), level: 'l1', material: liveryMaterialOf(model, spec), model };
     }

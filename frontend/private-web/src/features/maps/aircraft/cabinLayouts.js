@@ -389,7 +389,8 @@ export const CABIN_LAYOUTS = deepFreeze({
       b767Deck.hold('C3', 'L', 41.8, [0.97, 1.19]),
     ],
     windows: [b767Deck.windows(WINDOWS.boeingWide, [[7, 45.8]])],
-    registration: registration(6.2, 0.55, 0.55),
+    // Over the last windows, ahead of the tailplane, which hides the tail cone from above.
+    registration: registration(12.5, 0.55, 1.3),
   },
   B772: b777({ stations: [7.08, 17.49, 36.66, 49.61], holds: [12.23, 40.94, 46.09], lastWindowM: 48.6, fromTailM: 12.1 }),
   B77W: b777({ stations: [7.07, 17.48, 32.83, 46.81, 59.75], holds: [12.22, 51.09, 56.23], lastWindowM: 58.7, fromTailM: 12.1 }),
@@ -488,7 +489,7 @@ export const CABIN_LAYOUTS = deepFreeze({
     registration: registration(1.7, 0.3, 0.1),
   },
   // The Challenger 350 (estimated): the door ahead on the left, an overwing exit on the right, the baggage door aft;
-  // the registration under the engines.
+  // the registration between the last window and the engines.
   CL35: {
     source: ESTIMATED,
     doors: [
@@ -497,7 +498,7 @@ export const CABIN_LAYOUTS = deepFreeze({
       challengerDeck.door('C1', 'L', 'cargo', 15.4, [0.66, 0.79], 0.4),
     ],
     windows: [challengerDeck.windows(WINDOWS.challenger, [[4.6, 11.92]])],
-    registration: registration(4, 0.3, -0.3),
+    registration: registration(8.09, 0.27, 0.12),
   },
   // The G550 (estimated): the door ahead on the left, an overwing exit on the right in the place of the fifth window
   // (its own window keeps the row's pace), the baggage door aft on the left;

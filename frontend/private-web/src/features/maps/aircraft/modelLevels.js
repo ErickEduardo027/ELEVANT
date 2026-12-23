@@ -1,12 +1,12 @@
 // Which model draws an aircraft (PR M5): the levels of detail of the 3D layer. Pure.
 //
 // - Far: the procedural model of its type (aircraft/aircraftGeometry.js), instanced, a few thousand triangles.
-// - Near and on the stands: the type's L1 model (public/models/aircraft/<ICAO>/l1.gltf), instanced as well, in its
+// - Near and on the stands: the type's L1 model (public/models/aircraft/<ICAO>/, or drawn by code: codeModels.js), instanced as well, in its
 //   airline's livery (aircraft/liveryMaterial.js), once the type's aircraft are drawn at least L1_MIN_PX long on
 //   screen: up close, which is where the stands and the aircraft taxiing near them are seen.
-// - The followed or chosen aircraft drawn in detail (CN-30): the type's L2 model with the app's gear and lights.
-// A type without a model (B763 among them, and every generic airframe) keeps its procedural model at every level, and
-// so does a type whose model has not loaded yet.
+// - The followed or chosen aircraft drawn in detail (CN-30): the type's L2 model, with its own gear and lights.
+// A type without a model (every generic airframe) keeps its procedural model at every level, and so does a type whose
+// model has not loaded yet.
 
 /** From this length on screen (CSS pixels) a type's aircraft are drawn with its L1 model. */
 export const L1_MIN_PX = 56;

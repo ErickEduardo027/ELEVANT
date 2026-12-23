@@ -48,12 +48,6 @@ export const MODEL_SURFACES = Object.freeze({
   fan: Object.freeze({ roughness: 0.4, metalness: 0.7, color: '#3a3f45' }),
 });
 
-/**
- * The zone (_DETAIL w) of the app's gear's chrome pistons (modelAircraft.js: instancedModelGeometry), a metal surface
- * that folds away with the gear (VERTEX_BODY): beyond the contract's zones (ZONE_HINT), so no model's file has it.
- */
-export const APP_GEAR_CHROME_ZONE = 255;
-
 // The class of each surface in the shader (occSurface): the contract's _DETAIL z, in its order.
 const SURFACE_CLASS = SURFACE;
 const SURFACE_NAMES = Object.keys(SURFACE).sort((a, b) => SURFACE[a] - SURFACE[b]);
@@ -612,7 +606,6 @@ attribute vec4 occMisc;
 
 const VERTEX_HEAD = `${MODEL_ATTRIBUTES_GLSL}
 uniform float liveryEnabled;
-uniform float occAppGear;
 uniform vec3 occEye;
 varying vec3 vLiveryPos;
 varying float vLiveryIndex;
@@ -621,21 +614,16 @@ varying float vLiveryRegistration;
 varying float vOccFaceX;
 ${PARTS_GLSL}`;
 
-// The app's own gear (merged into a model whose manifest entry says gear "app": `occAppGear` 1), rigid gear and tyre
-// surfaces and its chrome pistons (metal of the zone APP_GEAR_CHROME_ZONE), folds to a point while its instance's gear
-// is up: its triangles draw nothing. A material without a frame
-// (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y) takes its pose
-// (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by occMisc), after the
-// livery read its place, so the paint moves with the part; the normal took the same pose at <beginnormal_vertex>.
+// A material without a frame (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y)
+// takes its pose (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by
+// occMisc), after the livery read its place, so the paint moves with the part; the normal took the same pose at
+// <beginnormal_vertex>.
 const VERTEX_BODY = `
 vLiveryPos = transformed;
 vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;
 vOccDetail = _detail;
 vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;
 vOccFaceX = objectNormal.x;
-if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${f(SURFACE.gear - 0.5)}
-  && _detail.z < ${f(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${f(SURFACE.metal)}) < 0.5
-  && _detail.w > ${f(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);
 ${PARTS_BEGIN_GLSL}`;
 
 // Modelos 3D v2: three puts the eye at the origin of the view (vViewPosition = − mvPosition), but the layer's camera
@@ -929,8 +917,7 @@ export function createModelUniforms(three) {
  * by the class of its surface (`_detail.z`, MODEL_SURFACES), so the L2 models need no glass or dark meshes of their
  * own. With a `frame` (liveryFrame, or modelContract.js: liveryFrameOf of the file's extras) its paint wears the
  * livery of the shared `textures` (createLiveryTextures) per instance by its `occLivery` attribute, −1 keeping the
- * instance colour (MODEL_ATTRIBUTES_GLSL). `appGear` true for a model whose manifest entry says gear "app": the app's
- * gear merged into it (rigid gear and tyre surfaces) folds away while an instance's gear is up (`occState.x` < 0.5).
+ * instance colour (MODEL_ATTRIBUTES_GLSL).
  * `uniforms` the layer's shared ones (createModelUniforms; else the material's own). Lambert is not tone mapped:
  * without a specular term nothing balances Neutral's toe, so it keeps the colours the lights were calibrated for, as
  * the procedural models do. PR 3: the paint of a `type` with a cabin (cabinPaint.js) paints its row of the shared
@@ -942,7 +929,7 @@ export function createModelUniforms(three) {
  * moves). Same chain, same program: no draw call and no program more.
  */
 export function createModelMaterial(three, { tier = 'pbr', frame = null, textures = null, uniforms = null, type = null,
-  spec = null, cabinWindows = true, appGear = false, parts = null } = {}) {
+  spec = null, cabinWindows = true, parts = null } = {}) {
   if (!SHADING_TIERS.includes(tier)) throw new RangeError(`No shading tier ${String(tier)}`);
   const look = MODEL_SURFACES.paint;
   const livery = frame != null;
@@ -958,7 +945,6 @@ export function createModelMaterial(three, { tier = 'pbr', frame = null, texture
     liveryHasAtlas: { value: textures?.atlas ? 1 : 0 },
     liveryRows: { value: textures?.rows ?? 1 },
     liveryEnabled: { value: livery ? 1 : 0 },
-    occAppGear: { value: appGear ? 1 : 0 },
     occParts: { value: parts ?? emptyParts(three) },
     occRegistrationAtlas: { value: textures?.registrations?.texture ?? textures?.palette ?? null },
     ...cabinUniforms({ type: livery ? type : null, frame: livery ? frame : null, spec, texture: textures?.cabin ?? null,
