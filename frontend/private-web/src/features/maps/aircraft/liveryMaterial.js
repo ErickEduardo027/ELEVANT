@@ -311,7 +311,7 @@ export function liveryFrame(positions, spec, index = null) {
  * (the high wing of a turboprop) would hide it from the side (QA of 2026-11-28: the ATR 72's name behind its
  * propeller): then it starts ahead of that nacelle and ends before the cockpit, smaller if it must.
  */
-function namePlace({ yMin, length, axisZ, radius }, engines) {
+export function namePlace({ yMin, length, axisZ, radius }, engines) {
   const aspect = LIVERY_ATLAS.nameWidth / LIVERY_ATLAS.rowHeight;
   const z0 = axisZ + NAME_PLACE.bottomC * radius;
   let height = Math.min(NAME_PLACE.heightC * radius, NAME_PLACE.maxHeightM);
@@ -335,7 +335,7 @@ export const MARK_PLACE = Object.freeze({ chord: 0.9, accentGap: 0.03, tipGap: 0
  * Avianca's white) does not vanish on it, and inside the fin's chord at both its bottom and its top, so the swept
  * leading edge does not cut it. `chordAt(z)` the fin's `[aft, fore]` at a height, or null. Answers `{ y, z, width }`.
  */
-function finMark(chordAt, root, finRoot, finHeight) {
+export function finMark(chordAt, root, finRoot, finHeight) {
   const ratio = LIVERY_ATLAS.rowHeight / LIVERY_ATLAS.markWidth;
   const low = finRoot + (LIVERY_BANDS.accentV + MARK_PLACE.accentGap) * finHeight;
   const high = finRoot + (1 - MARK_PLACE.tipGap) * finHeight;

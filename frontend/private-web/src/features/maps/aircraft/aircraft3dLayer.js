@@ -4,6 +4,7 @@ import { buildDetailedAircraft, nextBlinkInMs } from './aircraftDetail';
 import { buildAircraftGeometry, triangleCount, withLiveryZones } from './aircraftGeometry';
 import { cabinLightLevel } from './cabinPaint';
 import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
+import { createCodeModels, withCodeModels } from './codeModels';
 import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
 import {
@@ -463,7 +464,8 @@ export function createAircraft3dLayer({
   createCanvas = documentCanvas, loadImage = loadSameOriginImage, theme = 'dark', onSpritesFailedChange,
   createSprites = createTrafficSprites, createLabels = createTrafficLabels,
   pixelRatio = () => globalThis.devicePixelRatio ?? 1, fonts = globalThis.document?.fonts ?? null,
-  createModels = onLoad => (typeof three?.GLTFLoader === 'function' ? createGltfModels({ three, onLoad }) : null),
+  createModels = onLoad => (typeof three?.GLTFLoader === 'function'
+    ? withCodeModels(createGltfModels({ three, onLoad }), createCodeModels({ three, onLoad })) : null),
   checkShaderErrors = shaderErrorChecks(), idle = scheduleIdle, onDrawnChange, onTagBoxes,
 } = {}) {
   if (three == null) throw new TypeError('The 3D aircraft layer needs the parts of three');
