@@ -2,7 +2,7 @@
   "name": "Cessna 172",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 8.28,
     "spanM": 11,
@@ -14,16 +14,16 @@
   "lights": 8,
   "files": {
     "l1": {
-      "file": "l1.d6047c1769db.glb",
-      "bytes": 384264,
-      "sha256": "d6047c1769db816f8d060d4c526601566fe4e09c7c6c5123d172a5ab8ad212cf",
+      "file": "l1.904f57f17d3e.glb",
+      "bytes": 384260,
+      "sha256": "904f57f17d3e4097e916b1ed442fbb8d9deb80299ebe556278630eef17801b8a",
       "triangles": 19992,
       "vertices": 16348
     },
     "l2": {
-      "file": "l2.921e30244604.glb",
-      "bytes": 575572,
-      "sha256": "921e30244604f8588e920323ef81c0059553741eb9e5b9822dc8e154f4f4d79b",
+      "file": "l2.fef71f035950.glb",
+      "bytes": 575568,
+      "sha256": "fef71f0359502051ae118fe37a14eacd9971b0fbd4900a445b6811c5f94ad235",
       "triangles": 30346,
       "vertices": 24422,
       "primitives": 1
@@ -53,7 +53,7 @@
       "licence": "GPL-2.0-only",
       "authors": [
         "David Megginson: el modelo original",
-        "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp) y dg-505: equipo c172p (c172p-set.xml)",
+        "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp), Jonathan Schellhase (dg-505), Tuomas Kuosmanen (tigert), Anders Gidenstam (AndersG), Waldo Kitty (wkitty42), algefaen, Horacio, D-ECHO, Jarl Arntzen (jarlarntzen), Benedikt Hallinger, Sascha Reißner y Josh Davidson: equipo c172p (c172p-set.xml)",
         "Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)"
       ],
       "upstream": "la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)"

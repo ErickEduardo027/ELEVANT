@@ -16,34 +16,36 @@ Modelo 3D del B350 (Beechcraft King Air 350) para los mapas del OCC de ELEVANT (
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 6 piezas excluidas por la receta (4880 triángulos): Circle.005, Cube.002, LHFastprop, LHSlowprop, RHFastprop, RHSlowprop.
-- 2026-12-19: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (6804 triángulos): interior (2 piezas).
-- 2026-12-19: Quitadas 3 piezas dentro del fuselaje, que no se ven desde fuera (4400 triángulos): Circle.000, Circle.001, Circle.003.
-- 2026-12-19: Quitados 9 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Escalado todo el modelo ×1,0075 (forma, partes y luces por igual) para que mida los 14,22 m de largo del tipo: la fuente mide 14,11 m.
-- 2026-12-19: El ala del modelo, escalado al largo del tipo, mide más que la envergadura del King Air 350 (17,65 m). Envergadura de 18,12 a 17,65 m: lo que queda a más de 3,35 m del eje se estira ×0,9586 hacia fuera, con sus partes y luces.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 2 puertas de la cabina.
-- 2026-12-19: 10 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 2 piezas que FlightGear deja quietas se mueven con la parte de otra, a la que pertenecen: FlapstripsLeft con FlapsLeft, FlapstripsRight con FlapsRight.
-- 2026-12-19: Añadida una animación que la fuente no tiene: las compuertas abiertas del tren de morro (GearDoorFront.Open1 y .Open2) suben 0,5 m dentro del morro al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las cerradas con un select al 10 %.
-- 2026-12-19: Añadida una animación que la fuente no tiene: las compuertas cerradas del tren de morro (GearsDoorFront.Closed) quedan 0,35 m dentro del morro con el tren abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido.
-- 2026-12-19: Añadida una animación que la fuente no tiene: las compuertas abiertas del tren principal izquierdo (GearDoorLeft.Open1 y .Open2) suben 0,4 m dentro de su góndola al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las cerradas con un select al 10 %.
-- 2026-12-19: Añadida una animación que la fuente no tiene: las compuertas cerradas del tren principal izquierdo (GearsDoorLeft.Closed) quedan 0,3 m dentro de su góndola con el tren abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido.
-- 2026-12-19: Añadida una animación que la fuente no tiene: las compuertas abiertas del tren principal derecho (GearDoorRight.Open1 y .Open2) suben 0,4 m dentro de su góndola al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las cerradas con un select al 10 %.
-- 2026-12-19: Añadida una animación que la fuente no tiene: las compuertas cerradas del tren principal derecho (GearsDoorRight.Closed) quedan 0,3 m dentro de su góndola con el tren abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido.
-- 2026-12-19: 10 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 0,80 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 19 975 triángulos en una sola primitiva, con un error de 0,4 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-23: Quitadas 6 piezas excluidas por la receta (4880 triángulos): Circle.005, Cube.002, LHFastprop, LHSlowprop, RHFastprop, RHSlowprop.
+- 2026-12-23: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (6804 triángulos): interior (2 piezas).
+- 2026-12-23: Quitadas 3 piezas dentro del fuselaje, que no se ven desde fuera (4400 triángulos): Circle.000, Circle.001, Circle.003.
+- 2026-12-23: Quitados 9 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-23: Escalado todo el modelo ×1,0075 (forma, partes y luces por igual) para que mida los 14,22 m de largo del tipo: la fuente mide 14,11 m.
+- 2026-12-23: El ala del modelo, escalado al largo del tipo, mide más que la envergadura del King Air 350 (17,65 m). Envergadura de 18,12 a 17,65 m: lo que queda a más de 3,35 m del eje se estira ×0,9586 hacia fuera, con sus partes y luces.
+- 2026-12-23: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-23: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 2 puertas de la cabina.
+- 2026-12-23: 10 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-23: 2 piezas que FlightGear deja quietas se mueven con la parte de otra, a la que pertenecen: FlapstripsLeft con FlapsLeft, FlapstripsRight con FlapsRight.
+- 2026-12-23: Añadida una animación que la fuente no tiene: las compuertas abiertas del tren de morro (GearDoorFront.Open1 y .Open2) suben 0,5 m dentro del morro al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las cerradas con un select al 10 %.
+- 2026-12-23: Añadida una animación que la fuente no tiene: las compuertas cerradas del tren de morro (GearsDoorFront.Closed) quedan 0,35 m dentro del morro con el tren abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido.
+- 2026-12-23: Añadida una animación que la fuente no tiene: las compuertas abiertas del tren principal izquierdo (GearDoorLeft.Open1 y .Open2) suben 0,4 m dentro de su góndola al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las cerradas con un select al 10 %.
+- 2026-12-23: Añadida una animación que la fuente no tiene: las compuertas cerradas del tren principal izquierdo (GearsDoorLeft.Closed) quedan 0,3 m dentro de su góndola con el tren abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido.
+- 2026-12-23: Añadida una animación que la fuente no tiene: las compuertas abiertas del tren principal derecho (GearDoorRight.Open1 y .Open2) suben 0,4 m dentro de su góndola al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las cerradas con un select al 10 %.
+- 2026-12-23: Añadida una animación que la fuente no tiene: las compuertas cerradas del tren principal derecho (GearsDoorRight.Closed) quedan 0,3 m dentro de su góndola con el tren abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido.
+- 2026-12-23: Sin oclusión precalculada en VertStab y Rudder: con tan pocos vértices, los del pie, dentro del fuselaje, oscurecían la pieza entera.
+- 2026-12-23: El nombre de la aerolínea se pinta en otro sitio del que mide la app: sobre las ventanillas, más pequeño, en vez de detrás de ellas.
+- 2026-12-23: 10 luces colocadas.
+- 2026-12-23: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-23: Oclusión ambiental horneada en cada vértice (rayos de 0,80 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-23: Nivel l1 simplificado a 19 975 triángulos en una sola primitiva, con un error de 0,4 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-23: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 98 en las fuentes, 87 en el modelo.
 - Triángulos de las piezas en las fuentes: 64 253.
-- `l2.422698d4ecd3.glb` (l2): 48 160 triángulos, 36 435 vértices, 876 260 bytes.
-- `l1.afcb6b801c73.glb` (l1): 19 975 triángulos, 15 204 vértices, 367 472 bytes.
+- `l2.08372a170d11.glb` (l2): 48 160 triángulos, 36 435 vértices, 876 252 bytes.
+- `l1.3eed8537bb39.glb` (l1): 19 975 triángulos, 15 236 vértices, 367 980 bytes.
 
 ## Lo que dibuja la app
 

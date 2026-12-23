@@ -2,7 +2,7 @@
   "name": "Gulfstream V",
   "proxy": true,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 29.39,
     "spanM": 28.5,
@@ -14,9 +14,9 @@
   "lights": 8,
   "files": {
     "l1": {
-      "file": "l1.147062954e03.glb",
+      "file": "l1.602f7c39c165.glb",
       "bytes": 399224,
-      "sha256": "147062954e036088af24ecddbcba06913c240b62ca46cd9f37765ff015795502",
+      "sha256": "602f7c39c1657e00a3489e86b68283598c30e9b91a03f6f7b3033f3a77861650",
       "triangles": 14352,
       "vertices": 19272
     }

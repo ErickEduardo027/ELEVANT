@@ -371,7 +371,7 @@
       "spinParts": 2
     },
     "A332": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
         "heightM": 17.54,
         "lengthM": 58.82,
@@ -460,7 +460,7 @@
       "spinParts": 2
     },
     "A333": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
         "heightM": 16.95,
         "lengthM": 63.66,
@@ -549,7 +549,7 @@
       "spinParts": 2
     },
     "A339": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
         "heightM": 16.95,
         "lengthM": 63.66,
@@ -672,7 +672,7 @@
       "spinParts": 2
     },
     "A359": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
         "heightM": 17.77,
         "lengthM": 67.02,
@@ -740,7 +740,7 @@
       "spinParts": 2
     },
     "A388": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 24.07,
         "lengthM": 72.72,
@@ -748,16 +748,16 @@
       },
       "files": {
         "l1": {
-          "bytes": 407596,
-          "file": "l1.8064bc952b4b.glb",
-          "sha256": "8064bc952b4b742d4c9b90bffb1cfed785fca6b0ff792bbe940ce938c32f6e57",
+          "bytes": 407792,
+          "file": "l1.5b4144a491f7.glb",
+          "sha256": "5b4144a491f735254d874160b23912feeb0a7f0d3857e0f406d47c08e4f8cd98",
           "triangles": 16346,
           "vertices": 18193
         }
       },
       "gear": "model",
       "licence": "GPL-2.0-or-later",
-      "lights": 12,
+      "lights": 14,
       "name": "Airbus A380-800",
       "parts": 63,
       "proxy": false,
@@ -813,7 +813,7 @@
       "spinParts": 4
     },
     "AS50": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
         "heightM": 3.33,
         "lengthM": 12.94,
@@ -931,7 +931,7 @@
       "spinParts": 2
     },
     "B350": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 4.63,
         "lengthM": 14.22,
@@ -939,17 +939,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 367472,
-          "file": "l1.afcb6b801c73.glb",
-          "sha256": "afcb6b801c739468e072cdd5df48d7936e2d3180dcd725db60b92c8d2b180576",
+          "bytes": 367980,
+          "file": "l1.3eed8537bb39.glb",
+          "sha256": "3eed8537bb39d68638ba29f9cb69ab047ebf806a19175c36f042ed4ba182aaa4",
           "triangles": 19975,
-          "vertices": 15204
+          "vertices": 15236
         },
         "l2": {
-          "bytes": 876260,
-          "file": "l2.422698d4ecd3.glb",
+          "bytes": 876252,
+          "file": "l2.08372a170d11.glb",
           "primitives": 1,
-          "sha256": "422698d4ecd38c7f896d9849feee249c287004910bde8e5dae820d98c8340dd5",
+          "sha256": "08372a170d11a65903a565aeda49116b920d238ad79a0a33d0928e1eedfec5ce",
           "triangles": 48160,
           "vertices": 36435
         }
@@ -1370,7 +1370,7 @@
       "spinParts": 2
     },
     "B744": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 19.44,
         "lengthM": 70.66,
@@ -1378,19 +1378,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 407736,
-          "file": "l1.a2d1f7f3f3f6.glb",
-          "sha256": "a2d1f7f3f3f6a5a2186745f31379f1e05ab50de5c1cc9623454f7cd98d152689",
-          "triangles": 19991,
-          "vertices": 16988
+          "bytes": 408164,
+          "file": "l1.0b424c90d89c.glb",
+          "sha256": "0b424c90d89cdcd94a81ed4b0ae297c17eb7216ab939f75539d0c86dc0c55170",
+          "triangles": 19993,
+          "vertices": 17014
         },
         "l2": {
-          "bytes": 477380,
-          "file": "l2.77368ca27184.glb",
+          "bytes": 478356,
+          "file": "l2.3dc62f40e025.glb",
           "primitives": 1,
-          "sha256": "77368ca27184e6d6f277cc629127161818fb014da83830ebe7b1cff96f917ab2",
-          "triangles": 24050,
-          "vertices": 19820
+          "sha256": "3dc62f40e0254b86ad8ec9c21089b4f6ffe3d9cb90ad373a329ba3a270ecb74e",
+          "triangles": 24090,
+          "vertices": 19866
         }
       },
       "gear": "model",
@@ -1488,7 +1488,7 @@
       "spinParts": 4
     },
     "B772": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 17.77,
         "lengthM": 63.73,
@@ -1496,19 +1496,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 410948,
-          "file": "l1.89370e08064d.glb",
-          "sha256": "89370e08064d3793ddaa83706669be98b9be4e94fdb0dd866307daba7fe1f293",
-          "triangles": 16390,
-          "vertices": 18254
+          "bytes": 411260,
+          "file": "l1.3748866e8e55.glb",
+          "sha256": "3748866e8e55ea306ebcfcc5b7484bb3fbbb231912d75fdf3edabc534e6bbafc",
+          "triangles": 16399,
+          "vertices": 18270
         },
         "l2": {
-          "bytes": 2827072,
-          "file": "l2.46ad780ba23b.glb",
+          "bytes": 2827696,
+          "file": "l2.a434cfd5b402.glb",
           "primitives": 2,
-          "sha256": "46ad780ba23b61380c21a16ba2599e2846802b4cecdc4ad4c7a42e27fe622e69",
-          "triangles": 129705,
-          "vertices": 126729
+          "sha256": "a434cfd5b4029987e42c729e78a6139acb2ad91f912890cef8c2ced8c0124068",
+          "triangles": 129878,
+          "vertices": 126703
         }
       },
       "gear": "model",
@@ -1543,7 +1543,7 @@
       "spinParts": 4
     },
     "B77W": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 17.75,
         "lengthM": 73.86,
@@ -1551,19 +1551,19 @@
       },
       "files": {
         "l1": {
-          "bytes": 408928,
-          "file": "l1.d5756b67fca0.glb",
-          "sha256": "d5756b67fca0fe3aad55ac59f712e15ba23b52c931e95f8ca62d8f01e4142b76",
-          "triangles": 16317,
-          "vertices": 18163
+          "bytes": 409796,
+          "file": "l1.4b2fc437ba88.glb",
+          "sha256": "4b2fc437ba883645a826a96bb592ce3038e972589d364adc880d02974d31b813",
+          "triangles": 16358,
+          "vertices": 18202
         },
         "l2": {
-          "bytes": 2824420,
-          "file": "l2.3377806e2f80.glb",
+          "bytes": 2827212,
+          "file": "l2.26973458866b.glb",
           "primitives": 2,
-          "sha256": "3377806e2f803d75a813e3f7fb6cec532a83fd79fd9084cc1de7a8d76602fac3",
-          "triangles": 128468,
-          "vertices": 127035
+          "sha256": "26973458866b97c8750038a94494f2f4b1924034fe5cadcd1d8a868a04050c52",
+          "triangles": 128604,
+          "vertices": 127159
         }
       },
       "gear": "model",
@@ -1598,7 +1598,7 @@
       "spinParts": 4
     },
     "B788": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 17.03,
         "lengthM": 56.97,
@@ -1606,17 +1606,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 405556,
-          "file": "l1.eee0e88c634b.glb",
-          "sha256": "eee0e88c634b3c166e4e6ef99496bba3960d3b855539bdedfd176063aebc8e3e",
-          "triangles": 18279,
-          "vertices": 17701
+          "bytes": 405744,
+          "file": "l1.60aefb56355d.glb",
+          "sha256": "60aefb56355de27f7d95d06709e6896013118613603a7691db1c7aee2737b5f7",
+          "triangles": 18281,
+          "vertices": 17712
         },
         "l2": {
           "bytes": 2598184,
-          "file": "l2.9189beff7489.glb",
+          "file": "l2.5e968cef7fcd.glb",
           "primitives": 2,
-          "sha256": "9189beff74890aa60ae17f7600bd98abc96f4effecf2b5191c1238fa2f64553b",
+          "sha256": "5e968cef7fcd871c7035e91bad70c2ddca69d544dfb3f9eceff69ce25a9fcb19",
           "triangles": 121252,
           "vertices": 116084
         }
@@ -1676,7 +1676,7 @@
       "spinParts": 2
     },
     "B789": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 17.03,
         "lengthM": 62.75,
@@ -1684,17 +1684,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 405292,
-          "file": "l1.a205be29cfcf.glb",
-          "sha256": "a205be29cfcf12877097ad139c142ef173c63703e72e758cf7fa38e381e39402",
-          "triangles": 18245,
-          "vertices": 17697
+          "bytes": 405864,
+          "file": "l1.9bd0ca726360.glb",
+          "sha256": "9bd0ca7263604fe7860179058936c9bb16c9f9b58a0fefe30fff299f51dd3b2c",
+          "triangles": 18274,
+          "vertices": 17722
         },
         "l2": {
           "bytes": 2610560,
-          "file": "l2.c386b2690665.glb",
+          "file": "l2.0eb67c350ee9.glb",
           "primitives": 2,
-          "sha256": "c386b2690665bfedeaf9bb3db401b2bc9e9e293f42d6618108d757901827ebe6",
+          "sha256": "0eb67c350ee9a9eaa973618715211884250a4344f81a4417b5fcc186ca7a245d",
           "triangles": 121802,
           "vertices": 116651
         }
@@ -1816,7 +1816,7 @@
       "spinParts": 2
     },
     "C172": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 2.71,
         "lengthM": 8.28,
@@ -1824,17 +1824,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 384264,
-          "file": "l1.d6047c1769db.glb",
-          "sha256": "d6047c1769db816f8d060d4c526601566fe4e09c7c6c5123d172a5ab8ad212cf",
+          "bytes": 384260,
+          "file": "l1.904f57f17d3e.glb",
+          "sha256": "904f57f17d3e4097e916b1ed442fbb8d9deb80299ebe556278630eef17801b8a",
           "triangles": 19992,
           "vertices": 16348
         },
         "l2": {
-          "bytes": 575572,
-          "file": "l2.921e30244604.glb",
+          "bytes": 575568,
+          "file": "l2.fef71f035950.glb",
           "primitives": 1,
-          "sha256": "921e30244604f8588e920323ef81c0059553741eb9e5b9822dc8e154f4f4d79b",
+          "sha256": "fef71f0359502051ae118fe37a14eacd9971b0fbd4900a445b6811c5f94ad235",
           "triangles": 30346,
           "vertices": 24422
         }
@@ -1849,7 +1849,7 @@
         {
           "authors": [
             "David Megginson: el modelo original",
-            "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp) y dg-505: equipo c172p (c172p-set.xml)",
+            "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp), Jonathan Schellhase (dg-505), Tuomas Kuosmanen (tigert), Anders Gidenstam (AndersG), Waldo Kitty (wkitty42), algefaen, Horacio, D-ECHO, Jarl Arntzen (jarlarntzen), Benedikt Hallinger, Sascha Reißner y Josh Davidson: equipo c172p (c172p-set.xml)",
             "Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)"
           ],
           "commit": "66ae50bd092ab2487caea3f53fbee7640920cdb9",
@@ -2164,7 +2164,7 @@
       "spinParts": 2
     },
     "EC35": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
         "heightM": 3.98,
         "lengthM": 12.16,
@@ -2224,7 +2224,7 @@
       "spinParts": 3
     },
     "GLF5": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 7.66,
         "lengthM": 29.39,
@@ -2233,8 +2233,8 @@
       "files": {
         "l1": {
           "bytes": 399224,
-          "file": "l1.147062954e03.glb",
-          "sha256": "147062954e036088af24ecddbcba06913c240b62ca46cd9f37765ff015795502",
+          "file": "l1.602f7c39c165.glb",
+          "sha256": "602f7c39c1657e00a3489e86b68283598c30e9b91a03f6f7b3033f3a77861650",
           "triangles": 14352,
           "vertices": 19272
         }
@@ -2285,5 +2285,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 57183216
+  "totalBytes": 57190664
 }

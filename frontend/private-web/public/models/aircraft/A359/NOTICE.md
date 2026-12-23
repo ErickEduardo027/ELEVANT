@@ -16,25 +16,25 @@ Modelo 3D del A359 (Airbus A350-900) para los mapas del OCC de ELEVANT (AVIAM). 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitada 1 pieza excluida por la receta (68 triángulos): Cube.007.
-- 2026-12-19: Quitados 12 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 58 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Quitada la luz de navegación izquierda repetida 10 m por encima de la punta del ala (la fuente Rembrandt de light-red.xml).
-- 2026-12-19: Quitada la luz de navegación derecha repetida 10 m por encima de la punta del ala (la fuente Rembrandt de light-green.xml).
-- 2026-12-19: Quitada una luz de navegación bajo el suelo (la fuente Rembrandt del beacon inferior, volteado).
-- 2026-12-19: Quitada una luz de navegación dentro del fuselaje (la fuente Rembrandt del beacon superior, volteado).
-- 2026-12-19: Quitada la luz de navegación repetida sobre la luz del logotipo izquierda.
-- 2026-12-19: Quitada la luz de navegación repetida sobre la luz del logotipo derecha.
-- 2026-12-19: Quitada la luz de navegación repetida sobre la luz de ala izquierda.
-- 2026-12-19: Quitada la luz de navegación repetida sobre la luz de ala derecha.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
-- 2026-12-19: 45 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 13 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 2,98 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 16 959 triángulos en una sola primitiva, sin 6 piezas pequeñas (388 triángulos), con un error de 12,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
+- 2026-12-22: Quitada 1 pieza excluida por la receta (68 triángulos): Cube.007.
+- 2026-12-22: Quitados 12 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-22: Quitados 58 triángulos repetidos de las piezas que quedan.
+- 2026-12-22: Quitada la luz de navegación izquierda repetida 10 m por encima de la punta del ala (la fuente Rembrandt de light-red.xml).
+- 2026-12-22: Quitada la luz de navegación derecha repetida 10 m por encima de la punta del ala (la fuente Rembrandt de light-green.xml).
+- 2026-12-22: Quitada una luz de navegación bajo el suelo (la fuente Rembrandt del beacon inferior, volteado).
+- 2026-12-22: Quitada una luz de navegación dentro del fuselaje (la fuente Rembrandt del beacon superior, volteado).
+- 2026-12-22: Quitada la luz de navegación repetida sobre la luz del logotipo izquierda.
+- 2026-12-22: Quitada la luz de navegación repetida sobre la luz del logotipo derecha.
+- 2026-12-22: Quitada la luz de navegación repetida sobre la luz de ala izquierda.
+- 2026-12-22: Quitada la luz de navegación repetida sobre la luz de ala derecha.
+- 2026-12-22: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-22: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-22: 45 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-22: 13 luces colocadas.
+- 2026-12-22: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-22: Oclusión ambiental horneada en cada vértice (rayos de 2,98 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-22: Nivel l1 simplificado a 16 959 triángulos en una sola primitiva, sin 6 piezas pequeñas (388 triángulos), con un error de 12,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-22: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 

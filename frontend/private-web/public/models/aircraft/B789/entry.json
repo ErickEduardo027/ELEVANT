@@ -2,7 +2,7 @@
   "name": "Boeing 787-9",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 62.75,
     "spanM": 59.54,
@@ -14,16 +14,16 @@
   "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.a205be29cfcf.glb",
-      "bytes": 405292,
-      "sha256": "a205be29cfcf12877097ad139c142ef173c63703e72e758cf7fa38e381e39402",
-      "triangles": 18245,
-      "vertices": 17697
+      "file": "l1.9bd0ca726360.glb",
+      "bytes": 405864,
+      "sha256": "9bd0ca7263604fe7860179058936c9bb16c9f9b58a0fefe30fff299f51dd3b2c",
+      "triangles": 18274,
+      "vertices": 17722
     },
     "l2": {
-      "file": "l2.c386b2690665.glb",
+      "file": "l2.0eb67c350ee9.glb",
       "bytes": 2610560,
-      "sha256": "c386b2690665bfedeaf9bb3db401b2bc9e9e293f42d6618108d757901827ebe6",
+      "sha256": "0eb67c350ee9a9eaa973618715211884250a4344f81a4417b5fcc186ca7a245d",
       "triangles": 121802,
       "vertices": 116651,
       "primitives": 2

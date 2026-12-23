@@ -499,13 +499,14 @@ export const CABIN_LAYOUTS = deepFreeze({
     windows: [challengerDeck.windows(WINDOWS.challenger, [[4.6, 11.92]])],
     registration: registration(4, 0.3, -0.3),
   },
-  // The G550 (estimated): the door ahead on the left, an overwing exit on the right, the baggage door aft on the left;
+  // The G550 (estimated): the door ahead on the left, an overwing exit on the right in the place of the fifth window
+  // (its own window keeps the row's pace), the baggage door aft on the left;
   // the registration under the engines.
   GLF5: {
     source: ESTIMATED,
     doors: [
       gulfstreamDeck.pax('1L', 'L', 3.5, [0.91, 1.83]),
-      gulfstreamDeck.overwing('E1', 'R', 12.8, SMALL_OVERWING, 0.35),
+      gulfstreamDeck.overwing('E1', 'R', 12, SMALL_OVERWING, 0.35),
       gulfstreamDeck.door('C1', 'L', 'cargo', 20.8, [0.71, 0.86], 0.4),
     ],
     windows: [gulfstreamDeck.windows(WINDOWS.gulfstream, [[5.6, 15.2]])],

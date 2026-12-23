@@ -34,24 +34,24 @@ Es un **modelo sustituto**: el A330-300 de JMaverick16/Airbus_A330 con dos cambi
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Del A350-900 (A350XWB-900.ac) se toma el winglet izquierdo como sharklet del A330-900, ajustado a la punta del ala del A330-300: su raíz, de 2,15 m de cuerda, se lleva a la de 1,89 m de la punta (× 0,879 a lo largo de la cuerda) y se agranda × 1,09 hacia fuera y hacia arriba para los 64 m de envergadura (forma y tamaño estimados).
-- 2026-12-19: Del A350-900 (A350XWB-900.ac) se toma el winglet derecho como sharklet del A330-900, ajustado a la punta del ala del A330-300: su raíz, de 2,15 m de cuerda, se lleva a la de 1,89 m de la punta (× 0,879 a lo largo de la cuerda) y se agranda × 1,09 hacia fuera y hacia arriba para los 64 m de envergadura (forma y tamaño estimados).
-- 2026-12-19: Quitadas 7 piezas excluidas por la receta (1035 triángulos): winglet0, winglet1, fuselage (2 piezas), noseradio, pw.nacelle0_ (2 piezas).
-- 2026-12-19: Quitadas 2 piezas de menos de 4 cm (32 triángulos): fueldumpL, fueldumpR.
-- 2026-12-19: Quitados 14 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: El motor izquierdo (Trent 772B) pasa a Trent 7000: su góndola, toma, fan, cono, reversas y tobera, sin el pilón, se agrandan alrededor del centro del fan (estimado; sin pilones nuevos). Escaladas × 1,21 alrededor de (-9,31; 2,00; -2,47) m, con sus partes: cylinder, fan.cone0, fan0, intake, rr.exhaust, rr.nacelle0, rr.reverser.dl0, rr.reverser.dl0i, rr.reverser.dr0, rr.reverser.dr0i, rr.reverser.ul0, rr.reverser.ul0i, rr.reverser.ur0, rr.reverser.ur0i.
-- 2026-12-19: El motor derecho (Trent 772B) pasa a Trent 7000: su góndola, toma, fan, cono, reversas y tobera, sin el pilón, se agrandan alrededor del centro del fan (estimado; sin pilones nuevos). Escaladas × 1,21 alrededor de (9,31; 2,00; -2,47) m, con sus partes: cylinder, fan.cone1, fan1, intake, rr.exhaust, rr.nacelle1, rr.reverser.dl1, rr.reverser.dl1i, rr.reverser.dr1, rr.reverser.dr1i, rr.reverser.ul1, rr.reverser.ul1i, rr.reverser.ur1, rr.reverser.ur1i.
-- 2026-12-19: Escalado todo el modelo ×1,0097 (forma, partes y luces por igual) para que mida los 63,66 m de largo del tipo: la fuente mide 63,05 m.
-- 2026-12-19: La luz de navegación y el estrobo de la punta del ala izquierda se llevan al borde de ataque del sharklet, donde el A350 tiene los suyos, con un desplazamiento de (-1,05; -1,00; 0,35) m.
-- 2026-12-19: La luz de navegación y el estrobo de la punta del ala derecha se llevan al borde de ataque del sharklet, donde el A350 tiene los suyos, con un desplazamiento de (1,05; -1,00; 0,35) m.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
-- 2026-12-19: 47 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 14 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 2,82 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 17 040 triángulos en una sola primitiva, sin 2 piezas pequeñas (120 triángulos), con un error de 2,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-22: Del A350-900 (A350XWB-900.ac) se toma el winglet izquierdo como sharklet del A330-900, ajustado a la punta del ala del A330-300: su raíz, de 2,15 m de cuerda, se lleva a la de 1,89 m de la punta (× 0,879 a lo largo de la cuerda) y se agranda × 1,09 hacia fuera y hacia arriba para los 64 m de envergadura (forma y tamaño estimados).
+- 2026-12-22: Del A350-900 (A350XWB-900.ac) se toma el winglet derecho como sharklet del A330-900, ajustado a la punta del ala del A330-300: su raíz, de 2,15 m de cuerda, se lleva a la de 1,89 m de la punta (× 0,879 a lo largo de la cuerda) y se agranda × 1,09 hacia fuera y hacia arriba para los 64 m de envergadura (forma y tamaño estimados).
+- 2026-12-22: Quitadas 7 piezas excluidas por la receta (1035 triángulos): winglet0, winglet1, fuselage (2 piezas), noseradio, pw.nacelle0_ (2 piezas).
+- 2026-12-22: Quitadas 2 piezas de menos de 4 cm (32 triángulos): fueldumpL, fueldumpR.
+- 2026-12-22: Quitados 14 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-22: El motor izquierdo (Trent 772B) pasa a Trent 7000: su góndola, toma, fan, cono, reversas y tobera, sin el pilón, se agrandan alrededor del centro del fan (estimado; sin pilones nuevos). Escaladas × 1,21 alrededor de (-9,31; 2,00; -2,47) m, con sus partes: cylinder, fan.cone0, fan0, intake, rr.exhaust, rr.nacelle0, rr.reverser.dl0, rr.reverser.dl0i, rr.reverser.dr0, rr.reverser.dr0i, rr.reverser.ul0, rr.reverser.ul0i, rr.reverser.ur0, rr.reverser.ur0i.
+- 2026-12-22: El motor derecho (Trent 772B) pasa a Trent 7000: su góndola, toma, fan, cono, reversas y tobera, sin el pilón, se agrandan alrededor del centro del fan (estimado; sin pilones nuevos). Escaladas × 1,21 alrededor de (9,31; 2,00; -2,47) m, con sus partes: cylinder, fan.cone1, fan1, intake, rr.exhaust, rr.nacelle1, rr.reverser.dl1, rr.reverser.dl1i, rr.reverser.dr1, rr.reverser.dr1i, rr.reverser.ul1, rr.reverser.ul1i, rr.reverser.ur1, rr.reverser.ur1i.
+- 2026-12-22: Escalado todo el modelo ×1,0097 (forma, partes y luces por igual) para que mida los 63,66 m de largo del tipo: la fuente mide 63,05 m.
+- 2026-12-22: La luz de navegación y el estrobo de la punta del ala izquierda se llevan al borde de ataque del sharklet, donde el A350 tiene los suyos, con un desplazamiento de (-1,05; -1,00; 0,35) m.
+- 2026-12-22: La luz de navegación y el estrobo de la punta del ala derecha se llevan al borde de ataque del sharklet, donde el A350 tiene los suyos, con un desplazamiento de (1,05; -1,00; 0,35) m.
+- 2026-12-22: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-22: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-22: 47 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-22: 14 luces colocadas.
+- 2026-12-22: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-22: Oclusión ambiental horneada en cada vértice (rayos de 2,82 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-22: Nivel l1 simplificado a 17 040 triángulos en una sola primitiva, sin 2 piezas pequeñas (120 triángulos), con un error de 2,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-22: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 

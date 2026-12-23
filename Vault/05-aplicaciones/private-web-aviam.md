@@ -3385,25 +3385,25 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
 | A333 | JMaverick16/Airbus_A330 (A330-300, Trent 772B) | GPL-2.0-only | 16 893 | 31 282 | 1 126 404 | 47 (2 giran) | 14 | 63,66 × 60,63 × 16,95 | modelo | no |
 | A339 | el A333 con el Trent × 1,21 y winglets de FGMEMBERS/A350XWB como sharklets | GPL-2.0-only | 17 040 | 32 486 | 1 145 460 | 47 (2 giran) | 14 | 63,66 × 64,00 × 16,95 | modelo | sí |
 | A359 | FGMEMBERS/A350XWB (con su bogie) | GPL-2.0-or-later | 16 959 | 74 324 | 1 962 620 | 45 (2 giran) | 13 | 67,02 × 64,75 × 17,77 | modelo | no |
-| A388 | FGMEMBERS/A380 (el de FGData, .ac y .3ds) | GPL-2.0-or-later | 16 346 | — | 407 596 | 63 (4 giran) | 12 | 72,72 × 79,45 × 24,07 | modelo | no |
-| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 390 | 129 705 | 3 238 020 | 56 (4 giran) | 18 | 63,73 × 60,05 × 17,77 | modelo | no |
-| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 16 317 | 128 468 | 3 233 348 | 56 (4 giran) | 18 | 73,86 × 64,02 × 17,75 | modelo | no |
-| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 279 | 121 252 | 3 003 740 | 43 (2 giran) | 18 | 56,97 × 59,54 × 17,03 | modelo | no |
-| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 245 | 121 802 | 3 015 852 | 43 (2 giran) | 18 | 62,75 × 59,54 × 17,03 | modelo | no |
-| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 991 | 24 050 | 885 116 | 47 (4 giran) | 16 | 70,66 × 65,16 × 19,44 | modelo | no |
-| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 959 836 | 2 (1 gira) | 8 | 8,28 × 11,00 × 2,71 | modelo (fijo) | no |
-| B350 | FGMEMBERS/KingAir-350 (estado alfa) | GPL-2.0-or-later | 19 975 | 48 160 | 1 243 732 | 10 (2 giran) | 10 | 14,22 × 17,65 × 4,63 | modelo | no |
+| A388 | FGMEMBERS/A380 (el de FGData, .ac y .3ds) | GPL-2.0-or-later | 16 346 | — | 407 792 | 63 (4 giran) | 14 | 72,72 × 79,45 × 24,07 | modelo | no |
+| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 399 | 129 878 | 3 238 956 | 56 (4 giran) | 18 | 63,73 × 60,05 × 17,77 | modelo | no |
+| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 16 358 | 128 604 | 3 237 008 | 56 (4 giran) | 18 | 73,86 × 64,02 × 17,75 | modelo | no |
+| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 281 | 121 252 | 3 003 928 | 43 (2 giran) | 18 | 56,97 × 59,54 × 17,03 | modelo | no |
+| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 274 | 121 802 | 3 016 424 | 43 (2 giran) | 18 | 62,75 × 59,54 × 17,03 | modelo | no |
+| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 993 | 24 090 | 886 520 | 47 (4 giran) | 16 | 70,66 × 65,16 × 19,44 | modelo | no |
+| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 959 828 | 2 (1 gira) | 8 | 8,28 × 11,00 × 2,71 | modelo (fijo) | no |
+| B350 | FGMEMBERS/KingAir-350 (estado alfa) | GPL-2.0-or-later | 19 975 | 48 160 | 1 244 232 | 10 (2 giran) | 10 | 14,22 × 17,65 × 4,63 | modelo | no |
 | GLF5 | FGMEMBERS/GulfstreamG550 (G550) | GPL-2.0-only | 14 352 | — | 399 224 | 13 (4 giran) | 8 | 29,39 × 28,50 × 7,66 | modelo | sí |
 | AS50 | FGMEMBERS/AS350 (FGUK) | GPL-2.0-only | 14 740 | 35 479 | 1 347 440 | 2 (2 giran) | 4 | 12,94 × 10,79 × 3,33 | modelo (patines) | no |
 | EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 940 | 3 (3 giran) | 7 | 12,16 × 10,11 × 3,98 | modelo (patines) | no |
 
-- **Peso.** Los 15 tipos suman 24 006 196 B. El manifiesto pasa de
-  35 782 732 B (24 tipos) a 57 183 216 B (54,53 MiB, 32 tipos) y todo
+- **Peso.** Los 15 tipos suman 24 013 644 B. El manifiesto pasa de
+  35 782 732 B (24 tipos) a 57 190 664 B (54,54 MiB, 32 tipos) y todo
   `public/models` ocupa 55,94 MiB de los 80 MiB. No hizo falta bajar ningún
   héroe.
 - **Comprobación.** `--check-published` reconstruye los 32 tipos con los
   mismos bytes (190 archivos) y `--check-determinism` da dos construcciones
-  idénticas de los 15. Los GLB son los que publicó cada carril.
+  idénticas de los 15.
 - **Tren de la app.** Ningún tipo publicado lo pide ya; el contrato lo sigue
   admitiendo y sus pruebas lo cuelgan de células reales sin su tren.
 - **Laboratorio.** Las hojas de contacto se repitieron con los tres carriles
@@ -3411,13 +3411,22 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
   baja de la hoja de partes sirve sin cambios para los 15.
 - **Pruebas.** 210 archivos y 2 374 pruebas de `scripts/models` y
   `src/features/maps` en verde, y lint. Nada se revisó en una GPU real.
-- **Pendiente al integrar.** La parte delantera del capó del 777 queda gris
-  con góndola de color; los carenados de las ruedas principales del C172 no
-  siguen la librea, y el pie del timón del B350 queda claro.
+- **Corrección del lote (23 de diciembre).** Una revisión del lote entero
+  corrigió nueve tipos: las ventanas de la cabina de mando del 777 y del 747,
+  que eran agujeros; los alerones interiores negros del 747; la parte
+  delantera gris del capó del 777 y del 787; el pie del timón del B350; los
+  carenados de las ruedas del C172; la salida sobre el ala del GLF5; y el
+  nombre de la aerolínea del A388, el B77W, el B350 y el C172, que tapaban
+  puertas o ventanillas. El A388 suma dos luces de aterrizaje en un sitio
+  estimado. Los NOTICE de los 15 tipos llevan ya la fecha real de sus cambios
+  (22 o 23 de diciembre) y el del C172, todos sus autores.
+- **Pendiente del lote.** Las ruedas del tren de ala del A388 bajan de más en
+  tránsito, por la animación de su fuente, y el acento de la deriva del C172
+  hace un diente.
 
 #### Los Airbus de fuselaje ancho
 
-- **Peso.** Los cinco suman 5 763 948 B.
+- **Peso.** Los cinco suman 5 764 144 B.
 - **Procedencia.** La geometría de los A330 es de TheOmegaHangar, publicada
   bajo la GPL en FGMEMBERS/A330-200 y A330-300, que van como fuentes de
   procedencia; el modelo no lleva texturas. El A359 y el winglet que el A339
@@ -3462,8 +3471,9 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
   `scripts/models` y `src/features/maps` en verde y lint de lo tocado.
 - **Pendiente.** Nada se revisó en una GPU real. La piel del ala del A359
   tiene unas abolladuras leves de sombreado junto a los spoilers. El Trent 7000 y los sharklets del A339 son estimados. El A359
-  mide un 4,2 % más de alto y tiene una sola reversa. El A388 no tiene luces
-  de aterrizaje en su fuente y es de pocos polígonos. Las variantes GE y PW
+  mide un 4,2 % más de alto y tiene una sola reversa. Las luces de
+  aterrizaje del A388 son un añadido (su fuente no trae ninguna) y el modelo es
+  de pocos polígonos. Las variantes GE y PW
   del A330 no se construyen. Nada está desplegado.
 
 #### Los Boeing de fuselaje ancho
@@ -3471,7 +3481,7 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
 Cambia el 777 y el 787 equivalentes a v1 por los modelos reales y suma el
 B744, que no estaba en el manifiesto.
 
-- **Peso.** Los 5 tipos suman 13 376 076 B.
+- **Peso.** Los 5 tipos suman 13 382 836 B.
 - **Revisión visual (22 de diciembre).** Corregidas las ventanillas tapadas del
   777 (`tessellate`, en
   [`polygon.mjs`](../../frontend/private-web/scripts/models/lib/polygon.mjs)),
@@ -3511,7 +3521,7 @@ B744, que no estaba en el manifiesto.
 
 #### Aviación general, ejecutivos y helicópteros
 
-Cinco tipos nuevos en el manifiesto: suman 4 866 172 B.
+Cinco tipos nuevos en el manifiesto: suman 4 866 664 B.
 
 - **Aviación general y ejecutivos.** El C172 es el de c172p-team sin
   interior, con tren fijo y la hélice de dos palas que gira. El B350 es el
@@ -3548,8 +3558,8 @@ Cinco tipos nuevos en el manifiesto: suman 4 866 172 B.
   cola del AS50 tomaban el color de otra pieza. El B350 ya no lleva los
   asientos de la cabina. La hoja acerca y recorta los tipos de menos de 20 m.
 - **Pendiente.** Nada se revisó en una GPU real. El fuselaje del GLF5 es el
-  de pocos polígonos de su fuente. El nombre de la aerolínea queda en parte
-  bajo las ventanillas del C172 y del B350.
+  de pocos polígonos de su fuente. El nombre de la aerolínea llega al
+  parabrisas en el EC35.
   El alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar. Las
   cajas de `splits` del AS50 son medidas a mano.
 

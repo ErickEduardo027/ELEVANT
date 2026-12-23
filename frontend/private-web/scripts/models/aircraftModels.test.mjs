@@ -5,12 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
+  AO_OPEN, COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
   MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, ZONE_HINT, assembleManifest, inspectModelGlb, modelExtrasOf,
   modelFolderFiles, readAccessor, readGlb, validateManifest, validateModelExtras,
 } from '../../src/features/maps/aircraft/modelContract.js';
 import { AIRCRAFT_TYPES } from '../../src/features/maps/aircraft/types.js';
 import { readEntries } from './assemble-manifest.mjs';
+import { CHANGE_DATES, changeDateOf } from './build-aircraft-models.mjs';
 import { classify } from './lib/classes.mjs';
 import { DIRECTED_LIGHT_KINDS } from './lib/fglights.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
@@ -55,6 +56,7 @@ function vertices(l) {
         surface: detail[v * 4 + DETAIL_CHANNELS.surface],
         part: detail[v * 4 + DETAIL_CHANNELS.part],
         zone: detail[v * 4 + DETAIL_CHANNELS.zone],
+        ao: detail[v * 4 + DETAIL_CHANNELS.ao],
       });
     }
   }
@@ -268,6 +270,73 @@ describe('vendored aircraft models (contract v2)', () => {
     }
     // The King Air's cabin seats stay out.
     expect(fs.readFileSync(path.join(MODELS, 'B350', 'NOTICE.md'), 'utf8')).toMatch(/Circle\.005|Cube\.002/);
+  });
+
+  it('closes, paints and lights what the review of batch 2 found on its models (23 December)', () => {
+    const of = icao => levels.filter(l => l.icao === icao);
+    const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
+    // The 777's and the 747's cockpit windows were holes: through them the far side of the skin showed. Glass on both
+    // sides of the nose and as far aft as the last side window.
+    for (const [icao, aftM] of [['B772', 2.5], ['B77W', 2.5], ['B744', 7]]) {
+      for (const l of of(icao)) {
+        const nose = l.entry.dims.lengthM / 2;
+        const panes = vertices(l).filter(v => v.surface === SURFACE.glass && v.p[1] > nose - 12.5);
+        for (const side of [-1, 1]) {
+          const own = panes.filter(v => side * v.p[0] > 0.8 && v.p[1] > nose - aftM - 5);
+          expect(own.length, `${icao} ${l.level} ${side}`).toBeGreaterThan(2);
+        }
+      }
+      expect(notice(icao)).toContain('ventanas de la cabina de mando');
+    }
+    // The 747's inner ailerons read as an inside: two black holes in the wings.
+    for (const l of of('B744')) {
+      const wing = vertices(l).filter(v => v.zone === ZONE_HINT.controlSurface && Math.abs(v.p[0]) > 5);
+      expect(wing.length).toBeGreaterThan(50);
+      expect(wing.filter(v => v.surface === SURFACE.dark), l.level).toEqual([]);
+    }
+    // The King Air's rudder and fin, long strips with their ends inside other pieces, were baked black; the rudder is
+    // painted as the fin down to its foot.
+    for (const l of of('B350')) {
+      const { fuselage } = modelExtrasOf(l.json).frame;
+      const foot = vertices(l).filter(v => v.zone === ZONE_HINT.fin && Math.abs(v.p[0]) < 0.15
+        && v.p[1] < fuselage.tailYM + 2.8 && v.p[2] > 2.2 && v.p[2] < 2.6);
+      expect(foot.length, l.level).toBeGreaterThan(5);
+      expect(foot.map(v => v.ao), l.level).toEqual(foot.map(() => AO_OPEN));
+    }
+    // The front of the 777's and the 787's cowls takes the engine's colour, not the wing's grey: every painted vertex
+    // of the lower flanks from the lip back to where the pylon, the gear doors or the strakes begin.
+    for (const [icao, aftM] of [['B772', 2.4], ['B77W', 3.4], ['B788', 1.1], ['B789', 2.8]]) {
+      for (const l of of(icao)) {
+        const engines = modelExtrasOf(l.json).frame.engines;
+        const cowls = vertices(l).filter(({ p, surface, part }) => surface === SURFACE.paint && part === 0 && p[2] < 2
+          && engines.some(({ xM, y1M }) => Math.abs(Math.abs(p[0]) - xM) > 1.2 && Math.abs(Math.abs(p[0]) - xM) < 2.3
+            && p[1] > y1M - aftM));
+        expect(cowls.length, `${icao} ${l.level}`).toBeGreaterThan(20);
+        expect(new Set(cowls.map(v => v.zone)), `${icao} ${l.level}`).toEqual(new Set([ZONE_HINT.engine]));
+      }
+    }
+    // The airline's name stands clear of the doors and the windows it was cut by.
+    const frameOf = icao => modelExtrasOf(of(icao)[0].json);
+    const b77w = frameOf('B77W');
+    const main = b77w.cabin.doors.filter(door => door.kind === 'pax').map(door => door.yM);
+    const middle = b77w.frame.name.y0M + b77w.frame.name.lengthM / 2;
+    expect(Math.min(...main.map(y => Math.abs(y - middle)))).toBeGreaterThan(7);
+    const upper = Math.max(...frameOf('A388').cabin.doors.map(door => door.zM)) - 0.05;
+    const a388 = frameOf('A388').frame.name;
+    expect(a388.z0M + a388.heightM).toBeLessThan(upper - 0.19);
+    expect(modelExtrasOf(of('A388')[0].json).lights.filter(light => /^landing-(left|right)$/.test(light.kind))).toHaveLength(2);
+  });
+
+  it('dates the changes of every type of PR 6 on the day they were made, none on an earlier batch\'s', () => {
+    // GPLv2 § 2a: the date of the change. All 32 types carried one date, three days before batch 2 was built.
+    const batch2 = ['A332', 'A333', 'A339', 'A359', 'A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5',
+      'AS50', 'EC35'];
+    expect(Object.keys(CHANGE_DATES).sort()).toEqual([...batch2].sort());
+    for (const icao of batch2) {
+      expect(manifest.aircraft[icao].changeDate >= '2026-12-22', icao).toBe(true);
+      expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao).not.toContain('2026-12-19:');
+    }
+    for (const [icao, entry] of types) expect(entry.changeDate, icao).toBe(changeDateOf(icao));
   });
 
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
@@ -523,6 +592,11 @@ describe('vendored aircraft models (contract v2)', () => {
         expect(notice, icao).toContain(item.repository);
         expect(notice, icao).toContain(item.commit);
         for (const author of item.authors) expect(notice, icao).toContain(author);
+        // The c172p team in full, as its -set.xml lists it (the list stopped at dg-505).
+        if (item.repository === 'c172p-team/c172p') {
+          for (const name of ['tigert', 'AndersG', 'wkitty42', 'algefaen', 'Horacio', 'D-ECHO', 'jarlarntzen',
+            'Benedikt Hallinger', 'Sascha Reißner', 'Josh Davidson']) expect(notice, name).toContain(name);
+        }
         // The evidence that names a source's licence is on its «Licencia» line (GPL-2.0-only is read, not assumed).
         const evidence = recipeFor(icao).sources.find(own => own.repo === item.repository)?.licenceEvidence;
         if (evidence?.path) expect(notice, icao).toContain(`; evidencia: \`${evidence.path}\``);

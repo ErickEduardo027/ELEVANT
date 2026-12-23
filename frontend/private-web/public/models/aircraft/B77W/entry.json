@@ -2,7 +2,7 @@
   "name": "Boeing 777-300ER",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 73.86,
     "spanM": 64.02,
@@ -14,18 +14,18 @@
   "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.d5756b67fca0.glb",
-      "bytes": 408928,
-      "sha256": "d5756b67fca0fe3aad55ac59f712e15ba23b52c931e95f8ca62d8f01e4142b76",
-      "triangles": 16317,
-      "vertices": 18163
+      "file": "l1.4b2fc437ba88.glb",
+      "bytes": 409796,
+      "sha256": "4b2fc437ba883645a826a96bb592ce3038e972589d364adc880d02974d31b813",
+      "triangles": 16358,
+      "vertices": 18202
     },
     "l2": {
-      "file": "l2.3377806e2f80.glb",
-      "bytes": 2824420,
-      "sha256": "3377806e2f803d75a813e3f7fb6cec532a83fd79fd9084cc1de7a8d76602fac3",
-      "triangles": 128468,
-      "vertices": 127035,
+      "file": "l2.26973458866b.glb",
+      "bytes": 2827212,
+      "sha256": "26973458866b97c8750038a94494f2f4b1924034fe5cadcd1d8a868a04050c52",
+      "triangles": 128604,
+      "vertices": 127159,
       "primitives": 2
     }
   },

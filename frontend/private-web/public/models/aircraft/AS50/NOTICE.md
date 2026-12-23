@@ -16,25 +16,25 @@ Modelo 3D del AS50 (Airbus Helicopters H125 (AS350)) para los mapas del OCC de E
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Escaladas ×0,76 las piezas de Models/TailRotor/ sobre su centro: el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), que FlightGear aplica con una animación de escala que las partes no admiten.
-- 2026-12-19: Separados en la pieza Skids 5595 triángulos que la fuente modela dentro de otros objetos: los patines y sus travesaños, que van a la pieza del tren.
-- 2026-12-19: Separados en la pieza Interior 11 376 triángulos que la fuente modela dentro de otros objetos: la cabina (asientos, panel, consolas, piso y tapizado), mezclada con trozos del forro en esos objetos, que se quita como interior.
-- 2026-12-19: Separados en la pieza Tailplane 234 triángulos que la fuente modela dentro de otros objetos: el estabilizador, que la librea pinta como tal y no como fuselaje.
-- 2026-12-19: Separados en la pieza TailFin 212 triángulos que la fuente modela dentro de otros objetos: la deriva superior, que la librea pinta como tal y no como fuselaje.
-- 2026-12-19: Quitadas 6 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (3864 triángulos): blurred (2 piezas), propblur (2 piezas), propdisc (2 piezas).
-- 2026-12-19: Quitadas 10 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (11376 triángulos): Interior (10 piezas).
-- 2026-12-19: Quitada 1 pieza invisible (material transparente o nulo) (32 triángulos): mirrors_2.
-- 2026-12-19: Quitados 2 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 18 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Escalado todo el modelo ×1,0063 (forma, partes y luces por igual) para que mida los 12,94 m de largo del tipo: la fuente mide 12,86 m.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 0 puertas de la cabina.
-- 2026-12-19: 2 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 4 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 0,90 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 14 740 triángulos en una sola primitiva, con un error de 0,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-22: Escaladas ×0,76 las piezas de Models/TailRotor/ sobre su centro: el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), que FlightGear aplica con una animación de escala que las partes no admiten.
+- 2026-12-22: Separados en la pieza Skids 5595 triángulos que la fuente modela dentro de otros objetos: los patines y sus travesaños, que van a la pieza del tren.
+- 2026-12-22: Separados en la pieza Interior 11 376 triángulos que la fuente modela dentro de otros objetos: la cabina (asientos, panel, consolas, piso y tapizado), mezclada con trozos del forro en esos objetos, que se quita como interior.
+- 2026-12-22: Separados en la pieza Tailplane 234 triángulos que la fuente modela dentro de otros objetos: el estabilizador, que la librea pinta como tal y no como fuselaje.
+- 2026-12-22: Separados en la pieza TailFin 212 triángulos que la fuente modela dentro de otros objetos: la deriva superior, que la librea pinta como tal y no como fuselaje.
+- 2026-12-22: Quitadas 6 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (3864 triángulos): blurred (2 piezas), propblur (2 piezas), propdisc (2 piezas).
+- 2026-12-22: Quitadas 10 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (11376 triángulos): Interior (10 piezas).
+- 2026-12-22: Quitada 1 pieza invisible (material transparente o nulo) (32 triángulos): mirrors_2.
+- 2026-12-22: Quitados 2 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-22: Quitados 18 triángulos repetidos de las piezas que quedan.
+- 2026-12-22: Escalado todo el modelo ×1,0063 (forma, partes y luces por igual) para que mida los 12,94 m de largo del tipo: la fuente mide 12,86 m.
+- 2026-12-22: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-22: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 0 puertas de la cabina.
+- 2026-12-22: 2 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-22: 4 luces colocadas.
+- 2026-12-22: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-22: Oclusión ambiental horneada en cada vértice (rayos de 0,90 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-22: Nivel l1 simplificado a 14 740 triángulos en una sola primitiva, con un error de 0,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-22: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 

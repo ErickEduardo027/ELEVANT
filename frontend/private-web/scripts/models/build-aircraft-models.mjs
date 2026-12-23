@@ -60,6 +60,14 @@ export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
 export const CHANGE_DATE_V1 = '2026-11-27';
 /** The date of the changes of the v2 build (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
 export const CHANGE_DATE = '2026-12-19';
+/** The types changed on another day (PR 6), each with the day of its last change: a new recipe changes it here. */
+export const CHANGE_DATES = Object.freeze({
+  ...Object.fromEntries(['A332', 'A333', 'A339', 'A359', 'AS50', 'EC35'].map(icao => [icao, '2026-12-22'])),
+  ...Object.fromEntries(['A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5']
+    .map(icao => [icao, '2026-12-23'])),
+});
+/** The day of a type's last change, which its entry.json and its NOTICE.md give. */
+export const changeDateOf = icao => CHANGE_DATES[icao] ?? CHANGE_DATE;
 
 const aircraft = path.join(APP, 'src/features/maps/aircraft');
 const { AIRCRAFT_TYPES } = await import(pathToFileURL(path.join(aircraft, 'types.js')).href);
@@ -458,7 +466,7 @@ function fgModel(recipe, spec, sources) {
 }
 
 // The fuselage plugs of a recipe (`plugs`), made on the kept pieces, the parts and the lights, with a dated change for
-// the NOTICE per plug (dated CHANGE_DATE). Without plugs, the model as it was.
+// the NOTICE per plug (dated changeDateOf). Without plugs, the model as it was.
 function plugModel(recipe, spec, model) {
   if (!recipe.plugs?.length) return { ...model, log: [] };
   const bandHalfWidthM = (spec.fuselageDiaM / 2) * 1.2;
@@ -528,6 +536,19 @@ function noticeSources(recipe, sources) {
   });
 }
 
+/**
+ * Modelos 3D v2 (PR 6): the livery's frame with the airline's name where the recipe puts it (`namePlace: { y0M?, z0M?,
+ * lengthM?, heightM?, why }`, metres of the finished model), for a type whose windows or doors fall on the measured
+ * place (liveryMaterial.js namePlace: over the windows, at a share of the length). The same frame without one.
+ */
+export function placedName(frame, place) {
+  if (!place) return frame;
+  const { why, ...moved } = place;
+  const unknown = Object.keys(moved).filter(key => !Object.hasOwn(frame.name, key));
+  if (unknown.length > 0 || !why) throw new Error(`namePlace: ${unknown.join(', ') || 'why'} is not right`);
+  return { ...frame, name: { ...frame.name, ...moved } };
+}
+
 /** What the app draws for a model that does not come from its sources (NOTICE.md). */
 function generatedBy(recipe, parts) {
   return [
@@ -556,7 +577,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
 
   // The frame of the livery, measured on the body (no gear), and the cabin's doors in it.
   const { positions, index } = model.positionsOf();
-  const frame = frameFromLivery(liveryFrame(positions, spec, index));
+  const frame = placedName(frameFromLivery(liveryFrame(positions, spec, index)), recipe.namePlace);
   const doors = cabinDoorsInFrame(cabinLayoutFor(icao), frame.fuselage, { lengthM: spec.lengthM })
     .filter(door => door.yM > frame.fuselage.tailYM && door.yM < frame.fuselage.noseYM);
   const pieces = model.makePieces(frame.fuselage);
@@ -646,6 +667,8 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     ...(recipe.decalAo ? [`${recipe.decalAo.join(' y ')} no da oclusión precalculada: son láminas sobre la piel y `
       + 'ennegrecían los vértices que tapan.'] : []),
     ...(recipe.notes ?? []),
+    ...(recipe.namePlace ? [`El nombre de la aerolínea se pinta en otro sitio del que mide la app: ${recipe.namePlace.why}.`]
+      : []),
     ...(recipe.bakeAnimations ?? []).map(item => `Fijada una animación de la fuente: ${item.why}.`),
     // Modelos 3D v2 (PR 6): the animations of a left-out object that also move kept ones (recipe.skipAnimations).
     ...(recipe.skipAnimations ?? []).map(item => `Sin las animaciones de ${item.object}: ${item.why}.`),
@@ -681,7 +704,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     name: recipe.name,
     proxy: Boolean(recipe.proxy),
     licence,
-    changeDate: CHANGE_DATE,
+    changeDate: changeDateOf(icao),
     dims,
     gear: recipe.gear,
     parts: model.parts.length,
@@ -696,7 +719,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   fs.writeFileSync(path.join(dir, 'LICENSE'), readLicenceText(licence));
   fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeMarkdown({
     icao, name: recipe.name, proxy: Boolean(recipe.proxy), proxyNote: recipe.proxyNote, licence,
-    changeDate: CHANGE_DATE, sources: notice, changes, counts: model.counts, generated: generatedBy(recipe, model.parts),
+    changeDate: changeDateOf(icao), sources: notice, changes, counts: model.counts, generated: generatedBy(recipe, model.parts),
     files,
   }));
   fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceMarkdown({ icao, sources: notice, files }));

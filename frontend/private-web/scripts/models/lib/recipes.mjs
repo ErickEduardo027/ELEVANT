@@ -691,7 +691,13 @@ const B787_RECIPE = Object.freeze({
   // the fans' blurred discs FlightGear shows above 25 % N1 (eng1fan1, eng2fan1).
   exclude: ['lhfans', 'rhfans', /^eng[12]fan1$/],
   tessellate: true,
-  overrides: BOEING_TAIL_OVERRIDES,
+  overrides: [
+    ...BOEING_TAIL_OVERRIDES,
+    // The nacelles' cowls (no1enge, no2enge) are named for nothing the zones read and their lips («front») only for
+    // their place: the wing's grey split each nacelle in two.
+    { match: /^no[12]enge$/, zone: 'engine' },
+    { match: 'front', surface: 'metal', zone: 'engine' },
+  ],
   // The cabin windows are panes laid over a skin without holes: its vertices under them came out black, and the smear
   // ran to the next window or the door.
   decalAo: ['windows-bright'],
@@ -775,6 +781,8 @@ const B777_RECIPE = Object.freeze({
     /^Fuselagelumiere-[lr]$/, 'rednav', 'greennav',
     // What the 777-300ER keeps of its cabin under other names: the ceiling, its placards and exit signs, door lamps.
     /^(plafond|placar|sortiewc|lumiere auto porte( eteint)?)$/,
+    // The windscreen's two front panes, facing in: the whole windscreen is closed (b777Windscreen).
+    'wiperglace',
   ],
   // The skin is one ring per panel run round its windows: fanned, it covered them.
   tessellate: true,
@@ -782,6 +790,9 @@ const B777_RECIPE = Object.freeze({
     ...BOEING_TAIL_OVERRIDES,
     // The nacelles' skin (AFR7, a livery sheet), which its name («chrome») would make metal.
     { match: 'LHEngChrome1', surface: 'paint', zone: 'engine' },
+    // The fan cowls between the reversers and the lip (moteur1 to 4), named for nothing the zones read: the wing's grey
+    // split each nacelle in two.
+    { match: /^moteur[1-4]$/, zone: 'engine' },
   ],
   // The fans and the spinners (Inlets) turn with engines/engine[n]/rpm: fans, not propellers.
   kinds: { Lfan: 'fan', Rfan: 'fan', LInlets: 'fan', RInlets: 'fan' },
@@ -865,6 +876,16 @@ const b777Lights = (landingModelM, aftM) => ({
   ],
 });
 
+// The 777's windscreen is one hole of its skin, from one side of the flight deck to the other behind its posts: the
+// source closes only its two front panes (wiperglace), so through the side ones the far side of the skin showed, in the
+// livery's colour. `noseM`: how much further forward the type's nose is.
+const b777Windscreen = noseM => [{
+  object: 'Fuselage', material: 'AFR1', count: 1, name: 'cockpit.windshield', band: true, insetM: 0.03,
+  box: { min: [-2, 22 + noseM, 0.2], max: [2, 24.2 + noseM, 1.2] },
+  note: 'Cerradas con vidrio las ventanas de la cabina de mando, que en la fuente son un solo hueco de la piel tras sus '
+    + 'montantes (solo trae los dos cristales de delante, wiperglace, que se quitan)',
+}];
+
 // The sub-model that holds the compositor lights (LandingLights, Lights/light-200.xml at the model's origin) reads as a
 // landing light of its own at the origin, nearM in the model's final metres: it goes.
 const b777LandingLightsModel = nearM => ({
@@ -883,7 +904,9 @@ const C172P_TEAM = Object.freeze({
   authors: [
     'David Megginson: el modelo original',
     'Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, '
-      + 'Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp) y dg-505: equipo c172p (c172p-set.xml)',
+      + 'Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp), Jonathan Schellhase (dg-505), Tuomas Kuosmanen '
+      + '(tigert), Anders Gidenstam (AndersG), Waldo Kitty (wkitty42), algefaen, Horacio, D-ECHO, Jarl Arntzen '
+      + '(jarlarntzen), Benedikt Hallinger, Sascha Reißner y Josh Davidson: equipo c172p (c172p-set.xml)',
     'Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)',
   ],
   upstream: 'la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)',
@@ -961,13 +984,16 @@ export const FG_RECIPES = Object.freeze({
     name: 'Boeing 777-200',
     sources: [{ role: 'model', set: '777-VMD/777-200-v2-set.xml', ...FRANCK_777 }],
     ...B777_RECIPE,
+    panes: b777Windscreen(0),
     lights: b777Lights([0.01, 6.77, 5.69], 0),
   },
   B77W: {
     name: 'Boeing 777-300ER',
     sources: [{ role: 'model', set: '777-VMD/777-300ER-v2-set.xml', ...FRANCK_777 }],
     ...B777_RECIPE,
+    panes: b777Windscreen(5.35),
     lights: b777Lights([0, 6.57, 5.67], 4.95),
+    namePlace: { y0M: 4.58, why: 'entre las puertas 2 y 3 en vez de sobre la puerta 3, que cortaba las letras' },
   },
   B788: {
     name: 'Boeing 787-8',
@@ -991,9 +1017,18 @@ export const FG_RECIPES = Object.freeze({
       { match: /^([bw]lg_(left|right)_(main|poly\d|strut\d|lower|upper|support)(_\d)?|Mesh(6|8|20|22|25))$/, surface: 'gear',
         zone: 'belly' },
       // Their name («inner») reads as the inside of something: black flaps on a grey wing.
+      // The inner ailerons and the wing gear's inner doors, too.
       { match: /^flap_(left|right)_inner\./, surface: 'paint' },
+      { match: /^aileron_(left|right)_inner/, surface: 'paint' },
+      { match: /^wlg_inner_door\.(left|right)$/, surface: 'paint', zone: 'belly' },
       ...BOEING_TAIL_OVERRIDES,
     ],
+    // The six cockpit windows are holes of the skin with no glass: the inside of its far side showed through, white.
+    panes: [{
+      object: 'fuselage', material: 'DefaultWhite.014', count: 6, name: 'cockpit.windshield',
+      box: { min: [-1.7, 23, 3.3], max: [1.7, 25.5, 4.1] },
+      note: 'Cerradas con vidrio las seis ventanas de la cabina de mando, que en la fuente son agujeros de la piel',
+    }],
     tessellate: true,
     // Parked: the nose strut compressed 0.47 m, so the sixteen main wheels stand on the ground with the nose's.
     bake: { 'gear/gear[0]/compression-ft': 1.567 },
@@ -1237,7 +1272,14 @@ export const FG_RECIPES = Object.freeze({
       { match: /^Prop(Left|Right)$/, surface: 'fan', zone: 'rotor' },
       { match: /^PropCone(Left|Right)$/, surface: 'metal', zone: 'engine' },
       { match: /^Trunnion(Front|Left|Right)$/, surface: 'gear', zone: 'belly' },
+      // The rudder's foot, beside the tail cone, took the fuselage's white under the fin's accent.
+      { match: /^(Rudder|RudHingPoints)$/, zone: 'fin' },
     ],
+    // The rudder and the fin are long low-detail strips, their ends inside the tail cone and the tailplane's fairing: the
+    // occlusion baked there blackened them from end to end.
+    openAo: ['VertStab', 'Rudder'],
+    namePlace: { y0M: -0.34, lengthM: 3.6, z0M: 2.46, heightM: 0.3,
+      why: 'sobre las ventanillas, más pequeño, en vez de detrás de ellas' },
     // The four-bladed propellers spin with thruster/rpm, which SPIN_MAP does not read.
     driverMap: { 'engines/engine*/thruster/rpm': 'spin' },
     kinds: { PropLeft: 'propeller', PropRight: 'propeller' },
@@ -1305,7 +1347,11 @@ export const FG_RECIPES = Object.freeze({
       { match: /^elevator(left|right|trim)$/, zone: 'stabiliser' },
       // The flaps' roots reach the cabin's sides: wing.
       { match: 'flaps', zone: 'wing' },
+      // The main wheels' fairings stand out of the fuselage's section, white beside the nose wheel's: the same paint.
+      { match: /^fairing[23]$/, zone: 'fuselage' },
     ],
+    namePlace: { y0M: -2.79, lengthM: 2.88, z0M: 1.12, heightM: 0.24,
+      why: 'en el cono de cola en vez de en la cabina, donde las ventanillas lo cortaban' },
     // The nose leg's oleo at the static stroke the evaluation measured (0.128 m: compression-norm × 0.30 m); the main
     // legs are spring steel, drawn unloaded.
     bake: { 'gear/gear[0]/compression-norm': 0.427 },
@@ -1719,6 +1765,7 @@ export const FG_RECIPES = Object.freeze({
       // The nose leg's collar, links and steering cylinders are its metal, not painted skin.
       { match: /^(collar|link(upper|lower)|[lr]hsteercyl)$/, surface: 'gear', zone: 'belly' },
     ],
+    namePlace: { z0M: 6.98, why: 'entre las ventanillas de los dos pisos en vez de sobre las del superior' },
     fit: 'length',
     // The body gear's bay is 5.5 m across under a belly fairing with no floor: its closed-over holes reach 3 m.
     poses: { fillM: 3 },
@@ -1741,6 +1788,9 @@ export const FG_RECIPES = Object.freeze({
           why: `la luz de posición trasera (blanca) de la punta del ala ${side < 0 ? 'izquierda' : 'derecha'}: `
             + `NavLight1.${side < 0 ? 'L' : 'R'} de wings.xml (position.xml, x 26,368, y ${side < 0 ? '−' : ''}39,810, `
             + 'z 2,819 m)' })),
+        ...[-1, 1].map(side => ({ kind: side < 0 ? 'landing-left' : 'landing-right', pos: [side * 7, 0.86, -4.47],
+          why: `la luz ${side < 0 ? 'izquierda' : 'derecha'} de aterrizaje en el borde de ataque de la raíz del ala `
+            + '(sitio estimado): la fuente no trae ninguna' })),
         { kind: 'taxi', pos: [0, 18.09, -6.84],
           why: 'la de rodaje de la pata de morro: Nose.Light de A380.xml (light-cone-rembrandt.xml, x 11,903, y 0,003, '
             + 'z 1,862 m, con el interruptor de taxi-lights), que solo existe con Rembrandt y el recorrido no lee' },

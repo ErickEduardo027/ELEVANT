@@ -2,7 +2,7 @@
   "name": "Boeing 747-400",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 70.66,
     "spanM": 65.16,
@@ -14,18 +14,18 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.a2d1f7f3f3f6.glb",
-      "bytes": 407736,
-      "sha256": "a2d1f7f3f3f6a5a2186745f31379f1e05ab50de5c1cc9623454f7cd98d152689",
-      "triangles": 19991,
-      "vertices": 16988
+      "file": "l1.0b424c90d89c.glb",
+      "bytes": 408164,
+      "sha256": "0b424c90d89cdcd94a81ed4b0ae297c17eb7216ab939f75539d0c86dc0c55170",
+      "triangles": 19993,
+      "vertices": 17014
     },
     "l2": {
-      "file": "l2.77368ca27184.glb",
-      "bytes": 477380,
-      "sha256": "77368ca27184e6d6f277cc629127161818fb014da83830ebe7b1cff96f917ab2",
-      "triangles": 24050,
-      "vertices": 19820,
+      "file": "l2.3dc62f40e025.glb",
+      "bytes": 478356,
+      "sha256": "3dc62f40e0254b86ad8ec9c21089b4f6ffe3d9cb90ad373a329ba3a270ecb74e",
+      "triangles": 24090,
+      "vertices": 19866,
       "primitives": 1
     }
   },

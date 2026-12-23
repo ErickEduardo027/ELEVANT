@@ -55,11 +55,8 @@ describe('map credits (PR M5)', () => {
     expect(a339.proxy).toBe(true);
     expect(a339.sources[0]).toMatchObject({ repository: 'JMaverick16/Airbus_A330', upstreamUrl: null });
     expect(a339.sources[0].upstream).toMatch(/^geometría de TheOmegaHangar/);
-    // An upstream named as GitHub names it, while a model keeps one, is a link (the synthetic file below checks it too).
-    const named = models.flatMap(model => model.sources).filter(source => /^[\w.-]+\/[\w.-]+$/.test(source.upstream));
-    for (const item of named) {
-      expect(item.upstreamUrl).toBe(`https://github.com/${item.upstream}`);
-    }
+    // No published model names its upstream as GitHub does; the synthetic file below checks that such a one is a link.
+    expect(models.flatMap(model => model.sources).filter(source => source.upstreamUrl !== null)).toEqual([]);
     const at76 = models.find(model => model.icao === 'AT76');
     expect(at76.sources[0].upstream).toMatch(/ATR 72/);
     expect(at76.sources[0].upstreamUrl).toBeNull();

@@ -16,35 +16,35 @@ Modelo 3D del B788 (Boeing 787-8) para los mapas del OCC de ELEVANT (AVIAM). Es 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 6 piezas excluidas por la receta (153880 triángulos): eng1fan1 (2 piezas), eng2fan1 (2 piezas), lhfans, rhfans.
-- 2026-12-19: Quitadas 8 piezas repetidas (2037 triángulos): lhibflap1_0, lhturnofflt, lights.002, llandlt.001, rhturnofflt, rlandlt.001, tlight.001, windows-dim.
-- 2026-12-19: Quitadas 6 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 33 del modelo) (1126 triángulos): fan (3 piezas), holder (3 piezas).
-- 2026-12-19: Quitados 298 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Quitados 52 triángulos repetidos de las piezas que quedan.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
-- 2026-12-19: 43 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en triángulos sin tapar sus huecos, como los dibuja FlightGear.
-- 2026-12-19: windows-bright no da oclusión precalculada: son láminas sobre la piel y ennegrecían los vértices que tapan.
-- 2026-12-19: La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,38 m, con todas las ruedas en el suelo.
-- 2026-12-19: Fijada una animación de la fuente: el bogie izquierdo (LeftGearBaseRod) va nivelado: FlightGear lo cuelga 20° en vuelo y lo nivela al comprimirse el amortiguador, como en plataforma.
-- 2026-12-19: Fijada una animación de la fuente: el bogie derecho (RightGearBaseRod) va nivelado: FlightGear lo cuelga 20° en vuelo y lo nivela al comprimirse el amortiguador, como en plataforma.
-- 2026-12-19: Añadida una luz logo-left: en el extremo izquierdo de logolts, la lente de las luces del logotipo sobre el estabilizador, un solo objeto para los dos lados.
-- 2026-12-19: Añadida una luz wing-left: en el extremo izquierdo de winglts, la lente de las luces de inspección del ala en el fuselaje, un solo objeto para los dos lados.
-- 2026-12-19: Añadida una luz logo-right: en el extremo derecho de logolts, la lente de las luces del logotipo sobre el estabilizador, un solo objeto para los dos lados.
-- 2026-12-19: Añadida una luz wing-right: en el extremo derecho de winglts, la lente de las luces de inspección del ala en el fuselaje, un solo objeto para los dos lados.
-- 2026-12-19: 18 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 2,89 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 18 279 triángulos en una sola primitiva, sin 8 piezas pequeñas (59 triángulos), con un error de 27,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
+- 2026-12-23: Quitadas 6 piezas excluidas por la receta (153880 triángulos): eng1fan1 (2 piezas), eng2fan1 (2 piezas), lhfans, rhfans.
+- 2026-12-23: Quitadas 8 piezas repetidas (2037 triángulos): lhibflap1_0, lhturnofflt, lights.002, llandlt.001, rhturnofflt, rlandlt.001, tlight.001, windows-dim.
+- 2026-12-23: Quitadas 6 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 33 del modelo) (1126 triángulos): fan (3 piezas), holder (3 piezas).
+- 2026-12-23: Quitados 298 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-23: Quitados 52 triángulos repetidos de las piezas que quedan.
+- 2026-12-23: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-23: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-23: 43 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-23: Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en triángulos sin tapar sus huecos, como los dibuja FlightGear.
+- 2026-12-23: windows-bright no da oclusión precalculada: son láminas sobre la piel y ennegrecían los vértices que tapan.
+- 2026-12-23: La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,38 m, con todas las ruedas en el suelo.
+- 2026-12-23: Fijada una animación de la fuente: el bogie izquierdo (LeftGearBaseRod) va nivelado: FlightGear lo cuelga 20° en vuelo y lo nivela al comprimirse el amortiguador, como en plataforma.
+- 2026-12-23: Fijada una animación de la fuente: el bogie derecho (RightGearBaseRod) va nivelado: FlightGear lo cuelga 20° en vuelo y lo nivela al comprimirse el amortiguador, como en plataforma.
+- 2026-12-23: Añadida una luz logo-left: en el extremo izquierdo de logolts, la lente de las luces del logotipo sobre el estabilizador, un solo objeto para los dos lados.
+- 2026-12-23: Añadida una luz wing-left: en el extremo izquierdo de winglts, la lente de las luces de inspección del ala en el fuselaje, un solo objeto para los dos lados.
+- 2026-12-23: Añadida una luz logo-right: en el extremo derecho de logolts, la lente de las luces del logotipo sobre el estabilizador, un solo objeto para los dos lados.
+- 2026-12-23: Añadida una luz wing-right: en el extremo derecho de winglts, la lente de las luces de inspección del ala en el fuselaje, un solo objeto para los dos lados.
+- 2026-12-23: 18 luces colocadas.
+- 2026-12-23: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-23: Oclusión ambiental horneada en cada vértice (rayos de 2,89 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-23: Nivel l1 simplificado a 18 281 triángulos en una sola primitiva, sin 8 piezas pequeñas (59 triángulos), con un error de 27,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-23: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
 - Piezas: 214 en las fuentes, 194 en el modelo.
 - Triángulos de las piezas en las fuentes: 278 645.
-- `l2.9189beff7489.glb` (l2): 121 252 triángulos, 116 084 vértices, 2 598 184 bytes.
-- `l1.eee0e88c634b.glb` (l1): 18 279 triángulos, 17 701 vértices, 405 556 bytes.
+- `l2.5e968cef7fcd.glb` (l2): 121 252 triángulos, 116 084 vértices, 2 598 184 bytes.
+- `l1.60aefb56355d.glb` (l1): 18 281 triángulos, 17 712 vértices, 405 744 bytes.
 
 ## Lo que dibuja la app
 

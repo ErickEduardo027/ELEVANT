@@ -2,7 +2,7 @@
   "name": "Boeing 787-8",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 56.97,
     "spanM": 59.54,
@@ -14,16 +14,16 @@
   "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.eee0e88c634b.glb",
-      "bytes": 405556,
-      "sha256": "eee0e88c634b3c166e4e6ef99496bba3960d3b855539bdedfd176063aebc8e3e",
-      "triangles": 18279,
-      "vertices": 17701
+      "file": "l1.60aefb56355d.glb",
+      "bytes": 405744,
+      "sha256": "60aefb56355de27f7d95d06709e6896013118613603a7691db1c7aee2737b5f7",
+      "triangles": 18281,
+      "vertices": 17712
     },
     "l2": {
-      "file": "l2.9189beff7489.glb",
+      "file": "l2.5e968cef7fcd.glb",
       "bytes": 2598184,
-      "sha256": "9189beff74890aa60ae17f7600bd98abc96f4effecf2b5191c1238fa2f64553b",
+      "sha256": "5e968cef7fcd871c7035e91bad70c2ddca69d544dfb3f9eceff69ce25a9fcb19",
       "triangles": 121252,
       "vertices": 116084,
       "primitives": 2
