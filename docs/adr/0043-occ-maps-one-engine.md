@@ -2530,23 +2530,43 @@ La revisión de las hojas de contacto del lote 1 (tema oscuro y claro) encontró
 
 Lo que se revisó y no se cambió: el carenado del A220-300 visto desde abajo y el motor del otro lado bajo la tobera son la forma del CS100 y la perspectiva de la vista baja, no un fallo de montaje; el tren del 737 y de los E-Jets apenas sube a mitad de recorrido, la compuerta del B752 que pasa bajo las ruedas y la tabla de la compuerta de morro del B737 y el B738 son la animación y la malla de sus fuentes; la losa amarilla del DH8D, la luz verde del ala lejana que se dibuja sobre el avión en la vista baja (los sprites de las luces no se tapan con la geometría) y el charco de luz grande del CRJ9 y el DH8D quedan pendientes.
 
-### PR 6 · lote 2: fuselaje ancho
+### PR 6 · lote 2: fuselaje ancho, aviación general y helicópteros
 
-Rama `feat/modelos-v2-lote2`, apilada sobre la PR 5. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido ni la CSP. La PR 6 cambia los modelos equivalentes a v1 de los tipos de fuselaje ancho por los reales o ajustados que eligió el dueño el 19 de diciembre (`models-src/v2/EVALUACION-v2.md`, con los pines de `pins-v2.json` tal cual). Se hace en carriles; cada uno construye sus tipos con `build-aircraft-models.mjs --only <ICAO>`, comprueba aparte `--check-determinism` y rearma el manifiesto con `assemble-manifest.mjs`.
+Rama `feat/modelos-v2-lote2`, apilada sobre la PR 5. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido ni la CSP. La PR 6 cambia los modelos equivalentes a v1 de los siete tipos de fuselaje ancho que quedaban por los reales o ajustados que eligió el dueño el 19 de diciembre (`models-src/v2/EVALUACION-v2.md`, con los pines de `pins-v2.json` tal cual) y suma ocho tipos nuevos (A359, A388, B744, C172, B350, GLF5, AS50 y EC35). Con ella tienen modelo los 32 tipos del contrato, todos con su propio tren. Se hizo en tres carriles (Airbus; Boeing; aviación general y helicópteros) que se integraron en esta rama con cherry-pick en orden; cada uno cuenta abajo lo suyo, con las cifras de su manifiesto antes de juntarlos.
+
+**Los 15 tipos.** La tabla sale del manifiesto integrado; los bytes son L1 + L2 y las partes, las del contrato con las que giran entre paréntesis. En los helicópteros, la envergadura es el diámetro del rotor. Todos llevan el tren del modelo, sin avisos de pose. El A388 y el GLF5 no tienen L2: su fuente curada no da para un héroe.
+
+| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Largo × envergadura × alto (m) | Tren | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- | --- |
+| A332 | JMaverick16/Airbus_A330 (A330-200, Trent 772B) | GPL-2.0-only | 16 855 | 31 076 | 1 121 868 | 47 (2 giran) | 14 | 58,82 × 60,52 × 17,54 | modelo | no |
+| A333 | JMaverick16/Airbus_A330 (A330-300, Trent 772B) | GPL-2.0-only | 16 893 | 31 282 | 1 126 404 | 47 (2 giran) | 14 | 63,66 × 60,63 × 16,95 | modelo | no |
+| A339 | el A333 con el Trent × 1,21 y winglets de FGMEMBERS/A350XWB como sharklets | GPL-2.0-only | 17 040 | 32 486 | 1 145 460 | 47 (2 giran) | 14 | 63,66 × 64,00 × 16,95 | modelo | sí |
+| A359 | FGMEMBERS/A350XWB (con su bogie) | GPL-2.0-or-later | 16 959 | 74 324 | 1 962 620 | 45 (2 giran) | 13 | 67,02 × 64,75 × 17,77 | modelo | no |
+| A388 | FGMEMBERS/A380 (el de FGData, .ac y .3ds) | GPL-2.0-or-later | 16 346 | — | 407 596 | 63 (4 giran) | 12 | 72,72 × 79,45 × 24,07 | modelo | no |
+| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 390 | 129 705 | 3 238 020 | 56 (4 giran) | 18 | 63,73 × 60,05 × 17,77 | modelo | no |
+| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 16 317 | 128 468 | 3 233 348 | 56 (4 giran) | 18 | 73,86 × 64,02 × 17,75 | modelo | no |
+| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 279 | 121 252 | 3 003 740 | 43 (2 giran) | 18 | 56,97 × 59,54 × 17,03 | modelo | no |
+| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 245 | 121 802 | 3 015 852 | 43 (2 giran) | 18 | 62,75 × 59,54 × 17,03 | modelo | no |
+| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 991 | 24 050 | 885 116 | 47 (4 giran) | 16 | 70,66 × 65,16 × 19,44 | modelo | no |
+| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 959 836 | 2 (1 gira) | 8 | 8,28 × 11,00 × 2,71 | modelo (fijo) | no |
+| B350 | FGMEMBERS/KingAir-350 (estado alfa) | GPL-2.0-or-later | 19 975 | 48 160 | 1 243 732 | 10 (2 giran) | 10 | 14,22 × 17,65 × 4,63 | modelo | no |
+| GLF5 | FGMEMBERS/GulfstreamG550 (G550) | GPL-2.0-only | 14 352 | — | 399 224 | 13 (4 giran) | 8 | 29,39 × 28,50 × 7,66 | modelo | sí |
+| AS50 | FGMEMBERS/AS350 (FGUK) | GPL-2.0-only | 14 740 | 35 479 | 1 347 440 | 2 (2 giran) | 4 | 12,94 × 10,79 × 3,33 | modelo (patines) | no |
+| EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 940 | 3 (3 giran) | 7 | 12,16 × 10,11 × 3,98 | modelo (patines) | no |
+
+**Peso.** Los 15 tipos suman 24 006 196 B (L1 + L2). El manifiesto pasa de 35 782 732 B (PR 5, 24 tipos) a 57 183 216 B (54,53 MiB, 32 tipos), 21 400 484 B más, porque se borran 2 605 712 B de los L1 equivalentes a v1. Con los NOTICE, SOURCE, licencias y `entry.json`, todo `public/models` ocupa 58 656 337 B (55,94 MiB): quedan 24 MiB de los 80 MiB. No hizo falta bajar ningún héroe, así que `budgets` de la receta sigue sin conectarse a `buildLevels`.
+
+**Integración.** Las recetas, `aircraft-sources.json` (464 archivos fijados, todos buenos) y las pruebas se juntaron a mano, y el manifiesto se rearmó con `assemble-manifest.mjs`. Los GLB de cada tipo son los mismos bytes que publicó su carril: lo que cada uno suma a la tubería no cambia los tipos de los otros. `build-aircraft-models.mjs <fuentes> --check-published` reconstruye los 32 tipos y da los mismos bytes en los 190 archivos publicados, y `--check-determinism` da dos construcciones idénticas de los 15 tipos. Ningún tipo publicado pide ya el tren de la app (`gear: "app"`), que el contrato sigue admitiendo: sus pruebas (`modelAircraft.test.js`) lo cuelgan de células reales (A320, A332 y B788) a las que quitan las partes y el tren.
+
+**Comprobación.** Las pruebas de `scripts/models` y `src/features/maps` (210 archivos, 2 374 pruebas) y el lint pasan. Las hojas del laboratorio (`map-lab.models.spec.mjs`, SwiftShader) se repitieron con todo junto en los 15 tipos y en seis del lote 1 (A320, B738, CRJ9, E190, AT76 y DH8D), porque la regla de color de las superficies de control y la del lado del texto en la deriva son de todos los tipos: no apareció ningún defecto nuevo, y los Airbus y los Boeing 777 y 787 salen como en su carril. La vista baja de la hoja de partes (PR 5) sirve sin cambios para los 15: el tren principal se ve entre la panza y el suelo desde el C172, a 35 m, hasta el A388 y el B77W, a 80 m. La escena de la galería deja de decir «22 tipos» y da al A359, al A388 y al B744 la categoría de avión pesado.
+
+**Pendiente que se vio al integrar.** En las libreas de góndola oscura, el B772 y el B77W llevan en gris la parte delantera del capó y en el color del motor solo la trasera. Con una librea de color, los carenados de las ruedas principales del C172 quedan claros y el de la rueda de morro toma el color del fuselaje. El pie del timón del B350 conserva el color claro, como en los tipos del lote 1.
 
 #### Los A330, el A350-900 y el A380 (A332, A333, A339, A359 y A388)
 
-Cinco modelos de FlightGear con su propio tren (`gear: "model"`), partes móviles y luces del modelo; el A359 y el A388 son tipos nuevos en el manifiesto. La tabla sale del manifiesto; los bytes son L1 + L2 y las partes, las del contrato con las que giran entre paréntesis. Ningún tipo deja avisos de pose.
+Cinco modelos de FlightGear con su propio tren (`gear: "model"`), partes móviles y luces del modelo; el A359 y el A388 son tipos nuevos en el manifiesto. El A332 y el A333 llevan además sus fuentes de procedencia (FGMEMBERS/A330-200 y A330-300).
 
-| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
-| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| A332 | JMaverick16/Airbus_A330 (A330-200, Trent 772B) + procedencia FGMEMBERS/A330-200 | GPL-2.0-only | 16 855 | 31 076 | 1 121 868 | 47 (2 giran) | 14 | modelo | no |
-| A333 | JMaverick16/Airbus_A330 (A330-300, Trent 772B) + procedencia FGMEMBERS/A330-300 | GPL-2.0-only | 16 893 | 31 282 | 1 126 404 | 47 (2 giran) | 14 | modelo | no |
-| A339 | el A333 con el Trent × 1,21 + winglets de FGMEMBERS/A350XWB como sharklets | GPL-2.0-only | 17 040 | 32 486 | 1 145 460 | 47 (2 giran) | 14 | modelo | sí |
-| A359 | FGMEMBERS/A350XWB (A350XWB-900.ac, con su bogie) | GPL-2.0-or-later | 16 959 | 74 324 | 1 962 620 | 45 (2 giran) | 13 | modelo | no |
-| A388 | FGMEMBERS/A380 (el de FGData; piezas .ac y .3ds) | GPL-2.0-or-later | 16 346 | — | 407 596 | 63 (4 giran) | 12 | modelo | no |
-
-Medidas (largo × envergadura × alto): A332 58,82 × 60,52 × 17,54 m; A333 63,66 × 60,63 × 16,95; A339 63,66 × 64,00 × 16,95; A359 67,02 × 64,75 × 17,77 (+4,2 % de alto); A388 72,72 × 79,45 × 24,07. Los cinco suman 5 763 948 B; sustituyen a los L1 equivalentes a v1 del A332, el A333 y el A339 (1 101 148 B). El manifiesto pasa de 35 782 732 B (24 tipos) a 40 445 532 B (38,57 MiB, 26 tipos), 4 662 800 B más. `aircraft-sources.json` fija 95 archivos nuevos de cinco repositorios (sin las variantes GE y PW, que no se construyen); `fetch-aircraft-sources.mjs --check` da los 344 archivos fijados por buenos.
+Los cinco suman 5 763 948 B; sustituyen a los L1 equivalentes a v1 del A332, el A333 y el A339 (1 101 148 B). `aircraft-sources.json` fija 95 archivos nuevos de cinco repositorios (sin las variantes GE y PW, que no se construyen); `fetch-aircraft-sources.mjs --check` da los 344 archivos fijados por buenos.
 
 **Licencias y procedencia.**
 - *A332 y A333.* GPL-2.0-only por el `LICENSE` de JMaverick16 (`LICENSE:1`). La geometría es de TheOmegaHangar (Narendran Muraleedharan), publicada bajo la GPL en FGMEMBERS/A330-200 (`README:9`) y FGMEMBERS/A330-300 (`COPYING:1`), que van como fuentes de procedencia (solo sus `COPYING` y `README`). Las texturas cuyo permiso estaba pendiente no se usan: el modelo no lleva texturas.
@@ -2572,27 +2592,19 @@ Medidas (largo × envergadura × alto): A332 58,82 × 60,52 × 17,54 m; A333 63,
 - *Ventanas de la cabina de mando del A388.* En la fuente son seis agujeros en el marco de la nariz, y por ellos se veía la librea en la cara interior de la piel. `A380.xml` tiene su cristal (`windshield.3ds`) comentado, y ese archivo solo trae cuatro de los seis, algo pequeños. `panes` (`lib/panes.mjs`) cierra con vidrio los bordes abiertos de la pieza que nombra la receta y se detiene si no son los que espera. Esas piezas van bloqueadas (`locked`): el L1 conserva todos sus puntos (`lib/levels.mjs`); sin eso, la simplificación dejaba astillas de dos de los seis cristales.
 - *Resto del A388.* El estabilizador (`elev1` a `elev4`, `leading`, `tips`) es estabilizador entero. El labio de las tomas (`rim`) va con el color del motor: en gris, su borde con el capó era un diente de sierra. Las compuertas interiores del tren de fuselaje, que «inner» clasificaba como oscuras, son pintura de la panza. El collar, las bieletas y los cilindros de dirección de la pata de morro son tren, no piel pintada.
 
-**Pruebas.** Hay pruebas nuevas de `panes` (`panes.test.mjs`) y de la pista de las superficies de control. También las hay del lector 3DS (`threeds.test.mjs`), de `resizeFgModel`, `placeOf` y `withHero`, y una de los cinco tipos en `aircraftModels.test.mjs`. Esa prueba mira fuentes, proxy, giros, el NOTICE del A339 y del A359, el A388 sin L2 con sus siete `.3ds` fijados y sus luces traseras. El tren de la app queda solo en el B772, el B77W, el B788 y el B789 (`modelAircraft.test.js`). En los créditos, el A339 ya no tiene un `upstream` con forma de repositorio; la prueba del enlace mira ahora cualquier modelo que lo tenga.
+**Pruebas.** Hay pruebas nuevas de `panes` (`panes.test.mjs`) y de la pista de las superficies de control. También las hay del lector 3DS (`threeds.test.mjs`), de `resizeFgModel`, `placeOf` y `withHero`, y una de los cinco tipos en `aircraftModels.test.mjs`. Esa prueba mira fuentes, proxy, giros, el NOTICE del A339 y del A359, el A388 sin L2 con sus siete `.3ds` fijados y sus luces traseras. En los créditos, el A339 ya no tiene un `upstream` con forma de repositorio; la prueba del enlace mira ahora cualquier modelo que lo tenga.
 
 La góndola del A332 tiene 2,8 m de ancho y el marco de la librea mide un corte más estrecho (radio 1,15 m). Su parte baja la pinta el color del motor por la pista de zona de cada vértice (`liveryHintZone`), como hace el material, y la prueba de la toma del A330 usa ahora esa pista. Se corrieron las pruebas de `scripts/models` y `src/features/maps` (209 archivos) y el lint de lo tocado.
 
 **Pendiente.** Nada se revisó en una GPU real. La piel del ala del A359 tiene unas abolladuras leves de sombreado junto a los spoilers (normales de la fuente suavizadas entre paneles). El Trent 7000 y los sharklets del A339 son estimados. El A359 mide un 4,2 % más de alto que su tipo y tiene una sola reversa. Al A388 le faltan luces de aterrizaje: la fuente no coloca ninguna, porque `landinglight.xml` y los conos no se usan. Su luz de rodaje es un añadido de ELEVANT. El A388 es de pocos polígonos (fuselaje de unos 1 700 △). Las variantes GE y PW del A330 no se construyen.
 
-### PR 6 · lote 2: Boeing de fuselaje ancho (B772, B77W, B788, B789 y B744)
+#### Los Boeing de fuselaje ancho (B772, B77W, B788, B789 y B744)
 
-Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, la CSP ni el runtime de los mapas. Es el carril Boeing del lote 2: cambia los modelos equivalentes a v1 del 777 y el 787 por los reales que eligió el dueño el 19 de diciembre (`models-src/v2/EVALUACION-v2.md`, con los pines de `pins-v2.json` tal cual) y suma el B744, que no estaba en el manifiesto. `aircraft-sources.json` fija los 64 archivos nuevos de `franck-vmd/Boeing-777-Flightgear`, `IskenderWang/787-family` y `Gijsrooy/747-400`, y `fetch-aircraft-sources.mjs --check` da los 313 archivos fijados por buenos. Cada tipo se construye con `build-aircraft-models.mjs --only <ICAO> --check-determinism` (mismos bytes en las dos construcciones), se borran sus GLB anteriores y el manifiesto se rearma con `assemble-manifest.mjs`.
+Cambia los modelos equivalentes a v1 del 777 y el 787 por los reales que eligió el dueño el 19 de diciembre y suma el B744, que no estaba en el manifiesto. `aircraft-sources.json` fija los 64 archivos nuevos de `franck-vmd/Boeing-777-Flightgear`, `IskenderWang/787-family` y `Gijsrooy/747-400`.
 
-**Los 5 tipos.** Los bytes son L1 + L2 y las partes, las del contrato con las que giran entre paréntesis. Todos llevan el tren del modelo, sin avisos de pose, y todos son GPL-2.0-only (cada uno de una sola fuente con el texto de la GPL versión 2 en su `LICENSE` o `COPYING`).
+Todos son GPL-2.0-only (cada uno de una sola fuente con el texto de la GPL versión 2 en su `LICENSE` o `COPYING`).
 
-| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
-| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| B772 | franck-vmd/Boeing-777-Flightgear (777-200) | GPL-2.0-only | 16 390 | 129 705 | 3 238 020 | 56 (4 giran) | 18 | modelo | no |
-| B77W | franck-vmd/Boeing-777-Flightgear (777-300ER) | GPL-2.0-only | 16 317 | 128 468 | 3 233 348 | 56 (4 giran) | 18 | modelo | no |
-| B788 | IskenderWang/787-family (787-8 GEnx) | GPL-2.0-only | 18 279 | 121 252 | 3 003 740 | 43 (2 giran) | 18 | modelo | no |
-| B789 | IskenderWang/787-family (787-9 GEnx) | GPL-2.0-only | 18 245 | 121 802 | 3 015 852 | 43 (2 giran) | 18 | modelo | no |
-| B744 | Gijsrooy/747-400 (CF6-80C2) | GPL-2.0-only | 19 991 | 24 050 | 885 116 | 47 (4 giran) | 16 | modelo | no |
-
-**Peso.** Los 5 tipos suman 13 376 076 B (12,76 MiB). El manifiesto pasa de 35 782 732 B (PR 5, 24 tipos) a 47 654 244 B (45,45 MiB, 25 tipos), 11 871 512 B más, porque los cuatro GLB equivalentes a v1 que se borran pesaban 1,5 MB. Quedan 34,5 MiB de los 80 MiB para los tipos que faltan. No hizo falta bajar ningún héroe: el del 777 queda por bytes en unos 129 000 △ (2,83 MB, el 98 % del tope de 2,75 MiB de `MODEL_BUDGETS.l2`), y `budgets` de la receta sigue sin conectarse a `buildLevels`.
+**Peso.** Los 5 tipos suman 13 376 076 B (12,76 MiB) y sustituyen a cuatro L1 equivalentes a v1 de 1 504 564 B. El héroe del 777 queda por bytes en unos 129 000 △ (2,83 MB, el 98 % del tope de 2,75 MiB de `MODEL_BUDGETS.l2`).
 
 **Lo que la tubería suma.**
 - `bakeAnimations: [{ objects, property, value, why }]` (`lib/parts.mjs`): fija en un valor una sola animación de esos objetos; `bake` fija todas las de la propiedad. Una regla que no encuentra su animación detiene la construcción, y el NOTICE cuenta cada una con su motivo. Tiene prueba en `parts.test.mjs`.
@@ -2606,7 +2618,7 @@ Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desp
   - La luz izquierda del logotipo, que el mismo XML sin girar apuntaba hacia fuera, se coloca de nuevo hacia la deriva.
   - Las de aterrizaje, rodaje y viraje se ponen en los sitios de los submodelos `light-cone.xml` de `747-400.xml`, de los que la tubería no lee ninguna luz.
 
-**Pruebas.** `modelAircraft.test.js` toma el A332 para el tren de la app, porque los Boeing de fuselaje ancho traen el suyo, y el tren de la app queda solo en el A332, el A333 y el A339. Las de ventanillas cuentan con ventanillas propias el B772, el B77W, el B788 y el B789, y sin ellas el B744, que pinta la app. `aircraftModels.test.mjs` pide en el NOTICE del B77W su bogie fijado, en lugar de la nota de licencia del modelo equivalente a v1. Las pruebas de `scripts/models` y `src/features/maps` (208 archivos, 2 342 pruebas) y el lint de lo tocado pasan.
+**Pruebas.** Las de ventanillas (`modelAircraft.test.js`) cuentan con ventanillas propias el B772, el B77W, el B788 y el B789, y sin ellas el B744, que pinta la app. `aircraftModels.test.mjs` pide en el NOTICE del B77W su bogie fijado, en lugar de la nota de licencia del modelo equivalente a v1.
 
 **Revisión visual (22 de diciembre).** Una segunda lectura de las hojas encontró y corrigió:
 - *Ventanillas del 777.* La piel es un anillo por panel que rodea sus huecos; el abanico de triángulos los tapaba. `tessellate: true` (`lib/polygon.mjs`) parte los polígonos cóncavos por sus orejas, con los mismos triángulos y sin tapar huecos. Es una opción de la receta, encendida en estos 5 tipos: los demás guardan sus bytes.
@@ -2626,21 +2638,10 @@ Rama `mv2-lote2-boeing`, sobre la revisión del laboratorio del lote 1. Sin desp
 - Las puertas pintadas del 787 siguen el documento de Boeing y sus ventanillas de puerta, el modelo: hay entre 0,4 y 1 m de diferencia.
 - Los tipos anteriores no usan `tessellate`, y sus timones conservan el color del fuselaje en el pie.
 - La variante Trent 1000 del 787 (fijada en `aircraft-sources.json`) no se construye.
-- `budgets` de la receta sigue sin conectarse.
 
-### PR 6 · lote 2: aviación general, ejecutivos y helicópteros
+#### Aviación general, ejecutivos y helicópteros (C172, B350, GLF5, AS50 y EC35)
 
-Rama `mv2-lote2-ga` (carril de aviación general y helicópteros), apilada sobre la PR 5. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido, la CSP ni el runtime. Cinco tipos nuevos en el manifiesto con las fuentes y decisiones de `models-src/v2/EVALUACION-v2.md` y los pines de `pins-v2.json` tal cual (56 pines nuevos en `aircraft-sources.json`). Cada tipo se construye con `build-aircraft-models.mjs --only <ICAO>` y `--check-determinism` (mismos bytes en las dos construcciones) y se publica con sus GLB nombrados por hash, `entry.json`, `NOTICE.md`, `SOURCE.md`, `LICENSE` y el manifiesto.
-
-| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes (L1 + L2) | Partes | Luces | Tren | Proxy |
-| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
-| C172 | c172p-team/c172p | GPL-2.0-only | 19 992 | 30 346 | 959 836 | 2 (1 gira: la hélice de 2 palas) | 8 | modelo (fijo) | no |
-| B350 | FGMEMBERS/KingAir-350 (estado alfa) | GPL-2.0-or-later | 19 975 | 48 160 | 1 243 732 | 10 (2 giran: hélices de 4 palas) | 10 | modelo | no |
-| GLF5 | FGMEMBERS/GulfstreamG550 | GPL-2.0-only | 14 352 | — | 399 224 | 13 (4 giran) | 8 | modelo | sí |
-| AS50 | FGMEMBERS/AS350 (FGUK) | GPL-2.0-only | 14 740 | 35 479 | 1 347 440 | 2 (rotor de 3 palas y rotor de cola de 2) | 4 | modelo (patines) | no |
-| EC35 | FGMEMBERS/ec135 (Heiko Schulz) | GPL-2.0-only | 19 995 | 27 073 | 915 940 | 3 (rotor de 4 palas con su tapa y fenestron de 10) | 7 | modelo (patines) | no |
-
-Los cinco suman 4 866 172 B; el manifiesto (29 tipos con los del lote 1) queda en 40 648 904 B, dentro de los 80 MiB.
+Cinco tipos nuevos en el manifiesto, con 56 pines nuevos en `aircraft-sources.json`. Suman 4 866 172 B.
 
 - *C172.* `c172p-set.xml` de c172p-team sin el interior, el disco borroso de la hélice (`Propeller.Fast`, cuyas animaciones también movían el cono: `skipAnimations`), los tapones de la capota, el billboard de la baliza ni los conos de luz. El tren es fijo (pintado como tren) con la compresión estática horneada; la hélice de dos palas gira; las luces de navegación y estrobos vienen de los efectos procedurales que el recorrido de la tubería descartaba (`keep` en la fuente) y la baliza va en su objeto. Ajustado al largo y con el ala llevada a los 11 m del tipo.
 - *B350.* El King Air 350 de FGMEMBERS, en estado alfa (anotado en el NOTICE como procedencia aguas arriba), GPL-2.0-or-later. Tren con sus compuertas (que la fuente no anima: `addAnimations` con tabla), flaps con sus tiras (`ride`) y las dos hélices de cuatro palas que giran por las rpm del motor; sin los discos de hélice rápida y lenta. Estrobos de `flash.xml` y la luz de cola en su objeto.
@@ -2658,8 +2659,6 @@ Los cinco suman 4 866 172 B; el manifiesto (29 tipos con los del lote 1) queda e
 - Helicópteros: la caja de un modelo con rotor principal incluye el disco que barre (`sweptBounds` en `lib/model.mjs`), como mide `types.js` (envergadura = diámetro del rotor; largo de la punta delantera de la pala a la cola); la prueba de dimensiones mide igual, y la del suelo pide los patines (clase tren) en z = 0.
 - `readXml` empieza un comentario después de `<!--`, así que `<!-->` abre uno (XML 1.0 §2.5).
 - El NOTICE separa las piezas quietas en FlightGear que montan en una parte que no es el tren (las tiras de flap del King Air).
-
-**Pruebas.** Las de `scripts/models` y `src/features/maps` (208 archivos, 2 356 pruebas) en verde y el lint de lo tocado; `fetch-aircraft-sources.mjs --check` da por buenos los 486 archivos de `pins-v2.json` y `--check-published` reconstruye los 29 tipos con los mismos bytes (166 archivos).
 
 **Revisión del laboratorio (22 de diciembre).** Las hojas de contacto de `map-lab.models.spec.mjs` (SwiftShader) de los cinco tipos mostraron estos defectos, ya corregidos:
 - *El modelo no se veía de cerca en el C172, el AS50 ni el EC35.* `buildDetailedAircraft` dibujaba el avión procedural de las familias sin tubo (monomotor de pistón y helicóptero) aunque recibiera el modelo del tipo (`airframe`): de cerca se veía una cápsula con un disco por rotor de cola, y el GLB solo lejos, instanciado. Ahora esas familias dibujan su modelo con su tren y sus luces, como un tubo; sin modelo, el procedural de siempre. Prueba en `modelAircraft.test.js` con los GLB de los tres tipos.
