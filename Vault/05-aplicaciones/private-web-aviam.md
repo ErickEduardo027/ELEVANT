@@ -3399,7 +3399,7 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
 
 - **Peso.** Los 15 tipos suman 24 013 644 B. El manifiesto pasa de
   35 782 732 B (24 tipos) a 57 190 664 B (54,54 MiB, 32 tipos) y todo
-  `public/models` ocupa 55,94 MiB de los 80 MiB. No hizo falta bajar ningún
+  `public/models` ocupa 55,95 MiB de los 80 MiB. No hizo falta bajar ningún
   héroe.
 - **Comprobación.** `--check-published` reconstruye los 32 tipos con los
   mismos bytes (190 archivos) y `--check-determinism` da dos construcciones
@@ -3410,7 +3410,10 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
   juntos en los 15 tipos y en seis del lote 1, sin defectos nuevos. La vista
   baja de la hoja de partes sirve sin cambios para los 15.
 - **Pruebas.** 210 archivos y 2 374 pruebas de `scripts/models` y
-  `src/features/maps` en verde, y lint. Nada se revisó en una GPU real.
+  `src/features/maps` en verde, y lint. En una
+  RTX 3060, seguir en 3D da 142 FPS (p95 de 9 ms) en los dos temas y el modelo
+  detallado entra a los 183–349 ms, con el de lejos ya visible. A ojo nada se
+  revisó en una GPU real.
 - **Corrección del lote (23 de diciembre).** Una revisión del lote entero
   corrigió nueve tipos: las ventanas de la cabina de mando del 777 y del 747,
   que eran agujeros; los alerones interiores negros del 747; la parte
