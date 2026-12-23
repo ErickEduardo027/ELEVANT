@@ -11,10 +11,9 @@
 // lib/recipes.mjs (recipeFor), in public/models/aircraft/<ICAO>/ (or --out):
 //
 //   1. sources and roles of its recipe → pieces in the app's frame (x right, y toward the nose, z up, metres):
-//      `legacy`, the v1 steps on the v1 sources (lib/legacy.mjs: the same geometry as v1); `fg`, FlightGear's
-//      exterior walked as SimGear would (lib/fgsource.mjs);
-//   2. curation (lib/curate.mjs; legacy: v1's drops) and the surface class and zone of every piece (lib/classes.mjs);
-//   3. moving parts and lights (lib/parts.mjs, lib/fglights.mjs; legacy: none, the app draws the gear);
+//      FlightGear's exterior walked as SimGear would (lib/fgsource.mjs);
+//   2. curation (lib/curate.mjs) and the surface class and zone of every piece (lib/classes.mjs);
+//   3. moving parts and lights (lib/parts.mjs, lib/fglights.mjs);
 //   4. the frame of the livery (liveryMaterial.js liveryFrame, measured once) and the cabin's doors (cabinLayouts.js);
 //   5. the levels l2 (only above 20 000 triangles) and l1, with the occlusion baked (lib/levels.mjs, lib/ao.mjs);
 //   6. their GLB files, named by SHA-256 and checked against the contract (lib/glb.mjs);
@@ -32,8 +31,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { NodeIO } from '@gltf-transform/core';
-import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import './lib/appModules.mjs';
 import { assembleFolder } from './assemble-manifest.mjs';
 import { defaultAoWorkers } from './lib/ao.mjs';
@@ -41,7 +38,6 @@ import { nameMatches } from './lib/classes.mjs';
 import { curationNotes } from './lib/curate.mjs';
 import { readFgModel } from './lib/fgsource.mjs';
 import { writeModelGlb } from './lib/glb.mjs';
-import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib/legacy.mjs';
 import { LEVEL_LIMITS, buildLevels } from './lib/levels.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
 import { SURFACE, ZONE, piecesBounds, sweptBounds, triangleCount } from './lib/model.mjs';
@@ -56,8 +52,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
 const DEFAULT_OUT = path.join(APP, 'public/models/aircraft');
 export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
-/** The date of v1's changes (plan M5), kept in each NOTICE with the changes it made. */
-export const CHANGE_DATE_V1 = '2026-11-27';
 /** The date of the changes of the v2 build (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
 export const CHANGE_DATE = '2026-12-19';
 /** The types changed on another day (PR 6), each with the day of its last change: a new recipe changes it here. */
@@ -83,7 +77,7 @@ const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** di
 
 // ── Pieces ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// Positions and triangles of several pieces or v1 parts, one after another.
+// Positions and triangles of several pieces, one after another.
 function joinGeometry(items, positionsOf, indicesOf) {
   const positions = new Float32Array(items.reduce((sum, item) => sum + positionsOf(item).length, 0));
   const index = new Uint32Array(items.reduce((sum, item) => sum + indicesOf(item).length, 0));
@@ -98,27 +92,6 @@ function joinGeometry(items, positionsOf, indicesOf) {
     t += tri.length;
   }
   return { positions, index };
-}
-
-// A legacy recipe: v1's steps, then the pieces.
-async function legacyModel(recipe, spec, sources, io) {
-  const source = recipe.sources[0];
-  const log = [];
-  const raw = await loadLegacyBase(io, sources, source, log);
-  const sourceTriangles = raw.reduce((sum, part) => sum + part.tri.length / 3, 0);
-  const cleaned = cleanupLegacy(raw, recipe.legacy.drop, log);
-  const baseSpec = AIRCRAFT_TYPES[recipe.base];
-  if (!baseSpec) throw new Error(`${recipe.icao}: its base ${recipe.base} has no row in types.js`);
-  const { groundM } = adjustLegacy(recipe.icao, cleaned.parts, { recipe: recipe.legacy, spec, baseSpec }, log);
-  const rows = cleaned.parts;
-  return {
-    log, groundM, parts: [], lights: [],
-    counts: { sourcePieces: raw.length, keptPieces: rows.length, sourceTriangles },
-    dropped: [...cleaned.dropped.map(name => ({ name, reason: 'recipe:drop' })),
-      ...cleaned.duplicates.map(d => ({ name: d.name ?? 'duplicate', reason: 'mesh:duplicate', triangles: d.triangles }))],
-    makePieces: fuselage => legacyPieces(rows, { source: `${source.repo}/${source.model}`, fuselage }),
-    positionsOf: () => joinGeometry(rows, part => part.pos, part => part.tri),
-  };
 }
 
 // A FlightGear model scaled by `factor` about its origin, as SimGear's scale animation without objects scales the whole
@@ -355,7 +328,7 @@ function fgModel(recipe, spec, sources) {
   if (recipe.fit !== undefined && recipe.fit !== 'length') throw new Error(`${recipe.icao}: unknown fit ${recipe.fit}`);
   const sourceLengthM = box.max[1] - box.min[1];
   const scale = recipe.fit === 'length' ? spec.lengthM / sourceLengthM : 1;
-  const groundZ = recipe.gear === 'model' && wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3 / scale;
+  const groundZ = wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3 / scale;
   const offset = [-(box.min[0] + box.max[0]) / 2, -(box.min[1] + box.max[1]) / 2, -groundZ];
   const fitted = ([x, y, z]) => [(x + offset[0]) * scale, (y + offset[1]) * scale, (z + offset[2]) * scale];
   const span = recipe.span;
@@ -456,7 +429,7 @@ function fgModel(recipe, spec, sources) {
           + `${decimal(Math.max(...joined.map(item => item.errorM)) * 100, 1)} cm durante el recorrido.`]
         : []),
     ],
-    parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
+    parts, lights, groundM: 0,
     counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
     dropped: read.pieces.filter(piece => piece.keep === false)
       .map(piece => ({ name: piece.path, reason: piece.reason, triangles: piece.indices.length / 3 })),
@@ -550,9 +523,8 @@ export function placedName(frame, place) {
 }
 
 /** What the app draws for a model that does not come from its sources (NOTICE.md). */
-function generatedBy(recipe, parts) {
+function generatedBy(parts) {
   return [
-    ...(recipe.gear === 'app' ? ['El tren de aterrizaje: lo dibuja la app (procedural), apoyado en z = 0.'] : []),
     'La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo '
       + 'no trae texturas.',
     'Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos '
@@ -566,14 +538,14 @@ function generatedBy(recipe, parts) {
  * (recipeFor by default). Returns `{ entry, summary }`; with `inspect`, prints the table of pieces and returns null
  * without writing.
  */
-export async function buildType(icao, { sourcesDir, pins, io, dir, workers = defaultAoWorkers(), inspect = false,
+export async function buildType(icao, { sourcesDir, pins, dir, workers = defaultAoWorkers(), inspect = false,
   log = console.log, recipe = recipeFor(icao) }) {
   if (!MODEL_TYPE_ORDER.includes(icao)) throw new Error(`${icao}: not a type of the contract (MODEL_TYPE_ORDER)`);
   const spec = AIRCRAFT_TYPES[icao];
   if (!spec) throw new Error(`${icao}: no row in types.js`);
   const sources = openSources(sourcesDir, pins);
   const readStarted = performance.now();
-  const model = recipe.kind === 'legacy' ? await legacyModel(recipe, spec, sources, io) : fgModel(recipe, spec, sources);
+  const model = fgModel(recipe, spec, sources);
 
   // The frame of the livery, measured on the body (no gear), and the cabin's doors in it.
   const { positions, index } = model.positionsOf();
@@ -694,9 +666,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
         + `encima de los ${integer(LEVEL_LIMITS.l1.triangles)} del l1, y un l2 no mostraría nada que el l1 no tenga.`]
       : []),
   ];
-  const changes = recipe.kind === 'legacy'
-    ? [...model.log.map(text => ({ date: CHANGE_DATE_V1, text })), ...v2Changes]
-    : [...model.log, ...v2Changes];
+  const changes = [...model.log, ...v2Changes];
   const dims = {
     lengthM: round(box.max[1] - box.min[1]), spanM: round(box.max[0] - box.min[0]), heightM: round(box.max[2]),
   };
@@ -706,7 +676,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     licence,
     changeDate: changeDateOf(icao),
     dims,
-    gear: recipe.gear,
+    gear: 'model',
     parts: model.parts.length,
     spinParts: model.parts.filter(part => SPIN_KINDS.includes(part.kind)).length,
     lights: model.lights.length,
@@ -719,7 +689,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   fs.writeFileSync(path.join(dir, 'LICENSE'), readLicenceText(licence));
   fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeMarkdown({
     icao, name: recipe.name, proxy: Boolean(recipe.proxy), proxyNote: recipe.proxyNote, licence,
-    changeDate: changeDateOf(icao), sources: notice, changes, counts: model.counts, generated: generatedBy(recipe, model.parts),
+    changeDate: changeDateOf(icao), sources: notice, changes, counts: model.counts, generated: generatedBy(model.parts),
     files,
   }));
   fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceMarkdown({ icao, sources: notice, files }));
@@ -755,11 +725,10 @@ function parseArgs(argv) {
 /** Build `codes` into `out` (one folder each) and assemble its manifest. Returns the summaries. */
 export async function buildAll(codes, { sourcesDir, out, workers, inspect = false, log = console.log }) {
   const pins = loadPins(SOURCES_FILE);
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
   const summaries = [];
   for (const icao of codes) {
     const started = Date.now();
-    const built = await buildType(icao, { sourcesDir, pins, io, dir: path.join(out, icao), workers, inspect, log });
+    const built = await buildType(icao, { sourcesDir, pins, dir: path.join(out, icao), workers, inspect, log });
     if (built) {
       summaries.push(built.summary);
       log(`${built.summary} (${((Date.now() - started) / 1000).toFixed(1)} s)`);

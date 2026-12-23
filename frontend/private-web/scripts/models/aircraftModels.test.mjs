@@ -12,12 +12,10 @@ import {
 import { AIRCRAFT_TYPES } from '../../src/features/maps/aircraft/types.js';
 import { readEntries } from './assemble-manifest.mjs';
 import { CHANGE_DATES, changeDateOf } from './build-aircraft-models.mjs';
-import { classify } from './lib/classes.mjs';
 import { DIRECTED_LIGHT_KINDS } from './lib/fglights.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
-import { RECIPES, RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
+import { RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
 import { readPins } from './lib/sources.mjs';
-import { integer } from './lib/words.mjs';
 
 // The vendored models (public/models/aircraft), as scripts/models/build-aircraft-models.mjs writes them under the
 // contract v2 (src/features/maps/aircraft/modelContract.js): per type entry.json, l1 (and l2 above 20 000 triangles)
@@ -127,7 +125,6 @@ describe('vendored aircraft models (contract v2)', () => {
     // Modelos 3D v2 (PR 5): CRJ9, E190, E195, AT76, DH8D and BCS3 come from their FlightGear models with the model's gear.
     for (const icao of ['CRJ9', 'E190', 'E195', 'AT76', 'DH8D', 'BCS3']) {
       const entry = manifest.aircraft[icao];
-      expect(recipeFor(icao).kind, icao).toBe('fg');
       expect([entry.gear, entry.parts > 0, entry.lights > 0], icao).toEqual(['model', true, true]);
     }
     // The turboprops' propellers spin; the Dash 8-400's curated source has fewer than 20 000 triangles: no l2.
@@ -186,7 +183,6 @@ describe('vendored aircraft models (contract v2)', () => {
     // and the A380 of FGData, each with its own gear.
     for (const icao of ['A332', 'A333', 'A339', 'A359', 'A388']) {
       const entry = manifest.aircraft[icao];
-      expect(recipeFor(icao).kind, icao).toBe('fg');
       expect([entry.gear, entry.parts > 0, entry.lights > 0], icao).toEqual(['model', true, true]);
     }
     expect(['A332', 'A333', 'A339', 'A359', 'A388'].map(icao => manifest.aircraft[icao].proxy))
@@ -339,18 +335,6 @@ describe('vendored aircraft models (contract v2)', () => {
     for (const [icao, entry] of types) expect(entry.changeDate, icao).toBe(changeDateOf(icao));
   });
 
-  it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
-    for (const names of [['EngineL', 'FANCOWL.L2_8 - De.004'], ['Intake.001', 'FANCOWL.L2_8 - De.001'],
-      ['Nacelle', 'FANCOWL.L2_8 - Defaul'], ['LReverserTurbofan', 'Paint.004'], ['Reverser', 'DefaultWhite']]) {
-      expect(classify(...names), names.join(' ')).toBe('body');
-    }
-    for (const names of [['IntakeInterior', 'FANCOWL.L2_8 - De.002'], ['fanWheel', 'grey'], ['turbofan_1', 'DefaultWhite'],
-      ['Core', 'REVERSE.L1_2 - Defaul'], ['ReverserRear', 'Black'], ['NacelleRear', 'Black']]) {
-      expect(classify(...names), names.join(' ')).toBe('dark');
-    }
-    expect(classify('Windshield', 'FANCOWL')).toBe('glass');
-  });
-
   it('is a sound manifest v2, assembled from the entry.json of every folder', () => {
     expect(validateManifest(manifest)).toMatchObject({ ok: true });
     expect(manifest).not.toHaveProperty('types');
@@ -364,14 +348,13 @@ describe('vendored aircraft models (contract v2)', () => {
     expect(folders.sort()).toEqual(Object.keys(manifest.aircraft).sort());
   });
 
-  it('builds every recipe type of the contract, and keeps every type that had a v1 model', () => {
+  it('builds every recipe type of the contract', () => {
     const codes = Object.keys(manifest.aircraft);
     for (const icao of codes) {
       expect(MODEL_TYPE_ORDER, icao).toContain(icao);
       expect(AIRCRAFT_TYPES[icao], icao).toBeDefined();
     }
     expect([...codes].sort()).toEqual(RECIPE_TYPES.filter(code => MODEL_TYPE_ORDER.includes(code)).sort());
-    for (const icao of Object.keys(RECIPES)) expect(codes, icao).toContain(icao);
     expect(manifest.totalBytes).toBe(levels.reduce((sum, l) => sum + l.bytes.length, 0));
     expect(manifest.totalBytes).toBeLessThanOrEqual(MODEL_BUDGETS.totalBytes);
   });
@@ -427,50 +410,21 @@ describe('vendored aircraft models (contract v2)', () => {
     }
   });
 
-  it('stands on the ground: the model gear\'s wheels on z = 0, the app gear\'s lowest point at least 0.3 m up', () => {
+  it('stands on the ground: its gear\'s wheels on z = 0', () => {
     for (const l of levels) {
       const list = vertices(l);
       const where = `${l.icao} ${l.level}`;
-      if (l.entry.gear === 'model') {
-        // PR 6: a helicopter stands on its skids (SURFACE.gear), not on tyres.
-        const helicopter = AIRCRAFT_TYPES[l.icao].family === 'helicopter';
-        const wheels = list.filter(v => v.surface === (helicopter ? SURFACE.gear : SURFACE.tyre));
-        expect(wheels.length, where).toBeGreaterThan(0);
-        const low = boxOf(wheels).min[2];
-        expect(low, where).toBeGreaterThanOrEqual(-0.005);
-        expect(low, where).toBeLessThanOrEqual(0.05);
-      } else {
-        expect(boxOf(list).min[2], where).toBeGreaterThanOrEqual(0.3 - 0.005);
-      }
+      // PR 6: a helicopter stands on its skids (SURFACE.gear), not on tyres.
+      const helicopter = AIRCRAFT_TYPES[l.icao].family === 'helicopter';
+      const wheels = list.filter(v => v.surface === (helicopter ? SURFACE.gear : SURFACE.tyre));
+      expect(wheels.length, where).toBeGreaterThan(0);
+      const low = boxOf(wheels).min[2];
+      expect(low, where).toBeGreaterThanOrEqual(-0.005);
+      expect(low, where).toBeLessThanOrEqual(0.05);
     }
   });
 
-  it('draws the followed model of every legacy type with v1\'s triangles (the B788 and B789 within 4 %)', () => {
-    // The l2 triangles of v1's manifest (M5). A legacy type under 20 000 triangles has only l1, which is also the
-    // followed model, so it must fit l1's bytes: the B788 and B789 are simplified by 0,1 cm at most, without 2 pieces
-    // of 22 triangles (their NOTICE.md says so); every other legacy type keeps v1's count exactly.
-    const V1_HERO = {
-      A20N: 23056, A21N: 25550, A319: 22245, A321: 25550, A332: 17648, A333: 17372, A339: 17702, AT76: 24882,
-      B38M: 25983, B39M: 25983, B737: 14230, B738: 14230, B739: 14230, B752: 33454, B772: 17329, B77W: 17661,
-      B788: 14456, B789: 14456, CRJ9: 13755, E190: 20165, E195: 20165,
-    };
-    const SIMPLIFIED = { B788: 13884, B789: 13882 };
-    for (const [icao, entry] of types) {
-      if (recipeFor(icao).kind !== 'legacy') continue;
-      const hero = (entry.files.l2 ?? entry.files.l1).triangles;
-      expect(V1_HERO[icao], icao).toBeDefined();
-      if (SIMPLIFIED[icao]) {
-        expect(hero, icao).toBe(SIMPLIFIED[icao]);
-        expect(hero / V1_HERO[icao], icao).toBeGreaterThan(0.96);
-        expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao)
-          .toContain(`Nivel l1 simplificado a ${integer(hero)} triángulos`);
-      } else {
-        expect(hero, icao).toBe(V1_HERO[icao]);
-      }
-    }
-  });
-
-  it('matches the dimensions of types.js, and its entry\'s, within the tolerances of v1', () => {
+  it('matches the dimensions of types.js, and its entry\'s, within its tolerances', () => {
     for (const l of hero) {
       const spec = AIRCRAFT_TYPES[l.icao];
       const { dims } = l.entry;

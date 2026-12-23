@@ -1,4 +1,4 @@
-// A FlightGear aircraft (AC3D + XML, lib/recipes.mjs `kind: 'fg'`) as the pieces, parts and lights of a v2 model:
+// A FlightGear aircraft (AC3D + XML, lib/recipes.mjs) as the pieces, parts and lights of a v2 model:
 // the exterior is walked from its -set.xml as SimGear would (lib/fgxml.mjs, only pinned files, nothing executed),
 // every shown .ac read into the app's frame (lib/ac3d.mjs) with the animations above each object, then curated
 // (lib/curate.mjs), classified (lib/classes.mjs), split into moving parts (lib/parts.mjs) and its lights placed
