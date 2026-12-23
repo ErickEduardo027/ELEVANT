@@ -2949,8 +2949,9 @@ Posterior al commit verificado de esta nota: esta sección describe las ramas
 `feat/modelos-v2-contrato` (PR 1), `feat/modelos-v2-render` (PR 2, apilada
 sobre la PR 1), `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2),
 `feat/modelos-v2-formato` (PR 4, apilada sobre la PR 3),
-`feat/modelos-v2-lote1` (PR 5, lote 1, apilada sobre la PR 4) y
-`feat/modelos-v2-lote2` (PR 6, lote 2, apilada sobre la PR 5) del
+`feat/modelos-v2-lote1` (PR 5, lote 1, apilada sobre la PR 4),
+`feat/modelos-v2-lote2` (PR 6, lote 2, apilada sobre la PR 5) y
+`feat/modelos-v2-cierre` (PR 7, apilada sobre la PR 6) del
 plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026, en revisión y sin
 desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
@@ -2966,8 +2967,8 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   partes y muestran las luces del modelo (en la PR 4 solo el A320 las trae); con la PR 5
   (lote 1, abajo) los 16 tipos de pasillo único y regionales son modelos
   reales o ajustados de FlightGear con su tren, partes y luces, y con la PR 6
-  (lote 2, abajo) lo son los 32 tipos del contrato. Lo que sigue del plan no
-  es comportamiento actual.
+  (lote 2, abajo) lo son los 32 tipos del contrato. La PR 7 (abajo) dibuja por
+  código el B763, el B190 y el CL35 y retira la ruta v1.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
   un módulo puro que leen la app y `scripts/models`, fija los 32 tipos que
@@ -3404,8 +3405,8 @@ carriles, integrados en esta rama; abajo está lo de cada uno.
 - **Comprobación.** `--check-published` reconstruye los 32 tipos con los
   mismos bytes (190 archivos) y `--check-determinism` da dos construcciones
   idénticas de los 15.
-- **Tren de la app.** Ningún tipo publicado lo pide ya; el contrato lo sigue
-  admitiendo y sus pruebas lo cuelgan de células reales sin su tren.
+- **Tren de la app.** Ningún tipo publicado lo pide ya; la PR 7 lo retira del
+  contrato y del código.
 - **Laboratorio.** Las hojas de contacto se repitieron con los tres carriles
   juntos en los 15 tipos y en seis del lote 1, sin defectos nuevos. La vista
   baja de la hoja de partes sirve sin cambios para los 15.
@@ -3565,6 +3566,37 @@ Cinco tipos nuevos en el manifiesto: suman 4 866 664 B.
   parabrisas en el EC35.
   El alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar. Las
   cajas de `splits` del AS50 son medidas a mano.
+
+### PR 7 · tres tipos por código y cierre de la ruta v1
+
+Rama `feat/modelos-v2-cierre`, apilada sobre la PR 6, en revisión y sin
+desplegar; el detalle está en la sección «PR 7» de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md). Sin cambios en la API,
+el esquema, el cliente compartido ni la CSP.
+
+- **B763, B190 y CL35.** No tienen un modelo con licencia utilizable: los
+  dibuja el código
+  ([`codeModels.js`](../../frontend/private-web/src/features/maps/aircraft/codeModels.js),
+  [`codeAirframe.js`](../../frontend/private-web/src/features/maps/aircraft/codeAirframe.js) y
+  [`codeSpecs.js`](../../frontend/private-web/src/features/maps/aircraft/codeSpecs.js))
+  por el camino de los modelos v2, con partes móviles, luces, librea y
+  matrícula. No están en el manifiesto. △ de L1 y L2: 18 504 y 77 016 el B763,
+  12 054 y 52 106 el B190, 15 120 y 59 682 el CL35. `codeSpecs.js` dice qué
+  medidas son publicadas (escritas de memoria, por confirmar) y cuáles
+  estimadas.
+- **Ruta v1.** Se retiraron las recetas y fuentes v1 de `scripts/models` y el
+  tren de la app colgado de un modelo. El contrato admite solo
+  `gear: "model"`; el avión procedural conserva su tren. Un manifiesto v1
+  sigue quedando `incompatible`.
+- **Corregido.** Cada uno de los 32 tipos lleva en su NOTICE la fecha real de
+  su último GLB. El B752 aparca con los bogies nivelados. El acento del C172 no
+  hace diente y la deriva del AS50 lleva su color. El nombre del EC35 ya no
+  llega al parabrisas.
+- **Pendiente.** El doble clic para seguir en 3D bloquea 146 ms en oscuro en
+  una RTX 3060 (la meta es menos de 100): es una pasada síncrona de React, no
+  el modelo. Las ruedas del tren de ala del A388 cuelgan 0,5 m más en tránsito,
+  por el amortiguador extendido de su fuente. Faltan la verificación completa y
+  la medición en GPU de la rama. Nada está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

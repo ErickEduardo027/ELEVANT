@@ -2685,3 +2685,39 @@ Cinco tipos nuevos en el manifiesto, con 56 pines nuevos en `aircraft-sources.js
 La hoja de contacto acerca los tipos de menos de 20 m hasta el tope del mapa (`ENGINE_MAX_ZOOM`, 19,5) y recorta sus vistas desde arriba a la mitad (`backOf`, `cutOf`), para que se vean tan grandes como un reactor.
 
 **Pendiente del carril.** Nada se revisó en una GPU real. El fuselaje del GLF5 es el de la fuente, de pocos polígonos (la evaluación proponía rehacerlo en torno). La deriva del AS50 asoma tan poco sobre el techo de la cabina que toma entera el color de acento de la librea. El nombre de la aerolínea, que se coloca con las proporciones de un avión de línea, llega al parabrisas en el EC35. El alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar; con 3,51 el modelo queda un 13,4 % más alto. Las cajas de `splits` del AS50 son medidas a mano: alguna pieza menor de la panza puede quedar como tren, y `fuselage_11` (el forro interior del morro) se queda.
+
+### PR 7 · los tres tipos dibujados por código y el cierre de la ruta v1
+
+Rama `feat/modelos-v2-cierre`, apilada sobre la PR 6. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido ni la CSP. Es la última PR del plan.
+
+**B763, B190 y CL35.** No hay un modelo con licencia utilizable de ninguno de los tres, y el dueño decidió dibujarlos por código. No entran en el manifiesto ni en `MODEL_TYPE_ORDER`: `aircraft/codeModels.js` (`withCodeModels`) responde por ellos con la misma interfaz que `gltfModels.js`, así que la capa los trata como a cualquier modelo v2 (L1 instanciado, héroe para el elegido, partes, luces, librea, ventanillas y matrícula pintadas). Se dibujan también con un manifiesto `incompatible`.
+
+| Tipo | △ L1 | △ L2 | Partes | Luces | Largo × envergadura × alto (m) |
+| --- | ---: | ---: | --- | ---: | --- |
+| B763 | 18 504 | 77 016 | 35 (2 giran) | 15 | 54,94 × 47,58 × 15,85 |
+| B190 | 12 054 | 52 106 | 24 (2 giran) | 11 | 17,62 × 17,68 × 4,72 |
+| CL35 | 15 120 | 59 682 | 31 (2 giran) | 13 | 20,87 × 21,02 × 6,12 |
+
+- *Cómo.* `codeSpecs.js` guarda las medidas de cada tipo; `codeShapes.js`, las formas (cuerpos por estaciones, superficies con perfil, torneados); `codeAirframe.js` las une en una malla indexada con `_detail` y los metadatos `occ` del contrato, que `validateModelExtras` acepta. Se construye en trozos en los ratos libres (`runSliced`): el paso más largo mide entre 14 y 16 ms en Node, y el tipo entero hasta 67 ms.
+- *Qué se mueve.* Tren con compuertas, flaps, spoilers y los fans o las hélices. El B763 tiene además slats; el B763 y el CL35, reversas. El B190 no tiene slats ni reversas de capó, y no las lleva.
+- *Medidas.* El largo, la envergadura, el alto y el ancho del fuselaje son los de `types.js`. `codeSpecs.js` separa por tipo las cifras publicadas (`published`), escritas de memoria sin un documento a la vista, de las estimadas (`estimated`): perfiles de morro y cola, plantas de alas y colas, góndolas, patas, compuertas, recorridos y luces. Hay que confirmarlas antes de citarlas.
+- *Pruebas.* `codeAirframe.test.js` mide la malla: presupuestos, medidas a menos del 0,5 %, ruedas en el suelo, tren recogido dentro del avión y sin tocar el suelo en tránsito, sentido de flaps, spoilers y reversas en los dos lados, marco de la librea y repetición exacta. `codeModels.test.js` comprueba la carga por trozos y el manifiesto v1.
+
+**Lo que se retiró de v1.** Cada uso se buscó antes de borrarlo.
+- En `scripts/models`: `lib/legacy.mjs`, las recetas y bases `legacy`, el paso «gear app» de `build-aircraft-models.mjs`, los avisos v1 de `lib/notices.mjs`, `classify`, `parseAc3d` y los pines de `mbr1376/fr24-3d-models` y `Ysurac/FlightAirMap-3dmodels`, que ningún modelo publicado usa.
+- En la app: el tren de código colgado de un modelo (`gear: "app"`) en `modelAircraft.js`, `gltfModels.js`, `aircraftDetail.js` y `liveryMaterial.js`. El contrato admite solo `gear: "model"`. El avión procedural conserva su tren.
+- Un manifiesto v1 sigue quedando `incompatible`, con prueba.
+
+**Pendientes corregidos.**
+- *Fechas (GPLv2 § 2a).* `CHANGE_DATES` da la de los 32 tipos: el día en que git muestra su último GLB (20, 21, 22 o 23 de diciembre). Un tipo sin fecha detiene la construcción. En los 16 que siguen iguales por dentro solo cambian `entry.json` y `NOTICE.md`.
+- *B752.* `757-200.xml` nivela el bogie con el amortiguador comprimido, y la receta no lo comprimía. Con `bake` a 0,25 las ocho ruedas principales y las de morro pisan el suelo; el alto pasa de 13,89 a 13,47 m (`types.js`: 13,56 m).
+- *C172 y AS50.* Su deriva nace por debajo de la altura en que la librea busca una (la del techo de la cabina). `finPlace`, en la receta, dice dónde está. El acento del C172 ya no hace diente en el timón y la deriva del H125 lleva su color y el acento.
+- *EC35.* El nombre va sobre la cabina, más pequeño (`namePlace`), sin llegar al parabrisas.
+
+**Pendiente.**
+- *El doble clic para seguir en 3D sigue por encima de los 100 ms.* En una RTX 3060 mide 146 ms en oscuro; en claro, 164 ms con el perfilador puesto. El perfil del doble clic en claro (`OCC_PROFILE_OUT` en `map-lab.follow3d-freeze.spec.mjs`, que ahora también lo graba) da la causa: una sola pasada síncrona de React, unos 153 ms, de ellos 101 de render y 52 de confirmación. El dibujo del mapa en ese cuadro son 23 ms, y hacer el modelo del avión, 5. En la pasada entran costos que son solo de desarrollo: el segundo render del modo estricto (unos 34 ms) y la escena del laboratorio, que rehace su tráfico al cambiar la selección (21 ms). El laboratorio no existe en producción, así que ahí no está medido. No se tocó: bajarlo pide repartir el estado de `OccMap` entre renders, que no es un arreglo contenido.
+- *Las ruedas del tren de ala del A388 bajan 0,5 m más en tránsito que en reposo.* Es el amortiguador extendido que anima la fuente (`tyrewla`, una traslación de 0,498 m): sin peso, la pata cuelga más. Ocurre solo en vuelo y se deja.
+- *B763, B190 y CL35.* Las medidas de `published` se escribieron de memoria y las estimadas son a ojo. En tránsito, las ruedas exteriores del tren principal del B763 pasan hasta 7 cm por debajo del suelo del modelo, y las del CL35, 2 cm: solo se vería con el avión en tierra.
+- Las hojas se miraron en SwiftShader, no en una GPU real. La verificación completa y la medición en GPU de la rama van después de la revisión.
+
+**Comprobación.** `scripts/models` y `src/features/maps`: 211 archivos y 2 396 pruebas. `--check-determinism` da dos construcciones idénticas de B752, C172, AS50 y EC35, y `--check-published` reconstruye los 32 tipos con los mismos bytes (190 archivos; los GLB suman 57 189 440 B). Las hojas de libreas y de partes de B763, B190, CL35, B752, C172, AS50 y EC35 se generaron y se miraron en los dos temas; la galería y las hojas incluyen ya los tres tipos por código, con una pose nueva de aterrizaje con spoilers y reversas.
