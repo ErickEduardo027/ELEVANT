@@ -3600,11 +3600,15 @@ el esquema, el cliente compartido ni la CSP.
   su último GLB. El B752 aparca con los bogies nivelados. El acento del C172 no
   hace diente, el pie del timón del B752 ya no queda blanco y la deriva del
   AS50 lleva su color. El nombre del EC35 ya no llega al parabrisas.
-- **Pendiente.** El doble clic para seguir en 3D bloquea 146 ms en oscuro en
-  una RTX 3060 (la meta es menos de 100): es una pasada síncrona de React, no
-  el modelo. Las ruedas del tren de ala del A388 cuelgan 0,5 m más en tránsito,
-  por el amortiguador extendido de su fuente. Faltan la verificación completa y
-  la medición en GPU de la rama. Nada está desplegado.
+- **Verificado.** La suite web y el laboratorio pasan en los dos temas. En una
+  RTX 3060, seguir en 3D da unos 143 FPS con p95 de 8,5 ms. Al elegir uno de
+  los tres tipos por código, su modelo detallado entra antes de 0,3 s, o de
+  0,7 s con la página recién abierta. Las cifras están en el ADR-0043.
+- **Pendiente.** El doble clic para seguir en 3D bloquea de 139 a 152 ms en
+  esa GPU (la meta es menos de 100): es una pasada síncrona de React, no el
+  modelo, y no está medido en producción. Las ruedas del tren de ala del A388
+  cuelgan 0,5 m más en tránsito, por el amortiguador extendido de su fuente.
+  Los modelos no se han mirado en una GPU real. Nada está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 
