@@ -2,9 +2,12 @@ import { Box3, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
-  BLINK, FUSELAGE_TEXTURE, LIGHT_LOOK, PROPELLER_BLADES, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft,
+  BLINK, FUSELAGE_TEXTURE, LIGHT_LOOK, PROPELLER_BLADES, SECTION_TALL, TAIL_TEXTURE, WINGTIPS, beaconOn, buildDetailedAircraft,
   lightScales, mainWheelsOf, nextBlinkInMs, paintFuselage, paintTail, strobeOn,
 } from './aircraftDetail';
+import { cabinLayoutFor, doorsOnSide, windowRuns } from './cabinLayouts';
+import { CABIN_LOOK } from './cabinPaint';
+import { REGISTRATION_FONT } from './registrationAtlas';
 import { DEFAULT_LIVERY, LIVERIES } from './liveries';
 import { AIRCRAFT_TYPES } from './types';
 
@@ -194,6 +197,95 @@ describe('the detailed 3D aircraft (CN-30)', () => {
     paintTail(context, { ...TAIL_TEXTURE, livery: LIVERIES.CMP, shape, logo: { width: 10, height: 10 } });
     expect(calls.filter(([name]) => name === 'drawImage')).toHaveLength(2);
     expect(calls.filter(([name]) => name === 'fillText')).toHaveLength(0);
+  });
+
+  it('paints the registration normalised where its type\'s table puts it, unmirrored on both sides (Modelos 3D v2, PR 3)', () => {
+    const calls = [];
+    const context = new Proxy({}, {
+      get: (target, key) => (key in target ? target[key] : (...args) => calls.push([key, ...args])),
+      set: (target, key, value) => {
+        calls.push([`set:${String(key)}`, value]);
+        target[key] = value;
+        return true;
+      },
+    });
+    const spec = AIRCRAFT_TYPES.A320;
+    const cabin = cabinLayoutFor('A320');
+    paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, registration: ' hp-1829 cmp', spec, cabin });
+    const at = calls.findIndex(([name, text]) => name === 'fillText' && text === 'HP-1829C');
+    expect(at).toBeGreaterThan(0);
+    expect(calls.filter(([name, text]) => name === 'fillText' && text === 'HP-1829C')).toHaveLength(2);
+    // Each side's registration: translated to the table's station (from the tail, a share of the length), scaled with
+    // a positive factor only (never mirrored), centred.
+    const share = cabin.registration.fromTailM / spec.lengthM;
+    const translations = calls.filter(([name], index) => name === 'translate'
+      && calls.slice(index).find(([next]) => next === 'fillText')?.[1] === 'HP-1829C').map(([, x]) => x);
+    expect(translations.at(-2)).toBeCloseTo(share * FUSELAGE_TEXTURE.width, 6);
+    expect(translations.at(-1)).toBeCloseTo((1 - share) * FUSELAGE_TEXTURE.width, 6);
+    const scales = calls.filter(([name]) => name === 'scale');
+    expect(scales.every(([, x, y]) => x > 0 && y > 0)).toBe(true);
+    // Its capitals the table's height along the skin: in the cosine rows of the texture, a metre at its height c is
+    // √(1 − c²) · panel / (2 · tall) rows (as the windows), and the letters as wide as in metres.
+    const tall = (SECTION_TALL * spec.fuselageDiaM) / 2;
+    const c = cabin.registration.centreAboveAxisM / tall;
+    const panel = FUSELAGE_TEXTURE.height / 2;
+    const caps = (cabin.registration.heightM * Math.sqrt(1 - c * c) * panel) / (2 * tall);
+    const fonts = calls.filter(([name, value], index) => name === 'set:font'
+      && calls.slice(index).find(([next]) => next === 'fillText')?.[1] === 'HP-1829C').map(([, value]) => value);
+    expect(fonts.at(-1)).toBe(`600 ${Math.round(caps / 0.72)}px ${REGISTRATION_FONT}`);
+    const along = spec.lengthM / FUSELAGE_TEXTURE.width;
+    const last = scales.at(-1);
+    // One row of the letters is cabin.registration.heightM / caps metres, drawn that many metres wide.
+    expect(last[1] * along).toBeCloseTo(cabin.registration.heightM / caps, 6);
+    // Their height in metres on the skin: the rows back through the local slope.
+    expect(((caps * 2 * tall) / (Math.sqrt(1 - c * c) * panel))).toBeCloseTo(cabin.registration.heightM, 9);
+    // No registration, no letters.
+    calls.length = 0;
+    paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, registration: '***', spec, cabin });
+    expect(calls.filter(([name, text]) => name === 'fillText' && text !== 'COPA')).toEqual([]);
+  });
+
+  it('paints the cabin of its type\'s table: its windows, its doors with their windows, its hold doors and joints (Modelos 3D v2)', () => {
+    const calls = [];
+    const context = new Proxy({}, {
+      get: (target, key) => (key in target ? target[key] : (...args) => calls.push([key, ...args])),
+      set: (target, key, value) => {
+        calls.push([`set:${String(key)}`, value]);
+        target[key] = value;
+        return true;
+      },
+    });
+    const cabin = cabinLayoutFor('A320');
+    paintFuselage(context, { ...FUSELAGE_TEXTURE, livery: LIVERIES.CMP, spec: AIRCRAFT_TYPES.A320, cabin });
+    const windows = ['L', 'R'].flatMap(side => windowRuns(cabin, side)).flatMap(row => row.runs)
+      .reduce((sum, run) => sum + run.count, 0);
+    const doors = ['L', 'R'].flatMap(side => doorsOnSide(cabin, side));
+    const doorWindows = doors.filter(door => door.kind !== 'cargo').length;
+    // Every window of the table, a window in every door but the hold's, and the cockpit's three panes a side.
+    expect(calls.filter(([name]) => name === 'fill')).toHaveLength(windows + doorWindows + 6);
+    // A seam around every door, and the joints in one stroke a side.
+    expect(calls.filter(([name]) => name === 'stroke')).toHaveLength(doors.length + 2);
+    expect(calls.filter(([name]) => name === 'set:fillStyle').map(([, colour]) => colour)).toContain(CABIN_LOOK.glass);
+    // The first window of the right side (upper half), at the table's station from the nose: u toward the nose.
+    const [row] = windowRuns(cabin, 'R');
+    const x = FUSELAGE_TEXTURE.width * (1 - row.runs[0].fromNoseM / AIRCRAFT_TYPES.A320.lengthM);
+    const halfWidth = (row.widthM / 2) * (FUSELAGE_TEXTURE.width / AIRCRAFT_TYPES.A320.lengthM);
+    const moves = calls.filter(([name]) => name === 'moveTo').map(([, mx]) => mx);
+    expect(moves.some(mx => mx > x - halfWidth - 1e-6 && mx < x + halfWidth + 1e-6)).toBe(true);
+    // Corners as the shader's: a share of the smaller half size (CABIN_LOOK), the windows' and the doors'. A rounded
+    // rectangle is four arcTo: the first (x + w, y, x + w, y + h, r) gives its height, the second (x + w, y + h, x,
+    // y + h, r) its width.
+    const rects = [];
+    calls.forEach(([name, ...args], index) => {
+      if (name !== 'arcTo' || calls.slice(0, index).filter(([n]) => n === 'arcTo').length % 4 !== 0) return;
+      const second = calls.slice(index + 1).find(([n]) => n === 'arcTo');
+      const height = args[3] - args[1];
+      const width = second[1] - second[3];
+      rects.push(args[4] / (Math.min(width, height) / 2));
+    });
+    expect(rects.some(ratio => Math.abs(ratio - CABIN_LOOK.windowCorner) < 1e-6)).toBe(true);
+    expect(rects.some(ratio => Math.abs(ratio - CABIN_LOOK.doorCorner) < 1e-6)).toBe(true);
+    expect(rects.every(ratio => ratio <= Math.max(CABIN_LOOK.windowCorner, CABIN_LOOK.doorCorner) + 1e-6)).toBe(true);
   });
 
   it('wears canvas textures when it has canvases, and the plain livery colours otherwise', () => {

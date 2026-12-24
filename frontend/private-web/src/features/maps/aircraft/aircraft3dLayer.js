@@ -2,6 +2,7 @@ import { OCC_PALETTE, occPaletteFor } from '../../occ-ui/occPalette';
 import { CIVIL_TWILIGHT_DEG, dayPhase } from '../traffic/solar';
 import { buildDetailedAircraft, nextBlinkInMs } from './aircraftDetail';
 import { buildAircraftGeometry, triangleCount, withLiveryZones } from './aircraftGeometry';
+import { cabinLightLevel } from './cabinPaint';
 import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
@@ -11,8 +12,10 @@ import {
 } from './instancePlan';
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
   tintLogo } from './liveryMaterial';
-import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
+import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances,
+  writeRegistrationSlots } from './modelAircraft';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
+import { normalizeRegistration } from './registrationAtlas';
 import { skyUniforms, writeSkyUniforms } from './skyLight';
 import { createTrafficLabels } from './trafficLabels';
 import { createTrafficSprites } from './trafficSprites';
@@ -437,7 +440,8 @@ function sameSun(a, b) {
  * Modelos 3D v2 PR 2: `{ elevationDeg }`, the sun's elevation the shadows are cast from, null when they fall straight
  * down; the detailed aircraft's shadow counts two draw calls, its two passes) (and `programs`, three's programs,
  * with a renderer that counts them, HOTFIX-3D; `sprites`, `spritesFailed`
- * once the animated traffic asked for sprites, PR M2): the meshes held, the instances and triangles drawn, the contact
+ * once the animated traffic asked for sprites, PR M2; `registrationSlots`, the cells of the registration atlas lent,
+ * once it exists, Modelos 3D v2 PR 3): the meshes held, the instances and triangles drawn, the contact
  * shadows drawn (M4), the draw calls of the scene, whether the context is lost and whether the layer has failed. It has
  * failed while
  * it is on a map whose context works and three could not build its renderer on that context, so it draws nothing; it
@@ -502,6 +506,10 @@ export function createAircraft3dLayer({
   // elevation it casts from (null: straight down, at night or without a sun).
   let castShadow = sunShadowMatrix(null);
   let castElevationDeg = null;
+  // Modelos 3D v2 (PR 3): the registration atlas the cells were last lent from and the detailed aircraft's
+  // registration then (syncRegistrations).
+  let registrationAtlas = null;
+  let registrationHero = null;
   // CN-30: the detailed aircraft, in a scene of its own drawn in the local frame of its own position (so it stands
   // exactly at any distance from the ARP): `{ key, model, shadow, idleSince }`, its lights, its camera and the timer of
   // the next blink of its lights.
@@ -588,7 +596,7 @@ export function createAircraft3dLayer({
   // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
   const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
     () => createModelMaterial(three, { tier, frame: modelFrame(model, spec), textures: sharedLiveryTextures(),
-      uniforms: modelUniforms }));
+      uniforms: modelUniforms, type: model.code, spec }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
 
@@ -816,6 +824,7 @@ export function createAircraft3dLayer({
     if (liveryTextures === null) return;
     uploads.add(liveryTextures.palette);
     if (liveryTextures.atlas !== null) uploads.add(liveryTextures.atlas);
+    if (liveryTextures.registrations !== null) uploads.add(liveryTextures.registrations.texture);
     if (!removed && !lost) map?.triggerRepaint();
   }
 
@@ -1357,6 +1366,8 @@ export function createAircraft3dLayer({
       }
       held.base = entry.matrices;
       held.floors = entry.floorLengths ?? null;
+      // Modelos 3D v2 (PR 3): the registration each aircraft of an L1 model paints (syncRegistrations lends the cells).
+      held.registrations = l1 ? entry.registrations ?? null : null;
       held.mesh.instanceMatrix.array.set(l1 ? slice(entry.matrices, 0, 16 * need) : entry.matrices);
       held.mesh.instanceColor.array.set(l1 ? slice(entry.colors, 0, 3 * need) : entry.colors);
       // M9: the procedural model's other zones of the livery; an L1 model paints its livery in its own material.
@@ -1388,6 +1399,35 @@ export function createAircraft3dLayer({
     writeLines(segments);
     syncContacts(plan);
     return true;
+  }
+
+  // Modelos 3D v2 (PR 3): the cells of the registration atlas (aircraft/registrationAtlas.js) of the aircraft of the
+  // L1 models and of the detailed aircraft, after the plan was copied (`changed`), when the detailed aircraft's
+  // registration changed or while one waits for its cell; at most one new registration is written per frame, and while
+  // some wait the map draws again.
+  function syncRegistrations(answer, time, changed) {
+    const atlas = liveryTextures?.registrations ?? null;
+    if (atlas === null) return;
+    const hero = normalizeRegistration(answer?.detail?.registration ?? null);
+    if (!changed && atlas === registrationAtlas && hero === registrationHero && !atlas.pending) return;
+    registrationAtlas = atlas;
+    registrationHero = hero;
+    // The detailed aircraft's first: the one seen closest.
+    const wanted = new Set(hero === null ? [] : [hero]);
+    for (const held of meshes.values()) {
+      if (held.registrations == null) continue;
+      for (let at = 0; at < held.aircraftCount; at += 1) {
+        const text = held.registrations[at];
+        if (text != null) wanted.add(text);
+      }
+    }
+    const { pending } = atlas.update(wanted, { frame: time });
+    for (const held of meshes.values()) {
+      if (held.level !== 'l1' || held.mesh === null) continue;
+      const texts = held.registrations;
+      writeRegistrationSlots(held.geometry, held.aircraftCount, at => atlas.slotOf(texts?.[at] ?? null));
+    }
+    if (pending && !removed) map?.triggerRepaint();
   }
 
   // The matrices of a mesh with the traffic's models no shorter than `floor` metres (MAX_MODEL_SCALE at most): the 3 × 3
@@ -1554,6 +1594,8 @@ export function createAircraft3dLayer({
     }
     const held = detailModel(detail, time);
     held.idleSince = null;
+    // Modelos 3D v2 (PR 3): its registration's cell, once lent (the procedural model paints its own on its canvas).
+    held.airframe?.setRegistration?.(liveryTextures?.registrations?.slotOf(normalizeRegistration(detail.registration)) ?? -1);
     const frame = mercatorFrame([detail.lon, detail.lat]);
     detailCamera.projectionMatrix.fromArray(mainMatrix).multiply(new three.Matrix4().fromArray(frame.matrix));
     detailCamera.projectionMatrixInverse.copy(detailCamera.projectionMatrix).invert();
@@ -1634,6 +1676,8 @@ export function createAircraft3dLayer({
     night = lighting.phase !== 'day';
     // Modelos 3D v2: the sky the models reflect, the map's at the same sun (aircraft/skyLight.js).
     writeSkyUniforms(modelUniforms, skyUniforms(sun, skyPalette, { theme }));
+    // Modelos 3D v2 (PR 3): the cabins' windows glow from sunset on (aircraft/cabinPaint.js).
+    modelUniforms.occCabinLight.value = cabinLightLevel(sun);
     // Modelos 3D v2 (PR 2): the shadows cast along this sun, the traffic's written again (the detailed aircraft's are
     // every frame).
     castShadow = sunShadowMatrix(direction);
@@ -1712,6 +1756,8 @@ export function createAircraft3dLayer({
     warmDone = new Set();
     warmWaiting = new Set();
     stopModelWarm();
+    // Modelos 3D v2 (PR 3): the new renderer has none of the registration atlas; its first upload carries it whole.
+    liveryTextures?.registrations?.restart();
     if (renderer !== null) {
       scheduleWarmUp();
       scheduleModelWarm();
@@ -1788,7 +1834,8 @@ export function createAircraft3dLayer({
       // Before the meshes are made: a type that turns up now is made in the tier the models are drawn in.
       syncShading();
       if (levelsChanged()) copied = false;
-      syncInstances(time, answer);
+      const changed = syncInstances(time, answer);
+      syncRegistrations(answer, time, changed);
       syncFloor();
       syncLabels(answer, frameContext ?? context, time);
       retireIdle(time);
@@ -1847,6 +1894,8 @@ export function createAircraft3dLayer({
       tellTags([]);
       liveryTextures?.dispose();
       liveryTextures = null;
+      registrationAtlas = null;
+      registrationHero = null;
       // HOTFIX-3D: the warm-up, the probes and the shared materials go with the layer.
       cancelWarm?.();
       cancelWarm = null;
@@ -2000,6 +2049,8 @@ export function createAircraft3dLayer({
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),
         ...(modelled > 0 ? { models: modelled } : {}), ...(detail === null ? {} : { detail }),
+        // Modelos 3D v2 (PR 3): the registration atlas's cells lent, once it exists.
+        ...(liveryTextures?.registrations ? { registrationSlots: liveryTextures.registrations.used() } : {}),
         // SEG-05: the types named to warm and how many of their models are made and compiled.
         ...(warmTypes.length === 0 ? {} : { warm: { types: [...warmTypes], ready: warmDone.size, done: warmFinished() } }) };
     },

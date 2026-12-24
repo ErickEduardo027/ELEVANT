@@ -398,7 +398,7 @@ describe('the palette and the GLSL', () => {
     expect(textures.palette.image.width).toBe(PAINT_ZONES.length);
     expect(textures.palette.image.height).toBe(LIVERY_ROWS.length);
     const uniforms = createModelUniforms(THREE_PARTS);
-    expect(Object.keys(uniforms).sort()).toEqual(['occEye', 'occSkyGround', 'occSkyHorizon', 'occSkyZenith']);
+    expect(Object.keys(uniforms).sort()).toEqual(['occCabinLight', 'occEye', 'occSkyGround', 'occSkyHorizon', 'occSkyZenith']);
 
     const pbr = createModelMaterial(THREE_PARTS, { frame: FRAME, textures, uniforms });
     expect(pbr.isMeshStandardMaterial).toBe(true);

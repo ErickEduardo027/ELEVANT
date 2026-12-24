@@ -256,6 +256,8 @@ export function parkedFromStands(stands = [], aircraft = [], parkedIds = NO_IDS)
       airlineIata: owner?.airlineIata ?? null,
       callsign: owner?.callsign ?? null,
       flightNumber: owner?.flightNumber ?? display.flightNumber ?? null,
+      // Modelos 3D v2 (PR 3): its owner's registration, painted on its model (aircraft/registrationAtlas.js).
+      registration: owner?.registration ?? null,
     });
   }
   return parked;
