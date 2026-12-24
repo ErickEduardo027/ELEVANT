@@ -9,6 +9,8 @@ import { destinationPoint } from '../airport/geo';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { LIVERY_ZONE_ATTRIBUTES, createAircraft3dLayer } from './aircraft3dLayer';
 import { buildAircraftGeometry, triangleCount } from './aircraftGeometry';
+import { buildCodeAirframe } from './codeAirframe';
+import { CODE_TYPES } from './codeSpecs';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { mercatorFrame, planInstances } from './instancePlan';
 import { LIVERIES } from './liveries';
@@ -219,6 +221,29 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     layer.onRemove();
     expect(freed.has(l1.material)).toBe(true);
   });
+
+  it('draws the types drawn by code with their own models by default, though the files\' manifest is out of reach', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 404 }));
+    try {
+      for (const code of CODE_TYPES) {
+        // No createModels: the layer's own, the files' models with the code's before them.
+        const { layer, frame, map } = setup({ list: [aircraft('f:a', { typeIcao: code })], zoom: 18.5, createModels: undefined });
+        frame();
+        await vi.waitFor(() => {
+          map.triggerRepaint.mockClear();
+          frame();
+          expect(layer.stats().models, code).toBe(1);
+        }, { timeout: 8000, interval: 20 });
+        const l1 = meshesOf(layer).find(mesh => mesh.name === code);
+        expect(triangleCount(l1.geometry), code).toBe(buildCodeAirframe(code, 'l1').triangles);
+        layer.onRemove();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  }, 30_000);
 
   it('draws the shadows of a type at L1 from its procedural model, in a mesh of their own', () => {
     const list = [aircraft('f:a'), aircraft('f:b', { bearing: 90, metres: 200 }), aircraft('f:c', { bearing: 180, metres: 200 })];

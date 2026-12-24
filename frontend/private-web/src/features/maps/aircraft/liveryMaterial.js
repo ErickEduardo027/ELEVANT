@@ -48,12 +48,6 @@ export const MODEL_SURFACES = Object.freeze({
   fan: Object.freeze({ roughness: 0.4, metalness: 0.7, color: '#3a3f45' }),
 });
 
-/**
- * The zone (_DETAIL w) of the app's gear's chrome pistons (modelAircraft.js: instancedModelGeometry), a metal surface
- * that folds away with the gear (VERTEX_BODY): beyond the contract's zones (ZONE_HINT), so no model's file has it.
- */
-export const APP_GEAR_CHROME_ZONE = 255;
-
 // The class of each surface in the shader (occSurface): the contract's _DETAIL z, in its order.
 const SURFACE_CLASS = SURFACE;
 const SURFACE_NAMES = Object.keys(SURFACE).sort((a, b) => SURFACE[a] - SURFACE[b]);
@@ -221,9 +215,11 @@ const median = values => {
  * markYM, markZM, markWidthM }, name: { y0M, lengthM, z0M, heightM }, engines: [{ x, z, reachM, y0M, y1M }] }`. The
  * model is cut by planes (sliceModel), so a sparse mesh reads as well as a dense one: the fuselage in sections ahead of
  * the wing, the fin's chords near its root and at its middle, each nacelle across its intake where silhouette.js
- * places it; what the model lacks is taken from the dimensions.
+ * places it; what the model lacks is taken from the dimensions. `finPlace` (`{ rootZM, topZM,
+ * aftYM, rootChordM }`) says where the fin stands when it does not rise from the height this looks for it at (finC of
+ * the radius over the axis): a light aircraft's or a helicopter's fin starts below the cabin's roof.
  */
-export function liveryFrame(positions, spec, index = null) {
+export function liveryFrame(positions, spec, index = null, finPlace = null) {
   const L = spec.lengthM;
   const D = spec.fuselageDiaM;
   const count = Math.floor((positions?.length ?? 0) / 3);
@@ -262,9 +258,9 @@ export function liveryFrame(positions, spec, index = null) {
   const axisZ = (belly + crown) / 2;
   const radius = (crown - belly) / 2;
   // The fin: above the crown, near the middle, behind the rear third.
-  const finRoot = axisZ + LIVERY_BANDS.finC * radius;
-  let finTop = -Infinity;
-  for (let i = 0; i < count; i += 1) {
+  const finRoot = finPlace?.rootZM ?? axisZ + LIVERY_BANDS.finC * radius;
+  let finTop = finPlace?.topZM ?? -Infinity;
+  for (let i = 0; i < count && !finPlace; i += 1) {
     const [x, y, z] = [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
     if (z > finRoot && Math.abs(x) < 0.5 * halfWidth && y < at(0.35)) finTop = Math.max(finTop, z);
   }
@@ -275,7 +271,7 @@ export function liveryFrame(positions, spec, index = null) {
     const ys = slice(2, height).filter(([x, y]) => Math.abs(x) < 0.5 * halfWidth && y < at(0.35)).map(point => point[1]);
     return ys.length >= 2 ? [Math.min(...ys), Math.max(...ys)] : null;
   };
-  const root = chordAt(finRoot + 0.05 * finHeight) ?? [yMin, yMin + 0.16 * L];
+  const root = (finPlace ? [finPlace.aftYM, finPlace.aftYM + finPlace.rootChordM] : chordAt(finRoot + 0.05 * finHeight)) ?? [yMin, yMin + 0.16 * L];
   const mark = finMark(chordAt, root, finRoot, finHeight);
   // The nacelles: each one where silhouette.js places it, found in the model by its cross-section (nacelleSection).
   const engines = [];
@@ -311,7 +307,7 @@ export function liveryFrame(positions, spec, index = null) {
  * (the high wing of a turboprop) would hide it from the side (QA of 2026-11-28: the ATR 72's name behind its
  * propeller): then it starts ahead of that nacelle and ends before the cockpit, smaller if it must.
  */
-function namePlace({ yMin, length, axisZ, radius }, engines) {
+export function namePlace({ yMin, length, axisZ, radius }, engines) {
   const aspect = LIVERY_ATLAS.nameWidth / LIVERY_ATLAS.rowHeight;
   const z0 = axisZ + NAME_PLACE.bottomC * radius;
   let height = Math.min(NAME_PLACE.heightC * radius, NAME_PLACE.maxHeightM);
@@ -333,12 +329,13 @@ export const MARK_PLACE = Object.freeze({ chord: 0.9, accentGap: 0.03, tipGap: 0
 /**
  * Where the fin's mark stands (QA of 2026-11-28): above the accent, so a mark in the colour of the accent (Wingo's lime,
  * Avianca's white) does not vanish on it, and inside the fin's chord at both its bottom and its top, so the swept
- * leading edge does not cut it. `chordAt(z)` the fin's `[aft, fore]` at a height, or null. Answers `{ y, z, width }`.
+ * leading edge does not cut it. `chordAt(z)` the fin's `[aft, fore]` at a height, or null; `ceiling` a height it stays
+ * under (the tailplane of a T-tail, which would cross it). Answers `{ y, z, width }`.
  */
-function finMark(chordAt, root, finRoot, finHeight) {
+export function finMark(chordAt, root, finRoot, finHeight, ceiling = Infinity) {
   const ratio = LIVERY_ATLAS.rowHeight / LIVERY_ATLAS.markWidth;
   const low = finRoot + (LIVERY_BANDS.accentV + MARK_PLACE.accentGap) * finHeight;
-  const high = finRoot + (1 - MARK_PLACE.tipGap) * finHeight;
+  const high = Math.min(ceiling, finRoot + (1 - MARK_PLACE.tipGap) * finHeight);
   const fallback = height => {
     const v = (height - finRoot) / finHeight;
     return [root[0] + 0.3 * v * (root[1] - root[0]), root[1] - 0.45 * v * (root[1] - root[0])];
@@ -612,7 +609,6 @@ attribute vec4 occMisc;
 
 const VERTEX_HEAD = `${MODEL_ATTRIBUTES_GLSL}
 uniform float liveryEnabled;
-uniform float occAppGear;
 uniform vec3 occEye;
 varying vec3 vLiveryPos;
 varying float vLiveryIndex;
@@ -621,21 +617,16 @@ varying float vLiveryRegistration;
 varying float vOccFaceX;
 ${PARTS_GLSL}`;
 
-// The app's own gear (merged into a model whose manifest entry says gear "app": `occAppGear` 1), rigid gear and tyre
-// surfaces and its chrome pistons (metal of the zone APP_GEAR_CHROME_ZONE), folds to a point while its instance's gear
-// is up: its triangles draw nothing. A material without a frame
-// (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y) takes its pose
-// (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by occMisc), after the
-// livery read its place, so the paint moves with the part; the normal took the same pose at <beginnormal_vertex>.
+// A material without a frame (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y)
+// takes its pose (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by
+// occMisc), after the livery read its place, so the paint moves with the part; the normal took the same pose at
+// <beginnormal_vertex>.
 const VERTEX_BODY = `
 vLiveryPos = transformed;
 vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;
 vOccDetail = _detail;
 vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;
 vOccFaceX = objectNormal.x;
-if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${f(SURFACE.gear - 0.5)}
-  && _detail.z < ${f(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${f(SURFACE.metal)}) < 0.5
-  && _detail.w > ${f(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);
 ${PARTS_BEGIN_GLSL}`;
 
 // Modelos 3D v2: three puts the eye at the origin of the view (vViewPosition = − mvPosition), but the layer's camera
@@ -929,8 +920,7 @@ export function createModelUniforms(three) {
  * by the class of its surface (`_detail.z`, MODEL_SURFACES), so the L2 models need no glass or dark meshes of their
  * own. With a `frame` (liveryFrame, or modelContract.js: liveryFrameOf of the file's extras) its paint wears the
  * livery of the shared `textures` (createLiveryTextures) per instance by its `occLivery` attribute, −1 keeping the
- * instance colour (MODEL_ATTRIBUTES_GLSL). `appGear` true for a model whose manifest entry says gear "app": the app's
- * gear merged into it (rigid gear and tyre surfaces) folds away while an instance's gear is up (`occState.x` < 0.5).
+ * instance colour (MODEL_ATTRIBUTES_GLSL).
  * `uniforms` the layer's shared ones (createModelUniforms; else the material's own). Lambert is not tone mapped:
  * without a specular term nothing balances Neutral's toe, so it keeps the colours the lights were calibrated for, as
  * the procedural models do. PR 3: the paint of a `type` with a cabin (cabinPaint.js) paints its row of the shared
@@ -942,7 +932,7 @@ export function createModelUniforms(three) {
  * moves). Same chain, same program: no draw call and no program more.
  */
 export function createModelMaterial(three, { tier = 'pbr', frame = null, textures = null, uniforms = null, type = null,
-  spec = null, cabinWindows = true, appGear = false, parts = null } = {}) {
+  spec = null, cabinWindows = true, parts = null } = {}) {
   if (!SHADING_TIERS.includes(tier)) throw new RangeError(`No shading tier ${String(tier)}`);
   const look = MODEL_SURFACES.paint;
   const livery = frame != null;
@@ -958,7 +948,6 @@ export function createModelMaterial(three, { tier = 'pbr', frame = null, texture
     liveryHasAtlas: { value: textures?.atlas ? 1 : 0 },
     liveryRows: { value: textures?.rows ?? 1 },
     liveryEnabled: { value: livery ? 1 : 0 },
-    occAppGear: { value: appGear ? 1 : 0 },
     occParts: { value: parts ?? emptyParts(three) },
     occRegistrationAtlas: { value: textures?.registrations?.texture ?? textures?.palette ?? null },
     ...cabinUniforms({ type: livery ? type : null, frame: livery ? frame : null, spec, texture: textures?.cabin ?? null,

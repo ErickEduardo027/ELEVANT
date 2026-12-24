@@ -23,7 +23,6 @@ import {
   DETAIL_THREE_ATTRIBUTE, MODEL_FILE_PATTERN, MODEL_LEVELS as CONTRACT_LEVELS, liveryFrameOf, modelExtrasOf, readGlb,
   validateManifest, validateModelExtras,
 } from './modelContract';
-import { measureAppGear } from './modelAircraft';
 import { partTextureData } from './partsTexture';
 
 /** Where the models are served, under the application's own origin. */
@@ -347,21 +346,9 @@ export function createGltfModels({
       // only wraps them in a texture.
       const partsData = Array.isArray(extras.parts) && extras.parts.length > 0
         ? await inIdle(() => partTextureData(extras.parts)) : null;
-      const model = Object.freeze({
+      return Object.freeze({
         code, level, ...merger.result(), extras, frame: liveryFrameOf(extras.frame), entry: entry(code), partsData,
       });
-      // Modelos 3D v2 (PR 4): where the app's gear hangs from it (modelAircraft.js: measureAppGear), in its own idle
-      // task too; a failure here only leaves it to be measured when the gear is first drawn.
-      if (model.entry?.gear === 'app') {
-        await inIdle(() => {
-          try {
-            measureAppGear(three, model);
-          } catch {
-            // Measured later, when drawn.
-          }
-        });
-      }
-      return model;
     } finally {
       // What the loader built is copied: its own geometries are freed.
       gltf.scene.traverse(node => {

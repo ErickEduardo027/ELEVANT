@@ -18,19 +18,19 @@ Es un **modelo sustituto**: el ATR 72-500 de FlightGear dibuja el ATR 72-600, de
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-19: Quitadas 4 piezas excluidas por la receta (276 triángulos): nav0, nav1, light.taxi, tailsupport.
-- 2026-12-19: Quitadas 2 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (480 triángulos): rpropblur, lpropblur.
-- 2026-12-19: Quitados 92 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-19: Escalado todo el modelo ×0,9920 (forma, partes y luces por igual) para que mida los 27,17 m de largo del tipo: la fuente mide 27,39 m.
-- 2026-12-19: En 2 partes (cylinder) dos traslaciones seguidas se unen en una sola, porque el contrato admite cuatro pasos por cadena: la pose es exacta abajo y arriba y se aparta como mucho 3,0 cm durante el recorrido.
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 4 puertas de la cabina.
-- 2026-12-19: 14 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-19: 10 luces colocadas.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,39 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 19 541 triángulos en una sola primitiva, sin 2 piezas pequeñas (6 triángulos), con un error de 1,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-20: Quitadas 4 piezas excluidas por la receta (276 triángulos): nav0, nav1, light.taxi, tailsupport.
+- 2026-12-20: Quitadas 2 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (480 triángulos): rpropblur, lpropblur.
+- 2026-12-20: Quitados 92 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-20: Escalado todo el modelo ×0,9920 (forma, partes y luces por igual) para que mida los 27,17 m de largo del tipo: la fuente mide 27,39 m.
+- 2026-12-20: En 2 partes (cylinder) dos traslaciones seguidas se unen en una sola, porque el contrato admite cuatro pasos por cadena: la pose es exacta abajo y arriba y se aparta como mucho 3,0 cm durante el recorrido.
+- 2026-12-20: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-20: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 4 puertas de la cabina.
+- 2026-12-20: 14 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-20: 10 luces colocadas.
+- 2026-12-20: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-20: Oclusión ambiental horneada en cada vértice (rayos de 1,39 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-20: Nivel l1 simplificado a 19 541 triángulos en una sola primitiva, sin 2 piezas pequeñas (6 triángulos), con un error de 1,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-20: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 

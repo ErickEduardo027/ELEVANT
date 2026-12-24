@@ -95,8 +95,8 @@ const WINDOWS = deepFreeze({
   atr: { pitchM: 0.76, widthM: 0.25, heightM: 0.35, centreAboveFloorM: 0.95 },
   q400: { pitchM: 0.79, widthM: 0.25, heightM: 0.38, centreAboveFloorM: 0.95 },
   kingAir: { pitchM: 0.62, widthM: 0.3, heightM: 0.42, centreAboveFloorM: 0.75 },
-  beech1900: { pitchM: 0.76, widthM: 0.3, heightM: 0.37, centreAboveFloorM: 0.85 },
-  challenger: { pitchM: 1.22, widthM: 0.36, heightM: 0.5, centreAboveFloorM: 0.85 },
+  beech1900: { pitchM: 0.76, widthM: 0.29, heightM: 0.44, centreAboveFloorM: 0.94 },
+  challenger: { pitchM: 0.83, widthM: 0.28, heightM: 0.41, centreAboveFloorM: 0.95 },
   gulfstream: { pitchM: 1.6, widthM: 0.71, heightM: 0.52, centreAboveFloorM: 0.9 },
 });
 
@@ -376,20 +376,22 @@ export const CABIN_LAYOUTS = deepFreeze({
     windows: [b757Deck.windows(WINDOWS.boeingNarrow, [[5.9, 37.5]])],
     registration: registration(6.6, 0.5, 0.58),
   },
-  // The 767-300ER (estimated): its floor 0.5 m below the axis (5.41 m high); one overwing exit a side.
+  // The 767-300ER: the doors' stations of 2.7 (the exit over the wing, from its drawing); its floor 0.5 m below the axis
+  // (5.41 m high) and one overwing exit a side, estimated.
   B763: {
-    source: ESTIMATED,
+    source: 'Boeing, 767 Airplane Characteristics for Airport Planning (D6-58328 rev. I), 2.7.1 a 2.7.6',
     doors: [
-      b767Deck.pax('1', 'LR', 5.9, BOEING_TYPE_A),
-      b767Deck.pax('2', 'LR', 16.8, BOEING_TYPE_A),
-      b767Deck.overwing('E1', 'LR', 25.3, BOEING_OVERWING),
-      b767Deck.pax('4', 'LR', 46.6, BOEING_TYPE_A),
-      b767Deck.hold('C1', 'R', 11.5, [1.75, 1.75]),
-      b767Deck.hold('C2', 'R', 37.5, [1.78, 1.75]),
-      b767Deck.hold('C3', 'L', 41.8, [0.97, 1.19]),
+      b767Deck.pax('1', 'LR', 5.7, BOEING_TYPE_A),
+      b767Deck.pax('2', 'LR', 15.96, BOEING_TYPE_A),
+      b767Deck.overwing('E1', 'LR', 22.5, BOEING_OVERWING),
+      b767Deck.pax('4', 'LR', 42.55, BOEING_TYPE_A),
+      b767Deck.hold('C1', 'R', 12.32, [1.78, 1.7]),
+      b767Deck.hold('C2', 'R', 37.29, [1.78, 1.7]),
+      b767Deck.hold('C3', 'L', 40.62, [0.97, 1.22]),
     ],
-    windows: [b767Deck.windows(WINDOWS.boeingWide, [[7, 45.8]])],
-    registration: registration(6.2, 0.55, 0.55),
+    windows: [b767Deck.windows(WINDOWS.boeingWide, [[6.7, 41.7]])],
+    // Between the last door and the tailplane, which hides the tail cone from above.
+    registration: registration(10.66, 0.45, 0.75),
   },
   B772: b777({ stations: [7.08, 17.49, 36.66, 49.61], holds: [12.23, 40.94, 46.09], lastWindowM: 48.6, fromTailM: 12.1 }),
   B77W: b777({ stations: [7.07, 17.48, 32.83, 46.81, 59.75], holds: [12.22, 51.09, 56.23], lastWindowM: 58.7, fromTailM: 12.1 }),
@@ -476,28 +478,33 @@ export const CABIN_LAYOUTS = deepFreeze({
     windows: [kingAirDeck.windows(WINDOWS.kingAir, [[4.6, 8.32]])],
     registration: registration(3.4, 0.3, 0.1),
   },
-  // The Beechcraft 1900D (estimated): the airstair door ahead on the left, the cargo door aft on the left.
+  // The Beechcraft 1900D (estimated, off the three views of the CAA of New Zealand's TAR 98/07): the airstair door ahead
+  // and the cargo door aft on the left, exits over the wing, two on the right and one on the left. The registration
+  // stands under the last windows, behind the wing, where the fuselage's side is still upright: on the tail cone it
+  // wrapped under the belly.
   B190: {
     source: ESTIMATED,
     doors: [
-      beech1900Deck.pax('1L', 'L', 3.6, [0.64, 1.42]),
-      beech1900Deck.overwing('E1', 'R', 7.3, [0.51, 0.66], 0.35),
-      beech1900Deck.door('C1', 'L', 'cargo', 14.4, [1.32, 1.3], 0.1),
+      beech1900Deck.pax('1L', 'L', 3.82, [0.68, 1.6]),
+      beech1900Deck.overwing('E1', 'R', 6.76, [0.51, 0.66], 0.6),
+      beech1900Deck.overwing('E2', 'LR', 8.27, [0.51, 0.66], 0.6),
+      beech1900Deck.door('C1', 'L', 'cargo', 11.83, [1.32, 1.45], 0.1),
     ],
-    windows: [beech1900Deck.windows(WINDOWS.beech1900, [[4.6, 13.72]])],
-    registration: registration(1.7, 0.3, 0.1),
+    windows: [beech1900Deck.windows(WINDOWS.beech1900, [[5.25, 10.57]])],
+    registration: registration(7.43, 0.3, -0.4),
   },
-  // The Challenger 350 (estimated): the door ahead on the left, an overwing exit on the right, the baggage door aft;
-  // the registration under the engines.
+  // The Challenger 350 (estimated, off the drawings of the Challenger 300's operating manual): the door ahead on the
+  // left, an overwing exit on the right in the place of the fifth window, the baggage door aft; the registration
+  // between the last window and the engines.
   CL35: {
     source: ESTIMATED,
     doors: [
-      challengerDeck.pax('1L', 'L', 3.2, [0.71, 1.73]),
-      challengerDeck.overwing('E1', 'R', 9.2, SMALL_OVERWING, 0.35),
-      challengerDeck.door('C1', 'L', 'cargo', 15.4, [0.66, 0.79], 0.4),
+      challengerDeck.pax('1L', 'L', 4.16, [0.76, 1.89]),
+      challengerDeck.overwing('E1', 'R', 8.87, SMALL_OVERWING, 0.35),
+      challengerDeck.door('C1', 'L', 'cargo', 11.72, [0.62, 0.7]),
     ],
-    windows: [challengerDeck.windows(WINDOWS.challenger, [[4.6, 11.92]])],
-    registration: registration(4, 0.3, -0.3),
+    windows: [challengerDeck.windows(WINDOWS.challenger, [[5.55, 9.7]])],
+    registration: registration(10.27, 0.3, 0.17),
   },
   // The G550 (estimated): the door ahead on the left, an overwing exit on the right in the place of the fifth window
   // (its own window keeps the row's pace), the baggage door aft on the left;

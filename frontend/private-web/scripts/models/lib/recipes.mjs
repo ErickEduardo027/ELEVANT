@@ -1,123 +1,7 @@
-// How each aircraft type's 3D model is made (scripts/models/build-aircraft-models.mjs), from the evaluation of M5
-// step 1 (models-src/EVALUACION.md): the base model and its source frame, what to drop, and the adjustments that bring a
-// sibling to its own type (fuselage plugs, engines, wingtips). Stations are metres from the nose of the base model at
-// its own type's length; a plug's share splits the type's length difference (types.js) between its runs. Pure data.
-
-// The REXO 737 MAX in AC3D: its cabin, the coplanar decals (they z-fight), its extended landing gear (the app draws its
-// procedural gear) and the light halos.
-const REXO_DROP = [
-  /^interior\.(fwd|aft)$/, /^overlay\./, /^(mlg|nlg)\.(?!bay$)/, /^light\./, /^lights\./, /^lightning\./, /^beacon$/,
-];
-// Light halos, lenses and beacons, which the app draws itself.
-const LIGHTS = [
-  /beacon/i, /strobe/i, /flash/i, /^a-light/i, /^nav[01]$/i, /navli/i, /^lights\./i, /landlt|landing-[lr]$/i,
-  /land-light/i, /turnoff/i, /logolts|winglts|lltcover/i, /^tlight$/i, /^(lh|rh)light$/i, /^redlight/i,
-];
-// The A330s carry a second, Pratt & Whitney nacelle inside the General Electric one.
-const A330_DROP = [/^pw\./, ...LIGHTS];
-
-const FR24 = Object.freeze({
-  licence: 'GPL-2.0-only', licenceFiles: ['mbr1376/LICENSE'], readme: 'mbr1376/README.md', frame: 'nose-Z',
-  credit: 'Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376',
-});
-const FAM = Object.freeze({
-  readme: 'fam/README.md', frame: 'nose+Z', drop: LIGHTS,
-  credit: 'Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / '
-    + 'Flightradar24)',
-});
-const famLicence = (folder, licence = 'GPL-2.0-only', file = 'COPYING') => ({
-  licence, licenceFiles: [`fam/${folder}/${file}`],
-});
-
-// The A320 family's sharklets (2.43 m high, 35.8 m span), procedural on the ceo and the neo: the base wing is first
-// brought to the 34.1 m of a wing without them. The shape is estimated.
-const A320_SHARKLETS = Object.freeze({ kind: 'sharklet', spanBeforeM: 34.1, heightM: 2.43, sweepDeg: 38, taper: 0.32 });
-// The neo's nacelles (CFM LEAP-1A, PW1100G): 2.3 m over the ceo's 2.0 m (types.js), and longer.
-const NEO_NACELLE = 2.3 / 2;
-
-export const BASES = Object.freeze({
-  B738: { ...FR24, source: 'mbr1376/models/gltf_v2/airplane/b738.glb', upstream: 'FGMEMBERS/737-800',
-    drop: LIGHTS, describe: 'Boeing 737-800' },
-  B77W: { ...FR24, source: 'mbr1376/models/gltf_v2/airplane/b773.glb', upstream: 'FGMEMBERS/777',
-    upstreamNote: 'FGMEMBERS/777 no trae archivo de licencia (solo AUTHORS: Syd Adams, Karla); fr24 publica el modelo '
-      + 'como GPLv2',
-    drop: LIGHTS, describe: 'Boeing 777-300' },
-  B39M: { source: 'rexo/Models/737-9.ac', frame: 'nose-X', licence: 'GPL-2.0-only', licenceFiles: ['rexo/LICENSE'],
-    readme: 'rexo/README.md', upstream: 'REXO-77/737-MAX', drop: REXO_DROP, describe: 'Boeing 737 MAX 9',
-    credit: 'REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y '
-      + 'otros; «Original model by omri_ha_muglob»' },
-  A319: { ...FAM, ...famLicence('a320'), source: 'fam/a320/glTF2/A319.glb', upstream: 'FGMEMBERS/A320-family',
-    describe: 'Airbus A319' },
-  A320: { ...FAM, ...famLicence('a320'), frame: 'nose+X', source: 'fam/a320/glTF2/A320.glb',
-    upstream: 'FGMEMBERS/A320-family', describe: 'Airbus A320' },
-  A321: { ...FAM, ...famLicence('a320'), source: 'fam/a320/glTF2/A321.glb', upstream: 'FGMEMBERS/A320-family',
-    describe: 'Airbus A321' },
-  A332: { ...FAM, ...famLicence('a332'), source: 'fam/a332/glTF2/A332.glb', upstream: 'FGMEMBERS/A330-200',
-    drop: A330_DROP, describe: 'Airbus A330-200' },
-  A333: { ...FAM, ...famLicence('a333'), source: 'fam/a333/glTF2/A333.glb', upstream: 'FGMEMBERS/A330-300',
-    drop: A330_DROP, describe: 'Airbus A330-300' },
-  B752: { ...FAM, ...famLicence('b752', 'GPL-2.0-or-later', 'LICENSE'), frame: 'nose+X',
-    source: 'fam/b752/glTF2/B752.glb', upstream: 'FGMEMBERS/757-200', describe: 'Boeing 757-200' },
-  B788: { ...FAM, ...famLicence('b788'), source: 'fam/b788/glTF2/B788.glb', upstream: 'FGMEMBERS/787-8',
-    describe: 'Boeing 787-8' },
-  E190: { ...FAM, ...famLicence('e190', 'GPL-2.0-only', 'License.txt'), source: 'fam/e190/glTF2/E190.glb',
-    upstream: 'FGMEMBERS/E-jet-family', describe: 'Embraer E190' },
-  // crj9/LICENSE is a short notice («version 2 or above»): the full GPLv2 text goes with it, from the same repository.
-  CRJ9: { ...FAM, licence: 'GPL-2.0-or-later', licenceFiles: ['fam/crj9/LICENSE', 'fam/a320/COPYING'],
-    source: 'fam/crj9/glTF2/CRJ9.glb', upstream: 'FGMEMBERS/CRJ700-family',
-    drop: [/stair/i, /^RAT/, /^LandingLt/, ...LIGHTS], describe: 'Bombardier CRJ900' },
-  // The ATR 72-500 of FlightAirMap stands for the -600 (same dimensions). GPL-3.0: kept apart from GPL-2.0-only files.
-  AT76: { ...FAM, ...famLicence('atr72', 'GPL-3.0-only', 'LICENCE.txt'), source: 'fam/atr72/glTF2/AT75.glb',
-    upstream: 'FlightGear ATR 72-500 (FGMEMBERS), según el README de FlightAirMap', drop: [/propblur/i, ...LIGHTS],
-    describe: 'ATR 72-500 (por el ATR 72-600)' },
-});
-
-/**
- * One recipe per type: `base` (a key of BASES; its own type when the model is the base's), `name` (when it is not the
- * base's), `plugs` ([fromM, toM, share] runs of constant section), `nacelles` ({ seed, scale, lengthen }) and `tips` (a
- * wingtip device).
- */
-export const RECIPES = Object.freeze({
-  B738: { base: 'B738' },
-  B737: { base: 'B738', name: 'Boeing 737-700', plugs: [[6.5, 14.75, 0.582], [21.25, 26.25, 0.418]] },
-  B739: { base: 'B738', name: 'Boeing 737-900ER', plugs: [[6.5, 14.75, 0.595], [21.25, 26.25, 0.405]] },
-  B39M: { base: 'B39M' },
-  B38M: { base: 'B39M', name: 'Boeing 737 MAX 8', plugs: [[9.0, 15.75, 0.595], [24.5, 30.5, 0.405]] },
-  A319: { base: 'A319', tips: A320_SHARKLETS },
-  A320: { base: 'A320', tips: A320_SHARKLETS },
-  A20N: { base: 'A320', name: 'Airbus A320neo', tips: A320_SHARKLETS,
-    nacelles: { seed: /^(EngineL|EngineR|Intake(\.001)?|Nacelle(\.001)?)$/, scale: NEO_NACELLE, lengthen: 1.12 } },
-  A321: { base: 'A321', tips: A320_SHARKLETS },
-  A21N: { base: 'A321', name: 'Airbus A321neo', tips: A320_SHARKLETS,
-    nacelles: { seed: /^(Engine [12]|Intake(\.001)?|Nacelle(\.001)?)$/, scale: NEO_NACELLE, lengthen: 1.12 } },
-  A332: { base: 'A332' },
-  A333: { base: 'A333' },
-  // Trent 7000 nacelles: 3.4 m over the 3.0 m of the A330-300's (types.js).
-  A339: { base: 'A333', name: 'Airbus A330-900',
-    nacelles: { seed: /^(ge\.(?!pylon)|fan)/, scale: 3.4 / 3, lengthen: 1.08 },
-    tips: { kind: 'sharklet', heightM: 4.35, sweepDeg: 38, taper: 0.32 } },
-  // GE90-115B nacelles: 3.9 m over the 3.5 m of the 777-200's (types.js), on the 777-300 model.
-  B77W: { base: 'B77W', name: 'Boeing 777-300ER',
-    nacelles: { seed: /^(Engines|Reversers|Inlets)$/, scale: 3.9 / 3.5, lengthen: 1.05 },
-    tips: { kind: 'raked', sweepDeg: 55, taper: 0.25, dihedralDeg: 6 } },
-  B772: { base: 'B77W', name: 'Boeing 777-200', plugs: [[8.5, 26.5, 0.523], [43.0, 53.75, 0.477]] },
-  B752: { base: 'B752' },
-  B788: { base: 'B788' },
-  B789: { base: 'B788', name: 'Boeing 787-9', plugs: [[7.75, 16.75, 0.5], [31.5, 39.5, 0.5]] },
-  E190: { base: 'E190' },
-  E195: { base: 'E190', name: 'Embraer E195', plugs: [[5.75, 10.5, 0.54], [20.5, 25.5, 0.46]] },
-  CRJ9: { base: 'CRJ9' },
-  AT76: { base: 'AT76', name: 'ATR 72-600' },
-});
-
-// ── Recipes v2 ────────────────────────────────────────────────────────────────────────────────────────────────────
+// How each aircraft type's 3D model is made (scripts/models/build-aircraft-models.mjs): a FlightGear model (AC3D + XML)
+// from the pins of aircraft-sources.json, evaluated in models-src/v2/EVALUACION-v2.md, as FG_RECIPES describes it.
+// Pure data. A recipe:
 //
-// The v2 build (build-aircraft-models.mjs) reads every type from `recipeFor(icao)`. Two forms:
-//
-// - `kind: 'legacy'`: a type of the v1 above, from the same sources and with the same steps (base model, drops,
-//   plugs, span, nacelles, wingtips, scale and lift): the same geometry as v1, now as v2 pieces with their surface
-//   class and zone, no parts or lights of their own and the app's gear (`gear: 'app'`).
-// - `kind: 'fg'`: a FlightGear model (AC3D + XML) from the v2 pins, as FG_RECIPES describes it:
 //     {
 //       name, proxy?, proxyNote?,
 //       sources: [{ role ('model', 'engines', 'gear', …), repo, set (the -set.xml, repo-relative) | xml (the root
@@ -162,24 +46,11 @@ export const RECIPES = Object.freeze({
 //       notes?: [sentences for the NOTICE's changes],
 //       openAo?: [names] (lib/levels.mjs: pieces that bake no occlusion),
 //       decalAo?: [names] (lib/levels.mjs: pieces that cast no occlusion on the skin they lie on),
-//       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } }, hero?: false (no l2
+//       budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } }, hero?: false (no l2
 //                   even above L1's budget, for a source barely over it: lib/levels.mjs buildLevels withHero),
 //     }
 //   A model's geometry may also be 3D Studio (.3ds) files, read as its .ac ones (lib/threeds.mjs).
 //   Every path is relative to its repository; every file read must be pinned (aircraft-sources.json).
-
-/** The repository each v1 folder of the sources stands for (the v1 paths above start with it). */
-export const LEGACY_REPOSITORIES = Object.freeze({
-  mbr1376: 'mbr1376/fr24-3d-models', fam: 'Ysurac/FlightAirMap-3dmodels', rexo: 'REXO-77/737-MAX',
-});
-
-/** A v1 path of the sources (`fam/a320/COPYING`) as `{ repo, path }` (`Ysurac/FlightAirMap-3dmodels`, `a320/COPYING`). */
-export function legacyFile(local) {
-  const [folder, ...rest] = String(local).split('/');
-  const repo = LEGACY_REPOSITORIES[folder];
-  if (!repo || rest.length === 0) throw new Error(`recipes: ${local} is not a v1 source path`);
-  return { repo, path: rest.join('/') };
-}
 
 // legoboyvdlp/A320-family (dev branch; GPL-2.0-only by README.copyright.md:3-5 and LICENSE): the A320 airframe of
 // Semir Gebran (CaptB), A320-216.ac, with its CFM56 nacelles (A320-214). Evaluated in models-src/v2/EVALUACION-v2.md.
@@ -229,7 +100,6 @@ const A320_FAMILY = Object.freeze({
     SideStayL1: 'SideStayL2', MLGLockStayL2: 'MLGFittingL',
     SideStayR1: 'SideStayR2', MLGLockStayR2: 'MLGFittingR',
   },
-  gear: 'model',
   cabin: { source: 'tabla' },
 });
 
@@ -270,7 +140,6 @@ const YV3399_737_OVERRIDES = Object.freeze([
 const YV3399_737_RECIPE = Object.freeze({
   fixed: { '/sim/model/livery/newwinglets': false },
   overrides: YV3399_737_OVERRIDES,
-  gear: 'model',
   cabin: { source: 'tabla' },
 });
 
@@ -638,7 +507,6 @@ const A330_RECIPE = Object.freeze({
   poses: { fillM: 2.2, flapHingeM: 0.6 },
   // The model measures 58.36 m (−0.78 %): scaled alike to the 58.82 m of types.js.
   fit: 'length',
-  gear: 'model',
   cabin: { source: 'tabla' },
 });
 
@@ -724,7 +592,6 @@ const B787_RECIPE = Object.freeze({
     // The nose gear's forward doors, shut, sit 16 cm under the skin line in the source (0.01 m past the margin).
     envelopeMarginM: 0.17,
   },
-  gear: 'model',
   cabin: { source: 'tabla' },
 });
 
@@ -849,7 +716,6 @@ const B777_RECIPE = Object.freeze({
       Strobe03: 'strobe-tail', Beacon02: 'beacon-bottom',
     },
   },
-  gear: 'model',
   cabin: { source: 'tabla' },
 });
 
@@ -978,7 +844,7 @@ const FGMEMBERS_EC135 = Object.freeze({
   files: ['LICENSE', 'README.txt'],
 });
 
-/** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
+/** The FlightGear recipes, by type. */
 export const FG_RECIPES = Object.freeze({
   B772: {
     name: 'Boeing 777-200',
@@ -1089,7 +955,6 @@ export const FG_RECIPES = Object.freeze({
         })),
       ],
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   EC35: {
@@ -1114,6 +979,8 @@ export const FG_RECIPES = Object.freeze({
     // The Rembrandt light planes (strobes, beacon).
     exclude: [/^Plane\.00\dX\d?$/],
     overrides: [{ match: 'lowskid', surface: 'gear', zone: 'belly' }],
+    namePlace: { y0M: -1.34, lengthM: 2.76, heightM: 0.23,
+      why: 'sobre la cabina, más pequeño, entre la toma de aire y la rejilla del carenado, en vez de llegar al parabrisas' },
     // Fixed skids: no gear-up pose.
     poses: { fixedGear: true },
     // From the tail to the forward tip of the rotor's disc the source measures 11.88 m, 2.3 % less than the H135, while
@@ -1128,7 +995,6 @@ export const FG_RECIPES = Object.freeze({
     // Its landing light's Rembrandt cone is 170° (cutoff 85), a floodlight round the nose: the landing beam's 40°.
     lights: { drop: ['nav-left', 'nav-right'], objects: { navlight_left: 'nav-left', navlight_right: 'nav-right' },
       cone: { 'landing-nose': 40 } },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   AS50: {
@@ -1163,12 +1029,14 @@ export const FG_RECIPES = Object.freeze({
       why: 'el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), '
         + 'que FlightGear aplica con una animación de escala que las partes no admiten',
     }],
+    finPlace: { rootZM: 1.7, topZM: 3.14, aftYM: -5.78, rootChordM: 0.63,
+      why: 'queda bajo la altura desde la que la app busca una deriva (la del techo '
+      + 'de la cabina), y entera tomaba el color de acento' },
     // Fixed skids: no gear-up pose.
     poses: { fixedGear: true },
     // From the tail to the forward tip of the rotor's disc the source measures 12.83 m, 0.9 % short of the H125.
     fit: 'length',
     lights: { families: { GreenLightFlare: 'nav', GreenLightRemb: 'nav', RedLightFlare: 'nav', RedLightRemb: 'nav' } },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   GLF5: {
@@ -1254,7 +1122,6 @@ export const FG_RECIPES = Object.freeze({
         noselight2: 'landing-right',
       },
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   B350: {
@@ -1323,7 +1190,6 @@ export const FG_RECIPES = Object.freeze({
       families: { 'flash.xml': 'strobe' },
       objects: { TailLight: 'nav-tail' },
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   C172: {
@@ -1345,11 +1211,16 @@ export const FG_RECIPES = Object.freeze({
     overrides: [
       { match: /^(Left|Right)WheelStrut$|^NoseWheelStrut$/, surface: 'gear' },
       { match: /^elevator(left|right|trim)$/, zone: 'stabiliser' },
+      // The rudder hangs below the height over which the livery takes a tail for a fin: with the fin all the way down.
+      { match: 'rudder_1', zone: 'fin' },
       // The flaps' roots reach the cabin's sides: wing.
       { match: 'flaps', zone: 'wing' },
       // The main wheels' fairings stand out of the fuselage's section, white beside the nose wheel's: the same paint.
       { match: /^fairing[23]$/, zone: 'fuselage' },
     ],
+    finPlace: { rootZM: 1.3, topZM: 2.71, aftYM: -3.69, rootChordM: 1.35,
+      why: 'empieza bajo la altura desde la que la app busca una deriva (la del '
+      + 'techo de la cabina), y el acento se cortaba en ella con un diente en el timón' },
     namePlace: { y0M: -2.79, lengthM: 2.88, z0M: 1.12, heightM: 0.24,
       why: 'en el cono de cola en vez de en la cabina, donde las ventanillas lo cortaban' },
     // The nose leg's oleo at the static stroke the evaluation measured (0.128 m: compression-norm × 0.30 m); the main
@@ -1368,7 +1239,6 @@ export const FG_RECIPES = Object.freeze({
     // The wing's landing and taxi lamps of Effects/lights spread 120° (spot-cutoff 60): their pools would light the
     // apron 20 m round the aircraft by night; they take the cones of their kinds' beams (fglights.mjs: DEFAULT_BEAMS).
     lights: { drop: ['beacon-top'], objects: { Beacon: 'beacon-top' }, cone: { 'landing-left': 40, taxi: 50 } },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   B737: {
@@ -1407,7 +1277,6 @@ export const FG_RECIPES = Object.freeze({
         + 'gear/gear[0]/position-norm; la fuente lo gira y lo comprime y cierra sus compuertas, pero no lo pliega '
         + 'en su pozo',
     }],
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   B739: {
@@ -1454,7 +1323,6 @@ export const FG_RECIPES = Object.freeze({
             + 'a la punta' },
       ]),
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   B752: {
@@ -1464,6 +1332,9 @@ export const FG_RECIPES = Object.freeze({
     fixed: { '/sim/model/variant': 1, '/sim/model/livery/winglets': false },
     // 757-200.xml scales the whole model by 1.01936 (a scale animation without objects), which the walker does not read.
     scale: 1.01936,
+    // Parked: 757-200.xml levels the main bogies, hung 20° toe down in flight, from 0.09 of the oleos' compression on;
+    // at 0.25 (0.2 m) its nose wheels, unloaded, stand on the ground too.
+    bake: { 'gear/gear[1]/compression-norm': 0.25, 'gear/gear[2]/compression-norm': 0.25 },
     // The lights are billboards and ground splashes (the landing lights' spots are quads up to 34 m long): effects, out
     // of the geometry; their objects place the model's lights (lights.objects).
     exclude: [B752_LIGHT_OBJECTS, /^(LH|RH|CTR)LND\.spot$/],
@@ -1482,6 +1353,8 @@ export const FG_RECIPES = Object.freeze({
       // The RB211's nacelle and its insides (757-200RB211engines.ac), under the wing and named for no zone.
       { match: /^(Cylinder\.0[0-2]\d|Cube\.0(0[236]|1[347]|2[02])|center\.[12])$/, zone: 'engine' },
       { match: /^center\.[12]$/, surface: 'fan' },
+      // The rudder's foot, under the height over which a control surface is the fin's, took the fuselage's white.
+      { match: 'Rudder', zone: 'fin' },
     ],
     lights: {
       objects: {
@@ -1494,7 +1367,6 @@ export const FG_RECIPES = Object.freeze({
     // The main gear's body doors (MainGearDr2 and MainGearDr3, 1.6 m wide) are the belly's skin with the gear up: the
     // pose check closes the holes they cover (2.5 m, over the 2 m it closes by default).
     poses: { fillM: 1.25 },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   A320: {
@@ -1559,7 +1431,6 @@ export const FG_RECIPES = Object.freeze({
           + '7,6 m por delante del ala, donde no hay nada',
       })),
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   AT76: {
@@ -1580,7 +1451,6 @@ export const FG_RECIPES = Object.freeze({
     kinds: { lprop1: 'propeller', rprop1: 'propeller', box: 'gear-door' },
     blades: { lprop1: 6, rprop1: 6 },
     fit: 'length',
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   DH8D: {
@@ -1610,7 +1480,6 @@ export const FG_RECIPES = Object.freeze({
         { kinds: ['strobe-tail'], nearM: [0, 2.21, 0.89], note: 'Quitado el estrobo blanco de la panza del fuselaje' },
       ],
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   BCS3: {
@@ -1644,7 +1513,6 @@ export const FG_RECIPES = Object.freeze({
     // The CS100's winglets are painted (their material reads as glass).
     overrides: [{ match: 'winglts', surface: 'paint' }, { match: 'body.002', surface: 'paint', zone: 'fuselage' }],
     fit: 'length',
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   A332: {
@@ -1734,7 +1602,6 @@ export const FG_RECIPES = Object.freeze({
     // sides the closed-over hole takes its height from: the margin is 0.3 m (0.15 m by default); with it, as at 0.15 m,
     // nothing else of the gear stands out.
     poses: { fillM: 2.2, envelopeMarginM: 0.3 },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   A388: {
@@ -1803,7 +1670,6 @@ export const FG_RECIPES = Object.freeze({
       'fdm/jsbsim/fcs/leading-edge-slat-pos-deg': { driver: 'flap', input: [0, 20] },
       'fdm/jsbsim/fcs/leading-edge-flap-pos-deg': { driver: 'flap', input: [0, 30] },
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   E190: {
@@ -1817,7 +1683,6 @@ export const FG_RECIPES = Object.freeze({
     overrides: [{ match: /^PassengerWindow/, surface: 'paint', zone: 'fuselage' }],
     driverMap: { 'surface-positions/mfs*-pos-norm': 'spoiler' },
     fit: 'length',
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
   E195: {
@@ -1836,51 +1701,15 @@ export const FG_RECIPES = Object.freeze({
           + 'del E190, se llevan al del E195',
       }],
     },
-    gear: 'model',
     cabin: { source: 'tabla' },
   },
 });
 
 /** The types the build makes, in the contract's order. */
-export const RECIPE_TYPES = Object.freeze([...new Set([...Object.keys(RECIPES), ...Object.keys(FG_RECIPES)])]);
+export const RECIPE_TYPES = Object.freeze(Object.keys(FG_RECIPES));
 
-/** The v2 recipe of a v1 type: its base model, licence files and readme as one source, and the v1 steps. */
-export function legacyRecipe(icao) {
-  const recipe = RECIPES[icao];
-  if (!recipe) throw new Error(`recipes: ${icao} has no v1 recipe`);
-  const base = BASES[recipe.base];
-  const model = legacyFile(base.source);
-  const files = [base.source, ...base.licenceFiles, ...(base.readme ? [base.readme] : [])].map(legacyFile);
-  if (files.some(file => file.repo !== model.repo)) throw new Error(`recipes: ${icao} reads from two repositories`);
-  return {
-    kind: 'legacy',
-    icao,
-    name: recipe.name ?? base.describe,
-    proxy: recipe.base !== icao,
-    proxyNote: recipe.base !== icao
-      ? `el modelo del ${base.describe} adaptado a las medidas del ${recipe.name ?? icao} (tramos de fuselaje, `
-        + 'envergadura, góndolas o puntas de ala estimados; véanse los cambios).'
-      : undefined,
-    sources: [{
-      role: 'model',
-      repo: model.repo,
-      model: model.path,
-      frame: base.frame,
-      files: [...new Set(files.map(file => file.path))],
-      licence: base.licence,
-      licenceNote: base.upstreamNote ? `según su origen: ${base.upstreamNote}` : undefined,
-      authors: [base.credit],
-      upstream: base.upstream ?? null,
-    }],
-    base: recipe.base,
-    legacy: { ...recipe, drop: base.drop ?? [] },
-    gear: 'app',
-    cabin: { source: 'tabla' },
-  };
-}
-
-/** The v2 recipe of a type (FG_RECIPES first, else its v1 recipe). Throws for a type without one. */
+/** The recipe of a type, with what every one shares. Throws for a type without one. */
 export function recipeFor(icao) {
-  if (FG_RECIPES[icao]) return { kind: 'fg', icao, gear: 'model', cabin: { source: 'tabla' }, ...FG_RECIPES[icao] };
-  return legacyRecipe(icao);
+  if (!Object.hasOwn(FG_RECIPES, icao)) throw new Error(`recipes: ${icao} has no recipe`);
+  return { icao, cabin: { source: 'tabla' }, ...FG_RECIPES[icao] };
 }

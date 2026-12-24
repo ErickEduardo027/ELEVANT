@@ -555,6 +555,11 @@ describe('createAircraft3dController', () => {
     }
     expect(controller.state()).toMatchObject({ status: 'ready', level: 0 });
     expect(layer.setQuality).toHaveBeenCalledTimes(1);
+    // Modelos 3D v2 (PR 7): the laboratory's parts sheet asks for the chosen aircraft's L1, and gives it back.
+    expect(controller.setDetailOverride('l1')).toBe(true);
+    expect(layer.setQuality).toHaveBeenLastCalledWith(expect.objectContaining({ detail: 'l1' }));
+    controller.setDetailOverride(null);
+    expect(layer.setQuality).toHaveBeenLastCalledWith(expect.objectContaining({ detail: 'l2' }));
   });
 
   it('CN-30: the followed aircraft draws in 3D with its detailed model even with the 3D off, and then the layer goes', async () => {

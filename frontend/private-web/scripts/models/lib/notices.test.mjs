@@ -2,8 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { modelFileName, validateEntry } from '../../../src/features/maps/aircraft/modelContract.js';
 import {
-  creditOfV1, entrySources, levelChanges, licenceTextV1, noticeMarkdown, noticeTextV1, sourceFileLayout,
-  sourceFileUrls, sourceMarkdown, sourceTextV1,
+  entrySources, levelChanges, noticeMarkdown, sourceFileLayout, sourceFileUrls, sourceMarkdown,
 } from './notices.mjs';
 
 const SHA = n => String(n).repeat(64).slice(0, 64);
@@ -152,7 +151,7 @@ describe('the v2 notices of a model folder (Modelos 3D v2)', () => {
     ]);
     const entry = {
       name: 'Boeing 777-300ER', proxy: false, licence: 'GPL-2.0-or-later', changeDate: '2026-12-16',
-      dims: { lengthM: 73.86, spanM: 64.8, heightM: 18.5 }, gear: 'app', parts: 0, spinParts: 0, lights: 0,
+      dims: { lengthM: 73.86, spanM: 64.8, heightM: 18.5 }, gear: 'model', parts: 0, spinParts: 0, lights: 0,
       files: FILES, sources: list,
     };
     expect(validateEntry(entry, 'B77W')).toEqual([]);
@@ -181,44 +180,5 @@ describe('the v2 notices of a model folder (Modelos 3D v2)', () => {
     expect(small).toHaveLength(3);
     expect(small[2]).toBe('Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de '
       + '8 bits.');
-  });
-});
-
-describe('the v1 notices moved out of build-aircraft-models.mjs', () => {
-  // A v1 source tree: a base model with its licence file, as aircraft-sources.json describes them.
-  const tree = {
-    'beluga/A320/Models/a320.ac': { path: 'beluga/A320/Models/a320.ac', repo: 'BelugaProject/A320',
-      commit: COMMIT_B, url: 'https://example.org/a320.ac', sha256: SHA('1'), bytes: 1234 },
-    'beluga/A320/LICENSE': { path: 'beluga/A320/LICENSE', repo: 'BelugaProject/A320', commit: COMMIT_B,
-      url: 'https://example.org/LICENSE', sha256: SHA('2'), bytes: 20 },
-  };
-  const v1Sources = {
-    entry: file => tree[file],
-    read: file => ({ buffer: Buffer.from(file.endsWith('LICENSE') ? 'GPL text\r\nline 2\r\n\r\n' : '') }),
-  };
-  const base = {
-    source: 'beluga/A320/Models/a320.ac', licenceFiles: ['beluga/A320/LICENSE'], describe: 'Airbus A320',
-    licence: 'GPL-2.0-or-later', credit: 'Beluga Project', upstream: 'FGMEMBERS/A320-family',
-  };
-
-  it('writes the v1 LICENSE, NOTICE.md, SOURCE.md and credit as the build wrote them', () => {
-    expect(licenceTextV1(v1Sources, base)).toBe('GPL text\nline 2\n');
-    const notice = noticeTextV1({ icao: 'A319', spec: { lengthM: 33.84, spanM: 35.8, heightM: 11.76 },
-      sources: v1Sources, base, recipe: { base: 'A320' }, log: ['Escalado.'], changeDate: '2026-11-27' });
-    expect(notice).toContain('Es un **hermano ajustado**: se construye a partir del modelo del Airbus A320 y no es un '
-      + 'modelo propio del A319.');
-    expect(notice).toContain('## Cambios (2026-11-27, ELEVANT / AVIAM)');
-    expect(notice).toContain('(33,84 × 35,80 × 11,76 m).');
-    expect(notice).toContain('- Archivo: `A320/Models/a320.ac` del repositorio [BelugaProject/A320]'
-      + `(https://github.com/BelugaProject/A320) en el commit \`${COMMIT_B}\`.`);
-    expect(notice).toContain('\n- Escalado.\n');
-    expect(sourceTextV1('A319', v1Sources, base)).toContain(`- [\`beluga/A320/Models/a320.ac\`](https://example.org/`
-      + `a320.ac) (1234 bytes, SHA-256 \`${SHA('1')}\`)`);
-    expect(creditOfV1(v1Sources, base)).toEqual({
-      baseName: 'Airbus A320', authors: 'Beluga Project', repository: 'BelugaProject/A320',
-      repositoryUrl: 'https://github.com/BelugaProject/A320', commit: COMMIT_B,
-      sourceUrl: `https://github.com/BelugaProject/A320/blob/${COMMIT_B}/A320/Models/a320.ac`,
-      upstream: 'FGMEMBERS/A320-family', upstreamUrl: 'https://github.com/FGMEMBERS/A320-family',
-    });
   });
 });

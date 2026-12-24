@@ -7,7 +7,7 @@
 // `rot`: world = parent · T(loc) · R(rot), R row-major as written (what OpenSceneGraph's AC3D loader does). Pure.
 //
 // readAc3dTree gives the objects as they are; readAc3dPieces gives the pieces of the common format (lib/model.mjs), in
-// the AC3D frame or, on request, in FlightGear's or the app's; parseAc3d is the reader of the v1 build.
+// the AC3D frame or, on request, in FlightGear's or the app's.
 
 import { acToApp, acToFg, createMaterial, createPiece } from './model.mjs';
 import { isThreeDs, readThreeDsTree } from './threeds.mjs';
@@ -210,28 +210,6 @@ const toWorld = (world, x, y, z) => [
   world[4] * x + world[5] * y + world[6] * z + world[7],
   world[8] * x + world[9] * y + world[10] * z + world[11],
 ];
-
-/**
- * Parse an AC3D text: the reader of the v1 build. Returns `{ materials: [{ name, rgb, trans }], parts: [{ name, path,
- * material, crease, hidden, texture, pos: Float64Array, tri: Uint32Array }] }`, one part per object with triangles, in
- * the world frame of the file. A part takes the material of its first polygon.
- */
-export function parseAc3d(text) {
-  const { materials, objects } = readAc3dTree(text);
-  const parts = [];
-  for (const node of objects) {
-    const { tri } = fanTriangles(node);
-    if (node.vertices.length === 0 || tri.length === 0) continue;
-    const first = node.surfaces.find(s => surfaceType(s.flags) === 0 && s.refs.length >= 3 && s.mat !== null);
-    const pos = new Float64Array(node.vertices.length);
-    for (let k = 0; k < pos.length; k += 3) {
-      pos.set(toWorld(node.world, node.vertices[k], node.vertices[k + 1], node.vertices[k + 2]), k);
-    }
-    parts.push({ name: node.name, path: node.path, material: first ? materials[first.mat]?.name ?? null : null,
-      crease: node.crease ?? 30, hidden: node.hidden, texture: node.texture, pos, tri: Uint32Array.from(tri) });
-  }
-  return { materials, parts };
-}
 
 /** The frames readAc3dPieces hands: the file's, FlightGear's and the app's (lib/model.mjs). */
 const FRAME_TURNS = Object.freeze({ ac: v => v, fg: acToFg, app: acToApp });

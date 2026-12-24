@@ -119,7 +119,7 @@ describe('the licence algebra against the model contract', () => {
   const sha = 'a'.repeat(64);
   const entry = (licence, licences) => ({
     name: 'Test', proxy: false, licence, changeDate: '2026-12-16', dims: { lengthM: 40, spanM: 35, heightM: 12 },
-    gear: 'app', parts: 0, spinParts: 0, lights: 0,
+    gear: 'model', parts: 0, spinParts: 0, lights: 0,
     files: { l1: { file: modelFileName('l1', sha), bytes: 1000, sha256: sha, triangles: 9000, vertices: 9000 } },
     sources: licences.map((source, i) => ({ role: 'modelo', repository: `owner/repo-${i}`, commit: 'b'.repeat(40),
       files: ['model.ac'], licence: source, authors: ['Alguien'], upstream: null })),

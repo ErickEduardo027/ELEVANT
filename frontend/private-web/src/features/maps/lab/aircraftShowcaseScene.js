@@ -1,4 +1,5 @@
 import manifest from '../../../../public/models/aircraft/manifest.json';
+import { CODE_AIRCRAFT } from '../aircraft/codeSpecs';
 import { destinationPoint, METRES_PER_NM } from '../airport/geo';
 import { runwayEnd } from '../airport/runwayInUse';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
@@ -79,15 +80,15 @@ export function galleryTypes(aircraft) {
 
 /**
  * Modelos 3D v2 (PR 4): the types with a model of their own, from public/models/aircraft/manifest.json itself, so a
- * batch of new models joins the gallery without another list.
+ * batch of new models joins the gallery without another list; and, since PR 7, those drawn by code (aircraft/codeSpecs.js).
  */
-export const GALLERY_TYPES = Object.freeze(galleryTypes(manifest.aircraft));
+export const GALLERY_TYPES = Object.freeze(galleryTypes({ ...manifest.aircraft, ...CODE_AIRCRAFT }));
 // The ICAO callsign prefixes of liveries.js in turn, and null for the generic livery.
 const GALLERY_AIRLINES = Object.freeze([
   'CMP', 'AAL', 'DAL', 'UAL', 'JBU', 'SWA', 'ACA', 'WJA', 'SWG', 'TSC', 'AFR', 'AEA', 'AVA', 'RPB', 'DWI', 'NKS', 'FFT',
   null,
 ]);
-const WIDE = new Set(['A332', 'A333', 'A339', 'A359', 'A388', 'B772', 'B77W', 'B788', 'B789', 'B744']);
+const WIDE = new Set(['A332', 'A333', 'A339', 'A359', 'A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'B763']);
 const GALLERY_TRACK = 73.8;
 const GALLERY_ROW_M = 400;
 const GALLERY_STEP_M = 160;

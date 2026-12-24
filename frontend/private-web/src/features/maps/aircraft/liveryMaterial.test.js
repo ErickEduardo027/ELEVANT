@@ -7,7 +7,6 @@ import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
-  APP_GEAR_CHROME_ZONE,
   FIN_FACE_SIDE, FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
   MODEL_PROGRAM_KEYS, MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
   frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryHintZone, liveryPaletteData, liveryRow,
@@ -290,6 +289,37 @@ describe('the livery frames of the models and their zones', () => {
     }
   }, 30_000);
 
+  // Modelos 3D v2 (PR 7): the H125's fin is under the height the frame looks for one at, so it took the accent whole;
+  // the C172's was cut by that height, with a tooth where the rudder kept the fuselage's colour below it.
+  it('sweeps the accent over the whole fin of the C172 and the H125, rudder and all', async () => {
+    for (const [icao, aft] of [['C172', -2.9], ['AS50', -5.8]]) {
+      const model = await loadBest(icao);
+      const { frame } = model;
+      const { fin } = frame;
+      const hint = model.geometry.getAttribute('_detail');
+      const surface = pointsOf(positionsOf(model), () => true).map((point, v) => ({ point, zone: hint.getW(v), paint: hint.getZ(v) === 0 }))
+        .filter(({ point: [x, y, z], paint }) => paint && Math.abs(x) < 0.12 && y < aft && z > fin.rootZM + 0.05 && z <= fin.topZM);
+      expect(surface.length, icao).toBeGreaterThan(20);
+      const painted = surface.map(({ point, zone }) => ({ point, zone: liveryHintZone(point, zone, frame) }));
+      // Nothing of the fin or its rudder keeps a colour of the fuselage.
+      expect(painted.filter(({ zone }) => zone !== 4 && zone !== 5), icao).toEqual([]);
+      // Its top is the fin's own colour, its lower trailing corner the accent.
+      const height = fin.topZM - fin.rootZM;
+      expect(painted.filter(({ point: [, , z], zone }) => z > fin.rootZM + 0.65 * height && zone !== 4), icao).toEqual([]);
+      expect(liveryHintZone([0, fin.aftYM + 0.05, fin.rootZM + 0.1], 3, frame), icao).toBe(5);
+      expect(fin.markZM, icao).toBeLessThan(fin.topZM);
+    }
+  }, 30_000);
+
+  it('takes where the fin stands from the recipe that says it', () => {
+    const measured = liveryFrame([], AIRCRAFT_TYPES.C172);
+    const placed = liveryFrame([], AIRCRAFT_TYPES.C172, null,
+      { rootZM: 1.3, topZM: 2.71, aftYM: -3.7, rootChordM: 1.35, why: 'x' });
+    expect(placed.fin).toMatchObject({ rootZM: 1.3, topZM: 2.71, aftYM: -3.7 });
+    expect(placed.fin.rootChordM).toBeCloseTo(1.35);
+    expect(placed.name).toEqual(measured.name);
+  });
+
   it('finds two nacelles a side on a four-engined type only, and the rear pods of a T-tail jet', () => {
     expect(liveryFrame([], AIRCRAFT_TYPES.A320).engines).toHaveLength(1);
     expect(liveryFrame([], AIRCRAFT_TYPES.CRJ9).engines.length).toBeGreaterThan(0);
@@ -324,14 +354,11 @@ describe('the palette and the GLSL', () => {
     expect(SHADING_TIERS).toEqual(['pbr', 'lambert']);
     for (const tier of SHADING_TIERS) {
       const shader = injectModel(sourcesOf(tier), { tier });
-      // PR 4: _DETAIL per vertex and the instance's state (occLivery, occState, occMisc), the app's gear folding.
+      // PR 4: _DETAIL per vertex and the instance's state (occLivery, occState, occMisc).
       expect(shader.vertexShader).toContain(MODEL_ATTRIBUTES_GLSL);
       expect(shader.vertexShader).toMatch(/attribute vec4 _detail;\s+attribute float occLivery;\s+attribute vec4 occState;/);
       expect(shader.vertexShader).toContain('vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;');
       expect(shader.vertexShader).toContain('vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;');
-      expect(shader.vertexShader).toContain(`if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${
-        glsl(SURFACE.gear - 0.5)}\n  && _detail.z < ${glsl(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${glsl(SURFACE.metal)
-      }) < 0.5\n  && _detail.w > ${glsl(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);`);
       expect(shader.vertexShader).not.toMatch(/liveryPart|liveryGear|attribute float liveryIndex/);
       // PR 4: the moving parts pose the normal at <beginnormal_vertex> and the position after the livery read its place.
       expect(shader.vertexShader).toContain('uniform highp sampler2D occParts;');
@@ -521,10 +548,6 @@ describe('the palette and the GLSL', () => {
     expect(shader.uniforms.liveryHasAtlas.value).toBe(0);
     expect(shader.uniforms.liveryRows.value).toBe(LIVERY_ROWS.length);
     expect(shader.uniforms.liveryEnabled.value).toBe(1);
-    // PR 4: the app's gear folds only in a model whose entry says gear "app".
-    expect(shader.uniforms.occAppGear.value).toBe(0);
-    expect(createModelMaterial(THREE_PARTS, { frame: FRAME, textures, uniforms, appGear: true })
-      .userData.liveryUniforms.occAppGear.value).toBe(1);
     // The layer's eye and sky by reference: written once before each draw, read by every material.
     expect(shader.uniforms.occEye).toBe(uniforms.occEye);
     expect(shader.uniforms.occSkyZenith).toBe(uniforms.occSkyZenith);

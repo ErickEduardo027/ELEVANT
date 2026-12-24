@@ -71,7 +71,7 @@ describe('MapCreditsDialog (PR M5)', () => {
     expect(within(models).getAllByRole('article')).toHaveLength(Object.keys(manifest.aircraft).length);
     const a320 = within(models).getByRole('article', { name: 'A320 · Airbus A320' });
     expect(a320).toHaveTextContent('LicenciaGPL-2.0-only');
-    expect(a320).toHaveTextContent('Modificado: 2026-12-19, ELEVANT / AVIAM');
+    expect(a320).toHaveTextContent('Modificado: 2026-12-20, ELEVANT / AVIAM');
     expect(a320).not.toHaveTextContent('Adaptado del modelo de un tipo hermano.');
     const sources = within(a320).getByRole('list', { name: 'Fuentes del A320' });
     const [source] = within(sources).getAllByRole('listitem');

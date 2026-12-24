@@ -696,6 +696,8 @@ export function createAircraft3dController({
   const attitudes = createAttitudeTracker();
   // Modelos 3D v2 (PR 4): the laboratory's forced moving parts and lights (setPartsOverride), or null.
   let partsOverride = null;
+  // PR 7: the level the laboratory draws the detailed aircraft at (setDetailOverride, 'l1'), or null: the app's own.
+  let detailOverride = null;
   let followedId = null;
   let followingCamera = false;
   let detailFound = null;
@@ -744,9 +746,10 @@ export function createAircraft3dController({
     engine?.setTileLod?.(quality.tiles);
     if (layer === null) return;
     const next = { shadows: quality.shadows, dropLines: quality.dropLines };
-    if (quality.detail !== appliedDetail) {
-      next.detail = quality.detail;
-      appliedDetail = quality.detail;
+    const detail = detailOverride ?? quality.detail;
+    if (detail !== appliedDetail) {
+      next.detail = detail;
+      appliedDetail = detail;
     }
     const shading = !watching && profileOfGpu() === 'modest' ? 'lambert' : quality.shading;
     if (shading !== appliedShading) {
@@ -1324,6 +1327,16 @@ export function createAircraft3dController({
     setPartsOverride(override) {
       partsOverride = override == null ? null : { ...override };
       layer?.setPartsOverride?.(partsOverride);
+      return true;
+    },
+
+    /**
+     * Modelos 3D v2 (PR 7), the laboratory: draws the chosen aircraft at its type's `level` ('l1' or 'l2', as the
+     * watchdog's setQuality does), null as the app would. Answers true.
+     */
+    setDetailOverride(level) {
+      detailOverride = level === 'l1' || level === 'l2' ? level : null;
+      applyLevel(governor.level);
       return true;
     },
 

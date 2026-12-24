@@ -221,6 +221,27 @@ async function doubleClickAircraft(page, { id, callsign }) {
   }
 }
 
+// With OCC_PROFILE_OUT=<prefix>, Chrome's sampling profiler records a step from here until the function answered is
+// called: <prefix>-<name>.cpuprofile, its long tasks beside it (<prefix>-<name>-tasks.json, `t0` the profile's start) and
+// the functions with the most time, printed (the numbers are then those of a profiled page). Without it, nothing.
+async function profiled(page, name) {
+  const out = process.env.OCC_PROFILE_OUT;
+  if (!out) return async () => {};
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+  await cdp.send('Profiler.start');
+  const t0 = await page.evaluate(() => performance.now());
+  return async () => {
+    const { profile } = await cdp.send('Profiler.stop');
+    fs.writeFileSync(`${out}-${name}.cpuprofile`, JSON.stringify(profile));
+    fs.writeFileSync(`${out}-${name}-tasks.json`,
+      JSON.stringify({ t0, tasks: await page.evaluate(() => window.__freeze.longTasks) }));
+    console.log(`[profile ${name}]\n${profileSummary(profile)}`);
+    await cdp.detach();
+  };
+}
+
 test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIENTO-3D)', () => {
   test.skip(production, 'the map lab is development-only');
   // The camera follows the aircraft every frame only without reduced motion (the suite asks for it by default).
@@ -251,13 +272,15 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
       await expect(panel(page)).toContainText(FIRST.callsign);
     });
 
-    // 3. A double click on ZZ702 moves the follow to it.
+    // 3. A double click on ZZ702 moves the follow to it. With OCC_PROFILE_OUT=<prefix>, profiled as the entry at cruise.
+    const stopClickProfile = await profiled(page, 'double-click');
     await ground.segment(`double click on ${SECOND.callsign}`, async () => {
       await doubleClickAircraft(page, SECOND);
       // Soft, so the tour (and its numbers) goes on when the switch fails: the test still fails at its end.
       await expect.soft(panel(page), `the follow moves to ${SECOND.callsign}`).toContainText(SECOND.callsign,
         { timeout: 10_000 });
     });
+    await stopClickProfile();
 
     // 4. Every camera view.
     for (const view of VIEWS) {
@@ -281,15 +304,7 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
     const cruiseWarm = await warmedUp(page);
     const cruise = tourOf(page, 'cruise');
     const cruiseLoad = await cruise.loading(await page.evaluate(() => performance.now()));
-    // With OCC_PROFILE_OUT=<prefix>, Chrome's sampling profiler records the entry at cruise: <prefix>-cruise.cpuprofile
-    // and the functions with the most time, printed (the numbers are then those of a profiled page).
-    const cdp = process.env.OCC_PROFILE_OUT ? await page.context().newCDPSession(page) : null;
-    if (cdp !== null) {
-      await cdp.send('Profiler.enable');
-      await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
-      await cdp.send('Profiler.start');
-      process.env.OCC_PROFILE_T0 = String(await page.evaluate(() => performance.now()));
-    }
+    const stopCruiseProfile = await profiled(page, 'cruise');
     // With OCC_TRACE_OUT=<file.json>, a Chrome trace of the entry at cruise (devtools.timeline), to tell what its long
     // tasks do when they run no script (layout, paint, a GPU wait).
     const traced = process.env.OCC_TRACE_OUT ? page.context().browser() : null;
@@ -300,14 +315,7 @@ test.describe('«Seguir en 3D» from end to end without freezing (ANTICONGELAMIE
       await expect(views(page).getByRole('radio', { name: 'Persecución' })).toBeChecked();
     });
     if (traced) await traced.stopTracing();
-    if (cdp !== null) {
-      const { profile } = await cdp.send('Profiler.stop');
-      fs.writeFileSync(`${process.env.OCC_PROFILE_OUT}-cruise.cpuprofile`, JSON.stringify(profile));
-      fs.writeFileSync(`${process.env.OCC_PROFILE_OUT}-cruise-tasks.json`, JSON.stringify({ t0: Number(process.env.OCC_PROFILE_T0),
-        tasks: await page.evaluate(() => window.__freeze.longTasks) }));
-      console.log(`[profile cruise] the entry at cruise
-${profileSummary(profile)}`);
-    }
+    await stopCruiseProfile();
 
     // 6. «Desde arriba» at cruise.
     await cruise.segment('view «Desde arriba» at cruise', async () => {

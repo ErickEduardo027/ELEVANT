@@ -1,7 +1,7 @@
 {
   "aircraft": {
     "A20N": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.24,
         "lengthM": 37.61,
@@ -75,7 +75,7 @@
       "spinParts": 2
     },
     "A21N": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-21",
       "dims": {
         "heightM": 12.24,
         "lengthM": 44.55,
@@ -149,7 +149,7 @@
       "spinParts": 2
     },
     "A319": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.24,
         "lengthM": 33.88,
@@ -223,7 +223,7 @@
       "spinParts": 2
     },
     "A320": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.24,
         "lengthM": 37.61,
@@ -297,7 +297,7 @@
       "spinParts": 2
     },
     "A321": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-21",
       "dims": {
         "heightM": 12.24,
         "lengthM": 44.55,
@@ -813,7 +813,7 @@
       "spinParts": 4
     },
     "AS50": {
-      "changeDate": "2026-12-22",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 3.33,
         "lengthM": 12.94,
@@ -822,16 +822,16 @@
       "files": {
         "l1": {
           "bytes": 404700,
-          "file": "l1.dc9d6313216d.glb",
-          "sha256": "dc9d6313216d411504d76984ccd757700cc230b2e303996108c66f3c6484a146",
+          "file": "l1.0b15c3dc99b3.glb",
+          "sha256": "0b15c3dc99b3ca145527ac38ee0b40bf2251ce10a812060245fe9ab3ba1c5ae7",
           "triangles": 14740,
           "vertices": 19625
         },
         "l2": {
-          "bytes": 942740,
-          "file": "l2.dc6267ca1948.glb",
+          "bytes": 942736,
+          "file": "l2.3aabe983b238.glb",
           "primitives": 1,
-          "sha256": "dc6267ca1948a7c9e6806d18e14460f515d58fee7ad90ed28c9ac80a2e7185c0",
+          "sha256": "3aabe983b2382419d03c780cac6a144d782b9351551d6bdbc0e234119acc7a17",
           "triangles": 35479,
           "vertices": 45475
         }
@@ -875,7 +875,7 @@
       "spinParts": 2
     },
     "AT76": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 7.44,
         "lengthM": 27.17,
@@ -989,7 +989,7 @@
       "spinParts": 2
     },
     "B38M": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.88,
         "lengthM": 39.35,
@@ -1043,7 +1043,7 @@
       "spinParts": 2
     },
     "B39M": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-21",
       "dims": {
         "heightM": 12.87,
         "lengthM": 42.16,
@@ -1114,7 +1114,7 @@
       "spinParts": 2
     },
     "B737": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.89,
         "lengthM": 33.63,
@@ -1197,7 +1197,7 @@
       "spinParts": 2
     },
     "B738": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.89,
         "lengthM": 39.42,
@@ -1280,7 +1280,7 @@
       "spinParts": 2
     },
     "B739": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 12.89,
         "lengthM": 41.99,
@@ -1429,27 +1429,27 @@
       "spinParts": 4
     },
     "B752": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
-        "heightM": 13.89,
+        "heightM": 13.47,
         "lengthM": 47.24,
         "spanM": 37.74
       },
       "files": {
         "l1": {
-          "bytes": 404560,
-          "file": "l1.b947a0aec087.glb",
-          "sha256": "b947a0aec08724945e3b73ea4f5d8e0e393e891a4e3d2336d66ca4fdc7b81397",
-          "triangles": 15805,
-          "vertices": 18294
+          "bytes": 403216,
+          "file": "l1.82582b803463.glb",
+          "sha256": "82582b803463394b10893ff9dd37b394b83ed578cd89035248cb45db0c000491",
+          "triangles": 15820,
+          "vertices": 18206
         },
         "l2": {
-          "bytes": 2164220,
-          "file": "l2.3cd28bc75d27.glb",
+          "bytes": 2164280,
+          "file": "l2.d52cd20c9813.glb",
           "primitives": 2,
-          "sha256": "3cd28bc75d2765ca163a4c22fb04f16caf296dc31b83857c01aa170c07a1bb36",
+          "sha256": "d52cd20c98136f2dd7b0bc669078f80d83546850188ab4430021a40779ec8c73",
           "triangles": 99043,
-          "vertices": 97019
+          "vertices": 97024
         }
       },
       "gear": "model",
@@ -1754,7 +1754,7 @@
       "spinParts": 2
     },
     "BCS3": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-21",
       "dims": {
         "heightM": 11.76,
         "lengthM": 38.71,
@@ -1824,17 +1824,17 @@
       },
       "files": {
         "l1": {
-          "bytes": 384260,
-          "file": "l1.904f57f17d3e.glb",
-          "sha256": "904f57f17d3e4097e916b1ed442fbb8d9deb80299ebe556278630eef17801b8a",
+          "bytes": 384320,
+          "file": "l1.177f4f570ad4.glb",
+          "sha256": "177f4f570ad4272eae1db6427cf728f638025aec2aaf867e7fac30c4cc199bbd",
           "triangles": 19992,
-          "vertices": 16348
+          "vertices": 16352
         },
         "l2": {
-          "bytes": 575568,
-          "file": "l2.fef71f035950.glb",
+          "bytes": 575564,
+          "file": "l2.49f9b592bfc4.glb",
           "primitives": 1,
-          "sha256": "fef71f0359502051ae118fe37a14eacd9971b0fbd4900a445b6811c5f94ad235",
+          "sha256": "49f9b592bfc45cc1e0c0c398b1a14d62739dca6d1ce238397384df9a3b737b17",
           "triangles": 30346,
           "vertices": 24422
         }
@@ -1878,7 +1878,7 @@
       "spinParts": 1
     },
     "CRJ9": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 7.05,
         "lengthM": 36.2,
@@ -1947,7 +1947,7 @@
       "spinParts": 2
     },
     "DH8D": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 8.35,
         "lengthM": 32.83,
@@ -2012,7 +2012,7 @@
       "spinParts": 2
     },
     "E190": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 10.88,
         "lengthM": 36.24,
@@ -2088,7 +2088,7 @@
       "spinParts": 2
     },
     "E195": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-20",
       "dims": {
         "heightM": 11.05,
         "lengthM": 38.65,
@@ -2164,7 +2164,7 @@
       "spinParts": 2
     },
     "EC35": {
-      "changeDate": "2026-12-22",
+      "changeDate": "2026-12-23",
       "dims": {
         "heightM": 3.98,
         "lengthM": 12.16,
@@ -2173,16 +2173,16 @@
       "files": {
         "l1": {
           "bytes": 395432,
-          "file": "l1.d306d2b51ae4.glb",
-          "sha256": "d306d2b51ae42dbd639e4a3e41239547d76579d7551f77ba073b7a0d8c1f8485",
+          "file": "l1.2e9cbd22a2f6.glb",
+          "sha256": "2e9cbd22a2f6715bd840996c84d326676933c66accf7c54c55d2d01f828186e0",
           "triangles": 19995,
           "vertices": 17054
         },
         "l2": {
           "bytes": 520508,
-          "file": "l2.798cd3b3d7d6.glb",
+          "file": "l2.a15179a3ceb2.glb",
           "primitives": 1,
-          "sha256": "798cd3b3d7d6bf33659fcbd08c9a90a38358bcb2717b603017fda30c1d7d5ff1",
+          "sha256": "a15179a3ceb269b88c06fbef1d64ba2121f3cfff58dcc8b3c8a89d90ad5e1536",
           "triangles": 27073,
           "vertices": 22217
         }
@@ -2285,5 +2285,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 57190664
+  "totalBytes": 57189432
 }

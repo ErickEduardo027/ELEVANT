@@ -2685,3 +2685,61 @@ Cinco tipos nuevos en el manifiesto, con 56 pines nuevos en `aircraft-sources.js
 La hoja de contacto acerca los tipos de menos de 20 m hasta el tope del mapa (`ENGINE_MAX_ZOOM`, 19,5) y recorta sus vistas desde arriba a la mitad (`backOf`, `cutOf`), para que se vean tan grandes como un reactor.
 
 **Pendiente del carril.** Nada se revisó en una GPU real. El fuselaje del GLF5 es el de la fuente, de pocos polígonos (la evaluación proponía rehacerlo en torno). La deriva del AS50 asoma tan poco sobre el techo de la cabina que toma entera el color de acento de la librea. El nombre de la aerolínea, que se coloca con las proporciones de un avión de línea, llega al parabrisas en el EC35. El alto de referencia del EC35 (3,51 o 3,62 m) sigue sin confirmar; con 3,51 el modelo queda un 13,4 % más alto. Las cajas de `splits` del AS50 son medidas a mano: alguna pieza menor de la panza puede quedar como tren, y `fuselage_11` (el forro interior del morro) se queda.
+
+### PR 7 · los tres tipos dibujados por código y el cierre de la ruta v1
+
+Rama `feat/modelos-v2-cierre`, apilada sobre la PR 6. Sin desplegar. Sin cambios en la API, el esquema, el cliente compartido ni la CSP. Es la última PR del plan.
+
+**B763, B190 y CL35.** No hay un modelo con licencia utilizable de ninguno de los tres, y el dueño decidió dibujarlos por código. No entran en el manifiesto ni en `MODEL_TYPE_ORDER`: `aircraft/codeModels.js` (`withCodeModels`) responde por ellos con la misma interfaz que `gltfModels.js`, así que la capa los trata como a cualquier modelo v2 (L1 instanciado, héroe para el elegido, partes, luces, librea, ventanillas y matrícula pintadas). Se dibujan también con un manifiesto `incompatible`.
+
+| Tipo | △ L1 | △ L2 | Partes | Luces | Largo × envergadura × alto (m) |
+| --- | ---: | ---: | --- | ---: | --- |
+| B763 | 19 644 | 77 456 | 35 (2 giran) | 15 | 54,94 × 47,58 × 15,85 |
+| B190 | 13 050 | 53 250 | 24 (2 giran) | 11 | 17,62 × 17,68 × 4,72 |
+| CL35 | 15 972 | 59 454 | 31 (2 giran) | 13 | 20,92 × 21,01 × 6,10 |
+
+- *Cómo.* `codeSpecs.js` guarda las medidas de cada tipo; `codeShapes.js`, las formas (cuerpos por estaciones, superficies con perfil, torneados); `codeAirframe.js` las une en una malla indexada con `_detail` y los metadatos `occ` del contrato, que `validateModelExtras` acepta. Se construye en trozos en los ratos libres (`runSliced`): en Node, la primera construcción tras abrir tarda hasta 99 ms el tipo entero (el héroe del B763) y su paso más largo ronda los 30 ms, siempre en los héroes; el L1, hasta 17 ms por paso y 57 ms entero. En el navegador, sobre una RTX 3060, está en la verificación final, abajo.
+- *Qué se mueve.* Tren con compuertas, flaps y los fans o las hélices. El B763 y el CL35 tienen además spoilers y reversas, y solo el B763, slats. El B190 no tiene spoilers, slats ni reversas de capó, y no los lleva.
+- *Medidas.* Se escribieron de memoria y la revisión las contrastó con documentos públicos. `codeSpecs.js` nombra la fuente de cada tipo (`sources`) y separa las cifras confirmadas en ella (`published`), las leídas a escala sobre sus dibujos (`scaled`, ±0,1 m) y las estimadas a ojo (`estimated`):
+
+  | Tipo | Fuente | Confirmado | A escala | Estimado |
+  | --- | --- | --- | --- | --- |
+  | B763 | Boeing D6-58328 rev. I (jul. 2021), 2.2.2, 2.3.2 y 2.7 (hay una rev. K que no se leyó) | largo, envergadura, fuselaje de 5,03 × 5,41 m, estabilizador, batalla y vía, tren de morro a 4,55 m, motores a 7,92 m del eje y a 18,54 m del morro, góndola de unos 2,79 m, alturas dentro de sus intervalos, estaciones de las puertas y las bodegas | morro, cono de cola (53,67 m), plantas del ala, la deriva y el estabilizador, salida sobre el ala | flecha de 31,5° (solo la dan fuentes no oficiales; el ala exterior da unos 31°), espesores, compuertas, recorridos, luces |
+  | B190 | Plano del 1900D de la CAA de Nueva Zelanda, TAR 98/07 rev. 1, p. 13 | largo, envergadura, batalla, vía, estabilizador, hélice de 2,794 m a 0,351 m del suelo, motores, alto del fuselaje, taillets | todas las estaciones: ala, hélice, tren, cola, puertas y ventanillas | espesores, compuertas, recorridos, luces y el alto de 4,72 m (el plano da 4,542 m con el avión inclinado 3°; el modelo va nivelado) |
+  | CL35 | EASA TCDS IM.A.080 (solo la envergadura; la leyó la revisión, no quien corrigió) y, por ser la misma familia BD-100 con el mismo largo, el manual del Challenger 300 (CSP 100-6, 01-02-02 y 01-02-03) | largo, envergadura, alto en vacío, fuselaje de 18,62 × 2,34 m, batalla de 8,5 m, vía, motores a 3,66 m entre sí, estabilizador, flecha de 27° | ala, tren, góndolas, cola, puertas y ventanillas | los winglets del 350 (el manual es del 300), espesores, compuertas, recorridos, luces |
+
+  En el B763, la cota de Boeing hasta la punta del ala (107 ft 10 in) no cuadra con su propio dibujo ni con la del 767-200, que con el tramo añadido de 3,07 m da 109 ft 10 in: se usó esta última. `types.js` llevaba 1,70 m de ancho para el B190 y 2,40 m para el CL35; ahora 1,58 y 2,34 m.
+- *Pruebas.* `codeAirframe.test.js` mide la malla: presupuestos, medidas a menos del 0,5 %, ruedas en el suelo y donde las ponen los documentos, tren recogido dentro del avión, parabrisas entero y sin piel encima en los dos niveles, matrícula en un costado recto, sentido de flaps, spoilers y reversas en los dos lados, marco de la librea y repetición exacta. `codeModels.test.js` comprueba la carga por trozos, la liberación, el fallo y el manifiesto v1. `aircraft3dLayer.models.test.js` comprueba que la capa los usa por defecto.
+
+**Lo que se retiró de v1.** Cada uso se buscó antes de borrarlo.
+- En `scripts/models`: `lib/legacy.mjs`, las recetas y bases `legacy`, el paso «gear app» de `build-aircraft-models.mjs`, los avisos v1 de `lib/notices.mjs`, `classify`, `parseAc3d` y los pines de `mbr1376/fr24-3d-models` y `Ysurac/FlightAirMap-3dmodels`, que ningún modelo publicado usa.
+- En la app: el tren de código colgado de un modelo (`gear: "app"`) en `modelAircraft.js`, `gltfModels.js`, `aircraftDetail.js` y `liveryMaterial.js`. El contrato admite solo `gear: "model"`. El avión procedural conserva su tren.
+- Un manifiesto v1 sigue quedando `incompatible`, con prueba.
+
+**Pendientes corregidos.**
+- *Fechas (GPLv2 § 2a).* `CHANGE_DATES` da la de los 32 tipos: el día en que git muestra su último GLB (20, 21, 22 o 23 de diciembre). Un tipo sin fecha detiene la construcción. En los 16 que siguen iguales por dentro solo cambian `entry.json` y `NOTICE.md`.
+- *B752.* `757-200.xml` nivela el bogie con el amortiguador comprimido, y la receta no lo comprimía. Con `bake` a 0,25 las ocho ruedas principales y las de morro pisan el suelo; el alto pasa de 13,89 a 13,47 m (`types.js`: 13,56 m).
+- *C172 y AS50.* Su deriva nace por debajo de la altura en que la librea busca una (la del techo de la cabina). `finPlace`, en la receta, dice dónde está. El acento del C172 ya no hace diente en el timón y la deriva del H125 lleva su color y el acento.
+- *El pie del timón del B752.* Quedaba blanco dentro del acento: el timón es ahora de la deriva entera.
+- *EC35.* El nombre va sobre la cabina, más pequeño (`namePlace`), entre la toma de aire y la rejilla, sin llegar al parabrisas.
+
+**Correcciones de la revisión (23 de diciembre).**
+- *Colocación.* En los tres tipos el tren, el ala y los motores estaban entre 0,6 y 2,2 m demasiado atrás, y la batalla y el fuselaje del CL35 eran largos. Se redibujaron sobre los planos, con las puertas y las ventanillas de `cabinLayouts.js`. En el B763 la punta de la deriva marca el largo.
+- *Parabrisas.* El del CL35 estaba roto porque su esquina quedaba en el techo. En L1 la piel atravesaba el vidrio del B763 y del B190: los vidrios se separan ahora por la normal de la superficie y más en L1.
+- *Rótulos.* La matrícula del B190 se embarraba bajo el cono de cola y va detrás del ala. Su nombre es mayor, y el del CL35 ya no pisa las ventanillas. La marca de la deriva queda bajo el estabilizador de una cola en T.
+
+**Pendiente.**
+- *El doble clic para seguir en 3D pasa de 100 ms solo en desarrollo (resuelto sin cambios, 24 de diciembre).* Con `next dev`, en una RTX 3060, mide de 139 a 152 ms en oscuro y de 143 a 149 en claro. En un build de producción, en la misma GPU, el laboratorio da menos de 50 ms en oscuro y 62 en claro. En las pantallas reales, con 145 aviones inventados y la API simulada, el primer doble clic mide 74–76 ms en Panorama, 74–85 en Monitoreo de vuelos y 55–59 en Mapa de posiciones, y los siguientes, como mucho 62; una corrida por tema. La diferencia es el costo de React en desarrollo. De lo que queda en producción, cerca de la mitad en el perfil de Monitoreo es la medida de los paneles (`getBoundingClientRect`: la escala de altitudes, los márgenes de la pantalla y el panel de seguimiento), que obliga a recalcular la página dentro de la confirmación de React. Se probó a aplazar esas medidas al cuadro siguiente y la tarea bajó solo de 5 a 10 ms, casi lo que varía entre corridas: se descartó. Para medirlo se abrió el laboratorio en un build de producción con un cambio temporal que no está en el repositorio.
+- *Las ruedas del tren de ala del A388 bajan 0,5 m más en tránsito que en reposo.* Es el amortiguador extendido que anima la fuente (`tyrewla`, una traslación de 0,498 m): sin peso, la pata cuelga más. Ocurre solo en vuelo y se deja.
+- *B763, B190 y CL35.* Lo estimado sigue sin fuente. Las patas son rígidas y en tránsito las ruedas exteriores del tren principal bajan unos centímetros bajo las de reposo (hasta 9): solo se vería con el avión en tierra. Visto desde arriba, el estabilizador de la cola en T tapa parte del nombre de la deriva. A la distancia de la vista lateral la matrícula del B190, la del CL35 y la del B763 se aclara al reducirse.
+- *B752.* El sombreado junto a las puertas 2 y 4 parece una abolladura (es la oclusión horneada sobre las puertas de la fuente) y el nombre toca los contornos de las salidas sobre el ala. Es anterior a esta PR.
+- Las hojas se miraron en SwiftShader, no en una GPU real: en la GPU solo se midió el rendimiento.
+
+**Comprobación.** `scripts/models` y `src/features/maps`: 211 archivos y 2 406 pruebas, más lint y tipos. `--check-determinism` da dos construcciones idénticas de B752, C172, AS50 y EC35, y `--check-published` reconstruye los 32 tipos con los mismos bytes (190 archivos; los GLB suman 57 189 432 B). *Hojas:* la primera versión de esta nota decía que las de B763, B190, CL35, B752, C172, AS50 y EC35 se habían mirado, y no vio defectos que la revisión sí encontró en ellas. La revisión miró las 14 de cada tema de aquella construcción. Tras corregir se regeneraron y se miraron en los dos temas las de B763, B190, CL35, B752 y EC35; las de C172 y AS50 no se repitieron, porque sus GLB no cambiaron. La hoja de partes de los tres tipos por código suma tres fotos bajas: limpio de frente, por detrás y de frente en L1 (`setDetailOverride` del laboratorio). Todo salió del WebGL de Chrome por software (SwiftShader), no de una GPU real.
+
+**Verificación final (23 de diciembre).** AVIAM Web entera: 634 archivos y 5 977 pruebas; lint sin errores, tipos, build, `vault:ci` y secretos. El laboratorio (`aircraft3d`, `liveries`, `models` con los 35 tipos y `scenes`) pasa sus 80 pruebas en cada tema, y `positions-map.airport3d`, las 4. En claro hubo que repetir dos tramos de `models` en los que el PC se suspendió a mitad.
+
+En una RTX 3060 (`OCC_VISUAL_GPU=high`), enchufada y sin nada más en marcha:
+- Seguir en 3D: 143,0 FPS en oscuro y 142,7 en claro, con p95 de 8,3 y 8,5 ms (141,9 FPS y 9,2 y 8,9 ms en la PR 6). La única tarea de más de 100 ms del recorrido es el doble clic, medido en desarrollo; en producción no llega a 100 (arriba).
+- Primera aparición, al elegir el avión con la cámara ya sobre él: el L1 del B763, el B190 y el CL35 se ve a los 187–236 ms y el héroe entra a los 223–270, sin tareas de 50 ms o más. Recién abierta la página y llegando la cámara a la vez, el L1 se ve a los 558–631 ms y el héroe a los 632–697, con tareas de hasta 65 ms. El B752, que sale de un GLB, da en la misma prueba 537–547 y 671–834 ms, con tareas de hasta 67. Antes del L1 se ve el avión simple.
+- Escenas: la rampa llega a 50 277 △ y 8 llamadas de dibujo, y la muestra de aviones a 192 332 △ y 22.

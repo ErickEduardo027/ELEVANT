@@ -1,6 +1,6 @@
 // Vertex normals with a crease angle by smoothing groups, for the levels of the aircraft models v2 (lib/levels.mjs).
 //
-// lib/mesh.mjs creaseNormals gives each corner the average of the faces around its vertex that turn less than the
+// The usual crease gives each corner the average of the faces around its vertex that turn less than the
 // crease from its own face (as OpenSceneGraph reads AC3D): on a dense mesh the corners of a vertex agree, but on a
 // simplified one the faces around a vertex turn more and every corner ends with its own normal, so a vertex splits
 // into as many copies as it has corners (a hero of 93 000 triangles came out with 138 000 vertices). Here the faces

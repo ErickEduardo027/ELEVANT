@@ -506,7 +506,8 @@ describe('the model contract v2: entry.json', () => {
     expect(validateEntry(entryOf({ parts: 20, spinParts: 13 }), 'A320')).toEqual(['entry.spinParts: must be an integer from 0 to 12']);
     expect(validateEntry(entryOf({ parts: 1, spinParts: 2 }), 'A320')).toEqual(['entry.spinParts: must be an integer from 0 to 1']);
     expect(validateEntry(entryOf({ lights: 33 }), 'A320')).toEqual(['entry.lights: must be an integer from 0 to 32']);
-    expect(validateEntry(entryOf({ gear: 'none' }), 'A320')).toEqual(['entry.gear: must be one of model, app']);
+    // «app», the app's own gear under a v1 model, went with v1.
+    expect(validateEntry(entryOf({ gear: 'app' }), 'A320')).toEqual(['entry.gear: must be one of model']);
     expect(validateEntry(entryOf({ dims: { lengthM: 0, spanM: 1, heightM: 1 } }), 'A320')).toEqual(['entry.dims.lengthM: must be positive']);
     expect(validateEntry(entryOf({ changeDate: '2026-02-30' }), 'A320')).toEqual(['entry.changeDate: must be a date YYYY-MM-DD']);
     expect(validateEntry(entryOf({ proxy: 'A320' }), 'A320')).toEqual(['entry.proxy: must be true or false']);

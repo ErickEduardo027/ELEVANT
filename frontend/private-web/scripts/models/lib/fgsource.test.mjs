@@ -95,7 +95,7 @@ const FILES = {
 };
 
 const RECIPE = {
-  kind: 'fg', icao: 'TEST', name: 'Test plane', gear: 'model', cabin: { source: 'tabla' },
+  icao: 'TEST', name: 'Test plane', cabin: { source: 'tabla' },
   sources: [{ role: 'model', repo: REPO, set: 'Pl-set.xml', licence: 'GPL-2.0-or-later', authors: ['Someone'],
     upstream: null, files: ['LICENSE'] }],
 };

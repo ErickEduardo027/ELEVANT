@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  classify, classifyPieces, groupNames, nameMatches, pieceNames, surfaceCode, surfaceOf, zoneByName, zoneByPosition,
+  classifyPieces, groupNames, nameMatches, pieceNames, surfaceCode, surfaceOf, zoneByName, zoneByPosition,
   zoneCode, zoneOf,
 } from './classes.mjs';
 import { SURFACE, ZONE, createPiece } from './model.mjs';
@@ -78,13 +78,6 @@ describe('surface classes of the v2 pieces (classes.mjs)', () => {
     expect(surface('FlapMechanismL', { material: 'DefaultWhite' })).toBe(SURFACE.dark);
     expect(surface('apu', { material: 'black' })).toBe(SURFACE.dark);
     expect(surface('fuselage', { material: 'fuselage' })).toBe(SURFACE.paint);
-  });
-
-  it('keeps the classes of the v1 build', () => {
-    expect(classify('glass')).toBe('glass');
-    expect(classify('FANCOWL', 'engine')).toBe('body');
-    expect(classify('n1.fan')).toBe('dark');
-    expect(classify('Fuselage', 'Fuse-Placards')).toBe('body');
   });
 });
 

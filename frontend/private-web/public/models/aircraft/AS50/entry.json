@@ -2,7 +2,7 @@
   "name": "Airbus Helicopters H125 (AS350)",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-22",
+  "changeDate": "2026-12-23",
   "dims": {
     "lengthM": 12.94,
     "spanM": 10.79,
@@ -14,16 +14,16 @@
   "lights": 4,
   "files": {
     "l1": {
-      "file": "l1.dc9d6313216d.glb",
+      "file": "l1.0b15c3dc99b3.glb",
       "bytes": 404700,
-      "sha256": "dc9d6313216d411504d76984ccd757700cc230b2e303996108c66f3c6484a146",
+      "sha256": "0b15c3dc99b3ca145527ac38ee0b40bf2251ce10a812060245fe9ab3ba1c5ae7",
       "triangles": 14740,
       "vertices": 19625
     },
     "l2": {
-      "file": "l2.dc6267ca1948.glb",
-      "bytes": 942740,
-      "sha256": "dc6267ca1948a7c9e6806d18e14460f515d58fee7ad90ed28c9ac80a2e7185c0",
+      "file": "l2.3aabe983b238.glb",
+      "bytes": 942736,
+      "sha256": "3aabe983b2382419d03c780cac6a144d782b9351551d6bdbc0e234119acc7a17",
       "triangles": 35479,
       "vertices": 45475,
       "primitives": 1
