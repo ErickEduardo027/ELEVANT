@@ -386,16 +386,18 @@ export const WATCHDOG = Object.freeze({
 
 /**
  * What the watchdog takes away, in order, one step each (plan B.3): the followed aircraft's L2 model for its L1, the
- * shadows and drop lines, the sky and its atmosphere, a pixel ratio of 1, then fewer tiles towards the horizon. A GPU
- * profile (gpuProfileOf) has its own order and starts part of the way down.
+ * models' PBR shading for Lambert (Modelos 3D v2), the shadows and drop lines, the sky and its atmosphere, a pixel
+ * ratio of 1, then fewer tiles towards the horizon. A GPU profile (gpuProfileOf) has its own order and starts part of
+ * the way down.
  */
 export const FOLLOW_STEPS = Object.freeze({
-  standard: Object.freeze(['detail', 'shadows', 'sky', 'pixelRatio', 'tiles']),
-  // A modest GPU starts with the L1 model at a pixel ratio of 1 (plan B.4), then loses the rest in the same order.
-  modest: Object.freeze(['detail', 'pixelRatio', 'shadows', 'sky', 'tiles']),
+  standard: Object.freeze(['detail', 'shading', 'shadows', 'sky', 'pixelRatio', 'tiles']),
+  // A modest GPU starts with the L1 model in Lambert (plan B.4, Modelos 3D v2), then gives up its pixel ratio before
+  // the rest.
+  modest: Object.freeze(['detail', 'shading', 'pixelRatio', 'shadows', 'sky', 'tiles']),
 });
 
-/** Where each profile starts: the modest one with its first two steps taken (L1 and a pixel ratio of 1). */
+/** Where each profile starts: the modest one with its first two steps taken (the L1 model, in Lambert). */
 export const FOLLOW_PROFILE_START = Object.freeze({ standard: 0, modest: 2 });
 
 // The GPUs that start light (plan B.4): Intel's integrated graphics (UHD, HD, Iris, «Intel(R) Graphics»), AMD's APU
@@ -556,8 +558,8 @@ export function createWatchdog({ limits = WATCHDOG, profile: startProfile = 'sta
 /**
  * The quality the 3D draws at while it follows: the governor's level (shadows and drop lines from 1, its pixel ratios
  * from 2) and what the watchdog took away (`reductions`, a Set of FOLLOW_STEPS), the most reduced of both.
- * `{ shadows, dropLines, detail: 'l2' | 'l1', sky, tiles: 'full' | 'reduced', pixelRatio }`, `pixelRatio` the ratio to
- * cap the map's at, or null for its own.
+ * `{ shadows, dropLines, detail: 'l2' | 'l1', shading: 'pbr' | 'lambert', sky, tiles: 'full' | 'reduced', pixelRatio }`,
+ * `pixelRatio` the ratio to cap the map's at, or null for its own.
  */
 export function followQuality(governorLevel = 0, reductions = new Set()) {
   const light = governorLevel >= 1 || reductions.has('shadows');
@@ -565,7 +567,8 @@ export function followQuality(governorLevel = 0, reductions = new Set()) {
     ? GOVERNOR.pixelRatios[Math.min(governorLevel - 2, GOVERNOR.pixelRatios.length - 1)] : null;
   if (reductions.has('pixelRatio')) pixelRatio = 1;
   return {
-    shadows: !light, dropLines: !light, detail: reductions.has('detail') ? 'l1' : 'l2', sky: !reductions.has('sky'),
+    shadows: !light, dropLines: !light, detail: reductions.has('detail') ? 'l1' : 'l2',
+    shading: reductions.has('shading') ? 'lambert' : 'pbr', sky: !reductions.has('sky'),
     tiles: reductions.has('tiles') ? 'reduced' : 'full', pixelRatio,
   };
 }
@@ -617,8 +620,9 @@ function observeLongTasks(onTask) {
  *   and `framedCount()`, what the last animated frame drew.
  * - ANTICONGELAMIENTO-3D (2026-11-29): while a flight is followed in 3D (`setFollowing(true)` and a `followedId`) on a
  *   governed map, a watchdog (createWatchdog) hears the page's long tasks (`longTasks`, PerformanceObserver by default)
- *   and the time between frames, and on a block takes one step down at once: the followed aircraft's L1 model, no
- *   shadows and drop lines, no sky (`engine.setSkySuppressed`), a pixel ratio of 1, fewer tiles (`engine.setTileLod`).
+ *   and the time between frames, and on a block takes one step down at once: the followed aircraft's L1 model, the
+ *   models in Lambert instead of PBR (Modelos 3D v2), no shadows and drop lines, no sky (`engine.setSkySuppressed`),
+ *   a pixel ratio of 1, fewer tiles (`engine.setTileLod`); outside a follow a modest GPU draws them in Lambert too.
  *   It starts in the profile of the GPU (`engine.rendererInfo()`: gpuProfileOf) and climbs back with margin; under
  *   reduced motion (`reducedMotion()`, prefersReducedMotion by default) it hears the long tasks alone, no frame;
  *   `restoreQuality()` («Restaurar») gives the full quality back, and `state().quality` says where it is.
@@ -656,8 +660,12 @@ export function createAircraft3dController({
   const watchdog = createWatchdog();
   let watching = false;
   let stopWatching = null;
-  // The detail level the layer was last told (it starts at L2): told again only when it changes.
+  // The detail level and the shading tier the layer was last told (it starts at L2 and PBR): told again only when they
+  // change.
   let appliedDetail = 'l2';
+  let appliedShading = 'pbr';
+  // The GPU's profile (gpuProfileOf), read once the map names its renderer.
+  let gpuProfile = null;
   let enabled = false;
   let status = 'off';
   let notice = null;
@@ -712,8 +720,18 @@ export function createAircraft3dController({
     changed();
   }
 
+  function profileOfGpu() {
+    if (gpuProfile === null) {
+      const info = engine?.rendererInfo?.() ?? null;
+      if (info === null) return 'standard';
+      gpuProfile = gpuProfileOf(info);
+    }
+    return gpuProfile;
+  }
+
   // The governor's level and, while it follows, what the watchdog took away (followQuality): the layer's shadows, drop
-  // lines and detail, the map's sky, tiles and pixel ratio.
+  // lines, detail and shading, the map's sky, tiles and pixel ratio. Modelos 3D v2: outside a follow, a modest GPU
+  // draws the models in Lambert.
   function applyLevel(level) {
     const quality = followQuality(level, watching ? watchdog.reductions() : NO_STEPS);
     engine?.setSkySuppressed?.(!quality.sky);
@@ -723,6 +741,11 @@ export function createAircraft3dController({
     if (quality.detail !== appliedDetail) {
       next.detail = quality.detail;
       appliedDetail = quality.detail;
+    }
+    const shading = !watching && profileOfGpu() === 'modest' ? 'lambert' : quality.shading;
+    if (shading !== appliedShading) {
+      next.shading = shading;
+      appliedShading = shading;
     }
     layer.setQuality(next);
     if (typeof engine?.setPixelRatio !== 'function') return;
@@ -844,6 +867,7 @@ export function createAircraft3dController({
 
   function createLayer() {
     appliedDetail = 'l2';
+    appliedShading = 'pbr';
     const made = modules.createAircraft3dLayer({
       three: modules.three,
       originLngLat,

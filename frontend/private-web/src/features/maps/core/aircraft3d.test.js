@@ -292,12 +292,13 @@ function world({ fail = false, webgl = true, liveries = false, animate = false, 
     three: {},
     createAircraft3dLayer: vi.fn(options => {
       const layer = {
-        id: 'occ-aircraft-3d', options, quality: { shadows: true, dropLines: true }, detail: 'l2',
+        id: 'occ-aircraft-3d', options, quality: { shadows: true, dropLines: true }, detail: 'l2', shading: 'pbr',
         render: vi.fn(),
         pick: vi.fn(() => ({ kind: 'aircraft', id: 'f:k-1' })),
-        setQuality({ detail, ...next }) {
+        setQuality({ detail, shading, ...next }) {
           Object.assign(layer.quality, next);
           if (detail !== undefined) layer.detail = detail;
+          if (shading !== undefined) layer.shading = shading;
           return { ...layer.quality };
         },
         stats: () => ({ meshes: 1, instances: 2, failed: false, lost: false }),
@@ -1187,7 +1188,7 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
       expect(watchdog.longTask(400, at)).toBe(-1);
       expect(watchdog.reductions().has(expected)).toBe(true);
     }
-    expect([...watchdog.reductions()]).toEqual(['detail', 'shadows', 'sky', 'pixelRatio', 'tiles']);
+    expect([...watchdog.reductions()]).toEqual(['detail', 'shading', 'shadows', 'sky', 'pixelRatio', 'tiles']);
     // At the bottom nothing more.
     expect(watchdog.longTask(400, at + WATCHDOG.settleMs)).toBe(0);
     expect(watchdog.level).toBe(FOLLOW_STEPS.standard.length);
@@ -1270,7 +1271,7 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
     expect(prefersReducedMotion(null)()).toBe(false);
   });
 
-  it('chooses the light profile from the GPU rendererInfo names, and starts it at L1 and a pixel ratio of 1', () => {
+  it('chooses the light profile from the GPU rendererInfo names, and starts it at L1 in Lambert', () => {
     expect(gpuProfileOf('ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)'))
       .toBe('modest');
     expect(gpuProfileOf({ renderer: 'ANGLE (Intel, Intel(R) HD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)' }))
@@ -1290,12 +1291,13 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
 
     const watchdog = createWatchdog({ profile: 'modest' });
     expect(watchdog.level).toBe(FOLLOW_PROFILE_START.modest);
-    expect([...watchdog.reductions()]).toEqual(['detail', 'pixelRatio']);
+    expect([...watchdog.reductions()]).toEqual(['detail', 'shading']);
+    expect(FOLLOW_STEPS.modest).toEqual(['detail', 'shading', 'pixelRatio', 'shadows', 'sky', 'tiles']);
     // Its own start is no notice; a block under it is.
     expect(watchdog.reduced).toBe(false);
-    expect(followQuality(0, watchdog.reductions())).toMatchObject({ detail: 'l1', pixelRatio: 1, shadows: true,
-      sky: true, tiles: 'full' });
-    // With margin it climbs out of the light profile, the pixel ratio first.
+    expect(followQuality(0, watchdog.reductions())).toMatchObject({ detail: 'l1', shading: 'lambert', pixelRatio: null,
+      shadows: true, sky: true, tiles: 'full' });
+    // With margin it climbs out of the light profile, PBR first.
     const { steps } = frames(watchdog, { dt: 1_000 / 60, count: (WATCHDOG.recoverMs + 2_500) * 0.06 });
     expect(steps).toEqual([1]);
     expect([...watchdog.reductions()]).toEqual(['detail']);
@@ -1303,13 +1305,14 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
   });
 
   it('followQuality takes the most reduced of the governor and the watchdog', () => {
-    expect(followQuality(0, new Set())).toEqual({ shadows: true, dropLines: true, detail: 'l2', sky: true,
-      tiles: 'full', pixelRatio: null });
+    expect(followQuality(0, new Set())).toEqual({ shadows: true, dropLines: true, detail: 'l2', shading: 'pbr',
+      sky: true, tiles: 'full', pixelRatio: null });
+    expect(followQuality(0, new Set(['shading']))).toMatchObject({ detail: 'l2', shading: 'lambert', shadows: true });
     expect(followQuality(1, new Set())).toMatchObject({ shadows: false, dropLines: false, pixelRatio: null });
     expect(followQuality(2, new Set())).toMatchObject({ pixelRatio: GOVERNOR.pixelRatios[0] });
     expect(followQuality(2, new Set(['pixelRatio']))).toMatchObject({ pixelRatio: 1 });
     expect(followQuality(0, new Set(FOLLOW_STEPS.standard))).toEqual({ shadows: false, dropLines: false, detail: 'l1',
-      sky: false, tiles: 'reduced', pixelRatio: 1 });
+      shading: 'lambert', sky: false, tiles: 'reduced', pixelRatio: 1 });
   });
 });
 
@@ -1336,7 +1339,12 @@ describe('the watchdog of the controller while it follows in 3D (ANTICONGELAMIEN
     expect(controller.state().quality).toMatchObject({ reduced: true, level: 1, steps: ['detail'] });
     await Promise.resolve();
     expect(onChange).toHaveBeenCalled();
-    // Further blocks, one per settle: the shadows, the sky, the pixel ratio, the tiles.
+    expect(made[0].shading).toBe('pbr');
+    // Further blocks, one per settle: Lambert, the shadows, the sky, the pixel ratio, the tiles.
+    w.advance(WATCHDOG.settleMs);
+    w.longTask(400);
+    expect(made[0].shading).toBe('lambert');
+    expect(made[0].quality).toEqual({ shadows: true, dropLines: true });
     for (let step = 0; step < 4; step += 1) {
       w.advance(WATCHDOG.settleMs);
       w.longTask(400);
@@ -1349,6 +1357,7 @@ describe('the watchdog of the controller while it follows in 3D (ANTICONGELAMIEN
     controller.restoreQuality();
     expect(controller.state().quality).toMatchObject({ reduced: false, level: 0 });
     expect(made[0].detail).toBe('l2');
+    expect(made[0].shading).toBe('pbr');
     expect(made[0].quality).toEqual({ shadows: true, dropLines: true });
     expect(engine.skySuppressed).toBe(false);
     expect(engine.ratio).toBe(2);
@@ -1367,21 +1376,38 @@ describe('the watchdog of the controller while it follows in 3D (ANTICONGELAMIEN
     expect(made[0].detail).toBe('l2');
   });
 
-  it('on an Intel UHD it starts in the light profile, L1 at a pixel ratio of 1, and climbs back with margin', async () => {
+  it('on an Intel UHD it starts in the light profile, L1 in Lambert, and climbs back with margin', async () => {
     const w = world({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
     await follow(w);
     expect(w.controller.state().quality).toMatchObject({ profile: 'modest', reduced: false, level: 2 });
     expect(w.made[0].detail).toBe('l1');
-    expect(w.engine.ratio).toBe(1);
+    expect(w.made[0].shading).toBe('lambert');
+    expect(w.engine.ratio).toBe(2);
     expect(w.made[0].quality).toEqual({ shadows: true, dropLines: true });
     expect(w.engine.skySuppressed).toBe(false);
-    // Fast frames for longer than recoverMs: the pixel ratio comes back first, then the L2 model.
+    // Fast frames for longer than recoverMs: PBR comes back first, then the L2 model.
     for (let index = 0; index < (WATCHDOG.recoverMs + 3_000) / 16; index += 1) w.frame(16);
-    expect(w.engine.ratio).toBe(2);
+    expect(w.made[0].shading).toBe('pbr');
     expect(w.made[0].detail).toBe('l1');
     for (let index = 0; index < (WATCHDOG.recoverMs + 1_000) / 16; index += 1) w.frame(16);
     expect(w.made[0].detail).toBe('l2');
     expect(w.controller.state().quality).toMatchObject({ profile: 'modest', level: 0 });
+    // The follow over, a modest GPU draws the models in Lambert again.
+    w.controller.setFollowing(false);
+    expect(w.made[0].shading).toBe('lambert');
+  });
+
+  it('outside a follow a modest GPU draws the models in Lambert, a standard one in PBR (Modelos 3D v2)', async () => {
+    const modest = world({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+    modest.controller.setEnabled(true);
+    modest.controller.plan({ aircraft: [copa], zoom: 16, minZoom: 15 });
+    await modest.settle();
+    expect(modest.made[0].shading).toBe('lambert');
+    const standard = world({ gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)' });
+    standard.controller.setEnabled(true);
+    standard.controller.plan({ aircraft: [copa], zoom: 16, minZoom: 15 });
+    await standard.settle();
+    expect(standard.made[0].shading).toBe('pbr');
   });
 
   it('under reduced motion it hears no frame, only the long tasks: bursts then once-a-second ticks take no step', async () => {

@@ -96,6 +96,9 @@ export function createTrafficLabels({
     transparent: true,
     depthTest: false,
     depthWrite: false,
+    // Modelos 3D v2: out of the layer's Neutral tone mapping, so that the tags and the ring keep their palette colours
+    // (the shader has no tone-mapping chunk; the flag keeps its program free of one too).
+    toneMapped: false,
   });
 
   const group = new three.Group();

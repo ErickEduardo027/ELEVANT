@@ -6,9 +6,9 @@ import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint, METRES_PER_NM } from '../airport/geo';
 import { thresholdsFromFits } from '../core/cameraPresets';
 import {
-  AIRCRAFT_3D_COLORS, AIRCRAFT_3D_RADIUS_NM, DROP_LINE_MIN_M, GROUND_TRAFFIC_3D_RADIUS_M, SHADOW, TYPE_MEMO_LIMIT,
-  eyeInFrame, eyeInModel, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites,
-  typeMemoSizeForTests, pivotOf, poseMatrix,
+  AIRCRAFT_3D_COLORS, AIRCRAFT_3D_RADIUS_NM, DROP_LINE_MIN_M, GROUND_TRAFFIC_3D_RADIUS_M, SHADOW, SUN_SHADOW,
+  TYPE_MEMO_LIMIT, eyeInFrame, eyeInModel, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances,
+  planLabels, planSprites, sunShadowMatrix, sunShadowPose, sunShadowStrength, trafficShadowPose, typeMemoSizeForTests, pivotOf, poseMatrix,
 } from './instancePlan';
 import { contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { DEFAULT_LIVERY, LIVERIES, LIVERY_ZONES } from './liveries';
@@ -422,7 +422,7 @@ describe('poseMatrix and attitudes (CN-30)', () => {
     expect(pivotOf(AIRCRAFT_TYPES.A320).y).toBeLessThan(0);
   });
 
-  it('pitches, banks and lifts an aircraft of the traffic by its attitude, leaving its shadow level', () => {
+  it('pitches, banks and lifts an aircraft of the traffic by its attitude, its shadow the whole pose straight down', () => {
     const [lon, lat] = destinationPoint(MDPC_LAYOUT.meta.arp, 90, 500);
     const climbing = { id: 'f:climb', kind: 'aviam', lon, lat, altM: 400, onGround: false, trackDeg: 0, typeIcao: 'A320' };
     const plan = planInstances([climbing], [], {
@@ -432,10 +432,17 @@ describe('poseMatrix and attitudes (CN-30)', () => {
     const { matrices } = plan.get('A320');
     // At its height, give or take what pitching about its main wheels moves its origin.
     expect(Math.abs(matrices[14] - 250)).toBeLessThan(2);
-    // The nose (column 1) rises; the shadow's is level and on the ground.
+    // The nose (column 1) rises. Modelos 3D v2 (PR 2): the shadow is the pitched and banked pose projected straight
+    // down (sunShadowPose), on the ground: east and north as the aircraft's, a hundredth of its heights.
     expect(matrices[6]).toBeGreaterThan(0.15);
-    expect(matrices[16 + 6]).toBeCloseTo(0, 6);
-    expect(matrices[16 + 14]).toBeCloseTo(0.05, 6);
+    for (const element of [0, 1, 4, 5, 8, 9, 12, 13]) {
+      expect(matrices[16 + element], `element ${element}`).toBeCloseTo(matrices[element], 4);
+    }
+    for (const element of [2, 6, 10]) {
+      expect(matrices[16 + element], `element ${element}`).toBeCloseTo(SUN_SHADOW.depthShare * matrices[element], 6);
+    }
+    expect(matrices[16 + 14]).toBeCloseTo(SHADOW.heightM, 6);
+    expect(matrices[16 + 6]).toBeGreaterThan(0);
     // Left out when the detailed model draws it.
     expect(planInstances([climbing], [], { zoom: 16, minZoom: 15, originLngLat: MDPC_LAYOUT.meta.arp,
       excludeId: 'f:climb' }).size).toBe(0);
@@ -820,5 +827,119 @@ describe('eyeInModel (SEG-12, 1-dic)', () => {
     expect(eyeInModel(null, poseMatrix({}))).toBeNull();
     expect(eyeInModel([1, 2, Number.NaN], poseMatrix({}))).toBeNull();
     expect(eyeInModel([1, 2, 3], [1, 2])).toBeNull();
+  });
+});
+
+// Modelos 3D v2 (PR 2): the shadow cast along the sun.
+describe('the shadow cast along the sun (Modelos 3D v2)', () => {
+  // The unit vector toward a sun at `azimuthDeg` and `elevationDeg`, east, north and up.
+  const toward = (azimuthDeg, elevationDeg) => {
+    const a = (azimuthDeg * Math.PI) / 180;
+    const e = (elevationDeg * Math.PI) / 180;
+    return [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)];
+  };
+  const project = (matrix, point) => new Vector3(...point).applyMatrix4(new Matrix4().fromArray(matrix));
+
+  it('drops a point h above the plane h / tan(elevation) from its foot, away from the sun', () => {
+    expect(SUN_SHADOW).toEqual({ minElevationDeg: 15, nightBelowDeg: 3, depthShare: 0.01, fadeM: 300,
+      minStrength: 0.3 });
+    for (const [azimuthDeg, elevationDeg] of [[135, 40], [270, 60], [10, 15], [200, 89]]) {
+      const matrix = sunShadowMatrix(toward(azimuthDeg, elevationDeg), 0);
+      const height = 12;
+      const foot = project(matrix, [30, -20, 0]);
+      const top = project(matrix, [30, -20, height]);
+      const run = Math.hypot(top.x - foot.x, top.y - foot.y);
+      expect(run, `${azimuthDeg}/${elevationDeg}`).toBeCloseTo(height / Math.tan((elevationDeg * Math.PI) / 180), 3);
+      // Away from the sun: the shadow runs along the sun's azimuth reversed.
+      const bearing = (Math.atan2(top.x - foot.x, top.y - foot.y) * 180) / Math.PI;
+      expect(((bearing - (azimuthDeg + 180)) % 360 + 540) % 360 - 180).toBeCloseTo(0, 1);
+      // The foot stays where it stands, and every point keeps a hundredth of its height for the depth test.
+      expect([foot.x, foot.y, foot.z]).toEqual([expect.closeTo(30, 4), expect.closeTo(-20, 4), expect.closeTo(0, 6)]);
+      expect(top.z).toBeCloseTo(SUN_SHADOW.depthShare * height, 6);
+    }
+  });
+
+  it('projects on the plane z = h: a point on it stays put, one above it falls along the sun', () => {
+    const sun = toward(90, 30);
+    const matrix = sunShadowMatrix(sun, 0.05);
+    // The rows of the brief: [1, 0, −Lx/Lz, Lx·h/Lz], [0, 1, −Ly/Lz, Ly·h/Lz], [0, 0, 0.01, h], [0, 0, 0, 1].
+    const rows = new Matrix4().fromArray(matrix).transpose().elements;
+    const expected = [1, 0, -sun[0] / sun[2], (sun[0] * 0.05) / sun[2], 0, 1, -sun[1] / sun[2], (sun[1] * 0.05) / sun[2],
+      0, 0, 0.01, 0.05, 0, 0, 0, 1];
+    rows.forEach((value, index) => expect(value, `element ${index}`).toBeCloseTo(expected[index], 5));
+    const onPlane = project(matrix, [5, 6, 0.05]);
+    expect([onPlane.x, onPlane.y]).toEqual([expect.closeTo(5, 5), expect.closeTo(6, 5)]);
+  });
+
+  it('casts a low sun from 15°, and falls straight down at night or without a sun', () => {
+    const low = project(sunShadowMatrix(toward(180, 8), 0), [0, 0, 10]);
+    expect(Math.hypot(low.x, low.y)).toBeCloseTo(10 / Math.tan((15 * Math.PI) / 180), 3);
+    expect(low.y).toBeGreaterThan(0);
+    for (const sun of [null, undefined, toward(180, 2), toward(180, -10), [Number.NaN, 0, 1], [0, 0, 1]]) {
+      const straight = project(sunShadowMatrix(sun, 0.05), [3, 4, 10]);
+      expect([straight.x, straight.y, straight.z], String(sun)).toEqual([expect.closeTo(3, 5), expect.closeTo(4, 5),
+        expect.closeTo(0.05 + 0.1, 5)]);
+    }
+  });
+
+  it('casts the whole pose, pitch and bank included, with its origin on the plane whatever its height', () => {
+    const pose = poseMatrix({ x: 100, y: 50, z: 250, headingDeg: 40, pitchDeg: 10, bankDeg: -20, pivotY: -2, pivotZ: 2 });
+    const shadow = sunShadowMatrix(toward(225, 45), SHADOW.heightM);
+    const cast = sunShadowPose(shadow, pose);
+    expect(cast).toBeInstanceOf(Float32Array);
+    // The origin lies on the plane; its east and north are the sun's projection of the aircraft's origin.
+    expect(cast[14]).toBeCloseTo(SHADOW.heightM, 6);
+    const origin = project(shadow, [pose[12], pose[13], pose[14]]);
+    expect([cast[12], cast[13]]).toEqual([expect.closeTo(origin.x, 2), expect.closeTo(origin.y, 2)]);
+    // A point of the model: the product of the two matrices, but for the aircraft's own height.
+    const point = [7, -3, 4];
+    const through = project(shadow, new Vector3(...point).applyMatrix4(new Matrix4().fromArray(pose)).toArray());
+    const direct = project(cast, point);
+    expect([direct.x, direct.y]).toEqual([expect.closeTo(through.x, 2), expect.closeTo(through.y, 2)]);
+    expect(direct.z).toBeCloseTo(through.z - SUN_SHADOW.depthShare * pose[14], 4);
+    // Into a target at an offset, from a pose at an offset, without a new array.
+    const target = new Float32Array(48);
+    const poses = new Float32Array(32);
+    poses.set(pose, 16);
+    expect(sunShadowPose(shadow, poses, target, 32, 16)).toBe(target);
+    expect([...target.slice(32)]).toEqual([...cast]);
+  });
+
+  it("casts the traffic's opaque shadow up to fadeM above the field and none higher, in the plan too", () => {
+    const shadow = sunShadowMatrix(toward(135, 15), SHADOW.heightM);
+    for (const z of [0, 120, SUN_SHADOW.fadeM]) {
+      const pose = poseMatrix({ x: 10, y: 20, z, headingDeg: 30, pitchDeg: 5 });
+      expect(Array.from(trafficShadowPose(shadow, pose)), `${z} m`).toEqual(Array.from(sunShadowPose(shadow, pose)));
+    }
+    const target = new Float32Array(32).fill(7);
+    const poses = new Float32Array(32);
+    poses.set(poseMatrix({ z: 1000 }), 16);
+    expect(trafficShadowPose(shadow, poses, target, 16, 16)).toBe(target);
+    expect(Array.from(target.slice(16))).toEqual(new Array(16).fill(0));
+    expect(Array.from(target.slice(0, 16))).toEqual(new Array(16).fill(7));
+    // An aircraft at 1 000 m above the field has no shadow in the plan either (its matrix 0: no triangle drawn).
+    const [lon, lat] = destinationPoint(MDPC_LAYOUT.meta.arp, 90, 1500);
+    const field = 12;
+    const high = { id: 'f:high', kind: 'aviam', lon, lat, altM: field + 1000, onGround: false, trackDeg: 0,
+      typeIcao: 'A320' };
+    const { matrices } = planInstances([high], [], { zoom: 16, minZoom: 15, originLngLat: MDPC_LAYOUT.meta.arp,
+      fieldElevationM: field }).get('A320');
+    expect(matrices[14]).toBeGreaterThan(SUN_SHADOW.fadeM);
+    expect(Array.from(matrices.slice(16, 32))).toEqual(new Array(16).fill(0));
+  });
+
+  it('lightens as the aircraft climbs, to minStrength at fadeM', () => {
+    expect(sunShadowStrength(0)).toBe(1);
+    expect(sunShadowStrength(-5)).toBe(1);
+    expect(sunShadowStrength(Number.NaN)).toBe(1);
+    expect(sunShadowStrength(null)).toBe(1);
+    expect(sunShadowStrength(SUN_SHADOW.fadeM)).toBeCloseTo(SUN_SHADOW.minStrength, 9);
+    expect(sunShadowStrength(5_000)).toBeCloseTo(SUN_SHADOW.minStrength, 9);
+    let last = 1;
+    for (let height = 10; height <= SUN_SHADOW.fadeM; height += 10) {
+      const strength = sunShadowStrength(height);
+      expect(strength).toBeLessThan(last);
+      last = strength;
+    }
   });
 });

@@ -1,18 +1,20 @@
 // @vitest-environment node
 import fs from 'node:fs';
 import path from 'node:path';
-import { ShaderLib } from 'three';
+import { ShaderChunk, ShaderLib } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
-  FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, NAME_PLACE, createLiveryMaterial,
-  createLiveryTextures, frameUniforms, injectLivery, letteringUv, liveryColours, liveryFrame, liveryPaletteData, liveryRow,
-  liveryZone, nacelleSection, paintLiveryAtlas, sliceModel, tintLogo,
+  FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_HOOKS, MODEL_PROGRAM_KEYS,
+  MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
+  frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryPaletteData, liveryRow, liveryZone,
+  nacelleSection, paintLiveryAtlas, sliceModel, tintLogo,
 } from './liveryMaterial';
 import { linearRgb } from './instancePlan';
 import { nacelles } from './silhouette';
+import { SKY_GLSL } from './skyLight';
 import { AIRCRAFT_TYPES } from './types';
 
 // The liveries of the 3D models (PR M5): zones read from a model's own coordinates against its type's dimensions, the
@@ -65,6 +67,12 @@ const FRAME = Object.freeze({
   name: { y0M: -2, lengthM: 14, z0M: 3.6, heightM: 1.2 },
   engines: [{ x: 6, z: 1.5, reachM: 1.2, y0M: 1, y1M: 5 }],
 });
+
+// Modelos 3D v2 (PR 2): the shaders of three r187 each shading tier's model chain goes into.
+const SOURCES = Object.freeze({ pbr: ShaderLib.standard, lambert: ShaderLib.lambert });
+const sourcesOf = tier => ({ vertexShader: SOURCES[tier].vertexShader, fragmentShader: SOURCES[tier].fragmentShader });
+// A number as the GLSL writes it.
+const glsl = value => (Number.isInteger(value) ? `${value}.0` : String(value));
 
 describe('liveryZone (pure)', () => {
   it('classifies a fuselage by height over its axis: belly, second cheatline, cheatline, upper body', () => {
@@ -296,40 +304,152 @@ describe('the palette and the GLSL', () => {
     expect(liveryColours(LIVERIES.NKS)[5]).toBe(LIVERIES.NKS.tail);
   });
 
-  it('injects the same bands into three\'s Lambert shader and refuses a shader without its hooks', () => {
-    const shader = injectLivery({ vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader });
-    expect(shader.vertexShader).toMatch(/attribute float liveryIndex;/);
-    expect(shader.vertexShader).toMatch(/if \(liveryPart > 0\.5 && liveryGear < 0\.5\) transformed = vec3\(0\.0\);/);
-    expect(shader.fragmentShader).toContain(LIVERY_GLSL);
-    expect(shader.fragmentShader).toMatch(/if \(vLiveryIndex > -0\.5\) diffuseColor\.rgb = liveryColour/);
+  it('injects the model chain into three\'s Standard and Lambert shaders: the livery and the eye in both, the surfaces and the sky in PBR', () => {
+    expect(SHADING_TIERS).toEqual(['pbr', 'lambert']);
+    for (const tier of SHADING_TIERS) {
+      const shader = injectModel(sourcesOf(tier), { tier });
+      expect(shader.vertexShader).toMatch(/attribute float liveryIndex;/);
+      expect(shader.vertexShader)
+        .toContain('if (liveryEnabled > 0.5 && liveryPart > 0.5 && liveryGear < 0.5) transformed = vec3(0.0);');
+      expect(shader.fragmentShader).toContain(LIVERY_GLSL);
+      expect(shader.fragmentShader)
+        .toContain('if (vLiveryIndex > -0.5) diffuseColor.rgb = liveryColour(vLiveryPos, vLiveryIndex, vLiveryPart, occSurface);');
+      expect(shader.fragmentShader).not.toContain('#include <color_fragment>');
+      // Modelos 3D v2: the view vector toward the real eye (the layer's view is the identity), over three's own.
+      expect(shader.vertexShader).toContain('uniform vec3 occEye;');
+      const own = shader.vertexShader.indexOf('vViewPosition = - mvPosition.xyz;');
+      expect(own).toBeGreaterThan(-1);
+      expect(shader.vertexShader.indexOf('vViewPosition = occEye - mvPosition.xyz;')).toBeGreaterThan(own);
+    }
     for (const value of [LIVERY_BANDS.outside, LIVERY_BANDS.finC, LIVERY_BANDS.belly, LIVERY_BANDS.cheatline2,
       LIVERY_BANDS.cheatlineLow, LIVERY_BANDS.cheatlineHigh, LIVERY_BANDS.accentV, LIVERY_BANDS.accentChord]) {
-      expect(LIVERY_GLSL).toContain(Number.isInteger(value) ? `${value}.0` : String(value));
+      expect(LIVERY_GLSL).toContain(glsl(value));
     }
-    expect(() => injectLivery({ vertexShader: 'void main() {}', fragmentShader: ShaderLib.lambert.fragmentShader })).toThrow(/begin_vertex|common/);
+
+    // PBR: each surface's roughness and metalness once three's are read, the sky's reflection after the environment's.
+    const pbr = injectModel(sourcesOf('pbr'), { tier: 'pbr' });
+    expect(pbr.fragmentShader).toContain(SKY_GLSL);
+    expect(pbr.fragmentShader).toMatch(/#include <metalnessmap_fragment>\s+if \(vLiveryIndex > -0\.5\) \{\s+roughnessFactor = /);
+    for (const key of ['roughness', 'metalness']) {
+      expect(pbr.fragmentShader).toContain(`${key}Factor = occSurface > 1.5 ? ${glsl(MODEL_SURFACES.dark[key])} : (occSurface > 0.5 ? ${
+        glsl(MODEL_SURFACES.glass[key])} : ${glsl(MODEL_SURFACES.paint[key])});`);
+    }
+    expect(pbr.fragmentShader).toMatch(/#include <lights_fragment_maps>\s+#if defined\( RE_IndirectSpecular \)\s+radiance \+= occSkyRadiance\(reflect\(-geometryViewDir, geometryNormal\), material\.roughness\);\s+#endif/);
+    // Lambert has neither: no roughness, no metalness, no specular term.
+    const lambert = injectModel(sourcesOf('lambert'), { tier: 'lambert' });
+    expect(lambert.fragmentShader).not.toContain('occSkyRadiance');
+    expect(lambert.fragmentShader).not.toContain('roughnessFactor =');
+    // A tier it does not know, or a shader without one of its hooks, is refused.
+    expect(() => injectModel(sourcesOf('lambert'), { tier: 'pbr' })).toThrow(/metalnessmap_fragment/);
+    expect(() => injectModel(sourcesOf('lambert'), { tier: 'phong' })).toThrow(RangeError);
+    expect(() => injectModel({ vertexShader: 'void main() {}', fragmentShader: ShaderLib.lambert.fragmentShader },
+      { tier: 'lambert' })).toThrow(/common/);
 
     const uniforms = frameUniforms(FRAME);
     expect(uniforms.liveryBody.value).toEqual([FRAME.yMinM, FRAME.halfLengthM, FRAME.axisZM, FRAME.halfWidthM]);
     expect([...uniforms.liveryEngines.value]).toEqual([6, 1.5, 1.2, 0, 0, 0, 0, 0].map(Math.fround));
     expect([...uniforms.liveryEngineY.value]).toEqual([1, 5, 0, 0]);
+    // A plain material's frame paints nothing.
+    expect(frameUniforms(null).liveryBody.value).toEqual([0, 1, 0, 1]);
   });
 
-  it('makes a Lambert material, both sides, that hands the shader its uniforms; textures without a canvas have no atlas', () => {
+  it('hooks only into code three has, once each, and finds there what it builds on (a three upgrade fails here first)', () => {
+    for (const tier of SHADING_TIERS) {
+      const hooks = tier === 'pbr' ? [...MODEL_HOOKS.common, ...MODEL_HOOKS.pbr] : MODEL_HOOKS.common;
+      for (const [stage, hook, how] of hooks) {
+        expect(['after', 'replace']).toContain(how);
+        expect(SOURCES[tier][`${stage}Shader`].split(hook).length - 1, `${tier} ${stage}: ${hook}`).toBe(1);
+        expect(ShaderChunk[/^#include <(\w+)>$/.exec(hook)[1]], hook).toEqual(expect.any(String));
+      }
+    }
+    // The eye: three's view vector, from the position project_vertex leaves in view space, set before the hook the
+    // chain writes its own after.
+    expect(ShaderChunk.project_vertex).toContain('vec4 mvPosition = vec4( transformed, 1.0 );');
+    for (const tier of SHADING_TIERS) {
+      const vertex = SOURCES[tier].vertexShader;
+      const own = vertex.indexOf('vViewPosition = - mvPosition.xyz;');
+      expect(own).toBeGreaterThan(vertex.indexOf('#include <project_vertex>'));
+      expect(vertex.indexOf('#include <worldpos_vertex>')).toBeGreaterThan(own);
+    }
+    // The colours: three's colour chunk, which the chain replaces, multiplies by a vec4 vColor.
+    expect(ShaderChunk.color_fragment).toContain('diffuseColor *= vColor;');
+    expect(ShaderChunk.color_pars_fragment).toContain('varying vec4 vColor;');
+    // PBR: the factors the surfaces set, declared by their chunks before lights_physical_fragment reads them (and
+    // widens a bent normal's roughness: no second filter here); the view direction and the radiance the sky's
+    // reflection uses, declared by lights_fragment_begin and read by lights_fragment_end.
+    expect(ShaderChunk.roughnessmap_fragment).toContain('float roughnessFactor = roughness;');
+    expect(ShaderChunk.metalnessmap_fragment).toContain('float metalnessFactor = metalness;');
+    expect(ShaderChunk.lights_physical_fragment).toContain('material.roughness = max( roughnessFactor, 0.045 );');
+    expect(ShaderChunk.lights_physical_fragment).toContain('material.roughness += geometryRoughness;');
+    expect(ShaderChunk.lights_fragment_begin)
+      .toContain('vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );');
+    expect(ShaderChunk.lights_fragment_begin).toContain('vec3 radiance = vec3( 0.0 );');
+    expect(ShaderChunk.lights_fragment_end).toContain('RE_IndirectSpecular( radiance, iblIrradiance,');
+    const fragment = SOURCES.pbr.fragmentShader;
+    const order = ['color_fragment', 'roughnessmap_fragment', 'metalnessmap_fragment', 'lights_physical_fragment',
+      'lights_fragment_begin', 'lights_fragment_maps', 'lights_fragment_end'].map(name => fragment.indexOf(`#include <${name}>`));
+    expect(order.every((at, index) => at > -1 && (index === 0 || at > order[index - 1])), String(order)).toBe(true);
+  });
+
+  it('makes a material per tier and surface, both sides, one program per tier, sharing the layer\'s eye and sky', () => {
     const textures = createLiveryTextures(THREE_PARTS);
     expect(textures.atlas).toBeNull();
     expect(textures.refresh(new Map())).toBe(false);
     expect(textures.palette.image.width).toBe(PAINT_ZONES.length);
     expect(textures.palette.image.height).toBe(LIVERY_ROWS.length);
-    const material = createLiveryMaterial(THREE_PARTS, { frame: FRAME, textures });
-    expect(material.isMeshLambertMaterial).toBe(true);
-    expect(material.side).toBe(THREE_PARTS.DoubleSide);
-    const shader = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader };
-    material.onBeforeCompile(shader);
+    const uniforms = createModelUniforms(THREE_PARTS);
+    expect(Object.keys(uniforms).sort()).toEqual(['occEye', 'occSkyGround', 'occSkyHorizon', 'occSkyZenith']);
+
+    const pbr = createModelMaterial(THREE_PARTS, { frame: FRAME, textures, uniforms });
+    expect(pbr.isMeshStandardMaterial).toBe(true);
+    expect(pbr).toMatchObject({ name: 'livery', side: THREE_PARTS.DoubleSide, toneMapped: true,
+      roughness: MODEL_SURFACES.paint.roughness, metalness: MODEL_SURFACES.paint.metalness });
+    expect(pbr.userData).toMatchObject({ shading: 'pbr', surface: 'paint' });
+    expect(pbr.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
+    const shader = { uniforms: {}, ...sourcesOf('pbr') };
+    pbr.onBeforeCompile(shader);
     expect(shader.uniforms.liveryPalette.value).toBe(textures.palette);
     expect(shader.uniforms.liveryHasAtlas.value).toBe(0);
     expect(shader.uniforms.liveryRows.value).toBe(LIVERY_ROWS.length);
-    expect(material.customProgramCacheKey()).toBe('occ-livery-v1');
-    material.dispose();
+    expect(shader.uniforms.liveryEnabled.value).toBe(1);
+    // The layer's eye and sky by reference: written once before each draw, read by every material.
+    expect(shader.uniforms.occEye).toBe(uniforms.occEye);
+    expect(shader.uniforms.occSkyZenith).toBe(uniforms.occSkyZenith);
+    expect(shader.fragmentShader).toContain('occSkyRadiance');
+
+    // Lambert: the same livery in its own program, out of the tone mapping (nothing balances Neutral's toe there).
+    const lambert = createModelMaterial(THREE_PARTS, { tier: 'lambert', frame: FRAME, textures, uniforms });
+    expect(lambert.isMeshLambertMaterial).toBe(true);
+    expect(lambert).toMatchObject({ name: 'livery', side: THREE_PARTS.DoubleSide, toneMapped: false });
+    expect(lambert.userData.shading).toBe('lambert');
+    expect(lambert.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.lambert);
+    const flat = { uniforms: {}, ...sourcesOf('lambert') };
+    lambert.onBeforeCompile(flat);
+    expect(flat.uniforms.occEye).toBe(uniforms.occEye);
+    expect(flat.fragmentShader).not.toContain('occSkyRadiance');
+
+    // The plain parts of an L2 model: their own colour, roughness and metalness, no livery, the tier's one program.
+    for (const surface of ['glass', 'dark']) {
+      const plain = createModelMaterial(THREE_PARTS, { surface, uniforms });
+      expect(plain.isMeshStandardMaterial).toBe(true);
+      expect(plain).toMatchObject({ name: `model-${surface}`, roughness: MODEL_SURFACES[surface].roughness,
+        metalness: MODEL_SURFACES[surface].metalness });
+      expect(`#${plain.color.getHexString()}`).toBe(MODEL_SURFACES[surface].color);
+      expect(plain.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
+      const plainShader = { uniforms: {}, ...sourcesOf('pbr') };
+      plain.onBeforeCompile(plainShader);
+      expect(plainShader.uniforms.liveryEnabled.value).toBe(0);
+      plain.dispose();
+    }
+    // The cockpit's glass a near mirror, the paint a glossy clear coat, the dark parts worn metal.
+    expect(MODEL_SURFACES.glass.roughness).toBeLessThan(MODEL_SURFACES.paint.roughness);
+    expect(MODEL_SURFACES.paint.roughness).toBeLessThan(MODEL_SURFACES.dark.roughness);
+    // Without the layer's uniforms, a material has its own.
+    const alone = createModelMaterial(THREE_PARTS, { tier: 'lambert', surface: 'dark' });
+    expect(alone.userData.liveryUniforms.occEye.value.toArray()).toEqual([0, 0, 1e5]);
+    expect(() => createModelMaterial(THREE_PARTS, { tier: 'phong' })).toThrow(RangeError);
+    expect(() => createModelMaterial(THREE_PARTS, { surface: 'chrome' })).toThrow(RangeError);
+    for (const material of [pbr, lambert, alone]) material.dispose();
     textures.dispose();
   });
 });

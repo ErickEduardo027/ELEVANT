@@ -1,9 +1,10 @@
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, Camera, CanvasTexture, Color, CylinderGeometry, DataTexture,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, FloatType, Group,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, EqualDepth, ExtrudeGeometry, Float32BufferAttribute, FloatType, Group,
   HemisphereLight, InstancedBufferAttribute, InstancedMesh, LatheGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, NearestFilter, NoColorSpace, RGBAFormat, Raycaster,
-  SRGBColorSpace, Scene, ShaderMaterial, Shape, SphereGeometry, SubtractiveBlending, Vector2, Vector3, WebGLRenderer,
+  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, NearestFilter, NeutralToneMapping, NoColorSpace,
+  RGBAFormat, Raycaster, SRGBColorSpace, Scene, ShaderMaterial, Shape, SphereGeometry, SubtractiveBlending, Vector2,
+  Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -21,9 +22,10 @@ export { AIRCRAFT_3D_LAYER_ID, createAircraft3dLayer, sceneLighting } from './ai
 /** The parts of three that the aircraft modules take as their `three` parameter: the models' and the layer's. */
 export const THREE_PARTS = Object.freeze({
   AdditiveBlending, BoxGeometry, BufferGeometry, Camera, CanvasTexture, Color, CylinderGeometry, DataTexture,
-  DirectionalLight, DoubleSide, DynamicDrawUsage, ExtrudeGeometry, Float32BufferAttribute, FloatType, GLTFLoader, Group,
+  DirectionalLight, DoubleSide, DynamicDrawUsage, EqualDepth, ExtrudeGeometry, Float32BufferAttribute, FloatType,
+  GLTFLoader, Group,
   HemisphereLight, InstancedBufferAttribute, InstancedMesh, LatheGeometry, LineBasicMaterial, LineSegments, Matrix4, Mesh,
-  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, NearestFilter, NoColorSpace, RGBAFormat, Raycaster,
-  SRGBColorSpace, Scene, ShaderMaterial, Shape, SphereGeometry, SubtractiveBlending, Vector2, Vector3, WebGLRenderer,
-  mergeGeometries,
+  MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, NearestFilter, NeutralToneMapping, NoColorSpace,
+  RGBAFormat, Raycaster, SRGBColorSpace, Scene, ShaderMaterial, Shape, SphereGeometry, SubtractiveBlending, Vector2,
+  Vector3, WebGLRenderer, mergeGeometries,
 });

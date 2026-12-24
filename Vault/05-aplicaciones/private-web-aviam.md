@@ -2780,12 +2780,18 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   calidad en el acto ante una tarea larga o un cuadro de 180 ms o más, o ante
   dos cuadros seguidos de más de 100 ms; con movimiento reducido solo atendía
   a las tareas largas, y desde «Siempre fluido» (9 de diciembre de 2026) oye
-  también los cuadros. El orden es: modelo L1 en vez del L2,
-  sin sombras ni líneas de caída, sin cielo, `pixelRatio` 1 y menos teselas. La
+  también los cuadros. El orden es: modelo L1 en vez del L2, modelos en
+  Lambert en vez de PBR, sin sombras ni líneas de caída, sin cielo,
+  `pixelRatio` 1 y menos teselas. La
   calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
   3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
-  (Intel UHD o similar) el seguimiento arranca ya con el L1 y `pixelRatio` 1, y
-  sube si sobra. Las lecturas del panel se refrescan cuatro veces por segundo.
+  (Intel UHD o similar) el seguimiento arranca ya con el L1 en Lambert, luego
+  cede el `pixelRatio`, y sube si sobra; fuera del seguimiento esa GPU dibuja
+  los modelos en Lambert. El paso a Lambert (y la vuelta a PBR) espera a que
+  sus programas estén compilados: ningún cuadro se detiene a compilar (Modelos
+  3D v2, 16 de diciembre de 2026, rama `feat/modelos-v2-render`, sin
+  desplegar; antes la GPU integrada arrancaba con el L1 y `pixelRatio` 1).
+  Las lecturas del panel se refrescan cuatro veces por segundo.
   Al seguir en la rampa, los demás aviones se siguen dibujando; antes
   desaparecían y el doble clic no tenía a qué apuntar. Si el avión está a más
   de 5 km, la cámara salta a la órbita sin el vuelo de entrada, porque ese
@@ -2876,6 +2882,31 @@ usan modelos de terceros» para los modelos 3D.
   aviones de AVIAM llevan librea; el resto del tráfico conserva su color tenue
   y el elegido su acento, y la leyenda lo dice en 3D (nota del 28 de noviembre
   en ADR-0043). En L1 las sombras siguen con el modelo procedural.
+- **Sombreado (Modelos 3D v2, 16 de diciembre de 2026, rama
+  `feat/modelos-v2-render`, sin desplegar).** Los modelos L1 y L2 se dibujan
+  con el material PBR de three (`MeshStandardMaterial`) con la misma librea:
+  la pintura es un barniz brillante, el cristal de la cabina casi un espejo y
+  las partes oscuras metal gastado. Reflejan un cielo de tres bandas (cénit,
+  horizonte y suelo) con los colores del cielo del mapa en su tema y su hora, a
+  media saturación
+  ([`skyLight.js`](../../frontend/private-web/src/features/maps/aircraft/skyLight.js));
+  no hay mapa de entorno (ni PMREM ni RoomEnvironment), así que la CSP no
+  cambia. La capa usa el tone mapping Neutral de three con exposición 1, que
+  solo moldea los materiales PBR de los modelos. Las luces, los halos, las
+  etiquetas, las líneas, los anillos, las sombras, el tráfico procedural
+  lejano, el nivel Lambert y el avión detallado procedural (el de los tipos
+  sin modelo, o mientras su modelo carga) quedan fuera de él y conservan su
+  color. El reflejo de los modelos usa el ojo real de cada cámara: la capa
+  pone toda la transformación en la proyección y three apuntaba la vista al
+  origen del marco, no al ojo. El avión detallado procedural no refleja el
+  cielo y sigue con la vista de antes. La luz de noche sube un poco (1,9 →
+  2,0); el sol de día sigue en 2,1, porque con 2,2 el nivel Lambert (el de
+  una GPU modesta), que no pasa por el tone mapping, quemaba a blanco el
+  lomo de los fuselajes blancos. Una prueba numérica sigue el camino de color de three
+  y comprueba dos cosas. De día, el lado soleado de cada librea queda a menos
+  de 6 (CIEDE2000) de su color de paleta. De noche, queda a menos de 6 del
+  aspecto de antes. Nada de esto acredita una revisión visual en la GPU real
+  ni un despliegue.
 - **«Créditos y licencias».** Al final de la atribución de cada mapa OCC hay
   un enlace que abre un diálogo
   ([`MapCreditsDialog.jsx`](../../frontend/private-web/src/features/maps/ui/MapCreditsDialog.jsx),
@@ -2914,17 +2945,19 @@ usan modelos de terceros» para los modelos 3D.
 
 ## Modelos 3D v2 (en curso)
 
-Posterior al commit verificado de esta nota: esta sección describe la rama
-`feat/modelos-v2-contrato`, la PR 1 del plan «Modelos 3D v2» aprobado el 16
-de diciembre de 2026, en revisión y sin desplegar. Las decisiones están en la
+Posterior al commit verificado de esta nota: esta sección describe las ramas
+`feat/modelos-v2-contrato` (PR 1) y `feat/modelos-v2-render` (PR 2, apilada
+sobre la PR 1) del plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026,
+en revisión y sin desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
 [ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md).
 
-- **Estado.** Nada visible cambia todavía: los mapas siguen leyendo los 22
-  modelos v1 de M5 y su `manifest.json`
+- **Estado.** Los mapas siguen leyendo los 22 modelos v1 de M5 y su
+  `manifest.json`
   ([`gltfModels.js`](../../frontend/private-web/src/features/maps/aircraft/gltfModels.js)).
-  El render PBR, las ventanillas y puertas pintadas, la tubería v2, las partes
-  móviles y los lotes de modelos son plan en curso (PR 2 a 12), no
+  La PR 1 sola no cambia nada visible; la pintura con reflejos y las sombras
+  según el sol son de la PR 2 (abajo). Las ventanillas y puertas pintadas, la
+  tubería v2, las partes móviles y los lotes de modelos son plan en curso, no
   comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
@@ -2957,6 +2990,57 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   `scripts/models/fixture.test.mjs` y
   [`nextConfig.test.js`](../../frontend/private-web/src/config/nextConfig.test.js).
   Nada de esto acredita un despliegue ni una revisión visual en el VPS.
+
+### PR 2 · pintura con reflejos, tone mapping y sombras según el sol
+
+Rama `feat/modelos-v2-render`, sin desplegar. Trabaja sobre los modelos de
+hoy (L1 y L2 de M5 y el tráfico lejano procedural); las ventanillas y
+puertas pintadas, las partes móviles y las luces reales llegan en las PR
+siguientes.
+
+- **Lo que ve el operador.** Los modelos L1 y L2 se ven como pintura con
+  barniz: brillo del sol y reflejo de un cielo con los colores del cielo del
+  mapa en su tema y su hora; el cristal de la cabina casi espeja y las partes
+  oscuras parecen metal gastado. Los colores de cada librea siguen siendo los
+  de su paleta (ver «Sombreado» en el bloque de M5). Las luces, los halos, las
+  etiquetas, las líneas y las sombras conservan su color exacto.
+- **Sombras según el sol.** De día la sombra de cada avión cae en el suelo
+  en la dirección contraria al sol, con su cabeceo y su alabeo, y no recta
+  hacia abajo: un punto a una altura h cae a h/tan(elevación) de su pie
+  ([`instancePlan.js`](../../frontend/private-web/src/features/maps/aircraft/instancePlan.js):
+  `sunShadowMatrix` y `sunShadowPose`). Con el sol por debajo de 15° se
+  proyecta como si estuviera a 15°, para que no salgan sombras de
+  kilómetros; de noche (sol por debajo de 3°) o sin sol vuelve a caer recta,
+  como antes. La sombra del avión seguido o elegido se dibuja en dos pasadas
+  de la misma geometría (primero solo profundidad y luego el color donde esa
+  profundidad coincide), así que oscurece cada píxel una sola vez aunque se
+  solapen alas y fuselaje; se aclara al subir, hasta el 30 % de su oscuridad
+  a 300 m sobre el campo, y se rehace en cada cuadro, también con movimiento
+  reducido. La mancha de contacto bajo el avión sigue como en M4 y se dibuja
+  antes. Las sombras del tráfico (L1 y lejanos) usan la misma proyección por
+  avión, se rehacen cuando el avión o el sol se mueven, y siguen opacas en
+  una sola pasada: al ser opacas no se oscurecen dos veces, y una segunda
+  pasada costaría otra llamada de dibujo por tipo, así que no se aclaran con
+  la altura. Por eso un avión del tráfico a más de 300 m sobre el campo no
+  tiene sombra (`trafficShadowPose`): con el sol a 15° la de un avión a
+  1 000 m caería opaca a unos 3,7 km. Tienen el mismo color que la sombra
+  plana de antes: el shader las reconoce por su matriz aplastada
+  (`isShadowInstance`) y las ilumina como una superficie que mira hacia
+  arriba, porque three no admite cizalla en las normales de una instancia y
+  la proyección inclinada las dejaba casi negras con triángulos claros.
+  `stats().castShadows.elevationDeg` dice desde qué elevación se proyectan
+  (`null`: recta hacia abajo).
+- **Escalera de degradación de «Seguir en 3D».** Con una GPU normal el
+  vigilante quita, en este orden: el L2 del avión seguido (`detail`), la
+  pintura PBR (pasa a Lambert, `shading`), las sombras, el cielo, el
+  `pixelRatio` y las teselas. Con una GPU modesta: `detail`, `shading`,
+  `pixelRatio`, sombras, cielo y teselas, y arranca ya con los dos primeros
+  pasos dados. El cambio de PBR a Lambert y la vuelta esperan a que sus
+  programas estén compilados, así que ningún cuadro se detiene a compilar.
+- **Estado.** Pruebas unitarias en verde (proyección, pose completa,
+  desvanecido, las dos pasadas y la reescritura cuando el sol se mueve). No
+  hay revisión visual en una GPU real ni prueba del laboratorio con
+  Playwright de esta parte, y nada está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

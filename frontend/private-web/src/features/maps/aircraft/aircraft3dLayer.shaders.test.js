@@ -522,7 +522,8 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     while (idleTasks.length > 0) runIdle();
     await compileAll(renderer());
     while (idleTasks.length > 0) runIdle();
-    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 2, done: true });
+    // Modelos 3D v2: each level in PBR, wanted, and in Lambert, the watchdog's step down: four probes ready.
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 4, done: true });
 
     // «Seguir en 3D» then finds the L2 model ready: its detailed aircraft draws on its first frame, compiling nothing.
     const compiled = renderer().compiledObjects.length;
@@ -550,7 +551,8 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     while (idleTasks.length > 0) runIdle();
     await compileAll(renderer());
     while (idleTasks.length > 0) runIdle();
-    expect(layer.stats().warm.ready).toBe(1);
+    // The L2 model, the one loaded, in both shading tiers.
+    expect(layer.stats().warm.ready).toBe(2);
   });
 
   it('warms nothing without types named or with models that cannot say their state', () => {
@@ -559,5 +561,121 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     runIdle();
     expect(layer.stats().warm).toBeUndefined();
     expect(idleTasks).toHaveLength(0);
+  });
+
+  it('warms the Lambert programs alone while Lambert is wanted (a modest GPU), and the PBR ones once PBR is (Modelos 3D v2)', async () => {
+    const { layer, frame, runIdle, idleTasks, renderer, warmModels: models } = warmSetup(['A320']);
+    layer.setQuality({ shading: 'lambert' });
+    models.state.readManifest();
+    frame();
+    while (idleTasks.length > 0) runIdle();
+    models.state.load('A320:l2');
+    models.state.load('A320:l1');
+    while (idleTasks.length > 0) runIdle();
+    await compileAll(renderer());
+    while (idleTasks.length > 0) runIdle();
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 2, done: true });
+    const modelPrograms = () => new Set(renderer().compiledObjects.flatMap(({ object }) => materialsIn(object))
+      .map(material => material.customProgramCacheKey?.()).filter(key => key.startsWith('occ-model-v2')));
+    expect([...modelPrograms()]).toEqual(['occ-model-v2-lambert']);
+    // PBR wanted again (the watchdog climbs back): its programs are warmed too, in idle time.
+    layer.setQuality({ shading: 'pbr' });
+    expect(layer.stats().warm.done).toBe(false);
+    while (idleTasks.length > 0) runIdle();
+    await compileAll(renderer());
+    while (idleTasks.length > 0) runIdle();
+    expect(layer.stats().warm).toEqual({ types: ['A320'], ready: 4, done: true });
+    expect([...modelPrograms()].sort()).toEqual(['occ-model-v2-lambert', 'occ-model-v2-pbr']);
+  });
+});
+
+describe('the 3D layer moves its models between shading tiers without waiting on a program (Modelos 3D v2)', () => {
+  it('draws on in the tier it has until every model drawn has the other compiled, then moves them all at once', async () => {
+    const detail = detailOf('d', { livery: LIVERIES.UAL, registration: 'N2' });
+    const { layer, models, frame, renderer, mainScene } = setup({ detail });
+    models.state.load('A320:l1');
+    models.state.load('A320:l2');
+    for (let round = 0; round < 3; round += 1) {
+      frame();
+      await compileAll(renderer());
+    }
+    frame();
+    expect(layer.stats()).toMatchObject({ models: 1, shading: 'pbr', detail: { key: 'd', level: 'l2' } });
+    const [l1] = typeMeshes(mainScene());
+    const pbr = l1.material;
+    expect(pbr.isMeshStandardMaterial && pbr.customProgramCacheKey()).toBe('occ-model-v2-pbr');
+    const detailScene = () => renderer().renders.at(-1);
+    const fuselage = () => detailScene().getObjectByName('fuselage');
+    expect(fuselage().material.isMeshStandardMaterial).toBe(true);
+
+    layer.setQuality({ shading: 'lambert' });
+    frame();
+    // Asked for, not compiled: both scenes draw on in PBR while the Lambert programs compile on probes.
+    expect(layer.stats().shading).toBe('pbr');
+    expect(l1.material).toBe(pbr);
+    expect(renderer().pending.length).toBeGreaterThan(0);
+    const probes = renderer().compiledObjects.filter(({ object }) => materialsIn(object)
+      .some(material => material.isMeshLambertMaterial && material.customProgramCacheKey() === 'occ-model-v2-lambert'));
+    expect(probes.map(({ target }) => target)).toEqual(expect.arrayContaining([mainScene(), detailScene()]));
+    const renders = renderer().renders.length;
+    frame();
+    expect(layer.stats().shading).toBe('pbr');
+    // Both scenes drew this frame too.
+    expect(renderer().renders.length).toBe(renders + 2);
+
+    await compileAll(renderer());
+    frame();
+    expect(layer.stats().shading).toBe('lambert');
+    expect(typeMeshes(mainScene())).toEqual([l1]);
+    expect(l1.material.isMeshLambertMaterial && l1.material.customProgramCacheKey()).toBe('occ-model-v2-lambert');
+    // The detailed aircraft drew on, its airframe in Lambert, with nothing left to compile.
+    expect(layer.stats().detail).toMatchObject({ key: 'd', level: 'l2' });
+    expect(fuselage().material.isMeshLambertMaterial).toBe(true);
+
+    // Back to PBR: its programs are ready, so at once, with the materials of before and nothing compiled.
+    const compiled = renderer().compiledObjects.length;
+    layer.setQuality({ shading: 'pbr' });
+    frame();
+    expect(layer.stats().shading).toBe('pbr');
+    expect(l1.material).toBe(pbr);
+    expect(fuselage().material.isMeshStandardMaterial).toBe(true);
+    expect(renderer().compiledObjects.length).toBe(compiled);
+  });
+
+  it('compiles an L1 model as the followed aircraft\'s airframe on its own, even with its L1 traffic compiled', async () => {
+    // A modest GPU (Lambert, the L1 airframe) and the watchdog's 'shading' step after 'detail': the type's L1 traffic
+    // compiled in Lambert says nothing of its airframe, a one-instance body without instance colour (another program).
+    const { layer, answer, models, frame, renderer, mainScene } = setup();
+    layer.setQuality({ shading: 'lambert', detail: 'l1' });
+    models.state.load('A320:l1');
+    for (let round = 0; round < 3; round += 1) {
+      frame();
+      await compileAll(renderer());
+    }
+    frame();
+    expect(layer.stats()).toMatchObject({ models: 1, shading: 'lambert' });
+    const [traffic] = typeMeshes(mainScene());
+    const compiledBefore = renderer().compiledObjects.length;
+
+    answer.detail = detailOf('d', { livery: LIVERIES.UAL, registration: 'N2' });
+    answer.revision += 1;
+    frame();
+    // Not drawn in L1 before its own program compiled, in the detailed aircraft's scene.
+    expect(layer.stats().detail?.level).toBeUndefined();
+    const probes = renderer().compiledObjects.slice(compiledBefore)
+      .filter(({ object }) => materialsIn(object).some(item => item.customProgramCacheKey?.() === 'occ-model-v2-lambert'));
+    expect(probes).toHaveLength(1);
+    const [probe] = probes;
+    const body = probe.object.getObjectByName('fuselage');
+    expect(body.isInstancedMesh && body.instanceColor).toBeNull();
+    expect(body.material).not.toBe(traffic.material);
+    expect(body.material.isMeshLambertMaterial).toBe(true);
+    expect(probe.target.children.some(child => child.isHemisphereLight)).toBe(true);
+    await compileAll(renderer());
+    frame();
+    expect(layer.stats().detail).toMatchObject({ key: 'd', level: 'l1' });
+    const fuselage = renderer().renders.at(-1).getObjectByName('fuselage');
+    expect(fuselage.material).toBe(body.material);
+    expect(fuselage.instanceColor).toBeNull();
   });
 });

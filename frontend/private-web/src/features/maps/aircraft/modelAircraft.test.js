@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { LIVERIES } from './liveries';
-import { createLiveryTextures, liveryRow } from './liveryMaterial';
-import { buildModelAirframe, instancedModelGeometry, modelFrame, writeLiveryInstances } from './modelAircraft';
+import { MODEL_PROGRAM_KEYS, MODEL_SURFACES, createLiveryTextures, createModelUniforms, liveryRow } from './liveryMaterial';
+import {
+  airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, plainMaterialKey,
+  writeLiveryInstances,
+} from './modelAircraft';
 import { AIRCRAFT_TYPES } from './types';
 
 // The 3D models made ready to draw (PR M5): L1 with the app's gear for the instanced meshes, L2 as the detailed
@@ -100,6 +103,65 @@ describe('modelAircraft', () => {
     });
     airframe.dispose();
     expect(disposed).toBe(0);
+    textures.dispose();
+  }, 30_000);
+
+  it('puts every part of the airframe in the shading tier asked for, the materials of each tier made once (Modelos 3D v2)', async () => {
+    const model = await loadModel('A320', 'l2');
+    const spec = AIRCRAFT_TYPES.A320;
+    const textures = createLiveryTextures(THREE_PARTS);
+    const uniforms = createModelUniforms(THREE_PARTS);
+    const cache = new Map();
+    const materials = (key, make) => {
+      if (!cache.has(key)) cache.set(key, make());
+      return cache.get(key);
+    };
+    const airframe = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.CMP, textures, materials, uniforms });
+    expect(airframe.shading).toBe('pbr');
+    const [body, ...plain] = airframe.meshes;
+    expect(body.material).toBe(cache.get(airframeMaterialKey(model, 'pbr')));
+    expect(body.material.isMeshStandardMaterial && body.material.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.pbr);
+    // The glass is glass, any other part dark: each a model material of its surface.
+    for (const mesh of plain) {
+      const surface = mesh.name === 'glass' ? 'glass' : 'dark';
+      expect(mesh.material).toBe(cache.get(plainMaterialKey(surface, 'pbr')));
+      expect(mesh.material.roughness).toBe(MODEL_SURFACES[surface].roughness);
+      expect(mesh.material.userData.liveryUniforms.occEye).toBe(uniforms.occEye);
+    }
+    expect(plain.some(mesh => mesh.name === 'glass')).toBe(true);
+
+    airframe.setShading('lambert');
+    expect(airframe.shading).toBe('lambert');
+    // The same meshes, each in its part's material of the tier.
+    expect(airframe.meshes.every((mesh, index) => mesh === [body, ...plain][index])).toBe(true);
+    expect(body.material).toBe(cache.get(airframeMaterialKey(model, 'lambert')));
+    for (const mesh of airframe.meshes) {
+      expect(mesh.material.isMeshLambertMaterial && mesh.material.customProgramCacheKey()).toBe(MODEL_PROGRAM_KEYS.lambert);
+    }
+    const made = cache.size;
+    // Back and forth: the same materials, none made again; built in Lambert, it starts there.
+    airframe.setShading('pbr');
+    airframe.setShading('lambert');
+    expect(cache.size).toBe(made);
+    const again = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.DAL, textures, materials, uniforms,
+      shading: 'lambert' });
+    expect(again.meshes[0].material).toBe(body.material);
+    expect(cache.size).toBe(made);
+    expect([modelMaterialKey(model), plainMaterialKey('glass')]).toEqual(['model:livery:A320:l2:pbr', 'model:plain:glass:pbr']);
+    // The body's material is the airframe's own, never the instanced traffic's of the same model: the one-instance
+    // body has no instance colour, another program than the traffic's.
+    expect(airframeMaterialKey(model)).toBe('model:livery:A320:l2:pbr:airframe');
+    expect(cache.has(modelMaterialKey(model, 'pbr'))).toBe(false);
+    expect(body.instanceColor).toBeNull();
+    // Without a cache, the airframe's own materials of every tier it was put in, disposed with it.
+    const alone = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.CMP, textures });
+    const own = new Set(alone.meshes.map(mesh => mesh.material));
+    alone.setShading('lambert');
+    for (const mesh of alone.meshes) own.add(mesh.material);
+    let freed = 0;
+    for (const material of own) material.addEventListener('dispose', () => { freed += 1; });
+    alone.dispose();
+    expect(freed).toBe(own.size);
     textures.dispose();
   }, 30_000);
 });

@@ -1,14 +1,19 @@
-import { OCC_PALETTE } from '../../occ-ui/occPalette';
+import { OCC_PALETTE, occPaletteFor } from '../../occ-ui/occPalette';
 import { CIVIL_TWILIGHT_DEG, dayPhase } from '../traffic/solar';
 import { buildDetailedAircraft, nextBlinkInMs } from './aircraftDetail';
 import { buildAircraftGeometry, triangleCount, withLiveryZones } from './aircraftGeometry';
 import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
-import { SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix } from './instancePlan';
-import { LIVERY_ROWS, createLiveryMaterial, createLiveryTextures, liveryFont, tintLogo } from './liveryMaterial';
-import { buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
+import {
+  SUN_SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix, sunShadowMatrix, sunShadowPose, sunShadowStrength,
+  trafficShadowPose,
+} from './instancePlan';
+import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
+  tintLogo } from './liveryMaterial';
+import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances } from './modelAircraft';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
+import { skyUniforms, writeSkyUniforms } from './skyLight';
 import { createTrafficLabels } from './trafficLabels';
 import { createTrafficSprites } from './trafficSprites';
 import { AIRCRAFT_TYPES } from './types';
@@ -93,9 +98,34 @@ const LIVERY_COLOR_VERTEX = ['#include <color_vertex>', '#ifdef USE_INSTANCING_C
   '#endif'].join('\n');
 
 /**
+ * Modelos 3D v2 (PR 2): an instance of the traffic is a shadow when the length of the up row of its 3 × 3 matrix is
+ * less than this share of its east row's. A shadow is its aircraft's pose cast on the ground (instancePlan.js:
+ * sunShadowPose), its heights SUN_SHADOW.depthShare (a hundredth) of the aircraft's, and its east row no shorter than
+ * the aircraft's; an aircraft's rows are as long as each other (a rotation and one scale).
+ */
+export const SHADOW_INSTANCE_UP_SHARE = 0.1;
+
+/** Whether the instance matrix in `elements` from `offset` (column-major) is a shadow's (SHADOW_INSTANCE_UP_SHARE). */
+export function isShadowInstance(elements, offset = 0) {
+  const up = elements[offset + 2] ** 2 + elements[offset + 6] ** 2 + elements[offset + 10] ** 2;
+  const east = elements[offset] ** 2 + elements[offset + 4] ** 2 + elements[offset + 8] ** 2;
+  return up < SHADOW_INSTANCE_UP_SHARE ** 2 * east;
+}
+
+// three turns the normals by the instance matrix (defaultnormal_vertex: «shear transforms are not supported»), so the
+// sun's shear of a shadow turned its normals away from the light (a black shadow) and some toward it (lit triangles).
+// A shadow's normal is up instead, the light of the flat vertical shadow of before: the same program, no draw call more.
+const SHADOW_NORMAL_VERTEX = ['#include <defaultnormal_vertex>', '#ifdef USE_INSTANCING',
+  '  vec3 occUpRow = vec3( instanceMatrix[ 0 ].z, instanceMatrix[ 1 ].z, instanceMatrix[ 2 ].z );',
+  '  vec3 occEastRow = vec3( instanceMatrix[ 0 ].x, instanceMatrix[ 1 ].x, instanceMatrix[ 2 ].x );',
+  `  if ( dot( occUpRow, occUpRow ) < ${(SHADOW_INSTANCE_UP_SHARE ** 2).toFixed(4)} * dot( occEastRow, occEastRow ) ) {`,
+  '    transformedNormal = normalMatrix * vec3( 0.0, 0.0, 1.0 );', '  }', '#endif'].join('\n');
+
+/**
  * The instanced models' material reads the livery (M9): `shader` (three's onBeforeCompile argument) gets the
  * `liveryZone` vertex attribute and the instance attributes of LIVERY_ZONE_ATTRIBUTES, and its vertex colour is the
- * instance colour of the vertex's zone (0 the fuselage, instanceColor). A shader without three's colour chunks throws,
+ * instance colour of the vertex's zone (0 the fuselage, instanceColor). Modelos 3D v2 (PR 2): a shadow's instance
+ * (isShadowInstance) has its normal up (SHADOW_NORMAL_VERTEX). A shader without three's colour or normal chunks throws,
  * so an upgrade of three that renames them fails the tests, not the map. Answers the shader.
  */
 export function patchLiveryShader(shader) {
@@ -104,8 +134,12 @@ export function patchLiveryShader(shader) {
     || !source.includes('#include <color_vertex>')) {
     throw new Error('The 3D aircraft shader has no colour chunks to paint the livery with');
   }
+  if (!source.includes('#include <defaultnormal_vertex>')) {
+    throw new Error('The 3D aircraft shader has no normal chunk to light the shadows with');
+  }
   shader.vertexShader = source.replace('#include <color_pars_vertex>', LIVERY_PARS_VERTEX)
-    .replace('#include <color_vertex>', LIVERY_COLOR_VERTEX);
+    .replace('#include <color_vertex>', LIVERY_COLOR_VERTEX)
+    .replace('#include <defaultnormal_vertex>', SHADOW_NORMAL_VERTEX);
   return shader;
 }
 
@@ -134,13 +168,19 @@ export const SUN_STEP_DEG = 0.25;
 // at full albedo is fully lit). By day: a white sky over a grey ground and a white sun. By night: a dim slate sky and
 // a slate light from high up in the south-south-east, behind the cameras of the airfield and ramp views (bearing −17°),
 // so the faces they see are lit. Both are the palette's cool greys, never its cyan: the models keep their greys, and
-// the chosen aircraft its cyan, day and night.
-const DAY_LIGHT = Object.freeze({ sky: '--occ-primary-hover', ground: '--occ-line-strong', hemisphere: 1.1,
+// the chosen aircraft its cyan, day and night. Modelos 3D v2 (PR 2): the night's light a little stronger (1.9 → 2.0),
+// so that under Neutral tone mapping, with the sky's reflection (aircraft/skyLight.js), the sunlit side of a PBR livery
+// keeps its palette colour by day and the night's look of before (CIEDE2000 under 6, aircraft3dLayer.colour.test.js),
+// while the Lambert models, out of the tone mapping, move less than 2. The sun stays at 2.1 by day: at 2.2 the Lambert
+// level (a modest GPU's, SwiftShader's), which nothing compresses, burnt the top of a white fuselage to full white in
+// almost twice as many pixels as before.
+export const DAY_LIGHT = Object.freeze({ sky: '--occ-primary-hover', ground: '--occ-line-strong', hemisphere: 1.1,
   sun: '--occ-primary-hover', directional: 2.1 });
-const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line', ground: '--occ-nav', hemisphere: 1.4,
-  overhead: '--occ-muted', directional: 1.9, azimuthDeg: 163, elevationDeg: 65 });
-// A sun on the horizon still lights from a little above it, never from below the ground.
-const LOWEST_SUN_DEG = 3;
+export const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line', ground: '--occ-nav', hemisphere: 1.4,
+  overhead: '--occ-muted', directional: 2, azimuthDeg: 163, elevationDeg: 65 });
+// A sun on the horizon still lights from a little above it, never from below the ground. Under it the shadows fall
+// straight down again (instancePlan.js: SUN_SHADOW.nightBelowDeg, the same 3°).
+const LOWEST_SUN_DEG = SUN_SHADOW.nightBelowDeg;
 const DROP_LINE_TOKEN = '--occ-line-strong';
 // Every colour the layer reads from its palette, checked when the layer is made.
 const PALETTE_TOKENS = Object.freeze([DAY_LIGHT.sky, DAY_LIGHT.ground, DAY_LIGHT.sun, NIGHT_LIGHT.sky, NIGHT_LIGHT.ground,
@@ -152,9 +192,14 @@ const CONTACT_MESH_NAME = 'contact-shadows';
 const NO_IDS = Object.freeze([]);
 
 // The detailed aircraft (CN-30): its propellers turn at this speed while it moves or its beacon is on, and its ground
-// shadow is a dark veil of its instanced model.
+// shadow is a dark veil of its instanced model. Modelos 3D v2 (PR 2): the veil is cast along the sun
+// (instancePlan.js: sunShadowMatrix), lightens as the aircraft climbs (sunShadowStrength), and is drawn in two passes
+// of the same geometry, depth first (`depthOrder`, no colour) and then colour where the depth is the one just written
+// (`colourOrder`, three's EqualDepth, no depth), so each pixel is darkened once however many triangles overlap there.
+// Its contact shadow draws before both (`contactOrder`): the depth pass would hide it, two centimetres lower.
 const PROPELLER_RPM = 1200;
-const DETAIL_SHADOW = Object.freeze({ colour: '#0b0f14', opacity: 0.42 });
+const DETAIL_SHADOW = Object.freeze({ colour: '#0b0f14', opacity: 0.42, depthOrder: -3, colourOrder: -2,
+  contactOrder: -4 });
 
 /** The type of the detailed aircraft whose programs the layer compiles at onAdd (HOTFIX-3D): Copa's 737-800. */
 export const WARM_TYPE = 'B738';
@@ -383,10 +428,14 @@ function sameSun(a, b) {
  * `pick({ x, y })` (CSS pixels from the canvas's top-left corner) answers `{ kind: 'aircraft', id }` with the plan's id
  * of the aircraft under the pointer, or `null` when the ray meets no aircraft (a shadow is no aircraft), before the
  * first frame, while the context is lost and while the layer has failed: the map then picks in 2D.
- * `setQuality({ shadows, dropLines, detail })` lets the frame loop's governor lighten the scene without switching it off;
- * `detail` 'l1' (ANTICONGELAMIENTO-3D, the 3D watchdog) draws the detailed aircraft with its type's L1 model once that
- * is ready, the L2 one kept hidden for the step back (and 'l2' swaps them again without building either).
- * `stats()` → `{ meshes, instances, contacts, triangles, drawCalls, lost, failed }` (and `programs`, three's programs,
+ * `setQuality({ shadows, dropLines, detail, shading })` lets the frame loop's governor lighten the scene without
+ * switching it off; `detail` 'l1' (ANTICONGELAMIENTO-3D, the 3D watchdog) draws the detailed aircraft with its type's
+ * L1 model once that is ready, the L2 one kept hidden for the step back (and 'l2' swaps them again without building
+ * either); `shading` (Modelos 3D v2) 'lambert' or 'pbr' moves the models to that tier once all of them have its programs
+ * ready, and the models' warm-up compiles PBR only while it is wanted (Lambert always).
+ * `stats()` → `{ meshes, instances, contacts, triangles, drawCalls, lost, failed, shading, castShadows }` (`castShadows`,
+ * Modelos 3D v2 PR 2: `{ elevationDeg }`, the sun's elevation the shadows are cast from, null when they fall straight
+ * down; the detailed aircraft's shadow counts two draw calls, its two passes) (and `programs`, three's programs,
  * with a renderer that counts them, HOTFIX-3D; `sprites`, `spritesFailed`
  * once the animated traffic asked for sprites, PR M2): the meshes held, the instances and triangles drawn, the contact
  * shadows drawn (M4), the draw calls of the scene, whether the context is lost and whether the layer has failed. It has
@@ -416,8 +465,14 @@ export function createAircraft3dLayer({
   const near = new three.Vector3();
   const far = new three.Vector3();
   // `detail` (ANTICONGELAMIENTO-3D): the level the detailed aircraft wants, its type's 'l2' model or, lightened by the
-  // 3D watchdog, its 'l1' one.
-  const quality = { shadows: true, dropLines: true, detail: 'l2' };
+  // 3D watchdog, its 'l1' one. `shading` (Modelos 3D v2): the tier the models want, 'pbr' or, lightened, 'lambert'.
+  const quality = { shadows: true, dropLines: true, detail: 'l2', shading: 'pbr' };
+  // The tier the models are drawn in: the one wanted once all of them have its programs ready (syncShading).
+  let appliedShading = 'pbr';
+  // The eye and the sky every model material reads (liveryMaterial.js: createModelUniforms), and the palette of the
+  // map's theme the sky is tinted from.
+  const modelUniforms = createModelUniforms(three);
+  const skyPalette = occPaletteFor(theme);
   // key → { geometry, triangles, mesh, capacity, aircraftCount, instances, ids, idleSince }
   const meshes = new Map();
 
@@ -443,6 +498,10 @@ export function createAircraft3dLayer({
   let failed = false;
   // The floor in metres the matrices were last written with (0: none).
   let floorM = 0;
+  // Modelos 3D v2 (PR 2): the projection of the shadows (instancePlan.js: sunShadowMatrix) for the sun applied, and the
+  // elevation it casts from (null: straight down, at night or without a sun).
+  let castShadow = sunShadowMatrix(null);
+  let castElevationDeg = null;
   // CN-30: the detailed aircraft, in a scene of its own drawn in the local frame of its own position (so it stands
   // exactly at any distance from the ARP): `{ key, model, shadow, idleSince }`, its lights, its camera and the timer of
   // the next blink of its lights.
@@ -526,9 +585,10 @@ export function createAircraft3dLayer({
     return made;
   }
 
-  // The livery material of a loaded model (PR M5), one per type and level, shared by its meshes.
-  const liveryMaterialOf = (model, spec) => sharedMaterial(modelMaterialKey(model),
-    () => createLiveryMaterial(three, { frame: modelFrame(model, spec), textures: sharedLiveryTextures() }));
+  // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
+  const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
+    () => createModelMaterial(three, { tier, frame: modelFrame(model, spec), textures: sharedLiveryTextures(),
+      uniforms: modelUniforms }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
 
@@ -624,11 +684,11 @@ export function createAircraft3dLayer({
     return probe;
   }
 
-  // Whether a type's loaded L1 model can replace its procedural one: once its livery material compiled.
-  function l1Ready(model, spec) {
+  // Whether a type's loaded L1 model can replace its procedural one: once its livery material (of `tier`) compiled.
+  function l1Ready(model, spec, tier = appliedShading) {
     if (!canPrecompile()) return true;
-    const key = modelMaterialKey(model);
-    const livery = liveryMaterialOf(model, spec);
+    const key = modelMaterialKey(model, tier);
+    const livery = liveryMaterialOf(model, spec, tier);
     if (compiled.has(livery)) return true;
     let probe = probes.get(key);
     if (probe === undefined) {
@@ -643,15 +703,17 @@ export function createAircraft3dLayer({
   }
 
   // Whether a type's loaded L2 model can be the detailed aircraft's airframe: once a probe of it compiled in the
-  // detailed aircraft's scene (its materials are the shared ones the airframe then uses).
-  function l2Ready(model, detail) {
+  // detailed aircraft's scene (its materials, of `tier`, are the shared ones the airframe then uses).
+  // Its key is the airframe's own (airframeMaterialKey): an L1 model's probe here is never the traffic's (l1Ready), and
+  // the L1 traffic of the type compiled does not make its airframe, another program, count as compiled.
+  function l2Ready(model, detail, tier = appliedShading) {
     if (!canPrecompile()) return true;
-    const key = modelMaterialKey(model);
+    const key = airframeMaterialKey(model, tier);
     if (readyAirframes.has(key)) return true;
     let probe = probes.get(key);
     if (probe === undefined) {
       const airframe = buildModelAirframe(three, model, { spec: detail.spec, livery: detail.livery,
-        textures: sharedLiveryTextures(), materials: sharedMaterial });
+        textures: sharedLiveryTextures(), materials: sharedMaterial, shading: tier, uniforms: modelUniforms });
       const object = new three.Group();
       for (const mesh of airframe.meshes) object.add(mesh);
       probe = { object, dispose: () => airframe.dispose() };
@@ -665,8 +727,13 @@ export function createAircraft3dLayer({
   }
 
   // The detailed aircraft's shadow and contact shadow materials: one of each, as one detailed aircraft draws at a time.
+  // Modelos 3D v2 (PR 2): the shadow's two passes, its depth and then its colour where that depth is (DETAIL_SHADOW).
   const detailShadowMaterial = () => sharedMaterial('layer:detail-shadow', () => new three.MeshBasicMaterial({
     color: DETAIL_SHADOW.colour, transparent: true, opacity: DETAIL_SHADOW.opacity, depthWrite: false,
+    depthFunc: three.EqualDepth, toneMapped: false,
+  }));
+  const detailShadowDepthMaterial = () => sharedMaterial('layer:detail-shadow-depth', () => new three.MeshBasicMaterial({
+    colorWrite: false, depthWrite: true, toneMapped: false,
   }));
   const detailContactMaterial = () => sharedMaterial('layer:detail-contact', contactShadowMaterial);
 
@@ -682,6 +749,7 @@ export function createAircraft3dLayer({
       { object: instancedProbe(contactGeometry, contactMaterial), detail: false },
       { object: lines, detail: false },
       { object: new three.Mesh(geometry, detailShadowMaterial()), detail: true },
+      { object: new three.Mesh(geometry, detailShadowDepthMaterial()), detail: true },
       { object: new three.Mesh(contactGeometry, detailContactMaterial()), detail: true },
     ];
     let model = null;
@@ -788,8 +856,8 @@ export function createAircraft3dLayer({
     if (typeof models?.status !== 'function' || typeof models.ready !== 'function') return null;
     for (const code of warmTypes) {
       const spec = AIRCRAFT_TYPES[code];
-      for (const level of WARM_LEVELS) {
-        const id = `${code}:${level}`;
+      for (const [level, tier] of warmSteps()) {
+        const id = `${code}:${level}:${tier}`;
         if (warmDone.has(id) || warmWaiting.has(id)) continue;
         const state = models.status(code, level);
         if (state === 'unknown') {
@@ -809,7 +877,10 @@ export function createAircraft3dLayer({
           const model = models.get(code, level);
           if (model === null) return;
           // The probes are those the map's own draws use (l1Ready, l2Ready): what is made here is not made again.
-          const ready = level === 'l2' ? l2Ready(model, { spec, livery: DEFAULT_LIVERY }) : l1Ready(model, spec);
+          // The L1 model is warmed both as the traffic's and as the followed aircraft's airframe (the watchdog's
+          // 'detail' step, and a modest GPU from the start): two programs, compiled together.
+          const airframe = l2Ready(model, { spec, livery: DEFAULT_LIVERY }, tier);
+          const ready = level === 'l2' ? airframe : l1Ready(model, spec, tier) && airframe;
           queueLiveryUploads();
           if (ready) warmDone.add(id);
           else warmWaiting.add(id);
@@ -819,10 +890,17 @@ export function createAircraft3dLayer({
     return null;
   }
 
+  // Modelos 3D v2: the levels and shading tiers the models' warm-up compiles, in order: the tier wanted first and
+  // Lambert always (a modest GPU, which wants Lambert, never compiles the PBR programs ahead).
+  function warmSteps() {
+    const tiers = quality.shading === 'pbr' ? SHADING_TIERS : ['lambert'];
+    return tiers.flatMap(tier => WARM_LEVELS.map(level => [level, tier]));
+  }
+
   // Whether the models' warm-up has nothing left: every type named made and compiled, or without a model to warm.
   function warmFinished() {
     if (typeof models?.status !== 'function') return true;
-    return warmTypes.every(code => WARM_LEVELS.every(level => warmDone.has(`${code}:${level}`)
+    return warmTypes.every(code => warmSteps().every(([level, tier]) => warmDone.has(`${code}:${level}:${tier}`)
       || ['none', 'failed'].includes(models.status(code, level))));
   }
 
@@ -913,7 +991,7 @@ export function createAircraft3dLayer({
     if (model !== null) {
       const geometry = instancedModelGeometry(three, model, spec, key);
       // HOTFIX-3D: the type's one livery material, kept when its level changes (its program with it).
-      return { geometry, triangles: triangleCount(geometry), level: 'l1', material: liveryMaterialOf(model, spec) };
+      return { geometry, triangles: triangleCount(geometry), level: 'l1', material: liveryMaterialOf(model, spec), model };
     }
     // M9: the procedural model carries the zone of each vertex for the livery's instance colours (patchLiveryShader).
     const geometry = withLiveryZones(three, buildGeometry(three, spec));
@@ -923,14 +1001,15 @@ export function createAircraft3dLayer({
   function buildScene() {
     scene = new three.Scene();
     camera = new three.Camera();
-    material = new three.MeshLambertMaterial({ color: 0xffffff });
+    // Modelos 3D v2: the far procedural models keep their Lambert program and their colours, out of tone mapping.
+    material = new three.MeshLambertMaterial({ color: 0xffffff, toneMapped: false });
     material.onBeforeCompile = patchLiveryShader;
     material.customProgramCacheKey = () => 'occ-aircraft-livery-zones';
     hemisphere = new three.HemisphereLight();
     // three's lights point along +y by default; up is +z here.
     hemisphere.position.set(0, 0, 1);
     sunLight = new three.DirectionalLight();
-    lineMaterial = new three.LineBasicMaterial({ color: new three.Color().setRGB(...dropLineColour) });
+    lineMaterial = new three.LineBasicMaterial({ color: new three.Color().setRGB(...dropLineColour), toneMapped: false });
     lines = new three.LineSegments(lineGeometry(MIN_LINE_VERTICES), lineMaterial);
     lines.frustumCulled = false;
     lines.matrixAutoUpdate = false;
@@ -968,7 +1047,7 @@ export function createAircraft3dLayer({
   // their silhouettes drawn after it cover it.
   function contactShadowMaterial() {
     return new three.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, blending: three.SubtractiveBlending,
-      premultipliedAlpha: true, depthWrite: false });
+      premultipliedAlpha: true, depthWrite: false, toneMapped: false });
   }
 
   // Copies the contact shadows of the plan (each entry's `contacts` with a strength above 0) into the one mesh.
@@ -1126,6 +1205,28 @@ export function createAircraft3dLayer({
     shadow.mesh.instanceColor.needsUpdate = true;
   }
 
+  // Modelos 3D v2 (PR 2): the shadows of a type's aircraft cast along the sun (castShadow), from the aircraft's matrices
+  // as drawn (the floor of the zoom included): after them in its procedural mesh, or in its L1 shadow mesh. The
+  // traffic's shadows are opaque, in the procedural material lit as if flat (SHADOW_NORMAL_VERTEX), so they need no
+  // second pass to darken once; an aircraft above SUN_SHADOW.fadeM has none (trafficShadowPose). `marked`: the target's
+  // matrices are already marked for upload this frame.
+  function writeCastShadows(held, marked = false) {
+    if (held.mesh === null) return;
+    const n = held.aircraftCount;
+    const l1 = held.level === 'l1';
+    const target = l1 ? held.shadow?.mesh ?? null : held.mesh;
+    if (target === null || n === 0) return;
+    const source = held.mesh.instanceMatrix.array;
+    const array = target.instanceMatrix.array;
+    const first = l1 ? 0 : n;
+    for (let index = 0; index < n; index += 1) {
+      trafficShadowPose(castShadow, source, array, 16 * (first + index), 16 * index);
+    }
+    if (!marked) target.instanceMatrix.needsUpdate = true;
+    target.boundingSphere = null;
+    target.boundingBox = null;
+  }
+
   // The zones of the livery besides the fuselage (M9) of the plan's instances `from` to `to`, into a procedural model's
   // instance attributes from its first instance. A plan without zones (one of before M9) paints every zone in the
   // instance colour.
@@ -1273,6 +1374,7 @@ export function createAircraft3dLayer({
       held.idleSince = null;
       applyCount(held);
       if (floorM > 0) scaleHeld(held, floorM);
+      else writeCastShadows(held, true);
       if (entry.dropLines?.length > 0) segments.push(entry.dropLines);
     }
     for (const [key, held] of meshes) {
@@ -1291,13 +1393,11 @@ export function createAircraft3dLayer({
   // The matrices of a mesh with the traffic's models no shorter than `floor` metres (MAX_MODEL_SCALE at most): the 3 × 3
   // part of each one with a floor length is scaled about its own origin; the rest stay as planned.
   // At L1 the aircraft and their shadows are in two meshes (writeShadows).
+  // Their shadows are then cast again from the scaled aircraft (writeCastShadows).
   function scaleHeld(held, floor) {
-    if (held.level !== 'l1') {
-      scaleMesh(held, held.mesh, 0, held.instances, floor);
-      return;
-    }
-    scaleMesh(held, held.mesh, 0, held.aircraftCount, floor);
-    if (held.shadow?.mesh) scaleMesh(held, held.shadow.mesh, held.aircraftCount, held.aircraftCount, floor);
+    const l1 = held.level === 'l1';
+    scaleMesh(held, held.mesh, 0, l1 ? held.aircraftCount : held.instances, floor);
+    writeCastShadows(held, !l1);
   }
 
   // The plan's instances `start` to `start + count` of a type, written into `mesh` from its first instance.
@@ -1348,6 +1448,7 @@ export function createAircraft3dLayer({
   function disposeHeldDetail(held) {
     held.model.dispose();
     held.shadow.removeFromParent();
+    held.shadowDepth.removeFromParent();
     held.shadow.geometry.dispose();
     // Its contact shadow shares the traffic's disc; both materials are the layer's (HOTFIX-3D), kept for the next one.
     held.contact.removeFromParent();
@@ -1369,6 +1470,7 @@ export function createAircraft3dLayer({
   function hideDetail(held, time) {
     held.model.object.visible = false;
     held.shadow.visible = false;
+    held.shadowDepth.visible = false;
     held.contact.visible = false;
     held.idleSince ??= time;
   }
@@ -1411,23 +1513,34 @@ export function createAircraft3dLayer({
     }
     const loaded = found === null ? null : models.get(detail.code, found);
     const airframe = loaded === null ? null : buildModelAirframe(three, loaded, { spec: detail.spec,
-      livery: detail.livery, textures: sharedLiveryTextures(), materials: sharedMaterial });
+      livery: detail.livery, textures: sharedLiveryTextures(), materials: sharedMaterial, shading: appliedShading,
+      uniforms: modelUniforms });
     const model = buildDetail(three, detail.spec, {
       code: detail.code, livery: detail.livery, registration: detail.registration, createCanvas, night,
       logo: logos.get(detail.livery.logoTexture) ?? null, airframe, materials: sharedMaterial,
     });
     model.object.matrixAutoUpdate = false;
-    const shadow = new three.Mesh(buildGeometry(three, detail.spec), detailShadowMaterial());
+    // Modelos 3D v2 (PR 2): its shadow in two passes of one geometry, depth then colour (DETAIL_SHADOW).
+    const shadowGeometry = buildGeometry(three, detail.spec);
+    const shadowDepth = new three.Mesh(shadowGeometry, detailShadowDepthMaterial());
+    shadowDepth.matrixAutoUpdate = false;
+    shadowDepth.frustumCulled = false;
+    shadowDepth.renderOrder = DETAIL_SHADOW.depthOrder;
+    shadowDepth.name = 'detail-shadow-depth';
+    const shadow = new three.Mesh(shadowGeometry, detailShadowMaterial());
     shadow.matrixAutoUpdate = false;
     shadow.frustumCulled = false;
+    shadow.renderOrder = DETAIL_SHADOW.colourOrder;
+    shadow.name = 'detail-shadow';
     const contact = new three.Mesh(contactGeometry, detailContactMaterial());
     contact.matrixAutoUpdate = false;
     contact.frustumCulled = false;
-    contact.renderOrder = -1;
+    contact.renderOrder = DETAIL_SHADOW.contactOrder;
     contact.name = CONTACT_MESH_NAME;
-    detailScene.add(contact, model.object, shadow);
-    detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadow, contact, idleSince: null,
-      builtAt: time, logoTexture: detail.livery.logoTexture ?? null, readyOn: null };
+    detailScene.add(contact, model.object, shadowDepth, shadow);
+    detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadow, shadowDepth, contact, idleSince: null,
+      builtAt: time, logoTexture: detail.livery.logoTexture ?? null, readyOn: null, airframe, loaded,
+      detail: { spec: detail.spec, livery: detail.livery } };
     requestLogo(detail.livery);
     return detailHeld;
   }
@@ -1453,10 +1566,14 @@ export function createAircraft3dLayer({
     }));
     held.model.object.matrixWorldNeedsUpdate = true;
     held.model.object.visible = true;
-    held.shadow.matrix.fromArray(poseMatrix({ z: SHADOW.heightM, headingDeg: detail.headingDeg, scale,
-      flatten: SHADOW.flatten }));
+    // Modelos 3D v2 (PR 2): its whole pose cast along the sun, lighter as it climbs; the depth pass the same matrix.
+    sunShadowPose(castShadow, held.model.object.matrix.elements, held.shadow.matrix.elements);
+    held.shadowDepth.matrix.copy(held.shadow.matrix);
     held.shadow.matrixWorldNeedsUpdate = true;
+    held.shadowDepth.matrixWorldNeedsUpdate = true;
+    held.shadow.material.opacity = DETAIL_SHADOW.opacity * sunShadowStrength(detail.heightM);
     held.shadow.visible = quality.shadows;
+    held.shadowDepth.visible = quality.shadows;
     // M4: its contact shadow, scaled as the model and fading as it climbs.
     const strength = contactShadowStrength(detail.heightM);
     const size = contactShadowSize(detail.spec, detail.heightM);
@@ -1476,11 +1593,12 @@ export function createAircraft3dLayer({
       propellerRpm: moving ? PROPELLER_RPM : 0, viewDistanceM, viewEye });
     // HOTFIX-3D: drawn once its programs are ready; until then the map draws again when they are.
     if (held.readyOn !== renderer) {
-      const ready = [held.model.object, held.shadow, held.contact]
+      const ready = [held.model.object, held.shadowDepth, held.shadow, held.contact]
         .map(object => precompiled(object, detailScene, detailCamera)).every(Boolean);
       if (!ready) return;
       held.readyOn = renderer;
     }
+    writeEye(eye);
     renderer.render(detailScene, detailCamera);
     detailDrawn = held;
     const wait = nextBlinkInMs(time, detail.lights ?? {});
@@ -1514,6 +1632,46 @@ export function createAircraft3dLayer({
     detailSun.intensity = sunLight.intensity;
     detailSun.position.copy(sunLight.position);
     night = lighting.phase !== 'day';
+    // Modelos 3D v2: the sky the models reflect, the map's at the same sun (aircraft/skyLight.js).
+    writeSkyUniforms(modelUniforms, skyUniforms(sun, skyPalette, { theme }));
+    // Modelos 3D v2 (PR 2): the shadows cast along this sun, the traffic's written again (the detailed aircraft's are
+    // every frame).
+    castShadow = sunShadowMatrix(direction);
+    castElevationDeg = castShadow[8] === 0 && castShadow[9] === 0 ? null
+      : Math.max(sun.elevationDeg, SUN_SHADOW.minElevationDeg);
+    for (const held of meshes.values()) writeCastShadows(held);
+  }
+
+  // Modelos 3D v2: the eye of the camera about to draw, in its frame (instancePlan.js: eyeInFrame), for the models'
+  // view vectors; a projection without one keeps the last.
+  function writeEye(eye) {
+    if (eye !== null) modelUniforms.occEye.value.set(eye[0], eye[1], eye[2]);
+  }
+
+  // Modelos 3D v2: the models move to the shading tier wanted (setQuality's `shading`) only once every one drawn has
+  // its programs ready in it (the warm-up's, or compiled now in the background): never a frame that waits for one.
+  function syncShading() {
+    const tier = quality.shading;
+    if (tier === appliedShading) return;
+    let ready = true;
+    for (const held of meshes.values()) {
+      if (held.level === 'l1' && held.model != null && !l1Ready(held.model, held.spec, tier)) ready = false;
+    }
+    for (const held of [detailHeld, detailSpare]) {
+      if (held?.loaded != null && !l2Ready(held.loaded, held.detail, tier)) ready = false;
+    }
+    if (!ready) return;
+    appliedShading = tier;
+    for (const held of meshes.values()) {
+      if (held.level !== 'l1' || held.model == null) continue;
+      held.material = liveryMaterialOf(held.model, held.spec, tier);
+      held.mesh.material = held.material;
+    }
+    for (const held of [detailHeld, detailSpare]) {
+      if (held?.airframe == null) continue;
+      held.airframe.setShading(tier);
+      held.readyOn = null;
+    }
   }
 
   function replaceRenderer(nextContext) {
@@ -1530,6 +1688,13 @@ export function createAircraft3dLayer({
     try {
       renderer = createRenderer({ canvas: map.getCanvas(), context: nextContext });
       renderer.autoClear = false;
+      // Modelos 3D v2: Neutral tone mapping (Khronos PBR Neutral), set before any program compiles (it is part of their
+      // keys): it shapes the models' PBR materials, which reflect the sky. What must keep its exact colour (lights,
+      // halos, lines, rings, tags, shadows, the procedural aircraft, the Lambert models) says toneMapped: false.
+      if (three.NeutralToneMapping !== undefined) {
+        renderer.toneMapping = three.NeutralToneMapping;
+        renderer.toneMappingExposure = 1;
+      }
       // HOTFIX-3D: outside development and the tests three reads no program's log, so no draw waits for one.
       if (renderer.debug != null) renderer.debug.checkShaderErrors = checkShaderErrors === true;
     } catch (error) {
@@ -1620,6 +1785,8 @@ export function createAircraft3dLayer({
       const time = now();
       const answer = getInstances();
       noteWarmTypes(answer?.warm ?? null);
+      // Before the meshes are made: a type that turns up now is made in the tier the models are drawn in.
+      syncShading();
       if (levelsChanged()) copied = false;
       syncInstances(time, answer);
       syncFloor();
@@ -1632,6 +1799,7 @@ export function createAircraft3dLayer({
       renderer.resetState();
       renderer.setViewport(0, 0, target.drawingBufferWidth, target.drawingBufferHeight);
       uploadAhead();
+      writeEye(eyeInFrame(camera.projectionMatrixInverse.elements));
       renderer.render(scene, camera);
       const detail = answer?.detail ?? null;
       renderDetail(detail, mainMatrix, target, time);
@@ -1757,10 +1925,15 @@ export function createAircraft3dLayer({
       return spriteId === null ? null : { kind: 'aircraft', id: spriteId };
     },
 
-    setQuality({ shadows, dropLines, detail } = {}) {
+    setQuality({ shadows, dropLines, detail, shading } = {}) {
       if (typeof shadows === 'boolean') quality.shadows = shadows;
       if (typeof dropLines === 'boolean') quality.dropLines = dropLines;
       if (detail === 'l1' || detail === 'l2') quality.detail = detail;
+      if (SHADING_TIERS.includes(shading) && shading !== quality.shading) {
+        quality.shading = shading;
+        // The warm-up compiles the tier now wanted too (warmSteps).
+        scheduleModelWarm();
+      }
       for (const held of meshes.values()) applyCount(held);
       applyContactCount();
       if (lines !== null) lines.visible = quality.dropLines;
@@ -1808,6 +1981,8 @@ export function createAircraft3dLayer({
           detailTriangles += (index === null ? node.geometry.getAttribute('position').count : index.count) / 3;
           detailCalls += 1;
         });
+        // Its shadow's two passes (Modelos 3D v2, PR 2).
+        if (detailDrawn.shadowDepth.visible) detailCalls += 1;
         if (detailDrawn.shadow.visible) detailCalls += 1;
         if (detailDrawn.contact.visible) detailCalls += 1;
         triangles += detailTriangles;
@@ -1818,7 +1993,9 @@ export function createAircraft3dLayer({
       // HOTFIX-3D: how many programs three holds, with a renderer that says.
       const programs = renderer?.info?.programs;
       // `models`: how many types draw their L1 model (PR M5), when any does.
-      return { meshes: meshes.size, instances, contacts, triangles, drawCalls, lost, failed,
+      // `castShadows` (Modelos 3D v2, PR 2): the elevation the shadows are cast from, null straight down.
+      return { meshes: meshes.size, instances, contacts, triangles, drawCalls, lost, failed, shading: appliedShading,
+        castShadows: { elevationDeg: castElevationDeg },
         ...(Array.isArray(programs) ? { programs: programs.length } : {}),
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),

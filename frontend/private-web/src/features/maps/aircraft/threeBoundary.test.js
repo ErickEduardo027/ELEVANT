@@ -7,10 +7,10 @@ import { readSource, sourceFilesUnder } from '../../../styles/occSourceScan';
 const AIRCRAFT = 'src/features/maps/aircraft';
 const CHUNK = `${AIRCRAFT}/aircraft3dChunk.js`;
 const LOADER = `${AIRCRAFT}/loadAircraft3d.js`;
-// The modules that take three as a parameter: the models and the layer.
+// The modules that take three as a parameter: the models, the layer and (Modelos 3D v2) the sky the models reflect.
 const LAYER = `${AIRCRAFT}/aircraft3dLayer.js`;
 const PARAMETER_MODULES = [`${AIRCRAFT}/aircraftGeometry.js`, LAYER, `${AIRCRAFT}/gltfModels.js`,
-  `${AIRCRAFT}/liveryMaterial.js`, `${AIRCRAFT}/modelAircraft.js`];
+  `${AIRCRAFT}/liveryMaterial.js`, `${AIRCRAFT}/modelAircraft.js`, `${AIRCRAFT}/skyLight.js`];
 const SCRIPT = /\.(?:js|jsx|mjs)$/;
 const REGEX_CAN_FOLLOW = '(,=:[!&|?{};';
 
@@ -135,6 +135,20 @@ describe('three stays in its own chunk (design J)', () => {
     expect(models).not.toMatch(/setDRACOLoader|setKTX2Loader|setMeshoptDecoder|createObjectURL|new Worker/);
     // Same origin only: the folder is an absolute path of the application.
     expect(models).toMatch(/MODELS_BASE_URL = '\/models\/aircraft\/'/);
+  });
+
+  it('Modelos 3D v2: the models shade with three\'s Standard material and Neutral tone mapping under an analytic sky, with no environment map', () => {
+    const chunk = stripComments(readSource(CHUNK));
+    const parts = /export const THREE_PARTS = Object\.freeze\(\{([^}]*)\}\)/.exec(chunk)?.[1] ?? '';
+    expect(parts.split(',').map(name => name.trim())).toEqual(expect.arrayContaining(['MeshStandardMaterial',
+      'NeutralToneMapping']));
+    expect(stripComments(readSource(LAYER))).toMatch(/renderer\.toneMapping = three\.NeutralToneMapping;/);
+    expect(stripComments(readSource(`${AIRCRAFT}/liveryMaterial.js`))).toMatch(/new three\.MeshStandardMaterial\(/);
+    // The sky is three bands in the shader (skyLight.js): no PMREM, no RoomEnvironment, no cube or HDR texture.
+    for (const file of [CHUNK, ...PARAMETER_MODULES, `${AIRCRAFT}/aircraftDetail.js`]) {
+      expect(stripComments(readSource(file)), file)
+        .not.toMatch(/PMREMGenerator|RoomEnvironment|\benvMap\b|CubeTexture|RGBELoader|HDRLoader|EXRLoader/);
+    }
   });
 
   it('the scan reads imports and skips comments, and strings stay whole', () => {
