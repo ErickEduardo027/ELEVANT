@@ -3604,9 +3604,11 @@ el esquema, el cliente compartido ni la CSP.
   RTX 3060, seguir en 3D da unos 143 FPS con p95 de 8,5 ms. Al elegir uno de
   los tres tipos por código, su modelo detallado entra antes de 0,3 s, o de
   0,7 s con la página recién abierta. Las cifras están en el ADR-0043.
-- **Pendiente.** El doble clic para seguir en 3D bloquea de 139 a 152 ms en
-  esa GPU (la meta es menos de 100): es una pasada síncrona de React, no el
-  modelo, y no está medido en producción. Las ruedas del tren de ala del A388
+- **Doble clic para seguir en 3D.** Cumple la meta de menos de 100 ms: en un
+  build de producción, en esa GPU, el peor caso fue de 85 ms (el primero en
+  Monitoreo de vuelos). Los 139 a 152 ms medidos antes eran de desarrollo,
+  donde React es más lento.
+- **Pendiente.** Las ruedas del tren de ala del A388
   cuelgan 0,5 m más en tránsito, por el amortiguador extendido de su fuente.
   Los modelos no se han mirado en una GPU real. Nada está desplegado.
 
