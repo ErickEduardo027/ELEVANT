@@ -65,34 +65,36 @@ describe('MapCreditsDialog (PR M5)', () => {
     expect(within(dialog).getAllByRole('heading', { level: 3 }).map(heading => heading.textContent))
       .toEqual(['Modelos 3D de aviones', 'Logotipos de aerolíneas', 'Datos y mapas base']);
 
-    // One article per model, named by its type, with base, authors, source, upstream, licence, modification and files.
+    // One article per model of the manifest v2, named by its type, with its licence, its sources (each with its role,
+    // repository at its commit, licence, authors and origin), its modification and its files.
     const models = within(dialog).getByRole('region', { name: 'Modelos 3D de aviones' });
-    expect(within(models).getAllByRole('article')).toHaveLength(22);
-    const b738 = within(models).getByRole('article', { name: 'B738 · Boeing 737-800' });
-    expect(b738).toHaveTextContent('Modelo baseBoeing 737-800');
-    expect(b738).toHaveTextContent(/AutoríaAleksei Kalmykov \(kalmykov\) \/ Flightradar24.*mbr1376/);
-    expect(b738).toHaveTextContent('Licencia');
-    expect(b738).toHaveTextContent('GPL-2.0-only');
-    expect(b738).toHaveTextContent('Modificado: 2026-11-27, ELEVANT / AVIAM');
-    const source = within(b738).getByRole('link', { name: 'mbr1376/fr24-3d-models' });
-    expect(source).toHaveAttribute('href', manifest.types.B738.credit.sourceUrl);
-    expect(source).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(b738).toHaveTextContent(`commit ${manifest.types.B738.credit.commit.slice(0, 7)}`);
-    expect(within(b738).getByRole('link', { name: 'FGMEMBERS/737-800' })).toHaveAttribute('href', 'https://github.com/FGMEMBERS/737-800');
-    const files = within(b738).getByRole('list', { name: 'Archivos del B738' });
+    expect(within(models).getAllByRole('article')).toHaveLength(Object.keys(manifest.aircraft).length);
+    const a320 = within(models).getByRole('article', { name: 'A320 · Airbus A320' });
+    expect(a320).toHaveTextContent('LicenciaGPL-2.0-only');
+    expect(a320).toHaveTextContent('Modificado: 2026-12-19, ELEVANT / AVIAM');
+    expect(a320).not.toHaveTextContent('Adaptado del modelo de un tipo hermano.');
+    const sources = within(a320).getByRole('list', { name: 'Fuentes del A320' });
+    const [source] = within(sources).getAllByRole('listitem');
+    const pinned = manifest.aircraft.A320.sources[0];
+    expect(source).toHaveTextContent(`Modelo 3D: legoboyvdlp/A320-family (commit ${pinned.commit.slice(0, 7)}) · GPL-2.0-only`);
+    expect(source).toHaveTextContent(/Autoría: Semir Gebran/);
+    const link = within(source).getByRole('link', { name: 'legoboyvdlp/A320-family' });
+    expect(link).toHaveAttribute('href', `https://github.com/legoboyvdlp/A320-family/tree/${pinned.commit}`);
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const files = within(a320).getByRole('list', { name: 'Archivos del A320' });
     expect(within(files).getAllByRole('link').map(anchor => [anchor.textContent, anchor.getAttribute('href')])).toEqual([
-      ['LICENSE', '/models/aircraft/B738/LICENSE'], ['NOTICE.md', '/models/aircraft/B738/NOTICE.md'],
-      ['SOURCE.md', '/models/aircraft/B738/SOURCE.md'],
+      ['LICENSE', '/models/aircraft/A320/LICENSE'], ['NOTICE.md', '/models/aircraft/A320/NOTICE.md'],
+      ['SOURCE.md', '/models/aircraft/A320/SOURCE.md'],
     ]);
-    expect(within(b738).getByText('Cambios del B738').closest('details')).not.toHaveAttribute('open');
 
-    // A sibling is said to be adjusted; the ATR keeps GPL-3.0 and its upstream as text.
-    const b38m = within(models).getByRole('article', { name: /^B38M · / });
-    expect(b38m).toHaveTextContent('Ajustado a partir del Boeing 737 MAX 9');
-    expect(b38m).toHaveTextContent('Original model by omri_ha_muglob');
+    // A proxy says it is adapted from a sibling's model; an upstream that is no repository stays text.
+    const a20n = within(models).getByRole('article', { name: /^A20N · / });
+    expect(a20n).toHaveTextContent('Adaptado del modelo de un tipo hermano.');
+    expect(within(a20n).getByRole('link', { name: 'FGMEMBERS/A320-family' }))
+      .toHaveAttribute('href', 'https://github.com/FGMEMBERS/A320-family');
     const at76 = within(models).getByRole('article', { name: /^AT76 · / });
-    expect(at76).toHaveTextContent('GPL-3.0-only');
-    expect(within(at76).queryByRole('link', { name: /FlightGear ATR 72-500/ })).toBeNull();
+    expect(at76).toHaveTextContent(manifest.aircraft.AT76.licence);
+    expect(within(at76).queryByRole('link', { name: /ATR 72/ })).toBeNull();
     expect(models).toHaveTextContent('Un tipo sin modelo (como el B763) usa el modelo propio de la app.');
     expect(within(models).queryByRole('article', { name: /^B763 · / })).toBeNull();
 
@@ -153,7 +155,7 @@ describe('MapCreditsDialog (PR M5)', () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Reintentar' })); });
     expect(loader).toHaveBeenCalledTimes(2);
     expect(within(dialog).queryByRole('alert')).toBeNull();
-    expect(within(dialog).getAllByRole('article')).toHaveLength(22);
+    expect(within(dialog).getAllByRole('article')).toHaveLength(Object.keys(manifest.aircraft).length);
   });
 
   it('speaks English on an English screen', async () => {
@@ -180,13 +182,15 @@ describe('MapCreditsDialog (PR M5)', () => {
     );
     await act(async () => {});
     const dialog = screen.getByRole('dialog', { name: 'Credits and licenses' });
-    expect(dialog).toHaveTextContent('are quoted as its NOTICE.md records them, in Spanish.');
-    const at76 = within(dialog).getByRole('article', { name: 'AT76 · ATR 72-600' });
-    // The labels are English; the base model, the authors and the changes are the file's Spanish.
-    expect(within(at76).getByText('ATR 72-500 (por el ATR 72-600)')).toHaveAttribute('lang', 'es');
-    expect(within(at76).getByText(/Girado al marco de la app/).closest('ul')).toHaveAttribute('lang', 'es');
+    expect(dialog).toHaveTextContent("The authors and origin of each model's sources are quoted as its manifest records them");
+    // The labels are English; the name, the authors and the origin are the manifest's Spanish.
+    const at76 = within(dialog).getByRole('article', { name: `AT76 · ${manifest.aircraft.AT76.name}` });
+    expect(within(at76).getByText(manifest.aircraft.AT76.name)).toHaveAttribute('lang', 'es');
+    expect(within(at76).getByText(manifest.aircraft.AT76.sources[0].upstream)).toHaveAttribute('lang', 'es');
+    expect(within(at76).getByText('3D model')).toBeInTheDocument();
     const a20n = within(dialog).getByRole('article', { name: /^A20N/ });
     expect(within(a20n).getByText(/^Ysurac, repositorio/)).toHaveAttribute('lang', 'es');
+    expect(a20n).toHaveTextContent('Adapted from the model of a sibling type.');
     // The licence the API names in Spanish is said in English (PAN-14).
     const data = within(dialog).getByRole('region', { name: 'Data and base maps' });
     expect(within(data).getByRole('link', { name: 'Personal and non-commercial use' })).toBeInTheDocument();

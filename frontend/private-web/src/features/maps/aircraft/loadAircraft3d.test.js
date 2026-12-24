@@ -98,12 +98,12 @@ describe('the 3D chunk loader (design G1)', () => {
     // Modelos 3D v2: the renderer's Neutral tone mapping, and (PR 2) the equal depth test of the detailed aircraft's
     // shadow, blended once per pixel.
     expect(Object.keys(loaded.three).sort()).toEqual([
-      'AdditiveBlending', 'BoxGeometry', 'BufferGeometry', 'Camera', 'CanvasTexture', 'Color', 'CylinderGeometry',
-      'DataTexture', 'DirectionalLight', 'DoubleSide', 'DynamicDrawUsage', 'EqualDepth', 'ExtrudeGeometry',
+      'AdditiveBlending', 'BoxGeometry', 'BufferAttribute', 'BufferGeometry', 'Camera', 'CanvasTexture', 'CircleGeometry', 'Color',
+      'CylinderGeometry', 'DataTexture', 'DirectionalLight', 'DoubleSide', 'DynamicDrawUsage', 'EqualDepth', 'ExtrudeGeometry',
       'Float32BufferAttribute',
       'FloatType', 'GLTFLoader', 'Group', 'HemisphereLight', 'InstancedBufferAttribute', 'InstancedMesh', 'LatheGeometry',
       'LineBasicMaterial', 'LineSegments', 'Matrix4', 'Mesh', 'MeshBasicMaterial', 'MeshLambertMaterial',
-      'MeshStandardMaterial', 'NearestFilter', 'NeutralToneMapping', 'NoColorSpace', 'RGBAFormat', 'Raycaster',
+      'MeshStandardMaterial', 'NearestFilter', 'NeutralToneMapping', 'NoColorSpace', 'Points', 'RGBAFormat', 'Raycaster',
       'SRGBColorSpace', 'Scene', 'ShaderMaterial', 'Shape', 'SphereGeometry', 'SubtractiveBlending', 'Vector2', 'Vector3',
       'WebGLRenderer', 'mergeGeometries',
     ]);

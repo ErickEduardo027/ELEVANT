@@ -1,0 +1,49 @@
+{
+  "name": "Airbus A320neo",
+  "proxy": true,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 37.57,
+    "spanM": 35.87,
+    "heightM": 11.89
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.e8b129b78437.glb",
+      "bytes": 400772,
+      "sha256": "e8b129b78437a00eb369a36559913dcb9f98267d9eec4f485e4e9f20eef0fe6c",
+      "triangles": 18318,
+      "vertices": 18013
+    },
+    "l2": {
+      "file": "l2.cac2583180a2.glb",
+      "bytes": 511424,
+      "sha256": "cac2583180a22824c2adeb7a1e4314b414344bd4f1e1d703a2960058dbb9b6e4",
+      "triangles": 23056,
+      "vertices": 23152,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "a320/COPYING",
+        "a320/glTF2/A320.glb"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FGMEMBERS/A320-family"
+    }
+  ]
+}

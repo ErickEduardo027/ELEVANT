@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { NOON, labIdle, openLab, shoot } from '../support/map.mjs';
 import { expect, production, test } from '../support/test.mjs';
 
@@ -5,21 +7,24 @@ import { expect, production, test } from '../support/test.mjs';
 // lab's showcase scene (lab/aircraftShowcaseScene.js: synthetic live aircraft with the callsigns of six airlines, the
 // clock frozen), each aircraft chosen and seen up close from the side, from three quarters ahead and from high up, as
 // «Seguir en 3D» will frame it, for a person to review in test-results/visual. Beside the pictures it checks that the
-// detailed model is the one drawn, its type's L2 model in its livery (PR M5: every type of the showcase has one; the
-// procedural airframe with its painted textures stands in only until the L2 model's programs are ready, HOTFIX-3D),
+// detailed model is the one drawn, its type's hero model in its livery (its L2 when the models manifest names one,
+// else its L1: in v2, Modelos 3D v2 PR 4, the B738 and the B789 have no L2 yet; the procedural airframe with its painted textures stands in only until the L2 model's programs are ready, HOTFIX-3D),
 // and measures the frames per second while the camera turns round it every frame, as the follow camera does.
 
 // Each aircraft: its address, the name of its pictures, its track and how far the camera stays back (zoom levels below
 // the view's): the one on final flies 150 m up, so the camera, aimed at the ground under it, frames it from further.
 const SHOWCASE = Object.freeze([
-  ['f0d001', 'copa-b738', 73.8, 0],
-  ['f0d002', 'american-a321', 73.8, 0],
-  ['f0d003', 'united-b789', 73.8, 0.3],
-  ['f0d004', 'jetblue-a320', 73.8, 0],
-  ['f0d005', 'arajet-b38m', 253.8, 0],
-  ['f0d006', 'generic-at76', 290, -0.2],
-  ['f0d007', 'avianca-a320-final', 70, 2.2],
+  ['f0d001', 'copa-b738', 73.8, 0, 'B738'],
+  ['f0d002', 'american-a321', 73.8, 0, 'A321'],
+  ['f0d003', 'united-b789', 73.8, 0.3, 'B789'],
+  ['f0d004', 'jetblue-a320', 73.8, 0, 'A320'],
+  ['f0d005', 'arajet-b38m', 253.8, 0, 'B38M'],
+  ['f0d006', 'generic-at76', 290, -0.2, 'AT76'],
+  ['f0d007', 'avianca-a320-final', 70, 2.2, 'A320'],
 ]);
+const manifest = JSON.parse(readFileSync(path.resolve('public/models/aircraft/manifest.json'), 'utf8'));
+// The level the followed aircraft of a type draws: its L2 model when the manifest names one, else its L1.
+const heroLevel = type => (manifest.aircraft[type]?.files?.l2 ? 'l2' : 'l1');
 // The views: from the right side, three quarters ahead on the left, and high up behind on the right.
 // The map tilts 65° at most and zooms to 19.5 (core/mapEngine.js).
 const VIEWS = Object.freeze([
@@ -48,14 +53,14 @@ test.describe('map lab detailed 3D aircraft and liveries', () => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setViewportSize({ width: 1440, height: 900 });
-    for (const [hex, name, track, back] of SHOWCASE) {
+    for (const [hex, name, track, back, type] of SHOWCASE) {
       const map = await openLab(page, `scene=airfield-3d-showcase&t=${NOON}&hex=${hex}`);
       await expect(map).toHaveAttribute('data-occ-3d', 'ready');
       await foldLegend(page);
       for (const [view, bearingOf, pitch, zoom] of VIEWS) {
         await closeTo(page, `h:${hex}`, { bearing: bearingOf(track), pitch, zoom: zoom - back });
         await expect.poll(async () => (await state3d(page))?.stats?.detail?.level ?? null,
-          { message: `${name} in its L2 model` }).toBe('l2');
+          { message: `${name} in its ${heroLevel(type).toUpperCase()} model` }).toBe(heroLevel(type));
         const state = await state3d(page);
         expect(state.stats).toMatchObject({ failed: false, lost: false });
         await labIdle(page);

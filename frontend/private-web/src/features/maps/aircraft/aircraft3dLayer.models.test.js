@@ -16,6 +16,8 @@ import { LIVERY_ATLAS, LIVERY_ROWS, liveryRow } from './liveryMaterial';
 import { L1_HYSTERESIS, L1_MIN_PX, metresPerPixel } from './modelLevels';
 import { skyUniforms } from './skyLight';
 import { AIRCRAFT_TYPES } from './types';
+import { createAttitudeTracker } from './attitude';
+import { GROUND_BIT, LIGHT_BITS } from './modelAircraft';
 
 // The 3D layer's levels of detail (PR M5): the L1 model of a type up close, its shadows, the detailed aircraft's L2
 // model and the livery logos, with the vendored A320 model of public/models/aircraft, injected models, canvases and
@@ -56,17 +58,27 @@ beforeAll(async () => {
 });
 
 // The models of the layer: `loaded` are those get() answers; load(key) makes one ready and calls the layer's onLoad.
-function fakeModels(loaded = []) {
-  const state = { onLoad: null, loaded: new Set(loaded), asked: [] };
+// With `status`, they also answer status() as gltfModels.js does ('ready', 'loading' once asked, else 'idle').
+function fakeModels(loaded = [], { status = false } = {}) {
+  const state = { onLoad: null, loaded: new Set(loaded), asked: [], statusOf: {} };
   const createModels = onLoad => {
     state.onLoad = onLoad;
-    return {
+    const models = {
       get(code, level) {
         const key = `${code}:${level}`;
         state.asked.push(key);
         return state.loaded.has(key) ? MODELS[key] ?? null : null;
       },
     };
+    if (status) {
+      models.status = (code, level) => {
+        const key = `${code}:${level}`;
+        if (state.statusOf[key] !== undefined) return state.statusOf[key];
+        if (state.loaded.has(key)) return 'ready';
+        return state.asked.includes(key) ? 'loading' : 'idle';
+      };
+    }
+    return models;
   };
   state.load = key => {
     state.loaded.add(key);
@@ -123,8 +135,8 @@ const flush = async () => {
 };
 const meshesOf = layer => layer._scene().children.filter(child => child.isInstancedMesh);
 
-function setup({ list = [aircraft('f:a')], zoom = zoomFor(80), loaded = [], detail = null, ...options } = {}) {
-  const models = fakeModels(loaded);
+function setup({ list = [aircraft('f:a')], zoom = zoomFor(80), loaded = [], detail = null, status = false, ...options } = {}) {
+  const models = fakeModels(loaded, { status });
   const canvases = fakeCanvases();
   const answer = { revision: 1, plan: planOf(list), detail };
   let scene = null;
@@ -176,7 +188,7 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     expect(l1).not.toBe(procedural);
     expect(oldOnes.has(procedural.geometry)).toBe(true);
     expect(l1.material).not.toBe(procedural.material);
-    expect(l1.geometry.getAttribute('liveryIndex').array[0]).toBe(liveryRow('UAL'));
+    expect(l1.geometry.getAttribute('occLivery').array[0]).toBe(liveryRow('UAL'));
     expect(layer.stats().models).toBe(1);
     frame();
     expect(meshesOf(layer).find(mesh => mesh.name === 'A320')).toBe(l1);
@@ -248,7 +260,7 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     const grown = meshesOf(layer).find(mesh => mesh.name === 'A320');
     expect(grown.count).toBe(5);
     expect(meshesOf(layer).find(mesh => mesh.name === 'A320:shadow').count).toBe(5);
-    const index = grown.geometry.getAttribute('liveryIndex');
+    const index = grown.geometry.getAttribute('occLivery');
     expect(index.count).toBeGreaterThanOrEqual(8);
     expect([...index.array.slice(0, 5)]).toEqual(['f:a', 'f:b', 'f:c', 'f:d', 'f:e']
       .map(id => liveryRow(id === 'f:d' || id === 'f:e' ? 'DAL' : 'UAL')));
@@ -316,6 +328,105 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     // The same detail on the next frame keeps its model.
     frame();
     expect(built).toHaveLength(2);
+  });
+
+  // Modelos 3D v2 (PR 4, G5): a followed aircraft shows its type's model from the first moment, the L1 while the hero
+  // loads, and the L1 airframe waits hidden for the step back.
+  it('draws the detailed aircraft from its L1 model while its L2 hero loads, then from the hero', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const built = [];
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      const model = { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false,
+        textured: false };
+      built.push({ options, model });
+      return model;
+    };
+    const { layer, models, frame } = setup({ list: [], detail, buildDetail, loaded: ['A320:l1'],
+      loadImage: () => new Promise(() => {}) });
+    frame();
+    expect(models.state.asked).toContain('A320:l2');
+    expect(built).toHaveLength(1);
+    expect(built[0].options.airframe).not.toBeNull();
+    expect(layer.stats().detail.level).toBe('l1');
+    models.state.load('A320:l2');
+    frame();
+    expect(built).toHaveLength(2);
+    expect(layer.stats().detail.level).toBe('l2');
+    expect(built[0].model.dispose).not.toHaveBeenCalled();
+    expect(built[0].model.object.visible).toBe(false);
+    layer.onRemove();
+  });
+
+  // Modelos 3D v2 (PR 4, G5): cold, the L1 model is asked for and shown first; the hero (L2) is asked for only then, so
+  // its reading and compiling never hold back the L1.
+  it('asks for the hero (L2) only once the L1 model shows the detailed aircraft', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const built = [];
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      const model = { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false,
+        textured: false };
+      built.push({ options, model });
+      return model;
+    };
+    const { layer, models, frame } = setup({ list: [], detail, buildDetail, status: true,
+      loadImage: () => new Promise(() => {}) });
+    frame();
+    frame();
+    expect(models.state.asked).toContain('A320:l1');
+    expect(models.state.asked).not.toContain('A320:l2');
+    expect(built).toHaveLength(1);
+    expect(built[0].options.airframe).toBeNull();
+    models.state.load('A320:l1');
+    frame();
+    // The L1 shows; only from that frame on is the hero asked for.
+    const firstHeroAsk = models.state.asked.indexOf('A320:l2');
+    const firstL1Ask = models.state.asked.indexOf('A320:l1');
+    expect(firstHeroAsk).toBeGreaterThan(firstL1Ask);
+    expect(layer.stats().detail.level).toBe('l1');
+    expect(built).toHaveLength(2);
+    models.state.load('A320:l2');
+    frame();
+    expect(layer.stats().detail.level).toBe('l2');
+    expect(built).toHaveLength(3);
+    layer.onRemove();
+  });
+
+  it('shows a hero made already at once, and asks for the hero at once when the type has no L1 to show', () => {
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon,
+      lat, headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 0, lights: {}, gearDown: true, onStand: false };
+    const buildDetail = (three, spec, options) => {
+      const object = new Group();
+      for (const mesh of options.airframe?.meshes ?? []) object.add(mesh);
+      return { object, pivot: { y: 0, z: 0 }, setState() {}, dispose: vi.fn(), refreshLogo: () => false, textured: false };
+    };
+    const ready = setup({ list: [], detail, buildDetail, status: true, loaded: ['A320:l2'],
+      loadImage: () => new Promise(() => {}) });
+    ready.frame();
+    expect(ready.layer.stats().detail.level).toBe('l2');
+    expect(ready.models.state.asked).not.toContain('A320:l1');
+    ready.layer.onRemove();
+
+    const lacking = setup({ list: [], detail, buildDetail, status: true, loadImage: () => new Promise(() => {}) });
+    const state = lacking.models.state;
+    lacking.frame();
+    expect(state.asked).not.toContain('A320:l2');
+    // The L1 failed (or the manifest names none): the hero is asked for on the next frame, and shows once loaded.
+    state.statusOf['A320:l1'] = 'failed';
+    lacking.frame();
+    expect(state.asked).toContain('A320:l2');
+    state.load('A320:l2');
+    lacking.frame();
+    expect(lacking.layer.stats().detail.level).toBe('l2');
+    lacking.layer.onRemove();
   });
 
   it('lightened by the watchdog, draws the L1 model and swaps back to the L2 one it kept, building neither again', () => {
@@ -491,5 +602,121 @@ describe('the 3D layer\'s models under the sky (Modelos 3D v2)', () => {
     expect(meshesOf(layer).find(mesh => mesh.material.userData.shading).material).toBe(pbr);
     expect(new Set(tiers(built[1].options.airframe))).toEqual(new Set(['pbr']));
     expect(layer.setQuality({ shading: 'phong' })).toMatchObject({ shading: 'pbr' });
+  });
+});
+
+// Modelos 3D v2 (PR 4): the real A320's moving parts and its own lights in the layer.
+describe('the 3D layer moves the models\' parts and shows their own lights (Modelos 3D v2, PR 4)', () => {
+  const FIELD = 0;
+  // An A320 2 s after its lift-off, its gear on its way up, through the attitude tracker as the map feeds it.
+  function climbing(clock) {
+    const tracker = createAttitudeTracker();
+    const item = aircraft('f:a', { altM: 20, onGround: false, gsMs: 75, vrateMs: 10, phase: 'climb' });
+    tracker.update('f:a', { ...item, altM: 5, vrateMs: 10 }, { nowMs: clock.t - 1500, fieldElevationM: FIELD });
+    const attitude = tracker.update('f:a', { ...item, altM: 30 }, { nowMs: clock.t, fieldElevationM: FIELD });
+    return { item, attitudes: new Map([['f:a', attitude]]) };
+  }
+
+  it('writes each aircraft\'s drivers and lights, moves its parts every frame on its own and forces them for the lab', () => {
+    const clock = { t: 10_000 };
+    const { item, attitudes } = climbing(clock);
+    const plan = planInstances([item], [], { zoom: 18, minZoom: 14, originLngLat: ARP, attitudes });
+    const { layer, frame, map, answer } = setup({ list: [], loaded: ['A320:l1'], now: () => clock.t });
+    answer.plan = plan;
+    answer.revision += 1;
+    // Two seconds after the plan was written: the layer moves the gear on from the plan's drivers by itself.
+    clock.t += 2000;
+    frame();
+    const l1 = meshesOf(layer).find(mesh => mesh.name === 'A320');
+    const state = () => [...l1.geometry.getAttribute('occState').array.slice(0, 4)];
+    const misc = () => [...l1.geometry.getAttribute('occMisc').array.slice(0, 4)];
+    const gear0 = state()[0];
+    expect(gear0).toBeGreaterThan(0);
+    expect(gear0).toBeLessThan(1);
+    expect(misc()[0]).toBe(1);
+    expect(misc()[1] & LIGHT_BITS.nav).toBeTruthy();
+    expect(misc()[1] & LIGHT_BITS.landing).toBeTruthy();
+    expect(misc()[1] & GROUND_BIT).toBe(0);
+    // A second later, the same plan: the gear went on up and the map draws again («siempre fluido»).
+    const repaints = map.triggerRepaint.mock.calls.length;
+    clock.t += 1000;
+    frame();
+    expect(state()[0]).toBeLessThan(gear0);
+    expect(map.triggerRepaint.mock.calls.length).toBeGreaterThan(repaints);
+    // The flares of its own lights (16 on the A320) in one draw call, and its parts counted.
+    expect(layer.stats()).toMatchObject({ parts: MODELS['A320:l1'].extras.parts.length });
+    expect(layer.stats().flares).toBeGreaterThan(3);
+    // The laboratory forces the gear down, the flaps out and the reversers deployed.
+    layer.setPartsOverride({ gear: 1, flap: 1, spoiler: 0, reverser: 1, spin: 0, lights: { nav: true } });
+    frame();
+    expect(state()).toEqual([1, 1, 0, 1]);
+    expect(misc()[0]).toBe(0);
+    expect(misc()[1] & LIGHT_BITS.landing).toBe(0);
+    layer.setPartsOverride(null);
+    frame();
+    expect(state()[0]).toBeLessThan(1);
+  });
+
+  it('writes the frame its drivers arrive, so a fan spooled down while the plan rests ends still and the map stops drawing', () => {
+    const clock = { t: 20_000 };
+    const tracker = createAttitudeTracker();
+    const taxiing = aircraft('f:a', { altM: 0, onGround: true, gsMs: 8, phase: 'taxiIn' });
+    tracker.update('f:a', taxiing, { nowMs: clock.t - 1000, fieldElevationM: FIELD });
+    const parked = { ...taxiing, gsMs: 0, phase: 'parked' };
+    const attitude = tracker.update('f:a', parked, { nowMs: clock.t, fieldElevationM: FIELD });
+    expect(attitude.drivers.targets.spin).toBe(0);
+    expect(attitude.drivers.values.spin).toBeGreaterThan(0.9);
+    const plan = planInstances([parked], [], { zoom: 18, minZoom: 14, originLngLat: ARP,
+      attitudes: new Map([['f:a', attitude]]) });
+    const { layer, frame, map, answer } = setup({ list: [], loaded: ['A320:l1'], now: () => clock.t });
+    answer.plan = plan;
+    answer.revision += 1;
+    frame();
+    const l1 = meshesOf(layer).find(mesh => mesh.name === 'A320');
+    const misc = () => [...l1.geometry.getAttribute('occMisc').array.slice(0, 4)];
+    expect(misc()[0]).toBeGreaterThan(0);
+    // The spool-down at 60 fps over the plan that rests, past its 15 s: the last frame writes the fan still.
+    for (let step = 0; step < 20 * 60; step += 1) {
+      clock.t += 1000 / 60;
+      frame();
+    }
+    expect(misc()[0]).toBe(0);
+    expect([...l1.geometry.getAttribute('occState').array.slice(0, 4)]).toEqual([1, 0, 0, 0]);
+    // At rest nothing asks the map to draw again.
+    const repaints = map.triggerRepaint.mock.calls.length;
+    clock.t += 1000;
+    frame();
+    frame();
+    expect(map.triggerRepaint.mock.calls.length).toBe(repaints);
+  });
+
+  it('shows the hero\'s own lights as flares in its frame instead of the estimated lamps, and by night pools of light', () => {
+    const clock = { t: 50_000 };
+    const [lon, lat] = destinationPoint(ARP, 45, 300);
+    const tracker = createAttitudeTracker();
+    const taxiing = { id: 'f:d', altM: 0, onGround: true, gsMs: 8, trackDeg: 0, phase: 'taxiOut' };
+    const attitude = tracker.update('f:d', taxiing, { nowMs: clock.t, fieldElevationM: FIELD });
+    const detail = { key: 'd', id: 'f:d', code: 'A320', spec: A320, livery: LIVERIES.UAL, registration: 'N2', lon, lat,
+      headingDeg: 0, heightM: 0, pitchDeg: 0, bankDeg: 0, gsMs: 8, lights: attitude.lights, gearDown: true,
+      drivers: attitude.drivers, onStand: false };
+    const { layer, frame } = setup({ list: [], detail, loaded: ['A320:l2'], now: () => clock.t,
+      loadImage: () => new Promise(() => {}), getSun: () => ({ altitudeDeg: -30, azimuthDeg: 0 }) });
+    frame();
+    frame();
+    const stats = layer.stats();
+    expect(stats.detail).toMatchObject({ level: 'l2', heroTriangles: MODELS['A320:l2'].triangles,
+      parts: MODELS['A320:l2'].extras.parts.length });
+    expect(stats.heroTriangles).toBe(MODELS['A320:l2'].triangles);
+    const hero = layer._detailScene?.() ?? null;
+    expect(hero === null || hero.isScene === true).toBe(true);
+    // Taxiing by night: the taxi lamps throw a pool ahead.
+    expect(stats.pools).toBeGreaterThan(0);
+    // Its own flares are counted, and drawn: one draw call of the hero's, gone with its lights off.
+    expect(stats.flares).toBeGreaterThan(3);
+    layer.setPartsOverride({ gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 0, lights: {} });
+    frame();
+    const dark = layer.stats();
+    expect(dark.detail.drawCalls).toBe(stats.detail.drawCalls - 1);
+    expect(dark.drawCalls).toBeLessThan(stats.drawCalls);
   });
 });

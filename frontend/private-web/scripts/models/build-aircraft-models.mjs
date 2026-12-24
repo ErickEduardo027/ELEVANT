@@ -1,558 +1,461 @@
 #!/usr/bin/env node
-// Builds the 3D aircraft models of the OCC maps (plan M5) from GPL models published on GitHub, reproducibly:
+// Builds the 3D aircraft models of the OCC maps under the contract v2 (src/features/maps/aircraft/modelContract.js;
+// plan «Modelos 3D v2»), reproducibly, from GPL models of FlightGear published on GitHub:
 //
-//   node scripts/models/build-aircraft-models.mjs <sources-dir> [--only A320,B738] [--out <dir>] [--inspect]
+//   node scripts/models/build-aircraft-models.mjs <sources-dir> [--only A320,B738] [--out <dir>] [--workers n]
+//                                                [--inspect] [--check-determinism] [--check-published]
 //
-// <sources-dir> holds the files of scripts/models/aircraft-sources.json at their `path` (one folder per repository,
-// downloaded from their pinned `url`); the script checks each file's SHA-256 before reading it and stops on any
-// mismatch. For every type of lib/recipes.mjs it reads the base model (glTF 2.0 binary or AC3D), turns it to the app's
-// frame (x right, y toward the nose, z up), drops what the app draws itself or what would z-fight (lines and points,
-// overlapping duplicates, light halos, cabin, decals, the REXO landing gear) and every texture, UV and original
-// material (the livery is the app's shader), adjusts siblings (fuselage plugs in constant-section runs, engines,
-// procedural wingtips), scales it to the dimensions of src/features/maps/aircraft/types.js and lifts it so its wheels
-// would stand on z = 0 (no model keeps its gear: the app adds its procedural gear). It writes per type, in
-// public/models/aircraft/<ICAO>/:
-//   - l2.gltf + l2.bin: the model the map follows (≤ 60 000 triangles, one primitive per class: body, glass, dark);
-//   - l1.gltf + l1.bin: simplified with meshoptimizer (≤ 15 000 triangles, one primitive), for near and parked
-//     aircraft;
-//   - LICENSE (the upstream licence text), NOTICE.md (origin, authors, changes and their date) and SOURCE.md (how to
-//     rebuild it).
-// Both levels are quantized with KHR_mesh_quantization, carry no textures and are .gltf with an external .bin (no
-// GLB, no Draco, meshopt or KTX2: the production CSP stays as it is). manifest.json lists every type.
+// <sources-dir> holds the files pinned in scripts/models/aircraft-sources.json at <owner>__<repo>/<commit>/<path>
+// (fetch-aircraft-sources.mjs --pins scripts/models/aircraft-sources.json downloads or checks them); each file's bytes
+// and SHA-256 are checked before it is read, and nothing from the sources is executed. For each type of
+// lib/recipes.mjs (recipeFor), in public/models/aircraft/<ICAO>/ (or --out):
 //
-// Nothing from the sources is executed: GLB and AC3D are read as data. The output is deterministic.
+//   1. sources and roles of its recipe → pieces in the app's frame (x right, y toward the nose, z up, metres):
+//      `legacy`, the v1 steps on the v1 sources (lib/legacy.mjs: the same geometry as v1); `fg`, FlightGear's
+//      exterior walked as SimGear would (lib/fgsource.mjs);
+//   2. curation (lib/curate.mjs; legacy: v1's drops) and the surface class and zone of every piece (lib/classes.mjs);
+//   3. moving parts and lights (lib/parts.mjs, lib/fglights.mjs; legacy: none, the app draws the gear);
+//   4. the frame of the livery (liveryMaterial.js liveryFrame, measured once) and the cabin's doors (cabinLayouts.js);
+//   5. the levels l2 (only above 20 000 triangles) and l1, with the occlusion baked (lib/levels.mjs, lib/ao.mjs);
+//   6. their GLB files, named by SHA-256 and checked against the contract (lib/glb.mjs);
+//   7. entry.json, LICENSE (the official text of the licence all sources allow), NOTICE.md and SOURCE.md
+//      (lib/notices.mjs, lib/licence.mjs).
+//
+// Then manifest.json is assembled from every folder's entry.json (assemble-manifest.mjs). --inspect prints, per
+// piece, whether it is kept and why, its triangles, part and driver, and writes nothing. --check-determinism builds
+// the types twice in two temporary folders and compares every byte, writing nothing to --out. --check-published builds
+// the types once in a temporary folder and compares every byte with the published folders (public/models/aircraft,
+// and its manifest.json when every type is built): the models in the repository are what the scripts make today.
 
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Document, NodeIO, Primitive } from '@gltf-transform/core';
+import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
-import { quantize } from '@gltf-transform/functions';
-import { MeshoptSimplifier } from 'meshoptimizer';
-import { parseAc3d } from './lib/ac3d.mjs';
-import {
-  SOURCE_FRAMES, bounds, centre, cleanPart, compact, creaseNormals, determinant3, dropDuplicates, extent, findWingtip,
-  insertPlug, mapVertices, mergeParts, resizeNacelles, rotateParts, splitBySide, stretchSpan, triangleCount,
-  weldPositions, wingtipDevice,
-} from './lib/mesh.mjs';
-import { classify } from './lib/classes.mjs';
-import { BASES, RECIPES } from './lib/recipes.mjs';
-import { counted, removed } from './lib/words.mjs';
+import './lib/appModules.mjs';
+import { assembleFolder } from './assemble-manifest.mjs';
+import { defaultAoWorkers } from './lib/ao.mjs';
+import { curationNotes } from './lib/curate.mjs';
+import { readFgModel } from './lib/fgsource.mjs';
+import { writeModelGlb } from './lib/glb.mjs';
+import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib/legacy.mjs';
+import { buildLevels } from './lib/levels.mjs';
+import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
+import { SURFACE, ZONE, piecesBounds, triangleCount } from './lib/model.mjs';
+import { checkPoses } from './lib/poses.mjs';
+import { entrySources, levelChanges, noticeMarkdown, sourceMarkdown } from './lib/notices.mjs';
+import { RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
+import { loadPins, openSources } from './lib/sources.mjs';
+import { decimal, tally } from './lib/words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
 const DEFAULT_OUT = path.join(APP, 'public/models/aircraft');
-const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
-/** The date of the changes recorded in each NOTICE (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
-export const CHANGE_DATE = '2026-11-27';
-export const LIMITS = Object.freeze({ l2: 60000, l1: 15000, l1MinRatio: 0.2, totalBytes: 25 * 1024 * 1024 });
-const GENERATOR = 'ELEVANT scripts/models/build-aircraft-models.mjs (glTF-Transform 4.5.1, meshoptimizer 1.2.0)';
-const CLASS_COLOURS = Object.freeze({
-  body: [0.9, 0.91, 0.92, 1], glass: [0.1, 0.13, 0.17, 1], dark: [0.24, 0.25, 0.27, 1],
-});
-const CLASSES = Object.keys(CLASS_COLOURS);
-// The clearance of the lowest part (a nacelle, or the belly of a rear-engined jet or a high-wing turboprop) over the
-// ground, in metres, by icon category: estimated bounds for a model whose fin is shorter or taller than the type's.
-export const GROUND_CLEARANCE_M = Object.freeze({
-  min: 0.3, max: Object.freeze({ narrow: 0.75, wide2: 1.1, regional: 0.6, turboprop: 0.7 }),
-});
+export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
+/** The date of v1's changes (plan M5), kept in each NOTICE with the changes it made. */
+export const CHANGE_DATE_V1 = '2026-11-27';
+/** The date of the changes of the v2 build (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
+export const CHANGE_DATE = '2026-12-19';
 
-const { AIRCRAFT_TYPES } = await import(pathToFileURL(path.join(APP, 'src/features/maps/aircraft/types.js')).href);
+const aircraft = path.join(APP, 'src/features/maps/aircraft');
+const { AIRCRAFT_TYPES } = await import(pathToFileURL(path.join(aircraft, 'types.js')).href);
+const { liveryFrame } = await import(pathToFileURL(path.join(aircraft, 'liveryMaterial.js')).href);
+const { cabinDoorsInFrame, cabinLayoutFor } = await import(pathToFileURL(path.join(aircraft, 'cabinLayouts.js')).href);
+const {
+  ENTRY_FILE, MANIFEST_SCHEMA, MODEL_TYPE_ORDER, SPIN_KINDS, frameFromLivery, validateEntry, validateModelExtras,
+} = await import(pathToFileURL(path.join(aircraft, 'modelContract.js')).href);
 
-const sha256 = buffer => createHash('sha256').update(buffer).digest('hex');
+const SURFACE_NAMES = Object.fromEntries(Object.entries(SURFACE).map(([name, code]) => [code, name]));
+const ZONE_NAMES = Object.fromEntries(Object.entries(ZONE).map(([name, code]) => [code, name]));
+const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
-function loadSources(dir) {
-  const list = JSON.parse(fs.readFileSync(SOURCES_FILE, 'utf8'));
-  const byPath = new Map(list.files.map(file => [file.path, file]));
+// ── Pieces ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Positions and triangles of several pieces or v1 parts, one after another.
+function joinGeometry(items, positionsOf, indicesOf) {
+  const positions = new Float32Array(items.reduce((sum, item) => sum + positionsOf(item).length, 0));
+  const index = new Uint32Array(items.reduce((sum, item) => sum + indicesOf(item).length, 0));
+  let v = 0;
+  let t = 0;
+  for (const item of items) {
+    const p = positionsOf(item);
+    const tri = indicesOf(item);
+    positions.set(p, v * 3);
+    for (let i = 0; i < tri.length; i += 1) index[t + i] = tri[i] + v;
+    v += p.length / 3;
+    t += tri.length;
+  }
+  return { positions, index };
+}
+
+// A legacy recipe: v1's steps, then the pieces.
+async function legacyModel(recipe, spec, sources, io) {
+  const source = recipe.sources[0];
+  const log = [];
+  const raw = await loadLegacyBase(io, sources, source, log);
+  const sourceTriangles = raw.reduce((sum, part) => sum + part.tri.length / 3, 0);
+  const cleaned = cleanupLegacy(raw, recipe.legacy.drop, log);
+  const baseSpec = AIRCRAFT_TYPES[recipe.base];
+  if (!baseSpec) throw new Error(`${recipe.icao}: its base ${recipe.base} has no row in types.js`);
+  const { groundM } = adjustLegacy(recipe.icao, cleaned.parts, { recipe: recipe.legacy, spec, baseSpec }, log);
+  const rows = cleaned.parts;
   return {
-    list,
-    read(relative) {
-      const entry = byPath.get(relative);
-      if (!entry) throw new Error(`${relative} is not in aircraft-sources.json`);
-      const buffer = fs.readFileSync(path.join(dir, relative));
-      const digest = sha256(buffer);
-      if (digest !== entry.sha256) throw new Error(`${relative}: SHA-256 ${digest} is not the pinned ${entry.sha256}`);
-      return { buffer, entry };
-    },
-    entry: relative => byPath.get(relative),
+    log, groundM, parts: [], lights: [],
+    counts: { sourcePieces: raw.length, keptPieces: rows.length, sourceTriangles },
+    dropped: [...cleaned.dropped.map(name => ({ name, reason: 'recipe:drop' })),
+      ...cleaned.duplicates.map(d => ({ name: d.name ?? 'duplicate', reason: 'mesh:duplicate', triangles: d.triangles }))],
+    makePieces: fuselage => legacyPieces(rows, { source: `${source.repo}/${source.model}`, fuselage }),
+    positionsOf: () => joinGeometry(rows, part => part.pos, part => part.tri),
   };
 }
 
-// ── Reading ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-async function readGlbParts(io, buffer, log) {
-  const doc = await io.readBinary(new Uint8Array(buffer));
-  const parts = [];
-  let lines = 0;
-  for (const node of doc.getRoot().listNodes()) {
-    const mesh = node.getMesh();
-    if (!mesh) continue;
-    const m = node.getWorldMatrix(); // column-major
-    const rows = [[m[0], m[4], m[8]], [m[1], m[5], m[9]], [m[2], m[6], m[10]]];
-    const flip = determinant3(rows) < 0;
-    for (const prim of mesh.listPrimitives()) {
-      if (prim.getMode() !== Primitive.Mode.TRIANGLES) {
-        lines += 1;
-        continue;
-      }
-      const position = prim.getAttribute('POSITION');
-      const count = position.getCount();
-      const pos = new Float64Array(count * 3);
-      const el = [0, 0, 0];
-      for (let i = 0; i < count; i += 1) {
-        position.getElement(i, el);
-        pos[i * 3] = m[0] * el[0] + m[4] * el[1] + m[8] * el[2] + m[12];
-        pos[i * 3 + 1] = m[1] * el[0] + m[5] * el[1] + m[9] * el[2] + m[13];
-        pos[i * 3 + 2] = m[2] * el[0] + m[6] * el[1] + m[10] * el[2] + m[14];
-      }
-      const indices = prim.getIndices();
-      const tri = indices ? Uint32Array.from(indices.getArray()) : Uint32Array.from({ length: count }, (_, i) => i);
-      if (flip) for (let t = 0; t < tri.length; t += 3) [tri[t + 1], tri[t + 2]] = [tri[t + 2], tri[t + 1]];
-      const material = prim.getMaterial()?.getName() ?? '';
-      const name = node.getName() && node.getName() !== 'rootNode' ? node.getName() : mesh.getName() || node.getName();
-      const cls = classify(name, mesh.getName(), material);
-      parts.push({ name, mesh: mesh.getName(), material, cls, crease: 35, pos, tri });
-    }
-  }
-  if (lines > 0) log.push(`${removed(lines, 'primitiva de líneas o puntos', 'primitivas de líneas o puntos')}.`);
-  return parts;
-}
-
-function readAcParts(buffer) {
-  const { parts } = parseAc3d(buffer.toString('latin1'));
-  return parts.map(part => ({ ...part, mesh: part.path, cls: classify(part.name, part.material) }));
-}
-
-async function loadBase(io, sources, baseKey, log) {
-  const base = BASES[baseKey];
-  const { buffer } = sources.read(base.source);
-  const parts = base.source.endsWith('.ac') ? readAcParts(buffer) : await readGlbParts(io, buffer, log);
-  rotateParts(parts, SOURCE_FRAMES[base.frame]);
-  // Some bases sit off their own origin (the A330s): centre them on the span and the length, the lowest point on z = 0.
-  const box = bounds(parts);
-  const [cx, cy] = centre(box);
-  mapVertices(parts, (x, y, z) => [x - cx, y - cy, z - box.min[2]]);
-  log.push(`Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «${base.frame}».`);
-  log.push('Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.');
-  return parts;
-}
-
-// ── Processing ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const round = (value, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
-const fmt = value => round(value).toLocaleString('es', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-function cleanup(parts, base, log) {
-  let kept = parts.map(part => cleanPart(part)).flatMap(part => splitBySide(part)).filter(part => part.tri.length > 0);
-  const drop = base.drop ?? [];
-  const droppedNames = [];
-  let droppedTris = 0;
-  kept = kept.filter(part => {
-    const hit = drop.some(rule => rule.test(part.name) || rule.test(part.mesh ?? ''));
-    if (hit) {
-      droppedNames.push(part.name);
-      droppedTris += part.tri.length / 3;
-    }
-    return !hit;
+// A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
+// with the app's gear, the lowest point 0.3 m above it) on the ground.
+function fgModel(recipe, spec, sources) {
+  const read = readFgModel(recipe, sources);
+  if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
+  const kept = read.pieces.filter(piece => piece.keep !== false);
+  const box = piecesBounds(kept);
+  const isGear = piece => piece.surface === SURFACE.tyre || piece.surface === SURFACE.gear;
+  const wheels = kept.filter(isGear);
+  const groundZ = recipe.gear === 'model' && wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3;
+  const offset = [-(box.min[0] + box.max[0]) / 2, -(box.min[1] + box.max[1]) / 2, -groundZ];
+  const move = ([x, y, z]) => [x + offset[0], y + offset[1], z + offset[2]];
+  const pieces = kept.map(piece => {
+    const p = Float32Array.from(piece.positions);
+    for (let i = 0; i < p.length; i += 3) p.set(move([p[i], p[i + 1], p[i + 2]]), i);
+    return { ...piece, positions: p };
   });
-  if (droppedNames.length > 0) {
-    const unique = [...new Set(droppedNames)].sort();
-    log.push(`${removed(unique.length, 'pieza', 'piezas')} (${counted(droppedTris, 'triángulo', 'triángulos')}): `
-      + `${unique.join(', ')}.`);
-  }
-  const dups = dropDuplicates(kept);
-  if (dups.dropped.length > 0) {
-    const tris = dups.dropped.reduce((sum, d) => sum + d.triangles, 0);
-    log.push(`${removed(dups.dropped.length, 'pieza duplicada superpuesta', 'piezas duplicadas superpuestas')} `
-      + `(${counted(tris, 'triángulo', 'triángulos')}).`);
-  }
-  return dups.parts;
+  const parts = read.parts.map(part => (part.driver === 'spin'
+    ? { ...part, pivot: move(part.pivot).map(v => round(v, 6)) }
+    : { ...part, chain: part.chain.map(step => ({ ...step, pivot: move(step.pivot).map(v => round(v, 6)) })) }));
+  const lights = read.lights.map(light => ({ ...light, pos: move(light.pos).map(v => round(v, 3)) }));
+  const body = pieces.filter(piece => !isGear(piece));
+  // The poses of the parts (gear up inside the airframe, flaps near their hinges, nothing flung away) are reported,
+  // not fatal: some sources move struts with animations the contract cannot hold (locked-track).
+  const poses = parts.length > 0 ? checkPoses(pieces, parts) : { errors: [] };
+  return {
+    warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
+    ridden: read.report.ridden ?? [],
+    log: curationNotes({ stats: read.curation.stats }), parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
+    counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
+    dropped: read.pieces.filter(piece => piece.keep === false)
+      .map(piece => ({ name: piece.path, reason: piece.reason, triangles: piece.indices.length / 3 })),
+    makePieces: () => pieces,
+    positionsOf: () => joinGeometry(body, piece => piece.positions, piece => piece.indices),
+  };
 }
 
-function processType(icao, parts, log) {
-  const recipe = RECIPES[icao];
-  const spec = AIRCRAFT_TYPES[icao];
-  const baseSpec = AIRCRAFT_TYPES[recipe.base];
-  if (!spec || !baseSpec) throw new Error(`${icao}: no row in types.js`);
-  const ext0 = extent(bounds(parts));
-  const kBase = baseSpec.lengthM / ext0[1];
-  mapVertices(parts, (x, y, z) => [x * kBase, y * kBase, z * kBase]);
-  log.push(`Escalado ×${kBase.toFixed(4)} a la longitud del ${recipe.base} (${fmt(baseSpec.lengthM)} m).`);
-
-  // Fuselage plugs, aft run first so the stations of the forward one (from the nose) stay put. The forward run lies
-  // ahead of the wing, every other one behind it.
-  if (recipe.plugs) {
-    const total = spec.lengthM - baseSpec.lengthM;
-    const band = (spec.fuselageDiaM / 2) * 1.2;
-    const forward = Math.min(...recipe.plugs.map(([fromM]) => fromM));
-    for (const [fromM, toM, share] of [...recipe.plugs].sort((a, b) => b[0] - a[0])) {
-      const deltaM = total * share;
-      const margin = 0.25;
-      const run = { fromM: fromM + margin, toM: toM - margin, deltaM, bandHalfWidth: band,
-        wing: fromM === forward ? 'behind' : 'ahead' };
-      const { sheared } = insertPlug(parts, run);
-      if (sheared > 0) console.warn(`${icao}: plug ${fromM}–${toM} m shears ${sheared} triangles`);
-      log.push(`${deltaM >= 0 ? 'Insertado un tramo' : 'Retirado un tramo'} de fuselaje de ${fmt(Math.abs(deltaM))} m `
-        + `entre ${fmt(run.fromM)} y ${fmt(run.toM)} m desde la nariz (sección constante; reparto estimado).`);
-    }
-  }
-
-  // The span: brought to the type's (or to the wing before its wingtip devices) outside the fuselage.
-  const tips = recipe.tips;
-  const spanTarget = tips?.spanBeforeM ?? (tips ? null : spec.spanM);
-  if (spanTarget) {
-    const span = extent(bounds(parts))[0];
-    const factor = spanTarget / span;
-    if (Math.abs(factor - 1) > 0.012) {
-      const r0 = (spec.fuselageDiaM / 2) * 1.1;
-      stretchSpan(parts, r0, (spanTarget / 2 - r0) / (span / 2 - r0));
-      log.push(`Envergadura llevada de ${fmt(span)} a ${fmt(spanTarget)} m fuera del fuselaje (alas, motores y `
-        + 'estabilizador).');
-    }
-  }
-
-  if (recipe.nacelles) {
-    const records = resizeNacelles(parts, recipe.nacelles);
-    for (const rec of records) {
-      const sideName = rec.side < 0 ? 'izquierda' : 'derecha';
-      log.push(`Góndola ${sideName} de Ø ${fmt(rec.fromDiameterM)} a Ø ${fmt(rec.toDiameterM)} m y alargada `
-        + `×${recipe.nacelles.lengthen} (${counted(rec.members.length, 'pieza', 'piezas')}; forma estimada).`);
-    }
-  }
-
-  if (tips) {
-    const span = extent(bounds(parts))[0];
-    const reachM = (spec.spanM - span) / 2;
-    if (reachM > 0.05) {
-      for (const side of [-1, 1]) {
-        const tip = findWingtip(parts, side);
-        parts.push(wingtipDevice(tip, side, { ...tips, reachM, name: `${tips.kind}.${side < 0 ? 'L' : 'R'}` }));
-      }
-      const added = tips.kind === 'sharklet'
-        ? 'Añadidos sharklets procedurales' : 'Añadidas puntas inclinadas procedurales';
-      log.push(`${added} (forma estimada): envergadura de ${fmt(span)} a ${fmt(spec.spanM)} m.`);
-    }
-  }
-
-  // Centre on the span and the length and lift the model so the gear the app draws stands on z = 0: the fin's top at
-  // the type's height, unless that leaves the lowest part (a nacelle, or the belly) implausibly high or low for its
-  // category; then the clearance is clamped and the fin ends below or above the published height.
-  const box = bounds(parts);
-  const [cx, cy] = centre(box);
-  const lift = spec.heightM - (box.max[2] - box.min[2]);
-  const groundM = Math.min(GROUND_CLEARANCE_M.max[spec.iconCategory] ?? 0.75, Math.max(GROUND_CLEARANCE_M.min, lift));
-  mapVertices(parts, (x, y, z) => [x - cx, y - cy, z - box.min[2] + groundM]);
-  const finM = box.max[2] - box.min[2] + groundM;
-  log.push(`Centrado en la envergadura y la longitud y elevado: la parte más baja queda a ${fmt(groundM)} m del suelo `
-    + `(z = 0) y la deriva a ${fmt(finM)} m (${fmt(spec.heightM)} m publicados); el tren lo dibuja la app (est.).`);
-  return { groundM };
+// How many items of a list fall under each key, in the order the keys first appear.
+function tallyBy(items, keyOf) {
+  const counts = {};
+  for (const item of items) counts[keyOf(item)] = (counts[keyOf(item)] ?? 0) + 1;
+  return counts;
 }
 
-// ── Writing ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// ── Inspection ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function writePrimitive(doc, buffer, mesh, materials, cls, { pos, nor, tri }) {
-  const vertexCount = pos.length / 3;
-  const index = vertexCount < 65536 ? Uint16Array.from(tri) : Uint32Array.from(tri);
-  const prim = doc.createPrimitive()
-    .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(pos).setBuffer(buffer))
-    .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(nor).setBuffer(buffer))
-    .setIndices(doc.createAccessor().setType('SCALAR').setArray(index).setBuffer(buffer))
-    .setMaterial(materials[cls]);
-  mesh.addPrimitive(prim);
-}
-
-async function writeLevel(io, file, icao, licence, groups) {
-  const doc = new Document();
-  doc.getRoot().getAsset().generator = GENERATOR;
-  doc.getRoot().getAsset().copyright = `${licence}; véanse LICENSE y NOTICE.md en esta carpeta`;
-  const buffer = doc.createBuffer('buffer').setURI(`${path.basename(file, '.gltf')}.bin`);
-  const materials = Object.fromEntries(CLASSES.map(cls => [cls, doc.createMaterial(cls)
-    .setBaseColorFactor(CLASS_COLOURS[cls]).setMetallicFactor(0).setRoughnessFactor(0.7).setDoubleSided(true)]));
-  const mesh = doc.createMesh(icao);
-  for (const [cls, geometry] of groups) writePrimitive(doc, buffer, mesh, materials, cls, geometry);
-  const node = doc.createNode(icao).setMesh(mesh);
-  doc.getRoot().setDefaultScene(doc.createScene(icao).addChild(node));
-  for (const material of doc.getRoot().listMaterials()) {
-    if (!mesh.listPrimitives().some(p => p.getMaterial() === material)) material.dispose();
+function inspectTable(icao, pieces, dropped, parts) {
+  const driverOf = new Map(parts.map(part => [part.id, part.driver]));
+  const lines = [`== ${icao}: ${pieces.length} pieces kept (${triangleCount(pieces)} triangles), ${dropped.length} dropped`];
+  lines.push(`${'piece'.padEnd(40)} ${'why'.padEnd(20)} ${'tris'.padStart(7)} part driver   surface zone`);
+  for (const piece of [...pieces].sort((a, b) => a.path.localeCompare(b.path))) {
+    lines.push(`${piece.path.slice(-40).padEnd(40)} ${'kept'.padEnd(20)} ${String(piece.indices.length / 3).padStart(7)} `
+      + `${String(piece.part).padStart(4)} ${(driverOf.get(piece.part) ?? '-').padEnd(8)} `
+      + `${SURFACE_NAMES[piece.surface].padEnd(7)} ${ZONE_NAMES[piece.zone]}`);
   }
-  await doc.transform(quantize({ quantizePosition: 14, quantizeNormal: 8 }));
-  await io.write(file, doc);
-  return fs.readdirSync(path.dirname(file)).filter(name => name.startsWith(path.basename(file, '.gltf')));
-}
-
-function simplifyL1(parts, log) {
-  const merged = mergeParts(parts);
-  const welded = weldPositions(merged.pos, merged.tri, 1e-4);
-  const triangles = welded.tri.length / 3;
-  const floor = Math.ceil(triangles * LIMITS.l1MinRatio);
-  const target = Math.max(floor, Math.min(LIMITS.l1 - 600, Math.round(triangles * 0.55)));
-  let result = welded.tri;
-  let error = 0;
-  for (const targetError of [0.004, 0.01, 0.02, 0.04]) {
-    [result, error] = MeshoptSimplifier.simplify(welded.tri, welded.pos, 3, target * 3, targetError, []);
-    if (result.length / 3 <= LIMITS.l1) break;
+  for (const item of [...dropped].sort((a, b) => a.name.localeCompare(b.name))) {
+    lines.push(`${item.name.slice(-40).padEnd(40)} ${String(item.reason).slice(0, 20).padEnd(20)} `
+      + `${String(item.triangles ?? '').padStart(7)}`);
   }
-  const kept = compact(welded.pos, result);
-  const geometry = creaseNormals(kept.pos, kept.tri, 35);
-  const kept3 = geometry.tri.length / 3;
-  log.push(`L1 simplificado con meshoptimizer de ${triangles} a ${kept3} triángulos (ratio `
-    + `${(kept3 / triangles).toFixed(2)}, error relativo ${error.toFixed(4)}), en una primitiva.`);
-  return geometry;
-}
-
-function l2Groups(parts) {
-  const groups = [];
-  for (const cls of CLASSES) {
-    const members = parts.filter(part => part.cls === cls);
-    if (members.length === 0) continue;
-    // Normals per part, with the part's crease angle, then merged.
-    const pieces = members.map(part => creaseNormals(part.pos, part.tri, part.crease ?? 35));
-    const vertexCount = pieces.reduce((sum, p) => sum + p.pos.length / 3, 0);
-    const pos = new Float32Array(vertexCount * 3);
-    const nor = new Float32Array(vertexCount * 3);
-    const tri = new Uint32Array(pieces.reduce((sum, p) => sum + p.tri.length, 0));
-    let v = 0;
-    let t = 0;
-    for (const piece of pieces) {
-      pos.set(piece.pos, v * 3);
-      nor.set(piece.nor, v * 3);
-      for (let i = 0; i < piece.tri.length; i += 1) tri[t + i] = piece.tri[i] + v;
-      v += piece.pos.length / 3;
-      t += piece.tri.length;
-    }
-    groups.push([cls, { pos, nor, tri }]);
-  }
-  return groups;
-}
-
-function fileRecord(dir, name) {
-  const buffer = fs.readFileSync(path.join(dir, name));
-  return { file: name, bytes: buffer.length, sha256: sha256(buffer) };
-}
-
-// ── Notices ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const SEPARATOR = `\n\n${'-'.repeat(70)}\n\n`;
-
-function licenceText(sources, base) {
-  const texts = base.licenceFiles.map(file => sources.read(file).buffer
-    .toString(/atr72/.test(file) ? 'latin1' : 'utf8').replace(/\r\n/g, '\n').trimEnd());
-  return `${texts.join(SEPARATOR)}\n`;
-}
-
-// A source file's path inside its repository, and a link to a GitHub repository (or the text as it is).
-const inRepo = entry => entry.path.split('/').slice(1).join('/');
-const repoLink = name => (/^[\w.-]+\/[\w.-]+$/.test(name) ? `[${name}](https://github.com/${name})` : name);
-
-function noticeText(icao, sources, base, recipe, log) {
-  const spec = AIRCRAFT_TYPES[icao];
-  const model = sources.entry(base.source);
-  const name = recipe.name ?? base.describe;
-  const licences = base.licenceFiles.map(file => `\`${inRepo(sources.entry(file))}\` de ${sources.entry(file).repo}`);
-  const size = [spec.lengthM, spec.spanM, spec.heightM].map(fmt).join(' × ');
-  const lines = [
-    `# ${icao}: aviso de origen, licencia y cambios`,
-    '',
-    `Modelo 3D del ${icao} (${name}) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de un modelo `
-      + `publicado con licencia ${base.licence} y se distribuye con la misma licencia: el texto completo está en `
-      + '`LICENSE`.',
-    recipe.base !== icao
-      ? `Es un **hermano ajustado**: se construye a partir del modelo del ${base.describe} y no es un modelo propio `
-        + `del ${icao}.`
-      : `Se construye a partir del modelo del ${base.describe}.`,
-    '',
-    '## Origen',
-    '',
-    `- Archivo: \`${inRepo(model)}\` del repositorio ${repoLink(model.repo)} en el commit \`${model.commit}\`.`,
-    `- URL fijada: ${model.url}`,
-    `- SHA-256 del original: \`${model.sha256}\`.`,
-    `- Autoría: ${base.credit}.`,
-    `- Procedencia aguas arriba: ${repoLink(base.upstream)}.`,
-    ...(base.upstreamNote ? [`- Nota: ${base.upstreamNote}.`] : []),
-    `- Licencia: ${base.licence}, según ${licences.join(' y ')}.`,
-    '',
-    `## Cambios (${CHANGE_DATE}, ELEVANT / AVIAM)`,
-    '',
-    'Hechos con `frontend/private-web/scripts/models/build-aircraft-models.mjs`; las medidas de destino son las de '
-      + `\`src/features/maps/aircraft/types.js\` (${size} m).`,
-    '',
-    ...log.map(item => `- ${item}`),
-    '',
-    '## Marcas',
-    '',
-    'Los nombres de fabricantes y de tipos de avión solo identifican el tipo representado. El modelo no lleva librea, '
-      + 'logotipos ni marcas de ninguna aerolínea ni fabricante.',
-    '',
-  ];
   return lines.join('\n');
 }
 
-// What the map's «Créditos y licencias» shows for a type (ui/MapCreditsDialog.jsx): the model it derives from, its
-// authors, the repository and commit it was taken from (with links), and where the model came from before that.
-function creditOf(sources, base) {
-  const model = sources.entry(base.source);
-  const repoUrl = /^[\w.-]+\/[\w.-]+$/.test(model.repo) ? `https://github.com/${model.repo}` : null;
-  return {
-    baseName: base.describe,
-    authors: base.credit,
-    repository: model.repo,
-    repositoryUrl: repoUrl,
-    commit: model.commit,
-    sourceUrl: repoUrl === null ? model.url : `${repoUrl}/blob/${model.commit}/${inRepo(model)}`,
-    upstream: base.upstream,
-    upstreamUrl: /^[\w.-]+\/[\w.-]+$/.test(base.upstream) ? `https://github.com/${base.upstream}` : null,
-    ...(base.upstreamNote ? { note: base.upstreamNote } : {}),
-  };
+// ── One type ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// The sources as the notices take them: every pinned file of the source's repository that the build read or that the
+// recipe lists, with its bytes and SHA-256.
+function noticeSources(recipe, sources) {
+  return recipe.sources.map(source => {
+    const listed = new Set(source.files ?? []);
+    for (const pin of sources.used.values()) if (pin.repo === source.repo) listed.add(pin.path);
+    const files = [...listed].sort().map(file => {
+      const pin = sources.pin(source.repo, file);
+      return { path: file, bytes: pin.bytes, sha256: pin.sha256 };
+    });
+    return {
+      role: source.role, repository: source.repo, commit: sources.commitOf(source.repo), files,
+      licence: source.licence, ...(source.licenceEvidence ? { licenceEvidence: source.licenceEvidence } : {}),
+      ...(source.licenceNote ? { licenceNote: source.licenceNote } : {}),
+      authors: source.authors, upstream: source.upstream ?? null,
+    };
+  });
 }
 
-function sourceText(icao, sources, base) {
-  const files = [base.source, ...base.licenceFiles, base.readme].filter(Boolean).map(file => sources.entry(file));
+/** What the app draws for a model that does not come from its sources (NOTICE.md). */
+function generatedBy(recipe, parts) {
   return [
-    `# ${icao}: cómo reconstruir este modelo`,
-    '',
-    'La forma preferida de modificar esta obra es el modelo original de su repositorio, más el script que la procesa. '
-      + 'Los dos son públicos:',
-    '',
-    ...files.map(file => `- [\`${file.path}\`](${file.url}) (${file.bytes} bytes, SHA-256 \`${file.sha256}\`)`),
-    '- `frontend/private-web/scripts/models/build-aircraft-models.mjs`, con `lib/` y `aircraft-sources.json` (en el '
-      + 'repositorio de ELEVANT).',
-    '',
-    '## Pasos',
-    '',
-    '1. Descarga cada archivo de la lista anterior desde su URL a `<fuentes>/<ruta>` (la ruta de la lista).',
-    '2. Desde `frontend/private-web`, instala las dependencias con `npm ci`.',
-    `3. Ejecuta \`node scripts/models/build-aircraft-models.mjs <fuentes> --only ${icao}\`.`,
-    '',
-    'El script comprueba el SHA-256 de cada archivo antes de usarlo y escribe `l2.gltf`, `l2.bin`, `l1.gltf`, '
-      + `\`l1.bin\`, \`LICENSE\`, \`NOTICE.md\` y este archivo en \`public/models/aircraft/${icao}/\`. El resultado es `
-      + 'determinista: con las mismas fuentes salen los mismos bytes.',
-    '',
-  ].join('\n');
+    ...(recipe.gear === 'app' ? ['El tren de aterrizaje: lo dibuja la app (procedural), apoyado en z = 0.'] : []),
+    'La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo '
+      + 'no trae texturas.',
+    'Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos '
+      + 'públicos de planificación de aeropuertos o estimadas.',
+    ...(parts.length === 0 ? ['Las partes móviles (tren, flaps, spoilers, reversas, fans) no se animan.'] : []),
+  ];
+}
+
+/**
+ * Build one type into `dir` (emptied first) from `pins` (lib/sources.mjs) under `sourcesDir`, by its recipe
+ * (recipeFor by default). Returns `{ entry, summary }`; with `inspect`, prints the table of pieces and returns null
+ * without writing.
+ */
+export async function buildType(icao, { sourcesDir, pins, io, dir, workers = defaultAoWorkers(), inspect = false,
+  log = console.log, recipe = recipeFor(icao) }) {
+  if (!MODEL_TYPE_ORDER.includes(icao)) throw new Error(`${icao}: not a type of the contract (MODEL_TYPE_ORDER)`);
+  const spec = AIRCRAFT_TYPES[icao];
+  if (!spec) throw new Error(`${icao}: no row in types.js`);
+  const sources = openSources(sourcesDir, pins);
+  const readStarted = performance.now();
+  const model = recipe.kind === 'legacy' ? await legacyModel(recipe, spec, sources, io) : fgModel(recipe, spec, sources);
+
+  // The frame of the livery, measured on the body (no gear), and the cabin's doors in it.
+  const { positions, index } = model.positionsOf();
+  const frame = frameFromLivery(liveryFrame(positions, spec, index));
+  const doors = cabinDoorsInFrame(cabinLayoutFor(icao), frame.fuselage, { lengthM: spec.lengthM })
+    .filter(door => door.yM > frame.fuselage.tailYM && door.yM < frame.fuselage.noseYM);
+  const pieces = model.makePieces(frame.fuselage);
+  const readMs = Math.round(performance.now() - readStarted);
+  for (const warning of model.warnings ?? []) log(`${icao}: aviso: ${warning}`);
+  if (inspect) {
+    log(inspectTable(icao, pieces, model.dropped, model.parts));
+    return null;
+  }
+
+  const extrasOf = level => ({
+    schema: MANIFEST_SCHEMA, type: icao, level, frame, parts: model.parts, lights: model.lights,
+    cabin: { source: 'tabla', doors },
+  });
+  const probe = extrasOf('l2');
+  const extrasErrors = validateModelExtras(probe, { type: icao, level: 'l2' });
+  if (extrasErrors.length > 0) throw new Error(`${icao}: asset.extras.occ breaks the contract: ${extrasErrors.join('; ')}`);
+  const extrasBytes = Math.ceil(Buffer.byteLength(JSON.stringify(probe)) / 1024) * 1024 + 1024;
+  const box = piecesBounds(pieces);
+  const levels = await buildLevels(pieces, {
+    fuselageDiameterM: spec.fuselageDiaM, lengthM: box.max[1] - box.min[1], workers, extrasBytes,
+  });
+  // Times and counts for the log only (never in the files, which stay deterministic).
+  const seconds = ms => `${(ms / 1000).toFixed(1)} s`;
+  const byDriver = Object.entries(tallyBy(model.parts, part => part.driver)).map(([d, n]) => `${d} ${n}`).join(', ');
+  log(`${icao}: tiempos: fuentes, curado y partes ${seconds(readMs)}; héroe ${seconds(levels.timings.heroMs)}; oclusión `
+    + `${seconds(levels.timings.aoMs)}; l1 ${seconds(levels.timings.l1Ms)}. Partes por driver: ${byDriver || 'ninguna'}`);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const files = {};
+  for (const [level, mesh] of [['l1', levels.l1], ['l2', levels.l2]]) {
+    if (!mesh) continue;
+    const written = await writeModelGlb({ ...mesh, extras: extrasOf(level) });
+    fs.writeFileSync(path.join(dir, written.name), written.bytes);
+    files[level] = {
+      file: written.name, bytes: written.stats.bytes, sha256: written.sha256, triangles: written.stats.triangles,
+      vertices: written.stats.vertices, ...(level === 'l2' ? { primitives: written.stats.primitives } : {}),
+    };
+  }
+
+  const notice = noticeSources(recipe, sources);
+  const licence = effectiveLicence(notice);
+  const v2Changes = [
+    'Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, '
+      + 'vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.',
+    'Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con '
+      + `${tally(doors.length, 'puerta', 'puertas')} de la cabina.`,
+    ...(model.parts.length > 0
+      ? [`${tally(model.parts.length, 'parte móvil', 'partes móviles')} con su cadena de giros y traslaciones en t.`]
+      : []),
+    // Modelos 3D v2 (PR 4): the pieces the recipe has ride another's part (lib/parts.mjs: recipe.ride).
+    ...((model.ridden ?? []).length > 0
+      ? [`${tally(model.ridden.length, 'pieza', 'piezas')} que FlightGear mueve con locked-track (que las partes no `
+        + 'siguen) se mueven con la parte de otra para plegarse con el tren: '
+        + `${model.ridden.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
+      : []),
+    ...(model.lights.length > 0 ? [`${tally(model.lights.length, 'luz colocada', 'luces colocadas')}.`] : []),
+    ...levelChanges(levels.stats),
+  ];
+  const changes = recipe.kind === 'legacy'
+    ? [...model.log.map(text => ({ date: CHANGE_DATE_V1, text })), ...v2Changes]
+    : [...model.log, ...v2Changes];
+  const dims = {
+    lengthM: round(box.max[1] - box.min[1]), spanM: round(box.max[0] - box.min[0]), heightM: round(box.max[2]),
+  };
+  const entry = {
+    name: recipe.name,
+    proxy: Boolean(recipe.proxy),
+    licence,
+    changeDate: CHANGE_DATE,
+    dims,
+    gear: recipe.gear,
+    parts: model.parts.length,
+    spinParts: model.parts.filter(part => SPIN_KINDS.includes(part.kind)).length,
+    lights: model.lights.length,
+    files,
+    sources: entrySources(notice),
+  };
+  const entryErrors = validateEntry(entry, icao);
+  if (entryErrors.length > 0) throw new Error(`${icao}: entry.json breaks the contract: ${entryErrors.join('; ')}`);
+  fs.writeFileSync(path.join(dir, ENTRY_FILE), `${JSON.stringify(entry, null, 2)}\n`);
+  fs.writeFileSync(path.join(dir, 'LICENSE'), readLicenceText(licence));
+  fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeMarkdown({
+    icao, name: recipe.name, proxy: Boolean(recipe.proxy), proxyNote: recipe.proxyNote, licence,
+    changeDate: CHANGE_DATE, sources: notice, changes, counts: model.counts, generated: generatedBy(recipe, model.parts),
+    files,
+  }));
+  fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceMarkdown({ icao, sources: notice, files }));
+  const summary = `${icao}: ${files.l2 ? `l2 ${files.l2.triangles} △ ${files.l2.bytes} B, ` : 'sin l2, '}`
+    + `l1 ${files.l1.triangles} △ ${files.l1.bytes} B; ${dims.lengthM} × ${dims.spanM} × ${dims.heightM} m; `
+    + `${model.parts.length} partes, ${model.lights.length} luces, ${doors.length} puertas; AO media `
+    + `${levels.stats.hero.ao.mean}; suelo ${decimal(model.groundM, 2)} m`;
+  return { entry, summary };
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function parseArgs(argv) {
-  const args = { sources: null, only: null, out: DEFAULT_OUT, inspect: false };
+  const args = { sources: null, only: null, out: DEFAULT_OUT, inspect: false, determinism: false, workers: undefined };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--only') args.only = argv[++i].split(',').map(code => code.trim().toUpperCase()).filter(Boolean);
     else if (arg === '--out') args.out = path.resolve(argv[++i]);
+    else if (arg === '--workers') args.workers = Number(argv[++i]);
     else if (arg === '--inspect') args.inspect = true;
-    else if (!args.sources) args.sources = path.resolve(arg);
+    else if (arg === '--check-determinism') args.determinism = true;
+    else if (arg === '--check-published') args.published = true;
+    else if (!args.sources && !arg.startsWith('--')) args.sources = path.resolve(arg);
     else throw new Error(`unknown argument ${arg}`);
   }
   if (!args.sources) {
-    throw new Error('usage: build-aircraft-models.mjs <sources-dir> [--only A320,B738] [--out dir] [--inspect]');
+    throw new Error('usage: build-aircraft-models.mjs <sources-dir> [--only A320,B738] [--out dir] [--workers n] '
+      + '[--inspect] [--check-determinism] [--check-published]');
   }
   return args;
 }
 
-function inspect(icao, parts) {
-  console.log(`== ${icao}: ${parts.length} parts, ${triangleCount(parts)} triangles`);
-  for (const part of [...parts].sort((a, b) => a.name.localeCompare(b.name))) {
-    const box = bounds([part]);
-    const corner = values => `[${values.map(v => v.toFixed(1)).join(' ')}]`;
-    console.log(`${part.name.padEnd(28).slice(0, 28)} ${part.cls.padEnd(5)} ${String(part.tri.length / 3).padStart(6)} `
-      + `${corner(box.min)} ${corner(box.max)} ${part.material ?? ''} ${part.mesh && part.mesh !== part.name ? `(mesh ${part.mesh})` : ''}`);
+/** Build `codes` into `out` (one folder each) and assemble its manifest. Returns the summaries. */
+export async function buildAll(codes, { sourcesDir, out, workers, inspect = false, log = console.log }) {
+  const pins = loadPins(SOURCES_FILE);
+  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+  const summaries = [];
+  for (const icao of codes) {
+    const started = Date.now();
+    const built = await buildType(icao, { sourcesDir, pins, io, dir: path.join(out, icao), workers, inspect, log });
+    if (built) {
+      summaries.push(built.summary);
+      log(`${built.summary} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    }
+  }
+  if (!inspect) {
+    const manifest = assembleFolder(out);
+    log(`manifest: ${Object.keys(manifest.aircraft).length} tipos, ${manifest.totalBytes} B `
+      + `(${(manifest.totalBytes / 1024 / 1024).toFixed(2)} MiB)`);
+  }
+  return summaries;
+}
+
+// Every file under `dir`, relative, sorted.
+function listFiles(dir) {
+  const files = [];
+  const walk = (at, prefix) => {
+    for (const name of fs.readdirSync(at).sort()) {
+      const full = path.join(at, name);
+      if (fs.statSync(full).isDirectory()) walk(full, `${prefix}${name}/`);
+      else files.push(`${prefix}${name}`);
+    }
+  };
+  walk(dir, '');
+  return files;
+}
+
+// The differences between the files `files` of two folders (none: []).
+function compareFiles(a, b, files) {
+  const differences = [];
+  for (const file of files) {
+    const [fa, fb] = [path.join(a, file), path.join(b, file)];
+    if (!fs.existsSync(fa) || !fs.existsSync(fb)) differences.push(`${file}: only in one build`);
+    else if (!fs.readFileSync(fa).equals(fs.readFileSync(fb))) differences.push(`${file}: the bytes differ`);
+  }
+  return differences;
+}
+
+/**
+ * Build `codes` once in a temporary folder and compare every file of their folders with `published` (and manifest.json
+ * when `codes` are all the types it lists). Returns the differences (none: []).
+ */
+export async function checkPublished(codes, { sourcesDir, workers, published = DEFAULT_OUT, log = console.log }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'elevant-models-'));
+  try {
+    await buildAll(codes, { sourcesDir, out: root, workers, log });
+    const listed = Object.keys(JSON.parse(fs.readFileSync(path.join(published, 'manifest.json'), 'utf8')).aircraft);
+    const all = listed.length === codes.length && listed.every(code => codes.includes(code));
+    const files = new Set(all ? ['manifest.json'] : []);
+    for (const code of codes) {
+      for (const dir of [root, published]) {
+        if (fs.existsSync(path.join(dir, code))) for (const file of listFiles(path.join(dir, code))) files.add(`${code}/${file}`);
+      }
+    }
+    const differences = compareFiles(root, published, [...files].sort());
+    log(`published: ${files.size} files of ${codes.length} types against ${published}, `
+      + `${differences.length === 0 ? 'identical' : 'DIFFERENT'}`);
+    return differences;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Build `codes` twice in two temporary folders (the second time with another number of occlusion threads) and compare
+ * every byte. Returns the differences (none: []).
+ */
+export async function checkDeterminism(codes, { sourcesDir, workers = defaultAoWorkers(), log = console.log }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'elevant-models-'));
+  const [a, b] = ['a', 'b'].map(name => path.join(root, name));
+  try {
+    await buildAll(codes, { sourcesDir, out: a, workers, log });
+    await buildAll(codes, { sourcesDir, out: b, workers: workers === 1 ? 2 : 1, log });
+    const [listA, listB] = [listFiles(a), listFiles(b)];
+    const differences = compareFiles(a, b, [...new Set([...listA, ...listB])]);
+    const digest = createHash('sha256');
+    for (const file of listA) digest.update(file).update(fs.readFileSync(path.join(a, file)));
+    log(`determinism: ${listA.length} files in ${root}, ${differences.length === 0 ? 'identical' : 'DIFFERENT'} `
+      + `(sha256 ${digest.digest('hex').slice(0, 16)})`);
+    return differences;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const sources = loadSources(args.sources);
-  const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-  await MeshoptSimplifier.ready;
-  const codes = args.only ?? Object.keys(RECIPES);
-  for (const code of codes) if (!RECIPES[code]) throw new Error(`${code}: no recipe`);
-
-  const manifestFile = path.join(args.out, 'manifest.json');
-  const previous = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')).types : {};
-  const types = { ...previous };
-  for (const icao of codes) {
-    const recipe = RECIPES[icao];
-    const base = BASES[recipe.base];
-    const log = [];
-    const raw = await loadBase(io, sources, recipe.base, log);
-    const parts = cleanup(raw, base, log);
-    if (args.inspect) {
-      inspect(icao, parts);
-      continue;
-    }
-    const { groundM } = processType(icao, parts, log);
-    log.push('Normales recalculadas con el ángulo de pliegue de cada pieza; vértices soldados y cuantizados con '
-      + 'KHR_mesh_quantization; materiales unificados en tres clases (cuerpo, vidrio, oscuro) de doble cara.');
-
-    const dir = path.join(args.out, icao);
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
-    const l2 = l2Groups(parts);
-    const l2Triangles = l2.reduce((sum, [, g]) => sum + g.tri.length / 3, 0);
-    if (l2Triangles > LIMITS.l2) throw new Error(`${icao}: L2 has ${l2Triangles} triangles (> ${LIMITS.l2})`);
-    await writeLevel(io, path.join(dir, 'l2.gltf'), icao, base.licence, l2);
-    const l1 = simplifyL1(parts, log);
-    const l1Triangles = l1.tri.length / 3;
-    if (l1Triangles > LIMITS.l1) throw new Error(`${icao}: L1 has ${l1Triangles} triangles (> ${LIMITS.l1})`);
-    await writeLevel(io, path.join(dir, 'l1.gltf'), icao, base.licence, [['body', l1]]);
-
-    fs.writeFileSync(path.join(dir, 'LICENSE'), licenceText(sources, base));
-    fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeText(icao, sources, base, recipe, log));
-    fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceText(icao, sources, base));
-
-    const box = bounds(parts);
-    const size = extent(box);
-    types[icao] = {
-      name: recipe.name ?? base.describe,
-      proxy: recipe.base !== icao,
-      base: recipe.base,
-      licence: base.licence,
-      hasGear: false,
-      files: {
-        l2: ['l2.gltf', 'l2.bin'].map(name => fileRecord(dir, name)),
-        l1: ['l1.gltf', 'l1.bin'].map(name => fileRecord(dir, name)),
-        notices: ['LICENSE', 'NOTICE.md', 'SOURCE.md'],
-      },
-      triangles: { l2: l2Triangles, l1: l1Triangles },
-      dimensionsM: {
-        length: round(size[1]), span: round(size[0]), height: round(box.max[2]), lowest: round(box.min[2]),
-      },
-      groundClearanceM: round(groundM),
-      sources: [base.source, ...base.licenceFiles],
-      credit: creditOf(sources, base),
-      changes: log,
-    };
-    console.log(`${icao}: L2 ${l2Triangles} △, L1 ${l1Triangles} △, ${size.map(v => v.toFixed(2)).join(' × ')} m, `
-      + `suelo ${groundM.toFixed(2)} m`);
+  const codes = args.only ?? MODEL_TYPE_ORDER.filter(code => RECIPE_TYPES.includes(code));
+  for (const code of codes) if (!RECIPE_TYPES.includes(code)) throw new Error(`${code}: no recipe`);
+  if (args.published) {
+    const differences = await checkPublished(codes, { sourcesDir: args.sources, workers: args.workers });
+    for (const difference of differences) console.error(difference);
+    if (differences.length > 0) process.exitCode = 1;
+    return;
   }
-  if (args.inspect) return;
-
-  const ordered = Object.fromEntries(Object.keys(types).sort().map(code => [code, types[code]]));
-  const totalBytes = Object.values(ordered)
-    .reduce((sum, t) => sum + [...t.files.l2, ...t.files.l1].reduce((s, f) => s + f.bytes, 0), 0);
-  if (totalBytes > LIMITS.totalBytes) throw new Error(`models weigh ${totalBytes} bytes (> ${LIMITS.totalBytes})`);
-  const manifest = {
-    description: 'Modelos 3D de aviones de los mapas del OCC (M5). Generado por '
-      + 'scripts/models/build-aircraft-models.mjs: no se edita a mano.',
-    generator: GENERATOR,
-    changeDate: CHANGE_DATE,
-    frame: 'x a la derecha, y hacia la nariz, z arriba, metros; centrado en la envergadura y la longitud; suelo en '
-      + 'z = 0 (sin tren: hasGear false)',
-    format: 'glTF 2.0 (.gltf + .bin), KHR_mesh_quantization, sin texturas',
-    levels: {
-      l2: 'avión seguido, hasta 60 000 triángulos',
-      l1: 'cercanos y estacionados, hasta 15 000 triángulos, una primitiva',
-    },
-    totalBytes,
-    types: ordered,
-  };
-  fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`total ${(totalBytes / 1024 / 1024).toFixed(2)} MB in ${Object.keys(ordered).length} types`);
+  if (args.determinism) {
+    const differences = await checkDeterminism(codes, { sourcesDir: args.sources, workers: args.workers });
+    for (const difference of differences) console.error(difference);
+    if (differences.length > 0) process.exitCode = 1;
+    return;
+  }
+  await buildAll(codes, { sourcesDir: args.sources, out: args.out, workers: args.workers, inspect: args.inspect });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
-    console.error(error.message);
+    console.error(error.stack ?? error.message);
     process.exitCode = 1;
   });
 }

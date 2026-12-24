@@ -3,11 +3,12 @@ import { RADAR_CREDITS } from '../traffic/weatherLayers';
 import { GIBS_URL, httpsUrl } from './attribution';
 
 // What the «Créditos y licencias» dialog of an OCC map lists (PR M5, ui/MapCreditsDialog.jsx), opened from the map's
-// attribution: the 3D models of the aircraft (public/models/aircraft/manifest.json: each type's base model, authors,
-// repository and commit, licence and changes; each folder serves its LICENSE, NOTICE.md and SOURCE.md), the text logos
-// on the fins (public/models/liveries/logos/logos.json, from Wikimedia Commons), and the data and tiles the map
-// already credits on its attribution line. Both files are static, under the application's own origin: they are read
-// when the dialog first opens, once, and again only after a failure. Pure, apart from loadCredits.
+// attribution: the 3D models of the aircraft (public/models/aircraft/manifest.json, contract v2: each type's name,
+// licence and date, and each of its sources with its role, repository and commit, licence, authors and upstream; each
+// folder serves its LICENSE, NOTICE.md and SOURCE.md), the text logos on the fins
+// (public/models/liveries/logos/logos.json, from Wikimedia Commons), and the data and tiles the map already credits
+// on its attribution line. Both files are static, under the application's own origin: they are read when the dialog
+// first opens, once, and again only after a failure. Pure, apart from loadCredits.
 
 /**
  * Where the models are served: aircraft/gltfModels.js MODELS_BASE_URL, repeated here so the map's first load does not
@@ -39,36 +40,56 @@ export const LOGO_AIRLINES = Object.freeze({
 const LIVERY_NAMES = new Map(Object.values(LIVERIES).filter(entry => entry.iata).map(entry => [entry.iata, entry.name]));
 const airlineOf = iata => (Object.hasOwn(LOGO_AIRLINES, iata) ? LOGO_AIRLINES[iata] : LIVERY_NAMES.get(iata) ?? iata);
 
+// A repository named as GitHub names one (`owner/name`), and a commit pinned in full.
+const GITHUB_REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
+const COMMIT = /^[0-9a-f]{40}$/;
+const githubUrl = name => (GITHUB_REPOSITORY.test(name) ? `https://github.com/${name}` : null);
+
 /**
- * The models of the manifest, by ICAO code: `{ icao, name, baseName, proxy, licence, authors, repository,
- * repositoryUrl, commit, sourceUrl, upstream, upstreamUrl, note, changeDate, changes, notices: [{ file, href }] }`.
- * Links are kept only when they are https; a code that is not an ICAO code is left out, so no path is built from it.
+ * The sources of a model v2's entry: `{ role, repository, repositoryUrl, commit, sourceUrl, licence, authors: [],
+ * upstream, upstreamUrl }` each, in the manifest's order. The links are built only from names GitHub would give
+ * (`owner/name`) and a full commit (`sourceUrl`: the tree at that commit), so no other text becomes a link.
+ */
+function sourceCredits(sources) {
+  if (!Array.isArray(sources)) return [];
+  return sources.filter(source => source !== null && typeof source === 'object').map(source => {
+    const repository = text(source.repository);
+    const commit = COMMIT.test(text(source.commit)) ? text(source.commit) : '';
+    const repositoryUrl = githubUrl(repository);
+    const upstream = text(source.upstream);
+    return Object.freeze({
+      role: /^[a-z][a-z0-9-]*$/.test(text(source.role)) ? text(source.role) : 'model',
+      repository,
+      repositoryUrl,
+      commit,
+      sourceUrl: repositoryUrl !== null && commit !== '' ? `${repositoryUrl}/tree/${commit}` : null,
+      licence: text(source.licence),
+      authors: Object.freeze(list(source.authors)),
+      upstream,
+      upstreamUrl: githubUrl(upstream),
+    });
+  });
+}
+
+/**
+ * The models of the manifest v2 (its `aircraft`), by ICAO code: `{ icao, name, proxy, licence, changeDate, sources,
+ * notices: [{ file, href }] }`, `sources` as sourceCredits reads them (each with its role) and `notices` the files
+ * every model's folder serves (MODEL_NOTICES). A code that is not an ICAO code is left out, so no path is built from
+ * it; a manifest of another schema (the v1's `types`) lists nothing.
  */
 export function modelCredits(manifest) {
-  const types = manifest?.types;
-  if (types === null || typeof types !== 'object') return [];
-  const changeDate = text(manifest.changeDate);
-  return Object.keys(types).sort().filter(icao => SAFE_CODE.test(icao)).map(icao => {
-    const type = types[icao] ?? {};
-    const credit = type.credit ?? {};
-    const notices = list(type.files?.notices).filter(file => MODEL_NOTICES.includes(file));
+  const aircraft = manifest?.aircraft;
+  if (aircraft === null || typeof aircraft !== 'object' || Array.isArray(aircraft)) return [];
+  return Object.keys(aircraft).sort().filter(icao => SAFE_CODE.test(icao)).map(icao => {
+    const entry = aircraft[icao] ?? {};
     return Object.freeze({
       icao,
-      name: text(type.name) || icao,
-      baseName: text(credit.baseName) || text(type.name) || icao,
-      proxy: type.proxy === true,
-      licence: text(type.licence),
-      authors: text(credit.authors),
-      repository: text(credit.repository),
-      repositoryUrl: httpsUrl(credit.repositoryUrl),
-      commit: text(credit.commit),
-      sourceUrl: httpsUrl(credit.sourceUrl),
-      upstream: text(credit.upstream),
-      upstreamUrl: httpsUrl(credit.upstreamUrl),
-      note: text(credit.note),
-      changeDate,
-      changes: Object.freeze(list(type.changes)),
-      notices: Object.freeze(notices.map(file => Object.freeze({ file, href: `${MODELS_BASE_URL}${icao}/${file}` }))),
+      name: text(entry.name) || icao,
+      proxy: entry.proxy === true,
+      licence: text(entry.licence),
+      changeDate: /^\d{4}-\d{2}-\d{2}$/.test(text(entry.changeDate)) ? text(entry.changeDate) : '',
+      sources: Object.freeze(sourceCredits(entry.sources)),
+      notices: Object.freeze(MODEL_NOTICES.map(file => Object.freeze({ file, href: `${MODELS_BASE_URL}${icao}/${file}` }))),
     });
   });
 }

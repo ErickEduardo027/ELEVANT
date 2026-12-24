@@ -6,7 +6,7 @@ import { STAND_REFERENCE } from '../stands/standReference';
 import { SCENARIO_AGENTS, boardStand, boardVisit } from '../testing/mapFixtures';
 import { TRAFFIC_FLIGHT_KEY } from '../testing/trafficFixtures';
 import { createAerodromeWeather } from '../testing/weatherFixtures';
-import { GALLERY_SCENARIO, SHOWCASE_SCENARIO } from './aircraftShowcaseScene';
+import { GALLERY_NIGHT_SCENARIO, GALLERY_SCENARIO, SHOWCASE_SCENARIO } from './aircraftShowcaseScene';
 import { CRUISE_HEX, FEED_SCENARIOS, LAB_CHOSEN_HEX, TRAFFIC_SCENARIOS } from './trafficScenes';
 import { OFFPLAN_KEY, REPLAY_KEYS, replayScenarioAt } from './replayScenes';
 
@@ -616,6 +616,14 @@ export const SCENES = deepFreeze([
     view: 'airfield',
     pitchMode: '3d',
   }), traffic: GALLERY_SCENARIO },
+  // Modelos 3D v2 (PR 4): the same gallery by night, for the models' own lights and their pools of light.
+  { ...scene('airfield-3d-models-night', {
+    title: 'Modelos 3D de cada tipo de noche',
+    description: 'La galería de los 22 tipos a las 22:00, con el sol bajo el horizonte: elegido y de cerca, cada uno '
+      + 'muestra sus luces de navegación, beacon, strobes y lámparas donde su modelo las pone.',
+    view: 'airfield',
+    pitchMode: '3d',
+  }), traffic: GALLERY_NIGHT_SCENARIO, stands: NIGHT_STANDS, at: NIGHT_INSTANT, standFlights: NIGHT_STAND_FLIGHTS },
 ]);
 
 /** The scene with that id, or `null`. */

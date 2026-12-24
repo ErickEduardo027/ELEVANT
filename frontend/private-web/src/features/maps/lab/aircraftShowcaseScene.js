@@ -1,3 +1,4 @@
+import manifest from '../../../../public/models/aircraft/manifest.json';
 import { destinationPoint, METRES_PER_NM } from '../airport/geo';
 import { runwayEnd } from '../airport/runwayInUse';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
@@ -61,11 +62,26 @@ export const SHOWCASE_SCENARIO = Object.freeze({
 // of one never has another row between it and its aircraft; the types follow one another 160 m apart along the row.
 // Invented addresses (the f0d1 block) and ZZ- registrations. Pure data.
 
-/** The types with a model of their own (public/models/aircraft/manifest.json), in the order of the gallery. */
-export const GALLERY_TYPES = Object.freeze([
+/** The order of the gallery by family: a type of the manifest not named here follows them, by its ICAO code. */
+export const GALLERY_ORDER = Object.freeze([
   'A319', 'A320', 'A20N', 'A321', 'A21N', 'A332', 'A333', 'A339', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752',
   'B772', 'B77W', 'B788', 'B789', 'E190', 'E195', 'CRJ9', 'AT76',
 ]);
+
+/** The types of a manifest v2's `aircraft` in the order of the gallery (GALLERY_ORDER, then the rest by code). */
+export function galleryTypes(aircraft) {
+  const types = Object.keys(aircraft ?? {});
+  return [
+    ...GALLERY_ORDER.filter(type => types.includes(type)),
+    ...types.filter(type => !GALLERY_ORDER.includes(type)).sort(),
+  ];
+}
+
+/**
+ * Modelos 3D v2 (PR 4): the types with a model of their own, from public/models/aircraft/manifest.json itself, so a
+ * batch of new models joins the gallery without another list.
+ */
+export const GALLERY_TYPES = Object.freeze(galleryTypes(manifest.aircraft));
 // The ICAO callsign prefixes of liveries.js in turn, and null for the generic livery.
 const GALLERY_AIRLINES = Object.freeze([
   'CMP', 'AAL', 'DAL', 'UAL', 'JBU', 'SWA', 'ACA', 'WJA', 'SWG', 'TSC', 'AFR', 'AEA', 'AVA', 'RPB', 'DWI', 'NKS', 'FFT',
@@ -89,6 +105,27 @@ export const GALLERY_AIRCRAFT = Object.freeze(GALLERY_TYPES.flatMap((type, index
   });
 })));
 
+// Every ISO 8601 instant of a fixture moved by `ms` (strings only; the rest kept as it is).
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+function shifted(value, ms) {
+  if (typeof value === 'string') return ISO.test(value) ? new Date(Date.parse(value) + ms).toISOString() : value;
+  if (Array.isArray(value)) return value.map(item => shifted(item, ms));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, shifted(item, ms)]));
+  }
+  return value;
+}
+
+/**
+ * A traffic scenario of the showcase read at another instant (`atIso`): every instant of its picture moved with it,
+ * so its aircraft are as fresh then as at noon (Modelos 3D v2, PR 4: the gallery by night).
+ */
+export function scenarioAt(scenario, atIso) {
+  const ms = Date.parse(atIso) - Date.parse(scenario.at);
+  return Object.freeze({ ...scenario, at: atIso, picture: shifted(scenario.picture, ms),
+    flights: shifted(scenario.flights, ms) });
+}
+
 /** The scenario of the gallery scene, as lab/trafficScenes.js reads one. */
 export const GALLERY_SCENARIO = Object.freeze({
   at: TRAFFIC_NOON,
@@ -99,3 +136,6 @@ export const GALLERY_SCENARIO = Object.freeze({
   tracks: {},
   showcase: true,
 });
+
+/** Modelos 3D v2 (PR 4): the gallery at 22:00 in Punta Cana (scenes.js: NIGHT_INSTANT), for the lights by night. */
+export const GALLERY_NIGHT_SCENARIO = scenarioAt(GALLERY_SCENARIO, '2026-11-14T02:00:00.000Z');

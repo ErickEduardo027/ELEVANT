@@ -3846,7 +3846,9 @@ const OccMapView = forwardRef(function OccMapView({
   const aircraft3d = useCallback(() => {
     const controller = appliedRef.current.aircraft3d;
     return controller ? { ...controller.state(), stats: controller.stats(), pause: () => controller.pause(),
-      resume: () => controller.resume() } : null;
+      resume: () => controller.resume(),
+      // Modelos 3D v2 (PR 4): the laboratory forces the models' moving parts and lights (aircraft3dLayer.js).
+      setPartsOverride: override => controller.setPartsOverride?.(override) ?? false } : null;
   }, []);
 
   // PR M2: what the screen shows of the traffic. Where the last frame drew an aircraft (the animated layer's

@@ -7,7 +7,7 @@ import { CABIN_TEXELS, cabinTexels } from './cabinPaint';
 import {
   LIVERY_BANDS, createLiveryTextures, createModelMaterial, injectModel, liveryBodyZone, liveryFrame,
 } from './liveryMaterial';
-import { writeLiveryInstances, writeRegistrationSlots } from './modelAircraft';
+import { writeInstanceState, writeRegistrationSlots } from './modelAircraft';
 import {
   REGISTRATION_ATLAS, REGISTRATION_GLSL, REGISTRATION_LOOK, createRegistrationAtlas, createRegistrationSlots,
   normalizeRegistration, paintRegistrationCell, registrationAtlasUv, registrationInkOn, registrationSample, slotRect,
@@ -246,11 +246,13 @@ describe('where a point of a model reads in its cell (the shader\'s twin)', () =
     // A geometry written without cells holds −1 for every instance, and a cell is written back only when it changes.
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(new Float32Array(9), 3));
-    writeLiveryInstances(THREE_PARTS, geometry, { capacity: 4, count: 4, liveries: ['CMP', 'CMP', null, 'DAL'] });
-    expect([...geometry.getAttribute('liveryRegistration').array]).toEqual([-1, -1, -1, -1]);
+    writeInstanceState(THREE_PARTS, geometry, { capacity: 4, count: 4, liveries: ['CMP', 'CMP', null, 'DAL'] });
+    // Modelos 3D v2 (PR 4): the cell is the z of each instance's occMisc.
+    const cells = () => [0, 1, 2, 3].map(at => geometry.getAttribute('occMisc').getZ(at));
+    expect(cells()).toEqual([-1, -1, -1, -1]);
     const slots = [3, -1, -1, 0];
     expect(writeRegistrationSlots(geometry, 4, at => slots[at])).toBe(true);
-    expect([...geometry.getAttribute('liveryRegistration').array]).toEqual(slots);
+    expect(cells()).toEqual(slots);
     expect(writeRegistrationSlots(geometry, 4, at => slots[at])).toBe(false);
   });
 
@@ -299,8 +301,8 @@ describe('the registration in the models\' material', () => {
     const shader = { vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader,
       uniforms: {} };
     material.onBeforeCompile(shader);
-    expect(shader.vertexShader).toContain('attribute float liveryRegistration;');
-    expect(shader.vertexShader).toContain('vLiveryRegistration = liveryEnabled > 0.5 ? liveryRegistration : -1.0;');
+    expect(shader.vertexShader).toContain('attribute vec4 occMisc;');
+    expect(shader.vertexShader).toContain('vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;');
     expect(shader.fragmentShader).toContain(REGISTRATION_GLSL);
     expect(shader.fragmentShader).toContain(`vec4 place = cabinTexel(${CABIN_TEXELS.registration});`);
     expect(shader.fragmentShader).toContain('registrationPaint(colour, vLiveryRegistration, p, liveryFin.w, place, under)');

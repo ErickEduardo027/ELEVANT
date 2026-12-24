@@ -12,8 +12,9 @@ import middlewareRouteMatcher from 'next/dist/shared/lib/router/utils/middleware
 import pathMatch from 'next/dist/shared/lib/router/utils/path-match.js';
 import prepareDestination from 'next/dist/shared/lib/router/utils/prepare-destination.js';
 import manifest from '../../public/models/aircraft/manifest.json';
-import { MODEL_LEVELS, MODEL_TYPE_ORDER, modelFileName } from '../features/maps/aircraft/modelContract.js';
-import { modelCredits } from '../features/maps/core/credits';
+import {
+  MODEL_FILE_PATTERN, MODEL_LEVELS, MODEL_TYPE_ORDER, modelFileName, modelFolderFiles,
+} from '../features/maps/aircraft/modelContract.js';
 import nextConfig from '../../next.config.mjs';
 import { config as proxyConfig } from '../../proxy.js';
 
@@ -63,11 +64,9 @@ async function headersFor(pathname) {
   return sent;
 }
 
-// Every file of the v1 models the runtime reads today, with the notices of their folders.
-const v1Files = () => Object.entries(manifest.types).flatMap(([icao, { files }]) => [
-  ...MODEL_LEVELS.flatMap(level => (files[level] ?? []).map(({ file }) => file)),
-  ...files.notices,
-].map(file => `/models/aircraft/${icao}/${file}`));
+// Every file of the published models (the manifest v2's folders: entry.json, the GLB files and the notices).
+const modelFiles = () => Object.entries(manifest.aircraft).flatMap(([icao, entry]) => modelFolderFiles(entry)
+  .map(file => `/models/aircraft/${icao}/${file}`));
 
 describe('next.config.mjs: the headers of /models', () => {
   it('keeps three rules in this order: all of /models, then LICENSE, then the GLBs named by their hash', async () => {
@@ -122,16 +121,23 @@ describe('next.config.mjs: the headers of /models', () => {
 
   it('revalidates the manifest, entry.json, the notices, the v1 .gltf and .bin and the logos (no-cache)', async () => {
     const paths = [
+      '/models/aircraft/A320/l1.gltf',
+      '/models/aircraft/A320/l2.bin',
       '/models/aircraft/manifest.json',
       '/models/aircraft/A320/entry.json',
       '/models/aircraft/A320/NOTICE.md',
       '/models/aircraft/A320/SOURCE.md',
       '/models/liveries/logos/AA.svg',
       '/models/liveries/logos/logos.json',
-      ...v1Files().filter(path => !path.endsWith('/LICENSE')),
+      ...modelFiles().filter(path => !path.endsWith('/LICENSE') && !MODEL_FILE_PATTERN.test(path.split('/').pop())),
     ];
-    expect(paths).toEqual(expect.arrayContaining(['/models/aircraft/A320/l1.gltf', '/models/aircraft/A320/l2.bin']));
     for (const path of paths) expect(await headersFor(path), path).toEqual(MODELS);
+  });
+
+  it('keeps every published GLB a year (immutable)', async () => {
+    const glbs = modelFiles().filter(path => MODEL_FILE_PATTERN.test(path.split('/').pop()));
+    expect(glbs.length).toBeGreaterThanOrEqual(Object.keys(manifest.aircraft).length);
+    for (const path of glbs) expect((await headersFor(path))['cache-control'], path).toBe(IMMUTABLE);
   });
 
   it('revalidates what only looks like a hashed GLB', async () => {
@@ -151,10 +157,10 @@ describe('next.config.mjs: the headers of /models', () => {
   });
 
   it('serves the LICENSE of each 3D model as plain text, so its link opens instead of downloading (TRA-10)', async () => {
-    // Every LICENSE the credits dialog links is one path of that rule.
-    const licences = modelCredits(manifest).flatMap(model => model.notices.filter(notice => notice.file === 'LICENSE'));
-    expect(licences).toHaveLength(22);
-    for (const { href } of licences) {
+    // The LICENSE of every published folder is one path of that rule.
+    const licences = modelFiles().filter(path => path.endsWith('/LICENSE'));
+    expect(licences).toHaveLength(Object.keys(manifest.aircraft).length);
+    for (const href of licences) {
       expect(href).toMatch(/^\/models\/aircraft\/[A-Z0-9]{2,4}\/LICENSE$/);
       expect(await headersFor(href), href).toEqual({ ...MODELS, 'content-type': 'text/plain; charset=utf-8' });
     }
@@ -162,7 +168,7 @@ describe('next.config.mjs: the headers of /models', () => {
 
   it('sends nosniff, its policy and same-origin with every file of /models, and none of this elsewhere', async () => {
     const paths = [
-      ...v1Files(),
+      ...modelFiles(),
       '/models/aircraft/manifest.json',
       `/models/aircraft/B738/${modelFileName('l1', SHA256)}`,
       '/models/liveries/logos/NK.svg',

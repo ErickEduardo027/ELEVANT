@@ -1,32 +1,84 @@
+// @vitest-environment node
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import {
+  COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
+  MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, assembleManifest, inspectModelGlb, modelExtrasOf,
+  modelFolderFiles, readAccessor, readGlb, validateManifest, validateModelExtras,
+} from '../../src/features/maps/aircraft/modelContract.js';
 import { AIRCRAFT_TYPES } from '../../src/features/maps/aircraft/types.js';
+import { readEntries } from './assemble-manifest.mjs';
 import { classify } from './lib/classes.mjs';
-import { BASES, RECIPES } from './lib/recipes.mjs';
+import { DIRECTED_LIGHT_KINDS } from './lib/fglights.mjs';
+import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
+import { RECIPES, RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
+import { readPins } from './lib/sources.mjs';
+import { integer } from './lib/words.mjs';
 
-// The vendored models of plan M5 (public/models/aircraft), as scripts/models/build-aircraft-models.mjs writes them:
-// what the production CSP and the lazy three chunk can load (glTF 2.0 with an external .bin, KHR_mesh_quantization
-// only, no textures, no data URIs, no GLB), within the budgets, at the dimensions of types.js, with their notices.
+// The vendored models (public/models/aircraft), as scripts/models/build-aircraft-models.mjs writes them under the
+// contract v2 (src/features/maps/aircraft/modelContract.js): per type entry.json, l1 (and l2 above 20 000 triangles)
+// as GLB named by SHA-256, LICENSE, NOTICE.md and SOURCE.md; manifest.json assembled from the entries.
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODELS = path.resolve(HERE, '../../public/models/aircraft');
 const manifest = JSON.parse(fs.readFileSync(path.join(MODELS, 'manifest.json'), 'utf8'));
-const sources = JSON.parse(fs.readFileSync(path.join(HERE, 'aircraft-sources.json'), 'utf8'));
-const sha256 = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const readGltf = (icao, level) => JSON.parse(fs.readFileSync(path.join(MODELS, icao, `${level}.gltf`), 'utf8'));
-const triangles = gltf => gltf.meshes.flatMap(m => m.primitives)
-  .reduce((sum, p) => sum + gltf.accessors[p.indices].count / 3, 0);
+const pins = readPins(JSON.parse(fs.readFileSync(path.join(HERE, 'aircraft-sources.json'), 'utf8')));
+const types = Object.entries(manifest.aircraft ?? {});
+const sha256 = buffer => createHash('sha256').update(buffer).digest('hex');
+const GLB_MAGIC = 0x46546c67;
+const CHUNK_JSON = 0x4e4f534a;
+const CHUNK_BIN = 0x004e4942;
 
-describe('vendored aircraft models (M5)', () => {
+// Every level of every type: its entry's record, its bytes and its JSON and BIN chunks.
+const levels = types.flatMap(([icao, entry]) => ['l1', 'l2'].filter(level => entry.files[level]).map(level => {
+  const record = entry.files[level];
+  const bytes = fs.readFileSync(path.join(MODELS, icao, record.file));
+  return { icao, level, entry, record, bytes, ...readGlb(bytes) };
+}));
+
+// The vertices of a level: positions in metres (through the node's translation and uniform scale) and their _DETAIL.
+const vertexCache = new Map();
+function vertices(l) {
+  const key = `${l.icao} ${l.level}`;
+  if (vertexCache.has(key)) return vertexCache.get(key);
+  const { json, bin } = l;
+  const { translation = [0, 0, 0], scale = [1, 1, 1] } = json.nodes[0];
+  const out = [];
+  for (const primitive of json.meshes[0].primitives) {
+    const position = readAccessor(json, bin, primitive.attributes.POSITION);
+    const detail = readAccessor(json, bin, primitive.attributes._DETAIL);
+    for (let v = 0; v < position.length / 3; v += 1) {
+      out.push({
+        p: [0, 1, 2].map(k => translation[k] + scale[k] * Math.max(position[v * 3 + k] / 32767, -1)),
+        surface: detail[v * 4 + DETAIL_CHANNELS.surface],
+        part: detail[v * 4 + DETAIL_CHANNELS.part],
+      });
+    }
+  }
+  vertexCache.set(key, out);
+  return out;
+}
+function boxOf(list) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const { p } of list) {
+    for (let k = 0; k < 3; k += 1) {
+      min[k] = Math.min(min[k], p[k]);
+      max[k] = Math.max(max[k], p[k]);
+    }
+  }
+  return { min, max };
+}
+const hero = levels.filter(l => l.level === (l.entry.files.l2 ? 'l2' : 'l1'));
+
+describe('vendored aircraft models (contract v2)', () => {
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
-    // A320 family (FANCOWL meshes), 757 (Engine, LReverserTurbofan) and CRJ900 (Nacelle, Intake, Reverser).
     for (const names of [['EngineL', 'FANCOWL.L2_8 - De.004'], ['Intake.001', 'FANCOWL.L2_8 - De.001'],
       ['Nacelle', 'FANCOWL.L2_8 - Defaul'], ['LReverserTurbofan', 'Paint.004'], ['Reverser', 'DefaultWhite']]) {
       expect(classify(...names), names.join(' ')).toBe('body');
     }
-    // The inside of the intake, the fan face, the core and the black aft faces stay dark.
     for (const names of [['IntakeInterior', 'FANCOWL.L2_8 - De.002'], ['fanWheel', 'grey'], ['turbofan_1', 'DefaultWhite'],
       ['Core', 'REVERSE.L1_2 - Defaul'], ['ReverserRear', 'Black'], ['NacelleRear', 'Black']]) {
       expect(classify(...names), names.join(' ')).toBe('dark');
@@ -34,119 +86,222 @@ describe('vendored aircraft models (M5)', () => {
     expect(classify('Windshield', 'FANCOWL')).toBe('glass');
   });
 
-  it('builds every recipe type, one row of types.js each, and keeps the 767 procedural', () => {
-    expect(Object.keys(manifest.types).sort()).toEqual(Object.keys(RECIPES).sort());
-    for (const icao of Object.keys(RECIPES)) expect(AIRCRAFT_TYPES[icao], icao).toBeDefined();
-    expect(RECIPES.B763).toBeUndefined();
-    expect(Object.keys(RECIPES)).toHaveLength(22);
+  it('is a sound manifest v2, assembled from the entry.json of every folder', () => {
+    expect(validateManifest(manifest)).toMatchObject({ ok: true });
+    expect(manifest).not.toHaveProperty('types');
+    expect(manifest).toEqual(assembleManifest(readEntries(MODELS), { generator: manifest.generator }));
+    for (const [icao, entry] of types) {
+      expect(JSON.parse(fs.readFileSync(path.join(MODELS, icao, ENTRY_FILE), 'utf8')), icao).toEqual(entry);
+      expect(fs.readdirSync(path.join(MODELS, icao)).sort(), icao).toEqual(modelFolderFiles(entry));
+    }
+    // Nothing of v1 is left beside the folders.
+    const folders = fs.readdirSync(MODELS).filter(name => fs.statSync(path.join(MODELS, name)).isDirectory());
+    expect(folders.sort()).toEqual(Object.keys(manifest.aircraft).sort());
   });
 
-  it('pins every source file to a commit and a SHA-256', () => {
-    const paths = new Set(sources.files.map(file => file.path));
-    for (const file of sources.files) {
-      expect(file.sha256, file.path).toMatch(/^[0-9a-f]{64}$/);
-      expect(file.url, file.path).toContain(`/${file.commit}/`);
-      expect(file.commit, file.path).toMatch(/^[0-9a-f]{40}$/);
+  it('builds every recipe type of the contract, and keeps every type that had a v1 model', () => {
+    const codes = Object.keys(manifest.aircraft);
+    for (const icao of codes) {
+      expect(MODEL_TYPE_ORDER, icao).toContain(icao);
+      expect(AIRCRAFT_TYPES[icao], icao).toBeDefined();
     }
-    for (const base of Object.values(BASES)) {
-      for (const file of [base.source, ...base.licenceFiles, base.readme]) expect(paths.has(file), file).toBe(true);
+    expect([...codes].sort()).toEqual(RECIPE_TYPES.filter(code => MODEL_TYPE_ORDER.includes(code)).sort());
+    for (const icao of Object.keys(RECIPES)) expect(codes, icao).toContain(icao);
+    expect(manifest.totalBytes).toBe(levels.reduce((sum, l) => sum + l.bytes.length, 0));
+    expect(manifest.totalBytes).toBeLessThanOrEqual(MODEL_BUDGETS.totalBytes);
+  });
+
+  it('writes each level as a GLB 2 of a JSON and a BIN chunk, named by its SHA-256, with its buffer inside', () => {
+    expect(levels.length).toBeGreaterThan(0);
+    for (const { icao, level, record, bytes, json } of levels) {
+      const where = `${icao} ${level}`;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      expect(view.getUint32(0, true), where).toBe(GLB_MAGIC);
+      expect(view.getUint32(4, true), where).toBe(2);
+      expect(view.getUint32(16, true), where).toBe(CHUNK_JSON);
+      expect(view.getUint32(20 + view.getUint32(12, true) + 4, true), where).toBe(CHUNK_BIN);
+      expect(record.file, where).toMatch(MODEL_FILE_PATTERN);
+      expect(record.file, where).toBe(`${level}.${sha256(bytes).slice(0, 12)}.glb`);
+      expect(record.sha256, where).toBe(sha256(bytes));
+      expect(record.bytes, where).toBe(bytes.length);
+      expect(json.buffers, where).toHaveLength(1);
+      expect(json.buffers[0].uri, where).toBeUndefined();
+      expect(json.extensionsUsed, where).toEqual(['KHR_mesh_quantization']);
+      expect(json.extensionsRequired, where).toEqual(['KHR_mesh_quantization']);
+      for (const key of ['images', 'textures', 'samplers', 'animations', 'skins']) expect(json[key], where).toBeUndefined();
     }
   });
 
-  it('writes plain glTF 2.0 with quantized meshes, no textures and an external buffer', () => {
-    for (const [icao, entry] of Object.entries(manifest.types)) {
-      const dir = path.join(MODELS, icao);
-      expect(fs.readdirSync(dir).sort(), icao)
-        .toEqual(['LICENSE', 'NOTICE.md', 'SOURCE.md', 'l1.bin', 'l1.gltf', 'l2.bin', 'l2.gltf']);
-      for (const level of ['l1', 'l2']) {
-        const gltf = readGltf(icao, level);
-        expect(gltf.asset.version, icao).toBe('2.0');
-        expect(gltf.extensionsUsed ?? [], icao).toEqual(['KHR_mesh_quantization']);
-        expect(gltf.extensionsRequired ?? [], icao).toEqual(['KHR_mesh_quantization']);
-        for (const key of ['images', 'textures', 'samplers']) expect(gltf[key], `${icao} ${key}`).toBeUndefined();
-        expect(gltf.buffers, icao).toEqual([expect.objectContaining({ uri: `${level}.bin` })]);
-        for (const p of gltf.meshes.flatMap(m => m.primitives)) {
-          expect(Object.keys(p.attributes).sort(), icao).toEqual(['NORMAL', 'POSITION']);
+  it('passes the contract and its budgets: attributes, uint16 indices, vertices per primitive, triangles and bytes', () => {
+    for (const { icao, level, entry, record, bytes, json } of levels) {
+      const where = `${icao} ${level}`;
+      const { errors, stats } = inspectModelGlb(bytes, { type: icao, level });
+      expect(errors, where).toEqual([]);
+      expect([stats.triangles, stats.vertices], where).toEqual([record.triangles, record.vertices]);
+      for (const primitive of json.meshes[0].primitives) {
+        expect(Object.keys(primitive.attributes).sort(), where).toEqual(['NORMAL', 'POSITION', '_DETAIL']);
+        expect(json.accessors[primitive.indices].componentType, where).toBe(COMPONENT_TYPES.UNSIGNED_SHORT);
+        expect(json.accessors[primitive.attributes.POSITION].count, where)
+          .toBeLessThanOrEqual(MODEL_BUDGETS.maxVerticesPerPrimitive);
+        expect(json.accessors[primitive.attributes._DETAIL], where)
+          .toMatchObject({ type: 'VEC4', componentType: COMPONENT_TYPES.UNSIGNED_BYTE });
+        expect(json.accessors[primitive.attributes._DETAIL].normalized ?? false, where).toBe(false);
+      }
+      const budget = MODEL_BUDGETS[level];
+      expect(record.triangles, where).toBeLessThanOrEqual(budget.maxTriangles);
+      expect(record.bytes, where).toBeLessThanOrEqual(budget.maxBytes);
+      if (level === 'l1') {
+        expect(json.meshes[0].primitives, where).toHaveLength(1);
+        if (entry.files.l2) {
+          expect(record.triangles, where).toBeGreaterThanOrEqual(Math.min(entry.files.l2.triangles, budget.minTriangles));
         }
-        for (const file of entry.files[level]) {
-          expect(sha256(path.join(dir, file.file)), `${icao} ${file.file}`).toBe(file.sha256);
-          expect(fs.statSync(path.join(dir, file.file)).size).toBe(file.bytes);
-        }
+      } else {
+        expect(record.triangles, where).toBeGreaterThan(MODEL_BUDGETS.l1.maxTriangles);
+        expect(record.primitives, where).toBe(json.meshes[0].primitives.length);
       }
     }
   });
 
-  it('keeps the triangle budgets, one primitive in L1 and the total weight', () => {
-    for (const [icao, entry] of Object.entries(manifest.types)) {
-      const l2 = readGltf(icao, 'l2');
-      const l1 = readGltf(icao, 'l1');
-      expect(triangles(l2), icao).toBe(entry.triangles.l2);
-      expect(triangles(l1), icao).toBe(entry.triangles.l1);
-      expect(entry.triangles.l2, icao).toBeLessThanOrEqual(60000);
-      expect(entry.triangles.l1, icao).toBeLessThanOrEqual(15000);
-      expect(entry.triangles.l1, icao).toBeGreaterThanOrEqual(Math.ceil(entry.triangles.l2 * 0.2) - 1);
-      expect(l1.meshes.flatMap(m => m.primitives), icao).toHaveLength(1);
-    }
-    expect(manifest.totalBytes).toBeLessThanOrEqual(25 * 1024 * 1024);
-  });
-
-  it('matches the dimensions of types.js and stands above the ground with no gear', () => {
-    for (const [icao, entry] of Object.entries(manifest.types)) {
-      const spec = AIRCRAFT_TYPES[icao];
-      expect(entry.hasGear, icao).toBe(false);
-      expect(Math.abs(entry.dimensionsM.length / spec.lengthM - 1), icao).toBeLessThan(0.005);
-      expect(Math.abs(entry.dimensionsM.span / spec.spanM - 1), icao).toBeLessThan(0.015);
-      expect(Math.abs(entry.dimensionsM.height / spec.heightM - 1), icao).toBeLessThan(0.15);
-      expect(entry.dimensionsM.lowest, icao).toBeGreaterThanOrEqual(0.3);
-      expect(entry.proxy, icao).toBe(RECIPES[icao].base !== icao);
+  it('stands on the ground: the model gear\'s wheels on z = 0, the app gear\'s lowest point at least 0.3 m up', () => {
+    for (const l of levels) {
+      const list = vertices(l);
+      const where = `${l.icao} ${l.level}`;
+      if (l.entry.gear === 'model') {
+        const wheels = list.filter(v => v.surface === SURFACE.tyre);
+        expect(wheels.length, where).toBeGreaterThan(0);
+        const low = boxOf(wheels).min[2];
+        expect(low, where).toBeGreaterThanOrEqual(-0.005);
+        expect(low, where).toBeLessThanOrEqual(0.05);
+      } else {
+        expect(boxOf(list).min[2], where).toBeGreaterThanOrEqual(0.3 - 0.005);
+      }
     }
   });
 
-  it('ships each model with its licence, its origin and changes, and how to rebuild it', () => {
-    for (const [icao, entry] of Object.entries(manifest.types)) {
-      const dir = path.join(MODELS, icao);
-      const licence = fs.readFileSync(path.join(dir, 'LICENSE'), 'utf8');
-      const notice = fs.readFileSync(path.join(dir, 'NOTICE.md'), 'utf8');
-      const source = fs.readFileSync(path.join(dir, 'SOURCE.md'), 'utf8');
-      const version = entry.licence === 'GPL-3.0-only' ? /Version 3, 29 June 2007/ : /Version 2, June 1991/;
-      expect(licence, icao).toMatch(version);
-      expect(notice, icao).toContain(`## Cambios (${manifest.changeDate}`);
-      expect(notice, icao).toContain(entry.licence);
-      expect(source, icao).toContain(`build-aircraft-models.mjs <fuentes> --only ${icao}`);
-      for (const file of entry.sources) expect(source, `${icao} ${file}`).toContain(file);
+  it('draws the followed model of every legacy type with v1\'s triangles (the B788 and B789 within 4 %)', () => {
+    // The l2 triangles of v1's manifest (M5). A legacy type under 20 000 triangles has only l1, which is also the
+    // followed model, so it must fit l1's bytes: the B788 and B789 are simplified by 0,1 cm at most, without 2 pieces
+    // of 22 triangles (their NOTICE.md says so); every other legacy type keeps v1's count exactly.
+    const V1_HERO = {
+      A20N: 23056, A21N: 25550, A319: 22245, A321: 25550, A332: 17648, A333: 17372, A339: 17702, AT76: 24882,
+      B38M: 25983, B39M: 25983, B737: 14230, B738: 14230, B739: 14230, B752: 33454, B772: 17329, B77W: 17661,
+      B788: 14456, B789: 14456, CRJ9: 13755, E190: 20165, E195: 20165,
+    };
+    const SIMPLIFIED = { B788: 13884, B789: 13882 };
+    for (const [icao, entry] of types) {
+      if (recipeFor(icao).kind !== 'legacy') continue;
+      const hero = (entry.files.l2 ?? entry.files.l1).triangles;
+      expect(V1_HERO[icao], icao).toBeDefined();
+      if (SIMPLIFIED[icao]) {
+        expect(hero, icao).toBe(SIMPLIFIED[icao]);
+        expect(hero / V1_HERO[icao], icao).toBeGreaterThan(0.96);
+        expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao)
+          .toContain(`Nivel l1 simplificado a ${integer(hero)} triángulos`);
+      } else {
+        expect(hero, icao).toBe(V1_HERO[icao]);
+      }
+    }
+  });
+
+  it('matches the dimensions of types.js, and its entry\'s, within the tolerances of v1', () => {
+    for (const l of hero) {
+      const spec = AIRCRAFT_TYPES[l.icao];
+      const { dims } = l.entry;
+      const box = boxOf(vertices(l));
+      expect(Math.abs(box.max[1] - box.min[1] - dims.lengthM), l.icao).toBeLessThan(0.05);
+      expect(Math.abs(box.max[0] - box.min[0] - dims.spanM), l.icao).toBeLessThan(0.05);
+      expect(Math.abs(box.max[2] - dims.heightM), l.icao).toBeLessThan(0.05);
+      expect(Math.abs(box.max[1] + box.min[1]), `${l.icao} centred on the length`).toBeLessThan(0.05);
+      expect(Math.abs(box.max[0] + box.min[0]), `${l.icao} centred on the span`).toBeLessThan(0.05);
+      expect(Math.abs(dims.lengthM / spec.lengthM - 1), l.icao).toBeLessThan(0.005);
+      expect(Math.abs(dims.spanM / spec.spanM - 1), l.icao).toBeLessThan(0.015);
+      expect(Math.abs(dims.heightM / spec.heightM - 1), l.icao).toBeLessThan(0.15);
+      expect(l.entry.proxy, l.icao).toBe(Boolean(recipeFor(l.icao).proxy));
+    }
+  });
+
+  it('carries sound asset.extras.occ: parts inside the box, unit axes, increasing keys and known lights', () => {
+    for (const l of levels) {
+      const where = `${l.icao} ${l.level}`;
+      const extras = modelExtrasOf(l.json);
+      expect(validateModelExtras(extras, { type: l.icao, level: l.level }), where).toEqual([]);
+      const box = boxOf(vertices(l));
+      const inside = point => point.every((v, k) => {
+        const margin = 0.1 * (box.max[k] - box.min[k]);
+        return v >= box.min[k] - margin && v <= box.max[k] + margin;
+      });
+      const unit = axis => Math.abs(Math.hypot(...axis) - 1) <= UNIT_AXIS_TOLERANCE;
+      expect(extras.parts.length, where).toBe(l.entry.parts);
+      expect(extras.parts.filter(p => SPIN_KINDS.includes(p.kind)).length, where).toBe(l.entry.spinParts);
+      expect(extras.lights.length, where).toBe(l.entry.lights);
+      for (const part of extras.parts) {
+        const steps = part.driver === 'spin' ? [part] : part.chain;
+        for (const step of steps) {
+          expect(inside(step.pivot), `${where} ${part.name} pivot`).toBe(true);
+          expect(unit(step.axis), `${where} ${part.name} axis`).toBe(true);
+          for (let k = 1; k < (step.keys?.length ?? 0); k += 1) {
+            expect(step.keys[k][0], `${where} ${part.name} keys`).toBeGreaterThan(step.keys[k - 1][0]);
+          }
+        }
+      }
+      for (const light of extras.lights) {
+        expect(LIGHT_KINDS, where).toContain(light.kind);
+        expect(inside(light.pos), `${where} ${light.kind}`).toBe(true);
+        if (DIRECTED_LIGHT_KINDS.includes(light.kind)) expect(unit(light.dir), `${where} ${light.kind}`).toBe(true);
+      }
+      // Every vertex names a rigid part (0) or one of the parts.
+      const ids = new Set([0, ...extras.parts.map(p => p.id)]);
+      expect(vertices(l).filter(v => !ids.has(v.part)), where).toEqual([]);
+    }
+  });
+
+  it('pins every source file, and carries the licence all its sources allow, with its official text', () => {
+    for (const [icao, entry] of types) {
+      expect(entry.licence, icao).toBe(effectiveLicence(entry.sources));
+      expect(fs.readFileSync(path.join(MODELS, icao, 'LICENSE'), 'utf8'), icao).toBe(readLicenceText(entry.licence));
+      for (const source of entry.sources) {
+        for (const file of source.files) {
+          const pin = pins.get(`${source.repository}:${file}`);
+          expect(pin, `${icao} ${source.repository}:${file}`).toBeDefined();
+          expect(pin.commit, `${icao} ${file}`).toBe(source.commit);
+        }
+      }
     }
     // The ATR keeps its GPL-3.0 apart; the CRJ900 and the 757 are «version 2 or later».
-    expect(manifest.types.AT76.licence).toBe('GPL-3.0-only');
-    expect([manifest.types.CRJ9.licence, manifest.types.B752.licence])
+    expect(manifest.aircraft.AT76.licence).toBe('GPL-3.0-only');
+    expect([manifest.aircraft.CRJ9.licence, manifest.aircraft.B752.licence])
       .toEqual(['GPL-2.0-or-later', 'GPL-2.0-or-later']);
-    expect(manifest.types.B39M.licence).toBe('GPL-2.0-only');
+    expect(manifest.aircraft.B39M.licence).toBe('GPL-2.0-only');
   });
 
-  it('credits each model for the map dialog: base, authors, the pinned repository and commit, and its upstream', () => {
-    const bySource = new Map(sources.files.map(file => [file.path, file]));
-    for (const [icao, entry] of Object.entries(manifest.types)) {
-      const base = BASES[entry.base];
-      const model = bySource.get(entry.sources[0]);
-      const { credit } = entry;
-      expect(credit.baseName, icao).toBe(base.describe);
-      expect(credit.authors, icao).toBe(base.credit);
-      expect([credit.repository, credit.commit], icao).toEqual([model.repo, model.commit]);
-      expect(credit.repositoryUrl, icao).toBe(`https://github.com/${model.repo}`);
-      expect(credit.sourceUrl.startsWith(`https://github.com/${model.repo}/blob/${model.commit}/`), icao).toBe(true);
-      expect(credit.upstream, icao).toBe(base.upstream);
+  it('ships each model with its origin, authors and dated changes, and how to rebuild it', () => {
+    for (const [icao, entry] of types) {
+      const dir = path.join(MODELS, icao);
+      const notice = fs.readFileSync(path.join(dir, 'NOTICE.md'), 'utf8');
+      const source = fs.readFileSync(path.join(dir, 'SOURCE.md'), 'utf8');
+      expect(notice, icao).toContain(entry.licence);
+      expect(notice, icao).toContain(`- ${entry.changeDate}: `);
+      for (const item of entry.sources) {
+        expect(notice, icao).toContain(item.repository);
+        expect(notice, icao).toContain(item.commit);
+        for (const author of item.authors) expect(notice, icao).toContain(author);
+        // The evidence that names a source's licence is on its «Licencia» line (GPL-2.0-only is read, not assumed).
+        const evidence = recipeFor(icao).sources.find(own => own.repo === item.repository)?.licenceEvidence;
+        if (evidence?.path) expect(notice, icao).toContain(`; evidencia: \`${evidence.path}\``);
+        for (const file of item.files) {
+          expect(source, `${icao} ${file}`).toContain(pins.get(`${item.repository}:${file}`).sha256);
+        }
+      }
+      expect(source, icao).toContain(`build-aircraft-models.mjs <fuentes> --only ${icao}`);
+      for (const level of ['l1', 'l2']) if (entry.files[level]) expect(notice, icao).toContain(entry.files[level].file);
+      // One removed piece in the singular (TRA-12).
+      expect(notice, icao).not.toMatch(/\bQuitadas 1 |\b1 (piezas|primitivas|triángulos)\b/);
     }
-    expect(manifest.types.B738.credit.upstreamUrl).toBe('https://github.com/FGMEMBERS/737-800');
-    expect(manifest.types.B39M.credit.authors).toContain('Original model by omri_ha_muglob');
-    expect(manifest.types.AT76.credit.upstreamUrl).toBeNull();
-    expect(manifest.types.B77W.credit.note).toContain('GPLv2');
-  });
-
-  it('agrees one removed piece in the singular, in the manifest and in each NOTICE.md (TRA-12)', () => {
-    const broken = /\bQuitadas 1 |\b1 (piezas|primitivas|triángulos)\b/;
-    for (const [icao, entry] of Object.entries(manifest.types)) {
-      for (const change of entry.changes) expect(change, icao).not.toMatch(broken);
-      expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao).not.toMatch(broken);
-    }
-    expect(manifest.types.B738.changes).toContain('Quitada 1 primitiva de líneas o puntos.');
+    expect(fs.readFileSync(path.join(MODELS, 'B738', 'NOTICE.md'), 'utf8'))
+      .toContain('Quitada 1 primitiva de líneas o puntos.');
+    expect(fs.readFileSync(path.join(MODELS, 'B39M', 'NOTICE.md'), 'utf8')).toContain('Original model by omri_ha_muglob');
+    expect(fs.readFileSync(path.join(MODELS, 'B77W', 'NOTICE.md'), 'utf8')).toContain('GPLv2');
+    expect(fs.readFileSync(path.join(MODELS, 'A320', 'NOTICE.md'), 'utf8')).toContain('- Licencia: GPL-2.0-only; '
+      + 'evidencia: `README.copyright.md`, línea 3: «This program is free software;');
   });
 });

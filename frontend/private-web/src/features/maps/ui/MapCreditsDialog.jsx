@@ -9,8 +9,9 @@ import { DATA_CREDITS, loadCredits } from '../core/credits';
 import { mapMessages } from '../mapMessages';
 
 // «Créditos y licencias» of an OCC map (PR M5), opened from the link at the end of the map's attribution
-// (core/attribution.js: creditsLink; OccMap opens it). It lists the 3D models of the aircraft with their base model,
-// authors, source, licence and changes, and links each folder's LICENSE, NOTICE.md and SOURCE.md; the public-domain text
+// (core/attribution.js: creditsLink; OccMap opens it). It lists the 3D models of the aircraft with their licence and,
+// from the manifest v2, each of their sources with its role, repository, commit, licence, authors and origin, and
+// links each folder's LICENSE, NOTICE.md and SOURCE.md; the public-domain text
 // logos on the fins with their trademark notice; and the data and tiles the map credits, with the aircraft data's
 // source while the map draws traffic. The models and logos come from two static files (core/credits.js), read when it
 // first opens: a loading state, then the list or an error with «Reintentar». Drawn in a portal on the page's body, so
@@ -56,54 +57,67 @@ function useCredits(open, loader) {
 // and marked `lang="es"`, so a screen reader in English reads them as Spanish (TRA-11).
 const RECORDED_LANG = 'es';
 
-// A sentence of the screen's language around a value the manifest records («Adjusted from the {base}»).
-function Recorded({ template, value }) {
-  const [before, after = ''] = template.split('{base}');
-  return <>{before}<span lang={RECORDED_LANG}>{value}</span>{after}</>;
+// A source's role in the words of the screen, or as the manifest names it (a role the messages do not know yet).
+function roleName(t, role) {
+  const key = `credits.models.roles.${role}`;
+  const name = t(key);
+  return name === key || name === '' ? role : name;
+}
+
+// One source of a model (Modelos 3D v2, PR 4): its role, its repository at its commit, its licence, its authors and
+// where it comes from.
+function SourceCredit({ source, t }) {
+  const short = source.commit.slice(0, 7);
+  return (
+    <li>
+      <span className="font-medium">{roleName(t, source.role)}</span>{': '}
+      {source.repositoryUrl === null
+        ? <span lang={RECORDED_LANG}>{source.repository}</span>
+        : <External href={source.sourceUrl ?? source.repositoryUrl}>{source.repository}</External>}
+      {short !== '' && <span className={MUTED}> ({t('credits.models.commit', { commit: short })})</span>}
+      {source.licence !== '' && <span className={MUTED}> · {source.licence}</span>}
+      {source.authors.length > 0 && (
+        <span className="block">
+          <span className={MUTED}>{t('credits.models.authors')}: </span>
+          <span lang={RECORDED_LANG}>{source.authors.join('; ')}</span>
+        </span>
+      )}
+      {source.upstream !== '' && (
+        <span className="block">
+          <span className={MUTED}>{t('credits.models.upstream')}: </span>
+          <span lang={RECORDED_LANG}>
+            {source.upstreamUrl === null ? source.upstream : <External href={source.upstreamUrl}>{source.upstream}</External>}
+          </span>
+        </span>
+      )}
+    </li>
+  );
 }
 
 function ModelCredit({ model, t }) {
   const titleId = useId();
-  const short = model.commit.slice(0, 7);
   return (
     <li>
       <article aria-labelledby={titleId} className="border-t border-occ-line py-2">
         <h4 id={titleId} className="font-semibold text-occ-text">
-          {model.icao} · {model.name}
+          {model.icao} · <span lang={RECORDED_LANG}>{model.name}</span>
         </h4>
+        {model.proxy && <p className={`mt-1 ${MUTED}`}>{t('credits.models.proxy')}</p>}
         <dl className="mt-1 grid grid-cols-[minmax(6rem,auto)_1fr] gap-x-3 gap-y-0.5">
-          <dt className={MUTED}>{t('credits.models.base')}</dt>
-          <dd><Recorded template={model.proxy ? t('credits.models.proxy') : '{base}'} value={model.baseName} /></dd>
-          {model.authors !== '' && <>
-            <dt className={MUTED}>{t('credits.models.authors')}</dt>
-            <dd lang={RECORDED_LANG}>{model.authors}</dd>
-          </>}
-          {model.repository !== '' && <>
-            <dt className={MUTED}>{t('credits.models.source')}</dt>
-            <dd>
-              <External href={model.sourceUrl ?? model.repositoryUrl}>{model.repository}</External>
-              {short !== '' && <span className={MUTED}> ({t('credits.models.commit', { commit: short })})</span>}
-            </dd>
-          </>}
-          {model.upstream !== '' && <>
-            <dt className={MUTED}>{t('credits.models.upstream')}</dt>
-            <dd>
-              <span lang={RECORDED_LANG}><External href={model.upstreamUrl}>{model.upstream}</External></span>
-              {model.note !== '' && <span lang={RECORDED_LANG} className={`block ${MUTED}`}>{model.note}</span>}
-            </dd>
-          </>}
           <dt className={MUTED}>{t('credits.models.licence')}</dt>
           <dd>{model.licence}</dd>
+          {model.sources.length > 0 && <>
+            <dt className={MUTED}>{t('credits.models.sources')}</dt>
+            <dd>
+              <ul aria-label={t('credits.models.sourcesOf', { icao: model.icao })} className="space-y-1">
+                {model.sources.map(source => (
+                  <SourceCredit key={`${source.role}:${source.repository}:${source.commit}`} source={source} t={t} />
+                ))}
+              </ul>
+            </dd>
+          </>}
         </dl>
         {model.changeDate !== '' && <p className="mt-1">{t('credits.models.modified', { date: model.changeDate })}</p>}
-        {model.changes.length > 0 && (
-          <details className="mt-1">
-            <summary className={`cursor-pointer ${LINK}`}>{t('credits.models.changes', { icao: model.icao })}</summary>
-            <ul lang={RECORDED_LANG} className={`mt-1 list-disc space-y-0.5 pl-5 ${MUTED}`}>
-              {model.changes.map(change => <li key={change}>{change}</li>)}
-            </ul>
-          </details>
-        )}
         {model.notices.length > 0 && (
           <ul aria-label={t('credits.models.notices', { icao: model.icao })} className="mt-1 flex flex-wrap gap-x-3">
             {model.notices.map(notice => (

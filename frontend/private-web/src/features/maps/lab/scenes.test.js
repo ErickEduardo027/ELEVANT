@@ -47,7 +47,7 @@ describe('map lab scenes', () => {
       'approach-demo-route', 'airfield-departure-route', 'approach-follow-final', 'airfield-follow-taxi', 'perf-approach-feed',
       'perf-airfield-feed', 'cruise-follow-air', 'cruise-follow-ground', 'approach-live-offplan', 'airfield-3d-replay',
       'ramp-3d-parked', 'ramp-3d-selected', 'airfield-3d-final', 'ramp-3d-night', 'airfield-3d-showcase',
-      'airfield-3d-models',
+      'airfield-3d-models', 'airfield-3d-models-night',
     ]);
     expect(new Set(ids).size).toBe(ids.length);
     for (const scene of SCENES) {
@@ -62,7 +62,7 @@ describe('map lab scenes', () => {
       // Every map scene reads at the lab's noon but the night ones: the references' at dusk, the 3D one at 22:00.
       let instant = SCENE_INSTANT;
       if (scene.id === 'region-references-night') instant = NIGHT_SCENE_INSTANT;
-      if (scene.id === 'ramp-3d-night') instant = NIGHT_INSTANT;
+      if (scene.id === 'ramp-3d-night' || scene.id === 'airfield-3d-models-night') instant = NIGHT_INSTANT;
       expect(scene.at, scene.id).toBe(scene.kind === 'map' ? instant : null);
       // 2D, except the 3D scenes of PR M7.
       expect(scene.pitchMode, scene.id).toBe(scene.id.includes('-3d-') ? '3d' : '2d');
@@ -119,7 +119,8 @@ describe('map lab scenes', () => {
     }
     // Every map scene draws these same stands, frozen.
     for (const scene of SCENES.filter(item => item.kind === 'map')) {
-      expect(scene.stands, scene.id).toEqual(scene.id === 'ramp-3d-night' ? labStands(NIGHT_INSTANT) : labStands());
+      expect(scene.stands, scene.id).toEqual(['ramp-3d-night', 'airfield-3d-models-night'].includes(scene.id)
+        ? labStands(NIGHT_INSTANT) : labStands());
       expect(Object.isFrozen(scene.stands[0]), scene.id).toBe(true);
     }
     // The seven states, read at the scene's instant.

@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import v1Manifest from '../../../../public/models/aircraft/manifest.json';
 import { THREE_PARTS } from './aircraft3dChunk';
 import { MAX_ENGINES, frameUniforms, liveryFrame } from './liveryMaterial';
 import {
@@ -561,6 +560,11 @@ describe('the model contract v2: the manifest', () => {
   });
 
   it('answers the v1 manifest as incompatible (the runtime keeps v1 until the loader moves)', () => {
+    // The shape of the v1 manifest (plan M5), which public/models/aircraft held before the pipeline moved to v2.
+    const v1Manifest = {
+      description: 'Modelos 3D de aviones de los mapas del OCC (M5).', changeDate: '2026-11-27', totalBytes: 12571589,
+      types: { A320: { name: 'Airbus A320', files: { l2: [{ file: 'l2.gltf' }], l1: [{ file: 'l1.gltf' }] } } },
+    };
     expect(validateManifest(v1Manifest)).toEqual({
       ok: false, status: 'incompatible', errors: ['manifest: v1 (types) is not schema 2'],
     });

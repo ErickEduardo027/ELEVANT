@@ -321,6 +321,10 @@ function LabScene({
       aircraft3d: () => mapRef.current?.aircraft3d?.() ?? null,
       // Chooses an aircraft by its address (M5: the gallery of the 3D models), as a click on it would, or null to clear.
       selectAircraft: hex => select(hex === null ? null : { kind: 'aircraft', id: hex }),
+      // Modelos 3D v2 (PR 4): forces the moving parts and the lights of every 3D model, `{ gear, flap, spoiler,
+      // reverser, spin, lights }` (drivers 0 to 1; lights as aircraft/attitude.js gives them), or null to let the
+      // aircraft drive them again (the contact sheets of map-lab.models.spec.mjs).
+      setPartsOverride: override => mapRef.current?.aircraft3d?.()?.setPartsOverride?.(override ?? null) ?? false,
     };
     window.__occMapLab = lab;
     return () => {

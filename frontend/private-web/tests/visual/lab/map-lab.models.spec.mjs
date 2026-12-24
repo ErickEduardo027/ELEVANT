@@ -11,13 +11,24 @@ import { expect, production, test } from '../support/test.mjs';
 // liveries spec frames the showcase. Each picture is cut round the aircraft, and one contact sheet per type puts its
 // nine pictures together (the rows its liveries, the columns its views) for a person to review: in
 // test-results/visual/models, or in the folder OCC_MODELS_SHOTS names. One test per type: --grep B738 reruns one.
+// Modelos 3D v2 (PR 4): a second sheet per type shows its moving parts and its own lights, forced through the lab's
+// setPartsOverride on its first aircraft seen three quarters ahead: gear down with full flaps, the gear in transit with
+// half flaps, clean, and by night (the scene airfield-3d-models-night) with its navigation, beacon, strobe, landing and
+// taxi lights on and the pools of its lamps on the ground.
 
 const manifest = JSON.parse(readFileSync(path.resolve('public/models/aircraft/manifest.json'), 'utf8'));
-// The gallery's aircraft, as lab/aircraftShowcaseScene.js lays them out: three per type, in the order of GALLERY_TYPES.
-const GALLERY_TYPES = Object.freeze([
+// The gallery's aircraft, as lab/aircraftShowcaseScene.js lays them out: three per type, in the order of GALLERY_TYPES
+// (its GALLERY_ORDER, then any other type of the manifest v2 by its code).
+const GALLERY_ORDER = Object.freeze([
   'A319', 'A320', 'A20N', 'A321', 'A21N', 'A332', 'A333', 'A339', 'B737', 'B738', 'B739', 'B38M', 'B39M', 'B752',
   'B772', 'B77W', 'B788', 'B789', 'E190', 'E195', 'CRJ9', 'AT76',
 ]);
+const MODEL_TYPES = Object.keys(manifest.aircraft);
+// The level the followed aircraft of a type draws: its L2 model when the manifest names one, else its L1 (v2: some
+// types have no L2 yet).
+const heroLevel = type => (manifest.aircraft[type]?.files?.l2 ? 'l2' : 'l1');
+const GALLERY_TYPES = Object.freeze([...GALLERY_ORDER.filter(type => MODEL_TYPES.includes(type)),
+  ...MODEL_TYPES.filter(type => !GALLERY_ORDER.includes(type)).sort()]);
 const TRACK = 73.8;
 // The views: from the right side, three quarters ahead on the left, and high up behind on the right.
 const VIEWS = Object.freeze([
@@ -31,6 +42,20 @@ const CUT = Object.freeze({ width: 600, height: 360 });
 const TILE = Object.freeze({ width: 600, height: 360 });
 const SCALE = 2;
 
+// 22:00 in Punta Cana: the night of the lab's 3D scenes (lab/scenes.js: NIGHT_INSTANT).
+const NIGHT = '2026-11-14T02:00:00.000Z';
+// The second sheet: [name, scene, instant, the parts and lights forced].
+const POSES = Object.freeze([
+  ['gear-flaps', 'airfield-3d-models', NOON, { gear: 1, flap: 1, spoiler: 0, reverser: 0, spin: 1,
+    lights: { nav: true, beacon: true } }],
+  ['gear-transit', 'airfield-3d-models', NOON, { gear: 0.5, flap: 0.5, spoiler: 0, reverser: 0, spin: 1,
+    lights: { nav: true, beacon: true } }],
+  ['clean', 'airfield-3d-models', NOON, { gear: 0, flap: 0, spoiler: 0, reverser: 0, spin: 1,
+    lights: { nav: true, beacon: true } }],
+  ['night', 'airfield-3d-models-night', NIGHT, { gear: 1, flap: 0.35, spoiler: 0, reverser: 0, spin: 1,
+    lights: { nav: true, beacon: true, strobes: true, landing: true, taxi: true, logo: true, cabin: true } }],
+]);
+
 const shotsDir = testInfo => process.env.OCC_MODELS_SHOTS ?? path.join(testInfo.project.outputDir, 'models');
 const hexOf = (index, row) => `f0d1${(index * 3 + row).toString(16).padStart(2, '0')}`;
 const state3d = page => page.evaluate(() => window.__occMapLab.aircraft3d());
@@ -40,13 +65,14 @@ async function foldLegend(page) {
   if (await legend.count() > 0 && await legend.getAttribute('aria-expanded') === 'true') await legend.click();
 }
 
-// Lays out the nine pictures of a type on one sheet: the rows its liveries, the columns its views.
-async function contactSheet(page, files, title, target) {
+// Lays out the nine pictures of a type on one sheet: the rows its liveries, the columns its views (or `columns`).
+async function contactSheet(page, files, title, target, columns = VIEWS.length) {
   const sources = await Promise.all(files.map(async file => `data:image/png;base64,${(await readFile(file)).toString('base64')}`));
-  await page.setViewportSize({ width: TILE.width * VIEWS.length, height: TILE.height * 3 + 28 });
+  const rows = Math.ceil(files.length / columns);
+  await page.setViewportSize({ width: TILE.width * columns, height: TILE.height * rows + 28 });
   await page.setContent(`<!doctype html><body style="margin:0;background:#111;color:#ddd;font:14px sans-serif">
     <div style="height:28px;line-height:28px;padding-left:8px">${title}</div>
-    <div style="display:grid;grid-template-columns:repeat(${VIEWS.length},${TILE.width}px)">
+    <div style="display:grid;grid-template-columns:repeat(${columns},${TILE.width}px)">
     ${sources.map(src => `<img src="${src}" style="width:${TILE.width}px;height:${TILE.height}px;display:block">`).join('')}
     </div></body>`);
   await page.screenshot({ path: target, fullPage: true });
@@ -57,7 +83,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
   test.use({ deviceScaleFactor: SCALE });
 
   test('the gallery names every type of the models manifest', () => {
-    expect([...GALLERY_TYPES].sort()).toEqual(Object.keys(manifest.types).sort());
+    expect([...GALLERY_TYPES].sort()).toEqual(Object.keys(manifest.aircraft).sort());
   });
 
   for (const [index, type] of GALLERY_TYPES.entries()) {
@@ -69,7 +95,7 @@ test.describe('map lab 3D models of every type (M5)', () => {
       const dir = shotsDir(testInfo);
       await mkdir(dir, { recursive: true });
       // The longer the aircraft, the further back the camera stays (zoom levels below the view's).
-      const length = manifest.types[type]?.dimensionsM?.length ?? 38;
+      const length = manifest.aircraft[type]?.dims?.lengthM ?? 38;
       const back = Math.max(0, Math.log2(length / 40));
       const map = await openLab(page, `scene=airfield-3d-models&t=${NOON}`);
       await expect(map).toHaveAttribute('data-occ-3d', 'ready');
@@ -87,8 +113,9 @@ test.describe('map lab 3D models of every type (M5)', () => {
             { center: at, zoom: zoom - back, pitch, bearing: bearingOf(TRACK) });
           await expect.poll(async () => {
             const detail = (await state3d(page))?.stats?.detail ?? null;
-            return detail?.level === 'l2' && detail.key.startsWith(`${type}|`) && detail.key.endsWith(`|${registration}`);
-          }, `${type} ${hex} draws its L2 model`).toBe(true);
+            return detail?.level === heroLevel(type) && detail.key.startsWith(`${type}|`)
+              && detail.key.endsWith(`|${registration}`);
+          }, `${type} ${hex} draws its ${heroLevel(type).toUpperCase()} model`).toBe(true);
           const state = await state3d(page);
           expect(state.stats).toMatchObject({ failed: false, lost: false });
           await labIdle(page);
@@ -102,8 +129,58 @@ test.describe('map lab 3D models of every type (M5)', () => {
         }
       }
       expect(errors).toEqual([]);
-      await contactSheet(page, files, `${type} — ${manifest.types[type]?.name ?? ''} (filas: libreas 1-3; columnas: lado, tres cuartos, alto)`,
+      await contactSheet(page, files, `${type} — ${manifest.aircraft[type]?.name ?? ''} (filas: libreas 1-3; columnas: lado, tres cuartos, alto)`,
         path.join(dir, `sheet-${type}.png`));
+    });
+
+    test(`${type}: moving parts and its own lights (gear and flaps, in transit, clean, by night)`, async ({ page }, testInfo) => {
+      test.setTimeout(420_000);
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.setViewportSize({ width: 1440, height: 900 });
+      const dir = shotsDir(testInfo);
+      await mkdir(dir, { recursive: true });
+      const length = manifest.aircraft[type]?.dims?.lengthM ?? 38;
+      const back = Math.max(0, Math.log2(length / 40));
+      const hex = hexOf(index, 0);
+      const registration = `ZZ-G${hex.slice(4).toUpperCase()}`;
+      const [, bearingOf, pitch, zoom] = VIEWS[1];
+      const files = [];
+      let opened = null;
+      for (const [pose, scene, instant, override] of POSES) {
+        if (opened !== scene) {
+          const map = await openLab(page, `scene=${scene}&t=${instant}`);
+          await expect(map).toHaveAttribute('data-occ-3d', 'ready');
+          await foldLegend(page);
+          await page.evaluate(id => window.__occMapLab.selectAircraft(id), hex);
+          opened = scene;
+        }
+        const canvas = await page.getByTestId('map-lab-map').locator('canvas.maplibregl-canvas').boundingBox();
+        const at = await page.evaluate(id => window.__occMapLab.aircraftAt(id), `h:${hex}`);
+        expect(at, `where ${hex} is`).not.toBeNull();
+        expect(await page.evaluate(next => window.__occMapLab.setPartsOverride(next), override)).toBe(true);
+        await page.evaluate(camera => window.__occMapLab.jumpTo(camera),
+          { center: at, zoom: zoom - back, pitch, bearing: bearingOf(TRACK) });
+        await expect.poll(async () => {
+          const detail = (await state3d(page))?.stats?.detail ?? null;
+          return detail?.level === heroLevel(type) && detail.key.startsWith(`${type}|`)
+            && detail.key.endsWith(`|${registration}`);
+        }, `${type} ${hex} draws its ${heroLevel(type).toUpperCase()} model (${pose})`).toBe(true);
+        const state = await state3d(page);
+        expect(state.stats).toMatchObject({ failed: false, lost: false });
+        await labIdle(page);
+        const file = path.join(dir, `${type}-parts-${pose}.png`);
+        await page.screenshot({
+          path: file, style: 'nextjs-portal { display: none !important; }',
+          clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2,
+            width: CUT.width, height: CUT.height },
+        });
+        files.push(file);
+      }
+      await page.evaluate(() => window.__occMapLab.setPartsOverride(null));
+      expect(errors).toEqual([]);
+      await contactSheet(page, files, `${type} — ${manifest.aircraft[type]?.name ?? ''} (tren abajo y flaps; tren en tránsito; limpio; de noche)`,
+        path.join(dir, `sheet-${type}-parts.png`), 2);
     });
   }
 });

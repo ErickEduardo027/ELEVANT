@@ -1,10 +1,12 @@
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES, liveryName, liveryPaint } from './liveries';
+import { AO_OPEN, SURFACE, ZONE_HINT } from './modelContract';
 import { nacelles } from './silhouette';
 import { linearRgb } from './instancePlan';
 import { CABIN_COORDS, CABIN_EMISSIVE, CABIN_GLSL, CABIN_ROUGHNESS, CABIN_TEXELS, cabinUniforms, createCabinTexture,
 } from './cabinPaint';
 import { REGISTRATION_GLSL, createRegistrationAtlas } from './registrationAtlas';
 import { SKY_GLSL, createSkyUniforms } from './skyLight';
+import { PARTS_BEGINNORMAL_GLSL, PARTS_BEGIN_GLSL, PARTS_GLSL } from './partsTexture';
 
 // The liveries of the 3D models (PR M5) without a hand-made segmentation or a texture per airline: a material paints
 // each point of a model by the zone it falls in, from its coordinates in the model's own frame (x to the right, y
@@ -12,7 +14,7 @@ import { SKY_GLSL, createSkyUniforms } from './skyLight';
 // are those of aircraft/liveries.js, one row per airline in a small palette texture; the airline's name in the app's
 // typeface along both sides of the fuselage and its mark on the fin (its licensed or public-domain text logo, the
 // `logoTexture` of its livery, else its IATA code) come from one canvas atlas with a row per airline. Every instance
-// of a type picks its row with one attribute (`liveryIndex`), so a type is still one draw call; −1 keeps the plain
+// of a type picks its row with one attribute (`occLivery`), so a type is still one draw call; −1 keeps the plain
 // instance colour (shadows, and the chosen aircraft in the selection's accent, contracts 2.4).
 //
 // The zones (liveryZone, and the same arithmetic in GLSL): the nacelles (within a reach of each nacelle's axis, from
@@ -30,18 +32,31 @@ export const FIXED_ZONES = Object.freeze({ cockpit: 8, gearMetal: 9, tyre: 10 })
 const FIXED_COLOURS = Object.freeze({ cockpit: '#141a21', gearMetal: '#8a9099', tyre: '#141414' });
 
 /**
- * Modelos 3D v2 (PR 2): how a model's surfaces shine in PBR, `{ roughness, metalness }`, and the colour of the plain
- * ones. The livery's paint is a glossy clear coat; the cockpit's panes are glass; the gear and the L2 model's dark
- * parts (intakes, fairings) a worn dark metal. The glass and dark parts of an L2 model are plain materials of their own.
+ * Modelos 3D v2: how each class of surface of a model (modelContract.js: SURFACE, its vertices' `_detail.z`) shines in
+ * PBR, `{ roughness, metalness }`, and the colour of all but the paint (PR 4: the classes replace the L2 models' glass
+ * and dark meshes). The livery's paint is a glossy clear coat; glass and the lights' lenses are smooth; the dark parts
+ * (intakes, fairings) a worn dark metal; bare metal, the gear's legs and the fans' blades are metallic; tyres rubber.
  */
 export const MODEL_SURFACES = Object.freeze({
   paint: Object.freeze({ roughness: 0.32, metalness: 0 }),
   glass: Object.freeze({ roughness: 0.06, metalness: 0, color: '#1b2530' }),
   dark: Object.freeze({ roughness: 0.6, metalness: 0.2, color: '#15181c' }),
+  metal: Object.freeze({ roughness: 0.35, metalness: 0.8, color: '#a3a8ae' }),
+  gear: Object.freeze({ roughness: 0.45, metalness: 0.6, color: FIXED_COLOURS.gearMetal }),
+  tyre: Object.freeze({ roughness: 0.9, metalness: 0, color: FIXED_COLOURS.tyre }),
+  lens: Object.freeze({ roughness: 0.08, metalness: 0, color: '#d9e1e8' }),
+  fan: Object.freeze({ roughness: 0.4, metalness: 0.7, color: '#3a3f45' }),
 });
 
-// The class of each surface in the shader (occSurface).
-const SURFACE_CLASS = Object.freeze({ paint: 0, glass: 1, dark: 2 });
+/**
+ * The zone (_DETAIL w) of the app's gear's chrome pistons (modelAircraft.js: instancedModelGeometry), a metal surface
+ * that folds away with the gear (VERTEX_BODY): beyond the contract's zones (ZONE_HINT), so no model's file has it.
+ */
+export const APP_GEAR_CHROME_ZONE = 255;
+
+// The class of each surface in the shader (occSurface): the contract's _DETAIL z, in its order.
+const SURFACE_CLASS = SURFACE;
+const SURFACE_NAMES = Object.keys(SURFACE).sort((a, b) => SURFACE[a] - SURFACE[b]);
 
 /**
  * The shading tiers of the models (the 3D watchdog's `shading` step): 'pbr', three's MeshStandardMaterial with the
@@ -85,7 +100,7 @@ export const LIVERY_ROWS = Object.freeze([DEFAULT_LIVERY, ...Object.values(LIVER
 
 const ROW_OF = new Map(LIVERY_ROWS.map((livery, row) => [livery.id, row]));
 
-/** The palette's row of a livery id (or of a livery), or −1 for none: what `liveryIndex` holds per instance. */
+/** The palette's row of a livery id (or of a livery), or −1 for none: what `occLivery` holds per instance. */
 export function liveryRow(livery) {
   const id = typeof livery === 'string' ? livery : livery?.id;
   return ROW_OF.get(id) ?? -1;
@@ -358,15 +373,39 @@ export function liveryZone([x, y, z], frame) {
   if (ax > LIVERY_BANDS.outside * frame.halfWidthM) return 7;
   const t = (y - frame.yMinM) / frame.halfLengthM - 1;
   const c = (z - frame.axisZM) / frame.radiusM;
-  if (c > LIVERY_BANDS.finC && t < LIVERY_BANDS.finT) {
-    const v = clamp((z - frame.fin.rootZM) / Math.max(1e-3, frame.fin.topZM - frame.fin.rootZM), 0, 1);
-    const reach = LIVERY_BANDS.accentChord * frame.fin.rootChordM * (1 - v / LIVERY_BANDS.accentV);
-    return v < LIVERY_BANDS.accentV && y - frame.fin.aftYM < reach ? 5 : 4;
-  }
+  if (c > LIVERY_BANDS.finC && t < LIVERY_BANDS.finT) return finZone(y, z, frame);
   if (t > LIVERY_BANDS.cockpitT0 && t < LIVERY_BANDS.cockpitT1 && c > LIVERY_BANDS.cockpitC0 && c < LIVERY_BANDS.cockpitC1) {
     return FIXED_ZONES.cockpit;
   }
   return liveryBodyZone(c);
+}
+
+// The fin (4) or its accent swept across the lower trailing corner (5); the GLSL's liveryFinZone.
+function finZone(y, z, frame) {
+  const v = clamp((z - frame.fin.rootZM) / Math.max(1e-3, frame.fin.topZM - frame.fin.rootZM), 0, 1);
+  const reach = LIVERY_BANDS.accentChord * frame.fin.rootChordM * (1 - v / LIVERY_BANDS.accentV);
+  return v < LIVERY_BANDS.accentV && y - frame.fin.aftYM < reach ? 5 : 4;
+}
+
+/**
+ * The zone the livery paints at a point `[x, y, z]` of a model whose _DETAIL w gives the zone hint `hint` (ZONE_HINT):
+ * the geometric zones (liveryZone) for auto, the body by height for the fuselage and the nose, the belly, the fin's
+ * own zones, the engine, the propellers dark (the cockpit's fixed zone), a control surface where it hangs (the rudder
+ * on the fin, the rest in the wing grey) and the wing grey for the stabiliser, the wing and the pylon. The material's
+ * GLSL (liveryHintZone in LIVERY_GLSL) does the same per pixel.
+ */
+export function liveryHintZone(point, hint, frame) {
+  if (hint === ZONE_HINT.auto) return liveryZone(point, frame);
+  if (hint === ZONE_HINT.fuselage || hint === ZONE_HINT.nose) return liveryBodyZone((point[2] - frame.axisZM) / frame.radiusM);
+  if (hint === ZONE_HINT.belly) return 1;
+  if (hint === ZONE_HINT.fin) return finZone(point[1], point[2], frame);
+  if (hint === ZONE_HINT.engine) return 6;
+  if (hint === ZONE_HINT.propeller) return FIXED_ZONES.cockpit;
+  if (hint === ZONE_HINT.controlSurface) {
+    const zone = liveryZone(point, frame);
+    return zone === FIXED_ZONES.cockpit ? 7 : zone;
+  }
+  return 7;
 }
 
 /**
@@ -429,7 +468,7 @@ uniform vec4 liveryEngines[${MAX_ENGINES}];
 uniform vec2 liveryEngineY[${MAX_ENGINES}];
 varying vec3 vLiveryPos;
 varying float vLiveryIndex;
-varying float vLiveryPart;
+varying vec4 vOccDetail;
 varying float vLiveryRegistration;
 ${CABIN_GLSL}
 ${REGISTRATION_GLSL}
@@ -437,6 +476,13 @@ float liveryBodyZone(float c) {
   if (c < ${f(LIVERY_BANDS.belly)}) return c > ${f(LIVERY_BANDS.cheatline2)} ? 3.0 : 1.0;
   if (c > ${f(LIVERY_BANDS.cheatlineLow)} && c < ${f(LIVERY_BANDS.cheatlineHigh)}) return 2.0;
   return 0.0;
+}
+
+// The fin (4) or its accent swept across the lower trailing corner (5).
+float liveryFinZone(vec3 p) {
+  float v = clamp((p.z - liveryFin.x) / max(0.001, liveryFin.y - liveryFin.x), 0.0, 1.0);
+  float reach = ${f(LIVERY_BANDS.accentChord)} * liveryMark.w * (1.0 - v / ${f(LIVERY_BANDS.accentV)});
+  return (v < ${f(LIVERY_BANDS.accentV)} && p.y - liveryFin.z < reach) ? 5.0 : 4.0;
 }
 
 float liveryZone(vec3 p) {
@@ -451,11 +497,7 @@ float liveryZone(vec3 p) {
   if (ax > ${f(LIVERY_BANDS.outside)} * liveryBody.w) return 7.0;
   float t = (p.y - liveryBody.x) / liveryBody.y - 1.0;
   float c = (p.z - liveryBody.z) / liveryFin.w;
-  if (c > ${f(LIVERY_BANDS.finC)} && t < ${f(LIVERY_BANDS.finT)}) {
-    float v = clamp((p.z - liveryFin.x) / max(0.001, liveryFin.y - liveryFin.x), 0.0, 1.0);
-    float reach = ${f(LIVERY_BANDS.accentChord)} * liveryMark.w * (1.0 - v / ${f(LIVERY_BANDS.accentV)});
-    return (v < ${f(LIVERY_BANDS.accentV)} && p.y - liveryFin.z < reach) ? 5.0 : 4.0;
-  }
+  if (c > ${f(LIVERY_BANDS.finC)} && t < ${f(LIVERY_BANDS.finT)}) return liveryFinZone(p);
   if (t > ${f(LIVERY_BANDS.cockpitT0)} && t < ${f(LIVERY_BANDS.cockpitT1)} && c > ${f(LIVERY_BANDS.cockpitC0)}
     && c < ${f(LIVERY_BANDS.cockpitC1)}) return ${f(FIXED_ZONES.cockpit)};
   return liveryBodyZone(c);
@@ -486,14 +528,34 @@ vec4 liveryLettering(vec3 p, float zone, float row) {
   return texture(liveryAtlas, vec2((u0 + u * width) / ${f(LIVERY_ATLAS.width)}, 1.0 - (row + 1.0 - v) / liveryRows));
 }
 
-vec3 liveryColour(vec3 p, float row, float part, out float surface) {
-  surface = ${f(SURFACE_CLASS.dark)};
-  if (part > 1.5) return ${glslColour(FIXED_COLOURS.tyre)};
-  if (part > 0.5) return ${glslColour(FIXED_COLOURS.gearMetal)};
-  float zone = liveryZone(p);
-  surface = ${f(SURFACE_CLASS.glass)};
-  if (zone == ${f(FIXED_ZONES.cockpit)}) return ${glslColour(FIXED_COLOURS.cockpit)};
-  surface = ${f(SURFACE_CLASS.paint)};
+// The paint zone of a point whose vertex suggests one (_DETAIL w, ZONE_HINT; 0: the geometric zones of liveryZone).
+float liveryHintZone(vec3 p, float hint) {
+  if (hint < 0.5) return liveryZone(p);
+  if (hint < ${f(ZONE_HINT.belly - 0.5)} || abs(hint - ${f(ZONE_HINT.nose)}) < 0.5) {
+    return liveryBodyZone((p.z - liveryBody.z) / liveryFin.w);
+  }
+  if (hint < ${f(ZONE_HINT.fin - 0.5)}) return 1.0;
+  if (hint < ${f(ZONE_HINT.stabiliser - 0.5)}) return liveryFinZone(p);
+  if (abs(hint - ${f(ZONE_HINT.engine)}) < 0.5) return 6.0;
+  if (abs(hint - ${f(ZONE_HINT.propeller)}) < 0.5) return ${f(FIXED_ZONES.cockpit)};
+  // A control surface takes the paint of where it hangs: the rudder the fin's, the ailerons, flaps and elevators the
+  // wing grey; never the cockpit's panes.
+  if (abs(hint - ${f(ZONE_HINT.controlSurface)}) < 0.5) {
+    float zone = liveryZone(p);
+    return zone == ${f(FIXED_ZONES.cockpit)} ? 7.0 : zone;
+  }
+  return 7.0;
+}
+
+// The colour of the paint (the class «paint» of _DETAIL z) at p in the livery's row, from the zone hint; the cockpit's
+// panes of the geometric zones (a model whose glass is not its own class) turn the surface to glass, the
+// propellers' hint to dark.
+vec3 liveryColour(vec3 p, float row, float hint, inout float surface) {
+  float zone = liveryHintZone(p, hint);
+  if (zone == ${f(FIXED_ZONES.cockpit)}) {
+    surface = hint < 0.5 ? ${f(SURFACE_CLASS.glass)} : ${f(SURFACE_CLASS.dark)};
+    return hint < 0.5 ? ${glslColour(FIXED_COLOURS.cockpit)} : ${glslColour(MODEL_SURFACES.dark.color)};
+  }
   vec3 colour = texelFetch(liveryPalette, ivec2(int(zone), int(row + 0.5)), 0).rgb;
   // Modelos 3D v2 (PR 3): the cabin over the body's paint zones (cabinPaint.js), then the flight's registration
   // (registrationAtlas.js), both under the name.
@@ -521,28 +583,45 @@ function glslColour(hex) {
   return `vec3(${r.toFixed(5)}, ${g.toFixed(5)}, ${b.toFixed(5)})`;
 }
 
-const VERTEX_HEAD = `
-attribute float liveryIndex;
-attribute float liveryGear;
-attribute float liveryPart;
-attribute float liveryRegistration;
+/**
+ * The per-instance state of a model's aircraft (PR 4; modelAircraft.js: writeInstanceState): `occLivery` the palette's
+ * row (−1 the plain instance colour), `occState` the drivers of its moving parts (x gear, 1 down; y flap; z spoiler;
+ * w reverser; each 0 to 1) and `occMisc` (x the speed of its fans and propellers, 0 to 1; y its lights, LIGHT_BITS, and
+ * GROUND_BIT on the ground; z its registration's cell of the atlas, −1 none; w the phase offset of its spin, seconds at
+ * full speed). Per vertex, `_detail` (modelContract.js: _DETAIL).
+ */
+export const MODEL_ATTRIBUTES_GLSL = `
+attribute vec4 _detail;
+attribute float occLivery;
+attribute vec4 occState;
+attribute vec4 occMisc;
+`;
+
+const VERTEX_HEAD = `${MODEL_ATTRIBUTES_GLSL}
 uniform float liveryEnabled;
+uniform float occAppGear;
 uniform vec3 occEye;
 varying vec3 vLiveryPos;
 varying float vLiveryIndex;
-varying float vLiveryPart;
+varying vec4 vOccDetail;
 varying float vLiveryRegistration;
-`;
+${PARTS_GLSL}`;
 
-// The gear of an instance whose gear is up folds to a point: its triangles draw nothing. A plain material (glass, dark
-// parts: `liveryEnabled` 0) has none of the livery's attributes and paints nothing of it.
+// The app's own gear (merged into a model whose manifest entry says gear "app": `occAppGear` 1), rigid gear and tyre
+// surfaces and its chrome pistons (metal of the zone APP_GEAR_CHROME_ZONE), folds to a point while its instance's gear
+// is up: its triangles draw nothing. A material without a frame
+// (`liveryEnabled` 0) paints none of the livery. PR 4: then the vertex's part (_DETAIL y) takes its pose
+// (partsTexture.js: the gear, flaps, spoilers and reversers by occState, the fans and propellers by occMisc), after the
+// livery read its place, so the paint moves with the part; the normal took the same pose at <beginnormal_vertex>.
 const VERTEX_BODY = `
 vLiveryPos = transformed;
-vLiveryIndex = liveryEnabled > 0.5 ? liveryIndex : -1.0;
-vLiveryPart = liveryPart;
-vLiveryRegistration = liveryEnabled > 0.5 ? liveryRegistration : -1.0;
-if (liveryEnabled > 0.5 && liveryPart > 0.5 && liveryGear < 0.5) transformed = vec3(0.0);
-`;
+vLiveryIndex = liveryEnabled > 0.5 ? occLivery : -1.0;
+vOccDetail = _detail;
+vLiveryRegistration = liveryEnabled > 0.5 ? occMisc.z : -1.0;
+if (occAppGear > 0.5 && _detail.y < 0.5 && occState.x < 0.5 && ((_detail.z > ${f(SURFACE.gear - 0.5)}
+  && _detail.z < ${f(SURFACE.tyre + 0.5)}) || (abs(_detail.z - ${f(SURFACE.metal)}) < 0.5
+  && _detail.w > ${f(APP_GEAR_CHROME_ZONE - 0.5)}))) transformed = vec3(0.0);
+${PARTS_BEGIN_GLSL}`;
 
 // Modelos 3D v2: three puts the eye at the origin of the view (vViewPosition = − mvPosition), but the layer's camera
 // has an identity view and the whole transform in its projection, so the origin is the frame's (the ARP, or the
@@ -551,23 +630,50 @@ const EYE_VERTEX = `
 vViewPosition = occEye - mvPosition.xyz;
 `;
 
+// The class of the surface (_DETAIL z) picks its colour; only the paint wears the livery (its zone hint _DETAIL w) and
+// the painted cabin, or else the instance colour. The baked occlusion (_DETAIL x) is kept for the indirect light.
 const COLOUR_FRAGMENT = `${CABIN_COORDS}
-float occSurface = ${f(SURFACE_CLASS.paint)};
+float occSurface = floor(vOccDetail.z + 0.5);
+float occAo = clamp(vOccDetail.x / ${f(AO_OPEN)}, 0.0, 1.0);
+if (occSurface > 0.5) {
+  diffuseColor.rgb = occSurfaceColour(occSurface);
+} else {
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
   if (vLiveryIndex < -0.5) diffuseColor *= vColor;
 #endif
-if (vLiveryIndex > -0.5) diffuseColor.rgb = liveryColour(vLiveryPos, vLiveryIndex, vLiveryPart, occSurface);
+  if (vLiveryIndex > -0.5) diffuseColor.rgb = liveryColour(vLiveryPos, vLiveryIndex, vOccDetail.w, occSurface);
+}
 `;
 
-// PBR: the livery's surfaces each shine their own way (MODEL_SURFACES); a plain material keeps its own values.
-const surfaceValue = key => `occSurface > 1.5 ? ${f(MODEL_SURFACES.dark[key])} : (occSurface > 0.5 ? ${
-  f(MODEL_SURFACES.glass[key])} : ${f(MODEL_SURFACES.paint[key])})`;
+// The surfaces' colours (all but the paint) and, in PBR, their roughness and metalness, by class.
+const surfaceTable = (type, values) => `${type}[${values.length}](${values.join(', ')})`;
+const surfaceLookup = (name, type, values) => `
+${type === 'vec3' ? 'vec3' : 'float'} ${name}(float surface) {
+  const ${type} table[${values.length}] = ${surfaceTable(type, values)};
+  return table[int(clamp(surface, 0.0, ${f(values.length - 1)}))];
+}`;
+const SURFACES_GLSL = [
+  surfaceLookup('occSurfaceColour', 'vec3', SURFACE_NAMES.map(name => glslColour(MODEL_SURFACES[name].color ?? '#ffffff'))),
+  surfaceLookup('occSurfaceRoughness', 'float', SURFACE_NAMES.map(name => f(MODEL_SURFACES[name].roughness))),
+  surfaceLookup('occSurfaceMetalness', 'float', SURFACE_NAMES.map(name => f(MODEL_SURFACES[name].metalness))),
+].join('\n');
+
+// PBR: each class of surface shines its own way (MODEL_SURFACES); the cabin's glass is smooth.
 const SURFACE_FRAGMENT = `
+roughnessFactor = occSurfaceRoughness(occSurface);
+metalnessFactor = occSurfaceMetalness(occSurface);
 if (vLiveryIndex > -0.5) {
-  roughnessFactor = ${surfaceValue('roughness')};
-  metalnessFactor = ${surfaceValue('metalness')};
   ${CABIN_ROUGHNESS}
 }
+`;
+
+// Both tiers: the occlusion baked into each vertex (_DETAIL x, 255 open) darkens the indirect light, the hemisphere's
+// and (PBR) the sky's reflection, where three's own aoMap would; the sun's direct light is left to the shadows.
+const OCCLUSION_FRAGMENT = `
+reflectedLight.indirectDiffuse *= occAo;
+#if defined( RE_IndirectSpecular )
+  reflectedLight.indirectSpecular *= occAo;
+#endif
 `;
 
 // PBR: the sky's radiance along the reflected ray (aircraft/skyLight.js) into three's indirect specular light, which
@@ -585,11 +691,13 @@ const SKY_FRAGMENT = `
 export const MODEL_HOOKS = Object.freeze({
   common: Object.freeze([
     Object.freeze(['vertex', '#include <common>', 'after']),
+    Object.freeze(['vertex', '#include <beginnormal_vertex>', 'after']),
     Object.freeze(['vertex', '#include <begin_vertex>', 'after']),
     Object.freeze(['vertex', '#include <worldpos_vertex>', 'after']),
     Object.freeze(['fragment', '#include <common>', 'after']),
     Object.freeze(['fragment', '#include <color_fragment>', 'replace']),
     Object.freeze(['fragment', '#include <emissivemap_fragment>', 'after']),
+    Object.freeze(['fragment', '#include <aomap_fragment>', 'after']),
   ]),
   pbr: Object.freeze([
     Object.freeze(['fragment', '#include <metalnessmap_fragment>', 'after']),
@@ -598,10 +706,11 @@ export const MODEL_HOOKS = Object.freeze({
 });
 
 const CODE = Object.freeze({
-  vertex: Object.freeze({ '#include <common>': VERTEX_HEAD, '#include <begin_vertex>': VERTEX_BODY,
+  vertex: Object.freeze({ '#include <common>': VERTEX_HEAD, '#include <beginnormal_vertex>': PARTS_BEGINNORMAL_GLSL,
+    '#include <begin_vertex>': VERTEX_BODY,
     '#include <worldpos_vertex>': EYE_VERTEX }),
-  fragment: Object.freeze({ '#include <common>': LIVERY_GLSL, '#include <color_fragment>': COLOUR_FRAGMENT,
-    '#include <emissivemap_fragment>': CABIN_EMISSIVE,
+  fragment: Object.freeze({ '#include <common>': `${LIVERY_GLSL}${SURFACES_GLSL}`,
+    '#include <color_fragment>': COLOUR_FRAGMENT, '#include <emissivemap_fragment>': CABIN_EMISSIVE, '#include <aomap_fragment>': OCCLUSION_FRAGMENT,
     '#include <metalnessmap_fragment>': SURFACE_FRAGMENT, '#include <lights_fragment_maps>': SKY_FRAGMENT }),
 });
 
@@ -609,8 +718,9 @@ const CODE = Object.freeze({
  * The model chain (Modelos 3D v2, PR 2) on the GLSL of three's material of a shading `tier` ('pbr' for
  * MeshStandardMaterial, 'lambert' for MeshLambertMaterial): the livery (zones, colours, lettering) and the gear that
  * folds, the view vector toward the real eye, the cabin (PR 3, cabinPaint.js: its windows, doors and joints, and the
- * windows' glow by night), and in PBR each surface's roughness and metalness (the cabin's glass smooth) and the sky's
- * reflection (SKY_GLSL). One chain for every model material, so the same program key means the same program. Throws
+ * windows' glow by night), PR 4 the class of each vertex's surface and its baked occlusion (_DETAIL), and in PBR each
+ * surface's roughness and metalness (the cabin's glass smooth) and the sky's reflection (SKY_GLSL). One chain for
+ * every model material, so the same program key means the same program. Throws
  * when a hook of MODEL_HOOKS is missing.
  */
 export function injectModel({ vertexShader, fragmentShader }, { tier = 'pbr' } = {}) {
@@ -768,40 +878,62 @@ export function createLiveryTextures(three, { createCanvas = null, font = LIVERY
   };
 }
 
-/**
- * The uniforms every model material of a layer shares, written before each draw: `occEye`, the eye in the frame of the
- * camera drawing (instancePlan.js: eyeInFrame), the sky's (aircraft/skyLight.js: createSkyUniforms) and
- * `occCabinLight`, how lit the cabins look from outside (cabinPaint.js: cabinLightLevel; 0 by day).
- */
-export function createModelUniforms(three) {
-  return { occEye: { value: new three.Vector3(0, 0, 1e5) }, occCabinLight: { value: 0 }, ...createSkyUniforms(three) };
+// The parts texture of a model without moving parts: only the rigid row (partsTexture.js), one per three.
+const EMPTY_PARTS = new WeakMap();
+function emptyParts(three) {
+  if (typeof three?.DataTexture !== 'function') return null;
+  let texture = EMPTY_PARTS.get(three);
+  if (texture === undefined) {
+    texture = new three.DataTexture(new Float32Array(4 * 3), 3, 1, three.RGBAFormat, three.FloatType);
+    texture.name = 'occ-parts-rigid';
+    texture.magFilter = three.NearestFilter;
+    texture.minFilter = three.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    EMPTY_PARTS.set(three, texture);
+  }
+  return texture;
 }
 
 /**
- * A model's material in a shading `tier` (SHADING_TIERS) for a `surface` of MODEL_SURFACES: three's
- * MeshStandardMaterial ('pbr', its roughness and metalness the surface's) or MeshLambertMaterial ('lambert'), both
- * sides, with the model chain (injectModel). The paint with a `frame` (liveryFrame) paints the livery of the shared
- * `textures` (createLiveryTextures) per instance by its `liveryIndex` attribute, −1 keeping the instance colour; its
- * geometry also carries `liveryPart` (0 the airframe, 1 the gear's legs, 2 its tyres) and its instances `liveryGear`
- * (1 down, 0 up: the gear folds away). `uniforms` the layer's shared ones (createModelUniforms; else the material's
- * own). Lambert is not tone mapped: without a specular term nothing balances Neutral's toe, so it keeps the colours
- * the lights were calibrated for, as the procedural models do. PR 3: the paint of a `type` with a cabin
- * (cabinPaint.js) paints its row of the shared cabin texture, stretched from its `spec`'s length to the model's, and the
- * registration of each instance's `liveryRegistration` cell (registrationAtlas.js; −1 none) where the table puts it;
- * `cabinWindows` false leaves the cabin's windows out (a model whose own glass holds them: modelAircraft.js,
- * modelHasCabinWindows).
+ * The uniforms every model material of a layer shares, written before each draw: `occEye`, the eye in the frame of the
+ * camera drawing (instancePlan.js: eyeInFrame), the sky's (aircraft/skyLight.js: createSkyUniforms) and
+ * `occCabinLight`, how lit the cabins look from outside (cabinPaint.js: cabinLightLevel; 0 by day), and PR 4 `occTime`,
+ * the map's clock in seconds wrapped every OCC_TIME_WRAP_S (partsTexture.js), which turns the spinning parts.
  */
-export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', frame = null, textures = null,
-  uniforms = null, type = null, spec = null, cabinWindows = true } = {}) {
+export function createModelUniforms(three) {
+  return { occEye: { value: new three.Vector3(0, 0, 1e5) }, occCabinLight: { value: 0 }, occTime: { value: 0 },
+    ...createSkyUniforms(three) };
+}
+
+/**
+ * A model's material in a shading `tier` (SHADING_TIERS): three's MeshStandardMaterial ('pbr') or MeshLambertMaterial
+ * ('lambert'), both sides, with the model chain (injectModel). PR 4: one material draws the whole model, each vertex
+ * by the class of its surface (`_detail.z`, MODEL_SURFACES), so the L2 models need no glass or dark meshes of their
+ * own. With a `frame` (liveryFrame, or modelContract.js: liveryFrameOf of the file's extras) its paint wears the
+ * livery of the shared `textures` (createLiveryTextures) per instance by its `occLivery` attribute, −1 keeping the
+ * instance colour (MODEL_ATTRIBUTES_GLSL). `appGear` true for a model whose manifest entry says gear "app": the app's
+ * gear merged into it (rigid gear and tyre surfaces) folds away while an instance's gear is up (`occState.x` < 0.5).
+ * `uniforms` the layer's shared ones (createModelUniforms; else the material's own). Lambert is not tone mapped:
+ * without a specular term nothing balances Neutral's toe, so it keeps the colours the lights were calibrated for, as
+ * the procedural models do. PR 3: the paint of a `type` with a cabin (cabinPaint.js) paints its row of the shared
+ * cabin texture, stretched from its `spec`'s length to the model's, and the registration of each instance's cell
+ * (`occMisc.z`, registrationAtlas.js; −1 none) where the table puts it; `cabinWindows` false leaves the cabin's
+ * windows out (a model whose own glass holds them: modelAircraft.js, modelHasCabinWindows). PR 4: `parts` the model's
+ * parts texture (partsTexture.js: buildPartTexture, modelAircraft.js: modelPartsTexture), which poses each vertex of a
+ * moving part in the vertex shader by its instance's drivers; without one, a texture of only the rigid row (nothing
+ * moves). Same chain, same program: no draw call and no program more.
+ */
+export function createModelMaterial(three, { tier = 'pbr', frame = null, textures = null, uniforms = null, type = null,
+  spec = null, cabinWindows = true, appGear = false, parts = null } = {}) {
   if (!SHADING_TIERS.includes(tier)) throw new RangeError(`No shading tier ${String(tier)}`);
-  const look = MODEL_SURFACES[surface];
-  if (look === undefined) throw new RangeError(`No model surface ${String(surface)}`);
-  const livery = surface === 'paint' && frame != null;
-  const options = { color: look.color ?? 0xffffff, side: three.DoubleSide };
+  const look = MODEL_SURFACES.paint;
+  const livery = frame != null;
+  const options = { color: 0xffffff, side: three.DoubleSide };
   const material = tier === 'pbr'
     ? new three.MeshStandardMaterial({ ...options, roughness: look.roughness, metalness: look.metalness })
     : new three.MeshLambertMaterial({ ...options, toneMapped: false });
-  material.name = livery ? 'livery' : `model-${surface}`;
+  material.name = livery ? 'livery' : 'model';
   const own = {
     ...frameUniforms(livery ? frame : null),
     liveryPalette: { value: textures?.palette ?? null },
@@ -809,6 +941,8 @@ export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', fr
     liveryHasAtlas: { value: textures?.atlas ? 1 : 0 },
     liveryRows: { value: textures?.rows ?? 1 },
     liveryEnabled: { value: livery ? 1 : 0 },
+    occAppGear: { value: appGear ? 1 : 0 },
+    occParts: { value: parts ?? emptyParts(three) },
     occRegistrationAtlas: { value: textures?.registrations?.texture ?? textures?.palette ?? null },
     ...cabinUniforms({ type: livery ? type : null, frame: livery ? frame : null, spec, texture: textures?.cabin ?? null,
       fallback: textures?.palette ?? null, windows: cabinWindows }),
@@ -816,7 +950,6 @@ export function createModelMaterial(three, { tier = 'pbr', surface = 'paint', fr
   };
   material.userData.liveryUniforms = own;
   material.userData.shading = tier;
-  material.userData.surface = surface;
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, own);
     Object.assign(shader, injectModel(shader, { tier }));

@@ -12,8 +12,13 @@ import {
 } from './instancePlan';
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
   tintLogo } from './liveryMaterial';
-import { airframeMaterialKey, buildModelAirframe, instancedModelGeometry, modelFrame, modelMaterialKey, writeLiveryInstances,
+import { airframeMaterialKey, buildModelAirframe, createSpinPhases, instancedModelGeometry, lightBits, lightsOfAttitude,
+  modelFrame, modelHasAppGear, modelMaterialKey, modelPartsTexture, modelSpins, writeInstanceState,
   writeRegistrationSlots } from './modelAircraft';
+import { driversMoving, partsAt } from './attitude';
+import { createFlareMaterial, createLightFlares, createLightPools, lightStyle, modelFlareRows, nearestPools,
+  posedLight } from './aircraftLights';
+import { OCC_TIME_WRAP_S } from './partsTexture';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
 import { normalizeRegistration } from './registrationAtlas';
 import { skyUniforms, writeSkyUniforms } from './skyLight';
@@ -163,6 +168,8 @@ export const MAX_MODEL_SCALE = 4;
 const METRES_PER_PIXEL_Z0 = 40_075_016.686 / 512;
 // A floor that moved less than this share is not written again.
 const FLOOR_STEP = 0.01;
+// Modelos 3D v2 (PR 4): a spin at or under this share of its speed is still (its last steps of a spool-down).
+const SPIN_STILL = 1e-3;
 
 /** How far the sun moves, in degrees, before the lights are set again. */
 export const SUN_STEP_DEG = 0.25;
@@ -441,7 +448,9 @@ function sameSun(a, b) {
  * down; the detailed aircraft's shadow counts two draw calls, its two passes) (and `programs`, three's programs,
  * with a renderer that counts them, HOTFIX-3D; `sprites`, `spritesFailed`
  * once the animated traffic asked for sprites, PR M2; `registrationSlots`, the cells of the registration atlas lent,
- * once it exists, Modelos 3D v2 PR 3): the meshes held, the instances and triangles drawn, the contact
+ * once it exists, Modelos 3D v2 PR 3; `heroTriangles`, `parts`, `pools` and `flares`, Modelos 3D v2 PR 4: the hero
+ * model's triangles, the moving parts of the models drawn, the pools of light and the flares of the models' own lights;
+ * `setPartsOverride(override)` forces the parts and lights for the laboratory): the meshes held, the instances and triangles drawn, the contact
  * shadows drawn (M4), the draw calls of the scene, whether the context is lost and whether the layer has failed. It has
  * failed while
  * it is on a map whose context works and three could not build its renderer on that context, so it draws nothing; it
@@ -524,6 +533,18 @@ export function createAircraft3dLayer({
   let detailDrawn = null;
   let blinkTimer = null;
   let night = true;
+  // Modelos 3D v2 (PR 4): the spinning parts' phase offsets per aircraft, the map's clock of the parts (occTime), the
+  // drivers and lights the laboratory forces (setPartsOverride), the flares of the L1 models' own lights and the pools
+  // of light of their lamps by night (aircraftLights.js), and whether a spinning part was drawn (the map draws again).
+  const spinPhases = createSpinPhases();
+  let clockS = 0;
+  let partsOverride = null;
+  let l1Flares = null;
+  let l1Pools = null;
+  let heroPools = null;
+  let spinningDrawn = false;
+  let frameEye = null;
+  let viewportHeight = 900;
   const logos = new Map();
   // M4: the contact shadows of the traffic, in a group of their own (so the scene's direct meshes stay the types'):
   // their disc, material and mesh, the matrices as planned, the floor lengths and how many there are.
@@ -595,8 +616,9 @@ export function createAircraft3dLayer({
 
   // The livery material of a loaded model (PR M5), one per type, level and shading tier, shared by its meshes.
   const liveryMaterialOf = (model, spec, tier = appliedShading) => sharedMaterial(modelMaterialKey(model, tier),
-    () => createModelMaterial(three, { tier, frame: modelFrame(model, spec), textures: sharedLiveryTextures(),
-      uniforms: modelUniforms, type: model.code, spec }));
+    () => createModelMaterial(three, { tier, frame: modelFrame(model), textures: sharedLiveryTextures(),
+      uniforms: modelUniforms, type: model.code, spec, appGear: modelHasAppGear(model),
+      parts: modelPartsTexture(three, model) }));
 
   const canPrecompile = () => typeof renderer?.compileAsync === 'function';
 
@@ -724,7 +746,13 @@ export function createAircraft3dLayer({
         textures: sharedLiveryTextures(), materials: sharedMaterial, shading: tier, uniforms: modelUniforms });
       const object = new three.Group();
       for (const mesh of airframe.meshes) object.add(mesh);
-      probe = { object, dispose: () => airframe.dispose() };
+      // PR 4: a model with its own lights draws their flares too (aircraftLights.js): their program with it.
+      const flares = airframe.lights.length > 0 ? createLightFlares(three, { capacity: 1, material: flareMaterial() }) : null;
+      if (flares !== null) object.add(flares.object);
+      probe = { object, dispose: () => {
+        flares?.dispose();
+        airframe.dispose();
+      } };
       probes.set(key, probe);
     }
     if (!precompiled(probe.object, detailScene, detailCamera)) return false;
@@ -760,6 +788,10 @@ export function createAircraft3dLayer({
       { object: new three.Mesh(geometry, detailShadowDepthMaterial()), detail: true },
       { object: new three.Mesh(contactGeometry, detailContactMaterial()), detail: true },
     ];
+    // PR 4: the lights' programs (aircraftLights.js): the flares and the pools, in both scenes.
+    const flares = createLightFlares(three, { capacity: 1, material: flareMaterial() });
+    const pools = createLightPools(three, { capacity: 1 });
+    units.push({ object: flares.object, detail: false }, { object: pools.object, detail: false });
     let model = null;
     try {
       model = buildDetail(three, AIRCRAFT_TYPES[WARM_TYPE], { code: WARM_TYPE, livery: DEFAULT_LIVERY,
@@ -772,6 +804,8 @@ export function createAircraft3dLayer({
       units,
       dispose() {
         geometry.dispose();
+        flares.dispose();
+        pools.dispose();
         // The detailed model kept its textured materials (and so their programs) until the layer went.
         model?.dispose();
       },
@@ -1375,8 +1409,12 @@ export function createAircraft3dLayer({
       held.mesh.instanceMatrix.needsUpdate = true;
       held.mesh.instanceColor.needsUpdate = true;
       if (l1) {
-        writeLiveryInstances(three, held.geometry, { capacity: held.capacity, count: need,
-          liveries: entry.liveries ?? null, gear: entry.gear ?? null });
+        // PR 4: each aircraft's drivers, spin phase and lights (instancePlan.js: states), or its gear alone.
+        const states = Array.isArray(entry.states) ? entry.states.map(state => instanceStateOf(state)) : null;
+        held.states = states;
+        held.planStates = Array.isArray(entry.states) ? entry.states : null;
+        writeInstanceState(three, held.geometry, { capacity: held.capacity, count: need,
+          liveries: entry.liveries ?? null, gear: states === null ? entry.gear ?? null : null, states });
         writeShadows(key, held, entry);
       }
       held.aircraftCount = entry.aircraftCount;
@@ -1399,6 +1437,118 @@ export function createAircraft3dLayer({
     writeLines(segments);
     syncContacts(plan);
     return true;
+  }
+
+  // Modelos 3D v2 (PR 4): an aircraft's state for its model's instance (modelAircraft.js: writeInstanceState): its drivers
+  // (or the laboratory's, setPartsOverride), its spin's phase offset at this frame's clock and its lights as bits.
+  function instanceStateOf(state) {
+    const forced = partsOverride;
+    const drivers = forced === null ? state : { ...state, ...forced };
+    const lights = forced?.lights ?? state?.lights ?? null;
+    const spin = Number.isFinite(drivers?.spin) ? drivers.spin : 0;
+    return {
+      gear: drivers?.gear, flap: drivers?.flap, spoiler: drivers?.spoiler, reverser: drivers?.reverser, spin,
+      spinPhase: state?.id == null ? 0 : spinPhases.phase(state.id, spin, clockS),
+      lights: lightBits(lightsOfAttitude(lights)), ground: state?.ground !== false,
+    };
+  }
+
+  // Modelos 3D v2 (PR 4): the moving parts of the L1 models that have them, every frame while a driver is on its way
+  // (attitude.js: partsAt on the drivers of the plan), even while the plan rests; only occState and occMisc's spin
+  // (x) and phase (w) are written again, the registration's cell (z) stays; the frame its drivers arrive is written
+  // once more (held.settled keeps the drivers already written at rest), so a part ends on its target and a fan spooled
+  // down ends still. Answers whether one moved.
+  function animateParts(time) {
+    let moved = false;
+    for (const held of meshes.values()) {
+      if (held.level !== 'l1' || held.mesh === null || !Array.isArray(held.planStates) || !Array.isArray(held.states)
+        || !(held.model?.extras?.parts?.length > 0)) continue;
+      const state = held.geometry.getAttribute('occState');
+      const misc = held.geometry.getAttribute('occMisc');
+      if (!state || !misc) continue;
+      let changed = false;
+      if (!Array.isArray(held.settled)) held.settled = [];
+      for (let at = 0; at < held.aircraftCount && at < held.planStates.length; at += 1) {
+        const planned = held.planStates[at];
+        if (planned?.drivers == null || partsOverride !== null) continue;
+        const moving = driversMoving(planned.drivers, time);
+        if (!moving && held.settled[at] === planned.drivers) continue;
+        held.settled[at] = moving ? null : planned.drivers;
+        const next = instanceStateOf({ ...planned, ...partsAt(planned.drivers, time) });
+        held.states[at] = next;
+        const unit = value => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
+        state.array.set([unit(next.gear), unit(next.flap), unit(next.spoiler), unit(next.reverser)], 4 * at);
+        misc.array[4 * at] = unit(next.spin);
+        misc.array[4 * at + 3] = next.spinPhase;
+        changed = true;
+      }
+      if (changed) {
+        state.needsUpdate = true;
+        misc.needsUpdate = true;
+        moved = true;
+      }
+    }
+    return moved;
+  }
+
+  // Modelos 3D v2 (PR 4): the flares of the L1 models' own lights (one draw call) and, by night, the pools of light of
+  // the lamps of the nearest aircraft (one more); whether a spinning part of an L1 model is drawn.
+  function syncModelLights() {
+    const rows = [];
+    const candidates = [];
+    let spinning = false;
+    for (const held of meshes.values()) {
+      if (held.level !== 'l1' || held.mesh === null || held.model == null || !Array.isArray(held.states)) continue;
+      const lights = held.model.extras?.lights ?? [];
+      const spins = modelSpins(held.model);
+      const parts = held.model.extras?.parts ?? [];
+      const array = held.mesh.instanceMatrix.array;
+      for (let at = 0; at < held.aircraftCount && at < held.states.length; at += 1) {
+        const state = held.states[at];
+        if (spins && state.spin > SPIN_STILL) spinning = true;
+        if (lights.length === 0 || state.lights === 0) continue;
+        const matrix = array.subarray(16 * at, 16 * at + 16);
+        modelFlareRows(lights, state.lights, { matrix, parts, state, out: rows });
+        if (!night) continue;
+        const lamps = [];
+        for (const light of lights) {
+          const style = lightStyle(light.kind);
+          if (!style.lamp || (style.bits & state.lights) === 0 || light.dir == null || light.kind.startsWith('wing')
+            || light.kind.startsWith('logo')) continue;
+          const posed = posedLight(light, parts, state);
+          const pos = [0, 1, 2].map(i => matrix[i] * posed.pos[0] + matrix[4 + i] * posed.pos[1]
+            + matrix[8 + i] * posed.pos[2] + matrix[12 + i]);
+          const turned = [0, 1, 2].map(i => matrix[i] * posed.dir[0] + matrix[4 + i] * posed.dir[1]
+            + matrix[8 + i] * posed.dir[2]);
+          const length = Math.hypot(...turned) || 1;
+          lamps.push({ kind: light.kind, pos, dir: turned.map(value => value / length), coneDeg: light.coneDeg });
+        }
+        const origin = [matrix[12], matrix[13], matrix[14]];
+        const eyeDistanceM = frameEye === null ? 0 : Math.hypot(frameEye[0] - origin[0], frameEye[1] - origin[1],
+          frameEye[2] - origin[2]);
+        candidates.push({ eyeDistanceM, lamps });
+      }
+    }
+    if (rows.length > 0 && l1Flares === null) {
+      l1Flares = createLightFlares(three, { capacity: 64, material: flareMaterial() });
+      scene.add(l1Flares.object);
+    }
+    l1Flares?.write(rows);
+    const pools = night ? nearestPools(candidates) : [];
+    if (pools.length > 0 && l1Pools === null) {
+      l1Pools = createLightPools(three);
+      scene.add(l1Pools.object);
+    }
+    l1Pools?.write(pools);
+    return spinning;
+  }
+
+  // The flares' material (aircraftLights.js), the layer's one, with its night and the viewport's height of this frame.
+  function flareMaterial() {
+    const made = sharedMaterial('layer:flares', () => createFlareMaterial(three, modelUniforms));
+    made.uniforms.occLightNight.value = night ? 1 : 0;
+    made.uniforms.occViewportHeight.value = viewportHeight;
+    return made;
   }
 
   // Modelos 3D v2 (PR 3): the cells of the registration atlas (aircraft/registrationAtlas.js) of the aircraft of the
@@ -1486,6 +1636,7 @@ export function createAircraft3dLayer({
   }
 
   function disposeHeldDetail(held) {
+    held.flares?.dispose();
     held.model.dispose();
     held.shadow.removeFromParent();
     held.shadowDepth.removeFromParent();
@@ -1524,14 +1675,41 @@ export function createAircraft3dLayer({
     return holds(detailHeld) || holds(detailSpare) || l2Ready(loaded, detail) ? level : null;
   }
 
+  // Whether the detailed aircraft's hero (its type's L2 model) can draw it now without reading or compiling anything:
+  // loaded, and held already or its airframe's programs compiled (l2Ready).
+  function heroMade(detail) {
+    if (models.status(detail.code, 'l2') !== 'ready') return false;
+    const holds = held => held?.level === 'l2' && held.code === detail.code;
+    if (holds(detailHeld) || holds(detailSpare) || !canPrecompile()) return true;
+    const loaded = models.get(detail.code, 'l2');
+    return loaded !== null && readyAirframes.has(airframeMaterialKey(loaded, appliedShading));
+  }
+
+  // The level of the model that draws the detailed aircraft now, or null (the procedural one). Lightened
+  // (quality.detail 'l1'): its type's L1 model, and the L2 one until that is ready. Modelos 3D v2 (PR 4, G5): the L1
+  // model is asked for, made and compiled first, and the hero (L2) only once the L1 shows (or the type has none, or it
+  // failed), so the hero's reading and compiling never hold back the L1 of a cold selection; a hero made already shows
+  // at once. Models without status() (no manifest to ask) ask both at once, the hero first.
+  function detailLevelOf(detail) {
+    if (quality.detail === 'l1') return usableLevel(detail, 'l1') ?? usableLevel(detail, 'l2');
+    if (typeof models?.status !== 'function' || typeof detail.code !== 'string') {
+      return usableLevel(detail, 'l2') ?? usableLevel(detail, 'l1');
+    }
+    if (heroMade(detail)) return 'l2';
+    const first = usableLevel(detail, 'l1');
+    if (first === null && !['none', 'failed'].includes(models.status(detail.code, 'l1'))) return null;
+    return usableLevel(detail, 'l2') ?? first;
+  }
+
   // The detailed aircraft's model for `detail` (built once per type, livery and registration), with its logo once it
   // loads.
   function detailModel(detail, time) {
     // PR M5: its type's L2 model once it has loaded, else the procedural one. HOTFIX-3D: a model replaces the
     // procedural airframe only once its programs are ready (l2Ready, which compiles any level's airframe).
     // ANTICONGELAMIENTO-3D: lightened (quality.detail 'l1'), its type's L1 model, and the L2 one until that is ready.
-    const wanted = quality.detail === 'l1' ? 'l1' : 'l2';
-    const found = usableLevel(detail, wanted) ?? (wanted === 'l1' ? usableLevel(detail, 'l2') : null);
+    // Modelos 3D v2 (PR 4, G5): the L1 model, first, while the hero (L2) loads, so a model shows from the first moment
+    // (detailLevelOf).
+    const found = detailLevelOf(detail);
     const level = detailLevel({ hasModel: found !== null, level: found ?? 'l2' });
     if (detailHeld !== null && detailHeld.key === detail.key && detailHeld.level === level) return detailHeld;
     // The other level of the same aircraft, held from the last step: swapped in, made and compiled already.
@@ -1578,7 +1756,11 @@ export function createAircraft3dLayer({
     contact.renderOrder = DETAIL_SHADOW.contactOrder;
     contact.name = CONTACT_MESH_NAME;
     detailScene.add(contact, model.object, shadowDepth, shadow);
-    detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadow, shadowDepth, contact, idleSince: null,
+    // PR 4: the model's own lights as flares, in its own frame (aircraftLights.js), one draw call.
+    const flares = model.modelLights?.length > 0 ? createLightFlares(three, { capacity: 32, material: flareMaterial() })
+      : null;
+    if (flares !== null) model.object.add(flares.object);
+    detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadow, shadowDepth, contact, idleSince: null, flares,
       builtAt: time, logoTexture: detail.livery.logoTexture ?? null, readyOn: null, airframe, loaded,
       detail: { spec: detail.spec, livery: detail.livery } };
     requestLogo(detail.livery);
@@ -1631,8 +1813,19 @@ export function createAircraft3dLayer({
     const viewDistanceM = eye === null ? null
       : Math.hypot(eye[0], eye[1], eye[2] - detail.heightM) / scale;
     const viewEye = eye === null ? null : eyeInModel(eye, held.model.object.matrix.elements);
+    // PR 4: its moving parts' drivers at this frame (attitude.js: partsAt) or the laboratory's, its spin's phase and its
+    // lights; its own lights' flares and, by night, the pools of its lamps.
+    const drivers = partsOverride === null ? partsAt(detail.drivers ?? null, time) : null;
+    const parts = drivers === null && partsOverride === null ? null
+      : instanceStateOf({ ...(drivers ?? {}), id: detail.id, lights: detail.lights ?? null, ground: detail.heightM <= 0 });
     held.model.setState({ gearDown: detail.gearDown, lights: detail.lights ?? {}, timeMs: time, night,
-      propellerRpm: moving ? PROPELLER_RPM : 0, viewDistanceM, viewEye });
+      propellerRpm: moving ? PROPELLER_RPM : 0, viewDistanceM, viewEye,
+      parts: detail.drivers == null && partsOverride === null ? null : parts });
+    if (held.airframe?.spins === true && (parts?.spin ?? (moving ? 1 : 0)) > 0) spinningDrawn = true;
+    if (held.loaded?.extras?.parts?.length > 0 && partsOverride === null && driversMoving(detail.drivers ?? null, time)) {
+      spinningDrawn = true;
+    }
+    syncHeroLights(held, parts, eyeInFrame(detailCamera.projectionMatrixInverse.elements), detail.lights ?? null);
     // HOTFIX-3D: drawn once its programs are ready; until then the map draws again when they are.
     if (held.readyOn !== renderer) {
       const ready = [held.model.object, held.shadowDepth, held.shadow, held.contact]
@@ -1651,6 +1844,42 @@ export function createAircraft3dLayer({
       }, wait);
     }
     if (target === null) return;
+  }
+
+  // PR 4: the detailed aircraft's own lights, as flares in its frame, and by night the pools of its lamps.
+  function syncHeroLights(held, parts, eye, attitudeLights) {
+    const lights = held.model.modelLights ?? [];
+    if (held.flares === null || held.flares === undefined || lights.length === 0) {
+      heroPools?.write([]);
+      return;
+    }
+    const bits = parts?.lights ?? lightBits(lightsOfAttitude(attitudeLights));
+    const modelParts = held.loaded?.extras?.parts ?? [];
+    flareMaterial();
+    held.flares.write(modelFlareRows(lights, bits, { parts: modelParts, state: parts }));
+    if (!night) {
+      heroPools?.write([]);
+      return;
+    }
+    const matrix = held.model.object.matrix.elements;
+    const lamps = [];
+    for (const light of lights) {
+      const style = lightStyle(light.kind);
+      if (!style.lamp || (style.bits & bits) === 0 || light.dir == null || light.kind.startsWith('wing')
+        || light.kind.startsWith('logo')) continue;
+      const posed = posedLight(light, modelParts, parts);
+      const pos = [0, 1, 2].map(i => matrix[i] * posed.pos[0] + matrix[4 + i] * posed.pos[1] + matrix[8 + i] * posed.pos[2]
+        + matrix[12 + i]);
+      const turned = [0, 1, 2].map(i => matrix[i] * posed.dir[0] + matrix[4 + i] * posed.dir[1] + matrix[8 + i] * posed.dir[2]);
+      const length = Math.hypot(...turned) || 1;
+      lamps.push({ kind: light.kind, pos, dir: turned.map(value => value / length), coneDeg: light.coneDeg });
+    }
+    const pools = nearestPools([{ eyeDistanceM: eye === null ? 0 : Math.hypot(...eye), lamps }]);
+    if (pools.length > 0 && heroPools === null) {
+      heroPools = createLightPools(three, { capacity: 2 });
+      detailScene.add(heroPools.object);
+    }
+    heroPools?.write(pools);
   }
 
   function syncLighting() {
@@ -1829,6 +2058,10 @@ export function createAircraft3dLayer({
       camera.projectionMatrix.copy(projection);
       camera.projectionMatrixInverse.copy(projection).invert();
       const time = now();
+      // PR 4: the parts' clock (occTime), wrapped, the same for the offsets of this frame's spin phases.
+      clockS = ((time / 1000) % OCC_TIME_WRAP_S + OCC_TIME_WRAP_S) % OCC_TIME_WRAP_S;
+      modelUniforms.occTime.value = clockS;
+      spinningDrawn = false;
       const answer = getInstances();
       noteWarmTypes(answer?.warm ?? null);
       // Before the meshes are made: a type that turns up now is made in the tier the models are drawn in.
@@ -1837,6 +2070,11 @@ export function createAircraft3dLayer({
       const changed = syncInstances(time, answer);
       syncRegistrations(answer, time, changed);
       syncFloor();
+      frameEye = eyeInFrame(camera.projectionMatrixInverse.elements);
+      viewportHeight = (frameContext ?? context)?.drawingBufferHeight ?? viewportHeight;
+      flareMaterial();
+      if (animateParts(time)) spinningDrawn = true;
+      if (syncModelLights()) spinningDrawn = true;
       syncLabels(answer, frameContext ?? context, time);
       retireIdle(time);
       syncLighting();
@@ -1855,6 +2093,16 @@ export function createAircraft3dLayer({
       const detailKey = detailDrawn?.key ?? null;
       setDrawn({ detail: detailKey, keys: gated.keys,
         animated: gated.animated && (detail === null || detailKey === detail.key) });
+      // PR 4: a fan or a propeller turning, or a moving part on its way, is drawn again next frame («siempre fluido»),
+      // also with reduced motion.
+      if (spinningDrawn && !removed) map?.triggerRepaint?.();
+      // Forget the spin phases of aircraft no longer drawn.
+      if (changed) {
+        const ids = new Set();
+        for (const held of meshes.values()) for (const id of held.ids ?? []) if (id !== null) ids.add(id);
+        if (detail?.id != null) ids.add(detail.id);
+        spinPhases.retain(ids);
+      }
     },
 
     onRemove() {
@@ -1871,6 +2119,12 @@ export function createAircraft3dLayer({
         clearTimeout(blinkTimer);
         blinkTimer = null;
       }
+      l1Flares?.dispose();
+      l1Flares = null;
+      l1Pools?.dispose();
+      l1Pools = null;
+      heroPools?.dispose();
+      heroPools = null;
       detailScene?.clear();
       detailScene = null;
       contactMesh?.dispose();
@@ -1993,6 +2247,17 @@ export function createAircraft3dLayer({
     /** HOTFIX-3D: what the last frame really drew, `{ detail, keys, animated }` (see above). */
     drawnNow: () => drawnState,
 
+    /**
+     * Modelos 3D v2 (PR 4), the laboratory: forces the moving parts and the lights of every model, `{ gear, flap,
+     * spoiler, reverser, spin, lights }` (drivers 0 to 1; lights as attitude.js gives them), or null to follow the
+     * aircraft again. The map draws again.
+     */
+    setPartsOverride(override) {
+      partsOverride = override == null ? null : Object.freeze({ ...override });
+      copied = false;
+      if (!removed) map?.triggerRepaint?.();
+    },
+
     stats() {
       let instances = 0;
       let triangles = 0;
@@ -2014,6 +2279,19 @@ export function createAircraft3dLayer({
       if (lines !== null && lines.visible && lines.geometry.drawRange.count > 0) drawCalls += 1;
       const contacts = contactMesh?.count ?? 0;
       if (contacts > 0) drawCalls += 1;
+      // PR 4: the L1 models' flares and the pools of light (one draw call each), and their moving parts.
+      const l1FlareCount = l1Flares?.count ?? 0;
+      if (l1FlareCount > 0) drawCalls += 1;
+      // The hero's flares are drawn with it (its draw call is counted with the detailed aircraft's, below).
+      const heroFlares = detailDrawn?.flares?.object?.visible ? detailDrawn.flares.count : 0;
+      const flares = l1FlareCount + heroFlares;
+      const pools = (l1Pools?.count ?? 0) + (heroPools?.count ?? 0);
+      if ((l1Pools?.count ?? 0) > 0) drawCalls += 1;
+      if ((heroPools?.count ?? 0) > 0) drawCalls += 1;
+      let parts = 0;
+      for (const held of meshes.values()) {
+        if (held.level === 'l1' && held.mesh.count > 0) parts += held.model?.extras?.parts?.length ?? 0;
+      }
       // The sprites of the animated traffic (PR M2): one draw call for all of them.
       const spriteCount = sprites?.stats().count ?? 0;
       if (spriteCount > 0) drawCalls += 1;
@@ -2025,6 +2303,11 @@ export function createAircraft3dLayer({
         let detailTriangles = 0;
         let detailCalls = 0;
         detailDrawn.model.object.traverseVisible(node => {
+          // PR 4: its own lights' flares (a Points object in its frame) are one draw call more, without triangles.
+          if (node.isPoints) {
+            detailCalls += 1;
+            return;
+          }
           if (!node.isMesh) return;
           const index = node.geometry.getIndex();
           detailTriangles += (index === null ? node.geometry.getAttribute('position').count : index.count) / 3;
@@ -2037,6 +2320,9 @@ export function createAircraft3dLayer({
         triangles += detailTriangles;
         drawCalls += detailCalls;
         detail = { key: detailDrawn.key, triangles: detailTriangles, drawCalls: detailCalls,
+          // PR 4: the hero model's own triangles and its moving parts.
+          ...(detailDrawn.loaded?.triangles > 0 ? { heroTriangles: detailDrawn.loaded.triangles,
+            parts: detailDrawn.loaded.extras?.parts?.length ?? 0 } : {}),
           textured: detailDrawn.model.textured, ...(detailDrawn.level === 'procedural' ? {} : { level: detailDrawn.level }) };
       }
       // HOTFIX-3D: how many programs three holds, with a renderer that says.
@@ -2045,6 +2331,11 @@ export function createAircraft3dLayer({
       // `castShadows` (Modelos 3D v2, PR 2): the elevation the shadows are cast from, null straight down.
       return { meshes: meshes.size, instances, contacts, triangles, drawCalls, lost, failed, shading: appliedShading,
         castShadows: { elevationDeg: castElevationDeg },
+        // Modelos 3D v2 (PR 4): the hero's model triangles, the moving parts drawn (L1 types and hero), the pools of
+        // light and the flares of the models' own lights.
+        ...(detail?.heroTriangles > 0 ? { heroTriangles: detail.heroTriangles } : {}),
+        ...(parts + (detail?.parts ?? 0) > 0 ? { parts: parts + (detail?.parts ?? 0) } : {}),
+        ...(l1Flares === null && l1Pools === null && heroPools === null && heroFlares === 0 ? {} : { pools, flares }),
         ...(Array.isArray(programs) ? { programs: programs.length } : {}),
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),

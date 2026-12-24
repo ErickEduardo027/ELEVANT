@@ -1,0 +1,49 @@
+{
+  "name": "ATR 72-600",
+  "proxy": false,
+  "licence": "GPL-3.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 27.17,
+    "spanM": 26.75,
+    "heightM": 7.55
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.5f6e347bc970.glb",
+      "bytes": 403596,
+      "sha256": "5f6e347bc9703a81bed96e1a428b93ce4fdb585992b249153d050ecc7d60a682",
+      "triangles": 19511,
+      "vertices": 17777
+    },
+    "l2": {
+      "file": "l2.0c2106a82aff.glb",
+      "bytes": 509388,
+      "sha256": "0c2106a82aff802f7c5179dceb4a1a9973b6be39d6c701bf6f95e545ca36d49a",
+      "triangles": 24882,
+      "vertices": 22375,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Ysurac/FlightAirMap-3dmodels",
+      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "files": [
+        "README.md",
+        "atr72/LICENCE.txt",
+        "atr72/glTF2/AT75.glb"
+      ],
+      "licence": "GPL-3.0-only",
+      "authors": [
+        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+      ],
+      "upstream": "FlightGear ATR 72-500 (FGMEMBERS), según el README de FlightAirMap"
+    }
+  ]
+}

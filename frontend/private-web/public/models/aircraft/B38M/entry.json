@@ -1,0 +1,49 @@
+{
+  "name": "Boeing 737 MAX 8",
+  "proxy": true,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 39.52,
+    "spanM": 36.25,
+    "heightM": 12.33
+  },
+  "gear": "app",
+  "parts": 0,
+  "spinParts": 0,
+  "lights": 0,
+  "files": {
+    "l1": {
+      "file": "l1.57d2fa56b7d3.glb",
+      "bytes": 403420,
+      "sha256": "57d2fa56b7d3adbc89ced88eb648e2a90d0aa6d214b3fffeab413a9c1a63ee6a",
+      "triangles": 15722,
+      "vertices": 19157
+    },
+    "l2": {
+      "file": "l2.cce858788d1e.glb",
+      "bytes": 624012,
+      "sha256": "cce858788d1e8b054b06ce05d52696d7289f3e9dd04c94b8d17f705be74dde30",
+      "triangles": 25983,
+      "vertices": 29096,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "REXO-77/737-MAX",
+      "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6",
+      "files": [
+        "LICENSE",
+        "Models/737-9.ac",
+        "README.md"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+      ],
+      "upstream": "REXO-77/737-MAX"
+    }
+  ]
+}

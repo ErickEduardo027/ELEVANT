@@ -6,7 +6,7 @@ import {
 } from '../style/trafficImages';
 import { TRAFFIC_SCALES, altitudeFeet, drawnRadius, isDrawn, tagTextOf } from '../traffic/trafficFeatures';
 import { OUTSIDE_FILTER_OPACITY, TAG_DECLUTTER_UNTIL_ZOOM, TAG_STYLE } from '../traffic/trafficLayers';
-import { gearDown } from './attitude';
+import { DRIVERS_REST, gearDown } from './attitude';
 import { LIVERY_ZONES, liveryZones, resolveLivery } from './liveries';
 import { normalizeRegistration } from './registrationAtlas';
 import { SPRITE_CELLS, cellUv } from './spriteAtlas';
@@ -411,6 +411,23 @@ const byId = (a, b) => {
 };
 
 /**
+ * Modelos 3D v2 (PR 4): the state of an aircraft's model for the plan (`states`): its drivers (the attitude's `parts`,
+ * aircraft/attitude.js; on its stand, or without them, the rest with the gear as `down`), its lights (the attitude's,
+ * none on its stand) and whether it is on the ground. Frozen.
+ */
+export function instanceState(entry, attitude, down) {
+  const parts = entry.onStand === true ? null : attitude?.parts ?? null;
+  const drivers = parts ?? { ...DRIVERS_REST, gear: down ? 1 : 0 };
+  return Object.freeze({
+    id: entry.item.id,
+    gear: drivers.gear, flap: drivers.flap, spoiler: drivers.spoiler, reverser: drivers.reverser, spin: drivers.spin,
+    lights: entry.onStand === true ? null : attitude?.lights ?? null,
+    drivers: parts === null ? null : attitude?.drivers ?? null,
+    ground: entry.onStand === true || entry.item.onGround === true || !(attitude?.heightM > 0),
+  });
+}
+
+/**
  * The 3D plan of the aircraft the map draws (design G3). `renderAircraft` are the map's aircraft
  * (traffic/situationModel.js: RenderAircraft); `parkedAircraft` the aircraft standing on their stands,
  * `{ id, lon, lat, headingDeg, typeIcao, model, sizeCategory, kind? }`, each owning the aircraft of the map with its id.
@@ -441,6 +458,10 @@ const byId = (a, b) => {
  *   the chosen aircraft (it keeps the selection's accent), for other traffic without `livery` (it keeps its plain
  *   colour, so the livery itself marks AVIAM's aircraft) and for a shadow; `gear` 1 where the landing gear is down (on
  *   a stand, on the ground, or as aircraft/attitude.js eased it) and 0 where it is up, a shadow as its aircraft;
+ * - Modelos 3D v2 (PR 4): `states` holds per aircraft (not the shadows) the state its model's moving parts and lights
+ *   show, `{ id, gear, flap, spoiler, reverser, spin, lights, ground, drivers }` (instanceState): the drivers of its
+ *   attitude's `parts` (attitude.js: partsAt), its lights, whether it is on the ground and the drivers themselves
+ *   (`{ atMs, values, targets }`, which the layer evaluates every frame for a model with moving parts);
  * - Modelos 3D v2 (PR 3): `registrations` holds per instance the registration its model paints (the traffic's,
  *   aircraft/registrationAtlas.js: normalizeRegistration) where it wears a livery, and null otherwise and for a shadow;
  * - `spec` and `approximate` come from resolveAircraftType: a type the table lacks takes its category's generic
@@ -519,7 +540,8 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
       registration: normalizeRegistration(entry.item.registration),
       pitchDeg: finite(attitude?.pitchDeg) ? attitude.pitchDeg : 0, bankDeg: finite(attitude?.bankDeg) ? attitude.bankDeg : 0,
       pivot: pivotOf(resolved.spec),
-      zones: paintOf(entry) });
+      zones: paintOf(entry),
+      state: instanceState(entry, attitude, down) });
     groups.set(key, group);
   }
 
@@ -537,6 +559,7 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
     const liveries = [];
     const registrations = [];
     const gear = new Float32Array(2 * aircraftCount);
+    const states = [];
     const drops = [];
     // M4: the soft contact shadow under each aircraft (contactShadow.js), fading with its height.
     const contacts = new Float32Array(16 * aircraftCount);
@@ -560,6 +583,7 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
       registrations[aircraftCount + index] = null;
       gear[index] = member.gearDown ? 1 : 0;
       gear[aircraftCount + index] = gear[index];
+      states[index] = member.state;
       const floor = member.onStand ? 0 : resolved.spec.lengthM;
       floorLengths[index] = floor;
       floorLengths[aircraftCount + index] = floor;
@@ -584,6 +608,7 @@ export function planInstances(renderAircraft = [], parkedAircraft = [], {
       liveries: Object.freeze(liveries),
       registrations: Object.freeze(registrations),
       gear,
+      states: Object.freeze(states),
       dropLines: Float32Array.from(drops),
       contacts,
       contactStrengths,
