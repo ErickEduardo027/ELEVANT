@@ -1,0 +1,62 @@
+{
+  "name": "Airbus A220-300",
+  "proxy": false,
+  "licence": "GPL-2.0-or-later",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 38.71,
+    "spanM": 35.08,
+    "heightM": 11.76
+  },
+  "gear": "model",
+  "parts": 25,
+  "spinParts": 2,
+  "lights": 9,
+  "files": {
+    "l1": {
+      "file": "l1.210796bd5c83.glb",
+      "bytes": 403256,
+      "sha256": "210796bd5c8328f047247822bbf2647ab11c3116c6522ba2039bfd3e38814d00",
+      "triangles": 18628,
+      "vertices": 17738
+    },
+    "l2": {
+      "file": "l2.9f8bdd032675.glb",
+      "bytes": 705700,
+      "sha256": "9f8bdd0326753f900bfb78993188ff806ce8ae2d7a1a2e99227bba844b2c78cb",
+      "triangles": 33036,
+      "vertices": 31239,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "GodBoyBr/CSeries",
+      "commit": "867b3cc7bb062e1f2634aeb3abb3aea99374f641",
+      "files": [
+        "COPYING",
+        "CS100-set.xml",
+        "CS300-set.xml",
+        "Models/CS100.ac",
+        "Models/CS100.xml",
+        "Models/CS300.ac",
+        "Models/CS300.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/landing-left.xml",
+        "Models/Lights/landing-right.xml",
+        "Models/Lights/landing.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/strobe.xml",
+        "README.md"
+      ],
+      "licence": "GPL-2.0-or-later",
+      "authors": [
+        "ACJZA: CSeries (modelo 3D)",
+        "Joshua Davidson (Octal450 / it0uchpods), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez y Wesley Ou (C-FWES): colaboradores (README.md)"
+      ],
+      "upstream": "ACJZA/CSeries, del que es una copia con la historia reimportada; respaldo con la misma licencia y sin reversas: ACJZA/CSeries en b2d4548a5b24ab7b2822b247397f08a77da97396"
+    }
+  ]
+}

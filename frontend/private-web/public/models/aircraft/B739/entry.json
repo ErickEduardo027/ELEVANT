@@ -1,41 +1,90 @@
 {
-  "name": "Boeing 737-900ER",
-  "proxy": true,
+  "name": "Boeing 737-900",
+  "proxy": false,
   "licence": "GPL-2.0-only",
   "changeDate": "2026-12-19",
   "dims": {
-    "lengthM": 42.11,
-    "spanM": 35.74,
-    "heightM": 12.55
+    "lengthM": 41.99,
+    "spanM": 35.87,
+    "heightM": 12.89
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 41,
+  "spinParts": 2,
+  "lights": 10,
   "files": {
     "l1": {
-      "file": "l1.e9dce22073bb.glb",
-      "bytes": 273320,
-      "sha256": "e9dce22073bb6c26dfd8739ee3d6b05c86a903ea71f849f36604ec5f0fb2a50b",
-      "triangles": 14230,
-      "vertices": 11574
+      "file": "l1.cfa50df5aade.glb",
+      "bytes": 408908,
+      "sha256": "cfa50df5aadec513256dc2b33bc74ff392375641b4d624838ffd868c45fe58f3",
+      "triangles": 17580,
+      "vertices": 18170
+    },
+    "l2": {
+      "file": "l2.3cd894c983ce.glb",
+      "bytes": 1424764,
+      "sha256": "3cd894c983ce5d440430a95a7aba4f133c7dadbc50b23bf1b01f5cb26204e2b7",
+      "triangles": 75905,
+      "vertices": 59789,
+      "primitives": 1
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "mbr1376/fr24-3d-models",
-      "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+      "repository": "omega13a/737-Next-Generation",
+      "commit": "f0cbdc58213a4a29e3a7b48d87dc8bdabab96458",
       "files": [
+        "737NG-900-24-set.xml",
+        "737NG-900-common.xml",
+        "737ng-common.xml",
         "LICENSE",
+        "Models/737-900.ac",
+        "Models/737-900.xml",
+        "Models/737-model-common.xml",
+        "Models/lights/GreenLight.xml",
+        "Models/lights/RedLight.xml",
+        "Models/lights/beacon.xml",
+        "Models/lights/flash.xml",
+        "Models/lights/landinglight.xml",
         "README.md",
-        "models/gltf_v2/airplane/b738.glb"
+        "THANKS"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+        "Gabriel Hernandez (YV3399): el 737-800 de base; Joshua Davidson (it0uchpods), Jonathan Redpath (legoboyvdlp) y RenanMsV (BR-RVD): FDM, sistemas, cabina e instrumentos (README.md)",
+        "Innis Cunningham (3D, 2011), ACJZA (modelos 3D), D-ECHO (mejoras 3D) y omega13a (libreas) (THANKS)"
       ],
-      "upstream": "FGMEMBERS/737-800"
+      "upstream": null
+    },
+    {
+      "role": "donor",
+      "repository": "YV3399/737-800YV",
+      "commit": "2bc7d18907d4b9037d6e2eb38df6e1ab6e217abe",
+      "files": [
+        "LICENSE",
+        "Models/HorzStab.ac",
+        "Models/HorzStab.xml",
+        "Models/LWing.ac",
+        "Models/LWing.xml",
+        "Models/NoseGear.xml",
+        "Models/RWing.ac",
+        "Models/RWing.xml",
+        "Models/VertStab.ac",
+        "Models/VertStab.xml",
+        "Models/nosegear.ac",
+        "Models/winglet2.ac",
+        "Models/winglet2.xml",
+        "README.md",
+        "THANKS"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Innis Cunningham: modelo 3D (2011, THANKS)",
+        "ACJZA: modelos 3D; D-ECHO: mejoras 3D (THANKS)",
+        "Michael Soitanen, Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD), Xavier Del Campo Romero, Fil0s0v y Zeke (Clash/KJ7NLL): 737-800YV (737ng-common.xml:6)"
+      ],
+      "upstream": null
     }
   ]
 }

@@ -15,6 +15,9 @@ import { expect, production, test } from '../support/test.mjs';
 // setPartsOverride on its first aircraft seen three quarters ahead: gear down with full flaps, the gear in transit with
 // half flaps, clean, and by night (the scene airfield-3d-models-night) with its navigation, beacon, strobe, landing and
 // taxi lights on and the pools of its lamps on the ground.
+// Modelos 3D v2 (PR 5): two more pictures on that sheet from low beside it, the eye under the wing (the lab's
+// lowSideView, lab/lowSideCamera.js), with the gear down and in transit, so the main gear shows between the belly and
+// the ground.
 
 const manifest = JSON.parse(readFileSync(path.resolve('public/models/aircraft/manifest.json'), 'utf8'));
 // The gallery's aircraft, as lab/aircraftShowcaseScene.js lays them out: three per type, in the order of GALLERY_TYPES
@@ -44,16 +47,29 @@ const SCALE = 2;
 
 // 22:00 in Punta Cana: the night of the lab's 3D scenes (lab/scenes.js: NIGHT_INSTANT).
 const NIGHT = '2026-11-14T02:00:00.000Z';
-// The second sheet: [name, scene, instant, the parts and lights forced].
+// The low view of the second sheet: from the side as VIEWS[0], the eye `eyeM` over the ground, under the wing of every
+// type (the low wings of the regional jets start a little over a metre up at the root; the ATR and the Dash 8 carry
+// theirs on top), and the aircraft's length and a little more across the ground, so the main gear shows whole near
+// the middle of the picture.
+// The cut goes up to keep the belly (`targetM` over the ground) in its middle: at 85° the aircraft shows above the
+// centre of the map.
+const LOW = Object.freeze({ eyeM: 1, targetM: 2.5, minPitch: 80 });
+const lowDistanceM = lengthM => Math.min(80, Math.max(35, lengthM * 1.2));
+// The second sheet: [name, scene, instant, the parts and lights forced, the camera ('three-quarter' or 'low')].
 const POSES = Object.freeze([
   ['gear-flaps', 'airfield-3d-models', NOON, { gear: 1, flap: 1, spoiler: 0, reverser: 0, spin: 1,
-    lights: { nav: true, beacon: true } }],
+    lights: { nav: true, beacon: true } }, 'three-quarter'],
   ['gear-transit', 'airfield-3d-models', NOON, { gear: 0.5, flap: 0.5, spoiler: 0, reverser: 0, spin: 1,
-    lights: { nav: true, beacon: true } }],
+    lights: { nav: true, beacon: true } }, 'three-quarter'],
   ['clean', 'airfield-3d-models', NOON, { gear: 0, flap: 0, spoiler: 0, reverser: 0, spin: 1,
-    lights: { nav: true, beacon: true } }],
+    lights: { nav: true, beacon: true } }, 'three-quarter'],
+  ['gear-low', 'airfield-3d-models', NOON, { gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 1,
+    lights: { nav: true, beacon: true } }, 'low'],
+  ['gear-transit-low', 'airfield-3d-models', NOON, { gear: 0.5, flap: 0, spoiler: 0, reverser: 0, spin: 1,
+    lights: { nav: true, beacon: true } }, 'low'],
   ['night', 'airfield-3d-models-night', NIGHT, { gear: 1, flap: 0.35, spoiler: 0, reverser: 0, spin: 1,
-    lights: { nav: true, beacon: true, strobes: true, landing: true, taxi: true, logo: true, cabin: true } }],
+    lights: { nav: true, beacon: true, strobes: true, landing: true, taxi: true, logo: true, cabin: true } },
+  'three-quarter'],
 ]);
 
 const shotsDir = testInfo => process.env.OCC_MODELS_SHOTS ?? path.join(testInfo.project.outputDir, 'models');
@@ -84,6 +100,18 @@ test.describe('map lab 3D models of every type (M5)', () => {
 
   test('the gallery names every type of the models manifest', () => {
     expect([...GALLERY_TYPES].sort()).toEqual(Object.keys(manifest.aircraft).sort());
+  });
+
+  test('the parts sheet has a low view from the side, the eye under the wing, with the gear down and in transit', () => {
+    const low = POSES.filter(pose => pose[4] === 'low');
+    expect(low.map(([, , , override]) => override.gear)).toEqual([1, 0.5]);
+    expect(low.every(([, scene, instant]) => scene === 'airfield-3d-models' && instant === NOON)).toBe(true);
+    // The eye stays under the lowest wing root of the manifest's types, and the shortest and the longest type stand
+    // inside the 35-80 m the view keeps across the ground.
+    expect(LOW.eyeM).toBeLessThanOrEqual(1);
+    const lengths = Object.values(manifest.aircraft).map(entry => entry.dims?.lengthM ?? 38);
+    expect(lowDistanceM(Math.min(...lengths))).toBeGreaterThanOrEqual(35);
+    expect(lowDistanceM(Math.max(...lengths))).toBeLessThanOrEqual(80);
   });
 
   for (const [index, type] of GALLERY_TYPES.entries()) {
@@ -145,9 +173,10 @@ test.describe('map lab 3D models of every type (M5)', () => {
       const hex = hexOf(index, 0);
       const registration = `ZZ-G${hex.slice(4).toUpperCase()}`;
       const [, bearingOf, pitch, zoom] = VIEWS[1];
+      const [, sideBearingOf] = VIEWS[0];
       const files = [];
       let opened = null;
-      for (const [pose, scene, instant, override] of POSES) {
+      for (const [pose, scene, instant, override, view] of POSES) {
         if (opened !== scene) {
           const map = await openLab(page, `scene=${scene}&t=${instant}`);
           await expect(map).toHaveAttribute('data-occ-3d', 'ready');
@@ -159,8 +188,22 @@ test.describe('map lab 3D models of every type (M5)', () => {
         const at = await page.evaluate(id => window.__occMapLab.aircraftAt(id), `h:${hex}`);
         expect(at, `where ${hex} is`).not.toBeNull();
         expect(await page.evaluate(next => window.__occMapLab.setPartsOverride(next), override)).toBe(true);
-        await page.evaluate(camera => window.__occMapLab.jumpTo(camera),
-          { center: at, zoom: zoom - back, pitch, bearing: bearingOf(TRACK) });
+        let liftPx = 0;
+        if (view === 'low') {
+          const placed = await page.evaluate(next => window.__occMapLab.lowSideView(next), {
+            center: at, bearing: sideBearingOf(TRACK), distanceM: lowDistanceM(length), eyeM: LOW.eyeM,
+            targetM: LOW.targetM,
+          });
+          expect(placed?.offsetPx, `${type} ${pose} low view`).toBeGreaterThan(0);
+          liftPx = Math.min(placed.offsetPx, (canvas.height - CUT.height) / 2);
+          // The camera tilts past the map's own 65°, so it looks across from under the wing.
+          expect((await page.evaluate(() => window.__occMapLab.getCamera()))?.pitch, `${type} ${pose} pitch`)
+            .toBeGreaterThan(LOW.minPitch);
+        } else {
+          await page.evaluate(() => window.__occMapLab.lowSideView(null));
+          await page.evaluate(camera => window.__occMapLab.jumpTo(camera),
+            { center: at, zoom: zoom - back, pitch, bearing: bearingOf(TRACK) });
+        }
         await expect.poll(async () => {
           const detail = (await state3d(page))?.stats?.detail ?? null;
           return detail?.level === heroLevel(type) && detail.key.startsWith(`${type}|`)
@@ -172,14 +215,15 @@ test.describe('map lab 3D models of every type (M5)', () => {
         const file = path.join(dir, `${type}-parts-${pose}.png`);
         await page.screenshot({
           path: file, style: 'nextjs-portal { display: none !important; }',
-          clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2,
+          clip: { x: canvas.x + (canvas.width - CUT.width) / 2, y: canvas.y + (canvas.height - CUT.height) / 2 - liftPx,
             width: CUT.width, height: CUT.height },
         });
         files.push(file);
       }
       await page.evaluate(() => window.__occMapLab.setPartsOverride(null));
+      await page.evaluate(() => window.__occMapLab.lowSideView(null));
       expect(errors).toEqual([]);
-      await contactSheet(page, files, `${type} — ${manifest.aircraft[type]?.name ?? ''} (tren abajo y flaps; tren en tránsito; limpio; de noche)`,
+      await contactSheet(page, files, `${type} — ${manifest.aircraft[type]?.name ?? ''} (tren abajo y flaps; tren en tránsito; limpio; bajo el ala: tren abajo y en tránsito; de noche)`,
         path.join(dir, `sheet-${type}-parts.png`), 2);
     });
   }

@@ -139,9 +139,10 @@ function compositorDirection(config, position) {
  * The lights of a model as the contract wants them.
  * @param {ReturnType<import('./fgxml.mjs').loadModel>} model A loaded model or assembled exterior (its `visible` and
  *   `shown` then drop what a static variant hides).
- * @param {{ stacks?: ReturnType<typeof animationStacks>, objectsOf?: Function, mergeM?: number, axisZM?: number }}
- *   [options] `stacks` (or `objectsOf` to build them) tell what moves each light; `axisZM` the fuselage axis height
- *   that splits top and bottom beacons (otherwise the beacons' own heights do).
+ * @param {{ stacks?: ReturnType<typeof animationStacks>, objectsOf?: Function, mergeM?: number, axisZM?: number,
+ *   families?: Record<string, string> }} [options] `stacks` (or `objectsOf` to build them) tell what moves each light;
+ *   `axisZM` the fuselage axis height that splits top and bottom beacons (otherwise the beacons' own heights do);
+ *   `families` gives the family of the lights whose first name its names do not tell (omega13a's Greenlight, flashleft).
  * @returns {{ lights: object[], details: object[], candidates: object[], dropped: object[], unclassified: object[] }}
  *   `lights` hold exactly the contract's keys: { kind, pos, part } or, for DIRECTED_LIGHT_KINDS, { kind, pos, dir,
  *   coneDeg, part }, with part 0 (rigid) or null (moved: withLightParts fills it). `details[i]` tells of `lights[i]`:
@@ -251,7 +252,7 @@ export function lightsFromModel(model, options = {}) {
   const merged = [];
   const unclassified = [];
   for (const candidate of live) {
-    const family = candidate.texts.map(lightFamily).find(Boolean) ?? null;
+    const family = options.families?.[candidate.texts[0]] ?? candidate.texts.map(lightFamily).find(Boolean) ?? null;
     const near = merged
       .map(light => ({ light, distance: Math.hypot(...light.pos.map((v, i) => v - candidate.pos[i])) }))
       .filter(({ light, distance }) => distance <= mergeM

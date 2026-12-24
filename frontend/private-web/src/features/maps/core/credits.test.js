@@ -44,11 +44,16 @@ describe('map credits (PR M5)', () => {
       upstreamUrl: null });
     expect(source.authors.join(' ')).toContain('Semir Gebran');
 
-    // A proxy says so; an upstream named as GitHub names it is a link, any other text stays text.
+    // The A320neo is real since the PR 5 of Modelos 3D v2: legoboyvdlp's, with no upstream.
     const a20n = models.find(model => model.icao === 'A20N');
-    expect(a20n.proxy).toBe(true);
-    expect(a20n.sources[0]).toMatchObject({ repository: 'Ysurac/FlightAirMap-3dmodels', upstream: 'FGMEMBERS/A320-family',
-      upstreamUrl: 'https://github.com/FGMEMBERS/A320-family' });
+    expect(a20n).toMatchObject({ proxy: false, licence: 'GPL-2.0-only' });
+    expect(a20n.sources[0]).toMatchObject({ repository: 'legoboyvdlp/A320-family', upstream: '', upstreamUrl: null });
+
+    // A proxy says so; an upstream named as GitHub names it is a link, any other text stays text.
+    const a339 = models.find(model => model.icao === 'A339');
+    expect(a339.proxy).toBe(true);
+    expect(a339.sources[0]).toMatchObject({ repository: 'Ysurac/FlightAirMap-3dmodels', upstream: 'FGMEMBERS/A330-300',
+      upstreamUrl: 'https://github.com/FGMEMBERS/A330-300' });
     const at76 = models.find(model => model.icao === 'AT76');
     expect(at76.sources[0].upstream).toMatch(/ATR 72/);
     expect(at76.sources[0].upstreamUrl).toBeNull();

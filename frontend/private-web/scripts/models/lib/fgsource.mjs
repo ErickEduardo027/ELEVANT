@@ -5,15 +5,27 @@
 // (lib/fglights.mjs), each light posed as its pieces are and riding the part whose chain is its own.
 
 import { readAc3dPieces, readAc3dTree } from './ac3d.mjs';
-import { classifyPieces } from './classes.mjs';
+import { classifyPieces, nameMatches } from './classes.mjs';
 import { curate } from './curate.mjs';
 import { assembleExterior, objectStates, placeAnimation, resolveAxisObjects, transformPoint } from './fgxml.mjs';
-import { lightsFromModel, poseLights } from './fglights.mjs';
+import { DEFAULT_BEAMS, DIRECTED_LIGHT_KINDS, LIGHT_KINDS, lightsFromModel, poseLights } from './fglights.mjs';
+import { piecesBounds } from './model.mjs';
 import { buildParts } from './parts.mjs';
 
 // The pieces of one source: its exterior's shown .ac files, each piece in the app's frame with its object's stack.
+// The files of `repos` as one aircraft folder: a path is the first repository's that pins it (a model whose XML names
+// files only a donor repository has: omega13a's 737-900 and YV3399's wings, tail and nose gear).
+export function layeredResolver(sources, repos) {
+  const resolvers = repos.map(repo => sources.resolverOf(repo));
+  const owner = filePath => resolvers.find(resolver => resolver.exists(filePath)) ?? null;
+  return {
+    exists: filePath => owner(filePath) !== null,
+    read: filePath => owner(filePath)?.read(filePath) ?? null,
+  };
+}
+
 function sourcePieces(source, sources, recipe) {
-  const resolver = sources.resolverOf(source.repo);
+  const resolver = layeredResolver(sources, [source.repo, ...(source.donors ?? [])]);
   const properties = { ...(recipe.fixed ?? {}), ...(source.properties ?? {}) };
   const exterior = assembleExterior(source.set ?? source.xml, resolver, {
     properties, keep: source.keep ?? [], drop: source.drop ?? [],
@@ -51,8 +63,41 @@ function sourcePieces(source, sources, recipe) {
       stacks.push(object.stack.map((id, k) => ({ animation: id, ...placeAnimation(exterior, id, object.frames[k]) })));
     }
   }
-  return { exterior, pieces, stacks, objectsOf };
+  return takeAndPlace(source, { exterior, pieces, stacks, objectsOf });
 }
+
+// Modelos 3D v2 (PR 5): a source may give only some of its objects (`objects`: names or RegExps, as the recipe's
+// include) and be moved as a whole by `offsetM` (metres in the app's frame), its animations' centres with it, so a
+// donor's wing, tail or gear sits on another source's fuselage. The objects it does not give are not read at all.
+function takeAndPlace(source, read) {
+  const offset = source.offsetM ?? [0, 0, 0];
+  if (!Array.isArray(offset) || offset.length !== 3 || !offset.every(Number.isFinite)) {
+    throw new Error(`fgsource: ${source.repo}: offsetM is [x, y, z] in metres`);
+  }
+  const take = source.objects ? read.pieces.map(piece => nameMatchesAny(piece, source.objects)) : null;
+  if (take && !take.some(Boolean)) {
+    throw new Error(`fgsource: ${source.repo}: none of its objects is ${source.objects}`);
+  }
+  const moved = offset.some(v => v !== 0);
+  const shift = point => point.map((v, k) => v + offset[k]);
+  const pieces = [];
+  const stacks = [];
+  read.pieces.forEach((piece, i) => {
+    if (take && !take[i]) return;
+    if (moved) {
+      const p = Float32Array.from(piece.positions);
+      for (let j = 0; j < p.length; j += 3) p.set(shift([p[j], p[j + 1], p[j + 2]]), j);
+      pieces.push({ ...piece, positions: p });
+    } else {
+      pieces.push(piece);
+    }
+    stacks.push(moved ? read.stacks[i].map(entry => ({ ...entry, center: entry.center ? shift(entry.center) : offset }))
+      : read.stacks[i]);
+  });
+  return { ...read, pieces, stacks, offset, moved, shift };
+}
+
+const nameMatchesAny = (piece, list) => list.some(matcher => nameMatches(piece, matcher));
 
 // The fixed properties a step may be baked at: numbers, and switches as 1 or 0 (text is only for the walker).
 function numericValues(fixed = {}) {
@@ -65,42 +110,130 @@ function numericValues(fixed = {}) {
 }
 
 /**
+ * The lights the recipe places on objects of the model (`lights.objects`: { object name: kind }), for a model that
+ * draws its lights as billboards and declares none of the three kinds lib/fglights.mjs reads (FGMEMBERS' 757-200: rednav,
+ * strobelight_1, beacon_1… placed by constant translations, select'ed by multiplayer switches): each one at the centre
+ * of its object's pieces in the rest pose (kept or dropped: the billboards themselves are effects the recipe excludes),
+ * riding their part; a directed kind takes the kind's direction and cone (DEFAULT_BEAMS, or the recipe's cone). Throws
+ * for a kind the contract does not have or an object no piece is named.
+ */
+export function objectLights(pieces, recipe) {
+  return Object.entries(recipe.lights?.objects ?? {}).map(([name, kind]) => {
+    if (!LIGHT_KINDS.includes(kind)) throw new Error(`fgsource: the recipe makes ${name} a light of kind ${kind}`);
+    const own = pieces.filter(piece => piece.name === name && piece.indices.length > 0);
+    if (own.length === 0) throw new Error(`fgsource: the recipe makes ${name} a light, but no piece has its name`);
+    const box = piecesBounds(own);
+    const pos = box.min.map((v, k) => Math.round(((v + box.max[k]) / 2) * 1e6) / 1e6 + 0);
+    const beam = DIRECTED_LIGHT_KINDS.includes(kind) ? DEFAULT_BEAMS[kind] : null;
+    return {
+      kind, pos,
+      ...(beam ? { dir: [...beam.dir], coneDeg: recipe.lights?.cone?.[kind] ?? beam.coneDeg } : {}),
+      part: own[0].part,
+    };
+  });
+}
+
+/**
+ * The lights the recipe adds (`lights.add`: [{ kind, pos (the app's frame), why }]) where the model's XML places one
+ * that FlightGear loses (omega13a's left landing light, whose <model> SimGear's numbering overwrites): rigid, a directed
+ * kind with its default beam (or the recipe's cone). Throws for a kind the contract does not have.
+ */
+export function addedLights(recipe) {
+  return (recipe.lights?.add ?? []).map(({ kind, pos }) => {
+    if (!LIGHT_KINDS.includes(kind)) throw new Error(`fgsource: the recipe adds a light of kind ${kind}`);
+    const beam = DIRECTED_LIGHT_KINDS.includes(kind) ? DEFAULT_BEAMS[kind] : null;
+    return {
+      kind, pos: [...pos],
+      ...(beam ? { dir: [...beam.dir], coneDeg: recipe.lights?.cone?.[kind] ?? beam.coneDeg } : {}),
+      part: 0,
+    };
+  });
+}
+
+/**
+ * The animations the recipe adds to a model that lacks them (`addAnimations`: [{ objects: [names], type: 'rotate' |
+ * 'translate', property, factor? | table?, center, axis, why }], centre and axis in the app's frame: naviat's 737 MAX 8,
+ * whose nose gear never retracts). Each joins `animations` (a copy) and goes outermost on the stack of every piece of
+ * its objects, as SimGear would nest an animation of the model's root XML written after the rest. Returns the
+ * animations and the stacks; throws for an object no piece is named.
+ */
+export function addAnimations(recipe, pieces, animations, stacks) {
+  const added = recipe.addAnimations ?? [];
+  if (added.length === 0) return { animations, stacks };
+  const allAnimations = [...animations];
+  const allStacks = [...stacks];
+  added.forEach((item, k) => {
+    const index = allAnimations.length;
+    const { objects, why: _why, ...rest } = item;
+    allAnimations.push({ ...rest, objects: [...objects], xml: 'recipe.addAnimations', order: k, written: null });
+    const names = new Set(objects);
+    const seen = new Set();
+    pieces.forEach((piece, i) => {
+      if (!names.has(piece.name)) return;
+      seen.add(piece.name);
+      allStacks[i] = [...allStacks[i], { animation: index, center: [...item.center], axis: [...item.axis] }];
+    });
+    const missing = objects.filter(name => !seen.has(name));
+    if (missing.length > 0) throw new Error(`fgsource: the recipe animates ${missing.join(', ')}, but no piece has that name`);
+  });
+  return { animations: allAnimations, stacks: allStacks };
+}
+
+/**
  * A FlightGear recipe's model: `{ pieces (classified, posed at rest, with their parts; dropped ones keep: false with
  * their reason), parts, lights, curation (lib/curate.mjs result without its pieces), report (lib/parts.mjs), lightReport,
- * errors }`. Several sources are joined in the order of the recipe (their parts and lights from the first only).
+ * errors }`. Several sources are joined in the order of the recipe (their parts and lights from the first only); a source
+ * reads the files its `donors` (repositories) pin and it does not, and one with neither set nor xml only lends.
  */
 export function readFgModel(recipe, sources) {
   const all = [];
   const allStacks = [];
+  // The animations of every source, one list (a source's stacks point past those of the sources before it).
+  const animations = [];
   let first = null;
-  for (const source of recipe.sources) {
+  // A source without a set or model XML only lends files to another (its `donors`).
+  for (const source of recipe.sources.filter(own => own.set || own.xml)) {
     const read = sourcePieces(source, sources, recipe);
     first ??= read;
+    const base = animations.length;
+    animations.push(...read.exterior.animations);
     all.push(...read.pieces);
-    allStacks.push(...read.stacks);
+    allStacks.push(...read.stacks.map(stack => (base === 0 ? stack
+      : stack.map(entry => ({ ...entry, animation: entry.animation + base })))));
   }
+  const extended = addAnimations(recipe, all, animations, allStacks);
   const curation = curate(all, recipe);
   const classified = classifyPieces(curation.pieces, { fuselage: curation.fuselage, overrides: recipe.overrides ?? [] });
   // The lights are found first so that buildParts poses them with the pieces: each light's whole stack, placed as the
   // pieces' are, gets the static pose those pieces get and rides the part whose chain is its own.
-  const found = lightsFromModel(first.exterior, { objectsOf: first.objectsOf, axisZM: curation.fuselage?.axisZM });
+  const found = lightsFromModel(first.exterior, {
+    objectsOf: first.objectsOf, axisZM: curation.fuselage?.axisZM, families: recipe.lights?.families,
+  });
   const drop = new Set(recipe.lights?.drop ?? []);
-  const kept = found.lights.map((light, i) => ({ light, detail: found.details[i] }))
+  // The first source's lights move with it (offsetM).
+  const kept = found.lights.map((light, i) => ({ light: first.moved ? { ...light, pos: first.shift(light.pos) } : light,
+    detail: found.details[i] }))
     .filter(({ light }) => !drop.has(light.kind));
-  const lightStacks = kept.map(({ detail }) => detail.stack
-    .map((id, k) => ({ animation: id, ...placeAnimation(first.exterior, id, detail.frames[k]) })));
-  const built = buildParts(classified, first.exterior.animations, {
+  const lightStacks = kept.map(({ detail }) => detail.stack.map((id, k) => {
+    const placed = placeAnimation(first.exterior, id, detail.frames[k]);
+    const center = placed.center ? first.shift(placed.center) : first.offset;
+    return { animation: id, ...placed, ...(first.moved ? { center } : {}) };
+  }));
+  const built = buildParts(classified, extended.animations, {
     recipe: {
-      driverMap: recipe.driverMap, bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
+      driverMap: recipe.driverMap,
+      bake: { ...numericValues(recipe.fixed), ...(recipe.bake ?? {}) }, blades: recipe.blades,
       kinds: recipe.kinds, staticCompression: recipe.staticCompression, ride: recipe.ride,
+      mergeSlides: recipe.mergeSlides,
     },
-    stacks: (piece, i) => allStacks[i],
+    stacks: (piece, i) => extended.stacks[i],
     extraStacks: lightStacks,
   });
   const lights = poseLights({ lights: kept.map(k => k.light), details: kept.map(k => k.detail) },
     (detail, i) => built.extra[i])
     .map(light => (recipe.lights?.cone?.[light.kind] && light.coneDeg !== undefined
-      ? { ...light, coneDeg: recipe.lights.cone[light.kind] } : light));
+      ? { ...light, coneDeg: recipe.lights.cone[light.kind] } : light))
+    .concat(objectLights(built.pieces, recipe), addedLights(recipe));
   const { pieces: _curated, ...curationStats } = curation;
   return {
     pieces: built.pieces,

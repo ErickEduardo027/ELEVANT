@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { readFgModel } from './fgsource.mjs';
+import { addAnimations, addedLights, layeredResolver, objectLights, readFgModel } from './fgsource.mjs';
+import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
 
@@ -193,5 +194,112 @@ describe('a FlightGear model end to end (fgsource.mjs readFgModel)', () => {
       `${REPO}:Models/Lights/taxi.ac`, `${REPO}:Models/Lights/taxi.xml`, `${REPO}:Models/plane.ac`,
       `${REPO}:Models/plane.xml`, `${REPO}:Pl-set.xml`,
     ]);
+  });
+});
+
+describe('lights on objects of the model (objectLights, recipe.lights.objects)', () => {
+  // A billboard quad (two triangles) centred at (x, y, z).
+  const quad = (name, [x, y, z], part = 0) => createPiece({
+    name, material: { name: 'emit' }, part,
+    positions: [x - 0.1, y, z - 0.1, x + 0.1, y, z - 0.1, x + 0.1, y, z + 0.1, x - 0.1, y, z + 0.1],
+    indices: [0, 1, 2, 0, 2, 3],
+  });
+
+  it('places each at the centre of its object, dropped or not, riding its part; directed kinds take their beam', () => {
+    const pieces = [dropPiece(quad('rednav', [-18, -3, 1]), 'recipe:exclude'), quad('taxi_light', [0, 15, -2], 4)];
+    const recipe = { lights: { objects: { rednav: 'nav-left', taxi_light: 'taxi' }, cone: { taxi: 30 } } };
+    expect(objectLights(pieces, recipe)).toEqual([
+      { kind: 'nav-left', pos: [-18, -3, 1], part: 0 },
+      { kind: 'taxi', pos: [0, 15, -2], dir: [0, 0.981, -0.1951], coneDeg: 30, part: 4 },
+    ]);
+    expect(objectLights(pieces, {})).toEqual([]);
+    expect(() => objectLights(pieces, { lights: { objects: { rednav: 'red' } } })).toThrow(/of kind red/);
+    expect(() => objectLights(pieces, { lights: { objects: { greennav: 'nav-right' } } })).toThrow(/no piece/);
+  });
+});
+
+describe('animations the recipe adds (addAnimations)', () => {
+  it('joins each to the animations and puts it outermost on the stacks of its objects', () => {
+    const pieces = [{ name: 'leg' }, { name: 'bay' }, { name: 'tire' }];
+    const stacks = [[{ animation: 0, center: [0, 0, 0], axis: [0, 0, 1] }], [], []];
+    const animations = [{ type: 'rotate', objects: ['leg'] }];
+    const recipe = { addAnimations: [{ objects: ['leg', 'tire'], type: 'rotate', property: 'gear/gear[0]/position-norm',
+      factor: 90, offset: -90, center: [0, 1, -1], axis: [1, 0, 0], why: 'pliega el tren' }] };
+    const out = addAnimations(recipe, pieces, animations, stacks);
+    expect(out.animations).toHaveLength(2);
+    expect(out.animations[1]).toEqual({ type: 'rotate', objects: ['leg', 'tire'], property: 'gear/gear[0]/position-norm',
+      factor: 90, offset: -90, center: [0, 1, -1], axis: [1, 0, 0], xml: 'recipe.addAnimations', order: 0, written: null });
+    expect(out.stacks[0].map(item => item.animation)).toEqual([0, 1]);
+    expect(out.stacks[1]).toEqual([]);
+    expect(out.stacks[2]).toEqual([{ animation: 1, center: [0, 1, -1], axis: [1, 0, 0] }]);
+    // The inputs stay as they were.
+    expect(animations).toHaveLength(1);
+    expect(stacks[0]).toHaveLength(1);
+    expect(addAnimations({}, pieces, animations, stacks)).toEqual({ animations, stacks });
+    expect(() => addAnimations({ addAnimations: [{ ...recipe.addAnimations[0], objects: ['wing'] }] }, pieces,
+      animations, stacks)).toThrow(/animates wing, but no piece/);
+  });
+});
+
+describe('lights the recipe adds (lights.add) and donor repositories (layeredResolver)', () => {
+  it('adds rigid lights, a directed kind with its default beam', () => {
+    expect(addedLights({ lights: { add: [{ kind: 'landing-left', pos: [-2, 5, -0.5], why: 'x' },
+      { kind: 'nav-tail', pos: [0, -20, 1], why: 'y' }], cone: { 'landing-left': 30 } } })).toEqual([
+      { kind: 'landing-left', pos: [-2, 5, -0.5], dir: [0, 0.995, -0.0998], coneDeg: 30, part: 0 },
+      { kind: 'nav-tail', pos: [0, -20, 1], part: 0 },
+    ]);
+    expect(addedLights({})).toEqual([]);
+    expect(() => addedLights({ lights: { add: [{ kind: 'lamp', pos: [0, 0, 0] }] } })).toThrow(/of kind lamp/);
+  });
+
+  it('reads a path from the first repository that pins it', () => {
+    const files = { 'a/x': { 'Models/plane.ac': 'A', 'LICENSE': 'LA' }, 'b/y': { 'Models/wing.ac': 'B', 'LICENSE': 'LB' } };
+    const sources = { resolverOf: repo => ({ exists: p => p in files[repo], read: p => files[repo][p] ?? null }) };
+    const resolver = layeredResolver(sources, ['a/x', 'b/y']);
+    expect([resolver.read('Models/plane.ac'), resolver.read('Models/wing.ac'), resolver.read('LICENSE')])
+      .toEqual(['A', 'B', 'LA']);
+    expect([resolver.exists('Models/wing.ac'), resolver.exists('Models/tail.ac'), resolver.read('Models/tail.ac')])
+      .toEqual([true, false, null]);
+  });
+});
+
+describe('a model assembled from groups of objects (Modelos 3D v2, PR 5: sources with objects and offsetM)', () => {
+  it('takes only the named objects of each source and moves a group with its animations and lights', () => {
+    const sources = openSources(root, pinsOf(FILES));
+    const whole = readFgModel(RECIPE, openSources(root, pinsOf(FILES)));
+    const [own] = RECIPE.sources;
+    const recipe = {
+      ...RECIPE,
+      sources: [
+        { ...own, objects: ['LegL', 'Strut'], offsetM: [0, 2, 0] },
+        { ...own, objects: ['Fuselage'] },
+      ],
+    };
+    const model = readFgModel(recipe, sources);
+    expect(model.errors).toEqual([]);
+    const kept = model.pieces.filter(p => p.keep !== false);
+    expect(kept.map(p => p.name).sort()).toEqual(['Fuselage', 'LegL', 'Strut']);
+    const byName = list => Object.fromEntries(list.filter(p => p.keep !== false).map(p => [p.name, p]));
+    const [before, after] = [byName(whole.pieces), byName(model.pieces)];
+    // The legs, posed at rest about their moved centres, are where they were, 2 m toward the nose; the fuselage stays.
+    for (const name of ['LegL', 'Strut']) {
+      const [[min0, max0], [min1, max1]] = [before[name], after[name]].map(piece => bounds(piece.positions));
+      [0, 1, 2].forEach(k => {
+        expect(min1[k]).toBeCloseTo(min0[k] + (k === 1 ? 2 : 0), 4);
+        expect(max1[k]).toBeCloseTo(max0[k] + (k === 1 ? 2 : 0), 4);
+      });
+    }
+    expect(bounds(after.Fuselage.positions)).toEqual(bounds(before.Fuselage.positions));
+    expect(model.parts).toHaveLength(2);
+    // The first source's light moves with it and still rides the leg's part.
+    const [taxi] = model.lights.filter(light => light.kind === 'taxi');
+    const [was] = whole.lights.filter(light => light.kind === 'taxi');
+    expect(taxi.part).toBe(after.LegL.part);
+    taxi.pos.forEach((value, k) => expect(value).toBeCloseTo(was.pos[k] + (k === 1 ? 2 : 0), 3));
+  });
+
+  it('stops when a source names no object it has', () => {
+    const recipe = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['Wing'] }] };
+    expect(() => readFgModel(recipe, openSources(root, pinsOf(FILES)))).toThrow(/none of its objects/);
   });
 });

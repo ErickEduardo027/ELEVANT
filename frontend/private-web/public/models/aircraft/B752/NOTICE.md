@@ -4,43 +4,45 @@ Modelo 3D del B752 (Boeing 757-200) para los mapas del OCC de ELEVANT (AVIAM). E
 
 ## Fuentes
 
-### 1. `model`: Ysurac/FlightAirMap-3dmodels
+### 1. `model`: FGMEMBERS/757-200
 
-- Repositorio: [Ysurac/FlightAirMap-3dmodels](https://github.com/Ysurac/FlightAirMap-3dmodels), en el commit `0906d9ba1bdd906ce45807e45ed706c09912db19`.
-- Archivos: `README.md`, `b752/LICENSE` y `b752/glTF2/B752.glb` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
-- Autoría: Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24).
-- Procedencia aguas arriba: [FGMEMBERS/757-200](https://github.com/FGMEMBERS/757-200).
-- Licencia: GPL-2.0-or-later.
+- Repositorio: [FGMEMBERS/757-200](https://github.com/FGMEMBERS/757-200), en el commit `873a9a12ec1a2451ece37dff3bc1fbc888615042`.
+- Archivos: `757-200-RB211-set.xml`, `757-main.xml`, `AUTHORS`, `LICENSE`, `Models/757-200-PWengines.xml`, `Models/757-200-RRengines.xml`, `Models/757-200.ac`, `Models/757-200.xml`, `Models/757-200PWengines.ac`, `Models/757-200RB211engines.ac`, `Models/winglets.ac` y `README` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
+- Autoría: Liam Gathercole, Skyop e Isais Prestes: el modelo 757-200 original (AUTHORS) y Juuso Tapaninen: el exterior rehecho; John Williams (tikibar): variantes y modelos adicionales; evaair214: winglets; Jaap Keuter: correcciones (AUTHORS).
+- Procedencia aguas arriba: dogsaysmoo/757-200 (el mismo LICENSE y los mismos .ac).
+- Licencia: GPL-2.0-or-later; evidencia: `LICENSE`, línea 4: «This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or any later version.».
 
 ## Cambios
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-11-27: Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose+X».
-- 2026-11-27: Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
-- 2026-11-27: Escalado ×1.0210 a la longitud del B752 (47,32 m).
-- 2026-11-27: Envergadura llevada de 39,16 a 38,05 m fuera del fuselaje (alas, motores y estabilizador).
-- 2026-11-27: Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 0,75 m del suelo (z = 0) y la deriva a 13,35 m (13,56 m publicados); el tren lo dibuja la app (est.).
+- 2026-12-19: Quitadas 20 piezas excluidas por la receta (68 triángulos): beacon_1, beacon_2, center_light1, center_light2, CTRLND.spot, greennav, LHLND.spot, light_wing1, light_wing2, light_wing3, light_wing4, rednav y 8 piezas más.
+- 2026-12-19: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (32 triángulos): Light.
+- 2026-12-19: Quitadas 15 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 15 del modelo) (5324 triángulos): Cylinder.050, EngineL, EngineR, IntakeL, IntakeR, keskiosa_1, keskiosa_2, LReverserTurbofan, PylonL, PylonR, RReverserTurbofan, turbofan_1 y 3 piezas más.
+- 2026-12-19: Quitadas 2 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 16 del modelo) (892 triángulos): WingletL, WingletR.
+- 2026-12-19: Quitados 259 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-19: Quitados 5910 triángulos repetidos de las piezas que quedan.
 - 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
 - 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 12 puertas de la cabina.
+- 2026-12-19: 46 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-19: Escalado entero × 1,01936 desde su origen, como lo escala su XML con una animación scale sin objetos (el recorrido de FlightGear de la tubería no la lee).
+- 2026-12-19: 16 luces colocadas.
 - 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
 - 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Nivel l1 simplificado a 19 133 triángulos en una sola primitiva, sin 4 piezas pequeñas (248 triángulos), con un error de 0,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-19: Nivel l1 simplificado a 15 805 triángulos en una sola primitiva, sin 6 piezas pequeñas (1139 triángulos), con un error de 19,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
-- Piezas: 106 en las fuentes, 112 en el modelo.
-- Triángulos de las piezas en las fuentes: 33 690.
-- `l2.702cbcfb963c.glb` (l2): 33 454 triángulos, 30 210 vértices, 686 804 bytes.
-- `l1.193e11927681.glb` (l1): 19 133 triángulos, 17 909 vértices, 404 108 bytes.
+- Piezas: 209 en las fuentes, 171 en el modelo.
+- Triángulos de las piezas en las fuentes: 111 528.
+- `l2.3cd28bc75d27.glb` (l2): 99 043 triángulos, 97 019 vértices, 2 164 220 bytes.
+- `l1.b947a0aec087.glb` (l1): 15 805 triángulos, 18 294 vértices, 404 560 bytes.
 
 ## Lo que dibuja la app
 
-- El tren de aterrizaje: lo dibuja la app (procedural), apoyado en z = 0.
 - La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo no trae texturas.
 - Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos públicos de planificación de aeropuertos o estimadas.
-- Las partes móviles (tren, flaps, spoilers, reversas, fans) no se animan.
 
 ## Marcas
 

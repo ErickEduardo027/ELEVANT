@@ -3,149 +3,224 @@
     "A20N": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 11.89,
-        "lengthM": 37.57,
-        "spanM": 35.87
+        "heightM": 12.24,
+        "lengthM": 37.61,
+        "spanM": 35.77
       },
       "files": {
         "l1": {
-          "bytes": 400772,
-          "file": "l1.e8b129b78437.glb",
-          "sha256": "e8b129b78437a00eb369a36559913dcb9f98267d9eec4f485e4e9f20eef0fe6c",
-          "triangles": 18318,
-          "vertices": 18013
+          "bytes": 409504,
+          "file": "l1.c004c1d6c16a.glb",
+          "sha256": "c004c1d6c16af745b79db042db2820917031bacd118bf6021ef1424ab36f6449",
+          "triangles": 15135,
+          "vertices": 18706
         },
         "l2": {
-          "bytes": 511424,
-          "file": "l2.cac2583180a2.glb",
-          "primitives": 1,
-          "sha256": "cac2583180a22824c2adeb7a1e4314b414344bd4f1e1d703a2960058dbb9b6e4",
-          "triangles": 23056,
-          "vertices": 23152
+          "bytes": 2662288,
+          "file": "l2.815ce314d529.glb",
+          "primitives": 2,
+          "sha256": "815ce314d529c16b59c964c017988d9b3f21da91ad24924264daefed7062c2f9",
+          "triangles": 108267,
+          "vertices": 124541
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 16,
       "name": "Airbus A320neo",
-      "parts": 0,
-      "proxy": true,
-      "sources": [
-        {
-          "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
-          ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
-          "files": [
-            "README.md",
-            "a320/COPYING",
-            "a320/glTF2/A320.glb"
-          ],
-          "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
-          "role": "model",
-          "upstream": "FGMEMBERS/A320-family"
-        }
-      ],
-      "spinParts": 0
-    },
-    "A21N": {
-      "changeDate": "2026-12-19",
-      "dims": {
-        "heightM": 11.86,
-        "lengthM": 44.51,
-        "spanM": 35.87
-      },
-      "files": {
-        "l1": {
-          "bytes": 399752,
-          "file": "l1.ab23b1a028d2.glb",
-          "sha256": "ab23b1a028d2b9510e7bb0c0dea8e2ca6e2423e60943df1cf52e2fad1ea140fb",
-          "triangles": 18539,
-          "vertices": 17856
-        },
-        "l2": {
-          "bytes": 557016,
-          "file": "l2.db0544d4c62d.glb",
-          "primitives": 1,
-          "sha256": "db0544d4c62de90920eec94718373f1df1cb24f96ea6daa67a0642ac09d111b0",
-          "triangles": 25550,
-          "vertices": 25056
-        }
-      },
-      "gear": "app",
-      "licence": "GPL-2.0-only",
-      "lights": 0,
-      "name": "Airbus A321neo",
-      "parts": 0,
-      "proxy": true,
-      "sources": [
-        {
-          "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
-          ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
-          "files": [
-            "README.md",
-            "a320/COPYING",
-            "a320/glTF2/A321.glb"
-          ],
-          "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
-          "role": "model",
-          "upstream": "FGMEMBERS/A320-family"
-        }
-      ],
-      "spinParts": 0
-    },
-    "A319": {
-      "changeDate": "2026-12-19",
-      "dims": {
-        "heightM": 11.93,
-        "lengthM": 33.84,
-        "spanM": 35.87
-      },
-      "files": {
-        "l1": {
-          "bytes": 398740,
-          "file": "l1.5123bcd32420.glb",
-          "sha256": "5123bcd32420e8689661363173ac14cd9d608f8054e1dc5c7169a05a9c355ff2",
-          "triangles": 18209,
-          "vertices": 17932
-        },
-        "l2": {
-          "bytes": 494684,
-          "file": "l2.956f607c6df6.glb",
-          "primitives": 1,
-          "sha256": "956f607c6df6da10aa5918be087bf44c3d393270d04490146f43fb5b3e3603a6",
-          "triangles": 22245,
-          "vertices": 22415
-        }
-      },
-      "gear": "app",
-      "licence": "GPL-2.0-only",
-      "lights": 0,
-      "name": "Airbus A319",
-      "parts": 0,
+      "parts": 62,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Semir Gebran (CaptB): modelo 3D y texturas",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+            "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
           "files": [
-            "README.md",
-            "a320/COPYING",
-            "a320/glTF2/A319.glb"
+            "A320-main.xml",
+            "A320neo-CFM-set.xml",
+            "Docs/THANKS.md",
+            "LICENSE",
+            "Models/A320-common.xml",
+            "Models/A320neo-CFM.xml",
+            "Models/Fuselage/a320.cfm.leap.xml",
+            "Models/Fuselage/fuselage.xml",
+            "Models/Fuselage/res/A320-216.ac",
+            "Models/Fuselage/res/CFMLEAP1A.ac",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landinglightL.xml",
+            "Models/Lights/landinglightR.xml",
+            "Models/Lights/left-strobe.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/right-strobe.xml",
+            "Models/Lights/tail-strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/taxilight.xml",
+            "Models/Lights/turnoffL.xml",
+            "Models/Lights/turnoffR.xml",
+            "Models/Lights/winglightL.xml",
+            "Models/Lights/winglightR.xml",
+            "Models/empty.ac",
+            "README.copyright.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "legoboyvdlp/A320-family",
           "role": "model",
-          "upstream": "FGMEMBERS/A320-family"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
+    },
+    "A21N": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 12.24,
+        "lengthM": 44.55,
+        "spanM": 35.77
+      },
+      "files": {
+        "l1": {
+          "bytes": 409856,
+          "file": "l1.b4a98647253d.glb",
+          "sha256": "b4a98647253d48e0b0ececfb36c275a147356e7df277c5dc0b9a1ab6aec290b9",
+          "triangles": 15091,
+          "vertices": 18725
+        },
+        "l2": {
+          "bytes": 2662664,
+          "file": "l2.aafa7168e31c.glb",
+          "primitives": 2,
+          "sha256": "aafa7168e31c5adcbf10b32cc04fdd008a850ed93da803b886c7132242347572",
+          "triangles": 108267,
+          "vertices": 124545
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 16,
+      "name": "Airbus A321neo",
+      "parts": 62,
+      "proxy": true,
+      "sources": [
+        {
+          "authors": [
+            "Semir Gebran (CaptB): modelo 3D y texturas",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+            "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
+          ],
+          "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
+          "files": [
+            "A320-main.xml",
+            "A320neo-CFM-set.xml",
+            "Docs/THANKS.md",
+            "LICENSE",
+            "Models/A320-common.xml",
+            "Models/A320neo-CFM.xml",
+            "Models/Fuselage/a320.cfm.leap.xml",
+            "Models/Fuselage/fuselage.xml",
+            "Models/Fuselage/res/A320-216.ac",
+            "Models/Fuselage/res/CFMLEAP1A.ac",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landinglightL.xml",
+            "Models/Lights/landinglightR.xml",
+            "Models/Lights/left-strobe.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/right-strobe.xml",
+            "Models/Lights/tail-strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/taxilight.xml",
+            "Models/Lights/turnoffL.xml",
+            "Models/Lights/turnoffR.xml",
+            "Models/Lights/winglightL.xml",
+            "Models/Lights/winglightR.xml",
+            "Models/empty.ac",
+            "README.copyright.md"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "legoboyvdlp/A320-family",
+          "role": "model",
+          "upstream": null
+        }
+      ],
+      "spinParts": 2
+    },
+    "A319": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 12.24,
+        "lengthM": 33.88,
+        "spanM": 35.77
+      },
+      "files": {
+        "l1": {
+          "bytes": 404680,
+          "file": "l1.249e08fd53e5.glb",
+          "sha256": "249e08fd53e5c194b8ac90d64f818648f9437d9aa7e7f61d43158f2bea9b7868",
+          "triangles": 14692,
+          "vertices": 18668
+        },
+        "l2": {
+          "bytes": 2554424,
+          "file": "l2.75cd71fbc390.glb",
+          "primitives": 2,
+          "sha256": "75cd71fbc39066aec2527d0f67d40e0955a530657fac64933aac3511fd205614",
+          "triangles": 101109,
+          "vertices": 120582
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 16,
+      "name": "Airbus A319",
+      "parts": 61,
+      "proxy": true,
+      "sources": [
+        {
+          "authors": [
+            "Semir Gebran (CaptB): modelo 3D y texturas",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+            "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
+          ],
+          "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
+          "files": [
+            "A320-200-CFM-set.xml",
+            "A320-main.xml",
+            "Docs/THANKS.md",
+            "LICENSE",
+            "Models/A320-200-CFM.xml",
+            "Models/A320-common.xml",
+            "Models/Fuselage/a320.cfm.xml",
+            "Models/Fuselage/fuselage.xml",
+            "Models/Fuselage/res/A320-216.ac",
+            "Models/Fuselage/res/CFM56.ac",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landinglightL.xml",
+            "Models/Lights/landinglightR.xml",
+            "Models/Lights/left-strobe.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/right-strobe.xml",
+            "Models/Lights/tail-strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/taxilight.xml",
+            "Models/Lights/turnoffL.xml",
+            "Models/Lights/turnoffR.xml",
+            "Models/Lights/winglightL.xml",
+            "Models/Lights/winglightR.xml",
+            "Models/empty.ac",
+            "README.copyright.md"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "legoboyvdlp/A320-family",
+          "role": "model",
+          "upstream": null
+        }
+      ],
+      "spinParts": 2
     },
     "A320": {
       "changeDate": "2026-12-19",
@@ -224,51 +299,76 @@
     "A321": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 11.76,
-        "lengthM": 44.51,
-        "spanM": 35.87
+        "heightM": 12.24,
+        "lengthM": 44.55,
+        "spanM": 35.77
       },
       "files": {
         "l1": {
-          "bytes": 398184,
-          "file": "l1.b6d29139b5df.glb",
-          "sha256": "b6d29139b5df92a938223ae93570457c04983ac944da643afe65f7edd1f3ecaa",
-          "triangles": 18425,
-          "vertices": 17811
+          "bytes": 404784,
+          "file": "l1.0e1e85ab50e4.glb",
+          "sha256": "0e1e85ab50e48fbf7eac3a581390d0401c8d4cdb323c600147081b5e0dc89824",
+          "triangles": 14700,
+          "vertices": 18665
         },
         "l2": {
-          "bytes": 557668,
-          "file": "l2.289c37ceeddf.glb",
-          "primitives": 1,
-          "sha256": "289c37ceeddf28831d33c05ce41b542dbd5e9e44f1f711efdbedf97187fbd058",
-          "triangles": 25550,
-          "vertices": 25107
+          "bytes": 2553412,
+          "file": "l2.1a118e3be82f.glb",
+          "primitives": 2,
+          "sha256": "1a118e3be82f2e98db6a45b2641bafef441db6a803099ae89080556da251562f",
+          "triangles": 101109,
+          "vertices": 120511
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 16,
       "name": "Airbus A321",
-      "parts": 0,
-      "proxy": false,
+      "parts": 61,
+      "proxy": true,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Semir Gebran (CaptB): modelo 3D y texturas",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), merspieler, Matthew Maring y Thorsten Herrmann (TH-555): A320-family (A320-main.xml)",
+            "Immersive Design Group: el avión en que se basa (Docs/THANKS.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "098c98403c0ddd126681ecf3cb10c1761494153d",
           "files": [
-            "README.md",
-            "a320/COPYING",
-            "a320/glTF2/A321.glb"
+            "A320-200-CFM-set.xml",
+            "A320-main.xml",
+            "Docs/THANKS.md",
+            "LICENSE",
+            "Models/A320-200-CFM.xml",
+            "Models/A320-common.xml",
+            "Models/Fuselage/a320.cfm.xml",
+            "Models/Fuselage/fuselage.xml",
+            "Models/Fuselage/res/A320-216.ac",
+            "Models/Fuselage/res/CFM56.ac",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landinglightL.xml",
+            "Models/Lights/landinglightR.xml",
+            "Models/Lights/left-strobe.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/right-strobe.xml",
+            "Models/Lights/tail-strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/taxilight.xml",
+            "Models/Lights/turnoffL.xml",
+            "Models/Lights/turnoffR.xml",
+            "Models/Lights/winglightL.xml",
+            "Models/Lights/winglightR.xml",
+            "Models/empty.ac",
+            "README.copyright.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "legoboyvdlp/A320-family",
           "role": "model",
-          "upstream": "FGMEMBERS/A320-family"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "A332": {
       "changeDate": "2026-12-19",
@@ -396,321 +496,498 @@
     "AT76": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 7.55,
+        "heightM": 7.44,
         "lengthM": 27.17,
         "spanM": 26.75
       },
       "files": {
         "l1": {
-          "bytes": 403596,
-          "file": "l1.5f6e347bc970.glb",
-          "sha256": "5f6e347bc9703a81bed96e1a428b93ce4fdb585992b249153d050ecc7d60a682",
-          "triangles": 19511,
-          "vertices": 17777
+          "bytes": 403136,
+          "file": "l1.35c5f56f1968.glb",
+          "sha256": "35c5f56f19685ea9e98c03c884fc95f390fda6c6793c6ce6c7f7a3cd493a98fa",
+          "triangles": 19541,
+          "vertices": 17495
         },
         "l2": {
-          "bytes": 509388,
-          "file": "l2.0c2106a82aff.glb",
+          "bytes": 632756,
+          "file": "l2.ad04dd345504.glb",
           "primitives": 1,
-          "sha256": "0c2106a82aff802f7c5179dceb4a1a9973b6be39d6c701bf6f95e545ca36d49a",
-          "triangles": 24882,
-          "vertices": 22375
+          "sha256": "ad04dd3455043e7170c78ab7510e184b78e9233b57f58f08bad5ce811c8786bf",
+          "triangles": 31427,
+          "vertices": 27389
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-3.0-only",
-      "lights": 0,
+      "lights": 10,
       "name": "ATR 72-600",
-      "parts": 0,
-      "proxy": false,
+      "parts": 14,
+      "proxy": true,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Narendran Muraleedharan, Donald Belcham, Dwayne Gable, Oliver (ot-666) y camelon (README)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "8ad22e6490293b90660bc442cfd110860d18d61a",
           "files": [
-            "README.md",
-            "atr72/LICENCE.txt",
-            "atr72/glTF2/AT75.glb"
+            "ATR72-500-set.xml",
+            "ATR72-common.xml",
+            "Models/ATR72-500.ac",
+            "Models/ATR72-500.xml",
+            "Models/Lighting/beacon.xml",
+            "Models/Lighting/greennav.xml",
+            "Models/Lighting/rednav.xml",
+            "Models/Lighting/rembrandt.xml",
+            "Models/Lighting/strobe.xml",
+            "README"
           ],
           "licence": "GPL-3.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "FGMEMBERS/ATR72",
           "role": "model",
-          "upstream": "FlightGear ATR 72-500 (FGMEMBERS), según el README de FlightAirMap"
+          "upstream": "el proyecto ATR 72-500 C de Narendran Muraleedharan en Bitbucket (atr72-500-c-project, README)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B38M": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.33,
-        "lengthM": 39.52,
-        "spanM": 36.25
+        "heightM": 12.88,
+        "lengthM": 39.35,
+        "spanM": 36.17
       },
       "files": {
         "l1": {
-          "bytes": 403420,
-          "file": "l1.57d2fa56b7d3.glb",
-          "sha256": "57d2fa56b7d3adbc89ced88eb648e2a90d0aa6d214b3fffeab413a9c1a63ee6a",
-          "triangles": 15722,
-          "vertices": 19157
+          "bytes": 409296,
+          "file": "l1.ac0284c7e853.glb",
+          "sha256": "ac0284c7e8535f6a3af2481cfa08e0416179b5eca34e536f1c0bf2953b685ceb",
+          "triangles": 16095,
+          "vertices": 18953
         },
         "l2": {
-          "bytes": 624012,
-          "file": "l2.cce858788d1e.glb",
+          "bytes": 1276320,
+          "file": "l2.b921de2cf9de.glb",
           "primitives": 1,
-          "sha256": "cce858788d1e8b054b06ce05d52696d7289f3e9dd04c94b8d17f705be74dde30",
-          "triangles": 25983,
-          "vertices": 29096
+          "sha256": "b921de2cf9de110d8861bb9a2e2c9b83b554b58d48fcf7cb02877773ec75b5d0",
+          "triangles": 56252,
+          "vertices": 58085
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 10,
       "name": "Boeing 737 MAX 8",
-      "parts": 0,
-      "proxy": true,
+      "parts": 27,
+      "proxy": false,
       "sources": [
         {
           "authors": [
-            "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+            "omri_ha_muglob: modelo 3D original (README.md:3)",
+            "Austin Tallent (falconbird16), Braindamage, Captain Jake, Semir Gebran (CaptB) y SP-NTX: modelado 3D; Israel Emmanuel (naviat): sistemas y animaciones; Josh Davidson (Octal450): FDM; Marsdolphin: sistemas (README.md)"
           ],
-          "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6",
+          "commit": "8c2614073878c63eced268d80c4db7647a17a3d8",
           "files": [
+            "737-8-set.xml",
+            "737-MAX-common.xml",
             "LICENSE",
-            "Models/737-9.ac",
+            "Models/737-8.ac",
+            "Models/737-8.xml",
+            "Models/737-common.xml",
             "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "REXO-77/737-MAX",
+          "repository": "naviat-dev/737-family",
           "role": "model",
-          "upstream": "REXO-77/737-MAX"
+          "upstream": "el README de este repositorio dice «Original 3D model by omri_ha_muglob» (README.md:3) y nadie documenta la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la procedencia es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1); además, la rama fde es la única que conserva el 3D (el commit f1af12a lo retiró de dev) y el modelo está en construcción"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B39M": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.33,
+        "heightM": 12.87,
         "lengthM": 42.16,
-        "spanM": 36.25
+        "spanM": 36.17
       },
       "files": {
         "l1": {
-          "bytes": 403616,
-          "file": "l1.cbf7b6a5877e.glb",
-          "sha256": "cbf7b6a5877ef126761cb673245b57f280c0a4f6d3dfdc7526997c930033d12e",
-          "triangles": 15698,
-          "vertices": 19177
+          "bytes": 405464,
+          "file": "l1.104c2ac38586.glb",
+          "sha256": "104c2ac385863c000a3313ce0d67d5358a77bf4adbfe41cf5323d45755ba9c8e",
+          "triangles": 14683,
+          "vertices": 18955
         },
         "l2": {
-          "bytes": 623980,
-          "file": "l2.1f8430b83c9b.glb",
+          "bytes": 1080208,
+          "file": "l2.00cb86fd6a60.glb",
           "primitives": 1,
-          "sha256": "1f8430b83c9bb20b4d12903949cb8ca758393149031e03c356daec6415e676a1",
-          "triangles": 25983,
-          "vertices": 29094
+          "sha256": "00cb86fd6a60348bc19366b29f449fd45455c69ca7f03c34b63381670e95096f",
+          "triangles": 42599,
+          "vertices": 50660
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 15,
       "name": "Boeing 737 MAX 9",
-      "parts": 0,
+      "parts": 46,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "REXO-77/737-MAX: Israel Emmanuel (naviat-dev), SP-NTX, Captain Jake, Semir Gebran (CaptB), Marsdolphin y otros; «Original model by omri_ha_muglob»"
+            "omri_ha_muglob: modelo 3D original (README.md:3)",
+            "Israel Emmanuel (naviat): sistemas y animaciones; SP-NTX, Captain Jake y Semir Gebran (CaptB): modelado 3D; Marsdolphin: sistemas (README.md)",
+            "Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp y RenanMsV (BR-RVD): la base 737-800YV"
           ],
           "commit": "fc4316a01c1ec488789725bb54ed2f454f931ac6",
           "files": [
+            "737-9-set.xml",
+            "737-MAX-common.xml",
             "LICENSE",
             "Models/737-9.ac",
+            "Models/737-9.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/green-navlight.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/red-navlight.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/tail-strobe.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/Retractable-landinglight.xml",
+            "Models/Lights/TaxiLight.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-stbd.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/animation-common.xml",
             "README.md"
           ],
           "licence": "GPL-2.0-only",
           "repository": "REXO-77/737-MAX",
           "role": "model",
-          "upstream": "REXO-77/737-MAX"
+          "upstream": "el README de este repositorio dice «Original model by omri_ha_muglob» (README.md:3) y nadie documenta la licencia de ese modelo original: el repositorio lo publica como GPL-2.0-only (LICENSE:1-2), pero la procedencia es débil; AVIAM la aceptó el 19-dic-2026 con esta nota (models-src/v2/EVALUACION-v2.md, §6.1)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B737": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.55,
+        "heightM": 12.89,
         "lengthM": 33.63,
-        "spanM": 35.74
+        "spanM": 35.87
       },
       "files": {
         "l1": {
-          "bytes": 273212,
-          "file": "l1.66b8a2deae16.glb",
-          "sha256": "66b8a2deae16f9479d39ef2076db91fb89b51960475581364a642137d1641626",
-          "triangles": 14230,
-          "vertices": 11588
+          "bytes": 409352,
+          "file": "l1.8c94401d8ec5.glb",
+          "sha256": "8c94401d8ec5f34d7308b47c92f05a283e265830d37117f0142c487cce71b917",
+          "triangles": 17621,
+          "vertices": 18184
+        },
+        "l2": {
+          "bytes": 1450212,
+          "file": "l2.e90a958ce182.glb",
+          "primitives": 1,
+          "sha256": "e90a958ce182fda81de81b0806b6d5d432354546fceb770571b2b9d4cf89ad26",
+          "triangles": 76945,
+          "vertices": 60991
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 12,
       "name": "Boeing 737-700",
-      "parts": 0,
+      "parts": 41,
       "proxy": true,
       "sources": [
         {
           "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+            "Innis Cunningham: modelo 3D (2011, THANKS)",
+            "ACJZA: modelos 3D; D-ECHO: mejoras 3D (THANKS)",
+            "Michael Soitanen, Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD), Xavier Del Campo Romero, Fil0s0v y Zeke (Clash/KJ7NLL): 737-800YV (737ng-common.xml:6)"
           ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+          "commit": "2bc7d18907d4b9037d6e2eb38df6e1ab6e217abe",
           "files": [
+            "737-800YV-set.xml",
+            "737ng-common.xml",
             "LICENSE",
+            "Models/737-800.ac",
+            "Models/737-800.xml",
+            "Models/HorzStab.ac",
+            "Models/HorzStab.xml",
+            "Models/LWing.ac",
+            "Models/LWing.xml",
+            "Models/NoseGear.xml",
+            "Models/RWing.ac",
+            "Models/RWing.xml",
+            "Models/VertStab.ac",
+            "Models/VertStab.xml",
+            "Models/lights/ALS/beacon.xml",
+            "Models/lights/ALS/green-navlight.xml",
+            "Models/lights/ALS/landinglightL.xml",
+            "Models/lights/ALS/landinglightR.xml",
+            "Models/lights/ALS/left-strobe.xml",
+            "Models/lights/ALS/red-navlight.xml",
+            "Models/lights/ALS/right-strobe.xml",
+            "Models/lights/ALS/tail-strobe.xml",
+            "Models/lights/ALS/taxilight.xml",
+            "Models/lights/Retractable-landinglight.xml",
+            "Models/lights/TaxiLight.xml",
+            "Models/lights/beacon.xml",
+            "Models/lights/greennav.xml",
+            "Models/lights/landing-stbd.xml",
+            "Models/lights/rednav.xml",
+            "Models/lights/strobe.xml",
+            "Models/nosegear.ac",
+            "Models/winglet2.ac",
+            "Models/winglet2.xml",
             "README.md",
-            "models/gltf_v2/airplane/b738.glb"
+            "THANKS"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
+          "repository": "YV3399/737-800YV",
           "role": "model",
-          "upstream": "FGMEMBERS/737-800"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B738": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.55,
-        "lengthM": 39.47,
-        "spanM": 35.74
+        "heightM": 12.89,
+        "lengthM": 39.42,
+        "spanM": 35.87
       },
       "files": {
         "l1": {
-          "bytes": 273172,
-          "file": "l1.d3c34817e1de.glb",
-          "sha256": "d3c34817e1dedd6be01883208e920deb4b53f88a02a7316ba057f5951ae86dd4",
-          "triangles": 14230,
-          "vertices": 11575
+          "bytes": 409276,
+          "file": "l1.26be0ddaa852.glb",
+          "sha256": "26be0ddaa85265adb554d2b923e20f84213e8b91ce89f402b70484131b0e24d2",
+          "triangles": 17614,
+          "vertices": 18172
+        },
+        "l2": {
+          "bytes": 1455736,
+          "file": "l2.b224f36a1add.glb",
+          "primitives": 1,
+          "sha256": "b224f36a1addce04459c9c65fadc0fbeea6ab96a4cee8bce87fffbcad3f58434",
+          "triangles": 77239,
+          "vertices": 61216
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 12,
       "name": "Boeing 737-800",
-      "parts": 0,
+      "parts": 41,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+            "Innis Cunningham: modelo 3D (2011, THANKS)",
+            "ACJZA: modelos 3D; D-ECHO: mejoras 3D (THANKS)",
+            "Michael Soitanen, Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD), Xavier Del Campo Romero, Fil0s0v y Zeke (Clash/KJ7NLL): 737-800YV (737ng-common.xml:6)"
           ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+          "commit": "2bc7d18907d4b9037d6e2eb38df6e1ab6e217abe",
           "files": [
+            "737-800YV-set.xml",
+            "737ng-common.xml",
             "LICENSE",
+            "Models/737-800.ac",
+            "Models/737-800.xml",
+            "Models/HorzStab.ac",
+            "Models/HorzStab.xml",
+            "Models/LWing.ac",
+            "Models/LWing.xml",
+            "Models/NoseGear.xml",
+            "Models/RWing.ac",
+            "Models/RWing.xml",
+            "Models/VertStab.ac",
+            "Models/VertStab.xml",
+            "Models/lights/ALS/beacon.xml",
+            "Models/lights/ALS/green-navlight.xml",
+            "Models/lights/ALS/landinglightL.xml",
+            "Models/lights/ALS/landinglightR.xml",
+            "Models/lights/ALS/left-strobe.xml",
+            "Models/lights/ALS/red-navlight.xml",
+            "Models/lights/ALS/right-strobe.xml",
+            "Models/lights/ALS/tail-strobe.xml",
+            "Models/lights/ALS/taxilight.xml",
+            "Models/lights/Retractable-landinglight.xml",
+            "Models/lights/TaxiLight.xml",
+            "Models/lights/beacon.xml",
+            "Models/lights/greennav.xml",
+            "Models/lights/landing-stbd.xml",
+            "Models/lights/rednav.xml",
+            "Models/lights/strobe.xml",
+            "Models/nosegear.ac",
+            "Models/winglet2.ac",
+            "Models/winglet2.xml",
             "README.md",
-            "models/gltf_v2/airplane/b738.glb"
+            "THANKS"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
+          "repository": "YV3399/737-800YV",
           "role": "model",
-          "upstream": "FGMEMBERS/737-800"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B739": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 12.55,
-        "lengthM": 42.11,
-        "spanM": 35.74
+        "heightM": 12.89,
+        "lengthM": 41.99,
+        "spanM": 35.87
       },
       "files": {
         "l1": {
-          "bytes": 273320,
-          "file": "l1.e9dce22073bb.glb",
-          "sha256": "e9dce22073bb6c26dfd8739ee3d6b05c86a903ea71f849f36604ec5f0fb2a50b",
-          "triangles": 14230,
-          "vertices": 11574
-        }
-      },
-      "gear": "app",
-      "licence": "GPL-2.0-only",
-      "lights": 0,
-      "name": "Boeing 737-900ER",
-      "parts": 0,
-      "proxy": true,
-      "sources": [
-        {
-          "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
-          ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
-          "files": [
-            "LICENSE",
-            "README.md",
-            "models/gltf_v2/airplane/b738.glb"
-          ],
-          "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
-          "role": "model",
-          "upstream": "FGMEMBERS/737-800"
-        }
-      ],
-      "spinParts": 0
-    },
-    "B752": {
-      "changeDate": "2026-12-19",
-      "dims": {
-        "heightM": 13.35,
-        "lengthM": 47.32,
-        "spanM": 38.05
-      },
-      "files": {
-        "l1": {
-          "bytes": 404108,
-          "file": "l1.193e11927681.glb",
-          "sha256": "193e1192768197ea8c6bbc67d042539c03f01d47feb953e421f3f299247b92d4",
-          "triangles": 19133,
-          "vertices": 17909
+          "bytes": 408908,
+          "file": "l1.cfa50df5aade.glb",
+          "sha256": "cfa50df5aadec513256dc2b33bc74ff392375641b4d624838ffd868c45fe58f3",
+          "triangles": 17580,
+          "vertices": 18170
         },
         "l2": {
-          "bytes": 686804,
-          "file": "l2.702cbcfb963c.glb",
+          "bytes": 1424764,
+          "file": "l2.3cd894c983ce.glb",
           "primitives": 1,
-          "sha256": "702cbcfb963cf512ae0cda0fb7d085315205ef84c5532b1c4da18f88ace04d0a",
-          "triangles": 33454,
-          "vertices": 30210
+          "sha256": "3cd894c983ce5d440430a95a7aba4f133c7dadbc50b23bf1b01f5cb26204e2b7",
+          "triangles": 75905,
+          "vertices": 59789
         }
       },
-      "gear": "app",
-      "licence": "GPL-2.0-or-later",
-      "lights": 0,
-      "name": "Boeing 757-200",
-      "parts": 0,
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 10,
+      "name": "Boeing 737-900",
+      "parts": 41,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Gabriel Hernandez (YV3399): el 737-800 de base; Joshua Davidson (it0uchpods), Jonathan Redpath (legoboyvdlp) y RenanMsV (BR-RVD): FDM, sistemas, cabina e instrumentos (README.md)",
+            "Innis Cunningham (3D, 2011), ACJZA (modelos 3D), D-ECHO (mejoras 3D) y omega13a (libreas) (THANKS)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "f0cbdc58213a4a29e3a7b48d87dc8bdabab96458",
           "files": [
+            "737NG-900-24-set.xml",
+            "737NG-900-common.xml",
+            "737ng-common.xml",
+            "LICENSE",
+            "Models/737-900.ac",
+            "Models/737-900.xml",
+            "Models/737-model-common.xml",
+            "Models/lights/GreenLight.xml",
+            "Models/lights/RedLight.xml",
+            "Models/lights/beacon.xml",
+            "Models/lights/flash.xml",
+            "Models/lights/landinglight.xml",
             "README.md",
-            "b752/LICENSE",
-            "b752/glTF2/B752.glb"
+            "THANKS"
           ],
-          "licence": "GPL-2.0-or-later",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "licence": "GPL-2.0-only",
+          "repository": "omega13a/737-Next-Generation",
           "role": "model",
-          "upstream": "FGMEMBERS/757-200"
+          "upstream": null
+        },
+        {
+          "authors": [
+            "Innis Cunningham: modelo 3D (2011, THANKS)",
+            "ACJZA: modelos 3D; D-ECHO: mejoras 3D (THANKS)",
+            "Michael Soitanen, Gabriel Hernandez (YV3399), Josh Davidson (Octal450), legoboyvdlp, RenanMsV (BR-RVD), Xavier Del Campo Romero, Fil0s0v y Zeke (Clash/KJ7NLL): 737-800YV (737ng-common.xml:6)"
+          ],
+          "commit": "2bc7d18907d4b9037d6e2eb38df6e1ab6e217abe",
+          "files": [
+            "LICENSE",
+            "Models/HorzStab.ac",
+            "Models/HorzStab.xml",
+            "Models/LWing.ac",
+            "Models/LWing.xml",
+            "Models/NoseGear.xml",
+            "Models/RWing.ac",
+            "Models/RWing.xml",
+            "Models/VertStab.ac",
+            "Models/VertStab.xml",
+            "Models/nosegear.ac",
+            "Models/winglet2.ac",
+            "Models/winglet2.xml",
+            "README.md",
+            "THANKS"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "YV3399/737-800YV",
+          "role": "donor",
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
+    },
+    "B752": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 13.89,
+        "lengthM": 47.24,
+        "spanM": 37.74
+      },
+      "files": {
+        "l1": {
+          "bytes": 404560,
+          "file": "l1.b947a0aec087.glb",
+          "sha256": "b947a0aec08724945e3b73ea4f5d8e0e393e891a4e3d2336d66ca4fdc7b81397",
+          "triangles": 15805,
+          "vertices": 18294
+        },
+        "l2": {
+          "bytes": 2164220,
+          "file": "l2.3cd28bc75d27.glb",
+          "primitives": 2,
+          "sha256": "3cd28bc75d2765ca163a4c22fb04f16caf296dc31b83857c01aa170c07a1bb36",
+          "triangles": 99043,
+          "vertices": 97019
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-or-later",
+      "lights": 16,
+      "name": "Boeing 757-200",
+      "parts": 46,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Liam Gathercole, Skyop e Isais Prestes: el modelo 757-200 original (AUTHORS)",
+            "Juuso Tapaninen: el exterior rehecho; John Williams (tikibar): variantes y modelos adicionales; evaair214: winglets; Jaap Keuter: correcciones (AUTHORS)"
+          ],
+          "commit": "873a9a12ec1a2451ece37dff3bc1fbc888615042",
+          "files": [
+            "757-200-RB211-set.xml",
+            "757-main.xml",
+            "AUTHORS",
+            "LICENSE",
+            "Models/757-200-PWengines.xml",
+            "Models/757-200-RRengines.xml",
+            "Models/757-200.ac",
+            "Models/757-200.xml",
+            "Models/757-200PWengines.ac",
+            "Models/757-200RB211engines.ac",
+            "Models/winglets.ac",
+            "README"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "FGMEMBERS/757-200",
+          "role": "model",
+          "upstream": "dogsaysmoo/757-200 (el mismo LICENSE y los mismos .ac)"
+        }
+      ],
+      "spinParts": 4
     },
     "B772": {
       "changeDate": "2026-12-19",
@@ -876,145 +1153,353 @@
       ],
       "spinParts": 0
     },
+    "BCS3": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 11.76,
+        "lengthM": 38.71,
+        "spanM": 35.08
+      },
+      "files": {
+        "l1": {
+          "bytes": 403256,
+          "file": "l1.210796bd5c83.glb",
+          "sha256": "210796bd5c8328f047247822bbf2647ab11c3116c6522ba2039bfd3e38814d00",
+          "triangles": 18628,
+          "vertices": 17738
+        },
+        "l2": {
+          "bytes": 705700,
+          "file": "l2.9f8bdd032675.glb",
+          "primitives": 1,
+          "sha256": "9f8bdd0326753f900bfb78993188ff806ce8ae2d7a1a2e99227bba844b2c78cb",
+          "triangles": 33036,
+          "vertices": 31239
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-or-later",
+      "lights": 9,
+      "name": "Airbus A220-300",
+      "parts": 25,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "ACJZA: CSeries (modelo 3D)",
+            "Joshua Davidson (Octal450 / it0uchpods), Jonathan Redpath, D-ECHO, Pakistan-1, Gabriel Hernandez y Wesley Ou (C-FWES): colaboradores (README.md)"
+          ],
+          "commit": "867b3cc7bb062e1f2634aeb3abb3aea99374f641",
+          "files": [
+            "COPYING",
+            "CS100-set.xml",
+            "CS300-set.xml",
+            "Models/CS100.ac",
+            "Models/CS100.xml",
+            "Models/CS300.ac",
+            "Models/CS300.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-left.xml",
+            "Models/Lights/landing-right.xml",
+            "Models/Lights/landing.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "GodBoyBr/CSeries",
+          "role": "model",
+          "upstream": "ACJZA/CSeries, del que es una copia con la historia reimportada; respaldo con la misma licencia y sin reversas: ACJZA/CSeries en b2d4548a5b24ab7b2822b247397f08a77da97396"
+        }
+      ],
+      "spinParts": 2
+    },
     "CRJ9": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 6.66,
+        "heightM": 7.05,
         "lengthM": 36.2,
         "spanM": 24.85
       },
       "files": {
         "l1": {
-          "bytes": 277504,
-          "file": "l1.3ec6daacaba6.glb",
-          "sha256": "3ec6daacaba6f4b0c9f1ea2f681babb8802be3e10fb1c79d32ee5f43d51557ad",
-          "triangles": 13755,
-          "vertices": 12040
+          "bytes": 403412,
+          "file": "l1.40a0e70dae74.glb",
+          "sha256": "40a0e70dae7449c4c741b9426a8f584daba9ce96f9ac90f56addf16b840f3e3d",
+          "triangles": 18844,
+          "vertices": 17523
+        },
+        "l2": {
+          "bytes": 720920,
+          "file": "l2.4fb7c33a99bf.glb",
+          "primitives": 1,
+          "sha256": "4fb7c33a99bf4b891931cb9bf622ab331217f9c77b9ca229c83aaa0bca83863d",
+          "triangles": 33999,
+          "vertices": 31684
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-or-later",
-      "lights": 0,
+      "lights": 12,
       "name": "Bombardier CRJ900",
-      "parts": 0,
+      "parts": 32,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Ryan Miller: modelo 3D y FDM (README.md, CRJ900-set.xml)",
+            "Zbyszek, SP-LEC, 07-BUT, Roland Hader (Quix0r), Robert Maheu y Thomas Ito-haigh: libreas y modelos (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "4862db2fe6e4ebab817ccf387c63f847bcf49c5a",
           "files": [
-            "README.md",
-            "a320/COPYING",
-            "crj9/LICENSE",
-            "crj9/glTF2/CRJ9.glb"
+            "CRJ700-main.xml",
+            "CRJ900-set.xml",
+            "Docs/Authors.html",
+            "LICENSE",
+            "Models/CRJ700-engine.ac",
+            "Models/CRJ700-engine.xml",
+            "Models/CRJ700-main.xml",
+            "Models/CRJ700-maingear.ac",
+            "Models/CRJ700-maingear.xml",
+            "Models/CRJ700-nosegear.ac",
+            "Models/CRJ700-nosegear.xml",
+            "Models/CRJ900.ac",
+            "Models/CRJ900.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-nose.xml",
+            "Models/Lights/landing-wing-inside.xml",
+            "Models/Lights/landing-wing.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/taxi.xml",
+            "README.md"
           ],
           "licence": "GPL-2.0-or-later",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "FGMEMBERS/CRJ700-family",
           "role": "model",
-          "upstream": "FGMEMBERS/CRJ700-family"
+          "upstream": "CRJ700-family de Ryan Miller; el autor la reetiquetó después como CC-BY en otro repositorio, que no se usa: esta es la copia GPL anterior (decisión del dueño del 16 de diciembre de 2026)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
+    },
+    "DH8D": {
+      "changeDate": "2026-12-19",
+      "dims": {
+        "heightM": 8.35,
+        "lengthM": 32.83,
+        "spanM": 28.66
+      },
+      "files": {
+        "l1": {
+          "bytes": 333432,
+          "file": "l1.93f4394c1089.glb",
+          "sha256": "93f4394c1089cc719e1bbc40ce829926451d70fec69a54c3d05ce6dc83e7a0c3",
+          "triangles": 18379,
+          "vertices": 13538
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 12,
+      "name": "De Havilland Canada Dash 8-400",
+      "parts": 20,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Alex Park (MaverickAlex): el dhc8-400 original",
+            "Florian K: remodelado de la cabina y el exterior",
+            "D-ECHO: exterior y sistemas"
+          ],
+          "commit": "ccf6336558a19e18b60e916ad1eb0f2fb2faa26f",
+          "files": [
+            "LICENSE.txt",
+            "Models/lights/ALS/beacon.xml",
+            "Models/lights/ALS/green-navlight.xml",
+            "Models/lights/ALS/landinglight.xml",
+            "Models/lights/ALS/landinglightL.xml",
+            "Models/lights/ALS/landinglightR.xml",
+            "Models/lights/ALS/left-strobe.xml",
+            "Models/lights/ALS/red-navlight.xml",
+            "Models/lights/ALS/right-strobe.xml",
+            "Models/lights/ALS/tail-strobe.xml",
+            "Models/lights/ALS/taxilight.xml",
+            "Models/lights/GreenLight.xml",
+            "Models/lights/RedLight.xml",
+            "Models/lights/beacon.xml",
+            "Models/lights/landinglight.xml",
+            "Models/lights/landinglight1.xml",
+            "Models/lights/landinglightgear.xml",
+            "Models/lights/strobe.xml",
+            "Models/lights/taxilight.xml",
+            "Models/q400.ac",
+            "Models/q400.xml",
+            "README.md",
+            "README.txt",
+            "q400-base.xml",
+            "q400-set.xml"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/Q400",
+          "role": "model",
+          "upstream": "dhc8-400 de MaverickAlex; su README.md declara obsoleto el repositorio: la copia vigente en GitHub, Umoxfo/QSeries, tiene la misma malla"
+        }
+      ],
+      "spinParts": 2
     },
     "E190": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 10.64,
+        "heightM": 10.88,
         "lengthM": 36.24,
         "spanM": 28.53
       },
       "files": {
         "l1": {
-          "bytes": 368104,
-          "file": "l1.fb5753f67460.glb",
-          "sha256": "fb5753f67460b434e8b0c3a0feef0fe149289efe9f197660667f011fa26e766e",
-          "triangles": 19997,
-          "vertices": 15347
+          "bytes": 384664,
+          "file": "l1.082308128acc.glb",
+          "sha256": "082308128acc0698013dd90997fa0f89266eb0d10c5288b00a70943e6f9c3331",
+          "triangles": 19986,
+          "vertices": 16107
         },
         "l2": {
-          "bytes": 378296,
-          "file": "l2.e4c2df63783d.glb",
+          "bytes": 1239656,
+          "file": "l2.5b4bda579713.glb",
           "primitives": 1,
-          "sha256": "e4c2df63783dc0bc2c77271c9b83c569992aa7dbf7dc067443a3fce87f1a10ec",
-          "triangles": 20165,
-          "vertices": 15921
+          "sha256": "5b4bda5797136e50b4770cee2ebf504829cf2a9cca5af40d71e50adb750df232",
+          "triangles": 72940,
+          "vertices": 49686
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 12,
       "name": "Embraer E190",
-      "parts": 0,
+      "parts": 19,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Semir Gebran (CaptB): modelo 3D",
+            "Stefan Frank: modelo 3D",
+            "Jonathan Redpath (legoboyvdlp): modelo 3D y sistemas",
+            "Gabriel Hernandez (YV3399), D-ECHO y Tobias Dammers (mantenedor): E-jet-family-YV",
+            "Narendran Muraleedharan y otros: la versión original (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "1338d8f4a3cb884171f7136488e069e219d06611",
           "files": [
+            "COPYING.md",
+            "Embraer190-set.xml",
+            "License.txt",
+            "Models/E190-Model.xml",
+            "Models/E190.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/green-navlight.xml",
+            "Models/Lights/ALS/landinglightF.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/red-navlight.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/taxilightF.xml",
+            "Models/Lights/ALS/taxilightL.xml",
+            "Models/Lights/ALS/taxilightR.xml",
+            "Models/Lights/GreenLight.xml",
+            "Models/Lights/RedLight.xml",
+            "Models/Lights/StrobeLight.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/landing-nose.xml",
+            "Models/Lights/landing-port.xml",
+            "Models/Lights/landing-stbd.xml",
+            "Models/erj190.ac",
             "README.md",
-            "e190/License.txt",
-            "e190/glTF2/E190.glb"
+            "common.xml"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "YV3399/E-jet-family-YV",
           "role": "model",
-          "upstream": "FGMEMBERS/E-jet-family"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "E195": {
       "changeDate": "2026-12-19",
       "dims": {
-        "heightM": 10.64,
+        "heightM": 11.05,
         "lengthM": 38.65,
-        "spanM": 28.53
+        "spanM": 28.81
       },
       "files": {
         "l1": {
-          "bytes": 368104,
-          "file": "l1.1c7d816ecbfd.glb",
-          "sha256": "1c7d816ecbfd211b95d1bd98beb51397ef0664c93cd2a23b2b991c19e2b0288c",
-          "triangles": 19999,
-          "vertices": 15345
+          "bytes": 385168,
+          "file": "l1.6a8a58f4811a.glb",
+          "sha256": "6a8a58f4811a57776e881a2b1c2d129a6e96e891876a4cd095cdf3b801d3c89f",
+          "triangles": 19989,
+          "vertices": 16136
         },
         "l2": {
-          "bytes": 378460,
-          "file": "l2.51522d1544bb.glb",
+          "bytes": 1246972,
+          "file": "l2.14d768e3703b.glb",
           "primitives": 1,
-          "sha256": "51522d1544bb4368fd6f1e38cefb0a762984cac33c5d272f8fc8499582b3b549",
-          "triangles": 20165,
-          "vertices": 15930
+          "sha256": "14d768e3703bbc9a98bab5bde3fcbce2a0ad8fb14d4aa778560b098d521a778c",
+          "triangles": 73215,
+          "vertices": 50039
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 12,
       "name": "Embraer E195",
-      "parts": 0,
-      "proxy": true,
+      "parts": 19,
+      "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Semir Gebran (CaptB): modelo 3D",
+            "Stefan Frank: modelo 3D",
+            "Jonathan Redpath (legoboyvdlp): modelo 3D y sistemas",
+            "Gabriel Hernandez (YV3399), D-ECHO y Tobias Dammers (mantenedor): E-jet-family-YV",
+            "Narendran Muraleedharan y otros: la versión original (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "1338d8f4a3cb884171f7136488e069e219d06611",
           "files": [
+            "COPYING.md",
+            "Embraer195-set.xml",
+            "License.txt",
+            "Models/E195-Model.xml",
+            "Models/E195.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/green-navlight.xml",
+            "Models/Lights/ALS/landinglightF.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/red-navlight.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/taxilightF.xml",
+            "Models/Lights/ALS/taxilightL.xml",
+            "Models/Lights/ALS/taxilightR.xml",
+            "Models/Lights/GreenLight.xml",
+            "Models/Lights/RedLight.xml",
+            "Models/Lights/StrobeLight.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/landing-nose.xml",
+            "Models/Lights/landing-port.xml",
+            "Models/Lights/landing-stbd.xml",
+            "Models/erj195.ac",
             "README.md",
-            "e190/License.txt",
-            "e190/glTF2/E190.glb"
+            "common.xml"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "YV3399/E-jet-family-YV",
           "role": "model",
-          "upstream": "FGMEMBERS/E-jet-family"
+          "upstream": null
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     }
   },
   "description": "Modelos 3D de aviones de los mapas del OCC (contrato v2). Lo arma scripts/models con el entry.json de cada carpeta: no se edita a mano.",
@@ -1031,5 +1516,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 15931068
+  "totalBytes": 35782732
 }

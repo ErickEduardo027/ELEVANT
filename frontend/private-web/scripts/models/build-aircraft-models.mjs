@@ -44,6 +44,7 @@ import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib
 import { buildLevels } from './lib/levels.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
 import { SURFACE, ZONE, piecesBounds, triangleCount } from './lib/model.mjs';
+import { makePlugs } from './lib/plugs.mjs';
 import { checkPoses } from './lib/poses.mjs';
 import { entrySources, levelChanges, noticeMarkdown, sourceMarkdown } from './lib/notices.mjs';
 import { RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
@@ -111,41 +112,243 @@ async function legacyModel(recipe, spec, sources, io) {
   };
 }
 
+// A FlightGear model scaled by `factor` about its origin, as SimGear's scale animation without objects scales the whole
+// model (FGMEMBERS' 757-200.xml: 1.01936, every axis): the pieces in their pose, the parts' pivots and translations
+// and the lights. The same model when the factor is 1.
+export function scaleFgModel(read, factor) {
+  if (factor === 1) return read;
+  if (!(Number.isFinite(factor) && factor > 0)) throw new Error(`the recipe's scale ${factor} is not a positive number`);
+  const scaled = v => v.map(value => round(value * factor, 6));
+  const pieces = read.pieces.map(piece => ({ ...piece, positions: piece.positions.map(value => value * factor) }));
+  const parts = read.parts.map(part => (part.driver === 'spin' ? { ...part, pivot: scaled(part.pivot) } : {
+    ...part,
+    chain: part.chain.map(step => ({
+      ...step, pivot: scaled(step.pivot),
+      ...(step.op === 'translate' ? { keys: step.keys.map(([t, value]) => [t, round(value * factor, 6)]) } : {}),
+    })),
+  }));
+  const lights = read.lights.map(light => ({ ...light, pos: scaled(light.pos) }));
+  return { ...read, pieces, parts, lights };
+}
+
+/**
+ * A FlightGear model shortened by the recipe's `cuts` ([{ fromM, lengthM, wing: 'behind' | 'ahead' }], fromM metres
+ * from the nose to the cut's forward face): each takes out a slab of fuselage of constant section, lengthM long, as a
+ * shorter sibling lacks it (the 737-700 from the 737-800). Within the fuselage band (|x| up to 1.2 times its
+ * half-width), what lies ahead of the slab moves aft by lengthM and what lies in it closes onto its aft face, so the
+ * skin stays whole; outside it (wings, engines) what lies across the slab moves with the wing, by lengthM when the wing
+ * is ahead of the cut and not at all when it is behind. Pieces wholly in the slab and band go (keep: false, reason
+ * 'recipe:cut'), the triangles the slab flattens too; the parts' pivots and the lights move as the points they sit on.
+ * The aft cut runs first; each one's stations are from the nose as the cuts before it leave it. Returns the model and, per cut, the pieces it took.
+ */
+export function cutFgModel(read, cuts = []) {
+  if (cuts.length === 0) return { read, taken: [] };
+  const halfWidth = read.curation.fuselage?.halfWidthM;
+  if (!Number.isFinite(halfWidth)) throw new Error('cut: the model has no fuselage to measure its band');
+  const band = halfWidth * 1.2;
+  let { pieces, parts, lights } = read;
+  const taken = [];
+  for (const cut of [...cuts].sort((a, b) => b.fromM - a.fromM)) {
+    if (!(cut.lengthM > 0) || !(cut.fromM > 0)) throw new Error(`cut: ${JSON.stringify(cut)} is not a slab`);
+    if (cut.wing !== 'behind' && cut.wing !== 'ahead') throw new Error(`cut: say where the wing is (${cut.wing})`);
+    // Stations from the nose as it is now: an aft cut moves the nose and everything ahead of it alike.
+    const nose = piecesBounds(pieces.filter(piece => piece.keep !== false)).max[1];
+    const top = nose - cut.fromM;
+    const bottom = top - cut.lengthM;
+    const across = cut.wing === 'ahead' ? cut.lengthM : 0;
+    const inSlab = (x, y) => y > bottom && y < top && Math.abs(x) <= band;
+    const map = ([x, y, z]) => {
+      if (y <= bottom) return [x, y, z];
+      if (y >= top) return [x, y - cut.lengthM, z];
+      return Math.abs(x) <= band ? [x, bottom, z] : [x, y - across, z];
+    };
+    const names = [];
+    pieces = pieces.map(piece => {
+      if (piece.keep === false) return piece;
+      const p = piece.positions;
+      let inside = 0;
+      for (let i = 0; i < p.length; i += 3) if (inSlab(p[i], p[i + 1])) inside += 1;
+      if (inside === 0) {
+        const out = Float32Array.from(p);
+        for (let i = 0; i < out.length; i += 3) out.set(map([out[i], out[i + 1], out[i + 2]]), i);
+        return { ...piece, positions: out };
+      }
+      if (inside === p.length / 3) {
+        names.push(piece.path);
+        return { ...piece, keep: false, reason: 'recipe:cut' };
+      }
+      const out = Float32Array.from(p);
+      for (let i = 0; i < out.length; i += 3) out.set(map([out[i], out[i + 1], out[i + 2]]), i);
+      // The triangles the slab flattens (all their corners on its face, or two in one point).
+      const indices = [];
+      for (let t = 0; t < piece.indices.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => piece.indices[t + k] * 3);
+        const u = [0, 1, 2].map(k => out[b + k] - out[a + k]);
+        const v = [0, 1, 2].map(k => out[c + k] - out[a + k]);
+        const area = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
+        if (area > 1e-10) indices.push(piece.indices[t], piece.indices[t + 1], piece.indices[t + 2]);
+      }
+      return { ...piece, positions: out, indices: Uint32Array.from(indices) };
+    });
+    const mapped = v => map(v).map(value => round(value, 6));
+    parts = parts.map(part => (part.driver === 'spin' ? { ...part, pivot: mapped(part.pivot) } : {
+      ...part, chain: part.chain.map(step => ({ ...step, pivot: step.op === 'rotate' ? mapped(step.pivot) : step.pivot })),
+    }));
+    lights = lights.map(light => ({ ...light, pos: mapped(light.pos) }));
+    taken.push({ ...cut, pieces: names.sort() });
+  }
+  return { read: { ...read, pieces, parts, lights }, taken: taken.reverse() };
+}
+
+// A cut in the NOTICE.
+function cutNote({ fromM, lengthM, pieces }) {
+  return `Retirado un tramo de fuselaje de ${decimal(lengthM)} m a ${decimal(fromM)} m de la nariz (sección constante)`
+    + `${pieces.length > 0 ? `, con ${tally(pieces.length, 'pieza', 'piezas')} que quedaban dentro (${pieces.join(', ')})` : ''}.`;
+}
+
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  const read = readFgModel(recipe, sources);
+  const { read, taken } = cutFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.cuts);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
-  const kept = read.pieces.filter(piece => piece.keep !== false);
+  // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
+  const plugged = plugModel(recipe, spec, {
+    pieces: read.pieces.filter(piece => piece.keep !== false), parts: read.parts, lights: read.lights,
+  });
+  const kept = plugged.pieces;
   const box = piecesBounds(kept);
   const isGear = piece => piece.surface === SURFACE.tyre || piece.surface === SURFACE.gear;
   const wheels = kept.filter(isGear);
-  const groundZ = recipe.gear === 'model' && wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3;
+  // Modelos 3D v2 (PR 5): adjustments of a source to its type (lib/recipes.mjs), in this order:
+  // - `fit: 'length'` scales the whole model alike (about the ground under its centre) to the length of types.js, for
+  //   a source a little shorter or longer than its type; shapes, angles and parts stay the same;
+  // - `span: { fromM, alongM: [min, max] }` stretches across the span what lies beyond `fromM` of the centre line
+  //   within `alongM` of the length (the wing, never the tail or engines on the fuselage) to the span of types.js;
+  //   the parts' pivots, axes and travels and the lights go with it;
+  // - `lights.shift` (`[{ kinds, nearM, byM, note }]`) moves the lights of those kinds within 0.3 m of `nearM` by
+  //   `byM`, and `lights.remove` (`[{ kinds, nearM, note }]`) takes them out, both in the model's final metres, for a
+  //   light a source copied from a sibling or placed where there is no airframe.
+  if (recipe.fit !== undefined && recipe.fit !== 'length') throw new Error(`${recipe.icao}: unknown fit ${recipe.fit}`);
+  const sourceLengthM = box.max[1] - box.min[1];
+  const scale = recipe.fit === 'length' ? spec.lengthM / sourceLengthM : 1;
+  const groundZ = recipe.gear === 'model' && wheels.length > 0 ? piecesBounds(wheels).min[2] : box.min[2] - 0.3 / scale;
   const offset = [-(box.min[0] + box.max[0]) / 2, -(box.min[1] + box.max[1]) / 2, -groundZ];
-  const move = ([x, y, z]) => [x + offset[0], y + offset[1], z + offset[2]];
+  const fitted = ([x, y, z]) => [(x + offset[0]) * scale, (y + offset[1]) * scale, (z + offset[2]) * scale];
+  const span = recipe.span;
+  const sourceSpanM = (box.max[0] - box.min[0]) * scale;
+  const stretch = span ? (spec.spanM / 2 - span.fromM) / (sourceSpanM / 2 - span.fromM) : 1;
+  const stretched = ([x, y]) => stretch !== 1 && Math.abs(x) > span.fromM && y >= span.alongM[0] && y <= span.alongM[1];
+  const move = point => {
+    const p = fitted(point);
+    return stretched(p) ? [Math.sign(p[0]) * (span.fromM + (Math.abs(p[0]) - span.fromM) * stretch), p[1], p[2]] : p;
+  };
+  // A direction at a point (before the move): its new direction (unit) and how much a length along it grows.
+  const turn = (point, dir) => {
+    const v = stretched(fitted(point)) ? [dir[0] * stretch, dir[1], dir[2]] : [...dir];
+    const length = Math.hypot(...v);
+    return { dir: v.map(c => c / length), grows: length / Math.hypot(...dir) };
+  };
   const pieces = kept.map(piece => {
     const p = Float32Array.from(piece.positions);
     for (let i = 0; i < p.length; i += 3) p.set(move([p[i], p[i + 1], p[i + 2]]), i);
     return { ...piece, positions: p };
   });
-  const parts = read.parts.map(part => (part.driver === 'spin'
-    ? { ...part, pivot: move(part.pivot).map(v => round(v, 6)) }
-    : { ...part, chain: part.chain.map(step => ({ ...step, pivot: move(step.pivot).map(v => round(v, 6)) })) }));
-  const lights = read.lights.map(light => ({ ...light, pos: move(light.pos).map(v => round(v, 3)) }));
+  const moveStep = step => {
+    const { dir, grows } = turn(step.pivot, step.axis);
+    return {
+      ...step, pivot: move(step.pivot).map(v => round(v, 6)),
+      ...(grows !== 1 ? { axis: dir.map(v => round(v, 7)) } : {}),
+      ...(step.op === 'translate' && (scale !== 1 || grows !== 1)
+        ? { keys: step.keys.map(([t, value]) => [t, round(value * scale * grows, 6)]) } : {}),
+    };
+  };
+  const parts = plugged.parts.map(part => (part.driver === 'spin'
+    ? { ...part, ...moveStep({ pivot: part.pivot, axis: part.axis }) }
+    : { ...part, chain: part.chain.map(moveStep) }));
+  const nearLight = (rule, light, pos) => rule.kinds.includes(light.kind)
+    && Math.hypot(...pos.map((v, k) => v - rule.nearM[k])) <= 0.3;
+  const shifts = recipe.lights?.shift ?? [];
+  const removals = recipe.lights?.remove ?? [];
+  const matched = new Set();
+  const lights = plugged.lights.flatMap(light => {
+    const pos = move(light.pos);
+    const removal = removals.find(rule => nearLight(rule, light, pos));
+    if (removal) {
+      matched.add(removal);
+      return [];
+    }
+    const shift = shifts.find(rule => nearLight(rule, light, pos));
+    if (shift) matched.add(shift);
+    return [{
+      ...light, pos: (shift ? pos.map((v, k) => v + shift.byM[k]) : pos).map(v => round(v, 3)),
+      ...(light.dir && stretched(fitted(light.pos))
+        ? { dir: turn(light.pos, light.dir).dir.map(v => round(v, 6)) } : {}),
+    }];
+  });
+  const unused = [...shifts, ...removals].filter(rule => !matched.has(rule));
+  if (unused.length > 0) throw new Error(`${recipe.icao}: a light rule matches no light (${JSON.stringify(unused)})`);
+  // Modelos 3D v2 (PR 5): the parts whose two slides were joined into one (the recipe's mergeSlides).
+  const joined = read.report.parts.flatMap(part => (part.notes ?? [])
+    .map(note => /^two slides joined into one \(off by up to ([\d.]+) m/.exec(note))
+    .filter(Boolean).map(match => ({ name: part.name, errorM: Number(match[1]) })));
   const body = pieces.filter(piece => !isGear(piece));
   // The poses of the parts (gear up inside the airframe, flaps near their hinges, nothing flung away) are reported,
   // not fatal: some sources move struts with animations the contract cannot hold (locked-track).
-  const poses = parts.length > 0 ? checkPoses(pieces, parts) : { errors: [] };
+  // A recipe may close wider holes of the underside (recipe.poses.fillM: the 757's main gear bays, under body doors
+  // 1.6 m wide).
+  const poses = parts.length > 0 ? checkPoses(pieces, parts, recipe.poses ?? {}) : { errors: [] };
   return {
     warnings: [...read.report.warnings, ...poses.errors.map(error => `pose: ${error}`)],
     ridden: read.report.ridden ?? [],
-    log: curationNotes({ stats: read.curation.stats }), parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
+    log: [
+      ...recipe.sources.filter(source => source.note).map(source => source.note),
+      ...curationNotes({ stats: read.curation.stats }),
+      ...taken.map(cutNote),
+      ...plugged.log,
+      ...(scale !== 1
+        ? [`Escalado todo el modelo ×${decimal(scale, 4)} (forma, partes y luces por igual) para que mida los `
+          + `${decimal(spec.lengthM, 2)} m de largo del tipo: la fuente mide ${decimal(sourceLengthM, 2)} m.`]
+        : []),
+      ...(stretch !== 1
+        ? [`${span.note} Envergadura de ${decimal(sourceSpanM, 2)} a ${decimal(spec.spanM, 2)} m: lo que queda a `
+          + `más de ${decimal(span.fromM, 2)} m del eje se estira ×${decimal(stretch, 4)} hacia fuera, con sus partes `
+          + 'y luces.']
+        : []),
+      ...shifts.map(rule => `${rule.note}, con un desplazamiento de `
+        + `(${rule.byM.map(v => decimal(v, 2)).join('; ')}) m.`),
+      ...removals.map(rule => `${rule.note}.`),
+      ...(joined.length > 0
+        ? [`En ${tally(joined.length, 'parte', 'partes')} (${[...new Set(joined.map(item => item.name))].join(', ')}) `
+          + 'dos traslaciones seguidas se unen en una sola, porque el contrato admite cuatro pasos por cadena: la pose '
+          + 'es exacta abajo y arriba y se aparta como mucho '
+          + `${decimal(Math.max(...joined.map(item => item.errorM)) * 100, 1)} cm durante el recorrido.`]
+        : []),
+    ],
+    parts, lights, groundM: recipe.gear === 'model' ? 0 : 0.3,
     counts: { sourcePieces: read.pieces.length, keptPieces: kept.length, sourceTriangles: read.curation.stats.triangles },
     dropped: read.pieces.filter(piece => piece.keep === false)
       .map(piece => ({ name: piece.path, reason: piece.reason, triangles: piece.indices.length / 3 })),
     makePieces: () => pieces,
     positionsOf: () => joinGeometry(body, piece => piece.positions, piece => piece.indices),
   };
+}
+
+// The fuselage plugs of a recipe (`plugs`), made on the kept pieces, the parts and the lights, with a dated change for
+// the NOTICE per plug (dated CHANGE_DATE). Without plugs, the model as it was.
+function plugModel(recipe, spec, model) {
+  if (!recipe.plugs?.length) return { ...model, log: [] };
+  const bandHalfWidthM = (spec.fuselageDiaM / 2) * 1.2;
+  const made = makePlugs(model, recipe.plugs, { bandHalfWidthM });
+  const log = made.report.map(plug => {
+    if (plug.torn > 0) throw new Error(`${recipe.icao}: the plug ${plug.fromM}–${plug.toM} m tears ${plug.torn} triangles`);
+    const what = plug.deltaM >= 0 ? 'Alargado' : 'Acortado';
+    const along = plug.stretched.length > 0 ? ` (con ${plug.stretched.join(', ')} en el tramo)` : '';
+    return `${what} el fuselaje ${decimal(Math.abs(plug.deltaM), 3)} m en el tramo de ${decimal(plug.fromM, 2)} a `
+      + `${decimal(plug.toM, 2)} m desde la nariz${along}; fuera del fuselaje nada se estira: lo que está delante de `
+      + `${decimal(plug.outerM, 2)} m se mueve entero con la nariz y lo demás se queda (tapón estimado con las `
+      + 'estaciones de la referencia).';
+  });
+  return { pieces: made.pieces, parts: made.parts, lights: made.lights, log };
 }
 
 // How many items of a list fall under each key, in the order the keys first appear.
@@ -178,7 +381,14 @@ function inspectTable(icao, pieces, dropped, parts) {
 // The sources as the notices take them: every pinned file of the source's repository that the build read or that the
 // recipe lists, with its bytes and SHA-256.
 function noticeSources(recipe, sources) {
-  return recipe.sources.map(source => {
+  // A repository read in several groups (a donor's wing, tail and gear) is listed once: its files, authors and licence
+  // are the same, so in its «model» role when it has one (PR 5: the A220-300 listed GodBoyBr/CSeries twice, as donor
+  // and as model, word for word).
+  const roleOf = source => (recipe.sources.some(other => other.repo === source.repo && other.role === 'model')
+    ? 'model' : source.role);
+  const once = recipe.sources.filter((source, i) => recipe.sources.findIndex(other => other.repo === source.repo) === i)
+    .map(source => ({ ...source, role: roleOf(source) }));
+  return once.map(source => {
     const listed = new Set(source.files ?? []);
     for (const pin of sources.used.values()) if (pin.repo === source.repo) listed.add(pin.path);
     const files = [...listed].sort().map(file => {
@@ -274,11 +484,28 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     ...(model.parts.length > 0
       ? [`${tally(model.parts.length, 'parte móvil', 'partes móviles')} con su cadena de giros y traslaciones en t.`]
       : []),
-    // Modelos 3D v2 (PR 4): the pieces the recipe has ride another's part (lib/parts.mjs: recipe.ride).
-    ...((model.ridden ?? []).length > 0
-      ? [`${tally(model.ridden.length, 'pieza', 'piezas')} que FlightGear mueve con locked-track (que las partes no `
-        + 'siguen) se mueven con la parte de otra para plegarse con el tren: '
-        + `${model.ridden.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
+    // Modelos 3D v2 (PR 4): the pieces the recipe has ride another's part (lib/parts.mjs: recipe.ride). PR 5: those
+    // FlightGear leaves static (moved: false) are told apart from those it moves by locked-track.
+    ...((model.ridden ?? []).some(item => item.moved !== false)
+      ? [`${tally(model.ridden.filter(item => item.moved !== false).length, 'pieza', 'piezas')} que FlightGear mueve `
+        + 'con locked-track (que las partes no siguen) se mueven con la parte de otra para plegarse con el tren: '
+        + `${model.ridden.filter(item => item.moved !== false)
+          .map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
+      : []),
+    ...((model.ridden ?? []).some(item => item.moved === false)
+      ? [(still => `${tally(still.length, 'pieza', 'piezas')} que FlightGear deja ${still.length === 1 ? 'quieta' : 'quietas'} `
+        + `(con el tren recogido ${still.length === 1 ? 'colgaría' : 'colgarían'} bajo sus compuertas) `
+        + `${still.length === 1 ? 'se mueve' : 'se mueven'} con la parte de otra para plegarse con el tren: `
+        + `${still.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`)(
+        model.ridden.filter(item => item.moved === false))]
+      : []),
+    // Modelos 3D v2 (PR 5): the animations the recipe adds (recipe.addAnimations), each with its reason.
+    ...(recipe.addAnimations ?? []).map(item => `Añadida una animación que la fuente no tiene: ${item.why}.`),
+    ...(recipe.lights?.add ?? []).map(item => `Añadida una luz ${item.kind}: ${item.why}.`),
+    // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
+    ...((recipe.scale ?? 1) !== 1
+      ? [`Escalado entero × ${decimal(recipe.scale, 5)} desde su origen, como lo escala su XML con una animación scale `
+        + 'sin objetos (el recorrido de FlightGear de la tubería no la lee).']
       : []),
     ...(model.lights.length > 0 ? [`${tally(model.lights.length, 'luz colocada', 'luces colocadas')}.`] : []),
     ...levelChanges(levels.stats),

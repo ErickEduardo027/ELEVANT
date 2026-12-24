@@ -1,0 +1,65 @@
+{
+  "name": "De Havilland Canada Dash 8-400",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-19",
+  "dims": {
+    "lengthM": 32.83,
+    "spanM": 28.66,
+    "heightM": 8.35
+  },
+  "gear": "model",
+  "parts": 20,
+  "spinParts": 2,
+  "lights": 12,
+  "files": {
+    "l1": {
+      "file": "l1.93f4394c1089.glb",
+      "bytes": 333432,
+      "sha256": "93f4394c1089cc719e1bbc40ce829926451d70fec69a54c3d05ce6dc83e7a0c3",
+      "triangles": 18379,
+      "vertices": 13538
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "FGMEMBERS/Q400",
+      "commit": "ccf6336558a19e18b60e916ad1eb0f2fb2faa26f",
+      "files": [
+        "LICENSE.txt",
+        "Models/lights/ALS/beacon.xml",
+        "Models/lights/ALS/green-navlight.xml",
+        "Models/lights/ALS/landinglight.xml",
+        "Models/lights/ALS/landinglightL.xml",
+        "Models/lights/ALS/landinglightR.xml",
+        "Models/lights/ALS/left-strobe.xml",
+        "Models/lights/ALS/red-navlight.xml",
+        "Models/lights/ALS/right-strobe.xml",
+        "Models/lights/ALS/tail-strobe.xml",
+        "Models/lights/ALS/taxilight.xml",
+        "Models/lights/GreenLight.xml",
+        "Models/lights/RedLight.xml",
+        "Models/lights/beacon.xml",
+        "Models/lights/landinglight.xml",
+        "Models/lights/landinglight1.xml",
+        "Models/lights/landinglightgear.xml",
+        "Models/lights/strobe.xml",
+        "Models/lights/taxilight.xml",
+        "Models/q400.ac",
+        "Models/q400.xml",
+        "README.md",
+        "README.txt",
+        "q400-base.xml",
+        "q400-set.xml"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Alex Park (MaverickAlex): el dhc8-400 original",
+        "Florian K: remodelado de la cabina y el exterior",
+        "D-ECHO: exterior y sistemas"
+      ],
+      "upstream": "dhc8-400 de MaverickAlex; su README.md declara obsoleto el repositorio: la copia vigente en GitHub, Umoxfo/QSeries, tiene la misma malla"
+    }
+  ]
+}

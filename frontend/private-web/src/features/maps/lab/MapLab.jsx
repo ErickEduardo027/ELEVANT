@@ -28,6 +28,7 @@ import MapPresetSwitcher from '../ui/MapPresetSwitcher';
 import MapSourceStatus from '../ui/MapSourceStatus';
 import { LAB_PATH, LabPlate, frozenLabel, useFrozenMapClock } from './labChrome';
 import LayoutQaScene from './LayoutQaScene';
+import { lowSideCamera, lowSideOffsetPx } from './lowSideCamera';
 import { LAB_SCENES, findLabScene } from './playbackScenes';
 import { labWeather, readLabQuery } from './scenes';
 import { feedScenarioAt, labTrailStore, labTraffic } from './trafficScenes';
@@ -325,6 +326,22 @@ function LabScene({
       // reverser, spin, lights }` (drivers 0 to 1; lights as aircraft/attitude.js gives them), or null to let the
       // aircraft drive them again (the contact sheets of map-lab.models.spec.mjs).
       setPartsOverride: override => mapRef.current?.aircraft3d?.()?.setPartsOverride?.(override ?? null) ?? false,
+      // Modelos 3D v2 (PR 5): the low view of the parts sheet, `{ center, bearing, distanceM, eyeM }` (lowSideCamera.js):
+      // the map's camera freed (85° of tilt, zoom 22, a centre under the ground) and put beside the aircraft under its
+      // wing; null gives the map its limits back. Answers `{ offsetPx }`, how far above the centre of the map a point
+      // `targetM` over the ground at the aircraft shows (lowSideOffsetPx), true for null, false without a map.
+      lowSideView: view => {
+        const map = mapRef.current;
+        if (!map?.setFreeCamera?.(view !== null && view !== undefined)) return false;
+        if (view === null || view === undefined) return true;
+        const viewport = map.getViewport();
+        if (!viewport || !map.jumpTo(lowSideCamera({ ...view, heightPx: viewport.height }))) {
+          // A view that cannot be put gives the map its limits back, as null does.
+          map.setFreeCamera(false);
+          return false;
+        }
+        return { offsetPx: lowSideOffsetPx({ ...view, targetM: view.targetM ?? view.eyeM, heightPx: viewport.height }) };
+      },
     };
     window.__occMapLab = lab;
     return () => {

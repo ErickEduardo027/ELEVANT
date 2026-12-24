@@ -74,6 +74,64 @@ function boxOf(list) {
 const hero = levels.filter(l => l.level === (l.entry.files.l2 ? 'l2' : 'l1'));
 
 describe('vendored aircraft models (contract v2)', () => {
+  it('builds the regional types of PR 5 from FlightGear with their parts, lights and notes', () => {
+    // Modelos 3D v2 (PR 5): CRJ9, E190, E195, AT76, DH8D and BCS3 come from their FlightGear models with the model's gear.
+    for (const icao of ['CRJ9', 'E190', 'E195', 'AT76', 'DH8D', 'BCS3']) {
+      const entry = manifest.aircraft[icao];
+      expect(recipeFor(icao).kind, icao).toBe('fg');
+      expect([entry.gear, entry.parts > 0, entry.lights > 0], icao).toEqual(['model', true, true]);
+    }
+    // The turboprops' propellers spin; the Dash 8-400's curated source has fewer than 20 000 triangles: no l2.
+    expect([manifest.aircraft.AT76.spinParts, manifest.aircraft.DH8D.spinParts]).toEqual([2, 2]);
+    expect(manifest.aircraft.DH8D.files.l2).toBeUndefined();
+    const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
+    expect(notice('E190')).toContain('como permite la cláusula «or later»');
+    expect(notice('BCS3')).toContain('procedencia débil aceptada por el dueño');
+    // A repository read in several groups is credited once (the A220-300's GodBoyBr/CSeries, as its model).
+    for (const [icao, entry] of Object.entries(manifest.aircraft)) {
+      const repositories = entry.sources.map(source => source.repository);
+      expect(new Set(repositories).size, icao).toBe(repositories.length);
+    }
+    expect(manifest.aircraft.BCS3.sources.map(source => [source.role, source.repository]))
+      .toEqual([['model', 'GodBoyBr/CSeries']]);
+    // The A220-300's skin has a hole at every cabin window, which its windows (body.002, painted) close: left out, the
+    // far side showed through them (2 763 open edges along the cabin's sides; the A320's has 197, the E190's 8).
+    const bcs3 = levels.find(l => l.icao === 'BCS3' && l.level === 'l2');
+    const { fuselage } = modelExtrasOf(bcs3.json).frame;
+    const at = vertices(bcs3).map(v => v.p);
+    const indices = readAccessor(bcs3.json, bcs3.bin, bcs3.json.meshes[0].primitives[0].indices);
+    const key = v => at[v].map(c => c.toFixed(3)).join(',');
+    const uses = new Map();
+    for (let t = 0; t < indices.length; t += 3) {
+      for (let k = 0; k < 3; k += 1) {
+        const ends = [key(indices[t + k]), key(indices[t + (k + 1) % 3])].sort().join('|');
+        uses.set(ends, (uses.get(ends) ?? 0) + 1);
+      }
+    }
+    const onCabinSide = ([x, y, z]) => Math.abs(x) > 0.6 * fuselage.radiusM && Math.abs(x) < 1.1 * fuselage.radiusM
+      && Math.abs(z - fuselage.axisZM) < 0.6 * fuselage.radiusM && y < fuselage.noseYM - 6 && y > fuselage.tailYM + 8;
+    const open = [...uses].filter(([ends, count]) => count === 1
+      && ends.split('|').every(end => onCabinSide(end.split(',').map(Number))));
+    expect(bcs3.json.meshes[0].primitives).toHaveLength(1);
+    expect(open.length).toBeLessThan(100);
+    expect(notice('AT76')).toContain('GPL-3.0-only');
+    // The E195's nose-gear lights stand at its own nose gear, not at the E190's.
+    const e195 = levels.find(l => l.icao === 'E195' && l.level === 'l2');
+    const noseGear = vertices(e195).filter(v => v.surface === SURFACE.tyre && v.p[1] > 10);
+    const { min, max } = boxOf(noseGear);
+    for (const light of modelExtrasOf(e195.json).lights
+      .filter(l => ['landing-nose', 'taxi'].includes(l.kind) && Math.abs(l.pos[0]) < 0.1)) {
+      expect(light.pos[1], light.kind).toBeGreaterThan(min[1] - 0.5);
+      expect(light.pos[1], light.kind).toBeLessThan(max[1] + 0.5);
+    }
+    // The Dash 8-400's front airstair door is shut in the fuselage (baked at passengerF 1), not hanging open beside the
+    // forward cabin: no fixed paint ahead of the wing stands out of the fuselage's 1.42 m half-width.
+    const dash = levels.find(l => l.icao === 'DH8D' && l.level === 'l1');
+    const outside = vertices(dash).filter(v => v.part === 0 && v.surface === SURFACE.paint && v.p[1] > 7
+      && Math.abs(v.p[0]) > 1.6);
+    expect(outside.length).toBe(0);
+  });
+
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
     for (const names of [['EngineL', 'FANCOWL.L2_8 - De.004'], ['Intake.001', 'FANCOWL.L2_8 - De.001'],
       ['Nacelle', 'FANCOWL.L2_8 - Defaul'], ['LReverserTurbofan', 'Paint.004'], ['Reverser', 'DefaultWhite']]) {
@@ -255,6 +313,18 @@ describe('vendored aircraft models (contract v2)', () => {
     }
   });
 
+  // PR 5 (the lab review of 21 December): the 737 MAX 9's light XMLs put its wingtip lights 0.6 to 1.1 m off the wing.
+  it('puts the navigation lights and strobes of the wingtips on the model\'s own wing, within 0.3 m', () => {
+    for (const l of hero) {
+      const points = vertices(l).map(v => v.p);
+      for (const light of modelExtrasOf(l.json).lights.filter(item => /^(nav|strobe)-(left|right)$/.test(item.kind))) {
+        const nearest = points.reduce((best, p) => Math.min(best, Math.hypot(p[0] - light.pos[0],
+          p[1] - light.pos[1], p[2] - light.pos[2])), Infinity);
+        expect(nearest, `${l.icao} ${light.kind}`).toBeLessThan(0.3);
+      }
+    }
+  });
+
   it('pins every source file, and carries the licence all its sources allow, with its official text', () => {
     for (const [icao, entry] of types) {
       expect(entry.licence, icao).toBe(effectiveLicence(entry.sources));
@@ -272,6 +342,10 @@ describe('vendored aircraft models (contract v2)', () => {
     expect([manifest.aircraft.CRJ9.licence, manifest.aircraft.B752.licence])
       .toEqual(['GPL-2.0-or-later', 'GPL-2.0-or-later']);
     expect(manifest.aircraft.B39M.licence).toBe('GPL-2.0-only');
+    // Modelos 3D v2 (PR 5): the E-jets are shipped as GPL-2.0-only (their «or later» lets the recipient choose version 2,
+    // the owner's decision of 2026-12-19); the Dash 8-400 is GPL-2.0-only and the A220-300 «version 2 or later».
+    expect(['E190', 'E195', 'DH8D', 'BCS3'].map(icao => manifest.aircraft[icao].licence))
+      .toEqual(['GPL-2.0-only', 'GPL-2.0-only', 'GPL-2.0-only', 'GPL-2.0-or-later']);
   });
 
   it('ships each model with its origin, authors and dated changes, and how to rebuild it', () => {
@@ -298,7 +372,7 @@ describe('vendored aircraft models (contract v2)', () => {
       expect(notice, icao).not.toMatch(/\bQuitadas 1 |\b1 (piezas|primitivas|triángulos)\b/);
     }
     expect(fs.readFileSync(path.join(MODELS, 'B738', 'NOTICE.md'), 'utf8'))
-      .toContain('Quitada 1 primitiva de líneas o puntos.');
+      .toContain('Quitada 1 pieza de menos de 4 cm (32 triángulos): dorrhfront_0.');
     expect(fs.readFileSync(path.join(MODELS, 'B39M', 'NOTICE.md'), 'utf8')).toContain('Original model by omri_ha_muglob');
     expect(fs.readFileSync(path.join(MODELS, 'B77W', 'NOTICE.md'), 'utf8')).toContain('GPLv2');
     expect(fs.readFileSync(path.join(MODELS, 'A320', 'NOTICE.md'), 'utf8')).toContain('- Licencia: GPL-2.0-only; '

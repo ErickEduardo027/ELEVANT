@@ -1,49 +1,56 @@
 {
   "name": "ATR 72-600",
-  "proxy": false,
+  "proxy": true,
   "licence": "GPL-3.0-only",
   "changeDate": "2026-12-19",
   "dims": {
     "lengthM": 27.17,
     "spanM": 26.75,
-    "heightM": 7.55
+    "heightM": 7.44
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 14,
+  "spinParts": 2,
+  "lights": 10,
   "files": {
     "l1": {
-      "file": "l1.5f6e347bc970.glb",
-      "bytes": 403596,
-      "sha256": "5f6e347bc9703a81bed96e1a428b93ce4fdb585992b249153d050ecc7d60a682",
-      "triangles": 19511,
-      "vertices": 17777
+      "file": "l1.35c5f56f1968.glb",
+      "bytes": 403136,
+      "sha256": "35c5f56f19685ea9e98c03c884fc95f390fda6c6793c6ce6c7f7a3cd493a98fa",
+      "triangles": 19541,
+      "vertices": 17495
     },
     "l2": {
-      "file": "l2.0c2106a82aff.glb",
-      "bytes": 509388,
-      "sha256": "0c2106a82aff802f7c5179dceb4a1a9973b6be39d6c701bf6f95e545ca36d49a",
-      "triangles": 24882,
-      "vertices": 22375,
+      "file": "l2.ad04dd345504.glb",
+      "bytes": 632756,
+      "sha256": "ad04dd3455043e7170c78ab7510e184b78e9233b57f58f08bad5ce811c8786bf",
+      "triangles": 31427,
+      "vertices": 27389,
       "primitives": 1
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "Ysurac/FlightAirMap-3dmodels",
-      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "repository": "FGMEMBERS/ATR72",
+      "commit": "8ad22e6490293b90660bc442cfd110860d18d61a",
       "files": [
-        "README.md",
-        "atr72/LICENCE.txt",
-        "atr72/glTF2/AT75.glb"
+        "ATR72-500-set.xml",
+        "ATR72-common.xml",
+        "Models/ATR72-500.ac",
+        "Models/ATR72-500.xml",
+        "Models/Lighting/beacon.xml",
+        "Models/Lighting/greennav.xml",
+        "Models/Lighting/rednav.xml",
+        "Models/Lighting/rembrandt.xml",
+        "Models/Lighting/strobe.xml",
+        "README"
       ],
       "licence": "GPL-3.0-only",
       "authors": [
-        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+        "Narendran Muraleedharan, Donald Belcham, Dwayne Gable, Oliver (ot-666) y camelon (README)"
       ],
-      "upstream": "FlightGear ATR 72-500 (FGMEMBERS), según el README de FlightAirMap"
+      "upstream": "el proyecto ATR 72-500 C de Narendran Muraleedharan en Bitbucket (atr72-500-c-project, README)"
     }
   ]
 }

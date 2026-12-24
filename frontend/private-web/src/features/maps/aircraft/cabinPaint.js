@@ -81,6 +81,8 @@ export const CABIN_LOOK = Object.freeze({
   // The glass, its roughness in PBR, and the warm cabin light by night (an emissive radiance).
   glass: '#121922', glassRoughness: 0.08,
   glow: '#ffc98a', glowStrength: 0.9,
+  // A model's own glass glows as cabin windows within this share of the fuselage's radius of its axis (cabinOwnGlass).
+  ownGlassReach: 1.25,
   // The joints run from this far ahead of the first door or window to this far behind the last window.
   jointMarginM: 0.5,
 });
@@ -318,6 +320,24 @@ export function cabinSample(texels, { station, heightM, side, radiusM, pxM = [0.
   return { glass, rim, seam, joint: joint * (1 - glass), door: kind };
 }
 
+/**
+ * How much of a model's own glass at a point is cabin window glowing by night, the same arithmetic as the shader's
+ * cabinOwnGlass (CABIN_GLSL), for the tests (PR 5, the lab review of 21 December: the 737s and the 757 model their
+ * cabin windows in their glass, so the painted cabin leaves its windows out and, until then, nothing lit them).
+ * `texels` a row (cabinTexels), the point by its `station` from the nose, its `xM` across and `heightM` above the axis
+ * of a fuselage of `radiusM`; `windows` the cabinWindows uniform (true: the cabin's windows are painted, so the
+ * model's glass is only its cockpit's and never glows). 1 on the fuselage's sides from half a pitch ahead of the first
+ * window to past the last (the cockpit's glass lies ahead of it), else 0.
+ */
+export function cabinOwnGlass(texels, { station, xM, heightM, radiusM, windows = true }) {
+  if (windows) return 0;
+  const head = texels.subarray(4 * HEADER, 4 * HEADER + 4);
+  if (head[0] < 0.5) return 0;
+  const from = head[3] - texels[4 * ROWS];
+  const onSide = Math.hypot(xM, heightM) < CABIN_LOOK.ownGlassReach * Math.max(radiusM, 1e-3);
+  return station > from && station < head[2] && onSide ? 1 : 0;
+}
+
 // --------------------------------------------------------------------------------------------------------------- GLSL
 
 const f = value => (Number.isInteger(value) ? `${value}.0` : String(value));
@@ -449,6 +469,22 @@ vec3 cabinPaint(vec3 colour, vec3 p, float radius) {
   occCabinGlass = glass;
   occCabinGlow = ${glslColour(CABIN_LOOK.glow)} * (${f(CABIN_LOOK.glowStrength)} * occCabinLight * glass);
   return colour;
+}
+
+// A model's own glass (cabinWindows 0) on the fuselage's sides, from a window's width ahead of the first window to
+// past the last: its cabin windows, which glow by night as the painted ones do (cabinOwnGlass, the twin in JS).
+float cabinOwnGlass(vec3 p, float radius) {
+  if (cabinRow < -0.5 || cabinWindows > 0.5) return 0.0;
+  vec4 head = cabinTexel(${HEADER});
+  if (head.x < 0.5) return 0.0;
+  float from = head.w - cabinTexel(${ROWS}).x;
+  bool onSide = length(vec2(p.x, p.z - liveryBody.z)) < ${f(CABIN_LOOK.ownGlassReach)} * max(radius, 0.001);
+  return occCabinUv.x > from && occCabinUv.x < head.z && onSide ? 1.0 : 0.0;
+}
+
+// The glow by night of a model's own cabin glass.
+void cabinOwnGlow(vec3 p, float radius) {
+  occCabinGlow = ${glslColour(CABIN_LOOK.glow)} * (${f(CABIN_LOOK.glowStrength)} * occCabinLight * cabinOwnGlass(p, radius));
 }
 `;
 

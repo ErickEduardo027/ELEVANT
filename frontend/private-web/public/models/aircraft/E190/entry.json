@@ -6,44 +6,71 @@
   "dims": {
     "lengthM": 36.24,
     "spanM": 28.53,
-    "heightM": 10.64
+    "heightM": 10.88
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 19,
+  "spinParts": 2,
+  "lights": 12,
   "files": {
     "l1": {
-      "file": "l1.fb5753f67460.glb",
-      "bytes": 368104,
-      "sha256": "fb5753f67460b434e8b0c3a0feef0fe149289efe9f197660667f011fa26e766e",
-      "triangles": 19997,
-      "vertices": 15347
+      "file": "l1.082308128acc.glb",
+      "bytes": 384664,
+      "sha256": "082308128acc0698013dd90997fa0f89266eb0d10c5288b00a70943e6f9c3331",
+      "triangles": 19986,
+      "vertices": 16107
     },
     "l2": {
-      "file": "l2.e4c2df63783d.glb",
-      "bytes": 378296,
-      "sha256": "e4c2df63783dc0bc2c77271c9b83c569992aa7dbf7dc067443a3fce87f1a10ec",
-      "triangles": 20165,
-      "vertices": 15921,
+      "file": "l2.5b4bda579713.glb",
+      "bytes": 1239656,
+      "sha256": "5b4bda5797136e50b4770cee2ebf504829cf2a9cca5af40d71e50adb750df232",
+      "triangles": 72940,
+      "vertices": 49686,
       "primitives": 1
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "Ysurac/FlightAirMap-3dmodels",
-      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "repository": "YV3399/E-jet-family-YV",
+      "commit": "1338d8f4a3cb884171f7136488e069e219d06611",
       "files": [
+        "COPYING.md",
+        "Embraer190-set.xml",
+        "License.txt",
+        "Models/E190-Model.xml",
+        "Models/E190.xml",
+        "Models/Lights/ALS/beacon.xml",
+        "Models/Lights/ALS/green-navlight.xml",
+        "Models/Lights/ALS/landinglightF.xml",
+        "Models/Lights/ALS/landinglightL.xml",
+        "Models/Lights/ALS/landinglightR.xml",
+        "Models/Lights/ALS/left-strobe.xml",
+        "Models/Lights/ALS/red-navlight.xml",
+        "Models/Lights/ALS/right-strobe.xml",
+        "Models/Lights/ALS/taxilightF.xml",
+        "Models/Lights/ALS/taxilightL.xml",
+        "Models/Lights/ALS/taxilightR.xml",
+        "Models/Lights/GreenLight.xml",
+        "Models/Lights/RedLight.xml",
+        "Models/Lights/StrobeLight.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/landing-nose.xml",
+        "Models/Lights/landing-port.xml",
+        "Models/Lights/landing-stbd.xml",
+        "Models/erj190.ac",
         "README.md",
-        "e190/License.txt",
-        "e190/glTF2/E190.glb"
+        "common.xml"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+        "Semir Gebran (CaptB): modelo 3D",
+        "Stefan Frank: modelo 3D",
+        "Jonathan Redpath (legoboyvdlp): modelo 3D y sistemas",
+        "Gabriel Hernandez (YV3399), D-ECHO y Tobias Dammers (mantenedor): E-jet-family-YV",
+        "Narendran Muraleedharan y otros: la versión original (README.md)"
       ],
-      "upstream": "FGMEMBERS/E-jet-family"
+      "upstream": null
     }
   ]
 }

@@ -2947,8 +2947,9 @@ usan modelos de terceros» para los modelos 3D.
 
 Posterior al commit verificado de esta nota: esta sección describe las ramas
 `feat/modelos-v2-contrato` (PR 1), `feat/modelos-v2-render` (PR 2, apilada
-sobre la PR 1), `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2) y
-`feat/modelos-v2-formato` (PR 4, apilada sobre la PR 3) del
+sobre la PR 1), `feat/modelos-v2-cabina` (PR 3, apilada sobre la PR 2),
+`feat/modelos-v2-formato` (PR 4, apilada sobre la PR 3) y
+`feat/modelos-v2-lote1` (PR 5, lote 1, apilada sobre la PR 4) del
 plan «Modelos 3D v2» aprobado el 16 de diciembre de 2026, en revisión y sin
 desplegar. Las decisiones están en la
 actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
@@ -2961,9 +2962,10 @@ actualización del 16 de diciembre de 2026 «Modelos 3D v2» de
   según el sol son de la PR 2 y las ventanillas, puertas, juntas y la
   matrícula pintadas de la PR 3 (las dos, abajo). Con la PR 4 (abajo) los
   mapas de su rama leen el manifiesto v2 de los 22 tipos en GLB, mueven las
-  partes y muestran las luces del modelo (hoy solo el A320 las trae); los
-  lotes de modelos reales (PR 5 en adelante) son plan en curso, no
-  comportamiento actual.
+  partes y muestran las luces del modelo (en la PR 4 solo el A320 las trae); con la PR 5
+  (lote 1, abajo) los 16 tipos de pasillo único y regionales son modelos
+  reales o ajustados de FlightGear con su tren, partes y luces; los lotes
+  siguientes son plan en curso, no comportamiento actual.
 - **Contrato.**
   [`modelContract.js`](../../frontend/private-web/src/features/maps/aircraft/modelContract.js),
   un módulo puro que leen la app y `scripts/models`, fija los 32 tipos que
@@ -3232,6 +3234,136 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
 - **Estado.** Pruebas de la tubería y de los mapas en verde, el manifiesto
   re-armado da los mismos bytes y el A320 se construye de forma
   determinista. Nada está desplegado ni revisado en una GPU real.
+
+### PR 5 · lote 1: pasillo único y regionales
+
+Rama `feat/modelos-v2-lote1`, apilada sobre la PR 4, en revisión y sin
+desplegar; el detalle está en la sección «PR 5» de
+[ADR-0043](../../docs/adr/0043-occ-maps-one-engine.md). Cambia los modelos
+equivalentes a v1 de los tipos de pasillo único y regionales por los reales o
+ajustados que eligió el dueño el 19 de diciembre de 2026: 16 tipos, con DH8D
+y BCS3 nuevos en el manifiesto (24 tipos). Se hizo en tres carriles (familia
+A320, Boeing y regionales) integrados en esta rama con cherry-pick; el
+manifiesto se rearmó con `assemble-manifest.mjs`. Sin cambios en la API, el
+esquema, el cliente compartido ni la CSP; en el runtime solo cambian la
+medida de las ventanillas propias (por el B739) y la cámara libre del
+laboratorio.
+
+| Tipo | Fuente (rol modelo) | Licencia | △ L1 | △ L2 | Bytes | Partes | Luces | Tren | Proxy |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- | --- |
+| A319 | legoboyvdlp/A320-family (A320 acortado) | GPL-2.0-only | 14 692 | 101 109 | 2 959 104 | 61 (2 giran) | 16 | modelo | sí |
+| A20N | legoboyvdlp/A320-family (A320neo) | GPL-2.0-only | 15 135 | 108 267 | 3 071 792 | 62 (2 giran) | 16 | modelo | no |
+| A321 | legoboyvdlp/A320-family (A320 alargado) | GPL-2.0-only | 14 700 | 101 109 | 2 958 516 | 61 (2 giran) | 16 | modelo | sí |
+| A21N | legoboyvdlp/A320-family (A320neo alargado) | GPL-2.0-only | 15 086 | 108 267 | 3 072 568 | 62 (2 giran) | 16 | modelo | sí |
+| B737 | YV3399/737-800YV (737-800 acortado) | GPL-2.0-only | 17 621 | 76 945 | 1 859 564 | 41 (2 giran) | 12 | modelo | sí |
+| B738 | YV3399/737-800YV | GPL-2.0-only | 17 614 | 77 239 | 1 865 012 | 41 (2 giran) | 12 | modelo | no |
+| B739 | omega13a/737-Next-Generation + donantes de YV3399/737-800YV | GPL-2.0-only | 17 580 | 75 905 | 1 833 672 | 41 (2 giran) | 10 | modelo | no |
+| B38M | naviat-dev/737-family (rama `fde`) | GPL-2.0-only | 16 095 | 56 252 | 1 685 616 | 27 (2 giran) | 10 | modelo | no |
+| B39M | REXO-77/737-MAX | GPL-2.0-only | 14 683 | 42 599 | 1 485 668 | 46 (2 giran) | 15 | modelo | no |
+| B752 | FGMEMBERS/757-200 (RB211) | GPL-2.0-or-later | 15 805 | 99 043 | 2 568 780 | 46 (4 giran) | 16 | modelo | no |
+| CRJ9 | FGMEMBERS/CRJ700-family | GPL-2.0-or-later | 18 844 | 33 999 | 1 124 332 | 32 (2 giran) | 12 | modelo | no |
+| E190 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 986 | 72 940 | 1 624 320 | 19 (2 giran) | 12 | modelo | no |
+| E195 | YV3399/E-jet-family-YV | GPL-2.0-only | 19 989 | 73 215 | 1 632 140 | 19 (2 giran) | 12 | modelo | no |
+| AT76 | FGMEMBERS/ATR72 (ATR 72-500) | GPL-3.0-only | 19 541 | 31 427 | 1 035 892 | 14 (2 giran) | 10 | modelo | sí |
+| DH8D | FGMEMBERS/Q400 | GPL-2.0-only | 18 379 | — | 333 432 | 20 (2 giran) | 12 | modelo | no |
+| BCS3 | GodBoyBr/CSeries (CS300 + CS100 donante) | GPL-2.0-or-later | 18 224 | 30 460 | 1 049 668 | 25 (2 giran) | 9 | modelo | no |
+
+- **Peso.** Los 16 tipos suman 30 160 076 B (L1 + L2). El manifiesto pasa de
+  15 931 068 B (PR 4) a 35 782 732 B (34,13 MiB), 19 851 664 B más, dentro
+  de los ~30 MiB del lote; quedan 45,9 MiB de los 80 MiB para los siete tipos
+  reales que faltan.
+- **Familia A320.** El A319, el A20N, el A321 y el A21N salen de la célula
+  del A320 de `legoboyvdlp/A320-family` con su curación, su tren del modelo,
+  sus partes y sus 16 luces (`A320_FAMILY` en
+  [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)).
+  El A20N es el A320neo real (LEAP-1A, reversa de manga y fans que giran). El
+  A319, el A321 y el A21N son ajustados (proxy con nota): la célula se acorta
+  o se alarga con tapones de fuselaje
+  ([`plugs.mjs`](../../frontend/private-web/scripts/models/lib/plugs.mjs))
+  en las estaciones medidas sobre los fuselajes reales de FGMEMBERS, que son
+  solo referencia. Fuera del fuselaje nada se estira: el ala, los motores y
+  el tren se mueven enteros con su lado.
+- **Boeing.** El B738, el B739, el B38M, el B39M y el B752 son modelos reales
+  de FlightGear; el B737 es el 737-800 de YV3399 sin dos tramos de fuselaje
+  (3,38 m delante del ala y 2,41 m detrás, `cuts`), con las puertas del
+  737-700 que pinta la app. El B38M y el B39M vienen del modelo de
+  omri_ha_muglob, sin licencia documentada: procedencia débil aceptada por
+  AVIAM el 19 de diciembre, con la nota en su NOTICE. Las ventanillas del
+  B739 son huecos sobre una franja de cristal por lado, y
+  `modelHasCabinWindows` cuenta ahora también el cristal de los costados que
+  abarca el 40 % del largo, así que la app ya no las dobla.
+- **Lo que suma la tubería (Boeing).** Todo va en la receta, se cuenta en el NOTICE y
+  tiene pruebas:
+  - `strays`: quita astillas sueltas de una pieza.
+  - `lights.objects`: pone luces en objetos del modelo (los billboards del
+    757).
+  - `scale`: la escala entera del 757, × 1,01936.
+  - `poses.fillM`: cierra los pozos del tren del 757 en la comprobación del
+    tren.
+  - `addAnimations`: el B38M no retrae su tren de morro, así que la receta
+    lo pliega 94° hacia delante.
+  - `donors`: el 737-900 de omega13a lee de YV3399 las alas, la cola y el
+    tren.
+  - `lights.families` y `lights.add`: las luces de omega13a, más la de
+    aterrizaje izquierda que SimGear sobrescribe.
+  - `cuts`: retira tramos de fuselaje sin abrir la piel.
+- **Regionales.** CRJ9, E190, E195 y AT76 sustituyen a sus modelos
+  equivalentes a v1; DH8D (sin L2: su fuente curada no llega a 20 000 △) y
+  BCS3 son nuevos. Los E-Jets se publican GPL-2.0-only, como permite la
+  cláusula «or later», porque su README reconoce material del A320 de
+  legoboyvdlp. El ATR 72-600 es un proxy del ATR 72-500, GPL-3.0-only y de
+  una sola fuente. El A220-300 junta el fuselaje del CS300 con el ala, los
+  motores, el tren y la cola del CS100 de `GodBoyBr/CSeries`, con
+  procedencia débil aceptada y anotada en su NOTICE. Las ventanillas de los
+  E-Jets y del A220-300 las pinta la app; la puerta delantera del Dash 8-400
+  se hornea cerrada.
+- **Recetas de los regionales.**
+  [`recipes.mjs`](../../frontend/private-web/scripts/models/lib/recipes.mjs)
+  suma lo que estas fuentes necesitan: `fit: 'length'` escala todo el modelo
+  al largo del tipo (las fuentes medían del −2,1 % al +0,8 %); `span` estira
+  el ala a la envergadura del tipo (solo el CRJ900, cuya fuente trae el ala
+  del CRJ700); `lights.shift` y `lights.remove` mueven o quitan las luces que
+  la fuente copió de un hermano o puso donde no hay avión; cada fuente puede
+  tomar solo sus `objects` y moverse `offsetM` con sus animaciones (así se
+  arma el A220-300); y `mergeSlides` une dos traslaciones seguidas cuando una
+  pieza pasa de cuatro pasos (exacta abajo y arriba; en el tren del ATR se
+  aparta como mucho 3 cm en tránsito). Todo queda contado en el NOTICE de
+  cada tipo. El A320 se reconstruye con los mismos bytes.
+- **Vista baja en el laboratorio.** La hoja de partes de
+  `map-lab.models.spec.mjs` suma dos fotos desde un lado con el ojo a 1 m
+  del suelo, bajo el ala, con el tren abajo y en tránsito, para ver el tren
+  principal. `__occMapLab.lowSideView` libera la cámara como «Seguir en 3D»
+  (85°, zoom 22, centro bajo el suelo) y la pone con
+  [`lowSideCamera.js`](../../frontend/private-web/src/features/maps/lab/lowSideCamera.js);
+  `null` devuelve los límites del mapa, y la hoja sube su recorte lo que
+  la vista dice (`lowSideOffsetPx`) para que el avión quede centrado.
+- **Pendiente.** Nada se revisó en una GPU real. La receta todavía no aplica
+  `budgets`, que hace falta para bajar un héroe. Los tirantes del tren que
+  montan en otra pieza no se doblan en tránsito como en FlightGear. Las
+  variantes de motor PW1100G y V2500 no se construyen. Los tapones y tramos
+  son estimados. La retracción del morro del B38M y la luz izquierda del B739
+  son añadidos de ELEVANT. Las ventanillas del ATR se ven de día como manchas
+  oscuras, y las del DH8D no se encienden de noche. La losa amarilla del
+  DH8D, la luz del ala lejana dibujada sobre el avión en la vista baja y el
+  charco de luz grande del CRJ9 y el DH8D siguen abiertos.
+- **Revisión del laboratorio (21 de diciembre).** Las hojas del lote 1
+  dejaron estas correcciones:
+  - El tapón trasero del A321 y del A21N pasa a 19,10–19,60 m: el de
+    21,60–21,66 m estiraba la cola del carenado ventral en una astilla.
+  - El A220-300 vuelve a llevar `body.002` como pintura, porque su piel
+    tiene un hueco en cada ventanilla y por ahí se veía el otro lado.
+  - El cristal propio de la cabina (B737, B738, B739, B752 y CRJ9) se
+    enciende de noche (`cabinOwnGlass` en `cabinPaint.js`).
+  - Las luces de las puntas de ala del B39M van a la punta.
+  - El BCS3 nombra su fuente una sola vez.
+  - `lowSideView` devuelve los límites del mapa si falla.
+
+  Cada corrección tiene su prueba, y las hojas de los tipos tocados se
+  revisaron otra vez.
+- **Estado.** `fetch-aircraft-sources.mjs --check` da los 249 archivos
+  fijados por buenos y `--check-published` reconstruye los 24 tipos con los
+  mismos bytes (137 archivos). Pruebas de `scripts/models` y
+  `src/features/maps` en verde y lint de lo tocado. Nada está desplegado.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

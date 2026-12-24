@@ -637,6 +637,8 @@ float occSurface = floor(vOccDetail.z + 0.5);
 float occAo = clamp(vOccDetail.x / ${f(AO_OPEN)}, 0.0, 1.0);
 if (occSurface > 0.5) {
   diffuseColor.rgb = occSurfaceColour(occSurface);
+  // PR 5: a model's own cabin glass glows by night (cabinPaint.js: cabinOwnGlass).
+  if (vLiveryIndex > -0.5 && abs(occSurface - ${f(SURFACE_CLASS.glass)}) < 0.5) cabinOwnGlow(vLiveryPos, liveryFin.w);
 } else {
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
   if (vLiveryIndex < -0.5) diffuseColor *= vColor;
