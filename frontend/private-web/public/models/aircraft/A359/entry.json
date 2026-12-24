@@ -1,0 +1,68 @@
+{
+  "name": "Airbus A350-900",
+  "proxy": false,
+  "licence": "GPL-2.0-or-later",
+  "changeDate": "2026-12-22",
+  "dims": {
+    "lengthM": 67.02,
+    "spanM": 64.75,
+    "heightM": 17.77
+  },
+  "gear": "model",
+  "parts": 45,
+  "spinParts": 2,
+  "lights": 13,
+  "files": {
+    "l1": {
+      "file": "l1.3948d80800b7.glb",
+      "bytes": 404176,
+      "sha256": "3948d80800b74b5bf1441aba3afc5056ffa4926abb5f6f6e170e71500e2417ad",
+      "triangles": 16959,
+      "vertices": 17931
+    },
+    "l2": {
+      "file": "l2.5847dc0312d2.glb",
+      "bytes": 1558444,
+      "sha256": "5847dc0312d2f82f03ea8434f5783ea574a272be39ffb872d59b18e392b6ea57",
+      "triangles": 74324,
+      "vertices": 68522,
+      "primitives": 2
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "FGMEMBERS/A350XWB",
+      "commit": "04da937ab1ba0b07dabfd71d91aa33eb38316b90",
+      "files": [
+        "A350XWB-900-set.xml",
+        "A350XWB-common.xml",
+        "COPYING",
+        "Models/A350XWB-900.ac",
+        "Models/A350XWB-900.xml",
+        "Models/Lights/A350-lighting.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/beacon_light.xml",
+        "Models/Lights/empty.ac",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/light-green.xml",
+        "Models/Lights/light-logo.xml",
+        "Models/Lights/light-logo2.xml",
+        "Models/Lights/light-red.xml",
+        "Models/Lights/light-white.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/whitelight.xml",
+        "Models/Lights/wing-light-left.xml",
+        "Models/Lights/wing-light-right.xml",
+        "README.md"
+      ],
+      "licence": "GPL-2.0-or-later",
+      "authors": [
+        "Brendan O'Gara (Sbyx), Juuso Tapaninen (jormapaappa1235) y otros (README.md: «By Sbyx, Jormappapa and other»)",
+        "Chris Leung (ACJZA), Chris Andrews (DARK-L) y Joshua Davidson (it0uchpods/411): colaboradores",
+        "RenanMsV: reexportación del .ac (2017)"
+      ],
+      "upstream": "Sbyx13/A350XWB (sin licencia); la GPL2+ la declara el espejo FGMEMBERS (IAHM-COL, 2015); el .ac se reexportó en 2017 desde un archivo RAR del foro: procedencia débil, aceptada por AVIAM el 19-dic-2026 con esta nota"
+    }
+  ]
+}

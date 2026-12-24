@@ -2,40 +2,88 @@
   "name": "Airbus A330-300",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-22",
   "dims": {
     "lengthM": 63.66,
-    "spanM": 60.49,
-    "heightM": 16.77
+    "spanM": 60.63,
+    "heightM": 16.95
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 47,
+  "spinParts": 2,
+  "lights": 14,
   "files": {
     "l1": {
-      "file": "l1.e8d186683398.glb",
-      "bytes": 362904,
-      "sha256": "e8d18668339871c78ebc07a88dec4c415c5c00882ba0379c5d9f101da72e8885",
-      "triangles": 17372,
-      "vertices": 16002
+      "file": "l1.b3d6ed37bdaf.glb",
+      "bytes": 406060,
+      "sha256": "b3d6ed37bdaf4ab02f13ea096eae7d7ef93d441f5dd9cce830646d486f0192b9",
+      "triangles": 16893,
+      "vertices": 18114
+    },
+    "l2": {
+      "file": "l2.72b870ecae5f.glb",
+      "bytes": 720344,
+      "sha256": "72b870ecae5f32e33908e75541f72741e3ec94bfe3469be4f60f19bcf6e73b18",
+      "triangles": 31282,
+      "vertices": 32362,
+      "primitives": 1
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "Ysurac/FlightAirMap-3dmodels",
-      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "repository": "JMaverick16/Airbus_A330",
+      "commit": "f016c7c0ad8c6c48b7d9eed7ed7dde49dc69059d",
       "files": [
-        "README.md",
-        "a333/COPYING",
-        "a333/glTF2/A333.glb"
+        "A330-300-RR-set.xml",
+        "A330-main.xml",
+        "LICENSE",
+        "Models/A330-343-RR.xml",
+        "Models/A330-343-main.xml",
+        "Models/Lights/ALS/beacon.xml",
+        "Models/Lights/ALS/greennav.xml",
+        "Models/Lights/ALS/landinglightL.xml",
+        "Models/Lights/ALS/landinglightR.xml",
+        "Models/Lights/ALS/left-strobe.xml",
+        "Models/Lights/ALS/rednav.xml",
+        "Models/Lights/ALS/right-strobe.xml",
+        "Models/Lights/ALS/tail-strobe.xml",
+        "Models/Lights/ALS/tailnav.xml",
+        "Models/Lights/ALS/taxilight.xml",
+        "Models/Lights/ALS/turnoffL.xml",
+        "Models/Lights/ALS/turnoffR.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/strobe.xml",
+        "Models/Lights/tailnav.xml",
+        "Models/Lights/tailstrobe.xml",
+        "Models/a330-300-main.ac",
+        "Models/a333-animations.xml",
+        "Models/empty.ac",
+        "Models/trent772b-60.ac",
+        "Models/trent772b-60.xml"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+        "Narendran Muraleedharan (TheOmegaHangar): el modelo exterior original (FGMEMBERS/A330-200 y A330-300, README)",
+        "Josh Davidson (Octal450): FDM y sistemas; Jonathan Redpath (legoboyvdlp), J Maverick 16, merspieler y Matthew Maring (mattmaring): sistemas; Thorsten Herrmann (TH-555) y Andrea Vezzali (vezza): cabina (README.md)"
       ],
-      "upstream": "FGMEMBERS/A330-300"
+      "upstream": "geometría de TheOmegaHangar (Narendran Muraleedharan), publicada bajo la GPL en FGMEMBERS/A330-200 (README:9, «This aircraft has been recently released under GPL clauses») y FGMEMBERS/A330-300; las texturas cuyo permiso estaba pendiente (README:9) no se usan: el modelo no lleva texturas"
+    },
+    {
+      "role": "provenance",
+      "repository": "FGMEMBERS/A330-300",
+      "commit": "7d9307698904c6e20af6a089f4292d07005d08a9",
+      "files": [
+        "COPYING",
+        "README"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Narendran Muraleedharan (TheOmegaHangar): «an extended version of the Airbus A330-200 series by TheOmegaHangar» (README:1)"
+      ],
+      "upstream": "TheOmegaHangar (omega95-aircraft); solo procedencia: no aporta geometría"
     }
   ]
 }

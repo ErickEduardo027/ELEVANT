@@ -1,0 +1,62 @@
+{
+  "name": "Airbus Helicopters H125 (AS350)",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-22",
+  "dims": {
+    "lengthM": 12.94,
+    "spanM": 10.79,
+    "heightM": 3.33
+  },
+  "gear": "model",
+  "parts": 2,
+  "spinParts": 2,
+  "lights": 4,
+  "files": {
+    "l1": {
+      "file": "l1.dc9d6313216d.glb",
+      "bytes": 404700,
+      "sha256": "dc9d6313216d411504d76984ccd757700cc230b2e303996108c66f3c6484a146",
+      "triangles": 14740,
+      "vertices": 19625
+    },
+    "l2": {
+      "file": "l2.dc6267ca1948.glb",
+      "bytes": 942740,
+      "sha256": "dc6267ca1948a7c9e6806d18e14460f515d58fee7ad90ed28c9ac80a2e7185c0",
+      "triangles": 35479,
+      "vertices": 45475,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "FGMEMBERS/AS350",
+      "commit": "d52b1d8e1d30eec8a9f6a33b8c74ec7f1dcb1386",
+      "files": [
+        "AS350-set.xml",
+        "COPYING",
+        "Models/AS350-Squirrel.xml",
+        "Models/Lights/Beacon.xml",
+        "Models/Lights/GreenLight.xml",
+        "Models/Lights/LandingLight.xml",
+        "Models/Lights/LightPack.xml",
+        "Models/Lights/RedLight.xml",
+        "Models/TailRotor/blade.ac",
+        "Models/TailRotor/blade.xml",
+        "Models/TailRotor/tailrotor.ac",
+        "Models/TailRotor/tailrotor.xml",
+        "Models/as350a-test.ac",
+        "README.md"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "StuartC: modelo 3D",
+        "Maik Justus: FDM",
+        "FGUK (fguk.eu)"
+      ],
+      "upstream": "FGUK (README.md:4)"
+    }
+  ]
+}

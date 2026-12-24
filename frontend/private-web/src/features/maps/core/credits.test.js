@@ -50,10 +50,13 @@ describe('map credits (PR M5)', () => {
     expect(a20n.sources[0]).toMatchObject({ repository: 'legoboyvdlp/A320-family', upstream: '', upstreamUrl: null });
 
     // A proxy says so; an upstream named as GitHub names it is a link, any other text stays text.
+    // Since the PR 6 of Modelos 3D v2 the A330-900 is the A330-300 of JMaverick16, whose upstream is a sentence.
     const a339 = models.find(model => model.icao === 'A339');
     expect(a339.proxy).toBe(true);
-    expect(a339.sources[0]).toMatchObject({ repository: 'Ysurac/FlightAirMap-3dmodels', upstream: 'FGMEMBERS/A330-300',
-      upstreamUrl: 'https://github.com/FGMEMBERS/A330-300' });
+    expect(a339.sources[0]).toMatchObject({ repository: 'JMaverick16/Airbus_A330', upstreamUrl: null });
+    expect(a339.sources[0].upstream).toMatch(/^geometría de TheOmegaHangar/);
+    // No published model names its upstream as GitHub does; the synthetic file below checks that such a one is a link.
+    expect(models.flatMap(model => model.sources).filter(source => source.upstreamUrl !== null)).toEqual([]);
     const at76 = models.find(model => model.icao === 'AT76');
     expect(at76.sources[0].upstream).toMatch(/ATR 72/);
     expect(at76.sources[0].upstreamUrl).toBeNull();

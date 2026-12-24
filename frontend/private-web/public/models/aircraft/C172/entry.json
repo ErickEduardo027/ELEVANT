@@ -1,0 +1,62 @@
+{
+  "name": "Cessna 172",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-23",
+  "dims": {
+    "lengthM": 8.28,
+    "spanM": 11,
+    "heightM": 2.71
+  },
+  "gear": "model",
+  "parts": 2,
+  "spinParts": 1,
+  "lights": 8,
+  "files": {
+    "l1": {
+      "file": "l1.904f57f17d3e.glb",
+      "bytes": 384260,
+      "sha256": "904f57f17d3e4097e916b1ed442fbb8d9deb80299ebe556278630eef17801b8a",
+      "triangles": 19992,
+      "vertices": 16348
+    },
+    "l2": {
+      "file": "l2.fef71f035950.glb",
+      "bytes": 575568,
+      "sha256": "fef71f0359502051ae118fe37a14eacd9971b0fbd4900a445b6811c5f94ad235",
+      "triangles": 30346,
+      "vertices": 24422,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "c172p-team/c172p",
+      "commit": "66ae50bd092ab2487caea3f53fbee7640920cdb9",
+      "files": [
+        "LICENSE",
+        "Models/Effects/lights/procedural_light_left_strobe.xml",
+        "Models/Effects/lights/procedural_light_nav_left.xml",
+        "Models/Effects/lights/procedural_light_nav_right.xml",
+        "Models/Effects/lights/procedural_light_nav_tail.xml",
+        "Models/Effects/lights/procedural_light_right_strobe.xml",
+        "Models/GearScissorInterpolation.xml",
+        "Models/MainRotationInterpolation.xml",
+        "Models/c172-common.ac",
+        "Models/c172p.xml",
+        "README.md",
+        "Thanks",
+        "c172p-main.xml",
+        "c172p-set.xml"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "David Megginson: el modelo original",
+        "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp), Jonathan Schellhase (dg-505), Tuomas Kuosmanen (tigert), Anders Gidenstam (AndersG), Waldo Kitty (wkitty42), algefaen, Horacio, D-ECHO, Jarl Arntzen (jarlarntzen), Benedikt Hallinger, Sascha Reißner y Josh Davidson: equipo c172p (c172p-set.xml)",
+        "Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)"
+      ],
+      "upstream": "la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)"
+    }
+  ]
+}

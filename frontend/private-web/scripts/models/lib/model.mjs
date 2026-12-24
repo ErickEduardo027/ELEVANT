@@ -255,3 +255,36 @@ export function animationErrors(animation) {
   if (!Number.isInteger(animation.order) || animation.order < 0) errors.push('order is not a position');
   return errors;
 }
+
+/**
+ * Modelos 3D v2 (PR 6): the bounds of the pieces with the disc each main rotor sweeps (a spin part of kind `rotor`:
+ * the farthest corner of its pieces from its axis, about its pivot), as types.js measures a helicopter: its span is
+ * the rotor's diameter, its length from the forward blade tip to the tail. A three-bladed rotor at rest reaches
+ * neither. Without a rotor, piecesBounds.
+ */
+export function sweptBounds(pieces, parts) {
+  const box = piecesBounds(pieces);
+  for (const part of parts) {
+    if (part.driver !== 'spin' || part.kind !== 'rotor') continue;
+    const [px, py, pz] = part.pivot;
+    const [ax, ay, az] = part.axis;
+    let radius = 0;
+    for (const { positions, indices, part: id } of pieces) {
+      if (id !== part.id) continue;
+      for (const v of indices) {
+        const dx = positions[v * 3] - px;
+        const dy = positions[v * 3 + 1] - py;
+        const dz = positions[v * 3 + 2] - pz;
+        const along = dx * ax + dy * ay + dz * az;
+        radius = Math.max(radius, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along)));
+      }
+    }
+    // The disc's half extent along x and y: the radius times the share of the disc's plane along that direction.
+    const reach = [Math.sqrt(Math.max(0, 1 - ax * ax)), Math.sqrt(Math.max(0, 1 - ay * ay))].map(share => radius * share);
+    for (let k = 0; k < 2; k += 1) {
+      box.min[k] = Math.min(box.min[k], part.pivot[k] - reach[k]);
+      box.max[k] = Math.max(box.max[k], part.pivot[k] + reach[k]);
+    }
+  }
+  return box;
+}

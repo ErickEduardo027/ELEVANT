@@ -126,11 +126,14 @@ export const RECIPES = Object.freeze({
 //                   files?: [extra pinned paths the notices list, e.g. the LICENSE], donors?: [repos whose pinned
 //                   files it reads when it lacks them], objects? (only these objects, names or RegExps), offsetM?
 //                   ([x, y, z] in the app's frame, the group moved with its animations and, for the first source, its
-//                   lights), note? (the NOTICE's line about what the source gives) }; a source with neither set nor xml
-//                   only lends its files],
+//                   lights), placeM? ({ fromM, toM, scale: [sx, sy, sz] }: each point p of the group goes to toM +
+//                   scale ⊙ (p − fromM), before offsetM; lib/fgsource.mjs placeOf), note? (the NOTICE's line about what
+//                   the source gives) }; a source with neither set nor xml only lends its files],
 //       include?, exclude?, overrides? ([{ match, keep?, reason?, surface?, zone? }]), skin?, minSizeM?, … (lib/curate.mjs
 //                   and lib/classes.mjs),
 //       driverMap?, bake?, blades?, kinds?, staticCompression?, ride?, mergeSlides? (lib/parts.mjs),
+//       bakeAnimations?: [{ objects, property, value, why }] (lib/parts.mjs: one animation of those objects fixed at
+//                   that value, with its reason for the NOTICE),
 //       fixed?: { property: value } (values of FlightGear properties the walker and the parts read: switches,
 //                   variants),
 //       plugs? ([{ fromM, toM, deltaM, outerM }] fuselage plugs in metres from the model's nose: lib/plugs.mjs),
@@ -140,11 +143,29 @@ export const RECIPES = Object.freeze({
 //                   objectLights), families?: { light name: family } (lib/fglights.mjs), add?: [{ kind, pos, why }],
 //                   shift?: [{ kinds, nearM, byM, note }], remove?: [{ kinds, nearM, note }] },
 //       cabin?: { source: 'modelo' | 'tabla', doors? },
-//       strays? (lib/curate.mjs), scale? (the whole model, about its origin), poses?: { fillM } (lib/poses.mjs),
+//       strays? (lib/curate.mjs), scale? (the whole model, about its origin), resize?: [{ objects, except?, scale,
+//                   aboutM, note }] (the kept pieces whose names match, with the parts entirely theirs, scaled about
+//                   aboutM: build-aircraft-models.mjs resizeFgModel), poses?: { fillM, flapHingeM, envelopeMarginM,
+//                   fixedGear } (lib/poses.mjs; fixedGear: skids that never retract),
+//       pitchDeg?, pitchWhy? (build-aircraft-models.mjs pitchFgModel: the whole model turned about x, nose down
+//                   when negative, with its reason for the NOTICE),
 //       addAnimations? (lib/fgsource.mjs: animations the source lacks, each with its reason for the NOTICE),
+//       skipAnimations? ([{ object, why }] lib/fgsource.mjs: the animations of a left-out object taken off the stacks
+//                   of the kept ones they also move, each with its reason for the NOTICE),
 //       cuts?: [{ fromM, lengthM, wing }] (build-aircraft-models.mjs cutFgModel: slabs of fuselage taken out),
-//       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } },
+//       stretch?: { factor, why } (build-aircraft-models.mjs stretchFgModel: the airframe along its length, the
+//                   spinning parts whole),
+//       splits?: [{ match, as, box, why }] (lib/fgsource.mjs splitPieces: islands of objects made pieces of their own),
+//       rescale?: [{ file, label, factor, center, why }] (lib/fgsource.mjs rescalePieces: the pieces of some files),
+//       tessellate?: true (lib/polygon.mjs: the concave polygons cut by their ears, as OpenSceneGraph does; without
+//                   it they are fanned, as the types built before the PR 6),
+//       notes?: [sentences for the NOTICE's changes],
+//       openAo?: [names] (lib/levels.mjs: pieces that bake no occlusion),
+//       decalAo?: [names] (lib/levels.mjs: pieces that cast no occlusion on the skin they lie on),
+//       gear?: 'model' | 'app', budgets?: { l1?: { maxTriangles }, l2?: { maxTriangles } }, hero?: false (no l2
+//                   even above L1's budget, for a source barely over it: lib/levels.mjs buildLevels withHero),
 //     }
+//   A model's geometry may also be 3D Studio (.3ds) files, read as its .ac ones (lib/threeds.mjs).
 //   Every path is relative to its repository; every file read must be pinned (aircraft-sources.json).
 
 /** The repository each v1 folder of the sources stands for (the v1 paths above start with it). */
@@ -484,8 +505,872 @@ const CS100_NOSE_GEAR = Object.freeze([/^gearF/, 'wheelF', /^geardoorF\d$/]);
 const CS300_FUSELAGE = Object.freeze(['body', 'body.002', /^door[FR][LR]$/, 'apu.chrome', 'windows', 'fuselage',
   'fuselage.001']);
 
+// JMaverick16/Airbus_A330 (GPL-2.0-only by LICENSE:1-2): the A330 family of Josh Davidson (Octal450) and others, on
+// the exterior of TheOmegaHangar (Narendran Muraleedharan), released under GPL in FGMEMBERS/A330-200 and -300 (README),
+// which only stand for the provenance here (Modelos 3D v2, PR 6; models-src/v2/EVALUACION-v2.md, A332 and A333).
+const JMAVERICK_A330 = Object.freeze({
+  repo: 'JMaverick16/Airbus_A330',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Narendran Muraleedharan (TheOmegaHangar): el modelo exterior original (FGMEMBERS/A330-200 y A330-300, README)',
+    'Josh Davidson (Octal450): FDM y sistemas; Jonathan Redpath (legoboyvdlp), J Maverick 16, merspieler y Matthew '
+      + 'Maring (mattmaring): sistemas; Thorsten Herrmann (TH-555) y Andrea Vezzali (vezza): cabina (README.md)',
+  ],
+  upstream: 'geometría de TheOmegaHangar (Narendran Muraleedharan), publicada bajo la GPL en FGMEMBERS/A330-200 '
+    + '(README:9, «This aircraft has been recently released under GPL clauses») y FGMEMBERS/A330-300; las texturas cuyo '
+    + 'permiso estaba pendiente (README:9) no se usan: el modelo no lleva texturas',
+  files: ['LICENSE'],
+});
+// The provenance of the A330's geometry (only files: README and the GPLv2 text), as a source that lends nothing.
+const A330_PROVENANCE = Object.freeze({
+  A332: Object.freeze({
+    role: 'provenance', repo: 'FGMEMBERS/A330-200', licence: 'GPL-2.0-only',
+    licenceEvidence: { path: 'README', line: 9, quote: 'NOTE- <b>This aircraft has been recently released under GPL clauses.</b>' },
+    authors: ['Narendran Muraleedharan (TheOmegaHangar)'],
+    upstream: 'TheOmegaHangar (omega95-aircraft); solo procedencia: no aporta geometría',
+    files: ['COPYING', 'README'],
+  }),
+  A333: Object.freeze({
+    role: 'provenance', repo: 'FGMEMBERS/A330-300', licence: 'GPL-2.0-only',
+    licenceEvidence: { path: 'COPYING', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+    authors: ['Narendran Muraleedharan (TheOmegaHangar): «an extended version of the Airbus A330-200 series by '
+      + 'TheOmegaHangar» (README:1)'],
+    upstream: 'TheOmegaHangar (omega95-aircraft); solo procedencia: no aporta geometría',
+    files: ['COPYING', 'README'],
+  }),
+});
+
+// FGMEMBERS/A350XWB (GPL-2.0-or-later by README.md:7, «Released under GPL2+»): the A350-900 of Sbyx, Juuso Tapaninen
+// and others, with its own four-wheel bogies. A weak provenance the owner accepted on 2026-12-19 with a note in the
+// NOTICE: the GPL is the mirror's, the upstream has no licence and the .ac came from a forum archive (Modelos 3D v2,
+// PR 6; models-src/v2/EVALUACION-v2.md, A359, §6.1).
+const A350_PROVENANCE = 'procedencia débil aceptada por el dueño el 19 de diciembre de 2026: la GPL2+ la declaró el '
+  + 'espejo FGMEMBERS (IAHM-COL, que añadió COPYING el 21-abr-2015); el repositorio de origen, Sbyx13/A350XWB, no tiene '
+  + 'licencia; el .ac se sustituyó el 25-jun-2015 por uno de un archivo RAR del foro de FlightGear (commit f154531b6c) '
+  + 'y RenanMsV lo reexportó en 2017; Juuso Tapaninen declaró CC-BY-NC su obra de 2014 en otro repositorio, pero aquí '
+  + 'no hay ninguna declaración CC ni commits suyos en el .ac (models-src/v2/EVALUACION-v2.md, A359 y §6.1)';
+const FGMEMBERS_A350 = Object.freeze({
+  repo: 'FGMEMBERS/A350XWB',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: { path: 'README.md', line: 7, quote: '* Released under GPL2+' },
+  licenceNote: A350_PROVENANCE,
+  authors: [
+    'Brendan O\'Gara (Sbyx), Juuso Tapaninen (jormapaappa1235) y otros (README.md: «By Sbyx, Jormappapa and other»)',
+    'Chris Leung (ACJZA), Chris Andrews (DARK-L) y Joshua Davidson (it0uchpods/411): colaboradores',
+    'RenanMsV: reexportación del .ac (2017)',
+  ],
+  upstream: 'Sbyx13/A350XWB (sin licencia); la GPL2+ la declara el espejo FGMEMBERS (IAHM-COL, 2015); el .ac se '
+    + 'reexportó en 2017 desde un archivo RAR del foro: procedencia débil, aceptada por AVIAM el 19-dic-2026 con esta '
+    + 'nota',
+  files: ['COPYING', 'README.md'],
+});
+
+// The A330-900's sharklets (Modelos 3D v2, PR 6): the A350-900's winglets (winglet.left and winglet.right of
+// A350XWB-900.ac) fitted onto the A330-300's wingtips, as models-src/v2/EVALUACION-v2.md (A339) proposes. Measured in
+// the app's frame of each source as walked (the A330's wing in its static droop): the A350's winglet root, a chord of
+// 2.15 m from y −9.17 to −11.32 m at x ±29.93 m and z 3.72 m, goes onto the A330's tip, a chord of 1.89 m from y
+// −13.17 to −15.06 m at x ±29.03 m and z 0.43 m (scaled × 0.879 along the chord); outward and upward × 1.09, so its
+// 2.44 m reach out to the tip makes the 64 m span of types.js once the model is fitted to its length (× 1.0097). The
+// shape and size of the A330neo's real sharklet are estimated.
+const A339_SHARKLETS = Object.freeze([-1, 1].map(side => Object.freeze({
+  role: 'donor', set: 'A350XWB-900-set.xml', ...FGMEMBERS_A350,
+  objects: [side < 0 ? 'winglet.left' : 'winglet.right'],
+  placeM: { fromM: [side * 29.93, -9.17, 3.72], toM: [side * 29.03, -13.17, 0.43], scale: [1.09, 0.879, 1.09] },
+  note: `Del A350-900 (A350XWB-900.ac) se toma el winglet ${side < 0 ? 'izquierdo' : 'derecho'} como sharklet del `
+    + 'A330-900, ajustado a la punta del ala del A330-300: su raíz, de 2,15 m de cuerda, se lleva a la de 1,89 m de la '
+    + 'punta (× 0,879 a lo largo de la cuerda) y se agranda × 1,09 hacia fuera y hacia arriba para los 64 m de '
+    + 'envergadura (forma y tamaño estimados).',
+})));
+
+// FGMEMBERS/A380 (GPL-2.0-or-later by A380-set.xml:409, «released under GPL as part of the FlightGear.org project»,
+// GPL without a version and the GPLv2 text in COPYING: version 2 or, by its § 9, any later): the A380 of FGData, by
+// Ampere K., Innis Cunningham, Fahim Dalvi, Scott Hamilton and others, not the A380-omega, which has CC-BY-NC-3.0
+// contributions (Modelos 3D v2, PR 6; models-src/v2/EVALUACION-v2.md, A388). Its tail plane, pylons, belly fairing and
+// engines are .3ds files (lib/threeds.mjs).
+const FGMEMBERS_A380 = Object.freeze({
+  repo: 'FGMEMBERS/A380',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: {
+    path: 'A380-set.xml', line: 409,
+    quote: 'The A380 Aircraft is released under GPL as part of the FlightGear.org project.',
+  },
+  licenceNote: '«GPL» sin versión, con el texto de la GPLv2 en COPYING: por su § 9, la versión 2 o cualquier posterior',
+  authors: [
+    'Ampere K. (Ampere.K), Innis Cunningham (fuselaje, 2008), Fahim Dalvi y Scott Hamilton (A380-set.xml: '
+      + '«Ampere.K, I.Cunningham, F.Dalvi, S.Hamilton, et al»)',
+    'Gijs de Rooy (ala, 2010), Curtis Olson (revisión inicial, 2005) y d-laser (posiciones de puertas, 2015)',
+  ],
+  upstream: 'el A380 de FGData (FlightGear.org, 2005-2013); no es el A380-omega, que tiene aportes CC-BY-NC-3.0 y no se '
+    + 'usa',
+  files: ['COPYING'],
+});
+
+// What the A330-200 and -300 of JMaverick16 share (the Rolls-Royce Trent 772B-60 variant, A330-243 and -343).
+const A330_RECIPE = Object.freeze({
+  // The radome's bulkhead (noseradio) and two chrome plates of the cockpit (Chrome.001wi), unseen from outside, and the
+  // Pratt & Whitney nacelle's inner skin that trent772b-60.ac keeps inside the Rolls-Royce one (pw.nacelle0_).
+  exclude: ['noseradio', { material: 'Chrome.001wi' }, /^pw\./],
+  driverMap: {
+    // The slats (float[11], 0–1) and the four cascade doors of each Trent reverser (float[2] left, float[3] right, 0–1
+    // to ±40°) through the multiplayer properties A330-main.xml fills.
+    'sim/multiplay/generic/float[11]': 'flap',
+    'sim/multiplay/generic/float[2]': 'reverser',
+    'sim/multiplay/generic/float[3]': 'reverser',
+    // The six spoilers of each wing in degrees: 50° fully deployed (the A330's ground spoilers).
+    'fdm/jsbsim/hydraulics/spoiler-*/final-deg': { driver: 'spoiler', input: [0, 50] },
+  },
+  overrides: [
+    // «inner» reads as an inside (dark): the inner flaps, their supports and the inner ailerons are skin.
+    { match: /^(flap\.inner(\.support)?[01]|aileron\.inner[01])$/, surface: 'paint', zone: 'controlSurface' },
+    // The doors over the main gear's legs, in the wing root's underside.
+    { match: /^(Left|Right)GearRodDoor$/, surface: 'paint', zone: 'belly' },
+    // The rudder reaches below the crown, where a control surface takes the fuselage's colour: it is the fin's, whole.
+    { match: 'rudder', zone: 'fin' },
+  ],
+  // The nose gear carries two lamps A330-243-main.xml names «Nosegear landing light»: the first is the taxi light (its
+  // XML is taxilight.xml), the second the take-off light.
+  lights: { families: { 'Nosegear landing light ALS': 'taxi' } },
+  // The main gear's two belly doors close a bay 6.9 m wide and 4.2 m long in the belly fairing: the pose check closes
+  // holes up to 4.4 m across (the gap between the fuselage and a nacelle, over 5 m, stays open). The flaps are Fowler
+  // flaps: A330-243-main.xml slides them aft 0.45 m (inner) and 0.58 m (outer) before they turn, so at full flap they
+  // end up to 0.53 m farther from their hinge line than at rest.
+  poses: { fillM: 2.2, flapHingeM: 0.6 },
+  // The model measures 58.36 m (−0.78 %): scaled alike to the 58.82 m of types.js.
+  fit: 'length',
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
+// franck-vmd/Boeing-777-Flightgear (GPL-2.0-only by LICENSE:1-2): the 777-VMD of Franck VMD, rebuilt from the
+// FGAddon 777 of Syd Adams and others (777-VMD/AUTHORS), the source the owner chose on 2026-12-16 (the FGMEMBERS copy
+// has no licence file). Evaluated in models-src/v2/EVALUACION-v2.md (B772, B77W).
+const FRANCK_777 = Object.freeze({
+  repo: 'franck-vmd/Boeing-777-Flightgear',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)',
+    'Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin '
+      + 'Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)',
+  ],
+  upstream: 'el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de '
+    + 'licencia, esta sí (GPL-2.0)',
+  files: ['LICENSE', 'README.md', '777-VMD/AUTHORS'],
+});
+
+// IskenderWang/787-family (GPL-2.0-only by LICENSE:1-2): the 787 family of FlightGear, from the FGAddon 787-8 of
+// Omega95 and others with the 3D of Joshua W; the 787-9 by Jonathan Redpath and MSA-S23 (Authors.md). Evaluated in
+// models-src/v2/EVALUACION-v2.md (B788, B789).
+const ISKENDERWANG_787 = Object.freeze({
+  repo: 'IskenderWang/787-family',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán y Naviat: mantenedores (Authors.md)',
+    'Joshua W: modelo del 787-8 original; Thomas Albrecht (radi): flexión del ala y luces ALS; Omega95, Redneck y otros: '
+      + 'cabina, FDM y sistemas (Authors.md)',
+    'MSA-S23 y Jonathan Redpath: 3D del 787-9 y el 787-10 (Authors.md)',
+  ],
+  upstream: 'el 787-8 de FGAddon (README); el 787-9 de Jonathan Redpath venía de legoboyvdlp/787-9, que hoy da 404: su '
+    + 'autoría consta solo en Authors.md',
+  files: ['LICENSE', 'README', 'README.md', 'Authors.md'],
+});
+
+// The elevators and the rudder take the stabiliser's and the fin's paint whole: as control surfaces, what lies within
+// the fuselage's width or under its crown came out in the body's colour (a red elevator root, a white rudder foot).
+const BOEING_TAIL_OVERRIDES = Object.freeze([
+  { match: /^([lr]stab|[lr]helevator|[LR]Helevator|elevator_(left|right))$/, zone: 'stabiliser' },
+  { match: /^(rudder|LRudder|Rudder)$/, zone: 'fin' },
+]);
+
+// What the 787-8 and the 787-9 of IskenderWang share (787-8-GEnx.xml and 787-9-GEnx.xml: one airframe each, the same
+// GEnx-1B nacelles, gear, lights and animation-common.xml).
+const B787_RECIPE = Object.freeze({
+  // The GEnx's inner stages (lhfans and rhfans, 75 600 △ each, unseen inside the nacelles, as the evaluation says) and
+  // the fans' blurred discs FlightGear shows above 25 % N1 (eng1fan1, eng2fan1).
+  exclude: ['lhfans', 'rhfans', /^eng[12]fan1$/],
+  tessellate: true,
+  overrides: [
+    ...BOEING_TAIL_OVERRIDES,
+    // The nacelles' cowls (no1enge, no2enge) are named for nothing the zones read and their lips («front») only for
+    // their place: the wing's grey split each nacelle in two.
+    { match: /^no[12]enge$/, zone: 'engine' },
+    { match: 'front', surface: 'metal', zone: 'engine' },
+  ],
+  // The cabin windows are panes laid over a skin without holes: its vertices under them came out black, and the smear
+  // ran to the next window or the door.
+  decalAo: ['windows-bright'],
+  // Parked: the main struts 0.32 compressed (1.2 m of travel: 0.38 m up) and the nose's not, which brings the main
+  // wheels level with the nose wheel's; as modelled, unloaded, the nose wheel hung 0.64 m over the ground.
+  staticCompression: 0.32,
+  bake: { 'gear/gear[0]/compression-norm': 0 },
+  notes: ['La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,38 m, con '
+    + 'todas las ruedas en el suelo.'],
+  // The ram air turbine stays stowed (RAT.xml shows it by this switch): it hung under the belly of every aircraft.
+  fixed: { '/controls/electric/ram-air-turbine': false },
+  // FlightGear hangs each bogie 20° toes up in the air and levels it with the first 0.15 of the strut's compression.
+  // The app shows the gear down mostly on the ground, so the bogie is level all the way: this turn held at its end,
+  // against the compression's own 20°.
+  bakeAnimations: [1, 2].map(gear => ({
+    objects: [gear === 1 ? 'LeftGearBaseRod' : 'RightGearBaseRod'], property: `gear/gear[${gear}]/position-norm`, value: 1,
+    why: `el bogie ${gear === 1 ? 'izquierdo' : 'derecho'} (${gear === 1 ? 'LeftGearBaseRod' : 'RightGearBaseRod'}) va `
+      + 'nivelado: FlightGear lo cuelga 20° en vuelo y lo nivela al comprimirse el amortiguador, como en plataforma',
+  })),
+  poses: {
+    // The main gear bays are a hole in the belly about 5 m wide, under doors that close at both ends of the travel:
+    // the gear check closes holes up to 5.2 m.
+    fillM: 2.6,
+    // The nose gear's forward doors, shut, sit 16 cm under the skin line in the source (0.01 m past the margin).
+    envelopeMarginM: 0.17,
+  },
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
+// The 787's lights: the light XMLs and, by name, the lenses of the AC3D model. `logoY`: where the type's logolts lens
+// sits along the fuselage (its stabiliser is 2.5 m further aft on the 787-9).
+function b787Lights(logoY) {
+  return {
+    // The tail, strobe and turn-off lights are lenses of the AC3D model the light XMLs do not place.
+    objects: { tlight: 'nav-tail', 'lights.001': 'strobe-tail', lhturnoffl: 'turnoff-left', rhturnoffl: 'turnoff-right' },
+    // The logo and wing lights are one lens object for both sides (logolts on the stabiliser, 9.4 m across; winglts on
+    // the fuselage, 5.8 m across): a light at each end.
+    add: [-1, 1].flatMap(side => [
+      { kind: side < 0 ? 'logo-left' : 'logo-right', pos: [side * 4.6, logoY, 2.63],
+        why: `en el extremo ${side < 0 ? 'izquierdo' : 'derecho'} de logolts, la lente de las luces del logotipo sobre el `
+          + 'estabilizador, un solo objeto para los dos lados' },
+      { kind: side < 0 ? 'wing-left' : 'wing-right', pos: [side * 2.8, 8.98, 1.26],
+        why: `en el extremo ${side < 0 ? 'izquierdo' : 'derecho'} de winglts, la lente de las luces de inspección del `
+          + 'ala en el fuselaje, un solo objeto para los dos lados' },
+    ]),
+  };
+}
+
+// Gijsrooy/747-400 (GPL-2.0-only by COPYING:1-2): the 747-400 of Gijs de Rooy, the author's own repository (the
+// FGMEMBERS/747-400 mirror has the same mesh). Low detail: the only GPL 747-400 on GitHub. Evaluated in
+// models-src/v2/EVALUACION-v2.md (B744).
+const GIJSROOY_747 = Object.freeze({
+  repo: 'Gijsrooy/747-400',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'COPYING', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'Gijs de Rooy: desarrollador principal y modelo 3D (747-400-set.xml)',
+    'Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), Ivan Ngeow, Alexander Barrett y Ron Jensen: sistemas, '
+      + 'FDM y otros aportes (747-400-set.xml)',
+  ],
+  upstream: 'el repositorio del autor; el espejo FGMEMBERS/747-400 (887ff47) tiene la misma geometría',
+  files: ['COPYING', 'README.md'],
+});
+
+// What the 777-200 and the 777-300ER of franck-vmd share (777-200-v2.xml and 777-300ER-v2.xml are the same model
+// with their own fuselage, doors and wingtips): the curation, the classes, the drivers, the rides and the bogies.
+const B777_RECIPE = Object.freeze({
+  // The cabin (walls, floor, partitions, curtains, rest areas and their lamps), seen only through the windows; the
+  // nacelles' internal piping (LHEngChrome1.001, 107 448 △ unseen inside both nacelles, as the evaluation says); the
+  // reversers' blocker doors (clapet*: one mesh per engine side that FlightGear turns into a ring of seven, inside the
+  // duct).
+  exclude: [
+    /^(mur(\.001)?|cloison|plancher|plancher eclairage|repos|rideau|porterepos|portecloison\d|sortiewclumiere)$/,
+    'window mix interieur', 'LHEngChrome1.001', /^clapet/,
+    // The lights' billboards (the flashes and halos FlightGear shows when a light is on) and the floodlights' quads
+    // (spot ext, over the whole airframe): effects, not geometry. Their objects place the lights (lights.objects).
+    /^(Beacon0[12]|Strobe0[1-3]|redflash|greenflash|whiteflash[12]?)$/, 'spot ext',
+    // More of them: the glow on the forward belly by night (a glass band 13 m long over the skin) and the diamonds of
+    // the navigation lights, 1.3 m across the wingtips.
+    /^Fuselagelumiere-[lr]$/, 'rednav', 'greennav',
+    // What the 777-300ER keeps of its cabin under other names: the ceiling, its placards and exit signs, door lamps.
+    /^(plafond|placar|sortiewc|lumiere auto porte( eteint)?)$/,
+    // The windscreen's two front panes, facing in: the whole windscreen is closed (b777Windscreen).
+    'wiperglace',
+  ],
+  // The skin is one ring per panel run round its windows: fanned, it covered them.
+  tessellate: true,
+  overrides: [
+    ...BOEING_TAIL_OVERRIDES,
+    // The nacelles' skin (AFR7, a livery sheet), which its name («chrome») would make metal.
+    { match: 'LHEngChrome1', surface: 'paint', zone: 'engine' },
+    // The fan cowls between the reversers and the lip (moteur1 to 4), named for nothing the zones read: the wing's grey
+    // split each nacelle in two.
+    { match: /^moteur[1-4]$/, zone: 'engine' },
+  ],
+  // The fans and the spinners (Inlets) turn with engines/engine[n]/rpm: fans, not propellers.
+  kinds: { Lfan: 'fan', Rfan: 'fan', LInlets: 'fan', RInlets: 'fan' },
+  driverMap: {
+    // The reversers' translating sleeves (Reversers*, 0.7 m aft) by the multiplayer aliases of reverser-norm.
+    'sim/multiplay/generic/float[6]': 'reverser',
+    'sim/multiplay/generic/float[76]': 'reverser',
+    // The spoilers in degrees (/fcs/spoilers/*-final-deg): 45° fully deployed, as estimated (the FCS is not pinned).
+    'sim/multiplay/generic/float[50]': { driver: 'spoiler', input: [0, 45] },
+    'sim/multiplay/generic/float[51]': { driver: 'spoiler', input: [0, 45] },
+    'sim/multiplay/generic/float[60]': { driver: 'spoiler', input: [0, 45] },
+    'sim/multiplay/generic/float[61]': { driver: 'spoiler', input: [0, 45] },
+  },
+  // The main struts' compression in metres (LHstrut, RHstrut), parked: the main wheels level with the nose wheel's, which
+  // hung 0.15 m over the ground.
+  bake: { 'sim/multiplay/generic/float[1]': 0.15, 'sim/multiplay/generic/float[2]': 0.15 },
+  notes: ['La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,15 m, con '
+    + 'todas las ruedas en el suelo.'],
+  // The main gear's side braces fold up along the leg in FlightGear by four nested turns under the leg's own three:
+  // more steps than a chain holds. Each rides its lock brace (Llockbrace and Llockbrace.001 on the left), which folds
+  // with the leg, so with the gear up they lie in the bay.
+  ride: Object.fromEntries(['L', 'R'].flatMap(side => ['lbrace', 'lbrace1', 'lockbrace1']
+    .flatMap(name => [[`${side}${name}`, `${side}lockbrace`], [`${side}${name}.001`, `${side}lockbrace.001`]]))),
+  // FlightGear tilts each six-wheel bogie 18° for the retraction (LHaxle, gear/gear[1]: -18° below 0.95) and levels it
+  // again in the air by an expression of the struts' compression (-19°), which the parts do not evaluate: left alone
+  // the bogie would retract tilted and its forward wheels would hang 0.5 m out of the bay. It is held level.
+  bakeAnimations: [1, 2].map(gear => ({
+    objects: [gear === 1 ? 'LHaxle' : 'RHaxle'], property: `gear/gear[${gear}]/position-norm`, value: 1,
+    why: `el bogie ${gear === 1 ? 'izquierdo' : 'derecho'} (${gear === 1 ? 'LHaxle' : 'RHaxle'}) se recoge nivelado: `
+      + 'FlightGear lo inclina 18° para recogerlo (gear/gear[' + gear + ']/position-norm por debajo de 0,95) y lo '
+      + 'vuelve a nivelar con una expresión de la compresión de los amortiguadores que la tubería no evalúa',
+  })),
+  poses: {
+    // The main gear bays are a hole in the belly about 5 m wide (the bogie, 3 m long, under doors that close only part
+    // of it): the gear check closes holes up to 5.2 m.
+    fillM: 2.6,
+    // The flaps are Fowler flaps: FlightGear moves them up to 0.6 m aft and 1.4 m on their tracks before it turns them
+    // about a fixed hinge line, so at full flap they end up to 1.17 m farther from it than at rest.
+    flapHingeM: 1.2,
+  },
+  // The sources measure 1.1 % (777-200) and 1.2 % (777-300ER) longer than types.js: scaled alike to its length.
+  fit: 'length',
+  lights: {
+    // The compositor lights of Lights/light-200.xml (light-300.xml), named for their place: the centre landing light
+    // and the taxi light under the nose, the wing-root landing lights, the runway turn-off lights, the wing and the logo
+    // lights.
+    families: {
+      'CTRLND.spot': 'landing', 'CTRLND.spot2': 'taxi', 'LHLND.spot': 'landing', 'RHLND.spot': 'landing',
+      'Run.spotL': 'turnoff', 'Run.spotR': 'turnoff', WingL: 'wing', WingR: 'wing', TailL: 'logo', TailR: 'logo',
+    },
+    // The navigation, strobe and beacon lights are billboards and lenses of the AC3D model, switched by selects.
+    objects: {
+      rednav: 'nav-left', greennav: 'nav-right', rlight: 'nav-tail', Strobe02: 'strobe-left', Strobe01: 'strobe-right',
+      Strobe03: 'strobe-tail', Beacon02: 'beacon-bottom',
+    },
+  },
+  gear: 'model',
+  cabin: { source: 'tabla' },
+});
+
+// The compositor's spots light the airframe from the air (the logo ones 4 m over the stabiliser, the landing ones 5.6 m
+// ahead of the wing, the wing ones 0.4 m under it), and the 777-300ER's top beacon billboard sits in its cabin: as
+// lamps they floated. Each goes on the airframe. `aftM`: how much further aft the type's stabiliser is.
+const b777Lights = (landingModelM, aftM) => ({
+  ...B777_RECIPE.lights,
+  remove: [b777LandingLightsModel(landingModelM)],
+  drop: ['logo-left', 'logo-right', 'landing-left', 'landing-right', 'wing-left', 'wing-right'],
+  add: [
+    { kind: 'beacon-top', pos: [0, 6.116, 3.15], why: 'en su lente (redlight), sobre el lomo' },
+    ...[-1, 1].flatMap(side => {
+      const where = side < 0 ? 'izquierda' : 'derecha';
+      return [
+        { kind: side < 0 ? 'logo-left' : 'logo-right', pos: [side * 5, -32.5 - aftM, 1.81],
+          why: `la luz ${where} del logotipo sobre el estabilizador: Lights/light-*.xml pone su foco 4 m en el aire` },
+        { kind: side < 0 ? 'landing-left' : 'landing-right', pos: [side * 4.1, 3.24, -1.45],
+          why: `la luz ${where} de aterrizaje en la raíz del ala: su foco está 5,6 m por delante, en el aire` },
+        { kind: side < 0 ? 'wing-left' : 'wing-right', pos: [side * 3.75, 3.45, -1.5],
+          why: `la luz ${where} de inspección del ala en su lente (WingsLight): su foco está 0,4 m bajo el ala` },
+      ];
+    }),
+  ],
+});
+
+// The 777's windscreen is one hole of its skin, from one side of the flight deck to the other behind its posts: the
+// source closes only its two front panes (wiperglace), so through the side ones the far side of the skin showed, in the
+// livery's colour. `noseM`: how much further forward the type's nose is.
+const b777Windscreen = noseM => [{
+  object: 'Fuselage', material: 'AFR1', count: 1, name: 'cockpit.windshield', band: true, insetM: 0.03,
+  box: { min: [-2, 22 + noseM, 0.2], max: [2, 24.2 + noseM, 1.2] },
+  note: 'Cerradas con vidrio las ventanas de la cabina de mando, que en la fuente son un solo hueco de la piel tras sus '
+    + 'montantes (solo trae los dos cristales de delante, wiperglace, que se quitan)',
+}];
+
+// The sub-model that holds the compositor lights (LandingLights, Lights/light-200.xml at the model's origin) reads as a
+// landing light of its own at the origin, nearM in the model's final metres: it goes.
+const b777LandingLightsModel = nearM => ({
+  kinds: ['landing-nose'], nearM,
+  note: 'Quitada la luz de aterrizaje que el submodelo LandingLights (el que trae las luces de Lights/light-*.xml) dejaba '
+    + 'en el origen del modelo, donde no hay ninguna',
+});
+
+// c172p-team/c172p (GPL-2.0-only by LICENSE:1-2): the Cessna 172P of David Megginson and the c172p team, whose
+// propeller comes from Syd Adams' and Heiko Schulz's c182s (Thanks:9, «GNU GPL V2.0»). Evaluated in
+// models-src/v2/EVALUACION-v2.md (C172).
+const C172P_TEAM = Object.freeze({
+  repo: 'c172p-team/c172p',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'LICENSE', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  authors: [
+    'David Megginson: el modelo original',
+    'Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, '
+      + 'Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp), Jonathan Schellhase (dg-505), Tuomas Kuosmanen '
+      + '(tigert), Anders Gidenstam (AndersG), Waldo Kitty (wkitty42), algefaen, Horacio, D-ECHO, Jarl Arntzen '
+      + '(jarlarntzen), Benedikt Hallinger, Sascha Reißner y Josh Davidson: equipo c172p (c172p-set.xml)',
+    'Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)',
+  ],
+  upstream: 'la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)',
+  files: ['LICENSE', 'README.md', 'Thanks'],
+});
+
+// FGMEMBERS/KingAir-350 (GPL-2.0-or-later by README.md:6 and 18-21): the Super King Air 350 of JWocky and others, in
+// alpha (KingAir-350-set.xml:22). Evaluated in models-src/v2/EVALUACION-v2.md (B350).
+const FGMEMBERS_KINGAIR = Object.freeze({
+  repo: 'FGMEMBERS/KingAir-350',
+  licence: 'GPL-2.0-or-later',
+  licenceEvidence: {
+    path: 'README.md', line: 18,
+    quote: 'This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General '
+      + 'Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your '
+      + 'option) any later version.',
+  },
+  authors: [
+    'JWocky, it0uchpods, IAHM-COL, SM y GabrielYV (KingAir-350-set.xml)',
+    'D-ECHO, Lesbof y Bomber (README.md, 2016-2017)',
+  ],
+  upstream: 'ninguna fuera de este repositorio; el modelo está en estado alfa (KingAir-350-set.xml, línea 22: «Alpha»): '
+    + 'flaps de 18 triángulos y puertas sin animar',
+  files: ['COPYING', 'README.md'],
+});
+
+// FGMEMBERS/GulfstreamG550 (GPL-2.0-only by COPYING:1-2): the G550 of xsaint (2009), first shipped by UnitedFreeWorld
+// (Readme_First.txt:7-8); the GPL rests on FGMEMBERS' COPYING, a weak provenance the owner accepted on 2026-12-16. It
+// stands for the Gulfstream V (GLF5), of the same airframe. Evaluated in models-src/v2/EVALUACION-v2.md (GLF5).
+const FGMEMBERS_G550 = Object.freeze({
+  repo: 'FGMEMBERS/GulfstreamG550',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'COPYING', line: 1, quote: 'GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991' },
+  licenceNote: 'procedencia débil aceptada por el dueño el 16 de diciembre de 2026: el autor (xsaint, 2009; '
+    + '`GulfstreamG550-set.xml`, línea 11) lo publicó primero en UnitedFreeWorld (`Readme_First.txt`, líneas 7-8) sin '
+    + 'licencia escrita, y la GPL descansa en el `COPYING` del espejo de FGMEMBERS',
+  authors: ['xsaint (2009): el G550 (GulfstreamG550-set.xml, Readme_First.txt)'],
+  upstream: 'xsaint (2009), distribuido primero en UnitedFreeWorld (Readme_First.txt:7-8); la GPL descansa en el COPYING '
+    + 'de FGMEMBERS',
+  files: ['COPYING', 'README.md', 'Readme_First.txt'],
+});
+
+// FGMEMBERS/AS350 (GPL-2.0-only by AS350-set.xml:8 and COPYING:1-2): the AS350 «Squirrel» of StuartC and FGUK, with
+// Maik Justus' FDM. The «or later» of AS350-passenger-set.xml:6-7 covers only that file, which is not used. Evaluated
+// in models-src/v2/EVALUACION-v2.md (AS50).
+const FGMEMBERS_AS350 = Object.freeze({
+  repo: 'FGMEMBERS/AS350',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: { path: 'AS350-set.xml', line: 8, quote: '<license>GPL v2</license>' },
+  authors: ['StuartC: modelo 3D', 'Maik Justus: FDM', 'FGUK (fguk.eu)'],
+  upstream: 'FGUK (README.md:4)',
+  files: ['COPYING', 'README.md'],
+});
+
+// FGMEMBERS/ec135 (GPL-2.0-only by README.txt:3 and ec135p2-set.xml:23): the EC135 P2 of Heiko Schulz. Evaluated in
+// models-src/v2/EVALUACION-v2.md (EC35).
+const FGMEMBERS_EC135 = Object.freeze({
+  repo: 'FGMEMBERS/ec135',
+  licence: 'GPL-2.0-only',
+  licenceEvidence: {
+    path: 'README.txt', line: 3,
+    quote: 'This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2.',
+  },
+  authors: [
+    'Heiko Schulz: autor principal y del modelo 3D', 'Maik Justus: FDM', 'Melchior Franz: Nasal',
+    'Oliver Thurau: partículas', 'sanni: animación del piloto', 'f-sig: instrumentos', 'Sebastian Dietrich: GTX330',
+  ],
+  upstream: 'el EC135 de Heiko Schulz (README.txt:19)',
+  files: ['LICENSE', 'README.txt'],
+});
+
 /** The FlightGear recipes v2, by type (the other types are built from their v1 sources). */
 export const FG_RECIPES = Object.freeze({
+  B772: {
+    name: 'Boeing 777-200',
+    sources: [{ role: 'model', set: '777-VMD/777-200-v2-set.xml', ...FRANCK_777 }],
+    ...B777_RECIPE,
+    panes: b777Windscreen(0),
+    lights: b777Lights([0.01, 6.77, 5.69], 0),
+  },
+  B77W: {
+    name: 'Boeing 777-300ER',
+    sources: [{ role: 'model', set: '777-VMD/777-300ER-v2-set.xml', ...FRANCK_777 }],
+    ...B777_RECIPE,
+    panes: b777Windscreen(5.35),
+    lights: b777Lights([0, 6.57, 5.67], 4.95),
+    namePlace: { y0M: 4.58, why: 'entre las puertas 2 y 3 en vez de sobre la puerta 3, que cortaba las letras' },
+  },
+  B788: {
+    name: 'Boeing 787-8',
+    sources: [{ role: 'model', set: '787-8-GEnx-set.xml', ...ISKENDERWANG_787 }],
+    ...B787_RECIPE,
+    lights: b787Lights(-26.53),
+  },
+  B789: {
+    name: 'Boeing 787-9',
+    sources: [{ role: 'model', set: '787-9-GEnx-set.xml', ...ISKENDERWANG_787 }],
+    ...B787_RECIPE,
+    lights: b787Lights(-29.06),
+  },
+  B744: {
+    name: 'Boeing 747-400',
+    sources: [{ role: 'model', set: '747-400-set.xml', ...GIJSROOY_747 }],
+    // The material of the body and wing gear reads as paint (red wheels in a red livery): the wheels are tyres, the
+    // legs, struts and braces gear metal; their doors stay paint.
+    overrides: [
+      { match: /^[bw]lg\.[lr][fr]$/, surface: 'tyre', zone: 'belly' },
+      { match: /^([bw]lg_(left|right)_(main|poly\d|strut\d|lower|upper|support)(_\d)?|Mesh(6|8|20|22|25))$/, surface: 'gear',
+        zone: 'belly' },
+      // Their name («inner») reads as the inside of something: black flaps on a grey wing.
+      // The inner ailerons and the wing gear's inner doors, too.
+      { match: /^flap_(left|right)_inner\./, surface: 'paint' },
+      { match: /^aileron_(left|right)_inner/, surface: 'paint' },
+      { match: /^wlg_inner_door\.(left|right)$/, surface: 'paint', zone: 'belly' },
+      ...BOEING_TAIL_OVERRIDES,
+    ],
+    // The six cockpit windows are holes of the skin with no glass: the inside of its far side showed through, white.
+    panes: [{
+      object: 'fuselage', material: 'DefaultWhite.014', count: 6, name: 'cockpit.windshield',
+      box: { min: [-1.7, 23, 3.3], max: [1.7, 25.5, 4.1] },
+      note: 'Cerradas con vidrio las seis ventanas de la cabina de mando, que en la fuente son agujeros de la piel',
+    }],
+    tessellate: true,
+    // Parked: the nose strut compressed 0.47 m, so the sixteen main wheels stand on the ground with the nose's.
+    bake: { 'gear/gear[0]/compression-ft': 1.567 },
+    notes: ['La pose de reposo es la del avión estacionado: el amortiguador de morro comprimido 0,47 m, con todas las '
+      + 'ruedas en el suelo.'],
+    // The fin and the rudder have 67 triangles, their feet inside the fuselage: the occlusion baked there blackened
+    // them halfway up.
+    openAo: ['vstab', 'rudder'],
+    driverMap: {
+      // The twelve spoiler panels in degrees (the JSBSim FCS is not pinned): 45° fully deployed, as estimated.
+      'fdm/jsbsim/fcs/spoiler/pos-deg': { driver: 'spoiler', input: [0, 45] },
+      'fdm/jsbsim/fcs/spoiler[*]/pos-deg': { driver: 'spoiler', input: [0, 45] },
+    },
+    poses: {
+      // The body and wing gear bays are holes in the belly wider than the default 2 m the check closes.
+      fillM: 2.6,
+      // A low-detail model: folded, the wing gear's side braces and the body gear's top reach 26 cm through the skin of
+      // the wing root and the belly (0.11 m past the default margin).
+      envelopeMarginM: 0.27,
+      // Triple-slotted Fowler flaps: they run aft along their tracks, up to 1.8 m, before they turn.
+      flapHingeM: 1.9,
+    },
+    // The source measures 0.4 % longer and 1.5 % wider than types.js: scaled to its length.
+    fit: 'length',
+    lights: {
+      // Every light XML of the source (Lights/*.xml) carries a copy of one Rembrandt light, LightNavStbd: on the strobes
+      // and the beacons it reads as a navigation light. And the logo XML is one, unturned, for both sides of the
+      // stabiliser: on the left it shines outboard, away from the fin.
+      remove: [
+        ...[[32.07, -12.88, 6.48], [-32.07, -12.88, 6.48], [0, -32.85, 7.67], [0, 11.23, 1.95], [0, 21.34, 10.26]]
+          .map(nearM => ({ kinds: ['nav-left', 'nav-right'], nearM,
+            note: 'Quitada la copia de la luz de navegación LightNavStbd que la fuente pone en cada estroboscópica y '
+              + 'cada baliza (Lights/strobe.xml y Lights/beacon.xml)' })),
+      ],
+      shift: [
+        { kinds: ['beacon-top'], nearM: [0, 21.34, 10.26], byM: [0, 0, -0.3],
+          note: 'La baliza superior, que 747-400.xml deja 0,3 m sobre la piel, se lleva a ella' },
+        { kinds: ['beacon-bottom'], nearM: [0, 11.23, 1.95], byM: [0, 0, 0.42],
+          note: 'La baliza inferior, que 747-400.xml deja 0,5 m bajo la piel, se lleva a ella' },
+      ],
+      // The XML's left logo light (re-added below, towards the fin).
+      drop: ['logo-left'],
+      // The light-cone.xml sub-models (landing, taxi and turn-off lights) give no light the pipeline reads: placed at
+      // their <offsets> in 747-400.xml.
+      add: [
+        { kind: 'logo-left', pos: [-8.72, -36.94, 3.61],
+          why: 'luz izquierda del logotipo en su sitio de 747-400.xml, hacia la deriva: Lights/light-logo.xml, '
+            + 'el mismo a los dos lados sin girar, la apuntaba hacia fuera' },
+        ...[['Outbd', 6, 6.5], ['Inbd', 4.9, 7.5]].flatMap(([where, x, y]) => [-1, 1].map(side => ({
+          kind: side < 0 ? 'landing-left' : 'landing-right', pos: [side * x, y, -1],
+          why: `luz de aterrizaje LandingLight.${where}.${side < 0 ? 'Left' : 'Right'} de 747-400.xml (Lights/light-cone.xml)`,
+        }))),
+        { kind: 'taxi', pos: [0, 21.995, -2.65],
+          why: 'las dos luces de rodaje LandingLight.Taxi de 747-400.xml, a 0,22 m del eje, como una' },
+        ...[-1, 1].map(side => ({
+          kind: side < 0 ? 'turnoff-left' : 'turnoff-right', pos: [side * 0.19, 22.349, -3.221],
+          why: `luz de viraje LandingLight.Turnoff.${side < 0 ? 'Left' : 'Right'} de 747-400.xml`,
+        })),
+      ],
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  EC35: {
+    name: 'Airbus Helicopters H135 (EC135)',
+    sources: [{ role: 'model', set: 'ec135p2-set.xml', ...FGMEMBERS_EC135 }],
+    // The default configuration of ec135p2-set.xml (lines 115 to 166): one of each set of variants the .ac holds.
+    fixed: Object.fromEntries(Object.entries({
+      BigRadom: false, nose: false, smallradom: false, nosefl: true, searchlight_front: false,
+      searchlight_left: false, FLIR: false, windscreen_tri: true, windscreen: false, mirror: false,
+      wirecutter_up: false, wirecutter_down: false, sandfilter: false, IBF: true, nonIBF: false, winch: false,
+      SLLightR: false, SLLightL: true, loudspeaker: false, hellas: false, lowskid: 1, snowboard_lowskid: false,
+      wirecutter_skid: false, longskid_floats: 0, emergfloats: 0, midskid: 0, snowboard_midskid: false,
+      wirecutter_midskid: false, highskid: 0, snowboard_highskid: false, wirecutter_highskid: false,
+      standardstep: true, multifunctioncarrier: false, roundstep: false, DoubleCargoHook: false, buckle: true,
+      reardoor_winR: false, reardoor_winL: false, reardoorL: true, reardoorR: true,
+    }).map(([name, value]) => [`/sim/model/ec135/${name}`, value])),
+    // The rotors turn by their blade's position (rotoranimation.xml and ec135.xml), not by an rpm spin.
+    driverMap: { 'rotors/main/blade/position-deg': 'spin', 'rotors/tail/blade/position-deg': 'spin' },
+    // The main rotor (its hub's first object, Cylinder.001) with its cap, and the fenestron's ten blades.
+    kinds: { 'Cylinder.001': 'rotor', rotorcap: 'rotor', Tblade: 'tail-rotor' },
+    blades: { 'Cylinder.001': 4, rotorcap: 4, Tblade: 10 },
+    // The Rembrandt light planes (strobes, beacon).
+    exclude: [/^Plane\.00\dX\d?$/],
+    overrides: [{ match: 'lowskid', surface: 'gear', zone: 'belly' }],
+    // Fixed skids: no gear-up pose.
+    poses: { fixedGear: true },
+    // From the tail to the forward tip of the rotor's disc the source measures 11.88 m, 2.3 % less than the H135, while
+    // its rotor is within 1 % and it stands 13 % tall at the fin: a uniform fit would make it taller still.
+    stretch: {
+      factor: 1.043,
+      why: 'de la cola a la punta delantera del rotor la fuente mide 11,88 m, un 2,3 % menos que el H135, con el rotor '
+        + 'a menos del 1 % y un 13 % más de alto en la deriva: escalarlo entero lo haría más alto todavía',
+    },
+    // RembrandtLights.xml puts the navigation lights 0.6 m under the tailplane's end plates that carry them
+    // (navlight_left, navlight_right): there instead.
+    // Its landing light's Rembrandt cone is 170° (cutoff 85), a floodlight round the nose: the landing beam's 40°.
+    lights: { drop: ['nav-left', 'nav-right'], objects: { navlight_left: 'nav-left', navlight_right: 'nav-right' },
+      cone: { 'landing-nose': 40 } },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  AS50: {
+    name: 'Airbus Helicopters H125 (AS350)',
+    sources: [{ role: 'model', set: 'AS350-set.xml', ...FGMEMBERS_AS350 }],
+    // The skids and their cross tubes are islands of the fuselage objects: split off as the model's own gear.
+    splits: [{
+      match: /^fuselage(-main|-mid|_\d+)$/, as: 'Skids', box: { min: [-1.3, -1.3, -1.2], max: [1.3, 2.35, -0.1] },
+      why: 'los patines y sus travesaños, que van a la pieza del tren',
+    }, {
+      // The cabin (seats, panel, consoles, floor and trim) is mixed into these objects with bits of the skin: the
+      // islands within the cabin, inside the skin (|x| 0.93 m), go.
+      match: /^fuselage_([1-5]|8|9|1[015])$/, as: 'Interior', box: { min: [-0.9, 0.3, -0.3], max: [0.9, 3.45, 1.3] },
+      why: 'la cabina (asientos, panel, consolas, piso y tapizado), mezclada con trozos del forro en esos objetos, que se quita como interior',
+    }, {
+      // The tail boom, its fins and its tailplane are one object: by height the livery's stripe ran over the tailplane
+      // and the fin stayed in the fuselage's colour.
+      match: 'fuselage_tail', as: 'Tailplane', box: { min: [-1.3, -5.1, 0.35], max: [1.3, -4.5, 0.5] },
+      why: 'el estabilizador, que la librea pinta como tal y no como fuselaje',
+    }, {
+      match: 'fuselage_tail', as: 'TailFin', box: { min: [-0.1, -7.5, 0.55], max: [0.1, -6.1, 2.05] },
+      why: 'la deriva superior, que la librea pinta como tal y no como fuselaje',
+    }],
+    overrides: [
+      { match: 'Skids', surface: 'gear', zone: 'belly' },
+      { match: 'Tailplane', surface: 'paint', zone: 'stabiliser' },
+      { match: 'TailFin', surface: 'paint', zone: 'fin' },
+    ],
+    // The tail rotor at the 0.76 of the <overlay> that includes it (AS350-Squirrel.xml:598-606), about its hub.
+    rescale: [{
+      file: /^Models\/TailRotor\//, label: 'Models/TailRotor/', factor: 0.76, center: [0.373, -6.1, 0.7],
+      why: 'el rotor de cola, a la escala 0,76 del `<overlay>` que lo incluye (AS350-Squirrel.xml, líneas 598 a 606), '
+        + 'que FlightGear aplica con una animación de escala que las partes no admiten',
+    }],
+    // Fixed skids: no gear-up pose.
+    poses: { fixedGear: true },
+    // From the tail to the forward tip of the rotor's disc the source measures 12.83 m, 0.9 % short of the H125.
+    fit: 'length',
+    lights: { families: { GreenLightFlare: 'nav', GreenLightRemb: 'nav', RedLightFlare: 'nav', RedLightRemb: 'nav' } },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  GLF5: {
+    name: 'Gulfstream V',
+    proxy: true,
+    proxyNote: 'el G550 de FlightGear dibuja el Gulfstream V, de la misma célula: el ala del G550, más larga, se lleva a '
+      + 'la envergadura del GV (28,50 m) y el fuselaje queda como el de la fuente, de pocos polígonos; las ventanillas '
+      + 'las pinta la app (decisión del dueño del 16 de diciembre de 2026; models-src/v2/EVALUACION-v2.md, GLF5).',
+    sources: [{ role: 'model', set: 'GulfstreamG550-set.xml', ...FGMEMBERS_G550 }],
+    exclude: [
+      // The landing lights' cones (up to 73 m ahead), the billboards of the lights (Beacon1, Strobe1, LndLight, Recog,
+      // noselight) and the cabin's night panels (windowlights: the app paints the windows).
+      /^landing_cone_[lr]$/, 'Beacon1', 'Strobe1', /^LndLight/, /^Recog/, /^noselight[12]$/, 'windowlights',
+      // The cabin and flight deck shells inside the fuselage, and the engines' blurred fan discs.
+      'Cabin', 'Fdeck', /^disk2?$/,
+    ],
+    overrides: [
+      // The fin's skin hangs from the tailplane's groups (HStab/LHStab, HStab/RHStab): fin, not wing grey. The elevators
+      // meet over it: tailplane, or the fin's paint would take their roots.
+      { match: /^(LHStab|RHStab)$/, zone: 'fin' },
+      { match: /^([LR]Elebase|[LR]Helevator)$/, zone: 'stabiliser' },
+      // The legs' struts, dampers and arms are named for no gear, so they took the fuselage's paint.
+      { match: /^(F[LU]damper|frtshock|[LR]Hshock(\.001)?|[LR]HTarm[LU])$/, surface: 'gear', zone: 'belly' },
+      // The engines' intake lips, one named fuselage and the other wings; the right winglet's root (RF) is wing.
+      { match: /^(fuselage|wings)$/, surface: 'metal', zone: 'engine' },
+      { match: 'RF', surface: 'paint', zone: 'wing' },
+      { match: /^[LR]HFlap[01]$/, zone: 'wing' },
+    ],
+    // The nose wheel stands 0.44 m above the ground with the main wheels on it (12.5 m behind): the model is pitched
+    // nose down, as the evaluation measured.
+    pitchDeg: -1.98,
+    pitchWhy: 'con las ruedas principales en el suelo, la de morro de la fuente queda 0,44 m en el aire',
+    // The XML turns the flaps 3 to 6° about hinges 5 m ahead of them (the source's older coordinates): they sank whole up
+    // to 0.55 m under the wing. Their right inner flap is named LHFlap0 too, so it is split off by its side; each one turns
+    // 35° (the last <flaps> setting of the -set.xml) about the upper edge of its own nose.
+    splits: [
+      { match: 'LHFlap0', as: 'RHFlap0', box: { min: [3, -8, -2], max: [6, -5, 0] },
+        why: 'el flap interior derecho, que la fuente nombra como el izquierdo (LHFlap0)' },
+      { match: 'LHFlap0', as: 'LHFlap0', box: { min: [-6, -8, -2], max: [-3, -5, 0] },
+        why: 'el flap interior izquierdo con su canto, que la fuente nombra «object»' },
+    ],
+    skipAnimations: ['LHFlap0', 'LHFlap1', 'RHFlap1'].map(object => ({
+      object, why: 'su XML gira el flap de 3 a 4° sobre una bisagra 5 m por delante de él y lo descolgaba del ala',
+    })),
+    // Folded 85° inward, the main legs hang up to 8 cm under the source's thin wing root: they fold 5° more, about the
+    // same hinge (the right gear door, 4 cm out, 3° more).
+    addAnimations: [
+      ...[['L', -3.05, 5], ['R', 3.05, -5]].map(([side, x, degrees]) => ({
+        objects: [`${side}Hwheel`, `${side}Hshock`, `${side}Hshock.001`, `${side}HTarmU`, `${side}HTarmL`], type: 'rotate',
+        property: `gear/gear[${side === 'L' ? 1 : 2}]/position-norm`, table: [[0, degrees], [1, 0]],
+        center: [x, -4.42, -1.22], axis: [0, -1, 0],
+        why: `la pata principal ${side === 'L' ? 'izquierda' : 'derecha'} se pliega 5° más (90° en lugar de 85°) sobre la `
+          + 'misma bisagra: con 85° quedaba hasta 8 cm por debajo de la raíz del ala de la fuente',
+      })),
+      {
+        objects: ['RGeardoor'], type: 'rotate', property: 'gear/gear[2]/position-norm', table: [[0, 3], [1, 0]],
+        center: [3.2, -4.4, -1.28], axis: [0, 1, 0],
+        why: 'la compuerta del tren principal derecho se cierra 3° más (93° en lugar de 90°) sobre la misma bisagra: con '
+          + '90° quedaba 4 cm fuera de la panza',
+      },
+      ...[
+        ['LHFlap0', [-4.2, -6.26, -0.96], [2.2, 0.54, -0.04]], ['RHFlap0', [4.2, -6.26, -0.96], [2.2, -0.54, 0.04]],
+        ['LHFlap1', [-6.5, -6.82, -0.9], [2.35, 0.57, -0.07]], ['RHFlap1', [6.5, -6.82, -0.9], [2.35, -0.57, 0.07]],
+      ].map(([object, center, axis]) => ({
+        objects: [object], type: 'rotate', property: 'surface-positions/flap-pos-norm', table: [[0, 0], [1, 35]],
+        center, axis,
+        why: `el flap ${object} baja 35° (el último punto de \`<flaps>\` de GulfstreamG550-set.xml) sobre el canto superior de `
+          + 'su propio borde de ataque',
+      })),
+    ],
+    // The G550's wing (31.6 m) brought in to the GV's span from beyond the engines (2.9 m from the centre line), from
+    // its trailing tip to its root's leading edge.
+    fit: 'length',
+    span: {
+      fromM: 2.9, alongM: [-6.6, 4.0],
+      note: 'El ala del G550 es más larga que la del Gulfstream V.',
+    },
+    lights: {
+      // The model's strobes come from its light XMLs; its navigation lights, beacon and landing lights are meshes
+      // (rednav, greennav, the beacon on the fin and the landing lights' billboards at the wing roots).
+      objects: {
+        rednav: 'nav-left', greennav: 'nav-right', beacon: 'beacon-top', noselight1: 'landing-left',
+        noselight2: 'landing-right',
+      },
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  B350: {
+    name: 'Beechcraft King Air 350',
+    sources: [{ role: 'model', set: 'KingAir-350-set.xml', ...FGMEMBERS_KINGAIR }],
+    // The propellers' blurred discs (fast and slow), FlightGear's stand-ins for the turning blades.
+    // The cabin's seats (materials seat and seat.000) are named for nothing: Circle.005, Cube.002.
+    exclude: [/^(LH|RH)(Fast|Slow)prop$/, 'Circle.005', 'Cube.002'],
+    overrides: [
+      // Horstab reads as a fin and the elevators meet over the fin: the T-tail's plane is no fin, whatever its paint.
+      { match: /^(Horstab|Elevators(Left|Right))$/, zone: 'stabiliser' },
+      // The inner flaps end behind the nacelles, whose paint they would take: wing.
+      { match: /^Flap(s|strips)(Left|Right)$/, zone: 'wing' },
+      // The propellers' blades and cones lie where the wing does, and the legs' trunnions read as skin.
+      { match: /^Prop(Left|Right)$/, surface: 'fan', zone: 'rotor' },
+      { match: /^PropCone(Left|Right)$/, surface: 'metal', zone: 'engine' },
+      { match: /^Trunnion(Front|Left|Right)$/, surface: 'gear', zone: 'belly' },
+      // The rudder's foot, beside the tail cone, took the fuselage's white under the fin's accent.
+      { match: /^(Rudder|RudHingPoints)$/, zone: 'fin' },
+    ],
+    // The rudder and the fin are long low-detail strips, their ends inside the tail cone and the tailplane's fairing: the
+    // occlusion baked there blackened them from end to end.
+    openAo: ['VertStab', 'Rudder'],
+    namePlace: { y0M: -0.34, lengthM: 3.6, z0M: 2.46, heightM: 0.3,
+      why: 'sobre las ventanillas, más pequeño, en vez de detrás de ellas' },
+    // The four-bladed propellers spin with thruster/rpm, which SPIN_MAP does not read.
+    driverMap: { 'engines/engine*/thruster/rpm': 'spin' },
+    kinds: { PropLeft: 'propeller', PropRight: 'propeller' },
+    blades: { PropLeft: 4, PropRight: 4 },
+    // The flaps' trailing strips, static in KingAir.xml, would stay up when the flaps go down: they go with them.
+    ride: { FlapstripsLeft: 'FlapsLeft', FlapstripsRight: 'FlapsRight' },
+    // KingAir.xml swaps the gear's doors by selects at 10 % of each leg's travel: open ones with the gear down
+    // (GearDoor*.Open1/2), closed ones with it up (GearsDoor*.Closed). The parts cannot hide a piece, so each door
+    // slides into its nacelle or the nose between 8 and 12 % of the travel: the open ones in with the gear up, the
+    // closed ones in with the gear down.
+    addAnimations: [['Front', 0, 0.5, 0.35], ['Left', 1, 0.4, 0.3], ['Right', 2, 0.4, 0.3]].flatMap(
+      ([side, leg, openM, closedM]) => {
+        const where = { Front: 'del tren de morro', Left: 'del tren principal izquierdo',
+          Right: 'del tren principal derecho' }[side];
+        const bay = side === 'Front' ? 'del morro' : 'de su góndola';
+        const closed = `GearsDoor${side}.Closed`;
+        const metres = value => String(value).replace('.', ',');
+        const property = `gear/gear[${leg}]/position-norm`;
+        return [
+          { objects: [`GearDoor${side}.Open1`, `GearDoor${side}.Open2`], type: 'translate', property,
+            table: [[0.08, openM], [0.12, 0]], center: [0, 0, 0], axis: [0, 0, 1],
+            why: `las compuertas abiertas ${where} (GearDoor${side}.Open1 y .Open2) suben ${metres(openM)} m dentro `
+              + `${bay} al pasar el tren del 12 al 8 % de su recorrido hacia arriba; la fuente las cambia por las `
+              + 'cerradas con un select al 10 %' },
+          { objects: [closed], type: 'translate', property,
+            table: [[0.08, 0], [0.12, closedM]], center: [0, 0, 0], axis: [0, 0, 1],
+            why: `las compuertas cerradas ${where} (${closed}) quedan ${metres(closedM)} m dentro ${bay} con el tren `
+              + 'abajo y bajan a su sitio al pasar el tren del 12 al 8 % de su recorrido' },
+        ];
+      }),
+    // The King Air 350 measures 14.11 × 17.98 m against 14.22 × 17.65 m (types.js): scaled to the length, its wing
+    // beyond the flaps (3.35 m from the centre line), from its trailing edge to its leading edge, is brought in.
+    fit: 'length',
+    span: {
+      fromM: 3.35, alongM: [0.5, 3.5],
+      note: 'El ala del modelo, escalado al largo del tipo, mide más que la envergadura del King Air 350 (17,65 m).',
+    },
+    lights: {
+      // flash.xml, the strobes of the wingtips and the fin, is named for no kind; the tail's white navigation light
+      // is the model's TailLight, which no light XML places.
+      families: { 'flash.xml': 'strobe' },
+      objects: { TailLight: 'nav-tail' },
+    },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  C172: {
+    name: 'Cessna 172',
+    // Its navigation lights and strobes are light XMLs under Models/Effects/lights (the walker leaves «Effects» out):
+    // they place the lights; their procedural_light.ac, a halo, is not pinned and never read.
+    sources: [{ role: 'model', set: 'c172p-set.xml', keep: [/^Effects\/lights\/procedural_light_/], ...C172P_TEAM }],
+    // Propeller.Fast is FlightGear's blurred disc over the turning blades; PropellerCowlPlugs, the parked propeller with
+    // the cowl plugs in (the same blades, shown by a Nasal switch instead of Propeller); BeaconOffX, the beacon's
+    // flash billboard (a quad 1.6 m high over the fin), and landinglight and taxilight, the lamps' light cones.
+    exclude: ['Propeller.Fast', 'PropellerCowlPlugs', 'BeaconOffX', 'landinglight', 'taxilight'],
+    skipAnimations: [{
+      object: 'Propeller.Fast',
+      why: 'el disco borroso de la hélice (Propeller.Fast), que no se usa, gira el buje (Spinner) una segunda vez con '
+        + 'las mismas rpm; el buje gira con las palas (Propeller)',
+    }],
+    // The main gear's spring steel legs are named for their wheels.
+    // The elevators meet at the tail cone, whose paint their roots would take: tailplane.
+    overrides: [
+      { match: /^(Left|Right)WheelStrut$|^NoseWheelStrut$/, surface: 'gear' },
+      { match: /^elevator(left|right|trim)$/, zone: 'stabiliser' },
+      // The flaps' roots reach the cabin's sides: wing.
+      { match: 'flaps', zone: 'wing' },
+      // The main wheels' fairings stand out of the fuselage's section, white beside the nose wheel's: the same paint.
+      { match: /^fairing[23]$/, zone: 'fuselage' },
+    ],
+    namePlace: { y0M: -2.79, lengthM: 2.88, z0M: 1.12, heightM: 0.24,
+      why: 'en el cono de cola en vez de en la cabina, donde las ventanillas lo cortaban' },
+    // The nose leg's oleo at the static stroke the evaluation measured (0.128 m: compression-norm × 0.30 m); the main
+    // legs are spring steel, drawn unloaded.
+    bake: { 'gear/gear[0]/compression-norm': 0.427 },
+    blades: { Propeller: 2 },
+    // The 172P measures 8.17 × 11.32 m against the 172S's 8.28 × 11.00 m (types.js): scaled to the length, its wing
+    // (and the struts and main gear under it, 0.48 to 2.15 m ahead of the centre) is brought in to the span from the
+    // cabin's side (0.6 m).
+    fit: 'length',
+    span: {
+      fromM: 0.6, alongM: [0.3, 2.3],
+      note: 'El ala del 172P, escalado al largo del 172S, mide más que la envergadura de este (11,00 m).',
+    },
+    // The beacon's light comes from its flash billboard, 1 m behind the lamp on the fin: it is placed on the lamp.
+    // The wing's landing and taxi lamps of Effects/lights spread 120° (spot-cutoff 60): their pools would light the
+    // apron 20 m round the aircraft by night; they take the cones of their kinds' beams (fglights.mjs: DEFAULT_BEAMS).
+    lights: { drop: ['beacon-top'], objects: { Beacon: 'beacon-top' }, cone: { 'landing-left': 40, taxi: 50 } },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
   B737: {
     name: 'Boeing 737-700',
     proxy: true,
@@ -759,6 +1644,165 @@ export const FG_RECIPES = Object.freeze({
     // The CS100's winglets are painted (their material reads as glass).
     overrides: [{ match: 'winglts', surface: 'paint' }, { match: 'body.002', surface: 'paint', zone: 'fuselage' }],
     fit: 'length',
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  A332: {
+    ...A330_RECIPE,
+    name: 'Airbus A330-200',
+    sources: [{ role: 'model', set: 'A330-200-RR-set.xml', ...JMAVERICK_A330 }, A330_PROVENANCE.A332],
+  },
+  A333: {
+    ...A330_RECIPE,
+    name: 'Airbus A330-300',
+    sources: [{ role: 'model', set: 'A330-300-RR-set.xml', ...JMAVERICK_A330 }, A330_PROVENANCE.A333],
+  },
+  A339: {
+    ...A330_RECIPE,
+    name: 'Airbus A330-900',
+    proxy: true,
+    proxyNote: 'el A330-300 de JMaverick16/Airbus_A330 con dos cambios estimados: el Trent 772B escalado × 1,21 alrededor '
+      + 'del centro de su fan como Trent 7000 (góndola de unos 3,4 m; sin pilones nuevos ni el motor recolocado) y, en '
+      + 'lugar de sus winglets, los del A350-900 de FGMEMBERS/A350XWB ajustados a la punta del ala del A330 como '
+      + 'sharklets hasta los 64 m de envergadura; el winglet donado hereda la procedencia débil del A350, aceptada por '
+      + 'el dueño el 19 de diciembre de 2026 con esta nota (models-src/v2/EVALUACION-v2.md, A339 y §6.1 y §6.8).',
+    sources: [
+      { role: 'model', set: 'A330-300-RR-set.xml', ...JMAVERICK_A330 },
+      A330_PROVENANCE.A333,
+      ...A339_SHARKLETS,
+    ],
+    exclude: [...A330_RECIPE.exclude, /^winglet[01]$/],
+    // The wingtips' navigation lights and strobes go where the A350 has them on its winglet (left.wing.lamp and
+    // right.wing.lamp, at x ±30.71 m), carried by the fitted sharklet (models-src/v2/EVALUACION-v2.md, A339).
+    lights: {
+      ...A330_RECIPE.lights,
+      shift: [-1, 1].map(side => ({
+        kinds: side < 0 ? ['nav-left', 'strobe-left'] : ['nav-right', 'strobe-right'], nearM: [side * 29.12, -6.83, 6.01],
+        byM: [side * 1.045, -0.997, 0.348],
+        note: `La luz de navegación y el estrobo de la punta del ala ${side < 0 ? 'izquierda' : 'derecha'} se llevan al `
+          + 'borde de ataque del sharklet, donde el A350 tiene los suyos',
+      })),
+    },
+    resize: [0, 1].map(side => ({
+      objects: [`engine${side}`], except: [/pylon/], scale: 1.21, aboutM: [side ? 9.3101 : -9.3101, 1.9984, -2.4685],
+      note: `El motor ${side ? 'derecho' : 'izquierdo'} (Trent 772B) pasa a Trent 7000: su góndola, toma, fan, cono, `
+        + 'reversas y tobera, sin el pilón, se agrandan alrededor del centro del fan (estimado; sin pilones nuevos).',
+    })),
+  },
+  A359: {
+    name: 'Airbus A350-900',
+    sources: [{ role: 'model', set: 'A350XWB-900-set.xml', ...FGMEMBERS_A350 }],
+    // Cube.007, a long thin box inside the cabin (y −20 to +26 m), unseen from outside (models-src/v2/EVALUACION-v2.md).
+    exclude: ['Cube.007'],
+    // The speed brakes (float[3], speedbrake-pos-norm, 0–1 to 59°) through the multiplayer property A350XWB-common.xml
+    // fills.
+    driverMap: { 'sim/multiplay/generic/float[3]': 'spoiler' },
+    // The speed brakes are named sb1 … sb14, which says nothing of their kind.
+    kinds: Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`sb${i + 1}`, 'spoiler'])),
+    // The gear as it stands on the ground (A350XWB-common.xml: float[1] and [2] the main gear's compression in feet,
+    // [9] and [10] in 0–1): at 0, as modelled, the bogies hang tilted 15° as in flight and the struts at full stroke,
+    // which leaves the nose wheel 0.46 m off the ground and the aircraft 6 % too tall; compressed (0.35 m, 1.15 ft),
+    // the bogies lie flat and the nose wheel is 0.11 m up.
+    bake: {
+      'sim/multiplay/generic/float[1]': 1.15, 'sim/multiplay/generic/float[2]': 1.15,
+      'sim/multiplay/generic/float[9]': 1, 'sim/multiplay/generic/float[10]': 1,
+    },
+    lights: {
+      // The landing lights of the nose gear and the wing roots (A350-lighting.xml) are an unnamed whitelight.xml beside
+      // each light-cone.xml, which the walker does not read as a light.
+      families: { 'whitelight.xml': 'landing' },
+      // The Rembrandt light sources of A350-lighting.xml all keep the name LightNavStbd or LightSrcLeft, whatever they
+      // light, and several stand 10 m off their lamp (light-red.xml and light-green.xml at z +10, beacon_light.xml turned
+      // over): read as navigation lights, they go; the lamps themselves (rednav, greennav, the beacons, the logo and wing
+      // lights) stay.
+      remove: [
+        ...[-1, 1].map(side => ({ kinds: [side < 0 ? 'nav-left' : 'nav-right'], nearM: [side * 30.71, -9.14, 17.85],
+          note: `Quitada la luz de navegación ${side < 0 ? 'izquierda' : 'derecha'} repetida 10 m por encima de la punta `
+            + 'del ala (la fuente Rembrandt de light-' + (side < 0 ? 'red' : 'green') + '.xml)' })),
+        { kinds: ['nav-right'], nearM: [0, -0.76, -2.65],
+          note: 'Quitada una luz de navegación bajo el suelo (la fuente Rembrandt del beacon inferior, volteado)' },
+        { kinds: ['nav-right'], nearM: [0, 8.1, 4.13],
+          note: 'Quitada una luz de navegación dentro del fuselaje (la fuente Rembrandt del beacon superior, volteado)' },
+        ...[-1, 1].map(side => ({ kinds: [side < 0 ? 'nav-left' : 'nav-right'], nearM: [side * 5.49, -28.84, 7.9],
+          note: `Quitada la luz de navegación repetida sobre la luz del logotipo ${side < 0 ? 'izquierda' : 'derecha'}` })),
+        ...[-1, 1].map(side => ({ kinds: [side < 0 ? 'nav-left' : 'nav-right'], nearM: [side * 3.04, 19.61, 5.97],
+          note: `Quitada la luz de navegación repetida sobre la luz de ala ${side < 0 ? 'izquierda' : 'derecha'}` })),
+      ],
+    },
+    // The main gear's belly doors close a bay 4.3 m wide (holes up to 4.4 m closed over). The nose gear's two doors
+    // (lgdoor.*.front), shut, are the belly's skin at its lowest, 0.29 m under the rim of their 2 m bay, whose round
+    // sides the closed-over hole takes its height from: the margin is 0.3 m (0.15 m by default); with it, as at 0.15 m,
+    // nothing else of the gear stands out.
+    poses: { fillM: 2.2, envelopeMarginM: 0.3 },
+    gear: 'model',
+    cabin: { source: 'tabla' },
+  },
+  A388: {
+    name: 'Airbus A380-800',
+    sources: [{ role: 'model', set: 'A380-set.xml', ...FGMEMBERS_A380 }],
+    // Its curated source has 20 127 triangles, 127 over L1's budget: an l2 would show nothing L1 does not (the plan's
+    // decision: no hero for the A380).
+    hero: false,
+    // The Rembrandt light volumes (the logo light's cone, 15 m over the fin, and the wing lights' 19 m ones: the lights
+    // stay, read from their animations) and the leftovers of the cockpit (its overhead panel).
+    exclude: ['logo-light-left', 'wing-light-left', 'wing-light-right', 'ohpanel', 'ohpanel.001'],
+    // The cockpit's six windows are holes in the nose's frame (ac3dmat1.001): A380.xml has their glass commented out
+    // («Temorary hack»), and windshield.3ds has four of the six, a little small. Through them the livery showed on the
+    // inside of the skin (the lab review of 22 December).
+    panes: [{
+      object: 'Fuselage', material: 'ac3dmat1.001', count: 6, name: 'cockpit.windshield',
+      note: 'Cerradas con vidrio las seis ventanas de la cabina de mando, que en la fuente son agujeros de la piel '
+        + '(A380.xml tiene su cristal, windshield.3ds, comentado, y solo trae cuatro de los seis)',
+    }],
+    overrides: [
+      // The horizontal tail (htp.3ds), named elev1–4, leading and tips: by their place, parts of it read as fuselage.
+      { match: /^(elev[1-4]|leading|tips)$/, zone: 'stabiliser' },
+      { match: /^(lower|upper)rudder$/, zone: 'fin' },
+      // The intake's lip: read as the wing's grey, its edge against the cowl was a sawtooth of facets.
+      { match: 'rim', zone: 'engine' },
+      // «inner» reads as an inside (dark): the body gear's inner doors, open with the gear down, were two black slabs.
+      { match: /^(rh)?innerbgdoor$/, surface: 'paint', zone: 'belly' },
+      // The nose leg's collar, links and steering cylinders are its metal, not painted skin.
+      { match: /^(collar|link(upper|lower)|[lr]hsteercyl)$/, surface: 'gear', zone: 'belly' },
+    ],
+    namePlace: { z0M: 6.98, why: 'entre las ventanillas de los dos pisos en vez de sobre las del superior' },
+    fit: 'length',
+    // The body gear's bay is 5.5 m across under a belly fairing with no floor: its closed-over holes reach 3 m.
+    poses: { fillM: 3 },
+    lights: {
+      // A380.xml names the upper beacon (beacon.xml, red, on the crown) «StrobeLight.L».
+      families: { 'StrobeLight.L': 'beacon' },
+      // RedLight.xml and GreenLight.xml stand 0.38 m ahead of the low wingtip (its fence's leading edge is 8 triangles):
+      // they go onto it, beside the strobes.
+      shift: [-1, 1].map(side => ({ kinds: [side < 0 ? 'nav-left' : 'nav-right'], nearM: [side * 39.02, -11.035, 7.356],
+        byM: [side * 0.13, -0.3, 0],
+        note: `La luz de navegación ${side < 0 ? 'izquierda' : 'derecha'}, 0,38 m por delante de la punta del ala, se `
+          + 'lleva a la punta' })),
+      // position.xml (white, flash.ac) at the trailing edge of each wingtip is the A380's rear position light, read
+      // by its side as red and green: it is taken as the white one.
+      remove: [-1, 1].map(side => ({ kinds: [side < 0 ? 'nav-left' : 'nav-right'], nearM: [side * 39.645, -14.04, 7.47],
+        note: `Quitada la luz de navegación ${side < 0 ? 'izquierda' : 'derecha'} leída en position.xml (blanca), que `
+          + 'vuelve como la luz de posición trasera de esa punta' })),
+      add: [
+        ...[-1, 1].map(side => ({ kind: 'nav-tail', pos: [side * 39.81, -27.86, -1.22],
+          why: `la luz de posición trasera (blanca) de la punta del ala ${side < 0 ? 'izquierda' : 'derecha'}: `
+            + `NavLight1.${side < 0 ? 'L' : 'R'} de wings.xml (position.xml, x 26,368, y ${side < 0 ? '−' : ''}39,810, `
+            + 'z 2,819 m)' })),
+        ...[-1, 1].map(side => ({ kind: side < 0 ? 'landing-left' : 'landing-right', pos: [side * 7, 0.86, -4.47],
+          why: `la luz ${side < 0 ? 'izquierda' : 'derecha'} de aterrizaje en el borde de ataque de la raíz del ala `
+            + '(sitio estimado): la fuente no trae ninguna' })),
+        { kind: 'taxi', pos: [0, 18.09, -6.84],
+          why: 'la de rodaje de la pata de morro: Nose.Light de A380.xml (light-cone-rembrandt.xml, x 11,903, y 0,003, '
+            + 'z 1,862 m, con el interruptor de taxi-lights), que solo existe con Rembrandt y el recorrido no lee' },
+      ],
+    },
+    // The flaps turn and slide with the JSBSim flap angle (0–30°, A380.xml «Flap Position Normalizer»), the slats with
+    // the leading-edge angles (0–20° outboard, 0–30° inboard; A380.xml fcs/leading-edge-*-cmd-norm).
+    driverMap: {
+      'fdm/jsbsim/fcs/flap-pos-deg': { driver: 'flap', input: [0, 30] },
+      'fdm/jsbsim/fcs/leading-edge-slat-pos-deg': { driver: 'flap', input: [0, 20] },
+      'fdm/jsbsim/fcs/leading-edge-flap-pos-deg': { driver: 'flap', input: [0, 30] },
+    },
     gear: 'model',
     cabin: { source: 'tabla' },
   },

@@ -8,7 +8,7 @@ import { MODELS_BASE_URL, createGltfModels } from './gltfModels';
 import { DEFAULT_LIVERY, LIVERIES, PAINT_ZONES } from './liveries';
 import {
   APP_GEAR_CHROME_ZONE,
-  FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
+  FIN_FACE_SIDE, FIXED_ZONES, LIVERY_ATLAS, LIVERY_BANDS, LIVERY_GLSL, LIVERY_ROWS, LOGO_MAX_PX, MODEL_ATTRIBUTES_GLSL, MODEL_HOOKS,
   MODEL_PROGRAM_KEYS, MODEL_SURFACES, NAME_PLACE, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms,
   frameUniforms, injectModel, letteringUv, liveryColours, liveryFrame, liveryHintZone, liveryPaletteData, liveryRow,
   liveryZone,
@@ -244,10 +244,17 @@ describe('the livery frames of the models and their zones', () => {
     const [nacelle] = nacelles(spec);
     expect(engine.y1M).toBeGreaterThan(nacelle.frontY + 1);
     expect(engine.y1M - engine.y0M).toBeLessThan(2 * (nacelle.frontY - nacelle.backY));
-    const intake = pointsOf(positions, ([x, y, z]) => Math.abs(Math.abs(x) - engine.x) < 0.3 && y > engine.y1M - 2.5
-      && y < engine.y1M && z < engine.z - 0.4 * engine.reachM);
+    // PR 6 of Modelos 3D v2: JMaverick16's Trent 772 is 2.8 m across, wider than the section the frame measures; its
+    // skin's zone hint (_DETAIL w, engine) paints it, as the material does (liveryHintZone).
+    const hint = model.geometry.getAttribute('_detail');
+    const intake = [];
+    for (let v = 0; v < positions.length / 3; v += 1) {
+      const [x, y, z] = [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]];
+      if (Math.abs(Math.abs(x) - engine.x) < 0.3 && y > engine.y1M - 2.5 && y < engine.y1M
+        && z < engine.z - 0.4 * engine.reachM) intake.push({ point: [x, y, z], hint: hint.getW(v) });
+    }
     expect(intake.length).toBeGreaterThan(3);
-    expect(intake.filter(point => liveryZone(point, frame) === 6)).toHaveLength(intake.length);
+    expect(intake.filter(({ point, hint: w }) => liveryHintZone(point, w, frame) === 6)).toHaveLength(intake.length);
   }, 30_000);
 
   // QA of 2026-11-28: the reach of the CRJ900's rear pods painted the fuselage beside them in the engine colour.
@@ -392,7 +399,8 @@ describe('the palette and the GLSL', () => {
     expect(LIVERY_GLSL).toContain(`if (hint < ${glsl(ZONE_HINT.stabiliser - 0.5)}) return liveryFinZone(p);`);
     expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.engine)}) < 0.5) return 6.0;`);
     expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.propeller)}) < 0.5) return ${glsl(FIXED_ZONES.cockpit)};`);
-    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.controlSurface)}) < 0.5) {\n    float zone = liveryZone(p);\n`
+    expect(LIVERY_GLSL).toContain(`if (abs(hint - ${glsl(ZONE_HINT.controlSurface)}) < 0.5) {\n`
+      + `    if (abs(p.x) > ${glsl(LIVERY_BANDS.rudder)} * liveryBody.w) return 7.0;\n    float zone = liveryZone(p);\n`
       + `    return zone == ${glsl(FIXED_ZONES.cockpit)} ? 7.0 : zone;`);
     expect(PAINT_ZONES.indexOf('belly')).toBe(1);
     expect(PAINT_ZONES.indexOf('engine')).toBe(6);
@@ -417,6 +425,15 @@ describe('the palette and the GLSL', () => {
     // one by the cockpit's panes never as glass.
     expect(zoneOf(finHigh, ZONE_HINT.controlSurface)).toBe('tail');
     expect(zoneOf(wingTip, ZONE_HINT.controlSurface)).toBe('wing');
+    // PR 6: an elevator's root beside the tail cone and a flap behind a nacelle are the wing's grey too, not the
+    // fuselage's or the engine's colour (the A330's, the A350's and the A380's, lab review of 22 December).
+    const elevatorRoot = [0.5 * FRAME.halfWidthM, -18, FRAME.axisZM];
+    expect(zoneOf(elevatorRoot, ZONE_HINT.auto)).toBe('fuselage');
+    expect(zoneOf(elevatorRoot, ZONE_HINT.controlSurface)).toBe('wing');
+    const [engine] = FRAME.engines;
+    const flap = [engine.x, (engine.y0M + engine.y1M) / 2, engine.z];
+    expect(zoneOf(flap, ZONE_HINT.auto)).toBe('engine');
+    expect(zoneOf(flap, ZONE_HINT.controlSurface)).toBe('wing');
     const pane = [0, FRAME.halfLengthM * (LIVERY_BANDS.cockpitT0 + LIVERY_BANDS.cockpitT1) / 2,
       FRAME.axisZM + FRAME.radiusM * (LIVERY_BANDS.cockpitC0 + LIVERY_BANDS.cockpitC1) / 2];
     expect(liveryZone(pane, FRAME)).toBe(FIXED_ZONES.cockpit);
@@ -566,6 +583,21 @@ describe('the lettering', () => {
     expect(uMark).toBeCloseTo((LIVERY_ATLAS.nameWidth + 0.5 * LIVERY_ATLAS.markWidth) / LIVERY_ATLAS.width, 6);
     expect(letteringUv([2, FRAME.name.y0M - 1, point[2]], 0, FRAME, row, rows)).toBeNull();
     expect(letteringUv(point, 1, FRAME, row, rows)).toBeNull();
+  });
+
+  it('reads the fin\'s mark by the side its face looks to, so a fin off the centre line is never mirrored (PR 6)', () => {
+    const rows = LIVERY_ROWS.length;
+    const at = side => [side, FRAME.fin.markYM + 0.1 * FRAME.fin.markWidthM, FRAME.fin.markZM];
+    const [uRight] = letteringUv(at(0.2), 4, FRAME, 0, rows);
+    const [uLeft] = letteringUv(at(-0.2), 4, FRAME, 0, rows);
+    // The H135's fin stands wholly at x < 0: its right face (normal +x) reads as the right side does, and the body's
+    // name keeps its side by place.
+    expect(letteringUv(at(-0.05), 4, FRAME, 0, rows, 0.98)[0]).toBeCloseTo(uRight, 9);
+    expect(letteringUv(at(-0.05), 4, FRAME, 0, rows, -0.98)[0]).toBeCloseTo(uLeft, 9);
+    expect(letteringUv(at(-0.05), 4, FRAME, 0, rows, FIN_FACE_SIDE / 2)[0]).toBeCloseTo(uLeft, 9);
+    const name = [-2, FRAME.name.y0M + 0.25 * FRAME.name.lengthM, FRAME.name.z0M + 0.5 * FRAME.name.heightM];
+    expect(letteringUv(name, 0, FRAME, 0, rows, 0.98)).toEqual(letteringUv(name, 0, FRAME, 0, rows));
+    expect(LIVERY_GLSL).toContain(`abs(vOccFaceX) > ${FIN_FACE_SIDE}`);
   });
 
   it('paints each row\'s name and, on the fin, its logo when loaded or else its IATA code', () => {

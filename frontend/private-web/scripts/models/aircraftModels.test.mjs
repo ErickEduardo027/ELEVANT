@@ -5,12 +5,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
-  COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
-  MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, assembleManifest, inspectModelGlb, modelExtrasOf,
+  AO_OPEN, COMPONENT_TYPES, DETAIL_CHANNELS, ENTRY_FILE, LIGHT_KINDS, MODEL_BUDGETS, MODEL_FILE_PATTERN,
+  MODEL_TYPE_ORDER, SPIN_KINDS, SURFACE, UNIT_AXIS_TOLERANCE, ZONE_HINT, assembleManifest, inspectModelGlb, modelExtrasOf,
   modelFolderFiles, readAccessor, readGlb, validateManifest, validateModelExtras,
 } from '../../src/features/maps/aircraft/modelContract.js';
 import { AIRCRAFT_TYPES } from '../../src/features/maps/aircraft/types.js';
 import { readEntries } from './assemble-manifest.mjs';
+import { CHANGE_DATES, changeDateOf } from './build-aircraft-models.mjs';
 import { classify } from './lib/classes.mjs';
 import { DIRECTED_LIGHT_KINDS } from './lib/fglights.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
@@ -54,11 +55,40 @@ function vertices(l) {
         p: [0, 1, 2].map(k => translation[k] + scale[k] * Math.max(position[v * 3 + k] / 32767, -1)),
         surface: detail[v * 4 + DETAIL_CHANNELS.surface],
         part: detail[v * 4 + DETAIL_CHANNELS.part],
+        zone: detail[v * 4 + DETAIL_CHANNELS.zone],
+        ao: detail[v * 4 + DETAIL_CHANNELS.ao],
       });
     }
   }
   vertexCache.set(key, out);
   return out;
+}
+// How far a point is from a level's surface, in metres: over each triangle's face, or else its nearest edge.
+function surfaceDistance(l, point) {
+  const all = vertices(l);
+  const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const turn = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  let best = Infinity;
+  let base = 0;
+  for (const primitive of l.json.meshes[0].primitives) {
+    const indices = readAccessor(l.json, l.bin, primitive.indices);
+    for (let t = 0; t < indices.length; t += 3) {
+      const corners = [0, 1, 2].map(k => all[base + indices[t + k]].p);
+      const normal = turn(minus(corners[1], corners[0]), minus(corners[2], corners[0]));
+      let over = dot(normal, normal) > 0;
+      corners.forEach((a, k) => {
+        const edge = minus(corners[(k + 1) % 3], a);
+        const to = minus(point, a);
+        if (dot(turn(edge, to), normal) < 0) over = false;
+        const along = Math.min(1, Math.max(0, dot(to, edge) / (dot(edge, edge) || 1)));
+        best = Math.min(best, Math.hypot(...to.map((value, axis) => value - along * edge[axis])));
+      });
+      if (over) best = Math.min(best, Math.abs(dot(minus(point, corners[0]), normal)) / Math.hypot(...normal));
+    }
+    base += readAccessor(l.json, l.bin, primitive.attributes.POSITION).length / 3;
+  }
+  return best;
 }
 function boxOf(list) {
   const min = [Infinity, Infinity, Infinity];
@@ -72,6 +102,25 @@ function boxOf(list) {
   return { min, max };
 }
 const hero = levels.filter(l => l.level === (l.entry.files.l2 ? 'l2' : 'l1'));
+// PR 6: a helicopter's box holds the disc its main rotor sweeps (scripts/models/lib/model.mjs: sweptBounds), as
+// types.js measures it: span = the rotor's diameter, length from the forward blade tip to the tail.
+function sweptBoxOf(l) {
+  const list = vertices(l);
+  const box = boxOf(list);
+  for (const part of modelExtrasOf(l.json).parts.filter(p => p.driver === 'spin' && p.kind === 'rotor')) {
+    const radius = list.filter(v => v.part === part.id).reduce((best, { p }) => {
+      const d = p.map((value, k) => value - part.pivot[k]);
+      const along = d[0] * part.axis[0] + d[1] * part.axis[1] + d[2] * part.axis[2];
+      return Math.max(best, Math.sqrt(Math.max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - along ** 2)));
+    }, 0);
+    for (let k = 0; k < 2; k += 1) {
+      const reach = radius * Math.sqrt(Math.max(0, 1 - part.axis[k] ** 2));
+      box.min[k] = Math.min(box.min[k], part.pivot[k] - reach);
+      box.max[k] = Math.max(box.max[k], part.pivot[k] + reach);
+    }
+  }
+  return box;
+}
 
 describe('vendored aircraft models (contract v2)', () => {
   it('builds the regional types of PR 5 from FlightGear with their parts, lights and notes', () => {
@@ -130,6 +179,164 @@ describe('vendored aircraft models (contract v2)', () => {
     const outside = vertices(dash).filter(v => v.part === 0 && v.surface === SURFACE.paint && v.p[1] > 7
       && Math.abs(v.p[0]) > 1.6);
     expect(outside.length).toBe(0);
+  });
+
+  it('builds the wide bodies of PR 6 (lote 2) from FlightGear with their gear, parts, lights and notes', () => {
+    // Modelos 3D v2 (PR 6): the A330-200/-300 of JMaverick16, the A330-900 as their proxy, the A350-900 of FGMEMBERS
+    // and the A380 of FGData, each with its own gear.
+    for (const icao of ['A332', 'A333', 'A339', 'A359', 'A388']) {
+      const entry = manifest.aircraft[icao];
+      expect(recipeFor(icao).kind, icao).toBe('fg');
+      expect([entry.gear, entry.parts > 0, entry.lights > 0], icao).toEqual(['model', true, true]);
+    }
+    expect(['A332', 'A333', 'A339', 'A359', 'A388'].map(icao => manifest.aircraft[icao].proxy))
+      .toEqual([false, false, true, false, false]);
+    expect(['A332', 'A333', 'A339', 'A359', 'A388'].map(icao => manifest.aircraft[icao].spinParts)).toEqual([2, 2, 2, 2, 4]);
+    const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
+    // The A330-900: the A330-300 with its Trent grown and the A350's winglets as sharklets, whose weak provenance the
+    // owner accepted.
+    expect(notice('A339')).toContain('Escaladas × 1,21');
+    expect(notice('A339')).toContain('como sharklet del A330-900');
+    expect(notice('A339')).toContain('procedencia débil aceptada por el dueño');
+    expect(manifest.aircraft.A339.sources.map(source => [source.role, source.repository])).toEqual([
+      ['model', 'JMaverick16/Airbus_A330'], ['provenance', 'FGMEMBERS/A330-300'], ['donor', 'FGMEMBERS/A350XWB'],
+    ]);
+    expect(notice('A359')).toContain('procedencia débil aceptada por el dueño');
+    // The A380 is FGData's, never the A380-omega (CC-BY-NC contributions), and has no l2: its curated source is barely
+    // over L1's budget.
+    expect(manifest.aircraft.A388.sources.map(source => source.repository)).toEqual(['FGMEMBERS/A380']);
+    expect(manifest.aircraft.A388.files.l2).toBeUndefined();
+    expect(notice('A388')).toContain('Sin nivel l2');
+    // Its tail plane, pylons, belly fairing and engines are .3ds files (lib/threeds.mjs), pinned like the rest.
+    expect(manifest.aircraft.A388.sources[0].files.filter(file => file.endsWith('.3ds')).sort()).toEqual([
+      'Engines/Models/high.3ds', 'Models/Wings/bathtub.3ds', 'Models/Wings/pylon1.3ds', 'Models/Wings/pylon2.3ds',
+      'Models/Wings/pylon3.3ds', 'Models/Wings/pylon4.3ds', 'Models/htp.3ds',
+    ]);
+    // Its tail plane (htp.3ds) stands at the tail, and both of its rear position lights are white, at the wingtips.
+    const a388 = levels.find(l => l.icao === 'A388' && l.level === 'l1');
+    const lights = modelExtrasOf(a388.json).lights;
+    expect(lights.filter(light => light.kind === 'nav-tail').map(light => Math.round(Math.abs(light.pos[0]))))
+      .toEqual([40, 40]);
+    const tail = vertices(a388).filter(v => v.p[1] < -28 && Math.abs(v.p[0]) > 10);
+    expect(tail.length).toBeGreaterThan(20);
+    // The lab review of 22 December: the tail plane is stabiliser throughout, the cockpit's six holes are closed with
+    // glass on both sides of the nose, and the body gear's inner doors are painted belly, not dark slabs.
+    expect([...new Set(tail.filter(v => v.surface === SURFACE.paint).map(v => v.zone))]).toEqual([ZONE_HINT.stabiliser]);
+    const nose = manifest.aircraft.A388.dims.lengthM / 2;
+    const panes = vertices(a388).filter(v => v.surface === SURFACE.glass && v.p[1] > nose - 6);
+    for (const side of [-1, 1]) expect(panes.filter(v => side * v.p[0] > 0.1).length).toBeGreaterThan(20);
+    expect(notice('A388')).toContain('las seis ventanas de la cabina de mando');
+  });
+
+  it('paints the fin of the PR 6 T-tails as a fin and their tailplane as a tailplane, whatever the source groups them in', () => {
+    // The G550's fin hangs from its HStab group and the King Air's Horstab is painted as its fin: by their names the
+    // fin came out in the wing grey and the tailplane in the fin's colour.
+    for (const icao of ['GLF5', 'B350']) {
+      for (const l of levels.filter(level => level.icao === icao)) {
+        const { fin, fuselage } = modelExtrasOf(l.json).frame;
+        const paint = vertices(l).filter(v => v.surface === SURFACE.paint && v.part === 0);
+        const mid = paint.filter(({ p }) => Math.abs(p[0]) < 0.3 && p[1] < fuselage.tailYM + 0.35 * l.entry.dims.lengthM
+          && p[2] > fin.rootZM + 0.2 && p[2] < fin.topZM - 0.6);
+        expect(mid.length, `${icao} ${l.level} fin`).toBeGreaterThan(4);
+        expect(mid.filter(v => ![ZONE_HINT.fin, ZONE_HINT.controlSurface].includes(v.zone)), `${icao} ${l.level} fin`)
+          .toEqual([]);
+        const plane = paint.filter(({ p }) => Math.abs(p[0]) > 0.6 && p[2] > fin.topZM - 0.6);
+        expect(plane.length, `${icao} ${l.level} tailplane`).toBeGreaterThan(4);
+        expect(new Set(plane.map(v => v.zone)), `${icao} ${l.level} tailplane`).toEqual(new Set([ZONE_HINT.stabiliser]));
+      }
+    }
+    // The G550's legs are gear, not painted as the fuselage.
+    const [glf5] = levels.filter(l => l.icao === 'GLF5');
+    const legs = modelExtrasOf(glf5.json).parts.filter(part => part.driver === 'gear').map(part => part.id);
+    const painted = vertices(glf5).filter(v => legs.includes(v.part) && v.surface === SURFACE.paint);
+    expect(new Set(painted.map(v => v.zone))).toEqual(new Set([ZONE_HINT.belly]));
+    expect(Math.min(...painted.map(v => Math.abs(v.p[0])))).toBeGreaterThan(3);
+    // Its flaps turn about their own noses (its XML's hinges lay 5 m ahead of them: they sank whole under the wing).
+    const flaps = modelExtrasOf(glf5.json).parts.filter(part => part.driver === 'flap');
+    expect(flaps).toHaveLength(4);
+    for (const { id, name, chain } of flaps) {
+      const own = vertices(glf5).filter(v => v.part === id);
+      const { min, max } = boxOf(own);
+      expect(chain, name).toHaveLength(1);
+      for (let k = 0; k < 3; k += 1) {
+        expect(chain[0].pivot[k], `${name} ${k}`).toBeGreaterThan(min[k] - 0.02);
+        expect(chain[0].pivot[k], `${name} ${k}`).toBeLessThan(max[k] + 0.02);
+      }
+      // Full flaps lower the trailing edge: a positive turn about +x.
+      const [, degrees] = chain[0].keys.at(-1);
+      expect(degrees * Math.sign(chain[0].axis[0]), name).toBeCloseTo(35, 3);
+      // Each side's flap is one part, none of it on the other wing.
+      expect(Math.sign(min[0]), name).toBe(Math.sign(max[0]));
+    }
+    // The King Air's cabin seats stay out.
+    expect(fs.readFileSync(path.join(MODELS, 'B350', 'NOTICE.md'), 'utf8')).toMatch(/Circle\.005|Cube\.002/);
+  });
+
+  it('closes, paints and lights what the review of batch 2 found on its models (23 December)', () => {
+    const of = icao => levels.filter(l => l.icao === icao);
+    const notice = icao => fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8');
+    // The 777's and the 747's cockpit windows were holes: through them the far side of the skin showed. Glass on both
+    // sides of the nose and as far aft as the last side window.
+    for (const [icao, aftM] of [['B772', 2.5], ['B77W', 2.5], ['B744', 7]]) {
+      for (const l of of(icao)) {
+        const nose = l.entry.dims.lengthM / 2;
+        const panes = vertices(l).filter(v => v.surface === SURFACE.glass && v.p[1] > nose - 12.5);
+        for (const side of [-1, 1]) {
+          const own = panes.filter(v => side * v.p[0] > 0.8 && v.p[1] > nose - aftM - 5);
+          expect(own.length, `${icao} ${l.level} ${side}`).toBeGreaterThan(2);
+        }
+      }
+      expect(notice(icao)).toContain('ventanas de la cabina de mando');
+    }
+    // The 747's inner ailerons read as an inside: two black holes in the wings.
+    for (const l of of('B744')) {
+      const wing = vertices(l).filter(v => v.zone === ZONE_HINT.controlSurface && Math.abs(v.p[0]) > 5);
+      expect(wing.length).toBeGreaterThan(50);
+      expect(wing.filter(v => v.surface === SURFACE.dark), l.level).toEqual([]);
+    }
+    // The King Air's rudder and fin, long strips with their ends inside other pieces, were baked black; the rudder is
+    // painted as the fin down to its foot.
+    for (const l of of('B350')) {
+      const { fuselage } = modelExtrasOf(l.json).frame;
+      const foot = vertices(l).filter(v => v.zone === ZONE_HINT.fin && Math.abs(v.p[0]) < 0.15
+        && v.p[1] < fuselage.tailYM + 2.8 && v.p[2] > 2.2 && v.p[2] < 2.6);
+      expect(foot.length, l.level).toBeGreaterThan(5);
+      expect(foot.map(v => v.ao), l.level).toEqual(foot.map(() => AO_OPEN));
+    }
+    // The front of the 777's and the 787's cowls takes the engine's colour, not the wing's grey: every painted vertex
+    // of the lower flanks from the lip back to where the pylon, the gear doors or the strakes begin.
+    for (const [icao, aftM] of [['B772', 2.4], ['B77W', 3.4], ['B788', 1.1], ['B789', 2.8]]) {
+      for (const l of of(icao)) {
+        const engines = modelExtrasOf(l.json).frame.engines;
+        const cowls = vertices(l).filter(({ p, surface, part }) => surface === SURFACE.paint && part === 0 && p[2] < 2
+          && engines.some(({ xM, y1M }) => Math.abs(Math.abs(p[0]) - xM) > 1.2 && Math.abs(Math.abs(p[0]) - xM) < 2.3
+            && p[1] > y1M - aftM));
+        expect(cowls.length, `${icao} ${l.level}`).toBeGreaterThan(20);
+        expect(new Set(cowls.map(v => v.zone)), `${icao} ${l.level}`).toEqual(new Set([ZONE_HINT.engine]));
+      }
+    }
+    // The airline's name stands clear of the doors and the windows it was cut by.
+    const frameOf = icao => modelExtrasOf(of(icao)[0].json);
+    const b77w = frameOf('B77W');
+    const main = b77w.cabin.doors.filter(door => door.kind === 'pax').map(door => door.yM);
+    const middle = b77w.frame.name.y0M + b77w.frame.name.lengthM / 2;
+    expect(Math.min(...main.map(y => Math.abs(y - middle)))).toBeGreaterThan(7);
+    const upper = Math.max(...frameOf('A388').cabin.doors.map(door => door.zM)) - 0.05;
+    const a388 = frameOf('A388').frame.name;
+    expect(a388.z0M + a388.heightM).toBeLessThan(upper - 0.19);
+    expect(modelExtrasOf(of('A388')[0].json).lights.filter(light => /^landing-(left|right)$/.test(light.kind))).toHaveLength(2);
+  });
+
+  it('dates the changes of every type of PR 6 on the day they were made, none on an earlier batch\'s', () => {
+    // GPLv2 § 2a: the date of the change. All 32 types carried one date, three days before batch 2 was built.
+    const batch2 = ['A332', 'A333', 'A339', 'A359', 'A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5',
+      'AS50', 'EC35'];
+    expect(Object.keys(CHANGE_DATES).sort()).toEqual([...batch2].sort());
+    for (const icao of batch2) {
+      expect(manifest.aircraft[icao].changeDate >= '2026-12-22', icao).toBe(true);
+      expect(fs.readFileSync(path.join(MODELS, icao, 'NOTICE.md'), 'utf8'), icao).not.toContain('2026-12-19:');
+    }
+    for (const [icao, entry] of types) expect(entry.changeDate, icao).toBe(changeDateOf(icao));
   });
 
   it('classifies the outer skin of a nacelle as body, so it takes the engine colour of the livery (QA 2026-11-28)', () => {
@@ -225,7 +432,9 @@ describe('vendored aircraft models (contract v2)', () => {
       const list = vertices(l);
       const where = `${l.icao} ${l.level}`;
       if (l.entry.gear === 'model') {
-        const wheels = list.filter(v => v.surface === SURFACE.tyre);
+        // PR 6: a helicopter stands on its skids (SURFACE.gear), not on tyres.
+        const helicopter = AIRCRAFT_TYPES[l.icao].family === 'helicopter';
+        const wheels = list.filter(v => v.surface === (helicopter ? SURFACE.gear : SURFACE.tyre));
         expect(wheels.length, where).toBeGreaterThan(0);
         const low = boxOf(wheels).min[2];
         expect(low, where).toBeGreaterThanOrEqual(-0.005);
@@ -265,7 +474,7 @@ describe('vendored aircraft models (contract v2)', () => {
     for (const l of hero) {
       const spec = AIRCRAFT_TYPES[l.icao];
       const { dims } = l.entry;
-      const box = boxOf(vertices(l));
+      const box = sweptBoxOf(l);
       expect(Math.abs(box.max[1] - box.min[1] - dims.lengthM), l.icao).toBeLessThan(0.05);
       expect(Math.abs(box.max[0] - box.min[0] - dims.spanM), l.icao).toBeLessThan(0.05);
       expect(Math.abs(box.max[2] - dims.heightM), l.icao).toBeLessThan(0.05);
@@ -325,6 +534,30 @@ describe('vendored aircraft models (contract v2)', () => {
     }
   });
 
+  // PR 6 (review of 22 December): the 777's logo lights hung 4 m over its stabiliser and its landing lights 5.6 m ahead
+  // of its wing; the 747's main wheels and the 787's nose wheel, 0.5 m over the ground.
+  it('stands the Boeing wide bodies on all their wheels, with every lamp on the airframe', () => {
+    for (const l of hero.filter(item => ['B772', 'B77W', 'B788', 'B789', 'B744'].includes(item.icao))) {
+      const all = vertices(l);
+      const extras = modelExtrasOf(l.json);
+      const middle = (extras.frame.fuselage.noseYM + extras.frame.fuselage.tailYM) / 2;
+      const tyres = all.filter(v => v.surface === SURFACE.tyre).map(v => v.p);
+      for (const [where, own] of [['nose', tyres.filter(p => p[1] > middle + 10)],
+        ['left', tyres.filter(p => p[0] < -3 && p[1] < middle + 10)],
+        ['right', tyres.filter(p => p[0] > 3 && p[1] < middle + 10)]]) {
+        expect(own.length, `${l.icao} ${where}`).toBeGreaterThan(0);
+        expect(Math.min(...own.map(p => p[2])), `${l.icao} ${where}`).toBeLessThan(0.05);
+      }
+      for (const light of extras.lights) {
+        // The 787's tail lamps stand in the open mouth of its tail cone, 0.7 m from the rim.
+        expect(surfaceDistance(l, light.pos), `${l.icao} ${light.kind}`).toBeLessThan(/-tail$/.test(light.kind) ? 0.75 : 0.35);
+      }
+      // The glass is windows and lenses, never a band of the belly (the 777's «Fuselagelumiere»).
+      const { axisZM, radiusM } = extras.frame.fuselage;
+      expect(all.filter(v => v.surface === SURFACE.glass && v.p[2] < axisZM - 0.6 * radiusM), l.icao).toEqual([]);
+    }
+  }, 60000);
+
   it('pins every source file, and carries the licence all its sources allow, with its official text', () => {
     for (const [icao, entry] of types) {
       expect(entry.licence, icao).toBe(effectiveLicence(entry.sources));
@@ -359,6 +592,11 @@ describe('vendored aircraft models (contract v2)', () => {
         expect(notice, icao).toContain(item.repository);
         expect(notice, icao).toContain(item.commit);
         for (const author of item.authors) expect(notice, icao).toContain(author);
+        // The c172p team in full, as its -set.xml lists it (the list stopped at dg-505).
+        if (item.repository === 'c172p-team/c172p') {
+          for (const name of ['tigert', 'AndersG', 'wkitty42', 'algefaen', 'Horacio', 'D-ECHO', 'jarlarntzen',
+            'Benedikt Hallinger', 'Sascha Reißner', 'Josh Davidson']) expect(notice, name).toContain(name);
+        }
         // The evidence that names a source's licence is on its «Licencia» line (GPL-2.0-only is read, not assumed).
         const evidence = recipeFor(icao).sources.find(own => own.repo === item.repository)?.licenceEvidence;
         if (evidence?.path) expect(notice, icao).toContain(`; evidencia: \`${evidence.path}\``);
@@ -374,7 +612,9 @@ describe('vendored aircraft models (contract v2)', () => {
     expect(fs.readFileSync(path.join(MODELS, 'B738', 'NOTICE.md'), 'utf8'))
       .toContain('Quitada 1 pieza de menos de 4 cm (32 triángulos): dorrhfront_0.');
     expect(fs.readFileSync(path.join(MODELS, 'B39M', 'NOTICE.md'), 'utf8')).toContain('Original model by omri_ha_muglob');
-    expect(fs.readFileSync(path.join(MODELS, 'B77W', 'NOTICE.md'), 'utf8')).toContain('GPLv2');
+    // PR 6: an animation the recipe fixes (bakeAnimations), with its reason.
+    expect(fs.readFileSync(path.join(MODELS, 'B77W', 'NOTICE.md'), 'utf8'))
+      .toContain('Fijada una animación de la fuente: el bogie izquierdo (LHaxle) se recoge nivelado');
     expect(fs.readFileSync(path.join(MODELS, 'A320', 'NOTICE.md'), 'utf8')).toContain('- Licencia: GPL-2.0-only; '
       + 'evidencia: `README.copyright.md`, línea 3: «This program is free software;');
   });

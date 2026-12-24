@@ -37,19 +37,20 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import './lib/appModules.mjs';
 import { assembleFolder } from './assemble-manifest.mjs';
 import { defaultAoWorkers } from './lib/ao.mjs';
+import { nameMatches } from './lib/classes.mjs';
 import { curationNotes } from './lib/curate.mjs';
 import { readFgModel } from './lib/fgsource.mjs';
 import { writeModelGlb } from './lib/glb.mjs';
 import { adjustLegacy, cleanupLegacy, legacyPieces, loadLegacyBase } from './lib/legacy.mjs';
-import { buildLevels } from './lib/levels.mjs';
+import { LEVEL_LIMITS, buildLevels } from './lib/levels.mjs';
 import { effectiveLicence, readLicenceText } from './lib/licence.mjs';
-import { SURFACE, ZONE, piecesBounds, triangleCount } from './lib/model.mjs';
+import { SURFACE, ZONE, piecesBounds, sweptBounds, triangleCount } from './lib/model.mjs';
 import { makePlugs } from './lib/plugs.mjs';
 import { checkPoses } from './lib/poses.mjs';
 import { entrySources, levelChanges, noticeMarkdown, sourceMarkdown } from './lib/notices.mjs';
 import { RECIPE_TYPES, recipeFor } from './lib/recipes.mjs';
 import { loadPins, openSources } from './lib/sources.mjs';
-import { decimal, tally } from './lib/words.mjs';
+import { decimal, integer, tally } from './lib/words.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, '../..');
@@ -59,6 +60,14 @@ export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
 export const CHANGE_DATE_V1 = '2026-11-27';
 /** The date of the changes of the v2 build (GPLv2 § 2a). Fixed, so a rebuild gives the same bytes. */
 export const CHANGE_DATE = '2026-12-19';
+/** The types changed on another day (PR 6), each with the day of its last change: a new recipe changes it here. */
+export const CHANGE_DATES = Object.freeze({
+  ...Object.fromEntries(['A332', 'A333', 'A339', 'A359', 'AS50', 'EC35'].map(icao => [icao, '2026-12-22'])),
+  ...Object.fromEntries(['A388', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5']
+    .map(icao => [icao, '2026-12-23'])),
+});
+/** The day of a type's last change, which its entry.json and its NOTICE.md give. */
+export const changeDateOf = icao => CHANGE_DATES[icao] ?? CHANGE_DATE;
 
 const aircraft = path.join(APP, 'src/features/maps/aircraft');
 const { AIRCRAFT_TYPES } = await import(pathToFileURL(path.join(aircraft, 'types.js')).href);
@@ -128,6 +137,116 @@ export function scaleFgModel(read, factor) {
     })),
   }));
   const lights = read.lights.map(light => ({ ...light, pos: scaled(light.pos) }));
+  return { ...read, pieces, parts, lights };
+}
+
+/**
+ * Modelos 3D v2 (PR 6): some pieces of a FlightGear model scaled alike about a point, as a sibling's bigger engine
+ * (the A330-900's Trent 7000 from the A330-300's Trent 772B): the recipe's `resize` ([{ objects, except?, scale,
+ * aboutM, note }], names or RegExps as the recipe's include, aboutM in the app's frame of the source). The parts whose
+ * pieces are all resized move with them (pivots about the same point, slides scaled; the axes stay); a part only partly
+ * resized stops the build. Returns the model and, per rule, the names of the pieces it resized.
+ */
+export function resizeFgModel(read, rules = []) {
+  if (rules.length === 0) return { read, resized: [] };
+  let { pieces, parts } = read;
+  const resized = [];
+  for (const rule of rules) {
+    const { objects, except = [], scale, aboutM } = rule;
+    if (!(Number.isFinite(scale) && scale > 0) || !Array.isArray(aboutM) || aboutM.length !== 3) {
+      throw new Error(`resize: ${JSON.stringify(rule)} needs a positive scale and aboutM [x, y, z]`);
+    }
+    const hit = piece => piece.keep !== false && objects.some(m => nameMatches(piece, m))
+      && !except.some(m => nameMatches(piece, m));
+    const move = point => point.map((v, k) => round(aboutM[k] + scale * (v - aboutM[k]), 6));
+    const names = new Set();
+    const touched = new Map();
+    pieces = pieces.map(piece => {
+      if (piece.keep === false) return piece;
+      const inside = hit(piece);
+      const counts = touched.get(piece.part) ?? { inside: 0, outside: 0 };
+      counts[inside ? 'inside' : 'outside'] += 1;
+      touched.set(piece.part, counts);
+      if (!inside) return piece;
+      names.add(piece.name);
+      const p = Float32Array.from(piece.positions);
+      for (let i = 0; i < p.length; i += 3) {
+        for (let k = 0; k < 3; k += 1) p[i + k] = aboutM[k] + scale * (p[i + k] - aboutM[k]);
+      }
+      return { ...piece, positions: p };
+    });
+    if (names.size === 0) throw new Error(`resize: no piece is ${objects.join(', ')}`);
+    parts = parts.map(part => {
+      const counts = touched.get(part.id);
+      if (!counts?.inside) return part;
+      if (counts.outside > 0) throw new Error(`resize: the part ${part.name} is only partly resized`);
+      return part.driver === 'spin' ? { ...part, pivot: move(part.pivot) } : {
+        ...part,
+        chain: part.chain.map(step => ({
+          ...step, pivot: move(step.pivot),
+          ...(step.op === 'translate' ? { keys: step.keys.map(([t, value]) => [t, round(value * scale, 6)]) } : {}),
+        })),
+      };
+    });
+    resized.push({ ...rule, pieces: [...names].sort() });
+  }
+  return { read: { ...read, pieces, parts }, resized };
+}
+
+/**
+ * Modelos 3D v2 (PR 6): a FlightGear model pitched by `degrees` about the x axis through its origin (negative: nose
+ * down), for a source whose wheels do not touch the ground together (the G550's nose wheel 0.44 m up): the pieces, the
+ * parts' pivots and axes and the lights' places and beams. The same model at 0.
+ */
+export function pitchFgModel(read, degrees) {
+  if (!degrees) return read;
+  if (!Number.isFinite(degrees) || Math.abs(degrees) > 10) throw new Error(`the recipe's pitch ${degrees}° is not small`);
+  const a = (degrees * Math.PI) / 180;
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const turn = ([x, y, z]) => [x, y * c - z * s, y * s + z * c];
+  const exact = (v, digits = 6) => turn(v).map(value => round(value, digits) + 0);
+  const pieces = read.pieces.map(piece => {
+    const p = Float32Array.from(piece.positions);
+    for (let i = 0; i < p.length; i += 3) p.set(turn([p[i], p[i + 1], p[i + 2]]), i);
+    return { ...piece, positions: p };
+  });
+  const parts = read.parts.map(part => (part.driver === 'spin'
+    ? { ...part, pivot: exact(part.pivot), axis: exact(part.axis, 7) }
+    : { ...part, chain: part.chain.map(step => ({ ...step, pivot: exact(step.pivot), axis: exact(step.axis, 7) })) }));
+  const lights = read.lights.map(light => ({
+    ...light, pos: exact(light.pos), ...(light.dir ? { dir: exact(light.dir) } : {}),
+  }));
+  return { ...read, pieces, parts, lights };
+}
+
+/**
+ * Modelos 3D v2 (PR 6): a FlightGear model stretched along its length by `factor` about y = 0, its spinning parts
+ * whole (each moves with its pivot, so a rotor stays round): for a helicopter whose airframe is shorter than its type
+ * while its rotor and height are not (the EC135's, 2.3 % short from the tail to the rotor's tip and 13 % tall at the
+ * fin, so that a uniform fit would make it taller still). The lights' beams turn with the stretch. A part that is not
+ * spinning stops it: its turns would no longer be rigid. The same model at 1.
+ */
+export function stretchFgModel(read, factor) {
+  if (factor === undefined || factor === 1) return read;
+  if (!Number.isFinite(factor) || factor < 0.9 || factor > 1.1) throw new Error(`the recipe's stretch ${factor} is not small`);
+  const chains = read.parts.filter(part => part.driver !== 'spin').map(part => part.name);
+  if (chains.length > 0) throw new Error(`stretch: the parts ${chains.join(', ')} would not stay rigid`);
+  const shiftOf = new Map(read.parts.map(part => [part.id, part.pivot[1] * (factor - 1)]));
+  const pieces = read.pieces.map(piece => {
+    const p = Float32Array.from(piece.positions);
+    const shift = shiftOf.get(piece.part);
+    for (let i = 1; i < p.length; i += 3) p[i] = shift === undefined ? p[i] * factor : p[i] + shift;
+    return { ...piece, positions: p };
+  });
+  const parts = read.parts.map(part => ({ ...part, pivot: [part.pivot[0], round(part.pivot[1] * factor, 6), part.pivot[2]] }));
+  const lights = read.lights.map(light => {
+    const shift = shiftOf.get(light.part);
+    const pos = [light.pos[0], round(shift === undefined ? light.pos[1] * factor : light.pos[1] + shift, 6), light.pos[2]];
+    if (!light.dir || shift !== undefined) return { ...light, pos };
+    const dir = [light.dir[0], light.dir[1] * factor, light.dir[2]];
+    const length = Math.hypot(...dir);
+    return { ...light, pos, dir: dir.map(v => round(v / length, 7) + 0) };
+  });
   return { ...read, pieces, parts, lights };
 }
 
@@ -209,14 +328,19 @@ function cutNote({ fromM, lengthM, pieces }) {
 // A FlightGear recipe: the walked, curated and classified pieces, centred on the span and the length, the wheels (or,
 // with the app's gear, the lowest point 0.3 m above it) on the ground.
 function fgModel(recipe, spec, sources) {
-  const { read, taken } = cutFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.cuts);
+  // Modelos 3D v2 (PR 6), after the scale and before the cuts, in this order: some pieces resized about a point
+  // (recipe.resize), the whole model pitched (recipe.pitchDeg) and stretched along its length with its spinning parts
+  // whole (recipe.stretch).
+  const sized = resizeFgModel(scaleFgModel(readFgModel(recipe, sources), recipe.scale ?? 1), recipe.resize);
+  const pitched = stretchFgModel(pitchFgModel(sized.read, recipe.pitchDeg ?? 0), recipe.stretch?.factor);
+  const { read, taken } = cutFgModel(pitched, recipe.cuts);
   if (read.errors.length > 0) throw new Error(`${recipe.icao}: ${read.errors.join('; ')}`);
   // Modelos 3D v2 (PR 5): a sibling's airframe brought to the type's length by fuselage plugs (lib/plugs.mjs).
   const plugged = plugModel(recipe, spec, {
     pieces: read.pieces.filter(piece => piece.keep !== false), parts: read.parts, lights: read.lights,
   });
   const kept = plugged.pieces;
-  const box = piecesBounds(kept);
+  const box = sweptBounds(kept, plugged.parts);
   const isGear = piece => piece.surface === SURFACE.tyre || piece.surface === SURFACE.gear;
   const wheels = kept.filter(isGear);
   // Modelos 3D v2 (PR 5): adjustments of a source to its type (lib/recipes.mjs), in this order:
@@ -302,7 +426,15 @@ function fgModel(recipe, spec, sources) {
     ridden: read.report.ridden ?? [],
     log: [
       ...recipe.sources.filter(source => source.note).map(source => source.note),
+      ...(recipe.panes ?? []).map(rule => `${rule.note}.`),
+      // Modelos 3D v2 (PR 6): the files the recipe rescales (recipe.rescale), and the islands split off into pieces of their own (recipe.splits).
+      ...(recipe.rescale ?? []).map(item => `Escaladas ×${decimal(item.factor, 2)} las piezas de ${item.label} `
+        + `sobre su centro: ${item.why}.`),
+      ...(read.splits ?? []).map(({ as, triangles }) => `Separados en la pieza ${as} ${integer(triangles)} triángulos `
+        + `que la fuente modela dentro de otros objetos: ${recipe.splits.find(rule => rule.as === as).why}.`),
       ...curationNotes({ stats: read.curation.stats }),
+      ...sized.resized.map(rule => `${rule.note} Escaladas × ${decimal(rule.scale, 2)} alrededor de `
+        + `(${rule.aboutM.map(v => decimal(v, 2)).join('; ')}) m, con sus partes: ${rule.pieces.join(', ')}.`),
       ...taken.map(cutNote),
       ...plugged.log,
       ...(scale !== 1
@@ -334,7 +466,7 @@ function fgModel(recipe, spec, sources) {
 }
 
 // The fuselage plugs of a recipe (`plugs`), made on the kept pieces, the parts and the lights, with a dated change for
-// the NOTICE per plug (dated CHANGE_DATE). Without plugs, the model as it was.
+// the NOTICE per plug (dated changeDateOf). Without plugs, the model as it was.
 function plugModel(recipe, spec, model) {
   if (!recipe.plugs?.length) return { ...model, log: [] };
   const bandHalfWidthM = (spec.fuselageDiaM / 2) * 1.2;
@@ -404,6 +536,19 @@ function noticeSources(recipe, sources) {
   });
 }
 
+/**
+ * Modelos 3D v2 (PR 6): the livery's frame with the airline's name where the recipe puts it (`namePlace: { y0M?, z0M?,
+ * lengthM?, heightM?, why }`, metres of the finished model), for a type whose windows or doors fall on the measured
+ * place (liveryMaterial.js namePlace: over the windows, at a share of the length). The same frame without one.
+ */
+export function placedName(frame, place) {
+  if (!place) return frame;
+  const { why, ...moved } = place;
+  const unknown = Object.keys(moved).filter(key => !Object.hasOwn(frame.name, key));
+  if (unknown.length > 0 || !why) throw new Error(`namePlace: ${unknown.join(', ') || 'why'} is not right`);
+  return { ...frame, name: { ...frame.name, ...moved } };
+}
+
 /** What the app draws for a model that does not come from its sources (NOTICE.md). */
 function generatedBy(recipe, parts) {
   return [
@@ -432,7 +577,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
 
   // The frame of the livery, measured on the body (no gear), and the cabin's doors in it.
   const { positions, index } = model.positionsOf();
-  const frame = frameFromLivery(liveryFrame(positions, spec, index));
+  const frame = placedName(frameFromLivery(liveryFrame(positions, spec, index)), recipe.namePlace);
   const doors = cabinDoorsInFrame(cabinLayoutFor(icao), frame.fuselage, { lengthM: spec.lengthM })
     .filter(door => door.yM > frame.fuselage.tailYM && door.yM < frame.fuselage.noseYM);
   const pieces = model.makePieces(frame.fuselage);
@@ -451,9 +596,12 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   const extrasErrors = validateModelExtras(probe, { type: icao, level: 'l2' });
   if (extrasErrors.length > 0) throw new Error(`${icao}: asset.extras.occ breaks the contract: ${extrasErrors.join('; ')}`);
   const extrasBytes = Math.ceil(Buffer.byteLength(JSON.stringify(probe)) / 1024) * 1024 + 1024;
-  const box = piecesBounds(pieces);
+  const box = sweptBounds(pieces, model.parts);
   const levels = await buildLevels(pieces, {
     fuselageDiameterM: spec.fuselageDiaM, lengthM: box.max[1] - box.min[1], workers, extrasBytes,
+    withHero: recipe.hero !== false,
+    decal: piece => (recipe.decalAo ?? []).some(matcher => nameMatches(piece, matcher)),
+    open: piece => (recipe.openAo ?? []).some(matcher => nameMatches(piece, matcher)),
   });
   // Times and counts for the log only (never in the files, which stay deterministic).
   const seconds = ms => `${(ms / 1000).toFixed(1)} s`;
@@ -475,6 +623,9 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   }
 
   const notice = noticeSources(recipe, sources);
+  // Whether a riding piece rides a part of the gear (its host's part, by the host's first piece).
+  const driverOfPart = new Map(model.parts.map(part => [part.id, part.driver]));
+  const ridesGear = ({ rides }) => driverOfPart.get(pieces.find(piece => piece.name === rides)?.part) === 'gear';
   const licence = effectiveLicence(notice);
   const v2Changes = [
     'Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, '
@@ -492,16 +643,44 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
         + `${model.ridden.filter(item => item.moved !== false)
           .map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`]
       : []),
-    ...((model.ridden ?? []).some(item => item.moved === false)
+    ...((model.ridden ?? []).some(item => item.moved === false && ridesGear(item))
       ? [(still => `${tally(still.length, 'pieza', 'piezas')} que FlightGear deja ${still.length === 1 ? 'quieta' : 'quietas'} `
         + `(con el tren recogido ${still.length === 1 ? 'colgaría' : 'colgarían'} bajo sus compuertas) `
         + `${still.length === 1 ? 'se mueve' : 'se mueven'} con la parte de otra para plegarse con el tren: `
         + `${still.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`)(
-        model.ridden.filter(item => item.moved === false))]
+        model.ridden.filter(item => item.moved === false && ridesGear(item)))]
+      : []),
+    // Modelos 3D v2 (PR 6): those FlightGear leaves static on a part that is not the gear (the King Air's flap strips).
+    ...((model.ridden ?? []).some(item => item.moved === false && !ridesGear(item))
+      ? [(still => `${tally(still.length, 'pieza', 'piezas')} que FlightGear deja ${still.length === 1 ? 'quieta' : 'quietas'} `
+        + `${still.length === 1 ? 'se mueve' : 'se mueven'} con la parte de otra, a la que ${still.length === 1 ? 'pertenece' : 'pertenecen'}: `
+        + `${still.map(({ object, rides }) => `${object} con ${rides}`).join(', ')}.`)(
+        model.ridden.filter(item => item.moved === false && !ridesGear(item)))]
       : []),
     // Modelos 3D v2 (PR 5): the animations the recipe adds (recipe.addAnimations), each with its reason.
     ...(recipe.addAnimations ?? []).map(item => `Añadida una animación que la fuente no tiene: ${item.why}.`),
+    // Modelos 3D v2 (PR 6): one animation of some objects fixed at a value (recipe.bakeAnimations), with its reason.
+    ...(recipe.tessellate ? ['Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en '
+      + 'triángulos sin tapar sus huecos, como los dibuja FlightGear.'] : []),
+    ...(recipe.openAo ? [`Sin oclusión precalculada en ${recipe.openAo.join(' y ')}: con tan pocos vértices, los del `
+      + 'pie, dentro del fuselaje, oscurecían la pieza entera.'] : []),
+    ...(recipe.decalAo ? [`${recipe.decalAo.join(' y ')} no da oclusión precalculada: son láminas sobre la piel y `
+      + 'ennegrecían los vértices que tapan.'] : []),
+    ...(recipe.notes ?? []),
+    ...(recipe.namePlace ? [`El nombre de la aerolínea se pinta en otro sitio del que mide la app: ${recipe.namePlace.why}.`]
+      : []),
+    ...(recipe.bakeAnimations ?? []).map(item => `Fijada una animación de la fuente: ${item.why}.`),
+    // Modelos 3D v2 (PR 6): the animations of a left-out object that also move kept ones (recipe.skipAnimations).
+    ...(recipe.skipAnimations ?? []).map(item => `Sin las animaciones de ${item.object}: ${item.why}.`),
     ...(recipe.lights?.add ?? []).map(item => `Añadida una luz ${item.kind}: ${item.why}.`),
+    ...(recipe.pitchDeg
+      ? [`Girado todo el modelo ${decimal(Math.abs(recipe.pitchDeg), 2)}° con el morro hacia ${recipe.pitchDeg < 0 ? 'abajo' : 'arriba'} `
+        + `(forma, partes y luces por igual): ${recipe.pitchWhy}.`]
+      : []),
+    ...(recipe.stretch
+      ? [`Estirado a lo largo ×${decimal(recipe.stretch.factor, 3)}, con los rotores enteros (cada uno se mueve con su eje): `
+        + `${recipe.stretch.why}.`]
+      : []),
     // Modelos 3D v2 (PR 5): the whole model scaled as its XML scales it (recipe.scale).
     ...((recipe.scale ?? 1) !== 1
       ? [`Escalado entero × ${decimal(recipe.scale, 5)} desde su origen, como lo escala su XML con una animación scale `
@@ -509,6 +688,11 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
       : []),
     ...(model.lights.length > 0 ? [`${tally(model.lights.length, 'luz colocada', 'luces colocadas')}.`] : []),
     ...levelChanges(levels.stats),
+    // Modelos 3D v2 (PR 6): a recipe's hero: false keeps l1 alone (lib/levels.mjs buildLevels withHero).
+    ...(recipe.hero === false && levels.l2 === null && levels.stats.hero.sourceTriangles > LEVEL_LIMITS.l1.triangles
+      ? [`Sin nivel l2: las piezas curadas tienen ${integer(levels.stats.hero.sourceTriangles)} triángulos, apenas por `
+        + `encima de los ${integer(LEVEL_LIMITS.l1.triangles)} del l1, y un l2 no mostraría nada que el l1 no tenga.`]
+      : []),
   ];
   const changes = recipe.kind === 'legacy'
     ? [...model.log.map(text => ({ date: CHANGE_DATE_V1, text })), ...v2Changes]
@@ -520,7 +704,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
     name: recipe.name,
     proxy: Boolean(recipe.proxy),
     licence,
-    changeDate: CHANGE_DATE,
+    changeDate: changeDateOf(icao),
     dims,
     gear: recipe.gear,
     parts: model.parts.length,
@@ -535,7 +719,7 @@ export async function buildType(icao, { sourcesDir, pins, io, dir, workers = def
   fs.writeFileSync(path.join(dir, 'LICENSE'), readLicenceText(licence));
   fs.writeFileSync(path.join(dir, 'NOTICE.md'), noticeMarkdown({
     icao, name: recipe.name, proxy: Boolean(recipe.proxy), proxyNote: recipe.proxyNote, licence,
-    changeDate: CHANGE_DATE, sources: notice, changes, counts: model.counts, generated: generatedBy(recipe, model.parts),
+    changeDate: changeDateOf(icao), sources: notice, changes, counts: model.counts, generated: generatedBy(recipe, model.parts),
     files,
   }));
   fs.writeFileSync(path.join(dir, 'SOURCE.md'), sourceMarkdown({ icao, sources: notice, files }));

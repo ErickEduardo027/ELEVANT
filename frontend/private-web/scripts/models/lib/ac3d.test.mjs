@@ -249,6 +249,35 @@ describe('AC3D reader v2: the pieces', () => {
     expect(() => readAc3dPieces(TREE, { frame: 'gltf' })).toThrow(/unknown frame gltf/);
   });
 
+  it('cuts a concave polygon by its ears on request, and leaves the hole a bridge edge leads to open', () => {
+    // Modelos 3D v2 (PR 6): a 10 × 4 panel with a 2 × 2 window, one ring of 10 vertices, as the 777's skin.
+    const at = [[0, 0], [10, 0], [10, 4], [0, 4], [4, 1], [4, 3], [6, 3], [6, 1]];
+    const ring = [0, 1, 2, 3, 0, 4, 5, 6, 7, 4];
+    const text = ['AC3Db', 'MATERIAL "skin" rgb 1 1 1 amb 0 0 0 emis 0 0 0 spec 0 0 0 shi 0 trans 0', 'OBJECT world', 'kids 1',
+      'OBJECT poly', 'name "panel"', 'numvert 8', ...at.map(([x, y]) => `${x} ${y} 0`), 'numsurf 1', 'SURF 0x0', 'mat 0',
+      'refs 10', ...ring.map(v => `${v} 0 0`), 'kids 0', ''].join('\n');
+    const areas = piece => Array.from({ length: piece.indices.length / 3 }, (_, t) => {
+      const [a, b, c] = [0, 1, 2].map(k => piece.positions.subarray(piece.indices[t * 3 + k] * 3));
+      return ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    });
+    const covers = (piece, x, y) => Array.from({ length: piece.indices.length / 3 }, (_, t) => t).filter(t => {
+      const p = [0, 1, 2].map(k => piece.positions.subarray(piece.indices[t * 3 + k] * 3));
+      const turns = p.map((a, k) => (p[(k + 1) % 3][0] - a[0]) * (y - a[1]) - (p[(k + 1) % 3][1] - a[1]) * (x - a[0]));
+      return turns.every(v => v > 0) || turns.every(v => v < 0);
+    }).length;
+    const fanned = readAc3dPieces(text).pieces[0];
+    expect(covers(fanned, 5.1, 2.3)).toBeGreaterThan(0);
+    const { pieces: [cut], stats } = readAc3dPieces(text, { tessellate: true });
+    expect(stats.concave).toBe(1);
+    expect(cut.indices.length).toBe(fanned.indices.length);
+    expect(areas(cut).every(area => area >= 0)).toBe(true);
+    expect(areas(cut).reduce((sum, area) => sum + area, 0)).toBeCloseTo(36, 6);
+    expect(covers(cut, 5.1, 2.3)).toBe(0);
+    for (const [x, y] of [[1.1, 2.3], [5.1, 0.4], [5.1, 3.6], [8.7, 2.2]]) expect(covers(cut, x, y)).toBe(1);
+    // A convex polygon keeps its fan.
+    expect(Array.from(readAc3dPieces(TREE, { tessellate: true }).pieces[1].indices)).toEqual([0, 1, 2, 0, 2, 3]);
+  });
+
   it('skips the triangles with a vertex that is not a number, and takes white for a material it does not declare', () => {
     const broken = TREE.replace('2 2 0\r\n0 2 0', '2 2 0\r\nnan 2 0').replace('mat 1\r\n', 'mat 7\r\n');
     const { pieces, stats } = readAc3dPieces(broken);

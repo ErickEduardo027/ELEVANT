@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rotationAbout, transformPoint } from '../../../src/features/maps/aircraft/partsMath.js';
-import { addAnimations, addedLights, layeredResolver, objectLights, readFgModel } from './fgsource.mjs';
+import {
+  addAnimations, addedLights, layeredResolver, objectLights, placeOf, readFgModel, rescalePieces, skipAnimations,
+  splitPieces,
+} from './fgsource.mjs';
 import { createPiece, dropPiece } from './model.mjs';
 import { sourceFileLayout } from './notices.mjs';
 import { openSources, readPins } from './sources.mjs';
@@ -241,6 +244,24 @@ describe('animations the recipe adds (addAnimations)', () => {
   });
 });
 
+describe('animations the recipe skips (skipAnimations)', () => {
+  it('takes every animation that names a left-out object off every stack', () => {
+    // The c172p: the blurred disc spins the spinner a second time with the blades.
+    const animations = [
+      { type: 'spin', objects: ['Propeller', 'Spinner'] },
+      { type: 'spin', objects: ['Propeller.Fast', 'Spinner'] },
+      { type: 'blend', objects: ['Propeller.Fast'] },
+    ];
+    const stacks = [[{ animation: 0 }], [{ animation: 0 }, { animation: 1 }], [{ animation: 1 }, { animation: 2 }]];
+    const recipe = { skipAnimations: [{ object: 'Propeller.Fast', why: 'el disco borroso' }] };
+    expect(skipAnimations(recipe, animations, stacks)).toEqual([[{ animation: 0 }], [{ animation: 0 }], []]);
+    expect(stacks[1]).toHaveLength(2);
+    expect(skipAnimations({}, animations, stacks)).toBe(stacks);
+    expect(() => skipAnimations({ skipAnimations: [{ object: 'Rotor', why: '' }] }, animations, stacks))
+      .toThrow(/skips the animations of Rotor, but none names it/);
+  });
+});
+
 describe('lights the recipe adds (lights.add) and donor repositories (layeredResolver)', () => {
   it('adds rigid lights, a directed kind with its default beam', () => {
     expect(addedLights({ lights: { add: [{ kind: 'landing-left', pos: [-2, 5, -0.5], why: 'x' },
@@ -301,5 +322,66 @@ describe('a model assembled from groups of objects (Modelos 3D v2, PR 5: sources
   it('stops when a source names no object it has', () => {
     const recipe = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['Wing'] }] };
     expect(() => readFgModel(recipe, openSources(root, pinsOf(FILES)))).toThrow(/none of its objects/);
+  });
+});
+
+describe('a donor\'s piece fitted onto another wing (placeOf, a source\'s placeM: PR 6, the A330-900\'s sharklets)', () => {
+  it('takes fromM to toM and scales each axis about it', () => {
+    const place = placeOf({ fromM: [30, -9, 4], toM: [29, -13, 0.5], scale: [1, 0.5, 2] });
+    expect(place([30, -9, 4])).toEqual([29, -13, 0.5]);
+    expect(place([31, -7, 5])).toEqual([30, -12, 2.5]);
+    expect(placeOf(undefined)).toBeNull();
+    expect(() => placeOf({ fromM: [0, 0, 0], toM: [0, 0, 0], scale: [1, 0, 1] })).toThrow(/placeM/);
+    expect(() => placeOf({ fromM: [0, 0], toM: [0, 0, 0], scale: [1, 1, 1] })).toThrow(/placeM/);
+  });
+
+  it('moves a source\'s objects with their animations, before its offset', () => {
+    const recipe = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['LegL', 'Strut'],
+      placeM: { fromM: [0, 0, 0], toM: [0, 0, 0], scale: [1, 1, 1] }, offsetM: [0, 2, 0] }] };
+    const offsetOnly = { ...RECIPE, sources: [{ ...RECIPE.sources[0], objects: ['LegL', 'Strut'], offsetM: [0, 2, 0] }] };
+    const [placed, moved] = [recipe, offsetOnly].map(r => readFgModel(r, openSources(root, pinsOf(FILES))));
+    expect(placed.errors).toEqual([]);
+    const keptOf = model => model.pieces.filter(p => p.keep !== false).map(p => [p.name, Array.from(p.positions)]);
+    expect(keptOf(placed)).toEqual(keptOf(moved));
+    expect(placed.parts).toEqual(moved.parts);
+  });
+});
+
+describe('islands split off into pieces of their own (splitPieces, recipe.splits)', () => {
+  // A body triangle above, and two skid triangles below sharing a corner: one island.
+  const body = createPiece({
+    name: 'fuselage_0', path: 'grp/fuselage_0',
+    positions: [0, 0, 1, 1, 0, 1, 0, 1, 1, -1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 2, -1.2],
+    indices: [0, 1, 2, 3, 4, 5, 3, 5, 6],
+  });
+  const rule = { match: /^fuselage_/, as: 'Skids', box: { min: [-2, -2, -2], max: [2, 3, 0] }, why: 'test' };
+
+  it('moves the islands wholly inside the box, keeping the material and the stack', () => {
+    const { pieces, stacks, moved } = splitPieces({ splits: [rule] }, [body], [['stack']]);
+    expect(pieces.map(piece => [piece.name, piece.path, piece.indices.length / 3]))
+      .toEqual([['fuselage_0', 'grp/fuselage_0', 1], ['Skids', 'grp/Skids', 2]]);
+    expect(Array.from(pieces[1].positions)).toEqual([-1, 0, -1, -1, 1, -1, -1, 2, -1, -1, 2, Math.fround(-1.2)]);
+    expect(stacks).toEqual([['stack'], ['stack']]);
+    expect(moved).toEqual([{ as: 'Skids', triangles: 2 }]);
+  });
+
+  it('leaves an island that crosses the box and refuses a rule that moves nothing', () => {
+    expect(() => splitPieces({ splits: [{ ...rule, box: { min: [-2, -2, -2], max: [2, 1.5, 0] } }] }, [body], [[]]))
+      .toThrow(/no island lies in its box/);
+    expect(splitPieces({}, [body], [[]]).pieces).toEqual([body]);
+  });
+});
+
+describe('the pieces of a file rescaled about a centre (rescalePieces, recipe.rescale)', () => {
+  it('scales the pieces of the matching files only, and refuses a rule no piece matches', () => {
+    const tail = createPiece({ name: 'blade', source: 'Models/TailRotor/blade.ac', positions: [1, 2, 3, 3, 2, 1, 1, 1, 1],
+      indices: [0, 1, 2] });
+    const body = createPiece({ name: 'body', source: 'Models/body.ac', positions: [1, 2, 3, 3, 2, 1, 1, 1, 1],
+      indices: [0, 1, 2] });
+    const rule = { file: /^Models\/TailRotor\//, factor: 0.5, center: [1, 1, 1] };
+    const [scaled, same] = rescalePieces({ rescale: [rule] }, [tail, body]);
+    expect(Array.from(scaled.positions)).toEqual([1, 1.5, 2, 2, 1.5, 1, 1, 1, 1]);
+    expect(same).toBe(body);
+    expect(() => rescalePieces({ rescale: [rule] }, [body])).toThrow(/no piece comes from it/);
   });
 });

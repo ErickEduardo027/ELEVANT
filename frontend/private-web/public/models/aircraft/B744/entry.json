@@ -1,0 +1,59 @@
+{
+  "name": "Boeing 747-400",
+  "proxy": false,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-23",
+  "dims": {
+    "lengthM": 70.66,
+    "spanM": 65.16,
+    "heightM": 19.44
+  },
+  "gear": "model",
+  "parts": 47,
+  "spinParts": 4,
+  "lights": 16,
+  "files": {
+    "l1": {
+      "file": "l1.0b424c90d89c.glb",
+      "bytes": 408164,
+      "sha256": "0b424c90d89cdcd94a81ed4b0ae297c17eb7216ab939f75539d0c86dc0c55170",
+      "triangles": 19993,
+      "vertices": 17014
+    },
+    "l2": {
+      "file": "l2.3dc62f40e025.glb",
+      "bytes": 478356,
+      "sha256": "3dc62f40e0254b86ad8ec9c21089b4f6ffe3d9cb90ad373a329ba3a270ecb74e",
+      "triangles": 24090,
+      "vertices": 19866,
+      "primitives": 1
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "Gijsrooy/747-400",
+      "commit": "fce72d24adb6dd47075cc9dfa40f8bed6ea00e0e",
+      "files": [
+        "747-400-set.xml",
+        "COPYING",
+        "Models/747-400.ac",
+        "Models/747-400.xml",
+        "Models/GE_CF6-80C2B1F.ac",
+        "Models/GE_CF6-80C2B1F.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/light-green.xml",
+        "Models/Lights/light-logo.xml",
+        "Models/Lights/light-red.xml",
+        "Models/Lights/strobe.xml",
+        "README.md"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "Gijs de Rooy: desarrollador principal y modelo 3D (747-400-set.xml)",
+        "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), Ivan Ngeow, Alexander Barrett y Ron Jensen: sistemas, FDM y otros aportes (747-400-set.xml)"
+      ],
+      "upstream": "el repositorio del autor; el espejo FGMEMBERS/747-400 (887ff47) tiene la misma geometría"
+    }
+  ]
+}

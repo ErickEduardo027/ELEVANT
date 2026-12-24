@@ -371,127 +371,508 @@
       "spinParts": 2
     },
     "A332": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
-        "heightM": 17.36,
+        "heightM": 17.54,
         "lengthM": 58.82,
-        "spanM": 60.39
+        "spanM": 60.52
       },
       "files": {
         "l1": {
-          "bytes": 369488,
-          "file": "l1.2b647e507199.glb",
-          "sha256": "2b647e5071999f936d538eb240c3644c6b9f2ff3f6302a16f6cee87a01ec0a4a",
-          "triangles": 17648,
-          "vertices": 16310
+          "bytes": 406060,
+          "file": "l1.c0aea13eb98c.glb",
+          "sha256": "c0aea13eb98c349d9ccb7ee7ee83b4a4454bcd34d4db1f39d1cc6c17276f3d33",
+          "triangles": 16855,
+          "vertices": 18127
+        },
+        "l2": {
+          "bytes": 715808,
+          "file": "l2.7ea8babd2a33.glb",
+          "primitives": 1,
+          "sha256": "7ea8babd2a3368b3fbe04b7ee736b3291edb74203a5530cb842099223e82670a",
+          "triangles": 31076,
+          "vertices": 32155
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 14,
       "name": "Airbus A330-200",
-      "parts": 0,
+      "parts": 47,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Narendran Muraleedharan (TheOmegaHangar): el modelo exterior original (FGMEMBERS/A330-200 y A330-300, README)",
+            "Josh Davidson (Octal450): FDM y sistemas; Jonathan Redpath (legoboyvdlp), J Maverick 16, merspieler y Matthew Maring (mattmaring): sistemas; Thorsten Herrmann (TH-555) y Andrea Vezzali (vezza): cabina (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "f016c7c0ad8c6c48b7d9eed7ed7dde49dc69059d",
           "files": [
-            "README.md",
-            "a332/COPYING",
-            "a332/glTF2/A332.glb"
+            "A330-200-RR-set.xml",
+            "A330-main.xml",
+            "LICENSE",
+            "Models/A330-243-RR.xml",
+            "Models/A330-243-main.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/greennav.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/rednav.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/tail-strobe.xml",
+            "Models/Lights/ALS/tailnav.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/ALS/turnoffL.xml",
+            "Models/Lights/ALS/turnoffR.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/tailstrobe.xml",
+            "Models/a330-200-main.ac",
+            "Models/a332-animations.xml",
+            "Models/empty.ac",
+            "Models/trent772b-60.ac",
+            "Models/trent772b-60.xml"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "JMaverick16/Airbus_A330",
           "role": "model",
-          "upstream": "FGMEMBERS/A330-200"
+          "upstream": "geometría de TheOmegaHangar (Narendran Muraleedharan), publicada bajo la GPL en FGMEMBERS/A330-200 (README:9, «This aircraft has been recently released under GPL clauses») y FGMEMBERS/A330-300; las texturas cuyo permiso estaba pendiente (README:9) no se usan: el modelo no lleva texturas"
+        },
+        {
+          "authors": [
+            "Narendran Muraleedharan (TheOmegaHangar)"
+          ],
+          "commit": "59a22737e419783523554fe9123191a7eec721ce",
+          "files": [
+            "COPYING",
+            "README"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/A330-200",
+          "role": "provenance",
+          "upstream": "TheOmegaHangar (omega95-aircraft); solo procedencia: no aporta geometría"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "A333": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
-        "heightM": 16.77,
+        "heightM": 16.95,
         "lengthM": 63.66,
-        "spanM": 60.49
+        "spanM": 60.63
       },
       "files": {
         "l1": {
-          "bytes": 362904,
-          "file": "l1.e8d186683398.glb",
-          "sha256": "e8d18668339871c78ebc07a88dec4c415c5c00882ba0379c5d9f101da72e8885",
-          "triangles": 17372,
-          "vertices": 16002
+          "bytes": 406060,
+          "file": "l1.b3d6ed37bdaf.glb",
+          "sha256": "b3d6ed37bdaf4ab02f13ea096eae7d7ef93d441f5dd9cce830646d486f0192b9",
+          "triangles": 16893,
+          "vertices": 18114
+        },
+        "l2": {
+          "bytes": 720344,
+          "file": "l2.72b870ecae5f.glb",
+          "primitives": 1,
+          "sha256": "72b870ecae5f32e33908e75541f72741e3ec94bfe3469be4f60f19bcf6e73b18",
+          "triangles": 31282,
+          "vertices": 32362
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 14,
       "name": "Airbus A330-300",
-      "parts": 0,
+      "parts": 47,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Narendran Muraleedharan (TheOmegaHangar): el modelo exterior original (FGMEMBERS/A330-200 y A330-300, README)",
+            "Josh Davidson (Octal450): FDM y sistemas; Jonathan Redpath (legoboyvdlp), J Maverick 16, merspieler y Matthew Maring (mattmaring): sistemas; Thorsten Herrmann (TH-555) y Andrea Vezzali (vezza): cabina (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "f016c7c0ad8c6c48b7d9eed7ed7dde49dc69059d",
           "files": [
-            "README.md",
-            "a333/COPYING",
-            "a333/glTF2/A333.glb"
+            "A330-300-RR-set.xml",
+            "A330-main.xml",
+            "LICENSE",
+            "Models/A330-343-RR.xml",
+            "Models/A330-343-main.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/greennav.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/rednav.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/tail-strobe.xml",
+            "Models/Lights/ALS/tailnav.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/ALS/turnoffL.xml",
+            "Models/Lights/ALS/turnoffR.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/tailstrobe.xml",
+            "Models/a330-300-main.ac",
+            "Models/a333-animations.xml",
+            "Models/empty.ac",
+            "Models/trent772b-60.ac",
+            "Models/trent772b-60.xml"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "JMaverick16/Airbus_A330",
           "role": "model",
-          "upstream": "FGMEMBERS/A330-300"
+          "upstream": "geometría de TheOmegaHangar (Narendran Muraleedharan), publicada bajo la GPL en FGMEMBERS/A330-200 (README:9, «This aircraft has been recently released under GPL clauses») y FGMEMBERS/A330-300; las texturas cuyo permiso estaba pendiente (README:9) no se usan: el modelo no lleva texturas"
+        },
+        {
+          "authors": [
+            "Narendran Muraleedharan (TheOmegaHangar): «an extended version of the Airbus A330-200 series by TheOmegaHangar» (README:1)"
+          ],
+          "commit": "7d9307698904c6e20af6a089f4292d07005d08a9",
+          "files": [
+            "COPYING",
+            "README"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/A330-300",
+          "role": "provenance",
+          "upstream": "TheOmegaHangar (omega95-aircraft); solo procedencia: no aporta geometría"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "A339": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-22",
       "dims": {
-        "heightM": 16.79,
+        "heightM": 16.95,
         "lengthM": 63.66,
-        "spanM": 64.04
+        "spanM": 64
       },
       "files": {
         "l1": {
-          "bytes": 368756,
-          "file": "l1.78468ff082c9.glb",
-          "sha256": "78468ff082c96933a1244f3ef099dbd8e27809714252cc9095ed6ee58ed93998",
-          "triangles": 17702,
-          "vertices": 16244
+          "bytes": 406920,
+          "file": "l1.22fde5f662c0.glb",
+          "sha256": "22fde5f662c0cdd6593ff1d84619ccd543b1a0db5a3fece09c8e59e323048427",
+          "triangles": 17040,
+          "vertices": 18118
+        },
+        "l2": {
+          "bytes": 738540,
+          "file": "l2.9c2e4fef10da.glb",
+          "primitives": 1,
+          "sha256": "9c2e4fef10dad19fd329d9350b0d54f6d2bb198e24ac27757089d27622fa6ff0",
+          "triangles": 32486,
+          "vertices": 33055
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 14,
       "name": "Airbus A330-900",
-      "parts": 0,
+      "parts": 47,
       "proxy": true,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "Narendran Muraleedharan (TheOmegaHangar): el modelo exterior original (FGMEMBERS/A330-200 y A330-300, README)",
+            "Josh Davidson (Octal450): FDM y sistemas; Jonathan Redpath (legoboyvdlp), J Maverick 16, merspieler y Matthew Maring (mattmaring): sistemas; Thorsten Herrmann (TH-555) y Andrea Vezzali (vezza): cabina (README.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "f016c7c0ad8c6c48b7d9eed7ed7dde49dc69059d",
           "files": [
-            "README.md",
-            "a333/COPYING",
-            "a333/glTF2/A333.glb"
+            "A330-300-RR-set.xml",
+            "A330-main.xml",
+            "LICENSE",
+            "Models/A330-343-RR.xml",
+            "Models/A330-343-main.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/greennav.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/rednav.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/tail-strobe.xml",
+            "Models/Lights/ALS/tailnav.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/ALS/turnoffL.xml",
+            "Models/Lights/ALS/turnoffR.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/tailnav.xml",
+            "Models/Lights/tailstrobe.xml",
+            "Models/a330-300-main.ac",
+            "Models/a333-animations.xml",
+            "Models/empty.ac",
+            "Models/trent772b-60.ac",
+            "Models/trent772b-60.xml"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "JMaverick16/Airbus_A330",
           "role": "model",
-          "upstream": "FGMEMBERS/A330-300"
+          "upstream": "geometría de TheOmegaHangar (Narendran Muraleedharan), publicada bajo la GPL en FGMEMBERS/A330-200 (README:9, «This aircraft has been recently released under GPL clauses») y FGMEMBERS/A330-300; las texturas cuyo permiso estaba pendiente (README:9) no se usan: el modelo no lleva texturas"
+        },
+        {
+          "authors": [
+            "Narendran Muraleedharan (TheOmegaHangar): «an extended version of the Airbus A330-200 series by TheOmegaHangar» (README:1)"
+          ],
+          "commit": "7d9307698904c6e20af6a089f4292d07005d08a9",
+          "files": [
+            "COPYING",
+            "README"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/A330-300",
+          "role": "provenance",
+          "upstream": "TheOmegaHangar (omega95-aircraft); solo procedencia: no aporta geometría"
+        },
+        {
+          "authors": [
+            "Brendan O'Gara (Sbyx), Juuso Tapaninen (jormapaappa1235) y otros (README.md: «By Sbyx, Jormappapa and other»)",
+            "Chris Leung (ACJZA), Chris Andrews (DARK-L) y Joshua Davidson (it0uchpods/411): colaboradores",
+            "RenanMsV: reexportación del .ac (2017)"
+          ],
+          "commit": "04da937ab1ba0b07dabfd71d91aa33eb38316b90",
+          "files": [
+            "A350XWB-900-set.xml",
+            "A350XWB-common.xml",
+            "COPYING",
+            "Models/A350XWB-900.ac",
+            "Models/A350XWB-900.xml",
+            "Models/Lights/A350-lighting.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/beacon_light.xml",
+            "Models/Lights/empty.ac",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/light-green.xml",
+            "Models/Lights/light-logo.xml",
+            "Models/Lights/light-logo2.xml",
+            "Models/Lights/light-red.xml",
+            "Models/Lights/light-white.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/whitelight.xml",
+            "Models/Lights/wing-light-left.xml",
+            "Models/Lights/wing-light-right.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "FGMEMBERS/A350XWB",
+          "role": "donor",
+          "upstream": "Sbyx13/A350XWB (sin licencia); la GPL2+ la declara el espejo FGMEMBERS (IAHM-COL, 2015); el .ac se reexportó en 2017 desde un archivo RAR del foro: procedencia débil, aceptada por AVIAM el 19-dic-2026 con esta nota"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
+    },
+    "A359": {
+      "changeDate": "2026-12-22",
+      "dims": {
+        "heightM": 17.77,
+        "lengthM": 67.02,
+        "spanM": 64.75
+      },
+      "files": {
+        "l1": {
+          "bytes": 404176,
+          "file": "l1.3948d80800b7.glb",
+          "sha256": "3948d80800b74b5bf1441aba3afc5056ffa4926abb5f6f6e170e71500e2417ad",
+          "triangles": 16959,
+          "vertices": 17931
+        },
+        "l2": {
+          "bytes": 1558444,
+          "file": "l2.5847dc0312d2.glb",
+          "primitives": 2,
+          "sha256": "5847dc0312d2f82f03ea8434f5783ea574a272be39ffb872d59b18e392b6ea57",
+          "triangles": 74324,
+          "vertices": 68522
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-or-later",
+      "lights": 13,
+      "name": "Airbus A350-900",
+      "parts": 45,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Brendan O'Gara (Sbyx), Juuso Tapaninen (jormapaappa1235) y otros (README.md: «By Sbyx, Jormappapa and other»)",
+            "Chris Leung (ACJZA), Chris Andrews (DARK-L) y Joshua Davidson (it0uchpods/411): colaboradores",
+            "RenanMsV: reexportación del .ac (2017)"
+          ],
+          "commit": "04da937ab1ba0b07dabfd71d91aa33eb38316b90",
+          "files": [
+            "A350XWB-900-set.xml",
+            "A350XWB-common.xml",
+            "COPYING",
+            "Models/A350XWB-900.ac",
+            "Models/A350XWB-900.xml",
+            "Models/Lights/A350-lighting.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/beacon_light.xml",
+            "Models/Lights/empty.ac",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/light-green.xml",
+            "Models/Lights/light-logo.xml",
+            "Models/Lights/light-logo2.xml",
+            "Models/Lights/light-red.xml",
+            "Models/Lights/light-white.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/whitelight.xml",
+            "Models/Lights/wing-light-left.xml",
+            "Models/Lights/wing-light-right.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "FGMEMBERS/A350XWB",
+          "role": "model",
+          "upstream": "Sbyx13/A350XWB (sin licencia); la GPL2+ la declara el espejo FGMEMBERS (IAHM-COL, 2015); el .ac se reexportó en 2017 desde un archivo RAR del foro: procedencia débil, aceptada por AVIAM el 19-dic-2026 con esta nota"
+        }
+      ],
+      "spinParts": 2
+    },
+    "A388": {
+      "changeDate": "2026-12-23",
+      "dims": {
+        "heightM": 24.07,
+        "lengthM": 72.72,
+        "spanM": 79.45
+      },
+      "files": {
+        "l1": {
+          "bytes": 407792,
+          "file": "l1.5b4144a491f7.glb",
+          "sha256": "5b4144a491f735254d874160b23912feeb0a7f0d3857e0f406d47c08e4f8cd98",
+          "triangles": 16346,
+          "vertices": 18193
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-or-later",
+      "lights": 14,
+      "name": "Airbus A380-800",
+      "parts": 63,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Ampere K. (Ampere.K), Innis Cunningham (fuselaje, 2008), Fahim Dalvi y Scott Hamilton (A380-set.xml: «Ampere.K, I.Cunningham, F.Dalvi, S.Hamilton, et al»)",
+            "Gijs de Rooy (ala, 2010), Curtis Olson (revisión inicial, 2005) y d-laser (posiciones de puertas, 2015)"
+          ],
+          "commit": "715e972134a2a708115419d2d301b14e8323922a",
+          "files": [
+            "A380-set.xml",
+            "COPYING",
+            "Engines/Models/high.3ds",
+            "Engines/XML/engine1.xml",
+            "Engines/XML/engine2.xml",
+            "Engines/XML/engine3.xml",
+            "Engines/XML/engine4.xml",
+            "Models/Wings/bathtub.3ds",
+            "Models/Wings/cascade.ac",
+            "Models/Wings/cowling.ac",
+            "Models/Wings/pylon1.3ds",
+            "Models/Wings/pylon2.3ds",
+            "Models/Wings/pylon3.3ds",
+            "Models/Wings/pylon4.3ds",
+            "Models/Wings/wings.ac",
+            "Models/a380.ac",
+            "Models/htp.3ds",
+            "XML/A380.xml",
+            "XML/Lights/GreenLight.xml",
+            "XML/Lights/RedLight.xml",
+            "XML/Lights/beacon.xml",
+            "XML/Lights/flash.xml",
+            "XML/Lights/position.xml",
+            "XML/Wings/bathtub.xml",
+            "XML/Wings/cascade.xml",
+            "XML/Wings/cowling14.xml",
+            "XML/Wings/cowlingl.xml",
+            "XML/Wings/cowlingr.xml",
+            "XML/Wings/pylon1.xml",
+            "XML/Wings/pylon2.xml",
+            "XML/Wings/pylon3.xml",
+            "XML/Wings/pylon4.xml",
+            "XML/Wings/wings.xml",
+            "XML/htp.xml"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "FGMEMBERS/A380",
+          "role": "model",
+          "upstream": "el A380 de FGData (FlightGear.org, 2005-2013); no es el A380-omega, que tiene aportes CC-BY-NC-3.0 y no se usa"
+        }
+      ],
+      "spinParts": 4
+    },
+    "AS50": {
+      "changeDate": "2026-12-22",
+      "dims": {
+        "heightM": 3.33,
+        "lengthM": 12.94,
+        "spanM": 10.79
+      },
+      "files": {
+        "l1": {
+          "bytes": 404700,
+          "file": "l1.dc9d6313216d.glb",
+          "sha256": "dc9d6313216d411504d76984ccd757700cc230b2e303996108c66f3c6484a146",
+          "triangles": 14740,
+          "vertices": 19625
+        },
+        "l2": {
+          "bytes": 942740,
+          "file": "l2.dc6267ca1948.glb",
+          "primitives": 1,
+          "sha256": "dc6267ca1948a7c9e6806d18e14460f515d58fee7ad90ed28c9ac80a2e7185c0",
+          "triangles": 35479,
+          "vertices": 45475
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 4,
+      "name": "Airbus Helicopters H125 (AS350)",
+      "parts": 2,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "StuartC: modelo 3D",
+            "Maik Justus: FDM",
+            "FGUK (fguk.eu)"
+          ],
+          "commit": "d52b1d8e1d30eec8a9f6a33b8c74ec7f1dcb1386",
+          "files": [
+            "AS350-set.xml",
+            "COPYING",
+            "Models/AS350-Squirrel.xml",
+            "Models/Lights/Beacon.xml",
+            "Models/Lights/GreenLight.xml",
+            "Models/Lights/LandingLight.xml",
+            "Models/Lights/LightPack.xml",
+            "Models/Lights/RedLight.xml",
+            "Models/TailRotor/blade.ac",
+            "Models/TailRotor/blade.xml",
+            "Models/TailRotor/tailrotor.ac",
+            "Models/TailRotor/tailrotor.xml",
+            "Models/as350a-test.ac",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/AS350",
+          "role": "model",
+          "upstream": "FGUK (README.md:4)"
+        }
+      ],
+      "spinParts": 2
     },
     "AT76": {
       "changeDate": "2026-12-19",
@@ -545,6 +926,64 @@
           "repository": "FGMEMBERS/ATR72",
           "role": "model",
           "upstream": "el proyecto ATR 72-500 C de Narendran Muraleedharan en Bitbucket (atr72-500-c-project, README)"
+        }
+      ],
+      "spinParts": 2
+    },
+    "B350": {
+      "changeDate": "2026-12-23",
+      "dims": {
+        "heightM": 4.63,
+        "lengthM": 14.22,
+        "spanM": 17.65
+      },
+      "files": {
+        "l1": {
+          "bytes": 367980,
+          "file": "l1.3eed8537bb39.glb",
+          "sha256": "3eed8537bb39d68638ba29f9cb69ab047ebf806a19175c36f042ed4ba182aaa4",
+          "triangles": 19975,
+          "vertices": 15236
+        },
+        "l2": {
+          "bytes": 876252,
+          "file": "l2.08372a170d11.glb",
+          "primitives": 1,
+          "sha256": "08372a170d11a65903a565aeda49116b920d238ad79a0a33d0928e1eedfec5ce",
+          "triangles": 48160,
+          "vertices": 36435
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-or-later",
+      "lights": 10,
+      "name": "Beechcraft King Air 350",
+      "parts": 10,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "JWocky, it0uchpods, IAHM-COL, SM y GabrielYV (KingAir-350-set.xml)",
+            "D-ECHO, Lesbof y Bomber (README.md, 2016-2017)"
+          ],
+          "commit": "e13255f4c965b033b0d85dfe48490d942bd07f7c",
+          "files": [
+            "COPYING",
+            "KingAir-350-set.xml",
+            "Models/KingAir.ac",
+            "Models/KingAir.xml",
+            "Models/lights/Greennav.xml",
+            "Models/lights/Rednav.xml",
+            "Models/lights/beacon.xml",
+            "Models/lights/flash.xml",
+            "Models/lights/landinglight.xml",
+            "Models/lights/taxilight.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-or-later",
+          "repository": "FGMEMBERS/KingAir-350",
+          "role": "model",
+          "upstream": "ninguna fuera de este repositorio; el modelo está en estado alfa (KingAir-350-set.xml, línea 22: «Alpha»): flaps de 18 triángulos y puertas sin animar"
         }
       ],
       "spinParts": 2
@@ -930,6 +1369,65 @@
       ],
       "spinParts": 2
     },
+    "B744": {
+      "changeDate": "2026-12-23",
+      "dims": {
+        "heightM": 19.44,
+        "lengthM": 70.66,
+        "spanM": 65.16
+      },
+      "files": {
+        "l1": {
+          "bytes": 408164,
+          "file": "l1.0b424c90d89c.glb",
+          "sha256": "0b424c90d89cdcd94a81ed4b0ae297c17eb7216ab939f75539d0c86dc0c55170",
+          "triangles": 19993,
+          "vertices": 17014
+        },
+        "l2": {
+          "bytes": 478356,
+          "file": "l2.3dc62f40e025.glb",
+          "primitives": 1,
+          "sha256": "3dc62f40e0254b86ad8ec9c21089b4f6ffe3d9cb90ad373a329ba3a270ecb74e",
+          "triangles": 24090,
+          "vertices": 19866
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 16,
+      "name": "Boeing 747-400",
+      "parts": 47,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Gijs de Rooy: desarrollador principal y modelo 3D (747-400-set.xml)",
+            "Josh Davidson (Octal450), Jonathan Redpath (legoboyvdlp), Ivan Ngeow, Alexander Barrett y Ron Jensen: sistemas, FDM y otros aportes (747-400-set.xml)"
+          ],
+          "commit": "fce72d24adb6dd47075cc9dfa40f8bed6ea00e0e",
+          "files": [
+            "747-400-set.xml",
+            "COPYING",
+            "Models/747-400.ac",
+            "Models/747-400.xml",
+            "Models/GE_CF6-80C2B1F.ac",
+            "Models/GE_CF6-80C2B1F.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/light-green.xml",
+            "Models/Lights/light-logo.xml",
+            "Models/Lights/light-red.xml",
+            "Models/Lights/strobe.xml",
+            "README.md"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "Gijsrooy/747-400",
+          "role": "model",
+          "upstream": "el repositorio del autor; el espejo FGMEMBERS/747-400 (887ff47) tiene la misma geometría"
+        }
+      ],
+      "spinParts": 4
+    },
     "B752": {
       "changeDate": "2026-12-19",
       "dims": {
@@ -990,168 +1488,270 @@
       "spinParts": 4
     },
     "B772": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
-        "heightM": 18.2,
+        "heightM": 17.77,
         "lengthM": 63.73,
-        "spanM": 60.29
+        "spanM": 60.05
       },
       "files": {
         "l1": {
-          "bytes": 350524,
-          "file": "l1.430d8bdbcf25.glb",
-          "sha256": "430d8bdbcf25877f9f8a08785d59f808fdef0c4a93467559f0e303be3551e329",
-          "triangles": 17329,
-          "vertices": 15244
+          "bytes": 411260,
+          "file": "l1.3748866e8e55.glb",
+          "sha256": "3748866e8e55ea306ebcfcc5b7484bb3fbbb231912d75fdf3edabc534e6bbafc",
+          "triangles": 16399,
+          "vertices": 18270
+        },
+        "l2": {
+          "bytes": 2827696,
+          "file": "l2.a434cfd5b402.glb",
+          "primitives": 2,
+          "sha256": "a434cfd5b4029987e42c729e78a6139acb2ad91f912890cef8c2ced8c0124068",
+          "triangles": 129878,
+          "vertices": 126703
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 18,
       "name": "Boeing 777-200",
-      "parts": 0,
-      "proxy": true,
+      "parts": 56,
+      "proxy": false,
       "sources": [
         {
           "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+            "Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)",
+            "Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)"
           ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+          "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
           "files": [
+            "777-VMD/777-200-v2-set.xml",
+            "777-VMD/777-v2-set-common.xml",
+            "777-VMD/AUTHORS",
+            "777-VMD/Models/777-200-v2.xml",
+            "777-VMD/Models/Lights/light-200.xml",
+            "777-VMD/Models/Liveries-200/777-200.ac",
             "LICENSE",
-            "README.md",
-            "models/gltf_v2/airplane/b773.glb"
+            "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
+          "repository": "franck-vmd/Boeing-777-Flightgear",
           "role": "model",
-          "upstream": "FGMEMBERS/777"
+          "upstream": "el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 4
     },
     "B77W": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
-        "heightM": 18.41,
+        "heightM": 17.75,
         "lengthM": 73.86,
-        "spanM": 64.8
+        "spanM": 64.02
       },
       "files": {
         "l1": {
-          "bytes": 357292,
-          "file": "l1.67fcfa806da6.glb",
-          "sha256": "67fcfa806da6d154e30abf1723dd14eac9ea5fd1971e943c19e451f866ffb392",
-          "triangles": 17661,
-          "vertices": 15534
+          "bytes": 409796,
+          "file": "l1.4b2fc437ba88.glb",
+          "sha256": "4b2fc437ba883645a826a96bb592ce3038e972589d364adc880d02974d31b813",
+          "triangles": 16358,
+          "vertices": 18202
+        },
+        "l2": {
+          "bytes": 2827212,
+          "file": "l2.26973458866b.glb",
+          "primitives": 2,
+          "sha256": "26973458866b97c8750038a94494f2f4b1924034fe5cadcd1d8a868a04050c52",
+          "triangles": 128604,
+          "vertices": 127159
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 18,
       "name": "Boeing 777-300ER",
-      "parts": 0,
+      "parts": 56,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376"
+            "Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS)",
+            "Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS)"
           ],
-          "commit": "3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de",
+          "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
           "files": [
+            "777-VMD/777-300ER-v2-set.xml",
+            "777-VMD/777-v2-set-common.xml",
+            "777-VMD/AUTHORS",
+            "777-VMD/Models/777-300ER-v2.xml",
+            "777-VMD/Models/Lights/light-300.xml",
+            "777-VMD/Models/Liveries-300ER/777-300.ac",
             "LICENSE",
-            "README.md",
-            "models/gltf_v2/airplane/b773.glb"
+            "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "mbr1376/fr24-3d-models",
+          "repository": "franck-vmd/Boeing-777-Flightgear",
           "role": "model",
-          "upstream": "FGMEMBERS/777"
+          "upstream": "el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0)"
         }
       ],
-      "spinParts": 0
+      "spinParts": 4
     },
     "B788": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
-        "heightM": 16.03,
-        "lengthM": 56.72,
-        "spanM": 59.58
+        "heightM": 17.03,
+        "lengthM": 56.97,
+        "spanM": 59.54
       },
       "files": {
         "l1": {
-          "bytes": 399252,
-          "file": "l1.c031b276ec28.glb",
-          "sha256": "c031b276ec2897b63462b6f49d0eff4b1188470653d8a7c30adfe5b8d07815fd",
-          "triangles": 13884,
-          "vertices": 19583
+          "bytes": 405744,
+          "file": "l1.60aefb56355d.glb",
+          "sha256": "60aefb56355de27f7d95d06709e6896013118613603a7691db1c7aee2737b5f7",
+          "triangles": 18281,
+          "vertices": 17712
+        },
+        "l2": {
+          "bytes": 2598184,
+          "file": "l2.5e968cef7fcd.glb",
+          "primitives": 2,
+          "sha256": "5e968cef7fcd871c7035e91bad70c2ddca69d544dfb3f9eceff69ce25a9fcb19",
+          "triangles": 121252,
+          "vertices": 116084
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 18,
       "name": "Boeing 787-8",
-      "parts": 0,
+      "parts": 43,
       "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán y Naviat: mantenedores (Authors.md)",
+            "Joshua W: modelo del 787-8 original; Thomas Albrecht (radi): flexión del ala y luces ALS; Omega95, Redneck y otros: cabina, FDM y sistemas (Authors.md)",
+            "MSA-S23 y Jonathan Redpath: 3D del 787-9 y el 787-10 (Authors.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "02626b5b659d89b9399943ee167bbb0b46f0c871",
           "files": [
-            "README.md",
-            "b788/COPYING",
-            "b788/glTF2/B788.glb"
+            "787-8-GEnx-set.xml",
+            "787-common.xml",
+            "Authors.md",
+            "LICENSE",
+            "Models/787-8-GEnx.xml",
+            "Models/787-8.ac",
+            "Models/GEnx.ac",
+            "Models/GEnx.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/green-navlight.xml",
+            "Models/Lights/ALS/landinglightF.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/red-navlight.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-nose.xml",
+            "Models/Lights/landing-port.xml",
+            "Models/Lights/landing-stbd.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/taxi.xml",
+            "Models/RAT.ac",
+            "Models/RAT.xml",
+            "Models/animation-common.xml",
+            "README",
+            "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "IskenderWang/787-family",
           "role": "model",
-          "upstream": "FGMEMBERS/787-8"
+          "upstream": "el 787-8 de FGAddon (README); el 787-9 de Jonathan Redpath venía de legoboyvdlp/787-9, que hoy da 404: su autoría consta solo en Authors.md"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "B789": {
-      "changeDate": "2026-12-19",
+      "changeDate": "2026-12-23",
       "dims": {
-        "heightM": 16.03,
-        "lengthM": 62.81,
-        "spanM": 59.58
+        "heightM": 17.03,
+        "lengthM": 62.75,
+        "spanM": 59.54
       },
       "files": {
         "l1": {
-          "bytes": 397496,
-          "file": "l1.5f5a5b0d9738.glb",
-          "sha256": "5f5a5b0d973802dc164b988e2dbf95b30ff2b25c693ffadf899cbb04a8a81c51",
-          "triangles": 13882,
-          "vertices": 19473
+          "bytes": 405864,
+          "file": "l1.9bd0ca726360.glb",
+          "sha256": "9bd0ca7263604fe7860179058936c9bb16c9f9b58a0fefe30fff299f51dd3b2c",
+          "triangles": 18274,
+          "vertices": 17722
+        },
+        "l2": {
+          "bytes": 2610560,
+          "file": "l2.0eb67c350ee9.glb",
+          "primitives": 2,
+          "sha256": "0eb67c350ee9a9eaa973618715211884250a4344f81a4417b5fcc186ca7a245d",
+          "triangles": 121802,
+          "vertices": 116651
         }
       },
-      "gear": "app",
+      "gear": "model",
       "licence": "GPL-2.0-only",
-      "lights": 0,
+      "lights": 18,
       "name": "Boeing 787-9",
-      "parts": 0,
-      "proxy": true,
+      "parts": 43,
+      "proxy": false,
       "sources": [
         {
           "authors": [
-            "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+            "IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán y Naviat: mantenedores (Authors.md)",
+            "Joshua W: modelo del 787-8 original; Thomas Albrecht (radi): flexión del ala y luces ALS; Omega95, Redneck y otros: cabina, FDM y sistemas (Authors.md)",
+            "MSA-S23 y Jonathan Redpath: 3D del 787-9 y el 787-10 (Authors.md)"
           ],
-          "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+          "commit": "02626b5b659d89b9399943ee167bbb0b46f0c871",
           "files": [
-            "README.md",
-            "b788/COPYING",
-            "b788/glTF2/B788.glb"
+            "787-9-GEnx-set.xml",
+            "787-common.xml",
+            "Authors.md",
+            "LICENSE",
+            "Models/787-9-GEnx.xml",
+            "Models/787-9.ac",
+            "Models/GEnx.ac",
+            "Models/GEnx.xml",
+            "Models/Lights/ALS/beacon.xml",
+            "Models/Lights/ALS/green-navlight.xml",
+            "Models/Lights/ALS/landinglightF.xml",
+            "Models/Lights/ALS/landinglightL.xml",
+            "Models/Lights/ALS/landinglightR.xml",
+            "Models/Lights/ALS/left-strobe.xml",
+            "Models/Lights/ALS/red-navlight.xml",
+            "Models/Lights/ALS/right-strobe.xml",
+            "Models/Lights/ALS/taxilight.xml",
+            "Models/Lights/beacon.xml",
+            "Models/Lights/greennav.xml",
+            "Models/Lights/landing-nose.xml",
+            "Models/Lights/landing-port.xml",
+            "Models/Lights/landing-stbd.xml",
+            "Models/Lights/rednav.xml",
+            "Models/Lights/strobe.xml",
+            "Models/Lights/taxi.xml",
+            "Models/RAT.ac",
+            "Models/RAT.xml",
+            "Models/animation-common.xml",
+            "README",
+            "README.md"
           ],
           "licence": "GPL-2.0-only",
-          "repository": "Ysurac/FlightAirMap-3dmodels",
+          "repository": "IskenderWang/787-family",
           "role": "model",
-          "upstream": "FGMEMBERS/787-8"
+          "upstream": "el 787-8 de FGAddon (README); el 787-9 de Jonathan Redpath venía de legoboyvdlp/787-9, que hoy da 404: su autoría consta solo en Authors.md"
         }
       ],
-      "spinParts": 0
+      "spinParts": 2
     },
     "BCS3": {
       "changeDate": "2026-12-19",
@@ -1214,6 +1814,68 @@
         }
       ],
       "spinParts": 2
+    },
+    "C172": {
+      "changeDate": "2026-12-23",
+      "dims": {
+        "heightM": 2.71,
+        "lengthM": 8.28,
+        "spanM": 11
+      },
+      "files": {
+        "l1": {
+          "bytes": 384260,
+          "file": "l1.904f57f17d3e.glb",
+          "sha256": "904f57f17d3e4097e916b1ed442fbb8d9deb80299ebe556278630eef17801b8a",
+          "triangles": 19992,
+          "vertices": 16348
+        },
+        "l2": {
+          "bytes": 575568,
+          "file": "l2.fef71f035950.glb",
+          "primitives": 1,
+          "sha256": "fef71f0359502051ae118fe37a14eacd9971b0fbd4900a445b6811c5f94ad235",
+          "triangles": 30346,
+          "vertices": 24422
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 8,
+      "name": "Cessna 172",
+      "parts": 2,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "David Megginson: el modelo original",
+            "Gilberto Agostinho (gsagostinho), Wayne Bragg (wlbragg), Juan Vera del Campo (Juanvvc), onox, thevirtualfer, Daniel Dubreuil (Dany93), Jonathan Redpath (legoboyvdlp), Jonathan Schellhase (dg-505), Tuomas Kuosmanen (tigert), Anders Gidenstam (AndersG), Waldo Kitty (wkitty42), algefaen, Horacio, D-ECHO, Jarl Arntzen (jarlarntzen), Benedikt Hallinger, Sascha Reißner y Josh Davidson: equipo c172p (c172p-set.xml)",
+            "Syd Adams y Heiko Schulz: la pala de la hélice, del c182s (Thanks)"
+          ],
+          "commit": "66ae50bd092ab2487caea3f53fbee7640920cdb9",
+          "files": [
+            "LICENSE",
+            "Models/Effects/lights/procedural_light_left_strobe.xml",
+            "Models/Effects/lights/procedural_light_nav_left.xml",
+            "Models/Effects/lights/procedural_light_nav_right.xml",
+            "Models/Effects/lights/procedural_light_nav_tail.xml",
+            "Models/Effects/lights/procedural_light_right_strobe.xml",
+            "Models/GearScissorInterpolation.xml",
+            "Models/MainRotationInterpolation.xml",
+            "Models/c172-common.ac",
+            "Models/c172p.xml",
+            "README.md",
+            "Thanks",
+            "c172p-main.xml",
+            "c172p-set.xml"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "c172p-team/c172p",
+          "role": "model",
+          "upstream": "la hélice viene del c182s de Syd Adams y Heiko Schulz, «GNU GPL V2.0» (Thanks:9)"
+        }
+      ],
+      "spinParts": 1
     },
     "CRJ9": {
       "changeDate": "2026-12-19",
@@ -1500,6 +2162,113 @@
         }
       ],
       "spinParts": 2
+    },
+    "EC35": {
+      "changeDate": "2026-12-22",
+      "dims": {
+        "heightM": 3.98,
+        "lengthM": 12.16,
+        "spanM": 10.11
+      },
+      "files": {
+        "l1": {
+          "bytes": 395432,
+          "file": "l1.d306d2b51ae4.glb",
+          "sha256": "d306d2b51ae42dbd639e4a3e41239547d76579d7551f77ba073b7a0d8c1f8485",
+          "triangles": 19995,
+          "vertices": 17054
+        },
+        "l2": {
+          "bytes": 520508,
+          "file": "l2.798cd3b3d7d6.glb",
+          "primitives": 1,
+          "sha256": "798cd3b3d7d6bf33659fcbd08c9a90a38358bcb2717b603017fda30c1d7d5ff1",
+          "triangles": 27073,
+          "vertices": 22217
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 7,
+      "name": "Airbus Helicopters H135 (EC135)",
+      "parts": 3,
+      "proxy": false,
+      "sources": [
+        {
+          "authors": [
+            "Heiko Schulz: autor principal y del modelo 3D",
+            "Maik Justus: FDM",
+            "Melchior Franz: Nasal",
+            "Oliver Thurau: partículas",
+            "sanni: animación del piloto",
+            "f-sig: instrumentos",
+            "Sebastian Dietrich: GTX330"
+          ],
+          "commit": "6c649b38108170cf91bc2ed14c20606a0640fa42",
+          "files": [
+            "LICENSE",
+            "Models/RembrandtLights.xml",
+            "Models/ec135.ac",
+            "Models/ec135.xml",
+            "Models/rotors/mainrotor.ac",
+            "Models/rotors/rotoranimation.xml",
+            "README.txt",
+            "ec135p2-set.xml"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/ec135",
+          "role": "model",
+          "upstream": "el EC135 de Heiko Schulz (README.txt:19)"
+        }
+      ],
+      "spinParts": 3
+    },
+    "GLF5": {
+      "changeDate": "2026-12-23",
+      "dims": {
+        "heightM": 7.66,
+        "lengthM": 29.39,
+        "spanM": 28.5
+      },
+      "files": {
+        "l1": {
+          "bytes": 399224,
+          "file": "l1.602f7c39c165.glb",
+          "sha256": "602f7c39c1657e00a3489e86b68283598c30e9b91a03f6f7b3033f3a77861650",
+          "triangles": 14352,
+          "vertices": 19272
+        }
+      },
+      "gear": "model",
+      "licence": "GPL-2.0-only",
+      "lights": 8,
+      "name": "Gulfstream V",
+      "parts": 13,
+      "proxy": true,
+      "sources": [
+        {
+          "authors": [
+            "xsaint (2009): el G550 (GulfstreamG550-set.xml, Readme_First.txt)"
+          ],
+          "commit": "f9d89993ce6a8319a5573b14d840344765f86ce2",
+          "files": [
+            "COPYING",
+            "GulfstreamG550-set.xml",
+            "Models/GulfstreamG550.ac",
+            "Models/GulfstreamG550.xml",
+            "Models/strobe.xml",
+            "Models/strobeG.xml",
+            "Models/strobeR.xml",
+            "README.md",
+            "Readme_First.txt"
+          ],
+          "licence": "GPL-2.0-only",
+          "repository": "FGMEMBERS/GulfstreamG550",
+          "role": "model",
+          "upstream": "xsaint (2009), distribuido primero en UnitedFreeWorld (Readme_First.txt:7-8); la GPL descansa en el COPYING de FGMEMBERS"
+        }
+      ],
+      "spinParts": 4
     }
   },
   "description": "Modelos 3D de aviones de los mapas del OCC (contrato v2). Lo arma scripts/models con el entry.json de cada carpeta: no se edita a mano.",
@@ -1516,5 +2285,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 35782732
+  "totalBytes": 57190664
 }

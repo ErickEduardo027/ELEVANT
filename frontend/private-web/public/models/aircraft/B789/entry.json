@@ -1,41 +1,78 @@
 {
   "name": "Boeing 787-9",
-  "proxy": true,
+  "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-19",
+  "changeDate": "2026-12-23",
   "dims": {
-    "lengthM": 62.81,
-    "spanM": 59.58,
-    "heightM": 16.03
+    "lengthM": 62.75,
+    "spanM": 59.54,
+    "heightM": 17.03
   },
-  "gear": "app",
-  "parts": 0,
-  "spinParts": 0,
-  "lights": 0,
+  "gear": "model",
+  "parts": 43,
+  "spinParts": 2,
+  "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.5f5a5b0d9738.glb",
-      "bytes": 397496,
-      "sha256": "5f5a5b0d973802dc164b988e2dbf95b30ff2b25c693ffadf899cbb04a8a81c51",
-      "triangles": 13882,
-      "vertices": 19473
+      "file": "l1.9bd0ca726360.glb",
+      "bytes": 405864,
+      "sha256": "9bd0ca7263604fe7860179058936c9bb16c9f9b58a0fefe30fff299f51dd3b2c",
+      "triangles": 18274,
+      "vertices": 17722
+    },
+    "l2": {
+      "file": "l2.0eb67c350ee9.glb",
+      "bytes": 2610560,
+      "sha256": "0eb67c350ee9a9eaa973618715211884250a4344f81a4417b5fcc186ca7a245d",
+      "triangles": 121802,
+      "vertices": 116651,
+      "primitives": 2
     }
   },
   "sources": [
     {
       "role": "model",
-      "repository": "Ysurac/FlightAirMap-3dmodels",
-      "commit": "0906d9ba1bdd906ce45807e45ed706c09912db19",
+      "repository": "IskenderWang/787-family",
+      "commit": "02626b5b659d89b9399943ee167bbb0b46f0c871",
       "files": [
-        "README.md",
-        "b788/COPYING",
-        "b788/glTF2/B788.glb"
+        "787-9-GEnx-set.xml",
+        "787-common.xml",
+        "Authors.md",
+        "LICENSE",
+        "Models/787-9-GEnx.xml",
+        "Models/787-9.ac",
+        "Models/GEnx.ac",
+        "Models/GEnx.xml",
+        "Models/Lights/ALS/beacon.xml",
+        "Models/Lights/ALS/green-navlight.xml",
+        "Models/Lights/ALS/landinglightF.xml",
+        "Models/Lights/ALS/landinglightL.xml",
+        "Models/Lights/ALS/landinglightR.xml",
+        "Models/Lights/ALS/left-strobe.xml",
+        "Models/Lights/ALS/red-navlight.xml",
+        "Models/Lights/ALS/right-strobe.xml",
+        "Models/Lights/ALS/taxilight.xml",
+        "Models/Lights/beacon.xml",
+        "Models/Lights/greennav.xml",
+        "Models/Lights/landing-nose.xml",
+        "Models/Lights/landing-port.xml",
+        "Models/Lights/landing-stbd.xml",
+        "Models/Lights/rednav.xml",
+        "Models/Lights/strobe.xml",
+        "Models/Lights/taxi.xml",
+        "Models/RAT.ac",
+        "Models/RAT.xml",
+        "Models/animation-common.xml",
+        "README",
+        "README.md"
       ],
       "licence": "GPL-2.0-only",
       "authors": [
-        "Ysurac, repositorio FlightAirMap-3dmodels (modelos de FGMEMBERS vía fr24-3d-models de Aleksei Kalmykov / Flightradar24)"
+        "IskenderWang, Marsdolphin, Pilot2938, Nicolás Castellán y Naviat: mantenedores (Authors.md)",
+        "Joshua W: modelo del 787-8 original; Thomas Albrecht (radi): flexión del ala y luces ALS; Omega95, Redneck y otros: cabina, FDM y sistemas (Authors.md)",
+        "MSA-S23 y Jonathan Redpath: 3D del 787-9 y el 787-10 (Authors.md)"
       ],
-      "upstream": "FGMEMBERS/787-8"
+      "upstream": "el 787-8 de FGAddon (README); el 787-9 de Jonathan Redpath venía de legoboyvdlp/787-9, que hoy da 404: su autoría consta solo en Authors.md"
     }
   ]
 }

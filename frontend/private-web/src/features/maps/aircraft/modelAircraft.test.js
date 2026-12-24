@@ -17,6 +17,7 @@ import {
   DRIVER_REST, chainPivot, interpolateSamples, partMatrix, sampleChain, sampleTimes, transformPoint,
 } from './partsMath';
 import { SPIN_PHASE_WRAP_S, applyPose, partPoseFromTexture, partTextureData } from './partsTexture';
+import { buildDetailedAircraft } from './aircraftDetail';
 import { AIRCRAFT_TYPES } from './types';
 
 // The 3D models made ready to draw (PR M5; Modelos 3D v2, PR 4): L1 for the instanced meshes, with the app's gear only
@@ -50,6 +51,41 @@ async function loadModel(code, level) {
   return model;
 }
 
+// A model without its own gear that asks for the app's, as an entry with gear "app": since lote 2 (PR 6) every published
+// type carries its own, so the app's gear (the contract still allows it) is proved on a real airframe with its moving
+// parts and its gear taken out.
+async function loadAppGearModel(code, level) {
+  const model = await loadModel(code, level);
+  const { geometry } = model;
+  const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
+  const index = geometry.getIndex();
+  const airframe = at => detail.getY(at) === 0 && detail.getZ(at) !== SURFACE.gear && detail.getZ(at) !== SURFACE.tyre;
+  const vertexOf = new Map();
+  const corners = [];
+  for (let at = 0; at < index.count; at += 3) {
+    const triangle = [index.getX(at), index.getX(at + 1), index.getX(at + 2)];
+    if (!triangle.every(airframe)) continue;
+    for (const vertex of triangle) {
+      if (!vertexOf.has(vertex)) vertexOf.set(vertex, vertexOf.size);
+      corners.push(vertexOf.get(vertex));
+    }
+  }
+  const bare = new THREE_PARTS.BufferGeometry();
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    const { itemSize, normalized } = attribute;
+    const array = new attribute.array.constructor(vertexOf.size * itemSize);
+    const copy = new THREE_PARTS.BufferAttribute(array, itemSize, normalized);
+    for (const [from, to] of vertexOf) {
+      for (let k = 0; k < itemSize; k += 1) copy.setComponent(to, k, attribute.getComponent(from, k));
+    }
+    bare.setAttribute(name, copy);
+  }
+  bare.setIndex(new THREE_PARTS.BufferAttribute(Uint32Array.from(corners), 1));
+  return {
+    ...model, geometry: bare, vertices: vertexOf.size, triangles: corners.length / 3, entry: { ...model.entry, gear: 'app' },
+  };
+}
+
 // How many vertices of a geometry are of each surface class (_detail z).
 const surfaceCounts = geometry => {
   const counts = {};
@@ -60,12 +96,11 @@ const surfaceCounts = geometry => {
 
 describe('modelAircraft', () => {
   it('gives an L1 model whose entry says gear "app" the app\'s gear, indexed, as rigid gear and tyre surfaces', async () => {
-    // PR 5: the single-aisle and regional types carry their own gear; the wide bodies still take the app's.
-    const model = await loadModel('B788', 'l1');
+    const model = await loadAppGearModel('A332', 'l1');
     expect(model.entry.gear).toBe('app');
     expect(modelHasAppGear(model)).toBe(true);
-    const spec = AIRCRAFT_TYPES.B788;
-    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'B788');
+    const spec = AIRCRAFT_TYPES.A332;
+    const geometry = instancedModelGeometry(THREE_PARTS, model, spec, 'A332');
     expect(Object.keys(geometry.attributes).sort()).toEqual(['_detail', 'normal', 'position']);
     expect(geometry.getIndex()).not.toBeNull();
     const own = surfaceCounts(model.geometry);
@@ -89,16 +124,14 @@ describe('modelAircraft', () => {
 
   // Modelos 3D v2 (PR 4): the app's gear hangs from the model's own wing and belly, never from the procedural wing
   // estimated from the type's dimensions, so no leg floats under a real model.
-  it('anchors the top of every leg of the app\'s gear within 5 cm of the model\'s own mesh, for every type and level with gear "app"', async () => {
+  it('anchors the top of every leg of the app\'s gear within 5 cm of the model\'s own mesh, which no published type needs any more', async () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC, 'models/aircraft/manifest.json'), 'utf8'));
-    const appTypes = Object.entries(manifest.aircraft).filter(([, entry]) => entry.gear === 'app');
-    // PR 5: the 16 single-aisle and regional types carry their own gear; the wide bodies still take the app's, all of
-    // them and only them (a type that turns from one gear to the other shows here).
-    expect(appTypes.map(([code]) => code).sort()).toEqual(['A332', 'A333', 'A339', 'B772', 'B77W', 'B788', 'B789']);
+    // PR 5 and 6: every type carries its own gear (a type that turns to the app's shows here).
+    expect(Object.entries(manifest.aircraft).filter(([, entry]) => entry.gear !== 'model').map(([code]) => code)).toEqual([]);
     const material = new THREE_PARTS.MeshBasicMaterial({ side: THREE_PARTS.DoubleSide });
-    for (const [code, entry] of appTypes) {
-      for (const level of Object.keys(entry.files)) {
-        const model = await loadModel(code, level);
+    for (const code of ['A320', 'A332', 'B788']) {
+      for (const level of ['l1', 'l2']) {
+        const model = await loadAppGearModel(code, level);
         const gear = modelAppGear(THREE_PARTS, model, AIRCRAFT_TYPES[code], code);
         const mesh = new THREE_PARTS.Mesh(model.geometry, material);
         const raycaster = new THREE_PARTS.Raycaster();
@@ -123,8 +156,8 @@ describe('modelAircraft', () => {
   }, 120_000);
 
   it('gives the app\'s gear chrome pistons (metal of the zone the material folds with the gear) and hub discs', async () => {
-    const model = await loadModel('B788', 'l1');
-    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.B788, 'B788');
+    const model = await loadAppGearModel('A332', 'l1');
+    const geometry = instancedModelGeometry(THREE_PARTS, model, AIRCRAFT_TYPES.A332, 'A332');
     const detail = geometry.getAttribute(DETAIL_THREE_ATTRIBUTE);
     let chrome = 0;
     for (let at = model.vertices; at < detail.count; at += 1) {
@@ -223,6 +256,26 @@ describe('modelAircraft', () => {
     textures.dispose();
   }, 30_000);
 
+  // Modelos 3D v2 (PR 6): the light single and the helicopters, families without a tube, draw their model up close.
+  it.each(['C172', 'AS50', 'EC35'])('%s: the detailed aircraft draws its 3D model, not the procedural airframe', async code => {
+    const model = await loadModel(code, 'l2');
+    const spec = AIRCRAFT_TYPES[code];
+    const textures = createLiveryTextures(THREE_PARTS);
+    const airframe = buildModelAirframe(THREE_PARTS, model, { spec, livery: LIVERIES.CMP, textures });
+    const detail = buildDetailedAircraft(THREE_PARTS, spec, { code, livery: LIVERIES.CMP, airframe });
+    const meshes = [];
+    detail.object.traverse(node => {
+      if (node.isMesh) meshes.push(node);
+    });
+    expect(meshes).toEqual(airframe.meshes);
+    expect(detail.modelled).toBe(true);
+    expect(detail.modelLights.length).toBeGreaterThan(0);
+    expect(detail.triangles).toBe(model.triangles);
+    detail.setState({ parts: { gear: 1, flap: 0, spoiler: 0, reverser: 0, spin: 1 } });
+    detail.dispose();
+    textures.dispose();
+  }, 30_000);
+
   it('puts the airframe in the shading tier asked for, the material of each tier made once (Modelos 3D v2)', async () => {
     const model = await loadModel('A320', 'l2');
     const spec = AIRCRAFT_TYPES.A320;
@@ -284,9 +337,11 @@ describe('modelAircraft', () => {
     // PR 5: the 737-900's windows are holes in its skin over one glass strip a side (few vertices, the whole cabin long);
     // the 737 MAX models have only the cockpit's. The E-jets and the A220-300 from FlightGear leave out their passenger
     // windows (inside or on the skin, they showed only in scraps), so the app paints them.
-    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1'], ['B738', 'l1'], ['B739', 'l2'], ['B739', 'l1']];
+    // PR 6: the 777s and 787s of FlightGear model theirs; the low-detail 747-400 has none.
+    const modelled = [['B752', 'l2'], ['B77W', 'l1'], ['CRJ9', 'l1'], ['B738', 'l1'], ['B739', 'l2'], ['B739', 'l1'],
+      ['B772', 'l2'], ['B788', 'l1'], ['B789', 'l2']];
     const cockpitOnly = [['A320', 'l2'], ['A320', 'l1'], ['A319', 'l2'], ['A20N', 'l1'], ['A321', 'l2'], ['A21N', 'l1'],
-      ['E190', 'l2'], ['E195', 'l2'], ['BCS3', 'l2'], ['B788', 'l1'], ['A332', 'l1'], ['B38M', 'l2'], ['B39M', 'l2']];
+      ['E190', 'l2'], ['E195', 'l2'], ['BCS3', 'l2'], ['B744', 'l2'], ['A332', 'l1'], ['B38M', 'l2'], ['B39M', 'l2']];
     for (const [code, level] of [...modelled, ...cockpitOnly]) {
       const model = await loadModel(code, level);
       expect(modelHasCabinWindows(model, modelFrame(model)), `${code} ${level}`)

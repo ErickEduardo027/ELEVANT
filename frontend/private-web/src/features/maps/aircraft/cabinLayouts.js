@@ -185,7 +185,8 @@ const b787 = ({ stations, lastWindowM, fromTailM }) => ({
   registration: registration(fromTailM, 0.6, 0.65),
 });
 
-// The 777 (estimated): its floor 0.5 m below the axis (Ø 6.2 m); the bulk hold's door on the left.
+// The 777 (estimated): its floor 0.5 m below the axis (Ø 6.2 m); its doors' stations measured on the models of
+// franck-vmd/Boeing-777-Flightgear, whose own doors the painted seams go round (the bulk hold's is on the right).
 const b777Deck = deck(-0.5);
 const b777 = ({ stations, holds, lastWindowM, fromTailM }) => ({
   source: ESTIMATED,
@@ -193,9 +194,9 @@ const b777 = ({ stations, holds, lastWindowM, fromTailM }) => ({
     ...stations.map((at, i) => b777Deck.pax(String(i + 1), 'LR', at, BOEING_TYPE_A)),
     b777Deck.hold('C1', 'R', holds[0], [2.69, 1.7]),
     b777Deck.hold('C2', 'R', holds[1], [1.78, 1.7]),
-    b777Deck.hold('C3', 'L', holds[2], [0.91, 1.14]),
+    b777Deck.hold('C3', 'R', holds[2], [0.91, 1.14]),
   ],
-  windows: [b777Deck.windows(WINDOWS.b777, [[7.6, lastWindowM]])],
+  windows: [b777Deck.windows(WINDOWS.b777, [[8.3, lastWindowM]])],
   registration: registration(fromTailM, 0.6, 0.55),
 });
 
@@ -390,10 +391,10 @@ export const CABIN_LAYOUTS = deepFreeze({
     windows: [b767Deck.windows(WINDOWS.boeingWide, [[7, 45.8]])],
     registration: registration(6.2, 0.55, 0.55),
   },
-  B772: b777({ stations: [6.6, 16.5, 37.3, 53.8], holds: [10.5, 44, 48.5], lastWindowM: 53, fromTailM: 7.2 }),
-  B77W: b777({ stations: [6.6, 17.4, 27, 45.4, 63.9], holds: [11, 51.5, 56.5], lastWindowM: 63.1, fromTailM: 7.3 }),
-  B788: b787({ stations: [6.3, 15.32, 32.39, 43.56, 11, 37.21, 41.66], lastWindowM: 42.7, fromTailM: 8 }),
-  B789: b787({ stations: [6.3, 18.36, 35.43, 49.66, 11, 43.31, 47.75], lastWindowM: 48.8, fromTailM: 8.8 }),
+  B772: b777({ stations: [7.08, 17.49, 36.66, 49.61], holds: [12.23, 40.94, 46.09], lastWindowM: 48.6, fromTailM: 12.1 }),
+  B77W: b777({ stations: [7.07, 17.48, 32.83, 46.81, 59.75], holds: [12.22, 51.09, 56.23], lastWindowM: 58.7, fromTailM: 12.1 }),
+  B788: b787({ stations: [6.3, 15.32, 32.39, 43.56, 11, 37.21, 41.66], lastWindowM: 42.7, fromTailM: 10.6 }),
+  B789: b787({ stations: [6.3, 18.36, 35.43, 49.66, 11, 43.31, 47.75], lastWindowM: 48.8, fromTailM: 10.9 }),
   // The 747-400 (estimated): five main deck doors a side and the upper deck's exit.
   B744: {
     source: ESTIMATED,
@@ -498,13 +499,14 @@ export const CABIN_LAYOUTS = deepFreeze({
     windows: [challengerDeck.windows(WINDOWS.challenger, [[4.6, 11.92]])],
     registration: registration(4, 0.3, -0.3),
   },
-  // The G550 (estimated): the door ahead on the left, an overwing exit on the right, the baggage door aft on the left;
+  // The G550 (estimated): the door ahead on the left, an overwing exit on the right in the place of the fifth window
+  // (its own window keeps the row's pace), the baggage door aft on the left;
   // the registration under the engines.
   GLF5: {
     source: ESTIMATED,
     doors: [
       gulfstreamDeck.pax('1L', 'L', 3.5, [0.91, 1.83]),
-      gulfstreamDeck.overwing('E1', 'R', 12.8, SMALL_OVERWING, 0.35),
+      gulfstreamDeck.overwing('E1', 'R', 12, SMALL_OVERWING, 0.35),
       gulfstreamDeck.door('C1', 'L', 'cargo', 20.8, [0.71, 0.86], 0.4),
     ],
     windows: [gulfstreamDeck.windows(WINDOWS.gulfstream, [[5.6, 15.2]])],

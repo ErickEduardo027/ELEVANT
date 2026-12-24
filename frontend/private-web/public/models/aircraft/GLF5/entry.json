@@ -1,0 +1,47 @@
+{
+  "name": "Gulfstream V",
+  "proxy": true,
+  "licence": "GPL-2.0-only",
+  "changeDate": "2026-12-23",
+  "dims": {
+    "lengthM": 29.39,
+    "spanM": 28.5,
+    "heightM": 7.66
+  },
+  "gear": "model",
+  "parts": 13,
+  "spinParts": 4,
+  "lights": 8,
+  "files": {
+    "l1": {
+      "file": "l1.602f7c39c165.glb",
+      "bytes": 399224,
+      "sha256": "602f7c39c1657e00a3489e86b68283598c30e9b91a03f6f7b3033f3a77861650",
+      "triangles": 14352,
+      "vertices": 19272
+    }
+  },
+  "sources": [
+    {
+      "role": "model",
+      "repository": "FGMEMBERS/GulfstreamG550",
+      "commit": "f9d89993ce6a8319a5573b14d840344765f86ce2",
+      "files": [
+        "COPYING",
+        "GulfstreamG550-set.xml",
+        "Models/GulfstreamG550.ac",
+        "Models/GulfstreamG550.xml",
+        "Models/strobe.xml",
+        "Models/strobeG.xml",
+        "Models/strobeR.xml",
+        "README.md",
+        "Readme_First.txt"
+      ],
+      "licence": "GPL-2.0-only",
+      "authors": [
+        "xsaint (2009): el G550 (GulfstreamG550-set.xml, Readme_First.txt)"
+      ],
+      "upstream": "xsaint (2009), distribuido primero en UnitedFreeWorld (Readme_First.txt:7-8); la GPL descansa en el COPYING de FGMEMBERS"
+    }
+  ]
+}

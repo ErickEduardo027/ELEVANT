@@ -87,7 +87,7 @@ const GALLERY_AIRLINES = Object.freeze([
   'CMP', 'AAL', 'DAL', 'UAL', 'JBU', 'SWA', 'ACA', 'WJA', 'SWG', 'TSC', 'AFR', 'AEA', 'AVA', 'RPB', 'DWI', 'NKS', 'FFT',
   null,
 ]);
-const WIDE = new Set(['A332', 'A333', 'A339', 'B772', 'B77W', 'B788', 'B789']);
+const WIDE = new Set(['A332', 'A333', 'A339', 'A359', 'A388', 'B772', 'B77W', 'B788', 'B789', 'B744']);
 const GALLERY_TRACK = 73.8;
 const GALLERY_ROW_M = 400;
 const GALLERY_STEP_M = 160;

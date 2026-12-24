@@ -299,6 +299,30 @@ describe('buildParts', () => {
     expect(fixed.parts).toMatchObject([{ id: 1, kind: 'flap', driver: 'flap' }]);
   });
 
+  it('fixes one animation of some objects at a value (recipe.bakeAnimations), not the others of its property', () => {
+    // Modelos 3D v2 (PR 6): the 777's bogie tilts for the retraction under the leg's own swing, both on gear[1].
+    const pieces = [box('Bogie', 'Leg/Bogie', [0, 0, -3], [1, 2, -2.5]), box('Leg', 'Leg', [0, 0, -2.5], [0.2, 0.2, 0])];
+    const animations = [
+      animation({ type: 'rotate', objects: ['Leg'], property: 'gear/gear[1]/position-norm', factor: -80, offset: 80,
+        center: [0, 0, 0], axis: [0, 1, 0] }),
+      animation({ type: 'rotate', objects: ['Bogie'], property: 'gear/gear[1]/position-norm', table: [[0.95, -18], [1, 0]],
+        center: [0, 1, -2.75], axis: [1, 0, 0] }),
+    ];
+    const free = buildParts(pieces, animations);
+    expect(free.parts.find(part => part.name === 'Bogie').chain).toHaveLength(2);
+    const level = buildParts(pieces, animations,
+      { recipe: { bakeAnimations: [{ objects: ['Bogie'], property: 'gear/gear[1]/position-norm', value: 1 }] } });
+    expect(level.errors).toEqual([]);
+    const bogie = level.parts.find(part => part.name === 'Bogie');
+    expect(bogie.chain).toHaveLength(1);
+    expect(level.parts.find(part => part.name === 'Leg')).toBeUndefined();
+    expect(bogie.chain[0].keys).toEqual([[0, 80], [1, 0]]);
+    const unused = buildParts(pieces, animations,
+      { recipe: { bakeAnimations: [{ objects: ['Wheel'], property: 'gear/gear[1]/position-norm', value: 1 }] } });
+    expect(unused.errors).toEqual(['the recipe bakes gear/gear[1]/position-norm of Wheel, but no animation of those '
+      + 'objects has it']);
+  });
+
   it('merges two turns about one hinge and stops past four steps', () => {
     const pieces = [box('Slat', 'Slat', [0, 0, 0], [1, 1, 1])];
     const turn = (axis, extra = {}) => animation({ type: 'rotate', objects: ['Slat'], property: 'surface-positions/slat-pos-norm',

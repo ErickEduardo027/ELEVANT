@@ -2391,6 +2391,2324 @@
           "authors": "ACJZA; Joshua Davidson (Octal450 / it0uchpods); Jonathan Redpath; D-ECHO; Pakistan-1; Gabriel Hernandez; Wesley Ou (C-FWES)"
         }
       ]
+    },
+    {
+      "repo": "JMaverick16/Airbus_A330",
+      "commit": "f016c7c0ad8c6c48b7d9eed7ed7dde49dc69059d",
+      "files": [
+        {
+          "path": "A330-200-RR-set.xml",
+          "role": "xml",
+          "bytes": 7934,
+          "sha256": "ba1a4b288d96098c11146b5b2dbefa639a0859cb39458aef9f352ac2902f8592",
+          "gitBlobSha1": "c213b404a11c7f99bb3a6b3ff007ece5fc754459",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "A330-300-RR-set.xml",
+          "role": "xml",
+          "bytes": 7939,
+          "sha256": "ea4cc5764736384b9849305962ba1b42021cc7f2590d1587faf639f8629dfd5e",
+          "gitBlobSha1": "a3a229a88ca0cf49bd6a4b042dd8a34516dec34c",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "A330-main.xml",
+          "role": "xml",
+          "bytes": 47484,
+          "sha256": "c8169b3a080080de000dbd886d732b8675e78fbf56feb5bd5e13e1cefec31b3b",
+          "gitBlobSha1": "09a57cc099adcef4219071a521619da6bbf75866",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18046,
+          "sha256": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73",
+          "gitBlobSha1": "23cb790338e191e29205d6f4123882c0583ef8eb",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/A330-243-RR.xml",
+          "role": "xml",
+          "bytes": 2183,
+          "sha256": "921f85d66b217b07c8993b11059c8cb9d7072e7cf235f71619d2c57c67dee1cd",
+          "gitBlobSha1": "181eff12f643fc8deddb9587bdbfe67f05efd344",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/A330-243-main.xml",
+          "role": "xml",
+          "bytes": 6309,
+          "sha256": "5abb1f343ac431986fe23eb8383a184bee0150ea2aa660b19b8e81d84344f312",
+          "gitBlobSha1": "cb079f6f91d288179e92ea1f58d1cb9572177f98",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/A330-343-RR.xml",
+          "role": "xml",
+          "bytes": 2184,
+          "sha256": "5cd5c2d341cd355bfb0caa6a5b75183b4cead349e93372826909168f98b2ec68",
+          "gitBlobSha1": "e6ba1ba8ce8644164baf3dafdef60b93276db4f4",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/A330-343-main.xml",
+          "role": "xml",
+          "bytes": 6305,
+          "sha256": "71d75e40701fe60ea8e6bf9ca5b1d6168aeb7b4ee1e69e20e9058b56ea804ec1",
+          "gitBlobSha1": "ee8c8a5c7b2c60cd7305799112385c3bfc12bfa1",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/beacon.xml",
+          "role": "lights",
+          "bytes": 728,
+          "sha256": "2876ab2359ed7569f80576511d908c48a8ff5f84c6530b5d7063e0621f9ff500",
+          "gitBlobSha1": "b62afab45945f3b40450914b8e0148e2f5a7ff26",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/greennav.xml",
+          "role": "lights",
+          "bytes": 762,
+          "sha256": "8ebc21f850024fa9ae5d12ff31d9373d6278ac58920a7104350a4867e76a0e8e",
+          "gitBlobSha1": "92c780a5af567d8dc674eda297d795d84f7fd4f6",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightL.xml",
+          "role": "lights",
+          "bytes": 1261,
+          "sha256": "051ce93627ae0b9353e5ff562f05fb1c7d9a8734af1d46828502e9b99e6a8053",
+          "gitBlobSha1": "1f4fc432f6dfa1af350e694232f308174669d370",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightR.xml",
+          "role": "lights",
+          "bytes": 1262,
+          "sha256": "66ebd3748d1b8a94a333bbdb712c232557b21fb2638a88fb53be77b003dd6118",
+          "gitBlobSha1": "6a888057207fe82eaf3f6e63c04ca249a027051e",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/left-strobe.xml",
+          "role": "lights",
+          "bytes": 761,
+          "sha256": "5e7ea1ab460d381cfeee743976751616aee453dc8335af59d53724bf91ef5573",
+          "gitBlobSha1": "dd0039a012ba0c371b0e139d9c3de08ac82e23f2",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/rednav.xml",
+          "role": "lights",
+          "bytes": 754,
+          "sha256": "aa1b7dff468fb5a916fb86c775fa250785f1bbf71208153509c6e0039039319c",
+          "gitBlobSha1": "7543f8a8894beb401b2af4da19d269f811af29c7",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/right-strobe.xml",
+          "role": "lights",
+          "bytes": 764,
+          "sha256": "fe3c97922baa4611189afc1f5d05500cea044111b43f6e7ea4d70e39d68e12ed",
+          "gitBlobSha1": "a83f8afeb79fddb2db5a2149949ba9a946e30a84",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/tail-strobe.xml",
+          "role": "lights",
+          "bytes": 759,
+          "sha256": "1959661f206f904315904591f3b1f9e785f585a212016dbc28d362c0ed6e6d09",
+          "gitBlobSha1": "bee936af595e155109d4fbddb7d370673ecf696d",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/tailnav.xml",
+          "role": "lights",
+          "bytes": 744,
+          "sha256": "c293aab343bbca09cd8fa9b2c41ecf59e8a20403c3b6ee6cf5e25873f3f12bbb",
+          "gitBlobSha1": "c465504aede6565cbca388bd8a7399e16e4378e5",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/taxilight.xml",
+          "role": "lights",
+          "bytes": 1259,
+          "sha256": "d060dc7edb4f8d92ca9de6a346922150a33ba21976ae1978209715f707a53940",
+          "gitBlobSha1": "a3ecaa75e9aaf8870e78e7690ba80f02fb4383e9",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/turnoffL.xml",
+          "role": "lights",
+          "bytes": 1262,
+          "sha256": "cdc522b2c14dcf51234b9ad35286880bbd0ce204767d00a74fc38d5c64352701",
+          "gitBlobSha1": "1cd9ec92567c36dfc95cf72a2b9c359df55c86ce",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/ALS/turnoffR.xml",
+          "role": "lights",
+          "bytes": 1261,
+          "sha256": "c3e50716b5e4598a905ec32add870d050f1bb3a88502ed596f4ed5c6b78664aa",
+          "gitBlobSha1": "b4b3bd089c240aafbd93ffbb39ee05c37bec566d",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 527,
+          "sha256": "d3fd9febb775f4907b1cb2f03a777c8e159377781415ed7a4fbec96bdbff589b",
+          "gitBlobSha1": "5f31dab932c3dbbf16bcf68df218fd07571a0ab1",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/greennav.xml",
+          "role": "lights",
+          "bytes": 575,
+          "sha256": "44760d6278e4f5a68941b683c327df8b109d706b228d686fe27de9fb6af90758",
+          "gitBlobSha1": "f8c195c9e8dc4380b9eae12ecc89b4206ec7f0ff",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/rednav.xml",
+          "role": "lights",
+          "bytes": 573,
+          "sha256": "6ba6c62c8102469c4e0a700f156e5246a5f5135c927b2021840cd26f0fa1de93",
+          "gitBlobSha1": "650fd8349eb581b953830d00f01af7db003766bc",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/strobe.xml",
+          "role": "lights",
+          "bytes": 527,
+          "sha256": "8c44754a4c2535e07cacbaebd2593ddeff348bb9b91bb22ebf83c85ce566c7fa",
+          "gitBlobSha1": "cabb1da9b5d7ec5f81ba1ded02545f3b50a5cb15",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/tailnav.xml",
+          "role": "lights",
+          "bytes": 575,
+          "sha256": "c4fdf72348f41386716161e7cd29301cee30bc9c6dd0de24120ad6ceb88bc317",
+          "gitBlobSha1": "0917faf4d720678733ff522bf9107444276713da",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/Lights/tailstrobe.xml",
+          "role": "lights",
+          "bytes": 531,
+          "sha256": "3334b48310693fe0d0e70b9bfaa6e72c28842225a088e99fcc0124909085905f",
+          "gitBlobSha1": "f0b9cedec239db00ba0a151773b3b74c17e70dc8",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/a330-200-main.ac",
+          "role": "model",
+          "bytes": 2266302,
+          "sha256": "72b34c19ab9e1f1505e12979a51a801540996f42d6e83495d0083f3ae23cc21c",
+          "gitBlobSha1": "98b2213e9f28a504f078a79741cc2051701e1c94",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/a330-300-main.ac",
+          "role": "model",
+          "bytes": 2279454,
+          "sha256": "e5ea7b1bc0fcc45fcfea07117db44394068706ac3a690f2aa3b02916a8591652",
+          "gitBlobSha1": "19aee6f44ced452adf65a2411d70b95d8c0e2b7c",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/a332-animations.xml",
+          "role": "xml",
+          "bytes": 34330,
+          "sha256": "752d38cbb59f1f66c144e834d379567cac71b673b65d540c2846144b59994528",
+          "gitBlobSha1": "e948ab377d6e9de189d8a6fc5acd7ce71dd8cc37",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/a333-animations.xml",
+          "role": "xml",
+          "bytes": 34331,
+          "sha256": "ddd5eb3293c27cd70413c3e9ea12cc7f2803e0a6b8658227f8926f9b4df035e6",
+          "gitBlobSha1": "3110ad609001ed5585e6f8a0cfdf918def847d4f",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/empty.ac",
+          "role": "xml",
+          "bytes": 26,
+          "sha256": "6c419cffa7229fefe50bb1c57783f97afc89f19a0386f6eeb34aa950813c03cb",
+          "gitBlobSha1": "4dd7e1f914a4a74a3599692d83d110ded7494b7c",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/trent772b-60.ac",
+          "role": "model",
+          "bytes": 482633,
+          "sha256": "a875e091488543786c6f609e57024537e468d9995e66c71fea4ab5af44f8a9ba",
+          "gitBlobSha1": "b21a41d9d055b8ee33201694eec4837833e08411",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        },
+        {
+          "path": "Models/trent772b-60.xml",
+          "role": "xml",
+          "bytes": 4668,
+          "sha256": "affd6ede0fd21e4e44831a7b5aa032e29bb31501d9452a942c404250d39e93b1",
+          "gitBlobSha1": "d20bb287b1f7c53ebf0df549df31860a42e0b5ed",
+          "licence": "GPL-2.0-only",
+          "authors": "Josh Davidson (Octal450); Jonathan Redpath (legoboyvdlp); J Maverick 16; Thorsten Herrmann (TH-555); merspieler; Matthew Maring (mattmaring); Andrea Vezzali (vezza); Narendran Muraleedharan / TheOmegaHangar (modelo exterior original)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/A330-200",
+      "commit": "59a22737e419783523554fe9123191a7eec721ce",
+      "files": [
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18007,
+          "sha256": "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+          "gitBlobSha1": "60549be514af76c5db0c17ce6bbe01b2f81e2d9e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README",
+            "line": 9,
+            "quote": "NOTE- <b>This aircraft has been recently released under GPL clauses.</b>"
+          },
+          "authors": "Narendran Muraleedharan (TheOmegaHangar)"
+        },
+        {
+          "path": "README",
+          "role": "notice",
+          "bytes": 1467,
+          "sha256": "0247320ab8c97bcbd024f962bf65f3947f2487abec229678edd2d4da4fc4b260",
+          "gitBlobSha1": "c5fbb63d7c7b553963887e796bc71de5a7d4d1ee",
+          "licence": "GPL-2.0-only",
+          "authors": "Narendran Muraleedharan (TheOmegaHangar)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/A330-300",
+      "commit": "7d9307698904c6e20af6a089f4292d07005d08a9",
+      "files": [
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18007,
+          "sha256": "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+          "gitBlobSha1": "60549be514af76c5db0c17ce6bbe01b2f81e2d9e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "Narendran Muraleedharan (TheOmegaHangar)"
+        },
+        {
+          "path": "README",
+          "role": "notice",
+          "bytes": 1264,
+          "sha256": "2cf9e06248b89086ad5a36d234d4daf696fe79b854d536b4bd157e533ae527fc",
+          "gitBlobSha1": "53918b48f5b6c092a67b9f95d4f3cce5a34c8ab2",
+          "licence": "GPL-2.0-only",
+          "authors": "Narendran Muraleedharan (TheOmegaHangar)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/A350XWB",
+      "commit": "04da937ab1ba0b07dabfd71d91aa33eb38316b90",
+      "files": [
+        {
+          "path": "A350XWB-900-set.xml",
+          "role": "xml",
+          "bytes": 4129,
+          "sha256": "e2af8b69eb9788de51682bc63b828de7bf850feba625a2b2c4310d99b875ae68",
+          "gitBlobSha1": "78293403693d75d6602842ac3170fdb783147eb1",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "A350XWB-common.xml",
+          "role": "xml",
+          "bytes": 23053,
+          "sha256": "d6bdc588aa11ff4bf61694b36dd76a9525ede4a51f2a2d1261316091d65d5dc2",
+          "gitBlobSha1": "af74c0abf616c663344092bc5c690094124568d4",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18007,
+          "sha256": "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+          "gitBlobSha1": "60549be514af76c5db0c17ce6bbe01b2f81e2d9e",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 7,
+            "quote": "* Released under GPL2+"
+          },
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/A350XWB-900.ac",
+          "role": "donor",
+          "bytes": 5404110,
+          "sha256": "3fed417dd0bb6f2e7afc7e9d25dd285d2b95a108c5aaf5cfd118f6406bd8985e",
+          "gitBlobSha1": "28e1379bebd5738b36dbf416e3301ae388d44530",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/A350XWB-900.xml",
+          "role": "xml",
+          "bytes": 53651,
+          "sha256": "3a6b0227cc6ae50f5a07de529aa5081bd022d08c4b9a66eda6afb1f5fc3b26de",
+          "gitBlobSha1": "1ae1314f73aa620ae15a7df07d1eb8f659d16c59",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/A350-lighting.xml",
+          "role": "lights",
+          "bytes": 7805,
+          "sha256": "2985ab0b7ff4bdc02b47e80e3a02a5e9f47e18895aad1bb517da6b828e34ec41",
+          "gitBlobSha1": "a09fa2f34b314b69079dabf99bac937e42698b94",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 622,
+          "sha256": "fe93f5bbc438dcdadf2d317b097b7378477447321e45ca2ee86df5b1e8e34286",
+          "gitBlobSha1": "13aaa68e6c0d0cfb58a29abac82021c8faf05df9",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/beacon_light.xml",
+          "role": "lights",
+          "bytes": 1049,
+          "sha256": "48b1fdfb623304ee89f9e7459cff7aeef9da5839b00d65a002565a1108d98306",
+          "gitBlobSha1": "6229090daab6af8557f64f094523a2b193664ee2",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/empty.ac",
+          "role": "xml",
+          "bytes": 26,
+          "sha256": "6c419cffa7229fefe50bb1c57783f97afc89f19a0386f6eeb34aa950813c03cb",
+          "gitBlobSha1": "4dd7e1f914a4a74a3599692d83d110ded7494b7c",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/greennav.xml",
+          "role": "lights",
+          "bytes": 606,
+          "sha256": "aeab654ea0c0beebc2c1565e7d817ed2ba667d5c1797b7a9723a94ee0f69f952",
+          "gitBlobSha1": "dec98b257d552374ac79ceef26599accb0af7ec8",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/light-cone.xml",
+          "role": "lights",
+          "bytes": 1067,
+          "sha256": "e84c17d0499ad48b75d60e40edcf842cacf47757d8443a4a1adba7d83c780410",
+          "gitBlobSha1": "1612496c436994d1b2b6a5be46b79eda61bdc0fb",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/light-green.xml",
+          "role": "lights",
+          "bytes": 1049,
+          "sha256": "22bc62575e3b3dfdb2ddbda2e1ecf7ca9c4cb4203255195d1bbdbbef910ef4cc",
+          "gitBlobSha1": "8f54daf96fd9fcc144baef8bb64e10622186d622",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/light-logo.xml",
+          "role": "lights",
+          "bytes": 1012,
+          "sha256": "8d63d680415ad17ecd9d9e50a41c947d43d502b9cf3c18787b1248525de5fbd5",
+          "gitBlobSha1": "e12fc9fc4b9001687bb6c0c9d53adca0b642f0f9",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/light-logo2.xml",
+          "role": "lights",
+          "bytes": 1013,
+          "sha256": "5a4565b5bc24ebfad5419ef2fd9ab68faae8b5dc12df82063182449bce8c044c",
+          "gitBlobSha1": "2d09f92ee2524ae2c7236d3dd0ef31aa2e985879",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/light-red.xml",
+          "role": "lights",
+          "bytes": 1044,
+          "sha256": "5d1d1867e4934e1dcdf4d31fa4d1dc6f2c55af77528c3c5e201982ced7065e88",
+          "gitBlobSha1": "eae74213cda687876ea1c473c9a08eae77ea948a",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/light-white.xml",
+          "role": "lights",
+          "bytes": 922,
+          "sha256": "55075bd7499befd590162261b0e74b1474c7152b5addab0baf1197090999b4a1",
+          "gitBlobSha1": "c5ca349a44f0fc2f219d0ab7ab4de5a5969e3918",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/rednav.xml",
+          "role": "lights",
+          "bytes": 605,
+          "sha256": "053ced16c1fa12f9605084aadbb1fd6d88ba6b5452089cebb4e45edfdcdf185e",
+          "gitBlobSha1": "bc3471392818d0d1df2326e54b2a8e3d7fe12844",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/whitelight.xml",
+          "role": "lights",
+          "bytes": 608,
+          "sha256": "cbd9072958f62de9d390ab4f05a77677f63c4bf044ecc55007d1f4b283f96b8d",
+          "gitBlobSha1": "f79abc391dafb4250d2c653d7d3b39a22fe64398",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/wing-light-left.xml",
+          "role": "lights",
+          "bytes": 1078,
+          "sha256": "5ec74e45958cd0c70d0e82008937b5a95f47f4eab43f758a564f3f4cc5056da7",
+          "gitBlobSha1": "6a659e0c1c2c5deb8d4fb9a5bfb3948fd3284249",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "Models/Lights/wing-light-right.xml",
+          "role": "lights",
+          "bytes": 1077,
+          "sha256": "3e0dcc8b1999ebcfd15b25fad0974f203a30055470cccacb787a45c682cb7408",
+          "gitBlobSha1": "fc054b6a57213c78ba177dad6c92f6e142291a99",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 335,
+          "sha256": "8ceec317f8a9a12259b0e70048a6ad6063935e8ea2b735142f275381ab481bcd",
+          "gitBlobSha1": "d4e7c7d3d0ae48f9686e4362b51a55e95800d2cc",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Juuso Tapaninen (jormapaappa1235); Brendan O'Gara (Sbyx); Chris Leung (ACJZA); Chris Andrews (DARK-L); Joshua Davidson (it0uchpods/411); RenanMsV (reexportación del .ac, 2017)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/A380",
+      "commit": "715e972134a2a708115419d2d301b14e8323922a",
+      "files": [
+        {
+          "path": "A380-set.xml",
+          "role": "xml",
+          "bytes": 49853,
+          "sha256": "668f0ccc42f4ec32af92078b87ce302927b291b2920a09e684e91225a59ad58b",
+          "gitBlobSha1": "c5672ad2faafcd4ce6d0b65022bb258ecc34d188",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18007,
+          "sha256": "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+          "gitBlobSha1": "60549be514af76c5db0c17ce6bbe01b2f81e2d9e",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "A380-set.xml",
+            "line": 409,
+            "quote": "The A380 Aircraft is released under GPL as part of the FlightGear.org project."
+          },
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Engines/Models/high.3ds",
+          "role": "model",
+          "bytes": 23214,
+          "sha256": "877dad47272e017930b6f8459c6b5c8bea4eef8268520980bf6492cd1f8f2cd7",
+          "gitBlobSha1": "181d9560ef917059e4376bd29f3473138f066632",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Engines/XML/engine1.xml",
+          "role": "xml",
+          "bytes": 484,
+          "sha256": "85febbda19b5be176f79e396d84dde85f188eef936d10e089053e5b6c5c231f3",
+          "gitBlobSha1": "baeff4a6a919bda76144f5b01ecf1849222c6d8b",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Engines/XML/engine2.xml",
+          "role": "xml",
+          "bytes": 484,
+          "sha256": "2765c41b301129d257181f0347674f7598016ba96a05d2fc55806dfe7d49990e",
+          "gitBlobSha1": "0ea94cf265f20d0b88470bb2dcb85bcaf97d4a0b",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Engines/XML/engine3.xml",
+          "role": "xml",
+          "bytes": 484,
+          "sha256": "113d3ffc05f64bd88c8fcb5a959621df0816fab6d96d6ed847f40ff70e318ab5",
+          "gitBlobSha1": "1e0bb0c5653fd1c2132b7972be53b91dfdfc0eca",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Engines/XML/engine4.xml",
+          "role": "xml",
+          "bytes": 484,
+          "sha256": "081916de0b54a1dfc48bfdf3afb1023bd2b4ea16f2610c10be41281b5b16ab41",
+          "gitBlobSha1": "b2113293cffe84f929d2a82fe119e2716f1580f7",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/bathtub.3ds",
+          "role": "model",
+          "bytes": 2238,
+          "sha256": "102fd06ff6f144b63d111c1fb9a4cb1256184832fde553da4a2295104788eea4",
+          "gitBlobSha1": "b995f59fd1e097194f13eab611ff4bff52ad0aa5",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/cascade.ac",
+          "role": "model",
+          "bytes": 4696,
+          "sha256": "75ae495a74b3ad8f800d84c60936be4d341a402037b59e2b3a007945a6af2b89",
+          "gitBlobSha1": "92489d469f32d0b16d0b7ca444742d785e0b583c",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/cowling.ac",
+          "role": "model",
+          "bytes": 89784,
+          "sha256": "0aca119847438d8004bcac17fcb83d2f924466813981d69f3e9c31730e063fa9",
+          "gitBlobSha1": "89d4ed594bcd49b41e305f36118d674201df4c29",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/pylon1.3ds",
+          "role": "model",
+          "bytes": 5073,
+          "sha256": "81fac72e98502baf0a0c93bfada1b4c570cbf31b2935507fd43524d08da8ca6d",
+          "gitBlobSha1": "9942be42fc220760a661e5eed9f8d097bae312bf",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/pylon2.3ds",
+          "role": "model",
+          "bytes": 4611,
+          "sha256": "15578d25c08812750caa606aab8402e942e063e13651e006074034a5de1b8f3d",
+          "gitBlobSha1": "ffb3d98158836531fc1e685e3198fc58a4dd1ab1",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/pylon3.3ds",
+          "role": "model",
+          "bytes": 4611,
+          "sha256": "c3f751b25d8cd0522e474ecbda65097d4e355d6bcff3a52640367b39ce8e483e",
+          "gitBlobSha1": "00f2eab8809eea98b1420ade1689c3ce91cc120d",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/pylon4.3ds",
+          "role": "model",
+          "bytes": 4117,
+          "sha256": "0406730064e12d892af97e6681ac73e3bd827f6449b2e46d9b1e326b08ec337b",
+          "gitBlobSha1": "2bd17ff9cf3bf45891e1250dae36c5e1ea6aba73",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/Wings/wings.ac",
+          "role": "model",
+          "bytes": 230701,
+          "sha256": "8428c0bdb97cd8d45f9d6485abce54a99265991f9e56a7694dd06d565c32b1f4",
+          "gitBlobSha1": "a8a9b6a7fe6ca924ab850670883b3f1d7ee81939",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/a380.ac",
+          "role": "model",
+          "bytes": 795873,
+          "sha256": "df1b6de1d667d661a3a8573758950dc3c16305337a8a931c2f02f29a42d919fe",
+          "gitBlobSha1": "ad3b9028a6b0a8ed7ee15cb5ffbe3d17f937db24",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "Models/htp.3ds",
+          "role": "model",
+          "bytes": 14272,
+          "sha256": "0b8f22c3db6d9c81d9fc5f7e0670b2a75c22a8bfe3073c012537804e30a58990",
+          "gitBlobSha1": "502b1ed2969ecbd793aa7a7fed2c804b9b5d9b1d",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/A380.xml",
+          "role": "xml",
+          "bytes": 29310,
+          "sha256": "c5cee1dace9a951578dd114c7dbc288c5f74081cce2189f51470dd3b64ff112d",
+          "gitBlobSha1": "69351a0176fed4bf6431aa6532d5420cda061cdc",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/GreenLight.xml",
+          "role": "lights",
+          "bytes": 1255,
+          "sha256": "c95d976992298e3944779e59789b27cd635c3b2bab07427c2c5ff4b29b4a02ad",
+          "gitBlobSha1": "5144fd519d765cdbe44cdacbc026294c7eec6208",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/RedLight.xml",
+          "role": "lights",
+          "bytes": 1245,
+          "sha256": "5da896169ddd4640f49ce0abb21d12420f03b883723c773ed9419c59b822bd74",
+          "gitBlobSha1": "bc1d9df41dc8ed7be02add257b95b641c5edb59b",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1457,
+          "sha256": "fd7fd9ffd49d33ff084917316b9100cee23c13c05616ef77780073d68f0efb1e",
+          "gitBlobSha1": "fc49fd1aa497619626d82f59571fce15951ade27",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/flash.xml",
+          "role": "lights",
+          "bytes": 1592,
+          "sha256": "af7ada735caf5e526f3d4c42d3c00311d1ca372f03cc68fffedc222ef77b6347",
+          "gitBlobSha1": "8ce9c00af3e3f4fcab2ecf1510d3e3eba1e92a18",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/light-cone-left.xml",
+          "role": "lights",
+          "bytes": 395,
+          "sha256": "ac93acd9ea18f2e5d039704e5639a1e449f1b5de2cdfcc24499768f6449868b4",
+          "gitBlobSha1": "e81a43d40ba12cfc58b1dba3725f2701c4c7b58e",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/light-cone-rembrandt.xml",
+          "role": "lights",
+          "bytes": 1097,
+          "sha256": "7fbff04a613c3b705808fe0d52e5ad9a83d516af6663eb310c39ed2abc7a35f1",
+          "gitBlobSha1": "bd9a35fc697f7dbc9627d53e8aa7d448fb63cb87",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/light-cone-right.xml",
+          "role": "lights",
+          "bytes": 314,
+          "sha256": "76af10f091e5d399227e5c40a1dd8ffe52ae67f88cc40e368750f905ea0a7b53",
+          "gitBlobSha1": "a154979599abde03f0ef67625ccf8f82adc1301e",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Lights/position.xml",
+          "role": "lights",
+          "bytes": 1190,
+          "sha256": "4b713f08e45e17593cb64c87bed17fbdb8114a80a5814f37f07d1a79a179cb6f",
+          "gitBlobSha1": "3165446a5741adba65f1875b8b4b8e071b91c25a",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/bathtub.xml",
+          "role": "xml",
+          "bytes": 1982,
+          "sha256": "de3872bf9518cd10553be2249681f455250e6cb339b2659e0f8d8d60424a2fed",
+          "gitBlobSha1": "1a1d71a49f2867b62456ddeb51e35297519ab6f9",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/cascade.xml",
+          "role": "xml",
+          "bytes": 341,
+          "sha256": "af3022703c4efd5d747ad53e9c5cb0bc8fbd69b0c40b5324cf0166af871a384b",
+          "gitBlobSha1": "267ebd980f4718ae33c71d5a746022e78aab3d7a",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/cowling14.xml",
+          "role": "xml",
+          "bytes": 723,
+          "sha256": "be126fab80e2b5a636a0708cad06cf6bb49bfdbb7e86a98616bf9beb79a3ea06",
+          "gitBlobSha1": "6391878e3a78ea06887c709928fe1ca37afa3453",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/cowlingl.xml",
+          "role": "xml",
+          "bytes": 1499,
+          "sha256": "0358a9612dea84c0dbb804297c6b177b9ea2c60c5dcdb2b6279ed2ee8d7d0179",
+          "gitBlobSha1": "0f94bbf2a843464141ae9f953aaf0e979379147d",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/cowlingr.xml",
+          "role": "xml",
+          "bytes": 1508,
+          "sha256": "44fde919ba4ed93d2af14144322cf007f412f67b8d9860db2d4f90c7e8e82d47",
+          "gitBlobSha1": "7632998947e901a4f8492adc6b9b213c0b493e8e",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/pylon1.xml",
+          "role": "xml",
+          "bytes": 685,
+          "sha256": "c172afb489ed318220d21be10156829d604f4f4873a504b45f28df15100df0bc",
+          "gitBlobSha1": "615184a466843a86aec99baa039f679d97fe62a5",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/pylon2.xml",
+          "role": "xml",
+          "bytes": 720,
+          "sha256": "212f76a41a51cb95e3edd138083e9a6c94e665681ded60c0ae523fb4cb01e243",
+          "gitBlobSha1": "1d3c1006c87199992a77d4a7bdfd4e2374c5c65f",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/pylon3.xml",
+          "role": "xml",
+          "bytes": 726,
+          "sha256": "45f659b08f89a46c879085a048acda80b24b6b817b502f4ba23b67f8169e9f1d",
+          "gitBlobSha1": "5c369278b6a89247bfeefa73baa99b33f89f632e",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/pylon4.xml",
+          "role": "xml",
+          "bytes": 721,
+          "sha256": "648f0d3dc9eab1cfcb376aa13c1cb1011bcd2b369c7cdd2c4aa8d1b9bbf7aa93",
+          "gitBlobSha1": "2e9b0df488a75ac89a978c1d21aaa1a365d4f9c9",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/Wings/wings.xml",
+          "role": "xml",
+          "bytes": 39696,
+          "sha256": "5af21d27de8bd3ef5433aca08b44acf97e62f6a22d1aa83d5a3b6fc250477204",
+          "gitBlobSha1": "7fe54bb3915c674ec9986a858d3fb4409b1ba056",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        },
+        {
+          "path": "XML/htp.xml",
+          "role": "xml",
+          "bytes": 1546,
+          "sha256": "0a4cc7d3ea0aeee20fc3fb7fb09066b51e55dadb28477297539b928df81b9de8",
+          "gitBlobSha1": "2ced84383d94722d821fc762befa68888a87c083",
+          "licence": "GPL-2.0-or-later",
+          "authors": "Ampere K. (Ampere.K); Innis Cunningham (modelo del fuselaje, 2008); Fahim Dalvi; Scott Hamilton; Gijs de Rooy (ala, 2010); curt (revisión inicial, 2005); d-laser (posiciones de puertas, 2015)"
+        }
+      ]
+    },
+    {
+      "repo": "franck-vmd/Boeing-777-Flightgear",
+      "commit": "cfa61378d1210a33e0520d4459d0baf1cf1511f5",
+      "files": [
+        {
+          "path": "777-VMD/777-200-v2-set.xml",
+          "role": "xml",
+          "bytes": 18563,
+          "sha256": "91b42f535346574ea24e6efd315848851c490800af529a42c3b03ad6543c0e67",
+          "gitBlobSha1": "841b5430db363d90dda96a9efa2a3bdfb4355e1f",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/777-300ER-v2-set.xml",
+          "role": "xml",
+          "bytes": 18264,
+          "sha256": "eea6bf149213405ef5bade3090254f293f7c9ea6a905623fec6777c9fdb7f4a7",
+          "gitBlobSha1": "5512435e025fb9138f255ebf1fc926874de16cc3",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/777-v2-set-common.xml",
+          "role": "xml",
+          "bytes": 90616,
+          "sha256": "f751c31c56bb7270ca4e2ade9f843ab9ac3ed7290dec05708ab49298637ed611",
+          "gitBlobSha1": "ed4de23e65706d7da5a909ca12f818c4490b3e48",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/AUTHORS",
+          "role": "notice",
+          "bytes": 806,
+          "sha256": "25acc682a5fdaf9acfb7b54347504efc0afc32d56ea3916470cf4598c95a6489",
+          "gitBlobSha1": "005636c3772e3face2b715bd18a43858a1b87819",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/Models/777-200-v2.xml",
+          "role": "xml",
+          "bytes": 315843,
+          "sha256": "c7ae89cc011ea3c35476b294bc59570df308fa4d62a819c74196d79004581684",
+          "gitBlobSha1": "f4b1f40b4cefab81eb5feee58ac8543bc032757b",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/Models/777-300ER-v2.xml",
+          "role": "xml",
+          "bytes": 336037,
+          "sha256": "b7c3d2d958d8e5495863545946111b2688f9dc4f4a13221b0374ce1a45aaad5b",
+          "gitBlobSha1": "c71b840773cd79db38b228b1aec2706677d5690a",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/Models/Lights/light-200.xml",
+          "role": "lights",
+          "bytes": 12730,
+          "sha256": "13c6f62f3fb590a85feacc1d5de9505c09ad2ddb77aa3dbd7fade4ec7425acf9",
+          "gitBlobSha1": "bee40aa6408295b957799a147cb07551c697b41f",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/Models/Lights/light-300.xml",
+          "role": "lights",
+          "bytes": 12736,
+          "sha256": "3451352f5ec89cee028d60a97dc4f23e2dd43d136d1002d4a0081dd676ddf97c",
+          "gitBlobSha1": "3c9b92cafd0b03a06b959c3c9532d2cfd90435b8",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/Models/Liveries-200/777-200.ac",
+          "role": "model",
+          "bytes": 27424494,
+          "sha256": "21367948c494271fa69eb74e70285ba54b5294375c61e09070d5143532f0f3d4",
+          "gitBlobSha1": "9a7aad3acf3c0000e30ed8781ae51826c6b73ae8",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "777-VMD/Models/Liveries-300ER/777-300.ac",
+          "role": "model",
+          "bytes": 28942680,
+          "sha256": "ecbb6b77f1467e4d926f0c1d1e2a75da0e4f5b6cee882fe70e10c87d7e2e60cf",
+          "gitBlobSha1": "043dabdbe5178afec6a693a1a3dd1c76206868c3",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 4833,
+          "sha256": "7de28742cd7e9e73f533ff308a688804ab0f9c7341c2e182611a3a28b59bbcc8",
+          "gitBlobSha1": "c5fb98e60880bd88bb036bd997aaaa4fe3fb40c8",
+          "licence": "GPL-2.0-only",
+          "authors": "Franck VMD; Syd Adams; Justin Smithies; Karla; Wojciech Kaczmarski; Leszek Tejwan; Joshua Davidson; Jonathan Redpath; Thorsten Brehm; Anders Gidenstam"
+        }
+      ]
+    },
+    {
+      "repo": "IskenderWang/787-family",
+      "commit": "02626b5b659d89b9399943ee167bbb0b46f0c871",
+      "files": [
+        {
+          "path": "787-8-GEnx-set.xml",
+          "role": "xml",
+          "bytes": 45512,
+          "sha256": "656afb7970828f6d05c9242134ff64fd585d0b404369060c7e816bdbd210856c",
+          "gitBlobSha1": "ca792d31f4131e1ba82b2e86a44343d7c90c0a36",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "787-8-Trent-set.xml",
+          "role": "xml",
+          "bytes": 45521,
+          "sha256": "461eebe9c3b24744d68eefaac07f7e72a31cb065780bdf2239687d7bbf851bd1",
+          "gitBlobSha1": "f4b4a5058c21916fc59e8bd033a1640dd9f13632",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "787-9-GEnx-set.xml",
+          "role": "xml",
+          "bytes": 47330,
+          "sha256": "b5cbd484de97e35e2b4700f63aab1ac4840fcbe068eb3798df0e988a30e911ac",
+          "gitBlobSha1": "509ae9f3704d382fc30e39d766dcda005d43b96e",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "787-9-Trent-set.xml",
+          "role": "xml",
+          "bytes": 47338,
+          "sha256": "317dbb45bf4a8c4a6c7cf268d3082661c1c187fcb30d7662b20f10f093ac117d",
+          "gitBlobSha1": "0e2ff658cbcd341c435969130c752fa20c7ece35",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "787-common.xml",
+          "role": "xml",
+          "bytes": 19262,
+          "sha256": "7d12fa4d8f0a166b3ca652b47012a9cc7697e63b5fde358c6aab874fbf4b015e",
+          "gitBlobSha1": "d48b855311257ac1f2bc6164576091c22e9350a5",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Authors.md",
+          "role": "notice",
+          "bytes": 1229,
+          "sha256": "e2896ac05bf1d658359a4dcfbc6fb4740cd9e6d2a4d31264c7c5384ff8225c72",
+          "gitBlobSha1": "ea41ddb6eeddde7c635741ef775ed8166df11b26",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/787-8-GEnx.xml",
+          "role": "xml",
+          "bytes": 30284,
+          "sha256": "250ec28d0897bea55d67dd9b2dfaac4e33b4737deedba9685cc18ac340927930",
+          "gitBlobSha1": "3e9ae34eb4816bcf02f728b80397c6d2c0672575",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/787-8-Trent1000.xml",
+          "role": "xml",
+          "bytes": 30299,
+          "sha256": "73f051dc3fb762afdbced6b8a4ccff81e9dc8e6fc0f515669149a558278b459f",
+          "gitBlobSha1": "00f055de182d8ae4239ffdd0062a609d8c26e271",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/787-8.ac",
+          "role": "model",
+          "bytes": 2840380,
+          "sha256": "80c9c4e3a770e64d8c480ea22f143576615b894ae9de48c3b29f6a8b67ce5084",
+          "gitBlobSha1": "13cebd6aa62dbde6e5184f69e305cc22bb999900",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/787-9-GEnx.xml",
+          "role": "xml",
+          "bytes": 30309,
+          "sha256": "e48ebf3327bd1eb8682560ac49ef939af45d7b87708a49a0c54911e8dcff8a4c",
+          "gitBlobSha1": "2fb661c399b7c2a7e6e5116cd8641015e8235b09",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/787-9-Trent1000.xml",
+          "role": "xml",
+          "bytes": 30324,
+          "sha256": "192c316058ece5239ec093d2029f59de90222b9e20feb0cab29e0efacecad458",
+          "gitBlobSha1": "ab36022b163040034b455aa4f644438c4c79931d",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/787-9.ac",
+          "role": "model",
+          "bytes": 2901950,
+          "sha256": "6f31bbfe81ed579468e5b41c0e6b30d3bfcaa140fb8b95107133cb6495a0b2a4",
+          "gitBlobSha1": "47a2ed885216d025c140dae46ee98c8a922a2f3c",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/GEnx.ac",
+          "role": "model",
+          "bytes": 15016629,
+          "sha256": "da70d8efe65609a2e6fde5b3382bc5b125aec19e9bb4d62e7f59893ba2c24709",
+          "gitBlobSha1": "6cf2946b713f3bc51f02a4085b852187e178b5ee",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/GEnx.xml",
+          "role": "xml",
+          "bytes": 12295,
+          "sha256": "2a04e04714d5de3231d0244f72505db608c4d4e4a60a1b5d8b83e55cf72a63ba",
+          "gitBlobSha1": "82fd71e03e9f84625dae0fdbd5874201d103da15",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/beacon.xml",
+          "role": "lights",
+          "bytes": 672,
+          "sha256": "7de5322a8fe6025b5bb08017d78b733fc577aaa48ac0d80dd7adbf9e5276f20f",
+          "gitBlobSha1": "d7270017b18ba20068a3b71f699bed9fc2bf2925",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/green-navlight.xml",
+          "role": "lights",
+          "bytes": 700,
+          "sha256": "46c99172dc96c9bd32b3384ddfec0a07f4bc0f1acead3374e625d66867b47e33",
+          "gitBlobSha1": "ddf75ce919f74825392b2a5276c99b9531c45055",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightF.xml",
+          "role": "lights",
+          "bytes": 1152,
+          "sha256": "429231898566a31236eb32dc2df23873dd580c1af6d213e73ded2c789d742afa",
+          "gitBlobSha1": "a222bfc66520ea659a595bf941670a26b21e0789",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightL.xml",
+          "role": "lights",
+          "bytes": 1152,
+          "sha256": "5e82a898660349192f9893dde4b27f902cba4194467b07788beea33d94f77638",
+          "gitBlobSha1": "47cc8a44a66d1d8960a14ef03c2cac91c40d6ad2",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/landinglightR.xml",
+          "role": "lights",
+          "bytes": 1152,
+          "sha256": "3d65d8f02eff1289b5b72e178d44a2d70126dfeafbca659dd8b1f6e21f3dc728",
+          "gitBlobSha1": "db73e14ddf5acd32c458f0f142e4f290e8da9d2a",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/left-strobe.xml",
+          "role": "lights",
+          "bytes": 699,
+          "sha256": "c7e29ffe41341b55239816dd7b90287aab540f26d4deb0c965ba57369eecfdf5",
+          "gitBlobSha1": "35d0bf196f1f8295a0d9ac5900bf32948df16612",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/red-navlight.xml",
+          "role": "lights",
+          "bytes": 692,
+          "sha256": "b592bb02e5a928475e95d62407c884d3d510bcc92f939783b6744d5e48aa2f70",
+          "gitBlobSha1": "217812edaef637b69efb0a2a760e77e9219c1fa1",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/right-strobe.xml",
+          "role": "lights",
+          "bytes": 702,
+          "sha256": "e19d3bb7635823077709f3baedefe5a15467d3066aedd45506f1b503a5cb1e01",
+          "gitBlobSha1": "df573e4a5e4b9630cc4744b4b6b3fcc004abcf42",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/ALS/taxilight.xml",
+          "role": "lights",
+          "bytes": 1155,
+          "sha256": "be9caae21f030d53c68a751c9d2cc2bef3059d200e16512eddc38d0e21fe5c4f",
+          "gitBlobSha1": "bf35582d046ab566b96fdfa84f9dc93855180671",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1342,
+          "sha256": "56d6efdf0b61ed5b50788b0b0acf98539f39c7f0201d1c5bbb2ca5deea96e564",
+          "gitBlobSha1": "33d8692e83caed159795f941b23bc4ea48a3cbb7",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/greennav.xml",
+          "role": "lights",
+          "bytes": 1287,
+          "sha256": "1f78be9247cce62d2f4bd42220c6d6b5af8f82b39f330ee97f7adc30f5f33e91",
+          "gitBlobSha1": "7baa4fc4bea724375baf495b79fcc8ce1303950c",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/landing-nose.xml",
+          "role": "lights",
+          "bytes": 1830,
+          "sha256": "733914f350c73abbcd2becfe72669267e81a7271985000efcb9cbdb444b8c507",
+          "gitBlobSha1": "20c3793881778c0faf051eea3adc60cc1c56e32a",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/landing-port.xml",
+          "role": "lights",
+          "bytes": 1191,
+          "sha256": "e217b55077f8aaff54d6fe010e34e30f9626c4d20f38d2781a94e98c30a89bb5",
+          "gitBlobSha1": "7f1d7ab808a531637b39ed8739d525f12295b66c",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/landing-stbd.xml",
+          "role": "lights",
+          "bytes": 1192,
+          "sha256": "ae31411e6df597eef908f5984fbcaf8c85443695a66a3735126f839bb1666309",
+          "gitBlobSha1": "9a405f58ba4b8fc7e95b069fc408cb9ffd7a7307",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/rednav.xml",
+          "role": "lights",
+          "bytes": 1285,
+          "sha256": "71540efaf26a2cd7ba592cab1d387c057eed658ff2b30a9254426dca9f098e63",
+          "gitBlobSha1": "71bfe19b5d1b2962b0b23ad94ca3f2125b678194",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/strobe.xml",
+          "role": "lights",
+          "bytes": 1326,
+          "sha256": "3f3198470931da77ea3119deb5fb7012b943ec1fe226b3f3b59cfa460bd27f76",
+          "gitBlobSha1": "66c285ce436045a723d02e6e5399b8013df7fbce",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Lights/taxi.xml",
+          "role": "lights",
+          "bytes": 1824,
+          "sha256": "e791e20b78531c1b8496bb416472e82df7173489be4d92eecf676dccd1b972b2",
+          "gitBlobSha1": "fdc261d0b087e54058a3814f74091c7f03edec9d",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/RAT.ac",
+          "role": "model",
+          "bytes": 53671,
+          "sha256": "4cc97f5527e581ff2eb89756555b693d43048e0ee2e088819ac24ce9931380ee",
+          "gitBlobSha1": "44e0c015a2e63f2e99a7c1bd2b963b210492981c",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/RAT.xml",
+          "role": "xml",
+          "bytes": 747,
+          "sha256": "8e41390824d28ee0674519247293194752f5ca304392960188cfb7ec57a3d0fa",
+          "gitBlobSha1": "2a35d0e10e14f64ea8d06dc9a1cbf269944fce2e",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Trent1000.ac",
+          "role": "variant",
+          "bytes": 15162228,
+          "sha256": "df9d0793d59dd74d1833853de6f24dc4949e4b17728892fa3ec66da7471b42f2",
+          "gitBlobSha1": "be3f5c37431e24934ca8cba48c99c9a1c40a6ea8",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/Trent1000.xml",
+          "role": "xml",
+          "bytes": 12305,
+          "sha256": "9fda60a25432de31ed5bffa0f171e52b4a62593af371b3dd4906c6c9b1b5fbaf",
+          "gitBlobSha1": "5c4e8b37004ec20178f952860020665bed69666c",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "Models/animation-common.xml",
+          "role": "xml",
+          "bytes": 74110,
+          "sha256": "1174dfb3005303146c7f0af0797bfe9c680c7fd298f52c214ae11aa7d5e45471",
+          "gitBlobSha1": "b36fe44a037f24a80a25d21fdb5c62676d128a8f",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "README",
+          "role": "notice",
+          "bytes": 622,
+          "sha256": "9d31eb71c170b199458299d3608cb921b9c86cacdec4dbaa6c95051b55f3cfe5",
+          "gitBlobSha1": "a2e0f4859bd159c919d93ed44a4207dcf4ca9126",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 4455,
+          "sha256": "10db5d53bd4862a1ce5919a8be99c3cea08cdaf7fae5eeca0dad2879d7b0fa47",
+          "gitBlobSha1": "9c9e21f57363ca8d71997ab2a517a8d2208e84ec",
+          "licence": "GPL-2.0-only",
+          "authors": "IskenderWang; Marsdolphin; Pilot2938; Nicolás Castellán; Naviat; Joshua W (modelo 787-8 original); Thomas Albrecht (radi); MSA-S23; Jonathan Redpath; Omega95; Redneck"
+        }
+      ]
+    },
+    {
+      "repo": "Gijsrooy/747-400",
+      "commit": "fce72d24adb6dd47075cc9dfa40f8bed6ea00e0e",
+      "files": [
+        {
+          "path": "747-400-set.xml",
+          "role": "xml",
+          "bytes": 34339,
+          "sha256": "e2ab50517bb13dce6072a08936cdf5dc5c0df210b5e50ec76e79688ac98792d1",
+          "gitBlobSha1": "735a3b693b305a743c5eaade23aecccbafe82df6",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 17992,
+          "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670",
+          "gitBlobSha1": "d60c31a97a544b53039088d14fe9114583c0efc3",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/747-400.ac",
+          "role": "model",
+          "bytes": 1114718,
+          "sha256": "9aff9c73fc70bec89ab0562a497a2f44880532dcfd8c2fd00e6a77266b5fecf9",
+          "gitBlobSha1": "34a35005de70bf348754778ac6b4765f3e69f17f",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/747-400.xml",
+          "role": "xml",
+          "bytes": 70781,
+          "sha256": "4b106fef1e2ab7ba3bf1dd3c4e80dc9ab5958d9df6530425e089651c8661493a",
+          "gitBlobSha1": "6218fd1647a0fe004d43474d52f716ad5096c2a0",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/GE_CF6-80C2B1F.ac",
+          "role": "model",
+          "bytes": 165829,
+          "sha256": "d445c2be03b6c7b5b459b7802f08c490e4c93e1ced2cf024445f80f2c6043697",
+          "gitBlobSha1": "2026b59ad9a0a39278aebb8360ca365e1dcfbb93",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/GE_CF6-80C2B1F.xml",
+          "role": "xml",
+          "bytes": 1058,
+          "sha256": "d093fe7884f807c6d00bab5c71b8419b0d1a78233c3c7b8b17c79178b190ced1",
+          "gitBlobSha1": "2e189ab0e9b50a442ddaa6ff09a27f66380f6629",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/Lights/beacon.xml",
+          "role": "lights",
+          "bytes": 2125,
+          "sha256": "200ffe3916589efcde71aa8df2ab4206bd90a448160b0cc886a5bff0dbd5450c",
+          "gitBlobSha1": "caff9a44b628746a617bc4de27fd9bca55798af1",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/Lights/light-cone.xml",
+          "role": "lights",
+          "bytes": 1067,
+          "sha256": "68d36aa7908b80a13321feaff859645b6bd770d4d35559026fb082809c3e698c",
+          "gitBlobSha1": "8b36e4591144c079080853948b65811ba8c9d86c",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/Lights/light-green.xml",
+          "role": "lights",
+          "bytes": 2133,
+          "sha256": "88a9d5277c73c59fab8fba8b134d7f9c485c825e3bd79b901bcbb4726f8ebaf1",
+          "gitBlobSha1": "f6d53bd9931447a12ae9fe69fed2859362f53405",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/Lights/light-logo.xml",
+          "role": "lights",
+          "bytes": 987,
+          "sha256": "3852eec331f0e4fe530c877ecab708980d4bf8abaff4a00f45ce0ff25373f53c",
+          "gitBlobSha1": "c96f8b9b80752d0ebac4241964a718e20084fbcb",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/Lights/light-red.xml",
+          "role": "lights",
+          "bytes": 2119,
+          "sha256": "fb22fb1938261cc112f47b00e57b0bcf1ddec2c60e2e13485583b3de54aa7486",
+          "gitBlobSha1": "9deec2c01b759edb6a7ef1891380cd256234a2cd",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "Models/Lights/strobe.xml",
+          "role": "lights",
+          "bytes": 2321,
+          "sha256": "1b59bfdcb68589019fbe1803d04d23f8a0b59d1e75666b8b079873de63619f4a",
+          "gitBlobSha1": "3f9df0b5d6720af7d810f9504e46efb7cbb098f5",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 362,
+          "sha256": "f8a2e6c2640eddf7f49bfe0e17c9d60b29804d55b88b9c329bdd24bb08d17688",
+          "gitBlobSha1": "fffeed32caae9502b5325ef2258497cbe465c39d",
+          "licence": "GPL-2.0-only",
+          "authors": "Gijs de Rooy; Josh Davidson (Octal450); Jonathan Redpath; Ivan Ngeow; Alexander Barrett; Ron Jensen"
+        }
+      ]
+    },
+    {
+      "repo": "c172p-team/c172p",
+      "commit": "66ae50bd092ab2487caea3f53fbee7640920cdb9",
+      "files": [
+        {
+          "path": "c172p-main.xml",
+          "role": "xml",
+          "bytes": 57711,
+          "sha256": "1fdad02a1d9ac92edad942b1bf7b9dbaeeb6bf13f979167efe26fa5e22dabc1c",
+          "gitBlobSha1": "243d1752e257eae90bf8ec05ceed5d1e36ee6288",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "c172p-set.xml",
+          "role": "xml",
+          "bytes": 13974,
+          "sha256": "fcbf294120301c5aad89b388feaf32d608a73667e1425d06dff8dae8dc96db1a",
+          "gitBlobSha1": "50afb962309b61954815832ef509668ec6f4f08f",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/c172-common.ac",
+          "role": "model",
+          "bytes": 3202165,
+          "sha256": "2026d777964edf0efd41db950392d19eccd503bf9f14288e1c6930a84072239b",
+          "gitBlobSha1": "8943150251ba772e13ca329629440e88e3f33e84",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/c172p.xml",
+          "role": "xml",
+          "bytes": 307265,
+          "sha256": "e800842f304f289b3f8f5996ffba5766cf595575f8ea7d61e04a1eede04d208a",
+          "gitBlobSha1": "fa2d5a044633c1b1fc111daf94758044f33195ad",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_left_strobe.xml",
+          "role": "lights",
+          "bytes": 874,
+          "sha256": "3e82cd398237f7e917aae8af19160c0b1c0a54ea42ccb4d222fbb3838967840a",
+          "gitBlobSha1": "146b70fed9862b5dfc027ad1b0ef386c294c791e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_nav_left.xml",
+          "role": "lights",
+          "bytes": 884,
+          "sha256": "ce2bfbdec5d810e21671d8001040805271cdb7ea93f9ac2876402db4c2704f8b",
+          "gitBlobSha1": "e9663052655628509296d36e165ec671348978a7",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_nav_right.xml",
+          "role": "lights",
+          "bytes": 885,
+          "sha256": "cf4f8bdd1499adf4822b3ef2fa5613283805f2ee2c4b04cb0e628601dc6eef35",
+          "gitBlobSha1": "f963b0b41ddfdb93160b5f7faf6d8e8e041262b1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_nav_tail.xml",
+          "role": "lights",
+          "bytes": 884,
+          "sha256": "c176a1b078451878c450b56f4b55bfb5af34ae02189654ca26588a637aedaf17",
+          "gitBlobSha1": "9cf2b48ba78e74ada9c840e7d104dec78c55c644",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/Effects/lights/procedural_light_right_strobe.xml",
+          "role": "lights",
+          "bytes": 875,
+          "sha256": "4b59c3bd72d7cd8f3c5612944c90c9e8b34f39975df148018eca2bb87e92f07c",
+          "gitBlobSha1": "dd1ac400d2409d35f1690891f7c83926c83d2d5b",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/GearScissorInterpolation.xml",
+          "role": "xml",
+          "bytes": 1648,
+          "sha256": "1d268afb8f5dcdcc608e048603dc2e93121900cc5df1fa37b742892507802b5d",
+          "gitBlobSha1": "3d669850c1fb0de14171c85d627335e1fcacc15e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Models/MainRotationInterpolation.xml",
+          "role": "xml",
+          "bytes": 1660,
+          "sha256": "5d2d5e3461760caffb9c994389f27f1df59737d403b34fc6856862e3cc899e87",
+          "gitBlobSha1": "5b1879bc3df7a333b81907413a9ba4e87b37ee70",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 3188,
+          "sha256": "3f66140aaeb26fc29f8633676efae9e278f106a1dc95b384f01db8fe965c3707",
+          "gitBlobSha1": "d1608c4c2347549ee1c4467faccdeb5da9343720",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        },
+        {
+          "path": "Thanks",
+          "role": "notice",
+          "bytes": 1674,
+          "sha256": "645f698d7823ff7161993409610bdcee9cbfe39167ba12165db1564e3fe9c92a",
+          "gitBlobSha1": "c2786d66850ec9e2e0943553dbacb816d34b6ec4",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "LICENSE",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "David Megginson (original); gsagostinho (Gilberto Agostinho); wlbragg (Wayne Bragg); Juanvvc (Juan Vera del Campo); onox; thevirtualfer; Dany93 (Daniel Dubreuil); legoboyvdlp (Jonathan Redpath); dg-50; Syd Adams y Heiko Schulz (pala de hélice, del c182s)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/KingAir-350",
+      "commit": "e13255f4c965b033b0d85dfe48490d942bd07f7c",
+      "files": [
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 17992,
+          "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670",
+          "gitBlobSha1": "d60c31a97a544b53039088d14fe9114583c0efc3",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "KingAir-350-set.xml",
+          "role": "xml",
+          "bytes": 26193,
+          "sha256": "6c28086619dda975b6951e3446417e55314701d7dcdabb68ac3728bfb4a8977a",
+          "gitBlobSha1": "041d332cc97eb9a23d5342444538de3cfb2f51b9",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/KingAir.ac",
+          "role": "model",
+          "bytes": 6446133,
+          "sha256": "e61fec26d41c80ee506189796e3b9f3ce99a111843c9c49d951850a6d55c865f",
+          "gitBlobSha1": "fb4151ba38a68d95baf84d7122fd046949ee340c",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/KingAir.xml",
+          "role": "xml",
+          "bytes": 23484,
+          "sha256": "27771b25221c770c67d4afbba274e8b7a858f5810a5c3ff8c92c8be99d05ca7d",
+          "gitBlobSha1": "01afa9844173f98c7e811359f1930fefe46e181f",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/beacon.xml",
+          "role": "lights",
+          "bytes": 1072,
+          "sha256": "6274ad2d878237d60b967c6a778a0d7bf5c06394dc1420199e67163f4ea36d36",
+          "gitBlobSha1": "78ad1e514e5d95491435844e67c25b4aad48bd88",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/flash.xml",
+          "role": "lights",
+          "bytes": 883,
+          "sha256": "45c74582a7bf7ddc752745e6478054b50b8aa974315621c60274e3d046beb273",
+          "gitBlobSha1": "f9021858b326da7ee0fddb58b35d80f819b6fdb9",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/Greennav.xml",
+          "role": "lights",
+          "bytes": 606,
+          "sha256": "aeab654ea0c0beebc2c1565e7d817ed2ba667d5c1797b7a9723a94ee0f69f952",
+          "gitBlobSha1": "dec98b257d552374ac79ceef26599accb0af7ec8",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/landinglight.xml",
+          "role": "lights",
+          "bytes": 1188,
+          "sha256": "57701d692d6bb217adbff8e2f769fd84c769ce88c285e893acba3aa0b9d85767",
+          "gitBlobSha1": "bdd32eb9836cb57594043465388cd85d3f7dede0",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/Rednav.xml",
+          "role": "lights",
+          "bytes": 605,
+          "sha256": "053ced16c1fa12f9605084aadbb1fd6d88ba6b5452089cebb4e45edfdcdf185e",
+          "gitBlobSha1": "bc3471392818d0d1df2326e54b2a8e3d7fe12844",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "Models/lights/taxilight.xml",
+          "role": "lights",
+          "bytes": 1178,
+          "sha256": "faec4a62ded0fed80b2fdcbb858b840d918e73fd4f5e8276726bbca30c3bc47d",
+          "gitBlobSha1": "1af26dfa9b4063d497c0ce51e2ee8131d730e1d3",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 1280,
+          "sha256": "05c17cc0f0833c5ccbe74b3f2123d9aa24a459844a7ba24eb1761feab1aeb5ab",
+          "gitBlobSha1": "a7a84422e89f8b5bd36446072eae73d2c7b9b8cf",
+          "licence": "GPL-2.0-or-later",
+          "licenceEvidence": {
+            "path": "README.md",
+            "line": 18,
+            "quote": "This program is free software; you can redistribute it and/or\nmodify it under the terms of the GNU General Public License\nas published by the Free Software Foundation; either version 2\nof the License, or (at your option) any later version."
+          },
+          "authors": "JWocky; it0uchpods; IAHM-COL; SM; GabrielYV; D-ECHO; Lesbof; Bomber"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/GulfstreamG550",
+      "commit": "f9d89993ce6a8319a5573b14d840344765f86ce2",
+      "files": [
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18007,
+          "sha256": "dcc100d4161cc0b7177545ab6e47216f84857cda3843847c792a25289852dcaa",
+          "gitBlobSha1": "60549be514af76c5db0c17ce6bbe01b2f81e2d9e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "GulfstreamG550-set.xml",
+          "role": "xml",
+          "bytes": 13949,
+          "sha256": "e0fa94968bb6e09864902d10ab0fbc9c5f8a545eced92d337d9a1c21e8ce0c2b",
+          "gitBlobSha1": "e8ec69883d15ddb933b653a5619ea0da50c67d9b",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/GulfstreamG550.ac",
+          "role": "model",
+          "bytes": 1969329,
+          "sha256": "e02bccf2c961dbbd31fd7759d3cf5df2230dc85e194811f8857793394984625a",
+          "gitBlobSha1": "fcbc090d240d96c620e5574b86399ceb01e6d0e1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/GulfstreamG550.xml",
+          "role": "xml",
+          "bytes": 48428,
+          "sha256": "b228f15b49acf6936036e0b9cb990e8a670e36f1a00f425f292243e271b1dad6",
+          "gitBlobSha1": "f9d0ba7f309c41fd09cc9898c906a2ebb8f45adc",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/strobe.xml",
+          "role": "lights",
+          "bytes": 948,
+          "sha256": "4b422404527f3ee7904ac90169a3f7eaf1c7cf8b2d7489a105d36917b72ada0f",
+          "gitBlobSha1": "103c7b287c0f52a3ffc9c521922eb63f4ca372b5",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/strobeG.xml",
+          "role": "lights",
+          "bytes": 953,
+          "sha256": "ad58081ac78ec3d928a11bc5849cbf0c892d8a32d724da180d775300a10aace9",
+          "gitBlobSha1": "ffab4e0ca9c4d7a4983cb22a7282155a1ba80c54",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Models/strobeR.xml",
+          "role": "lights",
+          "bytes": 953,
+          "sha256": "8ffaaea3c49a4cc70e5f7dd4767457d54b55d0614b9a902d63870c78ceeb2fcf",
+          "gitBlobSha1": "d7ae4e0b0aa7ebc49f898a47635fe645dd7ee8b6",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "Readme_First.txt",
+          "role": "notice",
+          "bytes": 2567,
+          "sha256": "5eb4fa8d44c6cdef637380d46307f6e246aa5eaacb13f3744b9830f65beee4b4",
+          "gitBlobSha1": "71550d759475d0103676f1d4ca44c039b3352a15",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 16,
+          "sha256": "864b2f6320211002e8af8e8f2c90e42df0757727bcc65235bd43ebd9dc528603",
+          "gitBlobSha1": "a0bdbd721f8a8b8943d98d48f598bcc3f75b2244",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "COPYING",
+            "line": 1,
+            "quote": "GNU GENERAL PUBLIC LICENSE\nVersion 2, June 1991"
+          },
+          "authors": "xsaint (2009)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/AS350",
+      "commit": "d52b1d8e1d30eec8a9f6a33b8c74ec7f1dcb1386",
+      "files": [
+        {
+          "path": "AS350-set.xml",
+          "role": "xml",
+          "bytes": 12307,
+          "sha256": "9664b27663c911f9cca619af84f11f4d918d43d9a21999a9ed2ed6d3852358f9",
+          "gitBlobSha1": "4eb051d2dc532f1f9e358df3de1b82bd7696f3c0",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "COPYING",
+          "role": "licence",
+          "bytes": 18092,
+          "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+          "gitBlobSha1": "d159169d1050894d3ea3b98e1c965c4058208fe1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/AS350-Squirrel.xml",
+          "role": "xml",
+          "bytes": 21478,
+          "sha256": "461ee2e85ed045d96d4081380f4ef9705b7f525707541cc48a4526a9fc98288e",
+          "gitBlobSha1": "af87bf249b3cad33b55105e7d33ee6d97b18899a",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/as350a-test.ac",
+          "role": "model",
+          "bytes": 4918199,
+          "sha256": "6932c34586411f92938cadb6f7d5f473c0231f842954cd7dc9c90c4c2f3d6bdc",
+          "gitBlobSha1": "1110d859ede4129e214d2f7a2cbade461d4541a9",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/Beacon.xml",
+          "role": "lights",
+          "bytes": 624,
+          "sha256": "3b9d42c7e7d5aacc6f2d614ca1ab471004e87a322af3b78f14662fbf417dcc5f",
+          "gitBlobSha1": "b6a4b86473d0552867bed616c670e3cb54723f7b",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/GreenLight.xml",
+          "role": "lights",
+          "bytes": 648,
+          "sha256": "1097913248ab1ebc544bd27f361eea8e0dfac767e4a5628edf031ef420f12967",
+          "gitBlobSha1": "289388c9ec8cfb5456a6a841f940f04a8742e05a",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/LandingLight.xml",
+          "role": "lights",
+          "bytes": 945,
+          "sha256": "6069d5140410075c7c4d6007162ab44234cc65bcbd529441e4b713b7867291c1",
+          "gitBlobSha1": "96014ef22a964fc923553cd72132c6ec2b4304aa",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/LightPack.xml",
+          "role": "lights",
+          "bytes": 4584,
+          "sha256": "8a09476f3faf6b0bf30b6b687573958fee846fdd261ca11ccbdd173cff0fa4a6",
+          "gitBlobSha1": "b8cba8f6ee309e4b95ee19e006117d7b344cf6d3",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/Lights/RedLight.xml",
+          "role": "lights",
+          "bytes": 636,
+          "sha256": "fc298995af2c65ec87e2e316a300885b857950244f71d6bd44d5752bcfd12898",
+          "gitBlobSha1": "0d0db8d55184a34e03934d0a338152d22df1e7c1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/blade.ac",
+          "role": "model",
+          "bytes": 7476,
+          "sha256": "5ce135ce433c2f3bb699d87c19bd68f90ce45a2f3fb157e96530c6955881fc58",
+          "gitBlobSha1": "c6efb0cba7803b66fc8d2a4bb0d268e48505415e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/blade.xml",
+          "role": "xml",
+          "bytes": 1695,
+          "sha256": "1141833b6341e57a4eba48ace351ab751577dd0131a372c949a26f7efa0f122c",
+          "gitBlobSha1": "0ce80e77984ebb56b3ffb92fcef3142ad22bd994",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/tailrotor.ac",
+          "role": "model",
+          "bytes": 144455,
+          "sha256": "dd2aeba6804a3cb3118f628b996fdd496fb03393930d19a873ba07de14ea3726",
+          "gitBlobSha1": "bfd63fc382937a6a34512670a564d1fad7219ad1",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "Models/TailRotor/tailrotor.xml",
+          "role": "xml",
+          "bytes": 2165,
+          "sha256": "6d537265eb92f22a2379b5781f71461d173588f1fecbcbeedccfca5db792c188",
+          "gitBlobSha1": "541906001b6602fa1fcbb05c78575b09155e1ce7",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        },
+        {
+          "path": "README.md",
+          "role": "notice",
+          "bytes": 881,
+          "sha256": "1fc59f539c057b923ac8b5cfd7d8f776f77d410121348db1a01f9698de3381ce",
+          "gitBlobSha1": "dfdfa31a4ac0adcda5837bc7473b02d01a34c48c",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "AS350-set.xml",
+            "line": 8,
+            "quote": "<license>GPL v2</license>"
+          },
+          "authors": "StuartC; Maik Justus (FDM); FGUK (fguk.eu)"
+        }
+      ]
+    },
+    {
+      "repo": "FGMEMBERS/ec135",
+      "commit": "6c649b38108170cf91bc2ed14c20606a0640fa42",
+      "files": [
+        {
+          "path": "ec135p2-set.xml",
+          "role": "xml",
+          "bytes": 31795,
+          "sha256": "73c7f7487cf22d581061deda8dd726014b8714f658747cfca1277b88efdd49fe",
+          "gitBlobSha1": "ac09bc0bf8c2dcfc8c0cbf4ec9f54fb49f34c8b5",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "LICENSE",
+          "role": "licence",
+          "bytes": 18387,
+          "sha256": "ab3fe34d3c62e3348015a4dd0128b09a5da2024d1467a478311003373c18a3f0",
+          "gitBlobSha1": "ece019f0a2ba41b3e753d904e2c3d706944ec310",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/ec135.ac",
+          "role": "model",
+          "bytes": 4355927,
+          "sha256": "ad60ed85c9a9c782de7190fc9349c49b973534f266ed7c653812cb1b38e20651",
+          "gitBlobSha1": "607da287aeddd1c5f29da300921e210e16cd803e",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/ec135.xml",
+          "role": "xml",
+          "bytes": 37868,
+          "sha256": "313283e21b732ebcff6ee1b984ea98eebdfaaae62a323fff2ec84793971cb35a",
+          "gitBlobSha1": "35d43b0567e2a727f103463e1f210e18f3121614",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/RembrandtLights.xml",
+          "role": "lights",
+          "bytes": 8562,
+          "sha256": "76c51861f2ca23c841ad6f55e110cc07e4c6277541c1a7d0384c5fe08f292691",
+          "gitBlobSha1": "faf618bd765434440a94dba36dbe7c3a27c6b931",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/rotors/mainrotor.ac",
+          "role": "model",
+          "bytes": 496293,
+          "sha256": "119e5e51545b949946519a2f1db27a992cddace2213e07ec883109da4f99f8e4",
+          "gitBlobSha1": "587676653aef9dc1cc789fa90871add2a3598f0c",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "Models/rotors/rotoranimation.xml",
+          "role": "xml",
+          "bytes": 23701,
+          "sha256": "8b2a9a925833592565f6604e3799dd9c5f4d90207674cbc7b6ea37ad0d09d698",
+          "gitBlobSha1": "e40ff5949a9167e4370074f3932858827c2e9c95",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        },
+        {
+          "path": "README.txt",
+          "role": "notice",
+          "bytes": 6571,
+          "sha256": "b490cb24575580b4a960be9967e58d5f3eb311fa4e0fa191f335e2b8b8bbb586",
+          "gitBlobSha1": "a467b4f61129ad022b7f00dcf753d48bab3ad91f",
+          "licence": "GPL-2.0-only",
+          "licenceEvidence": {
+            "path": "README.txt",
+            "line": 3,
+            "quote": "This Model of an Eurocopter EC135 is made for FlightGear and stands under the terms of GPLv2."
+          },
+          "authors": "Heiko Schulz (autor principal y del modelo 3D); Maik Justus (FDM); Melchior Franz (Nasal); Oliver Thurau (partículas); sanni (animación del piloto); f-sig (instrumentos); Sebastian Dietrich (GTX330)"
+        }
+      ]
     }
   ]
 }

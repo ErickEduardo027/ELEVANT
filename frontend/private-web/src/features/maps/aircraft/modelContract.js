@@ -8,7 +8,8 @@
 // runtime keeps reading the v1 manifest (aircraft/gltfModels.js), which validateManifest answers as `incompatible`.
 //
 // - Folder: LICENSE, NOTICE.md, SOURCE.md, entry.json, l1.<h12>.glb and, when the curated source has more than 20 000
-//   triangles, l2.<h12>.glb (h12: the first 12 hex digits of the file's SHA-256). A GLB's name changes with its bytes,
+//   triangles, l2.<h12>.glb (h12: the first 12 hex digits of the file's SHA-256), unless its recipe leaves l2 out (the
+//   A388, 127 triangles over: hero false, said in its NOTICE.md). A GLB's name changes with its bytes,
 //   so the server marks it immutable (next.config.mjs) and the manifest, revalidated on every read, names the current
 //   one.
 // - GLB: KHR_mesh_quantization only (used and required); no images, textures, samplers, animations, skins or cameras;

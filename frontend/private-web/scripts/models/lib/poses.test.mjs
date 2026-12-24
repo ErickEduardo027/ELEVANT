@@ -76,6 +76,8 @@ describe('checkPoses', () => {
     expect(checkPoses([...aircraft().pieces, rigid], aircraft().parts).errors).toEqual([
       expect.stringMatching(/^gear up: rigid gear piece «Strut» sticks out .* by up to 2\.\d\d m/),
     ]);
+    // A gear that never retracts (a helicopter's skids, recipe.poses.fixedGear) has no gear-up pose.
+    expect(checkPoses([...aircraft().pieces, rigid], aircraft().parts, { fixedGear: true }).errors).toEqual([]);
     // The tyre rises 1 m into a slot of the belly 1.4 m wide, whose rim is beyond its reach: its lowest point, 2 m
     // down, is the belly's.
     const tyre = box('Tyre', [-0.4, -0.4, -3], [0.4, 0.4, -2.2], { part: 1 });

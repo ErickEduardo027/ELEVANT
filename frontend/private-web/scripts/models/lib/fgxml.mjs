@@ -448,7 +448,8 @@ export function loadModel(xmlPath, resolver, options = {}) {
     if (parent) parent.children.push(instance.id);
     if (spec.kind) return instance;
     const lower = spec.file.toLowerCase();
-    if (lower.endsWith('.ac')) {
+    // Modelos 3D v2 (PR 6): a .3ds file is read as an .ac (lib/threeds.mjs turns it into the AC3D frame).
+    if (lower.endsWith('.ac') || lower.endsWith('.3ds')) {
       instance.kind = 'ac';
       addAc(instance, spec.file, spec.ref);
       return instance;

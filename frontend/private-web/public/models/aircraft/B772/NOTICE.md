@@ -2,48 +2,63 @@
 
 Modelo 3D del B772 (Boeing 777-200) para los mapas del OCC de ELEVANT (AVIAM). Es una obra derivada de la fuente que se lista abajo, modelos de FlightGear, y se distribuye con la licencia GPL-2.0-only (la versión 2 de la Licencia Pública General de GNU, solo esa versión), la que su fuente permite: el texto completo está en `LICENSE`.
 
-Es un **modelo sustituto**: el modelo del Boeing 777-300 adaptado a las medidas del Boeing 777-200 (tramos de fuselaje, envergadura, góndolas o puntas de ala estimados; véanse los cambios).
-
 ## Fuentes
 
-### 1. `model`: mbr1376/fr24-3d-models
+### 1. `model`: franck-vmd/Boeing-777-Flightgear
 
-- Repositorio: [mbr1376/fr24-3d-models](https://github.com/mbr1376/fr24-3d-models), en el commit `3d0a50dfddf14cff653dd4ac6c6c11e3aa58b7de`.
-- Archivos: `LICENSE`, `README.md` y `models/gltf_v2/airplane/b773.glb` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
-- Autoría: Aleksei Kalmykov (kalmykov) / Flightradar24, repositorio fr24-3d-models; conversión a glTF 2.0 de mbr1376.
-- Procedencia aguas arriba: [FGMEMBERS/777](https://github.com/FGMEMBERS/777).
-- Licencia: GPL-2.0-only, según su origen: FGMEMBERS/777 no trae archivo de licencia (solo AUTHORS: Syd Adams, Karla); fr24 publica el modelo como GPLv2.
+- Repositorio: [franck-vmd/Boeing-777-Flightgear](https://github.com/franck-vmd/Boeing-777-Flightgear), en el commit `cfa61378d1210a33e0520d4459d0baf1cf1511f5`.
+- Archivos: `777-VMD/777-200-v2-set.xml`, `777-VMD/777-v2-set-common.xml`, `777-VMD/AUTHORS`, `777-VMD/Models/777-200-v2.xml`, `777-VMD/Models/Lights/light-200.xml`, `777-VMD/Models/Liveries-200/777-200.ac`, `LICENSE` y `README.md` (sus URL fijadas y su SHA-256 están en `SOURCE.md`).
+- Autoría: Franck VMD: modelos 3D, mapeado UV, XML, Nasal, efectos y flexión del ala (777-VMD/AUTHORS) y Syd Adams (modelos 3D), Karla (modelo 3D), Wojciech Kaczmarski (modelos 3D), Leszek Tejwan (modelado 3D), Justin Smithies, Joshua Davidson, Jonathan Redpath, Thorsten Brehm y Anders Gidenstam: el 777 anterior (777-VMD/AUTHORS).
+- Procedencia aguas arriba: el 777 de FGAddon (Syd Adams y otros), rehecho por Franck VMD; la copia de FGMEMBERS no trae archivo de licencia, esta sí (GPL-2.0).
+- Licencia: GPL-2.0-only; evidencia: `LICENSE`, línea 1: «GNU GENERAL PUBLIC LICENSE Version 2, June 1991».
 
 ## Cambios
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-11-27: Girado al marco de la app (x a la derecha, y hacia la nariz, z arriba) desde «nose-Z».
-- 2026-11-27: Quitadas todas las texturas, coordenadas UV y materiales originales: la librea es un shader de la app.
-- 2026-11-27: Quitadas 18 piezas (128 triángulos): Beacon01, Beacon01_001, Beacon02, Beacon02_001, Strobe01, Strobe01_001, Strobe02, Strobe02_001, Strobe03, Strobe03_001, greenflash, greenflash_001, redflash, redflash_001, redlight, redlight_001, whiteflash, whiteflash_001.
-- 2026-11-27: Quitadas 71 piezas duplicadas superpuestas (6632 triángulos).
-- 2026-11-27: Escalado ×0.9929 a la longitud del B77W (73,86 m).
-- 2026-11-27: Retirado un tramo de fuselaje de 4,83 m entre 43,25 y 53,50 m desde la nariz (sección constante; reparto estimado).
-- 2026-11-27: Retirado un tramo de fuselaje de 5,30 m entre 8,75 y 26,25 m desde la nariz (sección constante; reparto estimado).
-- 2026-11-27: Centrado en la envergadura y la longitud y elevado: la parte más baja queda a 1,10 m del suelo (z = 0) y la deriva a 18,20 m (18,52 m publicados); el tren lo dibuja la app (est.).
-- 2026-12-19: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-19: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
-- 2026-12-19: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-19: Oclusión ambiental horneada en cada vértice (rayos de 3,00 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-19: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits.
+- 2026-12-23: Cerradas con vidrio las ventanas de la cabina de mando, que en la fuente son un solo hueco de la piel tras sus montantes (solo trae los dos cristales de delante, wiperglace, que se quitan).
+- 2026-12-23: Quitadas 64 piezas excluidas por la receta (170753 triángulos): Beacon01, Beacon02, clapetDD1, clapetDD2, clapetDD3, clapetDD4, clapetDD5, clapetDD6, clapetDD7, clapetGG1, clapetGG2, clapetGG3 y 52 piezas más.
+- 2026-12-23: Quitadas 6 piezas de efectos (sombras, halos, conos de luz, discos difuminados, zonas de clic o ayudas) (60 triángulos): CTRLND.flareL, CTRLND.flareR, LHLND.flare, RHLND.flare, Taxi.flareL, Taxi.flareR.
+- 2026-12-23: Quitadas 30 piezas dentro del fuselaje, que no se ven desde fuera (3128 triángulos): entry1lP, porte automatique L1, porte automatique L1b, entry1rP, porte automatique R1, porte automatique R1b, entry2lP, porte automatique L2, porte automatique L2b, entry2lC, entry2rP, porte automatique R2 y 18 piezas más.
+- 2026-12-23: Quitadas 9 piezas repetidas (512 triángulos): FrtGearVerinL1.001, FrtGearVerinR1.001, HeliRat.001, Lbrakea, LInlets.001, Lslath, Rbrakea, RInlets.001, Rslath.
+- 2026-12-23: Quitada 1 pieza de menos de 4 cm (12 triángulos): Cube.002.
+- 2026-12-23: Quitados 39 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-23: Quitados 474 triángulos repetidos de las piezas que quedan.
+- 2026-12-23: Escalado todo el modelo ×0,9888 (forma, partes y luces por igual) para que mida los 63,73 m de largo del tipo: la fuente mide 64,45 m.
+- 2026-12-23: Quitada la luz de aterrizaje que el submodelo LandingLights (el que trae las luces de Lights/light-*.xml) dejaba en el origen del modelo, donde no hay ninguna.
+- 2026-12-23: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-23: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-23: 56 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-23: 12 piezas que FlightGear deja quietas (con el tren recogido colgarían bajo sus compuertas) se mueven con la parte de otra para plegarse con el tren: Llbrace con Llockbrace, Llbrace.001 con Llockbrace.001, Llbrace1 con Llockbrace, Llbrace1.001 con Llockbrace.001, Llockbrace1 con Llockbrace, Llockbrace1.001 con Llockbrace.001, Rlbrace con Rlockbrace, Rlbrace.001 con Rlockbrace.001, Rlbrace1 con Rlockbrace, Rlbrace1.001 con Rlockbrace.001, Rlockbrace1 con Rlockbrace, Rlockbrace1.001 con Rlockbrace.001.
+- 2026-12-23: Los polígonos cóncavos de la fuente (la piel que rodea cada ventanilla) se parten en triángulos sin tapar sus huecos, como los dibuja FlightGear.
+- 2026-12-23: La pose de reposo es la del avión estacionado: los amortiguadores del tren principal comprimidos 0,15 m, con todas las ruedas en el suelo.
+- 2026-12-23: Fijada una animación de la fuente: el bogie izquierdo (LHaxle) se recoge nivelado: FlightGear lo inclina 18° para recogerlo (gear/gear[1]/position-norm por debajo de 0,95) y lo vuelve a nivelar con una expresión de la compresión de los amortiguadores que la tubería no evalúa.
+- 2026-12-23: Fijada una animación de la fuente: el bogie derecho (RHaxle) se recoge nivelado: FlightGear lo inclina 18° para recogerlo (gear/gear[2]/position-norm por debajo de 0,95) y lo vuelve a nivelar con una expresión de la compresión de los amortiguadores que la tubería no evalúa.
+- 2026-12-23: Añadida una luz beacon-top: en su lente (redlight), sobre el lomo.
+- 2026-12-23: Añadida una luz logo-left: la luz izquierda del logotipo sobre el estabilizador: Lights/light-*.xml pone su foco 4 m en el aire.
+- 2026-12-23: Añadida una luz landing-left: la luz izquierda de aterrizaje en la raíz del ala: su foco está 5,6 m por delante, en el aire.
+- 2026-12-23: Añadida una luz wing-left: la luz izquierda de inspección del ala en su lente (WingsLight): su foco está 0,4 m bajo el ala.
+- 2026-12-23: Añadida una luz logo-right: la luz derecha del logotipo sobre el estabilizador: Lights/light-*.xml pone su foco 4 m en el aire.
+- 2026-12-23: Añadida una luz landing-right: la luz derecha de aterrizaje en la raíz del ala: su foco está 5,6 m por delante, en el aire.
+- 2026-12-23: Añadida una luz wing-right: la luz derecha de inspección del ala en su lente (WingsLight): su foco está 0,4 m bajo el ala.
+- 2026-12-23: 18 luces colocadas.
+- 2026-12-23: Simplificado con meshoptimizer de 220 510 triángulos a 129 878 triángulos para el nivel l2, parte por parte y sin mover el borde entre partes, con un error de 4,7 cm como mucho.
+- 2026-12-23: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-23: Oclusión ambiental horneada en cada vértice (rayos de 3,00 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-23: Nivel l1 simplificado a 16 399 triángulos en una sola primitiva, sin 2 piezas pequeñas (24 triángulos), con un error de 27,7 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-23: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 2 primitivas.
 
 ## Curado y niveles
 
-- Piezas: 151 en las fuentes, 89 en el modelo.
-- Triángulos de las piezas en las fuentes: 24 089.
-- `l1.430d8bdbcf25.glb` (l1): 17 329 triángulos, 15 244 vértices, 350 524 bytes.
+- Piezas: 481 en las fuentes, 371 en el modelo.
+- Triángulos de las piezas en las fuentes: 395 488.
+- `l2.a434cfd5b402.glb` (l2): 129 878 triángulos, 126 703 vértices, 2 827 696 bytes.
+- `l1.3748866e8e55.glb` (l1): 16 399 triángulos, 18 270 vértices, 411 260 bytes.
 
 ## Lo que dibuja la app
 
-- El tren de aterrizaje: lo dibuja la app (procedural), apoyado en z = 0.
 - La librea (colores, nombre y logotipo de la aerolínea) es un shader de la app sobre el material «occ»; el modelo no trae texturas.
 - Las puertas de la cabina salen de la tabla de la app (cabinLayouts.js), con las estaciones de los documentos públicos de planificación de aeropuertos o estimadas.
-- Las partes móviles (tren, flaps, spoilers, reversas, fans) no se animan.
 
 ## Marcas
 

@@ -1031,7 +1031,8 @@ export function detailMaterialKey(options, basic = false) {
  *   app's own, and the gear too unless the model has its own (`gear` 'model', PR 4: then setState drives it).
  * - HOTFIX-3D: `materials(key, make)` answers the shared material of a key (detailMaterialKey), made by `make()` the
  *   first time: the materials without a texture of their own come from it and dispose() leaves them to their cache.
- * A family without a tube (helicopters, light singles, the dart) is its instanced model in the livery's colour.
+ * A family without a tube (helicopters, light singles, the dart) is its instanced model in the livery's colour; PR 6:
+ * or its 3D model, given one (`airframe`), with its own gear and lights and none of the app's.
  */
 export function buildDetailedAircraft(three, spec, {
   code = null, livery, registration = null, createCanvas = null, logo = null, night = false, airframe = null,
@@ -1076,6 +1077,17 @@ export function buildDetailedAircraft(three, spec, {
   const propellers = [];
 
   if (!Object.hasOwn(TUBE_FRAMES, spec.family) || spec.family === 'pistonSingle') {
+    // Modelos 3D v2 (PR 6): a type of such a family with a 3D model (the Cessna 172, the H125, the H135) draws that
+    // model, its own gear and its own lights (the layer's flares), as a tube does; never the procedural one with the
+    // model left unseen. Without a model, its instanced model in the livery's colour.
+    if (airframe !== null) {
+      for (const mesh of airframe.meshes) {
+        mesh.frustumCulled = false;
+        object.add(mesh);
+      }
+      object.add(gear);
+      return finish();
+    }
     add(object, buildAircraftGeometry(three, spec), material({ color: livery.fuselage, roughness: 0.5, metalness: 0.1 }),
       'airframe');
     return finish();
