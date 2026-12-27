@@ -7,6 +7,7 @@ import {
 } from '../aircraft/instancePlan';
 import { resolveLivery } from '../aircraft/liveries';
 import { loadAircraft3d } from '../aircraft/loadAircraft3d';
+import { modelPreloader } from '../aircraft/modelPreload';
 import { resolveAircraftType } from '../aircraft/types';
 import { createLabelYield } from '../style/labelPriority';
 import { interpolate, keyframesMoving } from '../traffic/keyframes';
@@ -50,6 +51,13 @@ export const MODE_3D_STORAGE_KEY = 'elevant-occ-map-3d:v1';
 export const GOVERNOR = Object.freeze({
   slowFrameMs: 22, windowMs: 2_000, stableMs: 30_000, maxGapMs: 250, pixelRatios: Object.freeze([1.25, 1]),
 });
+
+/**
+ * 27 December 2026: what an integrated GPU's frames may cost before the governor and the watchdog lighten the 3D, 30 a
+ * second. At GOVERNOR.slowFrameMs an Intel UHD on a wide screen, steady at some 24 ms a frame, went down to the pause
+ * and lost every model of the map although it was fluid enough to work with.
+ */
+export const MODEST_SLOW_FRAME_MS = 1_000 / 30;
 
 /** The last step of the governor: the 3D paused. */
 export const GOVERNOR_PAUSED = 2 + GOVERNOR.pixelRatios.length;
@@ -121,7 +129,7 @@ function findAircraft(aircraft, parked, id) {
 }
 
 /** SEG-05 (QA-SEGUIR3D, 2026-11-29): how many types a write names for the 3D layer to warm (warmTypesOf). */
-export const WARM_TYPES_LIMIT = 4;
+export const WARM_TYPES_LIMIT = 8;
 
 const typeCodeOf = item => resolveAircraftType({ typeIcao: item?.typeIcao ?? null, model: item?.model ?? null }).code;
 
@@ -315,7 +323,8 @@ export function translatePick(picked, drawn = []) {
  * map drew and answers the step to take (`-1` down, `+1` up, `0` none). `continuous` false (PR M2) says the map was not
  * drawing every frame across that time (a render a write asked for with a still camera): the time is no frame's cost
  * and the window starts again, as after a gap. `level` starts at 0; `setFollowing(on)` keeps it out of the pause while a
- * flight is followed; `reset()` forgets the frames.
+ * flight is followed; `setSlowFrame(ms)` changes what a slow frame is (the GPU's profile); `reset()` forgets the
+ * frames.
  */
 export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
   let frames = [];
@@ -323,6 +332,7 @@ export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
   let fastSince = null;
   let level = 0;
   let follow = following;
+  let slowFrameMs = limits.slowFrameMs;
   const lowest = () => (follow ? GOVERNOR_PAUSED - 1 : GOVERNOR_PAUSED);
   return {
     get level() {
@@ -333,6 +343,9 @@ export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
     },
     setFollowing(on) {
       follow = on === true;
+    },
+    setSlowFrame(ms) {
+      slowFrameMs = finite(ms) && ms > 0 ? ms : limits.slowFrameMs;
     },
     reset() {
       frames = [];
@@ -352,7 +365,7 @@ export function createGovernor({ limits = GOVERNOR, following = false } = {}) {
       while (frames.length > 0 && frames[0][0] < atMs - limits.windowMs) frames.shift();
       if (atMs - windowStart < limits.windowMs || frames.length === 0) return 0;
       const mean = frames.reduce((total, [, dt]) => total + dt, 0) / frames.length;
-      if (mean > limits.slowFrameMs) {
+      if (mean > slowFrameMs) {
         fastSince = null;
         if (level >= lowest()) return 0;
         level += 1;
@@ -396,31 +409,38 @@ export const WATCHDOG = Object.freeze({
  */
 export const FOLLOW_STEPS = Object.freeze({
   standard: Object.freeze(['detail', 'shading', 'shadows', 'sky', 'pixelRatio', 'tiles']),
-  // A modest GPU starts with the L1 model in Lambert (plan B.4, Modelos 3D v2), then gives up its pixel ratio before
-  // the rest.
-  modest: Object.freeze(['detail', 'shading', 'pixelRatio', 'shadows', 'sky', 'tiles']),
+  // An integrated GPU draws the followed aircraft's own model (27 December 2026, the owner's decision): it starts in
+  // Lambert and gives up the pixel ratio, the sky, the shadows and the far tiles before the aircraft.
+  modest: Object.freeze(['shading', 'pixelRatio', 'sky', 'shadows', 'tiles', 'detail']),
+  // A mobile GPU or a software renderer starts with the L1 model in Lambert (plan B.4, Modelos 3D v2), then gives up
+  // its pixel ratio before the rest.
+  light: Object.freeze(['detail', 'shading', 'pixelRatio', 'shadows', 'sky', 'tiles']),
 });
 
-/** Where each profile starts: the modest one with its first two steps taken (the L1 model, in Lambert). */
-export const FOLLOW_PROFILE_START = Object.freeze({ standard: 0, modest: 2 });
+/** Where each profile starts: `modest` in Lambert, `light` with the L1 model too. */
+export const FOLLOW_PROFILE_START = Object.freeze({ standard: 0, modest: 1, light: 2 });
 
-// The GPUs that start light (plan B.4): Intel's integrated graphics (UHD, HD, Iris, «Intel(R) Graphics»), AMD's APU
-// graphics without a model number, the mobile GPUs and the software renderers, as WebGL names them (ANGLE included:
+// The GPUs that do not start at full quality (plan B.4): Intel's integrated graphics (UHD, HD, Iris, «Intel(R)
+// Graphics») and AMD's APU graphics without a model number (`modest`), and the mobile GPUs and the software renderers
+// (`light`), as WebGL names them (ANGLE included:
 // «ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)»).
 const MODEST_GPU = Object.freeze([
   /\bintel\b.*\b(?:u?hd|iris)\b/i,
   /\bintel\(r\)\s+graphics\b/i,
   /\bradeon\(tm\)\s+graphics\b/i,
   /\bradeon\b.*\bvega\s*\d+\s+graphics\b/i,
+]);
+const LIGHT_GPU = Object.freeze([
   /\b(?:mali|adreno|powervr)\b/i,
   /\b(?:swiftshader|llvmpipe|softpipe)\b/i,
   /microsoft basic render/i,
 ]);
 
-/** The profile of «Seguir en 3D» for a GPU as rendererInfo names it (`{ renderer }`, or its string): `modest` or `standard`. */
+/** The profile of «Seguir en 3D» for a GPU as rendererInfo names it (`{ renderer }`, or its string): `light`, `modest` or `standard`. */
 export function gpuProfileOf(info) {
   const renderer = typeof info === 'string' ? info : info?.renderer;
   if (typeof renderer !== 'string' || renderer === '') return 'standard';
+  if (LIGHT_GPU.some(pattern => pattern.test(renderer))) return 'light';
   return MODEST_GPU.some(pattern => pattern.test(renderer)) ? 'modest' : 'standard';
 }
 
@@ -542,7 +562,9 @@ export function createWatchdog({ limits = WATCHDOG, profile: startProfile = 'sta
       while (frames.length > 0 && frames[0][0] < atMs - limits.windowMs) frames.shift();
       if (level === 0) return 0;
       const mean = frames.reduce((total, [, dt]) => total + dt, 0) / frames.length;
-      if (mean > limits.marginFrameMs || atMs - settledAt < limits.settleMs) {
+      // Back to its own start with 30 frames a second on a modest GPU; past it, only with the margin of any other.
+      const marginMs = profile === 'modest' && level > floor ? MODEST_SLOW_FRAME_MS * 0.9 : limits.marginFrameMs;
+      if (mean > marginMs || atMs - settledAt < limits.settleMs) {
         calmSince = null;
         return 0;
       }
@@ -733,13 +755,14 @@ export function createAircraft3dController({
       const info = engine?.rendererInfo?.() ?? null;
       if (info === null) return 'standard';
       gpuProfile = gpuProfileOf(info);
+      if (gpuProfile === 'modest') governor.setSlowFrame(MODEST_SLOW_FRAME_MS);
     }
     return gpuProfile;
   }
 
   // The governor's level and, while it follows, what the watchdog took away (followQuality): the layer's shadows, drop
-  // lines, detail and shading, the map's sky, tiles and pixel ratio. Modelos 3D v2: outside a follow, a modest GPU
-  // draws the models in Lambert.
+  // lines, detail and shading, the map's sky, tiles and pixel ratio. Modelos 3D v2: outside a follow, a modest or
+  // light GPU draws the models in Lambert.
   function applyLevel(level) {
     const quality = followQuality(level, watching ? watchdog.reductions() : NO_STEPS);
     engine?.setSkySuppressed?.(!quality.sky);
@@ -751,7 +774,9 @@ export function createAircraft3dController({
       next.detail = detail;
       appliedDetail = detail;
     }
-    const shading = !watching && profileOfGpu() === 'modest' ? 'lambert' : quality.shading;
+    // Read even while it follows: the profile also says what a slow frame is (the governor's).
+    const gpu = profileOfGpu();
+    const shading = !watching && gpu !== 'standard' ? 'lambert' : quality.shading;
     if (shading !== appliedShading) {
       next.shading = shading;
       appliedShading = shading;
@@ -1174,7 +1199,10 @@ export function createAircraft3dController({
       }
       detailFound = found;
       const nextWarm = warmTypesOf(aircraft, parked, { followedId, selectedId });
-      if (nextWarm.join(',') !== warm.join(',')) warm = nextWarm;
+      if (nextWarm.join(',') !== warm.join(',')) {
+        warm = nextWarm;
+        modelPreloader.prefer(warm);
+      }
       // PR M2: the keyframes of this write, for the frames until the next one.
       animation = animate === true && frames?.keyframes != null ? {
         keyframes: frames.keyframes,

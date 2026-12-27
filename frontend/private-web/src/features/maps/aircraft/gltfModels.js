@@ -16,13 +16,18 @@
 //   (validateModelExtras) before the loader sees it.
 // - «Siempre fluido»: the parse and the merge of the primitives into one indexed geometry (positions and normals as
 //   floats, `_detail` kept as its four bytes) run in idle tasks of at most IDLE_SLICE_MS, and the texels of its moving
-//   parts in one more (`partsData`), so no load freezes a frame.
+//   parts in one more (`partsData`), so no load freezes a frame. A type the person is looking at does not wait for an
+//   idle moment between its tasks (`urgent`), and what is read stays for the page's other maps (modelMemory.js).
+// - A read that fails on the way (no answer, an error, a download that stops) is tried again by itself after
+//   MODEL_RETRY_STEPS_MS, and as soon as the connection is back.
 //
 // `three` is a parameter (THREE_PARTS of the chunk, with its GLTFLoader and BufferAttribute), as for the other models.
+import { scheduleIdle, scheduleSoon } from './idleTask';
 import {
   DETAIL_THREE_ATTRIBUTE, MODEL_FILE_PATTERN, MODEL_LEVELS as CONTRACT_LEVELS, liveryFrameOf, modelExtrasOf, readGlb,
   validateManifest, validateModelExtras,
 } from './modelContract';
+import { createModelMemory } from './modelMemory';
 import { partTextureData } from './partsTexture';
 
 /** Where the models are served, under the application's own origin. */
@@ -34,6 +39,12 @@ export const MODEL_LEVELS = CONTRACT_LEVELS;
 /** After a failed or incompatible read of the manifest or a failed model, the next request waits this long. */
 export const MODEL_RETRY_MS = 60_000;
 
+/** After a read that failed on the way (the network, not what the file holds), the waits before each new try. */
+export const MODEL_RETRY_STEPS_MS = Object.freeze([1_000, 3_000, 10_000]);
+
+/** A read that gets nothing for this long has stopped: it fails, and is tried again. */
+export const MODEL_STALL_MS = 12_000;
+
 /** The longest an idle task of a model's parse or merge may run, in milliseconds. */
 export const IDLE_SLICE_MS = 8;
 
@@ -41,16 +52,6 @@ export const IDLE_SLICE_MS = 8;
 const MERGE_BATCH = 1024;
 
 const isLevel = level => MODEL_LEVELS.includes(level);
-
-// A task for when the page is idle (requestIdleCallback, else a timer): answers its cancel.
-function scheduleIdle(task) {
-  if (typeof globalThis.requestIdleCallback === 'function') {
-    const handle = globalThis.requestIdleCallback(task, { timeout: 500 });
-    return () => globalThis.cancelIdleCallback?.(handle);
-  }
-  const handle = setTimeout(task, 0);
-  return () => clearTimeout(handle);
-}
 
 const defaultClock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
@@ -88,13 +89,23 @@ function normalTransform(m) {
   ];
 }
 
+// A geometry of the arrays of a merged model: the arrays are shared, not copied, and never written again.
+function geometryOf(three, { positions, normals, detail, indices }) {
+  const geometry = new three.BufferGeometry();
+  geometry.setAttribute('position', new three.BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new three.BufferAttribute(normals, 3));
+  geometry.setAttribute(DETAIL_THREE_ATTRIBUTE, new three.BufferAttribute(detail, 4, false));
+  geometry.setIndex(new three.BufferAttribute(indices, 1));
+  return geometry;
+}
+
 /**
  * The meshes of a loaded glTF scene merged into one indexed geometry in the frame of the models, sliced: answers
  * `{ step(expired), result() }` for runSliced. Each mesh's positions (quantized: read normalized) get its node's world
  * matrix (the quantization's offset and scale), its normals the inverse transpose, normalized; `_detail` is copied as
  * it is (VEC4 uint8, not normalized) and the indices are offset to the merged vertices (uint16 while they fit, else
  * uint32). `result()` is `{ geometry, triangles, vertices }` once the steps are done. Throws for a scene without a
- * mesh, or a mesh without normals or `_detail`.
+ * mesh, or a mesh without normals or `_detail`. `arrays()` are its numbers alone (geometryOf makes a geometry of them).
  */
 export function sceneMerger(three, scene) {
   scene.updateMatrixWorld(true);
@@ -121,7 +132,6 @@ export function sceneMerger(three, scene) {
   let vertexAt = 0;
   let vertexBase = 0;
   let indexBase = 0;
-  let geometry = null;
 
   function copyVertices(mesh, from, to) {
     const source = mesh.geometry;
@@ -165,7 +175,14 @@ export function sceneMerger(three, scene) {
     return count;
   }
 
+  const arrays = () => {
+    if (meshAt < sources.length) throw new Error('The model is not merged yet.');
+    return { positions, normals, detail, indices };
+  };
+  let geometry = null;
+
   return {
+    arrays,
     step(expired) {
       while (meshAt < sources.length) {
         const mesh = sources[meshAt];
@@ -185,14 +202,7 @@ export function sceneMerger(three, scene) {
       return true;
     },
     result() {
-      if (meshAt < sources.length) throw new Error('The model is not merged yet.');
-      if (geometry === null) {
-        geometry = new three.BufferGeometry();
-        geometry.setAttribute('position', new three.Float32BufferAttribute(positions, 3));
-        geometry.setAttribute('normal', new three.Float32BufferAttribute(normals, 3));
-        geometry.setAttribute(DETAIL_THREE_ATTRIBUTE, new three.BufferAttribute(detail, 4, false));
-        geometry.setIndex(new three.BufferAttribute(indices, 1));
-      }
+      geometry ??= geometryOf(three, arrays());
       return { geometry, triangles: indexTotal / 3, vertices: vertexTotal };
     },
   };
@@ -209,13 +219,24 @@ async function sha256(bytes) {
 
 const defaultFetch = (url, init = {}) => fetch(url, { credentials: 'same-origin', ...init });
 
+const defaultDelay = (task, ms) => {
+  const handle = setTimeout(task, ms);
+  return () => clearTimeout(handle);
+};
+
+// An error of the way a file came, not of what it holds: worth another try soon.
+const onTheWay = (message, status = null) => Object.assign(new Error(message), { retry: true, httpStatus: status });
+
 /**
  * The models of the aircraft types, read on demand: `{ ready, manifest, manifestStatus, entry, get, status, dispose }`.
  * - `three`: the parts of three, with `GLTFLoader` and `BufferAttribute`; `baseUrl` the folder of the manifest (an
  *   absolute path of the application, MODELS_BASE_URL); `fetchResource(url, init)` answers a Response (fetch, same
  *   origin; the manifest with `{ cache: 'no-cache' }`); `onLoad({ code, level })` hears each model that becomes ready
- *   (the layer then draws again); `now()` for the retries; `schedule(task)` and `clock()` the idle tasks (runSliced).
- * - `get(code, level)` answers the model of a type `{ code, level, geometry, triangles, vertices, extras, frame,
+ *   (the layer then draws again), and `{ code, level, failed: true }` for each that failed, `{ manifest: true }` for a
+ *   manifest read at a later try; `now()` for the retries, `delay(task, ms)` their timers (it answers a cancel) and
+ *   `events` where `online` is heard; `schedule(task)` and `clock()` the idle tasks (runSliced), `soon(task)` those of
+ *   an urgent model; `memory` what the page has read already (modelMemory.js).
+ * - `get(code, level, { urgent })` (`urgent` for the aircraft the person looks at: its tasks wait for no idle moment) answers the model of a type `{ code, level, geometry, triangles, vertices, extras, frame,
  *   entry, partsData }` once it is loaded, else null, and starts reading it the first time (the manifest first): a type the
  *   manifest lacks answers null for good. `geometry` is indexed, with `position`, `normal` and `_detail`; `extras` its
  *   asset.extras.occ (validated); `frame` the livery's frame (modelContract.js: liveryFrameOf); `partsData` the texels of its moving parts
@@ -227,34 +248,103 @@ const defaultFetch = (url, init = {}) => fetch(url, { credentials: 'same-origin'
  */
 export function createGltfModels({
   three, baseUrl = MODELS_BASE_URL, fetchResource = defaultFetch, onLoad, now = () => Date.now(), verify = true,
-  schedule = scheduleIdle, clock = defaultClock,
+  schedule = scheduleIdle, soon = scheduleSoon, clock = defaultClock, delay = defaultDelay,
+  events = globalThis.window ?? null, memory = createModelMemory(),
 } = {}) {
   if (typeof three?.GLTFLoader !== 'function') throw new TypeError('The models need three\'s GLTFLoader');
   if (typeof three?.BufferAttribute !== 'function') throw new TypeError('The models need three\'s BufferAttribute');
   if (typeof baseUrl !== 'string' || !baseUrl.startsWith('/') || baseUrl.startsWith('//') || !baseUrl.endsWith('/')) {
     throw new TypeError('The models are read from a folder of the application.');
   }
-  let manifest = null;
-  let manifestState = 'unknown';
+  let manifest = memory.manifest();
+  let manifestState = manifest === null ? 'unknown' : 'ready';
   let manifestPending = null;
   let manifestFailedAt = null;
+  let manifestTries = 0;
+  let manifestWaitMs = MODEL_RETRY_MS;
   let disposed = false;
   let digestWarned = false;
-  // `${code}:${level}` → { state: 'loading' | 'ready' | 'failed', model, failedAt }
+  // `${code}:${level}` → { state: 'loading' | 'ready' | 'failed', model, failedAt, tries, waitMs, urgent }
   const models = new Map();
+  // The timers of the tries to come (their cancels).
+  const timers = new Set();
 
-  async function readResponse(url, init) {
-    const response = await fetchResource(url, init);
-    if (!response?.ok) throw new Error(`${url} answered ${response?.status ?? 'nothing'}.`);
-    return response;
+  function later(task, ms) {
+    const cancel = delay(() => {
+      timers.delete(cancel);
+      if (!disposed) task();
+    }, ms);
+    timers.add(cancel);
+  }
+
+  // `work` (a promise), or a failure once nothing has come for MODEL_STALL_MS.
+  function unlessStalled(work, url, controller) {
+    let cancel = null;
+    const stalled = new Promise((_, reject) => {
+      cancel = delay(() => {
+        controller?.abort();
+        reject(onTheWay(`${url} stopped answering.`));
+      }, MODEL_STALL_MS);
+      timers.add(cancel);
+    });
+    return Promise.race([work, stalled]).finally(() => {
+      cancel();
+      timers.delete(cancel);
+    });
+  }
+
+  // What `read(response, wait)` makes of the answer to `url`; `wait(promise)` fails once nothing has come for a while.
+  async function readFrom(url, init, read) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    try {
+      const wait = work => unlessStalled(work, url, controller);
+      const response = await wait(fetchResource(url, controller === null ? init : { ...init, signal: controller.signal }));
+      if (!response?.ok) throw onTheWay(`${url} answered ${response?.status ?? 'nothing'}.`, response?.status ?? null);
+      return await read(response, wait);
+    } catch (error) {
+      if (error?.retry === true) throw error;
+      throw onTheWay(`${url} could not be read: ${error?.message ?? error}`);
+    }
+  }
+
+  // The whole body, as bytes. Each piece that comes starts the wait again: a slow download goes on.
+  async function bytesOf(response, wait) {
+    const reader = response.body?.getReader?.() ?? null;
+    if (reader === null) return wait(response.arrayBuffer());
+    const pieces = [];
+    let length = 0;
+    for (;;) {
+      const { done, value } = await wait(reader.read());
+      if (done) break;
+      pieces.push(value);
+      length += value.byteLength;
+    }
+    const bytes = new Uint8Array(length);
+    let at = 0;
+    for (const piece of pieces) {
+      bytes.set(piece, at);
+      at += piece.byteLength;
+    }
+    return bytes.buffer;
+  }
+
+  const waitAfter = (error, tries) => (error?.retry === true ? MODEL_RETRY_STEPS_MS[tries] ?? MODEL_RETRY_MS : MODEL_RETRY_MS);
+
+  // The manifest once more, from now: whoever waits for a model hears of it (onLoad).
+  function retryManifest() {
+    if (manifest !== null || manifestPending !== null) return;
+    manifestFailedAt = null;
+    ready().then(read => {
+      if (read !== null && !disposed) onLoad?.({ manifest: true });
+    });
   }
 
   function ready() {
     if (manifest !== null) return Promise.resolve(manifest);
     if (manifestPending === null) {
-      if (manifestFailedAt !== null && now() - manifestFailedAt < MODEL_RETRY_MS) return Promise.resolve(null);
-      manifestPending = readResponse(`${baseUrl}manifest.json`, { cache: 'no-cache' })
-        .then(response => response.json())
+      if (manifestFailedAt !== null && now() - manifestFailedAt < manifestWaitMs) return Promise.resolve(null);
+      manifestPending = readFrom(`${baseUrl}manifest.json`, { cache: 'no-cache' },
+        (response, wait) => wait(response.json()))
         .then(json => {
           const checked = validateManifest(json);
           if (!checked.ok) {
@@ -264,13 +354,20 @@ export function createGltfModels({
             throw error;
           }
           manifest = checked.manifest;
+          memory.keepManifest(manifest);
           manifestState = 'ready';
           manifestFailedAt = null;
+          manifestTries = 0;
           return manifest;
         })
         .catch(error => {
           if (error?.status === undefined) manifestState = 'failed';
           manifestFailedAt = now();
+          manifestWaitMs = waitAfter(error, manifestTries);
+          if (error?.retry === true && manifestTries < MODEL_RETRY_STEPS_MS.length) {
+            later(retryManifest, manifestWaitMs);
+            manifestTries += 1;
+          }
           if (!disposed) console.warn('The 3D models\' manifest cannot be used; the map draws its own models.', error);
           return null;
         })
@@ -309,9 +406,9 @@ export function createGltfModels({
     if (actual !== file.sha256) throw new Error(`${file.file} does not match the manifest's SHA-256.`);
   }
 
-  // One idle task that runs `work` and settles with what it answers.
-  const inIdle = work => new Promise((resolve, reject) => {
-    schedule(() => {
+  // One task of its own that runs `work` and settles with what it answers.
+  const inTask = (pace, work) => new Promise((resolve, reject) => {
+    pace(() => {
       try {
         resolve(work());
       } catch (error) {
@@ -320,11 +417,19 @@ export function createGltfModels({
     });
   });
 
-  async function readModel(code, level) {
+  // A model of what a file holds: its numbers, shared by every map of the page, in a geometry of this one's own.
+  const modelOf = (code, level, { arrays, ...rest }) => Object.freeze({
+    code, level, geometry: geometryOf(three, arrays), ...rest, frame: liveryFrameOf(rest.extras.frame), entry: entry(code),
+  });
+
+  async function readModel(code, level, held) {
     const file = fileOf(code, level);
     if (file === null) throw new Error(`The manifest names no ${level} for ${code}.`);
     const url = `${baseUrl}${encodeURIComponent(code)}/${file.file}`;
-    const bytes = await (await readResponse(url)).arrayBuffer();
+    // Each task asks again how much it hurries: a type being read ahead may become the one the person looks at.
+    const pace = task => (held.urgent ? soon(task) : schedule(task));
+    const inIdle = work => inTask(pace, work);
+    const bytes = await readFrom(url, {}, bytesOf);
     await checked(bytes, file);
     // The file's own metadata, read from its JSON chunk and checked before the loader parses anything.
     const extras = await inIdle(() => {
@@ -341,14 +446,16 @@ export function createGltfModels({
     }));
     try {
       const merger = sceneMerger(three, gltf.scene);
-      await runSliced(merger.step, { schedule, clock });
+      await runSliced(merger.step, { schedule: pace, clock });
       // The texels of its moving parts (partsTexture.js), in their own idle task: the frame that first draws the model
       // only wraps them in a texture.
       const partsData = Array.isArray(extras.parts) && extras.parts.length > 0
         ? await inIdle(() => partTextureData(extras.parts)) : null;
-      return Object.freeze({
-        code, level, ...merger.result(), extras, frame: liveryFrameOf(extras.frame), entry: entry(code), partsData,
-      });
+      const arrays = merger.arrays();
+      const data = Object.freeze({ arrays, triangles: arrays.indices.length / 3, vertices: arrays.positions.length / 3,
+        extras, partsData });
+      memory.keep(file.file, data);
+      return modelOf(code, level, data);
     } finally {
       // What the loader built is copied: its own geometries are freed.
       gltf.scene.traverse(node => {
@@ -360,11 +467,19 @@ export function createGltfModels({
     }
   }
 
-  function start(code, level) {
+  function start(code, level, { urgent = false } = {}) {
     const key = `${code}:${level}`;
-    const held = { state: 'loading', model: null, failedAt: null };
+    const tries = models.get(key)?.tries ?? 0;
+    const held = { state: 'loading', model: null, failedAt: null, tries, waitMs: MODEL_RETRY_MS, urgent };
     models.set(key, held);
-    readModel(code, level).then(model => {
+    // Read already for another map of the page: ready at once.
+    const known = memory.take(fileOf(code, level).file);
+    if (known !== null) {
+      held.state = 'ready';
+      held.model = modelOf(code, level, known);
+      return held.model;
+    }
+    readModel(code, level, held).then(model => {
       if (disposed) {
         model.geometry.dispose();
         return;
@@ -375,9 +490,44 @@ export function createGltfModels({
     }, error => {
       held.state = 'failed';
       held.failedAt = now();
-      if (!disposed) console.warn(`The 3D model ${code} ${level} could not be loaded; the map keeps its own model.`, error);
+      held.waitMs = waitAfter(error, tries);
+      if (disposed) return;
+      console.warn(`The 3D model ${code} ${level} could not be loaded; the map keeps its own model.`, error);
+      // A file that is no longer served: another version of the application is, with another manifest.
+      if (error?.httpStatus === 404) {
+        memory.forgetManifest();
+        manifest = null;
+        manifestState = 'unknown';
+      }
+      if (error?.retry === true && tries < MODEL_RETRY_STEPS_MS.length) {
+        held.tries = tries + 1;
+        later(() => tryAgain(code, level), held.waitMs);
+      }
+      onLoad?.({ code, level, failed: true });
+    });
+    return null;
+  }
+
+  // A failed model once more, now.
+  function tryAgain(code, level) {
+    const held = models.get(`${code}:${level}`);
+    if (disposed || held?.state !== 'failed') return;
+    ready().then(read => {
+      if (read === null || disposed || models.get(`${code}:${level}`) !== held) return;
+      if (fileOf(code, level) !== null) start(code, level, held);
     });
   }
+
+  // The connection is back: what failed on the way is asked for at once.
+  function onOnline() {
+    retryManifest();
+    for (const [key, held] of models) {
+      if (held.state !== 'failed') continue;
+      held.tries = 0;
+      tryAgain(...key.split(':'));
+    }
+  }
+  events?.addEventListener?.('online', onOnline);
 
   function status(code, level) {
     if (!isLevel(level)) return 'none';
@@ -386,24 +536,19 @@ export function createGltfModels({
     return models.get(`${code}:${level}`)?.state ?? 'idle';
   }
 
-  function get(code, level) {
+  function get(code, level, { urgent = false } = {}) {
     if (disposed || typeof code !== 'string' || !isLevel(level)) return null;
     if (manifest === null) {
       ready().then(read => {
-        if (read !== null && !disposed && fileOf(code, level) !== null) get(code, level);
+        if (read !== null && !disposed && fileOf(code, level) !== null) get(code, level, { urgent });
       });
       return null;
     }
     if (fileOf(code, level) === null) return null;
     const held = models.get(`${code}:${level}`);
-    if (held === undefined) {
-      start(code, level);
-      return null;
-    }
-    if (held.state === 'failed' && now() - held.failedAt >= MODEL_RETRY_MS) {
-      start(code, level);
-      return null;
-    }
+    if (held === undefined) return start(code, level, { urgent });
+    if (urgent) held.urgent = true;
+    if (held.state === 'failed' && now() - held.failedAt >= held.waitMs) return start(code, level, held);
     return held.model;
   }
 
@@ -416,6 +561,9 @@ export function createGltfModels({
     status,
     dispose() {
       disposed = true;
+      events?.removeEventListener?.('online', onOnline);
+      for (const cancel of timers) cancel();
+      timers.clear();
       for (const held of models.values()) held.model?.geometry.dispose();
       models.clear();
     },

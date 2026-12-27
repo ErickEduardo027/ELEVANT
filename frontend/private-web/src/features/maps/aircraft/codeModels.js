@@ -1,6 +1,7 @@
 import { CODE_AIRCRAFT, isCodeType } from './codeSpecs';
 import { codeAirframeSteps } from './codeAirframe';
 import { MODEL_LEVELS, runSliced } from './gltfModels';
+import { scheduleIdle, scheduleSoon } from './idleTask';
 import { DETAIL_THREE_ATTRIBUTE, liveryFrameOf } from './modelContract';
 import { partTextureData } from './partsTexture';
 
@@ -14,7 +15,7 @@ import { partTextureData } from './partsTexture';
  * `status` is 'none' for any other type or level, else 'idle', 'loading', 'ready' or 'failed' (a build that throws is not
  * tried again: the same numbers would throw again). `schedule` and `clock` are the idle tasks' (gltfModels.js: runSliced).
  */
-export function createCodeModels({ three, onLoad, schedule, clock } = {}) {
+export function createCodeModels({ three, onLoad, schedule = scheduleIdle, soon = scheduleSoon, clock } = {}) {
   if (typeof three?.BufferAttribute !== 'function') throw new TypeError('The models need three\'s BufferAttribute');
   const models = new Map();
   const entries = new Map();
@@ -27,7 +28,8 @@ export function createCodeModels({ three, onLoad, schedule, clock } = {}) {
     return entries.get(code);
   }
 
-  async function build(code, level) {
+  async function build(code, level, held) {
+    const pace = task => (held.urgent ? soon(task) : schedule(task));
     const steps = codeAirframeSteps(code, level);
     let drawn = null;
     await runSliced(expired => {
@@ -39,7 +41,7 @@ export function createCodeModels({ three, onLoad, schedule, clock } = {}) {
         }
       } while (!disposed && !expired());
       return disposed;
-    }, { schedule, clock });
+    }, { schedule: pace, clock });
     if (drawn === null) return null;
     let model = null;
     await runSliced(() => {
@@ -54,14 +56,14 @@ export function createCodeModels({ three, onLoad, schedule, clock } = {}) {
         partsData: partTextureData(extras.parts),
       });
       return true;
-    }, { schedule, clock });
+    }, { schedule: pace, clock });
     return model;
   }
 
-  function start(code, level) {
-    const held = { state: 'loading', model: null };
+  function start(code, level, urgent) {
+    const held = { state: 'loading', model: null, urgent };
     models.set(`${code}:${level}`, held);
-    build(code, level).then(model => {
+    build(code, level, held).then(model => {
       if (model === null) return;
       if (disposed) {
         model.geometry.dispose();
@@ -79,10 +81,11 @@ export function createCodeModels({ three, onLoad, schedule, clock } = {}) {
   return {
     entry,
     status: (code, level) => (serves(code, level) ? models.get(`${code}:${level}`)?.state ?? 'idle' : 'none'),
-    get(code, level) {
+    get(code, level, { urgent = false } = {}) {
       if (disposed || !serves(code, level)) return null;
       const held = models.get(`${code}:${level}`);
-      if (held === undefined) start(code, level);
+      if (held === undefined) start(code, level, urgent);
+      else if (urgent) held.urgent = true;
       return held?.model ?? null;
     },
     dispose() {
@@ -99,7 +102,7 @@ export function withCodeModels(files, drawn) {
   return {
     ...files,
     entry: code => of(code).entry(code),
-    get: (code, level) => of(code).get(code, level),
+    get: (code, level, options) => of(code).get(code, level, options),
     status: (code, level) => of(code).status(code, level),
     dispose() {
       files.dispose();

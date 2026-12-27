@@ -7,7 +7,7 @@ import { LIVERIES } from '../aircraft/liveries';
 import { mercatorFrame } from '../aircraft/instancePlan';
 import { createKeyframes, writeKeyframes } from '../traffic/keyframes';
 import {
-  AIRCRAFT_3D_SLOT, DETAIL_MIN_ZOOM, FOLLOW_PROFILE_START, FOLLOW_STEPS, GOVERNOR, GOVERNOR_PAUSED,
+  AIRCRAFT_3D_SLOT, DETAIL_MIN_ZOOM, FOLLOW_PROFILE_START, FOLLOW_STEPS, GOVERNOR, GOVERNOR_PAUSED, MODEST_SLOW_FRAME_MS,
   MODE_3D_STORAGE_KEY, RETRY_LOAD_MS, WATCHDOG, WARM_TYPES_LIMIT, createAircraft3dController, createGovernor,
   createWatchdog, detailOf, prefersReducedMotion, followQuality, gpuProfileOf, parkedFromStands, parkedTrafficByStand, projected3d,
   readMode3d, translatePick, warmTypesOf, writeMode3d,
@@ -1154,7 +1154,7 @@ describe('warmTypesOf (SEG-05)', () => {
   });
 
   it('keeps to its limit and to the types the app models', () => {
-    const aircraft = ['A319', 'A320', 'A321', 'B738', 'B739', 'E190'].map((type, index) => item(`t${index}`, type));
+    const aircraft = ['A319', 'A320', 'A321', 'B738', 'B739', 'E190', 'A332', 'B77W', 'A359', 'B752'].map((type, index) => item(`t${index}`, type));
     expect(warmTypesOf(aircraft)).toHaveLength(WARM_TYPES_LIMIT);
     expect(warmTypesOf(aircraft, [], { limit: 2 })).toEqual(['A319', 'A320']);
     // A designator outside the table (a generic airframe) has no model to warm.
@@ -1276,7 +1276,7 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
     expect(prefersReducedMotion(null)()).toBe(false);
   });
 
-  it('chooses the light profile from the GPU rendererInfo names, and starts it at L1 in Lambert', () => {
+  it('chooses the profile from the GPU rendererInfo names: an integrated one starts in Lambert, a light one at L1 too', () => {
     expect(gpuProfileOf('ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)'))
       .toBe('modest');
     expect(gpuProfileOf({ renderer: 'ANGLE (Intel, Intel(R) HD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)' }))
@@ -1285,8 +1285,8 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
       .toBe('modest');
     expect(gpuProfileOf('Mesa Intel(R) UHD Graphics 620 (KBL GT2)')).toBe('modest');
     expect(gpuProfileOf('ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('modest');
-    expect(gpuProfileOf('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe('modest');
-    expect(gpuProfileOf('Mali-G78')).toBe('modest');
+    expect(gpuProfileOf('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)')).toBe('light');
+    expect(gpuProfileOf('Mali-G78')).toBe('light');
     expect(gpuProfileOf('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)'))
       .toBe('standard');
     expect(gpuProfileOf('ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11 vs_5_0 ps_5_0, D3D11)')).toBe('standard');
@@ -1294,10 +1294,22 @@ describe('the watchdog of «Seguir en 3D» (ANTICONGELAMIENTO-3D)', () => {
     expect(gpuProfileOf(null)).toBe('standard');
     expect(gpuProfileOf({ renderer: '' })).toBe('standard');
 
-    const watchdog = createWatchdog({ profile: 'modest' });
-    expect(watchdog.level).toBe(FOLLOW_PROFILE_START.modest);
+    // 27 December 2026: an integrated GPU draws the followed aircraft's own model, the last thing it gives up.
+    const modest = createWatchdog({ profile: 'modest' });
+    expect([...modest.reductions()]).toEqual(['shading']);
+    expect(FOLLOW_STEPS.modest).toEqual(['shading', 'pixelRatio', 'sky', 'shadows', 'tiles', 'detail']);
+    expect(followQuality(0, modest.reductions())).toMatchObject({ detail: 'l2', shading: 'lambert', pixelRatio: null });
+    // A block takes the pixel ratio; at 40 frames a second it comes back, but not PBR, which needs the margin of 50.
+    expect(modest.longTask(WATCHDOG.blockMs, 10_000)).toBe(-1);
+    expect([...modest.reductions()]).toEqual(['shading', 'pixelRatio']);
+    const calm = frames(modest, { dt: 25, from: 12_000, count: (3 * WATCHDOG.recoverMs) / 25 });
+    expect(calm.steps).toEqual([1]);
+    expect([...modest.reductions()]).toEqual(['shading']);
+
+    const watchdog = createWatchdog({ profile: 'light' });
+    expect(watchdog.level).toBe(FOLLOW_PROFILE_START.light);
     expect([...watchdog.reductions()]).toEqual(['detail', 'shading']);
-    expect(FOLLOW_STEPS.modest).toEqual(['detail', 'shading', 'pixelRatio', 'shadows', 'sky', 'tiles']);
+    expect(FOLLOW_STEPS.light).toEqual(['detail', 'shading', 'pixelRatio', 'shadows', 'sky', 'tiles']);
     // Its own start is no notice; a block under it is.
     expect(watchdog.reduced).toBe(false);
     expect(followQuality(0, watchdog.reductions())).toMatchObject({ detail: 'l1', shading: 'lambert', pixelRatio: null,
@@ -1381,25 +1393,36 @@ describe('the watchdog of the controller while it follows in 3D (ANTICONGELAMIEN
     expect(made[0].detail).toBe('l2');
   });
 
-  it('on an Intel UHD it starts in the light profile, L1 in Lambert, and climbs back with margin', async () => {
+  it('on an Intel UHD it starts with the L2 model in Lambert, and climbs to PBR with margin', async () => {
     const w = world({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)' });
     await follow(w);
-    expect(w.controller.state().quality).toMatchObject({ profile: 'modest', reduced: false, level: 2 });
-    expect(w.made[0].detail).toBe('l1');
+    expect(w.controller.state().quality).toMatchObject({ profile: 'modest', reduced: false, level: 1 });
+    expect(w.made[0].detail ?? 'l2').toBe('l2');
     expect(w.made[0].shading).toBe('lambert');
     expect(w.engine.ratio).toBe(2);
     expect(w.made[0].quality).toEqual({ shadows: true, dropLines: true });
     expect(w.engine.skySuppressed).toBe(false);
-    // Fast frames for longer than recoverMs: PBR comes back first, then the L2 model.
+    // Fast frames for longer than recoverMs: PBR.
     for (let index = 0; index < (WATCHDOG.recoverMs + 3_000) / 16; index += 1) w.frame(16);
     expect(w.made[0].shading).toBe('pbr');
-    expect(w.made[0].detail).toBe('l1');
-    for (let index = 0; index < (WATCHDOG.recoverMs + 1_000) / 16; index += 1) w.frame(16);
-    expect(w.made[0].detail).toBe('l2');
     expect(w.controller.state().quality).toMatchObject({ profile: 'modest', level: 0 });
     // The follow over, a modest GPU draws the models in Lambert again.
     w.controller.setFollowing(false);
     expect(w.made[0].shading).toBe('lambert');
+  });
+
+  it('keeps the 3D whole on an Intel UHD at 40 frames a second, where another GPU is lightened (27 December 2026)', async () => {
+    const levelAt = async (gpu, dt) => {
+      const w = world({ gpu });
+      await follow(w);
+      for (let index = 0; index < 6_000 / dt; index += 1) w.frame(dt);
+      return w.controller.state().level;
+    };
+    const intel = 'ANGLE (Intel, Intel(R) UHD Graphics (0x00009A60) Direct3D11 vs_5_0 ps_5_0, D3D11)';
+    expect(await levelAt(intel, 25)).toBe(0);
+    expect(await levelAt(intel, MODEST_SLOW_FRAME_MS + 4)).toBeGreaterThan(0);
+    expect(await levelAt('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Laptop GPU Direct3D11 vs_5_0 ps_5_0, D3D11)', 25))
+      .toBeGreaterThan(0);
   });
 
   it('outside a follow a modest GPU draws the models in Lambert, a standard one in PBR (Modelos 3D v2)', async () => {

@@ -1,7 +1,7 @@
 import { usePathname } from 'next/navigation';
 import AppShell from '../shell/AppShell';
 import DevPreviewPanel from '../dashboard/components/DevPreviewPanel';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { allowedNavigation, useDepartmentAccess } from '../access/DepartmentAccessContext';
 import { useNavigationGuard } from '../access/useNavigationGuard';
 import NoModulesNotice from '../access/NoModulesNotice';
@@ -12,6 +12,7 @@ import { CURRENT_USER_MOCK } from './mockData';
 import OccSidebar from './shell/OccSidebar';
 import OccTopbar from './shell/OccTopbar';
 import { OccShellProvider } from './shell/OccShellProvider';
+import { PRELOAD_DELAY_MS, modelPreloader } from '../maps/aircraft/modelPreload';
 
 // Marco propio del Centro de Operaciones: riel navy, barra contextual PUJ y
 // tokens `occ-*`. Comparte con los demás departamentos solo ShellFrame/AppShell.
@@ -47,6 +48,11 @@ export default function AdminOccLayout({ user = CURRENT_USER_MOCK, onLogout, chi
   const navigation = useMemo(() => allowedNavigation(ADMIN_OCC_NAVIGATION, access), [access]);
   const { permitted, empty } = useNavigationGuard(ADMIN_OCC_NAVIGATION, navigation,
     { homePath: OCC_CONSOLE_PATH, basePath: ADMIN_OCC_BASE_PATH });
+  // Los modelos ligeros de los aviones se descargan desde que se entra al OCC, sin esperar a que un mapa pida su 3D.
+  useEffect(() => {
+    const timer = setTimeout(() => modelPreloader.start(), PRELOAD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
     <LanguageScope>

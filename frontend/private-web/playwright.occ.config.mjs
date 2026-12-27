@@ -17,14 +17,14 @@ import { defineConfig } from 'playwright/test';
 // stores the light theme before every page loads; its screenshots end in `-light` (tests/visual/support).
 // On the real GPU (PR M2, 2026-11-28), for the perf specs:     OCC_VISUAL_GPU=1 npm run test:visual -- --project lab <specs>
 // opens a visible Chrome window on the GPU through Direct3D 11 (no SwiftShader), at 1920×1080 unless
-// OCC_VISUAL_VIEWPORT=<width>x<height> says otherwise; OCC_VISUAL_GPU=high asks Windows for the high-performance GPU of
-// a laptop with two. Every perf spec records the GPU WebGL reports, Chrome's version, the viewport and the pixel ratio
+// OCC_VISUAL_VIEWPORT=<width>x<height> says otherwise; OCC_VISUAL_GPU=high asks for the high-performance GPU of
+// a laptop with two and OCC_VISUAL_GPU=low for its integrated one, which an OCC's Chrome may well draw on. Every perf spec records the GPU WebGL reports, Chrome's version, the viewport and the pixel ratio
 // (support/perf.mjs), and a GPU run that still draws with SwiftShader fails.
 const port = Number(process.env.OCC_VISUAL_PORT ?? 4186);
 const production = process.env.OCC_VISUAL_TARGET === 'production';
 const baseURL = `http://localhost:${port}`;
 const apiOrigin = 'https://api.elevant.test';
-const gpu = process.env.OCC_VISUAL_GPU === '1' || process.env.OCC_VISUAL_GPU === 'high';
+const gpu = ['1', 'high', 'low'].includes(process.env.OCC_VISUAL_GPU);
 const [viewportWidth, viewportHeight] = (process.env.OCC_VISUAL_VIEWPORT ?? (gpu ? '1920x1080' : '1440x900'))
   .split('x').map(Number);
 const webglArgs = gpu
@@ -32,6 +32,8 @@ const webglArgs = gpu
     // The real GPU: ANGLE on Direct3D 11, GPU rasterisation, and no blocklist that would send Chrome back to software.
     '--use-angle=d3d11', '--enable-gpu-rasterization', '--ignore-gpu-blocklist',
     ...(process.env.OCC_VISUAL_GPU === 'high' ? ['--force_high_performance_gpu'] : []),
+    // The integrated GPU of a laptop with two (27 December 2026): what an OCC's Chrome may well draw on.
+    ...(process.env.OCC_VISUAL_GPU === 'low' ? ['--force_low_power_gpu'] : []),
     // A visible window another one covers or that loses the focus keeps drawing every frame.
     '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
   ]

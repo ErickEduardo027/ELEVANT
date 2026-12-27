@@ -480,7 +480,7 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     return { ...result, warmModels: models, renderers, renderer: () => renderers.made.at(-1) };
   }
 
-  it('reads, makes and compiles the L2 and L1 models of the types named, one step per idle callback', async () => {
+  it('reads, makes and compiles the L1 and then the L2 models of the types named, one step per idle callback', async () => {
     const { layer, frame, runIdle, idleTasks, renderer, warmModels: models, renderers, answer } = warmSetup();
     frame();
     // Only the types the app models, once each.
@@ -492,13 +492,18 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     expect(idleTasks).toHaveLength(0);
     models.state.readManifest();
     await flush();
-    // Then the L2 model is asked for, then the L1 model, a step each; while they load nothing runs.
+    // Then the L1 model alone is asked for: while it loads nothing runs, and no L2 is asked for.
     runIdle();
-    expect(models.state.asked).toEqual(['A320:l2']);
-    runIdle();
-    expect(models.state.asked).toEqual(['A320:l2', 'A320:l1']);
+    expect(models.state.asked).toEqual(['A320:l1']);
     runIdle();
     expect(idleTasks).toHaveLength(0);
+    models.state.load('A320:l1');
+    while (idleTasks.length > 0) runIdle();
+    expect([...new Set(models.state.asked)]).toEqual(['A320:l1', 'A320:l2']);
+    await compileAll(renderer());
+    while (idleTasks.length > 0) runIdle();
+    // The L1 in PBR, wanted, and in Lambert.
+    expect(layer.stats().warm.ready).toBe(2);
 
     // Loaded, the L2 model is made and its probe compiled in the detailed aircraft's scene; the livery textures are
     // uploaded at the start of the next frames.
@@ -506,7 +511,6 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     runIdle();
     expect(renderer().compiledObjects.some(({ object }) => object.children?.some(child => child.name === 'fuselage')))
       .toBe(true);
-    expect(layer.stats().warm.ready).toBe(0);
     frame();
     frame();
     // No canvas here: the palette only (the atlas needs one).
@@ -516,10 +520,6 @@ describe('the 3D layer warms the models of the types on screen ahead (SEG-05)', 
     const before = renderers.used.length;
     while (idleTasks.length > 0) runIdle();
     expect(renderers.used.length).toBeGreaterThan(before);
-    expect(layer.stats().warm.ready).toBe(1);
-
-    models.state.load('A320:l1');
-    while (idleTasks.length > 0) runIdle();
     await compileAll(renderer());
     while (idleTasks.length > 0) runIdle();
     // Modelos 3D v2: each level in PBR, wanted, and in Lambert, the watchdog's step down: four probes ready.
