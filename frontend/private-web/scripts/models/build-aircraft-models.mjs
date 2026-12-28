@@ -55,12 +55,14 @@ export const SOURCES_FILE = path.join(HERE, 'aircraft-sources.json');
 // GPLv2 § 2a asks for the date of the change: the day the type's last published GLB was built (git log of its folder).
 // A rebuild that changes a GLB changes it here; the build refuses a type without one.
 export const CHANGE_DATES = Object.freeze({
-  ...Object.fromEntries(['A319', 'A320', 'A20N', 'AT76', 'B38M', 'B737', 'B738', 'B739', 'CRJ9', 'DH8D', 'E190', 'E195']
+  ...Object.fromEntries(['DH8D']
     .map(icao => [icao, '2026-12-20'])),
-  ...Object.fromEntries(['A321', 'A21N', 'B39M', 'BCS3'].map(icao => [icao, '2026-12-21'])),
-  ...Object.fromEntries(['A332', 'A333', 'A339', 'A359'].map(icao => [icao, '2026-12-22'])),
-  ...Object.fromEntries(['A388', 'B752', 'B772', 'B77W', 'B788', 'B789', 'B744', 'C172', 'B350', 'GLF5', 'AS50', 'EC35']
+  ...Object.fromEntries(['GLF5']
     .map(icao => [icao, '2026-12-23'])),
+  ...Object.fromEntries(['A319', 'A320', 'A20N', 'AT76', 'B38M', 'B737', 'B738', 'B739', 'CRJ9', 'E190', 'E195',
+    'A321', 'A21N', 'B39M', 'BCS3', 'A332', 'A333', 'A339', 'A359', 'A388', 'B752', 'B772', 'B77W', 'B788',
+    'B789', 'B744', 'C172', 'B350', 'AS50', 'EC35']
+    .map(icao => [icao, '2026-12-27'])),
 });
 /** The day of a type's last change, which its entry.json and its NOTICE.md give. */
 export function changeDateOf(icao) {

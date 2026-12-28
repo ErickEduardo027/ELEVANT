@@ -15,26 +15,26 @@ Modelo 3D del B738 (Boeing 737-800) para los mapas del OCC de ELEVANT (AVIAM). E
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-20: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (1684 triángulos): rearwindows.int, windows.int.
-- 2026-12-20: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (225 triángulos): Group20.
-- 2026-12-20: Quitada 1 pieza de menos de 4 cm (32 triángulos): dorrhfront_0.
-- 2026-12-20: Quitadas 2 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 139 del modelo) (214 triángulos): lhwinglet.001, rhwinglet.001.
-- 2026-12-20: Quitados 6 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-20: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-20: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
-- 2026-12-20: 41 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-20: 12 luces colocadas.
-- 2026-12-20: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-20: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-20: Nivel l1 simplificado a 17 614 triángulos en una sola primitiva, sin 2 piezas pequeñas (12 triángulos), con un error de 5,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-20: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-27: Quitadas 2 piezas del interior (cabina de mando, cabina de pasajeros, asientos o paneles) (1684 triángulos): rearwindows.int, windows.int.
+- 2026-12-27: Quitada 1 pieza dentro del fuselaje, que no se ve desde fuera (225 triángulos): Group20.
+- 2026-12-27: Quitada 1 pieza de menos de 4 cm (32 triángulos): dorrhfront_0.
+- 2026-12-27: Quitadas 2 piezas ocultas en FlightGear con los valores que fija la receta (la animación select n.º 139 del modelo) (214 triángulos): lhwinglet.001, rhwinglet.001.
+- 2026-12-27: Quitados 6 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-27: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-27: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
+- 2026-12-27: 41 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-27: 12 luces colocadas.
+- 2026-12-27: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-27: Oclusión ambiental horneada en cada vértice (rayos de 1,88 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-27: Nivel l1 simplificado a 19 976 triángulos en una sola primitiva, sin 2 piezas pequeñas (12 triángulos), con un error de 4,1 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-27: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 174 en las fuentes, 168 en el modelo.
 - Triángulos de las piezas en las fuentes: 79 400.
 - `l2.b224f36a1add.glb` (l2): 77 239 triángulos, 61 216 vértices, 1 455 736 bytes.
-- `l1.26be0ddaa852.glb` (l1): 17 614 triángulos, 18 172 vértices, 409 276 bytes.
+- `l1.a40cb6326310.glb` (l1): 19 976 triángulos, 20 601 vértices, 462 312 bytes.
 
 ## Lo que dibuja la app
 

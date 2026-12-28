@@ -2,7 +2,7 @@
   "name": "Embraer E190",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 36.24,
     "spanM": 28.53,
@@ -14,11 +14,11 @@
   "lights": 12,
   "files": {
     "l1": {
-      "file": "l1.082308128acc.glb",
-      "bytes": 384664,
-      "sha256": "082308128acc0698013dd90997fa0f89266eb0d10c5288b00a70943e6f9c3331",
+      "file": "l1.1cb84d91c69e.glb",
+      "bytes": 398568,
+      "sha256": "1cb84d91c69e63fa579c008f0a0f9c878707624f2f5f89967aeeb0a18ccf5377",
       "triangles": 19986,
-      "vertices": 16107
+      "vertices": 16976
     },
     "l2": {
       "file": "l2.5b4bda579713.glb",

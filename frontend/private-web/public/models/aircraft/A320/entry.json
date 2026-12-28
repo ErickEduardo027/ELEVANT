@@ -2,7 +2,7 @@
   "name": "Airbus A320",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 37.61,
     "spanM": 35.77,
@@ -14,11 +14,11 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.9f6e4be585f0.glb",
-      "bytes": 404512,
-      "sha256": "9f6e4be585f07657723afd32666383d7814cd909647fb236c7763982f266697b",
-      "triangles": 14691,
-      "vertices": 18657
+      "file": "l1.392e05061eb5.glb",
+      "bytes": 477984,
+      "sha256": "392e05061eb50b288a53810c5c7e0dc57c395976be76e1c44a042f0972a50ded",
+      "triangles": 16413,
+      "vertices": 22603
     },
     "l2": {
       "file": "l2.ff831c02f6cc.glb",

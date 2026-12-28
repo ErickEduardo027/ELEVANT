@@ -2,7 +2,7 @@
   "name": "Boeing 737-800",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 39.42,
     "spanM": 35.87,
@@ -14,11 +14,11 @@
   "lights": 12,
   "files": {
     "l1": {
-      "file": "l1.26be0ddaa852.glb",
-      "bytes": 409276,
-      "sha256": "26be0ddaa85265adb554d2b923e20f84213e8b91ce89f402b70484131b0e24d2",
-      "triangles": 17614,
-      "vertices": 18172
+      "file": "l1.a40cb6326310.glb",
+      "bytes": 462312,
+      "sha256": "a40cb632631069a22ad2be1617d89cf88f6dd815d2571db82abe3f01ebb89e8c",
+      "triangles": 19976,
+      "vertices": 20601
     },
     "l2": {
       "file": "l2.b224f36a1add.glb",

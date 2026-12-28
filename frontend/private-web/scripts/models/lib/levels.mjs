@@ -25,6 +25,7 @@ import { AO_OPEN, MODEL_BUDGETS } from '../../../src/features/maps/aircraft/mode
 import { aoRayLength, bakeAo, transferAo } from './ao.mjs';
 import { ZONE } from './model.mjs';
 import { smoothNormals } from './normals.mjs';
+import { classesNear, surfaceNear, valuesNear } from './surface-near.mjs';
 
 /** The budgets of the contract (src/features/maps/aircraft/modelContract.js MODEL_BUDGETS) the levels must meet. */
 export const LEVEL_LIMITS = Object.freeze({
@@ -45,6 +46,10 @@ export const LEVEL_SETTINGS = Object.freeze({
   engineTriangles: 25000,
   /** L1 drops the pieces smaller than this share of the length, but the main piece of each moving part. */
   l1PieceShare: 0.003,
+  /** A corner of L1 takes a normal its point had in the hero only within this many degrees of its face; farther, that
+   * normal is of a frame or a joint the triangle no longer has, and the corner takes the mean of the faces around it that
+   * turn no more than this from each other (facesNormals). */
+  l1NormalDeg: 55,
   /** The errors L1 tries in turn, × the length, until it fits its budget. */
   l1Errors: Object.freeze([0.005, 0.01, 0.02, 0.04, 0.08]),
   /** Vertices closer than this, in metres, are one point when a level is simplified (and in L1, one vertex). */
@@ -72,6 +77,7 @@ export function reserveBytes(level, extrasBytes = LEVEL_SETTINGS.extrasBytes) {
 const EMPTY_F32 = new Float32Array(0);
 const EMPTY_U32 = new Uint32Array(0);
 const QUANTUM = 127;
+const NORMAL_COS = Math.cos((LEVEL_SETTINGS.l1NormalDeg * Math.PI) / 180);
 
 // ── Budgets ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -597,10 +603,39 @@ function l1Groups(hero, lengthM, floorTriangles) {
   return { groups, dropped };
 }
 
+// The normals of a simplified mesh's own faces at each vertex, for the corners whose vertex had none that suits them:
+// `(vertex, face normal) → normal`, the mean by area of the faces round the vertex within NORMAL_COS of the first of
+// them, so neighbours share it (and its vertex) instead of each taking its own.
+function facesNormals(P, indices) {
+  const around = new Map();
+  for (let t = 0; t < indices.length; t += 3) {
+    const [a, b, c] = [indices[t] * 3, indices[t + 1] * 3, indices[t + 2] * 3];
+    const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]];
+    const v = [P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]];
+    const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const area = Math.hypot(...cross);
+    if (!(area > 0)) continue;
+    for (let k = 0; k < 3; k += 1) {
+      const w = indices[t + k];
+      if (!around.has(w)) around.set(w, []);
+      const groups = around.get(w);
+      const own = groups.find(({ first }) => (first[0] * cross[0] + first[1] * cross[1] + first[2] * cross[2]) / area >= NORMAL_COS);
+      if (own === undefined) groups.push({ first: cross.map(value => value / area), sum: [...cross] });
+      else cross.forEach((value, i) => { own.sum[i] += value; });
+    }
+  }
+  return (w, face) => {
+    const { sum } = around.get(w)
+      .find(({ first }) => first[0] * face[0] + first[1] * face[1] + first[2] * face[2] >= NORMAL_COS);
+    const length = Math.hypot(...sum);
+    return sum.map(value => value / length);
+  };
+}
+
 /**
  * The triangles `indices` of an L1 group (one member, its detail per vertex) shaded again, as one geometry with its
- * detail per vertex: a triangle takes the surface and zone that most of its corners had in the hero (then the one
- * more of their hero vertices had, then the lowest), each corner the normal nearest the face among those its point
+ * detail per vertex: a triangle takes the surface and zone of the hero's surface it lies on (lib/surface-near.mjs; with
+ * none near, those most of its corners had, then the one more of their hero vertices had, then the lowest), each corner the normal nearest the face among those its point
  * had with that surface and zone; corners that take the same detail and normal share a vertex, so two classes meet
  * on the same positions and no crack opens between them.
  */
@@ -615,6 +650,9 @@ function shadeBackByDetail(group, indices) {
   const detail = [];
   const out = [];
   const classOf = wedge => D[wedge * 4 + 2] * 256 + D[wedge * 4 + 3];
+  const classAt = classesNear(surfaceNear(member), classOf);
+  const faceNormal = facesNormals(P, indices);
+  const point = w => [P[w * 3], P[w * 3 + 1], P[w * 3 + 2]];
   for (let t = 0; t < indices.length; t += 3) {
     const a = indices[t] * 3; const b = indices[t + 1] * 3; const c = indices[t + 2] * 3;
     const ux = P[b] - P[a]; const uy = P[b + 1] - P[a + 1]; const uz = P[b + 2] - P[a + 2];
@@ -649,6 +687,7 @@ function shadeBackByDetail(group, indices) {
         best = vote;
       }
     }
+    chosen = classAt(point(indices[t]), point(indices[t + 1]), point(indices[t + 2])) ?? chosen;
     for (let k = 0; k < 3; k += 1) {
       const w = indices[t + k];
       const wedges = group.wedges[w];
@@ -663,7 +702,8 @@ function shadeBackByDetail(group, indices) {
           pickDot = dot;
         }
       }
-      const n = [N[pick * 3], N[pick * 3 + 1], N[pick * 3 + 2]];
+      const n = length > 0 && pickDot < NORMAL_COS ? faceNormal(w, [nx, ny, nz])
+        : [N[pick * 3], N[pick * 3 + 1], N[pick * 3 + 2]];
       const key = `${w},${chosen},${Math.round(n[0] * QUANTUM)},${Math.round(n[1] * QUANTUM)},${Math.round(n[2] * QUANTUM)}`;
       let id = ids.get(key);
       if (id === undefined) {
@@ -680,6 +720,27 @@ function shadeBackByDetail(group, indices) {
     positions: Float32Array.from(positions), normals: Float32Array.from(normals), indices: Uint32Array.from(out),
     detail: Uint8Array.from(detail),
   };
+}
+
+// The occlusion of the hero's surface under the triangles of a simplified mesh, part by part (`before` where none is near).
+function occlusionUnder(heroMesh, mesh, before) {
+  const trianglesByPart = ({ indices, detail }) => {
+    const byPart = new Map();
+    for (let t = 0; t < indices.length; t += 3) {
+      const part = detail[indices[t] * 4 + 1];
+      if (!byPart.has(part)) byPart.set(part, []);
+      byPart.get(part).push(indices[t], indices[t + 1], indices[t + 2]);
+    }
+    return byPart;
+  };
+  const heroParts = trianglesByPart(heroMesh);
+  let ao = before;
+  for (const [part, indices] of trianglesByPart(mesh)) {
+    if (!heroParts.has(part)) continue;
+    const near = surfaceNear({ positions: heroMesh.positions, indices: heroParts.get(part) });
+    ao = valuesNear(near, v => heroMesh.detail[v * 4], { positions: mesh.positions, indices }, ao);
+  }
+  return ao;
 }
 
 /**
@@ -733,13 +794,15 @@ export async function buildL1(hero, { lengthM = hero.stats.lengthM, maxTriangles
   }
   const { triangles, vertices, bytes } = measure(mesh);
   if (triangles < floorTriangles) throw new Error(`levels: L1 has ${triangles} triangles (< ${floorTriangles})`);
-  // The occlusion of the hero's nearest vertex of the same part.
+  // The occlusion of the hero's nearest vertex of the same part, and then, where the mesh was simplified, that of the
+  // hero's surface under its triangles: a vertex on a dark joint would darken the skin all around it.
   const ao = transferAo(
     { positions: hero.mesh.positions, normals: hero.mesh.normals, parts: hero.mesh.detail.filter((_, i) => i % 4 === 1),
       ao: hero.mesh.detail.filter((_, i) => i % 4 === 0) },
     { positions: mesh.positions, normals: mesh.normals, parts: mesh.detail.filter((_, i) => i % 4 === 1) },
   );
-  for (let v = 0; v < vertices; v += 1) mesh.detail[v * 4] = ao[v];
+  const occlusion = stats.simplified ? occlusionUnder(hero.mesh, mesh, ao) : ao;
+  for (let v = 0; v < vertices; v += 1) mesh.detail[v * 4] = occlusion[v];
   return { mesh, stats: { ...stats, triangles, vertices, estimatedBytes: bytes } };
 }
 

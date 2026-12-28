@@ -2,7 +2,7 @@
   "name": "Boeing 737 MAX 9",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-21",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 42.16,
     "spanM": 36.17,
@@ -14,11 +14,11 @@
   "lights": 15,
   "files": {
     "l1": {
-      "file": "l1.104c2ac38586.glb",
-      "bytes": 405464,
-      "sha256": "104c2ac385863c000a3313ce0d67d5358a77bf4adbfe41cf5323d45755ba9c8e",
-      "triangles": 14683,
-      "vertices": 18955
+      "file": "l1.0e9b932afbe4.glb",
+      "bytes": 480748,
+      "sha256": "0e9b932afbe452d9fa35771cd61786dbcc1369b3242cb6f4ab09735e85ac454c",
+      "triangles": 16929,
+      "vertices": 22819
     },
     "l2": {
       "file": "l2.00cb86fd6a60.glb",

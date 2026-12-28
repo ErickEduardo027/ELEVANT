@@ -6,6 +6,7 @@ import { cabinLightLevel } from './cabinPaint';
 import { contactDisc, contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { createCodeModels, withCodeModels } from './codeModels';
 import { createGltfModels } from './gltfModels';
+import { scheduleIdle } from './idleTask';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
 import {
   SUN_SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix, sunShadowMatrix, sunShadowPose, sunShadowStrength,
@@ -21,6 +22,7 @@ import { createFlareMaterial, createLightFlares, createLightPools, lightStyle, m
   posedLight } from './aircraftLights';
 import { OCC_TIME_WRAP_S } from './partsTexture';
 import { detailLevel, instancedLevel, metresPerPixel, wantsL1 } from './modelLevels';
+import { pageModelMemory } from './modelMemory';
 import { normalizeRegistration } from './registrationAtlas';
 import { skyUniforms, writeSkyUniforms } from './skyLight';
 import { createTrafficLabels } from './trafficLabels';
@@ -78,7 +80,8 @@ import { AIRCRAFT_TYPES } from './types';
 //   log (debug.checkShaderErrors). compile() only creates and links programs: it changes none of the GL state MapLibre
 //   or three's resetState() rely on.
 // - Warm-up of the types on screen (QA-SEGUIR3D, 2026-11-29, SEG-05): the answer may name `warm`, the types the map may
-//   soon follow or show up close (the chosen aircraft's first: core/aircraft3d.js, warmTypesOf). When the page is idle,
+//   soon follow or show up close (the chosen aircraft's first: core/aircraft3d.js, warmTypesOf). When the page is idle
+//   or shortly after (aircraft/idleTask.js),
 //   one step per idle callback, the layer reads their L2 and L1 models, makes them (the livery frame of each, the
 //   probes) and compiles them, so that «Seguir en 3D» finds its model loaded and its programs ready instead of building
 //   and compiling them on the click. A compiled program is then used once in idle time (its uniforms and attributes
@@ -213,9 +216,13 @@ const DETAIL_SHADOW = Object.freeze({ colour: '#0b0f14', opacity: 0.42, depthOrd
 /** The type of the detailed aircraft whose programs the layer compiles at onAdd (HOTFIX-3D): Copa's 737-800. */
 export const WARM_TYPE = 'B738';
 
-/** SEG-05: at most this many types of the answer's `warm` are read and compiled ahead (their L2, then their L1). */
-export const WARM_TYPES_MAX = 4;
-const WARM_LEVELS = Object.freeze(['l2', 'l1']);
+/**
+ * SEG-05: at most this many types of the answer's `warm` are read and compiled ahead. 27 December 2026: the L1 of all
+ * of them first, what any map shows, and only then the L2 of the first WARM_HEROES_MAX, the likeliest to be followed.
+ */
+export const WARM_TYPES_MAX = 8;
+export const WARM_HEROES_MAX = 4;
+const WARM_LEVELS = Object.freeze(['l1', 'l2']);
 const NO_WARM = Object.freeze([]);
 
 /** The layer of three's camera layers on which an object waits, undrawn, for its programs (HOTFIX-3D). */
@@ -251,14 +258,6 @@ export function shaderErrorChecks(env = nodeEnv()) {
 }
 
 // A task for when the page is idle (requestIdleCallback, else a timer): answers its cancel.
-function scheduleIdle(task) {
-  if (typeof globalThis.requestIdleCallback === 'function') {
-    const handle = globalThis.requestIdleCallback(task, { timeout: 500 });
-    return () => globalThis.cancelIdleCallback?.(handle);
-  }
-  const handle = setTimeout(task, 0);
-  return () => clearTimeout(handle);
-}
 
 // The materials of an object and its children, once each.
 function materialsOf(object) {
@@ -463,7 +462,7 @@ export function createAircraft3dLayer({
   createSprites = createTrafficSprites, createLabels = createTrafficLabels,
   pixelRatio = () => globalThis.devicePixelRatio ?? 1, fonts = globalThis.document?.fonts ?? null,
   createModels = onLoad => (typeof three?.GLTFLoader === 'function'
-    ? withCodeModels(createGltfModels({ three, onLoad }), createCodeModels({ three, onLoad })) : null),
+    ? withCodeModels(createGltfModels({ three, onLoad, memory: pageModelMemory }), createCodeModels({ three, onLoad })) : null),
   checkShaderErrors = shaderErrorChecks(), idle = scheduleIdle, onDrawnChange, onTagBoxes,
 } = {}) {
   if (three == null) throw new TypeError('The 3D aircraft layer needs the parts of three');
@@ -897,9 +896,11 @@ export function createAircraft3dLayer({
   // loading, its manifest being read, its probe compiling: each of those schedules the warm-up again when it ends).
   function nextModelWarmStep() {
     if (typeof models?.status !== 'function' || typeof models.ready !== 'function') return null;
-    for (const code of warmTypes) {
-      const spec = AIRCRAFT_TYPES[code];
-      for (const [level, tier] of warmSteps()) {
+    // While an L1 is on its way no L2 is asked for: the hero's megabytes never hold it back.
+    const lightLoading = warmTypes.some(code => models.status(code, 'l1') === 'loading');
+    for (const [level, tier] of warmSteps()) {
+      for (const code of warmTypesAt(level)) {
+        const spec = AIRCRAFT_TYPES[code];
         const id = `${code}:${level}:${tier}`;
         if (warmDone.has(id) || warmWaiting.has(id)) continue;
         const state = models.status(code, level);
@@ -915,7 +916,10 @@ export function createAircraft3dLayer({
           };
         }
         if (state === 'none' || state === 'loading' || state === 'failed') continue;
-        if (state === 'idle') return () => models.get(code, level);
+        if (state === 'idle') {
+          if (level === 'l2' && lightLoading) continue;
+          return () => models.get(code, level);
+        }
         return () => {
           const model = models.get(code, level);
           if (model === null) return;
@@ -940,10 +944,12 @@ export function createAircraft3dLayer({
     return tiers.flatMap(tier => WARM_LEVELS.map(level => [level, tier]));
   }
 
+  const warmTypesAt = level => (level === 'l2' ? warmTypes.slice(0, WARM_HEROES_MAX) : warmTypes);
+
   // Whether the models' warm-up has nothing left: every type named made and compiled, or without a model to warm.
   function warmFinished() {
     if (typeof models?.status !== 'function') return true;
-    return warmTypes.every(code => warmSteps().every(([level, tier]) => warmDone.has(`${code}:${level}:${tier}`)
+    return warmSteps().every(([level, tier]) => warmTypesAt(level).every(code => warmDone.has(`${code}:${level}:${tier}`)
       || ['none', 'failed'].includes(models.status(code, level))));
   }
 
@@ -1669,7 +1675,7 @@ export function createAircraft3dLayer({
   // The level of a loaded model of the detailed aircraft's type that can draw it now (its programs ready, or one of
   // the two models held already at that level), or null.
   function usableLevel(detail, level) {
-    const loaded = models !== null && typeof detail.code === 'string' ? models.get(detail.code, level) : null;
+    const loaded = models !== null && typeof detail.code === 'string' ? models.get(detail.code, level, { urgent: true }) : null;
     if (loaded === null) return null;
     const holds = held => held?.level === level && held.code === detail.code;
     return holds(detailHeld) || holds(detailSpare) || l2Ready(loaded, detail) ? level : null;

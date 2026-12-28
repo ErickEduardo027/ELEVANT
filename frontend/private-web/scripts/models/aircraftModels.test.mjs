@@ -503,6 +503,43 @@ describe('vendored aircraft models (contract v2)', () => {
   });
 
   // PR 5 (the lab review of 21 December): the 737 MAX 9's light XMLs put its wingtip lights 0.6 to 1.1 m off the wing.
+  // 27 December 2026: the traffic's level of the A320 family had a black patch round its tail (large triangles of skin
+  // that took the class of a joint) and the A321 lacked its left sharklet; no other check looked at L1's shape.
+  it('keeps in L1 the wingtips of the hero, and no more dark surface in sight than it', () => {
+    const pairs = types.filter(([, entry]) => entry.files.l2)
+      .map(([icao]) => ['l2', 'l1'].map(level => levels.find(l => l.icao === icao && l.level === level)));
+    expect(pairs.length).toBeGreaterThan(25);
+    const darkInSight = l => {
+      const all = vertices(l);
+      let area = 0;
+      let base = 0;
+      for (const primitive of l.json.meshes[0].primitives) {
+        const indices = readAccessor(l.json, l.bin, primitive.indices);
+        for (let t = 0; t < indices.length; t += 3) {
+          const [a, b, c] = [0, 1, 2].map(k => all[base + indices[t + k]]);
+          if (a.part !== 0 || a.surface !== SURFACE.dark || Math.max(a.ao, b.ao, c.ao) < 40) continue;
+          const u = b.p.map((value, k) => value - a.p[k]);
+          const v = c.p.map((value, k) => value - a.p[k]);
+          area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+        }
+        base += readAccessor(l.json, l.bin, primitive.attributes.POSITION).length / 3;
+      }
+      return area;
+    };
+    for (const [l2, l1] of pairs) {
+      const half = l2.entry.dims.spanM / 2;
+      for (const side of [-1, 1]) {
+        const tall = l => {
+          const box = boxOf(vertices(l).filter(v => v.part === 0 && v.p[0] * side > 0.93 * half));
+          return box.max[2] - box.min[2];
+        };
+        const hero = tall(l2);
+        if (hero > 0.5) expect(tall(l1) / hero, `${l2.icao} tip ${side < 0 ? 'left' : 'right'}`).toBeGreaterThan(0.85);
+      }
+      expect(darkInSight(l1), `${l2.icao} dark`).toBeLessThan(1.3 * darkInSight(l2) + 0.5);
+    }
+  });
+
   it('puts the navigation lights and strobes of the wingtips on the model\'s own wing, within 0.3 m', () => {
     for (const l of hero) {
       const points = vertices(l).map(v => v.p);

@@ -2,7 +2,7 @@
   "name": "Airbus A380-800",
   "proxy": false,
   "licence": "GPL-2.0-or-later",
-  "changeDate": "2026-12-23",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 72.72,
     "spanM": 79.45,
@@ -14,11 +14,11 @@
   "lights": 14,
   "files": {
     "l1": {
-      "file": "l1.5b4144a491f7.glb",
-      "bytes": 407792,
-      "sha256": "5b4144a491f735254d874160b23912feeb0a7f0d3857e0f406d47c08e4f8cd98",
-      "triangles": 16346,
-      "vertices": 18193
+      "file": "l1.a0fea51d3b29.glb",
+      "bytes": 474316,
+      "sha256": "a0fea51d3b294ba15a6b2fa8348a2d8856406bc1ac1e1d1e7b7380cda41e1833",
+      "triangles": 18898,
+      "vertices": 21395
     }
   },
   "sources": [

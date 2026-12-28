@@ -2,7 +2,7 @@
   "name": "Cessna 172",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-23",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 8.28,
     "spanM": 11,
@@ -14,11 +14,11 @@
   "lights": 8,
   "files": {
     "l1": {
-      "file": "l1.177f4f570ad4.glb",
-      "bytes": 384320,
-      "sha256": "177f4f570ad4272eae1db6427cf728f638025aec2aaf867e7fac30c4cc199bbd",
+      "file": "l1.1eee97a63cb7.glb",
+      "bytes": 397504,
+      "sha256": "1eee97a63cb7d850af13e6c340aa6dd14ffb5853d4041828de24f849dacca962",
       "triangles": 19992,
-      "vertices": 16352
+      "vertices": 17176
     },
     "l2": {
       "file": "l2.49f9b592bfc4.glb",

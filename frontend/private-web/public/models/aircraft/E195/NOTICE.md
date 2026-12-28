@@ -15,25 +15,25 @@ Modelo 3D del E195 (Embraer E195) para los mapas del OCC de ELEVANT (AVIAM). Es 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-20: Quitados 68 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-20: Quitados 57 triángulos repetidos de las piezas que quedan.
-- 2026-12-20: Escalado todo el modelo ×1,0218 (forma, partes y luces por igual) para que mida los 38,65 m de largo del tipo: la fuente mide 37,83 m.
-- 2026-12-20: Las luces de aterrizaje y de rodaje del tren de morro, que E195.xml deja donde está el tren de morro del E190, se llevan al del E195, con un desplazamiento de (0,00; 0,87; 0,00) m.
-- 2026-12-20: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-20: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
-- 2026-12-20: 19 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-20: 12 luces colocadas.
-- 2026-12-20: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-20: Oclusión ambiental horneada en cada vértice (rayos de 1,51 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-20: Nivel l1 simplificado a 19 989 triángulos en una sola primitiva, con un error de 1,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-20: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-27: Quitados 68 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-27: Quitados 57 triángulos repetidos de las piezas que quedan.
+- 2026-12-27: Escalado todo el modelo ×1,0218 (forma, partes y luces por igual) para que mida los 38,65 m de largo del tipo: la fuente mide 37,83 m.
+- 2026-12-27: Las luces de aterrizaje y de rodaje del tren de morro, que E195.xml deja donde está el tren de morro del E190, se llevan al del E195, con un desplazamiento de (0,00; 0,87; 0,00) m.
+- 2026-12-27: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-27: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
+- 2026-12-27: 19 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-27: 12 luces colocadas.
+- 2026-12-27: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-27: Oclusión ambiental horneada en cada vértice (rayos de 1,51 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-27: Nivel l1 simplificado a 19 989 triángulos en una sola primitiva, con un error de 1,2 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-27: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 83 en las fuentes, 83 en el modelo.
 - Triángulos de las piezas en las fuentes: 73 340.
 - `l2.14d768e3703b.glb` (l2): 73 215 triángulos, 50 039 vértices, 1 246 972 bytes.
-- `l1.6a8a58f4811a.glb` (l1): 19 989 triángulos, 16 136 vértices, 385 168 bytes.
+- `l1.3fc99909add7.glb` (l1): 19 989 triángulos, 17 045 vértices, 399 712 bytes.
 
 ## Lo que dibuja la app
 

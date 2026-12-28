@@ -2,7 +2,7 @@
   "name": "Airbus Helicopters H135 (EC135)",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-23",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 12.16,
     "spanM": 10.11,
@@ -14,11 +14,11 @@
   "lights": 7,
   "files": {
     "l1": {
-      "file": "l1.2e9cbd22a2f6.glb",
-      "bytes": 395432,
-      "sha256": "2e9cbd22a2f6715bd840996c84d326676933c66accf7c54c55d2d01f828186e0",
+      "file": "l1.2599184e5c46.glb",
+      "bytes": 398552,
+      "sha256": "2599184e5c46f084963f76066a2fca102fe2dace41e7a143b6e61eb53cf87df9",
       "triangles": 19995,
-      "vertices": 17054
+      "vertices": 17249
     },
     "l2": {
       "file": "l2.a15179a3ceb2.glb",

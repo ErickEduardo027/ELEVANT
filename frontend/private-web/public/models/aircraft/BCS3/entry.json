@@ -2,7 +2,7 @@
   "name": "Airbus A220-300",
   "proxy": false,
   "licence": "GPL-2.0-or-later",
-  "changeDate": "2026-12-21",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 38.71,
     "spanM": 35.08,
@@ -14,11 +14,11 @@
   "lights": 9,
   "files": {
     "l1": {
-      "file": "l1.210796bd5c83.glb",
-      "bytes": 403256,
-      "sha256": "210796bd5c8328f047247822bbf2647ab11c3116c6522ba2039bfd3e38814d00",
-      "triangles": 18628,
-      "vertices": 17738
+      "file": "l1.88e320a37429.glb",
+      "bytes": 435272,
+      "sha256": "88e320a374292892057f5e8d479815f304242e68bf86c9d198b30d39950ff219",
+      "triangles": 19985,
+      "vertices": 19230
     },
     "l2": {
       "file": "l2.9f8bdd032675.glb",

@@ -2,7 +2,7 @@
   "name": "Airbus A330-300",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-22",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 63.66,
     "spanM": 60.63,
@@ -14,11 +14,11 @@
   "lights": 14,
   "files": {
     "l1": {
-      "file": "l1.b3d6ed37bdaf.glb",
-      "bytes": 406060,
-      "sha256": "b3d6ed37bdaf4ab02f13ea096eae7d7ef93d441f5dd9cce830646d486f0192b9",
-      "triangles": 16893,
-      "vertices": 18114
+      "file": "l1.0ab1942b8565.glb",
+      "bytes": 477876,
+      "sha256": "0ab1942b8565c020a277b49075cfac1e0fcb81632923e7150644ee065274bc67",
+      "triangles": 19945,
+      "vertices": 21458
     },
     "l2": {
       "file": "l2.72b870ecae5f.glb",

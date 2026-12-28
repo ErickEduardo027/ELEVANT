@@ -2,7 +2,7 @@
   "name": "Airbus A319",
   "proxy": true,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 33.88,
     "spanM": 35.77,
@@ -14,11 +14,11 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.249e08fd53e5.glb",
-      "bytes": 404680,
-      "sha256": "249e08fd53e5c194b8ac90d64f818648f9437d9aa7e7f61d43158f2bea9b7868",
-      "triangles": 14692,
-      "vertices": 18668
+      "file": "l1.1920ad40f7ce.glb",
+      "bytes": 475776,
+      "sha256": "1920ad40f7ce83634083a10639a5dfe3cdcb9f6a72b5733400367572b86918b7",
+      "triangles": 16314,
+      "vertices": 22503
     },
     "l2": {
       "file": "l2.75cd71fbc390.glb",

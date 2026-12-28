@@ -2,7 +2,7 @@
   "name": "Airbus A321",
   "proxy": true,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-21",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 44.55,
     "spanM": 35.77,
@@ -14,11 +14,11 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.0e1e85ab50e4.glb",
-      "bytes": 404784,
-      "sha256": "0e1e85ab50e48fbf7eac3a581390d0401c8d4cdb323c600147081b5e0dc89824",
-      "triangles": 14700,
-      "vertices": 18665
+      "file": "l1.dc6403307191.glb",
+      "bytes": 476592,
+      "sha256": "dc64033071911b31659530f8fe3e6f51619a4c20df2a6e7051e79468b1e05678",
+      "triangles": 16326,
+      "vertices": 22543
     },
     "l2": {
       "file": "l2.1a118e3be82f.glb",

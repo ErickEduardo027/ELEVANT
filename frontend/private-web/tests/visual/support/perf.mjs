@@ -9,8 +9,8 @@ import { expect } from 'playwright/test';
 // playwright.occ.config.mjs) that still draws with SwiftShader fails. With OCC_PERF_OUT=<file.json> each result is added
 // to that file under its name, for the pull request.
 
-/** Whether this run draws on the real GPU (OCC_VISUAL_GPU=1 or high). */
-export const gpuRun = process.env.OCC_VISUAL_GPU === '1' || process.env.OCC_VISUAL_GPU === 'high';
+/** Whether this run draws on the real GPU (OCC_VISUAL_GPU=1, high or low). */
+export const gpuRun = ['1', 'high', 'low'].includes(process.env.OCC_VISUAL_GPU);
 
 /** The gates of a GPU run (the plan's goal: at least 30 frames a second, p95 of the frame time within 33 ms). */
 export const GPU_GATES = Object.freeze({ minFps: 30, maxP95Ms: 33.4 });

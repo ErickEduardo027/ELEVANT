@@ -2,12 +2,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
-  IDLE_SLICE_MS, MODELS_BASE_URL, MODEL_RETRY_MS, createGltfModels, runSliced, sceneMerger,
+  IDLE_SLICE_MS, MODELS_BASE_URL, MODEL_RETRY_MS, MODEL_RETRY_STEPS_MS, MODEL_STALL_MS, createGltfModels, runSliced, sceneMerger,
 } from './gltfModels';
 import { DETAIL_THREE_ATTRIBUTE, liveryFrameOf, modelFileName, readGlb } from './modelContract';
+import { createModelMemory } from './modelMemory';
 import { partTextureData } from './partsTexture';
 
 // Modelos 3D v2 (PR 4): the loader reads the published manifest v2 and the A320's real GLB files, as the app serves them.
@@ -130,7 +131,7 @@ describe('createGltfModels (contract v2)', () => {
     expect(parts.size).toBeGreaterThan(1);
     // Once each: the manifest (revalidated) and the GLB, under the application's own folder.
     expect(asked).toEqual([`${MODELS_BASE_URL}manifest.json`, urlOf('A320', A320_L1.file)]);
-    expect(inits[0]).toEqual({ cache: 'no-cache' });
+    expect(inits[0]).toMatchObject({ cache: 'no-cache' });
     expect(models.get('A320', 'l1')).toBe(model);
     expect(fetchResource).toHaveBeenCalledTimes(2);
     models.dispose();
@@ -344,5 +345,127 @@ describe('runSliced and sceneMerger', () => {
     await expect(runSliced(() => {
       throw new Error('no');
     }, { schedule: task => setTimeout(task, 0) })).rejects.toThrow('no');
+  });
+});
+
+describe('createGltfModels on a bad connection (27 December 2026)', () => {
+  const GLB = urlOf('A320', A320_L1.file);
+  // A server whose `answers[url]` are functions, one per read (the last one stays), with timers and `online` by hand.
+  function world(answers, options = {}) {
+    const reads = {};
+    const fetchResource = vi.fn(async (url, init) => {
+      const list = answers[url];
+      const at = reads[url] ?? 0;
+      reads[url] = at + 1;
+      return list[Math.min(at, list.length - 1)](init);
+    });
+    const timers = [];
+    const delay = (task, ms) => {
+      const timer = { task, ms, on: true };
+      timers.push(timer);
+      return () => { timer.on = false; };
+    };
+    const waits = () => timers.filter(timer => timer.on && timer.ms !== MODEL_STALL_MS);
+    const fire = timer => {
+      timer.on = false;
+      timer.task();
+    };
+    const events = new EventTarget();
+    const onLoad = vi.fn();
+    const models = createGltfModels({ three: THREE_PARTS, fetchResource, delay, events, onLoad, now: () => 0, ...options });
+    return { models, reads, timers, waits, fire, events, onLoad };
+  }
+  const manifest = () => ({ ok: true, status: 200, json: async () => clone(MANIFEST) });
+  const file = () => ({ ok: true, status: 200, arrayBuffer: async () => fileBytes('A320', A320_L1.file) });
+  const cut = () => { throw new TypeError('Failed to fetch'); };
+  const MANIFEST_URL = `${MODELS_BASE_URL}manifest.json`;
+  let warn;
+  beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  afterEach(() => warn.mockRestore());
+
+  it('tries a model again by itself after 1, 3 and 10 s, without the map asking', async () => {
+    const w = world({ [MANIFEST_URL]: [manifest], [GLB]: [cut, cut, cut, file] });
+    await w.models.ready();
+    w.models.get('A320', 'l1');
+    for (const ms of MODEL_RETRY_STEPS_MS) {
+      await until(() => w.waits().length === 1);
+      expect(w.waits()[0].ms).toBe(ms);
+      w.fire(w.waits()[0]);
+    }
+    await until(() => w.models.status('A320', 'l1') === 'ready');
+    expect(w.reads[GLB]).toBe(4);
+    expect(w.onLoad).toHaveBeenLastCalledWith({ code: 'A320', level: 'l1' });
+    w.models.dispose();
+  });
+
+  it('gives up on a download that stops and asks for the file again', async () => {
+    let signal = null;
+    const w = world({ [MANIFEST_URL]: [manifest], [GLB]: [init => {
+      signal = init.signal;
+      return new Promise(() => {});
+    }, file] });
+    await w.models.ready();
+    w.models.get('A320', 'l1');
+    await until(() => w.timers.some(timer => timer.on && timer.ms === MODEL_STALL_MS));
+    w.fire(w.timers.find(timer => timer.on && timer.ms === MODEL_STALL_MS));
+    await until(() => w.waits().length === 1);
+    expect(signal.aborted).toBe(true);
+    expect(w.models.status('A320', 'l1')).toBe('failed');
+    w.fire(w.waits()[0]);
+    await until(() => w.models.status('A320', 'l1') === 'ready');
+    w.models.dispose();
+  });
+
+  it('asks at once for what failed when the connection is back', async () => {
+    const w = world({ [MANIFEST_URL]: [cut, manifest], [GLB]: [cut, file] });
+    expect(await w.models.ready()).toBeNull();
+    w.events.dispatchEvent(new Event('online'));
+    await until(() => w.onLoad.mock.calls.some(([event]) => event.manifest === true));
+    w.models.get('A320', 'l1');
+    await until(() => w.models.status('A320', 'l1') === 'failed');
+    w.events.dispatchEvent(new Event('online'));
+    await until(() => w.models.status('A320', 'l1') === 'ready');
+    w.models.dispose();
+  });
+
+  it('reads the manifest again when a file is no longer served (a new version of the application)', async () => {
+    const gone = () => ({ ok: false, status: 404 });
+    const w = world({ [MANIFEST_URL]: [manifest], [GLB]: [gone, file] });
+    await w.models.ready();
+    w.models.get('A320', 'l1');
+    await until(() => w.waits().length === 1);
+    w.fire(w.waits()[0]);
+    await until(() => w.models.status('A320', 'l1') === 'ready');
+    expect(w.reads[MANIFEST_URL]).toBe(2);
+    w.models.dispose();
+  });
+
+  it('gives another map of the page the model at once, in a geometry of its own', async () => {
+    const memory = createModelMemory();
+    const first = world({ [MANIFEST_URL]: [manifest], [GLB]: [file] }, { memory });
+    await first.models.ready();
+    first.models.get('A320', 'l1');
+    await until(() => first.models.status('A320', 'l1') === 'ready');
+    const one = first.models.get('A320', 'l1');
+    const second = world({ [MANIFEST_URL]: [cut], [GLB]: [cut] }, { memory });
+    const other = second.models.get('A320', 'l1');
+    expect(other).toMatchObject({ code: 'A320', triangles: one.triangles, vertices: one.vertices });
+    expect(other.geometry).not.toBe(one.geometry);
+    expect(other.geometry.getAttribute('position').array).toBe(one.geometry.getAttribute('position').array);
+    expect(second.reads).toEqual({});
+    first.models.dispose();
+    expect(second.models.get('A320', 'l1')).toBe(other);
+    second.models.dispose();
+  });
+
+  it('prepares the model the person looks at without waiting for an idle moment', async () => {
+    const schedule = vi.fn();
+    const w = world({ [MANIFEST_URL]: [manifest], [GLB]: [file] }, { schedule });
+    await w.models.ready();
+    w.models.get('A320', 'l1', { urgent: true });
+    await until(() => w.models.status('A320', 'l1') === 'ready');
+    expect(w.models.status('A320', 'l1')).toBe('ready');
+    expect(schedule).not.toHaveBeenCalled();
+    w.models.dispose();
   });
 });

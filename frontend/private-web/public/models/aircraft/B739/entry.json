@@ -2,7 +2,7 @@
   "name": "Boeing 737-900",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 41.99,
     "spanM": 35.87,
@@ -14,11 +14,11 @@
   "lights": 10,
   "files": {
     "l1": {
-      "file": "l1.cfa50df5aade.glb",
-      "bytes": 408908,
-      "sha256": "cfa50df5aadec513256dc2b33bc74ff392375641b4d624838ffd868c45fe58f3",
-      "triangles": 17580,
-      "vertices": 18170
+      "file": "l1.b358f4dcda09.glb",
+      "bytes": 460704,
+      "sha256": "b358f4dcda097baefbdf94e935b7f7673ee661009548775b3aa882028a9dc6b1",
+      "triangles": 19975,
+      "vertices": 20509
     },
     "l2": {
       "file": "l2.3cd894c983ce.glb",

@@ -2,7 +2,7 @@
   "name": "Boeing 737 MAX 8",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 39.35,
     "spanM": 36.17,
@@ -14,11 +14,11 @@
   "lights": 10,
   "files": {
     "l1": {
-      "file": "l1.ac0284c7e853.glb",
-      "bytes": 409296,
-      "sha256": "ac0284c7e8535f6a3af2481cfa08e0416179b5eca34e536f1c0bf2953b685ceb",
-      "triangles": 16095,
-      "vertices": 18953
+      "file": "l1.cbb79b6bfb51.glb",
+      "bytes": 480016,
+      "sha256": "cbb79b6bfb512bda7b6baa57c0319b09f4c80a2bef81635d1a886871fc5e1de2",
+      "triangles": 17807,
+      "vertices": 22731
     },
     "l2": {
       "file": "l2.b921de2cf9de.glb",
