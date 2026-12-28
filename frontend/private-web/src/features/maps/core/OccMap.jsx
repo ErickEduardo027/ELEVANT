@@ -842,8 +842,8 @@ function standOutOfRoom(engine, polygon, room) {
  *   further out stays on screen, and the limits of `mapOptions` come back when following ends (after the camera's
  *   flight back, if there is one). Without it follow mode keeps the limits the map has.
  * - `aircraft3d` (read at start): `{ governor }` false switches the 3D governor off (the map lab), and `{ liveries }`
- *   (M9, Mapa de posiciones) dresses the 3D aircraft in their airlines' liveries and draws the other traffic on the
- *   ground near the airfield in 3D too (core/aircraft3d.js: createAircraft3dController).
+ *   (M9, Mapa de posiciones) dresses the 3D aircraft in their airlines' liveries (core/aircraft3d.js:
+ *   createAircraft3dController).
  * - `projection` (M8, read once, at start): 'mercator' (the default, Panorama and Mapa de posiciones) or 'globe'
  *   (Monitoreo): the style then carries the globe and its atmosphere (style/occStyle.js, never a setStyle), and the map
  *   can show the world view, «0 Mundo», before the four (`views`, the key 0, `view=world`); a map in Mercator reads

@@ -16,14 +16,15 @@ const KIND_LABELS = Object.freeze({
 });
 
 // PR M5: in 3D, up close, an AVIAM aircraft wears its airline's livery and other traffic keeps its plain colour
-// (aircraft/instancePlan.js: liveries); other traffic on the ground stays 2D.
+// (aircraft/instancePlan.js: liveries), in the air and, since 28 December 2026, on the ground near the field.
 const KIND_3D_HINTS = Object.freeze({
   aviamArrival: 'legend.traffic.aviam3dHint',
   aviamDeparture: 'legend.traffic.aviam3dHint',
   other: 'legend.traffic.other3dHint',
+  otherGround: 'legend.traffic.other3dHint',
 });
 // Integration of M5 with M9: with the map's liveries (Mapa de posiciones, OccMap aircraft3d={{ liveries: true }}) every
-// aircraft wears its airline's livery, and other traffic on the ground near the field is drawn in 3D too.
+// aircraft wears its airline's livery.
 const KIND_3D_LIVERY_HINTS = Object.freeze({
   aviamArrival: 'legend.traffic.aviam3dHint',
   aviamDeparture: 'legend.traffic.aviam3dHint',

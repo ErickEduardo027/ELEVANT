@@ -624,9 +624,10 @@ function observeLongTasks(onTask) {
  * map's render clock (the sun is read at it), `onChange()` hears every change of what the 3D draws or says (OccMap then
  * writes its traffic again and shows the notice), `governor` false switches the governor off (the map lab), and
  * `load`, `now` and `webgl` (whether the browser has WebGL2) are for tests. `liveries` (M9, Mapa de posiciones): every
- * aircraft the 3D draws wears its airline's livery (aircraft/instancePlan.js: liveryInstanceColours), and other traffic
- * on the ground within GROUND_TRAFFIC_3D_RADIUS_M of the ARP is drawn in 3D too while the governor is at full quality
- * (its first step down, the lighter scene, gives it back to 2D).
+ * aircraft the 3D draws wears its airline's livery (aircraft/instancePlan.js: liveryInstanceColours). On every map
+ * (28 December 2026; before, only with the liveries) other traffic on the ground within GROUND_TRAFFIC_3D_RADIUS_M of
+ * the ARP is drawn in 3D too while the governor is at full quality (its first step down, the lighter scene, gives it
+ * back to 2D).
  *
  * - `setEnabled(on)`: the 3D mode; off removes the layer (and its renderer) from the map;
  * - `plan({ aircraft, parked, zoom, minZoom, selectedId, followedId })`: the aircraft of a write of the traffic; plans
@@ -895,8 +896,8 @@ export function createAircraft3dController({
       return;
     }
     applyLevel(governor.level);
-    // M9: the ground traffic's 3D follows the full quality; after this frame the map writes its traffic again.
-    if (liveries === true && (before === 0) !== (governor.level === 0)) Promise.resolve().then(changed);
+    // The ground traffic's 3D follows the full quality; after this frame the map writes its traffic again.
+    if ((before === 0) !== (governor.level === 0)) Promise.resolve().then(changed);
   }
 
   function createLayer() {
@@ -1128,7 +1129,7 @@ export function createAircraft3dController({
       ? planInstances(items, animation.parked, { zoom: animation.zoom, minZoom: animation.minZoom, originLngLat,
         fieldElevationM, selectedId: animation.selectedId, colors, attitudes: frameEased,
         excludeId: detail?.id ?? null, radiusNm: Infinity, livery: liveries === true,
-        groundRadiusM: liveries === true && governor.level === 0 ? GROUND_TRAFFIC_3D_RADIUS_M : 0 })
+        groundRadiusM: governor.level === 0 ? GROUND_TRAFFIC_3D_RADIUS_M : 0 })
       : new Map();
     const modelIds = new Set();
     for (const entry of models.values()) for (const id of entry.ids) if (id !== null) modelIds.add(id);
@@ -1245,7 +1246,7 @@ export function createAircraft3dController({
       const plan = enabled && status !== 'paused'
         ? planInstances(aircraft, parked, { zoom, minZoom, originLngLat, fieldElevationM, selectedId, colors,
           attitudes: eased, excludeId: detail?.id ?? null, livery: liveries === true,
-          groundRadiusM: liveries === true && governor.level === 0 ? GROUND_TRAFFIC_3D_RADIUS_M : 0 })
+          groundRadiusM: governor.level === 0 ? GROUND_TRAFFIC_3D_RADIUS_M : 0 })
         : new Map();
       revision += 1;
       current = { revision, plan, detail, warm };

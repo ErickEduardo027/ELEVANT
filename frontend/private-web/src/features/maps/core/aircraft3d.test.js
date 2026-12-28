@@ -499,7 +499,8 @@ describe('createAircraft3dController', () => {
       .toEqual(Float32Array.from(liveryInstanceColours({ airlineIcao: 'CMP' }).tail));
   });
 
-  it('without liveries other traffic on the ground stays 2D and the aircraft keep their monochrome colours', async () => {
+  // 28 December 2026: Panorama and Monitoreo draw the ground traffic in 3D as Mapa de posiciones does.
+  it('without liveries the ground traffic near the field is in 3D too, and the aircraft keep their monochrome colours', async () => {
     const { controller, made, settle } = world();
     const [lon, lat] = near(1_200, 300);
     const taxiing = other('def456', { lon, lat, onGround: true, altM: null, callsign: 'AAL1234' });
@@ -507,9 +508,14 @@ describe('createAircraft3dController', () => {
     controller.plan({ aircraft: [aviam('f:k-1', { callsign: 'CMP893' }), taxiing], ...AT_RAMP });
     await settle();
     expect([...controller.plan({ aircraft: [aviam('f:k-1', { callsign: 'CMP893' }), taxiing], ...AT_RAMP })])
-      .toEqual(['f:k-1']);
-    const entry = made[0].options.getInstances().plan.get('A320');
-    expect(entry.zoneColors.tail.slice(0, 3)).toEqual(entry.colors.slice(0, 3));
+      .toEqual(['f:k-1', 'h:def456']);
+    const { plan } = made[0].options.getInstances();
+    for (const entry of [plan.get('A320'), plan.get('B738')]) {
+      expect(entry.zoneColors.tail.slice(0, 3)).toEqual(entry.colors.slice(0, 3));
+    }
+    // One parked at another field, out of the radius, stays 2D.
+    const [farLon, farLat] = near(GROUND_TRAFFIC_3D_RADIUS_M + 500, 300);
+    expect([...controller.plan({ aircraft: [{ ...taxiing, lon: farLon, lat: farLat }], ...AT_RAMP })]).toEqual([]);
   });
 
   it('a still camera whose renders follow the writes of the traffic keeps full quality on a fast GPU (PR M2)', async () => {
@@ -918,10 +924,11 @@ describe('the animated traffic (PR M2)', () => {
     controller.plan({ aircraft, ...AT_RAMP, animation: { keyframes } });
     at(500);
     const { plan, sprites } = made[0].options.getInstances();
-    // The B738 30 NM out is a model too (no 6 NM circle); other traffic on the ground stays a sprite (contracts 2.4).
-    expect(plan.get('B738').ids).toEqual(['h:abc123', null]);
+    // The B738 30 NM out is a model too (no 6 NM circle); so is other traffic on the ground near the
+    // field (28 December 2026).
+    expect(plan.get('B738').ids).toEqual(['h:abc123', 'h:def456', null, null]);
     expect(plan.get('A320').ids).toEqual(['f:k-1', null]);
-    expect([...sprites.ids]).toEqual(['h:def456']);
+    expect([...sprites.ids]).toEqual([]);
     const [x, y] = frame.toLocal([ahead[1].lon, ahead[1].lat]);
     expect(plan.get('B738').matrices[12]).toBeCloseTo(x, 0);
     expect(plan.get('B738').matrices[13]).toBeCloseTo(y, 0);

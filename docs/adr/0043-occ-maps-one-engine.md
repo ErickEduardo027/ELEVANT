@@ -2796,3 +2796,11 @@ Las mediciones de las PR anteriores se hicieron en la RTX, donde nada de esto se
 6. **Luz de la noche** (`NIGHT_LIGHT`). Hemisferio de 1,7 con cielo `--occ-line-strong` y suelo `--occ-line` (1,4, `--occ-line` y `--occ-nav`). **Reemplaza** «conservar de noche el aspecto anterior a la PR 2»: la prueba exige ahora que Lambert y PBR se parezcan (CIEDE2000 < 6).
 
 **Costo.** Seis llamadas de dibujo más con el avión seguido, una más por tipo en L1 y dos más por tipo procedural. En la Intel UHD, 2327 × 1105, build de producción y una corrida por caso, siguiendo un avión de los 10 a los 35 s: 69 cuadros por segundo en la rampa y 80 en crucero, contra 68 y 80 sin este cambio.
+
+## Actualización (28 de diciembre de 2026). El tráfico ajeno en tierra, en 3D en todos los mapas
+
+**Contexto.** Desde M9, el tráfico que no es de AVIAM y está en tierra solo se dibujaba en 3D en el Mapa de posiciones. En Panorama y Monitoreo de vuelos era un símbolo plano aunque se acercara la cámara, y el dueño lo veía como un avión sin modelo. Pidió dibujarlo en 3D también ahí.
+
+**Decisión.** `core/aircraft3d.js` pasa `GROUND_TRAFFIC_3D_RADIUS_M` (4 km del ARP) en todos los mapas, sin depender de `liveries`. **Reemplaza** la parte de M9 que lo reservaba al Mapa de posiciones. No cambian los colores: en Panorama y Monitoreo ese tráfico va en gris y sin librea, y la leyenda lo dice («En 3D, sin librea»). Como antes, el primer paso del gobernador lo devuelve a 2D.
+
+**Costo.** En la Intel UHD, build de producción, 1920 × 1000, vista «Rampa» con el cielo denso de la suite: 144 cuadros por segundo y p95 de 7 ms en las dos pantallas, igual que sin el cambio, con un solo avión ajeno en tierra. Con 25, y el mapa arrastrándose, las medianas son de unos 132 cuadros por segundo en Panorama y 139 en Monitoreo (16 corridas), contra 133 y 143 en una serie sin el cambio y 143 y 144 en otra. En algunas corridas, también en Development, la ventana de prueba cae a un cuadro por segundo con la página viva: se atribuye a Chrome, que frena las ventanas que cree tapadas (sin confirmar).

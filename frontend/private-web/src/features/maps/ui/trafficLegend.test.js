@@ -40,12 +40,12 @@ describe('traffic legend entries', () => {
       ['aviamArrival', 'En 3D, de cerca, con la librea de su aerolínea'],
       ['aviamDeparture', 'En 3D, de cerca, con la librea de su aerolínea'],
       ['other', 'En 3D, sin librea'],
-      // MON-04: the dot at world scale is never 3D, and other traffic on the ground stays 2D.
+      // MON-04: the dot at world scale is never 3D. The ground traffic is, on every map (28 December 2026).
       ['otherWorld', null],
-      ['otherGround', null],
+      ['otherGround', 'En 3D, sin librea'],
     ]);
     expect(hints({ models3d: true, language: 'en' }).map(([, hint]) => hint)).toEqual([
-      'In 3D, up close, in its airline livery', 'In 3D, up close, in its airline livery', 'In 3D, without a livery', null, null,
+      'In 3D, up close, in its airline livery', 'In 3D, up close, in its airline livery', 'In 3D, without a livery', null, 'In 3D, without a livery',
     ]);
     // In 2D no kind has a hint.
     expect(hints({}).map(([, hint]) => hint)).toEqual([null, null, null, null, null]);
