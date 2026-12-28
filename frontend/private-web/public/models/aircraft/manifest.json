@@ -1,7 +1,7 @@
 {
   "aircraft": {
     "A20N": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.24,
         "lengthM": 37.61,
@@ -9,11 +9,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 409504,
-          "file": "l1.c004c1d6c16a.glb",
-          "sha256": "c004c1d6c16af745b79db042db2820917031bacd118bf6021ef1424ab36f6449",
-          "triangles": 15135,
-          "vertices": 18706
+          "bytes": 481400,
+          "file": "l1.8dfc17dbf75c.glb",
+          "sha256": "8dfc17dbf75c2775faa6180c952400d3d03c699e8090a212182b582f80372113",
+          "triangles": 16701,
+          "vertices": 22612
         },
         "l2": {
           "bytes": 2662288,
@@ -75,7 +75,7 @@
       "spinParts": 2
     },
     "A21N": {
-      "changeDate": "2026-12-21",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.24,
         "lengthM": 44.55,
@@ -83,11 +83,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 409856,
-          "file": "l1.b4a98647253d.glb",
-          "sha256": "b4a98647253d48e0b0ececfb36c275a147356e7df277c5dc0b9a1ab6aec290b9",
-          "triangles": 15091,
-          "vertices": 18725
+          "bytes": 481668,
+          "file": "l1.5b694db22d6a.glb",
+          "sha256": "5b694db22d6a2f1d642dbfc900446c7d90cddd953ffcac9075182c3becbebd83",
+          "triangles": 16676,
+          "vertices": 22619
         },
         "l2": {
           "bytes": 2662664,
@@ -149,7 +149,7 @@
       "spinParts": 2
     },
     "A319": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.24,
         "lengthM": 33.88,
@@ -157,11 +157,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 404680,
-          "file": "l1.249e08fd53e5.glb",
-          "sha256": "249e08fd53e5c194b8ac90d64f818648f9437d9aa7e7f61d43158f2bea9b7868",
-          "triangles": 14692,
-          "vertices": 18668
+          "bytes": 475776,
+          "file": "l1.1920ad40f7ce.glb",
+          "sha256": "1920ad40f7ce83634083a10639a5dfe3cdcb9f6a72b5733400367572b86918b7",
+          "triangles": 16314,
+          "vertices": 22503
         },
         "l2": {
           "bytes": 2554424,
@@ -223,7 +223,7 @@
       "spinParts": 2
     },
     "A320": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.24,
         "lengthM": 37.61,
@@ -231,11 +231,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 404512,
-          "file": "l1.9f6e4be585f0.glb",
-          "sha256": "9f6e4be585f07657723afd32666383d7814cd909647fb236c7763982f266697b",
-          "triangles": 14691,
-          "vertices": 18657
+          "bytes": 477984,
+          "file": "l1.392e05061eb5.glb",
+          "sha256": "392e05061eb50b288a53810c5c7e0dc57c395976be76e1c44a042f0972a50ded",
+          "triangles": 16413,
+          "vertices": 22603
         },
         "l2": {
           "bytes": 2553508,
@@ -297,7 +297,7 @@
       "spinParts": 2
     },
     "A321": {
-      "changeDate": "2026-12-21",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.24,
         "lengthM": 44.55,
@@ -305,11 +305,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 404784,
-          "file": "l1.0e1e85ab50e4.glb",
-          "sha256": "0e1e85ab50e48fbf7eac3a581390d0401c8d4cdb323c600147081b5e0dc89824",
-          "triangles": 14700,
-          "vertices": 18665
+          "bytes": 476592,
+          "file": "l1.dc6403307191.glb",
+          "sha256": "dc64033071911b31659530f8fe3e6f51619a4c20df2a6e7051e79468b1e05678",
+          "triangles": 16326,
+          "vertices": 22543
         },
         "l2": {
           "bytes": 2553412,
@@ -371,7 +371,7 @@
       "spinParts": 2
     },
     "A332": {
-      "changeDate": "2026-12-22",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 17.54,
         "lengthM": 58.82,
@@ -379,11 +379,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 406060,
-          "file": "l1.c0aea13eb98c.glb",
-          "sha256": "c0aea13eb98c349d9ccb7ee7ee83b4a4454bcd34d4db1f39d1cc6c17276f3d33",
-          "triangles": 16855,
-          "vertices": 18127
+          "bytes": 478280,
+          "file": "l1.dad908b4082c.glb",
+          "sha256": "dad908b4082c9c0a4ddb5c9578b8c0a279700a354f89e3a1422633c98cf82d16",
+          "triangles": 19969,
+          "vertices": 21473
         },
         "l2": {
           "bytes": 715808,
@@ -460,7 +460,7 @@
       "spinParts": 2
     },
     "A333": {
-      "changeDate": "2026-12-22",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 16.95,
         "lengthM": 63.66,
@@ -468,11 +468,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 406060,
-          "file": "l1.b3d6ed37bdaf.glb",
-          "sha256": "b3d6ed37bdaf4ab02f13ea096eae7d7ef93d441f5dd9cce830646d486f0192b9",
-          "triangles": 16893,
-          "vertices": 18114
+          "bytes": 477876,
+          "file": "l1.0ab1942b8565.glb",
+          "sha256": "0ab1942b8565c020a277b49075cfac1e0fcb81632923e7150644ee065274bc67",
+          "triangles": 19945,
+          "vertices": 21458
         },
         "l2": {
           "bytes": 720344,
@@ -549,7 +549,7 @@
       "spinParts": 2
     },
     "A339": {
-      "changeDate": "2026-12-22",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 16.95,
         "lengthM": 63.66,
@@ -557,11 +557,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 406920,
-          "file": "l1.22fde5f662c0.glb",
-          "sha256": "22fde5f662c0cdd6593ff1d84619ccd543b1a0db5a3fece09c8e59e323048427",
-          "triangles": 17040,
-          "vertices": 18118
+          "bytes": 474172,
+          "file": "l1.2bcd85032c13.glb",
+          "sha256": "2bcd85032c134006e90047be47b51354531e86d9022f273850397ba65186f007",
+          "triangles": 19963,
+          "vertices": 21225
         },
         "l2": {
           "bytes": 738540,
@@ -672,7 +672,7 @@
       "spinParts": 2
     },
     "A359": {
-      "changeDate": "2026-12-22",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 17.77,
         "lengthM": 67.02,
@@ -680,11 +680,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 404176,
-          "file": "l1.3948d80800b7.glb",
-          "sha256": "3948d80800b74b5bf1441aba3afc5056ffa4926abb5f6f6e170e71500e2417ad",
-          "triangles": 16959,
-          "vertices": 17931
+          "bytes": 474012,
+          "file": "l1.68eeed12aff7.glb",
+          "sha256": "68eeed12aff7953f708b7e0321721214da3f8e779fa614259c2cea566cf526a9",
+          "triangles": 19275,
+          "vertices": 21428
         },
         "l2": {
           "bytes": 1558444,
@@ -740,7 +740,7 @@
       "spinParts": 2
     },
     "A388": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 24.07,
         "lengthM": 72.72,
@@ -748,11 +748,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 407792,
-          "file": "l1.5b4144a491f7.glb",
-          "sha256": "5b4144a491f735254d874160b23912feeb0a7f0d3857e0f406d47c08e4f8cd98",
-          "triangles": 16346,
-          "vertices": 18193
+          "bytes": 474316,
+          "file": "l1.a0fea51d3b29.glb",
+          "sha256": "a0fea51d3b294ba15a6b2fa8348a2d8856406bc1ac1e1d1e7b7380cda41e1833",
+          "triangles": 18898,
+          "vertices": 21395
         }
       },
       "gear": "model",
@@ -813,7 +813,7 @@
       "spinParts": 4
     },
     "AS50": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 3.33,
         "lengthM": 12.94,
@@ -821,11 +821,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 404700,
-          "file": "l1.0b15c3dc99b3.glb",
-          "sha256": "0b15c3dc99b3ca145527ac38ee0b40bf2251ce10a812060245fe9ab3ba1c5ae7",
-          "triangles": 14740,
-          "vertices": 19625
+          "bytes": 472260,
+          "file": "l1.129164132ad3.glb",
+          "sha256": "129164132ad3e3d7ef7e2ec27ca41ae76ccb9deb79c55dd136c4a5784111edc5",
+          "triangles": 16936,
+          "vertices": 23024
         },
         "l2": {
           "bytes": 942736,
@@ -875,7 +875,7 @@
       "spinParts": 2
     },
     "AT76": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 7.44,
         "lengthM": 27.17,
@@ -883,11 +883,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 403136,
-          "file": "l1.35c5f56f1968.glb",
-          "sha256": "35c5f56f19685ea9e98c03c884fc95f390fda6c6793c6ce6c7f7a3cd493a98fa",
-          "triangles": 19541,
-          "vertices": 17495
+          "bytes": 422028,
+          "file": "l1.7da1d145d669.glb",
+          "sha256": "7da1d145d6697a28dcf213fff73f452511ba381d233e3166c26cb0e25a19c38c",
+          "triangles": 19991,
+          "vertices": 18507
         },
         "l2": {
           "bytes": 632756,
@@ -931,7 +931,7 @@
       "spinParts": 2
     },
     "B350": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 4.63,
         "lengthM": 14.22,
@@ -939,11 +939,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 367980,
-          "file": "l1.3eed8537bb39.glb",
-          "sha256": "3eed8537bb39d68638ba29f9cb69ab047ebf806a19175c36f042ed4ba182aaa4",
+          "bytes": 388268,
+          "file": "l1.e42f41d11f58.glb",
+          "sha256": "e42f41d11f585b7e8a09fc49e357d7d6a7930b49a4b2f9e6d883538719a96216",
           "triangles": 19975,
-          "vertices": 15236
+          "vertices": 16504
         },
         "l2": {
           "bytes": 876252,
@@ -989,7 +989,7 @@
       "spinParts": 2
     },
     "B38M": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.88,
         "lengthM": 39.35,
@@ -997,11 +997,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 409296,
-          "file": "l1.ac0284c7e853.glb",
-          "sha256": "ac0284c7e8535f6a3af2481cfa08e0416179b5eca34e536f1c0bf2953b685ceb",
-          "triangles": 16095,
-          "vertices": 18953
+          "bytes": 480016,
+          "file": "l1.cbb79b6bfb51.glb",
+          "sha256": "cbb79b6bfb512bda7b6baa57c0319b09f4c80a2bef81635d1a886871fc5e1de2",
+          "triangles": 17807,
+          "vertices": 22731
         },
         "l2": {
           "bytes": 1276320,
@@ -1043,7 +1043,7 @@
       "spinParts": 2
     },
     "B39M": {
-      "changeDate": "2026-12-21",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.87,
         "lengthM": 42.16,
@@ -1051,11 +1051,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 405464,
-          "file": "l1.104c2ac38586.glb",
-          "sha256": "104c2ac385863c000a3313ce0d67d5358a77bf4adbfe41cf5323d45755ba9c8e",
-          "triangles": 14683,
-          "vertices": 18955
+          "bytes": 480748,
+          "file": "l1.0e9b932afbe4.glb",
+          "sha256": "0e9b932afbe452d9fa35771cd61786dbcc1369b3242cb6f4ab09735e85ac454c",
+          "triangles": 16929,
+          "vertices": 22819
         },
         "l2": {
           "bytes": 1080208,
@@ -1114,7 +1114,7 @@
       "spinParts": 2
     },
     "B737": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.89,
         "lengthM": 33.63,
@@ -1122,11 +1122,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 409352,
-          "file": "l1.8c94401d8ec5.glb",
-          "sha256": "8c94401d8ec5f34d7308b47c92f05a283e265830d37117f0142c487cce71b917",
-          "triangles": 17621,
-          "vertices": 18184
+          "bytes": 462312,
+          "file": "l1.40ebd16a5179.glb",
+          "sha256": "40ebd16a5179b09fad7b346583c299072001eb9a92de4501ec6a7f85bd6c4179",
+          "triangles": 19973,
+          "vertices": 20612
         },
         "l2": {
           "bytes": 1450212,
@@ -1197,7 +1197,7 @@
       "spinParts": 2
     },
     "B738": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.89,
         "lengthM": 39.42,
@@ -1205,11 +1205,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 409276,
-          "file": "l1.26be0ddaa852.glb",
-          "sha256": "26be0ddaa85265adb554d2b923e20f84213e8b91ce89f402b70484131b0e24d2",
-          "triangles": 17614,
-          "vertices": 18172
+          "bytes": 462312,
+          "file": "l1.a40cb6326310.glb",
+          "sha256": "a40cb632631069a22ad2be1617d89cf88f6dd815d2571db82abe3f01ebb89e8c",
+          "triangles": 19976,
+          "vertices": 20601
         },
         "l2": {
           "bytes": 1455736,
@@ -1280,7 +1280,7 @@
       "spinParts": 2
     },
     "B739": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 12.89,
         "lengthM": 41.99,
@@ -1288,11 +1288,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 408908,
-          "file": "l1.cfa50df5aade.glb",
-          "sha256": "cfa50df5aadec513256dc2b33bc74ff392375641b4d624838ffd868c45fe58f3",
-          "triangles": 17580,
-          "vertices": 18170
+          "bytes": 460704,
+          "file": "l1.b358f4dcda09.glb",
+          "sha256": "b358f4dcda097baefbdf94e935b7f7673ee661009548775b3aa882028a9dc6b1",
+          "triangles": 19975,
+          "vertices": 20509
         },
         "l2": {
           "bytes": 1424764,
@@ -1370,7 +1370,7 @@
       "spinParts": 2
     },
     "B744": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 19.44,
         "lengthM": 70.66,
@@ -1378,11 +1378,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 408164,
-          "file": "l1.0b424c90d89c.glb",
-          "sha256": "0b424c90d89cdcd94a81ed4b0ae297c17eb7216ab939f75539d0c86dc0c55170",
+          "bytes": 409204,
+          "file": "l1.4e7b8b239e60.glb",
+          "sha256": "4e7b8b239e604832c288c45afc4a267dd636821f38442fa0c01a69d7d5f0a22f",
           "triangles": 19993,
-          "vertices": 17014
+          "vertices": 17079
         },
         "l2": {
           "bytes": 478356,
@@ -1429,7 +1429,7 @@
       "spinParts": 4
     },
     "B752": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 13.47,
         "lengthM": 47.24,
@@ -1437,11 +1437,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 403216,
-          "file": "l1.82582b803463.glb",
-          "sha256": "82582b803463394b10893ff9dd37b394b83ed578cd89035248cb45db0c000491",
-          "triangles": 15820,
-          "vertices": 18206
+          "bytes": 480096,
+          "file": "l1.47aa4d539c4b.glb",
+          "sha256": "47aa4d539c4b728af4e4909251dcce60cb2192b8f06dce067ad56d900ca701ea",
+          "triangles": 17973,
+          "vertices": 22203
         },
         "l2": {
           "bytes": 2164280,
@@ -1488,7 +1488,7 @@
       "spinParts": 4
     },
     "B772": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 17.77,
         "lengthM": 63.73,
@@ -1496,11 +1496,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 411260,
-          "file": "l1.3748866e8e55.glb",
-          "sha256": "3748866e8e55ea306ebcfcc5b7484bb3fbbb231912d75fdf3edabc534e6bbafc",
-          "triangles": 16399,
-          "vertices": 18270
+          "bytes": 482492,
+          "file": "l1.b75657e72c35.glb",
+          "sha256": "b75657e72c35ad29c37f95a8ba638e80b118be376497e5ff874cdcc44c71b74e",
+          "triangles": 17495,
+          "vertices": 22311
         },
         "l2": {
           "bytes": 2827696,
@@ -1543,7 +1543,7 @@
       "spinParts": 4
     },
     "B77W": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 17.75,
         "lengthM": 73.86,
@@ -1551,11 +1551,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 409796,
-          "file": "l1.4b2fc437ba88.glb",
-          "sha256": "4b2fc437ba883645a826a96bb592ce3038e972589d364adc880d02974d31b813",
-          "triangles": 16358,
-          "vertices": 18202
+          "bytes": 476676,
+          "file": "l1.c8b6739e9371.glb",
+          "sha256": "c8b6739e937163d2b153e5456f0c55202be46b0dedd8e8fa40002e4e2db2cffa",
+          "triangles": 17294,
+          "vertices": 22031
         },
         "l2": {
           "bytes": 2827212,
@@ -1598,7 +1598,7 @@
       "spinParts": 4
     },
     "B788": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 17.03,
         "lengthM": 56.97,
@@ -1606,11 +1606,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 405744,
-          "file": "l1.60aefb56355d.glb",
-          "sha256": "60aefb56355de27f7d95d06709e6896013118613603a7691db1c7aee2737b5f7",
-          "triangles": 18281,
-          "vertices": 17712
+          "bytes": 460308,
+          "file": "l1.75da0d0be984.glb",
+          "sha256": "75da0d0be9849dfe0abe411b856077fe54d4f1f9e95583838c32a3e3b0051782",
+          "triangles": 19970,
+          "vertices": 20489
         },
         "l2": {
           "bytes": 2598184,
@@ -1676,7 +1676,7 @@
       "spinParts": 2
     },
     "B789": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 17.03,
         "lengthM": 62.75,
@@ -1684,11 +1684,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 405864,
-          "file": "l1.9bd0ca726360.glb",
-          "sha256": "9bd0ca7263604fe7860179058936c9bb16c9f9b58a0fefe30fff299f51dd3b2c",
-          "triangles": 18274,
-          "vertices": 17722
+          "bytes": 462348,
+          "file": "l1.99cf3f674764.glb",
+          "sha256": "99cf3f67476406f4b3a6fbe7ecbfa508d874ba59ccc3f29169288792cf560c24",
+          "triangles": 19981,
+          "vertices": 20612
         },
         "l2": {
           "bytes": 2610560,
@@ -1754,7 +1754,7 @@
       "spinParts": 2
     },
     "BCS3": {
-      "changeDate": "2026-12-21",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 11.76,
         "lengthM": 38.71,
@@ -1762,11 +1762,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 403256,
-          "file": "l1.210796bd5c83.glb",
-          "sha256": "210796bd5c8328f047247822bbf2647ab11c3116c6522ba2039bfd3e38814d00",
-          "triangles": 18628,
-          "vertices": 17738
+          "bytes": 435272,
+          "file": "l1.88e320a37429.glb",
+          "sha256": "88e320a374292892057f5e8d479815f304242e68bf86c9d198b30d39950ff219",
+          "triangles": 19985,
+          "vertices": 19230
         },
         "l2": {
           "bytes": 705700,
@@ -1816,7 +1816,7 @@
       "spinParts": 2
     },
     "C172": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 2.71,
         "lengthM": 8.28,
@@ -1824,11 +1824,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 384320,
-          "file": "l1.177f4f570ad4.glb",
-          "sha256": "177f4f570ad4272eae1db6427cf728f638025aec2aaf867e7fac30c4cc199bbd",
+          "bytes": 397504,
+          "file": "l1.1eee97a63cb7.glb",
+          "sha256": "1eee97a63cb7d850af13e6c340aa6dd14ffb5853d4041828de24f849dacca962",
           "triangles": 19992,
-          "vertices": 16352
+          "vertices": 17176
         },
         "l2": {
           "bytes": 575564,
@@ -1878,7 +1878,7 @@
       "spinParts": 1
     },
     "CRJ9": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 7.05,
         "lengthM": 36.2,
@@ -1886,11 +1886,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 403412,
-          "file": "l1.40a0e70dae74.glb",
-          "sha256": "40a0e70dae7449c4c741b9426a8f584daba9ce96f9ac90f56addf16b840f3e3d",
-          "triangles": 18844,
-          "vertices": 17523
+          "bytes": 435400,
+          "file": "l1.4d9581907238.glb",
+          "sha256": "4d9581907238a82077ea09cc6f9190c0d95c937cbe361bb97cad2f27cef675c2",
+          "triangles": 19983,
+          "vertices": 19095
         },
         "l2": {
           "bytes": 720920,
@@ -2012,7 +2012,7 @@
       "spinParts": 2
     },
     "E190": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 10.88,
         "lengthM": 36.24,
@@ -2020,11 +2020,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 384664,
-          "file": "l1.082308128acc.glb",
-          "sha256": "082308128acc0698013dd90997fa0f89266eb0d10c5288b00a70943e6f9c3331",
+          "bytes": 398568,
+          "file": "l1.1cb84d91c69e.glb",
+          "sha256": "1cb84d91c69e63fa579c008f0a0f9c878707624f2f5f89967aeeb0a18ccf5377",
           "triangles": 19986,
-          "vertices": 16107
+          "vertices": 16976
         },
         "l2": {
           "bytes": 1239656,
@@ -2088,7 +2088,7 @@
       "spinParts": 2
     },
     "E195": {
-      "changeDate": "2026-12-20",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 11.05,
         "lengthM": 38.65,
@@ -2096,11 +2096,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 385168,
-          "file": "l1.6a8a58f4811a.glb",
-          "sha256": "6a8a58f4811a57776e881a2b1c2d129a6e96e891876a4cd095cdf3b801d3c89f",
+          "bytes": 399712,
+          "file": "l1.3fc99909add7.glb",
+          "sha256": "3fc99909add76b1243fb04a63d56913db0398fed32679080c1e47809de55e213",
           "triangles": 19989,
-          "vertices": 16136
+          "vertices": 17045
         },
         "l2": {
           "bytes": 1246972,
@@ -2164,7 +2164,7 @@
       "spinParts": 2
     },
     "EC35": {
-      "changeDate": "2026-12-23",
+      "changeDate": "2026-12-27",
       "dims": {
         "heightM": 3.98,
         "lengthM": 12.16,
@@ -2172,11 +2172,11 @@
       },
       "files": {
         "l1": {
-          "bytes": 395432,
-          "file": "l1.2e9cbd22a2f6.glb",
-          "sha256": "2e9cbd22a2f6715bd840996c84d326676933c66accf7c54c55d2d01f828186e0",
+          "bytes": 398552,
+          "file": "l1.2599184e5c46.glb",
+          "sha256": "2599184e5c46f084963f76066a2fca102fe2dace41e7a143b6e61eb53cf87df9",
           "triangles": 19995,
-          "vertices": 17054
+          "vertices": 17249
         },
         "l2": {
           "bytes": 520508,
@@ -2285,5 +2285,5 @@
     }
   },
   "schema": 2,
-  "totalBytes": 57189432
+  "totalBytes": 58743536
 }

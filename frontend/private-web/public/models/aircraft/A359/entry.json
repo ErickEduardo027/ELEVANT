@@ -2,7 +2,7 @@
   "name": "Airbus A350-900",
   "proxy": false,
   "licence": "GPL-2.0-or-later",
-  "changeDate": "2026-12-22",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 67.02,
     "spanM": 64.75,
@@ -14,11 +14,11 @@
   "lights": 13,
   "files": {
     "l1": {
-      "file": "l1.3948d80800b7.glb",
-      "bytes": 404176,
-      "sha256": "3948d80800b74b5bf1441aba3afc5056ffa4926abb5f6f6e170e71500e2417ad",
-      "triangles": 16959,
-      "vertices": 17931
+      "file": "l1.68eeed12aff7.glb",
+      "bytes": 474012,
+      "sha256": "68eeed12aff7953f708b7e0321721214da3f8e779fa614259c2cea566cf526a9",
+      "triangles": 19275,
+      "vertices": 21428
     },
     "l2": {
       "file": "l2.5847dc0312d2.glb",

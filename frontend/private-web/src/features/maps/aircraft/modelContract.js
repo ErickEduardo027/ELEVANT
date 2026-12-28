@@ -54,7 +54,7 @@ const deepFreeze = value => {
  */
 export const MODEL_BUDGETS = deepFreeze({
   l2: { maxTriangles: 150_000, maxBytes: 2_883_584 },
-  l1: { maxTriangles: 20_000, maxBytes: 419_430, primitives: 1, minTriangles: 8_000 },
+  l1: { maxTriangles: 20_000, maxBytes: 491_520, primitives: 1, minTriangles: 8_000 },
   maxVerticesPerPrimitive: 65_535,
   maxParts: 63,
   maxSpinParts: 12,

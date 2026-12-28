@@ -2,7 +2,7 @@
   "name": "Airbus A321neo",
   "proxy": true,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-21",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 44.55,
     "spanM": 35.77,
@@ -14,11 +14,11 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.b4a98647253d.glb",
-      "bytes": 409856,
-      "sha256": "b4a98647253d48e0b0ececfb36c275a147356e7df277c5dc0b9a1ab6aec290b9",
-      "triangles": 15091,
-      "vertices": 18725
+      "file": "l1.5b694db22d6a.glb",
+      "bytes": 481668,
+      "sha256": "5b694db22d6a2f1d642dbfc900446c7d90cddd953ffcac9075182c3becbebd83",
+      "triangles": 16676,
+      "vertices": 22619
     },
     "l2": {
       "file": "l2.aafa7168e31c.glb",

@@ -2,7 +2,7 @@
   "name": "Boeing 777-200",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-23",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 63.73,
     "spanM": 60.05,
@@ -14,11 +14,11 @@
   "lights": 18,
   "files": {
     "l1": {
-      "file": "l1.3748866e8e55.glb",
-      "bytes": 411260,
-      "sha256": "3748866e8e55ea306ebcfcc5b7484bb3fbbb231912d75fdf3edabc534e6bbafc",
-      "triangles": 16399,
-      "vertices": 18270
+      "file": "l1.b75657e72c35.glb",
+      "bytes": 482492,
+      "sha256": "b75657e72c35ad29c37f95a8ba638e80b118be376497e5ff874cdcc44c71b74e",
+      "triangles": 17495,
+      "vertices": 22311
     },
     "l2": {
       "file": "l2.a434cfd5b402.glb",

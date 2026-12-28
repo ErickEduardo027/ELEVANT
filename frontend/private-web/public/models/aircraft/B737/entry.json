@@ -2,7 +2,7 @@
   "name": "Boeing 737-700",
   "proxy": true,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 33.63,
     "spanM": 35.87,
@@ -14,11 +14,11 @@
   "lights": 12,
   "files": {
     "l1": {
-      "file": "l1.8c94401d8ec5.glb",
-      "bytes": 409352,
-      "sha256": "8c94401d8ec5f34d7308b47c92f05a283e265830d37117f0142c487cce71b917",
-      "triangles": 17621,
-      "vertices": 18184
+      "file": "l1.40ebd16a5179.glb",
+      "bytes": 462312,
+      "sha256": "40ebd16a5179b09fad7b346583c299072001eb9a92de4501ec6a7f85bd6c4179",
+      "triangles": 19973,
+      "vertices": 20612
     },
     "l2": {
       "file": "l2.e90a958ce182.glb",

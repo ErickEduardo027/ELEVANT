@@ -2,7 +2,7 @@
   "name": "Beechcraft King Air 350",
   "proxy": false,
   "licence": "GPL-2.0-or-later",
-  "changeDate": "2026-12-23",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 14.22,
     "spanM": 17.65,
@@ -14,11 +14,11 @@
   "lights": 10,
   "files": {
     "l1": {
-      "file": "l1.3eed8537bb39.glb",
-      "bytes": 367980,
-      "sha256": "3eed8537bb39d68638ba29f9cb69ab047ebf806a19175c36f042ed4ba182aaa4",
+      "file": "l1.e42f41d11f58.glb",
+      "bytes": 388268,
+      "sha256": "e42f41d11f585b7e8a09fc49e357d7d6a7930b49a4b2f9e6d883538719a96216",
       "triangles": 19975,
-      "vertices": 15236
+      "vertices": 16504
     },
     "l2": {
       "file": "l2.08372a170d11.glb",

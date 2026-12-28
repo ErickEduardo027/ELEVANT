@@ -2,7 +2,7 @@
   "name": "Airbus A330-900",
   "proxy": true,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-22",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 63.66,
     "spanM": 64,
@@ -14,11 +14,11 @@
   "lights": 14,
   "files": {
     "l1": {
-      "file": "l1.22fde5f662c0.glb",
-      "bytes": 406920,
-      "sha256": "22fde5f662c0cdd6593ff1d84619ccd543b1a0db5a3fece09c8e59e323048427",
-      "triangles": 17040,
-      "vertices": 18118
+      "file": "l1.2bcd85032c13.glb",
+      "bytes": 474172,
+      "sha256": "2bcd85032c134006e90047be47b51354531e86d9022f273850397ba65186f007",
+      "triangles": 19963,
+      "vertices": 21225
     },
     "l2": {
       "file": "l2.9c2e4fef10da.glb",

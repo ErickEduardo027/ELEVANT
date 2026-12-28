@@ -24,25 +24,25 @@ Modelo 3D del A332 (Airbus A330-200) para los mapas del OCC de ELEVANT (AVIAM). 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-22: Quitadas 5 piezas excluidas por la receta (575 triángulos): fuselage (2 piezas), noseradio, pw.nacelle0_ (2 piezas).
-- 2026-12-22: Quitadas 2 piezas de menos de 4 cm (32 triángulos): fueldumpL, fueldumpR.
-- 2026-12-22: Quitados 14 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-22: Escalado todo el modelo ×1,0079 (forma, partes y luces por igual) para que mida los 58,82 m de largo del tipo: la fuente mide 58,36 m.
-- 2026-12-22: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-22: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
-- 2026-12-22: 47 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-22: 14 luces colocadas.
-- 2026-12-22: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-22: Oclusión ambiental horneada en cada vértice (rayos de 2,82 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-22: Nivel l1 simplificado a 16 855 triángulos en una sola primitiva, sin 4 piezas pequeñas (138 triángulos), con un error de 2,5 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-22: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-27: Quitadas 5 piezas excluidas por la receta (575 triángulos): fuselage (2 piezas), noseradio, pw.nacelle0_ (2 piezas).
+- 2026-12-27: Quitadas 2 piezas de menos de 4 cm (32 triángulos): fueldumpL, fueldumpR.
+- 2026-12-27: Quitados 14 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-27: Escalado todo el modelo ×1,0079 (forma, partes y luces por igual) para que mida los 58,82 m de largo del tipo: la fuente mide 58,36 m.
+- 2026-12-27: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-27: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 11 puertas de la cabina.
+- 2026-12-27: 47 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-27: 14 luces colocadas.
+- 2026-12-27: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-27: Oclusión ambiental horneada en cada vértice (rayos de 2,82 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-27: Nivel l1 simplificado a 19 969 triángulos en una sola primitiva, sin 4 piezas pequeñas (138 triángulos), con un error de 1,7 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-27: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 221 en las fuentes, 214 en el modelo.
 - Triángulos de las piezas en las fuentes: 31 697.
 - `l2.7ea8babd2a33.glb` (l2): 31 076 triángulos, 32 155 vértices, 715 808 bytes.
-- `l1.c0aea13eb98c.glb` (l1): 16 855 triángulos, 18 127 vértices, 406 060 bytes.
+- `l1.dad908b4082c.glb` (l1): 19 969 triángulos, 21 473 vértices, 478 280 bytes.
 
 ## Lo que dibuja la app
 

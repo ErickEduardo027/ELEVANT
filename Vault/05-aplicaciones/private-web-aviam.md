@@ -2785,9 +2785,10 @@ actualización del 24 de noviembre de 2026 «CN-29 a CN-31» de
   `pixelRatio` 1 y menos teselas. La
   calidad se recupera poco a poco cuando sobra margen. El panel avisa «Calidad
   3D reducida para mantener la fluidez.», con «Restaurar». En una GPU integrada
-  (Intel UHD o similar) el seguimiento arranca ya con el L1 en Lambert, luego
-  cede el `pixelRatio`, y sube si sobra; fuera del seguimiento esa GPU dibuja
-  los modelos en Lambert. El paso a Lambert (y la vuelta a PBR) espera a que
+  (Intel UHD o similar) el seguimiento arranca con el L2 en Lambert y, si no
+  alcanza la fluidez, cede el modelo al final (27 de diciembre de 2026, «La
+  carga de los modelos»); fuera del seguimiento esa GPU dibuja los modelos en
+  Lambert. El paso a Lambert (y la vuelta a PBR) espera a que
   sus programas estén compilados: ningún cuadro se detiene a compilar (Modelos
   3D v2, 16 de diciembre de 2026, rama `feat/modelos-v2-render`, sin
   desplegar; antes la GPU integrada arrancaba con el L1 y `pixelRatio` 1).
@@ -3045,9 +3046,11 @@ siguientes.
 - **Escalera de degradación de «Seguir en 3D».** Con una GPU normal el
   vigilante quita, en este orden: el L2 del avión seguido (`detail`), la
   pintura PBR (pasa a Lambert, `shading`), las sombras, el cielo, el
-  `pixelRatio` y las teselas. Con una GPU modesta: `detail`, `shading`,
-  `pixelRatio`, sombras, cielo y teselas, y arranca ya con los dos primeros
-  pasos dados. El cambio de PBR a Lambert y la vuelta esperan a que sus
+  `pixelRatio` y las teselas. Con una GPU integrada (desde el
+  27 de diciembre de 2026): `shading`, `pixelRatio`, cielo, sombras, teselas y
+  `detail`, y arranca con el primer paso dado. Con una GPU móvil o un
+  renderizador por software: `detail`, `shading`, `pixelRatio`, sombras, cielo
+  y teselas, y arranca con los dos primeros. El cambio de PBR a Lambert y la vuelta esperan a que sus
   programas estén compilados, así que ningún cuadro se detiene a compilar.
 - **Estado.** Pruebas unitarias en verde (proyección, pose completa,
   desvanecido, las dos pasadas y la reescritura cuando el sol se mueve). No
@@ -3610,7 +3613,33 @@ el esquema, el cliente compartido ni la CSP.
   donde React es más lento.
 - **Pendiente.** Las ruedas del tren de ala del A388
   cuelgan 0,5 m más en tránsito, por el amortiguador extendido de su fuente.
-  Los modelos no se han mirado en una GPU real. Nada está desplegado.
+
+### La carga de los modelos (27 de diciembre de 2026)
+
+En la rama `feat/carga-modelos-3d`, sin desplegar. El dueño veía mal los
+aviones en el VPS: su Chrome dibujaba con la Intel integrada, y ahí la app se
+quedaba en el modelo ligero y tardaba segundos en prepararlo. El servidor
+entregaba bien los archivos.
+
+- **Precarga.** Al entrar al OCC se descargan en segundo plano los modelos
+  ligeros (L1) de todos los tipos, unos 8 MB, una vez por versión; primero los
+  del mapa. Con el ahorro de datos o en 2G no se descarga nada por adelantado.
+- **Preparación.** El avión seguido o elegido no espera a que la página quede
+  libre; los demás esperan 40 ms como mucho (antes, 500 ms por paso). Va
+  primero el L1 y después el detallado (L2). Lo leído sirve a las tres
+  pantallas de mapa sin leerlo otra vez.
+- **Fallos.** Una descarga que falla o se queda parada se repite sola a 1, 3 y
+  10 segundos, y al volver la conexión. Antes esperaba un minuto con el avión
+  simple.
+- **Gráfica integrada.** El avión seguido se ve con su modelo detallado y la
+  pintura básica. El 3D se aligera por debajo de 30 cuadros por segundo; antes
+  lo hacía por debajo de 45 y podía apagarse.
+- **Modelos ligeros reconstruidos.** Los de la familia A320 tenían un parche
+  negro en la cola y los del 777, los costados desgarrados. El tope de un L1
+  sube de 410 a 480 KB, y una prueba compara cada L1 con su L2.
+- **Medido** en una Intel UHD, con la página recién abierta: el modelo real
+  sale 1,5 s después del clic en la rampa (antes 3,7 s) y el detallado a los
+  1,8 s (antes no llegaba). Las cifras y sus límites están en el ADR-0043.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

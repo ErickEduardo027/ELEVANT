@@ -2,7 +2,7 @@
   "name": "ATR 72-600",
   "proxy": true,
   "licence": "GPL-3.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 27.17,
     "spanM": 26.75,
@@ -14,11 +14,11 @@
   "lights": 10,
   "files": {
     "l1": {
-      "file": "l1.35c5f56f1968.glb",
-      "bytes": 403136,
-      "sha256": "35c5f56f19685ea9e98c03c884fc95f390fda6c6793c6ce6c7f7a3cd493a98fa",
-      "triangles": 19541,
-      "vertices": 17495
+      "file": "l1.7da1d145d669.glb",
+      "bytes": 422028,
+      "sha256": "7da1d145d6697a28dcf213fff73f452511ba381d233e3166c26cb0e25a19c38c",
+      "triangles": 19991,
+      "vertices": 18507
     },
     "l2": {
       "file": "l2.ad04dd345504.glb",

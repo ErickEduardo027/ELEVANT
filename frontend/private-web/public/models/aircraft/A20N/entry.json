@@ -2,7 +2,7 @@
   "name": "Airbus A320neo",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 37.61,
     "spanM": 35.77,
@@ -14,11 +14,11 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.c004c1d6c16a.glb",
-      "bytes": 409504,
-      "sha256": "c004c1d6c16af745b79db042db2820917031bacd118bf6021ef1424ab36f6449",
-      "triangles": 15135,
-      "vertices": 18706
+      "file": "l1.8dfc17dbf75c.glb",
+      "bytes": 481400,
+      "sha256": "8dfc17dbf75c2775faa6180c952400d3d03c699e8090a212182b582f80372113",
+      "triangles": 16701,
+      "vertices": 22612
     },
     "l2": {
       "file": "l2.815ce314d529.glb",

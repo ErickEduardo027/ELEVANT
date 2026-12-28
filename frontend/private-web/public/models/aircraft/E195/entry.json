@@ -2,7 +2,7 @@
   "name": "Embraer E195",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 38.65,
     "spanM": 28.81,
@@ -14,11 +14,11 @@
   "lights": 12,
   "files": {
     "l1": {
-      "file": "l1.6a8a58f4811a.glb",
-      "bytes": 385168,
-      "sha256": "6a8a58f4811a57776e881a2b1c2d129a6e96e891876a4cd095cdf3b801d3c89f",
+      "file": "l1.3fc99909add7.glb",
+      "bytes": 399712,
+      "sha256": "3fc99909add76b1243fb04a63d56913db0398fed32679080c1e47809de55e213",
       "triangles": 19989,
-      "vertices": 16136
+      "vertices": 17045
     },
     "l2": {
       "file": "l2.14d768e3703b.glb",

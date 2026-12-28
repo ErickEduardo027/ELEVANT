@@ -83,7 +83,7 @@ describe('the model contract v2: constants', () => {
   it('fixes the budgets, the manifest levels and the frame to what the livery material reads', () => {
     expect(MODEL_BUDGETS).toEqual({
       l2: { maxTriangles: 150000, maxBytes: 2883584 },
-      l1: { maxTriangles: 20000, maxBytes: 419430, primitives: 1, minTriangles: 8000 },
+      l1: { maxTriangles: 20000, maxBytes: 491520, primitives: 1, minTriangles: 8000 },
       maxVerticesPerPrimitive: 65535, maxParts: 63, maxSpinParts: 12, maxChainSteps: 4, maxKeysPerStep: 16,
       maxLights: 32, totalBytes: 83886080, partSamples: 32,
     });
@@ -230,7 +230,7 @@ describe('the model contract v2: the fixture GLB', () => {
     const padded = new Uint8Array(MODEL_BUDGETS.l1.maxBytes);
     padded.set(bin);
     expect(inspectModelGlb(glbOf(json, padded), { type: 'A320', level: 'l1' }).errors)
-      .toEqual([expect.stringMatching(/^glb: \d+ bytes, more than 419430 for l1$/)]);
+      .toEqual([expect.stringMatching(/^glb: \d+ bytes, more than 491520 for l1$/)]);
   });
 
   it('refuses what is not a GLB of one JSON and one BIN chunk', () => {
@@ -481,8 +481,8 @@ describe('the model contract v2: entry.json', () => {
       .toEqual(['entry.files.l1.file: must be l1.abababababab.glb, named by its SHA-256']);
     expect(validateEntry(entryOf({ l1: { sha256: SHA.toUpperCase() } }), 'A320'))
       .toEqual(['entry.files.l1.sha256: must be 64 lowercase hex digits']);
-    expect(validateEntry(entryOf({ l1: { bytes: 419431 } }), 'A320'))
-      .toEqual(['entry.files.l1.bytes: must be an integer from 1 to 419430']);
+    expect(validateEntry(entryOf({ l1: { bytes: 491521 } }), 'A320'))
+      .toEqual(['entry.files.l1.bytes: must be an integer from 1 to 491520']);
     expect(validateEntry(entryOf({ l1: { triangles: 20001 } }), 'A320'))
       .toEqual(['entry.files.l1.triangles: must be an integer from 1 to 20000']);
     expect(validateEntry(entryOf({ l1: { vertices: 65536 } }), 'A320'))

@@ -2,7 +2,7 @@
   "name": "Bombardier CRJ900",
   "proxy": false,
   "licence": "GPL-2.0-or-later",
-  "changeDate": "2026-12-20",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 36.2,
     "spanM": 24.85,
@@ -14,11 +14,11 @@
   "lights": 12,
   "files": {
     "l1": {
-      "file": "l1.40a0e70dae74.glb",
-      "bytes": 403412,
-      "sha256": "40a0e70dae7449c4c741b9426a8f584daba9ce96f9ac90f56addf16b840f3e3d",
-      "triangles": 18844,
-      "vertices": 17523
+      "file": "l1.4d9581907238.glb",
+      "bytes": 435400,
+      "sha256": "4d9581907238a82077ea09cc6f9190c0d95c937cbe361bb97cad2f27cef675c2",
+      "triangles": 19983,
+      "vertices": 19095
     },
     "l2": {
       "file": "l2.4fb7c33a99bf.glb",

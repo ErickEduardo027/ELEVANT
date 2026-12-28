@@ -16,28 +16,28 @@ Modelo 3D del BCS3 (Airbus A220-300) para los mapas del OCC de ELEVANT (AVIAM). 
 
 Los hizo ELEVANT (AVIAM) con los scripts de `frontend/private-web/scripts/models/`. Cada cambio lleva su fecha, como piden la GPL-2.0 (sección 2 a) y la GPL-3.0 (sección 5 a).
 
-- 2026-12-21: Del CS100 (CS100.ac) se toman el ala con sus flaps, carenados, spoilers y alerones, los winglets, el carenado ventral, los motores con sus reversas y el tren principal con sus compuertas, 0,05 m hacia el morro para que su carenado ventral caiga sobre el del CS300.
-- 2026-12-21: Del CS100 se toman los estabilizadores, el timón y los elevadores, 1,40 m hacia la cola (el tapón trasero del CS300).
-- 2026-12-21: Del CS100 se toman el tren de morro y sus compuertas, 1,81 m hacia el morro, donde está el del CS300.
-- 2026-12-21: Del CS300 (CS300.ac) se toman el fuselaje, las cuatro puertas, el parabrisas y la APU (sus ventanillas de cabina no: las pinta la app); su ala, sus motores, su cola y su tren, de otro diseño y sin partes móviles separadas, no se usan.
-- 2026-12-21: Quitados 5 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
-- 2026-12-21: Escalado todo el modelo ×1,0141 (forma, partes y luces por igual) para que mida los 38,71 m de largo del tipo: la fuente mide 38,17 m.
-- 2026-12-21: La luz de aterrizaje del tren de morro, que CS100.xml pone en el tren del CS100, se lleva con él, con un desplazamiento de (0,00; 1,79; 0,00) m.
-- 2026-12-21: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
-- 2026-12-21: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
-- 2026-12-21: 25 partes móviles con su cadena de giros y traslaciones en t.
-- 2026-12-21: 9 luces colocadas.
-- 2026-12-21: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
-- 2026-12-21: Oclusión ambiental horneada en cada vértice (rayos de 1,86 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
-- 2026-12-21: Nivel l1 simplificado a 18 628 triángulos en una sola primitiva, sin 3 piezas pequeñas (180 triángulos), con un error de 3,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
-- 2026-12-21: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
+- 2026-12-27: Del CS100 (CS100.ac) se toman el ala con sus flaps, carenados, spoilers y alerones, los winglets, el carenado ventral, los motores con sus reversas y el tren principal con sus compuertas, 0,05 m hacia el morro para que su carenado ventral caiga sobre el del CS300.
+- 2026-12-27: Del CS100 se toman los estabilizadores, el timón y los elevadores, 1,40 m hacia la cola (el tapón trasero del CS300).
+- 2026-12-27: Del CS100 se toman el tren de morro y sus compuertas, 1,81 m hacia el morro, donde está el del CS300.
+- 2026-12-27: Del CS300 (CS300.ac) se toman el fuselaje, las cuatro puertas, el parabrisas y la APU (sus ventanillas de cabina no: las pinta la app); su ala, sus motores, su cola y su tren, de otro diseño y sin partes móviles separadas, no se usan.
+- 2026-12-27: Quitados 5 triángulos degenerados (sin área o con dos esquinas en el mismo punto) de las piezas que quedan.
+- 2026-12-27: Escalado todo el modelo ×1,0141 (forma, partes y luces por igual) para que mida los 38,71 m de largo del tipo: la fuente mide 38,17 m.
+- 2026-12-27: La luz de aterrizaje del tren de morro, que CS100.xml pone en el tren del CS100, se lleva con él, con un desplazamiento de (0,00; 1,79; 0,00) m.
+- 2026-12-27: Convertido al contrato v2 de los modelos (modelContract.js): cada pieza con su clase de superficie (pintura, vidrio, oscuro, metal, tren, neumático, lente, giro) y su zona, por nombre o por posición frente al fuselaje.
+- 2026-12-27: Medido una vez el marco de la librea (fuselaje, deriva, nombre y góndolas) y guardado en asset.extras.occ con 10 puertas de la cabina.
+- 2026-12-27: 25 partes móviles con su cadena de giros y traslaciones en t.
+- 2026-12-27: 9 luces colocadas.
+- 2026-12-27: Normales recalculadas por grupos de suavizado (con el ángulo de pliegue de cada pieza) sobre la geometría completa.
+- 2026-12-27: Oclusión ambiental horneada en cada vértice (rayos de 1,86 m, sin suelo) y guardada en el atributo _DETAIL con la pieza, la superficie y la zona de cada vértice.
+- 2026-12-27: Nivel l1 simplificado a 19 985 triángulos en una sola primitiva, sin 3 piezas pequeñas (180 triángulos), con un error de 3,6 cm como mucho; su oclusión es la del vértice más cercano de la misma pieza en el nivel mayor.
+- 2026-12-27: Guardado como GLB (glTF 2.0) con KHR_mesh_quantization: posiciones de 14 bits y normales de 8 bits; l2 en 1 primitiva.
 
 ## Curado y niveles
 
 - Piezas: 85 en las fuentes, 85 en el modelo.
 - Triángulos de las piezas en las fuentes: 33 041.
 - `l2.9f8bdd032675.glb` (l2): 33 036 triángulos, 31 239 vértices, 705 700 bytes.
-- `l1.210796bd5c83.glb` (l1): 18 628 triángulos, 17 738 vértices, 403 256 bytes.
+- `l1.88e320a37429.glb` (l1): 19 985 triángulos, 19 230 vértices, 435 272 bytes.
 
 ## Lo que dibuja la app
 

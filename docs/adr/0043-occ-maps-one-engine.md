@@ -2743,3 +2743,41 @@ En una RTX 3060 (`OCC_VISUAL_GPU=high`), enchufada y sin nada más en marcha:
 - Seguir en 3D: 143,0 FPS en oscuro y 142,7 en claro, con p95 de 8,3 y 8,5 ms (141,9 FPS y 9,2 y 8,9 ms en la PR 6). La única tarea de más de 100 ms del recorrido es el doble clic, medido en desarrollo; en producción no llega a 100 (arriba).
 - Primera aparición, al elegir el avión con la cámara ya sobre él: el L1 del B763, el B190 y el CL35 se ve a los 187–236 ms y el héroe entra a los 223–270, sin tareas de 50 ms o más. Recién abierta la página y llegando la cámara a la vez, el L1 se ve a los 558–631 ms y el héroe a los 632–697, con tareas de hasta 65 ms. El B752, que sale de un GLB, da en la misma prueba 537–547 y 671–834 ms, con tareas de hasta 67. Antes del L1 se ve el avión simple.
 - Escenas: la rampa llega a 50 277 △ y 8 llamadas de dibujo, y la muestra de aviones a 192 332 △ y 22.
+
+## Actualización (27 de diciembre de 2026). La carga de los modelos 3D: precarga, sin esperas, y modelo detallado con gráfica integrada
+
+**Contexto.** Con las siete PR de «Modelos 3D v2» en el VPS, el dueño veía mal los aviones en Panorama, Monitoreo de vuelos y Mapa de posiciones. Se miró en su Chrome, sin cambiar nada:
+- *El servidor está bien.* Los 61 GLB del manifiesto responden 200, con el SHA-256 del manifiesto y con gzip, en una mediana de 0,17 s los L1 y 0,30 s los L2.
+- *Chrome dibujaba con la Intel UHD, no con la RTX 3060 del mismo equipo.* `gpuProfileOf` la toma por `modest`, y ese perfil seguía al avión con el L1 en Lambert. Tras «Restaurar», el vigilante volvía a bajar la calidad.
+- *Cada paso de la preparación esperaba unos 500 ms.* Era el plazo máximo de `requestIdleCallback`: con un mapa animado en una gráfica integrada, la página casi nunca queda libre. En la lista de recursos, cada modelo se pedía unos 503–516 ms después del anterior aunque llegara de la caché en 4–31 ms.
+- *El gobernador apagaba el 3D por encima de 22 ms por cuadro.* Ese equipo dibujaba a unos 24 ms de mediana.
+
+Las mediciones de las PR anteriores se hicieron en la RTX, donde nada de esto se nota.
+
+**Decisión.**
+1. **Sin esperas** (`aircraft/idleTask.js`). Una tarea de preparación espera como mucho 40 ms (`IDLE_TIMEOUT_MS`), y las del avión seguido o elegido, ninguna (`get(code, level, { urgent: true })`). Siguen siendo trozos de 8 ms como mucho.
+2. **Precarga** (`aircraft/modelPreload.js`). Al entrar al OCC (`AdminOccLayout`), a los 1,5 s, se descargan a la caché del navegador los L1 de los 32 tipos del manifiesto (7,8 MB con gzip, una vez por versión), de tres en tres y con prioridad baja; los tipos del mapa van primero. No se hace con el ahorro de datos ni en 2G. No lleva three al primer chunk.
+3. **Orden.** Se calientan los L1 de hasta 8 tipos (eran 4) y, cuando ninguno está en camino, los L2 de los 4 primeros. Antes iba el L2 delante del L1.
+4. **Una memoria por página** (`aircraft/modelMemory.js`). Los números de los modelos leídos sirven a todos los mapas; cada capa hace su geometría sobre los mismos arreglos. Se quedan todos los L1 y los 8 últimos L2. No incluye los tres tipos dibujados por código.
+5. **Fallos.** Una lectura que falla en el camino se repite sola a 1, 3 y 10 s, y en cuanto vuelve la conexión (`online`); una descarga sin datos durante 12 s se corta y cuenta como fallo; con un 404 se vuelve a leer el manifiesto. Un archivo cuyo contenido no cumple el contrato sigue esperando 60 s.
+6. **Perfiles de GPU.** `modest` queda para las integradas de Intel y AMD: el avión seguido usa su L2 en Lambert, y ante un bloqueo cede en orden la resolución, el cielo, las sombras, las teselas y, al final, el modelo. Su cuadro lento es de 33 ms (30 por segundo), para el gobernador y para recuperar. Las GPU móviles y los renderizadores por software pasan a `light`, con el comportamiento de antes. **Reemplaza** el perfil modesto de la nota ANTICONGELAMIENTO-3D (plan B.4).
+
+7. **El L1 estaba mal construido en siete tipos** (`scripts/models/lib/levels.mjs`). Los A319, A320, A321, A20N y A21N mostraban un parche negro en la cola y rayas en las alas, y los B772 y B77W, los costados desgarrados junto a las puertas. El L2 estaba bien. Al simplificar, un triángulo tomaba la clase, la oclusión y la normal de sus esquinas, que caen en juntas y marcos de pocos centímetros, y las extendía por toda su superficie. Ahora toma la clase y la oclusión del héroe que tiene debajo (`lib/surface-near.mjs`), y una esquina cuya normal se aparta más de 55° de su cara usa la media de las caras vecinas. Además el tope de un L1 sube de 419 430 a 491 520 bytes: con el anterior, el sharklet izquierdo del A321 se perdía. Una prueba compara en cada tipo las puntas de ala y la superficie oscura a la vista del L1 con las del L2.
+
+**Cifras.** Intel UHD (0x9A60) y RTX 3060 del mismo portátil, enchufado, build de producción, 2327 × 1105, movimiento reducido, 150 ms de latencia por GLB; una corrida por caso. Desde el clic en «Seguir en 3D» con la página recién abierta, en el laboratorio (sin la precarga del OCC):
+
+| Caso | L1 visible antes | L1 ahora | L2 antes | L2 ahora |
+|---|---|---|---|---|
+| Rampa, Intel | 3,7 s | 1,5 s | nunca en 35 s | 1,8 s |
+| Crucero, Intel | 3,2 s | 0,8 s | 31,3 s | 1,1 s |
+| Rampa, RTX | no llegó a verse (L2 a 2,4 y 4,0 s) | 1,6 s | 2,4 y 4,0 s | 1,8 s |
+| Crucero, RTX | 0,8 y 1,4 s | 0,7 s | 1,0 y 1,7 s | 1,0 s |
+
+- Fluidez en Intel con el L2, de los 10 a los 35 s: 70 cuadros por segundo en la rampa y 84 en crucero (58 y 62 antes, con el L1), p95 de 24 y 18 ms.
+- Pantallas reales en Intel, con la API simulada: 92, 109 y 78 cuadros por segundo siguiendo un avión en Panorama, Monitoreo y Posiciones (92, 113 y 73 antes). El modelo real ya está en la captura de los 0,4 s del doble clic.
+- Con las tres primeras descargas cortadas a propósito, el L1 de la rampa entra a los 1,9 s.
+- *No se cumple en Intel la meta de 100 ms por tarea:* el doble clic da tareas de hasta 143 ms (118 antes, dentro de lo que varía entre corridas), que son de React y no de los modelos.
+
+**Lo que se probó y se dejó.** Bajar `L1_MIN_PX` de 56 a 28 px no cambia nada visible en la vista «Rampa»: sigue en 56.
+
+**Pruebas.** `gltfModels.test.js` (reintentos, corte, `online`, 404, memoria y urgencia), `modelPreload.test.js`, `aircraft3dLayer.shaders.test.js` (orden) y `core/aircraft3d.test.js` (perfiles y gobernador). `OCC_VISUAL_GPU=low` hace que Playwright use la gráfica integrada (`--force_low_power_gpu`): las mediciones de GPU se hacen desde ahora en las dos.

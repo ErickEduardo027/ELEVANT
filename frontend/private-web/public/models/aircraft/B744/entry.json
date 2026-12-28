@@ -2,7 +2,7 @@
   "name": "Boeing 747-400",
   "proxy": false,
   "licence": "GPL-2.0-only",
-  "changeDate": "2026-12-23",
+  "changeDate": "2026-12-27",
   "dims": {
     "lengthM": 70.66,
     "spanM": 65.16,
@@ -14,11 +14,11 @@
   "lights": 16,
   "files": {
     "l1": {
-      "file": "l1.0b424c90d89c.glb",
-      "bytes": 408164,
-      "sha256": "0b424c90d89cdcd94a81ed4b0ae297c17eb7216ab939f75539d0c86dc0c55170",
+      "file": "l1.4e7b8b239e60.glb",
+      "bytes": 409204,
+      "sha256": "4e7b8b239e604832c288c45afc4a267dd636821f38442fa0c01a69d7d5f0a22f",
       "triangles": 19993,
-      "vertices": 17014
+      "vertices": 17079
     },
     "l2": {
       "file": "l2.3dc62f40e025.glb",
