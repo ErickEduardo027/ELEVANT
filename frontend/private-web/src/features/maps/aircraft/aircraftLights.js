@@ -10,8 +10,8 @@ import { partMatrix, transformDirection, transformPoint } from './partsMath';
 //   blinking as the procedural model's do (aircraftDetail.js: BLINK) on the GPU's clock (occTime). One draw call for
 //   the detailed aircraft (createLightFlares in its own frame) and one for every L1 model of the traffic.
 // - Lamps: the landing, taxi and turn-off lights shine along their `dir` within their cone: their flare is bright only
-//   to an eye inside the cone and fades outside it, and by night they throw pools of light on the ground for the
-//   nearest aircraft (createLightPools, at most POOL_LIMIT aircraft, one draw call).
+//   to an eye inside the cone and fades outside it, and by night the followed or chosen aircraft's throw faint pools of
+//   light on the ground (createLightPools, one draw call).
 // - Which lights shine is the instance's state (attitude.js: lightsFor and phaseLightsFor, as LIGHT_BITS).
 
 /** How the lights look: their colours (linear-ish sRGB, kept exact), sizes (px) and the pools' numbers. */
@@ -21,15 +21,19 @@ export const AIRCRAFT_LIGHTS = Object.freeze({
     beacon: Object.freeze([1, 0.23, 0.18]), lamp: Object.freeze([1, 0.95, 0.82]), logo: Object.freeze([1, 1, 0.92]),
   }),
   // The flare's diameter: `metres` across at the aircraft, never under `minPx` nor over `maxPx` (a point, not a ball).
-  metres: 0.9,
-  minPx: 2.5,
-  maxPx: 18,
-  // By day a steady light is dimmer (the sun outshines it); a blink or a lamp in its cone stays bright.
-  dayShare: 0.45,
+  // 27 December 2026 (the owner: the lights in the background): it was 0.9 m and up to 18 px.
+  metres: 0.6,
+  minPx: 2,
+  maxPx: 9,
+  // The share of its glow a steady light keeps by day (the sun outshines it), and a blink or a lamp by day and by night.
+  dayShare: 0.15,
+  brightDay: 0.45,
+  brightNight: 0.7,
   // A lamp seen from outside its cone keeps this share of its glow.
   offAxis: 0.08,
-  // The pools: at most this many aircraft (the nearest to the eye), below this height, this far ahead at most.
-  poolAircraft: 8,
+  // The pools: only the followed or chosen aircraft's, `poolStrength` bright at their middle, below this height, this far ahead at most.
+  poolAircraft: 1,
+  poolStrength: 0.2,
   poolMaxHeightM: 80,
   poolMaxReachM: 160,
   poolLevelM: 0.08,
@@ -154,6 +158,9 @@ void main() {
   } else if (occLightBlink.x < 0.5) {
     glow = mix(${f(AIRCRAFT_LIGHTS.dayShare)}, 1.0, occLightNight);
   }
+  if (occLightDir.w > 0.0 || occLightBlink.x > 0.5) {
+    glow *= mix(${f(AIRCRAFT_LIGHTS.brightDay)}, ${f(AIRCRAFT_LIGHTS.brightNight)}, occLightNight);
+  }
   vGlow = on * glow;
   vColour = occLightColour;
   gl_Position = clip;
@@ -170,7 +177,7 @@ void main() {
   float r2 = dot(centre, centre) * 4.0;
   if (vGlow <= 0.0 || r2 > 1.0) discard;
   float core = exp(-r2 * 6.0);
-  gl_FragColor = vec4(mix(vColour, vec3(1.0), core * 0.6) * vGlow, (0.35 + 0.65 * core) * vGlow);
+  gl_FragColor = vec4(mix(vColour, vec3(1.0), core * 0.6) * vGlow, (0.2 + 0.6 * core) * vGlow);
 }
 `;
 
@@ -306,7 +313,7 @@ void main() {
   float r2 = dot(vPool, vPool);
   if (r2 > 1.0) discard;
   float fall = (1.0 - r2) * (1.0 - r2);
-  gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * fall * vStrength * 0.55, 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.93, 0.78) * fall * vStrength * ${f(AIRCRAFT_LIGHTS.poolStrength)}, 1.0);
 }
 `;
 

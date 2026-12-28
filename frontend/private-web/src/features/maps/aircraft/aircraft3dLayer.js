@@ -9,7 +9,7 @@ import { createGltfModels } from './gltfModels';
 import { scheduleIdle } from './idleTask';
 import { DEFAULT_LIVERY, LIVERY_ZONES } from './liveries';
 import {
-  SUN_SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, poseMatrix, sunShadowMatrix, sunShadowPose, sunShadowStrength,
+  SHADOW_LAYERS, SUN_SHADOW, eyeInFrame, eyeInModel, linearRgb, mercatorFrame, penumbraMatrices, poseMatrix, sunShadowMatrix, sunShadowPose, sunShadowStrength,
   trafficShadowPose,
 } from './instancePlan';
 import { LIVERY_ROWS, SHADING_TIERS, createLiveryTextures, createModelMaterial, createModelUniforms, liveryFont,
@@ -108,35 +108,11 @@ const LIVERY_COLOR_VERTEX = ['#include <color_vertex>', '#ifdef USE_INSTANCING_C
   '#endif'].join('\n');
 
 /**
- * Modelos 3D v2 (PR 2): an instance of the traffic is a shadow when the length of the up row of its 3 × 3 matrix is
- * less than this share of its east row's. A shadow is its aircraft's pose cast on the ground (instancePlan.js:
- * sunShadowPose), its heights SUN_SHADOW.depthShare (a hundredth) of the aircraft's, and its east row no shorter than
- * the aircraft's; an aircraft's rows are as long as each other (a rotation and one scale).
- */
-export const SHADOW_INSTANCE_UP_SHARE = 0.1;
-
-/** Whether the instance matrix in `elements` from `offset` (column-major) is a shadow's (SHADOW_INSTANCE_UP_SHARE). */
-export function isShadowInstance(elements, offset = 0) {
-  const up = elements[offset + 2] ** 2 + elements[offset + 6] ** 2 + elements[offset + 10] ** 2;
-  const east = elements[offset] ** 2 + elements[offset + 4] ** 2 + elements[offset + 8] ** 2;
-  return up < SHADOW_INSTANCE_UP_SHARE ** 2 * east;
-}
-
-// three turns the normals by the instance matrix (defaultnormal_vertex: «shear transforms are not supported»), so the
-// sun's shear of a shadow turned its normals away from the light (a black shadow) and some toward it (lit triangles).
-// A shadow's normal is up instead, the light of the flat vertical shadow of before: the same program, no draw call more.
-const SHADOW_NORMAL_VERTEX = ['#include <defaultnormal_vertex>', '#ifdef USE_INSTANCING',
-  '  vec3 occUpRow = vec3( instanceMatrix[ 0 ].z, instanceMatrix[ 1 ].z, instanceMatrix[ 2 ].z );',
-  '  vec3 occEastRow = vec3( instanceMatrix[ 0 ].x, instanceMatrix[ 1 ].x, instanceMatrix[ 2 ].x );',
-  `  if ( dot( occUpRow, occUpRow ) < ${(SHADOW_INSTANCE_UP_SHARE ** 2).toFixed(4)} * dot( occEastRow, occEastRow ) ) {`,
-  '    transformedNormal = normalMatrix * vec3( 0.0, 0.0, 1.0 );', '  }', '#endif'].join('\n');
-
-/**
  * The instanced models' material reads the livery (M9): `shader` (three's onBeforeCompile argument) gets the
  * `liveryZone` vertex attribute and the instance attributes of LIVERY_ZONE_ATTRIBUTES, and its vertex colour is the
- * instance colour of the vertex's zone (0 the fuselage, instanceColor). Modelos 3D v2 (PR 2): a shadow's instance
- * (isShadowInstance) has its normal up (SHADOW_NORMAL_VERTEX). A shader without three's colour or normal chunks throws,
- * so an upgrade of three that renames them fails the tests, not the map. Answers the shader.
+ * instance colour of the vertex's zone (0 the fuselage, instanceColor). A shader without
+ * three's colour chunks throws, so an upgrade of three that renames them fails the tests, not the map. Answers the
+ * shader.
  */
 export function patchLiveryShader(shader) {
   const source = shader?.vertexShader;
@@ -144,12 +120,8 @@ export function patchLiveryShader(shader) {
     || !source.includes('#include <color_vertex>')) {
     throw new Error('The 3D aircraft shader has no colour chunks to paint the livery with');
   }
-  if (!source.includes('#include <defaultnormal_vertex>')) {
-    throw new Error('The 3D aircraft shader has no normal chunk to light the shadows with');
-  }
   shader.vertexShader = source.replace('#include <color_pars_vertex>', LIVERY_PARS_VERTEX)
-    .replace('#include <color_vertex>', LIVERY_COLOR_VERTEX)
-    .replace('#include <defaultnormal_vertex>', SHADOW_NORMAL_VERTEX);
+    .replace('#include <color_vertex>', LIVERY_COLOR_VERTEX);
   return shader;
 }
 
@@ -188,7 +160,7 @@ export const SUN_STEP_DEG = 0.25;
 // almost twice as many pixels as before.
 export const DAY_LIGHT = Object.freeze({ sky: '--occ-primary-hover', ground: '--occ-line-strong', hemisphere: 1.1,
   sun: '--occ-primary-hover', directional: 2.1 });
-export const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line', ground: '--occ-nav', hemisphere: 1.4,
+export const NIGHT_LIGHT = Object.freeze({ sky: '--occ-line-strong', ground: '--occ-line', hemisphere: 1.7,
   overhead: '--occ-muted', directional: 2, azimuthDeg: 163, elevationDeg: 65 });
 // A sun on the horizon still lights from a little above it, never from below the ground. Under it the shadows fall
 // straight down again (instancePlan.js: SUN_SHADOW.nightBelowDeg, the same 3°).
@@ -210,8 +182,19 @@ const NO_IDS = Object.freeze([]);
 // (`colourOrder`, three's EqualDepth, no depth), so each pixel is darkened once however many triangles overlap there.
 // Its contact shadow draws before both (`contactOrder`): the depth pass would hide it, two centimetres lower.
 const PROPELLER_RPM = 1200;
-const DETAIL_SHADOW = Object.freeze({ colour: '#0b0f14', opacity: 0.42, depthOrder: -3, colourOrder: -2,
-  contactOrder: -4 });
+// 27 December 2026 (the owner: shadows and lights in the background): lighter (it was 0.42), and with a penumbra: it is
+// cast SHADOW_LAYERS times from suns a little apart (instancePlan.js: penumbraMatrices), so its edge is soft and the
+// softer the higher the part that casts it, as a real one. `opacity` is that of all the layers together, where they all
+// fall. Each layer is a depth pass and a colour pass, a centimetre over the one before.
+export const DETAIL_SHADOW = Object.freeze({ colour: '#0b0f14', opacity: 0.1, depthOrder: -3, colourOrder: -2.99,
+  contactOrder: -4, layerStep: 0.02 });
+/**
+ * The veil of the traffic drawn small (its procedural models): as light as any other, but on the light map, where the
+ * white aircraft of AVIAM stand on white ground and only their shadow sets them off.
+ */
+export const SMALL_SHADOW_OPACITY = Object.freeze({ dark: DETAIL_SHADOW.opacity, light: 0.4 });
+/** The opacity of each of `layers` veils that together darken as one of `opacity`. */
+export const layerOpacity = (opacity, layers) => 1 - (1 - opacity) ** (1 / layers);
 
 /** The type of the detailed aircraft whose programs the layer compiles at onAdd (HOTFIX-3D): Copa's 737-800. */
 export const WARM_TYPE = 'B738';
@@ -514,6 +497,7 @@ export function createAircraft3dLayer({
   // elevation it casts from (null: straight down, at night or without a sun).
   let castShadow = sunShadowMatrix(null);
   let castElevationDeg = null;
+  let castPenumbra = penumbraMatrices(null);
   // Modelos 3D v2 (PR 3): the registration atlas the cells were last lent from and the detailed aircraft's
   // registration then (syncRegistrations).
   let registrationAtlas = null;
@@ -539,7 +523,6 @@ export function createAircraft3dLayer({
   let clockS = 0;
   let partsOverride = null;
   let l1Flares = null;
-  let l1Pools = null;
   let heroPools = null;
   let spinningDrawn = false;
   let frameEye = null;
@@ -697,7 +680,10 @@ export function createAircraft3dLayer({
       if (held.mesh !== null && drawWhenCompiled(held.mesh, scene, camera)) keys.add(key);
       // A mesh left out of the plan (waiting to be retired) draws nothing the map needs.
       else if (held.idleSince === null) whole = false;
-      if (held.shadow?.mesh) drawWhenCompiled(held.shadow.mesh, scene, camera);
+      if (held.shadow?.mesh) {
+        drawWhenCompiled(held.shadow.depth, scene, camera);
+        drawWhenCompiled(held.shadow.mesh, scene, camera);
+      }
     }
     drawWhenCompiled(contactMesh, scene, camera);
     drawWhenCompiled(lines, scene, camera);
@@ -768,7 +754,16 @@ export function createAircraft3dLayer({
     depthFunc: three.EqualDepth, toneMapped: false,
   }));
   const detailShadowDepthMaterial = () => sharedMaterial('layer:detail-shadow-depth', () => new three.MeshBasicMaterial({
-    colorWrite: false, depthWrite: true, toneMapped: false,
+    // Transparent, though it draws no colour: three draws every opaque object before the transparent ones, and each
+    // layer's depth must come after the colour of the layer before (DETAIL_SHADOW: layerStep).
+    colorWrite: false, depthWrite: true, transparent: true, toneMapped: false,
+  }));
+  // The traffic's shadows, a veil as dark as the followed aircraft's (they were opaque, and black by night),
+  // in the same two passes.
+  const trafficShadowMaterial = level => sharedMaterial(`layer:traffic-shadow:${level}`, () => new three.MeshBasicMaterial({
+    color: DETAIL_SHADOW.colour, transparent: true, depthWrite: false,
+    opacity: level === 'l1' ? DETAIL_SHADOW.opacity : SMALL_SHADOW_OPACITY[theme === 'light' ? 'light' : 'dark'],
+    depthFunc: three.EqualDepth, toneMapped: false,
   }));
   const detailContactMaterial = () => sharedMaterial('layer:detail-contact', contactShadowMaterial);
 
@@ -1197,16 +1192,15 @@ export function createAircraft3dLayer({
     return mesh;
   }
 
-  // Shadows come after the aircraft in a procedural mesh, so drawing only the first `aircraftCount` instances drops
-  // them. A type at L1 draws its aircraft from its model and their shadows from its procedural model, in a mesh of
-  // their own (`held.shadow`): a flat dark veil needs no model of 15 000 triangles.
+  // A type draws its aircraft from its mesh and their shadows from its procedural model, in meshes of their own
+  // (`held.shadow`): a flat dark veil needs no model of 15 000 triangles.
   function applyCount(held) {
-    const l1 = held.level === 'l1';
-    held.mesh.count = l1 || !quality.shadows ? held.aircraftCount : held.instances;
+    held.mesh.count = held.aircraftCount;
     held.mesh.boundingSphere = null;
     held.mesh.boundingBox = null;
     if (held.shadow?.mesh) {
       held.shadow.mesh.count = quality.shadows ? held.aircraftCount : 0;
+      held.shadow.depth.count = held.shadow.mesh.count;
       held.shadow.mesh.boundingSphere = null;
       held.shadow.mesh.boundingBox = null;
     }
@@ -1219,59 +1213,64 @@ export function createAircraft3dLayer({
     // Its material is the layer's (the procedural one, or its type's livery material): kept for its next mesh.
     if (held.shadow != null) {
       if (held.shadow.mesh !== null) {
-        scene?.remove(held.shadow.mesh);
+        scene?.remove(held.shadow.mesh, held.shadow.depth);
         held.shadow.mesh.dispose();
+        held.shadow.depth.dispose();
       }
-      held.shadow.geometry.dispose();
+      if (held.shadow.geometry !== held.geometry) held.shadow.geometry.dispose();
     }
   }
 
   // The instances `from` to `to` of a plan's array (a typed array's own view, else a copy).
   const slice = (array, from, to) => (ArrayBuffer.isView(array) ? array.subarray(from, to) : array.slice(from, to));
 
-  // The shadows of a type at L1: the plan's second half, in the procedural model and the plain material.
+  // The shadows of a type: the plan's second half, in the procedural model (its own at that level), a depth pass and a
+  // veil.
   function writeShadows(key, held, entry) {
     const n = entry.aircraftCount;
     if (held.shadow === null) {
-      const geometry = withLiveryZones(three, buildGeometry(three, held.spec));
-      held.shadow = { geometry, triangles: triangleCount(geometry), mesh: null, capacity: 0 };
+      const geometry = held.level === 'l1' ? buildGeometry(three, held.spec) : held.geometry;
+      held.shadow = { geometry, triangles: triangleCount(geometry), mesh: null, depth: null, capacity: 0 };
     }
     const shadow = held.shadow;
     if (shadow.mesh === null || shadow.capacity < n) {
       if (shadow.mesh !== null) {
-        scene.remove(shadow.mesh);
+        scene.remove(shadow.mesh, shadow.depth);
         shadow.mesh.dispose();
+        shadow.depth.dispose();
       }
       shadow.capacity = nextPowerOfTwo(n);
-      shadow.mesh = instancedMesh(key, shadow.geometry, shadow.capacity);
+      shadow.mesh = instancedMesh(key, shadow.geometry, shadow.capacity, trafficShadowMaterial(held.level));
       shadow.mesh.name = `${key}:shadow`;
-      shadow.mesh.userData.shadow = true;
+      shadow.mesh.renderOrder = DETAIL_SHADOW.colourOrder;
+      shadow.depth = instancedMesh(key, shadow.geometry, shadow.capacity, detailShadowDepthMaterial());
+      shadow.depth.name = `${key}:shadow-depth`;
+      shadow.depth.renderOrder = DETAIL_SHADOW.depthOrder;
+      // One set of matrices for the two passes, and no colour of their own.
+      shadow.depth.instanceMatrix = shadow.mesh.instanceMatrix;
+      for (const mesh of [shadow.mesh, shadow.depth]) {
+        mesh.instanceColor = null;
+        mesh.userData.shadow = true;
+      }
     }
     shadow.mesh.instanceMatrix.array.set(slice(entry.matrices, 16 * n, 32 * n));
-    shadow.mesh.instanceColor.array.set(slice(entry.colors, 3 * n, 6 * n));
-    writeZoneColours(shadow.geometry, entry, n, 2 * n);
     shadow.mesh.instanceMatrix.needsUpdate = true;
-    shadow.mesh.instanceColor.needsUpdate = true;
   }
 
   // Modelos 3D v2 (PR 2): the shadows of a type's aircraft cast along the sun (castShadow), from the aircraft's matrices
-  // as drawn (the floor of the zoom included): after them in its procedural mesh, or in its L1 shadow mesh. The
-  // traffic's shadows are opaque, in the procedural material lit as if flat (SHADOW_NORMAL_VERTEX), so they need no
-  // second pass to darken once; an aircraft above SUN_SHADOW.fadeM has none (trafficShadowPose). `marked`: the target's
-  // matrices are already marked for upload this frame.
-  function writeCastShadows(held, marked = false) {
+  // as drawn (the floor of the zoom included), into their own mesh; an aircraft above SUN_SHADOW.fadeM has none
+  // (trafficShadowPose).
+  function writeCastShadows(held) {
     if (held.mesh === null) return;
     const n = held.aircraftCount;
-    const l1 = held.level === 'l1';
-    const target = l1 ? held.shadow?.mesh ?? null : held.mesh;
+    const target = held.shadow?.mesh ?? null;
     if (target === null || n === 0) return;
     const source = held.mesh.instanceMatrix.array;
     const array = target.instanceMatrix.array;
-    const first = l1 ? 0 : n;
     for (let index = 0; index < n; index += 1) {
-      trafficShadowPose(castShadow, source, array, 16 * (first + index), 16 * index);
+      trafficShadowPose(castShadow, source, array, 16 * index, 16 * index);
     }
-    if (!marked) target.instanceMatrix.needsUpdate = true;
+    target.instanceMatrix.needsUpdate = true;
     target.boundingSphere = null;
     target.boundingBox = null;
   }
@@ -1394,8 +1393,8 @@ export function createAircraft3dLayer({
         meshes.set(key, held);
       }
       const l1 = held.level === 'l1';
-      // At L1 the model's mesh holds the aircraft only; their shadows go to the procedural one (writeShadows).
-      const need = l1 ? entry.aircraftCount : entry.count;
+      // The mesh holds the aircraft only; their shadows go to their own (writeShadows).
+      const need = entry.aircraftCount;
       if (held.mesh === null || held.capacity < need) {
         if (held.mesh !== null) {
           scene.remove(held.mesh);
@@ -1408,10 +1407,10 @@ export function createAircraft3dLayer({
       held.floors = entry.floorLengths ?? null;
       // Modelos 3D v2 (PR 3): the registration each aircraft of an L1 model paints (syncRegistrations lends the cells).
       held.registrations = l1 ? entry.registrations ?? null : null;
-      held.mesh.instanceMatrix.array.set(l1 ? slice(entry.matrices, 0, 16 * need) : entry.matrices);
-      held.mesh.instanceColor.array.set(l1 ? slice(entry.colors, 0, 3 * need) : entry.colors);
+      held.mesh.instanceMatrix.array.set(slice(entry.matrices, 0, 16 * need));
+      held.mesh.instanceColor.array.set(slice(entry.colors, 0, 3 * need));
       // M9: the procedural model's other zones of the livery; an L1 model paints its livery in its own material.
-      if (!l1) writeZoneColours(held.geometry, entry, 0, entry.count);
+      if (!l1) writeZoneColours(held.geometry, entry, 0, need);
       held.mesh.instanceMatrix.needsUpdate = true;
       held.mesh.instanceColor.needsUpdate = true;
       if (l1) {
@@ -1421,15 +1420,15 @@ export function createAircraft3dLayer({
         held.planStates = Array.isArray(entry.states) ? entry.states : null;
         writeInstanceState(three, held.geometry, { capacity: held.capacity, count: need,
           liveries: entry.liveries ?? null, gear: states === null ? entry.gear ?? null : null, states });
-        writeShadows(key, held, entry);
       }
+      writeShadows(key, held, entry);
       held.aircraftCount = entry.aircraftCount;
       held.instances = entry.count;
       held.ids = entry.ids;
       held.idleSince = null;
       applyCount(held);
       if (floorM > 0) scaleHeld(held, floorM);
-      else writeCastShadows(held, true);
+      else writeCastShadows(held);
       if (entry.dropLines?.length > 0) segments.push(entry.dropLines);
     }
     for (const [key, held] of meshes) {
@@ -1497,11 +1496,10 @@ export function createAircraft3dLayer({
     return moved;
   }
 
-  // Modelos 3D v2 (PR 4): the flares of the L1 models' own lights (one draw call) and, by night, the pools of light of
-  // the lamps of the nearest aircraft (one more); whether a spinning part of an L1 model is drawn.
+  // Modelos 3D v2 (PR 4): the flares of the L1 models' own lights (one draw call; their lamps light no ground,
+  // 27 December 2026); whether a spinning part of an L1 model is drawn.
   function syncModelLights() {
     const rows = [];
-    const candidates = [];
     let spinning = false;
     for (const held of meshes.values()) {
       if (held.level !== 'l1' || held.mesh === null || held.model == null || !Array.isArray(held.states)) continue;
@@ -1515,24 +1513,6 @@ export function createAircraft3dLayer({
         if (lights.length === 0 || state.lights === 0) continue;
         const matrix = array.subarray(16 * at, 16 * at + 16);
         modelFlareRows(lights, state.lights, { matrix, parts, state, out: rows });
-        if (!night) continue;
-        const lamps = [];
-        for (const light of lights) {
-          const style = lightStyle(light.kind);
-          if (!style.lamp || (style.bits & state.lights) === 0 || light.dir == null || light.kind.startsWith('wing')
-            || light.kind.startsWith('logo')) continue;
-          const posed = posedLight(light, parts, state);
-          const pos = [0, 1, 2].map(i => matrix[i] * posed.pos[0] + matrix[4 + i] * posed.pos[1]
-            + matrix[8 + i] * posed.pos[2] + matrix[12 + i]);
-          const turned = [0, 1, 2].map(i => matrix[i] * posed.dir[0] + matrix[4 + i] * posed.dir[1]
-            + matrix[8 + i] * posed.dir[2]);
-          const length = Math.hypot(...turned) || 1;
-          lamps.push({ kind: light.kind, pos, dir: turned.map(value => value / length), coneDeg: light.coneDeg });
-        }
-        const origin = [matrix[12], matrix[13], matrix[14]];
-        const eyeDistanceM = frameEye === null ? 0 : Math.hypot(frameEye[0] - origin[0], frameEye[1] - origin[1],
-          frameEye[2] - origin[2]);
-        candidates.push({ eyeDistanceM, lamps });
       }
     }
     if (rows.length > 0 && l1Flares === null) {
@@ -1540,12 +1520,6 @@ export function createAircraft3dLayer({
       scene.add(l1Flares.object);
     }
     l1Flares?.write(rows);
-    const pools = night ? nearestPools(candidates) : [];
-    if (pools.length > 0 && l1Pools === null) {
-      l1Pools = createLightPools(three);
-      scene.add(l1Pools.object);
-    }
-    l1Pools?.write(pools);
     return spinning;
   }
 
@@ -1588,12 +1562,10 @@ export function createAircraft3dLayer({
 
   // The matrices of a mesh with the traffic's models no shorter than `floor` metres (MAX_MODEL_SCALE at most): the 3 × 3
   // part of each one with a floor length is scaled about its own origin; the rest stay as planned.
-  // At L1 the aircraft and their shadows are in two meshes (writeShadows).
-  // Their shadows are then cast again from the scaled aircraft (writeCastShadows).
+  // Their shadows, in a mesh of their own, are then cast again from the scaled aircraft (writeCastShadows).
   function scaleHeld(held, floor) {
-    const l1 = held.level === 'l1';
-    scaleMesh(held, held.mesh, 0, l1 ? held.aircraftCount : held.instances, floor);
-    writeCastShadows(held, !l1);
+    scaleMesh(held, held.mesh, 0, held.aircraftCount, floor);
+    writeCastShadows(held);
   }
 
   // The plan's instances `start` to `start + count` of a type, written into `mesh` from its first instance.
@@ -1644,9 +1616,11 @@ export function createAircraft3dLayer({
   function disposeHeldDetail(held) {
     held.flares?.dispose();
     held.model.dispose();
-    held.shadow.removeFromParent();
-    held.shadowDepth.removeFromParent();
-    held.shadow.geometry.dispose();
+    for (const { colour, depth } of held.shadows) {
+      colour.removeFromParent();
+      depth.removeFromParent();
+    }
+    held.shadows[0].colour.geometry.dispose();
     // Its contact shadow shares the traffic's disc; both materials are the layer's (HOTFIX-3D), kept for the next one.
     held.contact.removeFromParent();
   }
@@ -1664,10 +1638,16 @@ export function createAircraft3dLayer({
     detailHeld = null;
   }
 
+  function showShadows(held, visible) {
+    for (const { colour, depth } of held.shadows) {
+      colour.visible = visible;
+      depth.visible = visible;
+    }
+  }
+
   function hideDetail(held, time) {
     held.model.object.visible = false;
-    held.shadow.visible = false;
-    held.shadowDepth.visible = false;
+    showShadows(held, false);
     held.contact.visible = false;
     held.idleSince ??= time;
   }
@@ -1744,29 +1724,31 @@ export function createAircraft3dLayer({
       logo: logos.get(detail.livery.logoTexture) ?? null, airframe, materials: sharedMaterial,
     });
     model.object.matrixAutoUpdate = false;
-    // Modelos 3D v2 (PR 2): its shadow in two passes of one geometry, depth then colour (DETAIL_SHADOW).
+    // Its shadow: SHADOW_LAYERS veils of one geometry, each in two passes, depth then colour (DETAIL_SHADOW).
     const shadowGeometry = buildGeometry(three, detail.spec);
-    const shadowDepth = new three.Mesh(shadowGeometry, detailShadowDepthMaterial());
-    shadowDepth.matrixAutoUpdate = false;
-    shadowDepth.frustumCulled = false;
-    shadowDepth.renderOrder = DETAIL_SHADOW.depthOrder;
-    shadowDepth.name = 'detail-shadow-depth';
-    const shadow = new three.Mesh(shadowGeometry, detailShadowMaterial());
-    shadow.matrixAutoUpdate = false;
-    shadow.frustumCulled = false;
-    shadow.renderOrder = DETAIL_SHADOW.colourOrder;
-    shadow.name = 'detail-shadow';
+    const shadows = Array.from({ length: SHADOW_LAYERS }, (_, layer) => {
+      const pass = (name, own, order) => {
+        const mesh = new three.Mesh(shadowGeometry, own);
+        mesh.matrixAutoUpdate = false;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = order + layer * DETAIL_SHADOW.layerStep;
+        mesh.name = name;
+        return mesh;
+      };
+      return { depth: pass('detail-shadow-depth', detailShadowDepthMaterial(), DETAIL_SHADOW.depthOrder),
+        colour: pass('detail-shadow', detailShadowMaterial(), DETAIL_SHADOW.colourOrder) };
+    });
     const contact = new three.Mesh(contactGeometry, detailContactMaterial());
     contact.matrixAutoUpdate = false;
     contact.frustumCulled = false;
     contact.renderOrder = DETAIL_SHADOW.contactOrder;
     contact.name = CONTACT_MESH_NAME;
-    detailScene.add(contact, model.object, shadowDepth, shadow);
+    detailScene.add(contact, model.object, ...shadows.flatMap(({ depth, colour }) => [depth, colour]));
     // PR 4: the model's own lights as flares, in its own frame (aircraftLights.js), one draw call.
     const flares = model.modelLights?.length > 0 ? createLightFlares(three, { capacity: 32, material: flareMaterial() })
       : null;
     if (flares !== null) model.object.add(flares.object);
-    detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadow, shadowDepth, contact, idleSince: null, flares,
+    detailHeld = { key: detail.key, code: detail.code ?? null, level, model, shadows, contact, idleSince: null, flares,
       builtAt: time, logoTexture: detail.livery.logoTexture ?? null, readyOn: null, airframe, loaded,
       detail: { spec: detail.spec, livery: detail.livery } };
     requestLogo(detail.livery);
@@ -1797,13 +1779,14 @@ export function createAircraft3dLayer({
     held.model.object.matrixWorldNeedsUpdate = true;
     held.model.object.visible = true;
     // Modelos 3D v2 (PR 2): its whole pose cast along the sun, lighter as it climbs; the depth pass the same matrix.
-    sunShadowPose(castShadow, held.model.object.matrix.elements, held.shadow.matrix.elements);
-    held.shadowDepth.matrix.copy(held.shadow.matrix);
-    held.shadow.matrixWorldNeedsUpdate = true;
-    held.shadowDepth.matrixWorldNeedsUpdate = true;
-    held.shadow.material.opacity = DETAIL_SHADOW.opacity * sunShadowStrength(detail.heightM);
-    held.shadow.visible = quality.shadows;
-    held.shadowDepth.visible = quality.shadows;
+    held.shadows.forEach(({ colour, depth }, layer) => {
+      sunShadowPose(castPenumbra[layer], held.model.object.matrix.elements, colour.matrix.elements);
+      depth.matrix.copy(colour.matrix);
+      colour.matrixWorldNeedsUpdate = true;
+      depth.matrixWorldNeedsUpdate = true;
+    });
+    detailShadowMaterial().opacity = layerOpacity(DETAIL_SHADOW.opacity * sunShadowStrength(detail.heightM), SHADOW_LAYERS);
+    showShadows(held, quality.shadows);
     // M4: its contact shadow, scaled as the model and fading as it climbs.
     const strength = contactShadowStrength(detail.heightM);
     const size = contactShadowSize(detail.spec, detail.heightM);
@@ -1834,7 +1817,7 @@ export function createAircraft3dLayer({
     syncHeroLights(held, parts, eyeInFrame(detailCamera.projectionMatrixInverse.elements), detail.lights ?? null);
     // HOTFIX-3D: drawn once its programs are ready; until then the map draws again when they are.
     if (held.readyOn !== renderer) {
-      const ready = [held.model.object, held.shadowDepth, held.shadow, held.contact]
+      const ready = [held.model.object, held.shadows[0].depth, held.shadows[0].colour, held.contact]
         .map(object => precompiled(object, detailScene, detailCamera)).every(Boolean);
       if (!ready) return;
       held.readyOn = renderer;
@@ -1916,6 +1899,7 @@ export function createAircraft3dLayer({
     // Modelos 3D v2 (PR 2): the shadows cast along this sun, the traffic's written again (the detailed aircraft's are
     // every frame).
     castShadow = sunShadowMatrix(direction);
+    castPenumbra = penumbraMatrices(direction);
     castElevationDeg = castShadow[8] === 0 && castShadow[9] === 0 ? null
       : Math.max(sun.elevationDeg, SUN_SHADOW.minElevationDeg);
     for (const held of meshes.values()) writeCastShadows(held);
@@ -2127,8 +2111,6 @@ export function createAircraft3dLayer({
       }
       l1Flares?.dispose();
       l1Flares = null;
-      l1Pools?.dispose();
-      l1Pools = null;
       heroPools?.dispose();
       heroPools = null;
       detailScene?.clear();
@@ -2274,12 +2256,12 @@ export function createAircraft3dLayer({
         instances += held.mesh.count;
         triangles += held.mesh.count * held.triangles;
         if (held.mesh.count > 0) drawCalls += 1;
-        // A type at L1: its shadows, in its procedural model.
+        // Its shadows, in its procedural model, in two passes.
         const shadows = held.shadow?.mesh?.count ?? 0;
         if (shadows > 0) {
           instances += shadows;
-          triangles += shadows * held.shadow.triangles;
-          drawCalls += 1;
+          triangles += 2 * shadows * held.shadow.triangles;
+          drawCalls += 2;
         }
       }
       if (lines !== null && lines.visible && lines.geometry.drawRange.count > 0) drawCalls += 1;
@@ -2291,8 +2273,7 @@ export function createAircraft3dLayer({
       // The hero's flares are drawn with it (its draw call is counted with the detailed aircraft's, below).
       const heroFlares = detailDrawn?.flares?.object?.visible ? detailDrawn.flares.count : 0;
       const flares = l1FlareCount + heroFlares;
-      const pools = (l1Pools?.count ?? 0) + (heroPools?.count ?? 0);
-      if ((l1Pools?.count ?? 0) > 0) drawCalls += 1;
+      const pools = heroPools?.count ?? 0;
       if ((heroPools?.count ?? 0) > 0) drawCalls += 1;
       let parts = 0;
       for (const held of meshes.values()) {
@@ -2319,9 +2300,8 @@ export function createAircraft3dLayer({
           detailTriangles += (index === null ? node.geometry.getAttribute('position').count : index.count) / 3;
           detailCalls += 1;
         });
-        // Its shadow's two passes (Modelos 3D v2, PR 2).
-        if (detailDrawn.shadowDepth.visible) detailCalls += 1;
-        if (detailDrawn.shadow.visible) detailCalls += 1;
+        // Its shadow's layers, two passes each.
+        if (detailDrawn.shadows[0].colour.visible) detailCalls += 2 * SHADOW_LAYERS;
         if (detailDrawn.contact.visible) detailCalls += 1;
         triangles += detailTriangles;
         drawCalls += detailCalls;
@@ -2341,7 +2321,7 @@ export function createAircraft3dLayer({
         // light and the flares of the models' own lights.
         ...(detail?.heroTriangles > 0 ? { heroTriangles: detail.heroTriangles } : {}),
         ...(parts + (detail?.parts ?? 0) > 0 ? { parts: parts + (detail?.parts ?? 0) } : {}),
-        ...(l1Flares === null && l1Pools === null && heroPools === null && heroFlares === 0 ? {} : { pools, flares }),
+        ...(l1Flares === null && heroPools === null && heroFlares === 0 ? {} : { pools, flares }),
         ...(Array.isArray(programs) ? { programs: programs.length } : {}),
         ...(sprites === null && !spritesFailed ? {} : { sprites: spriteCount, spritesFailed }),
         ...(labelStats === null ? {} : { labels: labelStats.count }),

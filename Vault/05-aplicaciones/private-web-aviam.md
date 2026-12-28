@@ -3221,8 +3221,8 @@ runtime que los carga, las partes móviles y las luces del propio modelo.
 - **Luces del modelo.** [`aircraftLights.js`](../../frontend/private-web/src/features/maps/aircraft/aircraftLights.js) dibuja
   destellos aditivos sin tone mapping donde el modelo pone sus luces
   (navegación, beacon y strobe con su parpadeo; aterrizaje, rodaje y viraje
-  solo dentro de su cono) y, de noche, charcos de luz en el suelo para los 8
-  aviones más cercanos. El avión seguido usa las luces de su modelo; los
+  solo dentro de su cono) y, de noche, charcos de luz en el suelo, desde el
+  27 de diciembre de 2026 solo para el avión seguido o elegido. El avión seguido usa las luces de su modelo; los
   tipos sin luces propias conservan las estimadas por código.
 - **Laboratorio.** `window.__occMapLab.setPartsOverride(...)` fuerza tren,
   flaps, spoilers, reversas, giro y luces; la escena
@@ -3640,6 +3640,24 @@ entregaba bien los archivos.
 - **Medido** en una Intel UHD, con la página recién abierta: el modelo real
   sale 1,6 s después del clic en la rampa (antes 3,7 s) y el detallado a los
   1,8 s (antes no llegaba). Las cifras y sus límites están en el ADR-0043.
+
+### Sombras y luces en segundo plano (27 de diciembre de 2026)
+
+En la rama `feat/luces-sombras-3d`, sin desplegar. El dueño pidió que no
+tuvieran protagonismo y eligió la intensidad «suave» entre tres.
+
+- **Sombras.** La de contacto se ciñe al fuselaje (era una elipse del 72 % de
+  la envergadura) y baja del 50 al 30 % de oscuridad, sin borde. La que
+  proyecta el sol baja del 42 al 10 % y tiene penumbra: más difusa cuanto más
+  alta la pieza. La de los demás aviones es igual de clara, con borde nítido;
+  en el tema claro, la de los que se ven pequeños es más marcada para que un
+  avión blanco no se pierda sobre el fondo.
+- **Luces.** De día, las fijas casi no se ven. De noche son puntos de 9 px como
+  mucho (eran 18). Los destellos conservan su ritmo con menos brillo.
+- **Suelo.** De noche solo ilumina el suelo el avión seguido o elegido, con una
+  luz tenue. Reemplaza los charcos de luz de los 8 aviones más cercanos.
+- **De noche** los aviones reciben más luz ambiente: una cola oscura ya no se ve
+  negra.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
 

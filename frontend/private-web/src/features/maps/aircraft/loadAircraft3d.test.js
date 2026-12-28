@@ -131,8 +131,8 @@ describe('the 3D chunk loader (design G1)', () => {
     layer.render({ drawingBufferWidth: 800, drawingBufferHeight: 600 },
       { defaultProjectionData: { mainMatrix: Float64Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) } });
     expect(drawn).toHaveLength(1);
-    // M4: and one draw call for its contact shadow.
-    expect(layer.stats()).toMatchObject({ meshes: 1, instances: 2, contacts: 1, drawCalls: 2, lost: false });
+    // Its shadow in two passes and, M4, one draw call for its contact shadow.
+    expect(layer.stats()).toMatchObject({ meshes: 1, instances: 2, contacts: 1, drawCalls: 4, lost: false });
     layer.onRemove(map);
   });
 });
