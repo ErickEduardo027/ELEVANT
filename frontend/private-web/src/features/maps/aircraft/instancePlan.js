@@ -315,6 +315,30 @@ export function trafficShadowPose(shadow, pose, target = new Float32Array(16), o
   return sunShadowPose(shadow, pose, target, offset, poseOffset);
 }
 
+/** How many veils make the followed aircraft's shadow, and how far apart (the slope) their suns stand. */
+export const SHADOW_LAYERS = 4;
+export const PENUMBRA_SLOPE = 0.09;
+
+/**
+ * The projections of the SHADOW_LAYERS veils of a soft shadow: sunShadowMatrix's for `sunDirection`, each leaning
+ * PENUMBRA_SLOPE to another side (east, north, west, south, halfway between them), so a point `h` metres up is spread
+ * over 2 · PENUMBRA_SLOPE · h on the ground, and each a centimetre over the last, for its own depth pass.
+ */
+export function penumbraMatrices(sunDirection, heightM = SHADOW.heightM) {
+  return Object.freeze(Array.from({ length: SHADOW_LAYERS }, (_, layer) => {
+    const matrix = Float32Array.from(sunShadowMatrix(sunDirection, heightM));
+    const angle = ((layer + 0.5) * 2 * Math.PI) / SHADOW_LAYERS;
+    const dx = PENUMBRA_SLOPE * Math.cos(angle);
+    const dy = PENUMBRA_SLOPE * Math.sin(angle);
+    matrix[8] += dx;
+    matrix[9] += dy;
+    matrix[12] -= dx * heightM;
+    matrix[13] -= dy * heightM;
+    matrix[14] += layer * 0.01;
+    return matrix;
+  }));
+}
+
 /**
  * How dark the cast shadow of an aircraft `heightM` above the field is, as a share of its darkness on the ground: 1 on
  * the ground (or for a height that is not a number, a parked aircraft), easing to SUN_SHADOW.minStrength at fadeM.

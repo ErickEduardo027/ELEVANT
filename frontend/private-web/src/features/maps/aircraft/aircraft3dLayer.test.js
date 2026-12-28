@@ -5,13 +5,13 @@ import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint } from '../airport/geo';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
-  AIRCRAFT_3D_LAYER_ID, LIVERY_ZONE_ATTRIBUTES, MAX_MODEL_SCALE, SUN_STEP_DEG, UNUSED_MESH_MS, createAircraft3dLayer,
+  AIRCRAFT_3D_LAYER_ID, DETAIL_SHADOW, LIVERY_ZONE_ATTRIBUTES, MAX_MODEL_SCALE, SUN_STEP_DEG, UNUSED_MESH_MS, createAircraft3dLayer,
   SHADOW_INSTANCE_UP_SHARE, isShadowInstance, patchLiveryShader, sceneLighting,
 } from './aircraft3dLayer';
 import { triangleCount } from './aircraftGeometry';
 import { CONTACT_SHADOW, contactShadowStrength } from './contactShadow';
 import {
-  SUN_SHADOW, linearRgb, liveryInstanceColours, mercatorFrame, planInstances, planLabels, planSprites, sunShadowMatrix,
+  SHADOW_LAYERS, SUN_SHADOW, linearRgb, liveryInstanceColours, mercatorFrame, penumbraMatrices, planInstances, planLabels, planSprites, sunShadowMatrix,
   poseMatrix, sunShadowPose, sunShadowStrength, trafficShadowPose,
 } from './instancePlan';
 import { LIVERIES, LIVERY_ZONES } from './liveries';
@@ -344,9 +344,10 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     const night = sceneLighting({ azimuthDeg: 300, elevationDeg: -30 });
     expect(night.phase).toBe('night');
     const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    // Dim and cool: far less sky light than by day, bluer than it is red.
+    // Dim and cool: well under half the sky light of the day (27 December 2026: more than before, when a dark fin was
+    // black by night), bluer than it is red.
     expect(night.hemisphere.intensity * luminance(night.hemisphere.skyColor))
-      .toBeLessThan((day.hemisphere.intensity * luminance(day.hemisphere.skyColor)) / 10);
+      .toBeLessThan((day.hemisphere.intensity * luminance(day.hemisphere.skyColor)) / 2.5);
     expect(night.hemisphere.skyColor[2]).toBeGreaterThan(night.hemisphere.skyColor[0]);
     expect(night.directional.intensity * luminance(night.directional.color))
       .toBeLessThan(day.directional.intensity * luminance(day.directional.color));
@@ -851,8 +852,8 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     // North-up: its long axis is the y axis of its frame, the type's length times alongShare.
     expect(contact.matrix.elements[5]).toBeCloseTo(CONTACT_SHADOW.alongShare * AIRCRAFT_TYPES.A320.lengthM, 6);
     expect(contact.matrix.elements[0]).toBeCloseTo(CONTACT_SHADOW.acrossShare * AIRCRAFT_TYPES.A320.spanM, 6);
-    // The contact shadow and the cast shadow's two passes.
-    expect(layer.stats().detail.drawCalls).toBe(3);
+    // The contact shadow and the cast shadow's layers, two passes each.
+    expect(layer.stats().detail.drawCalls).toBe(1 + 2 * SHADOW_LAYERS);
     // Climbing it fades; out of reach of the ground it is gone.
     detail = { ...detail, heightM: 15 };
     layer.render(gl, view.input);
@@ -1302,7 +1303,7 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     expect(Array.from(drawn.slice(16 * n, 32 * n))).toEqual(castOf(sunShadowMatrix(toward(sun)), drawn, n));
   });
 
-  it("draws the detailed aircraft's shadow in two passes along the sun, once per pixel, lighter as it climbs", () => {
+  it("draws the detailed aircraft's shadow in layers along the sun, two passes each, lighter as it climbs", () => {
     const { createRenderer, made } = fakeRenderers();
     const buildDetail = () => ({ object: new THREE_PARTS.Group(), pivot: { y: -2, z: 2 }, textured: false,
       setState: vi.fn(), dispose: vi.fn(), refreshLogo: () => false });
@@ -1318,15 +1319,22 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     layer.onAdd(fakeMap(), gl);
     layer.render(gl, view.input);
     const detailScene = made[0].scene;
-    const depth = detailScene.children.find(child => child.name === 'detail-shadow-depth');
-    const colour = detailScene.children.find(child => child.name === 'detail-shadow');
+    const depths = detailScene.children.filter(child => child.name === 'detail-shadow-depth');
+    const colours = detailScene.children.filter(child => child.name === 'detail-shadow');
+    expect([depths.length, colours.length]).toEqual([SHADOW_LAYERS, SHADOW_LAYERS]);
+    const [depth] = depths;
+    const [colour] = colours;
     const model = detailScene.children.find(child => child.isGroup);
     // One geometry, two passes: depth only first, then colour where that depth is, never written again.
     expect(depth.geometry).toBe(colour.geometry);
-    expect([depth.renderOrder, colour.renderOrder]).toEqual([-3, -2]);
+    // Each layer's depth after the colour of the layer before, all of them transparent: three draws every opaque object
+    // first, and the depths together would leave only the top layer to be seen.
+    const order = depths.flatMap((mesh, layerAt) => [mesh.renderOrder, colours[layerAt].renderOrder]);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(new Set(order).size).toBe(order.length);
     expect(depth.material.colorWrite).toBe(false);
     expect(depth.material.depthWrite).toBe(true);
-    expect(depth.material.transparent).toBe(false);
+    expect(depth.material.transparent).toBe(true);
     expect(colour.material.depthFunc).toBe(THREE_PARTS.EqualDepth);
     expect(colour.material.depthWrite).toBe(false);
     expect(colour.material.transparent).toBe(true);
@@ -1334,19 +1342,22 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     // The contact shadow draws before the depth pass.
     expect(detailScene.children.find(child => child.name === 'contact-shadows').renderOrder).toBeLessThan(-3);
     // Both passes the model's whole pose cast along the sun.
-    const expected = Array.from(sunShadowPose(sunShadowMatrix(toward(sun)), model.matrix.elements));
+    const castAt = layerAt => Array.from(sunShadowPose(penumbraMatrices(toward(sun))[layerAt], model.matrix.elements));
+    const expected = castAt(0);
+    expect(colours.at(-1).matrix.elements).toEqual(castAt(SHADOW_LAYERS - 1).map(value => expect.closeTo(value, 4)));
     expect(colour.matrix.elements).toEqual(expected.map(value => expect.closeTo(value, 5)));
     expect(depth.matrix.elements).toEqual(colour.matrix.elements);
-    expect(colour.material.opacity).toBeCloseTo(0.42, 6);
+    // All the layers together darken as one veil of DETAIL_SHADOW.opacity.
+    expect(1 - (1 - colour.material.opacity) ** SHADOW_LAYERS).toBeCloseTo(DETAIL_SHADOW.opacity, 6);
     expect([depth.visible, colour.visible]).toEqual([true, true]);
 
     // Climbing, banked: the shadow follows the pose every frame and lightens.
     detail = { ...detail, heightM: 150, bankDeg: 20, pitchDeg: 8 };
     layer.render(gl, view.input);
-    const banked = Array.from(sunShadowPose(sunShadowMatrix(toward(sun)), model.matrix.elements));
+    const banked = castAt(0);
     expect(colour.matrix.elements).toEqual(banked.map(value => expect.closeTo(value, 4)));
     expect(colour.matrix.elements[14]).toBeCloseTo(0.05, 6);
-    expect(colour.material.opacity).toBeCloseTo(0.42 * sunShadowStrength(150), 6);
+    expect(1 - (1 - colour.material.opacity) ** SHADOW_LAYERS).toBeCloseTo(DETAIL_SHADOW.opacity * sunShadowStrength(150), 6);
     expect(sunShadowStrength(150)).toBeLessThan(1);
 
     // The governor's switch takes both passes away.

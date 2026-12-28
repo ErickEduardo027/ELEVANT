@@ -7,7 +7,7 @@ import { OCC_PALETTES } from '../../occ-ui/occPalette';
 import { MDPC_LAYOUT } from '../airport/airportLayout';
 import { destinationPoint } from '../airport/geo';
 import { THREE_PARTS } from './aircraft3dChunk';
-import { LIVERY_ZONE_ATTRIBUTES, createAircraft3dLayer } from './aircraft3dLayer';
+import { DETAIL_SHADOW, LIVERY_ZONE_ATTRIBUTES, createAircraft3dLayer } from './aircraft3dLayer';
 import { buildAircraftGeometry, triangleCount } from './aircraftGeometry';
 import { buildCodeAirframe } from './codeAirframe';
 import { CODE_TYPES } from './codeSpecs';
@@ -254,20 +254,25 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     const l1Triangles = triangleCount(l1.geometry);
     const proceduralTriangles = triangleCount(buildAircraftGeometry(THREE_PARTS, A320));
     expect(l1Triangles).toBeGreaterThan(3 * proceduralTriangles);
-    expect(shadow.material.isMeshLambertMaterial).toBe(true);
+    // A veil as dark as the followed aircraft's, after a depth pass that shares its matrices.
+    const depth = meshesOf(layer).find(mesh => mesh.name === 'A320:shadow-depth');
+    expect([shadow.material.transparent, shadow.material.opacity]).toEqual([true, DETAIL_SHADOW.opacity]);
+    expect(depth.material.colorWrite).toBe(false);
+    expect(depth.instanceMatrix).toBe(shadow.instanceMatrix);
+    expect([depth.count, depth.geometry]).toEqual([3, shadow.geometry]);
+    expect(depth.renderOrder).toBeLessThan(shadow.renderOrder);
     expect(triangleCount(shadow.geometry)).toBe(proceduralTriangles);
     expect([l1.count, shadow.count]).toEqual([3, 3]);
     const plan = planOf(list).get('A320');
     expect([...shadow.instanceMatrix.array.slice(0, 48)]).toEqual([...plan.matrices.slice(48, 96)]);
     expect([...l1.instanceMatrix.array.slice(0, 48)]).toEqual([...plan.matrices.slice(0, 48)]);
     // Integration of M5 with M4: the three contact shadows are one more draw call, of their own mesh.
-    expect(layer.stats()).toMatchObject({ instances: 6, contacts: 3, drawCalls: 3, models: 1,
-      triangles: 3 * l1Triangles + 3 * proceduralTriangles });
-    // Integration of M5 with M9: the shadows' procedural model carries the livery's zones, every zone in the shadow's
-    // colour; the L1 model paints its livery in its own material and carries no zone attributes.
-    expect(shadow.geometry.getAttribute('liveryZone')).toBeDefined();
+    expect(layer.stats()).toMatchObject({ instances: 6, contacts: 3, drawCalls: 4, models: 1,
+      triangles: 3 * l1Triangles + 2 * 3 * proceduralTriangles });
+    // Neither the shadows nor the L1 model, which paints its livery in its own material, carry zone attributes.
+    expect(shadow.instanceColor).toBeNull();
     for (const name of LIVERY_ZONE_ATTRIBUTES) {
-      expect([...shadow.geometry.getAttribute(name).array.slice(0, 9)], name).toEqual([...plan.colors.slice(9, 18)]);
+      expect(shadow.geometry.getAttribute(name), name).toBeUndefined();
       expect(l1.geometry.getAttribute(name), name).toBeUndefined();
     }
     // A shadow names nothing: only the L1 mesh is picked.
@@ -289,7 +294,7 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     expect(index.count).toBeGreaterThanOrEqual(8);
     expect([...index.array.slice(0, 5)]).toEqual(['f:a', 'f:b', 'f:c', 'f:d', 'f:e']
       .map(id => liveryRow(id === 'f:d' || id === 'f:e' ? 'DAL' : 'UAL')));
-    expect(layer.stats().triangles).toBe(5 * l1Triangles + 5 * proceduralTriangles);
+    expect(layer.stats().triangles).toBe(5 * l1Triangles + 2 * 5 * proceduralTriangles);
   });
 
   it('repaints the detailed aircraft\'s fin only with its own livery\'s logo, and a layer added again keeps its logos', async () => {

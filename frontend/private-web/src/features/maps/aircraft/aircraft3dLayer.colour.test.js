@@ -186,7 +186,7 @@ function worst(colourOf, targetOf) {
 }
 
 // The lights of before PR 2 (v1): the Lambert models' look the lights keep.
-const V1 = Object.freeze({ day: { hemisphere: 1.1, directional: 2.1 }, night: { hemisphere: 1.4, directional: 1.9 } });
+const V1 = Object.freeze({ day: { hemisphere: 1.1, directional: 2.1 } });
 const withIntensities = (lighting, { hemisphere, directional }) => ({
   hemisphere: { ...lighting.hemisphere, intensity: hemisphere },
   directional: { ...lighting.directional, intensity: directional },
@@ -260,20 +260,23 @@ describe('the colour path of the models (Modelos 3D v2)', () => {
     }
   });
 
-  it('at night keeps the look the models had before PR 2, in PBR as in Lambert, in both themes', () => {
-    expect(NIGHT_LIGHT).toMatchObject({ hemisphere: 1.4, directional: 2 });
+  // 27 December 2026: the night's sky and ground light are stronger, so a dark fin turned from the light is no longer
+  // black. The two tiers still look alike: a modest GPU's Lambert and the PBR of any other.
+  it('at night looks the same in PBR as in Lambert, in both themes, and no dark paint sinks to black', () => {
+    expect(NIGHT_LIGHT).toMatchObject({ hemisphere: 1.7, directional: 2 });
     const lighting = sceneLighting(null);
     expect(lighting.phase).toBe('night');
-    const before = withIntensities(lighting, V1.night);
     const { normal, view } = litPanel(lighting.directional.direction);
-    const v1 = albedo => lambertColour({ albedo, normal, lighting: before });
+    const lambert = albedo => lambertColour({ albedo, normal, lighting });
     for (const theme of ['dark', 'light']) {
       const sky = skyUniforms(null, OCC_PALETTES[theme], { theme });
       expect(sky.phase).toBe('night');
-      const pbr = worst(albedo => neutral(standardColour({ albedo, ...MODEL_SURFACES.paint, normal, view, lighting, sky })), v1);
+      const pbr = worst(albedo => neutral(standardColour({ albedo, ...MODEL_SURFACES.paint, normal, view, lighting, sky })), lambert);
       expect(pbr, `PBR, ${theme}`).toBeLessThan(6);
     }
-    expect(worst(albedo => lambertColour({ albedo, normal, lighting }), v1)).toBeLessThan(2);
+    // A side turned from the light: a third or more lighter than with the night's light of before (sky line, ground nav).
+    const ambient = NIGHT_LIGHT.hemisphere * lighting.hemisphere.groundColor[1];
+    expect(ambient).toBeGreaterThan(1.33 * 1.4 * linearRgb(OCC_PALETTES.dark['--occ-nav'])[1]);
   });
 
   it('gives the sky a hand in it: without its reflection the darkest paints sink under Neutral\'s toe', () => {

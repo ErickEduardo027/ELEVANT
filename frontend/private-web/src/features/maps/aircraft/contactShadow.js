@@ -12,15 +12,17 @@
 export const CONTACT_SHADOW = Object.freeze({
   // Two centimetres above the ground, under the silhouette's five (instancePlan.js: SHADOW.heightM).
   heightM: 0.02,
-  alongShare: 0.56,
-  acrossShare: 0.36,
+  // 27 December 2026: it hugs the fuselage and the wing's root (it was an ellipse 72 % of the span wide): the wings' own
+  // shadow is the cast one.
+  alongShare: 0.5,
+  acrossShare: 0.2,
   fadeM: 45,
   spreadAtFade: 1.6,
   // How much of the ground's light the middle of the ellipse takes away (the layer's blend: ground × (1 − darkness)).
-  darkness: 0.5,
-  // The falloff from the middle (radius 0) to the rim (radius 1): `[radius, share of darkness]`.
-  rings: Object.freeze([Object.freeze([0, 1]), Object.freeze([0.35, 0.85]), Object.freeze([0.65, 0.45]),
-    Object.freeze([1, 0])]),
+  darkness: 0.3,
+  // The falloff from the middle (radius 0) to the rim (radius 1): `[radius, share of darkness]`, (1 − r²)² in ten rings,
+  // level at both ends, so no edge shows.
+  rings: Object.freeze(Array.from({ length: 11 }, (_, ring) => Object.freeze([ring / 10, (1 - (ring / 10) ** 2) ** 2]))),
   segments: 32,
 });
 

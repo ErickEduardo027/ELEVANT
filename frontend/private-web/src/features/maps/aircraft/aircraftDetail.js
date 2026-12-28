@@ -938,9 +938,9 @@ const LIGHT_COLOURS = Object.freeze({ red: '#ff2a1f', green: '#1fff5a', white: '
  */
 export const LIGHT_LOOK = Object.freeze({
   haloFactor: 2.5,
-  haloOpacity: Object.freeze({ day: 0.2, night: 0.35 }),
-  lampAngleRad: 0.0035,
-  haloAngleRad: 0.009,
+  haloOpacity: Object.freeze({ day: 0.08, night: 0.18 }),
+  lampAngleRad: 0.0022,
+  haloAngleRad: 0.0055,
 });
 
 /**

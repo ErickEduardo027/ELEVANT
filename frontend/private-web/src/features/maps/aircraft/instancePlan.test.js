@@ -8,7 +8,7 @@ import { thresholdsFromFits } from '../core/cameraPresets';
 import {
   AIRCRAFT_3D_COLORS, AIRCRAFT_3D_RADIUS_NM, DROP_LINE_MIN_M, GROUND_TRAFFIC_3D_RADIUS_M, SHADOW, SUN_SHADOW,
   TYPE_MEMO_LIMIT, eyeInFrame, eyeInModel, instanceKey, linearRgb, liveryInstanceColours, mercatorFrame, planInstances,
-  planLabels, planSprites, sunShadowMatrix, sunShadowPose, sunShadowStrength, trafficShadowPose, typeMemoSizeForTests, pivotOf, poseMatrix,
+  PENUMBRA_SLOPE, SHADOW_LAYERS, penumbraMatrices, planLabels, planSprites, sunShadowMatrix, sunShadowPose, sunShadowStrength, trafficShadowPose, typeMemoSizeForTests, pivotOf, poseMatrix,
 } from './instancePlan';
 import { contactShadowMatrix, contactShadowSize, contactShadowStrength } from './contactShadow';
 import { DEFAULT_LIVERY, LIVERIES, LIVERY_ZONES } from './liveries';
@@ -887,6 +887,26 @@ describe('the shadow cast along the sun (Modelos 3D v2)', () => {
     rows.forEach((value, index) => expect(value, `element ${index}`).toBeCloseTo(expected[index], 5));
     const onPlane = project(matrix, [5, 6, 0.05]);
     expect([onPlane.x, onPlane.y]).toEqual([expect.closeTo(5, 5), expect.closeTo(6, 5)]);
+  });
+
+  it('spreads the layers of a soft shadow round the sun\'s, the wider the higher the point that casts it', () => {
+    const sun = toward(130, 45);
+    const layers = penumbraMatrices(sun, 0.05);
+    expect(layers).toHaveLength(SHADOW_LAYERS);
+    const spreadAt = height => {
+      const centre = project(sunShadowMatrix(sun, 0.05), [8, 3, height]);
+      const points = layers.map(matrix => project(matrix, [8, 3, height]));
+      // Evenly round it: their mean is where the one sharp shadow falls.
+      for (const axis of ['x', 'y']) {
+        expect(points.reduce((sum, p) => sum + p[axis], 0) / SHADOW_LAYERS).toBeCloseTo(centre[axis], 4);
+      }
+      // Each a centimetre over the last, so its depth pass is its own.
+      points.slice(1).forEach((p, index) => expect(p.z - points[index].z).toBeCloseTo(0.01, 5));
+      return Math.max(...points.map(p => Math.hypot(p.x - centre.x, p.y - centre.y)));
+    };
+    expect(spreadAt(0.05)).toBeCloseTo(0, 5);
+    expect(spreadAt(3.05)).toBeCloseTo(3 * PENUMBRA_SLOPE, 4);
+    expect(spreadAt(12.05)).toBeCloseTo(12 * PENUMBRA_SLOPE, 4);
   });
 
   it('casts a low sun from 15°, and falls straight down at night or without a sun', () => {
