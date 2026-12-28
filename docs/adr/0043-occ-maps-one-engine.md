@@ -2768,12 +2768,13 @@ Las mediciones de las PR anteriores se hicieron en la RTX, donde nada de esto se
 
 | Caso | L1 visible antes | L1 ahora | L2 antes | L2 ahora |
 |---|---|---|---|---|
-| Rampa, Intel | 3,7 s | 1,5 s | nunca en 35 s | 1,8 s |
+| Rampa, Intel | 3,7 s | 1,6 s | nunca en 35 s | 1,8 s |
 | Crucero, Intel | 3,2 s | 0,8 s | 31,3 s | 1,1 s |
 | Rampa, RTX | no llegó a verse (L2 a 2,4 y 4,0 s) | 1,6 s | 2,4 y 4,0 s | 1,8 s |
 | Crucero, RTX | 0,8 y 1,4 s | 0,7 s | 1,0 y 1,7 s | 1,0 s |
 
-- Fluidez en Intel con el L2, de los 10 a los 35 s: 70 cuadros por segundo en la rampa y 84 en crucero (58 y 62 antes, con el L1), p95 de 24 y 18 ms.
+- Las filas de Intel son de los L1 ya reconstruidos; las de la RTX, de antes de reconstruirlos.
+- Fluidez en Intel con el L2, de los 10 a los 35 s: 67 cuadros por segundo en la rampa y 80 en crucero (58 y 62 antes, con el L1), p95 de 24 ms en los dos. En la rampa, un bloqueo aislado de 178 ms a los 22 s bajó la resolución durante 11 s y el L2 se mantuvo.
 - Pantallas reales en Intel, con la API simulada: 92, 109 y 78 cuadros por segundo siguiendo un avión en Panorama, Monitoreo y Posiciones (92, 113 y 73 antes). El modelo real ya está en la captura de los 0,4 s del doble clic.
 - Con las tres primeras descargas cortadas a propósito, el L1 de la rampa entra a los 1,9 s.
 - *No se cumple en Intel la meta de 100 ms por tarea:* el doble clic da tareas de hasta 143 ms (118 antes, dentro de lo que varía entre corridas), que son de React y no de los modelos.

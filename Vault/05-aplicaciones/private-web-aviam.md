@@ -3638,7 +3638,7 @@ entregaba bien los archivos.
   negro en la cola y los del 777, los costados desgarrados. El tope de un L1
   sube de 410 a 480 KB, y una prueba compara cada L1 con su L2.
 - **Medido** en una Intel UHD, con la página recién abierta: el modelo real
-  sale 1,5 s después del clic en la rampa (antes 3,7 s) y el detallado a los
+  sale 1,6 s después del clic en la rampa (antes 3,7 s) y el detallado a los
   1,8 s (antes no llegaba). Las cifras y sus límites están en el ADR-0043.
 
 ## «Seguir en 3D» ultra cerca (M4, 27 de noviembre de 2026)
