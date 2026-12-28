@@ -206,13 +206,14 @@ describe('the 3D layer\'s levels of detail (PR M5)', () => {
     frame();
     expect(freed).toEqual(new Set([l1.geometry, shadow.geometry]));
     const [back] = meshesOf(layer);
-    expect(meshesOf(layer)).toHaveLength(1);
+    expect(meshesOf(layer).map(mesh => mesh.name)).toEqual(['A320', 'A320:shadow', 'A320:shadow-depth']);
     expect(back.material.isMeshLambertMaterial).toBe(true);
     expect(layer.stats().models).toBeUndefined();
     // Inside the band from the procedural model, it stays procedural.
     map.zoom = zoomFor(((1 + L1_HYSTERESIS) / 2) * L1_MIN_PX);
     frame();
-    expect(meshesOf(layer)).toEqual([back]);
+    expect(meshesOf(layer)).toHaveLength(3);
+    expect(meshesOf(layer)[0]).toBe(back);
     // Up close again: a new mesh, the same livery material.
     map.zoom = zoomFor(80);
     frame();

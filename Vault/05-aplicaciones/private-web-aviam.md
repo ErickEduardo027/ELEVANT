@@ -3649,7 +3649,9 @@ tuvieran protagonismo y eligió la intensidad «suave» entre tres.
 - **Sombras.** La de contacto se ciñe al fuselaje (era una elipse del 72 % de
   la envergadura) y baja del 50 al 30 % de oscuridad, sin borde. La que
   proyecta el sol baja del 42 al 10 % y tiene penumbra: más difusa cuanto más
-  alta la pieza. La de los aviones vecinos es igual de clara, con borde nítido.
+  alta la pieza. La de los demás aviones es igual de clara, con borde nítido;
+  en el tema claro, la de los que se ven pequeños es más marcada para que un
+  avión blanco no se pierda sobre el fondo.
 - **Luces.** De día, las fijas casi no se ven. De noche son puntos de 9 px como
   mucho (eran 18). Los destellos conservan su ritmo con menos brillo.
 - **Suelo.** De noche solo ilumina el suelo el avión seguido o elegido, con una

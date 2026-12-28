@@ -6,7 +6,7 @@ import { destinationPoint } from '../airport/geo';
 import { THREE_PARTS } from './aircraft3dChunk';
 import {
   AIRCRAFT_3D_LAYER_ID, DETAIL_SHADOW, LIVERY_ZONE_ATTRIBUTES, MAX_MODEL_SCALE, SUN_STEP_DEG, UNUSED_MESH_MS, createAircraft3dLayer,
-  SHADOW_INSTANCE_UP_SHARE, isShadowInstance, patchLiveryShader, sceneLighting,
+  SMALL_SHADOW_OPACITY, patchLiveryShader, sceneLighting,
 } from './aircraft3dLayer';
 import { triangleCount } from './aircraftGeometry';
 import { CONTACT_SHADOW, contactShadowStrength } from './contactShadow';
@@ -100,8 +100,9 @@ function aircraft(id, { bearing = 0, metres = 0, ...fields } = {}) {
 
 const planOf = list => planInstances(list, [], { zoom: 16, minZoom: 14, originLngLat: ARP });
 const localOf = item => [...FRAME.toLocal([item.lon, item.lat])];
-const meshesOf = scene => scene.children.filter(child => child.isInstancedMesh);
-const meshOf = (scene, key) => meshesOf(scene).find(mesh => mesh.name === key);
+// The types' own meshes; their shadows' two (`<type>:shadow` and `<type>:shadow-depth`) by name.
+const meshesOf = scene => scene.children.filter(child => child.isInstancedMesh && child.userData.shadow !== true);
+const meshOf = (scene, key) => scene.children.find(child => child.isInstancedMesh && child.name === key);
 const disposals = (...things) => {
   const seen = new Set();
   for (const thing of things) thing.addEventListener('dispose', () => seen.add(thing));
@@ -225,13 +226,15 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     expect(meshesOf(scene).map(mesh => mesh.name).sort()).toEqual(['A320', 'B738']);
     const a320 = meshOf(scene, 'A320');
     const b738 = meshOf(scene, 'B738');
-    // Two A320s and their shadows; capacity rounded up to a power of two.
-    expect(a320.count).toBe(4);
-    expect(a320.instanceMatrix.count).toBe(4);
-    expect(b738.count).toBe(2);
-    expect(b738.instanceMatrix.count).toBe(2);
-    expect(Array.from(a320.instanceMatrix.array)).toEqual(Array.from(state.plan.get('A320').matrices));
-    expect(Array.from(a320.instanceColor.array)).toEqual(Array.from(state.plan.get('A320').colors));
+    // Two A320s, and their two shadows in a depth pass and a veil that share the model and the matrices.
+    expect([a320.count, a320.instanceMatrix.count, b738.count, b738.instanceMatrix.count]).toEqual([2, 2, 1, 1]);
+    expect(Array.from(a320.instanceMatrix.array)).toEqual(Array.from(state.plan.get('A320').matrices.slice(0, 32)));
+    expect(Array.from(a320.instanceColor.array)).toEqual(Array.from(state.plan.get('A320').colors.slice(0, 6)));
+    const [veil, depth] = [meshOf(scene, 'A320:shadow'), meshOf(scene, 'A320:shadow-depth')];
+    expect([veil.count, depth.count]).toEqual([2, 2]);
+    expect([veil.geometry, depth.geometry]).toEqual([a320.geometry, a320.geometry]);
+    expect(depth.instanceMatrix).toBe(veil.instanceMatrix);
+    expect([veil.material.transparent, veil.material.opacity]).toEqual([true, DETAIL_SHADOW.opacity]);
     expect(a320.frustumCulled).toBe(false);
     // Each type its own model; one white Lambert material for all.
     expect(a320.geometry).not.toBe(b738.geometry);
@@ -251,26 +254,42 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     state = { revision: 2, plan: planOf(moved) };
     layer.render(gl, input);
     expect(a320.instanceMatrix.version).toBe(version + 1);
-    expect(Array.from(a320.instanceMatrix.array)).toEqual(Array.from(state.plan.get('A320').matrices));
+    expect(Array.from(a320.instanceMatrix.array)).toEqual(Array.from(state.plan.get('A320').matrices.slice(0, 32)));
 
-    // A third A320 outgrows the mesh: a new one of capacity 8 on the same model; the old one is disposed.
+    // A third A320 outgrows the mesh: a new one of capacity 4 on the same model; the old one is disposed.
     const seen = disposals(a320, a320.geometry);
     state = { revision: 3, plan: planOf([...moved, aircraft('f:p:d', { bearing: 130, metres: 650, trackDeg: 175 })]) };
     layer.render(gl, input);
     const grown = meshOf(scene, 'A320');
     expect(grown).not.toBe(a320);
-    expect(grown.count).toBe(6);
-    expect(grown.instanceMatrix.count).toBe(8);
+    expect([grown.count, meshOf(scene, 'A320:shadow').count]).toEqual([3, 3]);
+    expect(grown.instanceMatrix.count).toBe(4);
     expect(grown.geometry).toBe(a320.geometry);
     expect(seen.has(a320)).toBe(true);
     expect(seen.has(a320.geometry)).toBe(false);
     expect(scene.children).not.toContain(a320);
     expect(meshesOf(scene)).toHaveLength(2);
 
-    const triangles = triangleCount(grown.geometry) * 6 + triangleCount(b738.geometry) * 2;
+    // Each aircraft, and its shadow twice (depth, then veil).
+    const triangles = triangleCount(grown.geometry) * 9 + triangleCount(b738.geometry) * 3;
     // M4: and one draw call for the four contact shadows of the aircraft on the ground.
-    expect(layer.stats()).toEqual({ meshes: 2, instances: 8, contacts: 4, triangles, drawCalls: 3, lost: false,
+    expect(layer.stats()).toEqual({ meshes: 2, instances: 8, contacts: 4, triangles, drawCalls: 7, lost: false,
       failed: false, shading: 'pbr', castShadows: { elevationDeg: null } });
+  });
+
+  it('darkens the small aircraft\'s shadows on the light map only, where white aircraft stand on white ground', () => {
+    const opacityIn = theme => {
+      const { createRenderer, made } = fakeRenderers();
+      const layer = createAircraft3dLayer({ three: THREE_PARTS, originLngLat: ARP, createRenderer, theme,
+        getInstances: () => ({ revision: 1, plan: planOf(GROUND) }) });
+      const gl = fakeContext('gl');
+      layer.onAdd(fakeMap(), gl);
+      layer.render(gl, viewOf().input);
+      return meshOf(made[0].scene, 'A320:shadow').material.opacity;
+    };
+    expect(opacityIn('dark')).toBe(DETAIL_SHADOW.opacity);
+    expect(opacityIn('light')).toBe(SMALL_SHADOW_OPACITY.light);
+    expect(SMALL_SHADOW_OPACITY.light).toBeGreaterThan(3 * DETAIL_SHADOW.opacity);
   });
 
   it('disposes a mesh unused for 5 minutes together with its geometry', () => {
@@ -294,7 +313,7 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     layer.render(gl, input);
     expect(b738.count).toBe(0);
     expect(meshOf(scene, 'B738')).toBe(b738);
-    expect(layer.stats()).toMatchObject({ meshes: 2, instances: 4, contacts: 2, drawCalls: 2 });
+    expect(layer.stats()).toMatchObject({ meshes: 2, instances: 4, contacts: 2, drawCalls: 4 });
     clock = 2_000 + UNUSED_MESH_MS - 1;
     layer.render(gl, input);
     expect(meshOf(scene, 'B738')).toBe(b738);
@@ -322,7 +341,7 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     clock += UNUSED_MESH_MS;
     layer.render(gl, input);
     expect(meshOf(scene, 'B738')).toBe(back);
-    expect(back.count).toBe(2);
+    expect(back.count).toBe(1);
   });
 
   it('the sun lights the scene by day; at night a dim cool ambient and an overhead light', () => {
@@ -671,9 +690,9 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     const a320 = meshOf(scene, 'A320');
     const b738 = meshOf(scene, 'B738');
     const triangles = triangleCount(a320.geometry) + triangleCount(b738.geometry);
-    // Two aircraft, two shadows, one drop line and one contact shadow (M4: the one on the ground; the other flies at
-    // 300 m, above CONTACT_SHADOW.fadeM): four draw calls.
-    expect(layer.stats()).toEqual({ meshes: 2, instances: 4, contacts: 1, triangles: 2 * triangles, drawCalls: 4,
+    // Two aircraft, two shadows of two passes, one drop line and one contact shadow (M4: the one on the ground; the
+    // other flies at 300 m, above CONTACT_SHADOW.fadeM): eight draw calls.
+    expect(layer.stats()).toEqual({ meshes: 2, instances: 4, contacts: 1, triangles: 3 * triangles, drawCalls: 8,
       lost: false, failed: false, shading: 'pbr', castShadows: { elevationDeg: null } });
 
     expect(layer.setQuality({ shadows: false, dropLines: false }))
@@ -681,7 +700,9 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     expect(map.triggerRepaint).toHaveBeenCalledTimes(1);
     layer.render(gl, view.input);
     expect(made[0].calls.filter(call => call === 'render')).toHaveLength(2);
-    expect([a320.count, b738.count]).toEqual([1, 1]);
+    const shadowCounts = () => ['A320', 'B738'].flatMap(key => [meshOf(scene, `${key}:shadow`).count,
+      meshOf(scene, `${key}:shadow-depth`).count]);
+    expect([a320.count, b738.count, ...shadowCounts()]).toEqual([1, 1, 0, 0, 0, 0]);
     expect(lines.visible).toBe(false);
     expect(layer.stats()).toEqual({ meshes: 2, instances: 2, contacts: 0, triangles, drawCalls: 2, lost: false,
       failed: false, shading: 'pbr', castShadows: { elevationDeg: null } });
@@ -691,16 +712,16 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     // A new plan keeps the lighter scene.
     state = { revision: 2, plan: state.plan };
     layer.render(gl, view.input);
-    expect([a320.count, b738.count]).toEqual([1, 1]);
+    expect(shadowCounts()).toEqual([0, 0, 0, 0]);
 
     // Back up, one lever at a time.
     expect(layer.setQuality({ shadows: true })).toEqual({ shadows: true, dropLines: false, detail: 'l2', shading: 'pbr' });
-    expect([a320.count, b738.count]).toEqual([2, 2]);
+    expect([a320.count, b738.count, ...shadowCounts()]).toEqual([1, 1, 1, 1, 1, 1]);
     expect(lines.visible).toBe(false);
     expect(layer.setQuality({ dropLines: true })).toEqual({ shadows: true, dropLines: true, detail: 'l2', shading: 'pbr' });
     expect(lines.visible).toBe(true);
     expect(layer.setQuality()).toEqual({ shadows: true, dropLines: true, detail: 'l2', shading: 'pbr' });
-    expect(layer.stats()).toMatchObject({ contacts: 1, drawCalls: 4 });
+    expect(layer.stats()).toMatchObject({ contacts: 1, drawCalls: 8 });
   });
 
   it("draws the traffic's models no shorter than minModelPx at the zoom of the frame, and parked ones to scale", () => {
@@ -717,13 +738,15 @@ describe('the 3D aircraft layer (design G1, G3 and G4)', () => {
     layer.onAdd(map, fakeContext('gl'));
     const { input } = viewOf();
     layer.render(fakeContext('gl'), input);
-    const mesh = createRenderer.mock.results[0].value.scene.children.find(child => child.isInstancedMesh);
-    // The columns of an instance's rotation: their length is its scale. Instances: moving, parked, then their shadows.
-    const scaleOf = index => Math.hypot(...mesh.instanceMatrix.array.slice(16 * index, 16 * index + 3));
+    const { scene } = createRenderer.mock.results[0].value;
+    const mesh = meshOf(scene, 'A320');
+    // The columns of an instance's rotation: their length is its scale. Instances: moving, then parked.
+    const scaleOf = (index, of = mesh) => Math.hypot(...of.instanceMatrix.array.slice(16 * index, 16 * index + 3));
     const metresPerPixel = zoom => (40_075_016.686 / 512) * Math.cos((ARP[1] * Math.PI) / 180) / 2 ** zoom;
     expect(scaleOf(0)).toBeCloseTo(Math.min(MAX_MODEL_SCALE, (30 * metresPerPixel(14)) / AIRCRAFT_TYPES.A320.lengthM), 4);
     expect(scaleOf(1)).toBeCloseTo(1, 6);
-    expect(scaleOf(2)).toBeCloseTo(scaleOf(0), 6);
+    // Its shadow grows with it.
+    expect(scaleOf(0, meshOf(scene, 'A320:shadow'))).toBeCloseTo(scaleOf(0), 6);
     // Closer in, the floor gives way to the true size.
     map.zoom = 18;
     layer.render(fakeContext('gl'), input);
@@ -883,12 +906,6 @@ describe("the 3D aircraft layer's liveries (M9)", () => {
     expect(source).toContain('vColor.rgb = liveryZone < 0.5 ? instanceColor.rgb : liveryZone < 1.5 ? instanceBelly : '
       + 'liveryZone < 2.5 ? instanceTail : liveryZone < 3.5 ? instanceEngine : instanceWing;');
     expect(() => patchLiveryShader({ vertexShader: 'void main() {}' })).toThrow(/colour chunks/);
-    // Modelos 3D v2 (PR 2): a shadow's normal is up, after three's own normal chunk.
-    expect(source.indexOf('#include <defaultnormal_vertex>'))
-      .toBeLessThan(source.indexOf('transformedNormal = normalMatrix * vec3( 0.0, 0.0, 1.0 );'));
-    expect(source).toContain('if ( dot( occUpRow, occUpRow ) < 0.0100 * dot( occEastRow, occEastRow ) ) {');
-    const noNormal = ShaderLib.lambert.vertexShader.replace('#include <defaultnormal_vertex>', '');
-    expect(() => patchLiveryShader({ vertexShader: noNormal })).toThrow(/normal chunk/);
   });
 
   it("gives each model its zones and copies the plan's zone colours into the instance attributes", () => {
@@ -912,7 +929,7 @@ describe("the 3D aircraft layer's liveries (M9)", () => {
       const attribute = a320.geometry.getAttribute(name);
       expect(attribute.isInstancedBufferAttribute, name).toBe(true);
       expect(attribute.count, name).toBe(a320.instanceMatrix.count);
-      expect(Array.from(attribute.array), name).toEqual(Array.from(entry.zoneColors[LIVERY_ZONES[index + 1]]));
+      expect(Array.from(attribute.array), name).toEqual(Array.from(entry.zoneColors[LIVERY_ZONES[index + 1]].slice(0, 6)));
     });
     // cmp sorts first: its fin is Copa's blue.
     expect(Array.from(a320.geometry.getAttribute('instanceTail').array.slice(0, 3)))
@@ -923,7 +940,7 @@ describe("the 3D aircraft layer's liveries (M9)", () => {
     state = { revision: 2, plan: new Map([['A320', older]]) };
     layer.render(gl, input);
     for (const name of LIVERY_ZONE_ATTRIBUTES) {
-      expect(Array.from(a320.geometry.getAttribute(name).array)).toEqual(Array.from(entry.colors));
+      expect(Array.from(a320.geometry.getAttribute(name).array)).toEqual(Array.from(entry.colors.slice(0, 6)));
     }
   });
 });
@@ -1191,7 +1208,7 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     const entry = state.plan.get('A320');
     const n = entry.aircraftCount;
     expect(n).toBe(4);
-    const shadowsOf = () => Array.from(a320.instanceMatrix.array.slice(16 * n, 32 * n));
+    const shadowsOf = () => Array.from(meshOf(made[0].scene, 'A320:shadow').instanceMatrix.array.slice(0, 16 * n));
     const highIndex = entry.ids.indexOf('f:p:high');
     expect(entry.matrices[16 * highIndex + 14]).toBeGreaterThan(SUN_SHADOW.fadeM);
     const highShadow = () => shadowsOf().slice(16 * highIndex, 16 * highIndex + 16);
@@ -1225,65 +1242,6 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     expect(layer.stats().castShadows).toEqual({ elevationDeg: null });
   });
 
-  // three's normal of an instance (defaultnormal_vertex: each column's squared length divides, then the matrix turns),
-  // and the one the patched shader gives (SHADOW_NORMAL_VERTEX: a shadow's is up).
-  const threeNormal = (m, n) => {
-    const columns = [0, 4, 8].map(at => new Vector3(m[at], m[at + 1], m[at + 2]));
-    const scaled = n.map((value, axis) => value / columns[axis].lengthSq());
-    return columns.reduce((sum, column, axis) => sum.addScaledVector(column, scaled[axis]), new Vector3()).normalize();
-  };
-  const patchedNormal = (m, n) => (isShadowInstance(m) ? new Vector3(0, 0, 1) : threeNormal(m, n));
-  // Lambert's irradiance (three's hemisphere and directional lights), the sum of its channels.
-  const irradiance = (lighting, normal) => {
-    const { hemisphere, directional } = lighting;
-    const share = 0.5 * normal.z + 0.5;
-    const sun = Math.max(0, normal.dot(new Vector3(...directional.direction)));
-    return [0, 1, 2].reduce((sum, channel) => sum + hemisphere.intensity * (hemisphere.groundColor[channel]
-      + (hemisphere.skyColor[channel] - hemisphere.groundColor[channel]) * share)
-      + directional.intensity * directional.color[channel] * sun, 0);
-  };
-
-  it("lights the traffic's cast shadows as the flat vertical shadow of before, under a low sun and a high one", () => {
-    const pose = poseMatrix({ x: 40, y: -30, z: 0, headingDeg: 70, pitchDeg: 4, bankDeg: -6, pivotY: -2, pivotZ: 2,
-      scale: 2.5 });
-    // Only aircraft are aircraft: whatever their attitude or scale. Every shadow is a shadow.
-    expect(SUN_SHADOW.depthShare).toBeLessThan(SHADOW_INSTANCE_UP_SHARE / 5);
-    expect(isShadowInstance(pose)).toBe(false);
-    expect(isShadowInstance(poseMatrix({ headingDeg: 200, pitchDeg: 25, bankDeg: 45, scale: 0.3 }))).toBe(false);
-    expect(isShadowInstance(sunShadowPose(sunShadowMatrix(null), pose))).toBe(true);
-    // The vertical shadow of before under an aircraft on the ground (level): three flattened its normals up.
-    const level = poseMatrix({ x: 40, y: -30, headingDeg: 70, scale: 2.5 });
-    const vertical = sunShadowPose(sunShadowMatrix(null), level);
-    expect(isShadowInstance(vertical)).toBe(true);
-    // The faces a shadow shows from above (the fuselage's back, the wings' tops), and the faces the shear turned.
-    const normals = [[0, 0, 1], [0.6, 0, 0.8], [-0.6, 0.3, 0.74], [0, -0.85, 0.53], [0.7, 0.7, 0.14], [-1, 0, 0]]
-      .map(n => new Vector3(...n).normalize().toArray());
-    for (const elevationDeg of [15, 70]) {
-      const sun = { azimuthDeg: 135, elevationDeg };
-      const lighting = sceneLighting(sun);
-      const before = irradiance(lighting, threeNormal(vertical, [0, 0, 1]));
-      expect(threeNormal(vertical, [0, 0, 1]).z).toBeCloseTo(1, 6);
-      for (const source of [level, pose]) {
-        const cast = sunShadowPose(sunShadowMatrix(toward(sun)), source);
-        expect(isShadowInstance(cast), `${elevationDeg}°`).toBe(true);
-        for (const n of normals) {
-          // Every face of the cast shadow takes the light of the vertical shadow's (up, as three flattened it).
-          expect(irradiance(lighting, patchedNormal(cast, n)), `${elevationDeg}° ${n}`).toBeCloseTo(before, 9);
-          if (n[2] >= 0.5 && source === level) {
-            expect(Math.abs(irradiance(lighting, threeNormal(vertical, n)) - before) / before).toBeLessThan(0.03);
-          }
-        }
-      }
-      // What three alone did: the shear turned some faces away from the light (darker) and some toward it.
-      const cast = sunShadowPose(sunShadowMatrix(toward(sun)), level);
-      const sheared = normals.map(n => irradiance(lighting, threeNormal(cast, n)));
-      expect(Math.min(...sheared), `${elevationDeg}°`).toBeLessThan(0.8 * before);
-    }
-    // The aircraft keep three's normals.
-    const n = new Vector3(0.6, 0, 0.8).toArray();
-    expect(patchedNormal(pose, n).toArray()).toEqual(threeNormal(pose, n).toArray());
-  });
-
   it('casts the shadows from the models as drawn at a far zoom (minModelPx)', () => {
     const { createRenderer, made } = fakeRenderers();
     const state = { revision: 1, plan: planOf(GROUND) };
@@ -1300,7 +1258,7 @@ describe("the 3D aircraft layer's cast shadows (Modelos 3D v2)", () => {
     const drawn = a320.instanceMatrix.array;
     // Grown by the floor: the aircraft are larger than planned, and their shadows are theirs.
     expect(Math.hypot(drawn[0], drawn[1], drawn[2])).toBeGreaterThan(1);
-    expect(Array.from(drawn.slice(16 * n, 32 * n))).toEqual(castOf(sunShadowMatrix(toward(sun)), drawn, n));
+    expect(Array.from(meshOf(made[0].scene, 'A320:shadow').instanceMatrix.array.slice(0, 16 * n))).toEqual(castOf(sunShadowMatrix(toward(sun)), drawn, n));
   });
 
   it("draws the detailed aircraft's shadow in layers along the sun, two passes each, lighter as it climbs", () => {
