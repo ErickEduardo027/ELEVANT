@@ -215,7 +215,8 @@ describe('OccMap 3D aircraft (PR M7)', () => {
     await drawLayer();
     act(() => map.jumpTo({ zoom: map.getZoom() + 0.01 }));
     const planned = plannedIds();
-    expect(planned).toEqual(['f:near-1', 'h:abc123']);
+    // h:f0a004 is on the ground (28 December 2026: in 3D on every map).
+    expect(planned).toEqual(['f:near-1', 'h:abc123', 'h:f0a004']);
     const properties = trafficProperties(map);
     for (const [id, feature] of properties) expect(feature.model3d, id).toBe(planned.includes(id));
     // Its origin is the ARP and its light the sun at the traffic's instant.

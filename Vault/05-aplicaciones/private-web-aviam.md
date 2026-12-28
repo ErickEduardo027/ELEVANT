@@ -2695,7 +2695,9 @@ diferencias con el diseño están en la nota del 16 de noviembre de 2026 del
   posiciones ocupadas, a la escala de la posición. El elegido va en cian; lo
   normal, sin tono. La luz es la del sol a la hora del mapa, de día o de
   noche. Los aviones en movimiento nunca miden menos de 30 px. El otro tráfico
-  en tierra sigue en 2D, y la etiqueta, el anillo «est.» y la placa «Demo»
+  en tierra a menos de 4 km del aeródromo también se dibuja en 3D en todos los
+  mapas (desde el 28 de diciembre de 2026, rama `feat/trafico-tierra-3d`, sin
+  desplegar; antes, solo en el Mapa de posiciones), y la etiqueta, el anillo «est.» y la placa «Demo»
   siguen sobre el modelo.
 - **Un solo reloj.** El 3D se alimenta de las mismas escrituras del tráfico
   que el 2D, en el bucle de cuadros de M6: no añade ninguna lectura
